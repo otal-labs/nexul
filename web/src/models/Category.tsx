@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { utcToday } from "@nexul/client-core/ticketViews";
+
 import { formatDateParts } from "@/utils/TimeUtility";
 
 export interface Category {
@@ -25,12 +27,6 @@ export const SaveCategoryFormSchema = z.object({
 export type SaveCategoryFormData = z.infer<typeof SaveCategoryFormSchema>;
 
 const DAY_MS = 86_400_000;
-
-// The UTC day, the one the server reads a cycle by, so the board and ticket_list agree on which cycle is current.
-export const utcToday = (now = new Date()): string => now.toISOString().slice(0, 10);
-
-export const isCurrentCycle = (category: Category, today = utcToday()): boolean =>
-  !!category.starts_on && category.starts_on <= today && today <= category.ends_on;
 
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
 

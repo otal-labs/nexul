@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { useDeleteTicketView, useUpdateTicketView } from "@/hooks/TicketViewHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { cn } from "@/lib/utils";
-import type { TicketView } from "@/models/TicketView";
+import type { TicketView } from "@nexul/client-core/ticketViews";
 
 interface BoardViewRowProps {
   view: TicketView;

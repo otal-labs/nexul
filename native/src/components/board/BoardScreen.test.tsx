@@ -54,6 +54,8 @@ const tickets = [
 
 let boardTickets: typeof tickets = tickets;
 let subProgress: object = {};
+let views: object[] | Promise<object[]> = [];
+let blockers: object = {};
 
 const mockGet = (url: string) => {
   if (url === "/api/workspaces") return Promise.resolve([{ id: "ws-1" }]);
@@ -62,6 +64,8 @@ const mockGet = (url: string) => {
   if (url.startsWith("/api/projects")) return Promise.resolve(projects);
   if (url.startsWith("/api/statuses")) return Promise.resolve(statuses);
   if (url === "/api/tickets/sub-progress") return Promise.resolve(subProgress);
+  if (url === "/api/tickets/blockers") return Promise.resolve(blockers);
+  if (url.startsWith("/api/ticket-views")) return Promise.resolve(views);
   if (url.startsWith("/api/tickets")) return Promise.resolve(boardTickets);
   if (url.startsWith("/api/ticket-types")) return Promise.resolve([]);
   throw new Error(`unexpected GET ${url}`);
@@ -82,7 +86,9 @@ beforeEach(() => {
   myRole = writer;
   boardTickets = tickets;
   subProgress = {};
-  useBoardStore.setState({ selectedProjectId: null, folds: {} });
+  views = [];
+  blockers = {};
+  useBoardStore.setState({ selectedProjectId: null, folds: {}, views: {} });
   jest.mocked(api.get).mockReset().mockImplementation(mockGet);
 });
 
@@ -92,6 +98,50 @@ beforeEach(() => {
 });
 
 describe("BoardScreen", () => {
+  test("an open view keeps only its tickets, and shows none of them until the blockers it asks for arrive", async () => {
+    const filter = { category_id: null, status_ids: ["st-todo", "st-doing"], labels: [], type_id: "", developers: [], unblocked: true, search: "", priorities: [] };
+    views = [{ id: "v-1", project_id: "p-1", name: "Ready", filter, mine: false, shared: true }];
+    let arrive: (value: object) => void = () => {};
+    blockers = new Promise((resolve) => (arrive = resolve));
+    useBoardStore.setState({ views: { "p-1": "v-1" } });
+    await renderScreen();
+
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/tickets/blockers"));
+    expect(screen.queryByText("Add board")).toBeNull();
+    expect(screen.queryByText("Fix login")).toBeNull();
+
+    await act(async () => arrive({ "t-2": [{ id: "t-9" }] }));
+
+    expect(await screen.findByRole("button", { name: "View: Ready" })).toBeTruthy();
+    expect(screen.getByText("Fix login")).toBeTruthy();
+    expect(screen.queryByText("Add board")).toBeNull();
+    expect(screen.queryByText("Ship it")).toBeNull();
+  });
+
+  test("a cold start with a view open shows no rows until the views arrive", async () => {
+    let arrive: (value: object[]) => void = () => {};
+    views = new Promise((resolve) => (arrive = resolve));
+    useBoardStore.setState({ views: { "p-1": "v-1" } });
+    await renderScreen();
+
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/ticket-views?project_id=p-1"));
+    expect(screen.queryByText("Add board")).toBeNull();
+
+    const filter = { category_id: null, status_ids: ["st-todo"], labels: [], type_id: "", developers: [], unblocked: false, search: "", priorities: [] };
+    await act(async () => arrive([{ id: "v-1", project_id: "p-1", name: "Todo", filter, mine: true, shared: false }]));
+
+    expect(await screen.findByText("Fix login")).toBeTruthy();
+    expect(screen.queryByText("Add board")).toBeNull();
+  });
+
+  test("a view deleted on the web reads as none, so the board shows every ticket", async () => {
+    useBoardStore.setState({ views: { "p-1": "v-gone" } });
+    await renderScreen();
+
+    expect(await screen.findByRole("button", { name: "Views" })).toBeTruthy();
+    expect(screen.getByText("Add board")).toBeTruthy();
+  });
+
   test("sections render in the project's status order", async () => {
     await renderScreen();
     await screen.findByText("Fix login");

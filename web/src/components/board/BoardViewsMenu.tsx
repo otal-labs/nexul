@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import type { BoardViews } from "@/hooks/useBoardFilters";
 import { useCreateTicketView } from "@/hooks/TicketViewHooks";
 import { cn } from "@/lib/utils";
-import type { TicketView } from "@/models/TicketView";
+import type { TicketView } from "@nexul/client-core/ticketViews";
 
 interface BoardViewsMenuProps {
   projectId: string;

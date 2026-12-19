@@ -137,6 +137,12 @@ const responses: Record<string, unknown> = {
   "/api/tickets/t-1": ticket("t-1", 1),
   "/api/tickets/t-1/ticket-links": { parent: null, children: [] },
   "/api/tickets/sub-progress": {},
+  "/api/ticket-views?project_id=p-1": [
+    {
+      id: "v-1", project_id: "p-1", name: "Todo", shared: false, mine: true,
+      filter: { category_id: null, status_ids: ["st-todo"], labels: [], type_id: "", developers: [], unblocked: false, search: "", priorities: [] },
+    },
+  ],
   "/api/tickets/t-2": ticket("t-2", 2),
   "/api/tickets/t-3": ticket("t-3", 3),
   "/api/stacks?workspace_id=ws-1": [
@@ -214,7 +220,7 @@ beforeEach(() => {
   jest.mocked(fetchAbout).mockReset().mockResolvedValue({ product: "nexul", version: "v9.0.0" });
   useSessionStore.getState().signIn("https://nexul.example.com", "ses_abc");
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
-  useBoardStore.setState({ selectedProjectId: "p-1" });
+  useBoardStore.setState({ selectedProjectId: "p-1", views: {} });
 });
 
 afterEach(() => {
@@ -243,6 +249,21 @@ describe("requests a session sends", () => {
     expect(new Set(gets).size).toBe(gets.length);
     expect(gets).toHaveLength(27);
     expect(jest.mocked(fetchAbout).mock.calls.length - aboutBefore).toBe(1);
+  });
+
+  // The board reads the saved views only while one is open; the foreground case above has none.
+  test("with a saved view open, coming back to the foreground also refetches the views", async () => {
+    useBoardStore.setState({ views: { "p-1": "v-1" } });
+    const client = await renderSession();
+
+    const gets = await requestsDuring(client, () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+
+    expect(new Set(gets).size).toBe(gets.length);
+    expect(gets).toHaveLength(28);
+    expect(gets).toContain("/api/ticket-views?project_id=p-1");
   });
 
   // Each row reads the viewer, their role and the workspace's people as it mounts, so these must come from the cache.

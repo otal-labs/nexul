@@ -1,8 +1,10 @@
 import { useMemo } from "react";
 
+import { isCurrentCycle } from "@nexul/client-core/ticketViews";
+
 import type { Swimlane } from "@/components/board/KanbanBoard";
 import type { BoardFilters } from "@/components/board/BoardFilterBar";
-import { isCurrentCycle, type Category } from "@/models/Category";
+import type { Category } from "@/models/Category";
 import type { Ticket } from "@/models/Ticket";
 
 // Every category gets a lane up front, even empty ones, or a new lane can't be dragged into before its first ticket.

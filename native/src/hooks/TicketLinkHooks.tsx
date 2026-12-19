@@ -1,6 +1,6 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 
-import type { SubProgressByTicket } from "@nexul/client-core/ticketLinks";
+import type { LinkedTicket, SubProgressByTicket } from "@nexul/client-core/ticketLinks";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
@@ -8,6 +8,7 @@ import type { TicketLinkSet } from "@/models/TicketLink";
 
 export const getTicketLinkSetKey = "getTicketLinkSet";
 export const getSubProgressKey = "getSubProgress";
+export const getBlockersKey = "getBlockers";
 
 // A link names both ends, so each end's cached set refetches and no other.
 const bothEnds = {
@@ -85,3 +86,38 @@ const subProgressQuery = defineQuery({
 });
 
 export const useFetchSubProgress = (enabled: boolean) => useQuery({ ...subProgressQuery.options(), enabled });
+
+const blockerLink = {
+  patch: (client: QueryClient, p: { link: { kind: string } }) =>
+    void client.invalidateQueries({ queryKey: [getBlockersKey], exact: true, predicate: () => p.link.kind === "blocked_by" }),
+};
+
+// A merged pull request finishes a blocker with only ticket.finished, so that refetches the map when the ticket blocks one.
+const blockerFinished = {
+  patch: (client: QueryClient, p: { ticket: { id: string } }) =>
+    void client.invalidateQueries({
+      queryKey: [getBlockersKey],
+      exact: true,
+      predicate: (q) => Object.values((q.state.data as Record<string, LinkedTicket[]> | undefined) ?? {}).some((list) => list.some((t) => t.id === p.ticket.id)),
+    }),
+};
+
+// A ticket stays blocked until its blockers reach a done stage, so any move of a ticket or of a column's stage refetches the map.
+const blockersQuery = defineQuery({
+  key: getBlockersKey,
+  fetch: () => api.get<Record<string, LinkedTicket[]>>("/api/tickets/blockers"),
+  refreshes: {
+    "ticket.link_created": blockerLink,
+    "ticket.link_deleted": blockerLink,
+    "ticket.status_changed": "all",
+    "ticket.finished": blockerFinished,
+    "ticket.deleted": "all",
+    "status.updated": {
+      patch: (client, p) =>
+        void client.invalidateQueries({ queryKey: [getBlockersKey], exact: true, predicate: () => p.previous_kind !== p.status.kind }),
+    },
+    "status.deleted": "all",
+  },
+});
+
+export const useFetchBlockers = (enabled: boolean) => useQuery({ ...blockersQuery.options(), enabled });

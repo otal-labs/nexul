@@ -6,6 +6,7 @@ import { View, type ScrollViewProps } from "react-native";
 import { ScrollView } from "react-native-gesture-handler";
 
 import { namesAccount, ticketDeveloper, ticketTester } from "@nexul/client-core/ticketPeople";
+import { viewMatcher } from "@nexul/client-core/ticketViews";
 
 import { BoardDragContext, useBoardDragState, useLifted } from "@/components/board/boardDrag";
 import { BoardDragLayer } from "@/components/board/BoardDragLayer";
@@ -15,6 +16,7 @@ import { buildBoardRows, StatusHeadRow } from "@/components/board/BoardRows";
 import { BoardStageSummary } from "@/components/board/BoardStageSummary";
 import { MineToggle } from "@/components/board/MineToggle";
 import { TicketRow } from "@/components/board/TicketRow";
+import { ViewButton } from "@/components/board/ViewButton";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { HandOff, useLoaderShown } from "@/components/HandOff";
@@ -29,6 +31,7 @@ import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchTicketsByProject, useUpdateTicketStatus } from "@/hooks/TicketHooks";
 import { useFetchSubProgress } from "@/hooks/TicketLinkHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
+import { useFetchTicketViews, useViewContext } from "@/hooks/TicketViewHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import { effectiveProject } from "@/models/Project";
 import { useBoardStore } from "@/stores/boardStore";
@@ -50,15 +53,22 @@ export const BoardScreen = () => {
   const { data: statuses, error: statusesError, isPending: statusesPending } = useFetchProjectStatuses(boardId);
   const { data: tickets, error: ticketsError, isPending: ticketsPending } = useFetchTicketsByProject(boardId);
   const { data: ticketTypes } = useFetchProjectTicketTypes(boardId);
+  const openViewId = useBoardStore((s) => (boardId ? s.views[boardId] : undefined));
+  // Read only with a view open: the sheet reads the list itself, so a board without one sends no request for it.
+  const { data: views, isPending: viewsPending } = useFetchTicketViews(openViewId ? boardId : undefined);
+  const view = views?.find((v) => v.id === openViewId);
+  const viewFilters = useMemo(() => (view ? [view.filter] : []), [view]);
+  const { context: viewContext, pending: viewPending } = useViewContext(boardId, viewFilters);
 
-  const isPending = projectsPending || (!!boardId && (statusesPending || ticketsPending));
+  const viewLoading = !!openViewId && (viewsPending || (!!view && viewPending));
+  const isPending = projectsPending || (!!boardId && (statusesPending || ticketsPending || viewLoading));
   const waited = useLoaderShown(isPending);
   const error = projectsError ?? statusesError ?? ticketsError;
-  const filteredTickets = useMemo(
-    () =>
-      mineOnly && me ? tickets?.filter((t) => namesAccount(ticketDeveloper(t), me.user) || namesAccount(ticketTester(t), me.user)) : tickets,
-    [mineOnly, me, tickets],
-  );
+  const filteredTickets = useMemo(() => {
+    if (viewLoading) return undefined;
+    const inView = view ? tickets?.filter(viewMatcher(view.filter, viewContext)) : tickets;
+    return mineOnly && me ? inView?.filter((t) => namesAccount(ticketDeveloper(t), me.user) || namesAccount(ticketTester(t), me.user)) : inView;
+  }, [viewLoading, view, viewContext, mineOnly, me, tickets]);
   const board = project && boardId && statuses && filteredTickets;
   const { data: labelColors } = useBoardLabelColors(boardId);
   const folds = useBoardStore((s) => (project ? s.folds[project.id] : undefined));
@@ -120,8 +130,9 @@ export const BoardScreen = () => {
                 {board && tickets && (
                   <HandOff after={waited}>
                     <BoardStageSummary statuses={statuses} tickets={tickets} />
-                    <View className="px-5 pb-3 pt-2">
+                    <View className="flex-row flex-wrap gap-2 px-5 pb-3 pt-2">
                       <MineToggle on={mineOnly} onToggle={() => setMineOnly((v) => !v)} />
+                      <ViewButton name={view?.name} onPress={() => router.push("/board/view-picker")} />
                     </View>
                   </HandOff>
                 )}

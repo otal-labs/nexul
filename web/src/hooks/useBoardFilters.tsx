@@ -11,12 +11,11 @@ import { useFetchBlockers } from "@/hooks/TicketLinkHooks";
 import { useFetchTicketViews } from "@/hooks/TicketViewHooks";
 import { useFetchLane } from "@/hooks/TicketLaneHooks";
 import { useTicketsWaitingOnAnswer, useTicketsWithActiveRun } from "@/hooks/TrailHooks";
-import { isCurrentCycle } from "@/models/Category";
 import { StatusKind } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 import { laneLabel, type Lane } from "@/models/TicketLane";
-import { PRIORITIES, ticketPriority, type TicketPriority } from "@nexul/client-core/ticketPriority";
-import type { TicketView, TicketViewFilter } from "@/models/TicketView";
+import { PRIORITIES, type TicketPriority } from "@nexul/client-core/ticketPriority";
+import { isCurrentCycle, viewMatcher, type TicketView, type TicketViewFilter } from "@nexul/client-core/ticketViews";
 
 const EMPTY_FILTERS: BoardFilters = {
   projectIds: [],
@@ -63,46 +62,22 @@ const sameViewFilter = (a: TicketViewFilter, b: TicketViewFilter) =>
 
 const isEmptyViewFilter = (f: TicketViewFilter) => sameViewFilter(f, toViewFilter(EMPTY_FILTERS));
 
-const matchesCategory = (ticket: Ticket, categoryId: BoardFilters["categoryId"], currentCycleIds: Set<string>) => {
-  if (categoryId === "uncategorized") return ticket.category_id === "";
-  if (categoryId === "current") return currentCycleIds.has(ticket.category_id);
-  if (categoryId) return ticket.category_id === categoryId;
-  return true;
-};
-
-// Matches the title, or the number typed bare or as the full key ("12", "WEB-12").
-const matchesSearch = (ticket: Ticket, search: string) => {
-  const query = search.trim().toLowerCase();
-  if (query === "") return true;
-  return ticket.title.toLowerCase().includes(query) || query.replace(/^[a-z]+-/, "") === String(ticket.number);
-};
-
+// The view's fields run through the matcher the phone and the server's view_id share; the run toggles stay here.
 const ticketMatchesFilters = (ticket: Ticket, filters: BoardFilters, sets: FilterSets) =>
   (filters.projectIds.length === 0 || sets.projectIds.has(ticket.project_id)) &&
-  matchesCategory(ticket, filters.categoryId, sets.currentCycleIds) &&
-  (!filters.typeId || ticket.type_id === filters.typeId) &&
-  (filters.statusIds.length === 0 || sets.statusIds.has(ticket.status)) &&
-  (filters.labels.length === 0 || (ticket.labels ?? []).some((l) => sets.labels.has(l))) &&
-  (filters.developers.length === 0 || sets.developers.has(ticketDeveloper(ticket).key)) &&
+  sets.inView(ticket) &&
   (!filters.waitingForMeToTest || (ticketTester(ticket).key === sets.myId && sets.testingStatusIds.has(ticket.status))) &&
   (!filters.playing || sets.playingIds.has(ticket.id)) &&
   (!filters.needsAnswer || sets.waitingIds.has(ticket.id)) &&
-  (!filters.lane || sets.laneIds.has(ticket.id)) &&
-  (!filters.unblocked || !sets.blockedIds.has(ticket.id)) &&
-  (filters.priorities.length === 0 || filters.priorities.includes(ticketPriority(ticket))) &&
-  matchesSearch(ticket, filters.search);
+  (!filters.lane || sets.laneIds.has(ticket.id));
 
 interface FilterSets {
   projectIds: Set<string>;
-  labels: Set<string>;
-  statusIds: Set<string>;
-  developers: Set<string>;
+  inView: (ticket: Ticket) => boolean;
   testingStatusIds: Set<string>;
   playingIds: Set<string>;
   waitingIds: Set<string>;
   laneIds: Set<string>;
-  blockedIds: Set<string>;
-  currentCycleIds: Set<string>;
   myId: string;
 }
 
@@ -155,15 +130,11 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
     const currentCycleIds = new Set((categories ?? []).filter((c) => isCurrentCycle(c)).map((c) => c.id));
     return (f: BoardFilters): FilterSets => ({
       projectIds: new Set(f.projectIds),
-      labels: new Set(f.labels),
-      statusIds: new Set(f.statusIds),
-      developers: new Set(f.developers),
+      inView: viewMatcher(toViewFilter(f), { blockedIds, currentCycleIds }),
       testingStatusIds,
       playingIds: new Set(playingIds),
       waitingIds: new Set(waitingIds),
       laneIds: new Set(lanePage?.items.map((it) => it.ticket.id)),
-      blockedIds,
-      currentCycleIds,
       myId,
     });
   }, [statuses, categories, blockers, playingIds, waitingIds, lanePage, myId]);
