@@ -4,6 +4,7 @@ import type { QuestionItem } from "@nexul/client-core/question";
 
 import { ApiError } from "@/api/errors";
 import { api } from "@/api/client";
+import { queryClient } from "@/lib/queryClient";
 import { buttonQuestion, handleQuestionTask } from "@/push/questionPush";
 
 jest.mock("expo-notifications", () => ({
@@ -34,11 +35,12 @@ const serve = (runs: object[] = [run]) =>
 const pushPayload = { messageId: "msg-1", data: { dataString: JSON.stringify({ notification_id: "n1", host: "https://example.com" }) } };
 
 // A button pressed while the app was away, as native code hands it to the task.
-const actionPayload = (action: string) => ({
+const actionPayload = (action: string, trigger: object | null = null) => ({
   actionIdentifier: action,
   notification: {
     request: {
       identifier: `msg-${action}`,
+      trigger,
       content: {
         title: notice.subject_title,
         dataString: JSON.stringify({ notification_id: "n1", trail_id: "run-1", question_id: "q1", values: JSON.stringify(["staging", "Production"]) }),
@@ -63,7 +65,10 @@ describe("buttonQuestion", () => {
 });
 
 describe("handleQuestionTask", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    queryClient.clear();
+  });
 
   describe("a push arriving", () => {
     test.each([
@@ -97,6 +102,15 @@ describe("handleQuestionTask", () => {
   });
 
   describe("a button pressed", () => {
+    // A push carrying a category and data of its own must not answer with values it chose.
+    test("on a notice that came as a push answers nothing", async () => {
+      jest.mocked(api.post).mockResolvedValue({});
+
+      await handleQuestionTask(actionPayload("0", { type: "push", remoteMessage: {} }));
+
+      expect(api.post).not.toHaveBeenCalled();
+    });
+
     test("a refused answer turns the notice into a tap that opens the card", async () => {
       jest.mocked(api.post).mockRejectedValue(new ApiError(403, null, "refused"));
 

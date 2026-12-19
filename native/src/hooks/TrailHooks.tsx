@@ -5,9 +5,10 @@ import { requires } from "@nexul/client-core/requires";
 import { isTrailActive, mergeLiveStep, type TrailState } from "@nexul/client-core/trail";
 
 import { api } from "@/api/client";
-import { useFetchMe } from "@/hooks/AuthHooks";
+import { meQuery, useFetchMe } from "@/hooks/AuthHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { defineQuery } from "@/lib/liveQuery";
+import { queryClient } from "@/lib/queryClient";
 import type { PlayType, WorkspacePlay } from "@/models/Play";
 import { applyRunFrame, type PlayRun, type PlayRunsPage, type RunFrame, type Trail } from "@/models/Trail";
 
@@ -48,6 +49,14 @@ export const targetRunsQuery = defineQuery({
   fetch: (targetType: PlayType, targetId: string) => api.get<Trail[]>(`/api/plays/runs?target_type=${targetType}&target_id=${targetId}&steps=last`),
   refreshes: { "play.run": { patch: patchTargetRuns } },
 });
+
+// A waiting notice names the run's target and goes to its starter alone; offline or failing it gives up at once, unretried.
+export const fetchOwnWaitingRun = async (targetType: PlayType, targetId: string): Promise<Trail | undefined> => {
+  const options = { retry: false, networkMode: "always" } as const;
+  const runs = await queryClient.fetchQuery({ ...targetRunsQuery.options(targetType, targetId), ...options });
+  const me = await queryClient.ensureQueryData({ ...meQuery.options(), ...options });
+  return runs.find((run) => run.starter_id === me.user.id && run.state === "waiting" && run.question && !run.question.answer);
+};
 
 export const useFetchTargetRuns = (targetType: PlayType, targetId: string) =>
   useQuery({ ...targetRunsQuery.options(targetType, targetId), enabled: targetId !== "" });

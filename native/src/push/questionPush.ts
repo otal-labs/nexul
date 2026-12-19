@@ -4,16 +4,15 @@ import { optionValue, type QuestionItem } from "@nexul/client-core/question";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
+import { fetchOwnWaitingRun } from "@/hooks/TrailHooks";
 import { NotificationKind, type Notification } from "@/models/Notification";
 import type { PlayType } from "@/models/Play";
 import type { Trail } from "@/models/Trail";
-import type { MeResponse } from "@/models/User";
 
 // Android shows three actions on a notification; a question needing more, or typed words, opens the card instead.
 const MAX_ACTIONS = 3;
 
-// What a question's notice carries, so a button answers without reading anything again; values is JSON because a
-// notification's data can reach the task as a native bundle, which drops arrays.
+// What a question's notice carries for its buttons; values is JSON, since a native bundle drops arrays.
 interface QuestionPushData {
   notification_id: string;
   trail_id: string;
@@ -38,21 +37,15 @@ const contentData = (content: { data?: unknown; dataString?: unknown }): Record<
   return (content.data ?? {}) as Record<string, unknown>;
 };
 
-// The viewer's own newest run on the notice's target still waiting on an unanswered question; the notice goes to its starter alone.
 const waitingRun = async (notificationId: string): Promise<{ notification: Notification; trail: Trail } | null> => {
   const notifications = await api.get<Notification[]>("/api/notifications");
   const notification = notifications.find((n) => n.id === notificationId);
   if (notification?.kind !== NotificationKind.PlayRunWaiting) return null;
-  const [runs, me] = await Promise.all([
-    api.get<Trail[]>(`/api/plays/runs?target_type=${notification.subject_type as PlayType}&target_id=${notification.subject_id}&steps=last`),
-    api.get<MeResponse>("/api/auth/me"),
-  ]);
-  const trail = runs.find((run) => run.starter_id === me.user.id && run.state === "waiting" && run.question && !run.question.answer);
+  const trail = await fetchOwnWaitingRun(notification.subject_type as PlayType, notification.subject_id);
   return trail ? { notification, trail } : null;
 };
 
-// Replaces the push's own notice, under its identifier, with the question and a button per option; any other notice,
-// or a lookup that fails, leaves the push as it came, a tap that opens the card.
+// Swaps the push's notice, same identifier, for the question and its buttons; otherwise the push stays a tap to the card.
 export const presentQuestion = async (notificationId: string, identifier: string | undefined): Promise<void> => {
   const found = await waitingRun(notificationId);
   const item = found && buttonQuestion(found.trail);
@@ -83,13 +76,16 @@ const postAnswer = requires("plays:write", (trailId: string, questionId: string,
 const answered = new Set<string>();
 
 type ActionResponse = Pick<Notifications.NotificationResponse, "actionIdentifier"> & {
-  notification: { request: { identifier: string; content: { title?: string | null; data?: unknown; dataString?: unknown } } };
+  notification: { request: { identifier: string; trigger?: unknown; content: { title?: string | null; data?: unknown; dataString?: unknown } } };
 };
 
-// A button answers the run where it stands; a refused or failed answer turns the notice into a tap that opens the card.
-// False when the response is no question button, so the caller opens it as a tap.
+// A push arrives with a push trigger; only a notice the task scheduled itself, with none, carries trusted answer values.
+const isScheduledHere = (trigger: unknown) => (trigger as { type?: unknown } | null | undefined)?.type !== "push";
+
+// A button on a notice this app scheduled answers the run; false for anything else, a failed answer becomes a tap.
 export const answerFromAction = async (response: ActionResponse): Promise<boolean> => {
   const { request } = response.notification;
+  if (!isScheduledHere(request.trigger)) return false;
   const data = contentData(request.content) as Partial<QuestionPushData>;
   const value = (JSON.parse(data.values ?? "[]") as string[])[Number(response.actionIdentifier)];
   if (!data.trail_id || !data.question_id || value === undefined) return false;
