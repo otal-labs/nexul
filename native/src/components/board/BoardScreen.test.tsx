@@ -54,7 +54,7 @@ const tickets = [
 
 let boardTickets: typeof tickets = tickets;
 let subProgress: object = {};
-let views: object[] = [];
+let views: object[] | Promise<object[]> = [];
 let blockers: object = {};
 
 const mockGet = (url: string) => {
@@ -116,6 +116,22 @@ describe("BoardScreen", () => {
     expect(screen.getByText("Fix login")).toBeTruthy();
     expect(screen.queryByText("Add board")).toBeNull();
     expect(screen.queryByText("Ship it")).toBeNull();
+  });
+
+  test("a cold start with a view open shows no rows until the views arrive", async () => {
+    let arrive: (value: object[]) => void = () => {};
+    views = new Promise((resolve) => (arrive = resolve));
+    useBoardStore.setState({ views: { "p-1": "v-1" } });
+    await renderScreen();
+
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/ticket-views?project_id=p-1"));
+    expect(screen.queryByText("Add board")).toBeNull();
+
+    const filter = { category_id: null, status_ids: ["st-todo"], labels: [], type_id: "", developers: [], unblocked: false, search: "", priorities: [] };
+    await act(async () => arrive([{ id: "v-1", project_id: "p-1", name: "Todo", filter, mine: true, shared: false }]));
+
+    expect(await screen.findByText("Fix login")).toBeTruthy();
+    expect(screen.queryByText("Add board")).toBeNull();
   });
 
   test("a view deleted on the web reads as none, so the board shows every ticket", async () => {

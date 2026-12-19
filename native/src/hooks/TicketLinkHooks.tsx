@@ -92,6 +92,16 @@ const blockerLink = {
     void client.invalidateQueries({ queryKey: [getBlockersKey], exact: true, predicate: () => p.link.kind === "blocked_by" }),
 };
 
+// A merged pull request finishes a blocker with only ticket.finished, so that refetches the map when the ticket blocks one.
+const blockerFinished = {
+  patch: (client: QueryClient, p: { ticket: { id: string } }) =>
+    void client.invalidateQueries({
+      queryKey: [getBlockersKey],
+      exact: true,
+      predicate: (q) => Object.values((q.state.data as Record<string, LinkedTicket[]> | undefined) ?? {}).some((list) => list.some((t) => t.id === p.ticket.id)),
+    }),
+};
+
 // A ticket stays blocked until its blockers reach a done stage, so any move of a ticket or of a column's stage refetches the map.
 const blockersQuery = defineQuery({
   key: getBlockersKey,
@@ -100,6 +110,7 @@ const blockersQuery = defineQuery({
     "ticket.link_created": blockerLink,
     "ticket.link_deleted": blockerLink,
     "ticket.status_changed": "all",
+    "ticket.finished": blockerFinished,
     "ticket.deleted": "all",
     "status.updated": {
       patch: (client, p) =>

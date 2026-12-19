@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 
 import type { LinkedTicket } from "@nexul/client-core/ticketLinks";
 
-import { getSubProgressKey, getTicketLinkSetKey } from "@/hooks/TicketLinkHooks";
+import { getBlockersKey, getSubProgressKey, getTicketLinkSetKey } from "@/hooks/TicketLinkHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
@@ -58,5 +58,13 @@ describe("sub-ticket live frames", () => {
       `${getTicketLinkSetKey} parent`,
       getSubProgressKey,
     ]);
+  });
+
+  test("a blocker finished by a merged pull request refetches the blockers map, and a ticket that blocks nothing leaves it alone", () => {
+    const client = new QueryClient();
+    client.setQueryData([getBlockersKey], { blocked: [linked("blocker")] });
+
+    expect(staleAfter(client, ticketFrame("ticket.finished", "loner"))).toEqual([]);
+    expect(staleAfter(client, ticketFrame("ticket.finished", "blocker"))).toEqual([getBlockersKey]);
   });
 });

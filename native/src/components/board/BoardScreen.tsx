@@ -53,20 +53,22 @@ export const BoardScreen = () => {
   const { data: statuses, error: statusesError, isPending: statusesPending } = useFetchProjectStatuses(boardId);
   const { data: tickets, error: ticketsError, isPending: ticketsPending } = useFetchTicketsByProject(boardId);
   const { data: ticketTypes } = useFetchProjectTicketTypes(boardId);
-  const { data: views } = useFetchTicketViews(boardId);
   const openViewId = useBoardStore((s) => (boardId ? s.views[boardId] : undefined));
+  // Read only with a view open: the sheet reads the list itself, so a board without one sends no request for it.
+  const { data: views, isPending: viewsPending } = useFetchTicketViews(openViewId ? boardId : undefined);
   const view = views?.find((v) => v.id === openViewId);
   const viewFilters = useMemo(() => (view ? [view.filter] : []), [view]);
   const { context: viewContext, pending: viewPending } = useViewContext(boardId, viewFilters);
 
-  const isPending = projectsPending || (!!boardId && (statusesPending || ticketsPending || viewPending));
+  const viewLoading = !!openViewId && (viewsPending || (!!view && viewPending));
+  const isPending = projectsPending || (!!boardId && (statusesPending || ticketsPending || viewLoading));
   const waited = useLoaderShown(isPending);
   const error = projectsError ?? statusesError ?? ticketsError;
   const filteredTickets = useMemo(() => {
-    if (view && viewPending) return undefined;
+    if (viewLoading) return undefined;
     const inView = view ? tickets?.filter(viewMatcher(view.filter, viewContext)) : tickets;
     return mineOnly && me ? inView?.filter((t) => namesAccount(ticketDeveloper(t), me.user) || namesAccount(ticketTester(t), me.user)) : inView;
-  }, [view, viewPending, viewContext, mineOnly, me, tickets]);
+  }, [viewLoading, view, viewContext, mineOnly, me, tickets]);
   const board = project && boardId && statuses && filteredTickets;
   const { data: labelColors } = useBoardLabelColors(boardId);
   const folds = useBoardStore((s) => (project ? s.folds[project.id] : undefined));
