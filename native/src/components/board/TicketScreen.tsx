@@ -7,6 +7,7 @@ import { namesAccount, ticketDeveloper, ticketTester } from "@nexul/client-core/
 import { reportedByMember, TICKET_PAGE_AUTHOR } from "@nexul/client-core/ticketText";
 
 import { ActionButton } from "@/components/action/ActionButton";
+import { TicketClaimField } from "@/components/board/TicketClaim";
 import { TicketPerson } from "@/components/board/TicketPeople";
 import { TicketPriorityField } from "@/components/board/TicketPriorityField";
 import { TicketSubTicketsSection } from "@/components/board/TicketSubTicketsSection";
@@ -26,7 +27,7 @@ import { Text } from "@/components/ui/text";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
-import { useFetchTicket, useOpenTicketThread, useSetTicketPerson } from "@/hooks/TicketHooks";
+import { useFetchTicket, useOpenTicketThread, useReleaseTicketClaim, useSetTicketPerson } from "@/hooks/TicketHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { ticketKey, TicketRole } from "@/models/Ticket";
@@ -45,6 +46,7 @@ export const TicketScreen = () => {
   const workspaceId = useCurrentWorkspaceId();
   const setPerson = useSetTicketPerson();
   const openThread = useOpenTicketThread();
+  const releaseClaim = useReleaseTicketClaim();
   const [muted] = useCSSVariable(["--color-muted-foreground"]);
 
   const status = statuses?.find((s) => s.id === ticket?.status);
@@ -89,10 +91,21 @@ export const TicketScreen = () => {
               <FactRow label="Tester">
                 <TicketPerson holder={ticketTester(ticket)} />
               </FactRow>
+              {ticket.claim && (
+                <FactRow label="Claimed">
+                  <TicketClaimField
+                    projectId={ticket.project_id}
+                    claim={ticket.claim}
+                    releasing={releaseClaim.isPending}
+                    onRelease={() => releaseClaim.mutate({ id: ticket.id })}
+                  />
+                </FactRow>
+              )}
             </View>
 
             {setPerson.error && <ErrorDisplay error={setPerson.error} className="px-0" />}
             {openThread.error && <ErrorDisplay error={openThread.error} className="px-0" />}
+            {releaseClaim.error && <ErrorDisplay error={releaseClaim.error} className="px-0" />}
             <View className="flex-row gap-2">
               {!(me && namesAccount(ticketDeveloper(ticket), me.user)) && (
                 <ActionButton

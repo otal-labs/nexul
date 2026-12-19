@@ -1,3 +1,4 @@
+import type { TicketClaim } from "@nexul/client-core/ticketClaim";
 import { ticketDeveloper, ticketTester, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 
@@ -37,6 +38,8 @@ export interface Ticket {
   priority?: TicketPriority;
   // Who filed it; absent from an older server, which reads as text from outside.
   reporter?: { kind: string };
+  // Absent while nobody holds it, and from a server older than claims.
+  claim?: TicketClaim | undefined;
 }
 
 // Links use the human-readable PREFIX-NUMBER key, falling back to the raw id when the prefix isn't at hand.

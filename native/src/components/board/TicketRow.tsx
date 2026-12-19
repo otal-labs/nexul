@@ -3,12 +3,14 @@ import { Pressable, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 
+import { claimTitle } from "@nexul/client-core/ticketClaim";
 import { subProgressLabel, type SubProgress } from "@nexul/client-core/ticketLinks";
 import { priorityLabel, ticketPriority } from "@nexul/client-core/ticketPriority";
 
 import { BoardDragContext, useCardDrag, useLifted } from "@/components/board/boardDrag";
 import { BoardLabelColorsContext } from "@/components/board/boardLabelColors";
 import { isMarkedPriority, PriorityMark } from "@/components/board/PriorityIcon";
+import { ClaimMark } from "@/components/board/TicketClaim";
 import { labelDot, labelDotStyle } from "@/components/board/ticketTypeColor";
 import { TicketSubProgress } from "@/components/board/TicketSubProgress";
 import { TicketTypeBadge } from "@/components/board/TicketTypeBadge";
@@ -48,6 +50,7 @@ export const TicketRowBody = ({ ticket, stage, projectPrefix, typeName, typeColo
           <View className="flex-row items-center gap-1">
             <Text className="font-mono text-xs text-muted-foreground">{ticketKey(ticket, projectPrefix)}</Text>
             <PriorityMark priority={ticketPriority(ticket)} />
+            <ClaimMark claim={ticket.claim} />
           </View>
           {typeName && <TicketTypeBadge name={typeName} color={typeColor} />}
           {progress && <TicketSubProgress progress={progress} />}
@@ -67,7 +70,7 @@ export const TicketRowBody = ({ ticket, stage, projectPrefix, typeName, typeColo
 // The row reads as one control, so the mark it carries is spoken in its name.
 const rowLabel = (ticket: Ticket, prefix: string | undefined, progress: SubProgress | undefined) => {
   const priority = ticketPriority(ticket);
-  const marks = [isMarkedPriority(priority) && `${priorityLabel(priority)} priority`, progress && subProgressLabel(progress)].filter(Boolean);
+  const marks = [isMarkedPriority(priority) && `${priorityLabel(priority)} priority`, progress && subProgressLabel(progress), ticket.claim && claimTitle(ticket.claim)].filter(Boolean);
   return [`${ticketKey(ticket, prefix)} ${ticket.title}`, ...marks].join(", ");
 };
 

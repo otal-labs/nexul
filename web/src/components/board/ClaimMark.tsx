@@ -1,7 +1,8 @@
 import { LockKeyhole, LockKeyholeOpen } from "lucide-react";
 
+import { claimTitle, type TicketClaim } from "@nexul/client-core/ticketClaim";
+
 import { cn } from "@/lib/utils";
-import { claimTitle, type TicketClaim } from "@/models/Ticket";
 
 // A held ticket is muted like the card's other marks; a lapsed claim is a stall, so it takes the warning hue.
 export const ClaimMark = ({ claim }: { claim?: TicketClaim | undefined }) => {

@@ -1,4 +1,5 @@
 import { personLabel } from "@nexul/client-core/person";
+import { claimTitle, type TicketClaim } from "@nexul/client-core/ticketClaim";
 import { useState } from "react";
 
 import { InlineNotice } from "@/components/InlineNotice";
@@ -7,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { useActiveTrail } from "@/hooks/TrailHooks";
 import { usePerson } from "@/hooks/PeopleHooks";
 import type { PlayType } from "@/models/Play";
-import { claimTitle, type TicketClaim } from "@/models/Ticket";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
