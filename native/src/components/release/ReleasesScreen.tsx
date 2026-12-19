@@ -29,7 +29,7 @@ export const ReleasesScreen = () => {
         <Stack.Screen options={{ title: "Releases" }} />
         <ScreenHeader eyebrow={project?.name} title="Releases" meta={data && countLine(data.total)} className="pt-2" />
         {isPending && <LoadingDisplay message="Loading releases" />}
-        {error && <ErrorDisplay error={error} />}
+        {error && <ErrorDisplay error={error} notFound="This project doesn't exist or you can't open it." />}
         {data && data.items.length === 0 && <EmptyState icon={Package} title="No releases yet" message="Releases added on the web show here." />}
         {data && data.items.length > 0 && (
           <View className="mx-4 overflow-hidden rounded-xl border border-border bg-card">
