@@ -1,4 +1,5 @@
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import Package from "lucide-react-native/icons/package";
 import { ScrollView, View } from "react-native";
 
 import type { Area } from "@nexul/client-core/permissions";
@@ -10,12 +11,14 @@ import { ProjectMark } from "@/components/ProjectMark";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { StatusPageSection } from "@/components/project/StatusPageSection";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { SettingsCard } from "@/components/SettingsCard";
+import { SettingsRow } from "@/components/settings/SettingsRow";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 
-export type ProjectSettingsSection = "statusPage";
+export type ProjectSettingsSection = "releases" | "statusPage";
 
-const SECTION_AREA: Record<ProjectSettingsSection, Area> = { statusPage: "stacks" };
+const SECTION_AREA: Record<ProjectSettingsSection, Area> = { releases: "tickets", statusPage: "stacks" };
 
 // The sections of a project's settings this viewer may read there, undefined until permissions arrive; the board's gear
 // and this screen both follow it, so a new section is one line here.
@@ -27,6 +30,7 @@ export const useProjectSettingsSections = (projectId: string | undefined): Proje
 
 // What the phone shows of a project's settings; each section follows what the viewer may read in this project.
 export const ProjectSettingsScreen = () => {
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const workspace = useSelectedWorkspace();
   const { data: project, error, isPending } = useFetchProject(id);
@@ -43,6 +47,11 @@ export const ProjectSettingsScreen = () => {
         )}
         {project && (
           <View className="gap-6 px-4">
+            {sections?.includes("releases") && (
+              <SettingsCard>
+                <SettingsRow first icon={Package} label="Releases" onPress={() => router.push(`/board/releases/${project.id}`)} />
+              </SettingsCard>
+            )}
             {sections?.includes("statusPage") && <StatusPageSection projectId={project.id} />}
             {sections?.length === 0 && <EmptyRow message="Nothing here you can read in this project." />}
           </View>

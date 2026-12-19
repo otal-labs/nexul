@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { RELEASE_LIST_LIMIT, RELEASE_TICKET_LIMIT, releaseListsTicket } from "@nexul/client-core/releases";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
@@ -11,11 +12,6 @@ export const getReleasesKey = "getReleases";
 export const getReleaseKey = "getRelease";
 export const getReleaseTicketsKey = "getReleaseTickets";
 export const getTicketReleaseKey = "getTicketRelease";
-
-// A release page lists at most this many tickets; the rest are counted, not shown.
-export const RELEASE_TICKET_LIMIT = 100;
-// The project's releases a list or picker reads; a project with more shows its newest.
-const RELEASE_LIST_LIMIT = 100;
 
 export const useFetchReleases = (projectId: string | undefined, archived = false) =>
   useQuery({
@@ -130,9 +126,8 @@ interface TicketFrame {
   ticket: { id: string };
 }
 
-// An open release page holds a ticket's title, column and developer, so a change to one it lists refetches it.
 const refetchListing = (client: QueryClient, ticketId: string) =>
-  refetchHolding<Page<ReleaseEntry>>(client, [getReleaseTicketsKey], (page) => page.items.some((entry) => entry.id === ticketId));
+  refetchHolding<Page<ReleaseEntry>>(client, [getReleaseTicketsKey], (page) => releaseListsTicket(page, ticketId));
 
 export const releaseFollower: LiveFollower = {
   ...followEach(["release.created", "release.updated", "release.shipped"], ({ release, ticket_id }: ReleaseFrame, { client }) =>

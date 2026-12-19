@@ -1,6 +1,8 @@
 import { XIcon } from "lucide-react";
 import { Link } from "react-router";
 
+import { releaseTicketKey } from "@nexul/client-core/releases";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { PRChip } from "@/components/ticket/PRChip";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
@@ -20,7 +22,7 @@ export const ReleaseTicketRow = ({ entry, releaseProjectId }: ReleaseTicketRowPr
   const { data: projects } = useFetchProjects();
   const setRelease = useSetTicketRelease();
   const project = projects?.find((p) => p.id === entry.project_id);
-  const key = project ? `${project.prefix}-${entry.number}` : "";
+  const key = releaseTicketKey(entry, projects);
 
   return (
     <li className="group flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 py-2 pr-1 text-sm">
