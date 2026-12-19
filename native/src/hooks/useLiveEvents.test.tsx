@@ -12,6 +12,7 @@ import { getChatConversationsKey, getChatMessagesKey, getChatUnreadKey } from "@
 import { getDeployKey, getDeployLogKey } from "@/hooks/DeployHooks";
 import { getDocClarificationKey, getDocKey, getDocsKey } from "@/hooks/DocHooks";
 import { getDocTrashKey } from "@/hooks/DocTrashHooks";
+import { getMemoryProposalsKey } from "@/hooks/MemoryProposalHooks";
 import { getNotificationsKey, getUnreadCountKey } from "@/hooks/NotificationHooks";
 import { getWorkspacePeopleKey } from "@/hooks/PeopleHooks";
 import { getStackKey } from "@/hooks/StackHooks";
@@ -259,6 +260,16 @@ describe("dispatch", () => {
     expect(client.getQueryState([getTicketsByProjectKey, "p-1"])?.isInvalidated).toBe(true);
     expect(client.getQueryState([getTicketsByProjectKey, "p-2"])?.isInvalidated).toBe(true);
     expect(client.getQueryState([getTicketsByProjectKey, "p-3"])?.isInvalidated).toBe(false);
+  });
+
+  test.each(["memory.proposed", "memory_proposal.accepted", "memory_proposal.dismissed"])("%s refetches its project's open proposals and no other project's", (topic) => {
+    const client = new QueryClient();
+    ["p-1", "p-2"].forEach((projectId) => client.setQueryData([getMemoryProposalsKey, projectId], []));
+
+    dispatch(client)({ topic, type: "event", payload: { proposal_id: "mp-1", project_id: "p-1" } });
+
+    expect(client.getQueryState([getMemoryProposalsKey, "p-1"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState([getMemoryProposalsKey, "p-2"])?.isInvalidated).toBe(false);
   });
 
   test.each([

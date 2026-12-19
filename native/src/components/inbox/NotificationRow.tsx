@@ -44,6 +44,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.TicketDueSoon]: "Due soon",
   [NotificationKind.SweepFinished]: "Sweep finished",
   [NotificationKind.TokenRejected]: "Token rejected",
+  [NotificationKind.MemoryProposed]: "Memory proposed",
 };
 
 interface NotificationRowProps {

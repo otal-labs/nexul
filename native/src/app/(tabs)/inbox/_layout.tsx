@@ -1,5 +1,14 @@
-import { TabStack } from "@/components/TabStack";
+import { Stack } from "expo-router";
+
+import { stackOptions, tabRootOptions } from "@/lib/stackOptions";
+
+export const unstable_settings = { initialRouteName: "index" };
 
 export default function InboxLayout() {
-  return <TabStack title="Inbox" />;
+  return (
+    <Stack screenOptions={stackOptions}>
+      <Stack.Screen name="index" options={{ ...tabRootOptions, title: "Inbox" }} />
+      <Stack.Screen name="proposals/[projectId]" options={{ title: "" }} />
+    </Stack>
+  );
 }

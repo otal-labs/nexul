@@ -31,6 +31,8 @@ export const subjectRoute = (notification: Notification, canReadTickets: boolean
   if (notification.subject_type === SubjectType.Meeting) return `/more/calendar/${notification.subject_id}`;
   // Only the machine's managers are told, and one who no longer sees it gets the plain not-found state.
   if (notification.subject_type === SubjectType.Machine) return `/more/runners/machine/${notification.subject_id}`;
+  // Only people who may write the project's memories are told, so the screen opens for whoever gets the notice.
+  if (notification.subject_type === SubjectType.MemoryProposals) return `/inbox/proposals/${notification.subject_id}`;
   return null;
 };
 

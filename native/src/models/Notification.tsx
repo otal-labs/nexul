@@ -28,6 +28,7 @@ export const NotificationKind = {
   TicketDueSoon: "ticket.due_soon",
   SweepFinished: "auto_play.sweep_finished",
   TokenRejected: "secret_manager.token_rejected",
+  MemoryProposed: "memory.proposed",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -48,6 +49,8 @@ export const SubjectType = {
   SecretsManager: "secrets_manager",
   // Opens the machine's disk and memory under More, Runners.
   Machine: "machine",
+  // Opens the project's open memory proposals; the id is the project's.
+  MemoryProposals: "memory_proposals",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];
