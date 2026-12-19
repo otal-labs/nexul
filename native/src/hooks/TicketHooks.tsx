@@ -132,6 +132,26 @@ export const useSetTicketPerson = () => {
   });
 };
 
+// A tick sends the whole body from the copy shown, with its updated_at, so a save made since is refused, not overwritten.
+export const useTickTicketTask = () => {
+  const client = useQueryClient();
+  const showBody = (id: string, body: string) => client.setQueriesData<Ticket>(recordQueries(getTicketKey, id), (old) => old && { ...old, body });
+  return useMutation({
+    mutationFn: requires("tickets:write", ({ ticket, body }: { ticket: Ticket; body: string }) =>
+      api.patch<Ticket>(`/api/tickets/${ticket.id}`, { title: ticket.title, body, expected_updated_at: ticket.updated_at }),
+    ),
+    onMutate: async ({ ticket, body }) => {
+      await client.cancelQueries(recordQueries(getTicketKey, ticket.id));
+      showBody(ticket.id, body);
+    },
+    onError: (_, { ticket }) => {
+      showBody(ticket.id, ticket.body);
+      void client.invalidateQueries(recordQueries(getTicketKey, ticket.id));
+    },
+    onSuccess: (ticket) => takeTicket(client, ticket),
+  });
+};
+
 export const useSetTicketPriority = () => {
   const client = useQueryClient();
   return useMutation({

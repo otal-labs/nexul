@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
-import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
@@ -12,7 +12,7 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 // The shared renderer pulls in the app query client and native markdown; the ticket screen only needs the body text.
 jest.mock("@/components/chat/MessageBody", () => {
   const { Text } = jest.requireActual("react-native");
-  return { MessageBody: ({ body }: { body: string }) => <Text>{body}</Text> };
+  return { MessageBody: ({ body, onTaskPress }: { body: string; onTaskPress?: unknown }) => <Text onTaskPress={onTaskPress}>{body}</Text> };
 });
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), patch: jest.fn(), post: jest.fn() } }));
 
@@ -29,6 +29,7 @@ const statuses = [{ id: "st-open", name: "Open", position: 0, kind: "backlog" }]
 const ticketTypes = [{ id: "ty-1", name: "bug", color: "" }];
 const ticket = {
   id: "t-1",
+  updated_at: "2026-12-19T10:00:00Z",
   project_id: "p-1",
   type_id: "ty-1",
   title: "Fix login",
@@ -52,6 +53,7 @@ const mockGet = (url: string) => {
   if (url === "/api/workspaces/ws-1/me") return Promise.resolve(myRole);
   if (url === "/api/tickets/t-1") return Promise.resolve(currentTicket);
   if (url === "/api/tickets/t-1/ticket-links") return Promise.resolve(links);
+  if (url === "/api/tickets/t-1/evidence") return Promise.resolve({ checklist: { done: 1, total: 2 } });
   if (url.startsWith("/api/projects/")) return Promise.resolve(project);
   if (url.startsWith("/api/statuses")) return Promise.resolve(statuses);
   if (url.startsWith("/api/ticket-types")) return Promise.resolve(ticketTypes);
@@ -151,6 +153,46 @@ describe("TicketScreen", () => {
     await userEvent.setup().press(screen.getByRole("link", { name: "NEX-14 Lock after five tries, Not done" }));
 
     expect(mockPush).toHaveBeenCalledWith("/board/ticket/t-3");
+  });
+
+  test("a Definition of done shows its count from the evidence, and a ticked box saves from the copy shown", async () => {
+    const body = "## Definition of done\n\n- [x] Tests added\n- [ ] Guide page updated";
+    currentTicket = { ...ticket, body };
+    jest.mocked(api.patch).mockResolvedValue({ ...currentTicket, body: body.replace("- [ ] Guide", "- [x] Guide"), updated_at: "2026-12-19T10:01:00Z" });
+    await renderScreen();
+
+    expect(await screen.findByLabelText("1 of 2 done")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(body).props.onTaskPress).toBeDefined());
+    await act(async () => fireEvent(screen.getByText(body), "taskPress", 1, "Guide page updated"));
+
+    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1", {
+      title: "Fix login",
+      body: body.replace("- [ ] Guide", "- [x] Guide"),
+      expected_updated_at: "2026-12-19T10:00:00Z",
+    });
+  });
+
+  test("a body without the section reads no evidence, and a role that can't write the ticket can't tick", async () => {
+    myRole = { role_name: "Client", permissions: ["tickets:read"], show_locked_actions: false };
+    currentTicket = { ...ticket, body: "- [ ] Tests added" };
+    await renderScreen();
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/me"));
+    await act(async () => {});
+
+    expect(screen.getByText("- [ ] Tests added").props.onTaskPress).toBeUndefined();
+    expect(api.get).not.toHaveBeenCalledWith("/api/tickets/t-1/evidence");
+  });
+
+  test("a save refused because the body moved shows why and keeps the body the server has", async () => {
+    currentTicket = { ...ticket, body: "- [ ] Tests added" };
+    jest.mocked(api.patch).mockRejectedValue(new ApiError(409, { message: "Someone saved this ticket since you opened it" }, "PATCH failed: 409"));
+    await renderScreen();
+    await waitFor(() => expect(screen.getByText("- [ ] Tests added").props.onTaskPress).toBeDefined());
+
+    await act(async () => fireEvent(screen.getByText("- [ ] Tests added"), "taskPress", 0, "Tests added"));
+
+    expect(await screen.findByText(/Someone saved this ticket since you opened it/)).toBeTruthy();
+    expect(screen.getByText("- [ ] Tests added")).toBeTruthy();
   });
 
   test("a ticket whose project is taken away while open turns revoked, not deleted", async () => {

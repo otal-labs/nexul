@@ -16,8 +16,17 @@ const mono = "JetBrains Mono";
 
 // The native renderer cannot read the stylesheet, so it takes the same tokens as values.
 const useMarkdownStyle = (): MarkdownStyle => {
-  const [fg, muted, line, fill] = useCSSVariable(["--color-foreground", "--color-muted-foreground", "--color-border", "--color-surface-2"]);
+  const [fg, muted, line, fill, ember, onEmber, field] = useCSSVariable([
+    "--color-foreground",
+    "--color-muted-foreground",
+    "--color-border",
+    "--color-surface-2",
+    "--color-brand",
+    "--color-brand-foreground",
+    "--color-input",
+  ]);
   const [foreground, mutedForeground, border, surface] = [String(fg), String(muted), String(line), String(fill)];
+  const [brand, brandForeground, input] = [String(ember), String(onEmber), String(field)];
   return useMemo(() => {
     const body = { fontFamily: sans, fontSize: 15, lineHeight: 21, color: foreground };
     const heading = { fontFamily: sans, fontWeight: "600", color: foreground };
@@ -33,6 +42,8 @@ const useMarkdownStyle = (): MarkdownStyle => {
       blockquote: { ...body, color: mutedForeground, borderColor: border, backgroundColor: "transparent" },
       code: { fontFamily: mono, color: foreground, backgroundColor: surface, borderColor: border },
       thematicBreak: { color: border, height: 1 },
+      // The web's box: an outline, filled with the ember once ticked; the line keeps its own colour.
+      taskList: { borderColor: input, checkedColor: brand, checkmarkColor: brandForeground, checkedTextColor: foreground, checkedStrikethrough: false },
       inlineImage: { size: 15 },
       codeBlock: {
         fontFamily: mono,
@@ -45,7 +56,7 @@ const useMarkdownStyle = (): MarkdownStyle => {
         padding: 10,
       },
     };
-  }, [foreground, mutedForeground, border, surface]);
+  }, [foreground, mutedForeground, border, surface, brand, brandForeground, input]);
 };
 
 // Web doc and ticket pages under a workspace slug, which a ticket key needs, and a mention's own /docs/<id> or /tickets/<id>.
@@ -97,11 +108,16 @@ const timeAt = (url: string): OpenTime | null => {
   return part?.kind === "time" ? { time: part.time, at: null } : null;
 };
 
+// A tapped box: its index among this text's boxes and the line's plain text.
+export type TaskPress = (index: number, text: string) => void;
+
 interface MessageMarkdownProps {
   markdown: string;
+  // Set where a tick saves; without it the boxes are inert, so a tap never shows a tick nothing kept.
+  onTaskPress?: TaskPress | undefined;
 }
 
-export const MessageMarkdown = ({ markdown }: MessageMarkdownProps) => {
+export const MessageMarkdown = ({ markdown, onTaskPress }: MessageMarkdownProps) => {
   const canReadTickets = useAreaAccess()?.("tickets") ?? false;
   const live = useMemo(() => hasRelativeTime(markdown), [markdown]);
   // Only a message with a relative time follows the clock, so the minute tick leaves every other one alone.
@@ -115,7 +131,14 @@ export const MessageMarkdown = ({ markdown }: MessageMarkdownProps) => {
   };
   return (
     <>
-      <EnrichedMarkdownText markdown={timed} flavor="github" markdownStyle={useMarkdownStyle()} onLinkPress={onLinkPress} />
+      <EnrichedMarkdownText
+        markdown={timed}
+        flavor="github"
+        markdownStyle={useMarkdownStyle()}
+        onLinkPress={onLinkPress}
+        enableTaskListItemToggle={!!onTaskPress}
+        onTaskListItemPress={({ index, text }) => onTaskPress?.(index, text)}
+      />
       <DiscordTimePopover open={open} onClose={() => setOpen(null)} />
     </>
   );
