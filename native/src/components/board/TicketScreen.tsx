@@ -21,6 +21,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Microheader } from "@/components/Microheader";
+import { ActiveRunLine } from "@/components/plays/ActiveRunLine";
 import { TargetPlaysSection } from "@/components/plays/TargetPlaysSection";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -158,6 +159,8 @@ export const TicketScreen = () => {
             </View>
 
             <TicketSubTicketsSection ticketId={ticket.id} />
+
+            <ActiveRunLine targetType="ticket" targetId={ticket.id} tab="board" />
 
             <TargetPlaysSection targetType="ticket" targetId={ticket.id} projectId={ticket.project_id} stage={status?.kind} tab="board" />
 
