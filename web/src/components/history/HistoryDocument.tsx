@@ -2,7 +2,7 @@ import { editedBarClass, HistoryRunBox } from "@/components/history/HistoryRunBo
 import { HistoryText } from "@/components/history/HistoryText";
 import { displayTitleClass } from "@/components/PageHeader";
 import { cn } from "@/lib/utils";
-import type { DiffSegment } from "@/utils/DiffUtility";
+import type { DiffSegment } from "@nexul/client-core/diff";
 import type { HistoryRun } from "@/utils/HistoryBlocksUtility";
 
 interface HistoryDocumentProps {

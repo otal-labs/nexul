@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+import type { DocChangeRequest } from "@nexul/client-core/docChanges";
 import { personLabel } from "@nexul/client-core/person";
 
 import { formatUpdatedAgo } from "@/components/doc/docTime";
@@ -9,7 +10,6 @@ import { PersonAvatar } from "@/components/PersonAvatar";
 import { Button } from "@/components/ui/button";
 import { useDecideDocChange } from "@/hooks/DocHooks";
 import { usePerson } from "@/hooks/PeopleHooks";
-import type { DocChangeRequest } from "@/models/Doc";
 import { bodyToBlocks, diffBlocks, groupRuns } from "@/utils/HistoryBlocksUtility";
 
 interface DocChangeCardProps {

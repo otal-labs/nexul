@@ -10,6 +10,8 @@ import CircleHelp from "lucide-react-native/icons/circle-question-mark";
 import CircleX from "lucide-react-native/icons/circle-x";
 import FilePenLine from "lucide-react-native/icons/file-pen-line";
 import FilePlus from "lucide-react-native/icons/file-plus";
+import GitPullRequestArrow from "lucide-react-native/icons/git-pull-request-arrow";
+import GitPullRequestClosed from "lucide-react-native/icons/git-pull-request-closed";
 import KeyRound from "lucide-react-native/icons/key-round";
 import Laptop from "lucide-react-native/icons/laptop";
 import Lightbulb from "lucide-react-native/icons/lightbulb";
@@ -32,6 +34,8 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.DocMentioned]: AtSign,
   [NotificationKind.DocQuestionsAsked]: MessageCircleQuestion,
   [NotificationKind.DocQuestionsAnswered]: MessageSquareReply,
+  [NotificationKind.DocChangeProposed]: GitPullRequestArrow,
+  [NotificationKind.DocChangeDecided]: GitPullRequestClosed,
   [NotificationKind.MemoryUpdated]: Brain,
   [NotificationKind.PlayRunFinished]: Sparkles,
   [NotificationKind.PlayRunWaiting]: CircleHelp,

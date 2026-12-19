@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 
 import type { HistoryBodyKind } from "@/models/History";
-import { diffLines, diffWords, type DiffSegment } from "@/utils/DiffUtility";
+import { diffLines, diffWords, type DiffSegment } from "@nexul/client-core/diff";
 import { parseBodyToJSON } from "@/utils/RichtextUtility";
 
 export type HistoryBlockKind = "heading" | "paragraph" | "bullet" | "ordered" | "todo" | "done" | "quote" | "code" | "line" | "other";

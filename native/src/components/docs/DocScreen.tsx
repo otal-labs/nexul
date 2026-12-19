@@ -4,6 +4,7 @@ import { ScrollView, View } from "react-native";
 
 import { CalendarTitleContext } from "@/components/chat/calendarTitle";
 import { DocBody } from "@/components/docs/DocBody";
+import { DocChangesPanel } from "@/components/docs/changes/DocChangesPanel";
 import { DocCommentsSection } from "@/components/docs/comments/DocCommentsSection";
 import { TargetPlaysSection } from "@/components/plays/TargetPlaysSection";
 import { DocQuestionsPanel } from "@/components/docs/clarification/DocQuestionsPanel";
@@ -21,7 +22,7 @@ import type { Doc } from "@/models/Doc";
 
 interface DocScreenProps {
   docId: string;
-  // A notice about questions opens the screen on them.
+  // A notice about questions or a change request opens the screen on them.
   openedOn?: DocView;
 }
 
@@ -40,11 +41,11 @@ const DocMeta = ({ doc }: { doc: Doc }) => (
 );
 
 const DocSides = ({ doc, openedOn }: { doc: Doc; openedOn: DocView }) => {
-  const { switchable, waiting, view, setView } = useDocView(doc.id, openedOn);
+  const { switchable, questions, waiting, changes, view, setView } = useDocView(doc.id, openedOn);
   return (
     <>
       <ScreenHeader title={doc.title} meta={<DocMeta doc={doc} />} className="pt-2" />
-      {switchable && <DocViewSwitch view={view} waiting={waiting} onChange={setView} />}
+      {switchable && <DocViewSwitch view={view} questions={questions} waiting={waiting} changes={changes} onChange={setView} />}
       {view === "doc" && (
         <View className="mx-3 rounded-xl border border-border bg-card px-4 py-5">
           <CalendarTitleContext value={doc.title}>
@@ -63,6 +64,7 @@ const DocSides = ({ doc, openedOn }: { doc: Doc; openedOn: DocView }) => {
         </View>
       )}
       {view === "questions" && <DocQuestionsPanel doc={doc} />}
+      {view === "changes" && <DocChangesPanel doc={doc} />}
     </>
   );
 };

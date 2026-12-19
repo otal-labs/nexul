@@ -41,6 +41,8 @@ describe("NotificationRow", () => {
   test.each([
     ["doc.questions_asked", "New questions on Spec", "New questions"],
     ["doc.questions_answered", "Questions answered on Spec", "Questions answered"],
+    ["doc.change_proposed", "Change requested on Spec", "Change requested"],
+    ["doc.change_decided", "Change accepted on Spec", "Change decided"],
   ] as const)("a %s notice labels itself", async (kind, title, label) => {
     await render(<NotificationRow notification={{ ...unread, kind, subject_type: "doc", subject_title: title }} onPress={jest.fn()} onMarkRead={jest.fn()} onMarkUnread={jest.fn()} />);
 

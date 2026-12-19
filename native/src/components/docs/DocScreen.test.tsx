@@ -1,10 +1,12 @@
 import type { Clarification, ClarificationQuestion, ClarificationRound } from "@nexul/client-core/clarification";
+import type { DocChangeRequests } from "@nexul/client-core/docChanges";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { DocScreen } from "@/components/docs/DocScreen";
+import type { DocView } from "@/hooks/useDocView";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), put: jest.fn(), delete: jest.fn() } }));
 jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
@@ -47,15 +49,16 @@ const clarification = (rounds: ClarificationRound[], extra: Partial<Clarificatio
 
 const waiting = clarification([round([question("q1"), question("q2")])]);
 
-const serve = (clarificationBody: Clarification | ApiError) =>
+const serve = (clarificationBody: Clarification | ApiError, changes?: DocChangeRequests) =>
   jest.mocked(api.get).mockImplementation((path: string) => {
     if (path === "/api/docs/doc-1") return Promise.resolve(doc);
+    if (path === "/api/docs/doc-1/change-requests") return changes ? Promise.resolve(changes) : Promise.reject(new ApiError(404, null, "not found"));
     if (path !== "/api/docs/doc-1/clarification") return Promise.reject(new Error(`unexpected GET ${path}`));
     if (clarificationBody instanceof ApiError) return Promise.reject(clarificationBody);
     return Promise.resolve(clarificationBody);
   });
 
-const renderScreen = async (openedOn?: "doc" | "questions") => {
+const renderScreen = async (openedOn?: DocView) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rendered = await render(
     <QueryClientProvider client={client}>
@@ -70,6 +73,22 @@ beforeEach(() => {
   jest.mocked(api.put).mockReset();
   jest.mocked(api.delete).mockReset();
   mockCanWrite = true;
+});
+
+describe("DocScreen changes", () => {
+  test("a change waiting puts Changes and its count on the switch, and opened on Changes it goes straight to them", async () => {
+    const changes = { open: 1, can_decide: false, items: [] };
+    serve(clarification([]), changes);
+    const { unmount } = await renderScreen();
+    expect(await screen.findByLabelText("Changes, 1 waiting")).toBeTruthy();
+    expect(screen.queryByLabelText(/^Questions/)).toBeNull();
+    await unmount();
+
+    serve(clarification([]), changes);
+    await renderScreen("changes");
+    expect(await screen.findByText(/1 change waits for review/)).toBeTruthy();
+    expect(screen.queryByText("The doc body")).toBeNull();
+  });
 });
 
 describe("DocScreen questions", () => {

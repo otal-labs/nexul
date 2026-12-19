@@ -10,6 +10,7 @@ import { getMeKey } from "@/hooks/AuthHooks";
 import { getDueTicketsKey, getMeetingKey, getMeetingsKey } from "@/hooks/CalendarHooks";
 import { getChatConversationsKey, getChatMessagesKey, getChatUnreadKey } from "@/hooks/ChatHooks";
 import { getDeployKey, getDeployLogKey } from "@/hooks/DeployHooks";
+import { getDocChangeRequestsKey } from "@/hooks/DocChangeHooks";
 import { getDocClarificationKey, getDocKey, getDocsKey } from "@/hooks/DocHooks";
 import { getDocTrashKey } from "@/hooks/DocTrashHooks";
 import { getMemoryProposalsKey } from "@/hooks/MemoryProposalHooks";
@@ -152,10 +153,13 @@ describe("dispatch", () => {
     ["meeting.cancelled", { meeting: { id: "rec-1", workspace_id: "ws-1" } }, [getMeetingKey]],
     ["meeting.restored", { meeting: { id: "rec-1", workspace_id: "ws-1" } }, [getMeetingKey]],
     ["meeting.replied", { meeting_id: "rec-1", workspace_id: "ws-1" }, [getMeetingKey]],
-    ["doc.updated", { doc: { id: "rec-1", title: "Spec", version: 2 } }, [getDocKey]],
+    ["doc.updated", { doc: { id: "rec-1", title: "Spec", version: 2 } }, [getDocKey, getDocChangeRequestsKey]],
     ["doc.trashed", { id: "rec-1", project_id: "p-1", purge_at: "2027-01-09T00:00:00Z" }, [getDocKey]],
     ["doc.restored", { doc: { id: "rec-1", project_id: "p-1" }, folder_gone: false }, [getDocKey]],
     ["doc.clarification.answer_saved", { doc: { id: "rec-1", project_id: "p-1", title: "Spec" }, round: 1, question_id: "q-1" }, [getDocClarificationKey]],
+    ["doc.change_proposed", { doc: { id: "rec-1", project_id: "p-1", title: "Spec" }, change_request_id: "cr-1", state: "open", proposed_by: "u1" }, [getDocChangeRequestsKey]],
+    ["doc.change_accepted", { doc: { id: "rec-1", project_id: "p-1", title: "Spec" }, change_request_id: "cr-1", state: "accepted", proposed_by: "u1" }, [getDocChangeRequestsKey]],
+    ["doc.change_declined", { doc: { id: "rec-1", project_id: "p-1", title: "Spec" }, change_request_id: "cr-1", state: "declined", proposed_by: "u1" }, [getDocChangeRequestsKey]],
     ["deploy.updated", { id: "rec-1", status: "running" }, [getDeployKey, getDeployLogKey]],
   ])("%s refetches only the record it names", (topic, payload, keys) => {
     const client = new QueryClient();
