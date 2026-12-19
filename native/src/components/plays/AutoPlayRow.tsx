@@ -4,10 +4,12 @@ import { autoPlayTitle, FIELD_LABELS, normalRunOn, opLabel, runOnPhrase, ruleTex
 import { personLabel } from "@nexul/client-core/person";
 import { PLAY_STAGE_LABELS, type PlayStage } from "@nexul/client-core/plays";
 
+import { ActionButton } from "@/components/action/ActionButton";
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { DryRunResult } from "@/components/plays/DryRunResult";
 import { Text } from "@/components/ui/text";
-import { useSetAutoPlayEnabled } from "@/hooks/PlayHooks";
+import { useDryRunAutoPlay, useSetAutoPlayEnabled } from "@/hooks/PlayHooks";
 import { usePersonLookup } from "@/hooks/PeopleHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { cn } from "@/lib/utils";
@@ -42,10 +44,13 @@ const useRuleLabel = (workspaceId: string) => {
   };
 };
 
-// The auto play as the web's sentence: its moment, its conditions in words, whose computers it runs on; and its switch.
+// The auto play as the web's sentence: its moment, its conditions in words, whose computers it runs on; its switch, and on a ticket play its Test.
 export const AutoPlayRow = ({ autoPlay, subject, first }: AutoPlayRowProps) => {
   const label = useRuleLabel(autoPlay.workspace_id);
   const update = useSetAutoPlayEnabled();
+  const dryRun = useDryRunAutoPlay();
+  // An answer for an older version of this auto play no longer says what it would do.
+  const answer = dryRun.variables?.updated_at === autoPlay.updated_at ? dryRun.data : undefined;
   const person = usePersonLookup(autoPlay.workspace_id);
   const isPerson = normalRunOn(autoPlay.run_on) === "person";
   const unpicked = isPerson && autoPlay.run_as === "";
@@ -74,6 +79,23 @@ export const AutoPlayRow = ({ autoPlay, subject, first }: AutoPlayRowProps) => {
         />
       </View>
       {update.error && <ErrorDisplay error={update.error} className="px-0" />}
+      {subject === "ticket" && (
+        <ActionButton
+          permission="autoplays:write"
+          verb="test auto plays"
+          name={`Test ${autoPlayTitle(autoPlay, subject)}`}
+          aria-label={`Test ${autoPlayTitle(autoPlay, subject)}`}
+          variant="outline"
+          size="sm"
+          className="self-start"
+          aria-busy={dryRun.isPending}
+          onPress={() => dryRun.mutate(autoPlay)}
+        >
+          <Text>{dryRun.isPending ? "Testing…" : answer ? "Test again" : "Test"}</Text>
+        </ActionButton>
+      )}
+      {dryRun.error && <ErrorDisplay error={dryRun.error} className="px-0" />}
+      {answer && <DryRunResult run={answer} />}
     </View>
   );
 };
