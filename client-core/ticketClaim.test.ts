@@ -8,7 +8,7 @@ describe("ticket claim wording", () => {
     expect(claimValue({ by: "alice" })).toBe("alice · lapsed");
   });
 
-  it("names the lease end as a zero-padded local clock time", () => {
+  it("names the lease end as the local clock time", () => {
     const until = new Date(2026, 11, 19, 9, 5).toISOString();
     expect(claimTitle({ by: "alice", until })).toBe("Claimed by alice until 09:05");
     expect(claimValue({ by: "alice", until })).toBe("alice · until 09:05");

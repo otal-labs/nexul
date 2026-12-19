@@ -4,13 +4,11 @@ export interface TicketClaim {
   until?: string;
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
-// Hours and minutes by hand: the phone's engine formats locale times unevenly, and both clients must read the same.
+// The web's clock: the viewer's locale and its digits, on a 24-hour cycle; an unreadable time shows as sent.
 const clock = (iso: string): string => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 };
 
 // Names who holds the ticket and until when, or that their claim lapsed unrenewed.
