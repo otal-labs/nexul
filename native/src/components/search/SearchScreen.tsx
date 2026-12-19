@@ -20,6 +20,7 @@ export const searchHitRoute = (hit: SearchHit): Href => {
   if (hit.type === "pull_request") return `/board/ticket/${hit.ticket_id ?? ""}`;
   if (hit.type === "stack") return `/deploys/stack/${hit.id}`;
   if (hit.type === "channel") return `/chat/${hit.id}`;
+  if (hit.type === "release") return `/board/release/${hit.id}`;
   return `/more/docs/${hit.id}`;
 };
 
@@ -47,7 +48,7 @@ export const SearchScreen = () => {
           clearButtonMode="while-editing"
         />
       </View>
-      {!typed && <EmptyState icon={SearchIcon} title="Search this workspace" message="Tickets, docs, pull requests, stacks and channels you can open." />}
+      {!typed && <EmptyState icon={SearchIcon} title="Search this workspace" message="Tickets, docs, pull requests, stacks, channels and releases you can open." />}
       {waiting && groups.length === 0 && <LoadingDisplay message="Searching" />}
       {typed && error && <ErrorDisplay error={error} />}
       {typed && !waiting && data && groups.length === 0 && (

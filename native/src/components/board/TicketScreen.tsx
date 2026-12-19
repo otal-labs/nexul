@@ -24,6 +24,7 @@ import { Microheader } from "@/components/Microheader";
 import { ActiveRunLine } from "@/components/plays/ActiveRunLine";
 import { TargetPlaysSection } from "@/components/plays/TargetPlaysSection";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
+import { TicketReleaseField } from "@/components/release/TicketReleaseField";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
@@ -132,6 +133,9 @@ export const TicketScreen = () => {
                   </Text>
                 </FactRow>
               )}
+              <FactRow label="Release">
+                <TicketReleaseField ticketId={ticket.id} />
+              </FactRow>
             </View>
 
             {setPerson.error && <ErrorDisplay error={setPerson.error} className="px-0" />}
