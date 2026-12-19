@@ -58,6 +58,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.SweepFinished]: MoonStar,
   [NotificationKind.TokenRejected]: KeyRound,
   [NotificationKind.MemoryProposed]: Lightbulb,
+  [NotificationKind.AgentAsked]: MessageCircleQuestion,
 };
 
 // The notices that carry a state draw their icon in its hue, the web's table; every other kind stays muted.
@@ -72,4 +73,5 @@ export const notificationKindTone: Partial<Record<NotificationKind, "destructive
   [NotificationKind.CheckSwitchedOff]: "warning",
   [NotificationKind.PlayRunWaiting]: "warning",
   [NotificationKind.TicketDueSoon]: "warning",
+  [NotificationKind.AgentAsked]: "warning",
 };

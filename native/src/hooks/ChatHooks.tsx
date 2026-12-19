@@ -177,6 +177,15 @@ export const useEditMessage = () => {
   });
 };
 
+// Agreeing to another member's agent's question starts your own Agent on it; declining ends it (ADR 0302).
+export const useDecideAsk = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("none", ({ messageId, accept }: { messageId: string; accept: boolean }) => api.put<Message>(`/api/chat/messages/${messageId}/ask`, { accept })),
+    onSuccess: (message) => upsertCachedMessage(client, message),
+  });
+};
+
 export const useDeleteMessage = (conversationId: string) => {
   const client = useQueryClient();
   return useMutation({

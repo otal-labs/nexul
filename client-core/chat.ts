@@ -378,3 +378,14 @@ export interface AgentAsk {
   decided_at?: string;
   reply_message_id?: string;
 }
+
+// The line under an agent's question; name is the member asked, or "you".
+export const agentAskStatusText = (ask: AgentAsk, name: string): string =>
+  ({
+    asked: `Waiting for ${name} to agree`,
+    accepted: "Agreed, the Agent is answering",
+    declined: "Declined",
+    replied: "The Agent replied below",
+    expired: "Expired after 15 minutes",
+    failed: "The Agent couldn't answer",
+  })[ask.status];
