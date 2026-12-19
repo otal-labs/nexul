@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import type { DryRun } from "@nexul/client-core/dryRun";
 import type { PlayStage } from "@nexul/client-core/plays";
 import { requires } from "@nexul/client-core/requires";
 
@@ -106,3 +107,11 @@ export const useSetAutoPlayEnabled = () => {
     onError: (_error, { autoPlay }, context) => client.setQueryData([getAutoPlaysKey, autoPlay.workspace_id, autoPlay.play_id], context?.previous),
   });
 };
+
+// Tests a saved auto play as if it were on now, saving and starting nothing; the answer lives on the mutation.
+export const useDryRunAutoPlay = () =>
+  useMutation({
+    mutationFn: requires("autoplays:write", async (autoPlay: AutoPlay) =>
+      api.post<DryRun>("/api/plays/dry-run", { workspace_id: autoPlay.workspace_id, play_id: autoPlay.play_id, auto_play_id: autoPlay.id }),
+    ),
+  });
