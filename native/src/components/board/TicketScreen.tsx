@@ -1,5 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import CircleCheck from "lucide-react-native/icons/circle-check";
 import MessageSquare from "lucide-react-native/icons/message-square";
+import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
@@ -27,9 +29,13 @@ import { Text } from "@/components/ui/text";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
-import { useFetchTicket, useOpenTicketThread, useReleaseTicketClaim, useSetTicketPerson } from "@/hooks/TicketHooks";
+import { useActionState } from "@/hooks/useActionState";
+import { useFetchTicketEvidence } from "@/hooks/TicketEvidenceHooks";
+import { useFetchTicket, useOpenTicketThread, useReleaseTicketClaim, useSetTicketPerson, useTickTicketTask } from "@/hooks/TicketHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
+import { richBodyToMarkdown } from "@/models/Doc";
+import { hasDoneSection, toggleTask } from "@/models/TaskList";
 import { ticketKey, TicketRole } from "@/models/Ticket";
 
 // The record's mono id under its title, the web detail header's id chip.
@@ -47,7 +53,15 @@ export const TicketScreen = () => {
   const setPerson = useSetTicketPerson();
   const openThread = useOpenTicketThread();
   const releaseClaim = useReleaseTicketClaim();
-  const [muted] = useCSSVariable(["--color-muted-foreground"]);
+  const [muted, success] = useCSSVariable(["--color-muted-foreground", "--color-success"]);
+  const tick = useTickTicketTask();
+  const canTick = useActionState({ permission: "tickets:write", projectId: ticket?.project_id }).state === "live";
+  // A refused tick remounts the body, so the box the renderer flipped on the tap goes back to what was saved.
+  const [refusals, setRefusals] = useState(0);
+  const [moved, setMoved] = useState(false);
+  const withDoneSection = useMemo(() => !!ticket && hasDoneSection(richBodyToMarkdown(ticket.body)), [ticket]);
+  const { data: evidence } = useFetchTicketEvidence(withDoneSection ? ticket?.id : undefined);
+  const checklist = withDoneSection ? evidence?.checklist : undefined;
 
   const status = statuses?.find((s) => s.id === ticket?.status);
   const type = ticketTypes?.find((t) => t.id === ticket?.type_id);
@@ -55,6 +69,14 @@ export const TicketScreen = () => {
   const assignToMe = () => {
     if (!ticket || !me) return;
     setPerson.mutate({ id: ticket.id, role: TicketRole.Developer, login: me.user.login });
+  };
+
+  const tickTask = (index: number, text: string) => {
+    if (!ticket) return;
+    const body = toggleTask(ticket.body, index, text);
+    setMoved(!body);
+    if (!body) return setRefusals((n) => n + 1);
+    tick.mutate({ ticket, body }, { onError: () => setRefusals((n) => n + 1) });
   };
 
   const openInChat = () => {
@@ -101,6 +123,14 @@ export const TicketScreen = () => {
                   />
                 </FactRow>
               )}
+              {checklist && (
+                <FactRow label="Definition of done">
+                  {checklist.done === checklist.total && <CircleCheck size={16} color={String(success)} />}
+                  <Text className="font-mono text-sm" aria-label={`${checklist.done} of ${checklist.total} done`}>
+                    {checklist.done}/{checklist.total}
+                  </Text>
+                </FactRow>
+              )}
             </View>
 
             {setPerson.error && <ErrorDisplay error={setPerson.error} className="px-0" />}
@@ -133,8 +163,16 @@ export const TicketScreen = () => {
 
             <View className="gap-2">
               <Microheader>Description</Microheader>
+              {moved && <ErrorDisplay error={new Error("That line changed before the tap reached it. Check it and tap again.")} className="px-0" />}
+              {tick.error && <ErrorDisplay error={tick.error} className="px-0" />}
               <CalendarTitleContext value={ticket.title}>
-                <DocBody body={ticket.body} pageAuthor={TICKET_PAGE_AUTHOR} holdOutsideImages={!reportedByMember(ticket.reporter)} />
+                <DocBody
+                  key={refusals}
+                  body={ticket.body}
+                  pageAuthor={TICKET_PAGE_AUTHOR}
+                  holdOutsideImages={!reportedByMember(ticket.reporter)}
+                  onTaskPress={canTick && !tick.isPending ? tickTask : undefined}
+                />
               </CalendarTitleContext>
             </View>
           </View>

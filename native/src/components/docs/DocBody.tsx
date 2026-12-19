@@ -5,12 +5,14 @@ import { useUniwind } from "uniwind";
 import { mentionChipText } from "@nexul/client-core/mention";
 
 import { MessageBody } from "@/components/chat/MessageBody";
+import type { TaskPress } from "@/components/chat/MessageMarkdown";
 import { HeldHtmlPage } from "@/components/docs/HeldHtmlPage";
 import { HtmlPageView } from "@/components/docs/HtmlPageView";
 import { useResolveMentions } from "@/hooks/MentionHooks";
 import { useMentionName } from "@/hooks/PeopleHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { holdBodyImages, linkMention, mentionRefs, richBodyToMarkdown, splitHtmlPages, type MentionWriter } from "@/models/Doc";
+import { taskStarts } from "@/models/TaskList";
 
 // The markdown renderer takes only images inline, so the lock is a bundled glyph per theme (web/scripts/generateIcons.ts).
 const lockImage = {
@@ -24,11 +26,13 @@ interface DocBodyProps {
   pageAuthor?: string | undefined;
   // Holds images from other sites until the reader follows them, where no member wrote the body.
   holdOutsideImages?: boolean | undefined;
+  // Set where a tick saves: each box's index across the whole body, in the order the body holds them.
+  onTaskPress?: TaskPress | undefined;
 }
 
 // Doc and ticket bodies are canonical Tiptap JSON (ADR 0026); richBodyToMarkdown converts them so the reader renders
 // through the same markdown component Chat uses, rather than a second hand-rolled one, with people named live.
-export const DocBody = ({ body: raw, pageAuthor, holdOutsideImages = false }: DocBodyProps) => {
+export const DocBody = ({ body: raw, pageAuthor, holdOutsideImages = false, onTaskPress }: DocBodyProps) => {
   const body = useMemo(() => (holdOutsideImages ? holdBodyImages(raw) : raw), [raw, holdOutsideImages]);
   const workspace = useSelectedWorkspace();
   const nameFor = useMentionName(workspace?.id);
@@ -45,11 +49,15 @@ export const DocBody = ({ body: raw, pageAuthor, holdOutsideImages = false }: Do
     return `${text} ![You don't have access](${lock})`;
   };
 
+  const markdowns = parts.map((part) => (part.kind === "body" ? richBodyToMarkdown(part.body, nameFor, write) : ""));
+  const starts = taskStarts(markdowns);
   return parts.map((part, i) => (
     <Fragment key={i}>
       {part.kind === "page" && pageAuthor === undefined && <HtmlPageView code={part.code} />}
       {part.kind === "page" && pageAuthor !== undefined && <HeldHtmlPage code={part.code} author={pageAuthor} />}
-      {part.kind === "body" && <MessageBody body={richBodyToMarkdown(part.body, nameFor, write)} />}
+      {part.kind === "body" && (
+        <MessageBody body={markdowns[i] ?? ""} onTaskPress={onTaskPress && ((index, text) => onTaskPress((starts[i] ?? 0) + index, text))} />
+      )}
     </Fragment>
   ));
 };
