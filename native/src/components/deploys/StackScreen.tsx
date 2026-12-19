@@ -9,6 +9,7 @@ import { ContainerRow } from "@/components/deploys/ContainerRow";
 import { DeployRow } from "@/components/deploys/DeployRow";
 import { StackSecretsChangedNotice } from "@/components/deploys/StackSecretsChangedNotice";
 import { StackLiveWell } from "@/components/deploys/StackLiveWell";
+import { StackResources } from "@/components/deploys/StackResources";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
@@ -89,6 +90,8 @@ export const StackScreen = () => {
               </View>
             )}
           </View>
+
+          <StackResources stackId={stack.id} />
 
           <View className="gap-2">
             <Microheader className="px-1">Deploy history</Microheader>

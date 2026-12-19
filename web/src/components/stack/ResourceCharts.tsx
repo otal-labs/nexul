@@ -1,8 +1,8 @@
+import { ALL_SERVICES, cpuPercent, deploySlots, formatMemory, latestOf, peakOf, pickSeries, scaled, type StackStats } from "@nexul/client-core/stackStats";
+
 import { MetricChart } from "@/components/runner/MetricChart";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { StackStats } from "@/models/StackStats";
-import { ALL_SERVICES, cpuPercent, deploySlots, formatMemory, latestOf, peakOf, pickSeries, scaled } from "@/utils/StackStatsUtility";
 
 // A segmented control holds five choices; past that the services fold into a select.
 const MAX_SEGMENTS = 5;
