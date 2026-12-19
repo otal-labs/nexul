@@ -46,15 +46,24 @@ const RunInputs = ({ inputs }: { inputs: Record<string, string> }) => (
   </SettingsCard>
 );
 
-// The Nexul tools the run was given; a narrowed run reached Nexul on a token of its own.
-const RunToolset = ({ trail }: { trail: Trail }) => {
+// The Nexul tools the run was given, with a narrowed run's own token, and how many secrets its saved steps hide.
+const RunFacts = ({ trail }: { trail: Trail }) => {
   const toolset = trail.toolset ?? "full";
+  const masked = trail.masked ?? 0;
   return (
     <View className="gap-2">
       <View className="overflow-hidden rounded-xl border border-border bg-card">
         <FactRow label="Nexul tools" first>
           <Text className="text-row">{PLAY_TOOLSET_LABELS[toolset]}</Text>
         </FactRow>
+        {masked > 0 && (
+          <FactRow label="Masked">
+            <View className="min-w-0 flex-1 items-end">
+              <Text className="text-right text-row">{masked === 1 ? "1 secret" : `${masked} secrets`}</Text>
+              <Text className="text-right text-micro text-muted-foreground">Hidden before the steps were saved</Text>
+            </View>
+          </FactRow>
+        )}
       </View>
       {toolset !== "full" && <Text className="px-1 text-row text-muted-foreground">{OWN_TOKEN_LINE}</Text>}
     </View>
@@ -69,7 +78,7 @@ const RunBody = ({ trail, tab }: { trail: Trail; tab: RunTab }) => {
   return (
     <View className="gap-5 px-4">
       {trail.last_error !== "" && <Text className="text-row text-destructive">{trail.last_error}</Text>}
-      <RunToolset trail={trail} />
+      <RunFacts trail={trail} />
       {trail.inputs && Object.keys(trail.inputs).length > 0 && <RunInputs inputs={trail.inputs} />}
       <RunTranscript trail={trail} />
       {trail.state === "running" && <RunSteerForm trail={trail} />}

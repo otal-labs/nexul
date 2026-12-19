@@ -36,6 +36,8 @@ export interface Trail {
   teammates_steer?: boolean;
   // The play's toolset when the run started; absent from an older server, which served every tool.
   toolset?: PlayToolset;
+  // How many secrets its saved steps had hidden; absent from an older server, or when none were.
+  masked?: number;
 }
 
 // Mirrors internal/plays.PlayRun: a run on a play's runs list with what it ran on, and the auto play that started it.

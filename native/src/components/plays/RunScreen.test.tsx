@@ -65,6 +65,19 @@ describe("RunScreen", () => {
     expect(screen.queryByText(/token of its own/)).toBeNull();
   });
 
+  test("a run whose saved steps hide secrets says how many, and one with none says nothing of masking", async () => {
+    trail = { ...trail, masked: 2 };
+    const client = await renderRun();
+
+    expect(screen.getByText("2 secrets")).toBeTruthy();
+    expect(screen.getByText("Hidden before the steps were saved")).toBeTruthy();
+
+    trail = { ...trail, masked: 0 };
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(screen.queryByText("Masked")).toBeNull());
+    expect(screen.queryByText(/hidden before the steps were saved/)).toBeNull();
+  });
+
   test("a narrowed run names its toolset and that it ran on a token of its own", async () => {
     trail = { ...trail, toolset: "tickets_docs" };
     await renderRun();
