@@ -1,3 +1,4 @@
+import ShieldCheck from "lucide-react-native/icons/shield-check";
 import { memo, useContext } from "react";
 import { Pressable, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -15,6 +16,7 @@ import { labelDot, labelDotStyle } from "@/components/board/ticketTypeColor";
 import { TicketSubProgress } from "@/components/board/TicketSubProgress";
 import { TicketTypeBadge } from "@/components/board/TicketTypeBadge";
 import { PersonAvatar } from "@/components/PersonAvatar";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useTicketPersonLookup } from "@/hooks/PeopleHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
@@ -29,12 +31,13 @@ export interface TicketRowBodyProps {
   typeName: string | undefined;
   typeColor: string | undefined;
   progress?: SubProgress | undefined;
+  proven?: boolean | undefined;
 }
 
 export const ticketRowClass = "min-h-14 flex-row items-start gap-3 px-5 py-2.5";
 
 // The title over one meta line (the mono key, the type, each label as a dot and its name), whoever acts next trailing.
-export const TicketRowBody = ({ ticket, stage, projectPrefix, typeName, typeColor, progress }: TicketRowBodyProps) => {
+export const TicketRowBody = ({ ticket, stage, projectPrefix, typeName, typeColor, progress, proven }: TicketRowBodyProps) => {
   const resolvePerson = useTicketPersonLookup(useCurrentWorkspaceId());
   const labelColors = useContext(BoardLabelColorsContext);
   const person = cardPerson(ticket, stage);
@@ -51,6 +54,7 @@ export const TicketRowBody = ({ ticket, stage, projectPrefix, typeName, typeColo
             <Text className="font-mono text-xs text-muted-foreground">{ticketKey(ticket, projectPrefix)}</Text>
             <PriorityMark priority={ticketPriority(ticket)} />
             <ClaimMark claim={ticket.claim} />
+            {proven && <Icon as={ShieldCheck} className="size-3.5 text-success" />}
           </View>
           {typeName && <TicketTypeBadge name={typeName} color={typeColor} />}
           {progress && <TicketSubProgress progress={progress} />}
@@ -68,9 +72,11 @@ export const TicketRowBody = ({ ticket, stage, projectPrefix, typeName, typeColo
 };
 
 // The row reads as one control, so the mark it carries is spoken in its name.
-const rowLabel = (ticket: Ticket, prefix: string | undefined, progress: SubProgress | undefined) => {
+const PROVEN_LABEL = "Proven: checks pass, tested and noted on the head";
+
+const rowLabel = (ticket: Ticket, prefix: string | undefined, progress: SubProgress | undefined, proven: boolean | undefined) => {
   const priority = ticketPriority(ticket);
-  const marks = [isMarkedPriority(priority) && `${priorityLabel(priority)} priority`, progress && subProgressLabel(progress), ticket.claim && claimTitle(ticket.claim)].filter(Boolean);
+  const marks = [isMarkedPriority(priority) && `${priorityLabel(priority)} priority`, progress && subProgressLabel(progress), ticket.claim && claimTitle(ticket.claim), proven && PROVEN_LABEL].filter(Boolean);
   return [`${ticketKey(ticket, prefix)} ${ticket.title}`, ...marks].join(", ");
 };
 
@@ -89,7 +95,7 @@ const TicketRowView = ({ onOpen, ...body }: TicketRowProps) => {
     <Animated.View ref={ref} collapsable={false} style={{ opacity: lifted ? 0.35 : 1 }}>
       <Pressable
         role="button"
-        aria-label={rowLabel(body.ticket, body.projectPrefix, body.progress)}
+        aria-label={rowLabel(body.ticket, body.projectPrefix, body.progress, body.proven)}
         accessibilityHint={drag ? "Hold to move it to another status" : undefined}
         accessibilityActions={moves.map((s) => ({ name: s.id, label: `Move to ${s.name}` }))}
         onAccessibilityAction={({ nativeEvent }) => drag?.move(body.ticket.id, nativeEvent.actionName)}

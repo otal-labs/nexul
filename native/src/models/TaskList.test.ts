@@ -1,4 +1,4 @@
-import { hasDoneSection, taskStarts, toggleTask } from "@/models/TaskList";
+import { taskStarts, toggleTask } from "@/models/TaskList";
 
 const markdown = [
   "Steps first.",
@@ -79,10 +79,5 @@ describe("ticking a box in a body", () => {
 
   test("each text's boxes start after the boxes of the texts before it", () => {
     expect(taskStarts([markdown, "no boxes", "- [ ] one"])).toEqual([0, 3, 3, 4]);
-  });
-
-  test("only a body with a Definition of done heading reads its count", () => {
-    expect(hasDoneSection(markdown)).toBe(true);
-    expect(hasDoneSection("- [ ] Tests added")).toBe(false);
   });
 });

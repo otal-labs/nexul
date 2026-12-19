@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { requires } from "@nexul/client-core/requires";
+import type { FailureLabel, TicketEvidence } from "@nexul/client-core/ticketEvidence";
 
 import { api, errorMessage } from "@/api/client";
 import type { LiveFollower } from "@/lib/live";
-import type { FailureLabel, TicketEvidence } from "@/models/TicketEvidence";
 
 export const getTicketEvidenceKey = "getTicketEvidence";
 const getProvenTicketsKey = "getProvenTickets";

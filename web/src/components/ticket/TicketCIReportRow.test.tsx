@@ -1,8 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import type { CIReport } from "@nexul/client-core/ticketEvidence";
+
 import { TicketCIReportRow } from "@/components/ticket/TicketCIReportRow";
-import type { CIReport } from "@/models/CIReport";
 
 const report: CIReport = {
   id: "r-1",

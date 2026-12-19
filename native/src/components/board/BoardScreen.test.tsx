@@ -56,6 +56,7 @@ let boardTickets: typeof tickets = tickets;
 let subProgress: object = {};
 let views: object[] | Promise<object[]> = [];
 let blockers: object = {};
+let proven: object = {};
 
 const mockGet = (url: string) => {
   if (url === "/api/workspaces") return Promise.resolve([{ id: "ws-1" }]);
@@ -65,6 +66,7 @@ const mockGet = (url: string) => {
   if (url.startsWith("/api/statuses")) return Promise.resolve(statuses);
   if (url === "/api/tickets/sub-progress") return Promise.resolve(subProgress);
   if (url === "/api/tickets/blockers") return Promise.resolve(blockers);
+  if (url === "/api/tickets/evidence?project_id=p-1") return Promise.resolve(proven);
   if (url.startsWith("/api/ticket-views")) return Promise.resolve(views);
   if (url.startsWith("/api/tickets")) return Promise.resolve(boardTickets);
   if (url.startsWith("/api/ticket-types")) return Promise.resolve([]);
@@ -88,6 +90,7 @@ beforeEach(() => {
   subProgress = {};
   views = [];
   blockers = {};
+  proven = {};
   useBoardStore.setState({ selectedProjectId: null, folds: {}, views: {} });
   jest.mocked(api.get).mockReset().mockImplementation(mockGet);
 });
@@ -98,6 +101,14 @@ beforeEach(() => {
 });
 
 describe("BoardScreen", () => {
+  test("a proven ticket's row carries the shield, and says so in its name", async () => {
+    proven = { "t-1": true };
+    await renderScreen();
+
+    expect(await screen.findByRole("button", { name: /^NEX-12 Fix login, Proven: checks pass/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "NEX-13 Add board" })).toBeTruthy();
+  });
+
   test("an open view keeps only its tickets, and shows none of them until the blockers it asks for arrive", async () => {
     const filter = { category_id: null, status_ids: ["st-todo", "st-doing"], labels: [], type_id: "", developers: [], unblocked: true, search: "", priorities: [] };
     views = [{ id: "v-1", project_id: "p-1", name: "Ready", filter, mine: false, shared: true }];

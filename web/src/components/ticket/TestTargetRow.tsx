@@ -1,11 +1,12 @@
 import { ExternalLink } from "lucide-react";
 
+import { shortSha } from "@nexul/client-core/ticketEvidence";
+
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { NoTestTargetRow } from "@/components/ticket/NoTestTargetRow";
 import { useFetchTestTarget } from "@/hooks/TicketTestHooks";
 import type { Ticket } from "@/models/Ticket";
-import { shortSha } from "@/models/TicketEvidence";
 import { TestTargetKind } from "@/models/TicketTest";
 
 interface TestTargetRowProps {
