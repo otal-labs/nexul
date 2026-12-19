@@ -169,6 +169,28 @@ export const useAnswerRun = () => {
 };
 
 // Answers with the run the message went to: the same one, or a new run when its T3 Code thread was deleted.
+// A steer goes into the running run between its steps; the run's frame brings it into the transcript.
+export const useSteerRun = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("none", ({ trailId, message }: { trailId: string; message: string }) =>
+      api.post<Trail>(`/api/plays/runs/${trailId}/steer`, { message }),
+    ),
+    onSuccess: (trail) => settleRun(client, trail),
+  });
+};
+
+// Its starter lets teammates steer a running run, or stops; the starter or a plays:write holder may turn it off.
+export const useSetTeammatesSteer = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("plays:write", ({ trailId, on }: { trailId: string; on: boolean }) =>
+      api.patch<Trail>(`/api/plays/runs/${trailId}`, { teammates_steer: on }),
+    ),
+    onSuccess: (trail) => settleRun(client, trail),
+  });
+};
+
 export const useContinueRun = () => {
   const client = useQueryClient();
   return useMutation({

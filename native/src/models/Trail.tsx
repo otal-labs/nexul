@@ -31,6 +31,8 @@ export interface Trail {
   question?: TrailQuestion | null;
   // The values the run was started with, by input name; absent when the play asks for none.
   inputs?: Record<string, string>;
+  // Whether its starter lets teammates steer it while it runs (ADR 0273); absent from an older server.
+  teammates_steer?: boolean;
 }
 
 // Mirrors internal/plays.PlayRun: a run on a play's runs list with what it ran on, and the auto play that started it.
@@ -57,6 +59,8 @@ export interface RunFrame {
   ended_at: string | null;
   last_error: string;
   starter_id: string;
+  // Absent from an older server.
+  teammates_steer?: boolean;
   project_id: string;
   workspace_id: string;
 }
@@ -80,5 +84,6 @@ export const applyRunFrame = <T extends Trail>(trail: T, frame: RunFrame, steps:
   question: frame.question,
   ended_at: frame.ended_at,
   last_error: frame.last_error,
+  teammates_steer: frame.teammates_steer ?? trail.teammates_steer,
   activity: steps,
 });
