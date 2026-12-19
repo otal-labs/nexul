@@ -26,7 +26,7 @@ export const MetricChart = ({ label, values, percent, detail, limit, span = "24h
   return (
     <View
       accessible
-      accessibilityLabel={`${label} used over the last ${spanWords}, ${Math.round(percent)}% now, ${detail}${markers.length > 0 ? `, ${markers.length} deploys marked` : ""}`}
+      accessibilityLabel={`${label} used over the last ${spanWords}, ${Math.round(percent)}% now, ${detail}${markers.length > 0 ? `, ${markers.length} ${markers.length === 1 ? "deploy" : "deploys"} marked` : ""}`}
       className="gap-2 rounded-xl border border-border bg-card p-4"
     >
       <Microheader>{label}</Microheader>
