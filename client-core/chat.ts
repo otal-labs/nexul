@@ -79,6 +79,11 @@ export interface ChatMessage {
   ticket_id?: string;
   // Set on a question one member's agent asked another's (ADR 0302).
   ask?: AgentAsk;
+  // A doc comment quotes the doc text it is about; a reply names its comment (ADR 0286).
+  anchor?: string;
+  reply_to?: string;
+  resolved_at?: string;
+  resolved_by?: string;
   // Client-only: an optimistic row shown before the server acks the post.
   pending?: boolean;
   // Client-only: the optimistic row's id this server copy confirmed, so the row keeps its identity (and its entrance) on screen.

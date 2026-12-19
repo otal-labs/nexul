@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { docCommentFollower, getDocCommentsKey } from "@/hooks/DocCommentHooks";
-import type { DocComments, Message } from "@/models/Chat";
+import type { DocComments } from "@nexul/client-core/docComments";
+import type { Message } from "@/models/Chat";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
 const comment = (id: string, extra: Partial<Message> = {}): Message => ({
@@ -15,7 +16,7 @@ describe("docCommentFollower", () => {
     await followFrame(docCommentFollower, "chat.message.updated", { message: comment("m-1", { resolved_at: "2026-12-10T00:00:00Z" }) }, client);
     await followFrame(docCommentFollower, "chat.message.created", { message: comment("m-3", { anchor: "" }) }, client);
 
-    const list = client.getQueryData<DocComments>([getDocCommentsKey, "d-1"]);
+    const list = client.getQueryData<DocComments<Message>>([getDocCommentsKey, "d-1"]);
     expect(list?.comments.map((c) => [c.id, !!c.resolved_at])).toEqual([["m-1", true], ["m-2", false]]);
     expect(isStale(client, [getDocCommentsKey, "d-1"])).toBe(false);
   });
@@ -24,7 +25,7 @@ describe("docCommentFollower", () => {
     const client = seeded([[[getDocCommentsKey, "d-1"], { conversation_id: "", comments: [] }]]);
     await followFrame(docCommentFollower, "chat.conversation.created", { conversation: { id: "c-1", doc_id: "d-1", kind: "doc_thread", workspace_id: "w-1" } }, client);
 
-    expect(client.getQueryData<DocComments>([getDocCommentsKey, "d-1"])?.conversation_id).toBe("c-1");
+    expect(client.getQueryData<DocComments<Message>>([getDocCommentsKey, "d-1"])?.conversation_id).toBe("c-1");
     expect(isStale(client, [getDocCommentsKey, "d-1"])).toBe(false);
   });
 });

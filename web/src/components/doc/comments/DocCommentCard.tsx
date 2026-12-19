@@ -3,7 +3,7 @@ import { Check, RotateCcw } from "lucide-react";
 
 import { DocCommentComposer } from "@/components/doc/comments/DocCommentComposer";
 import { DocCommentReply } from "@/components/doc/comments/DocCommentReply";
-import { anchorLost } from "@/components/doc/comments/anchor";
+import { anchorLost } from "@nexul/client-core/docComments";
 import { Button } from "@/components/ui/button";
 import { usePostDocComment, useResolveDocComment } from "@/hooks/DocCommentHooks";
 import type { Message } from "@/models/Chat";

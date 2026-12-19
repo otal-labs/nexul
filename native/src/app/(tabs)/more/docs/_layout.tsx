@@ -11,6 +11,7 @@ export default function DocsLayout() {
     >
       <Stack.Screen name="index" options={{ title: "" }} />
       <Stack.Screen name="trash" options={{ title: "" }} />
+      <Stack.Screen name="comment" options={{ title: "" }} />
       <Stack.Screen name="[id]" options={{ title: "" }} />
     </Stack>
   );
