@@ -5,8 +5,9 @@ import { Pressable, ScrollView, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { elapsedShort } from "@nexul/client-core/duration";
-import { episodeCause, episodeLineText, episodeQuiet, episodeSpan, episodeTitle, type EpisodeLine } from "@nexul/client-core/episode";
+import { episodeCause, episodeId, episodeLineText, episodeQuiet, episodeSpan, episodeTitle, type EpisodeLine } from "@nexul/client-core/episode";
 
+import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
@@ -15,8 +16,9 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { SettingsCard } from "@/components/SettingsCard";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { useFetchEpisode, type EpisodeTimeline } from "@/hooks/EpisodeHooks";
+import { useFetchEpisode, useWriteRetrospective, type EpisodeTimeline } from "@/hooks/EpisodeHooks";
 import { usePersonNamer } from "@/hooks/PeopleHooks";
+import { useFetchStack } from "@/hooks/StackHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { formatCalendarTime, formatMessageTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -53,9 +55,9 @@ const Facts = ({ timeline, name }: { timeline: EpisodeTimeline; name: (id: strin
     <SettingsCard>
       <FactRow label="State" first>
         <View className="min-w-0 shrink items-end gap-0.5">
-          <View className="flex-row items-center gap-2">
-            <View className={cn("size-2 rounded-full", endedAt ? "bg-success" : "bg-destructive")} />
-            <Text className="text-right text-row">{endedAt ? `Recovered after ${lasted}` : `Open for ${lasted}`}</Text>
+          <View className="flex-row items-start gap-2">
+            <View className={cn("mt-2 size-2 rounded-full", endedAt ? "bg-success" : "bg-destructive")} />
+            <Text className="shrink text-right text-row">{endedAt ? `Recovered after ${lasted}` : `Open for ${lasted}`}</Text>
           </View>
           <Text className="text-right text-micro text-muted-foreground">
             {endedAt ? `${formatCalendarTime(startedAt, now)} – ${formatCalendarTime(endedAt, now)}` : `since ${formatCalendarTime(startedAt, now)}`}
@@ -82,12 +84,44 @@ const Facts = ({ timeline, name }: { timeline: EpisodeTimeline; name: (id: strin
         {suspect && (
           <LinkValue label={`Deploy ${deployTitle(suspect)}`} onPress={() => router.push(`/deploys/deploy/${suspect.id}`)}>
             <View className={cn("size-2 rounded-full", deployStatusDot(suspect.status))} />
-            <Text className="shrink font-mono text-row">{deployTitle(suspect)}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit className="shrink font-mono text-row">
+              {deployTitle(suspect)}
+            </Text>
           </LinkValue>
         )}
         {!suspect && <Text className="text-row text-muted-foreground">None live</Text>}
       </FactRow>
     </SettingsCard>
+  );
+};
+
+// A resolved episode's retrospective: open it when the reader may, else write it into a new doc and go there.
+const Retrospective = ({ timeline, projectId }: { timeline: EpisodeTimeline; projectId: string }) => {
+  const router = useRouter();
+  const write = useWriteRetrospective(timeline.stack_id, episodeId(timeline.episode));
+  const docId = timeline.retrospective_doc_id;
+  return (
+    <View className="gap-2">
+      {docId && (
+        <Button variant="outline" onPress={() => router.push(`/more/docs/${docId}`)}>
+          <Text>Open retrospective</Text>
+        </Button>
+      )}
+      {!docId && (
+        <ActionButton
+          permission="docs:write"
+          projectId={projectId}
+          verb="write a retrospective"
+          name="Write retrospective"
+          variant="outline"
+          disabled={write.isPending}
+          onPress={() => write.mutate(undefined, { onSuccess: (retro) => router.push(`/more/docs/${retro.doc_id}`) })}
+        >
+          <Text>{write.isPending ? "Writing…" : "Write retrospective"}</Text>
+        </ActionButton>
+      )}
+      {write.error && <ErrorDisplay error={write.error} className="px-0" />}
+    </View>
   );
 };
 
@@ -113,6 +147,8 @@ export const EpisodeScreen = () => {
   const namer = usePersonNamer(useCurrentWorkspaceId());
   const name = (actor: string | undefined) => (actor ? namer(actor) : undefined);
   const first = data?.pages[0];
+  // The retrospective goes into the stack's project, so a reader who can't open the stack is offered none, as on the web.
+  const { data: stack } = useFetchStack(first?.stack_id);
   const lines = data?.pages.flatMap((p) => p.lines) ?? [];
   const open = first ? !episodeSpan(first.episode).endedAt : false;
 
@@ -132,6 +168,7 @@ export const EpisodeScreen = () => {
       {first && (
         <View className="gap-6 px-4">
           <Facts timeline={first} name={name} />
+          {!open && stack?.project_id && <Retrospective timeline={first} projectId={stack.project_id} />}
           {first.partial && <Text className="px-1 text-row text-muted-foreground">{PARTIAL}</Text>}
           <View className="gap-2">
             <Microheader className="px-1">Timeline</Microheader>

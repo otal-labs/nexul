@@ -1,6 +1,7 @@
-import { useInfiniteQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 
-import { deployMovesEpisode, type EpisodeTimelineOf } from "@nexul/client-core/episode";
+import { deployMovesEpisode, type EpisodeRetrospective, type EpisodeTimelineOf } from "@nexul/client-core/episode";
+import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
@@ -22,6 +23,12 @@ const deployMoved = (client: QueryClient, frame: { id: string; status: string; s
     predicate: (query) => deployMovesEpisode((query.state.data as InfiniteData<EpisodeTimeline> | undefined)?.pages, frame),
   });
 
+const retrospectiveGone = (client: QueryClient, docId: string) =>
+  void client.invalidateQueries({
+    queryKey: [getEpisodeKey],
+    predicate: (query) => (query.state.data as InfiniteData<EpisodeTimeline> | undefined)?.pages[0]?.retrospective_doc_id === docId,
+  });
+
 // Registered for its frames only: the page itself is read as pages below. Each frame names its episode, so only that page refetches.
 defineQuery({
   key: getEpisodeKey,
@@ -35,6 +42,9 @@ defineQuery({
     "stack.episode_unacknowledged": { patch: (client, p) => refetchEpisode(client, p.stack_id, p.episode_id) },
     "stack.episode_retrospective_written": { patch: (client, p) => refetchEpisode(client, p.stack_id, p.episode_id) },
     "deploy.updated": { patch: deployMoved },
+    // A retrospective trashed or deleted unlinks itself, so only the page that links it refetches.
+    "doc.trashed": { patch: (client, p) => retrospectiveGone(client, p.id) },
+    "doc.deleted": { patch: (client, p) => retrospectiveGone(client, p.id) },
   },
 });
 
@@ -47,3 +57,12 @@ export const useFetchEpisode = (stackId: string | undefined, episodeId: string |
     getNextPageParam: (last) => last.before || undefined,
     enabled: !!stackId && !!episodeId,
   });
+
+// Writes the resolved episode's retrospective into a new doc, or answers with the one already written.
+export const useWriteRetrospective = (stackId: string, episodeId: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("docs:write", () => api.post<EpisodeRetrospective>(`/api/stacks/${stackId}/episodes/${episodeId}/retrospective`, {})),
+    onSuccess: () => client.invalidateQueries({ queryKey: [getEpisodeKey, stackId, episodeId] }),
+  });
+};
