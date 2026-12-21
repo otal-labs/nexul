@@ -59,7 +59,7 @@ func TestExchange_FallsBackToTheLegacyScopesWhenT3RefusesTheCurrentOnes(t *testi
 	token, _, err := Exchange(context.Background(), srv.Client(), srv.URL, "tok")
 	require.NoError(t, err)
 	assert.Equal(t, "bearer-xyz", token)
-	assert.Equal(t, []string{clientScopes, previousClientScopes, legacyClientScopes}, asked)
+	assert.Equal(t, []string{clientScopes, providersClientScopes, previousClientScopes, legacyClientScopes}, asked)
 }
 
 func TestExchange_AsksWithoutProvidersManageWhenT3PredatesIt(t *testing.T) {
@@ -79,7 +79,7 @@ func TestExchange_AsksWithoutProvidersManageWhenT3PredatesIt(t *testing.T) {
 
 	_, _, err := Exchange(t.Context(), srv.Client(), srv.URL, "tok")
 	require.NoError(t, err)
-	assert.Equal(t, []string{clientScopes, previousClientScopes}, asked)
+	assert.Equal(t, []string{clientScopes, providersClientScopes, previousClientScopes}, asked)
 }
 
 func TestExchange_DefaultsExpiryWhenMissing(t *testing.T) {

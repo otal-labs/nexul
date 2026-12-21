@@ -18,8 +18,12 @@ import (
 const wellKnownEnvironmentPath = "/.well-known/t3/environment"
 
 // clientScopes is what Nexul uses of the scopes `t3 pair` grants; T3 issues those the grant holds and drops unknown ones.
-// providers:manage lets a run started through a computer's share use a provider instance of its own (ADR 0210).
-const clientScopes = "orchestration:read orchestration:operate terminal:operate source-control:write relay:read providers:manage"
+// providers:manage lets a run started through a computer's share use a provider instance of its own (ADR 0210);
+// filesystem:read lets the project list leave out a project whose folder was deleted.
+const clientScopes = "orchestration:read orchestration:operate terminal:operate source-control:write relay:read providers:manage filesystem:read"
+
+// providersClientScopes is for T3 from before filesystem:read, which refuses the whole request over a scope it lacks.
+const providersClientScopes = "orchestration:read orchestration:operate terminal:operate source-control:write relay:read providers:manage"
 
 // previousClientScopes is for T3 from before providers:manage, which refuses the whole request over a scope it lacks.
 const previousClientScopes = "orchestration:read orchestration:operate terminal:operate source-control:write relay:read"
@@ -38,7 +42,7 @@ type tokenExchangeResponse struct {
 // Exchange trades a `t3 pair` one-time token for a bearer session (RFC 8693 token-exchange grant).
 func Exchange(ctx context.Context, client *http.Client, serverURL, oneTimeToken string) (bearerToken string, expiresIn time.Duration, err error) {
 	// T3 checks scopes before it spends the token, so a refusal over them leaves it good for the next, smaller ask.
-	for _, scopes := range []string{clientScopes, previousClientScopes, legacyClientScopes} {
+	for _, scopes := range []string{clientScopes, providersClientScopes, previousClientScopes, legacyClientScopes} {
 		bearerToken, expiresIn, err = exchange(ctx, client, serverURL, oneTimeToken, scopes)
 		if err == nil || !strings.Contains(err.Error(), "invalid_scope") {
 			return bearerToken, expiresIn, err

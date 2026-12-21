@@ -111,6 +111,20 @@ func TestUpdateSkills_SavedModelNoLongerListed_RunsOnTheProviderDefault(t *testi
 	assert.Equal(t, []SetupProvider{{Provider: "codex", Name: "Codex"}}, run.Providers, "a model the provider stopped listing would fail the turn")
 }
 
+func TestUpdateSkills_SavedFolderNoLongerOpened_RunsInTheDefaultOne(t *testing.T) {
+	t.Parallel()
+	f := newSetupFixture(t)
+	f.outdate(t)
+	_, err := f.svc.SaveSetupChoices(t.Context(), "u1", f.computer.ID, SetupChoices{Folder: "/home/me/deleted"})
+	require.NoError(t, err)
+
+	f.updateSkills(t)
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	assert.Equal(t, "t3-home", f.projects[len(f.projects)-1], "a folder deleted since setup would refuse the update with nothing to pick")
+}
+
 func TestUpdateSkills_TurnFails_LeavesThemOutdated(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -59,6 +59,10 @@ func (s *Service) UpdateSkills(ctx context.Context, userID, computerID string) (
 	}
 	choices := session.SetupChoices
 	projectID, err := s.setupProject(ctx, session, choices.Folder)
+	// A saved folder deleted since would refuse the update with nothing to pick, so it runs in the default one.
+	if errors.Is(err, errFolderNotOpened) {
+		projectID, err = "", nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -200,6 +204,8 @@ func (s *Service) startSetup(ctx context.Context, userID, computerID string, onl
 	return run, nil
 }
 
+var errFolderNotOpened = errors.New("no T3 Code project")
+
 // setupProject finds the harness project that opens folder, so setup never runs in a project whose folder is gone.
 func (s *Service) setupProject(ctx context.Context, session Computer, folder string) (string, error) {
 	if folder == "" {
@@ -220,8 +226,8 @@ func (s *Service) setupProject(ctx context.Context, session Computer, folder str
 		}
 		folders = append(folders, p.Path)
 	}
-	return "", fmt.Errorf("%w: no T3 Code project on %s opens %s; add the folder in T3 Code first, or pick one it opens: %s",
-		apperrs.ErrInvalid, session.Name, folder, strings.Join(folders, ", "))
+	return "", fmt.Errorf("%w: %w on %s opens %s; add the folder in T3 Code first, or pick one it opens: %s",
+		apperrs.ErrInvalid, errFolderNotOpened, session.Name, folder, strings.Join(folders, ", "))
 }
 
 // setupPick is the entry picked for p by driver kind or instance id, any case; the zero value leaves the provider on its own default.

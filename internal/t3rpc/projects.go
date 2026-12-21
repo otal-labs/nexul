@@ -78,9 +78,39 @@ func (c *Conn) ListProjects(ctx context.Context) ([]harness.Project, error) {
 			if c.Protocol() >= 2 {
 				addRepositories(ctx, stream, projects, values[i+1:])
 			}
-			return projects, nil
+			return c.withoutGoneFolders(ctx, projects), nil
 		}
 	}
+}
+
+// metadataBatch is the most paths T3's filesystem.getMetadata takes in one call.
+const metadataBatch = 64
+
+// withoutGoneFolders drops the projects whose folder is no longer a directory, since T3 keeps listing them and every turn
+// there fails; a T3 that cannot say (one too old, or a session paired before filesystem:read) leaves the list whole.
+func (c *Conn) withoutGoneFolders(ctx context.Context, projects []harness.Project) []harness.Project {
+	gone := map[string]bool{}
+	for batch := range slices.Chunk(projects, metadataBatch) {
+		paths := make([]string, len(batch))
+		for i, p := range batch {
+			paths[i] = p.Path
+		}
+		raw, err := c.Call(ctx, "filesystem.getMetadata", map[string]any{"paths": paths})
+		var answer struct {
+			Entries []*struct {
+				Kind string `json:"kind"`
+			} `json:"entries"`
+		}
+		if err != nil || json.Unmarshal(raw, &answer) != nil || len(answer.Entries) != len(paths) {
+			return projects
+		}
+		for i, entry := range answer.Entries {
+			if entry == nil || entry.Kind != "directory" {
+				gone[paths[i]] = true
+			}
+		}
+	}
+	return slices.DeleteFunc(projects, func(p harness.Project) bool { return gone[p.Path] })
 }
 
 // addRepositories fills each project's Repository from the items after the registry, until T3 has resolved every
