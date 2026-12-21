@@ -42,7 +42,7 @@ describe("walkAuditChain while it runs", () => {
       return pages[after ?? 0]!;
     });
 
-    await expect(walkAuditChain(page, { signal: stop.signal })).rejects.toThrow("The check was stopped.");
+    await expect(walkAuditChain(page, { signal: stop.signal })).rejects.toMatchObject({ name: "AbortError" });
     expect(page.mock.calls).toEqual([[], [1000]]);
   });
 

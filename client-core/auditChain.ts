@@ -32,7 +32,7 @@ export const CHAIN_BREAK_REASONS: Record<ChainBreak["reason"], string> = {
 interface WalkOptions {
   // Rows checked so far, after each page, so a long walk can say how far it got.
   onPage?: (checked: number) => void;
-  // Stops the walk before its next page, once the person has left the screen.
+  // Stops the walk before its next page, with an AbortError, once the person has left the screen or checks again.
   signal?: AbortSignal;
 }
 
@@ -44,7 +44,7 @@ export const walkAuditChain = async (page: (after?: number) => Promise<ChainRepo
   let checked = first.checked;
   onPage?.(checked);
   while (last.intact && last.next) {
-    if (signal?.aborted) throw new Error("The check was stopped.");
+    signal?.throwIfAborted();
     last = await page(last.next);
     checked += last.checked;
     onPage?.(checked);
