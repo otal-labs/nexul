@@ -178,7 +178,8 @@ func TestHandler_ProjectLink_RefusesComputersThatAreNotTheirsOrListedTwice(t *te
 
 func TestHandler_Computers_OrderAndRunsAtOnce(t *testing.T) {
 	t.Parallel()
-	h, _, _ := newTestHandler()
+	h, _, exch := newTestHandler()
+	exch.ListProjectsFn = listsT3Projects("t3-chat")
 	routes := h.Routes()
 	home := pairedComputer(t, h, "u1", "Home")
 	vps := pairedComputer(t, h, "u1", "VPS")
@@ -212,7 +213,8 @@ func TestHandler_Computers_OrderAndRunsAtOnce(t *testing.T) {
 
 func TestHandler_Resolve_Success(t *testing.T) {
 	t.Parallel()
-	h, _, _ := newTestHandler()
+	h, _, exch := newTestHandler()
+	exch.ListProjectsFn = listsT3Projects("harness-proj")
 	routes := h.Routes()
 
 	created := pairedComputer(t, h, "u1", "Home")
@@ -264,6 +266,7 @@ func TestHandler_Resolve_NotConfiguredReasons(t *testing.T) {
 		t.Parallel()
 		repo := newFakeRepo()
 		exch := &fakeExchanger{result: harness.PairResult{BearerToken: "b", ExpiresIn: time.Hour}, version: "0.0.34"}
+		exch.ListProjectsFn = listsT3Projects("p")
 		svc := newTestService(repo, exch)
 		routes := NewHandler(svc).Routes()
 		created := pairedComputer(t, NewHandler(svc), "u1", "Home")
@@ -285,7 +288,8 @@ func TestHandler_Resolve_NotConfiguredReasons(t *testing.T) {
 
 func TestHandler_Resolve_OnlyLeaksCallersOwnPairing(t *testing.T) {
 	t.Parallel()
-	h, _, _ := newTestHandler()
+	h, _, exch := newTestHandler()
+	exch.ListProjectsFn = listsT3Projects("p")
 	routes := h.Routes()
 
 	created := pairedComputer(t, h, "u1", "Home")

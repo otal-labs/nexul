@@ -36,6 +36,7 @@ func newGateFixture(t *testing.T) *gateFixture {
 			{ID: "claude", Driver: "claudeAgent", Name: "Claude"},
 		}, nil
 	}
+	exch.ListProjectsFn = listsT3Projects("default-proj", "linked-proj")
 	svc := newTestService(repo, exch)
 	c, err := pairAt(svc, t.Context(), "u1", harness.KindT3Code, "Onik's laptop", "https://h.example.com", "tok")
 	require.NoError(t, err)
@@ -149,7 +150,7 @@ func TestRequireSetup_HarnessAndStoreFailures_NeverPass(t *testing.T) {
 			f.confirmOverall(t)
 			f.confirmProvider(t, "claudeAgent")
 			c := f.repo.computers[f.computer.ID]
-			c.Facts = &Facts{Providers: []ProviderFacts{{ID: "codex-main", Driver: "codex"}, {ID: "claude", Driver: "claudeAgent"}}}
+			c.Facts = &Facts{Providers: []ProviderFacts{{ID: "codex-main", Driver: "codex"}, {ID: "claude", Driver: "claudeAgent"}}, Projects: []harness.Project{{ID: "default-proj"}}}
 			f.repo.computers[f.computer.ID] = c
 			f.exch.ListProvidersFn = func(context.Context, harness.Session) ([]harness.Provider, error) { return listed, nil }
 			_, err := f.svc.ResolveTargetOverride(t.Context(), "u1", "", f.computer.ID, "claude", "", nil)
@@ -326,4 +327,77 @@ func TestListProviders_TagsProvidersThatNeedSetup(t *testing.T) {
 	f.repo.listSetupErr = errBoom
 	_, err := f.svc.ListProviders(t.Context(), "u1", f.computer.ID)
 	require.ErrorIs(t, err, errBoom)
+}
+
+// checkedTargets are the functions that may build a ResolvedTarget naming a T3 project, each with why that project is
+// one the computer lists, so a deleted folder is never where a run, chat or setup turn starts.
+var checkedTargets = map[string]string{
+	"internal/pairing/placement.go tryOption":            "o.checkout comes from checkout, which uses only what listedOn passes",
+	"internal/pairing/usecase.go ResolveSetupTurnTarget": "a picked project is the one setupProject found in T3's list",
+	"internal/pairing/usecase.go setupTurnInChatFolder":  "the chat folder only while listedIn the live list, else a listed or new project",
+	"internal/agent/pipeline.go resolveTarget":           "a launch's or follow-up's own project, which placement or a recorded run chose",
+	"server/cmd/wire_plays.go ResolveRecordedTarget":     "a run started again, which runAgain places afresh when its project is gone",
+}
+
+func TestPlacement_EveryTargetIsChecked(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..")
+	var builders []string
+	for _, dir := range []string{"internal", "server", "runner"} {
+		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+			if err != nil {
+				return err
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			for _, decl := range file.Decls {
+				fn, ok := decl.(*ast.FuncDecl)
+				if ok && buildsTargetInProject(fn) {
+					builders = append(builders, filepath.ToSlash(rel)+" "+fn.Name.Name)
+				}
+			}
+			return nil
+		})
+		require.NoError(t, err)
+	}
+	for _, b := range builders {
+		assert.Contains(t, checkedTargets, b, "%s picks a T3 project without checking the computer still lists it; use listedIn or listedOn and name it here", b)
+	}
+	for b := range checkedTargets {
+		assert.Contains(t, builders, b, "%s no longer builds a target; drop it from checkedTargets", b)
+	}
+}
+
+func buildsTargetInProject(fn *ast.FuncDecl) bool {
+	found := false
+	ast.Inspect(fn, func(n ast.Node) bool {
+		lit, ok := n.(*ast.CompositeLit)
+		if !ok || !isResolvedTarget(lit.Type) {
+			return true
+		}
+		for _, elt := range lit.Elts {
+			kv, ok := elt.(*ast.KeyValueExpr)
+			if key, isIdent := kv.Key.(*ast.Ident); ok && isIdent && key.Name == "HarnessProjectID" {
+				found = true
+			}
+		}
+		return true
+	})
+	return found
+}
+
+func isResolvedTarget(expr ast.Expr) bool {
+	switch e := expr.(type) {
+	case *ast.Ident:
+		return e.Name == "ResolvedTarget"
+	case *ast.SelectorExpr:
+		return e.Sel.Name == "ResolvedTarget"
+	}
+	return false
 }

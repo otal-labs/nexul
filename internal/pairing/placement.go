@@ -441,20 +441,20 @@ func (s *Service) checkout(ctx context.Context, p *plan, c Computer) (string, *m
 		return p.req.HarnessProjectID, nil, nil
 	}
 	if p.req.ProjectID == "" {
-		if c.ChatProjectID != "" {
-			return c.ChatProjectID, nil, nil
+		if c.ChatProjectID == "" {
+			return "", missing(c, PassOverNoChatFolder, c.Name+" has no chat folder"), nil
 		}
-		return "", missing(c, PassOverNoChatFolder, c.Name+" has no chat folder"), nil
+		if !listedOn(c, c.ChatProjectID) {
+			return "", missing(c, PassOverNoChatFolder, c.Name+"'s chat folder is gone"), nil
+		}
+		return c.ChatProjectID, nil, nil
 	}
 	remotes, err := s.remotes(ctx, p)
 	if err != nil {
 		return "", nil, err
 	}
 	repo := p.req.repository(remotes)
-	listed := func(id string) bool {
-		return c.Facts == nil || slices.ContainsFunc(c.Facts.Projects, func(hp harness.Project) bool { return hp.ID == id })
-	}
-	if picked := p.link.checkoutOn(c, repo, remotes); picked != "" && listed(picked) {
+	if picked := p.link.checkoutOn(c, repo, remotes); picked != "" && listedOn(c, picked) {
 		return picked, nil, nil
 	}
 	var projects []harness.Project
@@ -473,6 +473,17 @@ func (s *Service) checkout(ctx context.Context, p *plan, c Computer) (string, *m
 		return "", missing(c, PassOverAmbiguousCheckout, c.Name+" has several checkouts of "+what+"; pick one"), nil
 	}
 	return "", missing(c, PassOverNoCheckout, c.Name+" doesn't have "+what), nil
+}
+
+// listedIn is whether T3 Code lists id among projects, which leave out a deleted folder: a stored T3 project (a chat
+// folder, a picked checkout, a recorded run's) is used only while it is; TestPlacement_EveryTargetIsChecked guards it.
+func listedIn(projects []harness.Project, id string) bool {
+	return slices.ContainsFunc(projects, func(p harness.Project) bool { return p.ID == id })
+}
+
+// listedOn is listedIn on what c last reported; a computer that never reported is left to the live gate.
+func listedOn(c Computer, id string) bool {
+	return c.Facts == nil || listedIn(c.Facts.Projects, id)
 }
 
 // repository is the project repository the run works on: the one it names, else the tests repository for a tests
@@ -628,7 +639,8 @@ func (s *Service) ReorderComputers(ctx context.Context, userID string, ids []str
 	return nil
 }
 
-// SetComputerPlacement sets one of the caller's own computers' runs at once (1 to 5) and chat folder.
+// SetComputerPlacement sets one of the caller's own computers' runs at once (1 to 5) and chat folder, which must be
+// one of the T3 projects it lists now; an unchanged one is kept as is, so a gone folder never blocks the runs at once.
 func (s *Service) SetComputerPlacement(ctx context.Context, userID, computerID string, runsAtOnce int, chatProjectID string) (*Computer, error) {
 	c, err := s.ownComputer(ctx, userID, computerID)
 	if err != nil {
@@ -638,6 +650,11 @@ func (s *Service) SetComputerPlacement(ctx context.Context, userID, computerID s
 		return nil, fmt.Errorf("%w: runs at once must be %d to %d", apperrs.ErrInvalid, MinRunsAtOnce, MaxRunsAtOnce)
 	}
 	chatProjectID = strings.TrimSpace(chatProjectID)
+	if chatProjectID != "" && chatProjectID != c.ChatProjectID {
+		if err := s.requireListedProject(ctx, userID, c.ID, chatProjectID); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.repo.SetComputerPlacement(ctx, userID, c.ID, runsAtOnce, chatProjectID, s.now().UTC()); err != nil {
 		return nil, err
 	}

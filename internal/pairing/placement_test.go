@@ -59,7 +59,7 @@ func (f *placementFixture) add(t *testing.T, id string, edit func(*Computer)) {
 		Facts: &Facts{
 			T3:        T3Facts{State: t3Answering},
 			Providers: []ProviderFacts{{ID: "claude", Driver: "claude", Name: "Claude", Models: []ModelFacts{{Slug: "sonnet"}, {Slug: "opus"}}}},
-			Projects:  []harness.Project{{ID: "t3-app-" + id, Repository: "github.com/acme/app"}, {ID: "t3-other-" + id}},
+			Projects:  []harness.Project{{ID: "t3-app-" + id, Repository: "github.com/acme/app"}, {ID: "t3-other-" + id}, {ID: "t3-chat-" + id}},
 		},
 	}
 	if edit != nil {
@@ -68,6 +68,8 @@ func (f *placementFixture) add(t *testing.T, id string, edit func(*Computer)) {
 	f.repo.computers[id] = c
 	f.repo.setups[id] = []ProviderSetup{{Provider: "claude", ConfirmedAt: &placementNow}}
 }
+
+func onlyChatFolder(c *Computer) { c.Facts.Projects = []harness.Project{{ID: c.ChatProjectID}} }
 
 func TestResolveRun_LandsOnTheFirstReadyComputer(t *testing.T) {
 	t.Parallel()
@@ -133,9 +135,11 @@ func TestResolveRun_LandsOnTheFirstReadyComputer(t *testing.T) {
 		{name: "a computer with no chat folder is passed over", req: RunRequest{ProjectID: "-"},
 			edits: map[string]func(*Computer){"a": func(c *Computer) { c.ChatProjectID = "" }}, want: "b", checkout: "t3-chat-b",
 			passed: []string{"a has no chat folder"}},
+		{name: "a chat folder the computer no longer lists is passed over", req: RunRequest{ProjectID: "-"},
+			edits: map[string]func(*Computer){"a": func(c *Computer) { c.ChatProjectID = "t3-gone" }}, want: "b", checkout: "t3-chat-b",
+			passed: []string{"a's chat folder is gone"}},
 		{name: "a chat in a project no computer has runs in the chat folder", req: RunRequest{Chat: true},
-			edits: map[string]func(*Computer){"a": func(c *Computer) { c.Facts.Projects = nil }, "b": func(c *Computer) { c.Facts.Projects = nil }},
-			want:  "a", checkout: "t3-chat-a"},
+			edits: map[string]func(*Computer){"a": onlyChatFolder, "b": onlyChatFolder}, want: "a", checkout: "t3-chat-a"},
 		{name: "a pressed run no computer has the project for asks where", req: RunRequest{Person: true, Room: RoomPreferred},
 			edits:  map[string]func(*Computer){"a": func(c *Computer) { c.Facts.Projects = nil }, "b": func(c *Computer) { c.Facts.Projects = nil }},
 			reason: ReasonNeedsLocation, passed: []string{"a doesn't have acme/app", "b doesn't have acme/app"}},
@@ -403,6 +407,7 @@ func TestSetComputerPlacement_PublishesSoWaitingRunsTryAgain(t *testing.T) {
 	f.svc.bus = bus
 	f.add(t, "a", nil)
 
+	f.exch.ListProjectsFn = listsT3Projects("t3-chat")
 	_, err := f.svc.SetComputerPlacement(t.Context(), "u1", "a", 3, "t3-chat")
 	require.NoError(t, err)
 	require.NoError(t, f.svc.ReorderComputers(t.Context(), "u1", []string{"a"}))
@@ -411,6 +416,24 @@ func TestSetComputerPlacement_PublishesSoWaitingRunsTryAgain(t *testing.T) {
 
 	one := PlacementChangedEvent{UserID: "u1", MembersOnly: true}
 	assert.Equal(t, []PlacementChangedEvent{one, one, one}, bus.placements, "runs at once, the order and the defaults each wake the queue")
+}
+
+func TestSetComputerPlacement_ChatFolderMustBeListed(t *testing.T) {
+	t.Parallel()
+	f := newPlacementFixture(t)
+	f.add(t, "a", nil)
+	f.exch.ListProjectsFn = listsT3Projects("t3-chat", "t3-notes")
+	_, err := f.svc.SetComputerPlacement(t.Context(), "u1", "a", 1, "t3-chat")
+	require.NoError(t, err)
+
+	_, err = f.svc.SetComputerPlacement(t.Context(), "u1", "a", 1, "t3-chta")
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "a typo would send every chat to a folder that isn't there")
+
+	f.exch.GoneFolders = map[string]bool{"t3-chat": true}
+	_, err = f.svc.SetComputerPlacement(t.Context(), "u1", "a", 3, "t3-chat")
+	require.NoError(t, err, "the chat folder it already had never blocks runs at once")
+	_, err = f.svc.SetComputerPlacement(t.Context(), "u1", "a", 3, "")
+	require.NoError(t, err, "clearing it asks no computer")
 }
 
 func listsT3Projects(ids ...string) func(context.Context, harness.Session) ([]harness.Project, error) {

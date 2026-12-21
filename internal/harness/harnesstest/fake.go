@@ -4,6 +4,7 @@ package harnesstest
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -31,6 +32,8 @@ type Client struct {
 	// OpenGuestFn makes a run's own provider instance; unset, the computer cannot, as an older orchestrator.
 	OpenGuestFn  func(ctx context.Context, s harness.Session, base, mcpURL, token, label string) (string, error)
 	CloseGuestFn func(ctx context.Context, s harness.Session, instanceID string) error
+	// GoneFolders are the ids of projects whose folder was deleted: ListProjects leaves them out, as T3's list does.
+	GoneFolders map[string]bool
 }
 
 // Registry wraps c as the sole client of its kind (KindT3Code when unset).
@@ -77,7 +80,8 @@ func (c *Client) ListProjects(ctx context.Context, s harness.Session) ([]harness
 	if c.ListProjectsFn == nil {
 		return nil, nil
 	}
-	return c.ListProjectsFn(ctx, s)
+	projects, err := c.ListProjectsFn(ctx, s)
+	return slices.DeleteFunc(slices.Clone(projects), func(p harness.Project) bool { return c.GoneFolders[p.ID] }), err
 }
 
 func (c *Client) CloneProject(ctx context.Context, s harness.Session, title, remoteURL, path string) (harness.Project, error) {

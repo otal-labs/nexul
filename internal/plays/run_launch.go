@@ -651,7 +651,8 @@ func (r *Runner) resume(ctx context.Context, trail *Trail, message string, via V
 // continueWait bounds how long Continue waits to learn whether the harness took the turn; past it the trail just runs.
 const continueWait = 30 * time.Second
 
-// runAgain starts a gone thread's play again where it ran with the same choices plus message; an unrecorded place asks where.
+// runAgain starts a gone thread's play again where it ran with the same choices plus message; an unrecorded place, or
+// a T3 project the computer no longer lists, is placed again, asking where when nothing holds the project.
 func (r *Runner) runAgain(ctx context.Context, old *Trail, message string, via Via) (*Trail, error) {
 	custom := message
 	if old.CustomInstructions != "" {
@@ -662,10 +663,24 @@ func (r *Runner) runAgain(ctx context.Context, old *Trail, message string, via V
 		ComputerID: old.ComputerID, HarnessProjectID: old.HarnessProjectID, Worktree: old.Worktree,
 		Provider: old.Provider, Model: old.Model, ModelOptions: old.ModelOptions, Via: via, Inputs: anyInputs(old.Inputs),
 	}
-	if old.HarnessProjectID == "" {
+	if old.HarnessProjectID == "" || r.goneFrom(ctx, old) {
+		in.HarnessProjectID = ""
 		return r.Run(ctx, in)
 	}
 	return r.startRun(ctx, in, launchAgain)
+}
+
+// goneFrom is whether the computer old ran on answers with a list that leaves its T3 project out, the folder deleted;
+// a list it cannot read keeps the recorded place, whose own check says why.
+func (r *Runner) goneFrom(ctx context.Context, old *Trail) bool {
+	if r.checkouts == nil {
+		return false
+	}
+	projects, err := r.checkouts.ListProjects(ctx, old.StarterID, old.ComputerID)
+	if err != nil {
+		return false
+	}
+	return !slices.ContainsFunc(projects, func(p harness.Project) bool { return p.ID == old.HarnessProjectID })
 }
 
 // noteStartedAgain tells a gone thread's trail whether its play started again as a new run, and if not, why.

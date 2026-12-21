@@ -321,6 +321,7 @@ func TestComputerPair_OrderRunsAtOnceAndChatFolder_ChangeOnlyThose(t *testing.T)
 	f.add(t, "b", nil)
 	f.add(t, "c", nil)
 	ctx := actorCtx(t, "u1")
+	f.exch.ListProjectsFn = listsT3Projects("t3-notes")
 
 	out, err := callTool(t, ctx, f.svc, "computer_pair", `{"id": "c", "position": 0, "runs_at_once": 3, "chat_project_id": "t3-notes"}`)
 	require.NoError(t, err)

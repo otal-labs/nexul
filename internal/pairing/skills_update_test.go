@@ -125,6 +125,24 @@ func TestUpdateSkills_SavedFolderNoLongerOpened_RunsInTheDefaultOne(t *testing.T
 	assert.Equal(t, "t3-home", f.projects[len(f.projects)-1], "a folder deleted since setup would refuse the update with nothing to pick")
 }
 
+func TestUpdateSkills_ChatFolderDeleted_RunsInAListedProject(t *testing.T) {
+	t.Parallel()
+	f := newSetupFixture(t)
+	f.exch.ListProjectsFn = func(context.Context, harness.Session) ([]harness.Project, error) {
+		return []harness.Project{{ID: "t3-home", Title: "Home"}, {ID: "t3-chat", Title: "Chat"}}, nil
+	}
+	f.outdate(t)
+	_, err := f.svc.SetComputerPlacement(t.Context(), "u1", f.computer.ID, 1, "t3-chat")
+	require.NoError(t, err)
+	f.exch.GoneFolders = map[string]bool{"t3-chat": true}
+
+	f.updateSkills(t)
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	assert.Equal(t, "t3-home", f.projects[len(f.projects)-1], "every turn in a deleted chat folder fails")
+}
+
 func TestUpdateSkills_TurnFails_LeavesThemOutdated(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

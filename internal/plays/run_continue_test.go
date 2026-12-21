@@ -179,6 +179,27 @@ func TestContinue_ThreadGone_StartsAgainWhereTheRunWas_WithoutAskingOrTheLink(t 
 	assert.Contains(t, f.threads.noteBodies(), threadGoneNote)
 }
 
+func TestContinue_ThreadGone_ItsFolderDeleted_PlacesTheRunAgain(t *testing.T) {
+	f := newRunnerFixture()
+	in := ticketRun()
+	in.ComputerID, in.HarnessProjectID = "c-1", "t3-nexul"
+	trail, obs := driveTurn(t, f, in)
+	obs.OnStarted("th-1")
+	obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: "Lost the connection to T3 Code"}, "")
+	f.runner.checkouts = &fakeCheckouts{projects: []harness.Project{{ID: "t3-other"}}}
+	f.harness.unlinked = true
+
+	done, req := continueAsync(t, f, trail.ID, "Keep two threads.")
+	req.Observer.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: "the harness session is gone", SessionGone: true}, "")
+	got := <-done
+
+	var refusal *HarnessRefusal
+	require.ErrorAs(t, got.err, &refusal, "t3-nexul is no longer listed on c-1, so starting there again would fail in T3")
+	assert.Equal(t, RefusalNeedsLocation, refusal.Reason)
+	assert.False(t, f.harness.recorded)
+	assert.Equal(t, []string{"c-1", ""}, []string{f.harness.lastChoice.ComputerID, f.harness.lastChoice.HarnessProjectID}, "placed again on the computer it ran on")
+}
+
 func TestContinueThread_MentionOnAnEndedRunsThread_ContinuesThatTrailWithoutPostingAgain(t *testing.T) {
 	f := newRunnerFixture()
 	trail := endedRun(t, f)
