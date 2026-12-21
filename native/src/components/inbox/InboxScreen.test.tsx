@@ -187,7 +187,10 @@ describe("InboxScreen", () => {
 
     await userEvent.setup().press(screen.getByRole("button", { name: /#ops was switched off/ }));
 
-    expect(mockPush).toHaveBeenCalledWith("/more/destinations/nd-1", { withAnchor: true });
+    expect(mockPush).toHaveBeenCalledWith(
+      { pathname: "/more/destinations/[id]", params: { id: "nd-1", workspace: docNotification.workspace_id } },
+      { withAnchor: true },
+    );
   });
 
   test("tapping a weekly digest opens its week, not nowhere", async () => {

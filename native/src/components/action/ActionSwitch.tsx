@@ -11,11 +11,13 @@ interface ActionSwitchProps extends ActionGate {
   value: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
+  // The record's own workspace, when it may not be the selected one.
+  workspaceId?: string | undefined;
 }
 
 // A viewer who can't flip it still sees the state, switched off from touch, with the reason as its hint when their role shows locked actions.
-export const ActionSwitch = ({ permission, projectId, answer, verb, label, value, onValueChange, disabled = false }: ActionSwitchProps) => {
-  const action = useActionState({ permission, projectId, answer, verb });
+export const ActionSwitch = ({ permission, projectId, answer, verb, workspaceId, label, value, onValueChange, disabled = false }: ActionSwitchProps) => {
+  const action = useActionState({ permission, projectId, answer, verb, workspaceId });
   const [brand, offTrack, background, foreground] = useCSSVariable([
     "--color-brand",
     "--color-muted-foreground",

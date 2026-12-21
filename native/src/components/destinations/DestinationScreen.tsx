@@ -63,6 +63,7 @@ const LastSends = ({ destinationId }: { destinationId: string }) => {
 };
 
 const Destination = ({ destination: d }: { destination: NotificationDestination }) => {
+  const workspaceId = d.workspace_id;
   const toggle = useSwitchDestination();
   const test = useTestDestination();
   const enabled = toggle.isPending ? toggle.variables.enabled : d.enabled;
@@ -90,6 +91,7 @@ const Destination = ({ destination: d }: { destination: NotificationDestination 
           <ActionSwitch
             permission="destinations:write"
             verb="turn notification destinations on and off"
+            workspaceId={workspaceId}
             label={`Send to ${d.name}`}
             value={enabled}
             disabled={toggle.isPending}
@@ -104,6 +106,7 @@ const Destination = ({ destination: d }: { destination: NotificationDestination 
           permission="destinations:write"
           verb="send test messages"
           name="Send test"
+          workspaceId={workspaceId}
           variant="outline"
           aria-busy={test.isPending}
           disabled={test.isPending}
@@ -126,8 +129,9 @@ const Destination = ({ destination: d }: { destination: NotificationDestination 
 
 // One destination: its facts and switch, Send test, and its last sends. It is read from the workspace's list, the only read the server has.
 export const DestinationScreen = () => {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const { data, error, isPending } = useFetchDestinations();
+  // A notice names its workspace, which may not be the one selected.
+  const { id, workspace } = useLocalSearchParams<{ id: string; workspace?: string }>();
+  const { data, error, isPending } = useFetchDestinations(workspace);
   const destination = data?.find((d) => d.id === id);
   return (
     <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-8">

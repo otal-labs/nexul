@@ -10,15 +10,17 @@ import { defineQuery } from "@/lib/liveQuery";
 export const getDestinationsKey = "getNotificationDestinations";
 export const getDeliveriesKey = "getDestinationDeliveries";
 
-// A send, a test, a switch and an edit on the web each publish the destination's frame, so its row's last send follows.
+// A send, a switch and an edit on the web each publish the destination's frame, so its row's last send follows.
 const destinationsQuery = defineQuery({
   key: getDestinationsKey,
   fetch: (workspaceId: string | undefined) => api.get<NotificationDestination[]>(`/api/workspaces/${workspaceId}/notification-destinations`),
   refreshes: { "notification.destination_changed": { key: (p) => p.workspace_id } },
 });
 
-export const useFetchDestinations = () => {
-  const workspaceId = useCurrentWorkspaceId();
+// A destination opened from another workspace's notice reads that workspace's list.
+export const useFetchDestinations = (inWorkspace?: string) => {
+  const selected = useCurrentWorkspaceId();
+  const workspaceId = inWorkspace || selected;
   return useQuery({ ...destinationsQuery.options(workspaceId), enabled: !!workspaceId });
 };
 

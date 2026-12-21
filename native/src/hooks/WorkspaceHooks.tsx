@@ -40,8 +40,10 @@ export const myRoleQuery = defineQuery({
   untilPushed: true,
 });
 
-export const useFetchMyRole = () => {
-  const workspaceId = useCurrentWorkspaceId();
+// A screen opened from another workspace's notice names that workspace; everything else reads the selected one.
+export const useFetchMyRole = (inWorkspace?: string) => {
+  const selected = useCurrentWorkspaceId();
+  const workspaceId = inWorkspace || selected;
   return useQuery({ ...myRoleQuery.options(workspaceId), enabled: !!workspaceId });
 };
 

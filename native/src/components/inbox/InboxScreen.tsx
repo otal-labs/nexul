@@ -38,7 +38,7 @@ export const subjectRoute = (notification: Notification, canReadTickets: boolean
   // Only the member asked is told, and they may post in the conversation.
   if (notification.subject_type === SubjectType.Conversation) return `/chat/${notification.subject_id}`;
   // Only the destination's owner is told; it opens where its last sends say why and its switch turns it back on.
-  if (notification.subject_type === SubjectType.Destination) return `/more/destinations/${notification.subject_id}`;
+  if (notification.subject_type === SubjectType.Destination) return { pathname: "/more/destinations/[id]", params: { id: notification.subject_id, workspace: notification.workspace_id } };
   // Only people who may read the instance's settings are told; the screen reads the notice's title by its id.
   if (notification.subject_type === SubjectType.Backups) return { pathname: "/more/backups", params: { notice: notification.id } };
   // The digest reads its project and week from the notice itself, so a link names only the notice.

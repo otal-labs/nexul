@@ -11,9 +11,10 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
 
+let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
-  useLocalSearchParams: () => ({ id: "nd-1" }),
+  useLocalSearchParams: () => mockParams,
 }));
 
 const ops: NotificationDestination = {
@@ -44,11 +45,14 @@ const renderScreen = () => {
 
 beforeEach(() => {
   me = { role_name: "Admin", permissions: ["destinations:read", "destinations:write"], show_locked_actions: true };
+  mockParams = { id: "nd-1" };
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   jest.mocked(api.post).mockReset();
   jest.mocked(api.patch).mockReset();
   jest.mocked(api.get).mockReset().mockImplementation(async (url: string) => {
-    if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
+    if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }, { id: "ws-2", name: "Globex" }];
+    if (url === "/api/workspaces/ws-2/me") return { role_name: "Admin", permissions: ["destinations:read", "destinations:write"], show_locked_actions: false };
+    if (url === "/api/workspaces/ws-2/notification-destinations") return [{ ...ops, id: "nd-9", workspace_id: "ws-2", name: "#globex-ops" }];
     if (url === "/api/workspaces/ws-1/me") return me;
     if (url === "/api/auth/me") return { user: { id: "u-1" } };
     if (url === "/api/workspaces/ws-1/notification-destinations") return [ops];
@@ -85,5 +89,15 @@ describe("DestinationScreen", () => {
 
     expect(await screen.findByRole("switch", { name: "Send to #ops" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Send test" })).toBeNull();
+  });
+
+  test("a notice from a workspace not selected opens its destination, with that workspace's controls", async () => {
+    me = { role_name: "Client", permissions: [], show_locked_actions: false };
+    mockParams = { id: "nd-9", workspace: "ws-2" };
+    await renderScreen();
+
+    expect(await screen.findByText("#globex-ops")).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Send to #globex-ops" })).not.toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Send test" })).toBeTruthy();
   });
 });

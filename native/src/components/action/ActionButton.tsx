@@ -9,10 +9,12 @@ import { useActionState } from "@/hooks/useActionState";
 interface ActionButtonProps extends Omit<ButtonProps, "children">, ActionGate {
   children: ReactNode;
   name: string;
+  // The record's own workspace, when it may not be the selected one.
+  workspaceId?: string | undefined;
 }
 
-export const ActionButton = ({ permission, projectId, answer, verb, name, children, ...props }: ActionButtonProps) => {
-  const action = useActionState({ permission, projectId, answer, verb });
+export const ActionButton = ({ permission, projectId, answer, verb, workspaceId, name, children, ...props }: ActionButtonProps) => {
+  const action = useActionState({ permission, projectId, answer, verb, workspaceId });
   return (
     <>
       {action.state === "live" && <Button {...props}>{children}</Button>}
