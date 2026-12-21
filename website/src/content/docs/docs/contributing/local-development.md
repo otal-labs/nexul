@@ -21,7 +21,7 @@ make build          # build-cli + build-server + build-runner + build-web
 make build-cli      # ./dist/nexul, the install and upgrade command
 make build-server   # ./dist/nexul-server, without the web UI
 make build-runner   # ./dist/nexul-runner
-make build-web      # bun run --cwd web build
+make build-web      # web/dist, calling the API on its own origin; VITE_API_URL=<url> names another
 make build-single   # ./dist/nexul-server as released, web UI embedded via go:embed
 make test           # go test ./...
 make vet            # go vet ./...

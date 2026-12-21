@@ -4,6 +4,8 @@
 
 BIN_DIR := dist
 VERSION ?= dev
+# The binary serves the web app itself, so the API is on the page's own origin; without this the app calls localhost:8080.
+VITE_API_URL ?= /
 GO_LDFLAGS := -ldflags="-s -w -X github.com/otal-labs/nexul/internal/platform/version.Version=$(VERSION)"
 # Version is pinned in go.mod's tool directive; local and CI both resolve it from there.
 SQLC ?= go tool sqlc
@@ -24,7 +26,7 @@ build-runner:
 	CGO_ENABLED=0 go build $(GO_LDFLAGS) -o $(BIN_DIR)/nexul-runner ./runner/cmd
 
 build-web:
-	bun run --cwd web build
+	VITE_API_URL="$(VITE_API_URL)" bun run --cwd web build
 
 # The nexul-server binary as released: embeds web/dist via go:embed (server/webui). The SPA
 # is served by the binary itself; no nginx, no node at runtime.
