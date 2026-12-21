@@ -58,15 +58,20 @@ const tab = (name: string) => new RegExp(`^${name}, tab`);
 const tabs = () => ["Inbox", "Chat", "Board", "Deploys", "More"].filter((name) => screen.queryByRole("button", { name: tab(name) }));
 
 // The bar's height is fixed; a label scaled to 2.0 clipped to "Deplo…" and ran into the system's home bar.
-test("an Android tab label grows with the text size only as far as the bar fits it", async () => {
+test("an Android tab label grows with the text size only as far as the bar fits it, and names its tab", async () => {
   const os = jest.replaceProperty(Platform, "OS", "android");
-  permissions = ["tickets:read", "stacks:read"];
-  await renderApp("/inbox");
+  try {
+    permissions = ["tickets:read", "stacks:read"];
+    await renderApp("/inbox");
 
-  const label = await screen.findByText("Deploys");
-  expect(label.props.maxFontSizeMultiplier).toBe(1.3);
-  expect(label.props.numberOfLines).toBe(1);
-  os.restore();
+    const label = await screen.findByText("Deploys");
+    expect(label.props.maxFontSizeMultiplier).toBe(1.3);
+    expect(label.props.numberOfLines).toBe(1);
+    // Android speaks the role as "Tab" itself, so the name stays the bare title; jest keeps React Navigation's iOS role.
+    expect(screen.getByRole("button", { name: "Deploys" })).toBeTruthy();
+  } finally {
+    os.restore();
+  }
 });
 
 describe("tabs by permission", () => {
