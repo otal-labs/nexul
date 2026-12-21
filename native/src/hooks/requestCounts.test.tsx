@@ -461,6 +461,27 @@ describe("requests a session sends", () => {
     }
   });
 
+  // A moved ticket's old key may soon name another ticket, so only a thread linking it rereads.
+  test.each([
+    ["tk-7", ["/api/chat/conversations/c1/messages?limit=100"]],
+    ["tk-other", []],
+  ])("a ticket moving project (%s) rereads only the threads that link it", async (ticketId, expected) => {
+    const THREAD = "/api/chat/conversations/c1/messages?limit=100";
+    const saved = responses[THREAD];
+    responses[THREAD] = (saved as Message[]).map((m) => (m.id === "m7" ? { ...m, ticket_id: "tk-7", ticket_key: "OLD-4", ticket_title: "Ticket 7" } : m));
+    try {
+      const client = await renderSession();
+
+      const gets = await requestsDuring(client, () =>
+        dispatch(client)({ topic: "ticket.project_changed", type: "event", payload: { ticket_id: ticketId, project_id: "p-2", previous_project_id: "p-1" } }),
+      );
+
+      expect(gets.filter((path) => path.startsWith("/api/chat/"))).toEqual(expected);
+    } finally {
+      responses[THREAD] = saved;
+    }
+  });
+
   // The open thread marks itself read on each arrival and that refetches the counts, so the frame needs no refetch of its own.
   test("a message in the open thread renders only its own row and sends one read and one unread fetch", async () => {
     const client = await renderSession();

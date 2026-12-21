@@ -21,7 +21,7 @@ import type { ConversationDeleted, Message } from "@/models/Chat";
 import type { Handoff } from "@/models/Handoff";
 import { parseQuestionMessage } from "@/models/Question";
 import type { ActivityKind, RunFrame } from "@/models/Trail";
-import type { LiveFollower } from "@/lib/live";
+import { refetchHolding, type LiveFollower } from "@/lib/live";
 
 // A full-text-replace snapshot of the in-progress @Agent turn bubble, keyed by conversation + message id.
 interface AgentStreamPayload {
@@ -151,6 +151,9 @@ export const chatFollower: LiveFollower = {
   "chat.message.updated": followMessage,
   "ticket.updated": ({ ticket }: { ticket: { id: string; title: string } }, { client }) => renameCachedTicket(client, ticket.id, ticket.title),
   "ticket.deleted": ({ id }: { id: string }, { client }) => renameCachedTicket(client, id, undefined),
+  // A moved ticket's old key may soon name another ticket, so the threads linking it reread its new key.
+  "ticket.project_changed": ({ ticket_id: id }: { ticket_id: string }, { client }) =>
+    refetchHolding<Message[]>(client, [getChatMessagesKey], (list) => list.some((m) => m.ticket_id === id)),
   "chat.message.deleted": ({ conversation_id: conversationId, message_id: messageId, deleted_at: deletedAt, workspace_id: workspaceId }: MessageDeletedPayload, { client }) => {
     markCachedMessageDeleted(client, conversationId, messageId, deletedAt);
     return refetchUnread(client, [workspaceId, ...holdingWorkspaces(client, conversationId)]);

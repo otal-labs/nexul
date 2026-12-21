@@ -93,6 +93,14 @@ const messagesQuery = defineQuery({
     // Deleting a ticket clears its message's link in the database without a message frame (ADR 0262).
     "ticket.deleted": { patch: (client, p) => renameCachedTicket(client, p.id, undefined) },
     "ticket.updated": { patch: (client, p) => renameCachedTicket(client, p.ticket.id, p.ticket.title) },
+    // A moved ticket's old key may soon name another ticket, so the threads linking it reread its new key.
+    "ticket.project_changed": {
+      patch: (client, p) =>
+        void client.invalidateQueries({
+          queryKey: [getChatMessagesKey],
+          predicate: ({ state }) => (state.data as Message[] | undefined)?.some((m) => m.ticket_id === p.ticket_id) ?? false,
+        }),
+    },
   },
 });
 
