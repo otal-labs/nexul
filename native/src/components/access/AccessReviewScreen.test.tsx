@@ -2,15 +2,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, userEvent } from "@testing-library/react-native";
 
 import type { AccessReviewPerson } from "@nexul/client-core/accessReview";
+import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { AccessReviewScreen } from "@/components/access/AccessReviewScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
 jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
-jest.mock("@/hooks/useActionState", () => ({ useActionState: () => ({ state: "live" }) }));
 
 const alice: AccessReviewPerson = {
   id: "u-2",
@@ -31,10 +32,18 @@ const alice: AccessReviewPerson = {
 const reviewUrl = (days: number) => `/api/auth/access-review?stale_days=${days}&offset=0`;
 const reads = (days: number) => jest.mocked(api.get).mock.calls.filter(([url]) => url === reviewUrl(days)).length;
 
+const member: MyWorkspaceInfo = { role_name: "Member", permissions: [], show_locked_actions: true };
+
 let client: QueryClient;
+let account: { instance_owner: boolean; instance_permissions: string[] };
 
 const renderScreen = (people: AccessReviewPerson[] = [alice]) => {
-  jest.mocked(api.get).mockImplementation(async () => ({ items: people, total: people.length, stale_days: 30, has_more: false, next_offset: people.length }));
+  jest.mocked(api.get).mockImplementation(async (url: string) => {
+    if (url === "/api/auth/me") return { user: { id: "u-1" }, ...account };
+    if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
+    if (url === "/api/workspaces/ws-1/me") return member;
+    return { items: people, total: people.length, stale_days: 30, has_more: false, next_offset: people.length };
+  });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -44,6 +53,8 @@ const renderScreen = (people: AccessReviewPerson[] = [alice]) => {
 };
 
 beforeEach(() => {
+  account = { instance_owner: true, instance_permissions: [] };
+  useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   jest.mocked(api.get).mockReset();
   jest.mocked(api.patch).mockReset();
   jest.mocked(api.delete).mockReset();
@@ -80,7 +91,7 @@ test("Disable asks with the web's words and sends nothing until confirmed", asyn
 
 test("Remove account counts the workspaces the account loses on a destructive button, then deletes it", async () => {
   jest.mocked(api.delete).mockResolvedValue({});
-  await renderScreen();
+  await renderScreen([{ ...alice, roles: [...alice.roles, { workspace_name: "Acme", role_name: "Support", is_owner: false }] }]);
   const user = userEvent.setup();
 
   await user.press(await screen.findByRole("button", { name: "Remove account" }));
@@ -102,4 +113,36 @@ test("the window asks the server for its days, and an account frame refetches th
 
   await act(async () => dispatch(client)({ topic: "account.disabled", type: "event", payload: { account_id: "u-2" } }));
   expect(reads(60)).toBe(2);
+});
+
+test("a disabled account offers Reactivate and Remove, a removed one only Restore", async () => {
+  await renderScreen([
+    { ...alice, status: "disabled" },
+    { ...alice, id: "u-3", login: "bob", name: "Bob Example", status: "removed" },
+  ]);
+
+  expect(await screen.findByRole("button", { name: "Reactivate" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Restore" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Disable" })).toBeNull();
+  expect(screen.getAllByRole("button", { name: "Remove account" })).toHaveLength(1);
+});
+
+test("a reviewer holding only accounts:read sees Disable and Remove locked, saying why", async () => {
+  account = { instance_owner: false, instance_permissions: ["accounts:read"] };
+  await renderScreen();
+
+  expect(await screen.findByRole("button", { name: "Disable" })).toHaveProp("accessibilityHint", "Your role can't disable accounts");
+  expect(screen.getByRole("button", { name: "Remove account" })).toHaveProp("accessibilityHint", "Your role can't remove accounts");
+});
+
+test("a refused Disable says why and keeps the question open", async () => {
+  jest.mocked(api.patch).mockRejectedValue(new ApiError(409, { message: "the last owner can't be disabled" }, "PATCH failed: 409"));
+  await renderScreen();
+  const user = userEvent.setup();
+
+  await user.press(await screen.findByRole("button", { name: "Disable" }));
+  await user.press(screen.getByRole("button", { name: "Disable" }));
+
+  expect(await screen.findByText("the last owner can't be disabled")).toBeTruthy();
+  expect(screen.getByText("Disable account?")).toBeTruthy();
 });
