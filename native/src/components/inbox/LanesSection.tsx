@@ -7,6 +7,7 @@ import { LANES, laneLabel, laneWhy, pullRequestURL, type Lane } from "@nexul/cli
 
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Microheader } from "@/components/Microheader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Button } from "@/components/ui/button";
@@ -95,7 +96,7 @@ export const LanesSection = () => {
   return (
     <View aria-label="Your lanes" className="gap-2 pb-4">
       <Microheader className="px-5">Your lanes</Microheader>
-      {isPending && <Text className="px-5 text-row text-muted-foreground">Loading your lanes…</Text>}
+      {isPending && <LoadingDisplay message="Loading your lanes" />}
       {error && <ErrorDisplay error={error} />}
       {nothing && (
         <View className="px-5">
