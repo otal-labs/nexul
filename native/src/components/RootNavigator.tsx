@@ -22,6 +22,7 @@ export const RootNavigator = () => {
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="index" />
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="image" options={{ presentation: "fullScreenModal", animation: "fade" }} />
           <Stack.Screen name="(sheets)/board/failure-label" options={sheetOptions} />
           <Stack.Screen name="(sheets)/board/priority-picker" options={sheetOptions} />
           <Stack.Screen name="(sheets)/board/agent-picker" options={sheetOptions} />
