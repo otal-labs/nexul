@@ -6,6 +6,7 @@ import FileText from "lucide-react-native/icons/file-text";
 import Search from "lucide-react-native/icons/search";
 import Server from "lucide-react-native/icons/server";
 import Settings from "lucide-react-native/icons/settings";
+import ShieldCheck from "lucide-react-native/icons/shield-check";
 import Zap from "lucide-react-native/icons/zap";
 import { ScrollView, View } from "react-native";
 
@@ -14,6 +15,7 @@ import { SettingsCard } from "@/components/SettingsCard";
 import { SettingsRow } from "@/components/settings/SettingsRow";
 import { FieldScreen } from "@/components/FieldScreen";
 import { Text } from "@/components/ui/text";
+import { useShowAuditRow } from "@/hooks/AuditChainHooks";
 import { useShowBackupsRow } from "@/hooks/BackupHooks";
 import { useShowRunnersRow } from "@/hooks/RunnerHooks";
 import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
@@ -26,6 +28,7 @@ export const MoreScreen = () => {
   const workspace = useSelectedWorkspace();
   const showRunners = useShowRunnersRow();
   const showBackups = useShowBackupsRow();
+  const showAudit = useShowAuditRow();
   const showPlays = useAreaAccess()?.("plays") === true;
 
   return (
@@ -40,6 +43,7 @@ export const MoreScreen = () => {
             {showPlays && <SettingsRow icon={Zap} label="Plays" onPress={() => router.push("/more/plays")} />}
             {showRunners && <SettingsRow icon={Server} label="Runners" onPress={() => router.push("/more/runners")} />}
             {showBackups && <SettingsRow icon={DatabaseBackup} label="Backups" onPress={() => router.push("/more/backups")} />}
+            {showAudit && <SettingsRow icon={ShieldCheck} label="Audit log" onPress={() => router.push("/more/audit")} />}
           </SettingsCard>
           <SettingsCard>
             <SettingsRow first icon={Settings} label="Your settings" onPress={() => router.push("/more/settings")} />

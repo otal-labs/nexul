@@ -1,31 +1,23 @@
 import { Download, ShieldCheck } from "lucide-react";
 
+import { CHAIN_BREAK_REASONS, chainHead, chainProgress, chainRows, type ChainReport } from "@nexul/client-core/auditChain";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { CopyButton } from "@/components/settings/CopyButton";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { useCheckAuditChain, useExportAuditProof } from "@/hooks/AuditChainHooks";
-import type { ChainReport } from "@/models/AuditChain";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
-const REASONS = {
-  missing: "rows before it are missing",
-  changed: "it, or the row before it, was changed",
-  unknown_version: "it was hashed in a way this version does not know",
-};
-
-const rows = (n: number) => `${n.toLocaleString()} ${n === 1 ? "row" : "rows"}`;
-
 const intactDetail = (r: ChainReport) =>
-  [rows(r.checked), r.from && `from the checkpoint ${formatRelativeTime(r.from.created_at)}`, r.unchained ? `${rows(r.unchained)} from before the chain` : undefined]
+  [chainRows(r.checked), r.from && `from the checkpoint ${formatRelativeTime(r.from.created_at)}`, r.unchained ? `${chainRows(r.unchained)} from before the chain` : undefined]
     .filter(Boolean)
     .join(" · ");
 
-// The head as seq:hash is what a person copies out of Nexul; verify.py --expect checks it is still on the chain later.
 const Result = ({ report }: { report: ChainReport }) => (
   <span className="flex min-w-0 flex-col gap-1">
     {report.break && (
-      <SettingsStatus tone="destructive" detail={`row ${report.break.id ?? report.break.seq}: ${REASONS[report.break.reason]}`}>
+      <SettingsStatus tone="destructive" detail={`row ${report.break.id ?? report.break.seq}: ${CHAIN_BREAK_REASONS[report.break.reason]}`}>
         {`Broken at #${report.break.seq}`}
       </SettingsStatus>
     )}
@@ -36,8 +28,8 @@ const Result = ({ report }: { report: ChainReport }) => (
     )}
     {report.intact && report.head && (
       <span className="flex min-w-0 items-center gap-1 rounded-md bg-surface-2 py-0.5 pr-0.5 pl-2.5 ring-1 ring-border">
-        <code className="min-w-0 flex-1 truncate font-mono text-xs" data-testid="audit-chain-head">{`${report.head.seq}:${report.head.hash}`}</code>
-        <CopyButton value={`${report.head.seq}:${report.head.hash}`} label="Copy head" iconOnly variant="ghost" />
+        <code className="min-w-0 flex-1 truncate font-mono text-xs" data-testid="audit-chain-head">{chainHead(report.head)}</code>
+        <CopyButton value={chainHead(report.head)} label="Copy head" iconOnly variant="ghost" />
       </span>
     )}
   </span>
@@ -45,7 +37,7 @@ const Result = ({ report }: { report: ChainReport }) => (
 
 // Its own card on Read audit log, apart from the audit settings, which need Read instance settings.
 export const AuditChainSection = () => {
-  const check = useCheckAuditChain();
+  const { check, checked } = useCheckAuditChain();
   const proof = useExportAuditProof();
   return (
     <SettingsCard
@@ -63,6 +55,7 @@ export const AuditChainSection = () => {
           <ActionButton permission="audit:read" verb="export the audit proof" variant="outline" size="sm" icon={Download} loading={proof.isPending} onClick={() => proof.mutate()}>
             Export proof
           </ActionButton>
+          {check.isPending && checked > 0 && <span className="font-mono text-xs text-muted-foreground">{chainProgress(checked)}</span>}
         </div>
       </div>
     </SettingsCard>

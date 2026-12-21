@@ -1,27 +1,25 @@
 import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
 import { toast } from "sonner";
 
+import { walkAuditChain, type ChainReport } from "@nexul/client-core/auditChain";
+
 import { api, errorMessage } from "@/api/client";
-import type { ChainReport } from "@/models/AuditChain";
 
-// The server checks a page per call; the walk follows next to the head. A later page leaves out the start and the
-// unchained count, so the first page's stay.
-const walk = async (): Promise<ChainReport> => {
-  const first = (await api.get<ChainReport>("/api/audit/verify")).data;
-  let last = first;
-  let checked = first.checked;
-  while (last.intact && last.next) {
-    last = (await api.get<ChainReport>("/api/audit/verify", { params: { after: last.next } })).data;
-    checked += last.checked;
-  }
-  return { ...first, ...last, checked };
-};
+const page = async (after?: number) => (await api.get<ChainReport>("/api/audit/verify", { params: after ? { after } : undefined })).data;
 
-export const useCheckAuditChain = () =>
-  useMutation({
-    mutationFn: walk,
+// It walks a page per 1,000 rows, so it counts as it goes.
+export const useCheckAuditChain = () => {
+  const [checked, setChecked] = useState(0);
+  const check = useMutation({
+    mutationFn: () => {
+      setChecked(0);
+      return walkAuditChain(page, { onPage: setChecked });
+    },
     onError: (error) => toast.error(errorMessage(error)),
   });
+  return { check, checked };
+};
 
 // The link takes the Bearer token a plain <a href> can't send, so the zip comes down as a blob first.
 export const useExportAuditProof = () =>
