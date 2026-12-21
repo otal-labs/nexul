@@ -454,6 +454,10 @@ func (h *switchableHarness) ListProjects(context.Context, string, string) ([]har
 	return nil, nil
 }
 
+func (h *switchableHarness) ListsProject(context.Context, string, string, string) (bool, error) {
+	return true, nil
+}
+
 // idleTurns accepts a turn and never reports on it, so its trail stays starting and holds its slot until a test ends it.
 // It keeps the last request it was given.
 type idleTurns struct {

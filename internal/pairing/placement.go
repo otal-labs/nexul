@@ -441,20 +441,18 @@ func (s *Service) checkout(ctx context.Context, p *plan, c Computer) (string, *m
 		return p.req.HarnessProjectID, nil, nil
 	}
 	if p.req.ProjectID == "" {
-		if c.ChatProjectID == "" {
-			return "", missing(c, PassOverNoChatFolder, c.Name+" has no chat folder"), nil
+		folder, why := chatFolder(c, func(id string) bool { return listedOn(c, id) })
+		if folder == "" {
+			return "", missing(c, PassOverNoChatFolder, why), nil
 		}
-		if !listedOn(c, c.ChatProjectID) {
-			return "", missing(c, PassOverNoChatFolder, c.Name+"'s chat folder is gone"), nil
-		}
-		return c.ChatProjectID, nil, nil
+		return folder, nil, nil
 	}
 	remotes, err := s.remotes(ctx, p)
 	if err != nil {
 		return "", nil, err
 	}
 	repo := p.req.repository(remotes)
-	if picked := p.link.checkoutOn(c, repo, remotes); picked != "" && listedOn(c, picked) {
+	if picked := p.link.checkoutOn(c, repo, remotes); picked != "" {
 		return picked, nil, nil
 	}
 	var projects []harness.Project
@@ -476,9 +474,20 @@ func (s *Service) checkout(ctx context.Context, p *plan, c Computer) (string, *m
 }
 
 // listedIn is whether T3 Code lists id among projects, which leave out a deleted folder: a stored T3 project (a chat
-// folder, a picked checkout, a recorded run's) is used only while it is; TestPlacement_EveryTargetIsChecked guards it.
+// folder, a picked checkout, a recorded run's) is used only while it is; TestStoredT3Projects_AreReadOnlyWhereChecked guards it.
 func listedIn(projects []harness.Project, id string) bool {
 	return slices.ContainsFunc(projects, func(p harness.Project) bool { return p.ID == id })
+}
+
+// chatFolder is c's chat folder while listed says T3 Code lists it, else "" and why: the one read placement makes of it.
+func chatFolder(c Computer, listed func(id string) bool) (string, string) {
+	if c.ChatProjectID == "" {
+		return "", c.Name + " has no chat folder"
+	}
+	if !listed(c.ChatProjectID) {
+		return "", c.Name + "'s chat folder is gone"
+	}
+	return c.ChatProjectID, ""
 }
 
 // listedOn is listedIn on what c last reported; a computer that never reported is left to the live gate.

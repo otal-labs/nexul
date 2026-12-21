@@ -728,9 +728,21 @@ func (s *Service) requireListedProject(ctx context.Context, userID, computerID, 
 		return s.offline(ctx, target.Computer, err)
 	}
 	if !listedIn(projects, harnessProjectID) {
-		return fmt.Errorf("%w: %s is not one of the T3 projects on %s", apperrs.ErrInvalid, harnessProjectID, target.Computer.Name)
+		return fmt.Errorf("%w: %s %w on %s", apperrs.ErrInvalid, harnessProjectID, errNotListed, target.Computer.Name)
 	}
 	return nil
+}
+
+var errNotListed = errors.New("is not one of the T3 projects")
+
+// ListsProject is whether computerID, the caller's own or one shared with them for runs, lists harnessProjectID now;
+// an error means it could not tell, such as the computer being offline.
+func (s *Service) ListsProject(ctx context.Context, userID, computerID, harnessProjectID string) (bool, error) {
+	err := s.requireListedProject(ctx, userID, computerID, harnessProjectID)
+	if errors.Is(err, errNotListed) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // PreviewTarget is where a play pressed in projectID would land now, without the gate or bearer token, so readiness
@@ -772,8 +784,8 @@ func (s *Service) setupTurnInChatFolder(ctx context.Context, userID, computerID,
 	if err != nil {
 		return nil, fmt.Errorf("list projects on %s: %w", session.Name, err)
 	}
-	if session.ChatProjectID != "" && listedIn(projects, session.ChatProjectID) {
-		return &ResolvedTarget{Computer: session, HarnessProjectID: session.ChatProjectID, Provider: strings.TrimSpace(provider)}, nil
+	if folder, _ := chatFolder(session, func(id string) bool { return listedIn(projects, id) }); folder != "" {
+		return &ResolvedTarget{Computer: session, HarnessProjectID: folder, Provider: strings.TrimSpace(provider)}, nil
 	}
 	if len(projects) == 0 {
 		project, err := s.makeSetupFolder(ctx, userID, session)

@@ -1,6 +1,7 @@
 package plays
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -198,6 +199,23 @@ func TestContinue_ThreadGone_ItsFolderDeleted_PlacesTheRunAgain(t *testing.T) {
 	assert.Equal(t, RefusalNeedsLocation, refusal.Reason)
 	assert.False(t, f.harness.recorded)
 	assert.Equal(t, []string{"c-1", ""}, []string{f.harness.lastChoice.ComputerID, f.harness.lastChoice.HarnessProjectID}, "placed again on the computer it ran on")
+}
+
+func TestContinue_ThreadGone_ComputerCannotSayWhatItLists_StartsAgainWhereTheRunWas(t *testing.T) {
+	f := newRunnerFixture()
+	in := ticketRun()
+	in.ComputerID, in.HarnessProjectID = "c-1", "t3-nexul"
+	trail, obs := driveTurn(t, f, in)
+	obs.OnStarted("th-1")
+	obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: "Lost the connection to T3 Code"}, "")
+	f.runner.checkouts = &fakeCheckouts{listErr: errors.New("T3 Code isn't answering")}
+
+	done, req := continueAsync(t, f, trail.ID, "Keep two threads.")
+	req.Observer.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: "the harness session is gone", SessionGone: true}, "")
+	got := <-done
+
+	require.NoError(t, got.err)
+	assert.True(t, f.harness.recorded, "an unanswered list is no proof the folder is gone; the recorded place's own check says why")
 }
 
 func TestContinueThread_MentionOnAnEndedRunsThread_ContinuesThatTrailWithoutPostingAgain(t *testing.T) {

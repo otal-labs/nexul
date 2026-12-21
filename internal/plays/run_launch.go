@@ -676,11 +676,8 @@ func (r *Runner) goneFrom(ctx context.Context, old *Trail) bool {
 	if r.checkouts == nil {
 		return false
 	}
-	projects, err := r.checkouts.ListProjects(ctx, old.StarterID, old.ComputerID)
-	if err != nil {
-		return false
-	}
-	return !slices.ContainsFunc(projects, func(p harness.Project) bool { return p.ID == old.HarnessProjectID })
+	listed, err := r.checkouts.ListsProject(ctx, old.StarterID, old.ComputerID, old.HarnessProjectID)
+	return err == nil && !listed
 }
 
 // noteStartedAgain tells a gone thread's trail whether its play started again as a new run, and if not, why.
