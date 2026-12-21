@@ -333,3 +333,28 @@ func TestAutoPlay_ComputerRuleIDsMustBeComputersThePersonMayRunOn(t *testing.T) 
 	})
 	assert.ErrorContains(t, err, "pick the person it runs as before naming computers")
 }
+
+func TestAutoPlay_AComputerGoneSinceItWasNamedNeverBlocksAnUpdate(t *testing.T) {
+	s, _, ps := autoPlayFixture(t)
+	access := fakeComputerAccess{"editor/laptop": true, "editor/desk": true}
+	s.SetComputerAccess(access)
+	a, err := s.CreateAutoPlay(ctxAs("editor"), workspaceID, ps[TypeTicket].ID, AutoPlayInput{
+		Moment: MomentTicketCreated, RunOn: RunOnPerson, RunAsMe: true, ComputerRule: &labels.ComputerRule{IDs: []string{"laptop"}},
+	})
+	require.NoError(t, err)
+	delete(access, "editor/laptop")
+
+	off, err := s.UpdateAutoPlay(ctxAs("editor"), workspaceID, ps[TypeTicket].ID, a.ID, false, AutoPlayInput{Moment: MomentTicketCreated, RunOn: RunOnPerson, RunAsMe: true})
+	require.NoError(t, err, "switching it off names no computer")
+	assert.Equal(t, []string{"laptop"}, off.ComputerRule.IDs, "the stored id is kept for the editor to show as removed")
+
+	_, err = s.UpdateAutoPlay(ctxAs("editor"), workspaceID, ps[TypeTicket].ID, a.ID, false, AutoPlayInput{
+		Moment: MomentTicketCreated, RunOn: RunOnPerson, RunAsMe: true, ComputerRule: &labels.ComputerRule{IDs: []string{"laptop", "desk"}},
+	})
+	require.NoError(t, err, "adding a computer checks only the one added")
+	delete(access, "editor/desk")
+	_, err = s.UpdateAutoPlay(ctxAs("editor"), workspaceID, ps[TypeTicket].ID, a.ID, false, AutoPlayInput{
+		Moment: MomentTicketCreated, RunOn: RunOnPerson, RunAsMe: true, ComputerRule: &labels.ComputerRule{IDs: []string{"laptop", "elsewhere"}},
+	})
+	assert.ErrorContains(t, err, "computer elsewhere is not one", "an id the update adds is still checked")
+}

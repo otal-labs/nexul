@@ -79,6 +79,9 @@ export const computersQuery = queryOptions({
 
 export const useListComputers = () => useQuery({ ...computersQuery, select: ownComputers, enabled: notViewing });
 
+// Every computer the viewer may run on: their own and every one shared with them, added to the order or not.
+export const useListRunnableComputers = () => useQuery({ ...computersQuery, enabled: notViewing });
+
 // The run order: your own computers and the shared ones you added (ADR 0211).
 export const useListOrderComputers = () => useQuery({ ...computersQuery, select: orderComputers<Computer>, enabled: notViewing });
 

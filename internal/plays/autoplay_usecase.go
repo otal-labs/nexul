@@ -91,7 +91,7 @@ func (s *Service) CreateAutoPlay(ctx context.Context, workspaceID, playID string
 	if err := a.Validate(p.Type); err != nil {
 		return nil, err
 	}
-	if err := s.checkComputers(ctx, a); err != nil {
+	if err := s.checkComputers(ctx, a, nil); err != nil {
 		return nil, err
 	}
 	if err := s.repo.CreateAutoPlay(ctx, a, s.event(TopicAutoPlayCreated, AutoPlayEvent{AutoPlay: *a})); err != nil {
@@ -114,6 +114,7 @@ func (s *Service) UpdateAutoPlay(ctx context.Context, workspaceID, playID, id st
 			return nil, err
 		}
 	}
+	stored := slices.Clone(a.ComputerRule.IDs)
 	a.Enabled = enabled
 	a.apply(in)
 	a.UpdatedAt = s.now().UTC()
@@ -122,7 +123,7 @@ func (s *Service) UpdateAutoPlay(ctx context.Context, workspaceID, playID, id st
 	if err := a.Validate(p.Type); err != nil {
 		return nil, err
 	}
-	if err := s.checkComputers(ctx, a); err != nil {
+	if err := s.checkComputers(ctx, a, stored); err != nil {
 		return nil, err
 	}
 	if err := s.repo.UpdateAutoPlay(ctx, a, s.event(TopicAutoPlayUpdated, AutoPlayEvent{AutoPlay: *a})); err != nil {
@@ -190,15 +191,16 @@ func (a *AutoPlay) apply(in AutoPlayInput) {
 	}
 }
 
-// checkComputers refuses ids in a's computer rule that its run-as person may not run on: not theirs and not shared by Run agents.
-func (s *Service) checkComputers(ctx context.Context, a *AutoPlay) error {
-	if len(a.ComputerRule.IDs) == 0 {
+// checkComputers refuses ids not in stored that a's run-as person may not run on; a stored one gone since is skipped at placement.
+func (s *Service) checkComputers(ctx context.Context, a *AutoPlay, stored []string) error {
+	added := slices.DeleteFunc(slices.Clone(a.ComputerRule.IDs), func(id string) bool { return slices.Contains(stored, id) })
+	if len(added) == 0 {
 		return nil
 	}
 	if a.RunAs == "" {
 		return fmt.Errorf("%w: pick the person it runs as before naming computers", apperrs.ErrInvalid)
 	}
-	for _, id := range a.ComputerRule.IDs {
+	for _, id := range added {
 		if s.computers == nil || !s.computers.MayRunOn(ctx, a.RunAs, id) {
 			return fmt.Errorf("%w: computer %s is not one the person it runs as owns or may run agents on", apperrs.ErrInvalid, id)
 		}

@@ -113,6 +113,11 @@ func (s *Service) place(ctx context.Context, req RunRequest, live bool) (*Resolv
 	if req.HarnessProjectID != "" && len(req.ComputerIDs) != 1 {
 		return nil, fmt.Errorf("%w: a T3 project needs the one computer it is on", apperrs.ErrInvalid)
 	}
+	ruleIDs, err := s.liveRuleIDs(ctx, req.UserID, req.ComputerRule.IDs)
+	if err != nil {
+		return nil, err
+	}
+	req.ComputerRule.IDs = ruleIDs
 	p, err := s.planRun(ctx, req)
 	if err != nil {
 		return nil, err
@@ -190,6 +195,27 @@ func (s *Service) candidates(ctx context.Context, p *plan) ([]Computer, error) {
 		}
 	}
 	return out, nil
+}
+
+// ErrRuleComputersGone ends a run at once rather than waiting or widening an "only these" rule to the person's other computers.
+var ErrRuleComputersGone = fmt.Errorf("%w: every computer the auto play's computer rule names was removed or is no longer shared", apperrs.ErrInvalid)
+
+// liveRuleIDs drops the rule's ids userID may no longer run on, so a removed or unshared computer never holds a run forever.
+func (s *Service) liveRuleIDs(ctx context.Context, userID string, ids []string) ([]string, error) {
+	live := make([]string, 0, len(ids))
+	for _, id := range ids {
+		_, err := s.runComputer(ctx, userID, id)
+		if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+			return nil, err
+		}
+		if err == nil {
+			live = append(live, id)
+		}
+	}
+	if len(ids) > 0 && len(live) == 0 {
+		return nil, ErrRuleComputersGone
+	}
+	return live, nil
 }
 
 // miss is one computer a run passed over: the line every client shows, and the refusal it would be on its own.

@@ -7,7 +7,7 @@ import { ComputerPills } from "@/components/agent/ComputerPills";
 import { ComposerSection, InlineSelect } from "@/components/autoplay/ComposerControls";
 import { ValuesPicker } from "@/components/autoplay/ValuesPicker";
 import { useAutoPlayPlaces } from "@/hooks/useAutoPlayPlaces";
-import { useListComputers } from "@/hooks/PairingHooks";
+import { useListComputers, useListRunnableComputers } from "@/hooks/PairingHooks";
 import type { AutoPlayDraft } from "@/models/AutoPlay";
 
 const MODE_LABELS: Record<ComputerRuleMode, string> = { any: "Any computer", labelled: "Labelled", not_labelled: "Not labelled", only: "Only these" };
@@ -21,12 +21,16 @@ export const ComputersSection = () => {
   // An empty list reads as "any", so the picked kind is kept here until values arrive.
   const [mode, setMode] = useState(() => ruleMode(rule));
   const { data: computers } = useListComputers();
+  const { data: runnable } = useListRunnableComputers();
   const places = useAutoPlayPlaces({ run_on, run_as, run_as_me, conditions: { match, groups } }, rule);
   const nobody = places?.kind === "role" && places.role === "nobody";
   const ready = (computers ?? []).filter((c) => !c.unfinished);
   const labels = [...new Set(ready.flatMap((c) => [...(c.labels ?? []), ...(c.derived_labels ?? [])]))].sort();
   const options = mode === "only" ? ready.map((c) => ({ value: c.id, label: c.name })) : labels.map((label) => ({ value: label, label }));
   const write = (next: typeof rule) => setValue("computer_rule", next, { shouldDirty: true });
+  // A stored id the run-as viewer no longer has was removed or unshared; placement skips it.
+  const label = (value: string) =>
+    options.find((o) => o.value === value)?.label ?? runnable?.find((c) => c.id === value)?.name ?? (places?.kind === "computers" ? "Removed computer" : value);
 
   return (
     <ComposerSection title="On computers">
@@ -47,7 +51,7 @@ export const ComputersSection = () => {
           <ValuesPicker
             label={mode === "only" ? "Computers" : "Labels"}
             values={ruleValues(rule, mode)}
-            field={{ options, label: (value) => options.find((o) => o.value === value)?.label ?? value, empty: mode === "only" ? "No computers yet" : "No computer has a label yet" }}
+            field={{ options, label, empty: mode === "only" ? "No computers yet" : "No computer has a label yet" }}
             onChange={(values) => write(withValues(rule, mode, values))}
             disabled={formState.disabled}
           />
