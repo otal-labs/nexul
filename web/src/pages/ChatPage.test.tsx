@@ -1,10 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
-import { upsertCachedMessage } from "@/hooks/ChatHooks";
+import { getChatConversationsKey, upsertCachedMessage } from "@/hooks/ChatHooks";
 import type { Message } from "@/models/Chat";
 import { ChatPage } from "@/pages/ChatPage";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -40,11 +40,12 @@ const conversations = [
 // The viewer's answers on a channel: they read it and post in it unless a test says otherwise.
 let explanation: { effective: { action: string; allowed: boolean; source: { kind: string; sentence: string } }[] };
 
-const renderPage = (path = "/acme/chat") => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const renderPage = (path = "/acme/chat", staleTime = 0) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
   const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
+        <Link to="/acme/chat/tt-2">Next thread</Link>
         <Routes>
           <Route path="/acme/chat" element={<ChatPage />} />
           <Route path="/acme/chat/:conversationId" element={<ChatPage />} />
@@ -92,16 +93,45 @@ describe("ChatPage", () => {
     expect(await screen.findByText("Conversation not found")).toBeInTheDocument();
   });
 
-  it("opens a ticket's thread from its link, though the list leaves ticket threads out", async () => {
-    const thread = { id: "tt-1", workspace_id: "ws-1", kind: "ticket_thread", ticket_id: "t-1", created_by: "u1", created_at: "", updated_at: "" };
-    const answer = vi.mocked(api.get).getMockImplementation()!;
-    vi.mocked(api.get).mockImplementation(async (url, config) => {
-      if (url !== "/api/chat/conversations") return answer(url, config);
-      return { data: (config?.params as { kind?: string }).kind ? conversations : [...conversations, thread] };
+  describe("on ticket threads, which the list leaves out", () => {
+    const thread = (id: string) => ({ id, workspace_id: "ws-1", kind: "ticket_thread", ticket_id: `t-${id}`, created_by: "u1", created_at: "", updated_at: "" });
+    let whole: () => Promise<{ data: unknown }>;
+
+    beforeEach(() => {
+      const answer = vi.mocked(api.get).getMockImplementation()!;
+      vi.mocked(api.get).mockImplementation(async (url, config) => {
+        if (url === "/api/plays/runs") return { data: [] };
+        if (url === "/api/tickets/t-tt-1") return { data: { id: "t-tt-1", title: "Login loops" } };
+        if (url === "/api/tickets/t-tt-2") return { data: { id: "t-tt-2", title: "Checkout" } };
+        if (url !== "/api/chat/conversations") return answer(url, config);
+        return (config?.params as { kind?: string }).kind ? { data: conversations } : whole();
+      });
     });
-    renderPage("/acme/chat/tt-1");
-    expect(await screen.findByLabelText("Message")).toBeInTheDocument();
-    expect(screen.queryByText("Conversation not found")).not.toBeInTheDocument();
+
+    it("opens one started after the last one was opened, inside the app's stale time", async () => {
+      whole = async () => ({ data: [...conversations, thread("tt-1")] });
+      renderPage("/acme/chat/tt-1", 30_000);
+      expect(await screen.findAllByText("Login loops")).not.toHaveLength(0);
+
+      whole = async () => ({ data: [...conversations, thread("tt-1"), thread("tt-2")] });
+      fireEvent.click(screen.getByText("Next thread"));
+      expect(await screen.findAllByText("Checkout")).not.toHaveLength(0);
+      expect(screen.queryByText("Conversation not found")).not.toBeInTheDocument();
+    });
+
+    it("keeps the open thread on screen while its list is read again", async () => {
+      whole = async () => ({ data: [...conversations, thread("tt-1")] });
+      const { client } = renderPage("/acme/chat/tt-1");
+      const composer = await screen.findByLabelText("Message");
+
+      whole = () => new Promise(() => {});
+      await act(async () => {
+        void client.invalidateQueries({ queryKey: [getChatConversationsKey] });
+        await new Promise<void>((rendered) => notifyManager.schedule(rendered));
+      });
+      expect(client.isFetching()).toBeGreaterThan(0);
+      expect(screen.getByLabelText("Message")).toBe(composer);
+    });
   });
 
   it("a workspace with no conversations shows the empty state instead of redirecting", async () => {

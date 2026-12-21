@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { Location } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -95,6 +96,23 @@ describe("the chat follower", () => {
     await followFrame(chatFollower, "chat.conversation.created", { conversation: dm }, client);
     expect(isStale(client, ["getChatConversations", "ws-1"])).toBe(true);
     expect(isStale(client, ["getChatConversations", "ws-2"])).toBe(true);
+  });
+
+  it("shows a DM written to while the list was first loading, once its next message lands", async () => {
+    const dm = { ...channel, id: "dm-new", kind: "dm" as const, name: "" };
+    const client = new QueryClient();
+    const answerFirst: ((list: Conversation[]) => void)[] = [];
+    const answers = [new Promise<Conversation[]>((resolve) => answerFirst.push(resolve))];
+    const observer = new QueryObserver<Conversation[]>(client, { queryKey: ["getChatConversations", "ws-1"], queryFn: () => answers.shift() ?? [channel, dm] });
+    const stop = observer.subscribe(() => {});
+    const written = (id: string) => followFrame(chatFollower, "chat.message.created", { message: message(id, { conversation_id: "dm-new" }), workspace_id: "ws-1" }, client);
+
+    const during = written("m-1");
+    answerFirst[0]?.([channel]);
+    await during;
+    await written("m-2");
+    expect(client.getQueryData<Conversation[]>(["getChatConversations", "ws-1"])?.map((c) => c.id)).toEqual(["c-1", "dm-new"]);
+    stop();
   });
 
   it("shows a ticket's thread as started once a run on it starts", async () => {

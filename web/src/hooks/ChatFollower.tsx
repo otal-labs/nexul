@@ -92,14 +92,16 @@ const holdingWorkspaces = (client: QueryClient, conversationId: string) =>
     .filter(([, list]) => list?.some((c) => c.id === conversationId))
     .map(([queryKey]) => queryKey[1]);
 
-// Threads the workspace's list leaves out: a conversation's kind never changes, so one refetch without it settles that.
+// Threads the workspace's list leaves out: a conversation's kind never changes, so one refetch without it settles that,
+// unless the list was still first loading, when a refetch joins that older request and can miss a new conversation.
 const unlisted = new Set<string>();
 
 const refetchForUnheld = async (client: QueryClient, workspaceId: string, conversationId: string) => {
   if (unlisted.has(conversationId)) return refetchUnread(client, [workspaceId]);
+  const loaded = client.getQueryData([getChatConversationsKey, workspaceId]) !== undefined;
   await refetchWorkspace(client, workspaceId);
   const list = client.getQueryState([getChatConversationsKey, workspaceId]);
-  if (list?.status === "success" && !list.isInvalidated && holdingWorkspaces(client, conversationId).length === 0) unlisted.add(conversationId);
+  if (loaded && list?.status === "success" && !list.isInvalidated && holdingWorkspaces(client, conversationId).length === 0) unlisted.add(conversationId);
 };
 
 const refetchUnread = (client: QueryClient, workspaceIds: unknown[]) =>

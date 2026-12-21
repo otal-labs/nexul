@@ -29,12 +29,14 @@ export const useFetchConversations = (workspaceId: string | undefined) =>
     enabled: !!workspaceId,
   });
 
-// Threads of every kind too, for a link to one the list leaves out.
-export const useFetchEveryConversation = (workspaceId: string | undefined, enabled: boolean) =>
+// The conversation a link names when the list leaves it out, as a list of one. No live frame refreshes it, so each opening asks again.
+export const useFetchUnlistedConversation = (workspaceId: string | undefined, conversationId: string | undefined) =>
   useQuery({
-    queryKey: [getChatConversationsKey, workspaceId, "every"],
-    queryFn: async () => (await api.get<Conversation[]>("/api/chat/conversations", { params: { workspace_id: workspaceId } })).data,
-    enabled: enabled && !!workspaceId,
+    queryKey: [getChatConversationsKey, workspaceId, "unlisted", conversationId],
+    queryFn: async () =>
+      (await api.get<Conversation[]>("/api/chat/conversations", { params: { workspace_id: workspaceId } })).data.filter((c) => c.id === conversationId),
+    enabled: !!workspaceId && !!conversationId,
+    staleTime: 0,
   });
 
 export const useFetchMessages = (conversationId: string | undefined, limit?: number) =>
