@@ -6,6 +6,7 @@ import { ScrollView, View } from "react-native";
 
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SettingsCard } from "@/components/SettingsCard";
+import { MissedMailSection } from "@/components/settings/MissedMailSection";
 import { ProfileSection } from "@/components/settings/ProfileSection";
 import { SettingsRow } from "@/components/settings/SettingsRow";
 import { ShippedDigestCard } from "@/components/settings/ShippedDigestCard";
@@ -29,6 +30,7 @@ export const SettingsScreen = () => {
           <SettingsRow icon={Building2} label="Workspace" meta={workspace?.name ?? ""} onPress={() => router.push("/more/settings/workspace")} />
         </SettingsCard>
         <ShippedDigestCard />
+        <MissedMailSection />
         <SignOutButton />
       </View>
     </ScrollView>

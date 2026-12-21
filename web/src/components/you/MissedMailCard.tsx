@@ -1,5 +1,7 @@
 import { useForm } from "react-hook-form";
 
+import { MAIL_LEVELS, mailLevelLabels, type MailLevel, type MailPreference } from "@nexul/client-core/mailPreference";
+
 import { errorMessage } from "@/api/client";
 import { FormInput } from "@/components/FormInput";
 import { InlineNotice } from "@/components/InlineNotice";
@@ -9,7 +11,6 @@ import { SettingsSaveBar } from "@/components/settings/SettingsSaveBar";
 import { FormSelect } from "@/components/ticket/FormSelect";
 import { useSetMailPreference } from "@/hooks/EmailHooks";
 import { useFlash } from "@/hooks/useFlash";
-import { MAIL_LEVELS, mailLevelLabels, type MailLevel, type MailPreference } from "@/models/Email";
 
 const FORM_ID = "missed-mail-form";
 
