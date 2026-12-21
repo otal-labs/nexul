@@ -11,7 +11,7 @@ export const getProjectReposKey = "getProjectRepos";
 
 // Puts an import into its workspace's list in place, or first when the list lacks it.
 const putImport = (client: QueryClient, imp: Import) =>
-  client.setQueryData<Import[]>([getImportsKey, imp.workspace_id], (list) => {
+  client.setQueriesData<Import[]>({ queryKey: [getImportsKey, imp.workspace_id] }, (list) => {
     if (!list) return list;
     if (!list.some((i) => i.id === imp.id)) return [imp, ...list];
     return list.map((i) => (i.id === imp.id ? imp : i));
