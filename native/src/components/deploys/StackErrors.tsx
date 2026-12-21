@@ -45,7 +45,7 @@ const ErrorGroupRow = ({ group, first, projectId, answer, canReadTickets }: RowP
           </Text>
         )}
         <Text className="font-mono text-xs text-muted-foreground">
-          {`${group.count.toLocaleString()}× · last `}
+          {`${group.count.toLocaleString()}× · last seen `}
           <RelativeTime iso={group.last_seen} />
           {group.status === ErrorGroupStatus.Resolved && <Text className="font-mono text-xs text-success">{" · resolved"}</Text>}
           {group.status === ErrorGroupStatus.Archived && " · archived"}

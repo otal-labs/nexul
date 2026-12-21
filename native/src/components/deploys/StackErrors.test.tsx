@@ -88,7 +88,7 @@ describe("StackErrors", () => {
     jest.mocked(api.patch).mockResolvedValue({ ...group, status: "resolved" });
     await renderErrors();
 
-    expect(await screen.findByText(/^1,204× · last \d+m$/)).toBeTruthy();
+    expect(await screen.findByText(/^1,204× · last seen \d+m$/)).toBeTruthy();
     await userEvent.press(screen.getByRole("button", { name: `Resolve ${group.title}` }));
 
     expect(api.patch).toHaveBeenCalledWith("/api/error-groups/g-1", { status: "resolved" });
