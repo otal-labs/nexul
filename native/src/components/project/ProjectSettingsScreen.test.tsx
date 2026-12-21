@@ -35,6 +35,7 @@ let client: QueryClient;
 const reads = (path: string) => jest.mocked(api.get).mock.calls.filter(([url]) => url.endsWith(path)).length;
 const statusReads = () => reads("/status-page");
 const mailReads = () => reads("/mail-address");
+const mirrorReads = () => jest.mocked(api.get).mock.calls.filter(([url]) => url.startsWith("/api/docs/mirror")).length;
 
 const renderScreen = async () => {
   jest.mocked(api.get).mockImplementation((url: string) => {
@@ -45,6 +46,7 @@ const renderScreen = async () => {
     if (url === "/api/projects/p-1/status-page") return Promise.resolve(view);
     if (url === "/api/projects/p-1/mail-address") return Promise.resolve(mail);
     if (url === "/api/projects/p-1/secret-scans") return Promise.resolve([{ project_id: "p-1", owner: "acme", repo: "api", enabled: true, skipped: 0, open: 2 }]);
+    if (url === "/api/docs/mirror?project_id=p-1") return Promise.resolve({ mirror: null });
     return Promise.reject(new Error(`unexpected ${url}`));
   });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -87,6 +89,20 @@ describe("ProjectSettingsScreen", () => {
     me = { role_name: "Member", permissions: ["projects:read", "repositories:read"], show_locked_actions: false };
     await act(async () => client.invalidateQueries());
     expect(await screen.findByText("2 open")).toBeTruthy();
+  });
+
+  test("docs in git follows docs:read alone: a viewer who reads every other area never asks for the mirror", async () => {
+    me = { role_name: "Member", permissions: ["tickets:read", "stacks:read", "projects:read", "plays:read", "deploys:read"], show_locked_actions: false };
+    await renderScreen();
+    expect(await screen.findByText("Releases")).toBeTruthy();
+    await act(async () => {});
+    expect(screen.queryByText("Docs in git")).toBeNull();
+    expect(mirrorReads()).toBe(0);
+
+    me = { role_name: "Member", permissions: ["docs:read"], show_locked_actions: false };
+    await renderScreen();
+    expect(await screen.findByText("Docs in git")).toBeTruthy();
+    expect(mirrorReads()).toBeGreaterThan(0);
   });
 
   test("a page that is off shows no address to open or copy", async () => {

@@ -39,8 +39,8 @@ export const DocsMirrorSection = ({ projectId }: { projectId: string }) => {
           <Text>{push.isPending ? "Pushing…" : "Push now"}</Text>
         </ActionButton>
       )}
-      {push.isSuccess && <Text className="px-1 text-row text-muted-foreground">Pushing docs now.</Text>}
-      <Text className="px-1 text-row text-muted-foreground">Set it up in the web app, under Project settings.</Text>
+      {push.isSuccess && !mirror?.error && <Text className="px-1 text-row text-muted-foreground">Pushing docs now.</Text>}
+      <Text className="px-1 text-row text-muted-foreground">Set it up in the web app, under Project settings, in Repositories.</Text>
     </View>
   );
 };
