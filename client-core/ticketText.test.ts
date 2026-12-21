@@ -51,4 +51,9 @@ describe("holdOutsideImages", () => {
     expect(holdOutsideImages("~~~\n![p](https://example.com/p.png)\n~~~")).toBe("~~~\n[Show image from example.com](https://example.com/p.png)\n~~~");
     expect(holdOutsideImages("```\n![p](https://example.com/p.png)")).toBe("```\n[Show image from example.com](https://example.com/p.png)");
   });
+
+  it("holds every image when holding moves a fence, so a kept code block can't turn back into markdown", () => {
+    const body = "- a\n   ~~~ ![q~](https://example.com/h0.png)\n```js `x`\n![p](https://example.com/p.png)\n````\n~~~";
+    expect(holdOutsideImages(body)).not.toMatch(/(?<!\\)!\[p\]/);
+  });
 });
