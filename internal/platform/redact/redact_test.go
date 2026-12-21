@@ -264,6 +264,14 @@ func BenchmarkJSON_MegabyteTrail(b *testing.B) {
 // whole URLs were learned, are the worst case. A shape that starts with a class instead of a literal runs the regexp
 // engine at every byte, about thirty times slower.
 func TestSecrets_ScanningAMegabyteStaysCheap(t *testing.T) {
+	// Under a random hash key, a window repeated on every line sometimes shares a learned head's filter bit.
+	random := known
+	t.Cleanup(func() { known = random })
+	known = newKnownSet()
+	known.base, known.pow = 0x9e3779b97f4a7c15, 1
+	for range window - 1 {
+		known.pow *= known.base
+	}
 	for i := range 200 {
 		Learn(fmt.Sprintf("acme-shared-head-%04d-0a1b2c3d", i))
 	}
@@ -278,6 +286,7 @@ func TestSecrets_ScanningAMegabyteStaysCheap(t *testing.T) {
 	known.probes.Store(0)
 	known.confirms.Store(0)
 	Secrets(big)
+	assert.GreaterOrEqual(t, known.probes.Load(), int64(decoys), "each decoy's shared head is looked up")
 	assert.LessOrEqual(t, known.probes.Load(), int64(decoys+500), "head lookups beyond the windows sharing a head")
 	assert.Zero(t, known.confirms.Load(), "a near miss is dropped by its tail before any HMAC")
 
