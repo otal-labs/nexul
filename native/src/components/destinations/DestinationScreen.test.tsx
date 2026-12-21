@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import type { NotificationDestination } from "@nexul/client-core/notificationDestinations";
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
@@ -97,7 +97,8 @@ describe("DestinationScreen", () => {
     await renderScreen();
 
     expect(await screen.findByText("#globex-ops")).toBeTruthy();
-    expect(screen.getByRole("switch", { name: "Send to #globex-ops" })).not.toBeDisabled();
+    // The switch asks for that workspace's role only once the destination renders, so it is disabled until that arrives.
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Send to #globex-ops" })).not.toBeDisabled());
     expect(await screen.findByRole("button", { name: "Send test" })).toBeTruthy();
   });
 });
