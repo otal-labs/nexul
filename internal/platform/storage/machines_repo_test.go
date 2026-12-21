@@ -2,12 +2,15 @@ package storage
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/automations"
+	"github.com/otal-labs/nexul/internal/dns"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/runner"
@@ -79,6 +82,66 @@ func TestMachinesRepo_Update_AppliesThePatchWhole(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "staging", got.Name)
 	assert.False(t, got.DiskAlert, "a refused rename takes the switch beside it back")
+}
+
+// machineNameColumns is every column that names a machine by name, not id; renaming a machine rewrites each.
+var machineNameColumns = []string{
+	"automation_host_enrollment_codes.machine",
+	"automation_hosts.machine",
+	"dns_gateways.machine",
+	"pending_stack_teardowns.machine",
+	"runner_enrollment_codes.machine",
+	"stacks.machine",
+}
+
+// TestMachineNameColumns_AreAllListed fails on a new column that stores a machine's name, so a rename can't orphan it.
+func TestMachineNameColumns_AreAllListed(t *testing.T) {
+	t.Parallel()
+	db := newTestDB(t)
+	rows, err := db.Query(`SELECT m.name || '.' || c.name FROM sqlite_master m, pragma_table_info(m.name) c
+		WHERE m.type = 'table' AND c.name LIKE '%machine%' AND c.name NOT LIKE '%machine_id' ORDER BY 1`)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, rows.Close()) }()
+	var got []string
+	for rows.Next() {
+		var col string
+		require.NoError(t, rows.Scan(&col))
+		got = append(got, col)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, machineNameColumns, got, "a column naming a machine: rename it in MachinesRepo.Update and list it in machineNameColumns")
+}
+
+// TestMachinesRepo_Rename_CarriesEveryReferenceAlong: what named the machine names it still, so deploys find its runner
+// and the delete guard of ADR 0153 still sees its stacks.
+func TestMachinesRepo_Rename_CarriesEveryReferenceAlong(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newTestStore(t)
+	now := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
+	require.NoError(t, s.Machines.Create(ctx, newTestMachine("m-1", "prod")))
+	stack := newTestStack("svc-1")
+	stack.Machine = "prod"
+	require.NoError(t, s.Stacks.Create(ctx, stack))
+	require.NoError(t, s.DNS.SaveGateway(ctx, dns.Gateway{ID: "g-1", Kind: dns.GatewayProxy, DockerNetwork: "edge", Machine: "prod"}))
+	require.NoError(t, s.Teardowns.Save(ctx, "prod", teardownFrame("old", "compose")))
+	require.NoError(t, s.Runners.CreateEnrollment(ctx, &runner.EnrollmentCode{ID: "e-1", CodeHash: "h-run", Name: "build", Machine: "prod", CreatedAt: now, ExpiresAt: now.Add(time.Hour)}))
+	for _, code := range []string{"h-host", "h-waiting"} {
+		require.NoError(t, s.AutomationHosts.CreateHostEnrollment(ctx, &automations.HostEnrollmentCode{CodeHash: code, Name: code, Machine: "prod", CreatedAt: now, ExpiresAt: now.Add(time.Hour)}))
+	}
+	require.NoError(t, s.AutomationHosts.EnrollHost(ctx, "h-host", &automations.Host{ID: "ah-1", Name: "jobs", Machine: "prod", LastSeen: now, CreatedAt: now}, "cred", now))
+
+	require.NoError(t, s.Machines.Update(ctx, "m-1", runner.MachinePatch{Name: "prod-primary"}))
+
+	for _, col := range machineNameColumns {
+		table, column, _ := strings.Cut(col, ".")
+		var old, renamed int
+		require.NoError(t, s.db.QueryRow(`SELECT COUNT(*) FILTER (WHERE `+column+` = 'prod'), COUNT(*) FILTER (WHERE `+column+` = 'prod-primary') FROM `+table).Scan(&old, &renamed))
+		assert.Equal(t, [2]int{0, 1}, [2]int{old, renamed}, "%s still names the old machine, or the test seeds no row in it", col)
+	}
+	dep, err := s.Machines.Dependents(ctx, "prod-primary")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"api"}, dep.Stacks, "the delete guard asks by the new name")
 }
 
 func TestMachinesRepo_Touch_UpdatesLastSeenAndReportedHostname(t *testing.T) {
