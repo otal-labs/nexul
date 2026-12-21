@@ -1,4 +1,6 @@
-import { NotificationKind, SubjectType, type Notification } from "@/models/Notification";
+import { NotificationKind, SubjectType } from "@nexul/client-core/notifications";
+
+import type { Notification } from "@/models/Notification";
 
 const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.TicketAssigned]: "assigned to you",

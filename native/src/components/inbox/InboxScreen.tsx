@@ -1,6 +1,8 @@
 import { useRouter, type Href } from "expo-router";
 import Inbox from "lucide-react-native/icons/inbox";
 
+import { NotificationKind, SubjectType } from "@nexul/client-core/notifications";
+
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { HandOff, useLoaderShown } from "@/components/HandOff";
@@ -12,12 +14,15 @@ import { FieldScreen } from "@/components/FieldScreen";
 import { useFetchNotifications, useMarkNotificationRead, useMarkNotificationUnread } from "@/hooks/NotificationHooks";
 import { fetchOwnWaitingRun } from "@/hooks/TrailHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
-import { NotificationKind, SubjectType, type Notification } from "@/models/Notification";
+import type { Notification } from "@/models/Notification";
 import { runRoute, type PlayType } from "@/models/Play";
 
 // A notice about a doc's questions opens the doc on them.
 const isQuestionsNotice = (notification: Notification) =>
   notification.kind === NotificationKind.DocQuestionsAsked || notification.kind === NotificationKind.DocQuestionsAnswered;
+
+// The subjects that open under the Board tab, which a viewer without tickets:read doesn't have.
+export const BOARD_SUBJECTS: ReadonlySet<string> = new Set([SubjectType.Ticket, SubjectType.SecretFindings, SubjectType.MailAddress, SubjectType.DocsMirror]);
 
 // A memory has no phone screen yet (ticket 11's scope); its notifications mark read with nothing to open.
 // Exported so a tapped push notification can land on the same screen, without duplicating the mapping.
@@ -51,6 +56,10 @@ export const subjectRoute = (notification: Notification, canReadTickets: boolean
   // Only the project's managers who may see findings are told; the repositories open under the Board, which needs tickets:read.
   if (notification.subject_type === SubjectType.SecretFindings)
     return canReadTickets ? { pathname: "/board/repos/[projectId]", params: { projectId: notification.subject_id, notice: notification.id } } : null;
+  // Dropped mail and a failing docs mirror show in the project's settings, which open under the Board too.
+  if (notification.subject_type === SubjectType.MailAddress || notification.subject_type === SubjectType.DocsMirror)
+    return canReadTickets ? { pathname: "/board/project/[id]", params: { id: notification.subject_id } } : null;
+  // Computers, Interviews, sweeps and secrets manager tokens have no phone screen; their notices only mark read.
   return null;
 };
 

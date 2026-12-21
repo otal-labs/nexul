@@ -1,3 +1,5 @@
+import { NotificationKind, SubjectType } from "@nexul/client-core/notifications";
+
 import { currentRowFillClass, CurrentRowEdge } from "@/components/CurrentRow";
 import { formatShortAgo } from "@/components/doc/docTime";
 import { RowContextMenu } from "@/components/listpane/RowContextMenu";
@@ -7,7 +9,6 @@ import { docQuery } from "@/hooks/DocHooks";
 import { useMarkNotificationUnread, useOpenInboxRow, useSelectedInboxRow } from "@/hooks/NotificationHooks";
 import { ticketQuery } from "@/hooks/TicketHooks";
 import { useHoverPrefetch } from "@/hooks/useHoverPrefetch";
-import { NotificationKind, SubjectType } from "@/models/Notification";
 import type { InboxRow } from "@/utils/InboxUtility";
 import { cn } from "@/lib/utils";
 

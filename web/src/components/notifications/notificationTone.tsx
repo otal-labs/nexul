@@ -1,7 +1,9 @@
 import { CircleCheckIcon, CircleIcon, CirclePlayIcon, CircleStopIcon, CircleXIcon, type LucideIcon } from "lucide-react";
 
+import { NotificationKind } from "@nexul/client-core/notifications";
+
 import { notificationKindIcon } from "@/components/notifications/notificationKindIcon";
-import { NotificationKind, type Notification } from "@/models/Notification";
+import type { Notification } from "@/models/Notification";
 import { playRunOutcome, type PlayRunOutcome } from "@/utils/InboxUtility";
 
 // The notices that carry a state draw their kind icon in its hue; every other kind stays muted.

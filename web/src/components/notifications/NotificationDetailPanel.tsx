@@ -1,5 +1,7 @@
 import { lazy, Suspense } from "react";
 
+import { SubjectType } from "@nexul/client-core/notifications";
+
 import { Container } from "@/components/Container";
 import { DocSkeleton } from "@/components/doc/DocSkeleton";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
@@ -22,7 +24,6 @@ import { StackNoticeDetail } from "@/components/notifications/StackNoticeDetail"
 import { SweepNoticeDetail } from "@/components/notifications/SweepNoticeDetail";
 import { ticketPageLayout } from "@/components/ticket/ticketPageLayout";
 import { TicketSkeleton } from "@/components/ticket/TicketSkeleton";
-import { SubjectType } from "@/models/Notification";
 import type { Notification } from "@/models/Notification";
 import { TicketPage } from "@/pageChunks";
 

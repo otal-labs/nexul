@@ -113,6 +113,16 @@ describe("usePushNotificationRouting", () => {
     expect(mockPush).toHaveBeenCalledTimes(1);
   });
 
+  test("a tap on a project-settings notification reads the viewer's role, since it opens under the Board", async () => {
+    queryClient.setQueryData([getNotificationsKey, "ws-1"], [{ ...notification, kind: "mail.dropped", subject_type: "mail_address", subject_id: "p-1" }]);
+    queryClient.setQueryData([getMyRoleKey, "ws-1"], ticketReader);
+    await renderHook(() => usePushNotificationRouting());
+
+    responseListener?.(respond({ notification_id: "n1" }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenNthCalledWith(2, { pathname: "/board/project/[id]", params: { id: "p-1" } }, { withAnchor: true }));
+  });
+
   describe("a needs-your-answer push", () => {
     const waiting = { ...notification, kind: "play.run_waiting", subject_title: "Triage needs your answer on Fix login" };
     const question = { request_id: "r", questions: [{ id: "q1", text: "Ship it?", options: [] }], asked_at: "" };

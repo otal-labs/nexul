@@ -1,0 +1,88 @@
+// What a notification says happened: internal/workspace/model.go's Kind, additive-only on the wire (ADR 0044).
+export const NotificationKind = {
+  TicketAssigned: "ticket.assigned",
+  TicketMentioned: "ticket.mentioned",
+  TicketStatusChanged: "ticket.status_changed",
+  DocCreated: "doc.created",
+  DocUpdated: "doc.updated",
+  DocMentioned: "doc.mentioned",
+  DocQuestionsAsked: "doc.questions_asked",
+  DocQuestionsAnswered: "doc.questions_answered",
+  DocChangeProposed: "doc.change_proposed",
+  DocChangeDecided: "doc.change_decided",
+  MemoryUpdated: "memory.updated",
+  PlayRunFinished: "play.run_finished",
+  PlayRunWaiting: "play.run_waiting",
+  ComputerMoveRequested: "computer.move_requested",
+  ServiceStopped: "service.container_stopped",
+  ServiceRecovered: "service.container_recovered",
+  ErrorRateCrossed: "stack.error_rate_crossed",
+  ErrorRateRecovered: "stack.error_rate_recovered",
+  CheckFailed: "stack.check_failed",
+  CheckRecovered: "stack.check_recovered",
+  CertificateExpiring: "stack.check_certificate_expiring",
+  CheckSwitchedOff: "stack.check_switched_off",
+  MeetingInvited: "meeting.invited",
+  MeetingCancelled: "meeting.cancelled",
+  MeetingReminder: "meeting.reminder",
+  MeetingBooked: "meeting.booked",
+  TicketDueSoon: "ticket.due_soon",
+  SweepFinished: "auto_play.sweep_finished",
+  TokenRejected: "secret_manager.token_rejected",
+  MachineThresholdCrossed: "machine.threshold_crossed",
+  MachineThresholdRecovered: "machine.threshold_recovered",
+  DestinationSwitchedOff: "notification.destination_switched_off",
+  BackupFailed: "instance.backup_failed",
+  // A project's docs mirror started failing to push; told to who set it up.
+  DocsMirrorFailed: "doc.mirror.push_failed",
+  RestoreChanged: "instance.restore_changed",
+  ApprovalRequested: "approval.requested",
+  MemoryProposed: "memory.proposed",
+  AutoRunCapCrossed: "auto_play.cap_crossed",
+  // A project's mail address dropped mail at a cap; told once an hour to who may change the project.
+  MailDropped: "mail.dropped",
+  ShippedDigest: "shipped.digest",
+  // A push added secrets to a repository; told to who may change the project and see its findings.
+  SecretsFound: "secret_scan.found",
+  // Another member's agent asked the viewer's Agent a question that waits on their agreement (ADR 0302).
+  AgentAsked: "chat.agent_asked",
+} as const;
+
+export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
+
+// What a notification opens: internal/workspace/model.go's SubjectType; the comments say what its subject_id names.
+export const SubjectType = {
+  Ticket: "ticket",
+  Doc: "doc",
+  Memory: "memory",
+  Computer: "computer",
+  Stack: "stack",
+  Meeting: "meeting",
+  // The project's id.
+  Interview: "interview",
+  // The sweep's id.
+  Sweep: "sweep",
+  // "<source>:<name>", the name empty for the server.
+  SecretsManager: "secrets_manager",
+  Machine: "machine",
+  Destination: "destination",
+  // The backup's name.
+  Backups: "backups",
+  // The token's id.
+  Approval: "approval",
+  // The project's id.
+  MemoryProposals: "memory_proposals",
+  // The workspace's id.
+  RunCaps: "run_caps",
+  // The project's id; its settings count the dropped mail.
+  MailAddress: "mail_address",
+  // The project's id; the week ends at the notice's created_at.
+  Shipped: "shipped",
+  // The project's id.
+  SecretFindings: "secret_findings",
+  // The project's id; its settings show the push error.
+  DocsMirror: "docs_mirror",
+  Conversation: "conversation",
+} as const;
+
+export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

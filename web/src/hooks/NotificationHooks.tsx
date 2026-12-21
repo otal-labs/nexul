@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey 
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 
+import { SubjectType } from "@nexul/client-core/notifications";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
@@ -9,7 +10,7 @@ import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { notViewing } from "@/stores/viewAsStore";
 import type { DocFolder } from "@/models/DocFolder";
-import { SubjectType, type Notification, type UnreadCount } from "@/models/Notification";
+import type { Notification, UnreadCount } from "@/models/Notification";
 import { groupInbox, inboxRows, type InboxRow } from "@/utils/InboxUtility";
 import { refetchHolding, type LiveFollower } from "@/lib/live";
 

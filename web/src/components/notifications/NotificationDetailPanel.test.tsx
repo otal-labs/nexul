@@ -1,12 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { NotificationKind, SubjectType } from "@nexul/client-core/notifications";
+
 import { NotificationDetailPanel } from "@/components/notifications/NotificationDetailPanel";
-import {
-  NotificationKind,
-  SubjectType,
-  type Notification,
-} from "@/models/Notification";
+import type { Notification } from "@/models/Notification";
 import { TicketPage } from "@/pageChunks";
 
 vi.mock("@/pages/TicketPage", () => ({
