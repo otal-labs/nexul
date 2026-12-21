@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, userEvent } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import type { ErrorGroup, ErrorTracking } from "@nexul/client-core/errorGroups";
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
@@ -7,6 +7,7 @@ import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 import { api } from "@/api/client";
 import { StackErrors } from "@/components/deploys/StackErrors";
 import { dispatch } from "@/hooks/useLiveEvents";
+import { getMyRoleKey } from "@/hooks/WorkspaceHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), patch: jest.fn() } }));
@@ -37,6 +38,9 @@ let me: MyWorkspaceInfo;
 let current: ErrorTracking;
 let archived: ErrorTracking;
 let client: QueryClient;
+
+// The moves wait on the viewer's role, read after the workspace list, so the rows can render first.
+const roleLoaded = () => waitFor(() => expect(client.getQueryData([getMyRoleKey, "ws-1"])).toBeDefined());
 
 const errorReads = () => jest.mocked(api.get).mock.calls.filter(([url]) => url.startsWith("/api/stacks/s-1/errors")).length;
 
@@ -82,6 +86,7 @@ describe("StackErrors", () => {
     await renderErrors();
 
     expect(await screen.findByText(group.title)).toBeTruthy();
+    await roleLoaded();
     expect(screen.queryByRole("button", { name: `Resolve ${group.title}` })).toBeNull();
     expect(screen.queryByRole("button", { name: `Archive ${group.title}` })).toBeNull();
   });
@@ -91,7 +96,7 @@ describe("StackErrors", () => {
     await renderErrors();
 
     expect(await screen.findByText(/^1,204× · last seen \d+m$/)).toBeTruthy();
-    await userEvent.press(screen.getByRole("button", { name: `Resolve ${group.title}` }));
+    await userEvent.press(await screen.findByRole("button", { name: `Resolve ${group.title}` }));
 
     expect(api.patch).toHaveBeenCalledWith("/api/error-groups/g-1", { status: "resolved" });
   });
