@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 
 import { failureLabels, type FailureLabel } from "@nexul/client-core/ticketEvidence";
 
+import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { PickerRow } from "@/components/PickerRow";
@@ -28,6 +29,7 @@ export const FailureLabelPickerScreen = () => {
       {isPending && <LoadingDisplay />}
       {error && <ErrorDisplay error={error} />}
       {classify.error && <ErrorDisplay error={classify.error} />}
+      {data && !result && <EmptyState size="compact" title="This test result is gone" message="It was removed from the ticket's evidence." />}
       {result &&
         (Object.entries(failureLabels) as [FailureLabel, string][]).map(([value, label]) => (
           <PickerRow key={value} label={label} selected={value === result.classification} disabled={classify.isPending} onPress={() => pick(value)} />
