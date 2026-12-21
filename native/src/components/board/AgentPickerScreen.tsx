@@ -14,7 +14,7 @@ import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchTicket } from "@/hooks/TicketHooks";
 import { ticketKey } from "@/models/Ticket";
 
-// The ticket plays the viewer may run here; a pick queues it on their own computer, No agent takes their waiting one back.
+// The ticket plays the viewer may run here; a pick queues it on their own computer, and No agent appears only to take back their own waiting one.
 export const AgentPickerScreen = () => {
   const router = useRouter();
   const { ticketId } = useLocalSearchParams<{ ticketId: string }>();
@@ -34,11 +34,6 @@ export const AgentPickerScreen = () => {
     assign.mutate({ playId, ticketId }, { onSuccess: () => router.back() });
   };
 
-  const unassign = () => {
-    if (!mine) return router.back();
-    cancel.mutate(mine.id, { onSuccess: () => router.back() });
-  };
-
   return (
     <SheetBody role="radiogroup">
       <SheetTitle title={ticket ? `Agent · ${ticketKey(ticket, project?.prefix)}` : "Agent"} />
@@ -50,7 +45,7 @@ export const AgentPickerScreen = () => {
         <>
           <Text className="px-5 pb-2 text-sm text-muted-foreground">Runs on your own computer.</Text>
           <ScrollView className="max-h-96">
-            <PickerRow label="No agent" selected={!mine} disabled={busy} onPress={unassign} />
+            {mine && <PickerRow label="No agent" selected={false} disabled={busy} onPress={() => cancel.mutate(mine.id, { onSuccess: () => router.back() })} />}
             {plays.map((play) => (
               <PickerRow key={play.id} label={play.label} selected={play.id === mine?.play_id} disabled={busy} onPress={() => pick(play.id)} />
             ))}

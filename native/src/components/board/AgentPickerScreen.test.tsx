@@ -63,6 +63,15 @@ describe("AgentPickerScreen", () => {
     expect(mockBack).toHaveBeenCalled();
   });
 
+  test("with someone else's play acting, there is no No agent to take it back", async () => {
+    queue = [{ id: "q-other", play_id: "pl-2", status: "queued", moment: "ticket.assigned", person_id: "u-2" }];
+    await renderSheet();
+
+    expect(await screen.findByRole("radio", { name: "Implement" })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: "No agent" })).toBeNull();
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+  });
+
   test("No agent takes back only the viewer's own waiting assignment", async () => {
     queue = [
       { id: "q-other", play_id: "pl-2", status: "queued", moment: "ticket.assigned", person_id: "u-2" },
