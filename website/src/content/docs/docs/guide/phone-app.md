@@ -45,6 +45,8 @@ The Board, Deploys and docs show the projects you're in. Until a project lists y
 
 Whoever may read every account also finds **Access review** under **More**: the same rows as the web's [Review access](/docs/guide/people-and-access/#review-access), with **Disable** and **Remove account** on each.
 
+Whoever may read memories finds **Memories** under **More** too: each one with the line that says which copy agents read, as in [Review memory changes](/docs/guide/memories/#review-memory-changes). Publishing stays on the web.
+
 While the app is open, everything on it updates as it changes. If the connection drops, the app catches up on what it missed when it reconnects, and again each time you bring it back to the front.
 
 ## Updates

@@ -48,7 +48,7 @@ describe("SearchScreen", () => {
   });
 
   test("a query nothing matches says so", async () => {
-    mockSearch(() => Promise.resolve({ hits: [hit("memory", "m-1", "Checkout runbook")], more: [] }));
+    mockSearch(() => Promise.resolve({ hits: [hit("automation", "a-1", "Checkout runbook")], more: [] }));
     await renderScreen();
     await userEvent.setup().type(screen.getByLabelText("Search this workspace"), "checkout");
     expect(await screen.findByText("No results")).toBeTruthy();

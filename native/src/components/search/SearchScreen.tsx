@@ -21,6 +21,7 @@ export const searchHitRoute = (hit: SearchHit): Href => {
   if (hit.type === "stack") return `/deploys/stack/${hit.id}`;
   if (hit.type === "channel") return `/chat/${hit.id}`;
   if (hit.type === "release") return `/board/release/${hit.id}`;
+  if (hit.type === "memory") return `/more/memories/${hit.id}`;
   return `/more/docs/${hit.id}`;
 };
 
