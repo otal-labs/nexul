@@ -18,12 +18,12 @@ export const DocShareSheet = () => {
   const { docId, projectId } = useLocalSearchParams<{ docId: string; projectId: string }>();
   const { data: doc } = useFetchDoc(docId);
   const { data: links, error, isPending } = useFetchDocShareLinks(docId);
-  // The sheet fits its content, so a new address and a few links at the largest text scroll inside it instead of running off screen.
-  const maxHeight = useWindowDimensions().height * 0.7;
+  // Android grows a fitted sheet only partly when a new address, row or confirm lands, so the body keeps one height and scrolls, its foot above the gesture bar.
+  const height = useWindowDimensions().height * 0.55;
   return (
     <SheetBody className="gap-4 px-5">
       <SheetTitle title="Share link" className="px-0 pb-0" />
-      <ScrollView style={{ maxHeight }} contentContainerClassName="gap-4">
+      <ScrollView style={{ height }} contentContainerClassName="gap-4">
         <Text className="text-row text-muted-foreground">Anyone with a link reads this doc without signing in: its text only, with no comments, files or names.</Text>
         <ShareLinkCreate docId={docId} projectId={projectId} archived={doc?.archived ?? false} />
         <View className="gap-2">
