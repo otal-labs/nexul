@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
+import type { TicketClaim } from "@nexul/client-core/ticketClaim";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
@@ -45,7 +46,7 @@ const ticket = {
   tester: "",
   labels: null,
 };
-let currentTicket: typeof ticket = ticket;
+let currentTicket: typeof ticket & { claim?: TicketClaim } = ticket;
 const noEvidence = { heads: [], checks: [], tests: [], reports: [], proven: false };
 let evidence: object = noEvidence;
 const noLinks = { parent: null, children: [] };
@@ -103,16 +104,18 @@ describe("TicketScreen", () => {
   });
 
   test.each([
-    ["hides every write from a read-only role", { permissions: ["tickets:read"], show_locked_actions: false }, undefined, undefined, undefined],
+    ["hides every write from a read-only role", { permissions: ["tickets:read"], show_locked_actions: false }, undefined, undefined, undefined, undefined],
     [
       "locks every write for a read-only role that shows locked actions",
       { permissions: ["tickets:read"], show_locked_actions: true },
       "Your role can't change a ticket's status",
       "Your role can't assign tickets",
       "Your role can't set a ticket's priority",
+      "Your role can't release a ticket's claim",
     ],
-  ])("%s", async (_name, role, statusHint, assignHint, priorityHint) => {
+  ])("%s", async (_name, role, statusHint, assignHint, priorityHint, releaseHint) => {
     myRole = { role_name: "Client", ...role };
+    currentTicket = { ...ticket, claim: { by: "alice", until: "2026-12-19T11:00:00Z" } };
     await renderScreen();
     await screen.findByText("Fix login");
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/me"));
@@ -127,6 +130,9 @@ describe("TicketScreen", () => {
     expect(assign === null).toBe(assignHint === undefined);
     expect(status?.props.accessibilityHint).toBe(statusHint);
     expect(assign?.props.accessibilityHint).toBe(assignHint);
+    const release = screen.queryByRole("button", { name: "Release claim" });
+    expect(release === null).toBe(releaseHint === undefined);
+    expect(release?.props.accessibilityHint).toBe(releaseHint);
     expect(screen.getByText("Open")).toBeTruthy();
     expect(screen.getByText("No priority")).toBeTruthy();
   });

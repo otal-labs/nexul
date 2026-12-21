@@ -3,8 +3,9 @@ import { act, renderHook } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import { api } from "@/api/client";
-import { getTicketKey, getTicketsByProjectKey, useReleaseTicketClaim, useSetTicketPerson, useUpdateTicketStatus } from "@/hooks/TicketHooks";
-import { TicketRole } from "@/models/Ticket";
+import { getTicketKey, getTicketsByProjectKey, useReleaseTicketClaim, useSetTicketPerson, useTickTicketTask, useUpdateTicketStatus } from "@/hooks/TicketHooks";
+import { dispatch } from "@/hooks/useLiveEvents";
+import { TicketRole, type Ticket } from "@/models/Ticket";
 
 jest.mock("@/api/client", () => ({ api: { patch: jest.fn(), delete: jest.fn() } }));
 
@@ -83,4 +84,52 @@ test("releasing a claim clears it from the open ticket and the board", async () 
   expect(remove).toHaveBeenCalledWith("/api/tickets/t-1/claim");
   expect(client.getQueryData<{ claim?: unknown }>([getTicketKey, "t-1", ""])?.claim).toBeUndefined();
   expect(client.getQueryData<{ claim?: unknown }[]>([getTicketsByProjectKey, "p-1"])?.[0]?.claim).toBeUndefined();
+});
+
+describe("claim and merge frames", () => {
+  const held = { id: "t-1", project_id: "p-1", title: "Fix", body: "body", status: "st-1", updated_at: "2026-12-21T09:00:00Z" } as Ticket;
+  const seeded = (ticket: Ticket) => {
+    const client = new QueryClient();
+    client.setQueryData([getTicketsByProjectKey, "p-1"], [{ ...ticket, body: "" }]);
+    client.setQueryData([getTicketKey, "t-1", ""], ticket);
+    return client;
+  };
+
+  test.each([
+    ["ticket.claimed", held, { by: "alice", until: "2026-12-21T10:00:00Z" }],
+    ["ticket.claim_expired", { ...held, claim: { by: "alice", until: "2026-12-21T10:00:00Z" } }, { by: "alice" }],
+  ])("%s takes the claim into the open ticket and the board", (topic, before, claim) => {
+    const client = seeded(before);
+
+    dispatch(client)({ topic, type: "event", payload: { ticket: { ...held, updated_at: "2026-12-21T10:00:01Z", claim } } });
+
+    expect(client.getQueryData<Ticket>([getTicketKey, "t-1", ""])?.claim).toEqual(claim);
+    expect(client.getQueryData<Ticket[]>([getTicketsByProjectKey, "p-1"])?.[0]?.claim).toEqual(claim);
+  });
+
+  test("ticket.merged refetches the duplicate, the ticket it went into, and the project's board", () => {
+    const client = seeded(held);
+    client.setQueryData([getTicketKey, "t-2", ""], { ...held, id: "t-2" });
+
+    dispatch(client)({ topic: "ticket.merged", type: "event", payload: { ticket_id: "t-1", into_id: "t-2", project_id: "p-1" } });
+
+    for (const key of [[getTicketKey, "t-1", ""], [getTicketKey, "t-2", ""], [getTicketsByProjectKey, "p-1"]]) {
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    }
+  });
+});
+
+// The refetch after a refusal can fail too (offline), so the box goes back at once rather than waiting on it.
+test("a refused tick puts the shown body back at once", async () => {
+  const client = new QueryClient();
+  const ticket = { id: "t-1", project_id: "p-1", title: "Fix", body: "- [ ] Tests added", status: "st-1", updated_at: "2026-12-21T09:00:00Z" } as Ticket;
+  client.setQueryData([getTicketKey, "t-1", ""], ticket);
+  patch.mockRejectedValueOnce(new Error("offline"));
+  const { result } = await renderHook(() => useTickTicketTask(), { wrapper: withClient(client) });
+
+  await act(async () => {
+    await result.current.mutateAsync({ ticket, body: "- [x] Tests added" }).catch(() => undefined);
+  });
+
+  expect(client.getQueryData<Ticket>([getTicketKey, "t-1", ""])?.body).toBe("- [ ] Tests added");
 });
