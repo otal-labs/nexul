@@ -1,8 +1,9 @@
 import { personLabel } from "@nexul/client-core/person";
+import { reporterLabel } from "@nexul/client-core/ticketReporter";
 
 import { formatUpdatedAgo } from "@/components/doc/docTime";
 import { usePerson } from "@/hooks/PeopleHooks";
-import { reporterLabel, type Ticket } from "@/models/Ticket";
+import type { Ticket } from "@/models/Ticket";
 
 interface TicketCreatedLineProps {
   ticket: Ticket;

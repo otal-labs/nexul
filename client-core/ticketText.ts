@@ -1,4 +1,4 @@
-import { isAttachmentPath } from "@nexul/client-core/chat";
+import { isAttachmentPath, mapOutsideCode } from "@nexul/client-core/chat";
 
 // A ticket's text can be a stranger's (mail, a form, a board, an import), so a page in it runs only on the reader's
 // tap or click, named as the ticket's.
@@ -29,8 +29,15 @@ const inlineImage = /!\[((?:\\.|[^\]\\])*)\]\(([^)]*)\)/g;
 const otherImage = /!(?=\[)(?!\[(?:\\.|[^\]\\])*\]\(\s*<?\/api\/attachments\/)/g;
 
 // Markdown with every held image turned into a link the reader follows to see it, so a renderer loads none of them;
-// an attachment stays an image. What it cannot read as an inline image loses its "!", so it fails closed.
-export const holdOutsideImages = (markdown: string): string =>
+// an attachment stays an image, and a code block, which shows no image, keeps its text. What it cannot read as an
+// inline image loses its "!", so it fails closed.
+export const holdOutsideImages = (markdown: string): string => {
+  const held = mapOutsideCode(markdown, holdText);
+  // Holding can move a fence (a dropped alt text opens a ~~~ block that swallows a kept one), so then hold everything.
+  return mapOutsideCode(held, holdText) === held ? held : holdText(markdown);
+};
+
+const holdText = (markdown: string): string =>
   markdown
     .replace(inlineImage, (whole, _alt: string, inner: string) => {
       const src = (inner.trim().split(/\s+/)[0] ?? "").replace(/^<|>$/g, "");

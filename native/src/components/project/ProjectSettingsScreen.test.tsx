@@ -7,11 +7,12 @@ import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 import { api } from "@/api/client";
 import { ProjectSettingsScreen } from "@/components/project/ProjectSettingsScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
+import type { ProjectMailAddress } from "@/models/Project";
 import type { StatusPageView } from "@/models/StatusPage";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
+jest.mock("@/api/client", () => ({ api: { get: jest.fn(), put: jest.fn() } }));
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn() }));
 jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
@@ -28,9 +29,11 @@ const publicPage = (summary: string): StatusPageView => ({
 
 let me: MyWorkspaceInfo;
 let view: StatusPageView;
+let mail: ProjectMailAddress;
 let client: QueryClient;
 
 const statusReads = () => jest.mocked(api.get).mock.calls.filter(([url]) => url.endsWith("/status-page")).length;
+const mailReads = () => jest.mocked(api.get).mock.calls.filter(([url]) => url.endsWith("/mail-address")).length;
 
 const renderScreen = async () => {
   jest.mocked(api.get).mockImplementation((url: string) => {
@@ -39,6 +42,7 @@ const renderScreen = async () => {
     if (url.startsWith("/api/projects?")) return Promise.resolve([project]);
     if (url === "/api/projects/p-1") return Promise.resolve(project);
     if (url === "/api/projects/p-1/status-page") return Promise.resolve(view);
+    if (url === "/api/projects/p-1/mail-address") return Promise.resolve(mail);
     return Promise.reject(new Error(`unexpected ${url}`));
   });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -52,6 +56,8 @@ const renderScreen = async () => {
 beforeEach(() => {
   jest.spyOn(Linking, "openURL").mockResolvedValue(true);
   jest.mocked(api.get).mockReset();
+  jest.mocked(api.put).mockReset();
+  mail = { enabled: true, address: "tickets+abc123@example.com", inbound_on: true, dropped_last_hour: 0 };
   me = { role_name: "Owner", permissions: ["stacks:read"], show_locked_actions: false };
   view = publicPage("Outage");
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
@@ -65,6 +71,7 @@ describe("ProjectSettingsScreen", () => {
     expect(await screen.findByText("Releases")).toBeTruthy();
     expect(screen.queryByText("Status page")).toBeNull();
     expect(statusReads()).toBe(0);
+    expect(mailReads()).toBe(0);
   });
 
   test("a page that is off shows no address to open or copy", async () => {
@@ -99,5 +106,31 @@ describe("ProjectSettingsScreen", () => {
 
     await act(async () => dispatch(client)(frame("p-1")));
     expect(await screen.findByText("Back soon")).toBeTruthy();
+  });
+
+  test("a refused turn-off keeps the address on screen and says why", async () => {
+    me = { role_name: "Member", permissions: ["projects:write"], show_locked_actions: false };
+    jest.mocked(api.put).mockRejectedValue(new Error("You can't change this project."));
+    await renderScreen();
+
+    await act(async () => fireEvent.press(await screen.findByRole("button", { name: "Turn off" })));
+    expect(await screen.findByText("You can't change this project.")).toBeTruthy();
+    expect(screen.getByText("tickets+abc123@example.com")).toBeTruthy();
+  });
+
+  test("turning the address off takes it off the screen, and on again shows the new one", async () => {
+    me = { role_name: "Member", permissions: ["projects:write"], show_locked_actions: false };
+    await renderScreen();
+    expect(await screen.findByText("tickets+abc123@example.com")).toBeTruthy();
+
+    jest.mocked(api.put).mockResolvedValueOnce({ enabled: false, inbound_on: true, dropped_last_hour: 0 });
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Turn off" })));
+    expect(api.put).toHaveBeenLastCalledWith("/api/projects/p-1/mail-address", { enabled: false });
+    expect(await screen.findByText("Off")).toBeTruthy();
+    expect(screen.queryByText("tickets+abc123@example.com")).toBeNull();
+
+    jest.mocked(api.put).mockResolvedValueOnce({ enabled: true, address: "tickets+def456@example.com", inbound_on: true, dropped_last_hour: 0 });
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Turn on" })));
+    expect(await screen.findByText("tickets+def456@example.com")).toBeTruthy();
   });
 });

@@ -8,6 +8,7 @@ import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ProjectMark } from "@/components/ProjectMark";
+import { ProjectMailSection } from "@/components/project/ProjectMailSection";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { StatusPageSection } from "@/components/project/StatusPageSection";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -16,9 +17,9 @@ import { SettingsRow } from "@/components/settings/SettingsRow";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 
-export type ProjectSettingsSection = "releases" | "statusPage";
+export type ProjectSettingsSection = "releases" | "statusPage" | "mail";
 
-const SECTION_AREA: Record<ProjectSettingsSection, Area> = { releases: "tickets", statusPage: "stacks" };
+const SECTION_AREA: Record<ProjectSettingsSection, Area> = { releases: "tickets", statusPage: "stacks", mail: "editProjects" };
 
 // The sections of a project's settings this viewer may read there, undefined until permissions arrive; the board's gear
 // and this screen both follow it, so a new section is one line here.
@@ -53,6 +54,7 @@ export const ProjectSettingsScreen = () => {
               </SettingsCard>
             )}
             {sections?.includes("statusPage") && <StatusPageSection projectId={project.id} />}
+            {sections?.includes("mail") && <ProjectMailSection projectId={project.id} />}
             {sections?.length === 0 && <EmptyRow message="Nothing here you can read in this project." />}
           </View>
         )}

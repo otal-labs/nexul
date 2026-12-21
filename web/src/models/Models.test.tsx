@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { parseEnv, formatEnv } from "@/lib/env";
 import { isUpgradeInProgress } from "@/models/InstanceUpgrade";
-import { cardPerson, LinkPRFormSchema, parseTicketKey, reporterLabel, type Ticket } from "@/models/Ticket";
+import { cardPerson, LinkPRFormSchema, parseTicketKey, type Ticket } from "@/models/Ticket";
 
 describe("isUpgradeInProgress", () => {
   it("is false for a null record", () => {
@@ -28,16 +28,6 @@ describe("isUpgradeInProgress", () => {
 });
 
 describe("ticket people", () => {
-  it("labels each reporter kind", () => {
-    expect(reporterLabel({ kind: "user", login: "onik97" })).toBe("onik97");
-    expect(reporterLabel({ kind: "user:mcp", login: "onik97" })).toBe("Nexul · from onik97");
-    expect(reporterLabel({ kind: "import", source: "github" })).toBe("Nexul · imported from github");
-    expect(reporterLabel({ kind: "email", source: "alice@example.com" })).toBe("Nexul · email from alice@example.com, unverified");
-    expect(reporterLabel({ kind: "automation", automation_name: "Triage" })).toBe("Nexul · Triage");
-    expect(reporterLabel({ kind: "user:mcp" })).toBe("Nexul");
-    expect(reporterLabel({ kind: "github", login: "alice" })).toBe("alice on GitHub");
-  });
-
   it("puts the tester on the card only in a testing stage", () => {
     const t = { developer: "dev", developer_id: "u-dev", tester: "qa", tester_id: "" } as Ticket;
     expect(cardPerson(t, "testing")).toEqual({ role: "tester", key: "qa", login: "qa" });

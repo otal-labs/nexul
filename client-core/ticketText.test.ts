@@ -42,4 +42,18 @@ describe("holdOutsideImages", () => {
     expect(holdOutsideImages(own)).toBe(own);
     expect(holdsImage("/api/attachments/01a2-b3")).toBe(false);
   });
+
+  it("leaves an image a backtick fence quotes as the sender wrote it, and holds one in a ~~~ block or an unclosed fence", () => {
+    const quoted = "Mail:\n\n````text\n![pixel](https://example.com/p.png)\n````\nafter ![b](https://example.com/b.png)";
+    expect(holdOutsideImages(quoted)).toBe(
+      "Mail:\n\n````text\n![pixel](https://example.com/p.png)\n````\nafter [Show image from example.com](https://example.com/b.png)",
+    );
+    expect(holdOutsideImages("~~~\n![p](https://example.com/p.png)\n~~~")).toBe("~~~\n[Show image from example.com](https://example.com/p.png)\n~~~");
+    expect(holdOutsideImages("```\n![p](https://example.com/p.png)")).toBe("```\n[Show image from example.com](https://example.com/p.png)");
+  });
+
+  it("holds every image when holding moves a fence, so a kept code block can't turn back into markdown", () => {
+    const body = "- a\n   ~~~ ![q~](https://example.com/h0.png)\n```js `x`\n![p](https://example.com/p.png)\n````\n~~~";
+    expect(holdOutsideImages(body)).not.toMatch(/(?<!\\)!\[p\]/);
+  });
 });

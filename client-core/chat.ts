@@ -303,6 +303,37 @@ export const splitMessageBody = (body: string): MessageBodySegment[] => {
   return segments;
 };
 
+// Rewrites only the markdown splitMessageBody leaves as text, so a fence it shows as raw code stays as it was written;
+// a ~~~ block goes to the markdown renderer, so it is rewritten too.
+export const mapOutsideCode = (body: string, map: (text: string) => string): string => {
+  const lines = body.split("\n");
+  const closers = closersOf(lines);
+  const out: string[] = [];
+  let run: string[] = [];
+  const flush = () => {
+    if (run.length > 0) out.push(map(run.join("\n")));
+    run = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const tilde = tildeBlockEnd(lines, i, closers);
+    if (tilde !== null) {
+      run.push(...lines.slice(i, tilde + 1));
+      i = tilde;
+      continue;
+    }
+    const block = readCodeBlock(lines, i, closers);
+    if (!block) {
+      run.push(lines[i] ?? "");
+      continue;
+    }
+    flush();
+    out.push(lines.slice(i, block.end + 1).join("\n"));
+    i = block.end;
+  }
+  flush();
+  return out.join("\n");
+};
+
 // Whose fences may run as pages: a member's own post (typed, by token or relayed) and the Agent's reply, never mail, a bot or a stranger, such as one agent's ask of another or its reply (ADR 0302).
 export const mayOfferPages = (message: Pick<ChatMessage, "author_kind" | "via">): boolean =>
   (message.author_kind === "agent" && message.via !== "ask" && message.via !== "ask_reply") || (message.author_kind === "user" && message.via !== "email");
