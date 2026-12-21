@@ -4,11 +4,10 @@ import { useEffect } from "react";
 
 import { AREA_PERMISSION, projectPermissions } from "@nexul/client-core/permissions";
 
-import { subjectRoute, waitingRunRoute } from "@/components/inbox/InboxScreen";
+import { BOARD_SUBJECTS, subjectRoute, waitingRunRoute } from "@/components/inbox/InboxScreen";
 import { findNotification } from "@/hooks/NotificationHooks";
 import { myRoleQuery } from "@/hooks/WorkspaceHooks";
 import { queryClient } from "@/lib/queryClient";
-import { SubjectType } from "@/models/Notification";
 import { answerFromAction } from "@/push/questionPush";
 
 // The same answer the Inbox's useAreaAccess gives, for the workspace the notification belongs to.
@@ -22,8 +21,8 @@ const openNotification = async (notificationId: string, router: ImperativeRouter
   router.push("/inbox" as Href);
   const notification = await findNotification(queryClient, notificationId);
   if (!notification) return;
-  // Only a ticket's route depends on the viewer's role; anything else opens without reading it.
-  const ticketsReadable = notification.subject_type === SubjectType.Ticket && (await canReadTickets(notification.workspace_id));
+  // Only a route under the Board depends on the viewer's role; anything else opens without reading it.
+  const ticketsReadable = BOARD_SUBJECTS.has(notification.subject_type) && (await canReadTickets(notification.workspace_id));
   const target = (await waitingRunRoute(notification, ticketsReadable)) ?? subjectRoute(notification, ticketsReadable);
   if (target) router.push(target, { withAnchor: true });
 };

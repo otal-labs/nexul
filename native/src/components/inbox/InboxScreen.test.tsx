@@ -220,6 +220,22 @@ describe("InboxScreen", () => {
     expect(subjectRoute(notice as Notification, false)).toBeNull();
   });
 
+  test.each([
+    ["mail.dropped", "mail_address", "Mail dropped"],
+    ["doc.mirror.push_failed", "docs_mirror", "Docs push failed"],
+  ])("a %s notice says what happened and opens the project's settings, and nothing for a viewer without the Board", async (kind, subject, label) => {
+    const notice = { ...docNotification, kind, subject_type: subject, subject_id: "p-1", subject_title: "Acme Shop needs a look" };
+    mockInbox([notice]);
+    await renderScreen();
+    await screen.findByText("Acme Shop needs a look");
+
+    await userEvent.setup().press(screen.getByRole("button", { name: /Acme Shop needs a look/ }));
+
+    expect(screen.getByText(label)).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/board/project/[id]", params: { id: "p-1" } }, { withAnchor: true });
+    expect(subjectRoute(notice as Notification, false)).toBeNull();
+  });
+
   test("tapping a meeting notice opens the meeting, whatever the viewer's role", async () => {
     mockInbox([{ ...docNotification, kind: "meeting.invited", subject_type: "meeting", subject_id: "m-1", subject_title: "Sprint planning" }], []);
     await renderScreen();

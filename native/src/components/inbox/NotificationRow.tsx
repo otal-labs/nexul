@@ -7,12 +7,14 @@ import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/R
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { useCSSVariable } from "uniwind";
 
+import { NotificationKind } from "@nexul/client-core/notifications";
+
 import { notificationKindIcon, notificationKindTone } from "@/components/inbox/notificationKindIcon";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Text } from "@/components/ui/text";
 import { UnreadDot } from "@/components/UnreadDot";
 import { cn } from "@/lib/utils";
-import { NotificationKind, type Notification } from "@/models/Notification";
+import type { Notification } from "@/models/Notification";
 
 const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.TicketAssigned]: "Assigned to you",
@@ -55,6 +57,8 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.RestoreChanged]: "Restore",
   [NotificationKind.ShippedDigest]: "Weekly digest",
   [NotificationKind.SecretsFound]: "Secret pushed",
+  [NotificationKind.DocsMirrorFailed]: "Docs push failed",
+  [NotificationKind.MailDropped]: "Mail dropped",
 };
 
 interface NotificationRowProps {

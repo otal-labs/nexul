@@ -1,11 +1,12 @@
 import * as Notifications from "expo-notifications";
 
+import { NotificationKind } from "@nexul/client-core/notifications";
 import { optionValue, type QuestionItem } from "@nexul/client-core/question";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
 import { fetchOwnWaitingRun } from "@/hooks/TrailHooks";
-import { NotificationKind, type Notification } from "@/models/Notification";
+import type { Notification } from "@/models/Notification";
 import type { PlayType } from "@/models/Play";
 import type { Trail } from "@/models/Trail";
 

@@ -30,7 +30,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { NotificationKind } from "@/models/Notification";
+import { NotificationKind } from "@nexul/client-core/notifications";
 
 // What happened, at a glance down the list; the summary line still says it in words.
 export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {

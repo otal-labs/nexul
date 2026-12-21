@@ -13,11 +13,13 @@ import DatabaseBackup from "lucide-react-native/icons/database-backup";
 import FilePenLine from "lucide-react-native/icons/file-pen-line";
 import FilePlus from "lucide-react-native/icons/file-plus";
 import Gauge from "lucide-react-native/icons/gauge";
+import GitBranch from "lucide-react-native/icons/git-branch";
 import GitPullRequestArrow from "lucide-react-native/icons/git-pull-request-arrow";
 import GitPullRequestClosed from "lucide-react-native/icons/git-pull-request-closed";
 import KeyRound from "lucide-react-native/icons/key-round";
 import Laptop from "lucide-react-native/icons/laptop";
 import Lightbulb from "lucide-react-native/icons/lightbulb";
+import MailX from "lucide-react-native/icons/mail-x";
 import MessageCircleQuestion from "lucide-react-native/icons/message-circle-question-mark";
 import MessageSquareReply from "lucide-react-native/icons/message-square-reply";
 import MoonStar from "lucide-react-native/icons/moon-star";
@@ -27,7 +29,7 @@ import Sparkles from "lucide-react-native/icons/sparkles";
 import UserPlus from "lucide-react-native/icons/user-plus";
 import type { LucideIcon } from "lucide-react-native";
 
-import { NotificationKind } from "@/models/Notification";
+import { NotificationKind } from "@nexul/client-core/notifications";
 
 // The glyph for what happened, the same set as the web's Inbox.
 export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
@@ -71,6 +73,8 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.RestoreChanged]: DatabaseBackup,
   [NotificationKind.ShippedDigest]: PackageCheck,
   [NotificationKind.SecretsFound]: KeyRound,
+  [NotificationKind.DocsMirrorFailed]: GitBranch,
+  [NotificationKind.MailDropped]: MailX,
 };
 
 // The notices that carry a state draw their icon in its hue, the web's table; every other kind stays muted.
@@ -89,4 +93,5 @@ export const notificationKindTone: Partial<Record<NotificationKind, "destructive
   [NotificationKind.AgentAsked]: "warning",
   [NotificationKind.ApprovalRequested]: "warning",
   [NotificationKind.SecretsFound]: "destructive",
+  [NotificationKind.DocsMirrorFailed]: "destructive",
 };
