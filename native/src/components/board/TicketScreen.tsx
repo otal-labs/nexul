@@ -155,7 +155,7 @@ export const TicketScreen = () => {
 
             <ActiveRunLine targetType="ticket" targetId={ticket.id} tab="board" />
 
-            <TicketEvidenceSection ticketId={ticket.id} />
+            <TicketEvidenceSection ticketId={ticket.id} projectId={ticket.project_id} />
 
             <TargetPlaysSection targetType="ticket" targetId={ticket.id} projectId={ticket.project_id} stage={status?.kind} tab="board" />
 

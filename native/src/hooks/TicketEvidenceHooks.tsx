@@ -1,9 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { TicketEvidence } from "@nexul/client-core/ticketEvidence";
+import { requires } from "@nexul/client-core/requires";
+import type { FailureLabel, TicketEvidence } from "@nexul/client-core/ticketEvidence";
 
 import { api } from "@/api/client";
+import { takeTicket } from "@/hooks/TicketHooks";
 import { defineQuery } from "@/lib/liveQuery";
+import type { Ticket } from "@/models/Ticket";
 
 export const getTicketEvidenceKey = "getTicketEvidence";
 export const getProvenTicketsKey = "getProvenTickets";
@@ -34,3 +37,16 @@ const provenTicketsQuery = defineQuery({
 
 export const useFetchProvenTickets = (projectId: string | undefined) =>
   useQuery({ ...provenTicketsQuery.options(projectId), enabled: !!projectId });
+
+// A product bug on the newest result moves the ticket back to progress, so the ticket it returns is taken too.
+export const useClassifyTest = (ticketId: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("tickets:write", ({ resultId, label }: { resultId: string; label: FailureLabel }) =>
+      api.put<Ticket>(`/api/tickets/${encodeURIComponent(ticketId)}/tests/${encodeURIComponent(resultId)}/classification`, { classification: label })),
+    onSuccess: (ticket) => {
+      takeTicket(client, ticket);
+      void client.invalidateQueries({ queryKey: [getTicketEvidenceKey, ticketId], exact: true });
+    },
+  });
+};
