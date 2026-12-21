@@ -6,6 +6,7 @@ import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { DocShareSheet } from "@/components/docs/share/DocShareSheet";
+import { dispatch } from "@/hooks/useLiveEvents";
 import type { DocShareLink } from "@/models/DocShareLink";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -23,12 +24,16 @@ const link: DocShareLink = { id: "l-1", doc_id: "doc-1", created_by: "u-1", crea
 let links: DocShareLink[] = [];
 let permissions: string[] = [];
 
-const renderSheet = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+let client: QueryClient;
+
+const renderSheet = () => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
       <DocShareSheet />
     </QueryClientProvider>,
   );
+};
 
 beforeEach(() => {
   links = [link];
@@ -75,21 +80,20 @@ describe("DocShareSheet", () => {
     await renderSheet();
     const user = userEvent.setup();
 
-    await user.press(await screen.findByLabelText("7 days"));
+    await user.press(await screen.findByLabelText("1 day"));
     await user.press(screen.getByRole("button", { name: "Create link" }));
 
-    expect(api.post).toHaveBeenCalledWith("/api/docs/doc-1/share-links", { expires_in_days: 7 });
+    expect(api.post).toHaveBeenCalledWith("/api/docs/doc-1/share-links", { expires_in_days: 1 });
     expect(await screen.findByText("https://nexul.example.com/pub/share/abc123")).toBeTruthy();
     await user.press(screen.getByRole("button", { name: "Copy" }));
     expect(mockCopy).toHaveBeenCalledWith("https://nexul.example.com/pub/share/abc123");
   });
 
-  test("Revoke asks first, then the link leaves the list", async () => {
-    jest.mocked(api.post).mockImplementation(async () => {
-      links = [];
-      return undefined;
-    });
+  test("Revoke asks first, then the link leaves the list before the refetch answers", async () => {
+    jest.mocked(api.post).mockResolvedValue(undefined);
     await renderSheet();
+    const list = jest.mocked(api.get).getMockImplementation()!;
+    jest.mocked(api.get).mockImplementation((url: string) => (url === "/api/docs/doc-1/share-links" ? new Promise(() => {}) : list(url)));
     const user = userEvent.setup();
 
     await user.press(await screen.findByRole("button", { name: "Revoke" }));
@@ -97,6 +101,16 @@ describe("DocShareSheet", () => {
     await user.press(screen.getByRole("button", { name: "Revoke link" }));
 
     expect(api.post).toHaveBeenCalledWith("/api/docs/doc-1/share-links/l-1/revoke");
+    expect(await screen.findByText("No live links.")).toBeTruthy();
+  });
+
+  test("a link revoked elsewhere leaves the list when its frame lands", async () => {
+    await renderSheet();
+    expect(await screen.findByText(/Made by Alice/)).toBeTruthy();
+    links = [];
+
+    await act(async () => dispatch(client)({ topic: "doc.share_link.revoked", type: "event", payload: { link: { doc_id: "doc-1", id: "l-1" } } }));
+
     expect(await screen.findByText("No live links.")).toBeTruthy();
   });
 
