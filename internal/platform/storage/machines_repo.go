@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -77,16 +78,16 @@ func (r *MachinesRepo) ListIn(ctx context.Context, ids []string) ([]*runner.Mach
 func (r *MachinesRepo) Update(ctx context.Context, id string, p runner.MachinePatch) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		n, err := q.CountMachine(ctx, id)
+		m, err := q.GetMachine(ctx, id)
 		if err != nil {
-			return fmt.Errorf("find machine %s: %w", id, err)
+			return fmt.Errorf("update machine %s: %w", id, notFoundIfNoRows(err))
 		}
-		if n == 0 {
-			return fmt.Errorf("update machine %s: %w", id, apperrs.ErrNotFound)
-		}
-		if p.Name != "" {
+		if p.Name != "" && p.Name != m.Name {
 			if _, err := q.RenameMachine(ctx, sqlcgen.RenameMachineParams{Name: p.Name, ID: id}); err != nil {
 				return fmt.Errorf("rename machine %s: %w", id, classifyWriteErr(err))
+			}
+			if err := renameMachineRefs(ctx, q, m.Name, p.Name); err != nil {
+				return fmt.Errorf("move what names machine %s to %s: %w", m.Name, p.Name, classifyWriteErr(err))
 			}
 		}
 		if p.StackRoot != "" {
@@ -101,6 +102,18 @@ func (r *MachinesRepo) Update(ctx context.Context, id string, p runner.MachinePa
 		}
 		return nil
 	})
+}
+
+// renameMachineRefs rewrites every column that names a machine by name, so stacks, gateways, hosts and codes keep it.
+func renameMachineRefs(ctx context.Context, q *sqlcgen.Queries, from, to string) error {
+	return errors.Join(
+		q.RenameMachineInStacks(ctx, sqlcgen.RenameMachineInStacksParams{NewName: to, OldName: from}),
+		q.RenameMachineInGateways(ctx, sqlcgen.RenameMachineInGatewaysParams{NewName: to, OldName: from}),
+		q.RenameMachineInTeardowns(ctx, sqlcgen.RenameMachineInTeardownsParams{NewName: to, OldName: from}),
+		q.RenameMachineInRunnerEnrollments(ctx, sqlcgen.RenameMachineInRunnerEnrollmentsParams{NewName: to, OldName: from}),
+		q.RenameMachineInAutomationHosts(ctx, sqlcgen.RenameMachineInAutomationHostsParams{NewName: to, OldName: from}),
+		q.RenameMachineInHostEnrollments(ctx, sqlcgen.RenameMachineInHostEnrollmentsParams{NewName: to, OldName: from}),
+	)
 }
 
 func (r *MachinesRepo) SetShell(ctx context.Context, id string, enabled bool) error {

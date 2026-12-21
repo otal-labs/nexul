@@ -13,11 +13,27 @@ SELECT * FROM machines ORDER BY name;
 -- name: ListMachinesIn :many
 SELECT * FROM machines WHERE id IN (SELECT value FROM json_each(sqlc.arg(ids))) ORDER BY name;
 
--- name: CountMachine :one
-SELECT COUNT(*) FROM machines WHERE id = ?;
-
 -- name: RenameMachine :execrows
 UPDATE machines SET name = ? WHERE id = ?;
+
+-- name: RenameMachineInStacks :exec
+-- What names a machine by name follows its rename; machineNameColumns in the tests lists every such column.
+UPDATE stacks SET machine = sqlc.arg(new_name) WHERE machine = sqlc.arg(old_name);
+
+-- name: RenameMachineInGateways :exec
+UPDATE dns_gateways SET machine = sqlc.arg(new_name) WHERE machine = sqlc.arg(old_name);
+
+-- name: RenameMachineInTeardowns :exec
+UPDATE pending_stack_teardowns SET machine = sqlc.arg(new_name) WHERE machine = sqlc.arg(old_name);
+
+-- name: RenameMachineInRunnerEnrollments :exec
+UPDATE runner_enrollment_codes SET machine = sqlc.arg(new_name) WHERE machine = sqlc.arg(old_name);
+
+-- name: RenameMachineInAutomationHosts :exec
+UPDATE automation_hosts SET machine = sqlc.arg(new_name) WHERE machine = sqlc.arg(old_name);
+
+-- name: RenameMachineInHostEnrollments :exec
+UPDATE automation_host_enrollment_codes SET machine = sqlc.arg(new_name) WHERE machine = sqlc.arg(old_name);
 
 -- name: SetMachineStackRoot :execrows
 UPDATE machines SET stack_root = ? WHERE id = ?;

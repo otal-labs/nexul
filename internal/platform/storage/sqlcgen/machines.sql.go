@@ -10,17 +10,6 @@ import (
 	"database/sql"
 )
 
-const countMachine = `-- name: CountMachine :one
-SELECT COUNT(*) FROM machines WHERE id = ?
-`
-
-func (q *Queries) CountMachine(ctx context.Context, id string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countMachine, id)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createMachine = `-- name: CreateMachine :exec
 INSERT INTO machines (id, name, stack_root, reported_hostname, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?)
 `
@@ -261,6 +250,91 @@ func (q *Queries) RenameMachine(ctx context.Context, arg RenameMachineParams) (i
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const renameMachineInAutomationHosts = `-- name: RenameMachineInAutomationHosts :exec
+UPDATE automation_hosts SET machine = ?1 WHERE machine = ?2
+`
+
+type RenameMachineInAutomationHostsParams struct {
+	NewName string
+	OldName string
+}
+
+func (q *Queries) RenameMachineInAutomationHosts(ctx context.Context, arg RenameMachineInAutomationHostsParams) error {
+	_, err := q.db.ExecContext(ctx, renameMachineInAutomationHosts, arg.NewName, arg.OldName)
+	return err
+}
+
+const renameMachineInGateways = `-- name: RenameMachineInGateways :exec
+UPDATE dns_gateways SET machine = ?1 WHERE machine = ?2
+`
+
+type RenameMachineInGatewaysParams struct {
+	NewName string
+	OldName string
+}
+
+func (q *Queries) RenameMachineInGateways(ctx context.Context, arg RenameMachineInGatewaysParams) error {
+	_, err := q.db.ExecContext(ctx, renameMachineInGateways, arg.NewName, arg.OldName)
+	return err
+}
+
+const renameMachineInHostEnrollments = `-- name: RenameMachineInHostEnrollments :exec
+UPDATE automation_host_enrollment_codes SET machine = ?1 WHERE machine = ?2
+`
+
+type RenameMachineInHostEnrollmentsParams struct {
+	NewName string
+	OldName string
+}
+
+func (q *Queries) RenameMachineInHostEnrollments(ctx context.Context, arg RenameMachineInHostEnrollmentsParams) error {
+	_, err := q.db.ExecContext(ctx, renameMachineInHostEnrollments, arg.NewName, arg.OldName)
+	return err
+}
+
+const renameMachineInRunnerEnrollments = `-- name: RenameMachineInRunnerEnrollments :exec
+UPDATE runner_enrollment_codes SET machine = ?1 WHERE machine = ?2
+`
+
+type RenameMachineInRunnerEnrollmentsParams struct {
+	NewName string
+	OldName string
+}
+
+func (q *Queries) RenameMachineInRunnerEnrollments(ctx context.Context, arg RenameMachineInRunnerEnrollmentsParams) error {
+	_, err := q.db.ExecContext(ctx, renameMachineInRunnerEnrollments, arg.NewName, arg.OldName)
+	return err
+}
+
+const renameMachineInStacks = `-- name: RenameMachineInStacks :exec
+UPDATE stacks SET machine = ?1 WHERE machine = ?2
+`
+
+type RenameMachineInStacksParams struct {
+	NewName string
+	OldName string
+}
+
+// What names a machine by name follows its rename; machineNameColumns in the tests lists every such column.
+func (q *Queries) RenameMachineInStacks(ctx context.Context, arg RenameMachineInStacksParams) error {
+	_, err := q.db.ExecContext(ctx, renameMachineInStacks, arg.NewName, arg.OldName)
+	return err
+}
+
+const renameMachineInTeardowns = `-- name: RenameMachineInTeardowns :exec
+UPDATE pending_stack_teardowns SET machine = ?1 WHERE machine = ?2
+`
+
+type RenameMachineInTeardownsParams struct {
+	NewName string
+	OldName string
+}
+
+func (q *Queries) RenameMachineInTeardowns(ctx context.Context, arg RenameMachineInTeardownsParams) error {
+	_, err := q.db.ExecContext(ctx, renameMachineInTeardowns, arg.NewName, arg.OldName)
+	return err
 }
 
 const revokeMachineRunnerCredentials = `-- name: RevokeMachineRunnerCredentials :exec
