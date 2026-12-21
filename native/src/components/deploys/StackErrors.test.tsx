@@ -13,9 +13,10 @@ jest.mock("@/api/client", () => ({ api: { get: jest.fn(), patch: jest.fn() } }))
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+const mockDenied = new Set<string>();
 jest.mock("@/hooks/WorkspaceHooks", () => ({
   ...jest.requireActual<object>("@/hooks/WorkspaceHooks"),
-  useAreaAccess: () => () => true,
+  useAreaAccess: () => (area: string) => !mockDenied.has(area),
 }));
 
 const group: ErrorGroup = {
@@ -56,6 +57,7 @@ const renderErrors = () => {
 };
 
 beforeEach(() => {
+  mockDenied.clear();
   mockPush.mockReset();
   jest.mocked(api.patch).mockReset();
   me = { role_name: "Developer", permissions: ["stacks:logs", "stacks:write", "tickets:read"], show_locked_actions: false };
@@ -111,6 +113,14 @@ describe("StackErrors", () => {
     await userEvent.press(await screen.findByRole("button", { name: `Ticket of ${group.title}` }));
 
     expect(mockPush).toHaveBeenCalledWith("/board/ticket/t-1");
+  });
+
+  test("a viewer who can't read tickets gets no Ticket button", async () => {
+    mockDenied.add("tickets");
+    await renderErrors();
+
+    expect(await screen.findByText(group.title)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: `Ticket of ${group.title}` })).toBeNull();
   });
 
   test("an error frame rereads only the stack it names", async () => {
