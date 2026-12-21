@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ServerUpdatedBanner } from "@/components/ServerUpdatedBanner";
+import css from "@/index.css?raw";
 import { useServerUpdateStore } from "@/stores/serverUpdateStore";
 
 const reload = vi.fn();
@@ -59,5 +60,10 @@ describe("ServerUpdatedBanner", () => {
     expect(bar).not.toHaveAttribute("aria-valuemax");
     expect(bar).not.toHaveAttribute("aria-valuemin");
     expect(bar.firstElementChild).toHaveClass("busy-bar");
+  });
+
+  it("sweeps the indeterminate fill on translate, and holds it still, full and muted under reduced motion", () => {
+    expect(css).toMatch(/@keyframes bar-sweep\s*\{\s*from\s*\{\s*translate:[^}]*\}\s*to\s*\{\s*translate:/);
+    expect(css).toMatch(/@utility busy-bar\s*\{[^}]*@media \(prefers-reduced-motion: reduce\)\s*\{\s*width: 100%;\s*opacity: 0\.35;\s*animation: none;/);
   });
 });
