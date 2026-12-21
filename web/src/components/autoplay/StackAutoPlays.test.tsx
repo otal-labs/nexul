@@ -205,6 +205,8 @@ describe("a stack play's auto plays", () => {
     await user.click(footer("Save"));
     await waitFor(() => expect(mocks.patch).toHaveBeenCalledTimes(1));
     expect(mocks.patch.mock.calls[0]?.[1]).not.toHaveProperty("run_as_me");
+    // The editor closes only once the save's refetch lands; a tap on its row before that folds it instead of opening it.
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Runs as" })).toBeNull());
 
     await user.click(await screen.findByRole("button", { name: /When a stack/ }));
     await pickOption(user, "Runs as", "Run as me");
