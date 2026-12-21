@@ -1,6 +1,8 @@
 import { ChevronRight, GitBranchIcon } from "lucide-react";
 import { Link } from "react-router";
 
+import { elapsedShort } from "@nexul/client-core/duration";
+
 import { MonoRef } from "@/components/MonoRef";
 import { DeployRowDiagnose } from "@/components/deploy/DeployRowDiagnose";
 import { DeployStatusBadge } from "@/components/service/DeployStatusBadge";
@@ -13,7 +15,7 @@ import { cn } from "@/lib/utils";
 import type { ListedPlay } from "@/models/Play";
 import { deployCommit, deployPath, type Deploy } from "@/models/Stack";
 import { formatStepDuration } from "@/utils/DeployLogUtility";
-import { elapsedShort, imageShortName } from "@/utils/ImageRefUtility";
+import { imageShortName } from "@/utils/ImageRefUtility";
 import { formatColumnTime } from "@/utils/TimeUtility";
 
 interface DeployRowProps {

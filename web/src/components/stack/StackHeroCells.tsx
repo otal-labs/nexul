@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { ArrowUpRightIcon } from "lucide-react";
 
+import { formatShare } from "@nexul/client-core/share";
+
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { microheaderClass } from "@/components/Microheader";
 import { MonoRef } from "@/components/MonoRef";
@@ -8,7 +10,7 @@ import { useFetchStackRequests } from "@/hooks/StackHooks";
 import type { Stack } from "@/models/Stack";
 import { cn } from "@/lib/utils";
 import { errorRateOf } from "@/utils/ErrorRateUtility";
-import { formatShare, requestTotals } from "@/utils/RequestsUtility";
+import { requestTotals } from "@/utils/RequestsUtility";
 
 export const HeroCell = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="min-w-0">

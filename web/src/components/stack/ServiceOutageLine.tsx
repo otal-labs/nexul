@@ -1,8 +1,9 @@
 import { XCircle } from "lucide-react";
 import { Link } from "react-router";
 
+import type { ServiceOutage } from "@nexul/client-core/episode";
+
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
-import type { ServiceOutage } from "@/models/Stack";
 import { outageText } from "@/utils/OutageUtility";
 
 interface ServiceOutageLineProps {

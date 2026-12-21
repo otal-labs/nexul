@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import type { ErrorRateEpisode, StackWithBranches } from "@/models/Stack";
+import type { ErrorRateEpisode } from "@nexul/client-core/episode";
+
+import type { StackWithBranches } from "@/models/Stack";
 import { errorRateHealth, errorRateOf, recoveryText, ruleText } from "@/utils/ErrorRateUtility";
 
 const on = { enabled: true, percent: 5, minutes: 5, min_requests: 20 };

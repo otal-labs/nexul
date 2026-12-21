@@ -5,12 +5,16 @@ import { EnrichedMarkdownText, type MarkdownStyle } from "react-native-enriched-
 import { useCSSVariable } from "uniwind";
 
 import { formatDiscordTime, hasRelativeTime, splitDiscordTimes } from "@nexul/client-core/discordTime";
+import type { Area } from "@nexul/client-core/permissions";
 
 import { DiscordTimePopover, type OpenTime } from "@/components/chat/DiscordTimePopover";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import { haptics } from "@/lib/haptics";
 import { useClockStore } from "@/stores/clockStore";
 import { useSessionStore } from "@/stores/sessionStore";
+
+// The viewer's areas, undefined until their role loads.
+type AreaCheck = ((area: Area) => boolean) | undefined;
 
 const sans = "Inter";
 const mono = "JetBrains Mono";
@@ -60,21 +64,26 @@ const useMarkdownStyle = (): MarkdownStyle => {
   }, [foreground, mutedForeground, border, surface, brand, brandForeground, input]);
 };
 
-// Web doc and ticket pages under a workspace slug, which a ticket key needs, and a mention's own /docs/<id> or /tickets/<id>.
-// A ticket is only in-app for a viewer who has the Board tab; for anyone else it is the web page, which says it isn't found.
-const inAppRoute = (path: string, canReadTickets: boolean): Href | null => {
+// Web doc, episode and ticket pages under a workspace slug, which a ticket key needs, and a mention's own /docs/<id> or /tickets/<id>.
+// A ticket or episode is only in-app for a viewer who has its tab; for anyone else it is the web page, which says what they may see.
+const inAppRoute = (path: string, canRead: AreaCheck): Href | null => {
   const doc = /^(?:\/[a-z0-9-]+\/docs\/(?:[^/?#]+\/)?|\/docs\/)([^/?#]+)(?=[?#]|$)/.exec(path);
   if (doc?.[1]) return `/more/docs/${doc[1]}`;
+  const episode = /^(?:\/[a-z0-9-]+)?\/stacks\/([^/?#]+)\/episodes\/([^/?#]+)(?=[?#]|$)/.exec(path);
+  if (episode?.[1] && episode[2]) {
+    if (!canRead?.("stacks")) return null;
+    return { pathname: "/deploys/stack/[id]/episodes/[episodeId]", params: { id: episode[1], episodeId: episode[2] } };
+  }
   const ticket = /^(?:\/([a-z0-9-]+))?\/tickets\/([^/?#]+)(?=[?#]|$)/.exec(path);
-  if (!ticket?.[2] || !canReadTickets) return null;
+  if (!ticket?.[2] || !canRead?.("tickets")) return null;
   if (ticket[1]) return { pathname: "/board/ticket/[id]", params: { id: ticket[2], workspace: ticket[1] } };
   return `/board/ticket/${ticket[2]}`;
 };
 
-export const openLink = (url: string, canReadTickets: boolean) => {
+export const openLink = (url: string, canRead: AreaCheck) => {
   const host = useSessionStore.getState().host ?? "";
   const path = host && url.startsWith(`${host}/`) ? url.slice(host.length) : url;
-  const route = inAppRoute(path, canReadTickets);
+  const route = inAppRoute(path, canRead);
   if (route) {
     router.push(route, { withAnchor: true });
     return;
@@ -119,7 +128,7 @@ interface MessageMarkdownProps {
 }
 
 export const MessageMarkdown = ({ markdown, onTaskPress }: MessageMarkdownProps) => {
-  const canReadTickets = useAreaAccess()?.("tickets") ?? false;
+  const canRead = useAreaAccess();
   const live = useMemo(() => hasRelativeTime(markdown), [markdown]);
   // Only a message with a relative time follows the clock, so the minute tick leaves every other one alone.
   const now = useClockStore((s) => (live ? s.now : 0));
@@ -128,7 +137,7 @@ export const MessageMarkdown = ({ markdown, onTaskPress }: MessageMarkdownProps)
   const onLinkPress = ({ url }: { url: string }) => {
     const time = timeAt(url);
     if (time) return setOpen(time);
-    openLink(url, canReadTickets);
+    openLink(url, canRead);
   };
   return (
     <>

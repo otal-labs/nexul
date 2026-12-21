@@ -1,6 +1,8 @@
 import { ScrollTextIcon, XCircle } from "lucide-react";
 import { Link } from "react-router";
 
+import type { ServiceOutage } from "@nexul/client-core/episode";
+
 import { NoFillBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -10,7 +12,7 @@ import { ContainerStatusBadge } from "@/components/stack/ContainerStatusBadge";
 import { ServiceOutageLine } from "@/components/stack/ServiceOutageLine";
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
-import { parseContainerPort, type Container, type ContainerPort, type ServiceOutage } from "@/models/Stack";
+import { parseContainerPort, type Container, type ContainerPort } from "@/models/Stack";
 import { imageShortName } from "@/utils/ImageRefUtility";
 
 interface ServiceRowProps {

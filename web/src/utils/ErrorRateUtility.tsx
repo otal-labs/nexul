@@ -1,5 +1,6 @@
+import { formatShare } from "@nexul/client-core/share";
+
 import { DEFAULT_ERROR_RATE, type ErrorRateRule, type Stack, type StackWithBranches } from "@/models/Stack";
-import { formatShare } from "@/utils/RequestsUtility";
 
 export const errorRateOf = (stack: Pick<Stack, "error_rate">): ErrorRateRule => stack.error_rate ?? DEFAULT_ERROR_RATE;
 

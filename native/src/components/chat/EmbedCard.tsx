@@ -53,13 +53,13 @@ const EmbedHeading = ({ embed: { author, title, url }, tone }: { embed: Embed; t
   const href = httpUrl(url);
   const icon = httpUrl(author?.icon_url);
   const authorUrl = httpUrl(author?.url);
-  const canReadTickets = useAreaAccess()?.("tickets") ?? false;
+  const canRead = useAreaAccess();
   const [toneColor] = useCSSVariable([tone ? toneVar[tone] : "--color-muted-foreground"]);
   const Icon = tone && toneIcon[tone];
   return (
     <View className="gap-1">
       {author && (
-        <Pressable disabled={!authorUrl} onPress={() => authorUrl && openLink(authorUrl, canReadTickets)} className="flex-row items-center gap-1.5">
+        <Pressable disabled={!authorUrl} onPress={() => authorUrl && openLink(authorUrl, canRead)} className="flex-row items-center gap-1.5">
           {icon && <EmbedIcon uri={icon} />}
           <Text numberOfLines={1} className="shrink text-xs font-medium text-muted-foreground">
             {author.name}
@@ -70,7 +70,7 @@ const EmbedHeading = ({ embed: { author, title, url }, tone }: { embed: Embed; t
         <View className="flex-row items-start gap-2">
           {Icon && <Icon size={16} color={String(toneColor)} style={{ marginTop: 2 }} />}
           {href && (
-            <Text role="link" onPress={() => openLink(href, canReadTickets)} className="min-w-0 flex-1 text-sm font-semibold leading-5 underline">
+            <Text role="link" onPress={() => openLink(href, canRead)} className="min-w-0 flex-1 text-sm font-semibold leading-5 underline">
               {title}
             </Text>
           )}

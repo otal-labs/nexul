@@ -11,7 +11,10 @@ jest.mock("@/stores/sessionStore", () => ({
 }));
 
 let mockCanReadTickets = true;
-jest.mock("@/hooks/WorkspaceHooks", () => ({ useAreaAccess: () => (area: string) => area === "tickets" && mockCanReadTickets }));
+let mockCanReadStacks = true;
+jest.mock("@/hooks/WorkspaceHooks", () => ({
+  useAreaAccess: () => (area: string) => (area === "tickets" && mockCanReadTickets) || (area === "stacks" && mockCanReadStacks),
+}));
 
 // Stands in for the native view, which reports a tapped link as { url }: the first [label](url) in the markdown, else the
 // whole markdown as that one link.
@@ -36,6 +39,7 @@ const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
 
 beforeEach(() => {
   mockCanReadTickets = true;
+  mockCanReadStacks = true;
   mockPush.mockReset();
   openURL.mockClear();
 });
@@ -49,6 +53,7 @@ test.each<[string, string, unknown]>([
   ["a doc page on the instance", "https://nexul.example.com/otal/docs/CHK/doc-2", "/more/docs/doc-2"],
   ["a ticket page, whose key needs its workspace", "/otal/tickets/WEB-1", keyRoute("WEB-1", "otal")],
   ["a ticket page on the instance with a fragment", "https://nexul.example.com/otal/tickets/WEB-1#thread", keyRoute("WEB-1", "otal")],
+  ["a crash ticket's episode link", "https://nexul.example.com/otal/stacks/s-1/episodes/out-1", { pathname: "/deploys/stack/[id]/episodes/[episodeId]", params: { id: "s-1", episodeId: "out-1" } }],
 ])("%s opens in the app", async (_, url, route) => {
   await render(<MessageMarkdown markdown={url} />);
 
@@ -142,4 +147,14 @@ describe("a <t:…> code", () => {
     await render(<MessageMarkdown markdown={`\`<t:${UNIX}:F>\``} />);
     expect(screen.getByRole("link")).toHaveTextContent(`\`<t:${UNIX}:F>\``);
   });
+});
+
+test("an episode link opens in the browser, not the Deploys tab, without the stacks area", async () => {
+  mockCanReadStacks = false;
+  await render(<MessageMarkdown markdown="/otal/stacks/s-1/episodes/out-1" />);
+
+  await userEvent.press(screen.getByRole("link"));
+
+  expect(openURL).toHaveBeenCalledWith("https://nexul.example.com/otal/stacks/s-1/episodes/out-1");
+  expect(mockPush).not.toHaveBeenCalled();
 });

@@ -1,5 +1,7 @@
 import { Link } from "react-router";
 
+import { formatShare } from "@nexul/client-core/share";
+
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { RequestBars } from "@/components/stack/RequestBars";
@@ -8,7 +10,7 @@ import { useFetchStackRequests } from "@/hooks/StackHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import type { Stack, StackRequests } from "@/models/Stack";
 import { errorRateOf, ruleText } from "@/utils/ErrorRateUtility";
-import { formatShare, missingSince, requestTotals } from "@/utils/RequestsUtility";
+import { missingSince, requestTotals } from "@/utils/RequestsUtility";
 import { formatClockTime } from "@/utils/TimeUtility";
 
 interface RequestsSectionProps {
