@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { computerCommands, detectCommandOs, CommandOs, foregroundCommand } from "@/utils/InstallCommands";
+import { computerCommands, detectCommandOs, CommandOs, foregroundCommand } from "@nexul/client-core/installCommands";
 
 describe("detectCommandOs", () => {
   it.each([

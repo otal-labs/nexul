@@ -2,6 +2,8 @@ import { useSortable } from "@dnd-kit/sortable";
 import { UsersIcon } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 
+import { stillPairing } from "@nexul/client-core/addComputer";
+
 import { DrillChevron } from "@/components/computers/DrillChevron";
 import { ListPaneRow } from "@/components/listpane/ListPaneRow";
 import { SetupProviderMarks } from "@/components/settings/SetupProviderMarks";
@@ -13,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { computerModelName } from "@/models/ModelPick";
 import { computersSearch } from "@/models/Agent";
 import { computerStateLine } from "@/models/ComputerChecks";
-import { providerSetupLines, stillPairing, type Computer } from "@/models/Pairing";
+import { providerSetupLines, type Computer } from "@/models/Pairing";
 
 interface ComputerListRowProps {
   computer: Computer;

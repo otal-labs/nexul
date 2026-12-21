@@ -1,4 +1,4 @@
-import { CommandOs, type OsCommand } from "@/utils/InstallCommands";
+import { CommandOs, type OsCommand } from "@nexul/client-core/installCommands";
 
 // What pairing through a tunnel installed: cloudflared as a system service, removed with its own command and the person's sudo.
 export const cloudflaredRemovalCommands: Record<CommandOs, OsCommand> = {

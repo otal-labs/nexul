@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CommandRow } from "@/components/pairing/CommandRow";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
-import { detectCommandOs, COMMAND_OS_LABELS, CommandOs, type OsCommand } from "@/utils/InstallCommands";
+import { detectCommandOs, COMMAND_OS_LABELS, CommandOs, type OsCommand } from "@nexul/client-core/installCommands";
 
 interface CommandSnippetProps {
   commands: Record<CommandOs, OsCommand>;

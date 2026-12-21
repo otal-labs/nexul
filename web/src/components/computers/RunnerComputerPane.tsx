@@ -2,6 +2,8 @@ import { useState, type ReactNode } from "react";
 import { Plus, RefreshCw, Wrench } from "lucide-react";
 import { useSearchParams } from "react-router";
 
+import { stillPairing } from "@nexul/client-core/addComputer";
+
 import { ComputerSettingsCard } from "@/components/computers/ComputerSettingsCard";
 import { ComputerTerminalButton } from "@/components/computers/ComputerTerminalButton";
 import { PaneHeader } from "@/components/computers/PaneHeader";
@@ -23,7 +25,7 @@ import { usePermissionsDialog } from "@/hooks/usePermissionsDialog";
 import { SETUP_PARAM } from "@/models/Agent";
 import { computerLanes, isStaleOffline, offlineForDays, worstFirst } from "@/models/ComputerChecks";
 import { computerEntity } from "@/models/PermissionPanel";
-import { onlySkillsOutdated, RenameComputerFormSchema, setupSummary, stillPairing, type Computer, type RenameComputerFormData } from "@/models/Pairing";
+import { onlySkillsOutdated, RenameComputerFormSchema, setupSummary, type Computer, type RenameComputerFormData } from "@/models/Pairing";
 import { daysUntil } from "@/utils/TimeUtility";
 
 // Shown until the computer's app reports its hostname.

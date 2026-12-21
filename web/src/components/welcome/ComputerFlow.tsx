@@ -1,12 +1,13 @@
 import { useState } from "react";
 
+import { pairedThroughRunner } from "@nexul/client-core/addComputer";
+
 import { SetupDoneButton } from "@/components/pairing/SetupDoneButton";
 import { SetupStep } from "@/components/pairing/SetupStep";
 import { ComputerEnroll } from "@/components/welcome/ComputerEnroll";
 import { ContinueButton, WelcomeFooter } from "@/components/welcome/WelcomeFooter";
 import { useListComputers } from "@/hooks/PairingHooks";
 import { useWelcomeFlow } from "@/hooks/useWelcomeFlow";
-import { pairedThroughRunner } from "@/models/ComputerChecks";
 import type { Computer } from "@/models/Pairing";
 
 interface ComputerSetupProps {

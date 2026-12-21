@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
 
+import { ADD_COMPUTER_LEAD, pairedThroughRunner } from "@nexul/client-core/addComputer";
+
 import { AddComputerStep } from "@/components/pairing/AddComputerStep";
 import { PAIR_DIALOG_FRAME, PAIR_DIALOG_HEADER, SETUP_BODY, SETUP_DIALOG_FRAME, SETUP_DONE_HINT, SETUP_LEAD } from "@/components/pairing/PairDialogFrame";
 import { SetupDoneButton } from "@/components/pairing/SetupDoneButton";
@@ -11,12 +13,9 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { useEnrollComputer } from "@/hooks/ComputerHooks";
 import { useListComputers } from "@/hooks/PairingHooks";
 import { useSetupDraftStore } from "@/stores/setupDraftStore";
-import { pairedThroughRunner } from "@/models/ComputerChecks";
 import { cn } from "@/lib/utils";
 
 type Step = "add" | "setup";
-
-const ADD_LEAD = "One command installs the Nexul app on the computer. Nexul reaches T3 Code through it, so nothing on the computer opens to the internet.";
 
 const dialogTitle = (step: Step, name: string | undefined, again: AddComputerDialogProps["again"]) => {
   if (step === "setup") return `Set up ${name || "this computer"}`;
@@ -65,7 +64,7 @@ export const AddComputerDialog = ({ trigger, again }: AddComputerDialogProps) =>
       >
         <DialogHeader className={PAIR_DIALOG_HEADER}>
           <DialogTitle className="pr-8">{dialogTitle(step, computer?.name || again?.name, again)}</DialogTitle>
-          <DialogDescription>{step === "setup" ? SETUP_LEAD : ADD_LEAD}</DialogDescription>
+          <DialogDescription>{step === "setup" ? SETUP_LEAD : ADD_COMPUTER_LEAD}</DialogDescription>
         </DialogHeader>
         <div className={step === "setup" ? SETUP_BODY : "min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6"}>
           {enroll.isPending && <LoadingDisplay label="Making the command" />}

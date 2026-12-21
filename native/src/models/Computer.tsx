@@ -1,14 +1,23 @@
+import type { CheckedComputer } from "@nexul/client-core/addComputer";
 import type { OrderedComputer } from "@nexul/client-core/computerOrder";
-import { computerReadiness, type ReadinessComputer } from "@nexul/client-core/computerReadiness";
+import { computerReadiness } from "@nexul/client-core/computerReadiness";
 
 import { formatRelativeTime } from "@/lib/time";
 
 // A paired computer as the pairing API lists it, as far as the phone reads one.
-export interface Computer extends OrderedComputer, ReadinessComputer {
+export interface Computer extends OrderedComputer, CheckedComputer {
   name: string;
   running: number;
   runs_at_once: number;
   shared?: { owner_name: string; in_order?: boolean | undefined } | undefined;
+}
+
+// A computer waiting for its app, with the one-time command that installs it; the server keeps only a hash of the code.
+export interface ComputerEnrollment {
+  computer: Computer;
+  expires_at: string;
+  commands: { unix: string; windows: string };
+  agent_prompt?: string | undefined;
 }
 
 export const computerName = (computer: Computer) => (computer.shared ? `${computer.shared.owner_name}'s ${computer.name}` : computer.name);

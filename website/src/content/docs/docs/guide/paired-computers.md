@@ -42,11 +42,13 @@ The link opens a short page of steps written for an agent: the command for Linux
 
 Treat the line like the command: whoever runs its link first, within the hour, adds their machine as your computer. Your computers list shows the hostname each computer's app reports beside its name when the two differ; if one you don't know shows up, remove it, which cuts its app off.
 
-Only you, signed in to Nexul in your own browser, can make the command or the line. An agent's `computer_create` only proposes: it tells the agent to ask you to press **Add a computer**, and adds nothing.
+Only you, signed in to Nexul in your own browser or the phone app, can make the command or the line. An agent's `computer_create` only proposes: it tells the agent to ask you to press **Add a computer**, and adds nothing.
 
 If you won't run the command after all, the code stays good for an hour. To cancel it, find it under **Unused computer codes** below **Your computers** in Computers and press **Revoke**; only you see it there. **Add this computer again** then makes a fresh command.
 
 The computer is named after its hostname; **Rename** in its **…** menu changes that. If you close the dialog before running the command, the computer reads **New computer** with **Add this computer again**, which makes a fresh command for the same computer.
+
+On the phone, **More → Computers** lists your computers and has **Add a computer**: the same command for macOS and Linux or Windows, the line for an agent, each with **Copy**, and the three checks as the computer connects. The command shows only until you press **Done** or leave the screen, and one that expired unused offers **Make a new command**. Picking the computer's providers and folders once it pairs stays on the web.
 
 ### What the command does on the computer
 

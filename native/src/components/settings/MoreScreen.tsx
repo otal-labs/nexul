@@ -8,6 +8,7 @@ import FileArchive from "lucide-react-native/icons/file-archive";
 import Brain from "lucide-react-native/icons/brain";
 import FileText from "lucide-react-native/icons/file-text";
 import Import from "lucide-react-native/icons/import";
+import Laptop from "lucide-react-native/icons/laptop";
 import Search from "lucide-react-native/icons/search";
 import Server from "lucide-react-native/icons/server";
 import Settings from "lucide-react-native/icons/settings";
@@ -60,6 +61,7 @@ export const MoreScreen = () => {
             {showMemories && <SettingsRow icon={Brain} label="Memories" onPress={() => router.push("/more/memories")} />}
             {showPlays && <SettingsRow icon={Zap} label="Plays" onPress={() => router.push("/more/plays")} />}
             {showAutomations && <SettingsRow icon={Workflow} label="Automations" onPress={() => router.push("/more/automations")} />}
+            <SettingsRow icon={Laptop} label="Computers" onPress={() => router.push("/more/computers")} />
             {showRunners && <SettingsRow icon={Server} label="Runners" onPress={() => router.push("/more/runners")} />}
             {showDestinations && <SettingsRow icon={BellRing} label="Notification destinations" onPress={() => router.push("/more/destinations")} />}
             {showExports && <SettingsRow icon={FileArchive} label="Exports" onPress={() => router.push("/more/exports")} />}
