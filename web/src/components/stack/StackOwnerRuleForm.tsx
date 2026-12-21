@@ -2,12 +2,12 @@ import { useState } from "react";
 import { PlusIcon } from "lucide-react";
 
 import type { ActionGate } from "@nexul/client-core/actionState";
+import type { OwnerRule } from "@nexul/client-core/stackOwnership";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { StackOwnerPicker } from "@/components/stack/StackOwnerPicker";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { OwnerRule } from "@/models/Stack";
 
 type RuleKind = "service" | "path";
 

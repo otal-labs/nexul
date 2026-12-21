@@ -5,6 +5,7 @@ import { answerFor, type EntityAnswer, type EntityExplanation } from "@nexul/cli
 import { deployPagePath, latestDeployPath, nextDeployOffset, type DeployPage } from "@nexul/client-core/deployPages";
 import type { PermissionAction } from "@nexul/client-core/permissionActions";
 import { requires } from "@nexul/client-core/requires";
+import type { OwnershipView } from "@nexul/client-core/stackOwnership";
 import type { StackStats } from "@nexul/client-core/stackStats";
 
 import { api } from "@/api/client";
@@ -22,6 +23,7 @@ export const getStackDeploysKey = "getStackDeploys";
 export const getStackChecksKey = "getStackChecks";
 export const getStackStatsKey = "getStackStats";
 export const getStackCatalogKey = "getStackCatalog";
+export const getStackOwnershipKey = "getStackOwnership";
 
 const stacksQuery = defineQuery({
   key: getStacksKey,
@@ -108,6 +110,16 @@ const stackChecksQuery = defineQuery({
 
 export const useFetchStackChecks = (stackId: string | undefined) =>
   useQuery({ ...stackChecksQuery.options(stackId), enabled: !!stackId });
+
+// A branch deployment reads its base stack's ownership, so the screen asks by the base id, which the frame names.
+const stackOwnershipQuery = defineQuery({
+  key: getStackOwnershipKey,
+  fetch: (stackId: string | undefined) => api.get<OwnershipView>(`/api/stacks/${stackId}/ownership`),
+  refreshes: { "stack.ownership_changed": { key: (p) => p.stack_id } },
+});
+
+export const useFetchStackOwnership = (stackId: string | undefined) =>
+  useQuery({ ...stackOwnershipQuery.options(stackId), enabled: !!stackId });
 
 // A runner's minute of samples names every stack it touched, so only those stacks' charts refetch, at every range.
 const stackStatsQuery = defineQuery({

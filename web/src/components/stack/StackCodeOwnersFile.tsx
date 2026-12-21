@@ -1,6 +1,8 @@
+import { codeOwnersCounts, codeOwnersWhere, type CodeOwnersFile } from "@nexul/client-core/stackOwnership";
+
 import { InlineNotice } from "@/components/InlineNotice";
 import { settingsListClass } from "@/components/settings/SettingsRow";
-import type { CodeOwnersFile } from "@/models/Stack";
+import { countLabel } from "@/utils/CountUtility";
 
 // A long file shows its first lines; the rest still apply.
 const SHOWN_LINES = 50;
@@ -12,14 +14,14 @@ interface StackCodeOwnersFileProps {
 // Each owner shows the member it maps to through a linked GitHub account, or that it maps to nobody: never a guess.
 export const StackCodeOwnersFile = ({ file }: StackCodeOwnersFileProps) => {
   const lines = file.lines ?? [];
-  const where = `${file.repository}${file.branch ? ` on ${file.branch}` : ""}`;
+  const where = codeOwnersWhere(file);
   if (file.problem) return <InlineNotice tone="warning" title={`CODEOWNERS of ${where} can't be used`}>{file.problem}</InlineNotice>;
   if (!file.found) return <InlineNotice tone="info" title={`${where} has no CODEOWNERS`}>GitHub's places for it are .github/, the root and docs/.</InlineNotice>;
 
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">
-        CODEOWNERS of {where}: {lines.length} rules{!!file.skipped && `, ${file.skipped} lines skipped for their syntax`}.
+        CODEOWNERS of {where}: {codeOwnersCounts(file)}.
         {file.unmapped.length > 0 && ` ${file.unmapped.length} owners map to nobody: a GitHub user maps once they link that account to sign in here.`}
       </p>
       <ul className={settingsListClass} aria-label="CODEOWNERS rules">
@@ -40,7 +42,7 @@ export const StackCodeOwnersFile = ({ file }: StackCodeOwnersFileProps) => {
           </li>
         ))}
       </ul>
-      {lines.length > SHOWN_LINES && <p className="text-xs text-muted-foreground">and {lines.length - SHOWN_LINES} more rules</p>}
+      {lines.length > SHOWN_LINES && <p className="text-xs text-muted-foreground">and {countLabel(lines.length - SHOWN_LINES, "more rule", "more rules")}</p>}
     </div>
   );
 };

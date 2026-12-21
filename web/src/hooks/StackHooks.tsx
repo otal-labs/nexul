@@ -5,13 +5,14 @@ import { toast } from "sonner";
 import type { CatalogEntry } from "@nexul/client-core/catalog";
 import { deployPagePath, latestDeployPath, nextDeployOffset, type DeployPage } from "@nexul/client-core/deployPages";
 import { requires } from "@nexul/client-core/requires";
+import type { Ownership, OwnershipView } from "@nexul/client-core/stackOwnership";
 import { isReferenceRefusal } from "@nexul/client-core/secretReference";
 import type { StackStats } from "@nexul/client-core/stackStats";
 
 import { api, errorMessage } from "@/api/client";
 import { refetchDeployHistory, type DeployFrame } from "@/hooks/DeployHooks";
 import { useFetchGateways } from "@/hooks/DnsHooks";
-import { latestDeploy, type Container, type CreateStackInput, type CreateStackResponse, type Deploy, type Ownership, type OwnershipView, type Runbook, type Stack, type StackRequests, type StackWithBranches } from "@/models/Stack";
+import { latestDeploy, type Container, type CreateStackInput, type CreateStackResponse, type Deploy, type Runbook, type Stack, type StackRequests, type StackWithBranches } from "@/models/Stack";
 import { machineNetworks, type MachineNetwork } from "@/utils/MachineNetworkUtility";
 import { followEach, type LiveFollower } from "@/lib/live";
 import { useWorkspaceStore } from "@/stores/workspaceStore";

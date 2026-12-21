@@ -10,6 +10,7 @@ import { DeployRow } from "@/components/deploys/DeployRow";
 import { StackErrors } from "@/components/deploys/StackErrors";
 import { StackSecretsChangedNotice } from "@/components/deploys/StackSecretsChangedNotice";
 import { StackLiveWell } from "@/components/deploys/StackLiveWell";
+import { StackOwnership } from "@/components/deploys/StackOwnership";
 import { StackResources } from "@/components/deploys/StackResources";
 import { StackRunbooks } from "@/components/deploys/StackRunbooks";
 import { EmptyRow } from "@/components/EmptyRow";
@@ -107,6 +108,8 @@ export const StackScreen = () => {
           </View>
 
           {canReadLogs && <StackErrors stackId={stack.id} projectId={stack.project_id || undefined} answer={answer("stacks:write")} />}
+
+          {stack.project_id && <StackOwnership stackId={stack.derived_from || stack.id} />}
 
           <StackResources stackId={stack.id} />
 
