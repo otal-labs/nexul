@@ -31,10 +31,7 @@ func (s *Service) ListMessages(ctx context.Context, conversationID, callerID str
 	if err != nil {
 		return nil, err
 	}
-	if limit < 1 {
-		limit = 50
-	}
-	ms, err := s.repo.ListMessages(ctx, conversationID, limit)
+	ms, err := s.repo.ListMessages(ctx, conversationID, paging.Window{Limit: limit}.Clamped().Limit)
 	if err != nil {
 		return nil, fmt.Errorf("list messages for conversation %s: %w", conversationID, err)
 	}

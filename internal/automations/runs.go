@@ -11,6 +11,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 )
@@ -138,7 +139,7 @@ func (s *RunsService) ListByAutomation(ctx context.Context, actorID, automationI
 	if failedOnly {
 		list = s.repo.ListFailedByAutomation
 	}
-	runs, err := list(ctx, automationID, limit)
+	runs, err := list(ctx, automationID, paging.Window{Limit: limit}.Clamped().Limit)
 	if err != nil {
 		return nil, fmt.Errorf("list runs for automation %s: %w", automationID, err)
 	}
@@ -207,8 +208,6 @@ func NewRunsHandler(svc *RunsService) *RunsHandler {
 	return &RunsHandler{svc: svc}
 }
 
-const defaultRunsLimit = 50
-
 // runsOutcomeFailed is the outcome filter that lists failures and crashes together.
 const runsOutcomeFailed = "failed"
 
@@ -221,12 +220,7 @@ func (h *RunsHandler) Routes() http.Handler {
 }
 
 func (h *RunsHandler) list(w http.ResponseWriter, r *http.Request) {
-	limit := defaultRunsLimit
-	if raw := r.URL.Query().Get("limit"); raw != "" {
-		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
-			limit = n
-		}
-	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) //nolint:errcheck // not a number reads as the default size
 	outcome := r.URL.Query().Get("outcome")
 	if outcome != "" && outcome != runsOutcomeFailed {
 		httpx.WriteError(w, fmt.Errorf("outcome %q: only %q filters runs: %w", outcome, runsOutcomeFailed, apperrs.ErrInvalid))
