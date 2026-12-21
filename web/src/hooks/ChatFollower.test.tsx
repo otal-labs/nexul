@@ -52,6 +52,16 @@ describe("the chat follower", () => {
     ]);
   });
 
+  it("rereads only the threads linking a ticket that moved project, whose old key may soon name another", async () => {
+    const client = seeded([
+      [["getChatMessages", "c-1", undefined], [message("m-1", { ticket_id: "t-1", ticket_key: "OLD-4", ticket_title: "Login loops" })]],
+      [["getChatMessages", "c-2", undefined], [message("m-2", { conversation_id: "c-2", ticket_id: "t-2" })]],
+    ]);
+    await followFrame(chatFollower, "ticket.project_changed", { ticket_id: "t-1", project_id: "p-2", previous_project_id: "p-1" }, client);
+    expect(isStale(client, ["getChatMessages", "c-1", undefined])).toBe(true);
+    expect(isStale(client, ["getChatMessages", "c-2", undefined])).toBe(false);
+  });
+
   it("drops a deleted conversation from its list, ends its call, and sends its viewer to the chat home", async () => {
     const client = chat();
     useVoiceCallStore.setState({ activeConversationId: "c-1", status: "connected", room: null });

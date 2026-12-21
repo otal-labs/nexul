@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -11,8 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/attachments"
+	"github.com/otal-labs/nexul/internal/chat"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -80,6 +83,33 @@ func TestMessageTicket_FilesAMessageOnceAndLinksItBack(t *testing.T) {
 	next, err := file(uOwner, msg.ID)
 	require.NoError(t, err)
 	assert.False(t, next.Joined)
+}
+
+// TestMessageTicket_AListNamesTheFiledTicketOnlyToItsReaders: a thread names each message's ticket by key and title, so
+// no client reads the tickets one by one, and a channel member who may not read the ticket gets only its id.
+func TestMessageTicket_AListNamesTheFiledTicketOnlyToItsReaders(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ctx := context.Background()
+	_, err := f.db.ExecContext(ctx, `UPDATE projects SET prefix = 'ACME' WHERE id = 'project-general'`)
+	require.NoError(t, err)
+	msg, err := f.svc.chatSvc.PostMessage(ctx, f.channel.ID, uOwner, "Login loops on Safari")
+	require.NoError(t, err)
+	filed, err := f.svc.ticketsSvc.CreateFromMessage(as(uWriter), tickets.MessageTicket{MessageID: msg.ID, ProjectID: "project-general"})
+	require.NoError(t, err)
+	key := fmt.Sprintf("ACME-%d", filed.Ticket.Number)
+
+	for user, want := range map[string][2]string{uReader: {key, "Login loops on Safari"}, uPlain: {"", ""}} {
+		listed, err := f.svc.chatSvc.ListMessages(as(user), f.channel.ID, user, 50)
+		require.NoError(t, err)
+		paged, _, err := f.svc.chatSvc.PageMessages(as(user), f.channel.ID, user, paging.Window{Limit: 50})
+		require.NoError(t, err)
+		for _, ms := range [][]*chat.Message{listed, paged} {
+			require.Len(t, ms, 1)
+			assert.Equal(t, filed.Ticket.ID, ms[0].TicketID, user)
+			assert.Equal(t, want, [2]string{ms[0].TicketKey, ms[0].TicketTitle}, user)
+		}
+	}
 }
 
 // TestMessageTicket_ABotsMessageIsAStrangersTicket files a bot's post, which a stranger may have written: its shown name

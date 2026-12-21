@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { act } from "react";
+import { MemoryRouter } from "react-router";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -461,6 +462,38 @@ describe("MessageList grouping", () => {
     renderList([from("m1", "u1", "10:00:00"), from("m2", "u1", "10:00:20"), from("m3", "u1", "10:00:50")]);
     expect(screen.getAllByLabelText("Edit message")).toHaveLength(3);
     expect(screen.getAllByLabelText("Delete message")).toHaveLength(3);
+  });
+});
+
+// The thread's list names each message's ticket, so a thread filed message by message reads none of the tickets.
+describe("MessageList filed messages", () => {
+  it("links each readable ticket by key and title without reading it, and shows nothing for one the viewer can't read", () => {
+    const get = vi.mocked(api.get);
+    get.mockClear();
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={new QueryClient()}>
+          <MessageList
+            conversation={conversation}
+            messages={[
+              message({ id: "m1", ticket_id: "t-1", ticket_key: "ACME-7", ticket_title: "Login loops" }),
+              message({ id: "m2", body: "no key", ticket_id: "t-2", ticket_title: "Disk full" }),
+              message({ id: "m3", body: "not readable", ticket_id: "t-3" }),
+            ]}
+            currentUserId="u2"
+            resolveAuthor={unknownPerson}
+            onEdit={noopAsync}
+            onDelete={noopAsync}
+            onInterruptAgent={vi.fn()}
+          />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("link", { name: "ACME-7 Login loops" })).toHaveAttribute("href", expect.stringMatching(/\/tickets\/ACME-7$/));
+    expect(screen.getByRole("link", { name: "Disk full" })).toHaveAttribute("href", expect.stringMatching(/\/tickets\/t-2$/));
+    expect(screen.getAllByRole("link").filter((link) => link.dataset.slot === "message-ticket")).toHaveLength(2);
+    expect(get.mock.calls.filter(([path]) => String(path).startsWith("/api/tickets"))).toEqual([]);
   });
 });
 

@@ -27,6 +27,7 @@ type Service struct {
 	members   Membership
 	noteLive  NoteLive
 	askCaps   AskCaps
+	tickets   TicketRefs
 	now       func() time.Time
 }
 
@@ -61,6 +62,20 @@ type Standing interface {
 	// ChannelPost is nil when userID may post in the channel, else forbidden naming what refused it (ADR 0150).
 	ChannelPost(ctx context.Context, userID, workspaceID, channelID string) error
 }
+
+// TicketRef is a ticket as a message's link shows it; Key is empty in a project with no prefix.
+type TicketRef struct {
+	Key   string
+	Title string
+}
+
+// TicketRefs names the tickets among ticketIDs the caller reads; one it may not read, or that is gone, is left out.
+type TicketRefs interface {
+	TicketRefs(ctx context.Context, ticketIDs []string) (map[string]TicketRef, error)
+}
+
+// SetTicketRefs wires the lookup a message list names its filed tickets with; unset, a list names none.
+func (s *Service) SetTicketRefs(r TicketRefs) { s.tickets = r }
 
 // SetStanding wires the Owner and channel rule lookups; unset, nobody is the Owner and no rule denies.
 func (s *Service) SetStanding(st Standing) { s.standing = st }

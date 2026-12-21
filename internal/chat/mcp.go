@@ -123,6 +123,9 @@ type messageResult struct {
 	ReplyTo    string     `json:"reply_to,omitempty"`
 	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
 	Ask        *Ask       `json:"ask,omitempty"`
+	// TicketKey and TicketTitle name the ticket made from the message, when the caller reads it.
+	TicketKey   string `json:"ticket_key,omitempty"`
+	TicketTitle string `json:"ticket_title,omitempty"`
 }
 
 // maxSummaryReply keeps the 20 hand-off summaries of one reply under 10,000 tokens.
@@ -476,7 +479,7 @@ func toMessageResult(m *Message, file *NoteFile, reader string) messageResult {
 	out := messageResult{
 		ID: m.ID, ConversationID: m.ConversationID, AuthorID: m.AuthorID, AuthorKind: m.AuthorKind, Body: m.Body,
 		Mentions: m.Mentions, EditedAt: m.EditedAt, CreatedAt: m.CreatedAt, Reactions: m.Reactions, Via: m.Via,
-		Anchor: m.Anchor, ReplyTo: m.ReplyTo, ResolvedAt: m.ResolvedAt,
+		Anchor: m.Anchor, ReplyTo: m.ReplyTo, ResolvedAt: m.ResolvedAt, TicketKey: m.TicketKey, TicketTitle: m.TicketTitle,
 	}
 	// Mail, imported text and another member's agent's ask reach an agent fenced as a stranger's text (ADR 0253, 0302);
 	// the reader's own agent's reply to an ask is named as theirs.

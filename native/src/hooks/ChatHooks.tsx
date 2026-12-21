@@ -2,16 +2,18 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { useEffect } from "react";
 
 import { applyReaction, conversationLabel, upsertMessage, type Conversation, type DMLabelContext, type UnreadCounts } from "@nexul/client-core/chat";
+import { linksNewTicket, renameMessageTicket } from "@nexul/client-core/messageTicket";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { getMeKey } from "@/hooks/AuthHooks";
-import { useFetchProject } from "@/hooks/ProjectHooks";
+import { getProjectsKey, useFetchProject } from "@/hooks/ProjectHooks";
 import { takeTicket, useFetchTicket } from "@/hooks/TicketHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
 import type { Message } from "@/models/Chat";
+import type { Project } from "@/models/Project";
 import { ticketKey, type Ticket } from "@/models/Ticket";
 import type { MeResponse } from "@/models/User";
 
@@ -85,11 +87,20 @@ const messagesQuery = defineQuery({
     "chat.conversation.members_changed": { key: (p) => p.conversation_id },
     // The catalog types a message as an open object; it is the same Message the thread route returns.
     "chat.message.created": { patch: (client, p) => upsertCachedMessage(client, p.message as unknown as Message) },
-    "chat.message.updated": { patch: (client, p) => upsertCachedMessage(client, p.message as unknown as Message) },
+    "chat.message.updated": { patch: (client, p) => updateCachedMessage(client, p.message as unknown as Message) },
     "chat.message.deleted": { patch: (client, p) => markCachedMessageDeleted(client, p.conversation_id, p.message_id, p.deleted_at) },
     "chat.message.reactions_changed": { patch: (client, p) => applyCachedReaction(client, p) },
     // Deleting a ticket clears its message's link in the database without a message frame (ADR 0262).
-    "ticket.deleted": { patch: (client, p) => unlinkCachedTicket(client, p.id) },
+    "ticket.deleted": { patch: (client, p) => renameCachedTicket(client, p.id, undefined) },
+    "ticket.updated": { patch: (client, p) => renameCachedTicket(client, p.ticket.id, p.ticket.title) },
+    // A moved ticket's old key may soon name another ticket, so the threads linking it reread its new key.
+    "ticket.project_changed": {
+      patch: (client, p) =>
+        void client.invalidateQueries({
+          queryKey: [getChatMessagesKey],
+          predicate: ({ state }) => (state.data as Message[] | undefined)?.some((m) => m.ticket_id === p.ticket_id) ?? false,
+        }),
+    },
   },
 });
 
@@ -118,12 +129,16 @@ const patchCachedMessage = (client: QueryClient, conversationId: string, message
     old?.map((m) => (m.id === messageId ? patch(m) : m)),
   );
 
-const withoutTicket = ({ ticket_id: _gone, ...message }: Message): Message => message;
+const renameCachedTicket = (client: QueryClient, ticketId: string, title: string | undefined) =>
+  client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey] }, (old) => old && renameMessageTicket(old, ticketId, title));
 
-const unlinkCachedTicket = (client: QueryClient, ticketId: string) =>
-  client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey] }, (old) =>
-    old?.some((m) => m.ticket_id === ticketId) ? old.map((m) => (m.ticket_id === ticketId ? withoutTicket(m) : m)) : old,
-  );
+// A message just filed refetches its thread once, whose list names the ticket for this viewer alone.
+const updateCachedMessage = (client: QueryClient, message: Message) => {
+  if (linksNewTicket(client.getQueryData<Message[]>([getChatMessagesKey, message.conversation_id]), message)) {
+    void client.invalidateQueries({ queryKey: [getChatMessagesKey, message.conversation_id], exact: true });
+  }
+  upsertCachedMessage(client, message);
+};
 
 export const markCachedMessageDeleted = (client: QueryClient, conversationId: string, messageId: string, deletedAt: string) =>
   patchCachedMessage(client, conversationId, messageId, (m) => ({ ...m, deleted_at: deletedAt }));
@@ -215,14 +230,15 @@ export const useDeleteMessage = (conversationId: string) => {
 };
 
 // A message files one ticket (ADR 0262): asked again, the server answers the one it already has (joined). Only the link is
-// patched in, for a phone whose socket missed its chat.message.updated frame, so a delete or edit that landed meanwhile stays.
+// patched in, named, for a phone whose socket missed its chat.message.updated frame, so a delete or edit that landed meanwhile stays.
 export const useFileMessageTicket = () => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: requires("tickets:write", ({ message, projectId, title }: { message: Message; projectId: string; title: string }) =>
       api.post<{ ticket: Ticket; joined: boolean }>("/api/tickets/from-message", { message_id: message.id, project_id: projectId, title })),
     onSuccess: ({ ticket, joined }, { message }) => {
-      patchCachedMessage(client, message.conversation_id, message.id, (m) => ({ ...m, ticket_id: ticket.id }));
+      const prefix = client.getQueriesData<Project[]>({ queryKey: [getProjectsKey] }).flatMap(([, list]) => list ?? []).find((p) => p.id === ticket.project_id)?.prefix;
+      patchCachedMessage(client, message.conversation_id, message.id, (m) => ({ ...m, ticket_id: ticket.id, ticket_title: ticket.title, ...(prefix && { ticket_key: `${prefix}-${ticket.number}` }) }));
       if (joined) takeTicket(client, ticket);
     },
   });

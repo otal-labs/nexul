@@ -325,6 +325,12 @@ type TicketScope struct {
 	ProjectIDs []string
 }
 
+// Ref is a ticket as a link elsewhere names it.
+type Ref struct {
+	Key   string
+	Title string
+}
+
 // LinkedTicket is the ticket at the other end of a link; Done reads its status stage, never the column name.
 type LinkedTicket struct {
 	ID        string `json:"id"`

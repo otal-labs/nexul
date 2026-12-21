@@ -1120,6 +1120,27 @@ func (r *TicketsRepo) ProjectsOf(ctx context.Context, ids []string) (map[string]
 	return out, nil
 }
 
+// RefsOf names each of ids naming a ticket by its key and title, the key empty in a project with no prefix; an unknown
+// id is left out.
+func (r *TicketsRepo) RefsOf(ctx context.Context, ids []string) (map[string]tickets.Ref, error) {
+	out := make(map[string]tickets.Ref, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := r.q.ListTicketKeys(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("keys of tickets: %w", err)
+	}
+	for _, row := range rows {
+		ref := tickets.Ref{Title: row.Title}
+		if row.Prefix != "" {
+			ref.Key = fmt.Sprintf("%s-%d", row.Prefix, row.Number)
+		}
+		out[row.ID] = ref
+	}
+	return out, nil
+}
+
 func ticketIDs(ts []*tickets.Ticket) []string {
 	ids := make([]string, len(ts))
 	for i, t := range ts {
