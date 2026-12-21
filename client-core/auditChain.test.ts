@@ -27,3 +27,30 @@ describe("walkAuditChain", () => {
     expect(report).toMatchObject({ intact: true, checked: 1005, unchained: 4, from: { seq: 10 }, head: { seq: 1005, hash: "bb" } });
   });
 });
+
+describe("walkAuditChain while it runs", () => {
+  const pages: Record<number, ChainReport> = {
+    0: { intact: true, checked: 1000, next: 1000 },
+    1000: { intact: true, checked: 1000, next: 2000 },
+    2000: { intact: true, checked: 3, head: { seq: 2003, hash: "cc", created_at: at } },
+  };
+
+  it("asks for no further page once its signal is aborted", async () => {
+    const stop = new AbortController();
+    const page = vi.fn(async (after?: number) => {
+      if (after === 1000) stop.abort();
+      return pages[after ?? 0]!;
+    });
+
+    await expect(walkAuditChain(page, { signal: stop.signal })).rejects.toThrow("The check was stopped.");
+    expect(page.mock.calls).toEqual([[], [1000]]);
+  });
+
+  it("reports the running row count after each page", async () => {
+    const seen: number[] = [];
+
+    await walkAuditChain(async (after?: number) => pages[after ?? 0]!, { onPage: (n) => seen.push(n) });
+
+    expect(seen).toEqual([1000, 2000, 2003]);
+  });
+});

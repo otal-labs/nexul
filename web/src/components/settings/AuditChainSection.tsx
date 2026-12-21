@@ -1,6 +1,6 @@
 import { Download, ShieldCheck } from "lucide-react";
 
-import { CHAIN_BREAK_REASONS, chainHead, chainRows, type ChainReport } from "@nexul/client-core/auditChain";
+import { CHAIN_BREAK_REASONS, chainHead, chainProgress, chainRows, type ChainReport } from "@nexul/client-core/auditChain";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { CopyButton } from "@/components/settings/CopyButton";
@@ -37,7 +37,7 @@ const Result = ({ report }: { report: ChainReport }) => (
 
 // Its own card on Read audit log, apart from the audit settings, which need Read instance settings.
 export const AuditChainSection = () => {
-  const check = useCheckAuditChain();
+  const { check, checked } = useCheckAuditChain();
   const proof = useExportAuditProof();
   return (
     <SettingsCard
@@ -55,6 +55,7 @@ export const AuditChainSection = () => {
           <ActionButton permission="audit:read" verb="export the audit proof" variant="outline" size="sm" icon={Download} loading={proof.isPending} onClick={() => proof.mutate()}>
             Export proof
           </ActionButton>
+          {check.isPending && checked > 0 && <span className="font-mono text-xs text-muted-foreground">{chainProgress(checked)}</span>}
         </div>
       </div>
     </SettingsCard>

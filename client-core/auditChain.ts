@@ -29,18 +29,30 @@ export const CHAIN_BREAK_REASONS: Record<ChainBreak["reason"], string> = {
   unknown_version: "it was hashed in a way this version does not know",
 };
 
+interface WalkOptions {
+  // Rows checked so far, after each page, so a long walk can say how far it got.
+  onPage?: (checked: number) => void;
+  // Stops the walk before its next page, once the person has left the screen.
+  signal?: AbortSignal;
+}
+
 // The server checks a page per call; the walk follows next to the head. A later page leaves out the start and the
 // unchained count, so the first page's stay.
-export const walkAuditChain = async (page: (after?: number) => Promise<ChainReport>): Promise<ChainReport> => {
+export const walkAuditChain = async (page: (after?: number) => Promise<ChainReport>, { onPage, signal }: WalkOptions = {}): Promise<ChainReport> => {
   const first = await page();
   let last = first;
   let checked = first.checked;
+  onPage?.(checked);
   while (last.intact && last.next) {
+    if (signal?.aborted) throw new Error("The check was stopped.");
     last = await page(last.next);
     checked += last.checked;
+    onPage?.(checked);
   }
   return { ...first, ...last, checked };
 };
+
+export const chainProgress = (checked: number): string => `Checked ${chainRows(checked)}…`;
 
 // What a person copies out of Nexul; verify.py --expect checks it is still on the chain later.
 export const chainHead = (link: ChainLink): string => `${link.seq}:${link.hash}`;

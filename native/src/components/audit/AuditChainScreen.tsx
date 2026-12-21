@@ -6,7 +6,7 @@ import ShieldCheck from "lucide-react-native/icons/shield-check";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 
-import { CHAIN_BREAK_REASONS, chainHead, chainRows, type ChainReport } from "@nexul/client-core/auditChain";
+import { CHAIN_BREAK_REASONS, chainHead, chainProgress, chainRows, type ChainReport } from "@nexul/client-core/auditChain";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -68,7 +68,7 @@ const Result = ({ report }: { report: ChainReport }) => (
 
 // The audit log's hash chain, checked on demand; Export proof is a zip for a computer, so it stays on the web.
 export const AuditChainScreen = () => {
-  const check = useCheckAuditChain();
+  const { check, checked } = useCheckAuditChain();
   return (
     <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-8">
       <Stack.Screen options={{ title: "Audit log" }} />
@@ -82,9 +82,10 @@ export const AuditChainScreen = () => {
             <View className="flex-row">
               <ActionButton permission="audit:read" verb="check the audit chain" name="Check chain" variant="outline" size="sm" aria-busy={check.isPending} onPress={() => check.mutate()}>
                 <Icon as={ShieldCheck} size={14} className="text-foreground" />
-                <Text>{check.isPending ? "Checking" : "Check chain"}</Text>
+                <Text>Check chain</Text>
               </ActionButton>
             </View>
+            {check.isPending && <Text className="font-mono text-xs text-muted-foreground">{checked ? chainProgress(checked) : "Checking…"}</Text>}
           </View>
           {check.error && <ErrorDisplay error={check.error} notFound="You can't read this instance's audit log." className="border-t border-border py-3" />}
           {check.data && <Result report={check.data} />}

@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { walkAuditChain, type ChainReport } from "@nexul/client-core/auditChain";
@@ -7,11 +8,18 @@ import { api, errorMessage } from "@/api/client";
 
 const page = async (after?: number) => (await api.get<ChainReport>("/api/audit/verify", { params: after ? { after } : undefined })).data;
 
-export const useCheckAuditChain = () =>
-  useMutation({
-    mutationFn: () => walkAuditChain(page),
+// It walks a page per 1,000 rows, so it counts as it goes.
+export const useCheckAuditChain = () => {
+  const [checked, setChecked] = useState(0);
+  const check = useMutation({
+    mutationFn: () => {
+      setChecked(0);
+      return walkAuditChain(page, { onPage: setChecked });
+    },
     onError: (error) => toast.error(errorMessage(error)),
   });
+  return { check, checked };
+};
 
 // The link takes the Bearer token a plain <a href> can't send, so the zip comes down as a blob first.
 export const useExportAuditProof = () =>
