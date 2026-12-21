@@ -198,7 +198,7 @@ func (s *Service) StatusPage(ctx context.Context, projectID string) (*StatusPage
 }
 
 // SaveStatusPage sets which stacks the page lists under which names, its title, and whether strangers may read it
-// (stacks:publish, from a person's own web session). Switching it on mints a new address; switching it off drops it,
+// (stacks:publish, from a person's own device). Switching it on mints a new address; switching it off drops it,
 // so an old link never comes back.
 func (s *Service) SaveStatusPage(own identity.OwnDevice, projectID string, in StatusPageInput) (*StatusPage, error) {
 	ctx := own.Context()
@@ -245,7 +245,7 @@ func (s *Service) SaveStatusPage(own identity.OwnDevice, projectID string, in St
 }
 
 // SaveIncidentSummary sets the one line strangers read for an incident the page shows now, or with an empty summary
-// puts the default back (stacks:publish, from a person's own web session).
+// puts the default back (stacks:publish, from a person's own device).
 func (s *Service) SaveIncidentSummary(own identity.OwnDevice, projectID, incidentID, summary string) error {
 	ctx := own.Context()
 	if err := s.requireStatusWriter(ctx, projectID); err != nil {
@@ -514,10 +514,10 @@ func (s *Service) requireStatusPages(ctx context.Context, projectID string, acti
 	return s.requireIn(ctx, projectID, action)
 }
 
-var errStatusPageOnOwnDevice = fmt.Errorf("%w: a status page is changed only by a person signed in to the web app; change it there", apperrs.ErrForbidden)
+var errStatusPageOnOwnDevice = fmt.Errorf("%w: only a person signed in as themselves changes a status page; a token, an agent's sign-in, an automation or viewing as someone can't", apperrs.ErrForbidden)
 
-// requireStatusWriter is stacks:publish from a person's own web session: what a status page shows is read by strangers,
-// so no token, signed-in app, automation or view-as changes it, however much it may do elsewhere.
+// requireStatusWriter is stacks:publish from a person's own device: what a status page shows is read by strangers,
+// so no token, agent's sign-in, automation or view-as changes it, however much it may do elsewhere.
 func (s *Service) requireStatusWriter(ctx context.Context, projectID string) error {
 	return s.requireStatusPages(ctx, projectID, permissions.StacksPublish)
 }
