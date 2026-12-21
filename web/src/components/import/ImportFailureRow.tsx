@@ -1,4 +1,4 @@
-import type { ImportFailure } from "@/models/Import";
+import type { ImportFailure } from "@nexul/client-core/imports";
 
 interface ImportFailureRowProps {
   failure: ImportFailure;

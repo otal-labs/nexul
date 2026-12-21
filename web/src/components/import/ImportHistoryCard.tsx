@@ -1,8 +1,9 @@
+import type { Import } from "@nexul/client-core/imports";
+
 import { EmptyRow } from "@/components/EmptyRow";
 import { ImportHistoryRow } from "@/components/import/ImportHistoryRow";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { settingsListClass } from "@/components/settings/SettingsRow";
-import type { Import } from "@/models/Import";
 
 interface ImportHistoryCardProps {
   imports: Import[];

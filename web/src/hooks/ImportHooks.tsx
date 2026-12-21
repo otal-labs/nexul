@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { toast } from "sonner";
 
 import { requires } from "@nexul/client-core/requires";
+import type { Import } from "@nexul/client-core/imports";
 
 import { api, errorMessage } from "@/api/client";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import type { Import } from "@/models/Import";
 import type { LiveFollower } from "@/lib/live";
 
 export const getImportsKey = "getImports";

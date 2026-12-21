@@ -1,6 +1,6 @@
 import { ArrowRight } from "lucide-react";
 
-import type { ImportStatusMatch } from "@/models/Import";
+import type { ImportStatusMatch } from "@nexul/client-core/imports";
 
 interface ImportStatusRowProps {
   status: ImportStatusMatch;
