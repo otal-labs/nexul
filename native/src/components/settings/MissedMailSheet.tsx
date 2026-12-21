@@ -1,4 +1,4 @@
-import { MAIL_LEVELS, mailLevelLabels, type MailPreference } from "@nexul/client-core/mailPreference";
+import { MAIL_LEVELS, mailLevelLabels, type MailLevel, type MailPreference } from "@nexul/client-core/mailPreference";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
@@ -16,8 +16,11 @@ import { useFetchMailPreference, useSetMailPreference } from "@/hooks/EmailHooks
 const MissedMailForm = ({ preference }: { preference: MailPreference }) => {
   const router = useRouter();
   const save = useSetMailPreference();
-  const [level, setLevel] = useState(preference.level);
-  const [address, setAddress] = useState(preference.address);
+  // Only what the person touched is kept, so a refetch while the sheet is open still shows in the fields left alone.
+  const [levelDraft, setLevel] = useState<MailLevel>();
+  const [addressDraft, setAddress] = useState<string>();
+  const level = levelDraft ?? preference.level;
+  const address = addressDraft ?? preference.address;
   const changed = level !== preference.level || address.trim() !== preference.address;
 
   return (

@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { MissedMailSheet } from "@/components/settings/MissedMailSheet";
+import { getMailPreferenceKey } from "@/hooks/EmailHooks";
 
 jest.mock("@/api/client", () => ({
   api: { get: jest.fn(), put: jest.fn() },
@@ -14,8 +15,10 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ back: mockBack }),
 }));
 
+let client: QueryClient;
+
 const renderSheet = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <MissedMailSheet />
@@ -41,6 +44,17 @@ describe("MissedMailSheet", () => {
 
     expect(await screen.findByText(/not an email address/)).toBeTruthy();
     expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  test("an address changed elsewhere while the sheet is open shows, and Save stays off", async () => {
+    await renderSheet();
+    expect(await screen.findByDisplayValue("alice@example.com")).toBeTruthy();
+
+    jest.mocked(api.get).mockResolvedValue({ address: "bob@example.com", level: "off", mail_on: true });
+    await act(() => client.invalidateQueries({ queryKey: [getMailPreferenceKey] }));
+
+    expect(await screen.findByDisplayValue("bob@example.com")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
   test("saves the picked level with the stored address and closes", async () => {
