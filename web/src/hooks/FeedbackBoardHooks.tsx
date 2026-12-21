@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import type { FeedbackBoard, FeedbackBoardView } from "@nexul/client-core/feedbackBoard";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { followEach, type LiveFollower } from "@/lib/live";
-import type { FeedbackBoard, FeedbackBoardFormData, FeedbackBoardView } from "@/models/FeedbackBoard";
+import type { FeedbackBoardFormData } from "@/models/FeedbackBoard";
 
 export const getFeedbackBoardKey = "getFeedbackBoard";
 

@@ -15,7 +15,7 @@ Nothing is public until an Owner switches the board on.
 2. Give the board a title, such as your product's name, and switch **Public** on.
 3. Save. The board gets an address under `/pub/feedback/` on your instance. Copy it and link it from your product's site or app.
 
-Only someone with **Publish the project's feedback board and moderate its requests** (`tickets:publish`) can do this, and only from the web app: an access token, an automation or an agent can't. No shipped role holds it, so it's the Owner's until they give it to a role.
+Only someone with **Publish the project's feedback board and moderate its requests** (`tickets:publish`) can do this, and only signed in as themselves, in the web app or the phone app: an access token, an automation or an agent can't. No shipped role holds it, so it's the Owner's until they give it to a role.
 
 Switching the board off stops the address working at once. Switching it on again gives it a new address, so an old link never comes back.
 
@@ -43,6 +43,10 @@ Under the settings card, **Requests** lists every request, archived ones last.
 
 - **Promote** files the request as a ticket in the project's first column. A visitor wrote its title and details, so agents are told so in every prompt, and no auto play starts on it.
 - **Archive** takes a request off the public board; **Restore** puts it back.
+
+## On the phone
+
+The project's settings on the phone have the same **Feedback board** card: the **Public** switch, the address with **Open** and **Copy**, the title (saved when you leave the field), and **Requests** with **Promote**, **Archive** and **Restore**. New requests, votes and comments show up as they happen.
 
 ## Not yet
 
