@@ -37,12 +37,6 @@ export const daysUntil = (ts: string): number => {
   return Math.ceil((date.getTime() - Date.now()) / DAY_MS);
 };
 
-// Automation run durations are always sub-minute (30s default timeout), so only two buckets are needed.
-export const formatDurationMs = (ms: number): string => {
-  if (ms < 1000) return `${ms}ms`;
-  return `${(ms / 1000).toFixed(1)}s`;
-};
-
 // How long a call has run: m:ss, then h:mm:ss from the first hour.
 export const formatCallElapsed = (seconds: number): string => {
   const hours = Math.floor(seconds / 3600);

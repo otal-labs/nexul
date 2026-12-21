@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { daysAgo, formatCalendarTime, formatCallElapsed, formatColumnTime, formatDateParts, formatDurationMs, formatRelativeTime, formatVersionTime } from "@/utils/TimeUtility";
+import { daysAgo, formatCalendarTime, formatCallElapsed, formatColumnTime, formatDateParts, formatRelativeTime, formatVersionTime } from "@/utils/TimeUtility";
 
 describe("formatRelativeTime", () => {
   afterEach(() => {
@@ -38,17 +38,6 @@ describe("daysAgo", () => {
     vi.setSystemTime(new Date("2026-08-14T12:00:00Z"));
     expect(daysAgo("2026-08-14T09:00:00Z")).toBe(0);
     expect(daysAgo("2026-08-06T12:00:00Z")).toBe(8);
-  });
-});
-
-describe("formatDurationMs", () => {
-  it("formats sub-second durations in ms", () => {
-    expect(formatDurationMs(340)).toBe("340ms");
-  });
-
-  it("formats one second and above in seconds", () => {
-    expect(formatDurationMs(2300)).toBe("2.3s");
-    expect(formatDurationMs(1000)).toBe("1.0s");
   });
 });
 

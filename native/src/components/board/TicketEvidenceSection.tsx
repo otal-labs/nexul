@@ -11,6 +11,7 @@ import type { LucideIcon } from "lucide-react-native";
 import { Children, type ReactNode } from "react";
 import { Linking, Pressable, View } from "react-native";
 
+import { formatDurationMs } from "@nexul/client-core/duration";
 import {
   failureLabels,
   flakeLabel,
@@ -55,7 +56,7 @@ const Stale = ({ label = "older commit" }: { label?: string }) => (
 
 // A link out to the CI's own page; its host is shown beside it, since anyone's pull request writes the address.
 const OutLink = ({ url, label }: { url: string; label: string }) => (
-  <Pressable role="link" onPress={() => void Linking.openURL(url)} className="min-h-6 flex-row flex-wrap items-baseline gap-x-2">
+  <Pressable role="link" onPress={() => void Linking.openURL(url)} className="min-h-11 flex-row flex-wrap items-center gap-x-2">
     <Text className="text-xs text-muted-foreground underline">{label}</Text>
     <Text className="font-mono text-xs text-muted-foreground">{runHost(url)}</Text>
   </Pressable>
@@ -105,6 +106,7 @@ const ReportRow = ({ report }: { report: CIReport }) => {
           {report.repository}@{shortSha(report.commit)}
         </Meta>
         {report.branch && <Meta>{report.branch}</Meta>}
+        {report.duration_ms > 0 && <Meta>{formatDurationMs(report.duration_ms)}</Meta>}
         <Meta>
           <RelativeTime iso={report.created_at} />
         </Meta>

@@ -1,8 +1,10 @@
+import { formatDurationMs } from "@nexul/client-core/duration";
+
 import { AutomationRunOutcome } from "@/enums/Automation";
 import { cn } from "@/lib/utils";
 import { runOutcomes, type AutomationRun } from "@/models/AutomationRun";
 import { automationRunSummary } from "@/utils/AutomationRunUtility";
-import { formatClockTime, formatDurationMs, formatFullTime } from "@/utils/TimeUtility";
+import { formatClockTime, formatFullTime } from "@/utils/TimeUtility";
 
 interface AutomationRunRowProps {
   run: AutomationRun;

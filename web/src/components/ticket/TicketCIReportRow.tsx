@@ -1,9 +1,10 @@
 import { CircleAlert, CircleCheck, CircleX, History, Shuffle } from "lucide-react";
 
+import { formatDurationMs } from "@nexul/client-core/duration";
 import { flakeLabel, reportCounts, runHost, shortSha, type CIReport } from "@nexul/client-core/ticketEvidence";
 
 import { EvidenceRow } from "@/components/ticket/EvidenceRow";
-import { formatDurationMs, formatRelativeTime } from "@/utils/TimeUtility";
+import { formatRelativeTime } from "@/utils/TimeUtility";
 
 const shownFailures = 5;
 
