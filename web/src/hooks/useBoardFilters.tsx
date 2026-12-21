@@ -13,7 +13,7 @@ import { useFetchLane } from "@/hooks/TicketLaneHooks";
 import { useTicketsWaitingOnAnswer, useTicketsWithActiveRun } from "@/hooks/TrailHooks";
 import { StatusKind } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
-import { laneLabel, type Lane } from "@/models/TicketLane";
+import { laneLabel, type Lane } from "@nexul/client-core/ticketLane";
 import { PRIORITIES, type TicketPriority } from "@nexul/client-core/ticketPriority";
 import { isCurrentCycle, viewMatcher, type TicketView, type TicketViewFilter } from "@nexul/client-core/ticketViews";
 

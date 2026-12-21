@@ -1,7 +1,7 @@
 import { hueStyle, labelDotColor } from "@/components/board/ticketTypeColor";
 import type { ChipOption } from "@/components/board/FilterChipRow";
 import type { Category } from "@/models/Category";
-import { LANES, laneLabel, type Lane } from "@/models/TicketLane";
+import { LANES, laneLabel, type Lane } from "@nexul/client-core/ticketLane";
 import type { Project } from "@/models/Project";
 import type { BoardStatus } from "@/models/Status";
 import { PRIORITIES, priorityKey, priorityLabel, type TicketPriority } from "@nexul/client-core/ticketPriority";

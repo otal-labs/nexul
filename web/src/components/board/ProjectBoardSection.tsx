@@ -17,7 +17,7 @@ import type { Project } from "@/models/Project";
 import type { BoardViews } from "@/hooks/useBoardFilters";
 import type { BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
-import type { Lane } from "@/models/TicketLane";
+import type { Lane } from "@nexul/client-core/ticketLane";
 import { useBoardStore } from "@/stores/boardStore";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 

@@ -332,6 +332,8 @@ type ticketRow struct {
 	Status    Status    `json:"status"`
 	Priority  Priority  `json:"priority"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Claim names whose lease a claimed or lapsed lane row is about; the other lists leave it out.
+	Claim *Claim `json:"claim,omitempty"`
 }
 
 type ticketRowsPage struct {
@@ -401,7 +403,7 @@ func (h *Handler) lane(w http.ResponseWriter, r *http.Request) {
 	for i, it := range page.Items {
 		t := it.Ticket
 		items[i] = laneRow{
-			Ticket: ticketRow{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.ShownTitle(), Status: t.Status, UpdatedAt: t.UpdatedAt},
+			Ticket: ticketRow{ID: t.ID, ProjectID: t.ProjectID, Number: t.Number, Title: t.ShownTitle(), Status: t.Status, UpdatedAt: t.UpdatedAt, Claim: t.Claim},
 			Lane:   f.Lane, LaneDetail: it.LaneDetail,
 		}
 	}

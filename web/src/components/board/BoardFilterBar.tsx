@@ -32,7 +32,7 @@ import { useFetchAllLabels, useFetchLabelColors } from "@/hooks/LabelHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import type { BoardViews } from "@/hooks/useBoardFilters";
 import { cn } from "@/lib/utils";
-import type { Lane } from "@/models/TicketLane";
+import type { Lane } from "@nexul/client-core/ticketLane";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 import { useBoardStore } from "@/stores/boardStore";
 

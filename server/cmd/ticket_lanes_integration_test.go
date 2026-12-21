@@ -153,8 +153,10 @@ func TestIntegration_Lanes_EachReasonPutsATicketInItsLane(t *testing.T) {
 
 type laneItemBody struct {
 	Ticket struct {
-		ID string `json:"id"`
+		ID    string         `json:"id"`
+		Claim *tickets.Claim `json:"claim"`
 	} `json:"ticket"`
+	Reason string `json:"reason"`
 }
 
 type laneBody struct {
@@ -185,6 +187,26 @@ INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, tar
 	viewed := decodeBody[laneBody](t, rec)
 	assert.Equal(t, []string{"t-readers"}, ids(viewed))
 	assert.Equal(t, 1, viewed.Counts["needs_you"])
+}
+
+// TestIntegration_Lanes_AClaimRowNamesItsClaim: a lapsed claim's row carries the claim it is about, so a client can say
+// whose lease lapsed without reading the ticket.
+func TestIntegration_Lanes_AClaimRowNamesItsClaim(t *testing.T) {
+	t.Parallel()
+	v := newViewAsFixture(t)
+	_, err := v.f.db.Exec(`
+INSERT INTO tickets (id, title, body, status, project_id, developer, tester, created_at, updated_at, number, position, claim_id, claimed_by, claimed_until) VALUES
+    ('t-lapsed', 'Lapsed', '', 'in_progress', 'project-general', '', '', 1, 1, 903, 1, 'claim-1', 'u-reader', NULL);`)
+	require.NoError(t, err)
+
+	rec := v.do(t, uReader, http.MethodGet, "/api/tickets/lanes?lane=needs_you&workspace_id="+wsDefault, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	page := decodeBody[laneBody](t, rec)
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, "claim_lapsed", page.Items[0].Reason)
+	require.NotNil(t, page.Items[0].Ticket.Claim, "the row names the claim")
+	assert.Equal(t, "u-reader", page.Items[0].Ticket.Claim.By)
+	assert.Nil(t, page.Items[0].Ticket.Claim.Until, "a lapsed claim has no until")
 }
 
 // TestStatements_LaneCostsTheSameAtAnyLength: a lane's page, its reasons and every lane's count are a fixed number of
