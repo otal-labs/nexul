@@ -1,9 +1,10 @@
-import { render, screen, userEvent } from "@testing-library/react-native";
+import { fireEvent, render, screen, userEvent } from "@testing-library/react-native";
 
 import { MessageRow } from "@/components/chat/MessageRow";
 import type { Message } from "@/models/Chat";
 
-jest.mock("expo-router", () => ({ router: { push: jest.fn() }, useRouter: () => ({ push: jest.fn() }) }));
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({ router: { push: jest.fn() }, useRouter: () => ({ push: mockPush }) }));
 jest.mock("@/hooks/WorkspaceHooks", () => ({ useCurrentWorkspaceId: () => "ws-1", useAreaAccess: () => () => true }));
 jest.mock("@/hooks/PeopleHooks", () => ({
   usePersonLookup: () => (id: string) => ({ user_id: id, login: "alice", display_name: "Alice", avatar_url: "" }),
@@ -63,5 +64,30 @@ describe("a chat message's html-page fence", () => {
 
     expect(screen.getByText(label)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Run page" })).toBeTruthy();
+  });
+});
+
+describe("holding someone else's message", () => {
+  type Node = { props: { disabled?: boolean; accessibilityState?: { disabled?: boolean } }; parent: Node | null };
+  const ancestors = (node: Node | null): Node[] => (node ? [node, ...ancestors(node.parent)] : []);
+
+  test("with no ticket to offer, it is plain text: no disabled control and a hold opens nothing", async () => {
+    mockPush.mockReset();
+    await render(<MessageRow message={message({ body: "Login times out after a minute" })} own={false} mayFile={false} />);
+    const text = screen.getByText("Login times out after a minute");
+
+    fireEvent(text, "longPress");
+
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(ancestors(text).some((n) => n.props.accessibilityState?.disabled || n.props.disabled)).toBe(false);
+  });
+
+  test("where the viewer may file a ticket, a hold opens the message's actions", async () => {
+    mockPush.mockReset();
+    await render(<MessageRow message={message({ body: "Login times out after a minute" })} own={false} mayFile />);
+
+    fireEvent(screen.getByText("Login times out after a minute"), "longPress");
+
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/chat/message-actions", params: { conversationId: "c-1", messageId: "m-1" } });
   });
 });
