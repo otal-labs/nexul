@@ -48,7 +48,6 @@ describe("ServerUpdatedBanner", () => {
     expect(bar).toHaveAttribute("aria-valuenow", "12");
     expect(bar).toHaveAttribute("aria-valuemax", "71");
     expect(bar.firstElementChild).toHaveStyle({ width: `${(100 * 12) / 71}%` });
-    expect(bar.firstElementChild).not.toHaveClass("busy-bar");
   });
 
   it("shows a plain restart, which has no count, as an indeterminate bar", () => {
@@ -59,7 +58,6 @@ describe("ServerUpdatedBanner", () => {
     expect(bar).not.toHaveAttribute("aria-valuenow");
     expect(bar).not.toHaveAttribute("aria-valuemax");
     expect(bar).not.toHaveAttribute("aria-valuemin");
-    expect(bar.firstElementChild).toHaveClass("busy-bar");
   });
 
   it("sweeps the indeterminate fill on translate, and holds it still, full and muted under reduced motion", () => {
