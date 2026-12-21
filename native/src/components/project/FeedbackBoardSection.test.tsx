@@ -104,6 +104,23 @@ describe("FeedbackBoardSection", () => {
     expect(api.get).not.toHaveBeenCalledWith("/api/docs/publishing");
   });
 
+  test.each([
+    ["Archive", "Dark mode", "r-1", true, "12 votes · Archived · 3 comments"],
+    ["Restore", "Old idea", "r-2", false, "1 vote · Open"],
+  ])("%s on %s sends its new state and the board shows it", async (verb, title, id, archived, line) => {
+    const old: FeedbackRequest = { ...darkMode, id: "r-2", title: "Old idea", votes: 1, comments: 0, archived: true };
+    view = { board, requests: [darkMode, old] };
+    jest.mocked(api.put).mockImplementation(async () => {
+      view = { board, requests: view.requests.map((r) => (r.id === id ? { ...r, archived } : r)) };
+    });
+    await renderSection();
+
+    await act(async () => fireEvent.press(await screen.findByRole("button", { name: `${verb} ${title}` })));
+
+    expect(api.put).toHaveBeenCalledWith(`/api/projects/p-1/feedback-board/requests/${id}`, { archived });
+    expect(await screen.findByText(line)).toBeTruthy();
+  });
+
   test("switching it on shows the address, and a frame brings a stranger's new request", async () => {
     jest.mocked(api.put).mockResolvedValue({ ...board, public: true, url: "/pub/feedback/abc123" });
     const client = await renderSection();
