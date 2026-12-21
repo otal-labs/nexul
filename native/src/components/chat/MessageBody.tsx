@@ -1,9 +1,11 @@
 import { ScrollView, View } from "react-native";
 
+import { isTraceName } from "@nexul/client-core/attachmentTrace";
 import { splitMessageBody, type MessageBodySegment } from "@nexul/client-core/chat";
 
 import { MessageImage } from "@/components/chat/MessageImage";
 import { MessageMarkdown, type TaskPress } from "@/components/chat/MessageMarkdown";
+import { MessageTrace } from "@/components/chat/MessageTrace";
 import { HeldHtmlPage } from "@/components/docs/HeldHtmlPage";
 import { Text } from "@/components/ui/text";
 import { taskStarts } from "@/models/TaskList";
@@ -35,7 +37,12 @@ const MessageSegment = ({ segment, pageAuthor, onTaskPress }: MessageSegmentProp
     {segment.kind === "code" && pageAuthor !== undefined && segment.page && <HeldHtmlPage code={segment.code} author={pageAuthor} maxHeight={STREAM_MAX_HEIGHT} />}
     {segment.kind === "code" && !(pageAuthor !== undefined && segment.page) && <MessageCode code={segment.code} />}
     {segment.kind === "text" && <MessageMarkdown markdown={segment.text} onTaskPress={onTaskPress} />}
-    {segment.kind === "file" && <MessageMarkdown markdown={`[${markdownText(segment.name)}](${segment.src})`} />}
+    {segment.kind === "file" && !isTraceName(segment.name) && <MessageMarkdown markdown={`[${markdownText(segment.name)}](${segment.src})`} />}
+    {segment.kind === "file" && isTraceName(segment.name) && (
+      <MessageTrace src={segment.src} name={segment.name}>
+        <MessageMarkdown markdown={`[${markdownText(segment.name)}](${segment.src})`} />
+      </MessageTrace>
+    )}
   </>
 );
 

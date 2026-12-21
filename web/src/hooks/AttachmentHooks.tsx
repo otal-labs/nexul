@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import type { AttachmentTrace } from "@nexul/client-core/attachmentTrace";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
-import { attachmentPath, type Attachment, type AttachmentOwner, type AttachmentTrace } from "@/models/Attachment";
+import { attachmentPath, type Attachment, type AttachmentOwner } from "@/models/Attachment";
 import { csvDelimiter, parseCsv } from "@/utils/CsvUtility";
 
 export const getAttachmentsKey = "getAttachments";
