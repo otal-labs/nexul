@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { isCurrentCycle, type TicketView, type TicketViewFilter, type ViewContext } from "@nexul/client-core/ticketViews";
+import { currentCycleIds } from "@nexul/client-core/cycles";
+import { type TicketView, type TicketViewFilter, type ViewContext } from "@nexul/client-core/ticketViews";
 
 import { api } from "@/api/client";
 import { useFetchProjectCategories } from "@/hooks/CategoryHooks";
@@ -29,7 +30,7 @@ export const useViewContext = (projectId: string | undefined, filters: TicketVie
   const context = useMemo(
     () => ({
       blockedIds: new Set(Object.entries(blockers.data ?? {}).filter(([, waitingOn]) => waitingOn.length > 0).map(([id]) => id)),
-      currentCycleIds: new Set((categories.data ?? []).filter((c) => isCurrentCycle(c)).map((c) => c.id)),
+      currentCycleIds: currentCycleIds(categories.data ?? []),
     }),
     [blockers.data, categories.data],
   );

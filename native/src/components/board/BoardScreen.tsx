@@ -6,9 +6,11 @@ import { View, type ScrollViewProps } from "react-native";
 import { ScrollView } from "react-native-gesture-handler";
 
 import { namesAccount, ticketDeveloper, ticketTester } from "@nexul/client-core/ticketPeople";
+import { boardCycle, currentCycleIds as runningCycleIds } from "@nexul/client-core/cycles";
 import { viewMatcher } from "@nexul/client-core/ticketViews";
 
 import { BoardDragContext, useBoardDragState, useLifted } from "@/components/board/boardDrag";
+import { BoardCycleLine } from "@/components/board/BoardCycleLine";
 import { BoardDragLayer } from "@/components/board/BoardDragLayer";
 import { BoardHeader } from "@/components/board/BoardHeader";
 import { BoardLabelColorsContext } from "@/components/board/boardLabelColors";
@@ -25,6 +27,7 @@ import { ProjectRevokedState } from "@/components/project/ProjectRevokedState";
 import { FieldScreen } from "@/components/FieldScreen";
 import { useActionState } from "@/hooks/useActionState";
 import { useFetchMe } from "@/hooks/AuthHooks";
+import { useFetchProjectCategories } from "@/hooks/CategoryHooks";
 import { useBoardLabelColors } from "@/hooks/LabelHooks";
 import { useFetchTicketAgents } from "@/hooks/PlayQueueHooks";
 import { useFetchProjects, useRevokedProject } from "@/hooks/ProjectHooks";
@@ -44,6 +47,7 @@ const GestureScrollView = (props: ScrollViewProps) => <ScrollView {...props} />;
 export const BoardScreen = () => {
   const router = useRouter();
   const [mineOnly, setMineOnly] = useState(false);
+  const [cycleOnly, setCycleOnly] = useState(false);
   const { data: me } = useFetchMe(true);
   const { data: projects, error: projectsError, isPending: projectsPending } = useFetchProjects();
   const selectedProjectId = useBoardStore((s) => s.selectedProjectId);
@@ -71,10 +75,14 @@ export const BoardScreen = () => {
     if (viewLoading) return undefined;
     return view ? tickets?.filter(viewMatcher(view.filter, viewContext)) : tickets;
   }, [viewLoading, view, viewContext, tickets]);
-  const filteredTickets = useMemo(
-    () => (mineOnly && me ? viewTickets?.filter((t) => namesAccount(ticketDeveloper(t), me.user) || namesAccount(ticketTester(t), me.user)) : viewTickets),
-    [viewTickets, mineOnly, me],
-  );
+  const { data: categories } = useFetchProjectCategories(boardId);
+  const cycle = boardCycle(categories ?? []);
+  const currentCycleIds = useMemo(() => runningCycleIds(categories ?? []), [categories]);
+  // Like Only mine, Current cycle narrows the rows and leaves the counts to the open view.
+  const filteredTickets = useMemo(() => {
+    const mine = mineOnly && me ? viewTickets?.filter((t) => namesAccount(ticketDeveloper(t), me.user) || namesAccount(ticketTester(t), me.user)) : viewTickets;
+    return cycleOnly ? mine?.filter((t) => currentCycleIds.has(t.category_id ?? "")) : mine;
+  }, [viewTickets, mineOnly, me, cycleOnly, currentCycleIds]);
   const board = project && boardId && statuses && filteredTickets;
   const { data: labelColors } = useBoardLabelColors(boardId);
   const folds = useBoardStore((s) => (project ? s.folds[project.id] : undefined));
@@ -140,8 +148,12 @@ export const BoardScreen = () => {
                 {board && viewTickets && (
                   <HandOff after={waited}>
                     <BoardStageSummary statuses={statuses} tickets={viewTickets} />
+                    {cycle && tickets && <BoardCycleLine cycle={cycle} statuses={statuses} tickets={tickets} />}
                     <View className="flex-row flex-wrap gap-2 px-5 pb-3 pt-2">
                       <SwitchChip label="Only mine" name="Only my tickets" on={mineOnly} onToggle={() => setMineOnly((v) => !v)} />
+                      {(cycle || cycleOnly) && (
+                        <SwitchChip label="Current cycle" name="Only the current cycle" on={cycleOnly} onToggle={() => setCycleOnly((v) => !v)} />
+                      )}
                       <ViewButton name={view?.name} onPress={() => router.push("/board/view-picker")} />
                     </View>
                   </HandOff>

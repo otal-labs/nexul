@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-import { utcToday } from "@nexul/client-core/ticketViews";
-
 import { formatDateParts } from "@/utils/TimeUtility";
 
 export interface Category {
@@ -25,21 +23,6 @@ export const SaveCategoryFormSchema = z.object({
 });
 
 export type SaveCategoryFormData = z.infer<typeof SaveCategoryFormSchema>;
-
-const DAY_MS = 86_400_000;
-
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
-
-const plural = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
-
-// Where a cycle stands today: "3 days left", "Ends today", "Starts in 2 days" or "Ended"; "" for a plain category.
-export const cycleTiming = (category: Category, today = utcToday()): string => {
-  if (!category.starts_on) return "";
-  if (today < category.starts_on) return `Starts in ${plural(daysBetween(today, category.starts_on))}`;
-  if (today > category.ends_on) return "Ended";
-  const left = daysBetween(today, category.ends_on);
-  return left === 0 ? "Ends today" : `${plural(left)} left`;
-};
 
 // Read in local time, where Date would take a bare day as UTC and show the evening before.
 const shortDay = (day: string) => {

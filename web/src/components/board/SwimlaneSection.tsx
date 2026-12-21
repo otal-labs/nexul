@@ -2,6 +2,8 @@ import { useDroppable } from "@dnd-kit/core";
 import { ChevronDownIcon, CircleCheckBig, CircleHelp, LoaderCircle } from "lucide-react";
 import { useParams } from "react-router";
 
+import { cycleTiming } from "@nexul/client-core/cycles";
+
 import { boardGridTemplate, isFolded } from "@/components/board/boardGrid";
 import { KanbanColumn } from "@/components/board/KanbanColumn";
 import type { Swimlane } from "@/components/board/KanbanBoard";
@@ -9,7 +11,7 @@ import type { DropTargetData } from "@/components/board/dragMove";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useTicketRunCounts } from "@/hooks/TrailHooks";
 import { cn } from "@/lib/utils";
-import { cycleRange, cycleTiming } from "@/models/Category";
+import { cycleRange } from "@/models/Category";
 import { resolveProject } from "@/models/Project";
 import type { BoardStatus } from "@/models/Status";
 import { byPriority } from "@nexul/client-core/ticketPriority";

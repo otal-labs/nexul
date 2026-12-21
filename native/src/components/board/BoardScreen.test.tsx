@@ -59,6 +59,7 @@ let views: object[] | Promise<object[]> = [];
 let blockers: object = {};
 let proven: object = {};
 let agents: object = {};
+let categories: object[] | Promise<object[]> = [];
 
 const mockGet = (url: string) => {
   if (url === "/api/workspaces") return Promise.resolve([{ id: "ws-1" }]);
@@ -73,6 +74,7 @@ const mockGet = (url: string) => {
   if (url.startsWith("/api/ticket-views")) return Promise.resolve(views);
   if (url.startsWith("/api/tickets")) return Promise.resolve(boardTickets);
   if (url.startsWith("/api/ticket-types")) return Promise.resolve([]);
+  if (url === "/api/categories?project_id=p-1") return Promise.resolve(categories);
   throw new Error(`unexpected GET ${url}`);
 };
 
@@ -95,6 +97,7 @@ beforeEach(() => {
   blockers = {};
   proven = {};
   agents = {};
+  categories = [];
   useBoardStore.setState({ selectedProjectId: null, folds: {}, views: {} });
   jest.mocked(api.get).mockReset().mockImplementation(mockGet);
 });
@@ -342,5 +345,61 @@ describe("BoardScreen", () => {
 
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.post).toHaveBeenCalledWith("/api/tickets/labels/colors", { project_id: "p-1", labels: ["backend", "docs", "frontend"] });
+  });
+});
+
+describe("BoardScreen cycles", () => {
+  // Days around the real UTC today, the day the board and the server read a cycle by.
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const sprint = (starts: number, ends: number) => ({ id: "c-1", project_id: "p-1", name: "Sprint 12", starts_on: day(starts), ends_on: day(ends) });
+  const inSprint = (ids: string[]) => tickets.map((t) => (ids.includes(t.id) ? { ...t, category_id: "c-1" } : t));
+
+  test("a failed categories read leaves the board without a cycle line or a Current cycle toggle", async () => {
+    categories = Promise.reject(new Error("categories down"));
+    await renderScreen();
+
+    expect(await screen.findByText("Fix login")).toBeTruthy();
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/categories?project_id=p-1"));
+    expect(screen.queryByText("Sprint 12")).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Only the current cycle" })).toBeNull();
+  });
+
+  test("categories without dates show no cycle line and no Current cycle toggle", async () => {
+    categories = [{ id: "c-2", project_id: "p-1", name: "Backend", starts_on: "", ends_on: "" }];
+    await renderScreen();
+
+    expect(await screen.findByText("Fix login")).toBeTruthy();
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/categories?project_id=p-1"));
+    expect(screen.queryByRole("switch", { name: "Only the current cycle" })).toBeNull();
+  });
+
+  test("the running cycle shows its days, the days left and its done count", async () => {
+    categories = [sprint(-4, 3)];
+    boardTickets = inSprint(["t-2", "t-3"]);
+    await renderScreen();
+
+    expect(await screen.findByText("Sprint 12")).toBeTruthy();
+    expect(screen.getByText("3 days left · 1/2 done")).toBeTruthy();
+  });
+
+  test("a cycle yet to start says when", async () => {
+    categories = [sprint(2, 15)];
+    await renderScreen();
+
+    expect(await screen.findByText("Starts in 2 days")).toBeTruthy();
+    expect(screen.queryByText(/done/)).toBeNull();
+  });
+
+  test("Current cycle keeps only the running cycle's tickets in the rows, and the header count stays the board's", async () => {
+    categories = [sprint(-4, 3)];
+    boardTickets = inSprint(["t-2"]);
+    await renderScreen();
+    await screen.findByText("Fix login");
+
+    await userEvent.setup().press(await screen.findByRole("switch", { name: "Only the current cycle" }));
+
+    expect(screen.queryByText("Fix login")).toBeNull();
+    expect(screen.getByText("Add board")).toBeTruthy();
+    expect(screen.getByText("3 tickets")).toBeTruthy();
   });
 });
