@@ -1,4 +1,5 @@
 import { deployOutcome } from "@nexul/client-core/deployOutcome";
+import { elapsedShort } from "@nexul/client-core/duration";
 import { failingCheckNames } from "@nexul/client-core/stackChecks";
 
 import { Link } from "react-router";
@@ -16,7 +17,7 @@ import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
 import { isServiceDown, type Container, type Deploy, type StackWithBranches } from "@/models/Stack";
 import { errorRateHealth, errorRateOf } from "@/utils/ErrorRateUtility";
-import { elapsedShort, imageShortName } from "@/utils/ImageRefUtility";
+import { imageShortName } from "@/utils/ImageRefUtility";
 import { formatClockTime } from "@/utils/TimeUtility";
 
 interface StackLiveHeroProps {

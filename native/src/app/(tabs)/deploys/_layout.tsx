@@ -16,6 +16,7 @@ export default function DeploysLayout() {
         <Stack.Screen name="catalog" options={{ title: "" }} />
         <Stack.Screen name="stack/[id]" options={{ title: "" }} />
         <Stack.Screen name="stack/[id]/logs/[service]" options={{ title: "Logs" }} />
+        <Stack.Screen name="stack/[id]/episodes/[episodeId]" options={{ title: "Episode" }} />
         <Stack.Screen name="deploy/[id]" options={{ title: "Deploy" }} />
       </Stack>
     </AreaGate>

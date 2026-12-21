@@ -1,12 +1,13 @@
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { episodeSpan } from "@nexul/client-core/episode";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import type { DeployFrame } from "@/hooks/DeployHooks";
 import { followEach, type LiveFollower } from "@/lib/live";
-import { episodeSpan, type EpisodeRetrospective, type EpisodeTimeline } from "@/models/Episode";
+import type { EpisodeRetrospective, EpisodeTimeline } from "@/models/Episode";
 
 export const getEpisodeKey = "getEpisode";
 

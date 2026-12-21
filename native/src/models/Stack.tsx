@@ -1,3 +1,5 @@
+import type { ServiceOutage } from "@nexul/client-core/episode";
+
 export const DeployStrategy = {
   Compose: "compose",
   Run: "run",
@@ -59,6 +61,8 @@ export interface Stack {
   secrets_changed?: string[];
   // The runbook docs the viewer may open; one they can't is left out by the server, not marked.
   runbooks?: Runbook[];
+  // Services down right now, one per service; absent when none is.
+  outages?: ServiceOutage[];
   created_at: string;
   updated_at: string;
 }

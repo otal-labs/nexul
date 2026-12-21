@@ -41,6 +41,10 @@ export const StackScreen = () => {
     return () => router.push({ pathname: "/deploys/stack/[id]/logs/[service]", params: { id: stackId, service } });
   };
 
+  const outageOf = (service: string) => stack?.outages?.find((o) => o.service === service);
+  const openEpisode = (stackId: string, episodeId: string | undefined) =>
+    episodeId && router.push({ pathname: "/deploys/stack/[id]/episodes/[episodeId]", params: { id: stackId, episodeId } });
+
   const latest = latestDeploy(deploys);
   const isRun = stack?.strategy === DeployStrategy.Run;
   const canRedeploy = isRun && !!latest?.image;
@@ -89,7 +93,14 @@ export const StackScreen = () => {
             {containers && containers.length > 0 && (
               <View className="overflow-hidden rounded-xl border border-border bg-card">
                 {containers.map((c, i) => (
-                  <ContainerRow key={c.id} container={c} first={i === 0} onOpenLogs={logsOpener(stack.id, c.name)} />
+                  <ContainerRow
+                    key={c.id}
+                    container={c}
+                    first={i === 0}
+                    onOpenLogs={logsOpener(stack.id, c.name)}
+                    outage={outageOf(c.name)}
+                    onOpenEpisode={() => openEpisode(stack.id, outageOf(c.name)?.id)}
+                  />
                 ))}
               </View>
             )}

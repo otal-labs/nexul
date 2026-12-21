@@ -1,6 +1,9 @@
 import { EyeOffIcon, FileTextIcon, HandIcon, NotebookPenIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 
+import { elapsedShort } from "@nexul/client-core/duration";
+import { episodeCause, episodeId, episodeSpan, episodeTitle, type Episode } from "@nexul/client-core/episode";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -14,11 +17,8 @@ import { useFetchStack } from "@/hooks/StackHooks";
 import { useStackActions } from "@/hooks/useStackActions";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
-import { episodeId, episodeSpan, type Episode, type EpisodeTimeline } from "@/models/Episode";
+import type { EpisodeTimeline } from "@/models/Episode";
 import { deployCommit, type StackWithBranches } from "@/models/Stack";
-import { elapsedShort } from "@/utils/ImageRefUtility";
-import { outageCause } from "@/utils/OutageUtility";
-import { formatShare } from "@/utils/RequestsUtility";
 import { formatClockTime, formatColumnTime } from "@/utils/TimeUtility";
 
 interface EpisodeHeaderProps {
@@ -26,20 +26,6 @@ interface EpisodeHeaderProps {
 }
 
 const linkClass = "hover:underline hover:underline-offset-2";
-
-// "web is down" while open, "web was down" after; an error-rate episode names the limit it crossed.
-const episodeTitle = (episode: Episode, open: boolean): string => {
-  if (episode.outage) return `${episode.outage.service} ${open ? "is" : "was"} down`;
-  return `5xx ${open ? "over" : "went over"} ${formatShare((episode.error_rate?.limit_percent ?? 0) / 100)}`;
-};
-
-// What broke, in the words the stack page's own outage line and Health cell use.
-const episodeCause = (episode: Episode): string => {
-  if (episode.outage) return outageCause(episode.outage);
-  const rate = episode.error_rate;
-  if (!rate) return "";
-  return `worst ${formatShare(rate.peak_percent / 100)} · ${rate.errors.toLocaleString()} of ${rate.requests.toLocaleString()} over ${rate.window_minutes} min`;
-};
 
 const State = ({ episode }: { episode: Episode }) => {
   const { startedAt, endedAt } = episodeSpan(episode);

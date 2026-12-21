@@ -24,7 +24,7 @@ jest.mock("expo-router", () => ({
 }));
 
 const baseStack = { id: "s-1", project_id: "p-1", name: "api", machine: "hetzner-1", strategy: "run", managed: true };
-let stack: typeof baseStack & { secrets_changed?: string[]; runbooks?: { doc_id: string; title: string; snippet: string }[] };
+let stack: typeof baseStack & { secrets_changed?: string[]; runbooks?: { doc_id: string; title: string; snippet: string }[]; outages?: unknown[] };
 
 const web = { id: "c-1", stack_id: "s-1", name: "web", declared: { image: "nginx" }, status: "running" };
 
@@ -86,6 +86,16 @@ describe("StackScreen", () => {
     await userEvent.press(await screen.findByRole("button", { name: "Logs for web" }));
 
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/deploys/stack/[id]/logs/[service]", params: { id: "s-1", service: "web" } });
+  });
+
+  test("a down service reads down and opens its episode", async () => {
+    stack = { ...baseStack, outages: [{ id: "out-1", service: "web", container: "api-web-1", started_at: "2026-09-29T10:42:00Z", exit_code: 137, oom: true, restart_count: 0 }] };
+    await renderWithLatest("healthy", [web]);
+
+    await userEvent.press(await screen.findByText(/^Down since \d\d:\d\d · exit 137 · out of memory$/));
+
+    expect(screen.getByText("down")).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/deploys/stack/[id]/episodes/[episodeId]", params: { id: "s-1", episodeId: "out-1" } });
   });
 
   test("a service row is plain, with no logs affordance, without the permission", async () => {

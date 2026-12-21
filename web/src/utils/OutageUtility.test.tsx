@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import type { ServiceOutage } from "@/models/Stack";
+import type { ServiceOutage } from "@nexul/client-core/episode";
+
 import { outageText } from "@/utils/OutageUtility";
 
 const outage = (over: Partial<ServiceOutage> = {}): ServiceOutage => ({

@@ -49,6 +49,7 @@ test.each<[string, string, unknown]>([
   ["a doc page on the instance", "https://nexul.example.com/otal/docs/CHK/doc-2", "/more/docs/doc-2"],
   ["a ticket page, whose key needs its workspace", "/otal/tickets/WEB-1", keyRoute("WEB-1", "otal")],
   ["a ticket page on the instance with a fragment", "https://nexul.example.com/otal/tickets/WEB-1#thread", keyRoute("WEB-1", "otal")],
+  ["a crash ticket's episode link", "https://nexul.example.com/otal/stacks/s-1/episodes/out-1", { pathname: "/deploys/stack/[id]/episodes/[episodeId]", params: { id: "s-1", episodeId: "out-1" } }],
 ])("%s opens in the app", async (_, url, route) => {
   await render(<MessageMarkdown markdown={url} />);
 

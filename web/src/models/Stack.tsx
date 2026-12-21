@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { ErrorRateEpisode, ServiceOutage } from "@nexul/client-core/episode";
+
 // A stack owns one or more observed Container records. This is the canonical model for /api/stacks;
 // models/Service.tsx keeps the older ServiceDef shape alive for the project-page "add service" flow until that
 // flow moves onto the wizard.
@@ -81,19 +83,6 @@ export interface ErrorRateRule {
 
 export const DEFAULT_ERROR_RATE: ErrorRateRule = { enabled: false, percent: 5, minutes: 5, min_requests: 20 };
 
-// A stretch of a stack answering too many requests with 5xx; peak, requests and errors are those of the worst window.
-export interface ErrorRateEpisode {
-  id: string;
-  stack_id: string;
-  started_at: string;
-  peak_percent: number;
-  requests: number;
-  errors: number;
-  limit_percent: number;
-  window_minutes: number;
-  min_requests: number;
-}
-
 // Stack is a deploy stack definition (spec §2): a workload on one machine, with a strategy, owned by one project,
 // or by the instance itself (a gateway), when project_id is empty.
 export interface Stack {
@@ -130,19 +119,6 @@ export interface Stack {
   secrets_changed?: string[];
   created_at: string;
   updated_at: string;
-}
-
-// A service that is down: its container crashed or was killed for memory and has not stayed up since (internal/deploy/outage.go).
-export interface ServiceOutage {
-  id: string;
-  service: string;
-  container: string;
-  started_at: string;
-  // 0 while only an out-of-memory kill has been seen.
-  exit_code: number;
-  oom: boolean;
-  // Crashes after the first.
-  restart_count: number;
 }
 
 // GET /api/stacks/{id} attaches the base stack's live branch deployments (empty for a derived stack) and the services that are down now.

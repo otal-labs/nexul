@@ -60,11 +60,13 @@ const useMarkdownStyle = (): MarkdownStyle => {
   }, [foreground, mutedForeground, border, surface, brand, brandForeground, input]);
 };
 
-// Web doc and ticket pages under a workspace slug, which a ticket key needs, and a mention's own /docs/<id> or /tickets/<id>.
+// Web doc, episode and ticket pages under a workspace slug, which a ticket key needs, and a mention's own /docs/<id> or /tickets/<id>.
 // A ticket is only in-app for a viewer who has the Board tab; for anyone else it is the web page, which says it isn't found.
 const inAppRoute = (path: string, canReadTickets: boolean): Href | null => {
   const doc = /^(?:\/[a-z0-9-]+\/docs\/(?:[^/?#]+\/)?|\/docs\/)([^/?#]+)(?=[?#]|$)/.exec(path);
   if (doc?.[1]) return `/more/docs/${doc[1]}`;
+  const episode = /^(?:\/[a-z0-9-]+)?\/stacks\/([^/?#]+)\/episodes\/([^/?#]+)(?=[?#]|$)/.exec(path);
+  if (episode?.[1] && episode[2]) return { pathname: "/deploys/stack/[id]/episodes/[episodeId]", params: { id: episode[1], episodeId: episode[2] } };
   const ticket = /^(?:\/([a-z0-9-]+))?\/tickets\/([^/?#]+)(?=[?#]|$)/.exec(path);
   if (!ticket?.[2] || !canReadTickets) return null;
   if (ticket[1]) return { pathname: "/board/ticket/[id]", params: { id: ticket[2], workspace: ticket[1] } };

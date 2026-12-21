@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { StackRequests } from "@/models/Stack";
-import { formatShare, minuteAt, missingSince, requestTotals } from "@/utils/RequestsUtility";
+import { minuteAt, missingSince, requestTotals } from "@/utils/RequestsUtility";
 
 const hour = (requests: (number | null)[], errors: (number | null)[] = requests.map((r) => (r === null ? null : 0))): StackRequests => ({
   counted: true,
@@ -36,18 +36,5 @@ describe("missingSince", () => {
     expect(missingSince(hour([...counted(56), ...gap(4)]))).toBeUndefined();
     expect(missingSince(hour([...counted(20), ...gap(10), ...counted(30)]))).toBeUndefined();
     expect(missingSince(hour(gap(60)))).toBeUndefined();
-  });
-});
-
-describe("formatShare", () => {
-  it.each([
-    [0, "0%"],
-    [0.0004, "<0.1%"],
-    [0.004, "0.4%"],
-    [0.072, "7.2%"],
-    [0.126, "13%"],
-    [1, "100%"],
-  ])("%s reads %s", (share, text) => {
-    expect(formatShare(share)).toBe(text);
   });
 });
