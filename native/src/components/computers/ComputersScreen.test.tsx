@@ -116,6 +116,37 @@ describe("ComputersScreen", () => {
     expect(api.post).toHaveBeenLastCalledWith("/api/pairing/computers/enrollments", { id: "c-new" });
   });
 
+  test("a computer whose app connected after its command expired keeps its checks and is offered no new command", async () => {
+    computers = [laptop, { ...waiting, runner: { connected: true, last_seen: "2026-12-21T10:00:00Z" }, facts: { hostname: "bob-desktop", t3: { state: "installing" } } }];
+    jest.mocked(api.post).mockResolvedValue(enrollment(new Date(Date.now() - 60_000).toISOString()));
+    await renderScreen();
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Add a computer" }));
+
+    expect(await screen.findByLabelText("Computer connected: Connected, bob-desktop")).toBeTruthy();
+    expect(screen.queryByText("This command expired before the computer used it.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Make a new command" })).toBeNull();
+  });
+
+  test.each([
+    ["a tunnel computer still on its tunnel session", { server_url: "https://t3.example.com", token_expires_at: "2027-01-20T10:00:00Z" }, "Paired: Pairing, Pairing through the computer's connection", "2 of 3 passed"],
+    ["a refused pairing", { pair_error: "T3 Code refused the pairing" }, "Paired: Failed, T3 Code refused the pairing", "Needs a fix"],
+  ])("%s is not Paired, and the checks say so", async (_case, fields, paired, summary) => {
+    computers = [laptop, { ...waiting, runner: { connected: true, last_seen: "2026-12-21T10:00:00Z" }, facts: { hostname: "bob-desktop", t3: { state: "answering" } }, ...fields }];
+    jest.mocked(api.post).mockResolvedValue(enrollment(inAnHour()));
+    await renderScreen();
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Add a computer" }));
+
+    expect(await screen.findByLabelText(paired)).toBeTruthy();
+    expect(screen.getByText(summary)).toBeTruthy();
+    expect(screen.queryByText(/^Paired\. Pick its providers/)).toBeNull();
+  });
+
+  test("a computer still waiting for its app stays out of the list", async () => {
+    computers = [waiting];
+    await renderScreen();
+    expect(await screen.findByText("No computers yet")).toBeTruthy();
+  });
+
   test("a new command that fails keeps the expired one's panel, with the reason under it, and a way to try again", async () => {
     computers = [laptop, waiting];
     jest.mocked(api.post).mockResolvedValueOnce(enrollment(new Date(Date.now() - 60_000).toISOString()));
