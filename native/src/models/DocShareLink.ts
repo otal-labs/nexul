@@ -12,6 +12,3 @@ export interface DocShareLink {
 
 /** How long a new link lives, in days, as the web offers; the server takes 1 to 365. */
 export const SHARE_LINK_DAYS = [1, 7, 30, 90, 365] as const;
-
-// Before the instance has an address the server sends the path alone, which the phone reads against its own host.
-export const shareLinkAddress = (url: string, host: string | null | undefined): string => (url.startsWith("/") && host ? `${host}${url}` : url);

@@ -14,9 +14,10 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchStatusPage } from "@/hooks/StatusPageHooks";
+import { instanceAddress } from "@/lib/instanceAddress";
 import { cn } from "@/lib/utils";
 import { formatSendTime } from "@/lib/time";
-import { incidentDot, statusPageAddress, type StatusIncident, type StatusPage } from "@/models/StatusPage";
+import { incidentDot, type StatusIncident, type StatusPage } from "@/models/StatusPage";
 import { useSessionStore } from "@/stores/sessionStore";
 
 // Read-only: changing the page is an Owner's act in the web app (ADR 0270), so the phone only points there.
@@ -70,7 +71,7 @@ const PageCard = ({ page }: { page: StatusPage | null }) => (
 
 // The address strangers open, whole and selectable, with the two things a phone does with a link.
 const AddressRow = ({ url: sent }: { url: string }) => {
-  const url = statusPageAddress(sent, useSessionStore((s) => s.host));
+  const url = instanceAddress(sent, useSessionStore((s) => s.host));
   const [copied, setCopied] = useState(false);
   const copy = () =>
     setStringAsync(url).then(

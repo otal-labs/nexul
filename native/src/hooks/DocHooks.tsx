@@ -33,6 +33,12 @@ const docQuery = defineQuery({
     "doc.deleted": { record: (p) => p.id },
     "doc.trashed": { record: (p) => p.id },
     "doc.restored": { record: (p) => p.doc.id },
+    "doc.moved": { record: (p) => p.doc.id },
+    // A deleted folder's docs move to its parent without a frame of their own, so an open one re-reads its folder.
+    "doc.folder.deleted": {
+      patch: (client, p) =>
+        void client.invalidateQueries({ queryKey: [getDocKey], predicate: (query) => (query.state.data as Doc | undefined)?.folder_id === p.folder.id }),
+    },
   },
 });
 

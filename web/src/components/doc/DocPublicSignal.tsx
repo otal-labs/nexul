@@ -12,7 +12,8 @@ interface DocPublicSignalProps {
 // Says, where the doc is edited, that anyone can read it: its folder is published, and the mark opens the public page.
 export const DocPublicSignal = ({ doc }: DocPublicSignalProps) => {
   const { data: folders } = useFetchDocFolders(doc.project_id);
-  const site = folders?.find((f) => f.id === doc.folder_id)?.public;
+  // The public site skips archived docs, so the mark would link to a missing page.
+  const site = !doc.archived && folders?.find((f) => f.id === doc.folder_id)?.public;
   if (!site) return null;
   return (
     <Badge variant="outline" asChild>

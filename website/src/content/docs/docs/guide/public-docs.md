@@ -41,7 +41,7 @@ Not built yet: a link to a folder, a board or a ticket, a password on a link, sh
 
 The dialog then shows the site's address, `https://nexul.example.com/pub/<site>/`. The project's default folder can't be published, since every new doc lands there; make a folder for what you want to share.
 
-While a folder is published, a globe marks it in the docs list, and each of its docs shows **Public** next to its title. That mark opens the doc's public page.
+While a folder is published, a globe marks it in the docs list, and each of its docs shows **Public** next to its title. That mark opens the doc's public page. On the phone the doc shows a **Public** row under its title with the page's address; tap it to open the page. Publishing and unpublishing a folder stay on the web.
 
 A doc you move into a published folder, or create there, is published with it; Nexul says so and shows its public address before it does. An archived doc, or one in the trash, is left out until it is restored.
 

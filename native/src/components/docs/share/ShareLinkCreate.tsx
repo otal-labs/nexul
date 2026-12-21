@@ -11,7 +11,8 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useCreateDocShareLink } from "@/hooks/DocShareLinkHooks";
-import { SHARE_LINK_DAYS, shareLinkAddress } from "@/models/DocShareLink";
+import { instanceAddress } from "@/lib/instanceAddress";
+import { SHARE_LINK_DAYS } from "@/models/DocShareLink";
 import { useSessionStore } from "@/stores/sessionStore";
 
 interface ShareLinkCreateProps {
@@ -25,7 +26,7 @@ export const ShareLinkCreate = ({ docId, projectId, archived }: ShareLinkCreateP
   const create = useCreateDocShareLink(docId);
   const [days, setDays] = useState("30");
   const host = useSessionStore((s) => s.host);
-  const address = create.data?.url && shareLinkAddress(create.data.url, host);
+  const address = create.data?.url && instanceAddress(create.data.url, host);
   return (
     <View className="gap-3">
       <Text nativeID="share-link-days" className="text-row text-muted-foreground">
