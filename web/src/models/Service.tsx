@@ -84,7 +84,3 @@ export interface Deploy {
   created_at: string;
   updated_at: string;
 }
-
-// Newest deploy by creation time; the API's order is not part of its contract.
-export const latestDeploy = (deploys: Deploy[] | undefined): Deploy | undefined =>
-  deploys?.reduce<Deploy | undefined>((best, d) => (!best || d.created_at > best.created_at ? d : best), undefined);

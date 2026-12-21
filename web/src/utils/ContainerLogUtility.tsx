@@ -1,3 +1,5 @@
+import { formatLogTimestamp } from "@nexul/client-core/deployLog";
+
 import {
   MAX_LOG_LINES,
   type ContainerLogLine,
@@ -5,7 +7,6 @@ import {
   type ContainerLogWireLine,
   type LogFilter,
 } from "@/models/ContainerLog";
-import { formatLogTimestamp } from "@/utils/DeployLogUtility";
 
 // Output has no levels, so this is a text match (a logfmt or JSON level carries the bare word); stderr is no signal, some programs write all to it.
 const ERROR_WORDS = /\b(?:error|fatal|panic|critical)\b/i;

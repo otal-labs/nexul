@@ -1,10 +1,11 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 
+import { latestDeploy } from "@nexul/client-core/deployLog";
 import { latestDeployPath, type DeployPage } from "@nexul/client-core/deployPages";
 
 import { api } from "@/api/client";
 import { refetchDeployHistory, type DeployFrame } from "@/hooks/DeployHooks";
-import { latestDeploy, type Deploy, type ServiceDef } from "@/models/Service";
+import type { Deploy, ServiceDef } from "@/models/Service";
 import { followEach, type LiveFollower } from "@/lib/live";
 
 export const getServicesKey = "getServices";

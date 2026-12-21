@@ -4,6 +4,8 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
+import { latestDeploy } from "@nexul/client-core/deployLog";
+
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FormInput } from "@/components/FormInput";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
@@ -16,7 +18,6 @@ import { WizardSkipLink } from "@/components/wizard/WizardSkipLink";
 import { useCreateServiceExposure, useFetchDnsZones, useFetchGateways } from "@/hooks/DnsHooks";
 import { useFetchStackDeploys, useFetchStackServices } from "@/hooks/StackHooks";
 import { fullHostname } from "@/models/DNS";
-import { latestDeploy } from "@/models/Stack";
 import { useProjectWizardStore } from "@/stores/projectWizardStore";
 
 const ReachFormSchema = z.object({

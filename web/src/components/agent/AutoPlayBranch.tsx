@@ -1,6 +1,8 @@
 import { useId } from "react";
 import { ZapIcon } from "lucide-react";
 
+import { subjectOf } from "@nexul/client-core/autoPlayText";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { ComputerPills, pillClass } from "@/components/agent/ComputerPills";
@@ -14,7 +16,7 @@ import { useAutoPlayPlaces } from "@/hooks/useAutoPlayPlaces";
 import { useOpenRow } from "@/hooks/useOpenRow";
 import { useUpdateAutoPlay } from "@/hooks/PlayHooks";
 import { cn } from "@/lib/utils";
-import { subjectOf, toRequest, type AutoPlay } from "@/models/AutoPlay";
+import { toRequest, type AutoPlay } from "@/models/AutoPlay";
 import type { Play } from "@/models/Play";
 
 interface AutoPlayTreeRowProps {
@@ -41,7 +43,7 @@ const AutoPlayTreeRow = ({ play, autoPlay, open }: AutoPlayTreeRowProps) => {
           <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
             <span id={id} className={cn("min-w-0 text-row [overflow-wrap:anywhere]", autoPlay.enabled ? "text-foreground" : "text-muted-foreground")}>
               <ZapIcon aria-hidden className="mr-1.5 mb-0.5 inline size-3.5" />
-              <AutoPlaySentence autoPlay={autoPlay} subject={subjectOf(play)} />
+              <AutoPlaySentence autoPlay={autoPlay} subject={subjectOf(play.type)} />
             </span>{" "}
             {(places || autoPlay.one_at_a_time) && (
               <span className="flex flex-wrap items-center gap-1">

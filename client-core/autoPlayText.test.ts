@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { autoPlayLead, describeSchedule, normalRunOn, runOnPhrase, zoneName } from "@nexul/client-core/autoPlayText";
+import { autoPlayLead, describeSchedule, normalRunOn, runOnPhrase, subjectOf, zoneName } from "@nexul/client-core/autoPlayText";
+
+describe("subjectOf", () => {
+  it("reads a doc play and a stack play as themselves and every other play as a ticket play", () => {
+    expect(["ticket", "doc", "stack", "interview"].map(subjectOf)).toEqual(["ticket", "doc", "stack", "ticket"]);
+  });
+});
 
 describe("describeSchedule", () => {
   it.each([

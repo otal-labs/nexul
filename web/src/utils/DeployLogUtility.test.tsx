@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DeployStatus, DeployStrategy, type Deploy, type DeployLogLine } from "@/models/Stack";
-import { deriveDeployProgress, formatLogTimestamp, formatStepDuration, logToText } from "@/utils/DeployLogUtility";
+import { deriveDeployProgress, formatStepDuration, logToText } from "@/utils/DeployLogUtility";
 
 const T0 = Date.parse("2026-09-22T10:00:00Z");
 const at = (s: number) => T0 + s * 1000;
@@ -129,11 +129,6 @@ describe("formatStepDuration", () => {
 });
 
 describe("log text", () => {
-  it("formats a local timestamp with millisecond precision", () => {
-    const ts = new Date(2026, 8, 22, 14, 37, 8, 112).getTime();
-    expect(formatLogTimestamp(ts)).toBe("14:37:08.112");
-  });
-
   it("joins lines as timestamp, two spaces, text", () => {
     const ts = new Date(2026, 8, 22, 14, 37, 8, 5).getTime();
     expect(logToText([{ seq: 1, ts, phase: "build", text: "$ bun install" }, { seq: 2, ts, phase: "build", text: "done" }])).toBe(

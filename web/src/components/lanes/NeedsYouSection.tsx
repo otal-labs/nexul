@@ -9,23 +9,13 @@ import { LaneRow } from "@/components/lanes/LaneRow";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchLane } from "@/hooks/TicketLaneHooks";
-import { LANES, laneLabel, type Lane } from "@nexul/client-core/ticketLane";
+import { LANES, laneEmptyLine, laneLabel, laneShort, type Lane } from "@nexul/client-core/ticketLane";
 import { useInboxFilterStore } from "@/stores/inboxFilterStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 const FIRST = 5;
 const MORE = 20;
 const MAX = 100;
-
-// The toggle's words; Ready to merge is the one too long for a list pane's width.
-const short: Record<Lane, string> = { needs_you: "Needs you", working: "Working", in_review: "In review", ready_to_merge: "To merge" };
-
-const emptyLine: Record<Lane, string> = {
-  needs_you: "Nothing needs you.",
-  working: "Nothing of yours is running.",
-  in_review: "Nothing of yours is in review.",
-  ready_to_merge: "Nothing of yours is ready to merge.",
-};
 
 // The top of the inbox: the viewer's open tickets by lane, across the workspace, read as one request (ADR 0241).
 export const NeedsYouSection = () => {
@@ -59,14 +49,14 @@ export const NeedsYouSection = () => {
             <ToggleGroup type="single" variant="segmented" size="xs" value={lane} onValueChange={pick} aria-label="Lane">
               {LANES.map((l) => (
                 <ToggleGroupItem key={l} value={l} aria-label={`${laneLabel[l]}, ${data.counts[l]}`} title={laneLabel[l]} className="gap-0.5 px-1.5">
-                  {short[l]}
+                  {laneShort[l]}
                   {/* An empty lane's zero is left out, so the four fit a list pane's width. */}
                   {data.counts[l] > 0 && <span className="font-mono text-micro tabular-nums text-muted-foreground">{data.counts[l]}</span>}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
           </div>
-          {data.items.length === 0 && <EmptyRow className="px-3 py-2">{emptyLine[lane]}</EmptyRow>}
+          {data.items.length === 0 && <EmptyRow className="px-3 py-2">{laneEmptyLine[lane]}</EmptyRow>}
           {data.items.length > 0 && (
             <EnterList arrival="rise" aria-label={laneLabel[lane]}>
               {data.items.map((item) => (

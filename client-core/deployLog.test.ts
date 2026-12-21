@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { appendLogLines, lastLogSeq } from "@nexul/client-core/deployLog";
+import { appendLogLines, formatLogTimestamp, lastLogSeq } from "@nexul/client-core/deployLog";
 
 const line = (seq: number, ts: number) => ({ seq, ts, text: `line ${seq}` });
 
@@ -18,5 +18,12 @@ describe("appendLogLines", () => {
     const cached = appendLogLines([line(1, 1)], [line(2, 2)]);
     expect(appendLogLines(cached, [line(2, 2), line(3, 3)]).map((l) => l.seq)).toEqual([1, 2, 3]);
     expect(appendLogLines(cached, [line(2, 2)])).toBe(cached);
+  });
+});
+
+describe("formatLogTimestamp", () => {
+  it("formats a local timestamp with millisecond precision", () => {
+    const ts = new Date(2026, 8, 22, 14, 37, 8, 112).getTime();
+    expect(formatLogTimestamp(ts)).toBe("14:37:08.112");
   });
 });

@@ -1,12 +1,13 @@
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { useEffect } from "react";
 
+import { latestDeploy } from "@nexul/client-core/deployLog";
+
 import { Button } from "@/components/ui/button";
 import { useFetchDeployLog } from "@/hooks/DeployHooks";
 import { useFetchTunnelStatus } from "@/hooks/DnsHooks";
 import { useFetchServiceDeploys } from "@/hooks/ServiceHooks";
 import type { TunnelDeployment } from "@/models/DNS";
-import { latestDeploy } from "@/models/Service";
 
 interface TunnelDeployWatchProps {
   deployment: TunnelDeployment;

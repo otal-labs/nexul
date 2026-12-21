@@ -1,3 +1,5 @@
+import { waitLine } from "@nexul/client-core/docChanges";
+
 import { DocChangeCard } from "@/components/doc/DocChangeCard";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -7,8 +9,6 @@ import { useFetchDocChangeRequests } from "@/hooks/DocHooks";
 interface DocChangesPanelProps {
   docId: string;
 }
-
-const waitLine = (n: number) => (n === 1 ? "1 change waits" : `${n} changes wait`);
 
 // The doc page's Changes view in the article's place: each open change request against the live text, oldest first, for someone who may accept it.
 export const DocChangesPanel = ({ docId }: DocChangesPanelProps) => {

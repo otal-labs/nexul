@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } f
 
 import type { CatalogEntry } from "@nexul/client-core/catalog";
 import { answerFor, type EntityAnswer, type EntityExplanation } from "@nexul/client-core/actionState";
+import { latestDeploy } from "@nexul/client-core/deployLog";
 import { deployPagePath, latestDeployPath, nextDeployOffset, type DeployPage } from "@nexul/client-core/deployPages";
 import type { PermissionAction } from "@nexul/client-core/permissionActions";
 import { requires } from "@nexul/client-core/requires";
@@ -12,7 +13,7 @@ import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
-import { latestDeploy, type Container, type Deploy, type Stack } from "@/models/Stack";
+import type { Container, Deploy, Stack } from "@/models/Stack";
 import type { StackChecks } from "@/models/StackCheck";
 
 export const getStacksKey = "getStacks";

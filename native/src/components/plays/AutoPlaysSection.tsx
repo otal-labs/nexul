@@ -1,5 +1,7 @@
 import { View } from "react-native";
 
+import { subjectOf } from "@nexul/client-core/autoPlayText";
+
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Microheader } from "@/components/Microheader";
@@ -8,7 +10,7 @@ import { SettingsCard } from "@/components/SettingsCard";
 import { Text } from "@/components/ui/text";
 import { useFetchAutoPlays } from "@/hooks/PlayHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
-import { subjectOf, type Play } from "@/models/Play";
+import type { Play } from "@/models/Play";
 
 // Readable and switchable here; adding one or changing when it starts stays on the web.
 export const AutoPlaysSection = ({ play }: { play: Play }) => {

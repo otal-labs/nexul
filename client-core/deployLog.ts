@@ -14,3 +14,15 @@ export const appendLogLines = <T extends LogLine>(lines: T[], added: readonly T[
   if (fresh.length === 0) return lines;
   return [...lines, ...fresh].sort((a, b) => a.ts - b.ts || a.seq - b.seq);
 };
+
+// Newest deploy by creation time; the API's order is not part of its contract.
+export const latestDeploy = <D extends { created_at: string }>(deploys: D[] | undefined): D | undefined =>
+  deploys?.reduce<D | undefined>((best, d) => (!best || d.created_at > best.created_at ? d : best), undefined);
+
+const pad = (n: number, width = 2): string => String(n).padStart(width, "0");
+
+// Local wall-clock time at millisecond precision, matching what the operator sees on the runner host.
+export const formatLogTimestamp = (ts: number): string => {
+  const d = new Date(ts);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+};

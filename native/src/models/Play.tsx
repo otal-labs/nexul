@@ -77,9 +77,6 @@ export interface PlayQueue {
 // Waiting to start, as opposed to decided (started, skipped, didn't run, cancelled).
 export const isQueued = (item: Pick<PlayQueueItem, "status">) => item.status === "queued" || item.status === "dispatching";
 
-// What a play's auto plays start on.
-export const subjectOf = (type: PlayType): "ticket" | "doc" | "stack" => (type === "doc" || type === "stack" ? type : "ticket");
-
 // A run opens on the stack of the tab it was found in: the Board's for a ticket's run, More's for the rest.
 export type RunTab = "board" | "more";
 

@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "uniwind";
+/* The one shared module holding class names; Tailwind scans no folder outside this app by itself. */
+@source "../../client-core/ticketLane.ts";
 
 /* Same names and values as web/src/index.css; the roles are in practices/design-language.md. */
 @theme {
