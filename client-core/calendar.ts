@@ -150,6 +150,14 @@ export const shouldReportTimezone = (stored: string | undefined, device: string 
 export const takesCallNotes = (meeting: Meeting, slot: string | undefined, now: number): boolean =>
   meeting.repeats === "none" || (!!slot && Date.parse(slot) <= now);
 
+// The words call notes are read and saved with, the same on web and phone.
+export const callNotesWording = {
+  empty: "Nothing written yet. Notes here are for the people invited.",
+  conflictTitle: "Someone saved these notes while you were writing",
+  conflictBody: "Yours are still in the box. Merge in what you need from theirs, then save again.",
+  cleared: "They cleared the notes.",
+} as const;
+
 // A slot is an occurrence's start and every occurrence is as long as the meeting; no usable slot is the meeting's own run.
 export const occurrenceTimes = (meeting: Meeting, slot?: string): { starts_at: string; ends_at: string } => {
   const start = slot ? Date.parse(slot) : NaN;

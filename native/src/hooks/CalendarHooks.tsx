@@ -7,9 +7,11 @@ import { httpUrl } from "@nexul/client-core/embed";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
+import { ApiError } from "@/api/errors";
 import { useFetchConversations } from "@/hooks/ChatHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
+import { recordQueries } from "@/lib/queryClient";
 import { agendaWindow } from "@/lib/agenda";
 import type { Ticket } from "@/models/Ticket";
 
@@ -51,6 +53,14 @@ const meetingQuery = defineQuery({
     "meeting.cancelled": { record: (p) => p.meeting.id },
     "meeting.restored": { record: (p) => p.meeting.id },
     "meeting.replied": { record: (p) => p.meeting_id },
+    // Notes on an occurrence of a series make it a meeting of its own, so a screen still open on the series refetches too.
+    "meeting.call_notes_saved": {
+      patch: (client, p) => {
+        for (const id of [p.meeting.id, p.meeting.series_id]) {
+          if (id) void client.invalidateQueries(recordQueries(getMeetingKey, id));
+        }
+      },
+    },
   },
 });
 
@@ -89,6 +99,31 @@ export const useReplyToMeeting = () => {
   return useMutation({
     mutationFn: requires("none", ({ id, reply }: { id: string; reply: Exclude<Reply, "pending"> }) =>
       api.put<Meeting>(`/api/meetings/${id}/reply`, { reply })),
+    onSuccess: (meeting) => client.setQueryData([getMeetingKey, meeting.id], meeting),
+  });
+};
+
+export interface CallNotesChange {
+  call_notes: string;
+  // The started occurrence of a repeating meeting the notes go on.
+  slot?: string;
+  // When the notes the editor opened with were saved; absent when there were none, so a save never lands over newer ones.
+  call_notes_at?: string;
+}
+
+// A save refused because someone saved after the editor opened carries the meeting as it is now.
+export const callNotesConflict = (error: unknown): Meeting | undefined => {
+  if (!(error instanceof ApiError) || error.status !== 409) return undefined;
+  const details = (error.body as { details?: Meeting } | null)?.details;
+  return details?.id ? details : undefined;
+};
+
+// Any invitee writes them; on an occurrence of a series the server answers with that occurrence as a meeting of its own.
+export const useSaveCallNotes = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("none", ({ id, change }: { id: string; change: CallNotesChange }) =>
+      api.put<Meeting>(`/api/meetings/${encodeURIComponent(id)}/call-notes`, change)),
     onSuccess: (meeting) => client.setQueryData([getMeetingKey, meeting.id], meeting),
   });
 };

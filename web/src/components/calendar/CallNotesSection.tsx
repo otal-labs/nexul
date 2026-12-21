@@ -1,7 +1,7 @@
 import { NotebookPenIcon } from "lucide-react";
 import { useState } from "react";
 
-import { takesCallNotes, type Meeting } from "@nexul/client-core/calendar";
+import { callNotesWording, takesCallNotes, type Meeting } from "@nexul/client-core/calendar";
 
 import { CallNoteLinks } from "@/components/calendar/CallNoteLinks";
 import { ClampedMarkdown } from "@/components/calendar/ClampedMarkdown";
@@ -35,7 +35,7 @@ export const CallNotesSection = ({ meeting, slot }: CallNotesSectionProps) => {
         )}
       </div>
       {editing && <CallNotesForm meeting={meeting} slot={slot} onDone={() => setEditing(false)} />}
-      {!editing && empty && <p className="text-sm text-muted-foreground">Nothing written yet. Notes here are for the people invited.</p>}
+      {!editing && empty && <p className="text-sm text-muted-foreground">{callNotesWording.empty}</p>}
       {!editing && notes !== "" && <ClampedMarkdown text={notes} />}
       {!editing && links.length > 0 && <CallNoteLinks links={links} />}
     </section>

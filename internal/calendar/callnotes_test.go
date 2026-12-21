@@ -91,6 +91,11 @@ func TestSaveCallNotes_AnInviteePatchesThemAndTheEventNeverCarriesThem(t *testin
 	assert.ElementsMatch(t, []string{"alice", "bob"}, payload.UserIDs)
 	assert.False(t, payload.Cleared)
 
+	got, err = h.svc.SaveCallNotes(as(t, "alice"), m.ID, nil, got.CallNotesAt, ptr("Ship the release on Friday"), nil)
+	require.NoError(t, err)
+	assert.Equal(t, "Ship the release on Friday", got.CallNotes)
+	assert.Equal(t, []NoteLink{{Type: "ticket", ID: "REF-7"}, {Type: "doc", ID: "d-1"}}, got.CallNoteLinks, "a body alone keeps the links, which the phone never sends")
+
 	got, err = h.svc.SaveCallNotes(as(t, "alice"), m.ID, nil, got.CallNotesAt, ptr(""), &[]NoteLink{})
 	require.NoError(t, err)
 	assert.Empty(t, got.CallNotes)

@@ -46,6 +46,7 @@ Open a meeting and press **Write notes** (or **Edit notes** once there are some)
 - The search box finds a meeting by words in its title or call notes, only among the meetings you can see.
 - Someone viewing Nexul as you doesn't see your meetings or their notes.
 - Clear the text and remove the links to take the notes away.
+- The [phone app](/docs/guide/phone-app/) reads and writes them on a meeting's screen, with the same stop when someone saved first; links are added and removed here.
 
 ## Reminders
 
