@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import { DiscordTimeChip } from "@/components/chat/DiscordTimeChip";
 import { MessageLink } from "@/components/chat/MessageLink";
 import { cn } from "@/lib/utils";
@@ -33,11 +35,14 @@ const Inline = ({ part }: { part: InlinePart }) => (
 const NUMBERED = /^(\d+\.)(\s.*)$/s;
 
 // A numbered line's marker takes tabular figures, so "1." is as wide as "2." and the lines' text starts level.
-const TextLine = ({ parts }: { parts: InlinePart[] }) => {
+// Set with maxLines: each line also stops after that many rendered lines, so one long line can't run the full height.
+const CLAMP = "line-clamp-(--clamp-lines)";
+
+const TextLine = ({ parts, clamped }: { parts: InlinePart[]; clamped: boolean }) => {
   const [first, ...rest] = parts;
   const numbered = first?.kind === "text" ? NUMBERED.exec(first.text) : null;
   return (
-    <p>
+    <p className={cn(clamped && CLAMP)}>
       {!numbered && <InlineParts parts={parts} />}
       {numbered && (
         <>
@@ -50,20 +55,20 @@ const TextLine = ({ parts }: { parts: InlinePart[] }) => {
   );
 };
 
-const Line = ({ line }: { line: MarkdownLine }) => (
+const Line = ({ line, clamped }: { line: MarkdownLine; clamped: boolean }) => (
   <>
     {line.kind === "blank" && <p aria-hidden className="h-2" />}
-    {line.kind === "text" && <TextLine parts={line.parts} />}
+    {line.kind === "text" && <TextLine parts={line.parts} clamped={clamped} />}
     {line.kind === "item" && (
       <p className="flex gap-1.5 pl-1">
         <span aria-hidden>•</span>
-        <span className="min-w-0">
+        <span className={cn("min-w-0", clamped && CLAMP)}>
           <InlineParts parts={line.parts} />
         </span>
       </p>
     )}
     {line.kind === "quote" && (
-      <p className="border-l-2 border-border pl-2">
+      <p className={cn("border-l-2 border-border pl-2", clamped && CLAMP)}>
         <InlineParts parts={line.parts} />
       </p>
     )}
@@ -80,9 +85,9 @@ interface DiscordMarkdownProps {
 
 // Bot content and a meeting's notes; people's and the Agent's messages keep their own renderers.
 export const DiscordMarkdown = ({ text, mentionHandles, className, maxLines }: DiscordMarkdownProps) => (
-  <div className={cn("wrap-anywhere", className)}>
+  <div className={cn("wrap-anywhere", className)} style={maxLines ? ({ "--clamp-lines": maxLines } as CSSProperties) : undefined}>
     {parseDiscordMarkdown(text, mentionHandles).slice(0, maxLines).map((line, i) => (
-      <Line key={i} line={line} />
+      <Line key={i} line={line} clamped={!!maxLines} />
     ))}
   </div>
 );

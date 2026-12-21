@@ -60,25 +60,26 @@ const Inline = ({ part }: { part: InlinePart }) => (
   </>
 );
 
-const Line = ({ line, textClassName }: { line: MarkdownLine; textClassName: string }) => (
+// Set with maxLines: each line also stops after that many rendered lines, so one long line can't run the full height.
+const Line = ({ line, textClassName, clamp }: { line: MarkdownLine; textClassName: string; clamp: number | undefined }) => (
   <>
     {line.kind === "blank" && <View className="h-2" />}
     {line.kind === "text" && (
-      <Text className={textClassName}>
+      <Text numberOfLines={clamp} className={textClassName}>
         <InlineParts parts={line.parts} />
       </Text>
     )}
     {line.kind === "item" && (
       <View className="flex-row gap-1.5 pl-1">
         <Text className={textClassName}>•</Text>
-        <Text className={cn("min-w-0 flex-1", textClassName)}>
+        <Text numberOfLines={clamp} className={cn("min-w-0 flex-1", textClassName)}>
           <InlineParts parts={line.parts} />
         </Text>
       </View>
     )}
     {line.kind === "quote" && (
       <View className="border-l-2 border-border pl-2">
-        <Text className={textClassName}>
+        <Text numberOfLines={clamp} className={textClassName}>
           <InlineParts parts={line.parts} />
         </Text>
       </View>
@@ -101,7 +102,7 @@ export const DiscordMarkdown = ({ text, mentionHandles, textClassName = "text-bo
     <OpenTimeContext value={setOpen}>
       <View className="gap-0.5">
         {parseDiscordMarkdown(text, mentionHandles).slice(0, maxLines).map((line, i) => (
-          <Line key={i} line={line} textClassName={textClassName} />
+          <Line key={i} line={line} textClassName={textClassName} clamp={maxLines} />
         ))}
       </View>
       <DiscordTimePopover open={open} onClose={() => setOpen(null)} />
