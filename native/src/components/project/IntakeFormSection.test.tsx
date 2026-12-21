@@ -68,6 +68,7 @@ describe("IntakeFormSection", () => {
     expect(await screen.findByText("Your role can't publish the intake form")).toBeTruthy();
     expect(screen.getByRole("switch", { name: "Take reports" })).toBeDisabled();
     expect(screen.getByLabelText("Intake form title").props.editable).toBe(false);
+    expect(api.get).not.toHaveBeenCalledWith("/api/docs/publishing");
     expect(screen.getByText("/pub/intake/abc123")).toBeTruthy();
   });
 
