@@ -18,6 +18,7 @@ type Client struct {
 	ListProjectsFn     func(ctx context.Context, s harness.Session) ([]harness.Project, error)
 	CloneProjectFn     func(ctx context.Context, s harness.Session, title, remoteURL, path string) (harness.Project, error)
 	CanCloneFn         func(ctx context.Context, s harness.Session) (bool, error)
+	CanCheckFoldersFn  func(ctx context.Context, s harness.Session) (bool, error)
 	CreateProjectFn    func(ctx context.Context, s harness.Session, title, path string) (harness.Project, error)
 	ListProvidersFn    func(ctx context.Context, s harness.Session) ([]harness.Provider, error)
 	ListAllProvidersFn func(ctx context.Context, s harness.Session) (harness.ProviderList, error)
@@ -103,6 +104,13 @@ func (c *Client) CanClone(ctx context.Context, s harness.Session) (bool, error) 
 		return true, nil
 	}
 	return c.CanCloneFn(ctx, s)
+}
+
+func (c *Client) CanCheckFolders(ctx context.Context, s harness.Session) (bool, error) {
+	if c.CanCheckFoldersFn == nil {
+		return true, nil
+	}
+	return c.CanCheckFoldersFn(ctx, s)
 }
 
 func (c *Client) ListProviders(ctx context.Context, s harness.Session) ([]harness.Provider, error) {

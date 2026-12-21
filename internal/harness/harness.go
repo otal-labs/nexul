@@ -488,6 +488,8 @@ type Client interface {
 	CreateProject(ctx context.Context, s Session, title, path string) (Project, error)
 	// CanClone is whether the session may start a clone, read without starting one; true when the harness does not say.
 	CanClone(ctx context.Context, s Session) (bool, error)
+	// CanCheckFolders is whether the session may ask which project folders still exist; true when the harness does not say.
+	CanCheckFolders(ctx context.Context, s Session) (bool, error)
 	ListProviders(ctx context.Context, s Session) ([]Provider, error)
 	// ListAllProviders is ListProviders plus the providers switched on whose CLI is missing, read together.
 	ListAllProviders(ctx context.Context, s Session) (ProviderList, error)

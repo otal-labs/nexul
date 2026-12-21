@@ -63,6 +63,10 @@ func (f forward) CanClone(ctx context.Context, s Session) (bool, error) {
 	return follow(ctx, f, s, func(c Client) (bool, error) { return c.CanClone(ctx, s) })
 }
 
+func (f forward) CanCheckFolders(ctx context.Context, s Session) (bool, error) {
+	return follow(ctx, f, s, func(c Client) (bool, error) { return c.CanCheckFolders(ctx, s) })
+}
+
 func (f forward) ListProviders(ctx context.Context, s Session) ([]Provider, error) {
 	return follow(ctx, f, s, func(c Client) ([]Provider, error) { return c.ListProviders(ctx, s) })
 }

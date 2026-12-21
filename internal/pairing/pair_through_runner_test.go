@@ -97,6 +97,38 @@ func TestHandleFactsReported_PairsThroughTheRunnerWhenTheSessionEndsWithinSevenD
 	}
 }
 
+func TestHandleFactsReported_SessionPairedBeforeFilesystemRead_PairsAgainOnce(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		canCheck  bool
+		wantPairs int
+	}{
+		{"a session without filesystem:read is paired again, and a T3 too old to grant it only once", false, 1},
+		{"a session with it is asked once and kept", true, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			sealed, err := crypto.Encrypt(testEncKey, []byte("bearer-old"))
+			require.NoError(t, err)
+			f := newRunnerFixture(t, Computer{Name: "Laptop", ServerURL: runnerAddress("c-laptop"), TokenExpiresAt: testNow.Add(29 * day), BearerToken: sealed})
+			var asked int
+			f.exch.CanCheckFoldersFn = func(context.Context, harness.Session) (bool, error) {
+				asked++
+				return tt.canCheck, nil
+			}
+
+			for range 3 {
+				require.NoError(t, f.svc.HandleFactsReported(t.Context(), factsEvent(t, "answering")))
+			}
+
+			assert.Equal(t, tt.wantPairs, f.runners.tokens, "29 days left is outside the renewal window, so only the missing scope pairs it")
+			assert.Equal(t, 1, asked, "each session's scopes are read once, not on every report")
+		})
+	}
+}
+
 // TestPairComputer_ThroughTheRunner_FailureLeavesTheComputerAndShowsWhy: a failed mint or exchange changes nothing on
 // the computer and its row says why, until a pairing through the runner succeeds.
 func TestPairComputer_ThroughTheRunner_FailureLeavesTheComputerAndShowsWhy(t *testing.T) {

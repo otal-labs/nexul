@@ -109,9 +109,11 @@ type Service struct {
 	tokenMu sync.Mutex
 	// setupFolderMu keeps two providers' setup turns on a computer with no T3 project from each making its setup folder.
 	setupFolderMu sync.Mutex
-	// pairMu guards pairFailures: why each computer's last pairing through its runner failed.
+	// pairMu guards pairFailures: why each computer's last pairing through its runner failed, and folderScope.
 	pairMu       sync.Mutex
 	pairFailures map[string]string
+	// folderScope is each computer's session end known to hold filesystem:read or all its T3 grants; ponytail: in memory, so a T3 too old for it re-pairs once per start.
+	folderScope map[string]time.Time
 }
 
 // NewService wires the pairing use-cases.
@@ -122,7 +124,7 @@ func NewService(cfg Config) *Service {
 	s := &Service{
 		repo: cfg.Repo, harnesses: cfg.Harnesses, key: cfg.EncryptionKey, now: cfg.Now, changed: cfg.OnComputersChanged,
 		tunnels: cfg.Tunnels, bus: cfg.Bus, tokens: cfg.Tokens, instance: cfg.Instance, projects: cfg.Projects, runners: cfg.Runners, containers: cfg.Containers, computerAccess: cfg.ComputerAccess, repositories: cfg.Repositories, cloner: cfg.Cloner, restarter: cfg.Restarter, tools: cfg.Tools, identities: cfg.Identities, shells: cfg.Shells, runTokens: cfg.RunTokens, settingUp: map[string]context.CancelCauseFunc{},
-		pairFailures: map[string]string{},
+		pairFailures: map[string]string{}, folderScope: map[string]time.Time{},
 	}
 	s.shellQueue = newShellQueue(s)
 	s.terminals = shelljob.NewTerminals(shelljob.Config{Store: s.repo, Event: shellJobEvent, Now: s.now, StartError: shellStartError})

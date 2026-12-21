@@ -49,6 +49,20 @@ func TestCanClone_ReadsTheScopesT3GrantedTheSession(t *testing.T) {
 	}
 }
 
+func TestCanCheckFolders_ASessionPairedBeforeFilesystemReadCannot(t *testing.T) {
+	t.Parallel()
+	for body, want := range map[string]bool{
+		`{"authenticated":true,"permissions":["orchestration:operate","providers:manage"]}`:                   false,
+		`{"authenticated":true,"permissions":["orchestration:operate","providers:manage","filesystem:read"]}`: true,
+		`{"authenticated":true}`: true,
+	} {
+		srv := sessionServer(t, http.StatusOK, body)
+		got, err := CanCheckFolders(t.Context(), srv.Client(), srv.URL, "bearer-xyz")
+		require.NoError(t, err)
+		assert.Equal(t, want, got, body)
+	}
+}
+
 func TestCanClone_FailuresAreErrorsNotAnAnswer(t *testing.T) {
 	t.Parallel()
 	srv := sessionServer(t, http.StatusUnauthorized, "revoked")
