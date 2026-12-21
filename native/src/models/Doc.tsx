@@ -197,6 +197,7 @@ const holdNodes = (nodes: RichNode[]): RichNode[] =>
       const src = String(node.attrs?.src ?? "");
       return { type: "paragraph", content: [{ type: "text", text: `[Show image from ${imageHost(src)}](${src})` }] };
     }
+    if (node.type === "codeBlock") return node;
     if (node.type === "text") return { ...node, text: holdOutsideImages(node.text ?? "") };
     return node.content ? { ...node, content: holdNodes(node.content) } : node;
   });
