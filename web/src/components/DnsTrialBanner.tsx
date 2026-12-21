@@ -1,15 +1,11 @@
 import { Timer, TriangleAlert } from "lucide-react";
 
+import { trialCountdown, type DnsTrial } from "@nexul/client-core/dnsTrials";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { useConfirmTrial, useFetchTrials, useRetryTrial } from "@/hooks/DnsHooks";
 import { useNow } from "@/hooks/useNow";
 import { useHasPermission } from "@/hooks/WorkspaceHooks";
-import type { DnsTrial } from "@/models/DNS";
-
-const countdown = (ms: number) => {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-};
 
 // App-wide, so a person sees an agent's change on trial wherever they are; the server reverts it, not this page.
 export const DnsTrialBanner = () => {
@@ -44,7 +40,7 @@ const OpenTrialRow = ({ trial, left }: { trial: DnsTrial; left: number }) => {
         <span className="font-semibold">{trial.label}</span> is on trial.{" "}
         {!reverting && (
           <>
-            Reverts in <span className="font-mono tabular-nums">{countdown(left)}</span> unless confirmed.
+            Reverts in <span className="font-mono tabular-nums">{trialCountdown(left)}</span> unless confirmed.
           </>
         )}
         {reverting && "Reverting…"}
