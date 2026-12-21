@@ -38,6 +38,8 @@ The first event of a new group opens a ticket in the stack's project, of its **b
 
 The Errors tab lists the groups seen in the last 30 days, newest first, with their count, when they were last seen and their ticket. **Resolve** and the archive button file a group away and **Reopen** brings it back; a resolved or archived group still counts new events. **Archived** lists the archived ones. Reading the tab takes **Read container logs** on the stack, since an event carries what the app printed; changing a group takes **Create and update stacks**.
 
+The [phone app](/docs/guide/phone-app/) shows the same groups on a stack, under **Errors**, live, with **Resolve**, **Archive**, **Reopen** and **Archived**. Turning tracking on or off stays on the web.
+
 ## After a deploy
 
 The ticket of a new group names the deploy that was live when the group first appeared, and its commit; the Errors tab shows it as **since** and the commit's first seven characters.

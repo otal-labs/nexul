@@ -1,11 +1,11 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import type { ErrorGroup, ErrorGroupStatus, ErrorTracking } from "@nexul/client-core/errorGroups";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { followEach, type LiveFollower } from "@/lib/live";
-import type { ErrorGroup, ErrorGroupStatus, ErrorTracking } from "@/models/ErrorGroup";
 
 export const getStackErrorsKey = "getStackErrors";
 

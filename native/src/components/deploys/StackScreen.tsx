@@ -7,6 +7,7 @@ import { failingCheckNames } from "@nexul/client-core/stackChecks";
 import { ActionButton } from "@/components/action/ActionButton";
 import { ContainerRow } from "@/components/deploys/ContainerRow";
 import { DeployRow } from "@/components/deploys/DeployRow";
+import { StackErrors } from "@/components/deploys/StackErrors";
 import { StackSecretsChangedNotice } from "@/components/deploys/StackSecretsChangedNotice";
 import { StackLiveWell } from "@/components/deploys/StackLiveWell";
 import { StackResources } from "@/components/deploys/StackResources";
@@ -93,6 +94,8 @@ export const StackScreen = () => {
               </View>
             )}
           </View>
+
+          {canReadLogs && <StackErrors stackId={stack.id} projectId={stack.project_id || undefined} answer={answer("stacks:write")} />}
 
           <StackResources stackId={stack.id} />
 

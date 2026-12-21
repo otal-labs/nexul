@@ -29,6 +29,7 @@ let stack: typeof baseStack & { secrets_changed?: string[]; runbooks?: { doc_id:
 const web = { id: "c-1", stack_id: "s-1", name: "web", declared: { image: "nginx" }, status: "running" };
 
 let me: MyWorkspaceInfo;
+let errors: unknown;
 let checks: { id: string; name: string; enabled: boolean; failing_since?: string }[];
 let client: QueryClient;
 
@@ -47,6 +48,8 @@ const renderWithLatest = (status: string, services: unknown[] = []) => {
     if (url === "/api/workspaces/ws-1/me") return Promise.resolve(me);
     if (url === "/api/stacks/s-1") return Promise.resolve(stack);
     if (url === "/api/stacks/s-1/services") return Promise.resolve(services);
+    if (url.startsWith("/api/permissions/explain")) return Promise.resolve({ effective: [] });
+    if (url.startsWith("/api/stacks/s-1/errors")) return Promise.resolve(errors);
     if (url === "/api/stacks/s-1/checks") return Promise.resolve({ checks, hostnames: [] });
     if (url.startsWith("/api/stacks/s-1/stats")) return Promise.resolve({ from: "2026-09-29T09:00:00Z", step_seconds: 60, services: [], deploys: [], host_memory: 0 });
     const items = [
@@ -61,6 +64,7 @@ const renderWithLatest = (status: string, services: unknown[] = []) => {
 beforeEach(() => {
   stack = baseStack;
   checks = [];
+  errors = { stack_id: "s-1", groups: [], total: 0 };
   mockPush.mockReset();
   mockAccess.current = true;
   me = { role_name: "Developer", permissions: ["deploys:write"], show_locked_actions: false };
@@ -191,6 +195,24 @@ describe("StackScreen runbooks", () => {
   });
 });
 
+describe("StackScreen errors", () => {
+  test("a viewer without stacks:logs gets no Errors section and never reads them", async () => {
+    mockAccess.current = false;
+    jest.mocked(api.get).mockClear();
+    await renderWithLatest("healthy", [web]);
+
+    expect(await screen.findByText("Deploy history")).toBeTruthy();
+    expect(screen.queryByText("Errors")).toBeNull();
+    expect(jest.mocked(api.get).mock.calls.some(([url]) => url.startsWith("/api/stacks/s-1/errors"))).toBe(false);
+  });
+
+  test("a viewer with stacks:logs sees the stack's errors", async () => {
+    await renderWithLatest("healthy", [web]);
+
+    expect(await screen.findByText("Error tracking is off. Turn it on from the web.")).toBeTruthy();
+  });
+});
+
 describe("StackScreen deploy history", () => {
   test("loads the newest 25 and the next window behind one button, never the whole history up front", async () => {
     const history = Array.from({ length: 30 }, (_, i) => ({ id: `d-${i}`, stack_id: "s-1", image: `api:build-${30 - i}`, status: "healthy", created_at: "2026-09-28T10:00:00Z" }));
@@ -199,6 +221,8 @@ describe("StackScreen deploy history", () => {
       if (url === "/api/workspaces/ws-1/me") return Promise.resolve(me);
       if (url === "/api/stacks/s-1") return Promise.resolve(stack);
       if (url.startsWith("/api/stacks/s-1/stats")) return Promise.reject(new Error("no samples"));
+      if (url.startsWith("/api/stacks/s-1/errors")) return Promise.resolve(errors);
+      if (url.startsWith("/api/permissions/explain")) return Promise.resolve({ effective: [] });
       if (!url.startsWith("/api/stacks/s-1/deploys?")) return Promise.resolve([]);
       const offset = Number(/offset=(\d+)/.exec(url)?.[1]);
       return Promise.resolve({ items: history.slice(offset, offset + 25), total: 30, last_healthy: history[0] });
