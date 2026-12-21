@@ -26,6 +26,7 @@ export interface DocTrashPage {
 export interface Doc {
   id: string;
   project_id: string;
+  folder_id: string;
   title: string;
   body: string;
   version: number;

@@ -7,6 +7,7 @@ import { ScrollView, View } from "react-native";
 import { ActionButton } from "@/components/action/ActionButton";
 import { CalendarTitleContext } from "@/components/chat/calendarTitle";
 import { DocBody } from "@/components/docs/DocBody";
+import { DocPublicRow } from "@/components/docs/DocPublicRow";
 import { DocChangesPanel } from "@/components/docs/changes/DocChangesPanel";
 import { DocCommentsSection } from "@/components/docs/comments/DocCommentsSection";
 import { ActiveRunLine } from "@/components/plays/ActiveRunLine";
@@ -75,6 +76,7 @@ const DocSides = ({ doc, openedOn }: { doc: Doc; openedOn: DocView }) => {
   return (
     <>
       <ScreenHeader title={doc.title} meta={<DocMeta doc={doc} />} className="pt-2" />
+      <DocPublicRow doc={doc} />
       {switchable && <DocViewSwitch view={view} questions={questions} waiting={waiting} changes={changes} onChange={setView} />}
       {view === "doc" && <ActiveRunLine targetType="doc" targetId={doc.id} tab="more" className="mx-3 mb-3" />}
       {view === "doc" && (
