@@ -15,7 +15,8 @@ import { StatusKind } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 import { laneLabel, type Lane } from "@nexul/client-core/ticketLane";
 import { PRIORITIES, type TicketPriority } from "@nexul/client-core/ticketPriority";
-import { isCurrentCycle, viewMatcher, type TicketView, type TicketViewFilter } from "@nexul/client-core/ticketViews";
+import { currentCycleIds } from "@nexul/client-core/cycles";
+import { viewMatcher, type TicketView, type TicketViewFilter } from "@nexul/client-core/ticketViews";
 
 const EMPTY_FILTERS: BoardFilters = {
   projectIds: [],
@@ -127,10 +128,10 @@ export const useBoardFilters = (tickets: Ticket[] | undefined, projectId?: strin
   const setsFor = useMemo(() => {
     const testingStatusIds = new Set((statuses ?? []).filter((s) => s.kind === StatusKind.Testing).map((s) => s.id));
     const blockedIds = new Set(Object.entries(blockers ?? {}).filter(([, waitingOn]) => waitingOn.length > 0).map(([id]) => id));
-    const currentCycleIds = new Set((categories ?? []).filter((c) => isCurrentCycle(c)).map((c) => c.id));
+    const runningIds = currentCycleIds(categories ?? []);
     return (f: BoardFilters): FilterSets => ({
       projectIds: new Set(f.projectIds),
-      inView: viewMatcher(toViewFilter(f), { blockedIds, currentCycleIds }),
+      inView: viewMatcher(toViewFilter(f), { blockedIds, currentCycleIds: runningIds }),
       testingStatusIds,
       playingIds: new Set(playingIds),
       waitingIds: new Set(waitingIds),

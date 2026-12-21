@@ -33,6 +33,8 @@ export interface Ticket {
   updated_at: string;
   // The day it is due as YYYY-MM-DD; absent when it has none.
   due_on?: string;
+  // Its category, a cycle when that has dates; "" or absent when it has none.
+  category_id?: string;
   // The gateway serializes labels as null when a ticket has none.
   labels: string[] | null;
   // Absent from a server older than priorities; read it through ticketPriority, which takes that as none.

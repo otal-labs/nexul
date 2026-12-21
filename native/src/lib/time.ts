@@ -60,3 +60,9 @@ export const formatDate = (iso: string, now: number = Date.now()): string => {
 
 // When a scheduled message posts: "Tomorrow at 09:00", "Fri 21 Nov at 09:00".
 export const formatSendTime = (iso: string, now: number = Date.now()): string => `${formatDayLabel(iso, now)} at ${formatMessageTime(iso)}`;
+
+// A bare YYYY-MM-DD day as "1 Dec", read as that calendar day rather than UTC midnight, which shows the evening before.
+export const formatShortDay = (day: string): string => {
+  const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
+  return new Date(year, month - 1, date).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+};
