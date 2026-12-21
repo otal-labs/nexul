@@ -45,6 +45,8 @@ const mockInbox = (notifications: unknown[], permissions: string[] = ["tickets:r
     if (path === "/api/workspaces") return Promise.resolve([{ id: "ws-1", name: "Acme" }]);
     if (path === "/api/workspaces/ws-1/me") return Promise.resolve({ role_name: "Member", permissions });
     if (path === "/api/notifications?workspace_id=ws-1") return Promise.resolve(notifications);
+    if (path.startsWith("/api/tickets/lanes?workspace_id=ws-1&")) return Promise.resolve({ items: [], total: 0, counts: { needs_you: 0, working: 0, in_review: 0, ready_to_merge: 0 } });
+    if (path === "/api/projects?workspace_id=ws-1") return Promise.resolve([]);
     return Promise.reject(new Error(`unexpected GET ${path}`));
   });
 

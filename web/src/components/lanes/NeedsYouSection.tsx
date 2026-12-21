@@ -9,7 +9,7 @@ import { LaneRow } from "@/components/lanes/LaneRow";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchLane } from "@/hooks/TicketLaneHooks";
-import { LANES, laneLabel, type Lane } from "@/models/TicketLane";
+import { LANES, laneLabel, type Lane } from "@nexul/client-core/ticketLane";
 import { useInboxFilterStore } from "@/stores/inboxFilterStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 

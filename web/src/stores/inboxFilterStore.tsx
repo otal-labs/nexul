@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-import type { Lane } from "@/models/TicketLane";
+import type { Lane } from "@nexul/client-core/ticketLane";
 
 export type InboxFilter = "unread" | "all";
 

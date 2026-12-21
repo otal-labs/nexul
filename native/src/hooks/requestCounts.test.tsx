@@ -98,6 +98,8 @@ const run = (id: string) => ({
   custom_instructions: "", state: "running", started_at: "2026-09-28T10:00:00Z", ended_at: null, last_error: "", activity: [],
 });
 
+const LANE = "/api/tickets/lanes?workspace_id=ws-1&lane=needs_you&limit=5";
+
 const responses: Record<string, unknown> = {
   "/api/auth/me": { user: { id: "me", login: "onik97", name: "Onik" } },
   "/api/workspaces": [{ id: "ws-1", name: "Acme", slug: "acme" }],
@@ -142,6 +144,7 @@ const responses: Record<string, unknown> = {
   "/api/tickets/sub-progress": {},
   "/api/tickets/t-1/evidence": { heads: [], checks: [], tests: [], reports: [], proven: false },
   "/api/tickets/evidence?project_id=p-1": {},
+  [LANE]: { items: [], total: 0, counts: { needs_you: 0, working: 0, in_review: 0, ready_to_merge: 0 } },
   "/api/ticket-views?project_id=p-1": [
     {
       id: "v-1", project_id: "p-1", name: "Todo", shared: false, mine: true,
@@ -252,7 +255,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(32);
+    expect(gets).toHaveLength(33);
     expect(jest.mocked(fetchAbout).mock.calls.length - aboutBefore).toBe(1);
   });
 
@@ -267,7 +270,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(33);
+    expect(gets).toHaveLength(34);
     expect(gets).toContain("/api/ticket-views?project_id=p-1");
   });
 
@@ -284,15 +287,22 @@ describe("requests a session sends", () => {
     expect(gets).toEqual([]);
   });
 
-  // The frame carries the ticket, so the board and the open ticket take it in place: an agent moving cards costs no download.
-  test.each(["ticket.status_changed", "ticket.updated", "ticket.developer_changed", "ticket.due_date_changed", "ticket.finished"])(
-    "%s on a ticket the board shows sends no request",
-    async (topic) => {
+  // The frame carries the ticket, so the board and the open ticket take it in place: an agent moving cards costs no download
+  // beyond the inbox's lane, whose reasons only the server derives, for the frames that can move a ticket between lanes.
+  test.each([
+    ["ticket.status_changed", [LANE]],
+    ["ticket.updated", []],
+    ["ticket.developer_changed", [LANE]],
+    ["ticket.due_date_changed", []],
+    ["ticket.finished", []],
+  ])(
+    "%s on a ticket the board shows sends only the lane's request when it moves lanes",
+    async (topic, expected) => {
       const client = await renderSession();
 
       const gets = await requestsDuring(client, () => dispatch(client)(ticketFrame(topic, "t-1")));
 
-      expect(gets).toEqual([]);
+      expect(gets).toEqual(expected);
       expect(client.getQueryData<{ title: string }[]>(["getTicketsByProject", "p-1"])?.[0]?.title).toBe("Renamed");
     },
   );
@@ -303,27 +313,29 @@ describe("requests a session sends", () => {
 
     const gets = await requestsDuring(client, () => dispatch(client)(ticketFrame("ticket.status_changed", "t-9")));
 
-    expect(gets).toEqual(["/api/tickets?project_id=p-1&without=body"]);
+    expect(gets.sort()).toEqual([LANE, "/api/tickets?project_id=p-1&without=body"].sort());
   });
 
-  const runFrame = (trailId: string) => ({
+  const runFrame = (trailId: string, summary = "go test ./...") => ({
     topic: "play.run",
     type: "direct",
     payload: {
       trail_id: trailId, play_id: "pl-1", target_type: "ticket", target_id: "t-1", state: "running", question: null, ended_at: null, last_error: "",
-      activity: { kind: "tool_call", call_id: "call-1", tool: "Bash", summary: "go test ./...", at: "2026-09-28T10:01:00Z" },
+      activity: { kind: "tool_call", call_id: "call-1", tool: "Bash", summary, at: "2026-09-28T10:01:00Z" },
       starter_id: "me", project_id: "p-1", workspace_id: "ws-1",
     },
   });
 
   // A run sends a frame per step; the open ticket's list writes the step into the run's row instead of downloading the list.
+  // The run's first frame counts as a state move, which refetches the lane; a later step in the same state sends nothing.
   test("a step of a run on the open ticket patches its row without a request", async () => {
     const client = await renderSession();
+    await requestsDuring(client, () => dispatch(client)(runFrame("r-1")));
 
-    const gets = await requestsDuring(client, () => dispatch(client)(runFrame("r-1")));
+    const gets = await requestsDuring(client, () => dispatch(client)(runFrame("r-1", "go vet ./...")));
 
     expect(gets).toEqual([]);
-    expect(screen.getByText("go test ./...")).toBeTruthy();
+    expect(screen.getByText("go vet ./...")).toBeTruthy();
   });
 
   test("a run the open ticket doesn't list yet refetches that ticket's runs, nothing else", async () => {
@@ -331,7 +343,7 @@ describe("requests a session sends", () => {
 
     const gets = await requestsDuring(client, () => dispatch(client)(runFrame("r-2")));
 
-    expect(gets).toEqual(["/api/plays/runs?target_type=ticket&target_id=t-1&steps=last"]);
+    expect(gets.sort()).toEqual([LANE, "/api/plays/runs?target_type=ticket&target_id=t-1&steps=last"].sort());
   });
 
   const roleFrame = (roleID: string) => ({
@@ -356,7 +368,7 @@ describe("requests a session sends", () => {
     const gets = await requestsDuring(client, () => dispatch(client)(roleFrame("r-member")));
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(32);
+    expect(gets).toHaveLength(33);
   });
 
   const unreadPath = "/api/chat/unread?workspace_id=ws-1";

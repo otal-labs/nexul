@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { HandOff, useLoaderShown } from "@/components/HandOff";
 import { InboxHeader } from "@/components/inbox/InboxHeader";
+import { LanesSection } from "@/components/inbox/LanesSection";
 import { NotificationFeed } from "@/components/inbox/NotificationFeed";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { FieldScreen } from "@/components/FieldScreen";
@@ -57,6 +58,8 @@ export const waitingRunRoute = async (notification: Notification, ticketsReadabl
   return runRoute(notification.subject_type === SubjectType.Ticket && ticketsReadable ? "board" : "more", runId) as Href;
 };
 
+const emptyMessage = "Assignments, mentions and play runs waiting on you land here.";
+
 export const InboxScreen = () => {
   const router = useRouter();
   const { data, error, isPending, isRefetching, refetch } = useFetchNotifications();
@@ -71,18 +74,22 @@ export const InboxScreen = () => {
     if (target) router.push(target, { withAnchor: true });
   };
 
+  // With lanes on top, an empty inbox still scrolls as one list, so the empty state sits under them instead of over them.
+  const feed = !!data && (data.length > 0 || canReadTickets);
+
   return (
     <FieldScreen>
-      {!(data && data.length > 0) && <InboxHeader notifications={data} />}
+      {!feed && <InboxHeader notifications={data} />}
+      {!feed && canReadTickets && <LanesSection />}
       {isPending && <LoadingDisplay message="Loading the inbox" />}
       {error && <ErrorDisplay error={error} />}
-      {data && data.length === 0 && (
-        <EmptyState icon={Inbox} title="Nothing needs you" message="Assignments, mentions and play runs waiting on you land here." />
-      )}
-      {data && data.length > 0 && (
+      {data && !feed && <EmptyState icon={Inbox} title="Nothing needs you" message={emptyMessage} />}
+      {data && feed && (
         <HandOff after={waited}>
           <NotificationFeed
             notifications={data}
+            lanes={canReadTickets}
+            empty={<EmptyState size="compact" icon={Inbox} title="No notifications" message={emptyMessage} />}
             refreshing={isRefetching}
             onRefresh={() => void refetch()}
             onSelect={(notification) => void onSelect(notification)}

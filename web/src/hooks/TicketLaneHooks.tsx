@@ -2,7 +2,9 @@ import { keepPreviousData, useQuery, type QueryClient } from "@tanstack/react-qu
 
 import { api } from "@/api/client";
 import { followEach, type LiveFollower } from "@/lib/live";
-import type { Lane, LanePage } from "@/models/TicketLane";
+import type { Lane } from "@nexul/client-core/ticketLane";
+
+import type { LanePage } from "@/models/TicketLane";
 
 const getLaneKey = "getLane";
 
