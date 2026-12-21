@@ -6,11 +6,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 
 describe("Popover inside a dialog", () => {
   it("lets the mouse wheel scroll its list", async () => {
-    render(
+    const tree = (open: boolean) => (
       <Dialog open>
         <DialogContent aria-describedby={undefined}>
           <DialogTitle>Report a bug</DialogTitle>
-          <Popover open>
+          <Popover open={open}>
             <PopoverTrigger>Found in…</PopoverTrigger>
             <PopoverContent>
               <div data-testid="list" style={{ overflowY: "auto" }}>
@@ -19,8 +19,11 @@ describe("Popover inside a dialog", () => {
             </PopoverContent>
           </Popover>
         </DialogContent>
-      </Dialog>,
+      </Dialog>
     );
+    // The popover opens after the dialog, as a click does: one open from the start is hidden with the rest of the page.
+    const { rerender } = render(tree(false));
+    rerender(tree(true));
     const list = screen.getByTestId("list");
     Object.defineProperty(list, "scrollHeight", { value: 600 });
     Object.defineProperty(list, "clientHeight", { value: 200 });
