@@ -11,7 +11,10 @@ jest.mock("@/stores/sessionStore", () => ({
 }));
 
 let mockCanReadTickets = true;
-jest.mock("@/hooks/WorkspaceHooks", () => ({ useAreaAccess: () => (area: string) => area === "tickets" && mockCanReadTickets }));
+let mockCanReadStacks = true;
+jest.mock("@/hooks/WorkspaceHooks", () => ({
+  useAreaAccess: () => (area: string) => (area === "tickets" && mockCanReadTickets) || (area === "stacks" && mockCanReadStacks),
+}));
 
 // Stands in for the native view, which reports a tapped link as { url }: the first [label](url) in the markdown, else the
 // whole markdown as that one link.
@@ -36,6 +39,7 @@ const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
 
 beforeEach(() => {
   mockCanReadTickets = true;
+  mockCanReadStacks = true;
   mockPush.mockReset();
   openURL.mockClear();
 });
@@ -143,4 +147,14 @@ describe("a <t:…> code", () => {
     await render(<MessageMarkdown markdown={`\`<t:${UNIX}:F>\``} />);
     expect(screen.getByRole("link")).toHaveTextContent(`\`<t:${UNIX}:F>\``);
   });
+});
+
+test("an episode link opens in the browser, not the Deploys tab, without the stacks area", async () => {
+  mockCanReadStacks = false;
+  await render(<MessageMarkdown markdown="/otal/stacks/s-1/episodes/out-1" />);
+
+  await userEvent.press(screen.getByRole("link"));
+
+  expect(openURL).toHaveBeenCalledWith("https://nexul.example.com/otal/stacks/s-1/episodes/out-1");
+  expect(mockPush).not.toHaveBeenCalled();
 });

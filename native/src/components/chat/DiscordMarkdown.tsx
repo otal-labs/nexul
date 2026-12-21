@@ -25,9 +25,9 @@ const TimeText = ({ time }: { time: DiscordTime }) => {
 };
 
 const LinkText = ({ url, children }: { url: string; children: ReactNode }) => {
-  const canReadTickets = useAreaAccess()?.("tickets") ?? false;
+  const canRead = useAreaAccess();
   return (
-    <Span role="link" onPress={() => openLink(url, canReadTickets)} className="underline">
+    <Span role="link" onPress={() => openLink(url, canRead)} className="underline">
       {children}
     </Span>
   );

@@ -83,6 +83,21 @@ export const episodeSpan = (episode: Episode): { startedAt: string; endedAt?: st
   return { startedAt: record?.started_at ?? "", endedAt: record?.ended_at };
 };
 
+// A deploy changes an open episode's page when a listed one's status moves, or one started during it is not listed
+// yet; log batches change neither, and a deploy started before the episode is never listed (EpisodeDeploys).
+export const deployMovesEpisode = (
+  pages: { episode: Episode; lines: EpisodeLine[] }[] | undefined,
+  frame: { id: string; status: string; created_at?: string | undefined },
+): boolean => {
+  const first = pages?.[0];
+  if (!first) return false;
+  const { startedAt, endedAt } = episodeSpan(first.episode);
+  if (endedAt) return false;
+  const shown = pages.flatMap((p) => p.lines).find((l) => l.kind === "deploy" && l.id === frame.id);
+  if (shown) return shown.status !== frame.status;
+  return !!frame.created_at && Date.parse(frame.created_at) >= Date.parse(startedAt);
+};
+
 export const episodeId = (episode: Episode): string => episode.outage?.id ?? episode.error_rate?.id ?? "";
 
 // "exit 137 · out of memory · crashed 2 more times"; a kill with no exit seen yet says nothing about one.
