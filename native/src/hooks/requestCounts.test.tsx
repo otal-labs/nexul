@@ -256,7 +256,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(33);
+    expect(gets).toHaveLength(34);
     expect(jest.mocked(fetchAbout).mock.calls.length - aboutBefore).toBe(1);
   });
 
@@ -271,7 +271,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(34);
+    expect(gets).toHaveLength(35);
     expect(gets).toContain("/api/ticket-views?project_id=p-1");
   });
 
@@ -348,14 +348,14 @@ describe("requests a session sends", () => {
   });
 
   // The board names the play acting on each ticket, so a run that ends takes its name off; its row in the runs list is patched.
-  test("a named run ending refetches the board's agents, nothing else", async () => {
+  test("a named run ending refetches the board's agents and the lane, nothing else", async () => {
     const client = await renderSession();
     const ended = runFrame("r-1");
     ended.payload.state = "succeeded";
 
     const gets = await requestsDuring(client, () => dispatch(client)(ended));
 
-    expect(gets).toEqual(["/api/plays/runs/active?target_type=ticket&project_id=p-1"]);
+    expect(gets.sort()).toEqual([LANE, "/api/plays/runs/active?target_type=ticket&project_id=p-1"].sort());
   });
 
   const roleFrame = (roleID: string) => ({
@@ -380,7 +380,7 @@ describe("requests a session sends", () => {
     const gets = await requestsDuring(client, () => dispatch(client)(roleFrame("r-member")));
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(33);
+    expect(gets).toHaveLength(34);
   });
 
   const unreadPath = "/api/chat/unread?workspace_id=ws-1";
