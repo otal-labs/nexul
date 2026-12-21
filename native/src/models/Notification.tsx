@@ -34,6 +34,7 @@ export const NotificationKind = {
   AgentAsked: "chat.agent_asked",
   BackupFailed: "instance.backup_failed",
   RestoreChanged: "instance.restore_changed",
+  ShippedDigest: "shipped.digest",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -60,6 +61,8 @@ export const SubjectType = {
   Conversation: "conversation",
   // Opens the instance's backups under More, with the notice's title; the id is the backup's name.
   Backups: "backups",
+  // Opens a week's what-shipped digest; the id is the project's and the week ends at the notice's created_at.
+  Shipped: "shipped",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

@@ -26,6 +26,10 @@ Nexul assembles the digest itself, from titles and counts: no play runs, and not
 
 Turn the switch off to stop it. Nothing else is kept about you: the items themselves are never copied.
 
+## On the phone
+
+In the phone app, **More → Your settings → Notifications** has the same **Weekly digest** switch. Tapping a digest in the **Inbox** opens its week: the tickets with their keys and pull requests, then the deploys with how each ended and its commit. Tap a line to open its ticket or deploy. The home page's **Shipped this week** list stays in the web app.
+
 ## Over MCP
 
 - `project_get` with `shipped_since` (a date such as `2026-12-01`), and optionally `shipped_until`, adds `shipped` to the project: the same tickets, pull requests and deploys, at most 92 days at a time.

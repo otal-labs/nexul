@@ -39,6 +39,8 @@ export const subjectRoute = (notification: Notification, canReadTickets: boolean
   if (notification.subject_type === SubjectType.Conversation) return `/chat/${notification.subject_id}`;
   // Only people who may read the instance's settings are told; the screen reads the notice's title by its id.
   if (notification.subject_type === SubjectType.Backups) return { pathname: "/more/backups", params: { notice: notification.id } };
+  // The digest reads its project and week from the notice itself, so a link names only the notice.
+  if (notification.subject_type === SubjectType.Shipped) return `/inbox/shipped/${notification.id}`;
   return null;
 };
 

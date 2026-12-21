@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { formatShortAgo } from "@/components/doc/docTime";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
-import type { ShippedDeploy } from "@/models/Shipped";
+import type { ShippedDeploy } from "@nexul/client-core/shipped";
 import { deployPath } from "@/models/Stack";
 import { formatFullTime } from "@/utils/TimeUtility";
 

@@ -48,6 +48,12 @@ export const formatDayLabel = (iso: string, now: number = Date.now()): string =>
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days === -1) return "Tomorrow";
+  return formatDate(iso, now);
+};
+
+// A day without the relative words, "Mon 21 Sept", for a range whose ends must read alike.
+export const formatDate = (iso: string, now: number = Date.now()): string => {
+  const date = new Date(iso);
   const label = `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}`;
   return date.getFullYear() === new Date(now).getFullYear() ? label : `${label} ${date.getFullYear()}`;
 };

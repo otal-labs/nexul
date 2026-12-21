@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
-import type { Shipped, ShippedWindow } from "@/models/Shipped";
+import type { Shipped, ShippedWindow } from "@nexul/client-core/shipped";
 
 export const getShippedKey = "getShipped";
 export const getShippedDigestKey = "getShippedDigest";

@@ -9,6 +9,7 @@ export default function InboxLayout() {
     <Stack screenOptions={stackOptions}>
       <Stack.Screen name="index" options={{ ...tabRootOptions, title: "Inbox" }} />
       <Stack.Screen name="proposals/[projectId]" options={{ title: "" }} />
+      <Stack.Screen name="shipped/[notice]" options={{ title: "" }} />
     </Stack>
   );
 }

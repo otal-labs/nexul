@@ -180,6 +180,17 @@ describe("InboxScreen", () => {
     );
   });
 
+  test("tapping a weekly digest opens its week, not nowhere", async () => {
+    mockInbox([{ ...docNotification, kind: "shipped.digest", subject_type: "shipped", subject_id: "p-1", subject_title: "3 tickets shipped in Acme Shop" }], []);
+    await renderScreen();
+    await screen.findByText(/3 tickets shipped/);
+
+    await userEvent.setup().press(screen.getByRole("button", { name: /3 tickets shipped/ }));
+
+    expect(screen.getByText("Weekly digest")).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith(`/inbox/shipped/${docNotification.id}`, { withAnchor: true });
+  });
+
   test("tapping a meeting notice opens the meeting, whatever the viewer's role", async () => {
     mockInbox([{ ...docNotification, kind: "meeting.invited", subject_type: "meeting", subject_id: "m-1", subject_title: "Sprint planning" }], []);
     await renderScreen();
