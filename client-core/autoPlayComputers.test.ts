@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { autoPlayOwner, autoPlayPlaces, reaches, ruleMode, withMode, withValues, ruleValues, type AutoPlayWhose } from "@nexul/client-core/autoPlayComputers";
+import { autoPlayOwner, autoPlayPlaces, liveRule, reaches, ruleMode, withMode, withValues, ruleValues, type AutoPlayWhose } from "@nexul/client-core/autoPlayComputers";
 
 const own = [
   { id: "mini", labels: ["docker"], derived_labels: ["linux"] },
@@ -64,6 +64,13 @@ describe("autoPlayPlaces", () => {
     expect(autoPlayPlaces({ ...base, run_on: "causer" }, undefined, "me", own)).toEqual({ kind: "role", role: "causer" });
     expect(autoPlayPlaces({ ...base, run_on: "tester" }, undefined, "me", own)).toEqual({ kind: "role", role: "tester" });
     expect(autoPlayPlaces({ ...base, run_on: "person" }, undefined, "me", own)).toEqual({ kind: "role", role: "nobody" });
+  });
+});
+
+describe("liveRule", () => {
+  it("skips an id the viewer no longer has, as placement does, so a rule left with none reaches every computer", () => {
+    expect(liveRule({ ids: ["laptop", "desk"], labels_in: ["gpu"] }, ["desk"])).toEqual({ ids: ["desk"], labels_in: ["gpu"] });
+    expect(reaches({ id: "desk" }, liveRule({ ids: ["laptop"] }, ["desk"]))).toBe(true);
   });
 });
 

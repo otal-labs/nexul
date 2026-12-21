@@ -36,6 +36,10 @@ export const reaches = (computer: ReachableComputer, rule: AutoPlayComputerRule 
   return ids.length === 0 || ids.includes(computer.id);
 };
 
+// The rule as placement reads it: an id no longer among the viewer's computers (removed or unshared) is skipped, so one left with none names any.
+export const liveRule = (rule: AutoPlayComputerRule | undefined, known: string[]): AutoPlayComputerRule | undefined =>
+  rule?.ids?.length ? { ...rule, ids: rule.ids.filter((id) => known.includes(id)) } : rule;
+
 export const computersReached = <C extends ReachableComputer>(computers: C[], rule: AutoPlayComputerRule | undefined): ComputerReach<C>[] =>
   computers.map((computer) => ({ computer, reached: reaches(computer, rule) }));
 
