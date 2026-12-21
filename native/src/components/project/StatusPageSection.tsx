@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { formatSendTime } from "@/lib/time";
 import { incidentDot, type StatusIncident, type StatusPage } from "@/models/StatusPage";
 
-// Read-only: changing the page is an Owner's act in the web app (ADR 0270), so the phone only points there.
+// Read-only: only the web has the form to change the page, so the phone points there.
 export const StatusPageSection = ({ projectId }: { projectId: string }) => {
   const { data, error, isPending } = useFetchStatusPage(projectId);
   return (

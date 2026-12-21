@@ -21,7 +21,7 @@ A service is **Down** while one of its switched-on checks is failing, and **Degr
 
 ## Who can change it
 
-Setting up the page and writing summaries take the **Publish the project's status page** permission (`stacks:publish`). Only an Owner holds it until you give it to a role on **Access → Roles and people**. A rule on a service that denies it keeps that service off the page. Changes are made in the web app by a person: API tokens, agents and automations can't change the page.
+Setting up the page and writing summaries take the **Publish the project's status page** permission (`stacks:publish`). Only an Owner holds it until you give it to a role on **Access → Roles and people**. A rule on a service that denies it keeps that service off the page. Only a person signed in as themselves changes the page: API tokens, agents, automations and viewing as someone can't.
 
 Anyone who can read the project's services (`stacks:read`) sees the page's settings and its address, since the page is meant to be linked.
 

@@ -1,4 +1,4 @@
-// Mirrors internal/deploy/status_page.go's StatusPageView; the phone only reads it, since changing the page is an Owner's act in the web app (ADR 0270).
+// Mirrors internal/deploy/status_page.go's StatusPageView; the phone only reads it, as only the web has the form, though the server takes a phone session too (ADR 0309).
 export type StatusState = "operational" | "degraded" | "down";
 
 export interface StatusPageStack {
