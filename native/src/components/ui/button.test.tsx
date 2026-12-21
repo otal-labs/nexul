@@ -76,13 +76,16 @@ describe("Button", () => {
 
   it("keeps an Android button's name while it works, saying disabled rather than busy", async () => {
     const os = jest.replaceProperty(Platform, "OS", "android");
-    await render(
-      <Button aria-busy>
-        <Text>Run</Text>
-      </Button>,
-    );
-    expect(screen.getByRole("button", { name: "Run" }).props.accessibilityState).toMatchObject({ busy: false, disabled: true });
-    os.restore();
+    try {
+      await render(
+        <Button aria-busy>
+          <Text>Run</Text>
+        </Button>,
+      );
+      expect(screen.getByRole("button", { name: "Run" }).props.accessibilityState).toMatchObject({ busy: false, disabled: true });
+    } finally {
+      os.restore();
+    }
   });
 
   // A fixed height clips the label at the largest system text size; a minimum lets the button grow.
