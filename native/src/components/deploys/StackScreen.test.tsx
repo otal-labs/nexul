@@ -24,7 +24,7 @@ jest.mock("expo-router", () => ({
 }));
 
 const baseStack = { id: "s-1", project_id: "p-1", name: "api", machine: "hetzner-1", strategy: "run", managed: true };
-let stack: typeof baseStack & { secrets_changed?: string[] };
+let stack: typeof baseStack & { secrets_changed?: string[]; runbooks?: { doc_id: string; title: string; snippet: string }[] };
 
 const web = { id: "c-1", stack_id: "s-1", name: "web", declared: { image: "nginx" }, status: "running" };
 
@@ -154,6 +154,40 @@ describe("StackScreen health", () => {
 
     expect(await screen.findByText("2 checks failing")).toBeTruthy();
     expect(screen.getByText("Uptime, Nightly job")).toBeTruthy();
+  });
+});
+
+describe("StackScreen runbooks", () => {
+  const restart = { doc_id: "doc-1", title: "Restart acme-web safely", snippet: "Drain the load balancer first." };
+  const stackReads = () => jest.mocked(api.get).mock.calls.filter(([url]) => url === "/api/stacks/s-1").length;
+
+  test("a stack with none shows no Runbooks section", async () => {
+    await renderWithLatest("healthy", [web]);
+
+    expect(await screen.findByText("Deploy history")).toBeTruthy();
+    expect(screen.queryByText("Runbooks")).toBeNull();
+  });
+
+  test("a runbook opens its doc", async () => {
+    stack = { ...baseStack, runbooks: [restart] };
+    await renderWithLatest("healthy", [web]);
+
+    await userEvent.press(await screen.findByRole("button", { name: "Runbook Restart acme-web safely" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/more/docs/doc-1");
+  });
+
+  test("a runbooks frame rereads only the stack it names", async () => {
+    await renderWithLatest("healthy", [web]);
+    await screen.findByText("Deploy history");
+    const before = stackReads();
+
+    stack = { ...baseStack, runbooks: [restart] };
+    await act(async () => dispatch(client)({ topic: "stack.runbooks_changed", type: "event", payload: { project_id: "p-1", stack_id: "s-2" } }));
+    expect(stackReads()).toBe(before);
+
+    await act(async () => dispatch(client)({ topic: "stack.runbooks_changed", type: "event", payload: { project_id: "p-1", stack_id: "s-1" } }));
+    expect(await screen.findByText("Restart acme-web safely")).toBeTruthy();
   });
 });
 

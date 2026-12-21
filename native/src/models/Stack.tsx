@@ -57,8 +57,16 @@ export interface Stack {
   managed: boolean;
   // Variables whose secret value changed since the last deploy; absent when none did.
   secrets_changed?: string[];
+  // The runbook docs the viewer may open; one they can't is left out by the server, not marked.
+  runbooks?: Runbook[];
   created_at: string;
   updated_at: string;
+}
+
+export interface Runbook {
+  doc_id: string;
+  title: string;
+  snippet: string;
 }
 
 export interface Deploy {

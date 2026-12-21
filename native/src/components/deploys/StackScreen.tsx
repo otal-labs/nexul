@@ -10,6 +10,7 @@ import { DeployRow } from "@/components/deploys/DeployRow";
 import { StackSecretsChangedNotice } from "@/components/deploys/StackSecretsChangedNotice";
 import { StackLiveWell } from "@/components/deploys/StackLiveWell";
 import { StackResources } from "@/components/deploys/StackResources";
+import { StackRunbooks } from "@/components/deploys/StackRunbooks";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
@@ -76,6 +77,8 @@ export const StackScreen = () => {
             <Text className="text-row text-muted-foreground">Redeploy from the web: this stack builds from its compose file.</Text>
           )}
           {isRun && !canRedeploy && <Text className="text-row text-muted-foreground">Nothing to redeploy yet: this stack has no deployed image.</Text>}
+
+          {stack.runbooks && stack.runbooks.length > 0 && <StackRunbooks runbooks={stack.runbooks} />}
 
           <View className="gap-2">
             <Microheader className="px-1">Services</Microheader>
