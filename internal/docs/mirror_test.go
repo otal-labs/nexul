@@ -285,13 +285,13 @@ func TestMirror_OnlyPushAttachedPushes(t *testing.T) {
 		require.NoError(t, err)
 		for _, decl := range file.Decls {
 			ast.Inspect(decl, func(n ast.Node) bool {
-				sel, ok := n.(*ast.SelectorExpr)
-				if !ok || sel.Sel.Name != "Push" {
-					return true
-				}
-				if on, ok := sel.X.(*ast.SelectorExpr); ok && on.Sel.Name == "pusher" {
-					fn, _ := decl.(*ast.FuncDecl)
-					pushers = append(pushers, path+": "+fn.Name.Name)
+				// Any .Push, so a pusher copied into a local or passed along is caught too.
+				if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Push" {
+					name := "a package-level declaration"
+					if fn, ok := decl.(*ast.FuncDecl); ok {
+						name = fn.Name.Name
+					}
+					pushers = append(pushers, path+": "+name)
 				}
 				return true
 			})
