@@ -238,6 +238,26 @@ describe("TicketScreen", () => {
     expect(screen.queryByText(/\*\*/)).toBeNull();
   });
 
+  const labelled = { id: "r-1", kind: "test", passed: false, by_agent: false, author: "alice", summary: "", heads: [], stale: false, attachments: [], created_at: "2026-12-19T09:00:00Z", classification: "flaky" };
+
+  test("a failed result's label opens the picker for that result", async () => {
+    evidence = { ...noEvidence, test: labelled, tests: [labelled] };
+    await renderScreen();
+
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Why it failed, Flaky. Change" }));
+
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/board/failure-label", params: { ticketId: ticket.id, resultId: "r-1" } });
+  });
+
+  test("a read-only role reads a failed result's label without a picker", async () => {
+    myRole = { role_name: "Viewer", permissions: ["tickets:read"], show_locked_actions: false };
+    evidence = { ...noEvidence, test: labelled, tests: [labelled] };
+    await renderScreen();
+
+    expect(await screen.findByText("Flaky")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Why it failed/ })).toBeNull();
+  });
+
   test("a save refused because the body moved shows why and keeps the body the server has", async () => {
     currentTicket = { ...ticket, body: "- [ ] Tests added" };
     jest.mocked(api.patch).mockRejectedValue(new ApiError(409, { message: "Someone saved this ticket since you opened it" }, "PATCH failed: 409"));

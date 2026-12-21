@@ -1,3 +1,4 @@
+import ChevronDown from "lucide-react-native/icons/chevron-down";
 import CircleAlert from "lucide-react-native/icons/circle-alert";
 import CircleCheck from "lucide-react-native/icons/circle-check";
 import CircleDashed from "lucide-react-native/icons/circle-dashed";
@@ -9,7 +10,9 @@ import ListChecks from "lucide-react-native/icons/list-checks";
 import ShieldCheck from "lucide-react-native/icons/shield-check";
 import type { LucideIcon } from "lucide-react-native";
 import { Children, type ReactNode } from "react";
+import { useRouter } from "expo-router";
 import { Linking, Pressable, View } from "react-native";
+import { useCSSVariable } from "uniwind";
 
 import { formatDurationMs } from "@nexul/client-core/duration";
 import {
@@ -25,6 +28,7 @@ import {
   type EvidenceItem,
 } from "@nexul/client-core/ticketEvidence";
 
+import { ActionButton } from "@/components/action/ActionButton";
 import { DiscordMarkdown } from "@/components/chat/DiscordMarkdown";
 import { MessageImage } from "@/components/chat/MessageImage";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -33,6 +37,7 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useFetchTicketEvidence } from "@/hooks/TicketEvidenceHooks";
+import { useActionState } from "@/hooks/useActionState";
 import { cn } from "@/lib/utils";
 import { attachmentPath } from "@/models/Attachment";
 
@@ -142,14 +147,49 @@ const ItemMeta = ({ item, heads }: { item: EvidenceItem; heads: string[] }) => (
   </View>
 );
 
+// A failed result's label as the button that opens the picker; a role that can't change it still reads the label.
+const FailureLabelField = ({ test, ticketId, projectId }: { test: EvidenceItem; ticketId: string; projectId: string }) => {
+  const router = useRouter();
+  const [muted] = useCSSVariable(["--color-muted-foreground"]);
+  const action = useActionState({ permission: "tickets:write", projectId });
+  const label = test.classification ? failureLabels[test.classification] : "Label why";
+  if (action.state === "hidden") return test.classification ? <Text className="text-sm text-muted-foreground">{label}</Text> : null;
+  return (
+    <ActionButton
+      permission="tickets:write"
+      projectId={projectId}
+      verb="label why a test failed"
+      name="Label why it failed"
+      variant="outline"
+      size="sm"
+      className="-my-1 min-h-11"
+      aria-label={`Why it failed, ${test.classification ? label : "not labelled"}${action.state === "live" ? ". Change" : ""}`}
+      onPress={() => router.push({ pathname: "/board/failure-label", params: { ticketId, resultId: test.id } })}
+    >
+      <Text className={cn("text-sm", !test.classification && "text-muted-foreground")}>{label}</Text>
+      {action.state === "live" && <ChevronDown size={14} color={String(muted)} />}
+    </ActionButton>
+  );
+};
+
+interface TestRowProps {
+  test: EvidenceItem;
+  heads: string[];
+  ticketId: string;
+  projectId: string;
+  history?: boolean;
+}
+
 // A history row leaves its screenshots to the thread, so a long history stays a list of lines.
-const TestRow = ({ test, heads, history = false }: { test: EvidenceItem; heads: string[]; history?: boolean }) => (
+const TestRow = ({ test, heads, ticketId, projectId, history = false }: TestRowProps) => (
   <Row icon={test.passed ? CircleCheck : CircleX} iconClass={test.passed ? "text-success" : "text-destructive"}>
-    <Text className="text-sm">
-      {test.passed ? "Test passed" : "Test failed"}
-      {test.by_agent && <Text className="text-sm text-muted-foreground"> · Verified by AI</Text>}
-      {test.classification && <Text className="text-sm text-muted-foreground"> · {failureLabels[test.classification]}</Text>}
-    </Text>
+    <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <Text className="text-sm">
+        {test.passed ? "Test passed" : "Test failed"}
+        {test.by_agent && <Text className="text-sm text-muted-foreground"> · Verified by AI</Text>}
+      </Text>
+      {!test.passed && <FailureLabelField test={test} ticketId={ticketId} projectId={projectId} />}
+    </View>
     <ItemMeta item={test} heads={heads} />
     {test.deploy_id && (
       <Meta>
@@ -182,7 +222,7 @@ const Card = ({ children }: { children: ReactNode }) => (
 
 // Checks, CI test reports, the newest test result and agent note, and the Definition of done, each named by its commits
 // (ADR 0225, 0258, 0280), as the web's Evidence section; nothing until the ticket has any.
-export const TicketEvidenceSection = ({ ticketId }: { ticketId: string }) => {
+export const TicketEvidenceSection = ({ ticketId, projectId }: { ticketId: string; projectId: string }) => {
   const { data, error } = useFetchTicketEvidence(ticketId);
   if (error) return <ErrorDisplay error={error} className="px-0" />;
   if (!data || (data.checks.length === 0 && !data.test && !data.note && !data.checklist && data.reports.length === 0)) return null;
@@ -213,7 +253,7 @@ export const TicketEvidenceSection = ({ ticketId }: { ticketId: string }) => {
         {data.reports.map((report) => (
           <ReportRow key={report.id} report={report} />
         ))}
-        {data.test && <TestRow test={data.test} heads={data.heads} />}
+        {data.test && <TestRow test={data.test} heads={data.heads} ticketId={ticketId} projectId={projectId} />}
         {data.note && (
           <Row icon={FileText} iconClass="text-muted-foreground">
             <Text numberOfLines={2} className="text-sm">
@@ -238,7 +278,7 @@ export const TicketEvidenceSection = ({ ticketId }: { ticketId: string }) => {
           <Microheader className="px-1">Test history</Microheader>
           <Card>
             {data.tests.map((test) => (
-              <TestRow key={test.id} test={test} heads={data.heads} history />
+              <TestRow key={test.id} test={test} heads={data.heads} ticketId={ticketId} projectId={projectId} history />
             ))}
           </Card>
         </View>
