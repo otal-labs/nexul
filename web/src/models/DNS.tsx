@@ -172,20 +172,6 @@ export interface Tunnel {
   updated_at: string;
 }
 
-// A gateway or exposure created on trial: removed at the deadline unless a person confirms it.
-export interface DnsTrial {
-  id: string;
-  gateway_id?: string;
-  exposure_id?: string;
-  label: string;
-  actor_id?: string;
-  state: "pending" | "reverting" | "confirmed" | "reverted" | "failed";
-  deadline: string;
-  created_at: string;
-  // What a failed revert left in place.
-  left?: string[];
-}
-
 export interface DnsTrialSettings {
   enabled: boolean;
   window_seconds: number;

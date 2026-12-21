@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import type { DnsTrial } from "@nexul/client-core/dnsTrials";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import type {
   CreateGatewayFormData,
   DnsRecord,
-  DnsTrial,
   DnsTrialSettings,
   Exposure,
   ExposeServiceFormData,
