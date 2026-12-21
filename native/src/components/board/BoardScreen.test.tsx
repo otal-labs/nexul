@@ -5,6 +5,7 @@ import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
 import { api } from "@/api/client";
 import { BoardScreen } from "@/components/board/BoardScreen";
+import { dispatch } from "@/hooks/useLiveEvents";
 import type { Project } from "@/models/Project";
 import { useBoardStore } from "@/stores/boardStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -57,6 +58,7 @@ let subProgress: object = {};
 let views: object[] | Promise<object[]> = [];
 let blockers: object = {};
 let proven: object = {};
+let agents: object = {};
 
 const mockGet = (url: string) => {
   if (url === "/api/workspaces") return Promise.resolve([{ id: "ws-1" }]);
@@ -67,6 +69,7 @@ const mockGet = (url: string) => {
   if (url === "/api/tickets/sub-progress") return Promise.resolve(subProgress);
   if (url === "/api/tickets/blockers") return Promise.resolve(blockers);
   if (url === "/api/tickets/evidence?project_id=p-1") return Promise.resolve(proven);
+  if (url === "/api/plays/runs/active?target_type=ticket&project_id=p-1") return Promise.resolve(agents);
   if (url.startsWith("/api/ticket-views")) return Promise.resolve(views);
   if (url.startsWith("/api/tickets")) return Promise.resolve(boardTickets);
   if (url.startsWith("/api/ticket-types")) return Promise.resolve([]);
@@ -91,6 +94,7 @@ beforeEach(() => {
   views = [];
   blockers = {};
   proven = {};
+  agents = {};
   useBoardStore.setState({ selectedProjectId: null, folds: {}, views: {} });
   jest.mocked(api.get).mockReset().mockImplementation(mockGet);
 });
@@ -108,6 +112,19 @@ describe("BoardScreen", () => {
     // The proven set is read only once the board has rendered, one read after the rows, so each wait gets its own budget.
     expect(await screen.findByRole("button", { name: "NEX-13 Add board" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: /^NEX-12 Fix login, Proven: checks pass/ })).toBeTruthy();
+  });
+
+  test("a play assigned from anywhere is named on its row once its queue frame arrives", async () => {
+    const client = await renderScreen();
+    expect(await screen.findByRole("button", { name: "NEX-12 Fix login" })).toBeTruthy();
+
+    agents = { play_labels: { "t-1": "Implement" } };
+    await act(async () =>
+      dispatch(client)({ topic: "play.queued", type: "event", payload: { target_type: "ticket", target_id: "t-1", project_id: "p-1" } as never }),
+    );
+
+    expect(await screen.findByRole("button", { name: "NEX-12 Fix login, Agent Implement" })).toBeTruthy();
+    expect(screen.getByText("Implement")).toBeTruthy();
   });
 
   test("an open view keeps only its tickets, and shows none of them until the blockers it asks for arrive", async () => {

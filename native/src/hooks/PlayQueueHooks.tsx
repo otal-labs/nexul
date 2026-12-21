@@ -1,13 +1,16 @@
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { requires } from "@nexul/client-core/requires";
+import { isTrailActive } from "@nexul/client-core/trail";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
 import { isQueued, type PlayQueue, type PlayQueueItem, type PlayType } from "@/models/Play";
+import type { RunFrame } from "@/models/Trail";
 
 export const getPlayQueueKey = "getPlayQueue";
 export const getPlayQueuedKey = "getPlayQueued";
+export const getActiveTicketsKey = "getActiveTickets";
 
 // A queue frame names its target, so it refetches that target's queue alone.
 const refetchTargetQueue = (client: QueryClient, frame: Pick<PlayQueueItem, "target_type" | "target_id">) =>
@@ -54,6 +57,50 @@ export const useQueuedAcross = (playIds: string[]) =>
     combine: (results) => results.flatMap((result) => result.data ?? []).sort((a, b) => a.queued_at.localeCompare(b.queued_at)),
   });
 
+// Mirrors the play_labels of GET /api/plays/runs/active: the play running or queued on each ticket.
+export interface ActiveTickets {
+  play_labels?: Record<string, string>;
+}
+
+const refetchActiveTickets = (client: QueryClient, frame: Pick<RunFrame, "target_type" | "project_id">) => {
+  if (frame.target_type === "ticket") void client.invalidateQueries({ queryKey: [getActiveTicketsKey, frame.project_id], exact: true });
+};
+
+// A run's frame refetches only when the set is wrong about it: running but unnamed, or ended but still named.
+const refetchIfMoved = (client: QueryClient, frame: RunFrame) => {
+  const active = client.getQueryData<ActiveTickets>([getActiveTicketsKey, frame.project_id]);
+  if (active && (frame.target_id in (active.play_labels ?? {})) !== isTrailActive(frame.state)) refetchActiveTickets(client, frame);
+};
+
+// One request per project; a queue frame refetches its own project's, a run's frame only when it moved.
+const activeTicketsQuery = defineQuery({
+  key: getActiveTicketsKey,
+  fetch: (projectId: string) => api.get<ActiveTickets>(`/api/plays/runs/active?target_type=ticket&project_id=${projectId}`),
+  refreshes: {
+    "play.queued": { patch: refetchActiveTickets },
+    "play.queue_updated": { patch: refetchActiveTickets },
+    "play.run": { patch: refetchIfMoved },
+  },
+});
+
+// The play acting on each of the project's tickets, by ticket id: the agent a row names.
+export const useFetchTicketAgents = (projectId: string | undefined) =>
+  useQuery({ ...activeTicketsQuery.options(projectId ?? ""), enabled: !!projectId, select: (active) => active.play_labels ?? {} });
+
+// Queues the play on the ticket as the caller, on the caller's own computer; one waiting assignment each, so it replaces theirs.
+export const useAssignPlay = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("plays:run", ({ playId, ticketId }: { playId: string; ticketId: string }) =>
+      api.post<PlayQueueItem>(`/api/plays/${playId}/assign`, { ticket_id: ticketId })),
+    onSuccess: (item) => {
+      upsertQueued(client, item);
+      refetchTargetQueue(client, item);
+      refetchActiveTickets(client, item);
+    },
+  });
+};
+
 export const useCancelQueuedRun = () => {
   const client = useQueryClient();
   return useMutation({
@@ -61,6 +108,7 @@ export const useCancelQueuedRun = () => {
     onSuccess: (item) => {
       upsertQueued(client, item);
       refetchTargetQueue(client, item);
+      refetchActiveTickets(client, item);
     },
   });
 };
