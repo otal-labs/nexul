@@ -214,15 +214,15 @@ export const useDeleteMessage = (conversationId: string) => {
   });
 };
 
-// A message files one ticket (ADR 0262): asked again, the server answers the one it already has (joined). The link under
-// the message is set here too, since its chat.message.updated frame misses a phone whose socket is down.
+// A message files one ticket (ADR 0262): asked again, the server answers the one it already has (joined). Only the link is
+// patched in, for a phone whose socket missed its chat.message.updated frame, so a delete or edit that landed meanwhile stays.
 export const useFileMessageTicket = () => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: requires("tickets:write", ({ message, projectId, title }: { message: Message; projectId: string; title: string }) =>
       api.post<{ ticket: Ticket; joined: boolean }>("/api/tickets/from-message", { message_id: message.id, project_id: projectId, title })),
     onSuccess: ({ ticket, joined }, { message }) => {
-      upsertCachedMessage(client, { ...message, ticket_id: ticket.id });
+      patchCachedMessage(client, message.conversation_id, message.id, (m) => ({ ...m, ticket_id: ticket.id }));
       if (joined) takeTicket(client, ticket);
     },
   });
