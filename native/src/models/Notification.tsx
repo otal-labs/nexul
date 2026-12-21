@@ -32,6 +32,7 @@ export const NotificationKind = {
   TokenRejected: "secret_manager.token_rejected",
   MemoryProposed: "memory.proposed",
   AgentAsked: "chat.agent_asked",
+  ApprovalRequested: "approval.requested",
   BackupFailed: "instance.backup_failed",
   DestinationSwitchedOff: "notification.destination_switched_off",
   RestoreChanged: "instance.restore_changed",
@@ -61,6 +62,8 @@ export const SubjectType = {
   MemoryProposals: "memory_proposals",
   // Opens the chat thread, where an agent's question waits for Let my Agent answer or Decline.
   Conversation: "conversation",
+  // Opens the token's calls, each waiting one approved or denied there; the id is the token's.
+  Approval: "approval",
   // Opens the notification destination under More, where it is switched back on.
   Destination: "destination",
   // Opens the instance's backups under More, with the notice's title; the id is the backup's name.

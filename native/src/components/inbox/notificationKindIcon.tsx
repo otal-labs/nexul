@@ -21,6 +21,7 @@ import MessageCircleQuestion from "lucide-react-native/icons/message-circle-ques
 import MessageSquareReply from "lucide-react-native/icons/message-square-reply";
 import MoonStar from "lucide-react-native/icons/moon-star";
 import PackageCheck from "lucide-react-native/icons/package-check";
+import ShieldQuestion from "lucide-react-native/icons/shield-question-mark";
 import Sparkles from "lucide-react-native/icons/sparkles";
 import UserPlus from "lucide-react-native/icons/user-plus";
 import type { LucideIcon } from "lucide-react-native";
@@ -62,6 +63,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.TokenRejected]: KeyRound,
   [NotificationKind.MemoryProposed]: Lightbulb,
   [NotificationKind.AgentAsked]: MessageCircleQuestion,
+  [NotificationKind.ApprovalRequested]: ShieldQuestion,
   [NotificationKind.BackupFailed]: DatabaseBackup,
   [NotificationKind.DestinationSwitchedOff]: BellOff,
   [NotificationKind.RestoreChanged]: DatabaseBackup,
@@ -83,5 +85,6 @@ export const notificationKindTone: Partial<Record<NotificationKind, "destructive
   [NotificationKind.PlayRunWaiting]: "warning",
   [NotificationKind.TicketDueSoon]: "warning",
   [NotificationKind.AgentAsked]: "warning",
+  [NotificationKind.ApprovalRequested]: "warning",
   [NotificationKind.SecretsFound]: "destructive",
 };
