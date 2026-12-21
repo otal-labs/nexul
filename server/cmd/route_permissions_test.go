@@ -22,6 +22,9 @@ var updateRoutePermissions = flag.Bool("update-permission-catalog", false, "rewr
 // routePermissionsFile is the clients' typed copy of routePermissions, read by client-core's routePermissions.test.ts.
 const routePermissionsFile = "../../client-core/routePermissions.json"
 
+// readRoutesFile is every GET route of the real router, read by routePermissions.test.ts to check the clients' reads.
+const readRoutesFile = "../../client-core/readRoutes.json"
+
 // writingRoutes is every non-GET route of the real router, as "METHOD /api/path".
 func writingRoutes(t *testing.T) []string {
 	t.Helper()
@@ -93,6 +96,23 @@ func TestRoutePermissionsFile_MatchesTheRoutes(t *testing.T) {
 		require.NoError(t, os.WriteFile(routePermissionsFile, want, 0o644))
 	}
 	got, err := os.ReadFile(routePermissionsFile)
+	require.NoError(t, err)
+	assert.Equal(t, string(want), string(got), "stale; regenerate with make permission-catalog")
+}
+
+// TestReadRoutesFile_MatchesTheRouter fails when the clients' list of GET routes is stale, the way sqlc diff does.
+func TestReadRoutesFile_MatchesTheRouter(t *testing.T) {
+	t.Parallel()
+	h, _, _ := newRouter(t)
+	reads := slices.DeleteFunc(allRoutes(t, h), func(route string) bool { return !strings.HasPrefix(route, http.MethodGet+" ") })
+	require.Greater(t, len(reads), 200, "the route list came from the real router")
+	want, err := json.MarshalIndent(reads, "", "  ")
+	require.NoError(t, err)
+	want = append(want, '\n')
+	if *updateRoutePermissions {
+		require.NoError(t, os.WriteFile(readRoutesFile, want, 0o644))
+	}
+	got, err := os.ReadFile(readRoutesFile)
 	require.NoError(t, err)
 	assert.Equal(t, string(want), string(got), "stale; regenerate with make permission-catalog")
 }

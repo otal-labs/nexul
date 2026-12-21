@@ -30,10 +30,10 @@ import (
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
-var updateLiveTopics = flag.Bool("update-live-topics", false, "rewrite the browser's copy of the pushed topic list")
+var updateLiveTopics = flag.Bool("update-live-topics", false, "rewrite the clients' copy of the pushed topic list")
 
-// liveTopicsFile is what the browser's contract test reads to check its topic map against the rules.
-const liveTopicsFile = "../../web/src/hooks/liveTopics.generated.json"
+// liveTopicsFile is what the web and phone contract tests read to check their topic maps against the rules.
+const liveTopicsFile = "../../client-core/liveTopics.generated.json"
 
 // allows is frame's check for one person.
 func (a liveAudience) allows(ctx context.Context, topic string, payload any) bool {

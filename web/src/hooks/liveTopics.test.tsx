@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import pushed from "@/hooks/liveTopics.generated.json";
+import pushed from "@nexul/client-core/liveTopics.generated.json";
 import { followedTopics as followed } from "@/hooks/useLiveEvents";
 
 // Topics the server pushes that the browser leaves alone on purpose, each with why.

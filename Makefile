@@ -76,10 +76,10 @@ event-schemas:
 	go test ./internal/eventcatalog -run TestSchemas_MatchThePublishedContract -update-event-schemas
 	bun run --cwd sdk generate:events
 
-# Rewrites the clients' typed copy of the permission catalog and the route permissions they check their writes against.
+# Rewrites the clients' typed copy of the permission catalog, the route permissions they check their writes against, and the GET routes they check their reads against.
 permission-catalog:
 	go test ./internal/platform/permissions -run TestPermissionActionsFile_MatchesTheCatalog -update-permission-catalog
-	go test ./server/cmd -run TestRoutePermissionsFile_MatchesTheRoutes -update-permission-catalog
+	go test ./server/cmd -run 'TestRoutePermissionsFile_MatchesTheRoutes|TestReadRoutesFile_MatchesTheRouter' -update-permission-catalog
 
 # Appends new migrations to the ledger of shipped ones; a shipped migration's line is never rewritten.
 migrations-ledger:

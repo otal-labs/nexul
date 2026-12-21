@@ -13,7 +13,7 @@ import type { MeResponse } from "@/models/User";
 import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
 
 // Topics that can change what the person named as user_id, or the holders of the role named as role_id, may do.
-const permissionTopics = new Set([
+export const permissionTopics = new Set([
   "workspace.member.added",
   "workspace.member.removed",
   "workspace.member.updated",

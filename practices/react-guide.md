@@ -1003,8 +1003,8 @@ onto the socket, except the few in `directLiveTopics` that it pushes itself,
 and each rule decides who receives its topic; a topic without a rule reaches
 nobody, and `TestLiveRules_BridgedTopicsArePublished` fails when a rule names
 a topic the event catalog does not publish. `make live-topics` writes the rules' topics to
-`web/src/hooks/liveTopics.generated.json`, and two more tests hold the
-server and the browser together:
+`client-core/liveTopics.generated.json`, and two more tests hold the
+server and the browser together (the phone's is in `practices/native.md`):
 
 - `TestLiveTopicsFile_MatchesTheRules` (Go) fails when the generated file is
   stale, the way `sqlc diff` does.
