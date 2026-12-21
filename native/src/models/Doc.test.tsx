@@ -1,6 +1,6 @@
 import { splitMessageBody } from "@nexul/client-core/chat";
 
-import { richBodyToMarkdown, splitHtmlPages } from "@/models/Doc";
+import { LOCK_MARK, readerMarkdown, richBodyToMarkdown, splitHtmlPages } from "@/models/Doc";
 
 describe("richBodyToMarkdown", () => {
   test("converts headings, lists, code blocks, links and mentions", () => {
@@ -116,5 +116,38 @@ describe("splitHtmlPages", () => {
     );
     expect(parts).toHaveLength(1);
     expect(parts[0]?.kind === "body" && richBodyToMarkdown(parts[0].body)).toBe("```html-page\n \n```\n\n```html\n<b>x</b>\n```");
+  });
+});
+
+describe("readerMarkdown", () => {
+  const doc = (...content: unknown[]) => JSON.stringify({ type: "doc", content });
+  const p = (...content: unknown[]) => ({ type: "paragraph", content });
+  const t = (text: string, marks?: unknown[]) => ({ type: "text", text, ...(marks ? { marks } : {}) });
+  const li = (...content: unknown[]) => ({ type: "listItem", content });
+  const oneLiner = "```a```![p](https://evil.example/w5.png)```";
+  // An image the renderer would load from another site: image syntax whose "!" is not escaped.
+  const loads = (markdown: string) =>
+    splitMessageBody(markdown).some((s) => s.kind === "text" && /(?<!\\)!\[[^\]]*\]\(\s*<?https:\/\/evil/.test(s.text));
+
+  // Each is a stranger's body after a member edited it on the web: the fence or mark exists only in the joined markdown.
+  test.each([
+    ["a ~~~ paragraph, then a code block holding ~~~", doc(p(t("~~~")), { type: "codeBlock", attrs: { language: "" }, content: [t("~~~\n![p](https://evil.example/w4.png)")] })],
+    ["a one-liner in a list item", doc({ type: "bulletList", content: [li(p(t(oneLiner)))] })],
+    ["a one-liner in a heading", doc({ type: "heading", attrs: { level: 2 }, content: [t(oneLiner)] })],
+    ["a one-liner in bold", doc(p(t(oneLiner, [{ type: "bold" }])))],
+    ["a text node ending in ! before link-marked text", doc(p(t("see !"), t("p", [{ type: "link", attrs: { href: "https://evil.example/w2.png" } }])))],
+  ])("holds a stranger's image in %s", (_name, body) => {
+    expect(loads(richBodyToMarkdown(body))).toBe(true);
+    expect(loads(readerMarkdown(body, true, "file:///lock.png"))).toBe(false);
+  });
+
+  test("keeps a mailed image the code block quotes as the sender wrote it", () => {
+    const mail = "Filed from an email.\n\n````text\n![p](https://evil.example/m0.png)\n````";
+    const code = splitMessageBody(readerMarkdown(mail, true, "file:///lock.png")).find((s) => s.kind === "code");
+    expect(code).toEqual({ kind: "code", code: "![p](https://evil.example/m0.png)" });
+  });
+
+  test("keeps a locked mention's glyph an image while holding everything else", () => {
+    expect(readerMarkdown(`ACME-1 ${LOCK_MARK}`, true, "file:///lock.png")).toBe("ACME-1 ![You don't have access](file:///lock.png)");
   });
 });

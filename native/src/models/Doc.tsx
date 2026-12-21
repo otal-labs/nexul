@@ -1,7 +1,7 @@
 import type { MentionRef, MentionType } from "@nexul/client-core/mention";
 import { fenceFor } from "@nexul/client-core/chat";
 import { HTML_PAGE_LANGUAGE } from "@nexul/client-core/htmlPage";
-import { holdOutsideImages, holdsImage, imageHost } from "@nexul/client-core/ticketText";
+import { holdOutsideImages } from "@nexul/client-core/ticketText";
 
 export interface DocListItem {
   id: string;
@@ -191,23 +191,15 @@ export const richBodyToMarkdown = (body: string, nameFor: MentionName = () => un
     .join("\n\n");
 };
 
-const holdNodes = (nodes: RichNode[]): RichNode[] =>
-  nodes.map((node) => {
-    if (node.type === "image" && holdsImage(String(node.attrs?.src ?? ""))) {
-      const src = String(node.attrs?.src ?? "");
-      return { type: "paragraph", content: [{ type: "text", text: `[Show image from ${imageHost(src)}](${src})` }] };
-    }
-    if (node.type === "codeBlock") return node;
-    if (node.type === "text") return { ...node, text: holdOutsideImages(node.text ?? "") };
-    return node.content ? { ...node, content: holdNodes(node.content) } : node;
-  });
+// Stands for the lock image a locked mention ends with until images are held, so holding never takes the glyph for a
+// stranger's image; any copy of it in the text becomes the same harmless local glyph.
+export const LOCK_MARK = "\uE000lock\uE000";
 
-// A body whose images from other sites wait for the reader (ticketText's rule): each becomes a link, in a structured
-// body's image nodes and in the text the phone renders as markdown, so opening it fetches nothing from elsewhere.
-export const holdBodyImages = (body: string): string => {
-  const blocks = parseRichBody(body);
-  if (!blocks) return holdOutsideImages(body);
-  return JSON.stringify({ type: "doc", content: holdNodes(blocks) });
+// The markdown the reader renders for one body part: a stranger's images are held in exactly that text, so a fence or
+// a mark that only the joined text shows is judged as the renderer will read it (ticketText's rule).
+export const readerMarkdown = (body: string, hold: boolean, lockImage: string, nameFor?: MentionName, write?: MentionWriter): string => {
+  const markdown = richBodyToMarkdown(body, nameFor, write);
+  return (hold ? holdOutsideImages(markdown) : markdown).replaceAll(LOCK_MARK, `![You don't have access](${lockImage})`);
 };
 
 export type DocBodyPart = { kind: "body"; body: string } | { kind: "page"; code: string };

@@ -11,7 +11,7 @@ import { HtmlPageView } from "@/components/docs/HtmlPageView";
 import { useResolveMentions } from "@/hooks/MentionHooks";
 import { useMentionName } from "@/hooks/PeopleHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
-import { holdBodyImages, linkMention, mentionRefs, richBodyToMarkdown, splitHtmlPages, type MentionWriter } from "@/models/Doc";
+import { linkMention, LOCK_MARK, mentionRefs, readerMarkdown, splitHtmlPages, type MentionWriter } from "@/models/Doc";
 import { taskStarts } from "@/models/TaskList";
 
 // The markdown renderer takes only images inline, so the lock is a bundled glyph per theme (web/scripts/generateIcons.ts).
@@ -32,8 +32,7 @@ interface DocBodyProps {
 
 // Doc and ticket bodies are canonical Tiptap JSON (ADR 0026); richBodyToMarkdown converts them so the reader renders
 // through the same markdown component Chat uses, rather than a second hand-rolled one, with people named live.
-export const DocBody = ({ body: raw, pageAuthor, holdOutsideImages = false, onTaskPress }: DocBodyProps) => {
-  const body = useMemo(() => (holdOutsideImages ? holdBodyImages(raw) : raw), [raw, holdOutsideImages]);
+export const DocBody = ({ body, pageAuthor, holdOutsideImages = false, onTaskPress }: DocBodyProps) => {
   const workspace = useSelectedWorkspace();
   const nameFor = useMentionName(workspace?.id);
   const refs = useMemo(() => mentionRefs(body), [body]);
@@ -46,10 +45,10 @@ export const DocBody = ({ body: raw, pageAuthor, holdOutsideImages = false, onTa
     const chip = chips?.find((c) => c.type === type && c.id === id);
     const text = mentionChipText(type, workspace?.mention_chip_template ?? "", chip, label, id);
     if (chip?.can_open) return linkMention(type, id, text);
-    return `${text} ![You don't have access](${lock})`;
+    return `${text} ${LOCK_MARK}`;
   };
 
-  const markdowns = parts.map((part) => (part.kind === "body" ? richBodyToMarkdown(part.body, nameFor, write) : ""));
+  const markdowns = parts.map((part) => (part.kind === "body" ? readerMarkdown(part.body, holdOutsideImages, lock, nameFor, write) : ""));
   const starts = taskStarts(markdowns);
   return parts.map((part, i) => (
     <Fragment key={i}>
