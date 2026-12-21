@@ -1,3 +1,5 @@
+import type { NotificationDestination } from "@nexul/client-core/notificationDestinations";
+
 import { DestinationForm } from "@/components/notifications/DestinationForm";
 import type { RowAction } from "@/components/settings/RowActionsMenu";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
@@ -8,7 +10,6 @@ import {
   destinationFormValues,
   destinationPatchOf,
   type DestinationFormData,
-  type NotificationDestination,
 } from "@/models/NotificationDestination";
 
 const write = { permission: "destinations:write" as const };

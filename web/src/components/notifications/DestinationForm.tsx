@@ -1,11 +1,13 @@
 import { Controller } from "react-hook-form";
 
+import { DESTINATION_KINDS, destinationKindLabel } from "@nexul/client-core/notificationDestinations";
+
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { FormInput } from "@/components/FormInput";
 import { DestinationEventsField } from "@/components/notifications/DestinationEventsField";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
-import { DESTINATION_KINDS, PROJECT_ALL, destinationKindLabel, type DestinationFormData } from "@/models/NotificationDestination";
+import { PROJECT_ALL, type DestinationFormData } from "@/models/NotificationDestination";
 
 const urlPlaceholder: Record<DestinationFormData["kind"], string> = {
   slack: "https://hooks.slack.com/services/…",

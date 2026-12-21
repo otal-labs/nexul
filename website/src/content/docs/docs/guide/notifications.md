@@ -71,6 +71,10 @@ The switch on a row turns a destination off and on. **Edit** changes its name, U
 
 Reading the list and the log takes `destinations:read`; adding, changing, testing, rotating and deleting take `destinations:write`. The Owner role holds both. Give them to other roles on the workspace's **Access** page.
 
+## On the phone
+
+**More → Notification destinations** lists the workspace's destinations for whoever holds `destinations:read`, each with its type, host, last send and switch. Tap one to see its events and who it sends as, press **Send test**, and read its last 50 sends. The list follows changes made on the web as they happen. Adding, editing and deleting stay on the web.
+
 ## Over MCP
 
 `notification_list` with `workspace_id` and `destinations: true` lists a workspace's destinations, each with its last send, and with `destination_id` that destination's last 50 sends. `workspace_update` takes one of `add_destination` (`name`, `kind`, `url`, `events`, optional `project_id` and, for a webhook, `secret`), `update_destination` (with `rotate_secret`), `test_destination` or `remove_destination` per call. A URL is never returned; a signing secret Nexul makes comes back once, as `new_secret`, in the answer of the call that made it. An app signed in through the browser can't be handed one: it passes its own `secret`, and rotating is done on the web page or with a personal access token.

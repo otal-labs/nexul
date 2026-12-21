@@ -33,6 +33,7 @@ export const NotificationKind = {
   MemoryProposed: "memory.proposed",
   AgentAsked: "chat.agent_asked",
   BackupFailed: "instance.backup_failed",
+  DestinationSwitchedOff: "notification.destination_switched_off",
   RestoreChanged: "instance.restore_changed",
   ShippedDigest: "shipped.digest",
 } as const;
@@ -59,6 +60,8 @@ export const SubjectType = {
   MemoryProposals: "memory_proposals",
   // Opens the chat thread, where an agent's question waits for Let my Agent answer or Decline.
   Conversation: "conversation",
+  // Opens the notification destination under More, where it is switched back on.
+  Destination: "destination",
   // Opens the instance's backups under More, with the notice's title; the id is the backup's name.
   Backups: "backups",
   // Opens a week's what-shipped digest; the id is the project's and the week ends at the notice's created_at.

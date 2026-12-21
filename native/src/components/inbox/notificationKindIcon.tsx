@@ -1,5 +1,6 @@
 import ArrowRightLeft from "lucide-react-native/icons/arrow-right-left";
 import AtSign from "lucide-react-native/icons/at-sign";
+import BellOff from "lucide-react-native/icons/bell-off";
 import BellRing from "lucide-react-native/icons/bell-ring";
 import Brain from "lucide-react-native/icons/brain";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
@@ -62,6 +63,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.MemoryProposed]: Lightbulb,
   [NotificationKind.AgentAsked]: MessageCircleQuestion,
   [NotificationKind.BackupFailed]: DatabaseBackup,
+  [NotificationKind.DestinationSwitchedOff]: BellOff,
   [NotificationKind.RestoreChanged]: DatabaseBackup,
   [NotificationKind.ShippedDigest]: PackageCheck,
 };
@@ -76,6 +78,7 @@ export const notificationKindTone: Partial<Record<NotificationKind, "destructive
   [NotificationKind.CheckRecovered]: "success",
   [NotificationKind.CertificateExpiring]: "warning",
   [NotificationKind.CheckSwitchedOff]: "warning",
+  [NotificationKind.DestinationSwitchedOff]: "warning",
   [NotificationKind.PlayRunWaiting]: "warning",
   [NotificationKind.TicketDueSoon]: "warning",
   [NotificationKind.AgentAsked]: "warning",
