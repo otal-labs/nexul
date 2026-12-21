@@ -4,6 +4,7 @@ import { Pressable } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { Text } from "@/components/ui/text";
+import { haptics } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 
 interface PickerRowProps {
@@ -23,7 +24,11 @@ export const PickerRow = ({ label, selected, onPress, leading, meta, disabled = 
       role="radio"
       aria-checked={selected}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        // Tapping the current choice only closes the sheet, which is navigation, not a selection.
+        if (!selected) haptics.selection();
+        onPress();
+      }}
       className={cn("min-h-[52px] flex-row items-center gap-3 px-5 py-2.5 active:bg-accent", disabled && "opacity-50")}
     >
       {leading}

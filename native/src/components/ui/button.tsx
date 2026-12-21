@@ -4,6 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { Platform, Pressable, type View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { haptics } from '@/lib/haptics';
 import { ease, useReducedMotion } from '@/lib/motion';
 
 const buttonVariants = cva(
@@ -107,7 +108,8 @@ type ButtonProps = Omit<React.ComponentProps<typeof Pressable>, 'ref'> &
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 // A labelled button presses to 0.97 on the finger's touch and lets go over 150ms, as on the web; never under reduced motion.
-function Button({ className, variant, size, onPressIn, onPressOut, disabled, ...props }: ButtonProps) {
+// A destructive press is the confirm itself, so it warns in the hand as well as in red.
+function Button({ className, variant, size, onPress, onPressIn, onPressOut, disabled, ...props }: ButtonProps) {
   // A busy button blocks presses but keeps its fill and text: grey would read as not allowed.
   const busy = props['aria-busy'] === true;
   const greyed = !!disabled && !busy;
@@ -127,6 +129,10 @@ function Button({ className, variant, size, onPressIn, onPressOut, disabled, ...
         onPressOut={(e) => {
           pressed.set(withTiming(1, { duration: 150, easing: ease.out }));
           onPressOut?.(e);
+        }}
+        onPress={(e) => {
+          if (variant === 'destructive') haptics.warning();
+          onPress?.(e);
         }}
         {...props}
         disabled={disabled || busy || undefined}

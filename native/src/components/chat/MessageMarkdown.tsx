@@ -8,6 +8,7 @@ import { formatDiscordTime, hasRelativeTime, splitDiscordTimes } from "@nexul/cl
 
 import { DiscordTimePopover, type OpenTime } from "@/components/chat/DiscordTimePopover";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
+import { haptics } from "@/lib/haptics";
 import { useClockStore } from "@/stores/clockStore";
 import { useSessionStore } from "@/stores/sessionStore";
 
@@ -137,7 +138,11 @@ export const MessageMarkdown = ({ markdown, onTaskPress }: MessageMarkdownProps)
         markdownStyle={useMarkdownStyle()}
         onLinkPress={onLinkPress}
         enableTaskListItemToggle={!!onTaskPress}
-        onTaskListItemPress={({ index, text }) => onTaskPress?.(index, text)}
+        onTaskListItemPress={({ index, text }) => {
+          if (!onTaskPress) return;
+          haptics.toggle();
+          onTaskPress(index, text);
+        }}
       />
       <DiscordTimePopover open={open} onClose={() => setOpen(null)} />
     </>

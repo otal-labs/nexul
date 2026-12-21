@@ -7,10 +7,12 @@ import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { DocChangesPanel } from "@/components/docs/changes/DocChangesPanel";
+import { haptics } from "@/lib/haptics";
 import type { Doc } from "@/models/Doc";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
+jest.mock("@/lib/haptics", () => ({ haptics: { success: jest.fn(), warning: jest.fn() } }));
 
 const doc = { id: "d-1", project_id: "p-1", title: "Runbook", body: "" } as Doc;
 const current = "# Runbook\nWhen the site is down:\nRestart the web service.\nCheck the logs.";
@@ -36,6 +38,8 @@ beforeEach(() => {
   changes = { open: 1, can_decide: true, current, items: [request("cr-1")] };
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   jest.mocked(api.post).mockReset();
+  jest.mocked(haptics.success).mockClear();
+  jest.mocked(haptics.warning).mockClear();
   jest.mocked(api.get).mockReset().mockImplementation(async (url: string) => {
     if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
     if (url === "/api/workspaces/ws-1/me") return me;
@@ -54,6 +58,7 @@ describe("DocChangesPanel", () => {
 
     expect(await screen.findByText(/the doc changed since this was proposed/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Accept the change from Alice" })).toBeTruthy();
+    expect(haptics.success).not.toHaveBeenCalled();
   });
 
   test("a stale request says why and can only be declined", async () => {
@@ -66,6 +71,7 @@ describe("DocChangesPanel", () => {
     await userEvent.setup().press(screen.getByRole("button", { name: "Decline the change from Alice" }));
 
     expect(api.post).toHaveBeenCalledWith("/api/docs/d-1/change-requests/cr-1/decline");
+    await waitFor(() => expect(haptics.warning).toHaveBeenCalledTimes(1));
   });
 
   test("shows the proposal as plain lines against the live text, and Accept sends it and clears it", async () => {
@@ -80,6 +86,7 @@ describe("DocChangesPanel", () => {
 
     expect(api.post).toHaveBeenCalledWith("/api/docs/d-1/change-requests/cr-1/accept");
     await waitFor(() => expect(screen.queryByLabelText("Change from Alice")).toBeNull());
+    expect(haptics.success).toHaveBeenCalledTimes(1);
   });
 
   test("someone who can't review sees how many wait and who reviews them, with nothing to decide", async () => {

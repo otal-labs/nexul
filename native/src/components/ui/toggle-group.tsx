@@ -1,6 +1,7 @@
 import { Icon } from '@/components/ui/icon';
 import { TextClassContext } from '@/components/ui/text';
 import { toggleVariants } from '@/components/ui/toggle';
+import { haptics } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
 import * as ToggleGroupPrimitive from '@rn-primitives/toggle-group';
 import type { VariantProps } from 'class-variance-authority';
@@ -58,6 +59,7 @@ function ToggleGroupItem({
   }) {
   const context = useToggleGroupContext();
   const { value } = ToggleGroupPrimitive.useRootContext();
+  const selected = ToggleGroupPrimitive.utils.getIsSelected(value, props.value);
 
   return (
     <TextClassContext.Provider
@@ -85,7 +87,11 @@ function ToggleGroupItem({
           }),
           className
         )}
-        {...props}>
+        {...props}
+        onPress={(e) => {
+          if (!selected) haptics.selection();
+          props.onPress?.(e);
+        }}>
         {children}
       </ToggleGroupPrimitive.Item>
     </TextClassContext.Provider>

@@ -3,10 +3,32 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { Toggle } from "@/components/ui/toggle";
+import { haptics } from "@/lib/haptics";
+
+jest.mock("@/lib/haptics", () => ({ haptics: { warning: jest.fn() } }));
 
 const classOf = (name: string) => String(screen.getByRole("button", { name }).props.className ?? "");
 
 describe("Button", () => {
+  it("warns in the hand when a destructive button confirms, and only then", async () => {
+    const onPress = jest.fn();
+    await render(
+      <>
+        <Button variant="destructive" onPress={onPress}>
+          <Text>Delete</Text>
+        </Button>
+        <Button onPress={onPress}>
+          <Text>Save</Text>
+        </Button>
+      </>,
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    expect(haptics.warning).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+    expect(haptics.warning).toHaveBeenCalledTimes(1);
+    expect(onPress).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["default", "destructive", "secondary", "outline"] as const)("draws a disabled %s button with no fill and no lower opacity", async (variant) => {
     await render(
       <Button variant={variant} disabled>
