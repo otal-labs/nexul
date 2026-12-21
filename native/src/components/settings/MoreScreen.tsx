@@ -13,6 +13,7 @@ import Server from "lucide-react-native/icons/server";
 import Settings from "lucide-react-native/icons/settings";
 import UserCheck from "lucide-react-native/icons/user-check";
 import ShieldCheck from "lucide-react-native/icons/shield-check";
+import Workflow from "lucide-react-native/icons/workflow";
 import Zap from "lucide-react-native/icons/zap";
 import { ScrollView, View } from "react-native";
 
@@ -42,6 +43,7 @@ export const MoreScreen = () => {
   const showDestinations = useShowDestinationsRow();
   const showExports = useShowExportsRow();
   const showPlays = useAreaAccess()?.("plays") === true;
+  const showAutomations = useAreaAccess()?.("automations") === true;
   const showMemories = useAreaAccess()?.("memories") === true;
   // The server lets only a workspace Owner import.
   const showImport = useFetchMyRole().data?.roles?.some((role) => role.is_owner) === true;
@@ -57,6 +59,7 @@ export const MoreScreen = () => {
             <SettingsRow icon={FileText} label="Docs" onPress={() => router.push("/more/docs")} />
             {showMemories && <SettingsRow icon={Brain} label="Memories" onPress={() => router.push("/more/memories")} />}
             {showPlays && <SettingsRow icon={Zap} label="Plays" onPress={() => router.push("/more/plays")} />}
+            {showAutomations && <SettingsRow icon={Workflow} label="Automations" onPress={() => router.push("/more/automations")} />}
             {showRunners && <SettingsRow icon={Server} label="Runners" onPress={() => router.push("/more/runners")} />}
             {showDestinations && <SettingsRow icon={BellRing} label="Notification destinations" onPress={() => router.push("/more/destinations")} />}
             {showExports && <SettingsRow icon={FileArchive} label="Exports" onPress={() => router.push("/more/exports")} />}

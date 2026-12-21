@@ -1,10 +1,9 @@
 import { CheckCircle2, XCircle } from "lucide-react";
 
-import { formatDurationMs } from "@nexul/client-core/duration";
+import { KEPT_FROM_EARLIER, keptFromEarlier, stepTiming, type AutomationRunStep } from "@nexul/client-core/automationRun";
 
 import { AutomationStepStatus } from "@/enums/Automation";
 import { cn } from "@/lib/utils";
-import type { AutomationRunStep } from "@/models/AutomationRun";
 
 interface AutomationRunStepListProps {
   runId: string;
@@ -25,12 +24,9 @@ export const AutomationRunStepList = ({ runId, steps }: AutomationRunStepListPro
             <span className="min-w-0 break-words">
               {step.name}
               {step.error && <span className="block text-destructive">{step.error}</span>}
-              {step.run_id !== runId && <span className="block text-muted-foreground">Kept from an earlier run</span>}
+              {keptFromEarlier(step, runId) && <span className="block text-muted-foreground">{KEPT_FROM_EARLIER}</span>}
             </span>
-            <span className="text-right text-muted-foreground tabular-nums">
-              {step.attempts > 1 && <span className="mr-3">{step.attempts} tries</span>}
-              {formatDurationMs(Date.parse(step.finished_at) - Date.parse(step.started_at))}
-            </span>
+            <span className="text-right text-muted-foreground tabular-nums">{stepTiming(step)}</span>
           </li>
         );
       })}

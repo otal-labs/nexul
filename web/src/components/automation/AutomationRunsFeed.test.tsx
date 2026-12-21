@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AutomationRunsFeed } from "@/components/automation/AutomationRunsFeed";
 import { AutomationKind, AutomationRunOutcome } from "@/enums/Automation";
 import type { Automation } from "@/models/Automation";
-import type { AutomationRun } from "@/models/AutomationRun";
+import type { AutomationRun } from "@nexul/client-core/automationRun";
 import { formatClockTime } from "@/utils/TimeUtility";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
-import type { AutomationRun } from "@/models/AutomationRun";
+import type { AutomationRun } from "@nexul/client-core/automationRun";
 
 export const getAutomationRunsKey = "getAutomationRuns";
 

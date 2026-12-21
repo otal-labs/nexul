@@ -1,0 +1,13 @@
+import type { AutomationRunOutcome } from "@nexul/client-core/automationRun";
+
+// The slice of internal/automations' Automation the phone reads; everything else is edited on the web.
+export interface Automation {
+  id: string;
+  workspace_id: string;
+  name: string;
+  description: string;
+  kind: "default" | "custom";
+  enabled: boolean;
+  subscriptions: string[];
+  last_run?: { outcome: AutomationRunOutcome; started_at: string; error?: string } | null;
+}
