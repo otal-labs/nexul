@@ -12,9 +12,11 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 
 const mockRouter = { back: jest.fn(), push: jest.fn() };
+const ticketParams = { playId: "pl-1", label: "Fix with AI", targetType: "ticket", targetId: "t-1", projectId: "p-1", stage: "progress" };
+const mockParams: { current: Record<string, string> } = { current: ticketParams };
 jest.mock("expo-router", () => ({
   useRouter: () => mockRouter,
-  useLocalSearchParams: () => ({ playId: "pl-1", label: "Fix with AI", targetType: "ticket", targetId: "t-1", projectId: "p-1", stage: "progress" }),
+  useLocalSearchParams: () => mockParams.current,
 }));
 
 let me: MyWorkspaceInfo;
@@ -30,6 +32,7 @@ const renderSheet = () => {
 };
 
 beforeEach(() => {
+  mockParams.current = ticketParams;
   me = { role_name: "Developer", permissions: ["plays:run"], show_locked_actions: false };
   inputs = undefined;
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
@@ -42,6 +45,7 @@ beforeEach(() => {
     if (url === "/api/workspaces/ws-1/plays/applicable?project_id=p-1&type=ticket&stage=progress") {
       return [{ id: "pl-1", label: "Fix with AI", type: "ticket", can_run: true, ...(inputs && { inputs }) }];
     }
+    if (url === "/api/workspaces/ws-1/plays/applicable?project_id=p-1&type=stack") return [{ id: "pl-9", label: "Investigate a crash", type: "stack", can_run: true }];
     throw new Error(`unexpected GET ${url}`);
   });
 });
@@ -125,5 +129,16 @@ describe("RunPlaySheet", () => {
 
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/me"));
     expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
+  });
+
+  test("a Diagnose run on a stack names the deploy it looks into", async () => {
+    mockParams.current = { playId: "pl-9", label: "Investigate a crash", targetType: "stack", targetId: "s-1", projectId: "p-1", stage: "", deployId: "d-1" };
+    jest.mocked(api.post).mockResolvedValue({ id: "r-7", target_type: "stack", target_id: "s-1" });
+    await renderSheet();
+
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Run" }));
+
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/more/runs/r-7"));
+    expect(api.post).toHaveBeenCalledWith("/api/plays/pl-9/run", expect.objectContaining({ target_type: "stack", target_id: "s-1", deploy_id: "d-1" }));
   });
 });

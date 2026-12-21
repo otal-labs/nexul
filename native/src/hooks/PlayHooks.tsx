@@ -58,6 +58,13 @@ export const useFetchApplicablePlays = (projectId: string, type: PlayType, stage
   });
 };
 
+// The workspace's Investigate a crash, when the viewer may run it on the project's stacks; read only when asked for.
+export const useInvestigatePlay = (projectId: string, enabled: boolean) => {
+  const workspaceId = useCurrentWorkspaceId() ?? "";
+  const { data } = useQuery({ ...applicablePlaysQuery.options(workspaceId, projectId, "stack", ""), enabled: enabled && workspaceId !== "" && projectId !== "" });
+  return data?.find((play) => play.builtin_key === "investigate-crash" && play.can_run);
+};
+
 // The ticket plays of every stage the viewer may run in the project: what "@Agent <play>" in a ticket's thread can start.
 export const useFetchTicketThreadPlays = (projectId: string | undefined) => {
   const workspaceId = useCurrentWorkspaceId() ?? "";

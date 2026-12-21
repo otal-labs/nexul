@@ -15,16 +15,17 @@ import { useFetchApplicablePlays } from "@/hooks/PlayHooks";
 import { useRunPlay } from "@/hooks/TrailHooks";
 import { runRoute, type PlayType } from "@/models/Play";
 
-// Starts the play on this ticket or doc with its inputs and this run's own instructions, then opens the run to watch it.
+// Starts the play on this ticket, doc or stack (with the deploy it diagnoses) with its inputs and this run's own instructions, then opens the run to watch it.
 export const RunPlaySheet = () => {
   const router = useRouter();
-  const { playId, label, targetType, targetId, projectId, stage } = useLocalSearchParams<{
+  const { playId, label, targetType, targetId, projectId, stage, deployId } = useLocalSearchParams<{
     playId: string;
     label: string;
     targetType: PlayType;
     targetId: string;
     projectId: string;
     stage?: string;
+    deployId?: string;
   }>();
   const [instructions, setInstructions] = useState("");
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -41,6 +42,7 @@ export const RunPlaySheet = () => {
         target_type: targetType,
         target_id: targetId,
         custom_instructions: instructions.trim(),
+        ...(deployId && { deploy_id: deployId }),
         ...(inputs.length > 0 && { inputs: Object.fromEntries(inputs.map((input) => [input.name, values[input.name] ?? ""])) }),
       } },
       {

@@ -3,6 +3,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 
 import { CancelDeployRow } from "@/components/deploys/CancelDeployRow";
+import { DiagnoseDeployRow } from "@/components/deploys/DiagnoseDeployRow";
 import { DeployLogLineRow } from "@/components/deploys/DeployLogLineRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
@@ -43,6 +44,7 @@ export const DeployScreen = () => {
       {deployError && <ErrorDisplay error={deployError} notFound="This deploy doesn't exist or was deleted." />}
       {deploy && <ScreenHeader title={OUTCOME[deploy.status] ?? deploy.status} meta={<DeployMeta deploy={deploy} />} className="pt-2" />}
       {deploy && <CancelDeployRow deploy={deploy} />}
+      {deploy && <DiagnoseDeployRow deploy={deploy} />}
       {logPending && <LoadingDisplay message="Loading the log" />}
       {logError && <ErrorDisplay error={logError} />}
       {lines && lines.length === 0 && (
