@@ -25,12 +25,13 @@ export const useFetchShippedDigest = () =>
     queryFn: () => api.get<{ on: boolean }>("/api/notifications/shipped-digest"),
   });
 
-// The switch moves at once and goes back if the server refuses.
+// The switch moves at once and goes back if the server refuses; a read still out is cancelled so its older answer can't flip it back.
 export const useSetShippedDigest = () => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: requires("none", (on: boolean) => api.put<{ on: boolean }>("/api/notifications/shipped-digest", { on })),
-    onMutate: (on) => {
+    onMutate: async (on) => {
+      await client.cancelQueries({ queryKey: [getShippedDigestKey] });
       const previous = client.getQueryData<{ on: boolean }>([getShippedDigestKey]);
       client.setQueryData([getShippedDigestKey], { on });
       return { previous };
