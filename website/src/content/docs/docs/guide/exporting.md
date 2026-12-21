@@ -29,7 +29,7 @@ Archived docs, deleted messages and the files they showed, chat outside ticket t
 
 ## On the phone
 
-**More → Exports** lists the workspace's latest exports for whoever may export, each with its project, state and what it holds, and updates as they finish. Your own ready export has **Download on the web**, which opens Configuration → Export in the browser: starting an export and saving its zip stay on the web.
+**More → Exports** lists the workspace's latest exports for whoever may export, each with its project, state and what it holds; your own exports update as they finish. Your own ready export has **Download on the web**, which opens Configuration → Export in the browser: starting an export and saving its zip stay on the web.
 
 ## From an agent
 
