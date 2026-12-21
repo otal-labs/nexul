@@ -7,6 +7,7 @@ import { ChatDayDivider } from "@/components/chat/ChatDayDivider";
 import { MessageArrival, type Arrival } from "@/components/chat/MessageArrival";
 import { MessageRow } from "@/components/chat/MessageRow";
 import { useFetchMe } from "@/hooks/AuthHooks";
+import { useTicketProjects } from "@/hooks/useTicketProjects";
 import { formatDayLabel } from "@/lib/time";
 import type { Message } from "@/models/Chat";
 
@@ -24,6 +25,7 @@ const dayOf = (iso: string) => new Date(iso).toDateString();
 export const MessageList = ({ messages }: MessageListProps) => {
   const { data: me } = useFetchMe(true);
   const meId = me?.user.id;
+  const mayFile = useTicketProjects().length > 0;
   // What was on screen when the thread opened never animates.
   const [seen] = useState(() => new Set(messages.map((m) => m.id)));
 
@@ -60,11 +62,12 @@ export const MessageList = ({ messages }: MessageListProps) => {
           {item.kind === "day" && <ChatDayDivider label={item.label} />}
           {item.kind === "message" && (
             <MessageArrival arrival={arrivalOf(item.message, item.own)}>
-              <MessageRow message={item.message} own={item.own} continuation={item.continuation} />
+              <MessageRow message={item.message} own={item.own} continuation={item.continuation} mayFile={mayFile} />
             </MessageArrival>
           )}
         </>
       )}
+      extraData={mayFile}
       estimatedItemSize={72}
       recycleItems={false}
       initialScrollAtEnd

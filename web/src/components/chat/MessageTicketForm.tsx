@@ -1,3 +1,5 @@
+import { messageTicketAudience } from "@nexul/client-core/messageTicket";
+
 import { FormInput } from "@/components/FormInput";
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { FormSelect } from "@/components/ticket/FormSelect";
@@ -25,9 +27,7 @@ export const MessageTicketForm = ({ messageId, projects }: MessageTicketFormProp
       <FormInput control={control} name="title" label="Title" autoFocus />
       <div className="space-y-1">
         <FormSelect control={control} name="project_id" label="Project" options={projects.map((p) => ({ value: p.id, label: p.name }))} />
-        <p className="text-xs text-muted-foreground">
-          The message and up to 10 of its files become visible to everyone who can see {project ? `${project.name}'s` : "this project's"} board.
-        </p>
+        <p className="text-xs text-muted-foreground">{messageTicketAudience(project?.name)}</p>
       </div>
     </div>
   );

@@ -43,7 +43,7 @@ A page never runs by itself, because it may load from the internet and so tell t
 
 ### Turn a message into a ticket
 
-A bug report that arrives in chat can go straight to the board. Hover the message (or tap it on a touch screen) and select the ticket button, pick a project and a title, and select **Create ticket**. The title starts as the message's first line. The ticket's description quotes the message, names who wrote it, and links back to the conversation; a person who wrote it is mentioned, so they hear about it if they can see the ticket. The first ten files attached to the message are copied onto the ticket; any more stay links that only the conversation's readers can open. People the message mentions are not told; only its author is.
+A bug report that arrives in chat can go straight to the board. Hover the message (or tap it on a touch screen) and select the ticket button, pick a project and a title, and select **Create ticket**. In the [phone app](/docs/guide/phone-app/), hold the message instead. The title starts as the message's first line. The ticket's description quotes the message, names who wrote it, and links back to the conversation; a person who wrote it is mentioned, so they hear about it if they can see the ticket. The first ten files attached to the message are copied onto the ticket; any more stay links that only the conversation's readers can open. People the message mentions are not told; only its author is.
 
 The message then shows a link to its ticket, for everyone who can see that ticket. A message makes one ticket: once it has one, the same button opens it. Delete the ticket and the message stays, without the link, and can be turned into a ticket again.
 
