@@ -1,5 +1,7 @@
 import { CircleCheck, CircleX, FileText, GitPullRequestIcon, History, ListChecks, ShieldCheck } from "lucide-react";
 
+import { isStalePass, shortDeployId, shortSha, type EvidenceItem } from "@nexul/client-core/ticketEvidence";
+
 import { DiscordMarkdown } from "@/components/chat/DiscordMarkdown";
 import { MessageImage } from "@/components/chat/MessageImage";
 import { ChecksBadge } from "@/components/codereview/ChecksBadge";
@@ -15,7 +17,6 @@ import { useFetchTicketEvidence } from "@/hooks/TicketEvidenceHooks";
 import { cn } from "@/lib/utils";
 import { attachmentPath } from "@/models/Attachment";
 import { CheckState } from "@/models/CodeReview";
-import { isStalePass, shortDeployId, shortSha, type EvidenceItem } from "@/models/TicketEvidence";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 interface TicketEvidenceSectionProps {

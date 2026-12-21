@@ -1,7 +1,8 @@
+import { formatDurationMs } from "@nexul/client-core/duration";
+
 import { AutomationRunOutcome } from "@/enums/Automation";
 import type { AutomationRun } from "@/models/AutomationRun";
 import { chatDayLabel } from "@/utils/ChatDayUtility";
-import { formatDurationMs } from "@/utils/TimeUtility";
 
 // The server's page: the runs list holds at most this many, so a full list is a window, not every run.
 export const RUNS_PAGE = 50;

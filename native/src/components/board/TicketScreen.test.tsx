@@ -42,6 +42,8 @@ const ticket = {
   labels: null,
 };
 let currentTicket: typeof ticket = ticket;
+const noEvidence = { heads: [], checks: [], tests: [], reports: [], proven: false };
+let evidence: object = noEvidence;
 const noLinks = { parent: null, children: [] };
 let links: object = noLinks;
 let myRole: MyWorkspaceInfo;
@@ -53,7 +55,7 @@ const mockGet = (url: string) => {
   if (url === "/api/workspaces/ws-1/me") return Promise.resolve(myRole);
   if (url === "/api/tickets/t-1") return Promise.resolve(currentTicket);
   if (url === "/api/tickets/t-1/ticket-links") return Promise.resolve(links);
-  if (url === "/api/tickets/t-1/evidence") return Promise.resolve({ checklist: { done: 1, total: 2 } });
+  if (url === "/api/tickets/t-1/evidence") return Promise.resolve(evidence);
   if (url.startsWith("/api/projects/")) return Promise.resolve(project);
   if (url.startsWith("/api/statuses")) return Promise.resolve(statuses);
   if (url.startsWith("/api/ticket-types")) return Promise.resolve(ticketTypes);
@@ -73,6 +75,7 @@ const renderScreen = async () => {
 beforeEach(() => {
   currentTicket = ticket;
   links = noLinks;
+  evidence = noEvidence;
   myRole = { role_name: "Developer", permissions: ["tickets:write"], show_locked_actions: false };
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   jest.mocked(api.get).mockReset().mockImplementation(mockGet);
@@ -155,13 +158,12 @@ describe("TicketScreen", () => {
     expect(mockPush).toHaveBeenCalledWith("/board/ticket/t-3");
   });
 
-  test("a Definition of done shows its count from the evidence, and a ticked box saves from the copy shown", async () => {
+  test("a ticked box saves from the copy shown", async () => {
     const body = "## Definition of done\n\n- [x] Tests added\n- [ ] Guide page updated";
     currentTicket = { ...ticket, body };
     jest.mocked(api.patch).mockResolvedValue({ ...currentTicket, body: body.replace("- [ ] Guide", "- [x] Guide"), updated_at: "2026-12-19T10:01:00Z" });
     await renderScreen();
 
-    expect(await screen.findByLabelText("1 of 2 done")).toBeTruthy();
     await waitFor(() => expect(screen.getByText(body).props.onTaskPress).toBeDefined());
     await act(async () => fireEvent(screen.getByText(body), "taskPress", 1, "Guide page updated"));
 
@@ -172,7 +174,7 @@ describe("TicketScreen", () => {
     });
   });
 
-  test("a body without the section reads no evidence, and a role that can't write the ticket can't tick", async () => {
+  test("a role that can't write the ticket can't tick", async () => {
     myRole = { role_name: "Client", permissions: ["tickets:read"], show_locked_actions: false };
     currentTicket = { ...ticket, body: "- [ ] Tests added" };
     await renderScreen();
@@ -180,7 +182,36 @@ describe("TicketScreen", () => {
     await act(async () => {});
 
     expect(screen.getByText("- [ ] Tests added").props.onTaskPress).toBeUndefined();
-    expect(api.get).not.toHaveBeenCalledWith("/api/tickets/t-1/evidence");
+  });
+
+  test("evidence lists checks, the test, the note and the Definition of done, and greys the test and note once the head moves", async () => {
+    const onHead = { heads: ["abc1234def"], stale: false, attachments: [], created_at: "2026-12-19T09:00:00Z", passed: true, author: "alice", message_id: "m-1" };
+    const shown = (stale: boolean, proven: boolean) => ({
+      heads: stale ? ["fff9999aaa"] : ["abc1234def"],
+      checks: [{ owner: "acme", repo: "shop", number: 7, state: stale ? "pending" : "passing", head_sha: stale ? "fff9999aaa" : "abc1234def" }],
+      test: { ...onHead, id: "r-1", kind: "test", by_agent: true, summary: "", stale },
+      note: { ...onHead, id: "n-1", kind: "note", by_agent: true, summary: "Added the reset link", stale },
+      checklist: { done: 2, total: 2 },
+      proven,
+      tests: [],
+      reports: [],
+    });
+    evidence = shown(false, true);
+    const client = await renderScreen();
+
+    expect(await screen.findByText("acme/shop#7")).toBeTruthy();
+    expect(screen.getByText("checks passing")).toBeTruthy();
+    expect(screen.getByText("Added the reset link")).toBeTruthy();
+    expect(screen.getByText("2 of 2 ticked")).toBeTruthy();
+    expect(screen.getByLabelText(/^Proven/)).toBeTruthy();
+    expect(screen.queryByText("older commit")).toBeNull();
+
+    evidence = shown(true, false);
+    await act(() => client.invalidateQueries({ queryKey: ["getTicketEvidence", "t-1"] }));
+
+    expect(await screen.findAllByText("older commit")).toHaveLength(2);
+    expect(screen.getByText("Passed on an older commit")).toBeTruthy();
+    expect(screen.queryByLabelText(/^Proven/)).toBeNull();
   });
 
   test("a save refused because the body moved shows why and keeps the body the server has", async () => {

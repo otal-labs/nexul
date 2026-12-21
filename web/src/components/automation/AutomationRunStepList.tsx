@@ -1,9 +1,10 @@
 import { CheckCircle2, XCircle } from "lucide-react";
 
+import { formatDurationMs } from "@nexul/client-core/duration";
+
 import { AutomationStepStatus } from "@/enums/Automation";
 import { cn } from "@/lib/utils";
 import type { AutomationRunStep } from "@/models/AutomationRun";
-import { formatDurationMs } from "@/utils/TimeUtility";
 
 interface AutomationRunStepListProps {
   runId: string;

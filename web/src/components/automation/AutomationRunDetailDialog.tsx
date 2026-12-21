@@ -1,3 +1,5 @@
+import { formatDurationMs } from "@nexul/client-core/duration";
+
 import { AutomationRunLogView } from "@/components/automation/AutomationRunLogView";
 import { AutomationRunOutcomeBadge } from "@/components/automation/AutomationRunOutcomeBadge";
 import { AutomationRunStepList } from "@/components/automation/AutomationRunStepList";
@@ -5,7 +7,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useFetchAutomationRun } from "@/hooks/AutomationRunHooks";
-import { formatDurationMs, formatVersionTime } from "@/utils/TimeUtility";
+import { formatVersionTime } from "@/utils/TimeUtility";
 
 interface AutomationRunDetailDialogProps {
   automationId: string;

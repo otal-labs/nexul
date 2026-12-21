@@ -22,6 +22,7 @@ export type BoardRow =
       typeName: string | undefined;
       typeColor: string | undefined;
       progress: SubProgress | undefined;
+      proven: boolean;
     };
 
 // A status the viewer never folded or opened starts folded when it is a done status, since finished work is counted, not read.
@@ -34,6 +35,7 @@ export const buildBoardRows = (
   ticketTypes: TicketType[] | undefined,
   folds: Record<string, boolean> | undefined,
   subProgress: SubProgressByTicket | undefined,
+  proven: Record<string, boolean> | undefined,
 ): BoardRow[] => {
   const types = new Map(ticketTypes?.map((type) => [type.id, type]));
   const byStatus = new Map<string, Ticket[]>();
@@ -51,7 +53,7 @@ export const buildBoardRows = (
       head,
       ...column.map((ticket): BoardRow => {
         const type = types.get(ticket.type_id);
-        return { kind: "ticket", key: ticket.id, ticket, stage: status.kind, typeName: type?.name, typeColor: type?.color, progress: subProgress?.[ticket.id] };
+        return { kind: "ticket", key: ticket.id, ticket, stage: status.kind, typeName: type?.name, typeColor: type?.color, progress: subProgress?.[ticket.id], proven: proven?.[ticket.id] === true };
       }),
     ];
   });

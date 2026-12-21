@@ -1,6 +1,7 @@
+import { failureLabels, type EvidenceItem, type FailureLabel } from "@nexul/client-core/ticketEvidence";
+
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useClassifyTest } from "@/hooks/TicketEvidenceHooks";
-import { failureLabels, type EvidenceItem, type FailureLabel } from "@/models/TicketEvidence";
 
 // A person's label overrides the play's, and a later classify run reads it (ADR 0284).
 export const FailureLabelSelect = ({ ticketId, test }: { ticketId: string; test: EvidenceItem }) => {

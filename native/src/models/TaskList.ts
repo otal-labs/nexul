@@ -109,8 +109,3 @@ export const toggleTask = (body: string, index: number, text: string): string | 
   if (!walk.flipped) return null;
   return JSON.stringify(Array.isArray(JSON.parse(body)) ? nodes : { type: "doc", content: nodes });
 };
-
-const DONE_SECTION = /^#{1,6}[ \t]+definition of done[ \t]*$/im;
-
-// Whether a body has a Definition of done heading, so a ticket without one reads no evidence for it.
-export const hasDoneSection = (markdown: string): boolean => DONE_SECTION.test(markdown);

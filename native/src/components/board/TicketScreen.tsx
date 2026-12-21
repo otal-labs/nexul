@@ -1,7 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import CircleCheck from "lucide-react-native/icons/circle-check";
 import MessageSquare from "lucide-react-native/icons/message-square";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
@@ -10,6 +9,7 @@ import { reportedByMember, TICKET_PAGE_AUTHOR } from "@nexul/client-core/ticketT
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { TicketClaimField } from "@/components/board/TicketClaim";
+import { TicketEvidenceSection } from "@/components/board/TicketEvidenceSection";
 import { TicketPerson } from "@/components/board/TicketPeople";
 import { TicketPriorityField } from "@/components/board/TicketPriorityField";
 import { TicketSubTicketsSection } from "@/components/board/TicketSubTicketsSection";
@@ -32,12 +32,10 @@ import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useActionState } from "@/hooks/useActionState";
-import { useFetchTicketEvidence } from "@/hooks/TicketEvidenceHooks";
 import { useFetchTicket, useOpenTicketThread, useReleaseTicketClaim, useSetTicketPerson, useTickTicketTask } from "@/hooks/TicketHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
-import { richBodyToMarkdown } from "@/models/Doc";
-import { hasDoneSection, toggleTask } from "@/models/TaskList";
+import { toggleTask } from "@/models/TaskList";
 import { ticketKey, TicketRole } from "@/models/Ticket";
 
 // The record's mono id under its title, the web detail header's id chip.
@@ -55,15 +53,12 @@ export const TicketScreen = () => {
   const setPerson = useSetTicketPerson();
   const openThread = useOpenTicketThread();
   const releaseClaim = useReleaseTicketClaim();
-  const [muted, success] = useCSSVariable(["--color-muted-foreground", "--color-success"]);
+  const [muted] = useCSSVariable(["--color-muted-foreground"]);
   const tick = useTickTicketTask();
   const canTick = useActionState({ permission: "tickets:write", projectId: ticket?.project_id }).state === "live";
   // A refused tick remounts the body, so the box the renderer flipped on the tap goes back to what was saved.
   const [refusals, setRefusals] = useState(0);
   const [moved, setMoved] = useState(false);
-  const withDoneSection = useMemo(() => !!ticket && hasDoneSection(richBodyToMarkdown(ticket.body)), [ticket]);
-  const { data: evidence } = useFetchTicketEvidence(withDoneSection ? ticket?.id : undefined);
-  const checklist = withDoneSection ? evidence?.checklist : undefined;
 
   const status = statuses?.find((s) => s.id === ticket?.status);
   const type = ticketTypes?.find((t) => t.id === ticket?.type_id);
@@ -125,14 +120,6 @@ export const TicketScreen = () => {
                   />
                 </FactRow>
               )}
-              {checklist && (
-                <FactRow label="Definition of done">
-                  {checklist.done === checklist.total && <CircleCheck size={16} color={String(success)} />}
-                  <Text className="font-mono text-sm" aria-label={`${checklist.done} of ${checklist.total} done`}>
-                    {checklist.done}/{checklist.total}
-                  </Text>
-                </FactRow>
-              )}
               <FactRow label="Release">
                 <TicketReleaseField ticketId={ticket.id} />
               </FactRow>
@@ -165,6 +152,8 @@ export const TicketScreen = () => {
             <TicketSubTicketsSection ticketId={ticket.id} />
 
             <ActiveRunLine targetType="ticket" targetId={ticket.id} tab="board" />
+
+            <TicketEvidenceSection ticketId={ticket.id} />
 
             <TargetPlaysSection targetType="ticket" targetId={ticket.id} projectId={ticket.project_id} stage={status?.kind} tab="board" />
 

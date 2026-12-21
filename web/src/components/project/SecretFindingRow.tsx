@@ -1,3 +1,5 @@
+import { shortSha } from "@nexul/client-core/ticketEvidence";
+
 import { DismissFindingForm } from "@/components/project/DismissFindingForm";
 import { RowActionsMenu } from "@/components/settings/RowActionsMenu";
 import { SettingsListRow } from "@/components/settings/SettingsListRow";
@@ -5,7 +7,6 @@ import { useRestoreSecretFinding } from "@/hooks/SecretScanHooks";
 import { useFormDialog } from "@/hooks/useFormDialog";
 import { cn } from "@/lib/utils";
 import { DismissFindingFormSchema, type DismissFindingFormData, type SecretFinding, secretKindLabel } from "@/models/SecretScan";
-import { shortSha } from "@/models/TicketEvidence";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 interface SecretFindingRowProps {
