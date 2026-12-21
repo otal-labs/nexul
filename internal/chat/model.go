@@ -27,6 +27,14 @@ const (
 	KindVoiceChannel Kind = "voice_channel"
 )
 
+func (k Kind) valid() bool {
+	switch k {
+	case KindChannel, KindDM, KindChannelThread, KindTicketThread, KindDocThread, KindInterviewThread, KindStackThread, KindVoiceChannel:
+		return true
+	}
+	return false
+}
+
 // GeneralChannelName is the fixed, auto-created default channel every workspace gets.
 const GeneralChannelName = "general"
 

@@ -276,12 +276,12 @@ func (f *fakeRepo) HasTicketThreads(_ context.Context, ticketIDs []string) (map[
 	return out, nil
 }
 
-func (f *fakeRepo) ListConversationsForUser(_ context.Context, workspaceID, userID string) ([]*Conversation, error) {
+func (f *fakeRepo) ListConversationsForUser(_ context.Context, workspaceID, userID string, kinds ...Kind) ([]*Conversation, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []*Conversation
 	for _, c := range f.conversations {
-		if c.WorkspaceID != workspaceID {
+		if c.WorkspaceID != workspaceID || (len(kinds) > 0 && !slices.Contains(kinds, c.Kind)) {
 			continue
 		}
 		if c.Kind == KindChannel || c.Kind == KindVoiceChannel || c.Kind == KindDocThread || f.participants[c.ID][userID] {
@@ -305,7 +305,7 @@ func (f *fakeRepo) PageConversations(_ context.Context, p ConversationPage, w pa
 	for _, c := range f.conversations {
 		doc := c.Kind == KindDocThread && c.WorkspaceID == p.WorkspaceID && p.Docs != nil && slices.Contains(p.Docs.Allowed, c.DocID)
 		ticket := c.Kind == KindTicketThread && c.WorkspaceID == p.WorkspaceID && f.participants[c.ID][p.UserID] && p.AllTickets
-		if slices.Contains(p.Checked, c.ID) || doc || ticket {
+		if (len(p.Kinds) == 0 || slices.Contains(p.Kinds, c.Kind)) && (slices.Contains(p.Checked, c.ID) || doc || ticket) {
 			out = append(out, f.withParticipants(c))
 		}
 	}

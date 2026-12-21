@@ -192,7 +192,7 @@ describe("workspace URLs", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Inbox" })).toBeInTheDocument();
     const requests = () => vi.mocked(api.get).mock.calls.map((call) => JSON.stringify(call));
-    await waitFor(() => expect(requests()).toContainEqual(JSON.stringify(["/api/chat/conversations", { params: { workspace_id: "ws-2" } }])));
+    await waitFor(() => expect(requests()).toContainEqual(JSON.stringify(["/api/chat/conversations", { params: { workspace_id: "ws-2", kind: "channel,voice_channel,dm,doc_thread" } }])));
     expect(requests().filter((request) => request.includes("ws-1"))).toEqual([]);
     expect(await screen.findByText("Nothing needs you.")).toBeInTheDocument();
   });

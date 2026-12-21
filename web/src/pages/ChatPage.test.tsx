@@ -92,6 +92,18 @@ describe("ChatPage", () => {
     expect(await screen.findByText("Conversation not found")).toBeInTheDocument();
   });
 
+  it("opens a ticket's thread from its link, though the list leaves ticket threads out", async () => {
+    const thread = { id: "tt-1", workspace_id: "ws-1", kind: "ticket_thread", ticket_id: "t-1", created_by: "u1", created_at: "", updated_at: "" };
+    const answer = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url, config) => {
+      if (url !== "/api/chat/conversations") return answer(url, config);
+      return { data: (config?.params as { kind?: string }).kind ? conversations : [...conversations, thread] };
+    });
+    renderPage("/acme/chat/tt-1");
+    expect(await screen.findByLabelText("Message")).toBeInTheDocument();
+    expect(screen.queryByText("Conversation not found")).not.toBeInTheDocument();
+  });
+
   it("a workspace with no conversations shows the empty state instead of redirecting", async () => {
     vi.mocked(api.get).mockImplementation(async (url: string) => {
       if (url === "/api/chat/conversations") return { data: [] };

@@ -31,6 +31,8 @@ type ConversationPage struct {
 	// TicketProjects holds the ticket threads UserID joined to those projects, unless AllTickets lists every one.
 	TicketProjects []string
 	AllTickets     bool
+	// Kinds narrows the list, and so its total, to those kinds; empty keeps every kind.
+	Kinds []Kind
 }
 
 // ReviewFolders answers whether the caller's edits to a doc wait for review there, false on a person's own session (ADR 0274).
@@ -65,8 +67,9 @@ type Repo interface {
 	GetInterviewThread(ctx context.Context, projectID string) (*Conversation, error)
 	// GetStackThread returns ErrNotFound if the stack's thread hasn't been lazily created yet.
 	GetStackThread(ctx context.Context, stackID string) (*Conversation, error)
-	// ListConversationsForUser includes every workspace channel plus conversations with an explicit participant row.
-	ListConversationsForUser(ctx context.Context, workspaceID, userID string) ([]*Conversation, error)
+	// ListConversationsForUser includes every workspace channel plus conversations with an explicit participant row, of
+	// kinds alone when any are named.
+	ListConversationsForUser(ctx context.Context, workspaceID, userID string, kinds ...Kind) ([]*Conversation, error)
 	// ListMemberConversationsForUser is ListConversationsForUser without its doc and ticket threads.
 	ListMemberConversationsForUser(ctx context.Context, workspaceID, userID string) ([]*Conversation, error)
 	// PageConversations reads one window of the conversations p lets through, oldest first, and how many there are.

@@ -130,6 +130,9 @@ export interface GroupedConversations {
   docThreads: Conversation[];
 }
 
+// The kinds groupConversations lists, which is all the workspace's list asks the server for.
+export const LISTED_KINDS: readonly Conversation["kind"][] = ["channel", "voice_channel", "dm", "doc_thread"];
+
 // Ticket and channel threads aren't listed here — they're reached from their ticket/channel, not browsed directly.
 export const groupConversations = (conversations: Conversation[]): GroupedConversations => ({
   channels: conversations.filter((c) => c.kind === "channel"),

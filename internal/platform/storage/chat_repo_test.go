@@ -883,6 +883,7 @@ func TestChatRepo_PageConversations_ListsWhatThePageLetsThrough(t *testing.T) {
 		{"joined ticket threads of the projects", chat.ConversationPage{TicketProjects: general}, []string{"ct-joined"}},
 		{"joined ticket threads outside them", chat.ConversationPage{TicketProjects: []string{"p-other"}}, []string{}},
 		{"every joined ticket thread", chat.ConversationPage{AllTickets: true}, []string{"ct-joined"}},
+		{"only the kinds named", chat.ConversationPage{Checked: []string{"chan-1", "dm-1"}, AllTickets: true, Kinds: []chat.Kind{chat.KindDM, chat.KindTicketThread}}, []string{"dm-1", "ct-joined"}},
 		// DocsWith and CallerProjects span every workspace the caller is in, so only the page keeps another's threads out.
 		{"doc threads in another workspace", chat.ConversationPage{WorkspaceID: "ws-other", Docs: &permissions.DocReach{ProjectIDs: general}}, []string{}},
 		{"ticket threads in another workspace", chat.ConversationPage{WorkspaceID: "ws-other", AllTickets: true}, []string{}},

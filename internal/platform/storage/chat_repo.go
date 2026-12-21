@@ -204,9 +204,10 @@ func (r *ChatRepo) HasTicketThreads(ctx context.Context, ticketIDs []string) (ma
 	return out, nil
 }
 
-// ListConversationsForUser returns every public channel plus every conversation the user has a participant row in.
-func (r *ChatRepo) ListConversationsForUser(ctx context.Context, workspaceID, userID string) ([]*chat.Conversation, error) {
-	rows, err := r.q.ListConversationsForUser(ctx, sqlcgen.ListConversationsForUserParams{UserID: userID, WorkspaceID: workspaceID})
+// ListConversationsForUser returns every public channel plus every conversation the user has a participant row in, of
+// kinds alone when any are named.
+func (r *ChatRepo) ListConversationsForUser(ctx context.Context, workspaceID, userID string, kinds ...chat.Kind) ([]*chat.Conversation, error) {
+	rows, err := r.q.ListConversationsForUser(ctx, sqlcgen.ListConversationsForUserParams{UserID: userID, WorkspaceID: workspaceID, EveryKind: len(kinds) == 0, Kinds: kindsJSON(kinds)})
 	if err != nil {
 		return nil, fmt.Errorf("list conversations for user %s: %w", userID, err)
 	}
@@ -254,6 +255,9 @@ func (r *ChatRepo) PageConversations(ctx context.Context, p chat.ConversationPag
 	}
 	q := pageQuery{from: "conversations c", id: "c.id", order: "c.created_at, c.id"}
 	q.where("("+strings.Join(append(branches, "("+tickets+")"), " OR ")+")", args...)
+	if len(p.Kinds) > 0 {
+		q.where("c.kind IN (SELECT value FROM json_each(?))", kindsJSON(p.Kinds))
+	}
 	ids, total, err := q.page(ctx, r.db, w)
 	if err != nil {
 		return nil, 0, fmt.Errorf("page conversations for user %s: %w", p.UserID, err)
@@ -275,6 +279,14 @@ func (r *ChatRepo) PageConversations(ctx context.Context, p chat.ConversationPag
 		return nil, 0, fmt.Errorf("attach participants: %w", err)
 	}
 	return inOrder(ids, out, func(c *chat.Conversation) string { return c.ID }), total, nil
+}
+
+func kindsJSON(kinds []chat.Kind) string {
+	names := make([]string, 0, len(kinds))
+	for _, k := range kinds {
+		names = append(names, string(k))
+	}
+	return idsJSON(names)
 }
 
 // attachParticipants batch-fills ParticipantIDs on every DM and private channel — one query for the page, not one per conversation.

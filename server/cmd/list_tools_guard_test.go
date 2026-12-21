@@ -51,6 +51,7 @@ var wholeLists = map[string]string{
 // wholeRoutes names each HTTP list route that still answers its whole list when asked without paging parameters, with
 // why; ADR 0140 lets those stand, and each is a route in testdata/mcp_parity.txt.
 var wholeRoutes = map[string]string{
+	"GET /api/chat/conversations":  "opt-in paging: limit or offset answer one window, and kind narrows either answer; without them the route answers every conversation the caller reads, as the phone app and callers before paging expect",
 	"GET /api/deploys":             "opt-in paging: limit, offset or workspace_id answer one window; without them the route answers every deploy the caller reads, as callers before paging expect",
 	"GET /api/stacks/{id}/deploys": "opt-in paging: limit, offset or status answer one window with the last healthy deploy; without them the route answers the stack's whole history, as older phone apps expect",
 }

@@ -42,6 +42,7 @@ SELECT * FROM conversations WHERE stack_id = ?;
 SELECT ticket_id FROM conversations WHERE ticket_id IN (sqlc.slice('ids'));
 
 -- name: ListConversationsForUser :many
+-- every_kind lists all of them; otherwise only kinds, so a client that shows channels never reads the ticket threads.
 WITH listed AS (
     SELECT c.id FROM conversations c
     LEFT JOIN conversation_participants p ON p.conversation_id = c.id AND p.user_id = sqlc.arg(user_id)
@@ -56,6 +57,7 @@ WITH listed AS (
 )
 SELECT sqlc.embed(c), COALESCE(d.title, '') AS doc_title FROM conversations c JOIN listed l ON l.id = c.id
 LEFT JOIN docs d ON d.id = c.doc_id AND d.deleted_at IS NULL
+WHERE sqlc.arg(every_kind) OR c.kind IN (SELECT value FROM json_each(sqlc.arg(kinds)))
 ORDER BY c.created_at;
 
 -- name: ListMemberConversationsForUser :many

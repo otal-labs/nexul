@@ -564,8 +564,18 @@ func (s *Service) ConversationByAgentThread(ctx context.Context, threadID string
 	return c, nil
 }
 
-// ListConversations returns a user's chat surface: every public channel plus their other conversations.
-func (s *Service) ListConversations(ctx context.Context, workspaceID, userID string) ([]*Conversation, error) {
+func checkKinds(kinds []Kind) error {
+	for _, k := range kinds {
+		if !k.valid() {
+			return fmt.Errorf("%w: %q is no conversation kind", apperrs.ErrInvalid, k)
+		}
+	}
+	return nil
+}
+
+// ListConversations returns a user's chat surface: every public channel plus their other conversations, of kinds alone
+// when any are named.
+func (s *Service) ListConversations(ctx context.Context, workspaceID, userID string, kinds ...Kind) ([]*Conversation, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
 		return nil, fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
@@ -574,10 +584,13 @@ func (s *Service) ListConversations(ctx context.Context, workspaceID, userID str
 	if userID == "" {
 		return nil, fmt.Errorf("%w: user id is required", apperrs.ErrInvalid)
 	}
+	if err := checkKinds(kinds); err != nil {
+		return nil, err
+	}
 	if err := s.require(ctx, workspaceID, permissions.Member); err != nil {
 		return nil, err
 	}
-	cs, err := s.repo.ListConversationsForUser(ctx, workspaceID, userID)
+	cs, err := s.repo.ListConversationsForUser(ctx, workspaceID, userID, kinds...)
 	if err != nil {
 		return nil, fmt.Errorf("list conversations for user %s: %w", userID, err)
 	}
@@ -586,11 +599,14 @@ func (s *Service) ListConversations(ctx context.Context, workspaceID, userID str
 
 // PageConversations is one window of ListConversations. Doc and ticket threads, which grow with the workspace's docs
 // and the tickets a person joins, are decided by access in SQL; the rest, sized by the team, are checked row by row
-// before paging so the total counts what the pages hold (ADR 0140).
-func (s *Service) PageConversations(ctx context.Context, workspaceID, userID string, w paging.Window) ([]*Conversation, int, error) {
+// before paging so the total counts what the pages hold (ADR 0140). kinds, when any are named, narrow both.
+func (s *Service) PageConversations(ctx context.Context, workspaceID, userID string, w paging.Window, kinds ...Kind) ([]*Conversation, int, error) {
 	workspaceID, userID = strings.TrimSpace(workspaceID), strings.TrimSpace(userID)
 	if workspaceID == "" || userID == "" {
 		return nil, 0, fmt.Errorf("%w: workspace id and user id are required", apperrs.ErrInvalid)
+	}
+	if err := checkKinds(kinds); err != nil {
+		return nil, 0, err
 	}
 	if err := s.require(ctx, workspaceID, permissions.Member); err != nil {
 		return nil, 0, err
@@ -603,7 +619,7 @@ func (s *Service) PageConversations(ctx context.Context, workspaceID, userID str
 	if err != nil {
 		return nil, 0, err
 	}
-	p := ConversationPage{WorkspaceID: workspaceID, UserID: userID, Checked: make([]string, 0, len(checked))}
+	p := ConversationPage{WorkspaceID: workspaceID, UserID: userID, Kinds: kinds, Checked: make([]string, 0, len(checked))}
 	for _, c := range checked {
 		p.Checked = append(p.Checked, c.ID)
 	}
@@ -617,7 +633,7 @@ func (s *Service) PageConversations(ctx context.Context, workspaceID, userID str
 	if p.TicketProjects, p.AllTickets, err = s.threads.TicketProjects(ctx, permissions.TicketsRead); err != nil {
 		return nil, 0, fmt.Errorf("ticket threads of %s: %w", userID, err)
 	}
-	cs, total, err := s.repo.PageConversations(ctx, p, w)
+	cs, total, err := s.repo.PageConversations(ctx, p, w.Clamped())
 	if err != nil {
 		return nil, 0, fmt.Errorf("page conversations for user %s: %w", userID, err)
 	}
