@@ -40,6 +40,7 @@ export const RootNavigator = () => {
           <Stack.Screen name="(sheets)/more/docs/share" options={sheetOptions} />
           <Stack.Screen name="(sheets)/more/docs/run-play" options={sheetOptions} />
           <Stack.Screen name="(sheets)/more/settings/appearance" options={sheetOptions} />
+          <Stack.Screen name="(sheets)/more/settings/missed-mail" options={sheetOptions} />
           <Stack.Screen name="(sheets)/more/settings/workspace" options={sheetOptions} />
           <Stack.Screen name="(sheets)/more/settings/sign-out" options={sheetOptions} />
         </Stack.Protected>
