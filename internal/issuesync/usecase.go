@@ -190,16 +190,48 @@ func (s *Service) Set(ctx context.Context, projectID string, c Change) (Sync, er
 	return next, nil
 }
 
-// enabled is the repository's sync while it is on; a repository without one, or with it off, changes nothing.
+// enabled is the repository's sync while it is on; a repository without one, with it off, or detached from its
+// project since, changes nothing.
 func (s *Service) enabled(ctx context.Context, owner, repo string) (Sync, bool, error) {
 	sy, err := s.d.Repo.GetSync(ctx, owner, repo)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return Sync{}, false, nil
 	}
-	if err != nil {
+	if err != nil || !sy.Enabled {
 		return Sync{}, false, err
 	}
-	return sy, sy.Enabled, nil
+	on, err := s.attached(ctx, sy)
+	return sy, on, err
+}
+
+// attached reports whether sy's repository is still its project's; detaching deletes the sync row, so this guards a row
+// read before the detach or kept by another path.
+func (s *Service) attached(ctx context.Context, sy Sync) (bool, error) {
+	projectID, err := s.d.Repos.ProjectOf(ctx, sy.Owner, sy.Repo)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && projectID == sy.ProjectID, err
+}
+
+// inProject reports whether a linked ticket is in sy's project: links made before the repository moved to another
+// project stay, and sync nothing until the ticket's project has it again. A gone ticket is left to the paths that
+// already handle one.
+func (s *Service) inProject(ctx context.Context, sy Sync, ticketID string) (bool, error) {
+	out, err := s.d.Source.Ticket(ctx, ticketID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return true, nil
+	}
+	return err == nil && out.ProjectID == sy.ProjectID, err
+}
+
+// linkSyncs reports whether link syncs now: its repository's sync is on and still its project's, and its ticket is in it.
+func (s *Service) linkSyncs(ctx context.Context, link Link) (bool, error) {
+	sy, on, err := s.enabled(ctx, link.Owner, link.Repo)
+	if err != nil || !on {
+		return false, err
+	}
+	return s.inProject(ctx, sy, link.TicketID)
 }
 
 // fromBot reports whether sender is the App's own account, whose changes are Nexul's own echoed back.
@@ -234,6 +266,12 @@ func (s *Service) apply(ctx context.Context, sy Sync, i Issue, action string) er
 	linked := err == nil
 	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 		return err
+	}
+	if linked {
+		here, err := s.inProject(ctx, sy, link.TicketID)
+		if err != nil || !here {
+			return err
+		}
 	}
 	if action == "deleted" || action == "transferred" {
 		if !linked {
@@ -431,7 +469,7 @@ func (s *Service) unlink(ctx context.Context, link Link, action string) error {
 
 // HandleComment applies one git.issue_comment delivery to the linked ticket's thread.
 func (s *Service) HandleComment(ctx context.Context, owner, repo string, number int, action string, c Comment, sender string) error {
-	_, on, err := s.enabled(ctx, owner, repo)
+	sy, on, err := s.enabled(ctx, owner, repo)
 	if err != nil || !on {
 		return err
 	}
@@ -445,6 +483,10 @@ func (s *Service) HandleComment(ctx context.Context, owner, repo string, number 
 		return nil
 	}
 	if err != nil || link.Paused {
+		return err
+	}
+	here, err := s.inProject(ctx, sy, link.TicketID)
+	if err != nil || !here {
 		return err
 	}
 	return s.comment(ctx, link, action, c)
