@@ -1554,6 +1554,25 @@ button.mention-chip:hover {
   animation: grow-x 300ms var(--ease-out) both;
 }
 
+/* A progress bar with no count to show: a short fill sweeps across the track; a still, muted full fill under reduced motion. */
+@keyframes bar-sweep {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 334% 0;
+  }
+}
+@utility busy-bar {
+  width: 30%;
+  animation: bar-sweep 1.4s var(--ease-standard) infinite;
+  @media (prefers-reduced-motion: reduce) {
+    width: 100%;
+    opacity: 0.35;
+    animation: none;
+  }
+}
+
 /* A picked-up board card lifts off from where it lay. */
 @keyframes lift {
   from {

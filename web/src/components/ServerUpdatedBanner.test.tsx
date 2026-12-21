@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ServerUpdatedBanner } from "@/components/ServerUpdatedBanner";
+import css from "@/index.css?raw";
 import { useServerUpdateStore } from "@/stores/serverUpdateStore";
 
 const reload = vi.fn();
@@ -43,6 +44,24 @@ describe("ServerUpdatedBanner", () => {
     useServerUpdateStore.setState({ starting: { version: "v0.4.0", step: "Updating the database: 12 of 71 changes", done: 12, total: 71 } });
     render(<QueryClientProvider client={new QueryClient()}><ServerUpdatedBanner /></QueryClientProvider>);
     expect(screen.getByRole("status")).toHaveTextContent("Nexul is updating to v0.4.0. Updating the database: 12 of 71 changes");
-    expect(screen.getByRole("progressbar", { name: "Server start" })).toHaveAttribute("aria-valuenow", "12");
+    const bar = screen.getByRole("progressbar", { name: "Server start" });
+    expect(bar).toHaveAttribute("aria-valuenow", "12");
+    expect(bar).toHaveAttribute("aria-valuemax", "71");
+    expect(bar.firstElementChild).toHaveStyle({ width: `${(100 * 12) / 71}%` });
+  });
+
+  it("shows a plain restart, which has no count, as an indeterminate bar", () => {
+    useServerUpdateStore.setState({ starting: { version: "v0.4.0", step: "Starting", done: 0, total: 0 } });
+    render(<QueryClientProvider client={new QueryClient()}><ServerUpdatedBanner /></QueryClientProvider>);
+    expect(screen.getByRole("status")).toHaveTextContent("Nexul is restarting. Starting");
+    const bar = screen.getByRole("progressbar", { name: "Server start" });
+    expect(bar).not.toHaveAttribute("aria-valuenow");
+    expect(bar).not.toHaveAttribute("aria-valuemax");
+    expect(bar).not.toHaveAttribute("aria-valuemin");
+  });
+
+  it("sweeps the indeterminate fill on translate, and holds it still, full and muted under reduced motion", () => {
+    expect(css).toMatch(/@keyframes bar-sweep\s*\{\s*from\s*\{\s*translate:[^}]*\}\s*to\s*\{\s*translate:/);
+    expect(css).toMatch(/@utility busy-bar\s*\{[^}]*@media \(prefers-reduced-motion: reduce\)\s*\{\s*width: 100%;\s*opacity: 0\.35;\s*animation: none;/);
   });
 });

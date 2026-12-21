@@ -94,8 +94,8 @@ h1{margin:0 0 0.25rem;font-size:1.125rem;font-weight:600}
 p{margin:0;color:var(--muted-foreground);font-size:0.875rem}
 .bar{position:relative;height:0.375rem;margin:1.25rem 0 0.75rem;border-radius:999px;background:var(--muted);overflow:hidden}
 .fill{position:absolute;inset:0 auto 0 0;border-radius:inherit;background:var(--primary);transition:width 300ms ease-out}
-.bar[data-busy] .fill{width:30%!important;animation:busy 1.4s ease-in-out infinite}
-@keyframes busy{from{left:-30%}to{left:100%}}
+.bar[data-busy] .fill{width:30%;animation:busy 1.4s ease-in-out infinite}
+@keyframes busy{from{transform:translateX(-100%)}to{transform:translateX(334%)}}
 @media (prefers-reduced-motion:reduce){.fill{transition:none}.bar[data-busy] .fill{animation:none;width:100%;opacity:0.35}}
 .version{font-family:var(--font-mono-stack);font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>
@@ -113,7 +113,10 @@ const show = (s) => {
   step.textContent = s.step;
   bar.setAttribute("aria-valuemax", s.total);
   bar.setAttribute("aria-valuenow", s.done);
-  if (!s.done || s.done === s.total) return bar.setAttribute("data-busy", "");
+  if (!s.done || s.done === s.total) {
+    fill.style.width = ""; // the busy rules set the width, so a count's leftover inline width must go
+    return bar.setAttribute("data-busy", "");
+  }
   bar.removeAttribute("data-busy");
   fill.style.width = (100 * s.done / s.total) + "%";
 };
