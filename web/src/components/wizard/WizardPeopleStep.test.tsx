@@ -48,6 +48,8 @@ describe("WizardPeopleStep", () => {
     expect(screen.getByRole("checkbox", { name: "Client" })).not.toBeChecked();
     expect(screen.queryByRole("checkbox", { name: "Owner" })).not.toBeInTheDocument();
 
+    // The boxes stay locked until the viewer's own role loads, and a tick before that is dropped.
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Client" })).toHaveAttribute("aria-disabled", "false"));
     await user.click(screen.getByRole("checkbox", { name: "Client" }));
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
