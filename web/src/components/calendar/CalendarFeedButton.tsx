@@ -1,5 +1,7 @@
 import { RssIcon } from "lucide-react";
 
+import { CALENDAR_FEED_LEAD, CALENDAR_FEED_OFF, CALENDAR_FEED_RESET } from "@nexul/client-core/calendar";
+
 import { CopyButton } from "@/components/settings/CopyButton";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -19,21 +21,12 @@ export const CalendarFeedButton = () => {
   const url = make.data?.url;
 
   const reset = async () => {
-    const ok = await confirm({
-      title: "Reset the calendar link?",
-      message: "The old link stops working at once. Any calendar subscribed to it needs the new one.",
-      confirmLabel: "Reset link",
-    });
+    const ok = await confirm(CALENDAR_FEED_RESET);
     if (ok) make.mutate();
   };
 
   const turnOff = async () => {
-    const ok = await confirm({
-      title: "Turn off the calendar link?",
-      message: "The link stops working at once and calendars subscribed to it stop updating.",
-      confirmLabel: "Turn off",
-      destructive: true,
-    });
+    const ok = await confirm({ ...CALENDAR_FEED_OFF, destructive: true });
     if (!ok) return;
     make.reset();
     remove.mutate();
@@ -50,10 +43,7 @@ export const CalendarFeedButton = () => {
       <PopoverContent align="end" className="w-80 space-y-3 p-4">
         <div className="space-y-1">
           <p className="text-sm font-medium">Subscribe in your calendar</p>
-          <p className="text-xs text-muted-foreground">
-            Your meetings and the tickets you develop that are due, in Google Calendar, Apple Calendar or Outlook. Anyone with
-            the link can read them, so keep it to yourself.
-          </p>
+          <p className="text-xs text-muted-foreground">{CALENDAR_FEED_LEAD}</p>
         </div>
         {url && (
           <div className="space-y-2">

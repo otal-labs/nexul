@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import type { CalendarRange, Meeting, Reply } from "@nexul/client-core/calendar";
+import type { CalendarFeed, CalendarRange, Meeting, Reply } from "@nexul/client-core/calendar";
 import { conversationLabel } from "@nexul/client-core/chat";
 import { httpUrl } from "@nexul/client-core/embed";
 import { requires } from "@nexul/client-core/requires";
@@ -16,6 +16,7 @@ import type { Ticket } from "@/models/Ticket";
 export const getMeetingsKey = "getMeetings";
 export const getMeetingKey = "getMeeting";
 export const getDueTicketsKey = "getDueTickets";
+export const getCalendarFeedKey = "getCalendarFeed";
 
 // A frame names the workspace, so only that workspace's agenda refetches; a reply covers every occurrence of the row.
 const meetingsQuery = defineQuery({
@@ -109,4 +110,31 @@ export const useMeetingPlace = (meeting: Meeting): MeetingPlace | undefined => {
   const host = url && /^https?:\/\/([^/?#]+)/i.exec(url)?.[1];
   if (url && host) return { label: host, url };
   return meeting.link ? { label: meeting.link } : undefined;
+};
+
+// The feed is the person's own and no frame names it, so the sheet reads it each time it opens.
+const calendarFeedQuery = defineQuery({
+  key: getCalendarFeedKey,
+  fetch: () => api.get<CalendarFeed>("/api/calendar-feed"),
+  refreshes: {},
+});
+
+export const useFetchCalendarFeed = () => useQuery(calendarFeedQuery.options());
+
+// Makes the feed's address, or resets it so the old one stops answering; the answer is the only time it is shown.
+export const useMakeCalendarFeed = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("none", () => api.put<CalendarFeed>("/api/calendar-feed")),
+    // The cache keeps the status only, so the address goes when the sheet does.
+    onSuccess: (feed) => client.setQueryData<CalendarFeed>([getCalendarFeedKey], { on: feed.on, ...(feed.created_at && { created_at: feed.created_at }) }),
+  });
+};
+
+export const useDeleteCalendarFeed = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("none", () => api.delete<null>("/api/calendar-feed")),
+    onSuccess: () => client.setQueryData<CalendarFeed>([getCalendarFeedKey], { on: false }),
+  });
 };

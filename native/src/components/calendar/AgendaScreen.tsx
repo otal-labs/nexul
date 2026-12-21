@@ -1,4 +1,6 @@
 import CalendarDays from "lucide-react-native/icons/calendar-days";
+import Rss from "lucide-react-native/icons/rss";
+import { useRouter } from "expo-router";
 import { useMemo } from "react";
 import { View } from "react-native";
 
@@ -7,6 +9,9 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { Text } from "@/components/ui/text";
 import { useFetchDueTickets, useFetchMeetings } from "@/hooks/CalendarHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { agendaDays } from "@/lib/agenda";
@@ -21,7 +26,14 @@ export const AgendaScreen = () => {
     [meetings.data, due.data],
   );
   const error = meetings.error ?? due.error;
-  const header = <ScreenHeader eyebrow={workspace?.name} title="Calendar" meta="Next 30 days" className="pt-2" />;
+  const router = useRouter();
+  const subscribe = (
+    <Button variant="ghost" size="sm" onPress={() => router.push("/more/calendar/subscribe")}>
+      <Icon as={Rss} size={14} className="text-muted-foreground" />
+      <Text className="text-sm text-muted-foreground">Subscribe</Text>
+    </Button>
+  );
+  const header = <ScreenHeader eyebrow={workspace?.name} title="Calendar" meta="Next 30 days" action={subscribe} className="pt-2" />;
 
   return (
     <View className="flex-1 bg-background">
