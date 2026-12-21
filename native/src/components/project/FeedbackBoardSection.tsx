@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { View } from "react-native";
 
 import {
@@ -54,6 +55,8 @@ export const FeedbackBoardSection = ({ projectId }: { projectId: string }) => {
 
 const BoardCard = ({ view, projectId, canPublish }: { view: FeedbackBoardView; projectId: string; canPublish: boolean }) => {
   const save = useSaveFeedbackBoard(projectId);
+  // Emptying the field saves nothing, so it goes back to the saved title and says why.
+  const [emptied, setEmptied] = useState(0);
   const title = view.board?.title ?? "";
   const isPublic = view.board?.public ?? false;
   return (
@@ -77,7 +80,7 @@ const BoardCard = ({ view, projectId, canPublish }: { view: FeedbackBoardView; p
         <View className="gap-2 border-t border-border px-4 py-3">
           <Text className="text-row text-muted-foreground">Title</Text>
           <Input
-            key={title}
+            key={`${title}-${emptied}`}
             accessibilityLabel="Feedback board title"
             defaultValue={title}
             placeholder="Acme ideas"
@@ -85,10 +88,13 @@ const BoardCard = ({ view, projectId, canPublish }: { view: FeedbackBoardView; p
             editable={canPublish && !save.isPending}
             onEndEditing={(e) => {
               const next = e.nativeEvent.text.trim();
+              setEmptied((n) => (next ? 0 : n + 1));
               if (next && next !== title) save.mutate({ title: next, public: isPublic });
             }}
           />
-          <Text className="text-row text-muted-foreground">{FEEDBACK_BOARD_TITLE_HINT}</Text>
+          <Text className={cn("text-row", emptied > 0 ? "text-destructive" : "text-muted-foreground")}>
+            {emptied > 0 ? "Give the board a title" : FEEDBACK_BOARD_TITLE_HINT}
+          </Text>
         </View>
       </View>
       {save.error && <ErrorDisplay error={save.error} className="px-1" />}

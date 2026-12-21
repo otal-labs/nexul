@@ -363,9 +363,9 @@ func (s *Service) requireBoards(ctx context.Context, projectID string, action pe
 	return s.require(ctx, projectID, action)
 }
 
-var errBoardOnOwnDevice = fmt.Errorf("%w: a feedback board is changed only by a person signed in to the web app; change it there", apperrs.ErrForbidden)
+var errBoardOnOwnDevice = fmt.Errorf("%w: a feedback board is changed only by a person signed in to the web or phone app; change it there", apperrs.ErrForbidden)
 
-// requireBoardWriter holds every change to what strangers read, and to their requests, to a person in the web app.
+// requireBoardWriter holds every change to what strangers read, and to their requests, to a person in the web or phone app.
 func (s *Service) requireBoardWriter(ctx context.Context, projectID string) error {
 	return s.requireBoards(ctx, projectID, permissions.TicketsPublish)
 }

@@ -23,7 +23,7 @@ version: visitors are anonymous, and sign-in with an email link and mail on ship
 - **Only what the board holds.** Strangers read the board's title and its requests' titles, details, votes, comment
   counts and a state: open, then planned, in progress or shipped from the promoted ticket's stage (ADR 0022). Never the
   ticket's key, column name, people or any other project data. Archived requests read as ones that never existed.
-- **An Owner's act, in the web app.** Saving the board, archiving or restoring a request and promoting one take
+- **An Owner's act, signed in on the web or the phone.** Saving the board, archiving or restoring a request and promoting one take
   `tickets:publish`, a new verb on tickets that no shipped role holds and that widens no stored role, and a person's own
   device session (`Actor.OnOwnDevice`); a token, an app's grant, an automation and a view-as are refused. No MCP tool
   changes or reads the board: what strangers read is a person's choice, and a request's text is a stranger's. Reading
@@ -40,7 +40,7 @@ version: visitors are anonymous, and sign-in with an email link and mail on ship
   stranger's text, so an open settings page refetches and the audit log records it.
 
 Left for later: sign-in with an email link, mail to everyone who posted or voted when a request ships, the public
-roadmap page, merging duplicates, vote counts on tickets, search over requests, a custom domain, and the phone app.
+roadmap page, merging duplicates, vote counts on tickets, search over requests and a custom domain.
 
 Rejected: unbounded anonymous votes (one script ranks the board), storing the visitor's address (personal data for a
 count), a CAPTCHA (a third party in every visitor's page; the instance's Turnstile can be added later), and an MCP tool to

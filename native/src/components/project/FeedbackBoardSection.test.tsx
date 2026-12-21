@@ -60,6 +60,31 @@ describe("FeedbackBoardSection", () => {
     expect(screen.getByRole("button", { name: "Promote Dark mode" })).toBeTruthy();
   });
 
+  test("a refused switch goes back off and says why", async () => {
+    jest.mocked(api.put).mockRejectedValue(new ApiError(403, { message: "publishing needs your own signed-in session" }, "PUT failed: 403"));
+    await renderSection();
+    const toggle = screen.getByRole("switch", { name: "Public" });
+    await waitFor(() => expect(toggle).toBeEnabled());
+
+    await act(async () => fireEvent(toggle, "valueChange", true));
+
+    expect(await screen.findByText("publishing needs your own signed-in session")).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Public" }).props.value).toBe(false);
+    expect(screen.queryByText("Address")).toBeNull();
+  });
+
+  test("an emptied title saves nothing and goes back to the saved one, saying why", async () => {
+    await renderSection();
+    const field = screen.getByLabelText("Feedback board title");
+    await waitFor(() => expect(field.props.editable).toBe(true));
+
+    await act(async () => fireEvent(field, "endEditing", { nativeEvent: { text: "  " } }));
+
+    expect(api.put).not.toHaveBeenCalled();
+    expect(screen.getByText("Give the board a title")).toBeTruthy();
+    expect(screen.getByLabelText("Feedback board title").props.defaultValue).toBe("Acme ideas");
+  });
+
   test("a board without a title can't be switched on", async () => {
     view = { board: null, requests: [] };
     await renderSection();
