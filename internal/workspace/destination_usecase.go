@@ -98,7 +98,7 @@ func (s *NotificationService) readsDelivery(ctx context.Context, workspaceID str
 
 // ErrDestinationOnOwnDevice refuses adding or changing where notifications are sent to anything but a person's own
 // session: a token's access ends when it is revoked, while a destination it pointed out of the instance would not.
-var ErrDestinationOnOwnDevice = fmt.Errorf("%w: add or change a notification destination in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+var ErrDestinationOnOwnDevice = fmt.Errorf("%w: add a notification destination in the web app, or change one in the web or phone app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 
 // CreateDestination adds a destination to a workspace; it needs destinations:write there. A signed webhook given no
 // secret gets one the server makes, returned this once.

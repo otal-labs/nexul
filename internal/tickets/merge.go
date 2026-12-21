@@ -299,7 +299,7 @@ func (s *Service) closesCycle(ctx context.Context, kind LinkKind, blocker, waite
 
 func storedLink(k LinkKind) bool { return k == LinkBlockedBy || k == LinkFoundIn || k == LinkParent }
 
-var errUnmergeOnOwnDevice = fmt.Errorf("%w: un-merge from the ticket in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+var errUnmergeOnOwnDevice = fmt.Errorf("%w: un-merge from the ticket in the web or phone app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 
 // Unmerge puts back what merging id moved, as ADR 0265 lists, and reopens it in the column it left. Like merging, it
 // takes a person's own session; the survivor must not itself be merged since.

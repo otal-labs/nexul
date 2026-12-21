@@ -26,7 +26,7 @@ var notCredentials = map[string]string{
 	"avatar_url":                  "a profile picture's address",
 	"secret_scans":                "whether each repository's secret scan is on and how many findings wait",
 	"secret_findings":             "where a push added a secret and its kind, with the value masked out of every excerpt",
-	"share_links":                 "a doc's live share links by id, maker and dates; the link itself shows once, in the web app",
+	"share_links":                 "a doc's live share links by id, maker and dates; the link itself shows once, in the web or phone app",
 	"call_note_links":             "the tickets and docs a meeting's call notes name",
 	"booking_page_get url":        "a booking page's public address",
 	"booking_page_get link":       "the video call address booked calls take place at",

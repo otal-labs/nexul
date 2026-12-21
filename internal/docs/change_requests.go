@@ -36,7 +36,7 @@ const (
 )
 
 // ErrChangeCap is returned when a doc already holds MaxOpenChangeRequests open change requests.
-var ErrChangeCap = fmt.Errorf("%w: this doc already has %d open change requests; a person accepts or declines one in the web app first", apperrs.ErrConflict, MaxOpenChangeRequests)
+var ErrChangeCap = fmt.Errorf("%w: this doc already has %d open change requests; a person accepts or declines one in the web or phone app first", apperrs.ErrConflict, MaxOpenChangeRequests)
 
 // ErrProposerCap is returned when the proposer already holds MaxOpenByProposer open change requests in the workspace.
 var ErrProposerCap = fmt.Errorf("%w: you already have %d open change requests in this workspace; wait until people accept or decline some", apperrs.ErrConflict, MaxOpenByProposer)
@@ -128,7 +128,7 @@ func (s *Service) requireReviewed(ctx context.Context, d *Doc) error {
 	if err != nil || !review {
 		return err
 	}
-	return fmt.Errorf("%w: doc %s is in a folder that requires review; send the change as edits, which a person accepts in the web app (doc_update propose, or POST /api/docs/%s/change-requests)", apperrs.ErrForbidden, d.ID, d.ID)
+	return fmt.Errorf("%w: doc %s is in a folder that requires review; send the change as edits, which a person accepts in the web or phone app (doc_update propose, or POST /api/docs/%s/change-requests)", apperrs.ErrForbidden, d.ID, d.ID)
 }
 
 // RefuseLiveEdit refuses opening the doc's shared editor to a caller whose save requireReviewed would refuse.
@@ -315,7 +315,7 @@ func (s *Service) DeclineChange(own identity.OwnDevice, docID, id string) error 
 	return nil
 }
 
-var errDecideChangeOnOwnDevice = fmt.Errorf("%w: accept or decline a change request in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+var errDecideChangeOnOwnDevice = fmt.Errorf("%w: accept or decline a change request in the web or phone app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 
 // decidable loads an open change request of docID that the caller may decide: a person in their own web session, never
 // a run or token, holding docs:write on that doc, a doc rule's deny included.

@@ -220,7 +220,7 @@ type TestedEvent struct {
 	DeployID           string   `json:"deploy_id,omitempty" jsonschema:"The deploy the ticket's test target ran when the result was recorded; absent when it had no healthy one."`
 	Commit             string   `json:"commit,omitempty" jsonschema:"That deploy's commit, as its runner reported it."`
 	Classification     string   `json:"classification,omitempty" enum:",product_bug,flaky,environment,test_data,infra" jsonschema:"A failed result's label; any but product_bug left the ticket in its column (ADR 0284)."`
-	ClassifiedByPerson bool     `json:"classified_by_person,omitempty" jsonschema:"The label was set by a person signed in to the web app, so only a person may change it."`
+	ClassifiedByPerson bool     `json:"classified_by_person,omitempty" jsonschema:"The label was set by a person signed in to the web or phone app, so only a person may change it."`
 }
 
 // ClassifiedEvent is the payload for ticket.test_classified: a failed result got a label, when recorded or changed later.

@@ -15662,7 +15662,7 @@
       },
       "classified_by_person": {
         "type": "boolean",
-        "description": "The label was set by a person signed in to the web app, so only a person may change it."
+        "description": "The label was set by a person signed in to the web or phone app, so only a person may change it."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -15967,7 +15967,7 @@
       },
       "classified_by_person": {
         "type": "boolean",
-        "description": "The label was set by a person signed in to the web app, so only a person may change it."
+        "description": "The label was set by a person signed in to the web or phone app, so only a person may change it."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

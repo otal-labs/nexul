@@ -695,10 +695,10 @@ func (s *Service) trashed(ctx context.Context, id string) (*Doc, error) {
 }
 
 // Consent a person gives: an agent able to trash and then purge would make the trash promise nothing.
-var errPurgeOnOwnDevice = fmt.Errorf("%w: delete a doc for good from the Trash in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+var errPurgeOnOwnDevice = fmt.Errorf("%w: delete a doc for good from the Trash in the web or phone app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 
 // Purge deletes a doc in the trash for good, requiring the delete bit, and publishes doc.deleted; a live doc is never
-// purged in one step, so it must be deleted to the trash first. It takes a person's own browser session (ADR 0248).
+// purged in one step, so it must be deleted to the trash first. It takes a person's own web or phone session (ADR 0248).
 func (s *Service) Purge(own identity.OwnDevice, id string) error {
 	ctx := own.Context()
 	d, err := s.trashed(ctx, id)

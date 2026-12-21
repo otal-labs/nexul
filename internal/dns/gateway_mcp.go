@@ -55,8 +55,8 @@ func toGatewayResult(g *Gateway) gatewayResult {
 	}
 }
 
-// trialNote tells an agent that what it created may be removed unless a person keeps it in the web app.
-const trialNote = "With trials on, it goes unless a person keeps it in the web app."
+// trialNote tells an agent that what it created may be removed unless a person keeps it in the web or phone app.
+const trialNote = "With trials on, it goes unless a person keeps it in the web or phone app."
 
 // trialResult is the part of a trial an agent can act on: when its change goes, unless a person confirms it.
 type trialResult struct {

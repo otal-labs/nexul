@@ -179,7 +179,7 @@ func (r *TicketsRepo) ClassifyTest(ctx context.Context, ticketID, resultID strin
 			return fmt.Errorf("read test result %s: %w", resultID, err)
 		}
 		if byPerson != 0 && !l.Person {
-			return fmt.Errorf("%w: a person labelled this result; only a person signed in to the web app can change it", apperrs.ErrForbidden)
+			return fmt.Errorf("%w: a person labelled this result; only a person signed in to the web or phone app can change it", apperrs.ErrForbidden)
 		}
 		err = q.ClassifyTicketTest(ctx, sqlcgen.ClassifyTicketTestParams{
 			Classification: l.Label, ClassifiedBy: l.By, ClassifiedByPerson: boolToInt(l.Person), ID: resultID, TicketID: ticketID,
