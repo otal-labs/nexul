@@ -13,7 +13,7 @@ export const RefusedSignOut = () => {
   return (
     <View className="gap-3">
       {!confirming && (
-        <Button variant="destructive" onPress={() => setConfirming(true)}>
+        <Button variant="outline" onPress={() => setConfirming(true)}>
           <Text>Sign out</Text>
         </Button>
       )}
