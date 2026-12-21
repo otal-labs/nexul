@@ -1,13 +1,9 @@
-import { setStringAsync } from "expo-clipboard";
-import Check from "lucide-react-native/icons/check";
-import Copy from "lucide-react-native/icons/copy";
 import { useState } from "react";
 import { View } from "react-native";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
+import { OneTimeAddress } from "@/components/OneTimeAddress";
 import { Text } from "@/components/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useCreateDocShareLink } from "@/hooks/DocShareLinkHooks";
@@ -60,28 +56,7 @@ export const ShareLinkCreate = ({ docId, projectId, archived }: ShareLinkCreateP
         <Text>{create.isPending ? "Creating…" : "Create link"}</Text>
       </ActionButton>
       {archived && <Text className="text-xs text-muted-foreground">Restore the doc to share it.</Text>}
-      {address && <NewAddress address={address} />}
-    </View>
-  );
-};
-
-const NewAddress = ({ address }: { address: string }) => {
-  const [copied, setCopied] = useState(false);
-  const copy = () =>
-    setStringAsync(address).then(
-      () => setCopied(true),
-      (error: unknown) => console.warn("share link: copy failed", error),
-    );
-  return (
-    <View className="gap-2.5 rounded-xl bg-muted px-4 py-3">
-      <Text className="text-row font-medium">Copy this link now. It won&apos;t be shown again.</Text>
-      <Text selectable className="font-mono text-xs">
-        {address}
-      </Text>
-      <Button variant="outline" size="sm" className="self-start" onPress={copy}>
-        <Icon as={copied ? Check : Copy} size={14} className={copied ? "text-success" : "text-foreground"} />
-        <Text>{copied ? "Copied" : "Copy"}</Text>
-      </Button>
+      {address && <OneTimeAddress address={address} what="share link" />}
     </View>
   );
 };

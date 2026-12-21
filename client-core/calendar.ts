@@ -157,3 +157,25 @@ export const occurrenceTimes = (meeting: Meeting, slot?: string): { starts_at: s
   const length = Date.parse(meeting.ends_at) - Date.parse(meeting.starts_at);
   return { starts_at: new Date(start).toISOString(), ends_at: new Date(start + length).toISOString() };
 };
+
+// A person's calendar feed; url comes only in the answer that made it, the one time it is shown.
+export interface CalendarFeed {
+  on: boolean;
+  created_at?: string;
+  url?: string;
+}
+
+export const CALENDAR_FEED_LEAD =
+  "Your meetings and the tickets you develop that are due, in Google Calendar, Apple Calendar or Outlook. Anyone with the link can read them, so keep it to yourself.";
+
+export const CALENDAR_FEED_RESET = {
+  title: "Reset the calendar link?",
+  message: "The old link stops working at once. Any calendar subscribed to it needs the new one.",
+  confirmLabel: "Reset link",
+};
+
+export const CALENDAR_FEED_OFF = {
+  title: "Turn off the calendar link?",
+  message: "The link stops working at once and calendars subscribed to it stop updating.",
+  confirmLabel: "Turn off",
+};

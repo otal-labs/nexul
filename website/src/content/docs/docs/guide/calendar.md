@@ -55,7 +55,7 @@ A ticket with a due date shows on the calendar on that day. Its developer gets a
 
 ## Subscribe from another calendar
 
-Your meetings and due tickets can show in Google Calendar, Apple Calendar, Outlook or any calendar app that subscribes to a link. On the Calendar page, press **Subscribe**, then **Make a link**, and copy the link it shows. Add it in your calendar app as a subscription (in Google Calendar, **Other calendars → From URL**). The app refreshes it on its own, usually every hour or so.
+Your meetings and due tickets can show in Google Calendar, Apple Calendar, Outlook or any calendar app that subscribes to a link. On the Calendar page, on the web or in the phone app, press **Subscribe**, then **Make a link**, and copy the link it shows. Add it in your calendar app as a subscription (in Google Calendar, **Other calendars → From URL**). The app refreshes it on its own, usually every hour or so.
 
 - It lists the meetings you organise or are invited to and haven't declined, in every workspace you belong to, and the tickets you're the developer of that are due and not done, as all-day events. Cancelled meetings are left out.
 - It covers the last month and the next six months, up to 1,000 events.
@@ -64,11 +64,11 @@ Your meetings and due tickets can show in Google Calendar, Apple Calendar, Outlo
 
 The link is shown once. Nexul keeps only a fingerprint of it, so it can't show it to you again. **Anyone who has the link can read your meetings and due tickets**, so keep it to yourself. If it leaks, or you've lost it, press **Reset link**: the old link stops working at once, and you add the new one to your calendar app. **Turn off** stops it altogether.
 
-Only you can make your link, from the web app while you're signed in. A personal access token, an agent and someone viewing Nexul as you can't make one.
+Only you can make your link, from the web or phone app while you're signed in. A personal access token, an agent and someone viewing Nexul as you can't make one.
 
 ## On the phone
 
-The [phone app](/docs/guide/phone-app/) lists your meetings and due tickets for the next 30 days, day by day. Open a meeting to see its details and accept or decline it. Planning and editing meetings stays on the web.
+The [phone app](/docs/guide/phone-app/) lists your meetings and due tickets for the next 30 days, day by day. Open a meeting to see its details and accept or decline it. **Subscribe** at the top makes, resets or turns off your [calendar link](#subscribe-from-another-calendar), as on the web. Planning and editing meetings stays on the web.
 
 ## Booking page
 

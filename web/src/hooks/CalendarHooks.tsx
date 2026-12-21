@@ -2,13 +2,12 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import type { AxiosError } from "axios";
 import { toast } from "sonner";
 
-import type { CalendarRange, Meeting, Reply } from "@nexul/client-core/calendar";
+import type { CalendarFeed, CalendarRange, Meeting, Reply } from "@nexul/client-core/calendar";
 import type { MentionRef } from "@nexul/client-core/mention";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage, type ApiErrorBody } from "@/api/client";
 import { followEach, type LiveFollower } from "@/lib/live";
-import type { CalendarFeed } from "@/models/CalendarFeed";
 import type { MeetingBody, MeetingScope } from "@/models/Meeting";
 import type { Ticket } from "@/models/Ticket";
 
