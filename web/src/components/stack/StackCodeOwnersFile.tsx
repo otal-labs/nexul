@@ -1,7 +1,8 @@
-import { codeOwnersWhere, type CodeOwnersFile } from "@nexul/client-core/stackOwnership";
+import { codeOwnersCounts, codeOwnersWhere, type CodeOwnersFile } from "@nexul/client-core/stackOwnership";
 
 import { InlineNotice } from "@/components/InlineNotice";
 import { settingsListClass } from "@/components/settings/SettingsRow";
+import { countLabel } from "@/utils/CountUtility";
 
 // A long file shows its first lines; the rest still apply.
 const SHOWN_LINES = 50;
@@ -20,7 +21,7 @@ export const StackCodeOwnersFile = ({ file }: StackCodeOwnersFileProps) => {
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">
-        CODEOWNERS of {where}: {lines.length} rules{!!file.skipped && `, ${file.skipped} lines skipped for their syntax`}.
+        CODEOWNERS of {where}: {codeOwnersCounts(file)}.
         {file.unmapped.length > 0 && ` ${file.unmapped.length} owners map to nobody: a GitHub user maps once they link that account to sign in here.`}
       </p>
       <ul className={settingsListClass} aria-label="CODEOWNERS rules">
@@ -41,7 +42,7 @@ export const StackCodeOwnersFile = ({ file }: StackCodeOwnersFileProps) => {
           </li>
         ))}
       </ul>
-      {lines.length > SHOWN_LINES && <p className="text-xs text-muted-foreground">and {lines.length - SHOWN_LINES} more rules</p>}
+      {lines.length > SHOWN_LINES && <p className="text-xs text-muted-foreground">and {countLabel(lines.length - SHOWN_LINES, "more rule", "more rules")}</p>}
     </div>
   );
 };

@@ -39,3 +39,11 @@ export interface OwnershipView extends Ownership {
 export const ruleOwnerLabel = (rule: OwnerRule) => rule.owner || "an account no longer active";
 
 export const codeOwnersWhere = (file: CodeOwnersFile) => `${file.repository}${file.branch ? ` on ${file.branch}` : ""}`;
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+// The file's rule count and, when GitHub would skip some of its lines, how many.
+export const codeOwnersCounts = (file: CodeOwnersFile) => {
+  const rules = count(file.lines?.length ?? 0, "rule", "rules");
+  return file.skipped ? `${rules}, ${count(file.skipped, "line", "lines")} skipped for their syntax` : rules;
+};

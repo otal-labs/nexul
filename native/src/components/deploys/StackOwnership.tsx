@@ -1,6 +1,6 @@
 import { View } from "react-native";
 
-import { codeOwnersWhere, ruleOwnerLabel, type CodeOwnersFile, type OwnershipView } from "@nexul/client-core/stackOwnership";
+import { codeOwnersCounts, codeOwnersWhere, ruleOwnerLabel, type CodeOwnersFile, type OwnershipView } from "@nexul/client-core/stackOwnership";
 
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -64,7 +64,7 @@ const CodeOwnersSummary = ({ file }: { file: CodeOwnersFile }) => {
       {!file.problem && !file.found && <Text className="text-row text-muted-foreground">{`${where} has no CODEOWNERS.`}</Text>}
       {!file.problem && file.found && (
         <Text className="text-row text-muted-foreground">
-          {`${where}: ${file.lines?.length ?? 0} rules${file.skipped ? `, ${file.skipped} lines skipped for their syntax` : ""}.`}
+          {`${where}: ${codeOwnersCounts(file)}.`}
         </Text>
       )}
       {!file.problem && file.found && file.unmapped.length === 0 && <Text className="text-row">Every owner maps to a member.</Text>}
