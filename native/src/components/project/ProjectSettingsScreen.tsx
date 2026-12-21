@@ -1,4 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import GitBranch from "lucide-react-native/icons/git-branch";
 import Package from "lucide-react-native/icons/package";
 import { ScrollView, View } from "react-native";
 
@@ -15,11 +16,12 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { SettingsCard } from "@/components/SettingsCard";
 import { SettingsRow } from "@/components/settings/SettingsRow";
 import { useFetchProject } from "@/hooks/ProjectHooks";
+import { useFetchSecretScans } from "@/hooks/SecretScanHooks";
 import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 
-export type ProjectSettingsSection = "releases" | "statusPage" | "mail";
+export type ProjectSettingsSection = "releases" | "repositories" | "statusPage" | "mail";
 
-const SECTION_AREA: Record<ProjectSettingsSection, Area> = { releases: "tickets", statusPage: "stacks", mail: "editProjects" };
+const SECTION_AREA: Record<ProjectSettingsSection, Area> = { releases: "tickets", repositories: "projects", statusPage: "stacks", mail: "editProjects" };
 
 // The sections of a project's settings this viewer may read there, undefined until permissions arrive; the board's gear
 // and this screen both follow it, so a new section is one line here.
@@ -27,6 +29,21 @@ export const useProjectSettingsSections = (projectId: string | undefined): Proje
   const canRead = useAreaAccess(projectId);
   if (!canRead) return undefined;
   return (Object.keys(SECTION_AREA) as ProjectSettingsSection[]).filter((section) => canRead(SECTION_AREA[section]));
+};
+
+// Its meta is the open secret findings across the project's repositories, which the server counts only for who may see them.
+const ReposRow = ({ projectId, first }: { projectId: string; first: boolean }) => {
+  const router = useRouter();
+  const open = useFetchSecretScans(projectId).data?.reduce((sum, scan) => sum + (scan.open ?? 0), 0);
+  return (
+    <SettingsRow
+      first={first}
+      icon={GitBranch}
+      label="Repositories"
+      {...(open ? { meta: `${open} open` } : {})}
+      onPress={() => router.push(`/board/repos/${projectId}`)}
+    />
+  );
 };
 
 // What the phone shows of a project's settings; each section follows what the viewer may read in this project.
@@ -48,9 +65,10 @@ export const ProjectSettingsScreen = () => {
         )}
         {project && (
           <View className="gap-6 px-4">
-            {sections?.includes("releases") && (
+            {(sections?.includes("releases") || sections?.includes("repositories")) && (
               <SettingsCard>
-                <SettingsRow first icon={Package} label="Releases" onPress={() => router.push(`/board/releases/${project.id}`)} />
+                {sections.includes("releases") && <SettingsRow first icon={Package} label="Releases" onPress={() => router.push(`/board/releases/${project.id}`)} />}
+                {sections.includes("repositories") && <ReposRow projectId={project.id} first={!sections.includes("releases")} />}
               </SettingsCard>
             )}
             {sections?.includes("statusPage") && <StatusPageSection projectId={project.id} />}

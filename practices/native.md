@@ -53,7 +53,7 @@ as written. In particular:
   for types, no barrels, no `index.ts`. A module the web runs too is imported
   from `client-core/` as `@nexul/client-core/<module>` (ADR 0139), never copied:
   the permission table, chat, embed and time code rules, mention text, people, the live
-  socket, the query retry rule, a doc's questions with their rules, a doc comment's anchor matching, line diffs and a doc's change requests, a ticket's priority levels, its claim's wording and who filed it, a merge's confirm wording, a chat message's ticket title and the projects it may be filed in, an agent's steps, its hand-offs' counts and the provider marks, a play run's transcript, health line, queue wording, auto-play sentences, dry-run wording and toolset names, which of a stack's checks its Health names as failing, a release's ticket keys, limits and state words, a ticket's evidence and the deploy its test target runs, a what-shipped week's types, its pull-request phrase and a digest's window, the escapes that show quoted text's hidden characters, the metric chart line with a stack's CPU and memory series, and the audit hash chain's walk to its head with its break wording. tsconfig's `paths` name it for Metro, which watches the
+  socket, the query retry rule, a doc's questions with their rules, a doc comment's anchor matching, line diffs and a doc's change requests, a ticket's priority levels, its claim's wording and who filed it, a merge's confirm wording, a chat message's ticket title and the projects it may be filed in, an agent's steps, its hand-offs' counts and the provider marks, a play run's transcript, health line, queue wording, auto-play sentences, dry-run wording and toolset names, which of a stack's checks its Health names as failing, a release's ticket keys, limits and state words, a ticket's evidence and the deploy its test target runs, a what-shipped week's types, its pull-request phrase and a digest's window, the escapes that show quoted text's hidden characters, the metric chart line with a stack's CPU and memory series, the audit hash chain's walk to its head with its break wording, and a secret finding's shape and kind names. tsconfig's `paths` name it for Metro, which watches the
   folder, and `jest.config.js` maps it; its tests run once, in the web's job.
 - Naming: `XxxScreen`, `XxxFeed`, `XxxRow`, `XxxHooks.tsx`, `xxxStore.tsx`,
   `src/models/Xxx.tsx` with the interface and its Zod schema together.
@@ -82,7 +82,9 @@ as written. In particular:
   one of its sections (`useProjectSettingsSections`, the one list both read); a section stays read-only where its ticket
   keeps changes in the web app, as the status page does (ADR 0270, an Owner's act in the web app). Its Releases row
   pushes the project's releases and each release's tickets, read-only, opened also from a ticket's Release row and from
-  Search.
+  Search. Its Repositories row lists the project's repositories with how each
+  one's secret scan stands, and opens a repository's findings for whoever the server sends their open count, the
+  `secret_scan.found` notice opening the same list.
   More's Search reads the web palette's `/api/search` and groups it with
   `@nexul/client-core/search`, showing only the kinds the phone has a screen
   for. More's Calendar has no area to read: a meeting shows only to the people in it, and

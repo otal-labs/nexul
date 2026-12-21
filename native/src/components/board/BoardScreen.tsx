@@ -14,7 +14,7 @@ import { BoardHeader } from "@/components/board/BoardHeader";
 import { BoardLabelColorsContext } from "@/components/board/boardLabelColors";
 import { buildBoardRows, StatusHeadRow } from "@/components/board/BoardRows";
 import { BoardStageSummary } from "@/components/board/BoardStageSummary";
-import { MineToggle } from "@/components/board/MineToggle";
+import { SwitchChip } from "@/components/SwitchChip";
 import { TicketRow } from "@/components/board/TicketRow";
 import { ViewButton } from "@/components/board/ViewButton";
 import { EmptyState } from "@/components/EmptyState";
@@ -138,7 +138,7 @@ export const BoardScreen = () => {
                   <HandOff after={waited}>
                     <BoardStageSummary statuses={statuses} tickets={viewTickets} />
                     <View className="flex-row flex-wrap gap-2 px-5 pb-3 pt-2">
-                      <MineToggle on={mineOnly} onToggle={() => setMineOnly((v) => !v)} />
+                      <SwitchChip label="Only mine" name="Only my tickets" on={mineOnly} onToggle={() => setMineOnly((v) => !v)} />
                       <ViewButton name={view?.name} onPress={() => router.push("/board/view-picker")} />
                     </View>
                   </HandOff>

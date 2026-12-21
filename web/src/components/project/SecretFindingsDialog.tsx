@@ -1,11 +1,12 @@
 import { useState } from "react";
 
+import { secretScanOf } from "@nexul/client-core/secretFindings";
+
 import { SecretFindingsList } from "@/components/project/SecretFindingsList";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { useFetchSecretScans } from "@/hooks/SecretScanHooks";
 import type { RepoRef } from "@/models/Project";
-import { secretScanOf } from "@/models/SecretScan";
 
 interface SecretFindingsDialogProps {
   projectId: string;

@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import type { SecretFinding, SecretScan } from "@nexul/client-core/secretFindings";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { followEach, type LiveFollower } from "@/lib/live";
 import type { Page } from "@/models/Release";
-import type { SecretFinding, SecretScan } from "@/models/SecretScan";
 
 export const getSecretScansKey = "getSecretScans";
 export const getSecretFindingsKey = "getSecretFindings";

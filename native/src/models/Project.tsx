@@ -5,6 +5,13 @@ export interface Project {
   prefix: string;
 }
 
+// A repository attached to a project; the phone reads only its name.
+export interface RepoRef {
+  owner: string;
+  name: string;
+  full_name: string;
+}
+
 // No pick in this workspace yet (none, or one from another workspace): the first project stands in.
 export const effectiveProject = (projects: Project[] | undefined, selectedId: string | null): Project | undefined =>
   projects?.find((p) => p.id === selectedId) ?? projects?.[0];
