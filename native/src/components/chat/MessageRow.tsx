@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { dropEchoedAuthor } from "@nexul/client-core/embed";
@@ -66,11 +66,26 @@ const OwnMessage = ({ message, continuation }: { message: Message; continuation:
   );
 };
 
+// Holding someone else's author line and text offers its ticket; with no ticket to offer it is plain text, so a screen
+// reader hears no disabled control and the row's own buttons stay separate.
+const HoldForTicket = ({ ticket, onHold, children }: { ticket: "open" | "create" | undefined; onHold: () => void; children: ReactNode }) =>
+  ticket ? (
+    <Pressable
+      onLongPress={onHold}
+      accessibilityActions={[{ name: "ticket", label: ticket === "open" ? "Open ticket" : "Create ticket" }]}
+      onAccessibilityAction={onHold}
+      className="gap-1"
+    >
+      {children}
+    </Pressable>
+  ) : (
+    <View className="gap-1">{children}</View>
+  );
+
 // Everyone else's text runs plain under a 32pt avatar, so a long thread reads as a transcript, not a stack of boxes.
 const OtherMessage = ({ message, continuation, mayFile }: { message: Message; continuation: boolean; mayFile: boolean }) => {
   const router = useRouter();
-  const ticket = ticketAction(message, mayFile);
-  const actionable = !message.pending && ticket !== undefined;
+  const ticket = message.pending ? undefined : ticketAction(message, mayFile);
   const open = () => router.push({ pathname: "/chat/message-actions", params: { conversationId: message.conversation_id, messageId: message.id } });
   const isBot = message.author_kind === "bot";
   const name = useMessageAuthorName(message);
@@ -79,25 +94,20 @@ const OtherMessage = ({ message, continuation, mayFile }: { message: Message; co
   return (
     <View className={cn("flex-row gap-3 px-4", continuation ? "pt-1" : "pt-4")}>
       <View className="w-8">{!continuation && <MessageAvatar message={message} />}</View>
-      {/* Holding someone else's message offers its ticket, when there is one to open or the viewer may file one. */}
-      <Pressable
-        disabled={!actionable}
-        onLongPress={open}
-        accessibilityActions={actionable ? [{ name: "ticket", label: ticket === "open" ? "Open ticket" : "Create ticket" }] : []}
-        onAccessibilityAction={open}
-        className="min-w-0 flex-1 gap-1"
-      >
-        {!continuation && <MessageAuthorLine message={message} />}
-        {/* A mailed post reads as a mailed comment does: its fence stays a code block and no link of the sender's forms. */}
-        {(!isBot || message.via === "email") && <MessageBody body={message.body} pageAuthor={pageAuthor} />}
-        {isBot && message.via !== "email" && message.body !== "" && <DiscordMarkdown text={message.body} mentionHandles={(message.mentions ?? []).map((m) => m.handle)} />}
+      <View className="min-w-0 flex-1 gap-1">
+        <HoldForTicket ticket={ticket} onHold={open}>
+          {!continuation && <MessageAuthorLine message={message} />}
+          {/* A mailed post reads as a mailed comment does: its fence stays a code block and no link of the sender's forms. */}
+          {(!isBot || message.via === "email") && <MessageBody body={message.body} pageAuthor={pageAuthor} />}
+          {isBot && message.via !== "email" && message.body !== "" && <DiscordMarkdown text={message.body} mentionHandles={(message.mentions ?? []).map((m) => m.handle)} />}
+        </HoldForTicket>
         {embeds.length > 0 && <EmbedStack embeds={embeds} />}
         {message.ask && <AgentAskLine conversationId={message.conversation_id} messageId={message.id} ask={message.ask} />}
         {isNote(message) && <NoteFilePill conversationId={message.conversation_id} attachmentId={message.attachment_id ?? ""} />}
         {message.handoffs && message.handoffs.length > 0 && <HandoffGroup message={message} handoffs={message.handoffs} />}
         {message.ticket_id && <MessageTicketLink ticketId={message.ticket_id} />}
         {message.reactions && message.reactions.length > 0 && <MessageReactions reactions={message.reactions} />}
-      </Pressable>
+      </View>
     </View>
   );
 };
