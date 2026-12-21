@@ -1,5 +1,6 @@
 import type { ClipboardEvent } from "react";
 
+import { isTraceName } from "@nexul/client-core/attachmentTrace";
 import { splitMessageBody, type MessageBodySegment } from "@nexul/client-core/chat";
 import { splitDiscordTimes, type TimedTextPart } from "@nexul/client-core/discordTime";
 
@@ -9,7 +10,6 @@ import { MessageFile } from "@/components/chat/MessageFile";
 import { MessageImage } from "@/components/chat/MessageImage";
 import { MessageLink } from "@/components/chat/MessageLink";
 import { MessageTrace } from "@/components/chat/MessageTrace";
-import { isTraceName } from "@/models/Attachment";
 import { tokenizeMessageText, type MessageTextPart } from "@nexul/client-core/messageText";
 
 // Plain text with line breaks kept, @mentions bolded, http(s) URLs linked and <t:…> codes as times; only a bot's is markdown.
