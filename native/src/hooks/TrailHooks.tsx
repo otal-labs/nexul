@@ -137,6 +137,8 @@ export interface RunPlayInput {
   custom_instructions: string;
   // By input name, as text; the server checks each against its type.
   inputs?: Record<string, string>;
+  // The failed deploy a stack run looks into; its log goes with the run.
+  deploy_id?: string;
 }
 
 // Left without a computer, provider or model, the run goes to the starter's first ready computer with their defaults.

@@ -42,6 +42,7 @@ notifyManager.setScheduler((callback) => callback());
 let deploy = { id: "d-1", stack_id: "s-1", image: "api:2", status: "running", created_at: "2026-09-29T10:00:00Z" };
 let lines: DeployLogLine[] = [];
 let me: MyWorkspaceInfo;
+let stackPlays: { id: string; label: string; builtin_key: string; can_run: boolean }[];
 
 const mockGet = (url: string) => {
   if (url === "/api/workspaces") return Promise.resolve([{ id: "ws-1", name: "Acme" }]);
@@ -49,6 +50,7 @@ const mockGet = (url: string) => {
   if (url === "/api/deploys/d-1") return Promise.resolve(deploy);
   if (url === "/api/deploys/d-1/log") return Promise.resolve(lines);
   if (url.startsWith("/api/deploys/d-1/log?after=")) return Promise.resolve(lines.filter((line) => line.seq > Number(url.split("=")[1])));
+  if (url === "/api/workspaces/ws-1/plays/applicable?project_id=p-1&type=stack") return Promise.resolve(stackPlays);
   if (url === "/api/stacks/s-1") return Promise.resolve({ id: "s-1", project_id: "p-1", name: "api" });
   throw new Error(`unexpected GET ${url}`);
 };
@@ -68,6 +70,7 @@ beforeEach(() => {
   me = { role_name: "Developer", permissions: ["deploys:write"], show_locked_actions: false };
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   deploy = { id: "d-1", stack_id: "s-1", image: "api:2", status: "running", created_at: "2026-09-29T10:00:00Z" };
+  stackPlays = [{ id: "pl-9", label: "Investigate a crash", builtin_key: "investigate-crash", can_run: true }];
   jest.mocked(api.get).mockReset().mockImplementation(mockGet);
   lines = [
     { seq: 1, ts: 1_000, phase: "deploy", text: "starting" },
@@ -131,5 +134,38 @@ describe("DeployScreen", () => {
     const control = screen.queryByRole("button", { name: "Cancel deploy" });
     expect(control === null).toBe(hint === undefined);
     expect(control?.props.accessibilityHint).toBe(hint);
+  });
+});
+
+describe("DeployScreen Diagnose", () => {
+  test("is left out for someone who may not run Investigate a crash", async () => {
+    deploy = { ...deploy, status: "failed" };
+    stackPlays = [{ ...stackPlays[0]!, can_run: false }, { id: "pl-2", label: "Tidy logs", builtin_key: "", can_run: true }];
+    await renderScreen();
+
+    expect(await screen.findByText("pulling image")).toBeTruthy();
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/plays/applicable?project_id=p-1&type=stack"));
+    expect(screen.queryByRole("button", { name: "Diagnose" })).toBeNull();
+  });
+
+  test("is left out on a deploy that succeeded", async () => {
+    deploy = { ...deploy, status: "healthy" };
+    await renderScreen();
+
+    expect(await screen.findByText("pulling image")).toBeTruthy();
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/plays/applicable?project_id=p-1&type=stack"));
+    expect(screen.queryByRole("button", { name: "Diagnose" })).toBeNull();
+  });
+
+  test("on a failed deploy opens the run sheet for Investigate a crash on the stack, naming the deploy", async () => {
+    deploy = { ...deploy, status: "failed" };
+    await renderScreen();
+
+    await userEvent.press(await screen.findByRole("button", { name: "Diagnose" }));
+
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/deploys/run-play",
+      params: { playId: "pl-9", label: "Investigate a crash", targetType: "stack", targetId: "s-1", projectId: "p-1", stage: "", deployId: "d-1" },
+    });
   });
 });
