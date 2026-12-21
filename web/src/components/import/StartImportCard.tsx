@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { IMPORT_SOURCES } from "@nexul/client-core/imports";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,7 +13,6 @@ import { LinearImportRows } from "@/components/import/LinearImportRows";
 import { NotionImportRows } from "@/components/import/NotionImportRows";
 import { useStartImport } from "@/hooks/ImportHooks";
 import { useFetchProjectRepos, useFetchProjects } from "@/hooks/ProjectHooks";
-import { IMPORT_SOURCES } from "@/models/Import";
 
 // Picks what to import and where; Scan only counts, so nothing is written until the scan is confirmed.
 export const StartImportCard = () => {

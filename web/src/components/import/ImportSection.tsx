@@ -1,3 +1,5 @@
+import { importOpen } from "@nexul/client-core/imports";
+
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ImportHistoryCard } from "@/components/import/ImportHistoryCard";
@@ -5,7 +7,6 @@ import { ImportRunCard } from "@/components/import/ImportRunCard";
 import { StartImportCard } from "@/components/import/StartImportCard";
 import { useFetchImports } from "@/hooks/ImportHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import { importOpen } from "@/models/Import";
 
 // The workspace's one open import, or the form to start one, over the imports that have ended.
 export const ImportSection = () => {

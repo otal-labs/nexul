@@ -1,5 +1,6 @@
+import { ImportState, importStateLabel } from "@nexul/client-core/imports";
+
 import { SettingsStatus, type SettingsStatusTone } from "@/components/settings/SettingsStatus";
-import { ImportState } from "@/models/Import";
 
 const tone: Record<ImportState, SettingsStatusTone> = {
   scanning: "info",
@@ -10,15 +11,6 @@ const tone: Record<ImportState, SettingsStatusTone> = {
   cancelled: "muted",
 };
 
-const label: Record<ImportState, string> = {
-  scanning: "Scanning",
-  ready: "Ready to import",
-  importing: "Importing",
-  completed: "Completed",
-  failed: "Failed",
-  cancelled: "Cancelled",
-};
-
 interface ImportStateStatusProps {
   state: ImportState;
   detail?: string;
@@ -26,6 +18,6 @@ interface ImportStateStatusProps {
 
 export const ImportStateStatus = ({ state, detail }: ImportStateStatusProps) => (
   <SettingsStatus tone={tone[state]} detail={detail}>
-    {label[state]}
+    {importStateLabel[state]}
   </SettingsStatus>
 );

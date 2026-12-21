@@ -3,10 +3,11 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Import } from "@nexul/client-core/imports";
+
 import { ImportSection } from "@/components/import/ImportSection";
 import { getImportsKey, importFollower } from "@/hooks/ImportHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import type { Import } from "@/models/Import";
 import { followFrame } from "@/test/followFrame";
 import { pickOption } from "@/test/pickOption";
 

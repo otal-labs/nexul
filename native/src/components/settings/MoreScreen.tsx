@@ -6,6 +6,7 @@ import CalendarDays from "lucide-react-native/icons/calendar-days";
 import DatabaseBackup from "lucide-react-native/icons/database-backup";
 import FileArchive from "lucide-react-native/icons/file-archive";
 import FileText from "lucide-react-native/icons/file-text";
+import Import from "lucide-react-native/icons/import";
 import Search from "lucide-react-native/icons/search";
 import Server from "lucide-react-native/icons/server";
 import Settings from "lucide-react-native/icons/settings";
@@ -23,7 +24,7 @@ import { useShowInstanceRows } from "@/hooks/BackupHooks";
 import { useShowExportsRow } from "@/hooks/ExportHooks";
 import { useShowDestinationsRow } from "@/hooks/NotificationDestinationHooks";
 import { useShowRunnersRow } from "@/hooks/RunnerHooks";
-import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
+import { useAreaAccess, useFetchMyRole, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { useSessionStore } from "@/stores/sessionStore";
 
 // Docs, Plays and Runners land under this same tab as siblings build their own route folders; this screen only links by path.
@@ -37,6 +38,8 @@ export const MoreScreen = () => {
   const showDestinations = useShowDestinationsRow();
   const showExports = useShowExportsRow();
   const showPlays = useAreaAccess()?.("plays") === true;
+  // The server lets only a workspace Owner import.
+  const showImport = useFetchMyRole().data?.roles?.some((role) => role.is_owner) === true;
 
   return (
     <FieldScreen>
@@ -54,6 +57,7 @@ export const MoreScreen = () => {
             {showInstance && <SettingsRow icon={DatabaseBackup} label="Backups" onPress={() => router.push("/more/backups")} />}
             {showInstance && <SettingsRow icon={Activity} label="Play traces" onPress={() => router.push("/more/play-traces")} />}
             {showAudit && <SettingsRow icon={ShieldCheck} label="Audit log" onPress={() => router.push("/more/audit")} />}
+            {showImport && <SettingsRow icon={Import} label="Import" onPress={() => router.push("/more/import")} />}
           </SettingsCard>
           <SettingsCard>
             <SettingsRow first icon={Settings} label="Your settings" onPress={() => router.push("/more/settings")} />

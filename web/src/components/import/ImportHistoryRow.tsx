@@ -1,7 +1,8 @@
+import { importFromFile, importOutcome, importSourceLabel, ImportState, type Import } from "@nexul/client-core/imports";
+
 import { ImportFailures } from "@/components/import/ImportFailures";
 import { ImportStateStatus } from "@/components/import/ImportStateStatus";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
-import { importFromFile, importSourceLabel, ImportState, type Import } from "@/models/Import";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 interface ImportHistoryRowProps {
@@ -12,7 +13,6 @@ interface ImportHistoryRowProps {
 export const ImportHistoryRow = ({ imp }: ImportHistoryRowProps) => {
   const { data: projects } = useFetchProjects();
   const project = projects?.find((p) => p.id === imp.project_id)?.name;
-  const counts = `${imp.done.toLocaleString()} of ${imp.total.toLocaleString()} in${imp.report.skipped > 0 ? `, ${imp.report.skipped.toLocaleString()} already here` : ""}${imp.report.unsupported > 0 ? `, ${imp.report.unsupported.toLocaleString()} blocks as text or links` : ""}`;
   return (
     <li className="py-3">
       <div className="flex min-w-0 items-baseline justify-between gap-3">
@@ -23,7 +23,7 @@ export const ImportHistoryRow = ({ imp }: ImportHistoryRowProps) => {
         </p>
         <span className="shrink-0 text-xs text-muted-foreground">{formatRelativeTime(imp.updated_at)}</span>
       </div>
-      <ImportStateStatus state={imp.state} detail={imp.report.error || counts} />
+      <ImportStateStatus state={imp.state} detail={importOutcome(imp)} />
       {imp.state !== ImportState.Cancelled && imp.report.failures.length > 0 && <ImportFailures id={imp.id} />}
     </li>
   );

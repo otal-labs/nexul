@@ -1,6 +1,7 @@
+import type { ImportField } from "@nexul/client-core/imports";
+
 import { Input } from "@/components/ui/input";
 import { SettingsRow } from "@/components/settings/SettingsRow";
-import type { ImportField } from "@/models/Import";
 
 interface ImportTextRowProps {
   id: string;

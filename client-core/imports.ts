@@ -151,3 +151,44 @@ export const importSourceLabel = (id: string): string => IMPORT_SOURCES.find((s)
 
 // Whether the source reads an uploaded export, whose from is the upload's id rather than anything a person named.
 export const importFromFile = (id: string): boolean => IMPORT_SOURCES.find((s) => s.id === id)?.asks === "file";
+
+// The sources a phone can start: an export file needs a file picker it does not have.
+export const PHONE_IMPORT_SOURCES = IMPORT_SOURCES.filter((s) => s.asks !== "file");
+
+// What Confirm brings in, named by whichever kind the scan found.
+export const importConfirmLabel = (imp: Import): string => {
+  const kind = imp.report.messages ? "message" : imp.report.docs > 0 && imp.report.tickets === 0 ? "doc" : "ticket";
+  return `Import ${imp.total.toLocaleString()} ${imp.total === 1 ? kind : `${kind}s`}`;
+};
+
+// What a scan counted, in one line.
+export const importFound = (report: ImportReport): string => {
+  if (report.docs > 0) return [`${report.docs.toLocaleString()} docs`, relationsSkipped(report)].filter(Boolean).join(" · ");
+  return [
+    report.messages
+      ? `${(report.channels ?? 0).toLocaleString()} channels · ${report.messages.toLocaleString()} messages · ${(report.authors ?? 0).toLocaleString()} authors`
+      : `${report.tickets.toLocaleString()} tickets`,
+    report.comments > 0 ? `${report.comments.toLocaleString()} ${report.comments === 1 ? "comment" : "comments"}` : "",
+    report.archived ? `${report.archived.toLocaleString()} archived, not imported` : "",
+    relationsSkipped(report),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+};
+
+const relationsSkipped = (report: ImportReport) =>
+  report.relations_skipped > 0 ? `${report.relations_skipped.toLocaleString()} links with no counterpart, skipped` : "";
+
+// How an ended import went: the server's error, else what came in of what was scanned.
+export const importOutcome = (imp: Import): string =>
+  imp.report.error ||
+  `${imp.done.toLocaleString()} of ${imp.total.toLocaleString()} in${imp.report.skipped > 0 ? `, ${imp.report.skipped.toLocaleString()} already here` : ""}${imp.report.unsupported > 0 ? `, ${imp.report.unsupported.toLocaleString()} blocks as text or links` : ""}`;
+
+export const importStateLabel: Record<ImportState, string> = {
+  scanning: "Scanning",
+  ready: "Ready to import",
+  importing: "Importing",
+  completed: "Completed",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};

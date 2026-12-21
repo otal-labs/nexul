@@ -1,10 +1,10 @@
 import { ArrowRight } from "lucide-react";
 
 import { personLabel } from "@nexul/client-core/person";
+import type { ImportPerson } from "@nexul/client-core/imports";
 
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { usePerson } from "@/hooks/PeopleHooks";
-import type { ImportPerson } from "@/models/Import";
 
 interface ImportPersonRowProps {
   person: ImportPerson;
