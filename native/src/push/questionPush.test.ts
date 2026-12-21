@@ -24,9 +24,9 @@ const notice = { id: "n1", kind: "play.run_waiting", subject_type: "ticket", sub
 const run = { id: "run-1", starter_id: "u1", state: "waiting", question: question([item()]) };
 
 // What the server answers, by path, for a push about notice n1.
-const serve = (runs: object[] = [run]) =>
+const serve = (runs: object[] = [run], notices: object[] = [notice]) =>
   jest.mocked(api.get).mockImplementation(async (path: string) => {
-    if (path === "/api/notifications") return [notice];
+    if (path === "/api/notifications") return notices;
     if (path === "/api/auth/me") return { user: { id: "u1" } };
     return runs;
   });
@@ -75,6 +75,7 @@ describe("handleQuestionTask", () => {
       ["signed out", () => jest.mocked(api.get).mockRejectedValue(new ApiError(401, null, "signed out"))],
       ["only a teammate's run waits", () => serve([{ ...run, starter_id: "u2" }])],
       ["the question takes typed words", () => serve([{ ...run, question: question([item({ options: [] })]) }])],
+      ["the notice is of another kind about the same ticket", () => serve([run], [{ ...notice, kind: "ticket.assigned" }])],
     ])("leaves the push as it came when %s", async (_case, arrange) => {
       arrange();
 
@@ -102,11 +103,16 @@ describe("handleQuestionTask", () => {
   });
 
   describe("a button pressed", () => {
+    const withoutQuestion = actionPayload("0");
+    withoutQuestion.notification.request.content.dataString = JSON.stringify({ notification_id: "n1", trail_id: "run-1", values: JSON.stringify(["staging"]) });
     // A push carrying a category and data of its own must not answer with values it chose.
-    test("on a notice that came as a push answers nothing", async () => {
+    test.each([
+      ["a notice that came as a push", actionPayload("0", { type: "push", remoteMessage: {} })],
+      ["a notice that names no question", withoutQuestion],
+    ])("on %s answers nothing", async (_case, payload) => {
       jest.mocked(api.post).mockResolvedValue({});
 
-      await handleQuestionTask(actionPayload("0", { type: "push", remoteMessage: {} }));
+      await handleQuestionTask(payload);
 
       expect(api.post).not.toHaveBeenCalled();
     });
@@ -122,13 +128,14 @@ describe("handleQuestionTask", () => {
       );
     });
 
-    test("answers the run with that option's value and clears the notice", async () => {
+    test("answers the run with that option's value and clears the notice and its buttons", async () => {
       jest.mocked(api.post).mockResolvedValue({});
 
       await handleQuestionTask(actionPayload("1"));
 
       expect(api.post).toHaveBeenCalledWith("/api/plays/runs/run-1/answer", { answers: { q1: { selected: ["Production"] } } });
       expect(Notifications.dismissNotificationAsync).toHaveBeenCalledWith("msg-1");
+      expect(Notifications.deleteNotificationCategoryAsync).toHaveBeenCalledWith("play-question-run-1");
     });
 
     test("a press handed over twice answers once", async () => {
