@@ -53,8 +53,9 @@ const patternsOf = (node: ts.Expression, reach: Reach, depth = 0): string[] | nu
   );
 };
 
+// No parent pointers: half the parse time, and every position below is read against its source file.
 const parse = (file: string, text: string) =>
-  ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, false, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
 
 // The arrow functions a module defines at its top level, by name, as the expression they return.
 const helpersOf = (source: ts.SourceFile): [string, ts.Expression][] =>
@@ -81,14 +82,27 @@ const constantsOf = (source: ts.SourceFile): Map<string, ts.Expression> => {
 
 const segments = (path: string) => path.replace(/\?.*$/, "").split("/");
 
+// Each table's routes split once and grouped by method and segment count, since the scan matches every write against them.
+const indexed = new WeakMap<Routes, Map<string, [string, string[]][]>>();
+const routesOf = (routes: Routes, method: string, length: number): [string, string[]][] => {
+  const index = indexed.get(routes) ?? new Map<string, [string, string[]][]>();
+  if (!indexed.has(routes)) {
+    for (const route of Object.keys(routes)) {
+      const [routeMethod, routePath] = route.split(" ") as [string, string];
+      const have = segments(routePath);
+      const key = `${routeMethod} ${have.length}`;
+      index.set(key, [...(index.get(key) ?? []), [route, have]]);
+    }
+    indexed.set(routes, index);
+  }
+  return index.get(`${method} ${length}`) ?? [];
+};
+
 // Routes of this method the URL can reach, keeping the most specific: a literal segment equal to a static one, or a substitution in a parameter's place, scores.
 const matchRoutes = (method: string, url: string, routes: Routes): string[] => {
   const want = segments(url.startsWith(SPAN) && url[1] === "/" ? url.slice(1) : url);
   const scored: [string, number][] = [];
-  for (const route of Object.keys(routes)) {
-    const [routeMethod, routePath] = route.split(" ") as [string, string];
-    const have = segments(routePath);
-    if (routeMethod !== method || have.length !== want.length) continue;
+  for (const [route, have] of routesOf(routes, method, want.length)) {
     let score = 0;
     const fits = have.every((seg, i) => {
       const part = want[i] ?? "";
@@ -119,7 +133,7 @@ const problemsIn = (file: string, source: ts.SourceFile, routes: Routes, helpers
   const problems: string[] = [];
   const declarations: Declaration[] = [];
   let writes = 0;
-  const at = (node: ts.Node) => `${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
+  const at = (node: ts.Node) => `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
 
   const writeOf = (call: ts.CallExpression): string | null => {
     const callee = call.expression;
@@ -130,7 +144,7 @@ const problemsIn = (file: string, source: ts.SourceFile, routes: Routes, helpers
     if (!ts.isIdentifier(callee) || callee.text !== "requestJSON") return null;
     const options = call.arguments[1];
     if (!options || !ts.isObjectLiteralExpression(options)) return null;
-    const method = options.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText() === "method");
+    const method = options.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText(source) === "method");
     const value = method && ts.isStringLiteralLike(method.initializer) ? method.initializer.text : "";
     return WRITE_METHODS.has(value) ? value : null;
   };
