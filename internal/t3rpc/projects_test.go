@@ -27,6 +27,31 @@ func TestListProjects_ReturnsLiveRegistryFromShellSnapshot(t *testing.T) {
 	}, projects, "deleted projects are dropped")
 }
 
+func TestListProjects_LeavesOutAProjectWhoseFolderIsGone(t *testing.T) {
+	t.Parallel()
+	f := t3rpctest.New(t)
+	f.GoneFolders = map[string]bool{"/home/me/second": true}
+	c := connectFake(t, f)
+
+	projects, err := c.ListProjects(testCtx(t))
+	require.NoError(t, err)
+	assert.Equal(t, []harness.Project{{ID: "proj-live", Title: "My App", Path: "/home/me/app", Repository: "github.com/acme/app"}}, projects,
+		"T3 keeps listing a project after its folder is deleted, and every turn there fails")
+}
+
+func TestListProjects_KeepsEveryProjectWhenT3CannotCheckTheFolders(t *testing.T) {
+	t.Parallel()
+	f := t3rpctest.New(t)
+	f.GoneFolders = map[string]bool{"/home/me/second": true}
+	f.CommandCauses = map[string]any{"filesystem.getMetadata": []any{map[string]any{"_tag": "Fail", "error": map[string]any{
+		"_tag": "EnvironmentAuthorizationError", "message": "The authenticated token is missing required scope: filesystem:read."}}}}
+	c := connectFake(t, f)
+
+	projects, err := c.ListProjects(testCtx(t))
+	require.NoError(t, err)
+	assert.Len(t, projects, 2, "a session paired before filesystem:read still lists every project")
+}
+
 func TestListProjects_WaitsForRemotesT3ResolvesAfterTheRegistry(t *testing.T) {
 	t.Parallel()
 	f := t3rpctest.New(t)

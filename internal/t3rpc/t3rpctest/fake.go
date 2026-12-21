@@ -59,6 +59,8 @@ type Server struct {
 	SessionPermissions []string
 	// SettingsUpdates gets the payload of each server.updateSettings call.
 	SettingsUpdates chan map[string]any
+	// GoneFolders are the paths filesystem.getMetadata answers as missing; every other path is a directory.
+	GoneFolders map[string]bool
 	// Branches answers vcs.refreshStatus per folder with the branch it is on; an unnamed folder is not a git repository.
 	Branches map[string]string
 	// DispatchCause fails every dispatchCommand when set; set it before connect.
@@ -101,12 +103,13 @@ type Server struct {
 }
 
 const (
-	persistRPC = "assets.persistChatAttachments"
-	launchRPC  = "orchestration.launchThread"
-	cloneRPC   = "projectClone.start"
-	mutateRPC  = "projects.mutate"
-	secretRPC  = "secrets.answerRequest"
-	clonesRPC  = "subscribeProjectClones"
+	persistRPC  = "assets.persistChatAttachments"
+	launchRPC   = "orchestration.launchThread"
+	cloneRPC    = "projectClone.start"
+	mutateRPC   = "projects.mutate"
+	secretRPC   = "secrets.answerRequest"
+	clonesRPC   = "subscribeProjectClones"
+	metadataRPC = "filesystem.getMetadata"
 )
 
 type clientEnv struct {
@@ -328,27 +331,17 @@ func (f *Server) read(ctx context.Context, conn *websocket.Conn, env *clientEnv)
 }
 
 func (f *Server) handleRequest(env clientEnv) {
+	handlers := map[string]func(clientEnv){
+		"server.getConfig": f.handleServer, "server.getSettings": f.handleServer, "server.updateSettings": f.handleServer,
+		"orchestration.dispatchCommand": f.handleDispatch, "orchestration.getThreadProjection": f.handleProjection,
+		persistRPC: f.handlePersist, launchRPC: f.handleLaunch, cloneRPC: f.handleClone, mutateRPC: f.handleMutate,
+		secretRPC: f.handleSecret, clonesRPC: f.writeClones, "vcs.refreshStatus": f.handleStatus, metadataRPC: f.handleMetadata,
+	}
+	if handle, ok := handlers[env.RPCTag]; ok {
+		handle(env)
+		return
+	}
 	switch env.RPCTag {
-	case "server.getConfig", "server.getSettings", "server.updateSettings":
-		f.handleServer(env)
-	case "orchestration.dispatchCommand":
-		f.handleDispatch(env)
-	case "orchestration.getThreadProjection":
-		f.handleProjection(env)
-	case persistRPC:
-		f.handlePersist(env)
-	case launchRPC:
-		f.handleLaunch(env)
-	case cloneRPC:
-		f.handleClone(env)
-	case mutateRPC:
-		f.handleMutate(env)
-	case secretRPC:
-		f.handleSecret(env)
-	case clonesRPC:
-		f.writeClones(env)
-	case "vcs.refreshStatus":
-		f.handleStatus(env)
 	case "orchestration.subscribeThread":
 		var in map[string]any
 		if err := json.Unmarshal(env.Payload, &in); err != nil {
@@ -609,6 +602,26 @@ func (f *Server) handleStatus(env clientEnv) {
 		return
 	}
 	f.Write(ExitSuccess(idString(env.ID), map[string]any{"isRepo": true, "refName": branch}))
+}
+
+func (f *Server) handleMetadata(env clientEnv) {
+	if cause, ok := f.CommandCauses[metadataRPC]; ok {
+		f.writeFailure(env, cause)
+		return
+	}
+	var in struct {
+		Paths []string `json:"paths"`
+	}
+	if err := json.Unmarshal(env.Payload, &in); err != nil {
+		f.t.Errorf("fake: undecodable metadata payload: %v", err)
+	}
+	entries := make([]any, len(in.Paths))
+	for i, path := range in.Paths {
+		if !f.GoneFolders[path] {
+			entries[i] = map[string]any{"kind": "directory"}
+		}
+	}
+	f.Write(ExitSuccess(idString(env.ID), map[string]any{"entries": entries}))
 }
 
 func (f *Server) writeFailure(env clientEnv, cause any) {
