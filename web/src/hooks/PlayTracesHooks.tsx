@@ -5,6 +5,7 @@ import type { PlayTraces } from "@nexul/client-core/playTraces";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import type { LiveFollower } from "@/lib/live";
 
 export const getPlayTracesKey = "playTraces";
 
@@ -21,4 +22,8 @@ export const useSetPlayTraces = () => {
     onSuccess: (data) => client.setQueryData([getPlayTracesKey], data),
     onError: (error) => toast.error(errorMessage(error)),
   });
+};
+
+export const playTracesFollower: LiveFollower = {
+  "instance.play_traces_changed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getPlayTracesKey] }),
 };

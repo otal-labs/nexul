@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -30,7 +31,7 @@ func (r *PlayTracesRepo) Enabled(ctx context.Context) (bool, error) {
 }
 
 // SetEnabled saves the choice and who made it.
-func (r *PlayTracesRepo) SetEnabled(ctx context.Context, on bool, setBy string, at time.Time) error {
+func (r *PlayTracesRepo) SetEnabled(ctx context.Context, on bool, setBy string, at time.Time, ev eventbus.OutboxEvent) error {
 	var v int64
 	if on {
 		v = 1
@@ -40,6 +41,6 @@ func (r *PlayTracesRepo) SetEnabled(ctx context.Context, on bool, setBy string, 
 		if err != nil {
 			return fmt.Errorf("set play traces setting: %w", err)
 		}
-		return nil
+		return insertOutboxRow(ctx, tx, ev.ID, ev.Topic, ev.Payload)
 	})
 }

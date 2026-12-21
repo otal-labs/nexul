@@ -161,6 +161,8 @@ export const calendarFollower: LiveFollower = {
   // The frame names a ticket, not a workspace, so the due queries of every workspace are asked about the two days.
   "ticket.due_date_changed": ({ ticket, previous_due_on: previous }: DueDatePayload, { client }) =>
     client.invalidateQueries({ queryKey: [getDueTicketsKey], predicate: reaches([ticket.due_on, previous]) }),
+  // Reaches only the feed's owner, so a reset or turn-off on another device hides the link this tab made.
+  "calendar.feed_changed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getCalendarFeedKey] }),
 };
 
 export const getCalendarFeedKey = "getCalendarFeed";

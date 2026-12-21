@@ -7,6 +7,10 @@ const (
 	TopicMailFailed = "mail.failed"
 	// TopicMailDropped is the first mail a project's address dropped in an hour; it tells the project's managers.
 	TopicMailDropped = "mail.dropped"
+	// TopicPreferenceChanged is a person's missed-item mail set, or turned off from its link, so their other devices refetch it.
+	TopicPreferenceChanged = "mail.preference_changed"
+	// TopicProjectAddressChanged is a project's mail address turned on, rotated or off, so an open card stops offering the old one.
+	TopicProjectAddressChanged = "project.mail_address_changed"
 )
 
 // Topics declares each topic with its payload.
@@ -15,6 +19,8 @@ func Topics() []eventbus.Topic {
 		{Name: TopicMailSent, Payload: MailEvent{}},
 		{Name: TopicMailFailed, Payload: MailEvent{}},
 		{Name: TopicMailDropped, Payload: MailDroppedEvent{}},
+		{Name: TopicPreferenceChanged, Payload: PreferenceChangedEvent{}, Description: "A person's missed-item mail was set, or turned off from the link in one."},
+		{Name: TopicProjectAddressChanged, Payload: ProjectAddressChangedEvent{}, Description: "A project's mail address was turned on, made new or turned off; the address itself stays out."},
 	}
 }
 
@@ -30,4 +36,17 @@ type MailEvent struct {
 type MailDroppedEvent struct {
 	ProjectID string `json:"project_id" jsonschema:"The project whose address dropped the mail."`
 	Reason    string `json:"reason" jsonschema:"Why it was dropped: a cap it reached, such as its sender already filed 10 mails in the last hour, or that a machine sent it, such as an automatic reply or a bounce."`
+}
+
+// PreferenceChangedEvent names whose missed-item mail changed and its level, never the address.
+type PreferenceChangedEvent struct {
+	UserID string `json:"user_id" jsonschema:"The person whose missed-item mail changed."`
+	Level  Level  `json:"level" enum:"off,mentions,all" jsonschema:"What is mailed now."`
+}
+
+// ProjectAddressChangedEvent names the project whose address changed, never the address.
+type ProjectAddressChangedEvent struct {
+	ProjectID string `json:"project_id" jsonschema:"The project whose mail address changed."`
+	On        bool   `json:"on" jsonschema:"Whether the project has an address now; turning it on again makes a new one."`
+	ActorID   string `json:"actor_id" jsonschema:"Who changed it."`
 }

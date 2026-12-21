@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import type { LiveFollower } from "@/lib/live";
 import type { Shipped, ShippedWindow } from "@nexul/client-core/shipped";
 
 export const getShippedKey = "getShipped";
@@ -30,4 +31,9 @@ export const useSetShippedDigest = () => {
     onSuccess: (state) => client.setQueryData([getShippedDigestKey], state),
     onError: (error) => toast.error(errorMessage(error)),
   });
+};
+
+// Reaches only the switch's owner, so their other tabs follow a change from the phone.
+export const shippedDigestFollower: LiveFollower = {
+  "notification.shipped_digest_changed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getShippedDigestKey] }),
 };

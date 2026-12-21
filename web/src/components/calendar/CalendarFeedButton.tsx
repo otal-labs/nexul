@@ -1,6 +1,6 @@
 import { RssIcon } from "lucide-react";
 
-import { CALENDAR_FEED_LEAD, CALENDAR_FEED_OFF, CALENDAR_FEED_RESET } from "@nexul/client-core/calendar";
+import { CALENDAR_FEED_LEAD, CALENDAR_FEED_OFF, CALENDAR_FEED_RESET, madeFeedURL } from "@nexul/client-core/calendar";
 
 import { CopyButton } from "@/components/settings/CopyButton";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ export const CalendarFeedButton = () => {
   const make = useMakeCalendarFeed();
   const remove = useDeleteCalendarFeed();
   const { open: confirm } = useConfirmationDialog();
-  const url = make.data?.url;
+  const url = madeFeedURL(make.data, feed);
 
   const reset = async () => {
     const ok = await confirm(CALENDAR_FEED_RESET);

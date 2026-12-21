@@ -5,6 +5,7 @@ import type { MailLevel, MailPreference } from "@nexul/client-core/mailPreferenc
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import type { LiveFollower } from "@/lib/live";
 import type { EmailSettings, ProjectMailAddress } from "@/models/Email";
 
 export const getEmailSettingsKey = "getEmailSettings";
@@ -97,3 +98,10 @@ export const useSendInvitation = () =>
       api.post(`/api/invitations/${encodeURIComponent(id)}/send`, { token, email })),
     onSuccess: (_, { email }) => toast.success(`Invitation sent to ${email}`),
   });
+
+// A rotated address names its project, so only that card refetches; a preference frame reaches only its owner.
+export const emailFollower: LiveFollower = {
+  "project.mail_address_changed": ({ project_id }: { project_id: string }, { client }) =>
+    client.invalidateQueries({ queryKey: [getProjectMailAddressKey, project_id] }),
+  "mail.preference_changed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getMailPreferenceKey] }),
+};

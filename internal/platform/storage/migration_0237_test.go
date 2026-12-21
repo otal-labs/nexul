@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 // TestMigration0237_AnUpgradedInstanceSendsNoTracesUntilAnOwnerTurnsThemOn upgrades a database: the switch reads off with
@@ -19,11 +21,11 @@ func TestMigration0237_AnUpgradedInstanceSendsNoTracesUntilAnOwnerTurnsThemOn(t 
 	on, err := repo.Enabled(t.Context())
 	require.NoError(t, err)
 	assert.False(t, on)
-	require.NoError(t, repo.SetEnabled(t.Context(), true, "u-owner", time.Unix(5, 0)))
+	require.NoError(t, repo.SetEnabled(t.Context(), true, "u-owner", time.Unix(5, 0), eventbus.OutboxEvent{ID: "ev-on", Topic: "instance.play_traces_changed"}))
 	on, err = repo.Enabled(t.Context())
 	require.NoError(t, err)
 	assert.True(t, on)
-	require.NoError(t, repo.SetEnabled(t.Context(), false, "u-other", time.Unix(6, 0)))
+	require.NoError(t, repo.SetEnabled(t.Context(), false, "u-other", time.Unix(6, 0), eventbus.OutboxEvent{ID: "ev-off", Topic: "instance.play_traces_changed"}))
 	on, err = repo.Enabled(t.Context())
 	require.NoError(t, err)
 	assert.False(t, on)

@@ -63,7 +63,7 @@ func (r *EmailRepo) PreferenceByToken(ctx context.Context, token string) (email.
 	return toStoredPreference(row), nil
 }
 
-func (r *EmailRepo) SavePreference(ctx context.Context, p email.StoredPreference, at time.Time) error {
+func (r *EmailRepo) SavePreference(ctx context.Context, p email.StoredPreference, at time.Time, ev eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).UpsertEmailPreference(ctx, sqlcgen.UpsertEmailPreferenceParams{
 			UserID: p.UserID, Address: p.Address, Level: string(p.Level), MailedThrough: p.MailedThrough.Unix(),
@@ -72,7 +72,7 @@ func (r *EmailRepo) SavePreference(ctx context.Context, p email.StoredPreference
 		if err != nil {
 			return fmt.Errorf("save email preference: %w", classifyWriteErr(err))
 		}
-		return nil
+		return insertOutboxRow(ctx, tx, ev.ID, ev.Topic, ev.Payload)
 	})
 }
 
@@ -115,7 +115,7 @@ func heldUntil(ackAt int64) time.Time {
 	return time.Unix(ackAt, 0).UTC().Add(deploy.AckSilence)
 }
 
-func (r *EmailRepo) Unsubscribe(ctx context.Context, p email.StoredPreference, at time.Time) error {
+func (r *EmailRepo) Unsubscribe(ctx context.Context, p email.StoredPreference, at time.Time, ev eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		err := q.UpsertEmailPreference(ctx, sqlcgen.UpsertEmailPreferenceParams{
@@ -128,7 +128,7 @@ func (r *EmailRepo) Unsubscribe(ctx context.Context, p email.StoredPreference, a
 		if err := q.AddEmailUnsubscribed(ctx, sqlcgen.AddEmailUnsubscribedParams{Address: p.Address, At: at.Unix()}); err != nil {
 			return fmt.Errorf("keep unsubscribed address: %w", err)
 		}
-		return nil
+		return insertOutboxRow(ctx, tx, ev.ID, ev.Topic, ev.Payload)
 	})
 }
 
@@ -237,20 +237,20 @@ func (r *EmailRepo) ProjectByToken(ctx context.Context, token string) (string, e
 }
 
 // SetProjectToken gives the project a new address, or none for an empty token.
-func (r *EmailRepo) SetProjectToken(ctx context.Context, projectID, token, by string, at time.Time) error {
+func (r *EmailRepo) SetProjectToken(ctx context.Context, projectID, token, by string, at time.Time, ev eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		if token == "" {
 			if err := q.DeleteEmailProjectAddress(ctx, projectID); err != nil {
 				return fmt.Errorf("turn project mail address off: %w", err)
 			}
-			return nil
+			return insertOutboxRow(ctx, tx, ev.ID, ev.Topic, ev.Payload)
 		}
 		err := q.SetEmailProjectAddress(ctx, sqlcgen.SetEmailProjectAddressParams{ProjectID: projectID, Token: token, CreatedBy: by, CreatedAt: at.Unix()})
 		if err != nil {
 			return fmt.Errorf("set project mail address: %w", classifyWriteErr(err))
 		}
-		return nil
+		return insertOutboxRow(ctx, tx, ev.ID, ev.Topic, ev.Payload)
 	})
 }
 

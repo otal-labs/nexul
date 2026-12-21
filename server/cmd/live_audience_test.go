@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/platform/live"
@@ -115,6 +116,7 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		{workspace.TopicProjectSetupChanged, workspace.ProjectSetupChangedEvent{ProjectID: "project-general", WorkspaceID: "workspace-default", Setup: workspace.NewSetup(true)}, map[string]bool{uReader: true, uOwner: true, uOutsider: false}},
 		{docs.TopicWatchersChanged, docs.WatchersChangedEvent{Doc: docs.WatchedDoc{ID: f.doc, ProjectID: "project-general"}, UserID: uReader, Watching: true}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{tickets.TopicReleaseUpdated, tickets.ReleaseEvent{Release: tickets.Release{ID: "r-1", ProjectID: "project-general"}, TicketID: f.ticket.ID}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
+		{email.TopicProjectAddressChanged, email.ProjectAddressChangedEvent{ProjectID: "project-general", On: true}, map[string]bool{uWriter: true, uOwner: true, uReader: false, uOutsider: false}},
 	}
 	for _, tc := range cases {
 		raw, err := json.Marshal(tc.payload)

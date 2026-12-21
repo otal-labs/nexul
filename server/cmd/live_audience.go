@@ -21,6 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/exports"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/memories"
@@ -28,6 +29,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/plays/traces"
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
@@ -73,18 +75,22 @@ var bridgedLiveTopics = func() []string {
 
 // liveRules names the read each pushed topic takes; a topic without a rule reaches nobody.
 var liveRules = map[string]liveRule{
-	topicPresenceChanged:               everyone,
-	workspace.TopicNotificationCreated: recipientFrame,
-	workspace.TopicDestinationChanged:  destinationFrame,
-	auth.TopicAccountAdmitted:          everyone,
-	auth.TopicAccountDisabled:          everyone,
-	auth.TopicAccountReactivated:       everyone,
-	auth.TopicAccountRemoved:           everyone,
-	auth.TopicAccountRestored:          everyone,
-	auth.TopicProfileUpdated:           everyone,
-	auth.TopicIdentityLinked:           anywhere(permissions.SignInsMove),
-	templates.TopicUpdated:             everyone,
-	branding.TopicChanged:              everyone,
+	topicPresenceChanged:                everyone,
+	workspace.TopicNotificationCreated:  recipientFrame,
+	workspace.TopicDestinationChanged:   destinationFrame,
+	workspace.TopicShippedDigestChanged: ownFrame,
+	email.TopicPreferenceChanged:        ownFrame,
+	email.TopicProjectAddressChanged:    mailAddressFrame,
+	calendar.TopicFeedChanged:           ownFrame,
+	auth.TopicAccountAdmitted:           everyone,
+	auth.TopicAccountDisabled:           everyone,
+	auth.TopicAccountReactivated:        everyone,
+	auth.TopicAccountRemoved:            everyone,
+	auth.TopicAccountRestored:           everyone,
+	auth.TopicProfileUpdated:            everyone,
+	auth.TopicIdentityLinked:            anywhere(permissions.SignInsMove),
+	templates.TopicUpdated:              everyone,
+	branding.TopicChanged:               everyone,
 
 	auth.TopicTokenMinted:            ownFrame,
 	auth.TopicTokenRevoked:           ownFrame,
@@ -283,6 +289,7 @@ var liveRules = map[string]liveRule{
 	sso.TopicSAMLChanged:               anywhere(permissions.InstanceRead),
 	sso.TopicExpectedChanged:           anywhere(permissions.SignInsMove),
 	auditlog.TopicSettingsChanged:      anywhere(permissions.InstanceRead),
+	traces.TopicChanged:                anywhere(permissions.InstanceRead),
 	backups.TopicStarted:               anywhere(permissions.InstanceRead),
 	backups.TopicCompleted:             anywhere(permissions.InstanceRead),
 	backups.TopicFailed:                anywhere(permissions.InstanceRead),
@@ -854,6 +861,11 @@ var outageFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 // intakeFormFrame reaches whoever reads the project's tickets, as the form's settings do.
 var intakeFormFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
 	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.TicketsRead) == nil
+})
+
+// mailAddressFrame reaches whoever may read the project's mail address, which takes projects:write.
+var mailAddressFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
+	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.ProjectsWrite) == nil
 })
 
 // statusPageFrame reaches whoever reads the project's stacks, as the page's settings do.

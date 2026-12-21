@@ -11,7 +11,9 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -34,8 +36,8 @@ type ShippedReader struct {
 type ShippedDigestRepo interface {
 	ShippedCounts(ctx context.Context, ticketProjects, deployProjects []string, stacks permissions.StackReach, w ShippedWindow) (map[string]ShippedCount, error)
 	ShippedDigestOn(ctx context.Context, userID string) (bool, error)
-	// SetShippedDigest turns it on, keeping the week already filed, or off, forgetting it.
-	SetShippedDigest(ctx context.Context, userID string, on bool) error
+	// SetShippedDigest turns it on, keeping the week already filed, or off, forgetting it, and writes ev in the same transaction.
+	SetShippedDigest(ctx context.Context, userID string, on bool, ev eventbus.OutboxEvent) error
 	ShippedDigestReaders(ctx context.Context) ([]ShippedReader, error)
 	MarkShippedDigest(ctx context.Context, userID string, through time.Time) error
 }
@@ -59,7 +61,8 @@ func (s *NotificationService) SetShippedDigest(ctx context.Context, userID strin
 	if s.digests == nil {
 		return fmt.Errorf("%w: this server keeps no digest", apperrs.ErrInvalid)
 	}
-	return s.digests.SetShippedDigest(ctx, userID, on)
+	ev := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicShippedDigestChanged, Payload: ShippedDigestChangedEvent{UserID: userID, On: on}}
+	return s.digests.SetShippedDigest(ctx, userID, on, ev)
 }
 
 // RunShippedDigestLoop files each subscriber's weekly digest once their week ends, sleeping until the next one does or a

@@ -29,6 +29,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/plays/traces"
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
@@ -95,6 +96,7 @@ func declared() []eventbus.Topic {
 		welcome.Topics(),
 		email.Topics(),
 		secretscan.Topics(),
+		traces.Topics(),
 	} {
 		all = append(all, topics...)
 	}

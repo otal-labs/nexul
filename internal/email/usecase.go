@@ -287,7 +287,8 @@ func (s *Service) SetPreference(ctx context.Context, userID string, patch Prefer
 			return Preference{}, err
 		}
 	}
-	if err := s.cfg.Repo.SavePreference(ctx, next, now); err != nil {
+	ev := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicPreferenceChanged, Payload: PreferenceChangedEvent{UserID: userID, Level: next.Level}}
+	if err := s.cfg.Repo.SavePreference(ctx, next, now, ev); err != nil {
 		return Preference{}, err
 	}
 	return Preference{Address: next.Address, Level: next.Level, MailOn: s.Ready(ctx)}, nil
@@ -328,7 +329,8 @@ func (s *Service) Unsubscribe(ctx context.Context, token string) error {
 		return err
 	}
 	p.Level = LevelOff
-	return s.cfg.Repo.Unsubscribe(ctx, p, s.cfg.Now().UTC())
+	ev := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicPreferenceChanged, Payload: PreferenceChangedEvent{UserID: p.UserID, Level: p.Level}}
+	return s.cfg.Repo.Unsubscribe(ctx, p, s.cfg.Now().UTC(), ev)
 }
 
 func newToken() (string, error) {
