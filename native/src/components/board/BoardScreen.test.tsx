@@ -105,8 +105,9 @@ describe("BoardScreen", () => {
     proven = { "t-1": true };
     await renderScreen();
 
+    // The proven set is read only once the board has rendered, one read after the rows, so each wait gets its own budget.
+    expect(await screen.findByRole("button", { name: "NEX-13 Add board" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: /^NEX-12 Fix login, Proven: checks pass/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "NEX-13 Add board" })).toBeTruthy();
   });
 
   test("an open view keeps only its tickets, and shows none of them until the blockers it asks for arrive", async () => {
@@ -308,6 +309,8 @@ describe("BoardScreen", () => {
     subProgress = { "t-1": { done: 2, total: 3 } };
     await renderScreen();
 
+    // Sub-ticket counts are read only once the board has rendered, so the row is awaited first.
+    expect(await screen.findByRole("button", { name: "NEX-13 Add board" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: "NEX-12 Fix login, 2 of 3 sub-tickets done" })).toBeTruthy();
     expect(screen.getByText("2/3")).toBeTruthy();
     expect(screen.getByRole("button", { name: "NEX-13 Add board" })).toBeTruthy();
