@@ -78,6 +78,14 @@ export interface EpisodeTimelineOf<D> {
   retrospective_doc_id?: string;
 }
 
+// POST /api/stacks/{id}/episodes/{episode_id}/retrospective: the doc it is in; existing says it was written before.
+export interface EpisodeRetrospective {
+  doc_id: string;
+  existing: boolean;
+  left_out: number;
+  message?: string;
+}
+
 export const episodeSpan = (episode: Episode): { startedAt: string; endedAt?: string | undefined } => {
   const record = episode.outage ?? episode.error_rate;
   return { startedAt: record?.started_at ?? "", endedAt: record?.ended_at };
