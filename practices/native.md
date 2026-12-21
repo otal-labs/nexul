@@ -223,6 +223,9 @@ as written. In particular:
   outside the catalog (`play.run`, a running play's newest step), is typed in `DirectPayloads` in `liveQuery.ts`. A topic the
   server publishes twice for one change (`ticket.assignee_changed` beside
   `ticket.developer_changed`) is followed once.
+  `hooks/liveTopics.test.ts` fails when a query's `refreshes` names a topic
+  the server never pushes (`client-core/liveTopics.generated.json`, written by
+  `make live-topics`): the catalog's types allow one, and it never arrives.
 - A reference query (the viewer, their workspaces and role, a workspace's
   people) sets `untilPushed: true`: `staleTime: Infinity`, refetched on
   foreground and on reconnect, since the socket is closed in the background.

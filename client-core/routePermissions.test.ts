@@ -1,6 +1,7 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import readRoutes from "@nexul/client-core/readRoutes.json";
 import routePermissions from "@nexul/client-core/routePermissions.json";
 
 type Routes = Record<string, readonly string[]>;
@@ -9,7 +10,7 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const SPAN = "\u0000";
 
 // Text a module needs to send a write or define a gateway URL helper; parsing only those keeps the scan inside the timeout under coverage.
-const SENDS = /\/api\/|requestJSON|requires\(|\bapi\s*\.\s*(post|put|patch|delete)\b/;
+const SENDS = /\/api\/|requestJSON|requires\(|\bapi\s*\.\s*(get|post|put|patch|delete)\b/;
 
 // Source text of every web and phone module that can send a request, tests excluded; read from disk, since a Vite import loads the phone tsconfig that needs its packages; vitest runs from web/.
 const root = `${ts.sys.resolvePath(`${ts.sys.getCurrentDirectory()}/..`)}/`;
@@ -19,6 +20,18 @@ const modules: Record<string, string> = Object.fromEntries(
     .map((file) => [`../${file.slice(root.length)}`, ts.sys.readFile(file) ?? ""] as const)
     .filter(([, text]) => SENDS.test(text)),
 );
+
+// Shared modules build URLs for both apps (latestDeployPath), so their helpers resolve the apps' requests.
+const shared: Record<string, string> = Object.fromEntries(
+  ts.sys
+    .readDirectory(root, [".ts"], ["**/*.test.ts", "**/*.d.ts"], ["client-core/*"])
+    .map((file) => [file.slice(root.length), ts.sys.readFile(file) ?? ""] as const),
+);
+
+// GET routes served outside the router, so absent from its OpenAPI document, each with why.
+const readsOutsideTheRouter: Record<string, string> = {
+  "GET /api/starting": "the start page's gate answers it while the server boots, before the router exists (server/cmd/starting.go)",
+};
 
 // What a URL expression can resolve through: the file's own constants and the arrow helpers every module defines.
 interface Reach {
@@ -127,12 +140,19 @@ interface Declaration {
   writes: number;
 }
 
-// Every problem in one module: a request with no declaration, one the table contradicts, a declaration around no request.
-const problemsIn = (file: string, source: ts.SourceFile, routes: Routes, helpers: Map<string, ts.Expression>): { problems: string[]; writes: number } => {
+// Every problem in one module: a request with no declaration, one the table contradicts, a declaration around no request, a read of no route.
+const problemsIn = (
+  file: string,
+  source: ts.SourceFile,
+  routes: Routes,
+  helpers: Map<string, ts.Expression>,
+  reads: Routes = {},
+): { problems: string[]; writes: number; reads: number } => {
   const reach: Reach = { constants: constantsOf(source), helpers };
   const problems: string[] = [];
   const declarations: Declaration[] = [];
   let writes = 0;
+  let readCount = 0;
   const at = (node: ts.Node) => `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`;
 
   const writeOf = (call: ts.CallExpression): string | null => {
@@ -170,6 +190,25 @@ const problemsIn = (file: string, source: ts.SourceFile, routes: Routes, helpers
     }
   };
 
+  // A GET declares no permission, but a path the router doesn't serve fails on every open while the hook's mocked test passes.
+  const checkRead = (call: ts.CallExpression) => {
+    readCount++;
+    const first = call.arguments[0];
+    const urls = first ? patternsOf(first, reach) : null;
+    // A URL the server handed over (an attachment's src, a history link) has no path in the code to check.
+    if (urls === null) return;
+    for (const url of urls) {
+      const path = url.startsWith(SPAN) && url[1] === "/" ? url.slice(1) : url;
+      if (path.startsWith("/api/") && matchRoutes("GET", url, reads).length === 0) problems.push(`${at(call)} GET ${path} matches no route in readRoutes.json`);
+    }
+  };
+
+  const isRead = (call: ts.CallExpression) =>
+    ts.isPropertyAccessExpression(call.expression) &&
+    ts.isIdentifier(call.expression.expression) &&
+    call.expression.expression.text === "api" &&
+    call.expression.name.text === "get";
+
   const visit = (node: ts.Node, declared: Declaration | undefined) => {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "requires") {
       const first = node.arguments[0];
@@ -180,6 +219,7 @@ const problemsIn = (file: string, source: ts.SourceFile, routes: Routes, helpers
       if (next.writes === 0) problems.push(`${at(node)} requires() wraps no request`);
       return;
     }
+    if (ts.isCallExpression(node) && isRead(node)) checkRead(node);
     if (ts.isCallExpression(node)) {
       const method = writeOf(node);
       if (method && !declared) problems.push(`${at(node)} sends a ${method} and declares no permission; wrap it in requires()`);
@@ -189,17 +229,19 @@ const problemsIn = (file: string, source: ts.SourceFile, routes: Routes, helpers
     ts.forEachChild(node, (child) => visit(child, declared));
   };
   visit(source, undefined);
-  return { problems, writes };
+  return { problems, writes, reads: readCount };
 };
 
-describe("the writes the web and the phone send", () => {
-  it("each declare the permission the server's route table names", () => {
+describe("the requests the web and the phone send", () => {
+  it("each write declares the permission the server's route table names, and each read reaches a route", () => {
     const sources = Object.entries(modules).map(([file, text]) => parse(file.replace("../", ""), text));
-    const helpers = new Map(sources.flatMap(helpersOf));
-    const all = sources.map((source) => problemsIn(source.fileName, source, routePermissions, helpers));
+    const helpers = new Map([...Object.entries(shared).map(([file, text]) => parse(file, text)), ...sources].flatMap(helpersOf));
+    const gets: Routes = Object.fromEntries([...readRoutes, ...Object.keys(readsOutsideTheRouter)].map((route) => [route, []]));
+    const all = sources.map((source) => problemsIn(source.fileName, source, routePermissions, helpers, gets));
     expect(all.flatMap((r) => r.problems)).toEqual([]);
-    // A scan that found nothing would pass the line above; 200 is far below today's count and far above a broken walk.
+    // A scan that found nothing would pass the line above; 200 is far below today's counts and far above a broken walk.
     expect(all.reduce((sum, r) => sum + r.writes, 0)).toBeGreaterThan(200);
+    expect(all.reduce((sum, r) => sum + r.reads, 0)).toBeGreaterThan(200);
   });
 });
 
@@ -211,7 +253,8 @@ describe("the check", () => {
     "POST /api/tickets/{id}/labels": ["tickets:write"],
     "POST /api/chat/dms": ["chat:write", "none"],
   };
-  const check = (code: string) => problemsIn("hook.tsx", parse("hook.tsx", code), routes, new Map()).problems;
+  const reads: Routes = { "GET /api/tickets": [], "GET /api/tickets/{id}": [] };
+  const check = (code: string) => problemsIn("hook.tsx", parse("hook.tsx", code), routes, new Map(), reads).problems;
 
   it.each([
     ["a declared request the table agrees with", 'const f = requires("tickets:write", (id: string) => api.patch(`/api/tickets/${id}/status`, {}));', 0],
@@ -224,6 +267,8 @@ describe("the check", () => {
     ["a URL held in a constant", 'const f = requires("tickets:write", (id: string) => { const path = `/api/tickets/${id}/status`; return api.patch(path, {}); });', 0],
     ["each branch of a URL choice", 'const f = requires("tickets:write", (b: boolean) => api.post(b ? "/api/tickets/labels/colors" : "/api/tickets/x/labels"));', 1],
     ["a URL the call doesn't show", 'const f = requires("tickets:write", (path: string) => api.patch(path, {}));', 1],
+    ["a read of a route the router serves", "const f = (id: string) => api.get(`/api/tickets/${id}?full=1`);", 0],
+    ["a read of a route the router doesn't serve", "const f = (id: string) => api.get(`/api/ticket/${id}`);", 1],
   ])("%s", (_, code, problems) => {
     expect(check(code)).toHaveLength(problems);
   });
