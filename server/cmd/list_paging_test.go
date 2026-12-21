@@ -339,7 +339,7 @@ func TestRows_MachineListsReadOnlyTheMachinesTheCallerSees(t *testing.T) {
 func TestRows_OldSignInsReadOnlyTheirPage(t *testing.T) {
 	t.Parallel()
 	f, st, db := newCountedFixtureDB(t)
-	require.NoError(t, f.store.SSO.Set(t.Context(), sso.Settings{IssuerURL: "https://login.example.com", ClientID: "client-1", ClientSecret: "s", DisplayName: "Acme SSO", JoinRoleID: "role-member"}))
+	require.NoError(t, f.store.SSO.Set(t.Context(), sso.Settings{IssuerURL: "https://login.example.com", ClientID: "client-1", ClientSecret: "s", DisplayName: "Acme SSO", JoinRoleID: "role-member", UpdatedAt: time.Now()}))
 	_, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
 INSERT INTO users (id, login, name, created_at, updated_at)
 SELECT printf('u-old-%05d', i), printf('old%05d', i), '', 1, 1 FROM n UNION ALL

@@ -70,8 +70,8 @@ WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
 INSERT INTO play_trails (id, workspace_id, play_id, play_label, target_type, target_id, project_id, starter_id, via, state, started_at, ended_at)
 SELECT printf('run-%05d', i), 'workspace-default', 'play-busy', 'Busy play', 'ticket', ?, 'project-general', 'u-owner', 'web', 'done', 1700000000 + i, 1700000000 + i FROM n;
 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
-INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, run_on, moment, via, priority, status, trail_id, queued_at, not_before)
-SELECT printf('q-%05d', i), 'workspace-default', 'project-general', 'ticket', ?, 'play-busy', 'Busy play', printf('ap-%05d', i), 'developer', 'ticket.entered_stage', 'web', 0, 'skipped', '', 1700000000 + i, 1700000000 + i FROM n`, f.ticket.ID, f.ticket.ID)
+INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, run_on, moment, via, priority, status, trail_id, queued_at, not_before, decided_at)
+SELECT printf('q-%05d', i), 'workspace-default', 'project-general', 'ticket', ?, 'play-busy', 'Busy play', printf('ap-%05d', i), 'developer', 'ticket.entered_stage', 'web', 0, 'skipped', '', 1700000000 + i, 1700000000 + i, 1700000000 + i FROM n`, f.ticket.ID, f.ticket.ID)
 	require.NoError(t, err)
 	runner := plays.NewRunner(plays.RunnerConfig{Plays: f.store.Plays, Trails: f.store.PlayTrails, Queue: f.store.PlayQueue, Perm: f.svc.accessSvc,
 		Facts: playsFacts{store: f.store}, Projects: playsProjectLookup{memoriesProjectLookup{projects: f.store.Projects}}})
