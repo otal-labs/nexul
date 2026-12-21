@@ -407,6 +407,34 @@ func TestHandler_BootstrapStatus_FirstRunFields(t *testing.T) {
 	assert.Equal(t, "https://nexul.example.com", body["instance_url"])
 }
 
+func TestHandler_BootstrapStatus_ConfiguredWithoutAGitHubApp(t *testing.T) {
+	tests := []struct {
+		name     string
+		devLogin bool
+		signedIn bool
+		want     bool
+	}{
+		{"dev login on, someone signed in: the app opens", true, true, true},
+		{"dev login on, nobody signed in: first run stays reachable", true, false, false},
+		{"dev login off, a user exists: setup still lacks its GitHub App", false, true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, users, _, _ := newTestHarness(&fakeGitHub{})
+			s.cfg.DevLogin = tt.devLogin
+			if tt.signedIn {
+				seedOwner(t, users, "u1", "1", "alice")
+			}
+			rec := httptest.NewRecorder()
+			NewHandler(s).Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/auth/bootstrap-status", nil))
+			require.Equal(t, http.StatusOK, rec.Code)
+			var body map[string]any
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+			assert.Equal(t, tt.want, body["configured"])
+		})
+	}
+}
+
 func TestHandler_PublicAddress(t *testing.T) {
 	s, users, _, _ := newTestHarness(&fakeGitHub{})
 	h := s.RequireAuth(NewHandler(s).SetupRoutes())

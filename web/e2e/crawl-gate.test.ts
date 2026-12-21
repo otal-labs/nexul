@@ -1,9 +1,15 @@
 // node --test e2e/crawl-gate.test.ts (from web/)
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { test } from "node:test";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
 
-import { compare, keyOf, pagesReaching, routeFilter } from "./crawl-gate.ts";
+import { compare, keyOf, pagesReaching, routeFilter, type Finding } from "./crawl-gate.ts";
 
 const BASE = "http://localhost";
 const repo = new URL("../../", import.meta.url).pathname;
@@ -39,4 +45,47 @@ test("a page's own file selects its routes, a shell file or an unknown file sele
   const home = routeFilter(new Set(["HomePage"]), router, "default");
   assert.ok(home("/default"));
   assert.ok(!home("/default/board"));
+});
+
+// Runs crawl.ts itself over one page served here in place of the app.
+const crawl = async (t: TestContext, body: string) => {
+  const server = createServer((req, res) => {
+    const api = req.url === "/api/workspaces";
+    res.setHeader("Content-Type", api ? "application/json" : "text/html").end(api ? '[{"slug":"acme"}]' : `<!doctype html><title>Acme</title><link rel="icon" href="data:,">${body}`);
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const out = mkdtempSync(join(tmpdir(), "crawl-"));
+  t.after(() => {
+    server.close();
+    rmSync(out, { recursive: true });
+  });
+  const child = spawn(process.execPath, [`${repo}web/e2e/crawl.ts`, "--only", "owner", "--configs", "1440", "--urls", "/acme/board"], {
+    env: { ...process.env, NEXUL_BASE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, OWNER_TOKEN: "ses_alice", CRAWL_OUT: out },
+    signal: t.signal,
+  });
+  let stderr = "";
+  child.stderr.on("data", (d) => (stderr += d));
+  const [code] = await once(child, "close");
+  const findings = (): Finding[] => JSON.parse(readFileSync(join(out, "crawl-report.json"), "utf8")).findings;
+  return { code, stderr, findings };
+};
+
+test("text fading in is measured at the opacity it settles at, and text that stays faint is still found", { timeout: 60_000 }, async (t) => {
+  // steps() holds the low opacity until the fade ends, so a measurement during it always reads low.
+  const { stderr, findings } = await crawl(t, `<style>
+    body { background: #000; color: #fff }
+    @keyframes arrive { from { opacity: 0.2 } }
+    @keyframes turn { to { rotate: 1turn } }
+  </style><main><h1>Board</h1>
+    <p style="animation: arrive 3s steps(1, end)">Arriving row</p>
+    <p style="opacity: 0.2">Faint row</p>
+    <p style="animation: turn 1s linear infinite">Endless row</p></main>`);
+  assert.equal(stderr, "");
+  assert.deepEqual(findings().filter((f) => f.kind === "contrast").map((f) => f.detail.match(/"(.*)"/)?.[1]), ["Faint row"]);
+});
+
+test("a setup screen in place of the app stops the crawl instead of passing", { timeout: 60_000 }, async (t) => {
+  const { code, stderr } = await crawl(t, `<div id="root"><h1>Already set up</h1><p>Someone has signed in to this instance, so setup is closed.</p></div>`);
+  assert.equal(code, 1);
+  assert.match(stderr, /nothing was measured: owner opened \/acme\/board and got "Already set up"/);
 });

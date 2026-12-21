@@ -74,7 +74,13 @@ const initScript = () => {
 };
 
 // Everything measured on a settled page, in the page.
-const audit = (o: { touch: boolean }) => {
+const audit = async (o: { touch: boolean }) => {
+  // A fade caught midway reads as a contrast the page never rests at; endless and scroll-driven animations are not waited for.
+  const moving = () => document.getAnimations().filter((a) => a.playState === "running" && a.timeline instanceof DocumentTimeline && Number.isFinite(a.effect?.getComputedTiming().endTime));
+  const until = performance.now() + 3000;
+  for (let left = moving(); left.length && performance.now() < until; left = moving())
+    await Promise.race([Promise.allSettled(left.map((a) => a.finished)), new Promise((r) => setTimeout(r, until - performance.now()))]);
+
   const out: { kind: string; detail: string }[] = [];
   const add = (kind: string, detail: string) => out.length < 400 && out.push({ kind, detail });
   const path = (el: Element) => {
@@ -236,6 +242,14 @@ const audit = (o: { touch: boolean }) => {
   return out;
 };
 
+// The heading of the screen shown in place of the page asked for: setup (drawn without the app's main region), sign-in or a first-login wizard.
+const outsideApp = (asked: string) => {
+  const heading = document.querySelector("h1")?.innerText ?? null;
+  const turnedAway = location.pathname !== asked && /^\/(login|wizard\/(onboarding\/owner|welcome))$/.test(location.pathname);
+  if (turnedAway) return heading ?? location.pathname;
+  return document.querySelector("main") ? null : heading;
+};
+
 const focusAudit = async (page: Page) => {
   const out: string[] = [];
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -345,11 +359,12 @@ const visit = async (ctx: BrowserContext, role: string, cfg: Config, url: string
   page.on("response", (r) => {
     if (r.status() >= 400) rec(`http-${r.status()}`, `${r.request().method()} ${r.url().replace(BASE, "")}`);
   });
-  let links: string[] = [];
+  let links: string[] = [], outside: string | null = null;
   try {
     await page.goto(url, { waitUntil: "load", timeout: 30_000 });
     await settle(page, () => inflight);
     await page.waitForTimeout(800);
+    outside = await page.evaluate(outsideApp, new URL(url, BASE).pathname);
     for (const [k, n] of counts) if (n > 1) rec("repeated-request", `${n}x ${k}`);
     const st = (await page.evaluate(() => {
       const w = window as unknown as { __fup: number | null; __shifts: { value: number; nodes: string[] }[] };
@@ -372,6 +387,8 @@ const visit = async (ctx: BrowserContext, role: string, cfg: Config, url: string
     rec("visit-error", String(e).slice(0, 200));
   }
   await page.close();
+  // Not a finding: every page would show this same screen, and its few elements pass every check.
+  if (outside !== null) throw new Error(`crawl stopped, nothing was measured: ${role} opened ${url} and got "${outside}" instead of the app. The instance must be past setup and the ${role} token signed in and onboarded.`);
   return links;
 };
 
