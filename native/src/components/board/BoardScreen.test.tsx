@@ -127,6 +127,8 @@ describe("BoardScreen", () => {
     expect(screen.getByText("Fix login")).toBeTruthy();
     expect(screen.queryByText("Add board")).toBeNull();
     expect(screen.queryByText("Ship it")).toBeNull();
+    expect(screen.getByText("1 ticket")).toBeTruthy();
+    expect(screen.getByLabelText("Tickets by stage: Backlog 1, Progress 0, Done 0")).toBeTruthy();
   });
 
   test("a cold start with a view open shows no rows until the views arrive", async () => {
@@ -151,6 +153,8 @@ describe("BoardScreen", () => {
 
     expect(await screen.findByRole("button", { name: "Views" })).toBeTruthy();
     expect(screen.getByText("Add board")).toBeTruthy();
+    expect(screen.getByText("3 tickets")).toBeTruthy();
+    expect(screen.getByLabelText("Tickets by stage: Backlog 1, Progress 1, Done 1")).toBeTruthy();
   });
 
   test("sections render in the project's status order", async () => {

@@ -13,7 +13,8 @@ interface BoardStageSummaryProps {
   tickets: Ticket[];
 }
 
-// Where the project's work stands: one slim bar split by stage over a legend, every ticket counted whatever the filter shows.
+// Where the work the board holds stands: one slim bar split by stage over a legend, the open view's tickets counted
+// whatever Only mine shows; the label carries the counts, since an accessible view reads its label alone.
 export const BoardStageSummary = ({ statuses, tickets }: BoardStageSummaryProps) => {
   const kindOf = new Map(statuses.map((s) => [s.id, s.kind]));
   const stages = STATUS_STAGES.filter((stage) => statuses.some((s) => s.kind === stage.kind)).map((stage) => ({
@@ -22,7 +23,7 @@ export const BoardStageSummary = ({ statuses, tickets }: BoardStageSummaryProps)
   }));
   if (tickets.length === 0) return null;
   return (
-    <View accessible aria-label="Tickets by stage" className="gap-2.5 px-5 pb-2">
+    <View accessible aria-label={`Tickets by stage: ${stages.map((s) => `${s.label} ${s.count}`).join(", ")}`} className="gap-2.5 px-5 pb-2">
       <View className="h-1.5 flex-row gap-0.5">
         {stages
           .filter((s) => s.count > 0)
