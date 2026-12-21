@@ -1,6 +1,6 @@
 import { ExternalLink } from "lucide-react";
 
-import { shortSha } from "@nexul/client-core/ticketEvidence";
+import { targetRunsLine } from "@nexul/client-core/ticketEvidence";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
@@ -41,7 +41,7 @@ export const TestTargetRow = ({ ticket }: TestTargetRowProps) => {
             </p>
           )}
           <p className="font-mono text-xs text-muted-foreground tabular-nums" title={target.deploy_id && `Deploy ${target.deploy_id}`}>
-            {target.deploy_id ? `runs ${target.commit ? shortSha(target.commit) : "an image deploy"}` : "not deployed yet"}
+            {targetRunsLine(target)}
           </p>
         </div>
       )}

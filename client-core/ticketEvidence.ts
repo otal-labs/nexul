@@ -130,3 +130,9 @@ export const shortSha = (sha: string) => sha.slice(0, 7);
 
 // A deploy id's leading characters are its timestamp and repeat between deploys a minute apart; its tail tells them apart.
 export const shortDeployId = (id: string) => id.slice(-8);
+
+// The healthy deploy a test target runs now; an image deploy has no commit.
+export const targetRunsLine = (target: { deploy_id?: string; commit?: string }): string => {
+  if (!target.deploy_id) return "not deployed yet";
+  return `runs ${target.commit ? shortSha(target.commit) : "an image deploy"}`;
+};
