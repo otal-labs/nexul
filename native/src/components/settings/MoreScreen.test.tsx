@@ -62,4 +62,16 @@ describe("MoreScreen", () => {
     await waitFor(() => expect(client.getQueryState(["getMyRole", "ws-1"])?.status).toBe("success"));
     await waitFor(() => expect(screen.queryByText("Import") !== null).toBe(isOwner));
   });
+
+  test.each([
+    { who: "someone who can't read every account", me: { instance_permissions: ["machines:create"] }, row: false },
+    { who: "an accounts:read holder", me: { instance_permissions: ["accounts:read"] }, row: true },
+  ])("Access review row for $who: $row", async ({ me, row }) => {
+    serve([], me);
+    await renderMore();
+
+    expect(await screen.findByText("Docs")).toBeTruthy();
+    await waitFor(() => expect(client.getQueryState(["getMe"])?.status).toBe("success"));
+    await waitFor(() => expect(screen.queryByText("Access review") !== null).toBe(row));
+  });
 });

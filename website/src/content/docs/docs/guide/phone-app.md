@@ -43,6 +43,8 @@ The phone stays signed in for 90 days after you last used it. It shows under **D
 
 The Board, Deploys and docs show the projects you're in. Until a project lists you or one of your roles, the app has no Board or Deploys tab, and chat and the inbox work as usual.
 
+Whoever may read every account also finds **Access review** under **More**: the same rows as the web's [Review access](/docs/guide/people-and-access/#review-access), with **Disable** and **Remove account** on each.
+
 While the app is open, everything on it updates as it changes. If the connection drops, the app catches up on what it missed when it reconnects, and again each time you bring it back to the front.
 
 ## Updates

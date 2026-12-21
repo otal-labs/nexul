@@ -10,6 +10,7 @@ import Import from "lucide-react-native/icons/import";
 import Search from "lucide-react-native/icons/search";
 import Server from "lucide-react-native/icons/server";
 import Settings from "lucide-react-native/icons/settings";
+import UserCheck from "lucide-react-native/icons/user-check";
 import ShieldCheck from "lucide-react-native/icons/shield-check";
 import Zap from "lucide-react-native/icons/zap";
 import { ScrollView, View } from "react-native";
@@ -19,6 +20,7 @@ import { SettingsCard } from "@/components/SettingsCard";
 import { SettingsRow } from "@/components/settings/SettingsRow";
 import { FieldScreen } from "@/components/FieldScreen";
 import { Text } from "@/components/ui/text";
+import { useShowAccessReview } from "@/hooks/AccessReviewHooks";
 import { useShowAuditRow } from "@/hooks/AuditChainHooks";
 import { useShowInstanceRows } from "@/hooks/BackupHooks";
 import { useShowExportsRow } from "@/hooks/ExportHooks";
@@ -35,6 +37,7 @@ export const MoreScreen = () => {
   const showRunners = useShowRunnersRow();
   const showInstance = useShowInstanceRows();
   const showAudit = useShowAuditRow();
+  const showAccessReview = useShowAccessReview();
   const showDestinations = useShowDestinationsRow();
   const showExports = useShowExportsRow();
   const showPlays = useAreaAccess()?.("plays") === true;
@@ -58,6 +61,7 @@ export const MoreScreen = () => {
             {showInstance && <SettingsRow icon={Activity} label="Play traces" onPress={() => router.push("/more/play-traces")} />}
             {showAudit && <SettingsRow icon={ShieldCheck} label="Audit log" onPress={() => router.push("/more/audit")} />}
             {showImport && <SettingsRow icon={Import} label="Import" onPress={() => router.push("/more/import")} />}
+            {showAccessReview && <SettingsRow icon={UserCheck} label="Access review" onPress={() => router.push("/more/access-review")} />}
           </SettingsCard>
           <SettingsCard>
             <SettingsRow first icon={Settings} label="Your settings" onPress={() => router.push("/more/settings")} />

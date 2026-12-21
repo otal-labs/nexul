@@ -1,5 +1,7 @@
 import { useSearchParams } from "react-router";
 
+import { STALE_DAYS } from "@nexul/client-core/accessReview";
+
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { EmptyRow } from "@/components/EmptyRow";
@@ -10,7 +12,6 @@ import { AccessReviewCredentialsSection } from "@/components/team/AccessReviewCr
 import { AccessReviewRow } from "@/components/team/AccessReviewRow";
 import { useIsInstanceOwner } from "@/hooks/AccessHooks";
 import { useFetchAccessReview } from "@/hooks/AccessReviewHooks";
-import { STALE_DAYS } from "@/models/AccessReview";
 
 // The window lives in ?stale= so a review is linkable; anything else reads as the 30 days a monthly review covers.
 export const AccessReviewFeed = () => {

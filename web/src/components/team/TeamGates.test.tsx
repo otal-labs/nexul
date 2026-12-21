@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
-import { beforeEach, describe, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CreateInvitationDialog } from "@/components/member/CreateInvitationDialog";
 import { InvitationRow } from "@/components/member/InvitationRow";
@@ -10,7 +11,7 @@ import type { ActiveInvitation } from "@/models/Invitation";
 import type { TeamPerson } from "@/models/Team";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { expectWriteControls, type WriteControl } from "@/test/gates";
-import { asReader } from "@/test/viewer";
+import { asOwner, asReader } from "@/test/viewer";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/api/client", () => ({ api: { get: mocks.get }, errorMessage: () => "error" }));
@@ -73,4 +74,20 @@ describe.each([
     );
     await expectWriteControls(controls, showLocked);
   });
+});
+
+it("Remove account confirms with the destructive button, as Disable does", async () => {
+  mocks.get.mockImplementation(asOwner());
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ContextAwareConfirmation.ConfirmationRoot />
+      <TeamAccountActions person={person("active")} />
+    </QueryClientProvider>,
+  );
+  const user = userEvent.setup();
+
+  await user.click(await screen.findByRole("button", { name: "Remove account" }));
+  const confirm = within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove account" });
+
+  expect(confirm).toHaveAttribute("data-variant", "destructive");
 });
