@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent } from "@testing-library/react-native";
+import { act, render, screen, userEvent } from "@testing-library/react-native";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { MessageTicketSheet } from "@/components/chat/MessageTicketSheet";
-import { getChatMessagesKey } from "@/hooks/ChatHooks";
+import { getChatMessagesKey, markCachedMessageDeleted } from "@/hooks/ChatHooks";
 import type { Message } from "@/models/Chat";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -79,6 +79,18 @@ describe("MessageTicketSheet", () => {
     expect(client.getQueryData<Message[]>([getChatMessagesKey, "c1"])?.[0]?.ticket_id).toBe("t-9");
     expect(mockBack).toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  test("a delete that lands while the filing is out stays deleted once it answers", async () => {
+    let answer!: (value: unknown) => void;
+    jest.mocked(api.post).mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const client = await renderSheet();
+
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Create ticket" }));
+    await act(async () => markCachedMessageDeleted(client, "c1", "m3", "2026-12-21T10:00:05Z"));
+    await act(async () => answer({ ticket, joined: false }));
+
+    expect(client.getQueryData<Message[]>([getChatMessagesKey, "c1"])?.[0]).toMatchObject({ deleted_at: "2026-12-21T10:00:05Z", ticket_id: "t-9" });
   });
 
   test("a message someone already filed opens that ticket", async () => {
