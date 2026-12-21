@@ -1,9 +1,12 @@
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import { requires } from "@nexul/client-core/requires";
 import type { LinkedTicket, SubProgressByTicket } from "@nexul/client-core/ticketLinks";
 
 import { api } from "@/api/client";
+import { getTicketKey, getTicketsByProjectKey } from "@/hooks/TicketHooks";
 import { defineQuery } from "@/lib/liveQuery";
+import { recordQueries } from "@/lib/queryClient";
 import type { TicketLinkSet } from "@/models/TicketLink";
 
 export const getTicketLinkSetKey = "getTicketLinkSet";
@@ -15,6 +18,14 @@ const bothEnds = {
   patch: (client: QueryClient, p: { link: { ticket_id: string; target_id: string } }) => {
     void client.invalidateQueries({ queryKey: [getTicketLinkSetKey, p.link.ticket_id], exact: true });
     void client.invalidateQueries({ queryKey: [getTicketLinkSetKey, p.link.target_id], exact: true });
+  },
+};
+
+// A merge or un-merge moves links between the two tickets it names; a proposal changes only the duplicate's set.
+const mergeEnds = {
+  patch: (client: QueryClient, p: { ticket_id: string; into_id: string }) => {
+    void client.invalidateQueries({ queryKey: [getTicketLinkSetKey, p.ticket_id], exact: true });
+    void client.invalidateQueries({ queryKey: [getTicketLinkSetKey, p.into_id], exact: true });
   },
 };
 
@@ -46,6 +57,10 @@ const ticketLinkSetQuery = defineQuery({
   refreshes: {
     "ticket.link_created": bothEnds,
     "ticket.link_deleted": bothEnds,
+    "ticket.merged": mergeEnds,
+    "ticket.unmerged": mergeEnds,
+    "ticket.merge_proposed": { key: (p) => p.ticket_id },
+    "ticket.merge_dismissed": { key: (p) => p.ticket_id },
     "ticket.updated": naming,
     "ticket.status_changed": naming,
     "ticket.deleted": "all",
@@ -79,6 +94,8 @@ const subProgressQuery = defineQuery({
   refreshes: {
     "ticket.link_created": parentLink,
     "ticket.link_deleted": parentLink,
+    "ticket.merged": "all",
+    "ticket.unmerged": "all",
     "ticket.status_changed": whileParents,
     "ticket.deleted": whileParents,
     "ticket.project_changed": whileParents,
@@ -109,6 +126,8 @@ const blockersQuery = defineQuery({
   refreshes: {
     "ticket.link_created": blockerLink,
     "ticket.link_deleted": blockerLink,
+    "ticket.merged": "all",
+    "ticket.unmerged": "all",
     "ticket.status_changed": "all",
     "ticket.finished": blockerFinished,
     "ticket.deleted": "all",
@@ -121,3 +140,45 @@ const blockersQuery = defineQuery({
 });
 
 export const useFetchBlockers = (enabled: boolean) => useQuery({ ...blockersQuery.options(), enabled });
+
+// A merge closes the duplicate and moves the links others hold, so both tickets, their sets and the board refetch; the
+// frame does the same for everyone else, and this covers the phone that acted while its socket is down.
+const mergeSettled = (client: QueryClient, ids: string[]) =>
+  Promise.all([
+    ...ids.flatMap((id) => [
+      client.invalidateQueries({ queryKey: [getTicketLinkSetKey, id], exact: true }),
+      client.invalidateQueries(recordQueries(getTicketKey, id)),
+    ]),
+    client.invalidateQueries({ queryKey: [getTicketsByProjectKey] }),
+  ]);
+
+interface MergeResult {
+  ticket_id: string;
+  into_id: string;
+  state: "merged" | "proposed";
+}
+
+export const useMergeTicket = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("tickets:write", ({ id, intoId }: { id: string; intoId: string }) =>
+      api.post<MergeResult>(`/api/tickets/${id}/merge`, { into_id: intoId })),
+    onSuccess: (_, { id, intoId }) => mergeSettled(client, [id, intoId]),
+  });
+};
+
+export const useUnmergeTicket = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("tickets:write", ({ id }: { id: string; intoId: string }) => api.delete<unknown>(`/api/tickets/${id}/merge`)),
+    onSuccess: (_, { id, intoId }) => mergeSettled(client, [id, intoId]),
+  });
+};
+
+export const useDismissMerge = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("tickets:write", ({ id }: { id: string }) => api.delete<unknown>(`/api/tickets/${id}/merge-proposal`)),
+    onSuccess: (_, { id }) => client.invalidateQueries({ queryKey: [getTicketLinkSetKey, id], exact: true }),
+  });
+};

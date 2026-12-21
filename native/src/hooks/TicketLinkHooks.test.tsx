@@ -67,4 +67,14 @@ describe("sub-ticket live frames", () => {
     expect(staleAfter(client, ticketFrame("ticket.finished", "loner"))).toEqual([]);
     expect(staleAfter(client, ticketFrame("ticket.finished", "blocker"))).toEqual([getBlockersKey]);
   });
+
+  test.each(["ticket.merged", "ticket.unmerged"])("%s refetches the links of both tickets it names and no other", (topic) => {
+    const frame = { topic, payload: { ticket_id: "child", into_id: "parent", project_id: "p-1" } };
+    expect(staleAfter(seeded({}), frame).filter((k) => k.startsWith(getTicketLinkSetKey)).sort()).toEqual([`${getTicketLinkSetKey} child`, `${getTicketLinkSetKey} parent`]);
+  });
+
+  test.each(["ticket.merge_proposed", "ticket.merge_dismissed"])("%s refetches only the duplicate's links", (topic) => {
+    const frame = { topic, payload: { ticket_id: "child", into_id: "parent", project_id: "p-1" } };
+    expect(staleAfter(seeded({}), frame).filter((k) => k.startsWith(getTicketLinkSetKey))).toEqual([`${getTicketLinkSetKey} child`]);
+  });
 });

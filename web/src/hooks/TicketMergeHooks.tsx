@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { requires } from "@nexul/client-core/requires";
+import { mergeConfirmText, unmergeConfirmText } from "@nexul/client-core/ticketMerge";
 
 import { api, errorMessage } from "@/api/client";
 import { getAttachmentsKey } from "@/hooks/AttachmentHooks";
@@ -103,19 +104,12 @@ export const useDismissMerge = () => {
   });
 };
 
-// What a merge carries, said once for both confirmations.
-const MOVES = "thread, files, evidence, pull requests, branches, labels and links";
-
 // Asks first, then merges: a merge closes the duplicate and moves what hangs off it, so a slip should cost a click.
 export const useConfirmMerge = () => {
   const { open: confirm } = useConfirmationDialog();
   const merge = useMergeTicket();
   return async (id: string, intoId: string, intoKey: string) => {
-    const ok = await confirm({
-      title: `Merge into ${intoKey}?`,
-      message: `This ticket closes, and its ${MOVES} move to ${intoKey}. Un-merge puts them back.`,
-      confirmLabel: "Merge",
-    });
+    const ok = await confirm(mergeConfirmText(intoKey));
     if (ok) merge.mutate({ id, intoId });
   };
 };
@@ -125,11 +119,7 @@ export const useConfirmUnmerge = () => {
   const { open: confirm } = useConfirmationDialog();
   const unmerge = useUnmergeTicket();
   return async (id: string, intoId: string, key: string, intoKey: string) => {
-    const ok = await confirm({
-      title: key ? `Un-merge ${key}?` : `Un-merge from ${intoKey}?`,
-      message: `${key || "This ticket"} reopens in the column it left, and its ${MOVES} go back from ${intoKey}. Anything added to ${intoKey} since stays there.`,
-      confirmLabel: "Un-merge",
-    });
+    const ok = await confirm(unmergeConfirmText(key, intoKey));
     if (ok) unmerge.mutate({ id, intoId });
   };
 };
