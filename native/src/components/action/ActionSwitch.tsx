@@ -4,6 +4,7 @@ import { useCSSVariable, useUniwind } from "uniwind";
 import type { ActionGate } from "@nexul/client-core/actionState";
 
 import { useActionState } from "@/hooks/useActionState";
+import { haptics } from "@/lib/haptics";
 
 interface ActionSwitchProps extends ActionGate {
   label: string;
@@ -29,7 +30,10 @@ export const ActionSwitch = ({ permission, projectId, answer, verb, label, value
       accessibilityLabel={label}
       accessibilityHint={action.state === "locked" ? action.reason : undefined}
       value={value}
-      onValueChange={onValueChange}
+      onValueChange={(next) => {
+        haptics.toggle();
+        onValueChange(next);
+      }}
       disabled={action.state !== "live" || disabled}
       trackColor={{ true: String(brand), false: String(offTrack) }}
       thumbColor={String(knob)}

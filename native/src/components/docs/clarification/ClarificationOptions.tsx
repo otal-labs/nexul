@@ -5,6 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Text } from "@/components/ui/text";
+import { haptics } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 
 interface ClarificationOptionsProps {
@@ -27,7 +28,11 @@ export const OptionRow = ({ option, first, checked, multi, onPress }: OptionRowP
     role={multi ? "checkbox" : "radio"}
     aria-checked={checked}
     aria-label={option.label}
-    onPress={onPress}
+    onPress={() => {
+      if (multi) haptics.toggle();
+      if (!multi && !checked) haptics.selection();
+      onPress();
+    }}
     className={cn("-mx-3 min-h-12 flex-row items-start gap-3 rounded-md px-3 py-3 active:bg-accent", !first && "border-t border-border", checked && "bg-accent")}
   >
     <View pointerEvents="none" importantForAccessibility="no-hide-descendants" className="mt-0.5">

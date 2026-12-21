@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 import { getDocKey } from "@/hooks/DocHooks";
+import { haptics } from "@/lib/haptics";
 import { defineQuery } from "@/lib/liveQuery";
 
 export const getDocChangeRequestsKey = "getDocChangeRequests";
@@ -37,7 +38,10 @@ export const useDecideDocChange = (docId: string) => {
   return useMutation({
     mutationFn: requires("docs:write", ({ id, accept }: { id: string; accept: boolean }) =>
       api.post(`/api/docs/${docId}/change-requests/${id}/${accept ? "accept" : "decline"}`)),
+    // Felt here, not at the card's call: the card leaves the list below and unmounts, which drops a per-call callback.
     onSuccess: async (_saved, { id, accept }) => {
+      if (accept) haptics.success();
+      if (!accept) haptics.warning();
       client.setQueryData<DocChangeRequests>([getDocChangeRequestsKey, docId], (c) =>
         c && { ...c, open: Math.max(0, c.open - 1), items: c.items.filter((item) => item.id !== id) });
       await Promise.all([
