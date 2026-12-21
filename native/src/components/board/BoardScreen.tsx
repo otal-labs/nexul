@@ -65,11 +65,15 @@ export const BoardScreen = () => {
   const isPending = projectsPending || (!!boardId && (statusesPending || ticketsPending || viewLoading));
   const waited = useLoaderShown(isPending);
   const error = projectsError ?? statusesError ?? ticketsError;
-  const filteredTickets = useMemo(() => {
+  // The header and the stage summary count what the open view holds; Only mine narrows the rows alone.
+  const viewTickets = useMemo(() => {
     if (viewLoading) return undefined;
-    const inView = view ? tickets?.filter(viewMatcher(view.filter, viewContext)) : tickets;
-    return mineOnly && me ? inView?.filter((t) => namesAccount(ticketDeveloper(t), me.user) || namesAccount(ticketTester(t), me.user)) : inView;
-  }, [viewLoading, view, viewContext, mineOnly, me, tickets]);
+    return view ? tickets?.filter(viewMatcher(view.filter, viewContext)) : tickets;
+  }, [viewLoading, view, viewContext, tickets]);
+  const filteredTickets = useMemo(
+    () => (mineOnly && me ? viewTickets?.filter((t) => namesAccount(ticketDeveloper(t), me.user) || namesAccount(ticketTester(t), me.user)) : viewTickets),
+    [viewTickets, mineOnly, me],
+  );
   const board = project && boardId && statuses && filteredTickets;
   const { data: labelColors } = useBoardLabelColors(boardId);
   const folds = useBoardStore((s) => (project ? s.folds[project.id] : undefined));
@@ -121,7 +125,7 @@ export const BoardScreen = () => {
             scrollEnabled={!holding}
             ListHeaderComponent={
               <>
-                <BoardHeader project={revoked ? undefined : project} ticketCount={tickets?.length} />
+                <BoardHeader project={revoked ? undefined : project} ticketCount={viewTickets?.length} />
                 {isPending && <LoadingDisplay message="Loading the board" />}
                 {error && <ErrorDisplay error={error} />}
                 {updateError && <ErrorDisplay error={updateError} />}
@@ -130,9 +134,9 @@ export const BoardScreen = () => {
                 {!revoked && projects && projects.length === 0 && (
                   <EmptyState icon={SquareKanban} title="No projects yet" message="A project and its board are created on the web." />
                 )}
-                {board && tickets && (
+                {board && viewTickets && (
                   <HandOff after={waited}>
-                    <BoardStageSummary statuses={statuses} tickets={tickets} />
+                    <BoardStageSummary statuses={statuses} tickets={viewTickets} />
                     <View className="flex-row flex-wrap gap-2 px-5 pb-3 pt-2">
                       <MineToggle on={mineOnly} onToggle={() => setMineOnly((v) => !v)} />
                       <ViewButton name={view?.name} onPress={() => router.push("/board/view-picker")} />
