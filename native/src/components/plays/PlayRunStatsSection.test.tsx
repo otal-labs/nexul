@@ -12,13 +12,13 @@ notifyManager.setScheduler((callback) => callback());
 
 const window = (days: number, runs: number) => ({ days, runs, succeeded: runs - 1, redone: 0, failed: 1, stopped: 0, median_seconds: 250 });
 
-const frame = (state: string, activity: object | null) => ({
+const frame = (state: string, activity: object | null, playId = "pl-1") => ({
   topic: "play.run",
   type: "direct",
-  payload: { trail_id: "r-9", play_id: "pl-1", workspace_id: "ws-1", target_type: "ticket", target_id: "t-1", project_id: "p-1", state, activity, question: null, ended_at: null, last_error: "", starter_id: "u-alice" },
+  payload: { trail_id: `r-${playId}`, play_id: playId, workspace_id: "ws-1", target_type: "ticket", target_id: "t-1", project_id: "p-1", state, activity, question: null, ended_at: null, last_error: "", starter_id: "u-alice" },
 });
 
-test("both windows read as the web's figures, and only a run's state move refetches them", async () => {
+test("both windows read as the web's figures, and only a state move of one of its own runs refetches them", async () => {
   jest.mocked(api.get).mockResolvedValue({ week: window(7, 4), month: window(30, 12) });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await render(
@@ -34,6 +34,7 @@ test("both windows read as the web's figures, and only a run's state move refetc
   await act(async () => dispatch(client)(frame("running", null)));
   await act(async () => dispatch(client)(frame("running", { kind: "tool", summary: "Read the ticket" })));
   await act(async () => dispatch(client)(frame("done", null)));
+  await act(async () => dispatch(client)(frame("failed", null, "pl-2")));
 
   expect(api.get).toHaveBeenCalledTimes(3);
 });

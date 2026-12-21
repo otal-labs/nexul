@@ -26,7 +26,7 @@ export const PlayRunStatsSection = ({ play }: { play: Play }) => {
     <ComposerSection title="Runs">
       {data && <RunWindowLine window={data.week} />}
       {data && <RunWindowLine window={data.month} />}
-      <p className="text-xs text-muted-foreground">Succeeded means it ended done and the play didn't run on the same target again within a day, scheduled and doc-change runs aside. A run counts once a day has passed since it ended</p>
+      <p className="text-xs text-muted-foreground">Succeeded means it ended done and the play didn't run on the same target again within a day, scheduled and doc-change runs aside. A run counts once a day has passed since it ended.</p>
     </ComposerSection>
   );
 };
