@@ -54,6 +54,8 @@ Both need **Read audit log**. Over HTTP, `GET /api/audit/verify` checks up to 1,
 
 Rows written before this version are not chained. The check counts them, and the chain starts after them.
 
+On the [phone app](/docs/guide/phone-app/), **More → Audit log** has the same **Check chain**, for whoever may read the audit log, with **Copy head** under **Intact**. **Export proof** is a file for a computer, so it stays on the web.
+
 ### Checkpoint it outside Nexul
 
 The chain lives in the same database as the rows. It catches a change someone makes to a row without recomputing every hash after it. It does not stop someone who can write the whole database file: they can recompute the chain from their change on, or delete the newest rows. It is tamper-evident, not tamper-proof.

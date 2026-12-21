@@ -1,25 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { api, errorMessage } from "@/api/client";
-import type { ChainReport } from "@/models/AuditChain";
+import { walkAuditChain, type ChainReport } from "@nexul/client-core/auditChain";
 
-// The server checks a page per call; the walk follows next to the head. A later page leaves out the start and the
-// unchained count, so the first page's stay.
-const walk = async (): Promise<ChainReport> => {
-  const first = (await api.get<ChainReport>("/api/audit/verify")).data;
-  let last = first;
-  let checked = first.checked;
-  while (last.intact && last.next) {
-    last = (await api.get<ChainReport>("/api/audit/verify", { params: { after: last.next } })).data;
-    checked += last.checked;
-  }
-  return { ...first, ...last, checked };
-};
+import { api, errorMessage } from "@/api/client";
+
+const page = async (after?: number) => (await api.get<ChainReport>("/api/audit/verify", { params: after ? { after } : undefined })).data;
 
 export const useCheckAuditChain = () =>
   useMutation({
-    mutationFn: walk,
+    mutationFn: () => walkAuditChain(page),
     onError: (error) => toast.error(errorMessage(error)),
   });
 
