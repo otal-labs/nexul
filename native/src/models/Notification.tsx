@@ -36,6 +36,7 @@ export const NotificationKind = {
   DestinationSwitchedOff: "notification.destination_switched_off",
   RestoreChanged: "instance.restore_changed",
   ShippedDigest: "shipped.digest",
+  SecretsFound: "secret_scan.found",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -66,6 +67,8 @@ export const SubjectType = {
   Backups: "backups",
   // Opens a week's what-shipped digest; the id is the project's and the week ends at the notice's created_at.
   Shipped: "shipped",
+  // Opens the project's repositories with the notice's title, which names the repository; the id is the project's.
+  SecretFindings: "secret_findings",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

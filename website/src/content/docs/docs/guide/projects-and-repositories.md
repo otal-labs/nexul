@@ -84,6 +84,8 @@ Each finding names its kind, file, line and commit, and shows the value masked w
 
 Findings name files and lines of code someone may not be able to read on GitHub, so seeing them takes **See and dismiss secret findings**, which only an Owner holds until they give it to a role; everyone else sees only the switch. A push that adds findings tells the project's managers who can see them, in their inbox only: it is never mailed, even with missed-items mail set to everything. One that adds a value this instance holds also files one ticket, naming the repository and commit but not the file. Nothing is posted to the pull request or sent outside Nexul. Turning the switch off keeps the findings.
 
+On the [phone app](/docs/guide/phone-app/), the board's project settings list the repositories with the same counts, and a repository's findings open from there or from the inbox notice, with **Dismiss**, **Show dismissed** and **Restore**. Turning the switch on stays on the web.
+
 Agents turn it on with `project_update` and `secret_scan`, naming the `repository` as `owner/name` with `enabled` set to `true`, and dismiss with `dismiss`, a list of finding ids, and one `reason`, or bring back with `restore`. `project_get` shows each repository's scan, and `secret_findings` set to `owner/name` adds its newest 100 findings. An agent asks you first before it turns a scan on or dismisses a finding.
 
 ## Docs in git

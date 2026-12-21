@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import { api } from "@/api/client";
-import { InboxScreen } from "@/components/inbox/InboxScreen";
+import { InboxScreen, subjectRoute } from "@/components/inbox/InboxScreen";
+import type { Notification } from "@/models/Notification";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({
@@ -202,6 +203,19 @@ describe("InboxScreen", () => {
 
     expect(screen.getByText("Weekly digest")).toBeTruthy();
     expect(mockPush).toHaveBeenCalledWith(`/inbox/shipped/${docNotification.id}`, { withAnchor: true });
+  });
+
+  test("tapping a secrets notice opens the project's repositories with its title, and nothing for a viewer without the Board", async () => {
+    const notice = { ...docNotification, kind: "secret_scan.found", subject_type: "secret_findings", subject_id: "p-1", subject_title: "A push to acme/api added 2 possible secret(s); its findings list where." };
+    mockInbox([notice]);
+    await renderScreen();
+    await screen.findByText(/A push to acme\/api/);
+
+    await userEvent.setup().press(screen.getByRole("button", { name: /A push to acme\/api/ }));
+
+    expect(screen.getByText("Secret pushed")).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/board/repos/[projectId]", params: { projectId: "p-1", notice: notice.id } }, { withAnchor: true });
+    expect(subjectRoute(notice as Notification, false)).toBeNull();
   });
 
   test("tapping a meeting notice opens the meeting, whatever the viewer's role", async () => {

@@ -1,7 +1,8 @@
+import { secretScanOf } from "@nexul/client-core/secretFindings";
+
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { useFetchSecretScans, useSetSecretScan } from "@/hooks/SecretScanHooks";
 import type { RepoRef } from "@/models/Project";
-import { secretScanOf } from "@/models/SecretScan";
 
 interface RepoSecretsSwitchProps {
   projectId: string;

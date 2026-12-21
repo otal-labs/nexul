@@ -66,6 +66,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.DestinationSwitchedOff]: BellOff,
   [NotificationKind.RestoreChanged]: DatabaseBackup,
   [NotificationKind.ShippedDigest]: PackageCheck,
+  [NotificationKind.SecretsFound]: KeyRound,
 };
 
 // The notices that carry a state draw their icon in its hue, the web's table; every other kind stays muted.
@@ -82,4 +83,5 @@ export const notificationKindTone: Partial<Record<NotificationKind, "destructive
   [NotificationKind.PlayRunWaiting]: "warning",
   [NotificationKind.TicketDueSoon]: "warning",
   [NotificationKind.AgentAsked]: "warning",
+  [NotificationKind.SecretsFound]: "destructive",
 };

@@ -18,6 +18,8 @@ export default function BoardLayout() {
         <Stack.Screen name="project/[id]" options={{ title: "Project settings" }} />
         <Stack.Screen name="releases/[projectId]" options={{ title: "Releases" }} />
         <Stack.Screen name="release/[id]" options={{ title: "Release" }} />
+        <Stack.Screen name="repos/[projectId]" options={{ title: "Repositories" }} />
+        <Stack.Screen name="findings/[projectId]" options={{ title: "Secret findings" }} />
       </Stack>
     </AreaGate>
   );

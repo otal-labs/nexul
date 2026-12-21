@@ -1,6 +1,7 @@
+import { secretScanOf } from "@nexul/client-core/secretFindings";
+
 import { useFetchSecretScans } from "@/hooks/SecretScanHooks";
 import type { RepoRef } from "@/models/Project";
-import { secretScanOf } from "@/models/SecretScan";
 import { countLabel } from "@/utils/CountUtility";
 
 interface RepoFindingsChipProps {

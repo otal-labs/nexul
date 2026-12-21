@@ -52,6 +52,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.DestinationSwitchedOff]: "Destination switched off",
   [NotificationKind.RestoreChanged]: "Restore",
   [NotificationKind.ShippedDigest]: "Weekly digest",
+  [NotificationKind.SecretsFound]: "Secret pushed",
 };
 
 interface NotificationRowProps {
