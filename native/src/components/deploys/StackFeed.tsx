@@ -1,10 +1,10 @@
 import { useRouter } from "expo-router";
 import ClipboardCheck from "lucide-react-native/icons/clipboard-check";
 import { FlatList, Pressable } from "react-native";
-import { useCSSVariable } from "uniwind";
 
 import { StackRow } from "@/components/deploys/StackRow";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { Icon } from "@/components/ui/icon";
 import type { StackWithLatestDeploy } from "@/hooks/StackHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { DeployStatus } from "@/models/Stack";
@@ -25,7 +25,6 @@ const fleetLine = (rows: StackWithLatestDeploy[]) => {
 export const StackFeed = ({ rows, onSelect }: StackFeedProps) => {
   const workspace = useSelectedWorkspace();
   const router = useRouter();
-  const [muted] = useCSSVariable(["--color-muted-foreground"]);
   const catalog = (
     <Pressable
       role="button"
@@ -33,7 +32,7 @@ export const StackFeed = ({ rows, onSelect }: StackFeedProps) => {
       onPress={() => router.push("/deploys/catalog")}
       className="size-11 items-center justify-center rounded-md border border-input active:bg-accent"
     >
-      <ClipboardCheck size={18} color={String(muted)} />
+      <Icon as={ClipboardCheck} size={18} className="text-muted-foreground" />
     </Pressable>
   );
   return (
