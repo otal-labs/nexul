@@ -10,6 +10,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ProjectMark } from "@/components/ProjectMark";
 import { DocsMirrorSection } from "@/components/project/DocsMirrorSection";
+import { FeedbackBoardSection } from "@/components/project/FeedbackBoardSection";
 import { IntakeFormSection } from "@/components/project/IntakeFormSection";
 import { ProjectMailSection } from "@/components/project/ProjectMailSection";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
@@ -21,12 +22,13 @@ import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchSecretScans } from "@/hooks/SecretScanHooks";
 import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 
-export type ProjectSettingsSection = "releases" | "repositories" | "intakeForm" | "statusPage" | "mail" | "docsMirror";
+export type ProjectSettingsSection = "releases" | "repositories" | "intakeForm" | "feedbackBoard" | "statusPage" | "mail" | "docsMirror";
 
 const SECTION_AREA: Record<ProjectSettingsSection, Area> = {
   releases: "tickets",
   repositories: "projects",
   intakeForm: "tickets",
+  feedbackBoard: "tickets",
   statusPage: "stacks",
   mail: "editProjects",
   docsMirror: "docs",
@@ -81,6 +83,7 @@ export const ProjectSettingsScreen = () => {
               </SettingsCard>
             )}
             {sections?.includes("intakeForm") && <IntakeFormSection projectId={project.id} />}
+            {sections?.includes("feedbackBoard") && <FeedbackBoardSection projectId={project.id} />}
             {sections?.includes("statusPage") && <StatusPageSection projectId={project.id} />}
             {sections?.includes("mail") && <ProjectMailSection projectId={project.id} />}
             {sections?.includes("docsMirror") && <DocsMirrorSection projectId={project.id} />}

@@ -1,4 +1,15 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  FEEDBACK_BOARD_LEAD,
+  FEEDBACK_BOARD_PROXY_WARNING,
+  FEEDBACK_BOARD_PUBLIC_HINT,
+  FEEDBACK_BOARD_TITLE_HINT,
+  FEEDBACK_REQUESTS_LEAD,
+  requestStateLabel,
+  requestStateTone,
+  type FeedbackBoardView,
+  type FeedbackRequest,
+} from "@nexul/client-core/feedbackBoard";
 import { MessageSquarePlus } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -20,19 +31,10 @@ import { useFetchPublishing } from "@/hooks/DocFolderHooks";
 import { useArchiveFeedbackRequest, useFetchFeedbackBoard, usePromoteFeedbackRequest, useSaveFeedbackBoard } from "@/hooks/FeedbackBoardHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useFlash } from "@/hooks/useFlash";
-import {
-  FeedbackBoardFormSchema,
-  feedbackBoardValues,
-  requestStateLabel,
-  requestStateTone,
-  type FeedbackBoardFormData,
-  type FeedbackBoardView,
-  type FeedbackRequest,
-} from "@/models/FeedbackBoard";
+import { FeedbackBoardFormSchema, feedbackBoardValues, type FeedbackBoardFormData } from "@/models/FeedbackBoard";
 
 const FORM_ID = "feedback-board-form";
 const TITLE = "Feedback board";
-const DESCRIPTION = "A public page where anyone posts requests, votes and comments, without signing in. You promote a request to a ticket.";
 
 interface FeedbackBoardSectionProps {
   projectId: string;
@@ -85,7 +87,7 @@ const FeedbackBoardBody = ({ projectId, view }: { projectId: string; view: Feedb
     <SettingsCard
       id="feedback-board"
       title={TITLE}
-      description={DESCRIPTION}
+      description={FEEDBACK_BOARD_LEAD}
       icon={MessageSquarePlus}
       aside={<SettingsStatus tone={view.board?.public ? "success" : "muted"}>{view.board?.public ? "Public" : "Off"}</SettingsStatus>}
       footer={
@@ -103,14 +105,14 @@ const FeedbackBoardBody = ({ projectId, view }: { projectId: string; view: Feedb
     >
       <form id={FORM_ID} onSubmit={onSubmit} className="@container">
         {reach.data?.proxy_untrusted && (
-          <InlineNotice tone="warning" title="Set the trusted proxies first">
-            This instance sits behind a proxy whose forwarded addresses it doesn't trust, so every visitor shares one address and the board's daily limits. Set NEXUL_TRUSTED_PROXIES to its address before you switch it on.
+          <InlineNotice tone="warning" title={FEEDBACK_BOARD_PROXY_WARNING.title}>
+            {FEEDBACK_BOARD_PROXY_WARNING.body}
           </InlineNotice>
         )}
         <SettingsRows>
           <SettingsRow
             label="Public"
-            description="Anyone with the address reads it and posts. Turned off, the address stops working at once; on again, it gets a new one."
+            description={FEEDBACK_BOARD_PUBLIC_HINT}
             htmlFor="feedback-public"
           >
             <Controller
@@ -129,7 +131,7 @@ const FeedbackBoardBody = ({ projectId, view }: { projectId: string; view: Feedb
               </div>
             </SettingsRow>
           )}
-          <SettingsRow label="Title" description={errors.title?.message ?? "The board's heading, such as your product's name."} htmlFor="feedback-title">
+          <SettingsRow label="Title" description={errors.title?.message ?? FEEDBACK_BOARD_TITLE_HINT} htmlFor="feedback-title">
             <Input id="feedback-title" className="@[27rem]:w-64" placeholder="Acme ideas" {...form.register("title")} />
           </SettingsRow>
         </SettingsRows>
@@ -144,7 +146,7 @@ const FeedbackRequestList = ({ projectId, requests }: { projectId: string; reque
   const archive = useArchiveFeedbackRequest(projectId);
   const disabled = useActionState({ permission: "tickets:publish", projectId }).state !== "live";
   return (
-    <SettingsCard id="feedback-requests" title="Requests" description="Most voted first; archived ones last and off the public board." icon={MessageSquarePlus}>
+    <SettingsCard id="feedback-requests" title="Requests" description={FEEDBACK_REQUESTS_LEAD} icon={MessageSquarePlus}>
       {requests.length === 0 && <EmptyRow>No requests yet.</EmptyRow>}
       {requests.length > 0 && (
         <ul className="divide-y divide-border rounded-md border border-border @container">
