@@ -1,6 +1,6 @@
 import { useDeleteBotwebhook, useUpdateBotwebhook } from "@/hooks/BotwebhookHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
-import { botCredential, isEmailBot, type Botwebhook } from "@/models/Botwebhook";
+import { botCredential, isEmailBot, type Botwebhook } from "@nexul/client-core/botwebhook";
 
 // Each resolves true once the change landed, so the caller can say what it did; a cancel or a refusal is false.
 export const useBotActions = () => {

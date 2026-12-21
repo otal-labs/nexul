@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { DeletedBotRow } from "@/components/botwebhook/DeletedBotRow";
 import { useFetchBotwebhooks } from "@/hooks/BotwebhookHooks";
 import { useBotActions } from "@/hooks/useBotActions";
-import type { Botwebhook } from "@/models/Botwebhook";
+import type { Botwebhook } from "@nexul/client-core/botwebhook";
 import { cn } from "@/lib/utils";
 
 interface DeletedBotsFoldProps {

@@ -5,7 +5,7 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import type { BotKind, Botwebhook } from "@/models/Botwebhook";
+import type { BotKind, Botwebhook } from "@nexul/client-core/botwebhook";
 import { followEach, type LiveFollower } from "@/lib/live";
 
 export const getBotwebhooksKey = "getBotwebhooks";

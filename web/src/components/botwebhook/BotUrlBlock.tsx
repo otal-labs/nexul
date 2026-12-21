@@ -1,8 +1,9 @@
+import { isEmailBot, type Botwebhook } from "@nexul/client-core/botwebhook";
 import { personLabel } from "@nexul/client-core/person";
 
 import { BotUrlField } from "@/components/botwebhook/BotUrlField";
 import { usePerson } from "@/hooks/PeopleHooks";
-import { botActivityLine, isEmailBot, type Botwebhook } from "@/models/Botwebhook";
+import { botActivityLine } from "@/models/Botwebhook";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 interface BotUrlBlockProps {

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { botwebhookFollower } from "@/hooks/BotwebhookHooks";
-import type { Botwebhook } from "@/models/Botwebhook";
+import type { Botwebhook } from "@nexul/client-core/botwebhook";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
 describe("the bot follower", () => {

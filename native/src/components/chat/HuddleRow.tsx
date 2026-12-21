@@ -1,4 +1,3 @@
-import { Stack } from "expo-router";
 import Headphones from "lucide-react-native/icons/headphones";
 import Mic from "lucide-react-native/icons/mic";
 import MicOff from "lucide-react-native/icons/mic-off";
@@ -59,17 +58,10 @@ export const HuddleRow = ({ conversationId }: { conversationId: string }) => {
     },
     [conversationId],
   );
-  const offerStart = mayJoin && call.status === "idle" && occupants.length === 0;
-  const startButton = () => (
-    <Pressable role="button" aria-label="Start a huddle" onPress={() => void call.join(conversationId)} className="h-11 w-11 items-center justify-center rounded-md active:bg-accent">
-      <Headphones color={String(foreground)} size={20} />
-    </Pressable>
-  );
   const names = roomNames(occupants.map((o) => o.name));
   const shown = call.status !== "idle" || occupants.length > 0;
   return (
     <>
-      <Stack.Screen options={{ headerRight: offerStart ? startButton : () => null }} />
       {shown && (
         <View className="mx-4 mt-2 flex-row flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-3 py-2.5">
           {call.status === "connecting" && <Headphones color={String(muted)} size={20} />}
@@ -113,5 +105,20 @@ export const HuddleRow = ({ conversationId }: { conversationId: string }) => {
       )}
       {call.failure && <Text className="mx-4 mt-2 text-row text-destructive">{call.failure}</Text>}
     </>
+  );
+};
+
+// The header's way into a huddle, while nobody is in it yet; the row's Join takes over once someone is.
+export const HuddleStartButton = ({ conversationId }: { conversationId: string }) => {
+  const occupants = useHuddleOccupants(conversationId);
+  const mayJoin = useMayHuddle(conversationId);
+  const idle = useHuddleCallStore((s) => s.conversationId !== conversationId || s.status === "idle");
+  const join = useHuddleCallStore((s) => s.join);
+  const [foreground] = useCSSVariable(["--color-foreground"]);
+  if (!mayJoin || !idle || occupants.length > 0) return null;
+  return (
+    <Pressable role="button" aria-label="Start a huddle" onPress={() => void join(conversationId)} className="h-11 w-11 items-center justify-center rounded-md active:bg-accent">
+      <Headphones color={String(foreground)} size={20} />
+    </Pressable>
   );
 };

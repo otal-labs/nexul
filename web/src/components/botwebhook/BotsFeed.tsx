@@ -1,5 +1,5 @@
 import { BotRow } from "@/components/botwebhook/BotRow";
-import type { Botwebhook } from "@/models/Botwebhook";
+import type { Botwebhook } from "@nexul/client-core/botwebhook";
 
 interface BotsFeedProps {
   bots: Botwebhook[];
