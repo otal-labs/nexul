@@ -1056,7 +1056,7 @@ func (s *NotificationService) onApprovalRequested(ctx context.Context, e approva
 	if err != nil {
 		return err
 	}
-	title := fmt.Sprintf("%s asks to run %s. Answer in Nexul's web app.", e.TokenName, e.Tool)
+	title := fmt.Sprintf("%s asks to run %s.", e.TokenName, e.Tool)
 	n := notice{subjectType: SubjectApproval, subjectID: e.TokenID, subjectTitle: title, workspaceID: workspaceID}
 	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindApprovalRequested, []string{e.UserID})
 }

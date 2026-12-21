@@ -38,6 +38,8 @@ export const subjectRoute = (notification: Notification, canReadTickets: boolean
   if (notification.subject_type === SubjectType.MemoryProposals) return `/inbox/proposals/${notification.subject_id}`;
   // Only the member asked is told, and they may post in the conversation.
   if (notification.subject_type === SubjectType.Conversation) return `/chat/${notification.subject_id}`;
+  // Only the token's owner is told, and a phone session is theirs to decide on.
+  if (notification.subject_type === SubjectType.Approval) return `/inbox/approvals/${notification.subject_id}`;
   // Only the destination's owner is told; it opens where its last sends say why and its switch turns it back on.
   if (notification.subject_type === SubjectType.Destination) return { pathname: "/more/destinations/[id]", params: { id: notification.subject_id, workspace: notification.workspace_id } };
   // Only people who may read the instance's settings are told; the screen reads the notice's title by its id.

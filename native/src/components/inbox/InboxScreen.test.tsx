@@ -242,6 +242,17 @@ describe("InboxScreen", () => {
     expect(mockPush).toHaveBeenCalledWith("/inbox/proposals/p-1", { withAnchor: true });
   });
 
+  test("tapping an approval notice opens the token's calls", async () => {
+    mockInbox([{ ...docNotification, kind: "approval.requested", subject_type: "approval", subject_id: "tok-1", subject_title: "Acme deploy bot asks to run stack_deploy." }], []);
+    await renderScreen();
+    await screen.findByText("Acme deploy bot asks to run stack_deploy.");
+
+    await userEvent.setup().press(screen.getByRole("button", { name: /Acme deploy bot asks to run/ }));
+
+    expect(screen.getByText("Needs your approval")).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith("/inbox/approvals/tok-1", { withAnchor: true });
+  });
+
   test("tapping an agent-question notice opens its conversation", async () => {
     mockInbox([{ ...docNotification, kind: "chat.agent_asked", subject_type: "conversation", subject_id: "c-1", subject_title: "Which branch holds the fix?" }], []);
     await renderScreen();
