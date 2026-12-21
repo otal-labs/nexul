@@ -29,6 +29,15 @@ SELECT ticket_id FROM ticket_links WHERE kind = 'parent' GROUP BY ticket_id HAVI
 -- why: A ticket blocking or parenting itself can never be unblocked or finished.
 SELECT ticket_id FROM ticket_links WHERE ticket_id = target_id;
 
+-- name: ticket_blockers_acyclic
+-- why: Tickets that wait on each other through blocked-by links are never ready, and nothing points at the loop.
+WITH RECURSIVE reach(id, node) AS (
+  SELECT ticket_id, target_id FROM ticket_links WHERE kind = 'blocked_by' AND target_id IS NOT NULL
+  UNION
+  SELECT r.id, l.target_id FROM reach r JOIN ticket_links l ON l.ticket_id = r.node WHERE l.kind = 'blocked_by' AND l.target_id IS NOT NULL
+)
+SELECT DISTINCT id FROM reach WHERE node = id;
+
 -- name: ticket_links_same_project_parent
 -- why: A sub-ticket lives in its parent's project; moving a ticket detaches it.
 SELECT l.ticket_id FROM ticket_links l JOIN tickets a ON a.id = l.ticket_id JOIN tickets b ON b.id = l.target_id

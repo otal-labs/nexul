@@ -145,13 +145,33 @@ func insertTicketLink(ctx context.Context, q *sqlcgen.Queries, link tickets.Tick
 		}
 		return nil
 	}
-	err := q.InsertTicketLink(ctx, sqlcgen.InsertTicketLinkParams{
+	cycle, err := closesBlockerCycle(ctx, q, link)
+	if err != nil {
+		return err
+	}
+	if cycle {
+		return fmt.Errorf("%w: that would form a cycle, ticket %s already waits on ticket %s directly or through other tickets", apperrs.ErrConflict, link.TargetID, link.TicketID)
+	}
+	err = q.InsertTicketLink(ctx, sqlcgen.InsertTicketLinkParams{
 		TicketID: link.TicketID, Kind: string(link.Kind), TargetID: nullStringOrNil(link.TargetID), CreatedAt: link.CreatedAt.Unix(),
 	})
 	if err != nil {
 		return fmt.Errorf("insert %s link on ticket %s: %w", link.Kind, link.TicketID, classifyWriteErr(err))
 	}
 	return nil
+}
+
+// closesBlockerCycle reports whether link is a blocked_by link whose blocker already waits on its ticket, read inside the
+// write so two opposite links added at one instant cannot both land.
+func closesBlockerCycle(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketLink) (bool, error) {
+	if link.Kind != tickets.LinkBlockedBy {
+		return false, nil
+	}
+	n, err := q.CountTicketBlockerReaches(ctx, sqlcgen.CountTicketBlockerReachesParams{Start: link.TargetID, Target: link.TicketID})
+	if err != nil {
+		return false, fmt.Errorf("walk blockers of ticket %s: %w", link.TargetID, err)
+	}
+	return n > 0, nil
 }
 
 // DeleteLink enqueues evts only when a row went away, so removing a missing link publishes nothing.

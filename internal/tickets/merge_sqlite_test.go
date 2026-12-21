@@ -133,6 +133,38 @@ func TestMerge_ABlockerThatWouldCloseACycle_StaysOnTheDuplicate(t *testing.T) {
 	assert.Equal(t, m.dup.ID, links.BlockedBy[0].ID)
 }
 
+// mergesAfterPlanning runs between once the merge is planned, before its write.
+type mergesAfterPlanning struct {
+	tickets.MergeRepo
+	between func()
+}
+
+func (r *mergesAfterPlanning) Merge(ctx context.Context, plan tickets.MergePlan, evts ...eventbus.OutboxEvent) error {
+	r.between()
+	return r.MergeRepo.Merge(ctx, plan, evts...)
+}
+
+// keep waiting on release lands after the merge planned to move release's blocker from dup to keep: the write must
+// leave it on dup, or release and keep wait on each other forever.
+func TestMerge_ABlockerAddedWhileMerging_NeverClosesACycle(t *testing.T) {
+	m := newMerges(t)
+	release := m.ticket(t, "Release 2.1")
+	_, err := m.svc.AddBlocker(person(), release.ID, m.dup.ID)
+	require.NoError(t, err)
+	m.svc.SetMerges(&mergesAfterPlanning{MergeRepo: m.store, between: func() {
+		_, err := m.svc.AddBlocker(person(), m.keep.ID, release.ID)
+		require.NoError(t, err)
+	}})
+
+	_, err = m.svc.Merge(person(), m.dup.ID, m.keep.ID)
+	require.NoError(t, err)
+
+	links, err := m.svc.Links(person(), release.ID)
+	require.NoError(t, err)
+	require.Len(t, links.BlockedBy, 1)
+	assert.Equal(t, m.dup.ID, links.BlockedBy[0].ID)
+}
+
 // TestDelete_ATicketOthersWereMergedInto_IsRefusedUntilTheyAreUnmerged: deleting the survivor would take every merged
 // duplicate's thread, files and links with it and leave the duplicate a done ticket with nothing to un-merge.
 func TestDelete_ATicketOthersWereMergedInto_IsRefusedUntilTheyAreUnmerged(t *testing.T) {

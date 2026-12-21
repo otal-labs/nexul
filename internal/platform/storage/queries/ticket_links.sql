@@ -21,6 +21,15 @@ DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'parent';
 -- name: DeleteTicketBlocker :execrows
 DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'blocked_by' AND target_id = ?;
 
+-- name: CountTicketBlockerReaches :one
+-- Walked inside the write that adds or moves a blocked_by link, so two such writes at one instant cannot close a cycle.
+WITH RECURSIVE waits AS (
+  SELECT CAST(sqlc.arg(start) AS TEXT) AS id
+  UNION
+  SELECT l.target_id AS id FROM waits JOIN ticket_links l ON l.ticket_id = waits.id WHERE l.kind = 'blocked_by' AND l.target_id IS NOT NULL
+)
+SELECT COUNT(*) FROM tickets WHERE tickets.id = sqlc.arg(target) AND tickets.id IN (SELECT waits.id FROM waits);
+
 -- name: ListTicketBlockerIDs :many
 SELECT target_id FROM ticket_links WHERE ticket_id = ? AND kind = 'blocked_by' AND target_id IS NOT NULL;
 

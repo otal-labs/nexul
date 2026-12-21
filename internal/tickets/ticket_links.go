@@ -221,7 +221,7 @@ func (s *Service) AddBlocker(ctx context.Context, id, blockerID string) (*LinkSe
 			return s.Links(ctx, id)
 		}
 	}
-	// ponytail: checked before the write, not inside it; two opposite links added in the same instant could both pass.
+	// Named here for the message; the write checks again inside its transaction for a link added at the same instant.
 	cycle, err := s.waitsOn(ctx, blockerID, id)
 	if err != nil {
 		return nil, fmt.Errorf("add blocker to ticket %s: %w", id, err)
