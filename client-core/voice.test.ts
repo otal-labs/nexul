@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { roomNames } from "@/models/Voice";
+import { roomNames } from "./voice";
 
 describe("roomNames", () => {
   it.each([

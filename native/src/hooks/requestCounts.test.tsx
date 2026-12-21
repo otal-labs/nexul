@@ -128,6 +128,8 @@ const responses: Record<string, unknown> = {
   "/api/chat/conversations/c1/messages?limit=100": Array.from({ length: 40 }, (_, i) => message(i + 1)),
   "/api/attachments?conversation_id=c1": [],
   "/api/chat/conversations/c1/scheduled-messages": [],
+  "/api/voice/occupancy": {},
+  "/api/permissions/explain?resource_type=channel&resource_id=c1": { effective: [] },
   "/api/pairing/computers": { computers: [] },
   "/api/projects?workspace_id=ws-1": [{ id: "p-1", name: "Nexul", prefix: "NEX" }],
   "/api/projects/p-1": { id: "p-1", name: "Nexul", prefix: "NEX" },
@@ -250,7 +252,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(30);
+    expect(gets).toHaveLength(32);
     expect(jest.mocked(fetchAbout).mock.calls.length - aboutBefore).toBe(1);
   });
 
@@ -265,7 +267,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(31);
+    expect(gets).toHaveLength(33);
     expect(gets).toContain("/api/ticket-views?project_id=p-1");
   });
 
@@ -354,7 +356,7 @@ describe("requests a session sends", () => {
     const gets = await requestsDuring(client, () => dispatch(client)(roleFrame("r-member")));
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(30);
+    expect(gets).toHaveLength(32);
   });
 
   const unreadPath = "/api/chat/unread?workspace_id=ws-1";

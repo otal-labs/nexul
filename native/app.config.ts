@@ -39,6 +39,8 @@ const version = "0.1.12";
 const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number);
 const buildNumber = major * 10000 + minor * 100 + patch;
 
+const MICROPHONE_USE = "Nexul uses the microphone when you join a huddle.";
+
 const config: ExpoConfig = {
   name: "Nexul",
   slug: "nexul",
@@ -96,10 +98,12 @@ const config: ExpoConfig = {
       "expo-camera",
       {
         cameraPermission: "Nexul scans the connect code shown on your Devices page.",
-        microphonePermission: false,
+        // The camera never records sound; this is the iOS string a huddle's microphone needs.
+        microphonePermission: MICROPHONE_USE,
         recordAudioAndroid: false,
       },
     ],
+    "@livekit/react-native-expo-plugin",
     [
       "expo-font",
       {

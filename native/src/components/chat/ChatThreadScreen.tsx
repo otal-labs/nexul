@@ -6,6 +6,7 @@ import { KeyboardAvoidingView, View } from "react-native";
 import { isNotFound } from "@/api/errors";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { ChatThreadTitle } from "@/components/chat/ChatThreadTitle";
+import { HuddleRow } from "@/components/chat/HuddleRow";
 import { MessageList } from "@/components/chat/MessageList";
 import { ScheduledMessagesLine } from "@/components/chat/ScheduledMessagesLine";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -33,6 +34,7 @@ export const ChatThreadScreen = () => {
   return (
     <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={headerHeight} className="flex-1 bg-background">
       <ChatThreadTitle conversationId={id}>
+        {!gone && <HuddleRow conversationId={id} />}
         {isPending && <LoadingDisplay message="Loading messages" />}
         {error && (
           <View className="flex-1 px-4">
