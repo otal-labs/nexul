@@ -19,8 +19,10 @@ func (h *Handler) bootstrapStatus(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
+	// A dev login gets by without a GitHub App, so once it has signed someone in the app opens instead of closed setup.
+	devSignedIn := h.svc.DevLoginEnabled() && !open
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"configured":         st.Configured(),
+		"configured":         st.Configured() || devSignedIn,
 		"reconfigurable":     st.Configured() && open,
 		"google_configured":  st.ProviderConfigured(ProviderGoogle),
 		"discord_configured": st.ProviderConfigured(ProviderDiscord),
