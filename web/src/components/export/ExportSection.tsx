@@ -4,7 +4,7 @@ import { ExportHistoryCard } from "@/components/export/ExportHistoryCard";
 import { StartExportCard } from "@/components/export/StartExportCard";
 import { useFetchExports } from "@/hooks/ExportHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import { ExportState } from "@/models/Export";
+import { ExportState } from "@nexul/client-core/exports";
 
 // The form to export a project, over the workspace's latest exports and their download links.
 export const ExportSection = () => {

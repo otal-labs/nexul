@@ -4,6 +4,7 @@ import Activity from "lucide-react-native/icons/activity";
 import BellRing from "lucide-react-native/icons/bell-ring";
 import CalendarDays from "lucide-react-native/icons/calendar-days";
 import DatabaseBackup from "lucide-react-native/icons/database-backup";
+import FileArchive from "lucide-react-native/icons/file-archive";
 import FileText from "lucide-react-native/icons/file-text";
 import Search from "lucide-react-native/icons/search";
 import Server from "lucide-react-native/icons/server";
@@ -19,6 +20,7 @@ import { FieldScreen } from "@/components/FieldScreen";
 import { Text } from "@/components/ui/text";
 import { useShowAuditRow } from "@/hooks/AuditChainHooks";
 import { useShowInstanceRows } from "@/hooks/BackupHooks";
+import { useShowExportsRow } from "@/hooks/ExportHooks";
 import { useShowDestinationsRow } from "@/hooks/NotificationDestinationHooks";
 import { useShowRunnersRow } from "@/hooks/RunnerHooks";
 import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
@@ -33,6 +35,7 @@ export const MoreScreen = () => {
   const showInstance = useShowInstanceRows();
   const showAudit = useShowAuditRow();
   const showDestinations = useShowDestinationsRow();
+  const showExports = useShowExportsRow();
   const showPlays = useAreaAccess()?.("plays") === true;
 
   return (
@@ -47,6 +50,7 @@ export const MoreScreen = () => {
             {showPlays && <SettingsRow icon={Zap} label="Plays" onPress={() => router.push("/more/plays")} />}
             {showRunners && <SettingsRow icon={Server} label="Runners" onPress={() => router.push("/more/runners")} />}
             {showDestinations && <SettingsRow icon={BellRing} label="Notification destinations" onPress={() => router.push("/more/destinations")} />}
+            {showExports && <SettingsRow icon={FileArchive} label="Exports" onPress={() => router.push("/more/exports")} />}
             {showInstance && <SettingsRow icon={DatabaseBackup} label="Backups" onPress={() => router.push("/more/backups")} />}
             {showInstance && <SettingsRow icon={Activity} label="Play traces" onPress={() => router.push("/more/play-traces")} />}
             {showAudit && <SettingsRow icon={ShieldCheck} label="Audit log" onPress={() => router.push("/more/audit")} />}

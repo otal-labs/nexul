@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
-import type { Export } from "@/models/Export";
+import type { Export } from "@nexul/client-core/exports";
 import type { LiveFollower } from "@/lib/live";
 
 export const getExportsKey = "getExports";
