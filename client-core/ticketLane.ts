@@ -68,3 +68,37 @@ export const laneWhy = ({ reason, trail_state: trailState, claim }: LaneReasonFi
 };
 
 export const pullRequestURL = (pr: LanePR) => `https://github.com/${pr.owner}/${pr.repo}/pull/${pr.number}`;
+
+// The status hue of each lane's dot: waiting on the viewer, live, idle, good to go; both apps' styles scan this file.
+export const laneDot: Record<Lane, string> = {
+  needs_you: "bg-warning-mark",
+  working: "bg-info",
+  in_review: "bg-muted-foreground",
+  ready_to_merge: "bg-success",
+};
+
+// The lane toggle's words; Ready to merge is the one too long for a narrow pane.
+export const laneShort: Record<Lane, string> = { needs_you: "Needs you", working: "Working", in_review: "In review", ready_to_merge: "To merge" };
+
+export const laneEmptyLine: Record<Lane, string> = {
+  needs_you: "Nothing needs you.",
+  working: "Nothing of yours is running.",
+  in_review: "Nothing of yours is in review.",
+  ready_to_merge: "Nothing of yours is ready to merge.",
+};
+
+// One row of a lane, over the ticket fields each app reads.
+export interface LaneItem<T> {
+  ticket: T;
+  lane: Lane;
+  reason: LaneReason;
+  trail_id?: string;
+  trail_state?: string;
+  pr?: LanePR;
+}
+
+export interface LanePage<T> {
+  items: LaneItem<T>[];
+  total: number;
+  counts: Record<Lane, number>;
+}

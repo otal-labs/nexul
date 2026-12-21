@@ -2,9 +2,9 @@ import { keepPreviousData, useQuery, type QueryClient } from "@tanstack/react-qu
 
 import { api } from "@/api/client";
 import { followEach, type LiveFollower } from "@/lib/live";
-import type { Lane } from "@nexul/client-core/ticketLane";
+import type { Lane, LanePage } from "@nexul/client-core/ticketLane";
 
-import type { LanePage } from "@/models/TicketLane";
+import type { LaneTicket } from "@/models/TicketLane";
 
 const getLaneKey = "getLane";
 
@@ -17,7 +17,7 @@ export const useFetchLane = (place: LanePlace, lane: Lane | null, limit: number)
     queryKey: [getLaneKey, place, lane, limit],
     queryFn: async () =>
       (
-        await api.get<LanePage>("/api/tickets/lanes", {
+        await api.get<LanePage<LaneTicket>>("/api/tickets/lanes", {
           params: { ...("projectId" in place ? { project_id: place.projectId } : { workspace_id: place.workspaceId }), lane, limit },
         })
       ).data,

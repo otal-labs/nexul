@@ -3,7 +3,7 @@ import GitPullRequest from "lucide-react-native/icons/git-pull-request";
 import { useState } from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";
 
-import { LANES, laneLabel, laneWhy, pullRequestURL, type Lane } from "@nexul/client-core/ticketLane";
+import { LANES, laneDot, laneEmptyLine, laneLabel, laneShort, laneWhy, pullRequestURL, type Lane, type LaneItem } from "@nexul/client-core/ticketLane";
 
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -17,23 +17,14 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchLane } from "@/hooks/TicketLaneHooks";
 import { cn } from "@/lib/utils";
-import { laneDot, laneRowRoute, type LaneItem } from "@/models/TicketLane";
+import { laneRowRoute, type LaneTicket } from "@/models/TicketLane";
 
 const FIRST = 5;
 const MORE = 20;
 const MAX = 100;
 
-const short: Record<Lane, string> = { needs_you: "Needs you", working: "Working", in_review: "In review", ready_to_merge: "To merge" };
-
-const emptyLine: Record<Lane, string> = {
-  needs_you: "Nothing needs you.",
-  working: "Nothing of yours is running.",
-  in_review: "Nothing of yours is in review.",
-  ready_to_merge: "Nothing of yours is ready to merge.",
-};
-
 // The row opens the ticket, or a question's run; a pull request reason also opens the pull request, beside the row.
-const LaneRow = ({ item, prefix }: { item: LaneItem; prefix: string | undefined }) => {
+const LaneRow = ({ item, prefix }: { item: LaneItem<LaneTicket>; prefix: string | undefined }) => {
   const router = useRouter();
   const { ticket, pr } = item;
   const key = prefix ? `${prefix}-${ticket.number}` : `#${ticket.number}`;
@@ -116,7 +107,7 @@ export const LanesSection = () => {
                   aria-label={`${laneLabel[l]}, ${data.counts[l]}`}
                   className="min-h-11 gap-1.5 px-3"
                 >
-                  <Text>{short[l]}</Text>
+                  <Text>{laneShort[l]}</Text>
                   {data.counts[l] > 0 && <Text className="font-mono text-xs text-muted-foreground">{data.counts[l]}</Text>}
                 </ToggleGroupItem>
               ))}
@@ -124,7 +115,7 @@ export const LanesSection = () => {
           </ScrollView>
           {data.items.length === 0 && (
             <View className="px-5">
-              <EmptyRow message={emptyLine[lane]} />
+              <EmptyRow message={laneEmptyLine[lane]} />
             </View>
           )}
           {data.items.length > 0 && (

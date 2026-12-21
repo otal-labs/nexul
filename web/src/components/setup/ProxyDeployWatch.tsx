@@ -1,10 +1,11 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import { latestDeploy } from "@nexul/client-core/deployLog";
+
 import { Button } from "@/components/ui/button";
 import { useFetchDeployLog } from "@/hooks/DeployHooks";
 import { useFetchServiceDeploys } from "@/hooks/ServiceHooks";
-import { latestDeploy } from "@/models/Service";
 
 interface ProxyDeployWatchProps {
   serviceId: string;

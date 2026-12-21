@@ -2,6 +2,8 @@ import { FormProvider, useForm } from "react-hook-form";
 import { useLocation } from "react-router";
 import { useState } from "react";
 
+import { subjectOf } from "@nexul/client-core/autoPlayText";
+
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EditorFooter, UnfoldedEditor } from "@/components/agent/UnfoldedEditor";
 import { ComputersSection } from "@/components/autoplay/ComputersSection";
@@ -20,7 +22,7 @@ import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useLeaveGuard } from "@/hooks/useLeaveGuard";
 import { useCreateAutoPlay, useDeleteAutoPlay, useDryRunAutoPlay, useUpdateAutoPlay } from "@/hooks/PlayHooks";
 import { useFetchLastSweeps } from "@/hooks/SweepHooks";
-import { newDraft, subjectOf, toDraft, toSaveRequest, type AutoPlay, type AutoPlayDraft } from "@/models/AutoPlay";
+import { newDraft, toDraft, toSaveRequest, type AutoPlay, type AutoPlayDraft } from "@/models/AutoPlay";
 import type { Play } from "@/models/Play";
 import { countsPhrase, inSentence, type Sweep } from "@/models/Schedule";
 import { formatCalendarTime } from "@/utils/TimeUtility";
@@ -69,7 +71,7 @@ interface AutoPlayEditorProps {
 
 // An auto play's flat editor, unfolded under its row; Save and Cancel act on this auto play.
 export const AutoPlayEditor = ({ play, autoPlay, onClose }: AutoPlayEditorProps) => {
-  const subject = subjectOf(play);
+  const subject = subjectOf(play.type);
   const can = useAreaAccess();
   const canWrite = can?.("editAutoPlays") ?? false;
   const form = useForm<AutoPlayDraft>({

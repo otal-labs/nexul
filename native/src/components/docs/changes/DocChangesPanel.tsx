@@ -1,5 +1,7 @@
 import { View } from "react-native";
 
+import { waitLine } from "@nexul/client-core/docChanges";
+
 import { DocChangeCard } from "@/components/docs/changes/DocChangeCard";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -7,8 +9,6 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Text } from "@/components/ui/text";
 import { useFetchDocChangeRequests } from "@/hooks/DocChangeHooks";
 import type { Doc } from "@/models/Doc";
-
-const waitLine = (n: number) => (n === 1 ? "1 change waits" : `${n} changes wait`);
 
 // The Changes side, in the body's place: each open change request against the live text, oldest first, for someone who may accept it.
 export const DocChangesPanel = ({ doc }: { doc: Doc }) => {

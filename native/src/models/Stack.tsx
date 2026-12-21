@@ -83,10 +83,6 @@ export interface Deploy {
   updated_at: string;
 }
 
-// Newest deploy by creation time; the API's order is not part of its contract.
-export const latestDeploy = (deploys: Deploy[] | undefined): Deploy | undefined =>
-  deploys?.reduce<Deploy | undefined>((best, d) => (!best || d.created_at > best.created_at ? d : best), undefined);
-
 // The deploy's short image tag ("abc123" from "ghcr.io/org/app:abc123"), or the commit a build with no image was built from.
 export const deployTitle = (deploy: Deploy): string => {
   if (!deploy.image) return deploy.commit ? `Build ${deploy.commit.slice(0, 7)}` : "Repo build";

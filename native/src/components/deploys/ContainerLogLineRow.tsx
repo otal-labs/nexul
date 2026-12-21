@@ -1,7 +1,8 @@
 import { View } from "react-native";
 
+import { formatLogTimestamp } from "@nexul/client-core/deployLog";
+
 import { Text } from "@/components/ui/text";
-import { formatLogTimestamp } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import type { ContainerLogLine } from "@/models/Stack";
 

@@ -1,13 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { newDraft, runOnChoices, subjectOf, toDraft, toRequest, toSaveRequest, type AutoPlay } from "@/models/AutoPlay";
-
-describe("subjectOf", () => {
-  it("reads a doc play and a stack play as themselves and every other play as a ticket play", () => {
-    expect(["ticket", "doc", "stack", "interview"].map((type) => subjectOf({ type: type as never }))).toEqual(["ticket", "doc", "stack", "ticket"]);
-  });
-});
+import { newDraft, runOnChoices, toDraft, toRequest, toSaveRequest, type AutoPlay } from "@/models/AutoPlay";
 
 describe("a new auto play's run-on", () => {
   it("starts on what each play type can run on", () => {

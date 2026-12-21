@@ -16,7 +16,6 @@ import {
 import type { PlayStage } from "@nexul/client-core/plays";
 
 import { browserTimezone } from "@/models/Meeting";
-import type { Play } from "@/models/Play";
 import { DEFAULT_SWEEP_RUNS, type AutoPlaySchedule } from "@/models/Schedule";
 
 export interface AutoPlayPriority {
@@ -56,12 +55,6 @@ export type SaveAutoPlayRequest = Pick<
   AutoPlay,
   "enabled" | "moment" | "moment_stage" | "schedule" | "conditions" | "priority" | "once_within_minutes" | "run_on" | "memory_ids" | "one_at_a_time" | "resource" | "computer_rule"
 > & { run_as_me?: boolean };
-
-// What an auto play's play fires on; an interview play has no auto plays, so it never gets here.
-export const subjectOf = (play: Pick<Play, "type">): AutoPlaySubject => {
-  if (play.type === "doc" || play.type === "stack") return play.type;
-  return "ticket";
-};
 
 export const SUBJECT_MOMENTS: Record<AutoPlaySubject, AutoPlayMoment[]> = {
   ticket: [

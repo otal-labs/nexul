@@ -1,3 +1,5 @@
+import { formatLogTimestamp } from "@nexul/client-core/deployLog";
+
 import type { Deploy, DeployLogLine, DeployPhase } from "@/models/Stack";
 
 export type DeployStepState = "pending" | "active" | "done" | "failed" | "skipped";
@@ -95,14 +97,6 @@ export const formatStepDuration = (ms: number | undefined): string => {
   if (h > 0) return `${h}h ${m}m ${s}s`;
   if (m > 0) return `${m}m ${s}s`;
   return `${s}s`;
-};
-
-const pad = (n: number, width = 2): string => String(n).padStart(width, "0");
-
-// Local wall-clock time at millisecond precision, matching what the operator sees on the runner host.
-export const formatLogTimestamp = (ts: number): string => {
-  const d = new Date(ts);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
 };
 
 export const logToText = (lines: DeployLogLine[]): string =>

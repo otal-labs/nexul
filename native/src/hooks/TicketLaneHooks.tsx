@@ -1,12 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
-import type { Lane } from "@nexul/client-core/ticketLane";
+import type { Lane, LanePage } from "@nexul/client-core/ticketLane";
 
 import { api } from "@/api/client";
 import { runStateChanged } from "@/hooks/TrailHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
-import type { LanePage } from "@/models/TicketLane";
+import type { LaneTicket } from "@/models/TicketLane";
 
 export const getLaneKey = "getLane";
 
@@ -14,7 +14,7 @@ export const getLaneKey = "getLane";
 const laneQuery = defineQuery({
   key: getLaneKey,
   fetch: (workspaceId: string, lane: Lane, limit: number) =>
-    api.get<LanePage>(`/api/tickets/lanes?workspace_id=${encodeURIComponent(workspaceId)}&lane=${lane}&limit=${limit}`),
+    api.get<LanePage<LaneTicket>>(`/api/tickets/lanes?workspace_id=${encodeURIComponent(workspaceId)}&lane=${lane}&limit=${limit}`),
   refreshes: {
     "ticket.created": "all",
     "ticket.status_changed": "all",

@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { ScrollView, View } from "react-native";
 
+import { latestDeploy } from "@nexul/client-core/deployLog";
 import { DEPLOY_PAGE_SIZE } from "@nexul/client-core/deployPages";
 import { failingCheckNames } from "@nexul/client-core/stackChecks";
 
@@ -22,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useFetchStack, useFetchStackChecks, useFetchStackDeployHistory, useFetchStackServices, useStackActions } from "@/hooks/StackHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
-import { DeployStatus, DeployStrategy, latestDeploy } from "@/models/Stack";
+import { DeployStatus, DeployStrategy } from "@/models/Stack";
 
 export const StackScreen = () => {
   const router = useRouter();

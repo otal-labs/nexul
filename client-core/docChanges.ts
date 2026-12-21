@@ -60,3 +60,6 @@ export const docChangeRows = (current: string, after: string): DocChangeRow[] =>
 // A changed line as a reviewer must see it: an empty one named, trailing spaces and tabs marked, invisible characters escaped.
 export const shownChangeText = (text: string): string =>
   text === "" ? "(blank line)" : showInvisible(text).replace(/[ \t]+$/, (tail) => tail.replaceAll(" ", "·").replaceAll("\t", "→"));
+
+// How many change requests wait on a doc, as its Changes side leads with it.
+export const waitLine = (n: number): string => (n === 1 ? "1 change waits" : `${n} changes wait`);

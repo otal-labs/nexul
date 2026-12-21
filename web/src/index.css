@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "@xyflow/react/dist/style.css";
+/* The one shared module holding class names; Tailwind scans no folder outside this app by itself. */
+@source "../../client-core/ticketLane.ts";
 
 @custom-variant dark (&:where(.dark, .dark *));
 /* A role pane pins its header and People band where both leave room for the rows (1024px wide, 800px tall); a shorter screen pins the band alone. */

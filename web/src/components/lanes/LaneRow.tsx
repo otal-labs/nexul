@@ -1,7 +1,7 @@
 import { GitPullRequestIcon } from "lucide-react";
 import { Link } from "react-router";
 
-import { laneWhy, pullRequestURL } from "@nexul/client-core/ticketLane";
+import { laneDot, laneWhy, pullRequestURL, type LaneItem } from "@nexul/client-core/ticketLane";
 
 import { formatShortAgo } from "@/components/doc/docTime";
 import { ticketQuery } from "@/hooks/TicketHooks";
@@ -9,11 +9,11 @@ import { useHoverPrefetch } from "@/hooks/useHoverPrefetch";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
 import { ticketPath } from "@/models/Ticket";
-import { laneDot, type LaneItem } from "@/models/TicketLane";
+import type { LaneTicket } from "@/models/TicketLane";
 import { formatFullTime } from "@/utils/TimeUtility";
 
 interface LaneRowProps {
-  item: LaneItem;
+  item: LaneItem<LaneTicket>;
   prefix: string;
 }
 

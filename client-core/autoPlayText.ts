@@ -50,6 +50,9 @@ export type AutoPlayField =
 
 export type AutoPlaySubject = "ticket" | "doc" | "stack";
 
+// What a play's auto plays fire on; an interview play has no auto plays, so it never gets here.
+export const subjectOf = (playType: string): AutoPlaySubject => (playType === "doc" || playType === "stack" ? playType : "ticket");
+
 // Values are ids for project, status, folder and stack, names for type, category, label and service, user ids for developer and tester.
 export interface AutoPlayRule {
   field: AutoPlayField;
