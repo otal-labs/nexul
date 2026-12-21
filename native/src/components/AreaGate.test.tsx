@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Slot, Stack } from "expo-router";
 import { renderRouter, screen } from "expo-router/testing-library";
+import { Platform } from "react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
@@ -55,6 +56,18 @@ beforeEach(() => {
 // A tab's accessible name reads "Board, tab, 3 of 5"; a tab dropped with href null is not rendered visible.
 const tab = (name: string) => new RegExp(`^${name}, tab`);
 const tabs = () => ["Inbox", "Chat", "Board", "Deploys", "More"].filter((name) => screen.queryByRole("button", { name: tab(name) }));
+
+// The bar's height is fixed; a label scaled to 2.0 clipped to "Deplo…" and ran into the system's home bar.
+test("an Android tab label grows with the text size only as far as the bar fits it", async () => {
+  const os = jest.replaceProperty(Platform, "OS", "android");
+  permissions = ["tickets:read", "stacks:read"];
+  await renderApp("/inbox");
+
+  const label = await screen.findByText("Deploys");
+  expect(label.props.maxFontSizeMultiplier).toBe(1.3);
+  expect(label.props.numberOfLines).toBe(1);
+  os.restore();
+});
 
 describe("tabs by permission", () => {
   test.each([

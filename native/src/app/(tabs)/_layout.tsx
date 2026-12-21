@@ -1,4 +1,5 @@
 import { Tabs } from "expo-router";
+import { Platform, Text } from "react-native";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
 import Inbox from "lucide-react-native/icons/inbox";
 import MessageSquare from "lucide-react-native/icons/message-square";
@@ -12,6 +13,8 @@ import { OFFLINE_BANNER_HEIGHT, useIsOffline } from "@/components/OfflineBanner"
 import { TabBar } from "@/components/TabBar";
 import { unreadBadge, useFetchUnreadCount } from "@/hooks/NotificationHooks";
 import { useAreaAccess, useEnsureWorkspaceSelected } from "@/hooks/WorkspaceHooks";
+
+const LABEL_STYLE = { fontFamily: "Inter", fontWeight: "500", fontSize: 11 } as const;
 
 export default function TabsLayout() {
   const [brand, mutedForeground, panel, border, foreground, background] = useCSSVariable([
@@ -39,7 +42,17 @@ export default function TabsLayout() {
         // The active tab is the ember's "where you are"; the unread count is the solid ink pill.
         tabBarActiveTintColor: String(brand),
         tabBarInactiveTintColor: String(mutedForeground),
-        tabBarLabelStyle: { fontFamily: "Inter", fontWeight: "500", fontSize: 11 },
+        tabBarLabelStyle: LABEL_STYLE,
+        // Android scales tab labels in a bar of fixed height, so one grows only as far as it fits; iOS never scales them.
+        ...(Platform.OS === "android"
+          ? {
+              tabBarLabel: ({ color, children }) => (
+                <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[LABEL_STYLE, { color, textAlign: "center" }]}>
+                  {children}
+                </Text>
+              ),
+            }
+          : {}),
         tabBarStyle: { backgroundColor: String(panel), borderTopColor: String(border), elevation: 0 },
         tabBarBadgeStyle: { backgroundColor: String(foreground), color: String(background), fontFamily: "JetBrains Mono", fontSize: 10 },
       }}
