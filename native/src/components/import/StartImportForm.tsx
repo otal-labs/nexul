@@ -10,8 +10,9 @@ import { SettingsCard } from "@/components/SettingsCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
-import { useFetchProjectRepos, useStartImport } from "@/hooks/ImportHooks";
+import { useStartImport } from "@/hooks/ImportHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
+import { useFetchProjectRepos } from "@/hooks/SecretScanHooks";
 
 type Fields = { from?: (ImportField & { multiline?: boolean }) | undefined; credential?: ImportField | undefined };
 
@@ -46,6 +47,8 @@ const TextField = ({ field, value, onChange, secret }: { field: ImportField & { 
       autoCorrect={false}
       spellCheck={false}
       secureTextEntry={secret === true}
+      // A token is deleted when the import ends, so autofill must never offer to save it.
+      {...(secret && { autoComplete: "off" as const, importantForAutofill: "no" as const })}
       multiline={field.multiline === true}
       className={field.multiline ? "h-auto min-h-24 py-3 font-mono text-sm" : ""}
       aria-label={field.label}

@@ -86,6 +86,16 @@ describe("ImportScreen", () => {
     expect(screen.getByLabelText("Email and API token").props.value).toBe("");
   });
 
+  test("a token field never offers to be saved by autofill, and the link field is left alone", async () => {
+    const user = userEvent.setup();
+    await renderScreen();
+    await user.press(await screen.findByRole("radio", { name: "Jira Cloud project" }));
+
+    const token = screen.getByLabelText("Email and API token");
+    expect(token.props).toMatchObject({ secureTextEntry: true, autoComplete: "off", importantForAutofill: "no" });
+    expect(screen.getByLabelText("Jira project").props.importantForAutofill).toBeUndefined();
+  });
+
   test("a confirmed scan moves on with each progress frame, with no refetch", async () => {
     imports = [anImport({})];
     jest.mocked(api.post).mockResolvedValue(anImport({ state: "importing" }));

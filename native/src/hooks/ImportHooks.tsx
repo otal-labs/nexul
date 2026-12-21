@@ -7,7 +7,6 @@ import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
 
 export const getImportsKey = "getImports";
-export const getProjectReposKey = "getProjectRepos";
 
 // Puts an import into its workspace's list in place, or first when the list lacks it.
 const putImport = (client: QueryClient, imp: Import) =>
@@ -30,14 +29,6 @@ export const useFetchImports = (enabled = true) => {
   const workspaceId = useCurrentWorkspaceId();
   return useQuery({ ...importsQuery.options(workspaceId), enabled: enabled && !!workspaceId });
 };
-
-const projectReposQuery = defineQuery({
-  key: getProjectReposKey,
-  fetch: (projectId: string | undefined) => api.get<{ full_name: string }[]>(`/api/projects/${projectId}/repos`),
-  refreshes: {},
-});
-
-export const useFetchProjectRepos = (projectId: string | undefined) => useQuery({ ...projectReposQuery.options(projectId), enabled: !!projectId });
 
 export interface StartImportInput {
   source: string;
