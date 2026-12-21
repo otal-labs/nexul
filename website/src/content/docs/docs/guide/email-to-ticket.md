@@ -79,10 +79,12 @@ In the project's **Settings → General**, the **Mail** card has **File mail as 
 
 Only someone who may change the project sees or changes its address.
 
+On the phone app, the board's gear opens the project's settings, where **Mail** shows the address with **Copy**, and **Turn off** or **Turn on** for a new one.
+
 ## What a mailed ticket looks like
 
 - It lands in the project's first **Backlog** column, as the project's first ticket type, with the label `email`.
-- Its reporter reads **Nexul · email from alice@example.com, unverified**. The sender is what the mail says. Nothing checks it, so it never decides who may do anything, and it is never matched to a member.
+- Its reporter reads **Nexul · email from alice@example.com, unverified**, on the web and in the phone app's **Filed by** row. The sender is what the mail says. Nothing checks it, so it never decides who may do anything, and it is never matched to a member.
 - The body shows the mail as it arrived (From, Date, Subject, then the text) inside a code block. Nothing in it renders: not HTML, not links, not markdown. A mail with only HTML is reduced to its text.
 - Its attachments are the ticket's files, downloaded rather than opened in the browser.
 
