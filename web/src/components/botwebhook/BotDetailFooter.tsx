@@ -4,7 +4,7 @@ import type { BotView } from "@/components/botwebhook/BotForm";
 import { ActionButton } from "@/components/action/ActionButton";
 import { Button } from "@/components/ui/button";
 import { useBotActions } from "@/hooks/useBotActions";
-import { botCredential, type Botwebhook } from "@/models/Botwebhook";
+import { botCredential, type Botwebhook } from "@nexul/client-core/botwebhook";
 
 interface BotDetailFooterProps {
   /** Undefined in the create view, which has only its submit. */

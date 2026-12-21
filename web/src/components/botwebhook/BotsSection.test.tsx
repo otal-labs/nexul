@@ -10,7 +10,7 @@ import type { Conversation } from "@nexul/client-core/chat";
 
 import { api } from "@/api/client";
 import { ChatSidebarSection } from "@/components/sidebar/ChatSidebarSection";
-import type { Botwebhook } from "@/models/Botwebhook";
+import type { Botwebhook } from "@nexul/client-core/botwebhook";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 const mocks = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));

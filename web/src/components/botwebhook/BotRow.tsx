@@ -1,10 +1,11 @@
 import { ChevronRight } from "lucide-react";
 
+import type { Botwebhook } from "@nexul/client-core/botwebhook";
 import { personLabel } from "@nexul/client-core/person";
 
 import { BotAvatar } from "@/components/botwebhook/BotAvatar";
 import { usePerson } from "@/hooks/PeopleHooks";
-import { botActivityLine, type Botwebhook } from "@/models/Botwebhook";
+import { botActivityLine } from "@/models/Botwebhook";
 
 interface BotRowProps {
   bot: Botwebhook;

@@ -12,7 +12,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ActionButton } from "@/components/action/ActionButton";
 import { useActionState } from "@/hooks/useActionState";
 import { useFetchBotwebhooks } from "@/hooks/BotwebhookHooks";
-import { BOT_CAP, botCredential, capNote } from "@/models/Botwebhook";
+import { BOT_CAP, botCredential, capNote } from "@nexul/client-core/botwebhook";
 import { cn } from "@/lib/utils";
 
 interface BotsSectionProps {

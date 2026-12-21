@@ -2,6 +2,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronLeft } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 
+import { parseSenders, type BotKind, type Botwebhook } from "@nexul/client-core/botwebhook";
+
 import { errorMessage } from "@/api/client";
 import { BotAvatarControl } from "@/components/botwebhook/BotAvatarControl";
 import { BotDetailFooter } from "@/components/botwebhook/BotDetailFooter";
@@ -9,7 +11,7 @@ import { BotUrlBlock } from "@/components/botwebhook/BotUrlBlock";
 import { FormInput } from "@/components/FormInput";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useCreateBotwebhook, useFetchBotwebhooks, useUpdateBotwebhook } from "@/hooks/BotwebhookHooks";
-import { botFormSchema, parseSenders, type BotFormData, type BotKind, type Botwebhook } from "@/models/Botwebhook";
+import { botFormSchema, type BotFormData } from "@/models/Botwebhook";
 
 // Which bot the section shows in place of its list, "new" for the empty create view, and the line after a URL change.
 export interface BotView {
