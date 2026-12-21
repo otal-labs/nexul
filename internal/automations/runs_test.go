@@ -16,6 +16,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
 func TestAppendCappedLog_OverCap_Truncates(t *testing.T) {
@@ -246,7 +247,7 @@ func TestRunsHandler_Get_Found_ReturnsRun(t *testing.T) {
 
 func TestRunsHandler_List_DefaultAndCustomLimit(t *testing.T) {
 	repo := newFakeRunsRepo()
-	for i := 0; i < defaultRunsLimit+1; i++ {
+	for i := 0; i < paging.MaxLimit+1; i++ {
 		require.NoError(t, repo.Create(context.Background(), &Run{ID: fmt.Sprintf("r%d", i), AutomationID: "a1", CreatedAt: time.Now()}))
 	}
 	h := NewRunsHandler(NewRunsService(repo, runsAutomations(), allowAll("u1")))
@@ -255,8 +256,9 @@ func TestRunsHandler_List_DefaultAndCustomLimit(t *testing.T) {
 		query string
 		want  int
 	}{
-		"no limit takes the default": {"", defaultRunsLimit},
-		"custom limit":               {"?limit=2", 2},
+		"no limit takes the default":        {"", paging.DefaultLimit},
+		"custom limit":                      {"?limit=2", 2},
+		"a huge limit reads the shared max": {"?limit=1000000", paging.MaxLimit},
 	} {
 		t.Run(name, func(t *testing.T) {
 			req := withActor(httptest.NewRequest(http.MethodGet, "/api/automations/a1/runs"+tc.query, nil), "u1")

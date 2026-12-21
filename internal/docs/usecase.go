@@ -776,7 +776,7 @@ func (s *Service) Search(ctx context.Context, query string, limit int) ([]Search
 	if limit < 1 {
 		limit = 20
 	}
-	results, err := s.repo.Search(ctx, query, limit)
+	results, err := s.repo.Search(ctx, query, min(limit, paging.MaxLimit))
 	if err != nil {
 		return nil, fmt.Errorf("search docs: %w", err)
 	}

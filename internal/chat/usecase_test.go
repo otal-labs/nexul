@@ -1263,6 +1263,20 @@ func TestExistingThread(t *testing.T) {
 	assert.Len(t, repo.eventsFor(TopicConversationCreated), 3, "a lookup never creates a thread")
 }
 
+func TestListMessages_AHugeLimitReadsTheSharedMax(t *testing.T) {
+	repo := newFakeRepo()
+	s := newTestService(repo)
+	c, err := s.CreateChannel(context.Background(), "w-1", "u-1", "eng")
+	require.NoError(t, err)
+	for i := range paging.MaxLimit + 1 {
+		id := fmt.Sprintf("m-%03d", i)
+		repo.messages[id] = &Message{ID: id, ConversationID: c.ID, AuthorID: "u-1", Body: "hi", CreatedAt: time.Unix(int64(1000+i), 0)}
+	}
+	ms, err := s.ListMessages(context.Background(), c.ID, "u-1", 1_000_000)
+	require.NoError(t, err)
+	assert.Len(t, ms, paging.MaxLimit)
+}
+
 func TestListMessages_DocThread(t *testing.T) {
 	t.Run("a caller without docs:thread is forbidden, not an empty list", func(t *testing.T) {
 		repo := newFakeRepo()

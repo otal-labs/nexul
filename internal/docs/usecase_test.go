@@ -3,6 +3,7 @@ package docs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -619,6 +620,17 @@ func TestSearch(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, results, 1)
 		assert.Equal(t, "migration runner", results[0].Title)
+	})
+	t.Run("a huge limit reads the shared max", func(t *testing.T) {
+		repo := newFakeRepo()
+		s := newTestService(repo)
+		for i := range paging.MaxLimit + 1 {
+			_, err := s.Create(testCtx(), "project-1", fmt.Sprintf("runner %d", i), "body")
+			require.NoError(t, err)
+		}
+		results, err := s.Search(testCtx(), "runner", 1_000_000)
+		require.NoError(t, err)
+		assert.Len(t, results, paging.MaxLimit)
 	})
 }
 
