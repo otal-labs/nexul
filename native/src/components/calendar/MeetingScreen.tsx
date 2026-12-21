@@ -45,7 +45,8 @@ export const MeetingScreen = () => {
               </Text>
             </View>
           )}
-          <CallNotesSection meeting={meeting} slot={startsAt} />
+          {/* Without the occurrence a link named, a series' own start is its first one, weeks ago: no notes, as on the web. */}
+          <CallNotesSection meeting={meeting} slot={meeting.repeats === "none" ? startsAt : (at ?? "")} />
           <MeetingRepliesSection meeting={meeting} />
         </View>
       )}

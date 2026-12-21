@@ -172,6 +172,14 @@ describe("MeetingScreen", () => {
       expect(await screen.findByText("Ship on Tuesday.")).toBeTruthy();
     });
 
+    test("a repeating meeting opened without its occurrence, as from the inbox, offers no notes", async () => {
+      await renderScreen();
+      await screen.findByText("Sprint planning");
+
+      expect(screen.queryByText("Call notes", { exact: false })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Write notes" })).toBeNull();
+    });
+
     test("an occurrence that hasn't started takes no notes; a started one saves onto it and the screen moves there", async () => {
       mockParams = { id: "m-1", at: "2099-01-07T09:00:00Z" };
       await renderScreen();
