@@ -26,6 +26,22 @@ func TestStartGate_BeforeTheRoutes_ABrowserGetsTheProgressPage(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "v0.4.0")
 }
 
+func TestStartPage_BusyBar_GivesWayToReducedMotionAndSlidesOnTransform(t *testing.T) {
+	t.Parallel()
+	gate := newStartGate("v0.4.0")
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Accept", "text/html")
+	rec := httptest.NewRecorder()
+
+	gate.ServeHTTP(rec, req)
+
+	page := rec.Body.String()
+	assert.Contains(t, page, " data-busy>", "a plain restart has no count to show")
+	assert.NotContains(t, page, "!important", "it outranks the reduced-motion rule, which leaves a still 30% bar")
+	assert.Contains(t, page, ".bar[data-busy] .fill{animation:none;width:100%;opacity:0.35}")
+	assert.NotRegexp(t, `@keyframes busy\{[^@]*left:`, page, "animating left lays the page out every frame")
+}
+
 func TestStartGate_BeforeTheRoutes_AnAPICallGetsTheStepAsJSON(t *testing.T) {
 	t.Parallel()
 	gate := newStartGate("v0.4.0")

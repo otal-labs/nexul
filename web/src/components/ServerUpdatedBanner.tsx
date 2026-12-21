@@ -53,19 +53,23 @@ const ServerStartingBanner = ({ starting }: { starting: ServerStart }) => {
           <span className={busy ? "shimmer-text" : "text-muted-foreground"}>{starting.step}</span>
         </p>
       </div>
-      <div
-        role="progressbar"
-        aria-label="Server start"
-        aria-valuemin={0}
-        aria-valuemax={starting.total}
-        aria-valuenow={starting.done}
-        className="mt-2 h-1 overflow-hidden rounded-full bg-muted"
-      >
+      {starting.total > 0 && (
         <div
-          className="h-full bg-brand transition-[width] duration-300 ease-standard"
-          style={{ width: `${starting.total > 0 ? (100 * starting.done) / starting.total : 0}%` }}
-        />
-      </div>
+          role="progressbar"
+          aria-label="Server start"
+          aria-valuemin={0}
+          aria-valuemax={starting.total}
+          aria-valuenow={starting.done}
+          className="mt-2 h-1 overflow-hidden rounded-full bg-muted"
+        >
+          <div className="h-full bg-brand transition-[width] duration-300 ease-standard" style={{ width: `${(100 * starting.done) / starting.total}%` }} />
+        </div>
+      )}
+      {starting.total === 0 && (
+        <div role="progressbar" aria-label="Server start" className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
+          <div className="busy-bar h-full bg-brand" />
+        </div>
+      )}
     </div>
   );
 };

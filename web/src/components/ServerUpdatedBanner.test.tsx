@@ -43,6 +43,21 @@ describe("ServerUpdatedBanner", () => {
     useServerUpdateStore.setState({ starting: { version: "v0.4.0", step: "Updating the database: 12 of 71 changes", done: 12, total: 71 } });
     render(<QueryClientProvider client={new QueryClient()}><ServerUpdatedBanner /></QueryClientProvider>);
     expect(screen.getByRole("status")).toHaveTextContent("Nexul is updating to v0.4.0. Updating the database: 12 of 71 changes");
-    expect(screen.getByRole("progressbar", { name: "Server start" })).toHaveAttribute("aria-valuenow", "12");
+    const bar = screen.getByRole("progressbar", { name: "Server start" });
+    expect(bar).toHaveAttribute("aria-valuenow", "12");
+    expect(bar).toHaveAttribute("aria-valuemax", "71");
+    expect(bar.firstElementChild).toHaveStyle({ width: `${(100 * 12) / 71}%` });
+    expect(bar.firstElementChild).not.toHaveClass("busy-bar");
+  });
+
+  it("shows a plain restart, which has no count, as an indeterminate bar", () => {
+    useServerUpdateStore.setState({ starting: { version: "v0.4.0", step: "Starting", done: 0, total: 0 } });
+    render(<QueryClientProvider client={new QueryClient()}><ServerUpdatedBanner /></QueryClientProvider>);
+    expect(screen.getByRole("status")).toHaveTextContent("Nexul is restarting. Starting");
+    const bar = screen.getByRole("progressbar", { name: "Server start" });
+    expect(bar).not.toHaveAttribute("aria-valuenow");
+    expect(bar).not.toHaveAttribute("aria-valuemax");
+    expect(bar).not.toHaveAttribute("aria-valuemin");
+    expect(bar.firstElementChild).toHaveClass("busy-bar");
   });
 });
