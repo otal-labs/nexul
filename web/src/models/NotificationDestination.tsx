@@ -1,60 +1,6 @@
 import { z } from "zod";
 
-export const DESTINATION_KINDS = ["slack", "discord", "webhook"] as const;
-export type DestinationKind = (typeof DESTINATION_KINDS)[number];
-
-export const ALERT_EVENTS = ["deploy_failed", "service_down", "error_rate", "play_waiting"] as const;
-export type AlertEvent = (typeof ALERT_EVENTS)[number];
-
-export const destinationKindLabel: Record<DestinationKind, string> = {
-  slack: "Slack",
-  discord: "Discord",
-  webhook: "Signed webhook",
-};
-
-export const alertEventLabel: Record<AlertEvent | "test", string> = {
-  deploy_failed: "Deploy failed",
-  service_down: "Service down",
-  error_rate: "Error rate over its rule",
-  play_waiting: "Play waiting on an answer",
-  test: "Test",
-};
-
-export type DeliveryStatus = "pending" | "sent" | "failed" | "skipped";
-
-// One send as a destination's log shows it: title is blank for one about something the reader can't open, and
-// http_status is 0 when nothing came back.
-export interface DestinationDelivery {
-  id: string;
-  destination_id: string;
-  event: AlertEvent | "test";
-  title: string;
-  status: DeliveryStatus;
-  attempts: number;
-  http_status: number;
-  error?: string;
-  created_at: string;
-}
-
-// The URL and signing secret never come back; url_host tells destinations apart.
-export interface NotificationDestination {
-  id: string;
-  workspace_id: string;
-  name: string;
-  kind: DestinationKind;
-  url_host: string;
-  events: AlertEvent[];
-  project_id: string;
-  enabled: boolean;
-  owner_id: string;
-  owner_name: string;
-  // Sends given up in a row; three switch the destination off.
-  failures: number;
-  created_at: string;
-  last_delivery?: DestinationDelivery;
-  // Set once, on the create or rotate that made a webhook's signing secret.
-  new_secret?: string;
-}
+import { ALERT_EVENTS, DESTINATION_KINDS, type AlertEvent, type DestinationKind, type NotificationDestination } from "@nexul/client-core/notificationDestinations";
 
 export interface DestinationInput {
   name: string;

@@ -180,6 +180,16 @@ describe("InboxScreen", () => {
     );
   });
 
+  test("tapping a switched-off destination's notice opens that destination", async () => {
+    mockInbox([{ ...docNotification, kind: "notification.destination_switched_off", subject_type: "destination", subject_id: "nd-1", subject_title: "#ops was switched off" }], []);
+    await renderScreen();
+    await screen.findByText(/#ops was switched off/);
+
+    await userEvent.setup().press(screen.getByRole("button", { name: /#ops was switched off/ }));
+
+    expect(mockPush).toHaveBeenCalledWith("/more/destinations/nd-1", { withAnchor: true });
+  });
+
   test("tapping a weekly digest opens its week, not nowhere", async () => {
     mockInbox([{ ...docNotification, kind: "shipped.digest", subject_type: "shipped", subject_id: "p-1", subject_title: "3 tickets shipped in Acme Shop" }], []);
     await renderScreen();

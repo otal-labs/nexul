@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { testOutcome, type DestinationDelivery, type NotificationDestination } from "@nexul/client-core/notificationDestinations";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import type { LiveFollower } from "@/lib/live";
-import type { DestinationDelivery, DestinationInput, DestinationPatch, NotificationDestination } from "@/models/NotificationDestination";
+import type { DestinationInput, DestinationPatch } from "@/models/NotificationDestination";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 export const getDestinationsKey = "notificationDestinations";
@@ -75,10 +76,10 @@ export const useTestDestination = () => {
     onSuccess: async (sent) => {
       await client.invalidateQueries({ queryKey: [getDestinationsKey] });
       if (sent.status === "sent") {
-        toast.success("Test message sent");
+        toast.success(testOutcome(sent));
         return;
       }
-      toast.error(`Test failed: ${sent.error ?? `answered ${sent.http_status}`}`);
+      toast.error(testOutcome(sent));
     },
     onError: (error) => toast.error(errorMessage(error)),
   });

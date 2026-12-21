@@ -1,8 +1,10 @@
 import { Controller } from "react-hook-form";
 
+import { ALERT_EVENTS, alertEventLabel, type AlertEvent } from "@nexul/client-core/notificationDestinations";
+
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ALERT_EVENTS, alertEventLabel, type AlertEvent, type DestinationFormData } from "@/models/NotificationDestination";
+import type { DestinationFormData } from "@/models/NotificationDestination";
 
 const toggled = (events: AlertEvent[], event: AlertEvent, on: boolean) =>
   on ? [...events, event] : events.filter((e) => e !== event);
