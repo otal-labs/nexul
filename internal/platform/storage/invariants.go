@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -53,7 +54,8 @@ func CheckInvariants(ctx context.Context, db *sql.DB, partial bool) ([]Violation
 		return nil, err
 	}
 	var out []Violation
-	for _, inv := range append(Invariants(), schema...) {
+	// Concat, not append: Invariants() is one shared slice, and parallel checks appending into its spare room race.
+	for _, inv := range slices.Concat(Invariants(), schema) {
 		if partial && inv.Instance {
 			continue
 		}

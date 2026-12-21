@@ -27,6 +27,28 @@ func (q *Queries) CountProjectWorkspaces(ctx context.Context, arg CountProjectWo
 	return count, err
 }
 
+const countTicketBlockerReaches = `-- name: CountTicketBlockerReaches :one
+WITH RECURSIVE waits AS (
+  SELECT CAST(?2 AS TEXT) AS id
+  UNION
+  SELECT l.target_id AS id FROM waits JOIN ticket_links l ON l.ticket_id = waits.id WHERE l.kind = 'blocked_by' AND l.target_id IS NOT NULL
+)
+SELECT COUNT(*) FROM tickets WHERE tickets.id = ?1 AND tickets.id IN (SELECT waits.id FROM waits)
+`
+
+type CountTicketBlockerReachesParams struct {
+	Target string
+	Start  string
+}
+
+// Walked inside the write that adds or moves a blocked_by link, so two such writes at one instant cannot close a cycle.
+func (q *Queries) CountTicketBlockerReaches(ctx context.Context, arg CountTicketBlockerReachesParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countTicketBlockerReaches, arg.Target, arg.Start)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countTicketChildren = `-- name: CountTicketChildren :one
 SELECT COUNT(*) FROM ticket_links WHERE kind = 'parent' AND target_id = ?
 `

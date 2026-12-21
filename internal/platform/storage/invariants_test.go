@@ -62,6 +62,27 @@ INSERT INTO github_issue_pushes (ticket_id, owner, repo, create_issue, due_at, a
 	require.Len(t, got, 1, "milliseconds in a seconds column are past year 9999")
 }
 
+// Two tickets each blocked by the other, which two opposite links added at one instant once left behind, are reported.
+func TestCheckInvariants_BlockerCycleIsReported(t *testing.T) {
+	t.Parallel()
+	db := newTestDB(t)
+	_, err := db.Exec(`INSERT INTO tickets (id, title, body, status, project_id, position, created_at, updated_at) VALUES
+  ('t-a', 'a', '', 'open', 'project-general', 0, 1, 1), ('t-b', 'b', '', 'open', 'project-general', 1, 1, 1), ('t-c', 'c', '', 'open', 'project-general', 2, 1, 1);
+INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES ('t-a', 'blocked_by', 't-b', 1), ('t-b', 'blocked_by', 't-c', 1)`)
+	require.NoError(t, err)
+	got, err := CheckInvariants(context.Background(), db, true)
+	require.NoError(t, err)
+	require.Empty(t, got, "a chain is no cycle")
+
+	_, err = db.Exec(`INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES ('t-c', 'blocked_by', 't-a', 1)`)
+	require.NoError(t, err)
+	got, err = CheckInvariants(context.Background(), db, true)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, "ticket_blockers_acyclic", got[0].Name)
+	require.Equal(t, 3, got[0].Count, "every ticket on the loop")
+}
+
 // A save that reads as the newest version adds none but moves the counter; the head rule holds the content, not the number.
 func TestCheckInvariants_MemoryHeadIsItsNewestVersionsContent(t *testing.T) {
 	t.Parallel()

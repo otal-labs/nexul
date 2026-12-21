@@ -229,6 +229,13 @@ func mergeDevelopment(ctx context.Context, _ *sql.Tx, q *sqlcgen.Queries, plan t
 
 func mergeLinks(ctx context.Context, _ *sql.Tx, q *sqlcgen.Queries, plan tickets.MergePlan, mv *mergeMoved) error {
 	for _, m := range plan.Links {
+		cycle, err := closesBlockerCycle(ctx, q, m.To)
+		if err != nil {
+			return err
+		}
+		if cycle {
+			continue
+		}
 		n, err := q.RepointTicketLink(ctx, repoint(m.From, m.To))
 		if err != nil {
 			return err
