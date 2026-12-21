@@ -15,7 +15,8 @@ Decision:
   before need no backfill pass at startup.
 - **Every webhook delivery is matched by id first, then by owner/name**, before anything is published: the receiver
   calls the workspace use-case `MatchDeliveredRepo`. Found by id under another owner/name means a rename or a
-  transfer, and the stored name follows. The receiver subscribes to `repository` deliveries so a rename is seen at
+  transfer, and the stored name follows. Not found by id, the attachment is looked up by the former owner/name a
+  `repository` rename or transfer delivery carries in `changes` (else by the delivered name), takes the id, then follows. The receiver subscribes to `repository` deliveries so a rename is seen at
   once, but any later delivery heals it as well, so a missed one costs nothing.
 - **A rename rewrites every row that names the repository in one transaction** (`queries/repo_renames.sql`), not
   through an event per domain: the attachment's own rows key on its name and must move with it, and one transaction
@@ -28,6 +29,7 @@ Decision:
 
 Consequences: downstream consumers keep matching by owner/name and need no change. A table that copies a repository's
 name has to add its statement to `repo_renames.sql`. A repository deleted and recreated under the same name has a new
-id, and keeps matching by name until someone detaches the old attachment.
+id, and keeps matching by name until someone detaches the old attachment. A repository renamed before its id was stored, with no
+delivery naming its former name since, is not found by either: nothing at startup asks the host, by decision.
 
 Decided: 2026-12-21
