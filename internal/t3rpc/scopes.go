@@ -17,6 +17,7 @@ const (
 	// sourceControlWrite is the scope T3's projectClone.start requires.
 	sourceControlWrite = "source-control:write"
 	providersManage    = "providers:manage"
+	filesystemRead     = "filesystem:read"
 )
 
 // CanClone reports whether T3 granted the bearer session the scope a clone needs; a T3 that does not say counts as yes.
@@ -35,6 +36,16 @@ func CanManageProviders(ctx context.Context, client *http.Client, serverURL, bea
 		return false, err
 	}
 	return slices.Contains(scopes, providersManage), nil
+}
+
+// CanCheckFolders is whether the session may ask which project folders still exist, which ListProjects needs to leave a
+// deleted one out; a T3 that does not say counts as yes, since pairing again could not change it.
+func CanCheckFolders(ctx context.Context, client *http.Client, serverURL, bearerToken string) (bool, error) {
+	scopes, err := sessionScopes(ctx, client, serverURL, bearerToken)
+	if err != nil {
+		return false, err
+	}
+	return scopes == nil || slices.Contains(scopes, filesystemRead), nil
 }
 
 // sessionScopes reads the scopes of the bearer session: nil when T3 does not say, empty when it names an empty grant.

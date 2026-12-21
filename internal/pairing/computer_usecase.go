@@ -240,7 +240,7 @@ func (s *Service) HandleFactsReported(ctx context.Context, ev eventbus.Event) er
 // pairOrRetireTunnel pairs c through its runner when it needs a session there, or retires the tunnel of a computer that
 // moved to its runner while its last removal failed.
 func (s *Service) pairOrRetireTunnel(ctx context.Context, c Computer, facts Facts) {
-	if facts.T3.State == t3Answering && s.needsPairing(c) {
+	if facts.T3.State == t3Answering && (s.needsPairing(c) || s.lacksFolderScope(ctx, c)) {
 		s.pairOnReport(ctx, c, facts.Hostname)
 		return
 	}
@@ -253,6 +253,40 @@ func (s *Service) pairOrRetireTunnel(ctx context.Context, c Computer, facts Fact
 // or with a session ending within repairWindow.
 func (s *Service) needsPairing(c Computer) bool {
 	return !c.Paired() || !onRunner(c) || !c.TokenExpiresAt.After(s.now().Add(repairWindow))
+}
+
+// lacksFolderScope is whether c's session was paired before Nexul asked for filesystem:read, so its project list keeps
+// deleted folders; each session is asked once, and one a pairing through the runner made is never asked.
+func (s *Service) lacksFolderScope(ctx context.Context, c Computer) bool {
+	s.pairMu.Lock()
+	known := s.folderScope[c.ID].Equal(c.TokenExpiresAt)
+	s.pairMu.Unlock()
+	if known {
+		return false
+	}
+	session, err := s.sessionComputer(ctx, c.UserID, c.ID)
+	if err != nil {
+		return false
+	}
+	client, err := s.client(session.Kind)
+	if err != nil {
+		return false
+	}
+	can, err := client.CanCheckFolders(ctx, session.Session())
+	if err != nil {
+		logging.FromCtx(ctx).Warn("reading the computer's T3 session scopes failed", "computer_id", c.ID, "error", err)
+		return false
+	}
+	if can {
+		s.knowFolderScope(c.ID, c.TokenExpiresAt)
+	}
+	return !can
+}
+
+func (s *Service) knowFolderScope(computerID string, sessionEnds time.Time) {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	s.folderScope[computerID] = sessionEnds
 }
 
 // Persist the name before pairing can publish a refusal, so an immediate manual retry passes name validation.
@@ -268,6 +302,8 @@ func (s *Service) pairOnReport(ctx context.Context, c Computer, hostname string)
 		logging.FromCtx(ctx).Warn("pairing through the runner failed", "computer_id", c.ID, "error", err)
 		return
 	}
+	// A fresh session holds every scope its T3 grants, so asking again would pair a T3 too old for filesystem:read on every report.
+	s.knowFolderScope(paired.ID, paired.TokenExpiresAt)
 	logging.FromCtx(ctx).Info("computer paired through its runner", "computer_id", paired.ID, "kind", paired.Kind, "version", paired.HarnessVersion)
 }
 
