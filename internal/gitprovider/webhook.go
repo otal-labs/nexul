@@ -34,6 +34,7 @@ type WebhookHandler struct {
 	secret  []byte
 	events  Recorder
 	tickets TicketResolver
+	repos   RepoMatcher
 	// refused writes a refused delivery's log line at most once a second: anyone can post here, and a flood must not
 	// fill the log.
 	refused logging.Occasional
@@ -47,6 +48,18 @@ func NewWebhookHandler(secret string, events Recorder) *WebhookHandler {
 // WithTicketResolver links each PR event to the tickets its keys name; without one, a PR event links none.
 func (h *WebhookHandler) WithTicketResolver(r TicketResolver) *WebhookHandler {
 	h.tickets = r
+	return h
+}
+
+// RepoMatcher brings the stored name of the repository a delivery names up to date, by the host's repository id, before
+// anything downstream matches it by owner/name (ADR 0330).
+type RepoMatcher interface {
+	MatchDeliveredRepo(ctx context.Context, id int64, owner, name string) error
+}
+
+// WithRepoMatcher follows renames and transfers through every delivery; without one, deliveries match by name alone.
+func (h *WebhookHandler) WithRepoMatcher(m RepoMatcher) *WebhookHandler {
+	h.repos = m
 	return h
 }
 
@@ -82,7 +95,12 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Normalize into the envelope before dispatch, so unknown types reach the bus too; failure returns non-2xx.
 	delivery := githubapi.DeliveryID(r)
-	if err := h.publish(r.Context(), delivery, TopicProviderEvent, h.normalizeProviderEvent(eventType, delivery, payload)); err != nil {
+	envelope := h.normalizeProviderEvent(eventType, delivery, payload)
+	if err := h.matchRepo(r.Context(), envelope.Repository); err != nil {
+		h.failDispatch(r.Context(), w, err)
+		return
+	}
+	if err := h.publish(r.Context(), delivery, TopicProviderEvent, envelope); err != nil {
 		h.failDispatch(r.Context(), w, err)
 		return
 	}
@@ -105,6 +123,17 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusOK)
 	}
+}
+
+// matchRepo runs before every dispatch, so a repository event's rename and any later delivery under the new name agree.
+func (h *WebhookHandler) matchRepo(ctx context.Context, repo *RepositoryRef) error {
+	if h.repos == nil || repo == nil {
+		return nil
+	}
+	if err := h.repos.MatchDeliveredRepo(ctx, repo.ID, repo.Owner, repo.Name); err != nil {
+		return fmt.Errorf("match repository %d %s/%s: %w", repo.ID, repo.Owner, repo.Name, err)
+	}
+	return nil
 }
 
 // normalizeProviderEvent builds the provider-agnostic envelope; GitHub's vocabulary stays inside this receiver.

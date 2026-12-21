@@ -443,7 +443,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	// Any other discovery probe, such as OpenID's, gets a clean 404, not the web app's HTML.
 	httpMux.Handle("/.well-known/", http.NotFoundHandler())
 	httpMux.Handle("/hooks/github", gitprovider.NewWebhookHandler(githubWebhookSecret(cfg.AuthSecret), store.Outbox).
-		WithTicketResolver(prTicketResolver{repoWorkspace: store.EventWorkspaces, tickets: svc.ticketsSvc}))
+		WithTicketResolver(prTicketResolver{repoWorkspace: store.EventWorkspaces, tickets: svc.ticketsSvc}).
+		WithRepoMatcher(svc.workspaceSvc))
 	httpMux.Handle("/hooks/livekit", svc.voiceWebhookHandler)
 	// The token in the path is the credential, so the route stays outside the audit middleware, which records raw paths.
 	httpMux.Handle("POST /api/botwebhooks/{id}/{token}", botwebhook.NewExecuteHandler(svc.botwebhookSvc, logger).Routes())

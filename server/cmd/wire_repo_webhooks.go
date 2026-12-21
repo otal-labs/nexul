@@ -134,6 +134,16 @@ func (h repoWebhooks) ensureAll(ctx context.Context, list func(context.Context) 
 	}
 }
 
+// repoID is the host's id of owner/name, or 0 when it can't say: the next delivery for the repository fills it then.
+func (h repoWebhooks) repoID(ctx context.Context, owner, name string) int64 {
+	repo, err := h.git.GetRepo(ctx, owner, name)
+	if err != nil {
+		logging.FromCtx(ctx).Warn("repo webhooks: read repository id failed", "repo", owner+"/"+name, "error", err)
+		return 0
+	}
+	return repo.ID
+}
+
 // hookedProjects wraps every repo attach and detach path; a webhook or catch-up failure is logged, never fails the attach.
 type hookedProjects struct {
 	workspace.Repo
@@ -151,6 +161,9 @@ func (p hookedProjects) AddRepo(ctx context.Context, projectID string, r workspa
 		if err := p.scope.RequireAttach(ctx, projectID, r.Owner, r.Name, r.ConnectorID); err != nil {
 			return err
 		}
+	}
+	if r.ConnectorID == githubConnectorID && r.GitHubID == 0 {
+		r.GitHubID = p.hooks.repoID(ctx, r.Owner, r.Name)
 	}
 	if err := p.Repo.AddRepo(ctx, projectID, r); err != nil {
 		return err

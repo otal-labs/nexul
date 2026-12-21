@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -323,9 +324,18 @@ func (r *ProjectsRepo) count(ctx context.Context, projectID, table string) (int,
 
 func (r *ProjectsRepo) AddRepo(ctx context.Context, projectID string, ref workspace.RepoRef) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).AddProjectRepo(ctx, sqlcgen.AddProjectRepoParams{
+		q := r.q.WithTx(tx)
+		// The primary key is case-sensitive and the git host is not, so a twin in another case is the same repository.
+		_, err := q.GetProjectRepoByOwnerAndName(ctx, sqlcgen.GetProjectRepoByOwnerAndNameParams{Owner: ref.Owner, Name: ref.Name})
+		if err == nil {
+			return fmt.Errorf("add repo %s/%s to project %s: %w", ref.Owner, ref.Name, projectID, apperrs.ErrConflict)
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("add repo %s/%s to project %s: %w", ref.Owner, ref.Name, projectID, err)
+		}
+		err = q.AddProjectRepo(ctx, sqlcgen.AddProjectRepoParams{
 			ProjectID: projectID, Owner: ref.Owner, Name: ref.Name, FullName: ref.FullName,
-			ConnectorID: ref.ConnectorID, Role: string(ref.Role), AddedAt: time.Now().Unix(),
+			ConnectorID: ref.ConnectorID, Role: string(ref.Role), GithubID: ref.GitHubID, AddedAt: time.Now().Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("add repo %s/%s to project %s: %w", ref.Owner, ref.Name, projectID, classifyWriteErr(err))
@@ -379,6 +389,61 @@ func (r *ProjectsRepo) GetRepoByFullName(ctx context.Context, owner, name string
 		return workspace.RepoRef{}, fmt.Errorf("get repo %s/%s: %w", owner, name, notFoundIfNoRows(err))
 	}
 	return workspace.RepoRef{ProjectID: row.ProjectID, Owner: row.Owner, Name: row.Name, FullName: row.FullName, ConnectorID: row.ConnectorID, Role: workspace.RepoRole(row.Role)}, nil
+}
+
+// GetRepoByGitHubID finds the attachment of the git host's repository id, whatever it is called now.
+func (r *ProjectsRepo) GetRepoByGitHubID(ctx context.Context, id int64) (workspace.RepoRef, error) {
+	row, err := r.q.GetProjectRepoByGitHubID(ctx, id)
+	if err != nil {
+		return workspace.RepoRef{}, fmt.Errorf("get repo with github id %d: %w", id, notFoundIfNoRows(err))
+	}
+	return workspace.RepoRef{ProjectID: row.ProjectID, Owner: row.Owner, Name: row.Name, FullName: row.FullName, ConnectorID: row.ConnectorID, Role: workspace.RepoRole(row.Role), GitHubID: id}, nil
+}
+
+// FillRepoGitHubID records the git host's id on the attachment of owner/name, when it has none yet.
+func (r *ProjectsRepo) FillRepoGitHubID(ctx context.Context, owner, name string, id int64) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		err := r.q.WithTx(tx).FillProjectRepoGitHubID(ctx, sqlcgen.FillProjectRepoGitHubIDParams{GithubID: id, Owner: owner, Name: name})
+		if err != nil {
+			return fmt.Errorf("fill github id %d of repo %s/%s: %w", id, owner, name, classifyWriteErr(err))
+		}
+		return nil
+	})
+}
+
+// RenameRepo rewrites every row that names oldOwner/oldName to newOwner/newName in one transaction (ADR 0330).
+func (r *ProjectsRepo) RenameRepo(ctx context.Context, oldOwner, oldName, newOwner, newName string) error {
+	p := sqlcgen.RenameProjectRepoParams{NewOwner: newOwner, NewName: newName, OldOwner: oldOwner, OldName: oldName}
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		// hand-written: sqlc cannot express a PRAGMA; the issue sync and secret scan rows key on the attachment's name, so the check waits for commit.
+		if _, err := tx.ExecContext(ctx, "PRAGMA defer_foreign_keys = ON"); err != nil {
+			return fmt.Errorf("defer foreign keys: %w", err)
+		}
+		q := r.q.WithTx(tx)
+		for _, rename := range []func() error{
+			func() error { return q.RenameProjectRepo(ctx, p) },
+			func() error { return q.RenameIssueSyncRepo(ctx, sqlcgen.RenameIssueSyncRepoParams(p)) },
+			func() error { return q.RenameIssueLinksRepo(ctx, sqlcgen.RenameIssueLinksRepoParams(p)) },
+			func() error { return q.RenameIssuePushesRepo(ctx, sqlcgen.RenameIssuePushesRepoParams(p)) },
+			func() error { return q.RenameSecretScansRepo(ctx, sqlcgen.RenameSecretScansRepoParams(p)) },
+			func() error { return q.RenameSecretFindingsRepo(ctx, sqlcgen.RenameSecretFindingsRepoParams(p)) },
+			func() error { return q.RenameStacksBuildRepo(ctx, sqlcgen.RenameStacksBuildRepoParams(p)) },
+			func() error { return q.RenameTicketPRLinksRepo(ctx, sqlcgen.RenameTicketPRLinksRepoParams(p)) },
+			func() error { return q.RenameTicketBranchLinksRepo(ctx, sqlcgen.RenameTicketBranchLinksRepoParams(p)) },
+			func() error { return q.RenameTicketPRReviewsRepo(ctx, sqlcgen.RenameTicketPRReviewsRepoParams(p)) },
+			func() error { return q.RenameCodeReviewsRepo(ctx, sqlcgen.RenameCodeReviewsRepoParams(p)) },
+			func() error { return q.RenameDocsGitMirrorRepo(ctx, sqlcgen.RenameDocsGitMirrorRepoParams(p)) },
+			func() error { return q.RenamePlayQueueRepo(ctx, sqlcgen.RenamePlayQueueRepoParams(p)) },
+			func() error { return q.RenameCIReportsRepo(ctx, sqlcgen.RenameCIReportsRepoParams(p)) },
+			func() error { return q.RenameCITestRunsRepo(ctx, sqlcgen.RenameCITestRunsRepoParams(p)) },
+			func() error { return q.RenameComputerCheckoutsRepo(ctx, sqlcgen.RenameComputerCheckoutsRepoParams(p)) },
+		} {
+			if err := rename(); err != nil {
+				return fmt.Errorf("rename repo %s/%s to %s/%s: %w", oldOwner, oldName, newOwner, newName, classifyWriteErr(err))
+			}
+		}
+		return nil
+	})
 }
 
 // MoveTicket moves a ticket into a project and onto its board; the FK guarantees only an existing project can be referenced.

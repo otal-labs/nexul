@@ -1762,6 +1762,7 @@ type ProjectRepo struct {
 	AddedAt     int64
 	ConnectorID string
 	Role        string
+	GithubID    int64
 }
 
 type Release struct {

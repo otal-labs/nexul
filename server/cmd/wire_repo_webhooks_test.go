@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/gitprovider"
+	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -25,6 +28,16 @@ type fakeHookHost struct {
 	updated []string
 	calls   []string
 	prs     map[int]*gitprovider.PR
+	// repo is what the host says owner/name is now, which may be renamed; nil says it is gone.
+	repo *gitprovider.Repo
+}
+
+func (f *fakeHookHost) GetRepo(context.Context, string, string) (*gitprovider.Repo, error) {
+	f.calls = append(f.calls, "repo")
+	if f.repo == nil {
+		return nil, errors.New("not found")
+	}
+	return f.repo, nil
 }
 
 func (f *fakeHookHost) ListWebhooks(context.Context, string, string) ([]gitprovider.Webhook, error) {
@@ -208,8 +221,8 @@ func TestHookedProjects_AddRepo_WebhookFailureStillAttaches(t *testing.T) {
 	host := &fakeHookHost{listErr: errors.New("forbidden")}
 	p := hookedProjects{Repo: fakeProjectRepos{calls: &host.calls}, hooks: newTestRepoWebhooks(host, "https://nexul.example")}
 
-	require.NoError(t, p.AddRepo(t.Context(), "p1", workspace.RepoRef{Owner: "acme", Name: "app"}))
-	assert.Equal(t, []string{"attach", "list"}, host.calls)
+	require.NoError(t, p.AddRepo(t.Context(), "p1", workspace.RepoRef{Owner: "acme", Name: "app", ConnectorID: githubConnectorID}))
+	assert.Equal(t, []string{"repo", "attach", "list"}, host.calls)
 }
 
 func TestHookedProjects_AddRepo_CatchesUpAfterRegistering(t *testing.T) {
@@ -224,13 +237,28 @@ func TestHookedProjects_AddRepo_CatchesUpAfterRegistering(t *testing.T) {
 	assert.Equal(t, []string{gitprovider.TopicPRMerged}, hooks.bus.(*fakePublisher).topics)
 }
 
+func TestHookedProjects_AddRepo_StoresTheHostsRepositoryID(t *testing.T) {
+	t.Parallel()
+	store := storage.New(migrated.DB(t), []byte("0123456789abcdef0123456789abcdef"))
+	now := time.Now()
+	require.NoError(t, store.Projects.Create(t.Context(), &workspace.Project{ID: "p1", Name: "Acme", Prefix: "ACM", WorkspaceID: wsDefault, CreatedAt: now, UpdatedAt: now}))
+	host := &fakeHookHost{repo: &gitprovider.Repo{ID: 42, Owner: "acme", Name: "web"}}
+	p := hookedProjects{Repo: store.Projects, hooks: newTestRepoWebhooks(host, "https://nexul.example")}
+
+	require.NoError(t, p.AddRepo(t.Context(), "p1", workspace.RepoRef{Owner: "acme", Name: "app", ConnectorID: githubConnectorID, Role: workspace.RepoRoleApp}))
+
+	ref, err := store.Projects.GetRepoByGitHubID(t.Context(), 42)
+	require.NoError(t, err)
+	assert.Equal(t, "acme/app", ref.Owner+"/"+ref.Name, "the host already calls it acme/web; the next delivery renames it")
+}
+
 func TestHookedProjects_AddRepo_FailedAttachRegistersNothing(t *testing.T) {
 	t.Parallel()
 	host := &fakeHookHost{}
 	p := hookedProjects{Repo: fakeProjectRepos{addErr: errors.New("conflict"), calls: &host.calls}, hooks: newTestRepoWebhooks(host, "https://nexul.example")}
 
-	require.Error(t, p.AddRepo(t.Context(), "p1", workspace.RepoRef{Owner: "acme", Name: "app"}))
-	assert.Equal(t, []string{"attach"}, host.calls)
+	require.Error(t, p.AddRepo(t.Context(), "p1", workspace.RepoRef{Owner: "acme", Name: "app", ConnectorID: githubConnectorID}))
+	assert.Equal(t, []string{"repo", "attach"}, host.calls)
 }
 
 func TestHookedProjects_RemoveRepo_DeletesTheHookBeforeDetaching(t *testing.T) {

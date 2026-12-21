@@ -311,6 +311,56 @@ func (f *fakeRepo) RemoveRepo(_ context.Context, owner, name string) error {
 	return apperrs.ErrNotFound
 }
 
+func (f *fakeRepo) GetRepoByGitHubID(_ context.Context, id int64) (RepoRef, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.repoErr != nil {
+		return RepoRef{}, f.repoErr
+	}
+	for projectID, repos := range f.repos {
+		for _, r := range repos {
+			if r.GitHubID == id {
+				r.ProjectID = projectID
+				return r, nil
+			}
+		}
+	}
+	return RepoRef{}, apperrs.ErrNotFound
+}
+
+func (f *fakeRepo) FillRepoGitHubID(_ context.Context, owner, name string, id int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, repos := range f.repos {
+		for i := range repos {
+			if repos[i].Owner == owner && repos[i].Name == name && repos[i].GitHubID == 0 {
+				repos[i].GitHubID = id
+			}
+		}
+	}
+	return nil
+}
+
+func (f *fakeRepo) RenameRepo(_ context.Context, oldOwner, oldName, newOwner, newName string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var found *RepoRef
+	for _, repos := range f.repos {
+		for i := range repos {
+			if repos[i].Owner == newOwner && repos[i].Name == newName {
+				return apperrs.ErrConflict
+			}
+			if repos[i].Owner == oldOwner && repos[i].Name == oldName {
+				found = &repos[i]
+			}
+		}
+	}
+	if found != nil {
+		found.Owner, found.Name, found.FullName = newOwner, newName, newOwner+"/"+newName
+	}
+	return nil
+}
+
 func (f *fakeRepo) GetRepoByFullName(_ context.Context, owner, name string) (RepoRef, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
