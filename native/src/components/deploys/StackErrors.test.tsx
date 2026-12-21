@@ -123,6 +123,19 @@ describe("StackErrors", () => {
     expect(screen.queryByRole("button", { name: `Ticket of ${group.title}` })).toBeNull();
   });
 
+  test("a regressed group names the commit it came back under, and a regression frame shows it", async () => {
+    current = { ...current, groups: [{ ...group, first_deploy: { id: "dep-1", commit: "a1b2c3d4e5f6" } }] };
+    await renderErrors();
+    expect(await screen.findByText(/· since a1b2c3d$/)).toBeTruthy();
+    expect(screen.queryByText(/regressed in/)).toBeNull();
+
+    current = { ...current, groups: [{ ...group, first_deploy: { id: "dep-1", commit: "a1b2c3d4e5f6" }, regressed_in: { id: "dep-2", commit: "f00dbabe1234" } }] };
+    const frame = { group_id: "g-1", stack_id: "s-1", project_id: "p-1", title: group.title, status: "open", count: 2, deploy_id: "dep-2", commit: "f00dbabe1234" } as const;
+    await act(async () => dispatch(client)({ topic: "error.regressed", type: "event", payload: frame }));
+
+    expect(await screen.findByText(" · regressed in f00dbab")).toBeTruthy();
+  });
+
   test("an error frame rereads only the stack it names", async () => {
     current = { ...current, groups: [], total: 0 };
     await renderErrors();

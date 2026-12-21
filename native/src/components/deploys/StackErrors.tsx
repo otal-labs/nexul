@@ -26,7 +26,7 @@ interface RowProps {
   canReadTickets: boolean;
 }
 
-// What was raised and where, how often and how lately, then the one move it offers: resolve or archive an open group, reopen one filed away.
+// What was raised and where, how often and how lately, the deploy it first showed under, then the one move it offers: resolve or archive an open group, reopen one filed away.
 const ErrorGroupRow = ({ group, first, projectId, answer, canReadTickets }: RowProps) => {
   const router = useRouter();
   const setStatus = useSetErrorGroupStatus();
@@ -47,6 +47,7 @@ const ErrorGroupRow = ({ group, first, projectId, answer, canReadTickets }: RowP
         <Text className="font-mono text-xs text-muted-foreground">
           {`${group.count.toLocaleString()}× · last seen `}
           <RelativeTime iso={group.last_seen} />
+          {group.first_deploy && ` · since ${commitOf(group.first_deploy)}`}
           {group.status === ErrorGroupStatus.Resolved && <Text className="font-mono text-xs text-success">{" · resolved"}</Text>}
           {group.status === ErrorGroupStatus.Archived && " · archived"}
           {isOpen && group.regressed_in && <Text className="font-mono text-xs text-warning">{` · regressed in ${commitOf(group.regressed_in)}`}</Text>}
