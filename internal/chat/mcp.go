@@ -17,6 +17,7 @@ import (
 
 type conversationListIn struct {
 	WorkspaceID string `json:"workspace_id" jsonschema:"The workspace, from workspace_list."`
+	Kinds       []Kind `json:"kinds,omitempty" jsonschema:"Only these kinds."`
 	mcptool.PageArgs
 }
 
@@ -159,7 +160,7 @@ func conversationListTool(s *Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			cs, total, err := s.PageConversations(ctx, in.WorkspaceID, caller, in.Window())
+			cs, total, err := s.PageConversations(ctx, in.WorkspaceID, caller, in.Window(), in.Kinds...)
 			if err != nil {
 				return nil, err
 			}

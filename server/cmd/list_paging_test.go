@@ -216,6 +216,121 @@ func TestRows_DeploysRouteReadsOnlyItsPageWhenAsked(t *testing.T) {
 	assert.True(t, listed, "the whole answer is listed in wholeRoutes")
 }
 
+// conversationsRoute answers GET /api/chat/conversations?query as user, from the real handler.
+func conversationsRoute(t *testing.T, svc *chat.Service, user, query string) []byte {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	chat.NewHandler(svc, nil).Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/chat/conversations?workspace_id="+wsDefault+query, nil).WithContext(identity.WithUserID(as(user), user)))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	return rec.Body.Bytes()
+}
+
+type conversationRow struct {
+	ID   string    `json:"id"`
+	Kind chat.Kind `json:"kind"`
+}
+
+func routeRowIDs(rows []conversationRow) []string {
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.ID)
+	}
+	return out
+}
+
+// TestRows_ConversationsRouteReadsOnlyWhatIsAsked: for someone in 3,000 ticket threads, the sidebar's request reads the
+// kinds it shows and a window reads its page; without either the route still answers every conversation.
+func TestRows_ConversationsRouteReadsOnlyWhatIsAsked(t *testing.T) {
+	t.Parallel()
+	f, st, db := newCountedFixtureDB(t)
+	for _, stmt := range []string{
+		`INSERT INTO tickets (id, title, body, status, project_id, created_at, updated_at, number, position)
+			SELECT printf('t-%05d', i), 'Login times out ' || i, '', 'open', 'project-general', 1, 1, 100 + i, i FROM n`,
+		`INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at)
+			SELECT printf('ct-%05d', i), 'workspace-default', 'ticket_thread', printf('t-%05d', i), 'u-owner', 1700000000 + i, 1700000000 + i FROM n`,
+		`INSERT INTO conversation_participants (conversation_id, user_id, created_at) SELECT printf('ct-%05d', i), 'u-owner', 1 FROM n`,
+	} {
+		_, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000) ` + stmt)
+		require.NoError(t, err)
+	}
+
+	st.Reset()
+	var sidebar []conversationRow
+	require.NoError(t, json.Unmarshal(conversationsRoute(t, f.svc.chatSvc, uOwner, "&kind=channel,voice_channel,dm,doc_thread"), &sidebar))
+	assert.Contains(t, routeRowIDs(sidebar), f.channel.ID)
+	assert.Less(t, st.Rows(), int64(100), "rows handed back for the sidebar")
+
+	st.Reset()
+	var page struct {
+		Items []conversationRow `json:"items"`
+		Total int               `json:"total"`
+	}
+	require.NoError(t, json.Unmarshal(conversationsRoute(t, f.svc.chatSvc, uOwner, "&limit=50&offset=100"), &page))
+	assert.Len(t, page.Items, 50)
+	assert.GreaterOrEqual(t, page.Total, 3000)
+	assert.Less(t, st.Rows(), int64(250), "rows handed back for one page")
+
+	var whole []conversationRow
+	require.NoError(t, json.Unmarshal(conversationsRoute(t, f.svc.chatSvc, uOwner, ""), &whole))
+	assert.Equal(t, page.Total, len(whole), "the call without parameters keeps answering every conversation")
+	_, listed := wholeRoutes["GET /api/chat/conversations"]
+	assert.True(t, listed, "the whole answer is listed in wholeRoutes")
+}
+
+// TestConversationsRoute_PagesHoldOnlyWhatTheViewerReads: over HTTP and MCP, every page and total holds exactly the
+// conversations the row-by-row list shows that viewer, of every kind and of named ones.
+func TestConversationsRoute_PagesHoldOnlyWhatTheViewerReads(t *testing.T) {
+	t.Parallel()
+	f := listParityFixture(t)
+	withConversationRows(t, f)
+	list := tool(t, chat.MCPTools(f.svc.chatSvc), "conversation_list")
+	var ownerSees int
+	for _, user := range []string{uOwner, uReader, uWriter, uPlain, uOverwrite, uClient, uUnlisted, uNoRole} {
+		var shown []conversationRow
+		require.NoError(t, json.Unmarshal(conversationsRoute(t, f.svc.chatSvc, user, ""), &shown))
+		require.ElementsMatch(t, rowByRowConversations(t, f, user), routeRowIDs(shown))
+		if user == uOwner {
+			ownerSees = len(shown)
+		}
+		if user == uNoRole {
+			require.Less(t, len(shown), ownerSees, "the fixture hides conversations from someone")
+		}
+		for _, kinds := range [][]chat.Kind{nil, {chat.KindTicketThread, chat.KindDocThread}, {chat.KindChannel, chat.KindDM}} {
+			want, query, args := []string{}, "", `"workspace_id":"`+wsDefault+`",`
+			for _, c := range shown {
+				if kinds == nil || slices.Contains(kinds, c.Kind) {
+					want = append(want, c.ID)
+				}
+			}
+			if kinds != nil {
+				query = fmt.Sprintf("&kind=%s,%s", kinds[0], kinds[1])
+				args += fmt.Sprintf(`"kinds":[%q,%q],`, kinds[0], kinds[1])
+			}
+			t.Run(user+query, func(t *testing.T) {
+				var got []string
+				for {
+					var page struct {
+						Items []conversationRow `json:"items"`
+						Total int               `json:"total"`
+					}
+					require.NoError(t, json.Unmarshal(conversationsRoute(t, f.svc.chatSvc, user, fmt.Sprintf("%s&limit=2&offset=%d", query, len(got))), &page))
+					require.Equal(t, len(want), page.Total, "a total counts only what the viewer reads")
+					if len(page.Items) == 0 {
+						break
+					}
+					got = append(got, routeRowIDs(page.Items)...)
+				}
+				assert.ElementsMatch(t, want, got, "HTTP pages")
+				assert.ElementsMatch(t, want, pageThrough(t, f.svc.accessSvc, list, user, args), "MCP pages")
+
+				var filtered []conversationRow
+				require.NoError(t, json.Unmarshal(conversationsRoute(t, f.svc.chatSvc, user, query), &filtered))
+				assert.ElementsMatch(t, want, routeRowIDs(filtered), "the list without a window")
+			})
+		}
+	}
+}
+
 // TestRows_ErrorAndDeadLetterListsReadOnlyTheirPage: over 3,000 error groups on a stack and 3,000 dead letters, a page
 // of 50 of either hands back about its own rows and a count of all of them.
 func TestRows_ErrorAndDeadLetterListsReadOnlyTheirPage(t *testing.T) {

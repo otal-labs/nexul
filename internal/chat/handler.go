@@ -134,8 +134,32 @@ func (h *Handler) Routes() http.Handler {
 	return mux
 }
 
+type conversationPage struct {
+	Items []*Conversation `json:"items"`
+	Total int             `json:"total"`
+}
+
 func (h *Handler) listConversations(w http.ResponseWriter, r *http.Request) {
-	cs, err := h.svc.ListConversations(r.Context(), r.URL.Query().Get("workspace_id"), identity.UserID(r.Context()))
+	q := r.URL.Query()
+	var kinds []Kind
+	if raw := q.Get("kind"); raw != "" {
+		for _, k := range strings.Split(raw, ",") {
+			kinds = append(kinds, Kind(strings.TrimSpace(k)))
+		}
+	}
+	// Without a paging parameter the route answers the whole list, as callers before paging expect.
+	if q.Has("limit") || q.Has("offset") {
+		offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
+		limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
+		cs, total, err := h.svc.PageConversations(r.Context(), q.Get("workspace_id"), identity.UserID(r.Context()), paging.Window{Offset: offset, Limit: limit}, kinds...)
+		if err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, conversationPage{Items: cs, Total: total})
+		return
+	}
+	cs, err := h.svc.ListConversations(r.Context(), q.Get("workspace_id"), identity.UserID(r.Context()), kinds...)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

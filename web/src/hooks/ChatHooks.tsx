@@ -10,7 +10,7 @@ import { api, errorMessage } from "@/api/client";
 import { getMeKey } from "@/hooks/AuthHooks";
 import { useAgentStreamStore } from "@/stores/agentStreamStore";
 import { useVoiceCallStore } from "@/stores/voiceCallStore";
-import { channelMention, type ConversationDeleted, type CreateChannelFormData, type Message } from "@/models/Chat";
+import { channelMention, LISTED_KINDS, type ConversationDeleted, type CreateChannelFormData, type Message } from "@/models/Chat";
 import type { QuestionAnswers } from "@/models/Question";
 import type { MeResponse } from "@/models/User";
 
@@ -20,12 +20,23 @@ export const getChatUnreadKey = "getChatUnread";
 export const getChatThreadIndicatorsKey = "getChatThreadIndicators";
 export const getChatTicketThreadStatusKey = "getChatTicketThreadStatus";
 
+// Every page reads this list, so it leaves out the ticket threads a person joins, which grow without end.
 export const useFetchConversations = (workspaceId: string | undefined) =>
   useQuery({
     queryKey: [getChatConversationsKey, workspaceId],
     queryFn: async () =>
-      (await api.get<Conversation[]>("/api/chat/conversations", { params: { workspace_id: workspaceId } })).data,
+      (await api.get<Conversation[]>("/api/chat/conversations", { params: { workspace_id: workspaceId, kind: LISTED_KINDS.join(",") } })).data,
     enabled: !!workspaceId,
+  });
+
+// The conversation a link names when the list leaves it out, as a list of one. No live frame refreshes it, so each opening asks again.
+export const useFetchUnlistedConversation = (workspaceId: string | undefined, conversationId: string | undefined) =>
+  useQuery({
+    queryKey: [getChatConversationsKey, workspaceId, "unlisted", conversationId],
+    queryFn: async () =>
+      (await api.get<Conversation[]>("/api/chat/conversations", { params: { workspace_id: workspaceId } })).data.filter((c) => c.id === conversationId),
+    enabled: !!workspaceId && !!conversationId,
+    staleTime: 0,
   });
 
 export const useFetchMessages = (conversationId: string | undefined, limit?: number) =>

@@ -77,6 +77,7 @@ func TestMCPTools_Errors(t *testing.T) {
 		wantErr error
 	}{
 		{"list conversations without a workspace", as("u-1"), "conversation_list", `{}`, apperrs.ErrInvalid},
+		{"list conversations of an unknown kind", as("u-1"), "conversation_list", `{"workspace_id":"w-1","kinds":["tickets"]}`, apperrs.ErrInvalid},
 		{"list conversations for another user", as("u-1"), "conversation_list", `{"workspace_id":"w-1","user_id":"u-2"}`, apperrs.ErrInvalid},
 		{"list messages without a target", as("u-1"), "message_list", `{}`, apperrs.ErrInvalid},
 		{"list messages with two targets", as("u-1"), "message_list", `{"doc_id":"doc-1","ticket_id":"t-1"}`, apperrs.ErrInvalid},

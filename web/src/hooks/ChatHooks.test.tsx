@@ -27,7 +27,7 @@ describe("useFetchConversations", () => {
     vi.mocked(api.get).mockResolvedValue({ data: [{ id: "c1" }] });
     const { result } = renderHook(() => useFetchConversations("ws-1"), { wrapper });
     await waitFor(() => expect(result.current.data).toEqual([{ id: "c1" }]));
-    expect(api.get).toHaveBeenCalledWith("/api/chat/conversations", { params: { workspace_id: "ws-1" } });
+    expect(api.get).toHaveBeenCalledWith("/api/chat/conversations", { params: { workspace_id: "ws-1", kind: "channel,voice_channel,dm,doc_thread" } });
 
     vi.mocked(api.get).mockClear();
     const { result: idle } = renderHook(() => useFetchConversations(undefined), { wrapper });

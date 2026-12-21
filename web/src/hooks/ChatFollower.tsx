@@ -92,6 +92,18 @@ const holdingWorkspaces = (client: QueryClient, conversationId: string) =>
     .filter(([, list]) => list?.some((c) => c.id === conversationId))
     .map(([queryKey]) => queryKey[1]);
 
+// Threads the workspace's list leaves out: a conversation's kind never changes, so one refetch without it settles that,
+// unless the list was still first loading, when a refetch joins that older request and can miss a new conversation.
+const unlisted = new Set<string>();
+
+const refetchForUnheld = async (client: QueryClient, workspaceId: string, conversationId: string) => {
+  if (unlisted.has(conversationId)) return refetchUnread(client, [workspaceId]);
+  const loaded = client.getQueryData([getChatConversationsKey, workspaceId]) !== undefined;
+  await refetchWorkspace(client, workspaceId);
+  const list = client.getQueryState([getChatConversationsKey, workspaceId]);
+  if (loaded && list?.status === "success" && !list.isInvalidated && holdingWorkspaces(client, conversationId).length === 0) unlisted.add(conversationId);
+};
+
 const refetchUnread = (client: QueryClient, workspaceIds: unknown[]) =>
   Promise.all([...new Set(workspaceIds)].map((workspaceId) => refetch(client, [getChatUnreadKey, workspaceId])));
 
@@ -131,6 +143,7 @@ export const chatFollower: LiveFollower = {
   },
   "chat.conversation.created": ({ conversation }: { conversation: Conversation }, { client }) => {
     if (conversation.ticket_id) ticketThreadStarted(client, conversation.ticket_id, conversation.project_id);
+    if (conversation.kind === "ticket_thread") return undefined;
     if (conversation.kind === "dm") return client.invalidateQueries({ queryKey: [getChatConversationsKey] });
     return refetch(client, [getChatConversationsKey, conversation.workspace_id]);
   },
@@ -145,7 +158,7 @@ export const chatFollower: LiveFollower = {
   "chat.message.created": (payload: MessageCreatedPayload, live) => {
     followMessage(payload, live);
     const holders = holdingWorkspaces(live.client, payload.message.conversation_id);
-    if (holders.length === 0) return refetchWorkspace(live.client, payload.workspace_id);
+    if (holders.length === 0) return refetchForUnheld(live.client, payload.workspace_id, payload.message.conversation_id);
     return refetchUnread(live.client, [payload.workspace_id, ...holders]);
   },
   "chat.message.updated": followMessage,

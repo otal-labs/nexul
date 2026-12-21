@@ -46,7 +46,9 @@ Lists that still page in memory: those that arrive whole from GitHub or Cloudfla
 `play_list`, `stack_list`, `machine_list`, `computer_list`, `gateway_list`, `exposure_list`, `botwebhook_list`);
 `mention_search`, whose results are bounded. `conversation_list` pages in SQL too: doc and ticket threads are decided
 by access in the query, and its channels, DMs, and project threads, which the team sizes, are checked row by row before
-paging; the sidebar's HTTP list stays whole. `trail_list` pages in SQL: with `play_id` alone one play's runs on every
+paging. Its HTTP twin, `GET /api/chat/conversations`, pages when asked with `limit` or `offset` and otherwise answers the
+whole list; `kind` narrows either, and the web asks for the kinds its sidebar shows, never the ticket threads a person
+joins, which grow without end. `trail_list` pages in SQL: with `play_id` alone one play's runs on every
 target, and on one target its runs and its queue, filtered by the plays the caller sees, which the plays bound, and
 the projects they may open.
 

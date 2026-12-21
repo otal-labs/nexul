@@ -749,22 +749,25 @@ func (q *Queries) ListConversationsByIDs(ctx context.Context, ids []string) ([]L
 const listConversationsForUser = `-- name: ListConversationsForUser :many
 WITH listed AS (
     SELECT c.id FROM conversations c
-    LEFT JOIN conversation_participants p ON p.conversation_id = c.id AND p.user_id = ?1
-    WHERE c.workspace_id = ?2 AND (c.kind IN ('channel', 'voice_channel', 'doc_thread') OR p.user_id IS NOT NULL)
+    LEFT JOIN conversation_participants p ON p.conversation_id = c.id AND p.user_id = ?3
+    WHERE c.workspace_id = ?4 AND (c.kind IN ('channel', 'voice_channel', 'doc_thread') OR p.user_id IS NOT NULL)
     UNION
     SELECT c.id FROM conversation_participants p
     JOIN conversations c ON c.id = p.conversation_id
-    WHERE p.user_id = ?1 AND c.kind = 'dm' AND NOT EXISTS (
+    WHERE p.user_id = ?3 AND c.kind = 'dm' AND NOT EXISTS (
         SELECT 1 FROM conversation_participants o
         WHERE o.conversation_id = c.id AND NOT EXISTS (
-            SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = ?2))
+            SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = ?4))
 )
 SELECT c.id, c.workspace_id, c.kind, c.name, c.ticket_id, c.parent_message_id, c.created_by, c.created_at, c.updated_at, c.agent_thread_id, c.agent_synced_at, c.doc_id, c.project_id, c.is_general, c.private, c.agent_seen, c.stack_id, COALESCE(d.title, '') AS doc_title FROM conversations c JOIN listed l ON l.id = c.id
 LEFT JOIN docs d ON d.id = c.doc_id AND d.deleted_at IS NULL
+WHERE ?1 OR c.kind IN (SELECT value FROM json_each(?2))
 ORDER BY c.created_at
 `
 
 type ListConversationsForUserParams struct {
+	EveryKind   interface{}
+	Kinds       interface{}
 	UserID      string
 	WorkspaceID string
 }
@@ -774,8 +777,14 @@ type ListConversationsForUserRow struct {
 	DocTitle     string
 }
 
+// every_kind lists all of them; otherwise only kinds, so a client that shows channels never reads the ticket threads.
 func (q *Queries) ListConversationsForUser(ctx context.Context, arg ListConversationsForUserParams) ([]ListConversationsForUserRow, error) {
-	rows, err := q.db.QueryContext(ctx, listConversationsForUser, arg.UserID, arg.WorkspaceID)
+	rows, err := q.db.QueryContext(ctx, listConversationsForUser,
+		arg.EveryKind,
+		arg.Kinds,
+		arg.UserID,
+		arg.WorkspaceID,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -121,9 +121,22 @@ describe("requests a live frame sends", () => {
     );
     const message = { id: "m-9", conversation_id: "dm-new", author_id: "u-2", author_kind: "user", body: "hi", mentions: null, created_at: "", updated_at: "" };
     expect((await requestsAfter("chat.message.created", { message, workspace_id: "ws-2" })).sort()).toEqual([
-      "/api/chat/conversations?workspace_id=ws-2",
+      "/api/chat/conversations?workspace_id=ws-2&kind=channel%2Cvoice_channel%2Cdm%2Cdoc_thread",
       "/api/chat/unread?workspace_id=ws-2",
     ]);
+  });
+
+  it("asks for the list once for a ticket thread it leaves out, then only for the unread counts", async () => {
+    const { requestsAfter } = await mountLive(
+      view(() => {
+        useFetchConversations("ws-1");
+        useFetchChatUnread("ws-1");
+      }),
+      respond,
+    );
+    const message = (id: string) => ({ id, conversation_id: "ticket-thread-1", author_id: "u-2", author_kind: "user", body: "hi", mentions: null, created_at: "", updated_at: "" });
+    expect(await requestsAfter("chat.message.created", { message: message("m-1"), workspace_id: "ws-1" })).toHaveLength(2);
+    expect(await requestsAfter("chat.message.created", { message: message("m-2"), workspace_id: "ws-1" })).toEqual(["/api/chat/unread?workspace_id=ws-1"]);
   });
 
   it("refetches the unread counts of every workspace whose list holds a DM, and no list", async () => {
