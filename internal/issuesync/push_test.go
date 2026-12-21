@@ -481,25 +481,36 @@ func event(topic, payload string) eventbus.Event {
 
 // A repository detached from p-1 keeps the links p-1's tickets made; until p-1 has it again, none of them syncs either way.
 func TestSync_ARepositoryTheProjectDetached_SyncsNeitherWay(t *testing.T) {
+	toP2 := func(f *fixture) {
+		f.repos["acme/app"] = "p-2"
+		moved := onSync()
+		moved.ProjectID = "p-2"
+		f.repo.syncs["acme/app"] = moved
+	}
 	tests := []struct {
 		name   string
 		detach func(f *fixture)
+		// queuedFirst edits the ticket before the move, so its push is already waiting out the quiet spell.
+		queuedFirst bool
 	}{
-		{"detached, its sync still on", func(f *fixture) { delete(f.repos, "acme/app") }},
-		{"attached to p-2, which syncs it", func(f *fixture) {
-			f.repos["acme/app"] = "p-2"
-			moved := onSync()
-			moved.ProjectID = "p-2"
-			f.repo.syncs["acme/app"] = moved
-		}},
+		{"detached", func(f *fixture) { delete(f.repos, "acme/app") }, false},
+		{"attached to p-2, which syncs it", toP2, false},
+		{"attached to p-2 while an edit waits to be written", toP2, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := linkedFixture(t)
+			edit := func() {
+				f.desk.edit("t-1", func(tk *fakeTicket) { tk.Fields.Body = "Salaries for next year" })
+				f.changed(t)
+			}
+			if tt.queuedFirst {
+				edit()
+			}
 			tt.detach(f)
-
-			f.desk.edit("t-1", func(tk *fakeTicket) { tk.Fields.Body = "Salaries for next year" })
-			f.changed(t)
+			if !tt.queuedFirst {
+				edit()
+			}
 			f.said(t, "m-1", "Private note")
 			f.now = f.now.Add(Quiet)
 			f.push(t)

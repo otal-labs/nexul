@@ -204,8 +204,8 @@ func (s *Service) enabled(ctx context.Context, owner, repo string) (Sync, bool, 
 	return sy, on, err
 }
 
-// attached reports whether sy's repository is still its project's: detaching leaves the sync row, and the repository
-// may be another project's next.
+// attached reports whether sy's repository is still its project's; detaching deletes the sync row, so this guards a row
+// read before the detach or kept by another path.
 func (s *Service) attached(ctx context.Context, sy Sync) (bool, error) {
 	projectID, err := s.d.Repos.ProjectOf(ctx, sy.Owner, sy.Repo)
 	if errors.Is(err, apperrs.ErrNotFound) {

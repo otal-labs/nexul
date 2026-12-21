@@ -54,10 +54,10 @@ which consumes `git.issue` and `git.issue_comment` and reaches tickets and chat 
   link with a thread note. A rate limit waits out `Retry-After` and rests the owner for the sweep too, other retryable
   failures back off from 30 seconds to half an hour and are dropped after ten tries, and each owner's installation
   gets one write a second and 400 creations an hour, under GitHub's limits on content creation.
-- **Detached repositories.** Every webhook, sweep and write first checks the repository is still attached to its
-  sync's project, and that a linked ticket is in that project: detaching leaves the sync row and the links, and the
-  repository may be another project's next. A link left behind syncs nothing either way until its ticket's project has
-  the repository again.
+- **Detached repositories.** Detaching deletes the repository's sync row (its foreign key cascades) but leaves the
+  links, which have none, and the repository may be another project's next. So every webhook, sweep and write first
+  checks that a linked ticket is in the sync's project, and that the repository is still attached to it. A link left
+  behind syncs nothing either way until its ticket's project has the repository again.
 
 The cost: a timer polls GitHub, the one loop in the server that does not wait only on a commit, and an edit missed with
 its webhook waits for the issue's next change. A label rename on GitHub stops syncing until the sync's label follows it.
