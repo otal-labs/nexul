@@ -51,6 +51,7 @@ const renderWithLatest = (status: string, services: unknown[] = []) => {
     if (url.startsWith("/api/permissions/explain")) return Promise.resolve({ effective: [] });
     if (url.startsWith("/api/stacks/s-1/errors")) return Promise.resolve(errors);
     if (url === "/api/stacks/s-1/checks") return Promise.resolve({ checks, hostnames: [] });
+    if (url === "/api/stacks/s-1/ownership") return Promise.resolve({ stack_id: "s-1", owner: "", rules: [], codeowners: false });
     if (url.startsWith("/api/stacks/s-1/stats")) return Promise.resolve({ from: "2026-09-29T09:00:00Z", step_seconds: 60, services: [], deploys: [], host_memory: 0 });
     const items = [
       { id: "d-2", stack_id: "s-1", image: "api:2", status, created_at: "2026-09-29T10:00:00Z" },
@@ -231,6 +232,7 @@ describe("StackScreen deploy history", () => {
       if (url === "/api/workspaces/ws-1/me") return Promise.resolve(me);
       if (url === "/api/stacks/s-1") return Promise.resolve(stack);
       if (url.startsWith("/api/stacks/s-1/stats")) return Promise.reject(new Error("no samples"));
+      if (url === "/api/stacks/s-1/ownership") return Promise.resolve({ stack_id: "s-1", owner: "", rules: [], codeowners: false });
       if (url.startsWith("/api/stacks/s-1/errors")) return Promise.resolve(errors);
       if (url.startsWith("/api/permissions/explain")) return Promise.resolve({ effective: [] });
       if (!url.startsWith("/api/stacks/s-1/deploys?")) return Promise.resolve([]);

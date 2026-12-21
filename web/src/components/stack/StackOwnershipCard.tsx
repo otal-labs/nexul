@@ -1,5 +1,7 @@
 import { FolderIcon, ServerIcon, UserCheckIcon, XIcon } from "lucide-react";
 
+import { ruleOwnerLabel, type Ownership } from "@nexul/client-core/stackOwnership";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { EmptyRow } from "@/components/EmptyRow";
@@ -10,7 +12,7 @@ import { StackOwnerPicker } from "@/components/stack/StackOwnerPicker";
 import { StackOwnerRuleForm } from "@/components/stack/StackOwnerRuleForm";
 import { useFetchStackOwnership, useUpdateStackOwnership } from "@/hooks/StackHooks";
 import { useStackActions } from "@/hooks/useStackActions";
-import type { Ownership, StackWithBranches } from "@/models/Stack";
+import type { StackWithBranches } from "@/models/Stack";
 
 interface StackOwnershipCardProps {
   stack: StackWithBranches;
@@ -76,7 +78,7 @@ export const StackOwnershipCard = ({ stack }: StackOwnershipCardProps) => {
                         <span className="text-muted-foreground">{rule.service ? "Service " : "Path "}</span>
                         <span className="font-mono">{match}</span>
                         <span className="text-muted-foreground"> → </span>
-                        {rule.owner || "an account no longer active"}
+                        {ruleOwnerLabel(rule)}
                       </span>
                       <ActionButton
                         {...gate}
