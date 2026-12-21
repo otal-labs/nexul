@@ -98,13 +98,15 @@ In **Settings → Repositories → Docs in git**, pick the repository and a fold
 - **Kept current.** Saving a doc, moving it or changing who can read it pushes again; a change that leaves the files as they were pushes nothing. **Push now** pushes even when nothing changed.
 - **Read-only in git.** Edits made to these files in git are replaced by the next push. Edit the doc in Nexul.
 - **Only docs everyone may read.** A doc goes out only when every member who reads docs in the project can open it. A doc in a folder someone is denied, a trashed or archived doc, and an agent's proposed edit stay out.
-- **Who.** Setting it up, **Push now** and **Remove** take the **Publish** permission (`docs:publish`), which only an Owner holds until a role is given it, and must be done in the web app signed in as yourself. Agents see where docs go and the last push in `project_get` under `docs_mirror`, but can't change it.
+- **Who.** Setting it up, **Push now** and **Remove** take the **Publish** permission (`docs:publish`), which only an Owner holds until a role is given it, and must be done signed in as yourself: setting it up and **Remove** in the web app, **Push now** in the web app or the phone app. Agents see where docs go and the last push in `project_get` under `docs_mirror`, but can't change it.
 
 Everyone who can read the repository reads these docs, and the public does if it is public. A doc that later stops qualifying (moved, restricted, trashed) leaves the branch on the next push, but stays in any merged pull request, clone or old commit on the git host.
 
 The folder can't be the repository root or start with a dot (such as `.github`), and Nexul refuses a repository whose default branch is `nexul/docs`, or whose `nexul/docs` branch holds a commit Nexul didn't push, a commit someone added on top of its own included: delete or rename it first.
 
 The card shows the last push or why it failed; a failed push is tried again when a doc changes or on **Push now**. The first failure after a push landed, or after the mirror was set up, also tells whoever set it up in their inbox, once until a push lands again, since a doc restricted since stays on the branch until then. On GitHub, the App needs **Contents: Read and write**: turning the mirror on checks it, and asks you to give the App that permission and approve it on the installation if it can't push. The GitHub path hasn't been tried against a real repository yet. **Remove** stops the mirror and leaves the files already pushed in the repository.
+
+In the phone app, the gear beside the project's name on the **Board** opens **Project settings**. Its **Docs in git** section shows the repository, folder, branch, whether the mirror is on, and the last push or why it failed, for anyone who reads the project's docs. A failed push shows there without a reload. **Push now** works from the phone too, signed in as yourself, with the **Publish** permission. Setting it up and **Remove** stay in the web app.
 
 ## Remove a project
 
