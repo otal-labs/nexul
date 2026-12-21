@@ -359,6 +359,37 @@ describe("requests a session sends", () => {
     expect(gets.sort()).toEqual([LANE, "/api/plays/runs/active?target_type=ticket&project_id=p-1"].sort());
   });
 
+  // The server sends deploy.updated on every log batch; the frame names its stack, so only that stack's deploys may refetch.
+  describe("a deploy frame on s-1", () => {
+    const frame = (status: string) => ({ topic: "deploy.updated", type: "event", payload: { id: "dep-1", status, stack_id: "s-1", created_at: "2026-09-28T10:00:00Z" } });
+    const NEWEST = "/api/stacks/s-1/deploys?limit=1";
+    const saved = responses[NEWEST];
+    beforeEach(() => {
+      responses[NEWEST] = { items: [{ id: "dep-1", stack_id: "s-1", status: "running", created_at: "2026-09-28T10:00:00Z" }], total: 1, last_healthy: null };
+    });
+    afterEach(() => {
+      responses[NEWEST] = saved;
+    });
+
+    test("a log batch, its status unchanged, refetches no stack's deploys", async () => {
+      const client = await renderSession();
+
+      const gets = await requestsDuring(client, () => {
+        for (let i = 0; i < 10; i++) dispatch(client)(frame("running"));
+      });
+
+      expect(gets.filter((path) => path.startsWith("/api/stacks/"))).toEqual([]);
+    });
+
+    test("a new status refetches only s-1's newest deploy", async () => {
+      const client = await renderSession();
+
+      const gets = await requestsDuring(client, () => dispatch(client)(frame("healthy")));
+
+      expect(gets.filter((path) => path.startsWith("/api/stacks/"))).toEqual([NEWEST]);
+    });
+  });
+
   const roleFrame = (roleID: string) => ({
     topic: "access.grant.changed",
     type: "event",

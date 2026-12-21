@@ -142,14 +142,23 @@ const stackServicesQuery = defineQuery({
 export const useFetchStackServices = (stackId: string | undefined) =>
   useQuery({ ...stackServicesQuery.options(stackId), enabled: !!stackId });
 
-// A stack's newest deploy. A deploy frame names the deploy, not its stack, so every stack's deploys refetch.
+// A stack's newest deploy. The server sends deploy.updated on every log batch, so only the frame's stack refetches, and
+// only for a new deploy or a new status, as the web's refetchDeployHistory does.
 const stackDeploysQuery = defineQuery({
   key: getStackDeploysKey,
   fetch: (stackId: string | undefined) => api.get<DeployPage<Deploy>>(latestDeployPath(stackId ?? "")),
-  refreshes: { "deploy.updated": "all" },
+  refreshes: {
+    "deploy.updated": {
+      patch: (client, { id, status, stack_id }) => {
+        const queryKey = [getStackDeploysKey, stack_id];
+        if (client.getQueryData<DeployPage<Deploy>>(queryKey)?.items.find((d) => d.id === id)?.status === status) return;
+        void client.invalidateQueries({ queryKey });
+      },
+    },
+  },
 });
 
-// Under the deploys key, so the frame that refetches every stack's deploys refetches the loaded windows too.
+// Under the deploys key, so the frame that refetches a stack's newest deploy refetches its loaded windows too.
 export const useFetchStackDeployHistory = (stackId: string | undefined) =>
   useInfiniteQuery({
     queryKey: [getStackDeploysKey, stackId, "history"],
