@@ -1,6 +1,7 @@
 import "react-native-gesture-handler/jestSetup";
 import { timeoutManager } from "@tanstack/react-query";
 import { setUpTests } from "react-native-reanimated";
+import { configure } from "@testing-library/react-native/pure";
 
 // TanStack's cache timers (five minutes by default) kept a lone test file's process open after its tests; unref'd, they don't.
 const unref = <T,>(id: T): T => {
@@ -45,3 +46,6 @@ jest.mock("react-native-webview", () => {
   const { View } = jest.requireActual("react-native");
   return { WebView: (props: object) => createElement(View, { testID: "webview", ...props }) };
 });
+
+// findBy and waitFor give up on a wall-clock timer without a last look, so a starved process missed text already on screen at 1s.
+configure({ asyncUtilTimeout: 3000 });

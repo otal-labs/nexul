@@ -16,9 +16,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// slowBodyServer serves three shapes behind a 100 ms BodyDeadline: /refuse answers 401 without reading, /read answers
-// how many bytes arrived, /stream reads the body and then answers in two parts 300 ms apart.
-func slowBodyServer(t *testing.T) *httptest.Server {
+// slowBodyServer serves three shapes behind a BodyDeadline of grace: /refuse answers 401 without reading, /read answers
+// how many bytes arrived, /stream reads the body and then answers in two parts twice the grace apart.
+func slowBodyServer(t *testing.T, grace time.Duration) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /refuse", func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "sign in", http.StatusUnauthorized) })
@@ -37,11 +37,11 @@ func slowBodyServer(t *testing.T) *httptest.Server {
 		select {
 		case <-r.Context().Done():
 			_, _ = io.WriteString(w, "cut off") //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
-		case <-time.After(300 * time.Millisecond):
+		case <-time.After(2 * grace):
 			_, _ = io.WriteString(w, "second") //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 		}
 	})
-	srv := httptest.NewServer(BodyDeadline(100*time.Millisecond, mux))
+	srv := httptest.NewServer(BodyDeadline(grace, mux))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -69,7 +69,7 @@ func untilClosed(t *testing.T, c net.Conn) string {
 // TestBodyDeadline_AStalledBodyIsAnsweredAndItsConnectionGivenUp: a refusal written before the body was read reaches
 // the sender once the wait runs out, and a handler waiting on the body gets an error instead of waiting for ever.
 func TestBodyDeadline_AStalledBodyIsAnsweredAndItsConnectionGivenUp(t *testing.T) {
-	srv := slowBodyServer(t)
+	srv := slowBodyServer(t, 100*time.Millisecond)
 
 	assert.Contains(t, untilClosed(t, post(t, srv, "/refuse", 1000, "ab")), "401 Unauthorized")
 	assert.Contains(t, untilClosed(t, post(t, srv, "/read", 1000, "ab")), "408 Request Timeout")
@@ -79,19 +79,21 @@ func TestBodyDeadline_AStalledBodyIsAnsweredAndItsConnectionGivenUp(t *testing.T
 // TestBodyDeadline_LeavesASteadyUploadAndAStreamedAnswerAlone: bytes that keep coming past the wait arrive whole, and
 // an answer streamed for longer than the wait is not cut.
 func TestBodyDeadline_LeavesASteadyUploadAndAStreamedAnswerAlone(t *testing.T) {
-	srv := slowBodyServer(t)
+	// Parts a tenth of the grace apart outlast the grace in all and leave most of it as margin for a stalled scheduler.
+	const grace, parts = time.Second, 12
+	srv := slowBodyServer(t, grace)
 	part := strings.Repeat("x", 8<<10)
-	upload := post(t, srv, "/read", 6*len(part), "")
-	for range 6 {
+	upload := post(t, srv, "/read", parts*len(part), "")
+	for range parts {
 		_, err := io.WriteString(upload, part)
 		require.NoError(t, err)
-		time.Sleep(60 * time.Millisecond)
+		time.Sleep(grace / 10)
 	}
 	require.NoError(t, upload.SetReadDeadline(time.Now().Add(10*time.Second)))
 	head := make([]byte, 512)
 	n, err := upload.Read(head)
 	require.NoError(t, err)
-	assert.Contains(t, string(head[:n]), fmt.Sprintf("got %d", 6*len(part)))
+	assert.Contains(t, string(head[:n]), fmt.Sprintf("got %d", parts*len(part)))
 
 	res, err := http.Post(srv.URL+"/stream", "text/plain", strings.NewReader("hello"))
 	require.NoError(t, err)

@@ -81,8 +81,11 @@ describe("TemplateRolesSection", () => {
     renderSection();
 
     await user.click(await screen.findByRole("button", { name: "New template role" }));
-    await user.type(await screen.findByRole("textbox", { name: "Name" }), "Contractor");
-    await user.type(screen.getByRole("textbox", { name: "Description" }), "Works the tickets they're given.");
+    // Pasted, not typed: a keystroke per character re-renders the editor each time and outran the test's 5 s under load.
+    await user.click(await screen.findByRole("textbox", { name: "Name" }));
+    await user.paste("Contractor");
+    await user.click(screen.getByRole("textbox", { name: "Description" }));
+    await user.paste("Works the tickets they're given.");
     await user.click(screen.getByRole("tab", { name: /^Workspace/ }));
     await user.click(screen.getByRole("switch", { name: /^Show locked actions/ }));
     await user.click(screen.getByRole("tab", { name: /^Welcome/ }));
@@ -110,7 +113,7 @@ describe("TemplateRolesSection", () => {
     await user.click(screen.getByRole("switch", { name: /^Connect GitHub/ }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(mocks.put).toHaveBeenCalledWith("/api/templates/role", { key: "client", body: expect.any(String) });
+    await waitFor(() => expect(mocks.put).toHaveBeenCalledWith("/api/templates/role", { key: "client", body: expect.any(String) }));
     expect(JSON.parse(mocks.put.mock.calls[0]![1].body)).toEqual({
       name: "Client",
       description: "Reads the tickets.",

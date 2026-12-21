@@ -2,6 +2,7 @@ package install
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -460,12 +462,22 @@ func TestWaitHealthy_WaitsOnReadinessAndHoldsAnOlderReleaseToTheWebUI(t *testing
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			th := newTestHost(t)
-			th.HealthTimeout = 20 * time.Millisecond
+			// The wait ends once the server is probed a second time, not on a deadline a loaded machine misses mid-probe.
+			th.HealthTimeout = time.Hour
+			ctx, cancel := context.WithCancel(t.Context())
+			var probes atomic.Int32
+			sent := th.HTTP.Transport
+			th.HTTP = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == "/readyz" && probes.Add(1) == 2 {
+					cancel()
+				}
+				return sent.RoundTrip(r)
+			})}
 			th.instance.answer("/readyz", tt.ready, tt.readyBody)
 			th.instance.answer("/", tt.web, "")
 			port := th.webPort(t)
 
-			err := th.waitHealthy(t.Context(), port, th.newUnit(kindServer, "", "v0.2.1"))
+			err := th.waitHealthy(ctx, port, th.newUnit(kindServer, "", "v0.2.1"))
 
 			if tt.wantErr == "" {
 				require.NoError(t, err)
@@ -475,6 +487,10 @@ func TestWaitHealthy_WaitsOnReadinessAndHoldsAnOlderReleaseToTheWebUI(t *testing
 		})
 	}
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestLogHint(t *testing.T) {
 	th := newTestHost(t)
