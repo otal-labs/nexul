@@ -303,11 +303,21 @@ job_go() {
   wait_steps
 }
 
+js_install() { # js_install <dir>: one install at a time in a folder; two at once collide on its node_modules
+  (
+    cd "$ROOT/$1" || exit 1
+    # macOS ships no flock: installs there can still collide.
+    command -v flock >/dev/null || exec bun install --frozen-lockfile >/dev/null
+    flock "$ROOT/$LOG/install-$1.lock" bun install --frozen-lockfile >/dev/null
+  )
+}
+export -f js_install
+
 js_job() { # js_job <dir> <test command> <step=command>...: installs once, runs the steps side by side, then the tests
   local dir=$1 tests=$2 s rc=0
   shift 2
-  (cd "$dir" && bun install --frozen-lockfile >/dev/null) || { echo "FAIL $dir-install"; return 1; }
-  for s in "$@"; do step "$dir-${s%%=*}" sh -c "cd $dir && ${s#*=}"; done
+  js_install "$dir" || { echo "FAIL $dir-install"; return 1; }
+  for s in "$@"; do step "$dir-${s%%=*}" bash -c "cd $dir && ${s#*=}"; done
   wait_steps || rc=1
   # The tests run after the other steps: beside a lint and a build, their waits time out on a loaded machine.
   step "$dir-test" sh -c "cd $dir && $tests"
@@ -318,7 +328,7 @@ js_job() { # js_job <dir> <test command> <step=command>...: installs once, runs 
 jsargs=${CI_JS_TEST_ARGS:-}
 # knip (knip.jsonc) fails a file, export or dependency nothing uses in web, native or client-core; it takes about 2s.
 # It holds all three in one graph and loads both apps' configs, so each job installs the other app first.
-knip_from() { echo "knip=(cd ../$1 && bun install --frozen-lockfile >/dev/null) && bunx knip --no-progress --directory .."; }
+knip_from() { echo "knip=js_install $1 && bunx knip --no-progress --directory .."; }
 job_web() {
   local rc=0
   js_job web "bun run test -- --coverage $jsargs" "typecheck=bun run typecheck" "lint=bun run lint" "build=bun run build" "$(knip_from native)" || rc=1
@@ -339,8 +349,10 @@ job_native() { js_job native "bun run test -- $jsargs" "typecheck=bun run typech
 # pages import crawls those pages' routes.
 crawl_gate() {
   local dir port=${CRAWL_PORT:-18080} pid rc=0 changed=()
-  # Built into the embed folder, not web/dist, which the web job's build writes at the same time.
-  (cd web && VITE_API_URL=/ bun run build --outDir ../server/webui/dist --emptyOutDir) || return 1
+  # Downloads only when the pinned version is missing; --no-remove keeps other checkouts' versions in the shared cache.
+  (cd web && bunx playwright install --no-remove --only-shell chromium) || return 1
+  # The web job's build runs at the same time: its own output folder, and past Vite's lock, which allows one build a project.
+  (cd web && VITE_API_URL=/ bun run build --outDir ../server/webui/dist --emptyOutDir --bypass-lock) || return 1
   CGO_ENABLED=0 go build -tags embed -o "$LOG/crawl-server" ./server/cmd || return 1
   rm -rf server/webui/dist
   dir=$(mktemp -d)
@@ -357,7 +369,7 @@ crawl_gate() {
   return $rc
 }
 job_crawl() {
-  (cd web && bun install --frozen-lockfile >/dev/null) || { echo "FAIL web-install"; return 1; }
+  js_install web || { echo "FAIL web-install"; return 1; }
   step crawl crawl_gate
   wait_steps
 }
@@ -412,7 +424,7 @@ nightly_gremlins() { # Go mutation testing of the guard packages; lists every mu
 
 nightly_web() { # client-core's properties at 1,000 runs, then Stryker on client-core through web's vitest
   local rc=0
-  (cd web && bun install --frozen-lockfile >/dev/null) || return 1
+  js_install web || return 1
   (cd web && FAST_CHECK_NUM_RUNS=${FAST_CHECK_NUM_RUNS:-1000} bun run test -- property) || rc=1
   # In place, since a sandbox copy of client-core would lose web's node_modules; Stryker restores every file it mutated.
   # Stryker runs the tests in its own process, so web's vitest env never sets the locale the date tests read.
@@ -454,7 +466,7 @@ test)
   exit $?
   ;;
 stress)
-  (cd web && bun install --frozen-lockfile >/dev/null) || exit 1
+  js_install web || exit 1
   stress_go
   rc=$?
   stress_web || rc=1
