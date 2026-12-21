@@ -21,6 +21,8 @@ const request = (id: string, more: Partial<DocChangeRequest> = {}): DocChangeReq
   after: "# Runbook\nWhen the site is down:\n**Drain** the web service first.\nCheck the logs.", ...more,
 });
 
+const later = <T,>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 50));
+
 let me: MyWorkspaceInfo;
 let changes: DocChangeRequests;
 
@@ -42,8 +44,9 @@ beforeEach(() => {
   jest.mocked(haptics.warning).mockClear();
   jest.mocked(api.get).mockReset().mockImplementation(async (url: string) => {
     if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
-    if (url === "/api/workspaces/ws-1/me") return me;
-    if (url === "/api/workspaces/ws-1/people") return { people: [{ user_id: "u-2", login: "alice", display_name: "Alice", avatar_url: "" }] };
+    // The role and the names land after the requests, as under load, so a test must wait for the named, permitted buttons.
+    if (url === "/api/workspaces/ws-1/me") return later(me);
+    if (url === "/api/workspaces/ws-1/people") return later({ people: [{ user_id: "u-2", login: "alice", display_name: "Alice", avatar_url: "" }] });
     if (url === "/api/docs/d-1/change-requests") return changes;
     throw new Error(`unexpected GET ${url}`);
   });
@@ -67,7 +70,7 @@ describe("DocChangesPanel", () => {
     await renderPanel();
 
     expect(await screen.findByText(/Its text is no longer in the doc/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Accept the change from Alice" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Accept the change from Alice" })).toBeDisabled();
     await userEvent.setup().press(screen.getByRole("button", { name: "Decline the change from Alice" }));
 
     expect(api.post).toHaveBeenCalledWith("/api/docs/d-1/change-requests/cr-1/decline");
@@ -81,8 +84,9 @@ describe("DocChangesPanel", () => {
     expect(await screen.findByLabelText("Added: **Drain** the web service first.")).toBeTruthy();
     expect(screen.getByLabelText("Removed: Restart the web service.")).toBeTruthy();
     expect(screen.getByText("1 unchanged line")).toBeTruthy();
+    const accept = await screen.findByRole("button", { name: "Accept the change from Alice" });
     changes = { ...changes, open: 0, items: [] };
-    await userEvent.setup().press(screen.getByRole("button", { name: "Accept the change from Alice" }));
+    await userEvent.setup().press(accept);
 
     expect(api.post).toHaveBeenCalledWith("/api/docs/d-1/change-requests/cr-1/accept");
     await waitFor(() => expect(screen.queryByLabelText("Change from Alice")).toBeNull());
