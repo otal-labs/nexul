@@ -55,7 +55,7 @@ SELECT owner, name, full_name, connector_id, role FROM project_repos ORDER BY fu
 
 -- name: GetProjectRepoByOwnerAndName :one
 -- The git host's names are case-insensitive, so Acme/App is the attachment of acme/app.
-SELECT project_id, owner, name, full_name, connector_id, role FROM project_repos WHERE lower(owner) = lower(sqlc.arg(owner)) AND lower(name) = lower(sqlc.arg(name));
+SELECT project_id, owner, name, full_name, connector_id, role, github_id FROM project_repos WHERE lower(owner) = lower(sqlc.arg(owner)) AND lower(name) = lower(sqlc.arg(name));
 
 -- name: GetProjectRepoByGitHubID :one
 SELECT project_id, owner, name, full_name, connector_id, role FROM project_repos WHERE github_id = ?;

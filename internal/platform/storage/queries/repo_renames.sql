@@ -51,7 +51,10 @@ UPDATE docs_git_mirrors SET repository = CAST(sqlc.arg(new_owner) AS TEXT) || '/
 WHERE lower(repository) = lower(CAST(sqlc.arg(old_owner) AS TEXT) || '/' || CAST(sqlc.arg(old_name) AS TEXT));
 
 -- name: RenamePlayQueueRepo :exec
-UPDATE play_queue SET repository = CAST(sqlc.arg(new_owner) AS TEXT) || '/' || CAST(sqlc.arg(new_name) AS TEXT)
+-- A pull request run's lock names the repository too, so a run queued after the rename waits on one started before it.
+UPDATE play_queue SET repository = CAST(sqlc.arg(new_owner) AS TEXT) || '/' || CAST(sqlc.arg(new_name) AS TEXT),
+  lock_key = replace(lock_key, ':' || lower(CAST(sqlc.arg(old_owner) AS TEXT) || '/' || CAST(sqlc.arg(old_name) AS TEXT)) || '#',
+    ':' || lower(CAST(sqlc.arg(new_owner) AS TEXT) || '/' || CAST(sqlc.arg(new_name) AS TEXT)) || '#')
 WHERE lower(repository) = lower(CAST(sqlc.arg(old_owner) AS TEXT) || '/' || CAST(sqlc.arg(old_name) AS TEXT));
 
 -- name: RenameCIReportsRepo :exec

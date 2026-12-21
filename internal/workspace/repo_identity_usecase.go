@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,17 +11,26 @@ import (
 )
 
 // MatchDeliveredRepo brings the attachment of a repository the git host just named up to date before anything matches
-// it by name (ADR 0330): found by id under another owner/name, it was renamed or transferred, and every row naming it
-// follows; found only by owner/name with no id yet, it takes this one. The host's signed delivery is the authority, so
-// no permission is asked.
-func (s *Service) MatchDeliveredRepo(ctx context.Context, id int64, owner, name string) error {
+// it by name (ADR 0330). Found by id under another owner/name, it was renamed or transferred, and every row naming it
+// follows. Not found by id, it is looked up by its former owner/name (what a rename or transfer delivery says it was;
+// empty means the delivered one) and, holding no id yet, takes this one, then follows the new name. The host's signed
+// delivery is the authority, so no permission is asked.
+func (s *Service) MatchDeliveredRepo(ctx context.Context, id int64, owner, name, formerOwner, formerName string) error {
 	if id == 0 || owner == "" || name == "" {
 		return nil
 	}
 	ref, err := s.repo.GetRepoByGitHubID(ctx, id)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		err = s.repo.FillRepoGitHubID(ctx, owner, name, id)
-		return s.keepBoth(ctx, err, owner+"/"+name, owner+"/"+name)
+		ref, err = s.repo.GetRepoByFullName(ctx, cmp.Or(formerOwner, owner), cmp.Or(formerName, name))
+		if errors.Is(err, apperrs.ErrNotFound) || (err == nil && ref.GitHubID != 0) {
+			return nil
+		}
+		if err == nil {
+			err = s.repo.FillRepoGitHubID(ctx, ref.Owner, ref.Name, id)
+			if err != nil {
+				return s.keepBoth(ctx, err, ref.FullName, owner+"/"+name)
+			}
+		}
 	}
 	if err != nil {
 		return err

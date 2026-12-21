@@ -186,7 +186,9 @@ func (q *Queries) RenameIssueSyncRepo(ctx context.Context, arg RenameIssueSyncRe
 }
 
 const renamePlayQueueRepo = `-- name: RenamePlayQueueRepo :exec
-UPDATE play_queue SET repository = CAST(?1 AS TEXT) || '/' || CAST(?2 AS TEXT)
+UPDATE play_queue SET repository = CAST(?1 AS TEXT) || '/' || CAST(?2 AS TEXT),
+  lock_key = replace(lock_key, ':' || lower(CAST(?3 AS TEXT) || '/' || CAST(?4 AS TEXT)) || '#',
+    ':' || lower(CAST(?1 AS TEXT) || '/' || CAST(?2 AS TEXT)) || '#')
 WHERE lower(repository) = lower(CAST(?3 AS TEXT) || '/' || CAST(?4 AS TEXT))
 `
 
@@ -197,6 +199,7 @@ type RenamePlayQueueRepoParams struct {
 	OldName  string
 }
 
+// A pull request run's lock names the repository too, so a run queued after the rename waits on one started before it.
 func (q *Queries) RenamePlayQueueRepo(ctx context.Context, arg RenamePlayQueueRepoParams) error {
 	_, err := q.db.ExecContext(ctx, renamePlayQueueRepo,
 		arg.NewOwner,

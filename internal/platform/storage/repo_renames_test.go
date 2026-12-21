@@ -47,7 +47,7 @@ func TestRenameRepo_EveryColumnNamingARepositoryIsRewritten(t *testing.T) {
 }
 
 // TestRenameRepo_MovesTheAttachmentAndWhatHangsOffIt: the issue sync and secret scan rows key on the attachment's name,
-// so they move in the same transaction; a stack and the docs mirror follow, and the id stays with the attachment.
+// so they move in the same transaction; a stack, the docs mirror and a queued run's pull request lock follow, and the id stays with the attachment.
 func TestRenameRepo_MovesTheAttachmentAndWhatHangsOffIt(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -60,6 +60,10 @@ func TestRenameRepo_MovesTheAttachmentAndWhatHangsOffIt(t *testing.T) {
 		`INSERT INTO github_issue_sync (project_id, owner, repo) VALUES ('project-general', 'acme', 'app')`,
 		`INSERT INTO secret_scans (project_id, owner, repo, changed_at) VALUES ('project-general', 'acme', 'app', 0)`,
 		`INSERT INTO docs_git_mirrors (project_id, repository, path, updated_at) VALUES ('project-general', 'Acme/App', 'docs', 0)`,
+		`INSERT INTO play_queue (id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, run_on, moment,
+			via, priority, status, queued_at, not_before, repository, lock_key)
+			VALUES ('q-1', 'workspace-default', 'project-general', 'ticket', 't-1', 'p-1', 'Review', 'a-1', '', 'pull_request',
+			'auto', 0, 'started', 0, 0, 'acme/app', 'pull_request:workspace-default:acme/app#7')`,
 	} {
 		_, err := s.db.ExecContext(ctx, stmt)
 		require.NoError(t, err)
@@ -75,6 +79,7 @@ func TestRenameRepo_MovesTheAttachmentAndWhatHangsOffIt(t *testing.T) {
 		`SELECT owner || '/' || repo FROM secret_scans`:                                    "globex/web",
 		`SELECT repository FROM docs_git_mirrors`:                                          "globex/web",
 		`SELECT build_repo_owner || '/' || build_repo_name FROM stacks WHERE id = 'svc-1'`: "globex/web",
+		`SELECT repository || ' ' || lock_key FROM play_queue`:                             "globex/web pull_request:workspace-default:globex/web#7",
 	} {
 		var got string
 		require.NoError(t, s.db.QueryRowContext(ctx, query).Scan(&got))

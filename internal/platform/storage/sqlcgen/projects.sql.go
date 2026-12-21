@@ -170,7 +170,7 @@ func (q *Queries) GetProjectRepoByGitHubID(ctx context.Context, githubID int64) 
 }
 
 const getProjectRepoByOwnerAndName = `-- name: GetProjectRepoByOwnerAndName :one
-SELECT project_id, owner, name, full_name, connector_id, role FROM project_repos WHERE lower(owner) = lower(?1) AND lower(name) = lower(?2)
+SELECT project_id, owner, name, full_name, connector_id, role, github_id FROM project_repos WHERE lower(owner) = lower(?1) AND lower(name) = lower(?2)
 `
 
 type GetProjectRepoByOwnerAndNameParams struct {
@@ -185,6 +185,7 @@ type GetProjectRepoByOwnerAndNameRow struct {
 	FullName    string
 	ConnectorID string
 	Role        string
+	GithubID    int64
 }
 
 // The git host's names are case-insensitive, so Acme/App is the attachment of acme/app.
@@ -198,6 +199,7 @@ func (q *Queries) GetProjectRepoByOwnerAndName(ctx context.Context, arg GetProje
 		&i.FullName,
 		&i.ConnectorID,
 		&i.Role,
+		&i.GithubID,
 	)
 	return i, err
 }

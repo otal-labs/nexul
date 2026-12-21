@@ -442,9 +442,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	}
 	// Any other discovery probe, such as OpenID's, gets a clean 404, not the web app's HTML.
 	httpMux.Handle("/.well-known/", http.NotFoundHandler())
-	httpMux.Handle("/hooks/github", gitprovider.NewWebhookHandler(githubWebhookSecret(cfg.AuthSecret), store.Outbox).
-		WithTicketResolver(prTicketResolver{repoWorkspace: store.EventWorkspaces, tickets: svc.ticketsSvc}).
-		WithRepoMatcher(svc.workspaceSvc))
+	httpMux.Handle("/hooks/github", githubWebhooks(cfg.AuthSecret, store, svc.ticketsSvc, svc.workspaceSvc))
 	httpMux.Handle("/hooks/livekit", svc.voiceWebhookHandler)
 	// The token in the path is the credential, so the route stays outside the audit middleware, which records raw paths.
 	httpMux.Handle("POST /api/botwebhooks/{id}/{token}", botwebhook.NewExecuteHandler(svc.botwebhookSvc, logger).Routes())
@@ -793,4 +791,11 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("GET", "/api/audit", "Audit log: changes made through the API and over MCP, kept 45 days or as long as the enterprise retention setting says; reads are not recorded", "audit")
 	spec.Register("GET", "/api/audit/verify", "Needs audit:read: check up to 1000 rows of the audit hash chain from its start or ?after=, naming the first row that does not follow; next continues", "audit")
 	spec.Register("GET", "/api/audit/proof", "Needs audit:read: a zip of every chained audit row with verify.py, which checks the chain offline", "audit")
+}
+
+// githubWebhooks is the /hooks/github receiver, built here alone so its tests run what the route serves.
+func githubWebhooks(authSecret string, store *storage.Store, ticketsSvc *tickets.Service, repos gitprovider.RepoMatcher) *gitprovider.WebhookHandler {
+	return gitprovider.NewWebhookHandler(githubWebhookSecret(authSecret), store.Outbox).
+		WithTicketResolver(prTicketResolver{repoWorkspace: store.EventWorkspaces, tickets: ticketsSvc}).
+		WithRepoMatcher(repos)
 }
