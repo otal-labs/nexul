@@ -1,8 +1,5 @@
-import { setStringAsync } from "expo-clipboard";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import Bot from "lucide-react-native/icons/bot";
-import Check from "lucide-react-native/icons/check";
-import Copy from "lucide-react-native/icons/copy";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 
@@ -10,11 +7,11 @@ import { botCredential, isEmailBot, parseSenders, type BotKind, type Botwebhook 
 
 import { errorMessage } from "@/api/errors";
 import { ActionButton } from "@/components/action/ActionButton";
+import { CopyButton } from "@/components/CopyButton";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -49,15 +46,9 @@ const NameField = ({ value, onChange, editable, email }: { value: string; onChan
 // The address or URL to hand to the sender, with Copy; a path alone (no instance address set yet) reads against the phone's host.
 const Credential = ({ bot }: { bot: Botwebhook }) => {
   const host = useSessionStore((s) => s.host);
-  const [copied, setCopied] = useState<string | null>(null);
   const email = isEmailBot(bot);
   const sent = email ? bot.address : bot.url;
   const value = sent && instanceAddress(sent, host);
-  const copy = (text: string) =>
-    setStringAsync(text).then(
-      () => setCopied(text),
-      (error: unknown) => console.warn("bot: copy failed", error),
-    );
   return (
     <View className="gap-1.5">
       <Text className="text-sm font-medium">{email ? "Mail address" : "Webhook URL"}</Text>
@@ -66,10 +57,9 @@ const Credential = ({ bot }: { bot: Botwebhook }) => {
           <Text selectable className="font-mono text-xs text-muted-foreground">
             {value}
           </Text>
-          <Button variant="outline" size="sm" className="self-start" onPress={() => void copy(value)} aria-label={`Copy ${bot.name}'s ${email ? "mail address" : "webhook URL"}`}>
-            <Icon as={copied === value ? Check : Copy} size={14} className={copied === value ? "text-success" : "text-foreground"} />
-            <Text>{copied === value ? "Copied" : "Copy"}</Text>
-          </Button>
+          <View className="self-start">
+            <CopyButton key={value} value={value} what="bot address" />
+          </View>
         </>
       )}
       {email && !value && <Text className="text-xs text-muted-foreground">Inbound mail is off, so this bot has no address. An admin turns it on under Settings, Email.</Text>}
