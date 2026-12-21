@@ -9,6 +9,7 @@ import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ProjectMark } from "@/components/ProjectMark";
+import { IntakeFormSection } from "@/components/project/IntakeFormSection";
 import { ProjectMailSection } from "@/components/project/ProjectMailSection";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { StatusPageSection } from "@/components/project/StatusPageSection";
@@ -19,9 +20,15 @@ import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchSecretScans } from "@/hooks/SecretScanHooks";
 import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 
-export type ProjectSettingsSection = "releases" | "repositories" | "statusPage" | "mail";
+export type ProjectSettingsSection = "releases" | "repositories" | "intakeForm" | "statusPage" | "mail";
 
-const SECTION_AREA: Record<ProjectSettingsSection, Area> = { releases: "tickets", repositories: "projects", statusPage: "stacks", mail: "editProjects" };
+const SECTION_AREA: Record<ProjectSettingsSection, Area> = {
+  releases: "tickets",
+  repositories: "projects",
+  intakeForm: "tickets",
+  statusPage: "stacks",
+  mail: "editProjects",
+};
 
 // The sections of a project's settings this viewer may read there, undefined until permissions arrive; the board's gear
 // and this screen both follow it, so a new section is one line here.
@@ -71,6 +78,7 @@ export const ProjectSettingsScreen = () => {
                 {sections.includes("repositories") && <ReposRow projectId={project.id} first={!sections.includes("releases")} />}
               </SettingsCard>
             )}
+            {sections?.includes("intakeForm") && <IntakeFormSection projectId={project.id} />}
             {sections?.includes("statusPage") && <StatusPageSection projectId={project.id} />}
             {sections?.includes("mail") && <ProjectMailSection projectId={project.id} />}
             {sections?.length === 0 && <EmptyRow message="Nothing here you can read in this project." />}

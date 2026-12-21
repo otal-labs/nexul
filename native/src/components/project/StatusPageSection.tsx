@@ -1,21 +1,16 @@
-import ExternalLink from "lucide-react-native/icons/external-link";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 
-import { CopyButton } from "@/components/CopyButton";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Microheader } from "@/components/Microheader";
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
+import { AddressRow } from "@/components/project/AddressRow";
 import { Text } from "@/components/ui/text";
 import { useFetchStatusPage } from "@/hooks/StatusPageHooks";
-import { instanceAddress } from "@/lib/instanceAddress";
 import { cn } from "@/lib/utils";
 import { formatSendTime } from "@/lib/time";
 import { incidentDot, type StatusIncident, type StatusPage } from "@/models/StatusPage";
-import { useSessionStore } from "@/stores/sessionStore";
 
 // Read-only: changing the page is an Owner's act in the web app (ADR 0270), so the phone only points there.
 export const StatusPageSection = ({ projectId }: { projectId: string }) => {
@@ -65,26 +60,6 @@ const PageCard = ({ page }: { page: StatusPage | null }) => (
     )}
   </View>
 );
-
-// The address strangers open, whole and selectable, with the two things a phone does with a link.
-const AddressRow = ({ url: sent }: { url: string }) => {
-  const url = instanceAddress(sent, useSessionStore((s) => s.host));
-  return (
-    <View className="gap-2.5 border-t border-border px-4 py-3">
-      <Text className="text-row text-muted-foreground">Address</Text>
-      <Text selectable className="font-mono text-xs">
-        {url}
-      </Text>
-      <View className="flex-row flex-wrap gap-2">
-        <Button variant="outline" size="sm" onPress={() => void Linking.openURL(url)}>
-          <Icon as={ExternalLink} size={14} className="text-foreground" />
-          <Text>Open</Text>
-        </Button>
-        <CopyButton value={url} what="status page" />
-      </View>
-    </View>
-  );
-};
 
 // The incident's name, whether it is still on, when, and the line strangers read; a default line stays muted.
 const IncidentRow = ({ incident, first }: { incident: StatusIncident; first: boolean }) => (

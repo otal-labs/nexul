@@ -1,17 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import type { IntakeForm } from "@nexul/client-core/intakeForm";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { followEach, type LiveFollower } from "@/lib/live";
-
-export interface IntakeForm {
-  project_id: string;
-  title: string;
-  public: boolean;
-  url?: string;
-}
 
 export const getIntakeFormKey = "getIntakeForm";
 
