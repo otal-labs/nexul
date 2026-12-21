@@ -9,6 +9,7 @@ import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ProjectMark } from "@/components/ProjectMark";
+import { DocsMirrorSection } from "@/components/project/DocsMirrorSection";
 import { IntakeFormSection } from "@/components/project/IntakeFormSection";
 import { ProjectMailSection } from "@/components/project/ProjectMailSection";
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
@@ -20,7 +21,7 @@ import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchSecretScans } from "@/hooks/SecretScanHooks";
 import { useAreaAccess, useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 
-export type ProjectSettingsSection = "releases" | "repositories" | "intakeForm" | "statusPage" | "mail";
+export type ProjectSettingsSection = "releases" | "repositories" | "intakeForm" | "statusPage" | "mail" | "docsMirror";
 
 const SECTION_AREA: Record<ProjectSettingsSection, Area> = {
   releases: "tickets",
@@ -28,6 +29,7 @@ const SECTION_AREA: Record<ProjectSettingsSection, Area> = {
   intakeForm: "tickets",
   statusPage: "stacks",
   mail: "editProjects",
+  docsMirror: "docs",
 };
 
 // The sections of a project's settings this viewer may read there, undefined until permissions arrive; the board's gear
@@ -81,6 +83,7 @@ export const ProjectSettingsScreen = () => {
             {sections?.includes("intakeForm") && <IntakeFormSection projectId={project.id} />}
             {sections?.includes("statusPage") && <StatusPageSection projectId={project.id} />}
             {sections?.includes("mail") && <ProjectMailSection projectId={project.id} />}
+            {sections?.includes("docsMirror") && <DocsMirrorSection projectId={project.id} />}
             {sections?.length === 0 && <EmptyRow message="Nothing here you can read in this project." />}
           </View>
         )}
