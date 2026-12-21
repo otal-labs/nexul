@@ -13,6 +13,7 @@ import { TicketClaimField } from "@/components/board/TicketClaim";
 import { TestTargetSection } from "@/components/board/TestTargetSection";
 import { TicketEvidenceSection } from "@/components/board/TicketEvidenceSection";
 import { TicketMergeSection } from "@/components/board/TicketMergeSection";
+import { TicketAgentField } from "@/components/board/TicketAgentField";
 import { TicketPerson } from "@/components/board/TicketPeople";
 import { TicketPriorityField } from "@/components/board/TicketPriorityField";
 import { TicketSubTicketsSection } from "@/components/board/TicketSubTicketsSection";
@@ -33,6 +34,7 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { usePersonNamer } from "@/hooks/PeopleHooks";
+import { useFetchTicketAgents } from "@/hooks/PlayQueueHooks";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useActionState } from "@/hooks/useActionState";
@@ -56,6 +58,7 @@ export const TicketScreen = () => {
   const { data: me } = useFetchMe(true);
   const workspaceId = useCurrentWorkspaceId();
   const nameOf = usePersonNamer(workspaceId);
+  const { data: agents } = useFetchTicketAgents(ticket?.project_id);
   const setPerson = useSetTicketPerson();
   const openThread = useOpenTicketThread();
   const releaseClaim = useReleaseTicketClaim();
@@ -113,6 +116,9 @@ export const TicketScreen = () => {
               </FactRow>
               <FactRow label="Developer">
                 <TicketPerson holder={ticketDeveloper(ticket)} />
+              </FactRow>
+              <FactRow label="Agent">
+                <TicketAgentField ticket={ticket} agent={agents?.[ticket.id]} />
               </FactRow>
               <FactRow label="Tester">
                 <TicketPerson holder={ticketTester(ticket)} />

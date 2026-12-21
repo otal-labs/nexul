@@ -158,6 +158,7 @@ const responses: Record<string, unknown> = {
     { id: "s-2", project_id: "p-1", name: "worker", machine: "box-1", strategy: "run", managed: true },
   ],
   "/api/plays/queue?target_type=ticket&target_id=t-1": { items: [] },
+  "/api/plays/runs/active?target_type=ticket&project_id=p-1": { play_labels: { "t-1": "Implement" } },
   "/api/plays/runs?target_type=ticket&target_id=t-1&steps=last": [run("r-1")],
   "/api/workspaces/ws-1/plays/applicable?project_id=p-1&type=ticket&stage=backlog": [],
   "/api/stacks/s-1/deploys?limit=1": { items: [], total: 0, last_healthy: null },
@@ -344,6 +345,17 @@ describe("requests a session sends", () => {
     const gets = await requestsDuring(client, () => dispatch(client)(runFrame("r-2")));
 
     expect(gets.sort()).toEqual([LANE, "/api/plays/runs?target_type=ticket&target_id=t-1&steps=last"].sort());
+  });
+
+  // The board names the play acting on each ticket, so a run that ends takes its name off; its row in the runs list is patched.
+  test("a named run ending refetches the board's agents, nothing else", async () => {
+    const client = await renderSession();
+    const ended = runFrame("r-1");
+    ended.payload.state = "succeeded";
+
+    const gets = await requestsDuring(client, () => dispatch(client)(ended));
+
+    expect(gets).toEqual(["/api/plays/runs/active?target_type=ticket&project_id=p-1"]);
   });
 
   const roleFrame = (roleID: string) => ({

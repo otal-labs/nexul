@@ -26,6 +26,7 @@ import { FieldScreen } from "@/components/FieldScreen";
 import { useActionState } from "@/hooks/useActionState";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useBoardLabelColors } from "@/hooks/LabelHooks";
+import { useFetchTicketAgents } from "@/hooks/PlayQueueHooks";
 import { useFetchProjects, useRevokedProject } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchProvenTickets } from "@/hooks/TicketEvidenceHooks";
@@ -80,9 +81,10 @@ export const BoardScreen = () => {
   const setFolded = useBoardStore((s) => s.setFolded);
   const { data: subProgress } = useFetchSubProgress(!!board);
   const { data: proven } = useFetchProvenTickets(board ? boardId : undefined);
+  const { data: agents } = useFetchTicketAgents(board ? boardId : undefined);
   const rows = useMemo(
-    () => (board ? buildBoardRows(statuses, filteredTickets, ticketTypes, folds, subProgress, proven) : []),
-    [board, statuses, filteredTickets, ticketTypes, folds, subProgress, proven],
+    () => (board ? buildBoardRows(statuses, filteredTickets, ticketTypes, folds, subProgress, proven, agents) : []),
+    [board, statuses, filteredTickets, ticketTypes, folds, subProgress, proven, agents],
   );
   const projectId = project?.id;
   const toggleSection = useCallback((statusId: string, open: boolean) => projectId && setFolded(projectId, statusId, open), [projectId, setFolded]);
@@ -114,6 +116,7 @@ export const BoardScreen = () => {
                   typeColor={item.typeColor}
                   progress={item.progress}
                   proven={item.proven}
+                  agent={item.agent}
                   onOpen={openTicket}
                 />
               );
