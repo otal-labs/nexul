@@ -188,6 +188,20 @@ describe("RunScreen", () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/api/plays/runs/r-1", { teammates_steer: true }));
   });
 
+  test("a plays:write holder turns Teammates can steer off on someone else's run, which closes the steer form to them", async () => {
+    me = { ...me, permissions: ["plays:read", "plays:write"] };
+    trail = { ...trail, starter_id: "bob", state: "running", question: null, activity: [], teammates_steer: true };
+    jest.mocked(api.patch).mockResolvedValue({ ...trail, teammates_steer: false });
+    await renderRun();
+
+    const toggle = await screen.findByRole("switch", { name: "Teammates can steer" });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await act(async () => fireEvent(toggle, "valueChange", false));
+
+    expect(api.patch).toHaveBeenCalledWith("/api/plays/runs/r-1", { teammates_steer: false });
+    await waitFor(() => expect(screen.queryByRole("switch", { name: "Teammates can steer" })).toBeNull());
+  });
+
   test("its starter stops it while it runs", async () => {
     trail = { ...trail, state: "running", question: null, activity: [] };
     jest.mocked(api.post).mockResolvedValue({ ...trail, state: "interrupted" });
