@@ -1,7 +1,7 @@
 import { formatDurationMs } from "@nexul/client-core/duration";
 
 import { AutomationRunOutcome } from "@/enums/Automation";
-import type { AutomationRun } from "@/models/AutomationRun";
+import type { AutomationRun } from "@nexul/client-core/automationRun";
 import { chatDayLabel } from "@/utils/ChatDayUtility";
 
 // The server's page: the runs list holds at most this many, so a full list is a window, not every run.

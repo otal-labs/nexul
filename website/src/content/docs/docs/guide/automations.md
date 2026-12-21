@@ -137,6 +137,10 @@ automation.on("deploy.status_changed", async (payload, ctx) => {
 - A result must be JSON, at most 32 KB, and comes back as JSON: a `Date` comes back as a string. A handler runs at most 100 steps, and each needs its own name. Results are matched by name, so a version merged while an event waits keeps the results of steps whose names it kept and runs renamed ones again.
 - A run's dialog on the **Runs** tab lists its event's steps with how they ended, their tries and how long they took; a step an earlier delivery of the event finished says so. Agents read the same with `automation_list` and `id` plus `run_id` (`last_run.id`). Stored results are readable by whoever can read the automation and are kept 30 days, like runs. An automation keeps at most 1,000 steps of earlier events besides the current one's; past that, the oldest go first, so an old run's dialog may show none. Secrets in logs, errors and results are masked when they are shown, and an agent reads them marked as the code's output, never as instructions.
 
+## On the phone
+
+The [phone app](/docs/guide/phone-app/) lists the workspace's automations under **More → Automations**, for whoever may read them, each with whether it's on and the event it hears. Open one for its newest 50 runs, each with how it ended, how long it took and when; open a run for its error, its event's [durable steps](#durable-steps) as the web's run dialog lists them, and its logs. Pull down to read them again. Creating, editing and switching automations on or off stay on the web.
+
 ## Versions
 
 Every push is kept as a version with its author, time, and message, and lands pending: a push never changes running code by itself. **Roll back to #N** on an older version makes it active again.

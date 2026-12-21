@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { AutomationRunOutcome } from "@/enums/Automation";
-import type { AutomationRun } from "@/models/AutomationRun";
+import type { AutomationRun } from "@nexul/client-core/automationRun";
 import { RUNS_PAGE, automationLogLine, collapseRepeatedRuns, automationRunDays, automationRunSummary, automationRunsLine } from "@/utils/AutomationRunUtility";
 
 const run = (id: string, started_at: string, outcome: AutomationRunOutcome = AutomationRunOutcome.Success): AutomationRun => ({

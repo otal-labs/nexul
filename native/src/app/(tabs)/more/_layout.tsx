@@ -27,6 +27,9 @@ export default function MoreLayout() {
       <Stack.Screen name="plays/index" options={{ title: "" }} />
       <Stack.Screen name="plays/[id]" options={{ title: "" }} />
       <Stack.Screen name="runs/[id]" options={{ title: "" }} />
+      <Stack.Screen name="automations/index" options={{ title: "" }} />
+      <Stack.Screen name="automations/[id]/index" options={{ title: "" }} />
+      <Stack.Screen name="automations/[id]/runs/[runId]" options={{ title: "" }} />
       <Stack.Screen name="calendar" options={{ headerShown: false }} />
       <Stack.Screen name="docs" options={{ headerShown: false }} />
       <Stack.Screen name="settings" options={{ headerShown: false }} />
