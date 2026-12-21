@@ -1,16 +1,23 @@
 import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
-import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { Linking } from "react-native";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { MeetingScreen } from "@/components/calendar/MeetingScreen";
+import { dispatch } from "@/hooks/useLiveEvents";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
+// The markdown view is native and draws nothing under jest, so the notes read as their source.
+jest.mock("@/components/chat/MessageBody", () => {
+  const { Text } = jest.requireActual("react-native");
+  return { MessageBody: ({ body }: { body: string }) => <Text>{body}</Text> };
+});
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), put: jest.fn() } }));
 
 let mockParams: Record<string, string> = { id: "m-1" };
-jest.mock("expo-router", () => ({ useLocalSearchParams: () => mockParams }));
+const mockReplace = jest.fn();
+jest.mock("expo-router", () => ({ useLocalSearchParams: () => mockParams, useRouter: () => ({ push: jest.fn(), replace: mockReplace }) }));
 
 notifyManager.setScheduler((callback) => callback());
 
@@ -39,12 +46,15 @@ const serve = (path: string) => {
   return Promise.reject(new Error(`unexpected GET ${path}`));
 };
 
-const renderScreen = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+const renderScreen = async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await render(
+    <QueryClientProvider client={client}>
       <MeetingScreen />
     </QueryClientProvider>,
   );
+  return client;
+};
 
 beforeEach(() => {
   mockParams = { id: "m-1" };
@@ -52,6 +62,7 @@ beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   jest.mocked(api.get).mockReset().mockImplementation(serve);
   jest.mocked(api.put).mockReset();
+  mockReplace.mockReset();
 });
 
 describe("MeetingScreen", () => {
@@ -135,5 +146,61 @@ describe("MeetingScreen", () => {
 
     expect(await screen.findByText("Cancelled")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+  });
+
+  describe("call notes", () => {
+    const once = { repeats: "none", call_notes: "Ship on **Friday**.", call_notes_at: "2026-10-28T10:05:00Z" };
+
+    test("a save made after someone else's shows their notes, keeps the draft, and the next save goes over theirs", async () => {
+      current = meeting(once);
+      const theirs = meeting({ ...once, call_notes: "Ship on Monday.", call_notes_at: "2026-10-28T10:07:00Z" });
+      jest.mocked(api.put).mockRejectedValueOnce(new ApiError(409, { message: "conflict", details: theirs }, "failed"));
+      await renderScreen();
+      const user = userEvent.setup();
+      await user.press(await screen.findByRole("button", { name: "Edit notes" }));
+      await user.clear(screen.getByLabelText("What the call decided"));
+      await user.type(screen.getByLabelText("What the call decided"), "Ship on Tuesday.");
+
+      await user.press(screen.getByRole("button", { name: "Save notes" }));
+
+      expect(await screen.findByText("Someone saved these notes while you were writing")).toBeTruthy();
+      expect(screen.getByText("Ship on Monday.")).toBeTruthy();
+      expect(screen.getByLabelText("What the call decided").props.value).toBe("Ship on Tuesday.");
+      jest.mocked(api.put).mockResolvedValueOnce({ ...theirs, call_notes: "Ship on Tuesday.", call_notes_at: "2026-10-28T10:09:00Z" });
+      await user.press(screen.getByRole("button", { name: "Save notes" }));
+      expect(api.put).toHaveBeenLastCalledWith("/api/meetings/m-1/call-notes", { call_notes: "Ship on Tuesday.", call_notes_at: "2026-10-28T10:07:00Z" });
+      expect(await screen.findByText("Ship on Tuesday.")).toBeTruthy();
+    });
+
+    test("an occurrence that hasn't started takes no notes; a started one saves onto it and the screen moves there", async () => {
+      mockParams = { id: "m-1", at: "2099-01-07T09:00:00Z" };
+      await renderScreen();
+      await screen.findByText("Sprint planning");
+      expect(screen.queryByText("Call notes", { exact: false })).toBeNull();
+
+      mockParams = { id: "m-1", at: "2026-10-28T09:00:00Z" };
+      jest.mocked(api.put).mockResolvedValue(meeting({ id: "m-2", series_id: "m-1", repeats: "none", call_notes: "Estimates in." }));
+      await renderScreen();
+      const user = userEvent.setup();
+      await user.press(await screen.findByRole("button", { name: "Write notes" }));
+      await user.type(screen.getByLabelText("What the call decided"), "Estimates in.");
+      await user.press(screen.getByRole("button", { name: "Save notes" }));
+
+      expect(api.put).toHaveBeenCalledWith("/api/meetings/m-1/call-notes", { call_notes: "Estimates in.", slot: "2026-10-28T09:00:00Z" });
+      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/more/calendar/[id]", params: { id: "m-2" } }));
+    });
+
+    test("notes someone saves elsewhere show on the open meeting", async () => {
+      current = meeting(once);
+      const client = await renderScreen();
+      expect(await screen.findByText("Ship on **Friday**.")).toBeTruthy();
+
+      current = meeting({ ...once, call_notes: "Moved to next week." });
+      await act(async () => {
+        dispatch(client)({ topic: "meeting.call_notes_saved", type: "event", payload: { meeting: { id: "m-1", workspace_id: "ws-1" }, actor_id: "bo", user_ids: ["me"] } });
+      });
+
+      expect(await screen.findByText("Moved to next week.")).toBeTruthy();
+    });
   });
 });

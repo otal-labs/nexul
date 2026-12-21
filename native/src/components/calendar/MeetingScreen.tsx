@@ -3,6 +3,7 @@ import { ScrollView, View } from "react-native";
 
 import { isCancelled } from "@nexul/client-core/calendar";
 
+import { CallNotesSection } from "@/components/calendar/CallNotesSection";
 import { MeetingFacts } from "@/components/calendar/MeetingFacts";
 import { MeetingRepliesSection } from "@/components/calendar/MeetingRepliesSection";
 import { MeetingReplyBar } from "@/components/calendar/MeetingReplyBar";
@@ -15,7 +16,7 @@ import { useFetchMeeting } from "@/hooks/CalendarHooks";
 import { occurrenceEnd, timeRange } from "@/lib/meetingTime";
 import { formatDayLabel } from "@/lib/time";
 
-// One meeting, read-only but for the invitee's reply; `at` is the occurrence the agenda opened, else the row's own start.
+// One meeting, read-only but for the invitee's reply and its call notes; `at` is the occurrence the agenda opened, else the row's own start.
 export const MeetingScreen = () => {
   const { id, at } = useLocalSearchParams<{ id: string; at?: string }>();
   const { data: meeting, error, isPending } = useFetchMeeting(id);
@@ -44,6 +45,7 @@ export const MeetingScreen = () => {
               </Text>
             </View>
           )}
+          <CallNotesSection meeting={meeting} slot={startsAt} />
           <MeetingRepliesSection meeting={meeting} />
         </View>
       )}
