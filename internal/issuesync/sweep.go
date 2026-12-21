@@ -48,7 +48,11 @@ func (s *Service) Sweep(ctx context.Context, all bool) error {
 		if sy.LastSweptAt != nil && !all {
 			continue
 		}
-		if err := s.sweep(ctx, sy); err != nil {
+		on, err := s.attached(ctx, sy)
+		if on {
+			err = s.sweep(ctx, sy)
+		}
+		if err != nil {
 			errs = append(errs, fmt.Errorf("%s/%s: %w", sy.Owner, sy.Repo, err))
 		}
 	}
@@ -113,6 +117,10 @@ func (s *Service) sweepIssue(ctx context.Context, sy Sync, i Issue, since time.T
 		return nil
 	}
 	if err != nil || link.Paused {
+		return err
+	}
+	here, err := s.inProject(ctx, sy, link.TicketID)
+	if err != nil || !here {
 		return err
 	}
 	comments, err := s.d.Issues.ListComments(ctx, sy.Owner, sy.Repo, i.Number, since)

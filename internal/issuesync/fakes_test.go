@@ -286,6 +286,8 @@ func (r *fakeRepo) DeleteCommentLink(_ context.Context, id int64) error {
 }
 
 type fakeTicket struct {
+	// Project is the ticket's project; empty is p-1.
+	Project   string
 	Fields    TicketFields
 	Developer string
 	Reporter  string
@@ -331,7 +333,7 @@ func (d *fakeDesk) Ticket(_ context.Context, id string) (Outbound, error) {
 	if gh := githubLogins[t.Developer]; gh != "" {
 		f.Assignees = []string{gh}
 	}
-	return Outbound{ProjectID: "p-1", Fields: f, Changed: t.Changed}, nil
+	return Outbound{ProjectID: cmp.Or(t.Project, "p-1"), Fields: f, Changed: t.Changed}, nil
 }
 
 func (d *fakeDesk) Message(_ context.Context, id string) (Mirror, error) {
@@ -355,14 +357,14 @@ func (d *fakeDesk) edit(id string, change func(*fakeTicket)) {
 	change(d.tickets[id])
 }
 
-func (d *fakeDesk) File(ctx context.Context, _ string, f TicketFields, developer, reporter string) (string, error) {
+func (d *fakeDesk) File(ctx context.Context, projectID string, f TicketFields, developer, reporter string) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.fail != nil {
 		return "", d.fail
 	}
 	id := fmt.Sprintf("t-%d", len(d.tickets)+1)
-	d.tickets[id] = &fakeTicket{Fields: f, Developer: developer, Reporter: reporter, Stage: StageBacklog, Backfilled: Backfilling(ctx)}
+	d.tickets[id] = &fakeTicket{Project: projectID, Fields: f, Developer: developer, Reporter: reporter, Stage: StageBacklog, Backfilled: Backfilling(ctx)}
 	return id, nil
 }
 
@@ -493,7 +495,9 @@ type fixture struct {
 	desk   *fakeDesk
 	issues *fakeIssues
 	github *fakeGitHub
-	now    time.Time
+	// repos is which project each repository is attached to; delete one to detach it.
+	repos fakeRepos
+	now   time.Time
 }
 
 func newFixture(syncs ...Sync) *fixture {
@@ -501,6 +505,7 @@ func newFixture(syncs ...Sync) *fixture {
 		repo: newFakeRepo(), desk: newFakeDesk(),
 		issues: &fakeIssues{pages: map[int][]Issue{}, next: map[int]int{}, comments: map[int][]Comment{}, rate: Rate{Remaining: 5000}},
 		now:    time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC),
+		repos:  fakeRepos{"acme/app": "p-1", "acme/other": "p-2"},
 	}
 	for _, s := range syncs {
 		f.repo.syncs[s.Owner+"/"+s.Repo] = s
@@ -509,7 +514,7 @@ func newFixture(syncs ...Sync) *fixture {
 	f.svc = New(Deps{
 		Repo: f.repo, Desk: f.desk, Board: f.desk, Notes: f.desk, Comments: f.desk,
 		People: fakePeople{"bob-gh": "bob"}, Issues: f.issues, Bot: fakeBot("nexul-app[bot]"),
-		Repos: fakeRepos{"acme/app": "p-1", "acme/other": "p-2"}, Source: f.desk, IssueWriter: f.github, CommentWriter: f.github,
+		Repos: f.repos, Source: f.desk, IssueWriter: f.github, CommentWriter: f.github,
 		Now: func() time.Time { return f.now },
 	})
 	return f

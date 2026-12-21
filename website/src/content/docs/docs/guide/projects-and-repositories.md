@@ -68,7 +68,7 @@ Changes made in Nexul go back to the issue, written by the GitHub App:
 - **Adding the `nexul` label** to a ticket with no issue creates one in the synced repository and links it.
 - **Deleting the ticket** stops the sync and leaves the issue as it is. An issue deleted on GitHub stops syncing, and the ticket's thread says so.
 
-A paused issue gets nothing from Nexul until its label is back. Images in a mirrored body or comment load only for people signed in to Nexul.
+A paused issue gets nothing from Nexul until its label is back. Images in a mirrored body or comment load only for people signed in to Nexul. Detaching the repository from the project stops the sync both ways. If another project attaches it, the tickets linked before stay out of that project's sync, and their issues don't sync until the first project has the repository again.
 
 If the App's installation on the repository's account hasn't accepted the Issues permission, the switch stays off and the list says **Issues permission missing**. See [GitHub App](/docs/guide/github-app/).
 

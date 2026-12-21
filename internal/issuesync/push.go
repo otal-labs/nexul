@@ -108,8 +108,8 @@ func (s *Service) TicketChanged(ctx context.Context, ticketID, projectID string,
 	due := s.d.Now().Add(s.d.Quiet)
 	link, err := s.d.Repo.GetLinkByTicket(ctx, ticketID)
 	if err == nil {
-		_, on, err := s.enabled(ctx, link.Owner, link.Repo)
-		if err != nil || !on || link.Paused {
+		sy, on, err := s.enabled(ctx, link.Owner, link.Repo)
+		if err != nil || !on || link.Paused || sy.ProjectID != projectID {
 			return err
 		}
 		return s.d.Repo.QueueTicketPush(ctx, TicketPush{TicketID: ticketID, Owner: link.Owner, Repo: link.Repo, Due: due})
@@ -207,11 +207,15 @@ func (s *Service) retryCommentLater(ctx context.Context, p CommentPush) error {
 	return s.deferComment(ctx, p, s.d.Retry, false)
 }
 
-// outbound is the ticket as sy's issue takes it, labels sorted and without the trigger label, and when it last changed.
+// outbound is the ticket as sy's issue takes it, labels sorted and without the trigger label, and when it last changed;
+// a ticket of another project is not found, as sy's repository is not its project's to write.
 func (s *Service) outbound(ctx context.Context, ticketID string, sy Sync) (TicketFields, time.Time, error) {
 	out, err := s.d.Source.Ticket(ctx, ticketID)
 	if err != nil {
 		return TicketFields{}, time.Time{}, err
+	}
+	if out.ProjectID != sy.ProjectID {
+		return TicketFields{}, time.Time{}, fmt.Errorf("%w: ticket %s is not in %s/%s's project", apperrs.ErrNotFound, ticketID, sy.Owner, sy.Repo)
 	}
 	f := out.Fields
 	f.Labels = slices.DeleteFunc(slices.Clone(f.Labels), func(l string) bool { return sy.trigger() != "" && strings.EqualFold(l, sy.trigger()) })
@@ -415,7 +419,7 @@ func (s *Service) pushComment(ctx context.Context, p CommentPush) error {
 	if !linked {
 		return s.d.Repo.DoneCommentPush(ctx, p)
 	}
-	_, on, err := s.enabled(ctx, link.Owner, link.Repo)
+	on, err := s.linkSyncs(ctx, link)
 	if err != nil {
 		return err
 	}

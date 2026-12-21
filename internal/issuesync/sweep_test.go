@@ -113,6 +113,7 @@ func TestSweep_OneRepositoryFailing_LeavesTheOthersToRun(t *testing.T) {
 	other := onSync()
 	other.Repo = "zeta"
 	f := newFixture(onSync(), other)
+	f.repos["acme/zeta"] = "p-1"
 	f.issues.listErr = errors.New("boom")
 	err := f.svc.Sweep(t.Context(), true)
 	require.ErrorContains(t, err, "acme/app")

@@ -4,6 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -472,4 +477,97 @@ func keys[V any](m map[string]V) []string {
 
 func event(topic, payload string) eventbus.Event {
 	return eventbus.Event{Topic: topic, Payload: []byte(payload)}
+}
+
+// A repository detached from p-1 keeps the links p-1's tickets made; until p-1 has it again, none of them syncs either way.
+func TestSync_ARepositoryTheProjectDetached_SyncsNeitherWay(t *testing.T) {
+	tests := []struct {
+		name   string
+		detach func(f *fixture)
+	}{
+		{"detached, its sync still on", func(f *fixture) { delete(f.repos, "acme/app") }},
+		{"attached to p-2, which syncs it", func(f *fixture) {
+			f.repos["acme/app"] = "p-2"
+			moved := onSync()
+			moved.ProjectID = "p-2"
+			f.repo.syncs["acme/app"] = moved
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := linkedFixture(t)
+			tt.detach(f)
+
+			f.desk.edit("t-1", func(tk *fakeTicket) { tk.Fields.Body = "Salaries for next year" })
+			f.changed(t)
+			f.said(t, "m-1", "Private note")
+			f.now = f.now.Add(Quiet)
+			f.push(t)
+			assert.Zero(t, f.github.writes(), "p-1's ticket and thread were written to a repository p-1 no longer has")
+
+			later := func(i *Issue) { i.UpdatedAt = f.now.Add(time.Hour) }
+			handle(t, f, "edited", newIssue(withTitle("Renamed on GitHub"), later))
+			require.NoError(t, f.svc.HandleComment(t.Context(), "acme", "app", 7, "created", Comment{ID: 31, Body: "Seen it too", Author: "carol-gh"}, "carol-gh"))
+			assert.Equal(t, "Crash on save", f.desk.tickets["t-1"].Fields.Title, "the repository's issue edit reached p-1's ticket")
+			assert.Empty(t, f.desk.messages, "the repository's comment reached p-1's ticket thread")
+
+			f.issues.pages[1] = []Issue{newIssue(later, func(i *Issue) { i.Number, i.ID = 8, 9002 })}
+			require.NoError(t, f.svc.Sweep(t.Context(), true))
+			for id, tk := range f.desk.tickets {
+				assert.True(t, id == "t-1" || tk.Project != "p-1", "the sweep filed the repository's issue into p-1")
+			}
+		})
+	}
+}
+
+// What a function that reads a link or a sync must also call, so no path syncs a repository its project detached.
+var detachChecks = map[string][]string{
+	"GetLink": {"inProject", "linkSyncs", "outbound"}, "GetLinkByTicket": {"inProject", "linkSyncs", "outbound"},
+	"lockTicket": {"inProject", "linkSyncs", "outbound"}, "linkOf": {"inProject", "linkSyncs", "outbound"},
+	"GetSync": {"enabled", "attached", "ProjectOf"}, "ListEnabledSyncs": {"enabled", "attached", "ProjectOf"},
+	"ListSyncsByProject": {"enabled", "attached", "ProjectOf"},
+}
+
+// The functions that read one without the check, and why that is safe.
+var detachUnchecked = map[string]string{
+	"lockTicket":     "reads the link for its callers, which check it",
+	"linkOf":         "reads the link for its callers, which check it",
+	"enabled":        "is the check",
+	"TicketChanged":  "only queues a push, which pushTicket checks; a linked ticket's project is compared to the sync's",
+	"MessageChanged": "only queues a push, which pushComment checks",
+	"fileOrClaim":    "only asks whether the ticket has a link already",
+	"Syncs":          "lists the project's own sync rows to its readers",
+}
+
+func TestSync_EveryReadOfALinkOrSyncChecksTheRepositoryIsStillTheProjects(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	require.NoError(t, err)
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		require.NoError(t, err)
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil || detachUnchecked[fn.Name.Name] != "" {
+				continue
+			}
+			called := map[string]bool{}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if call, ok := n.(*ast.CallExpr); ok {
+					if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+						called[sel.Sel.Name] = true
+					}
+				}
+				return true
+			})
+			for reader, checks := range detachChecks {
+				if called[reader] {
+					assert.True(t, slices.ContainsFunc(checks, func(c string) bool { return called[c] }),
+						"%s: %s calls %s without one of %v", path, fn.Name.Name, reader, checks)
+				}
+			}
+		}
+	}
 }
