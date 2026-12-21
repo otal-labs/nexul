@@ -228,6 +228,8 @@ type Checkouts interface {
 	// CheckoutOn is the T3 project userID's runs in projectID use on computerID, empty when it has none (ADR 0165).
 	CheckoutOn(ctx context.Context, userID, projectID, computerID string) (string, error)
 	ListProjects(ctx context.Context, userID, computerID string) ([]harness.Project, error)
+	// ListsProject is whether computerID, userID's own or shared with them for runs, lists harnessProjectID now.
+	ListsProject(ctx context.Context, userID, computerID, harnessProjectID string) (bool, error)
 }
 
 // Threads is the runner's seam onto chat: the target's thread, the starter's request in it, and the run's notes.

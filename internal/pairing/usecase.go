@@ -727,10 +727,22 @@ func (s *Service) requireListedProject(ctx context.Context, userID, computerID, 
 	if err != nil {
 		return s.offline(ctx, target.Computer, err)
 	}
-	if !slices.ContainsFunc(projects, func(p harness.Project) bool { return p.ID == harnessProjectID }) {
-		return fmt.Errorf("%w: %s is not one of the T3 projects on %s", apperrs.ErrInvalid, harnessProjectID, target.Computer.Name)
+	if !listedIn(projects, harnessProjectID) {
+		return fmt.Errorf("%w: %s %w on %s", apperrs.ErrInvalid, harnessProjectID, errNotListed, target.Computer.Name)
 	}
 	return nil
+}
+
+var errNotListed = errors.New("is not one of the T3 projects")
+
+// ListsProject is whether computerID, the caller's own or one shared with them for runs, lists harnessProjectID now;
+// an error means it could not tell, such as the computer being offline.
+func (s *Service) ListsProject(ctx context.Context, userID, computerID, harnessProjectID string) (bool, error) {
+	err := s.requireListedProject(ctx, userID, computerID, harnessProjectID)
+	if errors.Is(err, errNotListed) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // PreviewTarget is where a play pressed in projectID would land now, without the gate or bearer token, so readiness
@@ -740,7 +752,8 @@ func (s *Service) PreviewTarget(ctx context.Context, userID, projectID string, t
 }
 
 // ResolveSetupTurnTarget skips the setup gate for the wizard's setup turn only; TestResolveSetupTurnTarget_OnlyTheWizardCallsIt guards it.
-// A picked projectID wins over the computer's chat folder, which wins over its first T3 project, made when it has none.
+// A picked projectID, which setupProject found in T3's list, wins over the computer's chat folder while T3 still lists
+// it, which wins over its first T3 project, made when it has none.
 func (s *Service) ResolveSetupTurnTarget(ctx context.Context, userID, computerID, provider, projectID string) (*ResolvedTarget, error) {
 	if strings.TrimSpace(computerID) == "" {
 		return nil, fmt.Errorf("%w: a setup turn needs its computer", apperrs.ErrInvalid)
@@ -752,13 +765,13 @@ func (s *Service) ResolveSetupTurnTarget(ctx context.Context, userID, computerID
 	if err != nil {
 		return nil, err
 	}
-	if projectID = cmp.Or(projectID, session.ChatProjectID); projectID != "" {
+	if projectID != "" {
 		return &ResolvedTarget{Computer: session, HarnessProjectID: projectID, Provider: strings.TrimSpace(provider)}, nil
 	}
-	return s.setupTurnInFirstProject(ctx, userID, computerID, provider)
+	return s.setupTurnInChatFolder(ctx, userID, computerID, provider)
 }
 
-func (s *Service) setupTurnInFirstProject(ctx context.Context, userID, computerID, provider string) (*ResolvedTarget, error) {
+func (s *Service) setupTurnInChatFolder(ctx context.Context, userID, computerID, provider string) (*ResolvedTarget, error) {
 	session, err := s.sessionComputer(ctx, userID, computerID)
 	if err != nil {
 		return nil, err
@@ -770,6 +783,9 @@ func (s *Service) setupTurnInFirstProject(ctx context.Context, userID, computerI
 	projects, err := client.ListProjects(ctx, session.Session())
 	if err != nil {
 		return nil, fmt.Errorf("list projects on %s: %w", session.Name, err)
+	}
+	if folder, _ := chatFolder(session, func(id string) bool { return listedIn(projects, id) }); folder != "" {
+		return &ResolvedTarget{Computer: session, HarnessProjectID: folder, Provider: strings.TrimSpace(provider)}, nil
 	}
 	if len(projects) == 0 {
 		project, err := s.makeSetupFolder(ctx, userID, session)

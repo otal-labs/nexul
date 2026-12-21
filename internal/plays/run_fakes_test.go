@@ -601,6 +601,10 @@ func (f *fakeCheckouts) CheckoutOn(_ context.Context, _, projectID, computerID s
 	return l[1], f.linkErr
 }
 
+func (f *fakeCheckouts) ListsProject(_ context.Context, _, _, harnessProjectID string) (bool, error) {
+	return slices.ContainsFunc(f.projects, func(p harness.Project) bool { return p.ID == harnessProjectID }), f.listErr
+}
+
 func (f *fakeCheckouts) ListProjects(context.Context, string, string) ([]harness.Project, error) {
 	f.lists++
 	return f.projects, f.listErr

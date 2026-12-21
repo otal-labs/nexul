@@ -454,9 +454,17 @@ type Checkout struct {
 	HarnessProjectID string `json:"harness_project_id"`
 }
 
-// checkoutOn is the checkout picked on c for repo, "" when none was. A pick from before checkouts were per repository
-// counts for the repository it is a clone of, or for the one a run names no repository for when it clones none of them.
+// checkoutOn is the checkout picked on c for repo while T3 Code still lists it, "" when none was or it is gone.
 func (l ProjectLink) checkoutOn(c Computer, repo *ProjectRemote, remotes []ProjectRemote) string {
+	if picked := l.pickedOn(c, repo, remotes); picked != "" && listedOn(c, picked) {
+		return picked
+	}
+	return ""
+}
+
+// pickedOn is the checkout picked on c for repo, "" when none was. A pick from before checkouts were per repository
+// counts for the repository it is a clone of, or for the one a run names no repository for when it clones none of them.
+func (l ProjectLink) pickedOn(c Computer, repo *ProjectRemote, remotes []ProjectRemote) string {
 	key, legacy := repositoryOf(repo), ""
 	for _, ch := range l.Checkouts {
 		if ch.ComputerID == c.ID && ch.Repository == key {

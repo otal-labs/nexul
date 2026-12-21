@@ -235,7 +235,7 @@ Each computer's pane sets these for it, on one card:
 - **Terminal**: the switch for [commands on the computer](#commands-on-the-computer).
 - **Runs at once**, 1 to 5: how many play runs it takes side by side, and the only limit on how much runs. Its pane says how many are going, such as "1 of 2 running". A full computer is passed over like an offline one. Only play runs count; chats never fill a computer. Lowering it stops no run already going: new runs wait until fewer than the new number are running.
 - **Models**: each set-up provider's mark and the model it runs on, picked in the Set up step.
-- **Chat folder**: the T3 project `@Agent` works in from a channel or direct message, where there is no project to find.
+- **Chat folder**: the T3 project `@Agent` works in from a channel or direct message, where there is no project to find. It must be one T3 Code lists now; once its folder is deleted, chats go to the next computer and setup runs in another of its projects.
 
 ### Defaults and each project
 
@@ -293,4 +293,5 @@ A run that none of your computers can take says why for each one:
 | laptop doesn't have this project, or acme/acme-e2e for a project with several repositories | **Add it to** the computer under the waiting run, or from the project under **Where runs go** in Computers. |
 | laptop has several checkouts of this project, or of acme/acme-e2e; pick one | **Pick a checkout** under the waiting run, or from the project under **Where runs go** in Computers. |
 | laptop has no chat folder | Set its **Chat folder**. |
+| laptop's chat folder is gone | Its folder was deleted: pick another **Chat folder**. |
 | laptop needs pairing again | Press **Re-pair now** on its row. |

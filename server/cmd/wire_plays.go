@@ -291,6 +291,10 @@ func (a playsCheckouts) ListProjects(ctx context.Context, userID, computerID str
 	return a.svc.ListProjects(ctx, userID, computerID)
 }
 
+func (a playsCheckouts) ListsProject(ctx context.Context, userID, computerID, harnessProjectID string) (bool, error) {
+	return a.svc.ListsProject(ctx, userID, computerID, harnessProjectID)
+}
+
 // playsThreads adapts chat to the runner's Threads seam (ADR 0017: plays never imports chat).
 type playsThreads struct {
 	svc *chat.Service

@@ -1,12 +1,14 @@
 package pairing
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -106,4 +108,22 @@ func TestAssignedRun_ASharedComputerRefusingAutoPlays_PassesItOver(t *testing.T)
 	pressed, err := f.svc.PreviewRun(t.Context(), RunRequest{UserID: "u1", ProjectID: "proj-1"})
 	require.NoError(t, err)
 	assert.Equal(t, "client-pc", pressed.Computer.ID, "a run someone presses still goes first in the order")
+}
+
+func TestListsProject_AComputerSharedForRuns_SaysWhenAFolderIsGone(t *testing.T) {
+	t.Parallel()
+	f, _ := newOrderShareFixture(t, permissions.SetOf(permissions.ComputersSee, permissions.ComputersAgents))
+	f.exch.ListProjectsFn = listsT3Projects("t3-kept", "t3-gone")
+	f.exch.GoneFolders = map[string]bool{"t3-gone": true}
+
+	gone, err := f.svc.ListsProject(t.Context(), "u1", "client-pc", "t3-gone")
+	require.NoError(t, err, "a run there starts through the share, so its folder is checked through it too")
+	assert.False(t, gone)
+	kept, err := f.svc.ListsProject(t.Context(), "u1", "client-pc", "t3-kept")
+	require.NoError(t, err)
+	assert.True(t, kept)
+
+	f.exch.ListProjectsFn = func(context.Context, harness.Session) ([]harness.Project, error) { return nil, errBoom }
+	_, err = f.svc.ListsProject(t.Context(), "u1", "client-pc", "t3-kept")
+	require.Error(t, err, "a computer that does not answer says nothing about its folders")
 }
