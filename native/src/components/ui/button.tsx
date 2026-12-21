@@ -135,6 +135,9 @@ function Button({ className, variant, size, onPress, onPressIn, onPressOut, disa
           onPress?.(e);
         }}
         {...props}
+        // Android keeps a view's enabled state when the key goes missing, and swaps an unlabelled view's name for "busy" for good.
+        aria-busy={Platform.OS !== 'android' && busy}
+        aria-disabled={!!disabled || busy || !!props['aria-disabled']}
         disabled={disabled || busy || undefined}
       />
     </TextClassContext.Provider>

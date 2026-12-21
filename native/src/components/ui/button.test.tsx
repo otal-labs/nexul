@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Platform } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
@@ -55,6 +56,36 @@ describe("Button", () => {
     expect(screen.getByText("Run").props.className).not.toMatch(/text-muted-foreground/);
     fireEvent.press(screen.getByRole("button", { name: "Run" }));
     expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it("tells accessibility it is neither busy nor disabled once its action settles", async () => {
+    const { rerender } = await render(
+      <Button aria-busy>
+        <Text>Run</Text>
+      </Button>,
+    );
+    expect(screen.getByRole("button", { name: "Run" }).props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+
+    await rerender(
+      <Button aria-busy={false}>
+        <Text>Run</Text>
+      </Button>,
+    );
+    expect(screen.getByRole("button", { name: "Run" }).props.accessibilityState).toMatchObject({ busy: false, disabled: false });
+  });
+
+  it("keeps an Android button's name while it works, saying disabled rather than busy", async () => {
+    const os = jest.replaceProperty(Platform, "OS", "android");
+    try {
+      await render(
+        <Button aria-busy>
+          <Text>Run</Text>
+        </Button>,
+      );
+      expect(screen.getByRole("button", { name: "Run" }).props.accessibilityState).toMatchObject({ busy: false, disabled: true });
+    } finally {
+      os.restore();
+    }
   });
 
   // A fixed height clips the label at the largest system text size; a minimum lets the button grow.
