@@ -1,3 +1,5 @@
+import { AppState, type AppStateStatus } from "react-native";
+
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { useHuddleCallStore } from "@/stores/huddleCallStore";
@@ -102,6 +104,23 @@ describe("huddleCallStore", () => {
       status: "idle",
       failure: { conversationId: "c1", message: "You were taken out of the huddle: you can no longer open this conversation" },
     });
+    expect(post).toHaveBeenCalledWith("/api/voice/c1/leave");
+  });
+
+  test("sending the app to the background leaves the huddle as Leave does", async () => {
+    const handlers: ((state: AppStateStatus) => void)[] = [];
+    jest.spyOn(AppState, "addEventListener").mockImplementation((_, handler) => {
+      handlers.push(handler);
+      return { remove: () => undefined };
+    });
+    await useHuddleCallStore.getState().join("c1");
+
+    handlers.forEach((handler) => handler("inactive"));
+    expect(useHuddleCallStore.getState().status).toBe("connected");
+    handlers.forEach((handler) => handler("background"));
+
+    expect(useHuddleCallStore.getState()).toMatchObject({ status: "idle", conversationId: null, failure: null });
+    expect(rooms[0]?.disconnect).toHaveBeenCalled();
     expect(post).toHaveBeenCalledWith("/api/voice/c1/leave");
   });
 });

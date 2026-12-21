@@ -252,7 +252,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(30);
+    expect(gets).toHaveLength(32);
     expect(jest.mocked(fetchAbout).mock.calls.length - aboutBefore).toBe(1);
   });
 
@@ -267,7 +267,7 @@ describe("requests a session sends", () => {
     });
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(31);
+    expect(gets).toHaveLength(33);
     expect(gets).toContain("/api/ticket-views?project_id=p-1");
   });
 
@@ -356,7 +356,7 @@ describe("requests a session sends", () => {
     const gets = await requestsDuring(client, () => dispatch(client)(roleFrame("r-member")));
 
     expect(new Set(gets).size).toBe(gets.length);
-    expect(gets).toHaveLength(30);
+    expect(gets).toHaveLength(32);
   });
 
   const unreadPath = "/api/chat/unread?workspace_id=ws-1";

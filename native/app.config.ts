@@ -98,13 +98,12 @@ const config: ExpoConfig = {
       "expo-camera",
       {
         cameraPermission: "Nexul scans the connect code shown on your Devices page.",
-        // The camera never records sound, but false here would strip the iOS string huddles need.
+        // The camera never records sound; this is the iOS string a huddle's microphone needs.
         microphonePermission: MICROPHONE_USE,
         recordAudioAndroid: false,
       },
     ],
     "@livekit/react-native-expo-plugin",
-    ["@config-plugins/react-native-webrtc", { microphonePermission: MICROPHONE_USE }],
     [
       "expo-font",
       {

@@ -1,5 +1,5 @@
 import type { Room } from "livekit-client";
-import { PermissionsAndroid, Platform } from "react-native";
+import { AppState, PermissionsAndroid, Platform, type NativeEventSubscription } from "react-native";
 import { create } from "zustand";
 
 import { requires } from "@nexul/client-core/requires";
@@ -29,8 +29,17 @@ export type HuddleCallStore = {
   toggleMic: () => Promise<void>;
 };
 
-const micAllowed = async () =>
-  Platform.OS !== "android" || (await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)) === PermissionsAndroid.RESULTS.GRANTED;
+// Android's permission dialog pauses the app, which React Native reports as the background.
+let askingForMic = false;
+const micAllowed = async () => {
+  if (Platform.OS !== "android") return true;
+  askingForMic = true;
+  try {
+    return (await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)) === PermissionsAndroid.RESULTS.GRANTED;
+  } finally {
+    askingForMic = false;
+  }
+};
 
 const joinFailure = (error: unknown) => {
   if (error instanceof ApiError && error.status === 400 && errorMessage(error).includes("LiveKit connector")) {
@@ -43,6 +52,7 @@ const joinFailure = (error: unknown) => {
 let joinSeq = 0;
 let aloneTimer: ReturnType<typeof setTimeout> | undefined;
 let audio: LiveKit["AudioSession"] | undefined;
+let appState: NativeEventSubscription | undefined;
 
 const stopAloneTimer = () => {
   clearTimeout(aloneTimer);
@@ -108,6 +118,11 @@ export const useHuddleCallStore = create<HuddleCallStore>((set, get) => {
         if (mic) await room.localParticipant.setMicrophoneEnabled(true).catch(() => undefined);
         set({ room, status: "connected", micOn: room.localParticipant.isMicrophoneEnabled });
         watchAlone();
+        // A backgrounded phone's microphone goes silent, so it leaves rather than sit in the call for everyone else.
+        appState = AppState.addEventListener("change", (state) => {
+          if (state === "background" && !askingForMic) get().leave();
+        });
+        if (AppState.currentState === "background") get().leave();
       } catch (error) {
         if (seq === joinSeq) end(conversationId, joinFailure(error));
       }
@@ -116,6 +131,8 @@ export const useHuddleCallStore = create<HuddleCallStore>((set, get) => {
     leave: () => {
       joinSeq++;
       stopAloneTimer();
+      appState?.remove();
+      appState = undefined;
       const { room, conversationId, status } = get();
       if (status !== "idle") hangUp(room, conversationId);
       set({ conversationId: null, status: "idle", micOn: false, room: null });

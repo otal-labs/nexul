@@ -40,8 +40,8 @@ post does: a name holding `@bob` pages nobody and starts no turn.
 Size. A huddle is a LiveKit room like any voice channel's, so it has the same limits; no separate media server.
 
 The phone joins too, with LiveKit's React Native SDK: audio only and one huddle at a time, so joining another thread's
-hangs up the first. The thread's row is the phone's only call bar, so leaving the thread leaves its huddle, and five
-minutes alone ends it as on the web. The SDK loads on the first join, so a build without its native module says to
+hangs up the first. The thread's row is the phone's only call bar, so leaving the thread leaves its huddle; so does
+sending the app to the background, where its microphone goes silent; and five minutes alone ends it as on the web. The SDK loads on the first join, so a build without its native module says to
 update rather than failing when the app starts.
 
 Left for later: recording and call notes, an agent that listens, phone push, and an MCP tool (an agent has no
