@@ -80,7 +80,7 @@ export const isQueued = (item: Pick<PlayQueueItem, "status">) => item.status ===
 // A run opens on the stack of the tab it was found in: the Board's for a ticket's run, More's for the rest.
 export type RunTab = "board" | "more";
 
-export const runRoute = (tab: RunTab, trailId: string) => (tab === "board" ? `/board/run/${trailId}` : `/more/runs/${trailId}`);
+export const runRoute = (tab: RunTab, trailId: string) => (tab === "board" ? (`/board/run/${trailId}` as const) : (`/more/runs/${trailId}` as const));
 
 // The run sheet sits on the root stack, under the URL of the tab it opens from; the stage finds the play in its target's list again.
 export const runSheetRoute = (
@@ -88,4 +88,4 @@ export const runSheetRoute = (
   play: { id: string; label: string },
   target: { type: PlayType; id: string; projectId: string; stage: PlayStage | undefined },
 ) =>
-  `/${tab === "board" ? "board" : "more/docs"}/run-play?playId=${play.id}&label=${encodeURIComponent(play.label)}&targetType=${target.type}&targetId=${target.id}&projectId=${target.projectId}&stage=${target.stage ?? ""}`;
+  `/${tab === "board" ? "board" : "more/docs"}/run-play?playId=${play.id}&label=${encodeURIComponent(play.label)}&targetType=${target.type}&targetId=${target.id}&projectId=${target.projectId}&stage=${target.stage ?? ""}` as const;
