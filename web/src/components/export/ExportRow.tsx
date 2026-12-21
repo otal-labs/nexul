@@ -1,18 +1,12 @@
+import { exportContents, exportStateLabel, exportTone, type Export } from "@nexul/client-core/exports";
 import { Download } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { SettingsStatus, type SettingsStatusTone } from "@/components/settings/SettingsStatus";
+import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { useDownloadExport } from "@/hooks/ExportHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { formatBytes } from "@/models/Attachment";
-import { ExportState, type Export } from "@/models/Export";
 import { formatAheadTime, formatRelativeTime } from "@/utils/TimeUtility";
-
-const tone: Record<ExportState, SettingsStatusTone> = { queued: "info", completed: "success", failed: "destructive", expired: "muted" };
-
-const label: Record<ExportState, string> = { queued: "Exporting", completed: "Ready", failed: "Failed", expired: "Expired" };
-
-const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
 
 interface ExportRowProps {
   item: Export;
@@ -23,8 +17,7 @@ export const ExportRow = ({ item }: ExportRowProps) => {
   const { data: projects } = useFetchProjects();
   const download = useDownloadExport();
   const project = projects?.find((p) => p.id === item.project_id)?.name ?? "A project";
-  const { tickets, comments, docs, files } = item.counts;
-  const held = `${count(tickets, "ticket")}, ${count(comments, "comment")}, ${count(docs, "doc")}, ${count(files, "file")} · ${formatBytes(item.size)}`;
+  const held = `${exportContents(item.counts)} · ${formatBytes(item.size)}`;
   const detail = {
     queued: "Writing the zip",
     completed: item.expires_at ? `${held} · until ${formatAheadTime(item.expires_at)}` : held,
@@ -40,8 +33,8 @@ export const ExportRow = ({ item }: ExportRowProps) => {
           <p className="min-w-0 truncate text-sm">{project}</p>
           <span className="shrink-0 text-xs text-muted-foreground">{formatRelativeTime(item.created_at)}</span>
         </div>
-        <SettingsStatus tone={tone[item.state]} detail={detail}>
-          {label[item.state]}
+        <SettingsStatus tone={exportTone[item.state]} detail={detail}>
+          {exportStateLabel[item.state]}
         </SettingsStatus>
       </div>
       {item.download_url && (

@@ -2,7 +2,7 @@ import { EmptyRow } from "@/components/EmptyRow";
 import { ExportRow } from "@/components/export/ExportRow";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { settingsListClass } from "@/components/settings/SettingsRow";
-import type { Export } from "@/models/Export";
+import type { Export } from "@nexul/client-core/exports";
 
 interface ExportHistoryCardProps {
   exports: Export[];

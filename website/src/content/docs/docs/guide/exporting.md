@@ -27,6 +27,10 @@ A workspace runs one export at a time, and exporting a project again replaces yo
 
 Archived docs, deleted messages and the files they showed, chat outside ticket threads, and anything another person keeps private stay out. So do sessions, tokens and secrets.
 
+## On the phone
+
+**More → Exports** lists the workspace's latest exports for whoever may export, each with its project, state and what it holds; your own exports update as they finish. Your own ready export has **Download on the web**, which opens Configuration → Export in the browser: starting an export and saving its zip stay on the web.
+
 ## From an agent
 
 `workspace_update` with `export_project_id` starts an export; with `export_id` it returns the export, and once it's written its `download_url`. The download opens only in the web app, signed in as yourself: an access token or an agent's sign-in can't download a project.
