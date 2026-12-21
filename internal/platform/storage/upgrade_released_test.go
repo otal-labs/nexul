@@ -17,10 +17,18 @@ import (
 
 // upgradeRewrites are the columns a migration since the oldest supported release rewrites on purpose, and why;
 // every other column must hold the same bytes after an upgrade as before it.
-var upgradeRewrites = map[string]string{}
+var upgradeRewrites = map[string]string{
+	"tickets.position":                   "0288 renumbers a board cell where two cards share a slot",
+	"automation_cursors.last_created_at": "0288 stores Go's zero time as 0",
+	"pairing_computers.token_expires_at": "0288 stores Go's zero time as 0",
+	"connector_credentials.expires_at":   "0288 stores Go's zero time as 0",
+	"connector_credentials.connected_at": "0288 stores Go's zero time as 0",
+}
 
 // upgradeShrinks are the tables a migration since the oldest supported release empties or drops on purpose, and why.
-var upgradeShrinks = map[string]string{}
+var upgradeShrinks = map[string]string{
+	"collab_updates": "0267 drops what each doc's newest snapshot already holds",
+}
 
 // TestUpgrade_ReleasedDatabase upgrades a copy of a database a released server wrote (NEXUL_UPGRADE_DB, `make
 // upgrade-check`): the embedded migrations only ever meet tiny snapshots otherwise, never a release's own rows at volume.
