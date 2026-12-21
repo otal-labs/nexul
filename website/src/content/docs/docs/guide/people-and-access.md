@@ -57,6 +57,8 @@ Anyone who holds `accounts:read` (the Owner, and anyone given the Administrator 
 
 Nothing is removed because it looks stale. **Disable** and **Remove account** sit on each row, with the same confirmations as on People. To end a single token, its owner revokes it in **Settings → Security**, and disabling the account stops all of its tokens. No token value is ever shown. The review takes `accounts:read`.
 
+On the [phone app](/docs/guide/phone-app/), **More → Access review** shows the same rows in the same order, with the same 30, 60 and 90 day window, and **Disable** and **Remove account** ask the same questions before they run. It updates while open when an account or a role changes. The credentials no person signs in with stay on the web.
+
 The Owner also sees **Other credentials** under the people: integration tokens, automation tokens, doc share links that haven't expired, published folders, calendar feeds, notification destinations, CI report tokens, email bots and status pages, each with where it lives and who made it (a status page shows who last changed it). Integration tokens, doc share links, CI report tokens and email bots record when they were last used, and turn **Stale** when they haven't been for the window you picked; the others say **Use not recorded**. Each row opens the page where that kind is removed, in its own workspace. A calendar feed is turned off by its owner on their calendar, and an integration token is revoked over the API (`DELETE /api/integrations/{id}`). This list is the Owner's alone, since it names docs, folders, projects and channels across every workspace.
 
 There's no reminder or recorded sign-off yet.

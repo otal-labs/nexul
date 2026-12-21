@@ -1,13 +1,12 @@
+import { reviewRoleText, tokenKindLabel, type AccessReviewPerson, type AccessReviewToken } from "@nexul/client-core/accessReview";
+
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { OverflowCount } from "@/components/OverflowCount";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { AccountStatusLabel } from "@/components/team/AccountStatusLabel";
 import { TeamAccountActions } from "@/components/team/TeamAccountActions";
-import { tokenKindLabel, type AccessReviewPerson, type AccessReviewToken } from "@/models/AccessReview";
 import { personName } from "@/utils/TeamUtility";
 import { formatRelativeTime } from "@/utils/TimeUtility";
-
-const roleText = (role: AccessReviewPerson["roles"][number]) => `${role.role_name} in ${role.workspace_name}`;
 
 // The keys a token is held to, the first then a count whose tooltip names the rest; a deleted project has no key.
 const AccessReviewProjects = ({ token }: { token: AccessReviewToken }) => {
@@ -57,8 +56,8 @@ export const AccessReviewRow = ({ person }: { person: AccessReviewPerson }) => {
           <span className="flex min-w-0 items-center gap-x-4 text-xs whitespace-nowrap text-muted-foreground">
             <span className="flex min-w-0 items-baseline gap-1">
               {!first && <span>No roles</span>}
-              {first && <span className="truncate">{roleText(first)}</span>}
-              {rest.length > 0 && <OverflowCount label={`${rest.length} more ${rest.length === 1 ? "role" : "roles"}`} items={rest.map(roleText)} />}
+              {first && <span className="truncate">{reviewRoleText(first)}</span>}
+              {rest.length > 0 && <OverflowCount label={`${rest.length} more ${rest.length === 1 ? "role" : "roles"}`} items={rest.map(reviewRoleText)} />}
             </span>
             <span className="tabular-nums">
               {person.signed_in_at && `Signed in ${formatRelativeTime(person.signed_in_at)}`}

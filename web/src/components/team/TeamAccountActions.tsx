@@ -1,5 +1,7 @@
 import { UserMinus, UserRoundCheck, UserRoundX } from "lucide-react";
 
+import { accountConfirm, type AccountAction } from "@nexul/client-core/accessReview";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useRemoveAccount, useUpdateAccountStatus } from "@/hooks/TeamHooks";
@@ -18,35 +20,31 @@ export const TeamAccountActions = ({ person }: { person: AccountPerson }) => {
   const busy = update.isPending || remove.isPending;
   const name = personName(person);
 
-  const setStatus = async (status: "active" | "disabled", action: string, consequence: string) => {
-    const ok = await confirm({ title: `${action} account?`, message: `${name} will ${consequence}.`, confirmLabel: action, destructive: status === "disabled" });
-    if (ok) update.mutate({ id: person.id, status });
+  // The question each action asks is shared with the phone, so both confirm in the same words.
+  const ask = (action: AccountAction) => confirm(accountConfirm(action, name, person.workspaces.length));
+
+  const setStatus = async (status: "active" | "disabled", action: AccountAction) => {
+    if (await ask(action)) update.mutate({ id: person.id, status });
   };
 
   const removeAccount = async () => {
-    const workspaces = person.workspaces.length;
-    const ok = await confirm({
-      title: "Remove account?",
-      message: `${name} loses sign-in, their credentials, and access to ${workspaces} workspace${workspaces === 1 ? "" : "s"}. Their computers are disconnected. What they wrote stays. Restoring the account later doesn't bring the access or the computers back.`,
-      confirmLabel: "Remove account",
-    });
-    if (ok) remove.mutate(person.id);
+    if (await ask("remove")) remove.mutate(person.id);
   };
 
   return (
     <div className="flex flex-wrap items-center gap-1">
       {person.status === "active" && (
-        <ActionButton permission="accounts:write" verb="disable accounts" icon={UserRoundX} type="button" variant="ghost" size="sm" className="text-muted-foreground" liveClassName="hover:text-destructive" loading={update.isPending} disabled={busy} onClick={() => void setStatus("disabled", "Disable", "lose sign-in but keep their workspace access, and their computers are disconnected")}>
+        <ActionButton permission="accounts:write" verb="disable accounts" icon={UserRoundX} type="button" variant="ghost" size="sm" className="text-muted-foreground" liveClassName="hover:text-destructive" loading={update.isPending} disabled={busy} onClick={() => void setStatus("disabled", "disable")}>
           Disable
         </ActionButton>
       )}
       {person.status === "disabled" && (
-        <ActionButton permission="accounts:write" verb="reactivate accounts" icon={UserRoundCheck} type="button" variant="ghost" size="sm" loading={update.isPending} disabled={busy} onClick={() => void setStatus("active", "Reactivate", "be able to sign in again. The computers disconnected when the account was disabled stay disconnected")}>
+        <ActionButton permission="accounts:write" verb="reactivate accounts" icon={UserRoundCheck} type="button" variant="ghost" size="sm" loading={update.isPending} disabled={busy} onClick={() => void setStatus("active", "reactivate")}>
           Reactivate
         </ActionButton>
       )}
       {person.status === "removed" && (
-        <ActionButton permission="accounts:write" verb="restore accounts" icon={UserRoundCheck} type="button" variant="ghost" size="sm" loading={update.isPending} disabled={busy} onClick={() => void setStatus("active", "Restore", "be able to sign in again, with no workspace access until you add it")}>
+        <ActionButton permission="accounts:write" verb="restore accounts" icon={UserRoundCheck} type="button" variant="ghost" size="sm" loading={update.isPending} disabled={busy} onClick={() => void setStatus("active", "restore")}>
           Restore
         </ActionButton>
       )}

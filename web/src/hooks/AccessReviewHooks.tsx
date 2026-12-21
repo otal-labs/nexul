@@ -1,12 +1,9 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 
+import type { AccessReviewPage } from "@nexul/client-core/accessReview";
+
 import { api } from "@/api/client";
-import {
-  getAccessReviewCredentialsKey,
-  getAccessReviewKey,
-  type AccessReviewCredentialsPage,
-  type AccessReviewPage,
-} from "@/models/AccessReview";
+import { getAccessReviewCredentialsKey, getAccessReviewKey, type AccessReviewCredentialsPage } from "@/models/AccessReview";
 
 // Pages in the server's order, stale first; More asks for the next page from where the last one ended.
 export const useFetchAccessReview = (staleDays: number) =>
