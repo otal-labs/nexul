@@ -12,6 +12,7 @@ import { defineQuery } from "@/lib/liveQuery";
 import { queryClient } from "@/lib/queryClient";
 import type { PlayType, WorkspacePlay } from "@/models/Play";
 import { applyRunFrame, type PlayRun, type PlayRunsPage, type RunFrame, type Trail } from "@/models/Trail";
+import { useRunNoticeStore } from "@/stores/runNoticeStore";
 
 export const getTrailsKey = "getTrails";
 export const getTrailKey = "getTrail";
@@ -166,7 +167,10 @@ export const useRunPlay = () => {
     mutationFn: requires("plays:run", ({ playId, input }: { playId: string; input: RunPlayInput }) =>
       api.post<Trail>(`/api/plays/${playId}/run`, { ...input, memory_ids: [], model_options: [] }),
     ),
-    onSuccess: (trail) => settleRun(client, trail),
+    onSuccess: (trail) => {
+      if (trail.notice) useRunNoticeStore.getState().note(trail.id, trail.notice);
+      return settleRun(client, trail);
+    },
   });
 };
 

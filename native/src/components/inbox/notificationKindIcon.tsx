@@ -12,6 +12,7 @@ import CircleX from "lucide-react-native/icons/circle-x";
 import DatabaseBackup from "lucide-react-native/icons/database-backup";
 import FilePenLine from "lucide-react-native/icons/file-pen-line";
 import FilePlus from "lucide-react-native/icons/file-plus";
+import Gauge from "lucide-react-native/icons/gauge";
 import GitPullRequestArrow from "lucide-react-native/icons/git-pull-request-arrow";
 import GitPullRequestClosed from "lucide-react-native/icons/git-pull-request-closed";
 import KeyRound from "lucide-react-native/icons/key-round";
@@ -64,6 +65,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.MemoryProposed]: Lightbulb,
   [NotificationKind.AgentAsked]: MessageCircleQuestion,
   [NotificationKind.ApprovalRequested]: ShieldQuestion,
+  [NotificationKind.AutoRunCapCrossed]: Gauge,
   [NotificationKind.BackupFailed]: DatabaseBackup,
   [NotificationKind.DestinationSwitchedOff]: BellOff,
   [NotificationKind.RestoreChanged]: DatabaseBackup,

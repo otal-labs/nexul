@@ -64,9 +64,14 @@ export const autoPlayRequest = (autoPlay: AutoPlay, enabled: boolean) => ({
 
 export type PlayQueueItem = EventPayloads["play.queued"];
 
-// Mirrors internal/plays.Queue: a target's auto runs, newest first.
+// One play's loop breaker on one target; tripped, its automatic runs there stop until someone resets it.
+export type PlayBreaker = EventPayloads["auto_play.breaker_tripped"];
+
+// Mirrors internal/plays.Queue: a target's auto runs, newest first, and its tripped loop breakers.
 export interface PlayQueue {
   items: PlayQueueItem[];
+  // Absent from a server older than the loop breaker.
+  breakers?: PlayBreaker[];
 }
 
 // Waiting to start, as opposed to decided (started, skipped, didn't run, cancelled).

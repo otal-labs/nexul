@@ -19,6 +19,7 @@ import { Text } from "@/components/ui/text";
 import { useCanActOnRun, useFetchTrail, useStopRun } from "@/hooks/TrailHooks";
 import type { RunTab } from "@/models/Play";
 import type { Trail } from "@/models/Trail";
+import { useRunNoticeStore } from "@/stores/runNoticeStore";
 
 // How the run stands, in the web's word and hue, and when it started.
 const RunStatus = ({ trail }: { trail: Trail }) => (
@@ -97,12 +98,18 @@ const RunBody = ({ trail, tab }: { trail: Trail; tab: RunTab }) => {
 export const RunScreen = ({ tab }: { tab: RunTab }) => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: trail, error, isPending } = useFetchTrail(id);
+  const notice = useRunNoticeStore((s) => (id ? s.notices[id] : undefined));
   return (
     <ScrollView className="flex-1 bg-background" contentContainerClassName="pb-8" keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: "Run" }} />
       {isPending && <LoadingDisplay message="Loading the run" />}
       {error && <ErrorDisplay error={error} notFound="This run doesn't exist, or you can't see it." />}
       {trail && <ScreenHeader title={trail.play_label} meta={<RunStatus trail={trail} />} className="pt-2" />}
+      {trail && notice && (
+        <Text role="alert" className="mx-4 mb-4 rounded-xl border border-border bg-card px-4 py-3 text-row text-warning">
+          {notice}
+        </Text>
+      )}
       {trail && <RunBody trail={trail} tab={tab} />}
     </ScrollView>
   );

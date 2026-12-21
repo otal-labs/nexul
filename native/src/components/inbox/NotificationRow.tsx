@@ -49,6 +49,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.MemoryProposed]: "Memory proposed",
   [NotificationKind.AgentAsked]: "Agent question",
   [NotificationKind.ApprovalRequested]: "Needs your approval",
+  [NotificationKind.AutoRunCapCrossed]: "Run cap",
   [NotificationKind.BackupFailed]: "Backup failed",
   [NotificationKind.DestinationSwitchedOff]: "Destination switched off",
   [NotificationKind.RestoreChanged]: "Restore",
