@@ -2,13 +2,13 @@ import { CheckCircle2, ArchiveIcon, History, RotateCcw, TicketIcon } from "lucid
 import { Link } from "react-router";
 
 import type { EntityAnswer } from "@nexul/client-core/actionState";
+import { commitOf, ErrorGroupStatus, type ErrorGroup } from "@nexul/client-core/errorGroups";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { NoFillBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useSetErrorGroupStatus } from "@/hooks/ErrorHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
-import { ErrorGroupStatus, type ErrorDeploy, type ErrorGroup } from "@/models/ErrorGroup";
 import { formatAge, formatRelativeTime } from "@/utils/TimeUtility";
 
 interface ErrorGroupRowProps {
@@ -40,8 +40,6 @@ const StatusActions = ({ group, projectId, answer }: ErrorGroupRowProps) => {
     </span>
   );
 };
-
-const commitOf = (d: ErrorDeploy) => d.commit?.slice(0, 7) ?? d.id.slice(-7);
 
 // One group per line: what was raised and where, how often and how lately, its ticket, and what to do with it.
 export const ErrorGroupRow = ({ group, projectId, answer }: ErrorGroupRowProps) => {

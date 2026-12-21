@@ -37,3 +37,6 @@ export interface ErrorTracking {
   groups: ErrorGroup[];
   total: number;
 }
+
+// A deploy names its commit when it has one; otherwise the deploy id's tail stands in.
+export const commitOf = (d: ErrorDeploy) => d.commit?.slice(0, 7) ?? d.id.slice(-7);
