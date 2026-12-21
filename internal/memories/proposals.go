@@ -227,7 +227,7 @@ func (s *Service) GetProposal(ctx context.Context, id string) (*Proposal, error)
 }
 
 // A token, an agent's sign-in or a view-as would let whoever holds it, a run included, write a live memory.
-var errAcceptProposalOnOwnDevice = fmt.Errorf("%w: accept a memory proposal in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+var errAcceptProposalOnOwnDevice = fmt.Errorf("%w: accept a memory proposal in the web or phone app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 
 // AcceptProposal turns an open proposal into an ordinary memory, never always included, with a person's edits applied.
 // Only a person in the web app accepts: MCP, any token, an agent's sign-in and viewing as someone are refused.

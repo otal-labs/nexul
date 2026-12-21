@@ -373,7 +373,7 @@ type computerProposal struct {
 func computerCreateTool(s *Service) mcptool.Tool {
 	return mcptool.New("computer_create", "Propose a computer",
 		"Proposes adding one of your computers; it mints and changes nothing. Its install command carries a one-time "+
-			"code only the person mints, in Nexul's web app: next says what to ask them to do there. They can paste you "+
+			"code only the person mints, in Nexul's web or phone app: next says what to ask them to do there. They can paste you "+
 			"the line it gives for an agent on that computer, whose link lists the steps. Pass id for one of your "+
 			"computers with no runner yet, or one paired before the Nexul app; computer_list shows runner.connected "+
 			"once it connects.",
@@ -408,7 +408,7 @@ func proposeComputer(ctx context.Context, s *Service, in computerCreateIn) (*com
 func computerPairTool(s *Service) mcptool.Tool {
 	return mcptool.New("computer_pair", "Pair computer",
 		"Pairs T3 Code on one of your computers now through its Nexul app, minting a one-time token there and "+
-			"exchanging it for a harness session. A computer its person added in the web app pairs, and re-pairs "+
+			"exchanging it for a harness session. A computer its person added in the web or phone app pairs, and re-pairs "+
 			"before its session ends, on its own once its Nexul app connects. Returns the computer; after pairing, run "+
 			"computer_setup_run next.",
 		mcptool.Hints{},
@@ -474,7 +474,7 @@ func computerAction(s *Service, userID string, in computerPairIn) func(context.C
 func computerDeleteTool(s *Service) mcptool.Tool {
 	return mcptool.New("computer_delete", "Delete computer",
 		"Removes one of your computers: retires its Nexul app, which removes itself from the computer, revokes its MCP "+
-			"token, then deletes it. Agent work can no longer run there; only its person can add it again, in the web app. A failed step "+
+			"token, then deletes it. Agent work can no longer run there; only its person can add it again, in the web or phone app. A failed step "+
 			"keeps the computer, so calling this again retries it.",
 		mcptool.Hints{Idempotent: true},
 		func(ctx context.Context, in computerDeleteIn) (any, error) {

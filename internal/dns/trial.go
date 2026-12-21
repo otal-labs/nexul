@@ -42,7 +42,7 @@ func (s *Service) GetTrialSettings(ctx context.Context) (TrialSettings, error) {
 
 var (
 	errTrialSettingsOnOwnDevice = fmt.Errorf("%w: an Owner changes this from their own browser session", apperrs.ErrForbidden)
-	errConfirmTrialOnOwnDevice  = fmt.Errorf("%w: a person confirms a change from their own browser session", apperrs.ErrForbidden)
+	errConfirmTrialOnOwnDevice  = fmt.Errorf("%w: a person confirms a change in the web or phone app, signed in as themselves", apperrs.ErrForbidden)
 )
 
 // SetTrialSettings turns changes on trial on or off. Only an Owner on their own device may: it decides whether
@@ -213,7 +213,7 @@ func (s *Service) RetryTrial(ctx context.Context, trialID string) (*Trial, error
 	return t, nil
 }
 
-// ConfirmTrial keeps a change on trial, or what a failed revert left, which opens its gateway again. Only a person in their own browser session may: a working session is the
+// ConfirmTrial keeps a change on trial, or what a failed revert left, which opens its gateway again. Only a person in their own web or phone session may: a working session is the
 // proof the change did not cut the instance off, which a token or an agent cannot give.
 func (s *Service) ConfirmTrial(own identity.OwnDevice, trialID string) (*Trial, error) {
 	ctx := own.Context()

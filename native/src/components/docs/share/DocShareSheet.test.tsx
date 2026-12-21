@@ -54,12 +54,12 @@ beforeEach(() => {
 
 describe("DocShareSheet", () => {
   test("a refused link shows the server's reason and no address", async () => {
-    jest.mocked(api.post).mockRejectedValue(new ApiError(403, { message: "create a share link in the web app, signed in as yourself" }, "POST failed: 403"));
+    jest.mocked(api.post).mockRejectedValue(new ApiError(403, { message: "create a share link in the web or phone app, signed in as yourself" }, "POST failed: 403"));
     await renderSheet();
 
     await userEvent.setup().press(await screen.findByRole("button", { name: "Create link" }));
 
-    expect(await screen.findByText(/create a share link in the web app/)).toBeTruthy();
+    expect(await screen.findByText(/create a share link in the web or phone app/)).toBeTruthy();
     expect(screen.queryByText(/Copy this link now/)).toBeNull();
   });
 

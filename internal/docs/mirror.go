@@ -117,7 +117,7 @@ func (s *Service) GetMirror(ctx context.Context, projectID string) (*Mirror, err
 	return m, err
 }
 
-var errMirrorOnOwnDevice = fmt.Errorf("%w: set up the docs mirror in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+var errMirrorOnOwnDevice = fmt.Errorf("%w: set up the docs mirror in the web app, or sync it in the web or phone app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 
 // requireMirrorOwner is a person on their own web or phone session (ADR 0309) holding docs:publish; no token, agent or view-as sends docs out.
 func (s *Service) requireMirrorOwner(ctx context.Context, projectID string) error {

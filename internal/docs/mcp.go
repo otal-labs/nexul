@@ -349,7 +349,7 @@ func restoredStep(in docUpdateIn) []string {
 func docDeleteTool(s *Service) mcptool.Tool {
 	return mcptool.New("doc_delete", "Delete doc",
 		"Moves a doc, locked or archived too, to the trash: hidden everywhere until doc_update restore true brings it back whole, and deleted for good after 30 days. "+
-			"doc_list trash true lists it; only a person deletes it for good, from the web app. "+
+			"doc_list trash true lists it; only a person deletes it for good, from the web or phone app. "+
 			"Returns the deleted id.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in docDeleteIn) (any, error) {

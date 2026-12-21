@@ -36,7 +36,7 @@ const teammateSteerLine = "%s is a teammate who did not start this run, steering
 
 // Steer hands message to a running run between its steps, on its own harness thread under its own toolset and ask-first
 // list (ADR 0273). Its starter may, as their @Agent mention may; a teammate only while the starter lets teammates steer
-// it, from their own browser session, and the agent reads their text fenced and named as theirs.
+// it, from their own web or phone session, and the agent reads their text fenced and named as theirs.
 func (r *Runner) Steer(ctx context.Context, trailID, message string, via Via) (*Trail, error) {
 	message = strings.TrimSpace(message)
 	if message == "" {
@@ -54,7 +54,7 @@ func (r *Runner) Steer(ctx context.Context, trailID, message string, via Via) (*
 	}
 	actor := actorID(ctx)
 	if actor != trail.StarterID && !inBrowser(ctx, via) {
-		return nil, fmt.Errorf("%w: steering another person's run takes your own signed-in browser session; a token, MCP or an agent's sign-in can't", apperrs.ErrForbidden)
+		return nil, fmt.Errorf("%w: steering another person's run takes your own signed-in web or phone session; a token, MCP or an agent's sign-in can't", apperrs.ErrForbidden)
 	}
 	// A token held to ask-first tools steers only a run held to the same ones, as its @Agent mention does (ADR 0249).
 	steerCtx := eventbus.WithHeldTo(identity.WithActor(context.WithoutCancel(ctx), identity.Actor{ID: trail.StarterID}), trail.HeldTo)
@@ -229,7 +229,7 @@ func (o *trailObserver) noteLive(body string) {
 }
 
 // SetTeammatesSteer lets teammates steer a live run, or stops letting them (ADR 0273). Only its starter turns it on,
-// from their own browser session; its starter or a plays:write holder turns it off from anywhere, the way back. A steer
+// from their own web or phone session; its starter or a plays:write holder turns it off from anywhere, the way back. A steer
 // not yet in the run when it goes off is dropped.
 func (r *Runner) SetTeammatesSteer(ctx context.Context, trailID string, on bool, via Via) (*Trail, error) {
 	trail, err := r.trails.GetTrail(ctx, strings.TrimSpace(trailID))
@@ -241,7 +241,7 @@ func (r *Runner) SetTeammatesSteer(ctx context.Context, trailID string, on bool,
 	}
 	actor := actorID(ctx)
 	if on && (actor != trail.StarterID || !inBrowser(ctx, via) || refuseAgentCaller(ctx, "") != nil) {
-		return nil, fmt.Errorf("%w: only the run's starter, in their own signed-in browser session, can let teammates steer it", apperrs.ErrForbidden)
+		return nil, fmt.Errorf("%w: only the run's starter, in their own signed-in web or phone session, can let teammates steer it", apperrs.ErrForbidden)
 	}
 	o := r.run(trail.ID)
 	if o == nil || !trail.State.Active() {
