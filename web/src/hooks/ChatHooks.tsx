@@ -3,6 +3,7 @@ import { useLocation, useNavigate, type Location, type NavigateFunction } from "
 import { toast } from "sonner";
 
 import { upsertMessage, type Conversation, type UnreadCounts } from "@nexul/client-core/chat";
+import { linksNewTicket, renameMessageTicket } from "@nexul/client-core/messageTicket";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
@@ -185,6 +186,13 @@ export const useGetOrCreateDocThread = (workspaceId: string) => {
 // Mutation results and push frames land straight in the cache; refetching the list after every message lagged and flickered.
 export const upsertCachedMessage = (client: QueryClient, message: Message) =>
   client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey, message.conversation_id] }, (old) => old && upsertMessage(old, message));
+
+// A frame can't name the ticket a message was just filed as, so that thread refetches once; a deleted or renamed ticket patches its links.
+export const linksNewCachedTicket = (client: QueryClient, message: Message): boolean =>
+  client.getQueriesData<Message[]>({ queryKey: [getChatMessagesKey, message.conversation_id] }).some(([, list]) => linksNewTicket(list, message));
+
+export const renameCachedTicket = (client: QueryClient, ticketId: string, title: string | undefined) =>
+  client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey] }, (old) => old && renameMessageTicket(old, ticketId, title));
 
 export const removeCachedMessage = (client: QueryClient, conversationId: string, messageId: string) =>
   client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey, conversationId] }, (old) =>

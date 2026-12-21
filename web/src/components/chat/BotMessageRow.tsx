@@ -68,7 +68,7 @@ export const BotMessageRow = ({ message, continuation }: { message: ChatMessage;
       <MessageContent className="gap-0.5">
         {!continuation && <BotMessageHeader message={message} />}
         <BotMessageBubble message={message} />
-        {message.ticket_id && <MessageTicketLink ticketId={message.ticket_id} />}
+        <MessageTicketLink message={message} />
         <MessageReactions message={message} />
       </MessageContent>
     </Message>

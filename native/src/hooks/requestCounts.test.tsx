@@ -423,6 +423,44 @@ describe("requests a session sends", () => {
     payload: { message: { ...message(n), conversation_id: conversationId, author_id: "ana" }, workspace_id: "ws-1", members_only },
   });
 
+  // The thread's list names each message's ticket, so a thread filed message by message reads no ticket to show its links.
+  test("opening a thread whose messages were filed as tickets reads none of the tickets", async () => {
+    const THREAD = "/api/chat/conversations/c1/messages?limit=100";
+    const saved = responses[THREAD];
+    responses[THREAD] = Array.from({ length: 40 }, (_, i) => ({
+      ...message(i + 1),
+      ...(i >= 20 && { ticket_id: `tk-${i}`, ticket_key: `ACME-${100 + i}`, ticket_title: `Ticket ${100 + i}` }),
+    }));
+    try {
+      await renderSession();
+
+      expect(get.mock.calls.map(([path]) => path).filter((path) => path.startsWith("/api/tickets/tk-"))).toEqual([]);
+      expect(screen.getAllByRole("link", { name: /^Ticket ACME-1\d\d / }).length).toBeGreaterThan(0);
+    } finally {
+      responses[THREAD] = saved;
+    }
+  });
+
+  // A frame can't name the ticket for every reader of the thread, so a newly filed message refetches its thread once; an edit doesn't.
+  test("a message just filed refetches its thread once, and an edit of it nothing", async () => {
+    const THREAD = "/api/chat/conversations/c1/messages?limit=100";
+    const saved = responses[THREAD];
+    const client = await renderSession();
+    const filed = { ...message(7), ticket_id: "tk-7" };
+    const updated = (m: Message) => ({ topic: "chat.message.updated", type: "event", payload: { message: m, members_only: false } });
+    responses[THREAD] = (saved as Message[]).map((m) => (m.id === filed.id ? { ...filed, ticket_key: "ACME-7", ticket_title: "Ticket 7" } : m));
+    try {
+      const linked = await requestsDuring(client, () => dispatch(client)(updated(filed)));
+      const edited = await requestsDuring(client, () => dispatch(client)(updated({ ...filed, body: "edited" })));
+
+      expect(linked).toEqual([THREAD]);
+      expect(edited).toEqual([]);
+      expect(screen.getByRole("link", { name: "Ticket ACME-7 Ticket 7" })).toBeTruthy();
+    } finally {
+      responses[THREAD] = saved;
+    }
+  });
+
   // The open thread marks itself read on each arrival and that refetches the counts, so the frame needs no refetch of its own.
   test("a message in the open thread renders only its own row and sends one read and one unread fetch", async () => {
     const client = await renderSession();

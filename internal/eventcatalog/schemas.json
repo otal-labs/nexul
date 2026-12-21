@@ -2263,6 +2263,14 @@
           "ticket_id": {
             "type": "string"
           },
+          "ticket_key": {
+            "type": "string",
+            "description": "The key of the ticket made from the message, such as REF-102, set only on a message list for a caller who reads that ticket, and empty in a project with no prefix."
+          },
+          "ticket_title": {
+            "type": "string",
+            "description": "The title of the ticket made from the message, set only on a message list for a caller who reads that ticket."
+          },
           "anchor": {
             "type": "string"
           },
@@ -2575,6 +2583,14 @@
           "embeds": true,
           "ticket_id": {
             "type": "string"
+          },
+          "ticket_key": {
+            "type": "string",
+            "description": "The key of the ticket made from the message, such as REF-102, set only on a message list for a caller who reads that ticket, and empty in a project with no prefix."
+          },
+          "ticket_title": {
+            "type": "string",
+            "description": "The title of the ticket made from the message, set only on a message list for a caller who reads that ticket."
           },
           "anchor": {
             "type": "string"

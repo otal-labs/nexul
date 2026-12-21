@@ -135,6 +135,10 @@ type Message struct {
 	Embeds json.RawMessage `json:"embeds,omitempty"`
 	// TicketID is the ticket made from the message (ADR 0262), cleared when that ticket is deleted.
 	TicketID string `json:"ticket_id,omitempty"`
+	// TicketKey and TicketTitle name that ticket, filled only on a message list and only for a caller who reads it, so
+	// a thread shows its tickets without a read per message; the key is empty in a project with no prefix.
+	TicketKey   string `json:"ticket_key,omitempty" jsonschema:"The key of the ticket made from the message, such as REF-102, set only on a message list for a caller who reads that ticket, and empty in a project with no prefix."`
+	TicketTitle string `json:"ticket_title,omitempty" jsonschema:"The title of the ticket made from the message, set only on a message list for a caller who reads that ticket."`
 	// Anchor is the doc text a doc comment is about, found again by its words as the doc changes (ADR 0286).
 	Anchor string `json:"anchor,omitempty"`
 	// ReplyTo is the doc comment a reply answers.

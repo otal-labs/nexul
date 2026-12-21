@@ -77,6 +77,9 @@ export interface ChatMessage {
   embeds?: Embed[];
   // The ticket made from the message (ADR 0262); gone once that ticket is deleted.
   ticket_id?: string;
+  // That ticket's key and title, on a message list only and only for a viewer who reads it; the key is empty without a project prefix.
+  ticket_key?: string;
+  ticket_title?: string;
   // Set on a question one member's agent asked another's (ADR 0302).
   ask?: AgentAsk;
   // A doc comment quotes the doc text it is about; a reply names its comment (ADR 0286).
@@ -106,13 +109,19 @@ export const applyReaction = (reactions: Reaction[] | undefined, emoji: string, 
     .filter((r) => r.user_ids.length > 0);
 };
 
+// Only a message list names a message's ticket, so a later copy of it, from a frame or a reply, keeps the cached name.
+const keepTicketName = <M extends ChatMessage>(cached: M, message: M): M => {
+  if (message.ticket_title !== undefined || message.ticket_id !== cached.ticket_id || cached.ticket_title === undefined) return message;
+  return { ...message, ticket_title: cached.ticket_title, ...(cached.ticket_key !== undefined && { ticket_key: cached.ticket_key }) };
+};
+
 // A server copy also retires the optimistic row it confirms (same author, same text), whichever of the POST reply or the
 // push lands first, and takes that row's id as its client_key so the row stays mounted.
 export const upsertMessage = <M extends ChatMessage>(list: M[], message: M): M[] => {
   const confirms = (m: M) => m.pending && m.author_id === message.author_id && m.body === message.body;
   const retired = list.find(confirms);
   const kept = list.filter((m) => !confirms(m));
-  if (kept.some((m) => m.id === message.id)) return kept.map((m) => (m.id === message.id ? { ...message, client_key: m.client_key } : m));
+  if (kept.some((m) => m.id === message.id)) return kept.map((m) => (m.id === message.id ? { ...keepTicketName(m, message), client_key: m.client_key } : m));
   return [...kept, { ...message, client_key: retired?.id }];
 };
 

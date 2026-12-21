@@ -189,7 +189,7 @@ const MessageRowImpl = ({ message, author: resolved, isOwn, continuation = false
             {!editing && message.ask && <AgentAskLine messageId={message.id} ask={message.ask} />}
             {!editing && isNote(message) && <NoteMessage message={message} ticketId={ticketId} />}
             {!editing && message.handoffs && message.handoffs.length > 0 && <HandoffGroup handoffs={message.handoffs} />}
-            {!editing && message.ticket_id && <MessageTicketLink ticketId={message.ticket_id} />}
+            {!editing && <MessageTicketLink message={message} />}
             {!editing && <MessageReactions message={message} />}
           </MessageContent>
         </Message>

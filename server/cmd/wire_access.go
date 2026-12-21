@@ -307,6 +307,27 @@ func (g projectEntityGate) RequireTickets(ctx context.Context, ticketIDs []strin
 	return out, nil
 }
 
+// chatTicketRefs names the tickets a message list links to, only those the caller reads, in one lookup per list.
+type chatTicketRefs struct {
+	gate projectEntityGate
+}
+
+func (a chatTicketRefs) TicketRefs(ctx context.Context, ticketIDs []string) (map[string]chat.TicketRef, error) {
+	readable, err := a.gate.RequireTickets(ctx, ticketIDs, permissions.TicketsRead)
+	if err != nil {
+		return nil, err
+	}
+	refs, err := a.gate.tickets.RefsOf(ctx, slices.Collect(maps.Keys(readable)))
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]chat.TicketRef, len(refs))
+	for id, ref := range refs {
+		out[id] = chat.TicketRef(ref)
+	}
+	return out, nil
+}
+
 // ticketProjectPeople resolves a ticket person's login to their account and asks access whether they may open the
 // project; a login nobody signed in with stays accepted as typed, as before people were checked.
 type ticketProjectPeople struct {

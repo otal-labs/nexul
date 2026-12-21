@@ -246,6 +246,12 @@ describe("upsertMessage", () => {
     ]);
   });
 
+  it("keeps the ticket's name a list gave, through an edit the frame carries without it, until the ticket changes", () => {
+    const listed = sent({ ticket_id: "t-1", ticket_key: "ACME-1", ticket_title: "Login loops" });
+    expect(upsertMessage([listed], sent({ ticket_id: "t-1", body: "edited" }))).toEqual([{ ...listed, body: "edited", client_key: undefined }]);
+    expect(upsertMessage([listed], sent({ ticket_id: "t-2" }))).toEqual([{ ...sent({ ticket_id: "t-2" }), client_key: undefined }]);
+  });
+
   it("leaves someone else's message with the same text and an unconfirmed row alone", () => {
     const other = sent({ id: "m2", author_id: "u2" });
     expect(upsertMessage([pending], other)).toEqual([pending, { ...other, client_key: undefined }]);

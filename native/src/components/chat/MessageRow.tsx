@@ -60,7 +60,7 @@ const OwnMessage = ({ message, continuation }: { message: Message; continuation:
       >
         <MessageBody body={message.body} pageAuthor={pages ? name : undefined} />
       </Pressable>
-      {message.ticket_id && <MessageTicketLink ticketId={message.ticket_id} className="self-end" />}
+      <MessageTicketLink message={message} className="self-end" />
       {message.reactions && message.reactions.length > 0 && <MessageReactions reactions={message.reactions} />}
     </View>
   );
@@ -105,7 +105,7 @@ const OtherMessage = ({ message, continuation, mayFile }: { message: Message; co
         {message.ask && <AgentAskLine conversationId={message.conversation_id} messageId={message.id} ask={message.ask} />}
         {isNote(message) && <NoteFilePill conversationId={message.conversation_id} attachmentId={message.attachment_id ?? ""} />}
         {message.handoffs && message.handoffs.length > 0 && <HandoffGroup message={message} handoffs={message.handoffs} />}
-        {message.ticket_id && <MessageTicketLink ticketId={message.ticket_id} />}
+        <MessageTicketLink message={message} />
         {message.reactions && message.reactions.length > 0 && <MessageReactions reactions={message.reactions} />}
       </View>
     </View>

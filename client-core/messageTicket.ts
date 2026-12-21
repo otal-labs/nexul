@@ -29,3 +29,23 @@ export const ticketAction = (message: Pick<ChatMessage, "body" | "ticket_id">, m
   if (mayFile && message.body !== "") return "create";
   return undefined;
 };
+
+// A frame can't name the ticket it links, since the conversation's readers may not read it; the thread's list names it.
+export const linksNewTicket = (cached: Pick<ChatMessage, "id" | "ticket_id">[] | undefined, message: Pick<ChatMessage, "id" | "ticket_id">): boolean =>
+  !!cached && !!message.ticket_id && cached.find((m) => m.id === message.id)?.ticket_id !== message.ticket_id;
+
+// A deleted ticket (no title) unlinks its messages and a renamed one renames their links; a viewer who can't read it has no name to change.
+export const renameMessageTicket = <M extends ChatMessage>(list: M[], ticketId: string, title: string | undefined): M[] => {
+  if (!list.some((m) => m.ticket_id === ticketId)) return list;
+  return list.map((m) => {
+    if (m.ticket_id !== ticketId) return m;
+    if (title === undefined) {
+      const unlinked = { ...m };
+      delete unlinked.ticket_id;
+      delete unlinked.ticket_key;
+      delete unlinked.ticket_title;
+      return unlinked;
+    }
+    return m.ticket_title === undefined ? m : { ...m, ticket_title: title };
+  });
+};

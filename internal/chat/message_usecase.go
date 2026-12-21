@@ -35,7 +35,33 @@ func (s *Service) ListMessages(ctx context.Context, conversationID, callerID str
 	if err != nil {
 		return nil, fmt.Errorf("list messages for conversation %s: %w", conversationID, err)
 	}
+	if err := s.nameTickets(ctx, ms); err != nil {
+		return nil, fmt.Errorf("list messages for conversation %s: %w", conversationID, err)
+	}
 	return s.hideAnchors(ctx, c, callerID, s.settleAsks(ms)), nil
+}
+
+// nameTickets fills each message's ticket key and title, for the tickets the caller reads, in one lookup for the list.
+func (s *Service) nameTickets(ctx context.Context, ms []*Message) error {
+	var ticketIDs []string
+	for _, m := range ms {
+		if m.TicketID != "" {
+			ticketIDs = append(ticketIDs, m.TicketID)
+		}
+	}
+	if s.tickets == nil || len(ticketIDs) == 0 {
+		return nil
+	}
+	refs, err := s.tickets.TicketRefs(ctx, ticketIDs)
+	if err != nil {
+		return fmt.Errorf("name filed tickets: %w", err)
+	}
+	for _, m := range ms {
+		if ref, ok := refs[m.TicketID]; ok {
+			m.TicketKey, m.TicketTitle = ref.Key, ref.Title
+		}
+	}
+	return nil
 }
 
 // PageMessages returns one window of a conversation's messages that are not deleted, newest first, and how many there
@@ -51,6 +77,9 @@ func (s *Service) PageMessages(ctx context.Context, conversationID, callerID str
 	}
 	ms, total, err := s.repo.PageLiveMessages(ctx, conversationID, w.Clamped())
 	if err != nil {
+		return nil, 0, fmt.Errorf("page messages for conversation %s: %w", conversationID, err)
+	}
+	if err := s.nameTickets(ctx, ms); err != nil {
 		return nil, 0, fmt.Errorf("page messages for conversation %s: %w", conversationID, err)
 	}
 	return s.hideAnchors(ctx, c, callerID, s.settleAsks(ms)), total, nil

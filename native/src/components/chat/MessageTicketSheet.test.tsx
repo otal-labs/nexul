@@ -76,7 +76,7 @@ describe("MessageTicketSheet", () => {
     await userEvent.setup().press(screen.getByRole("button", { name: "Create ticket" }));
 
     expect(api.post).toHaveBeenCalledWith("/api/tickets/from-message", { message_id: "m3", project_id: "p-2", title: "Login times out after a minute" });
-    expect(client.getQueryData<Message[]>([getChatMessagesKey, "c1"])?.[0]?.ticket_id).toBe("t-9");
+    expect(client.getQueryData<Message[]>([getChatMessagesKey, "c1"])?.[0]).toMatchObject({ ticket_id: "t-9", ticket_key: "ACME-9", ticket_title: "Login times out after a minute" });
     expect(mockBack).toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
   });
