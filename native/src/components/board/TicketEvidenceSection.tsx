@@ -25,6 +25,7 @@ import {
   type EvidenceItem,
 } from "@nexul/client-core/ticketEvidence";
 
+import { DiscordMarkdown } from "@/components/chat/DiscordMarkdown";
 import { MessageImage } from "@/components/chat/MessageImage";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Microheader } from "@/components/Microheader";
@@ -155,11 +156,7 @@ const TestRow = ({ test, heads, history = false }: { test: EvidenceItem; heads: 
         tested on {test.commit && `${shortSha(test.commit)} · `}deploy {shortDeployId(test.deploy_id)}
       </Meta>
     )}
-    {history && test.note && (
-      <Text numberOfLines={6} className="text-xs text-muted-foreground">
-        {test.note}
-      </Text>
-    )}
+    {history && test.note && <DiscordMarkdown text={test.note} maxLines={6} textClassName="text-xs leading-4 text-muted-foreground" />}
     {!history && test.attachments.length > 0 && (
       <View className="flex-row gap-2">
         {test.attachments.slice(0, 2).map((id) => (

@@ -90,15 +90,17 @@ interface DiscordMarkdownProps {
   text: string;
   mentionHandles?: string[];
   textClassName?: string;
+  // Keeps the first source lines whole, where a clamp would cut the last one or end it in an ellipsis.
+  maxLines?: number | undefined;
 }
 
 // Bot content only; nested spans are bare Text so they inherit the line's size and color.
-export const DiscordMarkdown = ({ text, mentionHandles, textClassName = "text-body leading-[21px]" }: DiscordMarkdownProps) => {
+export const DiscordMarkdown = ({ text, mentionHandles, textClassName = "text-body leading-[21px]", maxLines }: DiscordMarkdownProps) => {
   const [open, setOpen] = useState<OpenTime | null>(null);
   return (
     <OpenTimeContext value={setOpen}>
       <View className="gap-0.5">
-        {parseDiscordMarkdown(text, mentionHandles).map((line, i) => (
+        {parseDiscordMarkdown(text, mentionHandles).slice(0, maxLines).map((line, i) => (
           <Line key={i} line={line} textClassName={textClassName} />
         ))}
       </View>
