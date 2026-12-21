@@ -22,7 +22,8 @@ export const useSetPlayTraces = () => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: requires("instance:write", (enabled: boolean) => api.put<PlayTraces>("/api/instance/play-traces", { enabled })),
-    onMutate: (enabled) => {
+    onMutate: async (enabled) => {
+      await client.cancelQueries({ queryKey: [getPlayTracesKey] });
       const previous = client.getQueryData<PlayTraces>([getPlayTracesKey]);
       client.setQueryData<PlayTraces>([getPlayTracesKey], (traces) => traces && { ...traces, enabled });
       return { previous };
