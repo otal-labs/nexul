@@ -43,6 +43,8 @@ The phone stays signed in for 90 days after you last used it. It shows under **D
 
 The Board, Deploys and docs show the projects you're in. Until a project lists you or one of your roles, the app has no Board or Deploys tab, and chat and the inbox work as usual.
 
+Tap an image or [drawing](/docs/guide/docs-tickets-and-board/#docs) in a doc, ticket or chat to open it full screen, then pinch or double-tap to zoom. Drawings are drawn and edited on the web.
+
 Whoever may read every account also finds **Access review** under **More**: the same rows as the web's [Review access](/docs/guide/people-and-access/#review-access), with **Disable** and **Remove account** on each.
 
 Whoever may read memories finds **Memories** under **More** too: each one with the line that says which copy agents read, as in [Review memory changes](/docs/guide/memories/#review-memory-changes). Publishing stays on the web.
