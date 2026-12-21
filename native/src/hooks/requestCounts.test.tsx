@@ -128,6 +128,8 @@ const responses: Record<string, unknown> = {
   "/api/chat/conversations/c1/messages?limit=100": Array.from({ length: 40 }, (_, i) => message(i + 1)),
   "/api/attachments?conversation_id=c1": [],
   "/api/chat/conversations/c1/scheduled-messages": [],
+  "/api/voice/occupancy": {},
+  "/api/permissions/explain?resource_type=channel&resource_id=c1": { effective: [] },
   "/api/pairing/computers": { computers: [] },
   "/api/projects?workspace_id=ws-1": [{ id: "p-1", name: "Nexul", prefix: "NEX" }],
   "/api/projects/p-1": { id: "p-1", name: "Nexul", prefix: "NEX" },

@@ -12,9 +12,13 @@
     "test": "jest"
   },
   "dependencies": {
+    "@config-plugins/react-native-webrtc": "^15.0.2",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo-google-fonts/jetbrains-mono": "^0.4.1",
     "@legendapp/list": "^3.9.2",
+    "@livekit/react-native": "^3.2.0",
+    "@livekit/react-native-expo-plugin": "^1.2.0",
+    "@livekit/react-native-webrtc": "^150.2.0",
     "@react-native-community/datetimepicker": "9.3.0",
     "@rn-primitives/checkbox": "^1.5.2",
     "@rn-primitives/radio-group": "^1.5.2",
@@ -44,6 +48,7 @@
     "expo-system-ui": "~57.0.4",
     "expo-task-manager": "~57.0.24",
     "expo-updates": "~57.0.23",
+    "livekit-client": "^2.26.3",
     "lucide-react-native": "^1.87.0",
     "react": "19.2.3",
     "react-native": "0.86.3",

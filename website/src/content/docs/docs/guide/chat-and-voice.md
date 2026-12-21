@@ -127,6 +127,6 @@ A huddle is a call in a channel, direct message, or thread itself, without openi
 2. While anyone is in it, the top of the conversation shows who's in the call, with **Join**. Everyone who can post there can join; in a private channel or a direct message that means its members, so a huddle never reaches anyone the conversation doesn't.
 3. The huddle ends when the last person leaves, and the conversation gets one line saying how long it ran and who was in it, such as "Huddle ended · 12 min · Alice, Bob".
 
-Removing someone from a private channel takes them out of its huddle, and deleting the channel, or the ticket or doc a thread belongs to, ends it. Only a person signed in to the app joins a huddle: an access token, a bot or an automation can't. Phones can't start or join a huddle yet.
+Removing someone from a private channel takes them out of its huddle, and deleting the channel, or the ticket or doc a thread belongs to, ends it. Only a person signed in to the app joins a huddle: an access token, a bot or an automation can't. The phone app joins by voice only, one huddle at a time, from the same button and row; leaving the conversation leaves its huddle.
 
 Voice runs on your own LiveKit server. Until someone connects it in **Settings → Connectors**, joining shows "Voice isn't set up", with a link to set it up for those who can, and tells everyone else who to ask. A failed connection says "Couldn't connect" and offers **Retry**.

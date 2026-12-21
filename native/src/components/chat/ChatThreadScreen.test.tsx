@@ -90,6 +90,7 @@ const actionsOf = (text: Instance) => {
 const fields = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `Field ${i + 1}`, value: `value ${i + 1}` }));
 
 let thread: Message[] = [];
+let occupancy: Record<string, { identity: string; name: string }[]> = {};
 
 const respond = async (path: string): Promise<unknown> => {
   if (path === "/api/auth/me") return { user: { id: "me", login: "onik", name: "Onik" } };
@@ -97,6 +98,7 @@ const respond = async (path: string): Promise<unknown> => {
   if (path === "/api/workspaces/w1/people") return { people: [{ user_id: "ana", login: "ana97", display_name: "Ana Lima", avatar_url: "" }] };
   if (path === "/api/chat/conversations?workspace_id=w1") return [];
   if (path.startsWith("/api/chat/conversations/c1/messages")) return thread;
+  if (path === "/api/voice/occupancy") return occupancy;
   if (path === "/api/attachments?conversation_id=c1") {
     return [{ id: "f1", conversation_id: "c1", name: "findings.md", content_type: "text/markdown", size: 2048, created_at: "2026-09-28T10:00:00Z" }];
   }
@@ -124,6 +126,43 @@ describe("ChatThreadScreen", () => {
     useSessionStore.getState().signIn(host, "ses_abc");
     useWorkspaceStore.setState({ selectedWorkspaceId: "w1" });
     thread = [message("m1", "first", 1), message("m2", "second", 2), message("m3", "newest", 3)];
+    occupancy = {};
+  });
+
+  test("a huddle the occupancy can't load shows no row and leaves the thread working", async () => {
+    get.mockImplementation(async (path: string) => {
+      if (path === "/api/voice/occupancy") throw new Error("voice down");
+      return respond(path);
+    });
+    await renderThread();
+
+    expect(await screen.findByText("newest")).toBeTruthy();
+    expect(screen.queryByText(/In a huddle/)).toBeNull();
+    expect(screen.queryByText("voice down")).toBeNull();
+  });
+
+  test("the thread's huddle row follows occupancy frames, ignores other calls, and leaves the closing line", async () => {
+    occupancy = { c1: [{ identity: "ana", name: "Ana Lima" }], c2: [{ identity: "zed", name: "Zed" }] };
+    const client = await renderThread();
+
+    expect(await screen.findByText("Ana")).toBeTruthy();
+    expect(screen.getByText("In a huddle")).toBeTruthy();
+    expect(screen.getByText("Join")).toBeTruthy();
+
+    const occupants = [{ identity: "ana", name: "Ana Lima" }, { identity: "u-bob", name: "Bob Tanaka" }];
+    await act(async () => dispatch(client)({ topic: "voice.occupancy.changed", type: "event", payload: { conversation_id: "c1", occupants } }));
+    expect(screen.getByText("Ana and Bob")).toBeTruthy();
+
+    await act(async () => dispatch(client)({ topic: "voice.occupancy.changed", type: "event", payload: { conversation_id: "c2", occupants: [] } }));
+    expect(screen.getByText("Ana and Bob")).toBeTruthy();
+
+    const closing = { ...message("m4", "Huddle ended · 3 min · Ana Lima, Bob Tanaka", 4, "system"), author_kind: "system" as const };
+    await act(async () => {
+      dispatch(client)({ topic: "voice.occupancy.changed", type: "event", payload: { conversation_id: "c1", occupants: [] } });
+      dispatch(client)({ topic: "chat.message.created", type: "event", payload: { message: closing } });
+    });
+    expect(screen.queryByText(/In a huddle/)).toBeNull();
+    expect(screen.getByText("Huddle ended · 3 min · Ana Lima, Bob Tanaka")).toBeTruthy();
   });
 
   test("a failed load shows the error and keeps the composer", async () => {

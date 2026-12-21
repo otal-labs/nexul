@@ -5,6 +5,7 @@ import type { Room } from "livekit-client";
 import { useShallow } from "zustand/react/shallow";
 
 import type { Conversation } from "@nexul/client-core/chat";
+import { roomNames } from "@nexul/client-core/voice";
 
 import { ConnectedCall } from "@/components/chat/ConnectedCall";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,6 @@ import { VoiceRoomAvatars } from "@/components/voice/VoiceRoomAvatars";
 import { useCanOpenSection } from "@/hooks/AccessHooks";
 import { useVoiceLobbySpeakers, useVoiceOccupancy } from "@/hooks/VoiceHooks";
 import { channelMention } from "@/models/Chat";
-import { roomNames } from "@/models/Voice";
 import { useVoiceCallStore, type VoiceCallStatus } from "@/stores/voiceCallStore";
 
 interface VoiceCallSectionProps {
