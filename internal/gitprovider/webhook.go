@@ -1,6 +1,7 @@
 package gitprovider
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -34,6 +35,7 @@ type WebhookHandler struct {
 	secret  []byte
 	events  Recorder
 	tickets TicketResolver
+	repos   RepoMatcher
 	// refused writes a refused delivery's log line at most once a second: anyone can post here, and a flood must not
 	// fill the log.
 	refused logging.Occasional
@@ -47,6 +49,18 @@ func NewWebhookHandler(secret string, events Recorder) *WebhookHandler {
 // WithTicketResolver links each PR event to the tickets its keys name; without one, a PR event links none.
 func (h *WebhookHandler) WithTicketResolver(r TicketResolver) *WebhookHandler {
 	h.tickets = r
+	return h
+}
+
+// RepoMatcher brings the stored name of the repository a delivery names up to date, by the host's repository id, before
+// anything downstream matches it by owner/name (ADR 0330).
+type RepoMatcher interface {
+	MatchDeliveredRepo(ctx context.Context, id int64, owner, name, formerOwner, formerName string) error
+}
+
+// WithRepoMatcher follows renames and transfers through every delivery; without one, deliveries match by name alone.
+func (h *WebhookHandler) WithRepoMatcher(m RepoMatcher) *WebhookHandler {
+	h.repos = m
 	return h
 }
 
@@ -82,7 +96,12 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Normalize into the envelope before dispatch, so unknown types reach the bus too; failure returns non-2xx.
 	delivery := githubapi.DeliveryID(r)
-	if err := h.publish(r.Context(), delivery, TopicProviderEvent, h.normalizeProviderEvent(eventType, delivery, payload)); err != nil {
+	envelope := h.normalizeProviderEvent(eventType, delivery, payload)
+	if err := h.matchRepo(r.Context(), envelope); err != nil {
+		h.failDispatch(r.Context(), w, err)
+		return
+	}
+	if err := h.publish(r.Context(), delivery, TopicProviderEvent, envelope); err != nil {
 		h.failDispatch(r.Context(), w, err)
 		return
 	}
@@ -105,6 +124,48 @@ func (h *WebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusOK)
 	}
+}
+
+// matchRepo runs before every dispatch, so a repository event's rename and any later delivery under the new name agree.
+func (h *WebhookHandler) matchRepo(ctx context.Context, ev *ProviderEvent) error {
+	repo := ev.Repository
+	if h.repos == nil || repo == nil {
+		return nil
+	}
+	formerOwner, formerName := formerRepo(ev)
+	if err := h.repos.MatchDeliveredRepo(ctx, repo.ID, repo.Owner, repo.Name, formerOwner, formerName); err != nil {
+		return fmt.Errorf("match repository %d %s/%s: %w", repo.ID, repo.Owner, repo.Name, err)
+	}
+	return nil
+}
+
+// formerRepo is the owner/name a repository rename or transfer delivery says the repository had, "" for any other.
+func formerRepo(ev *ProviderEvent) (string, string) {
+	if ev.EventType != "repository" {
+		return "", ""
+	}
+	type login struct {
+		Login string `json:"login"`
+	}
+	var body struct {
+		Changes struct {
+			Repository struct {
+				Name struct {
+					From string `json:"from"`
+				} `json:"name"`
+			} `json:"repository"`
+			Owner struct {
+				From struct {
+					User         login `json:"user"`
+					Organization login `json:"organization"`
+				} `json:"from"`
+			} `json:"owner"`
+		} `json:"changes"`
+	}
+	//nolint:errcheck // Best-effort: a delivery without changes leaves the former name to the delivered one.
+	_ = json.Unmarshal(ev.Payload, &body)
+	return cmp.Or(body.Changes.Owner.From.User.Login, body.Changes.Owner.From.Organization.Login, ev.Repository.Owner),
+		cmp.Or(body.Changes.Repository.Name.From, ev.Repository.Name)
 }
 
 // normalizeProviderEvent builds the provider-agnostic envelope; GitHub's vocabulary stays inside this receiver.

@@ -42,7 +42,7 @@ DELETE FROM projects WHERE id = ?;
 UPDATE projects SET position = ?, updated_at = ? WHERE id = ?;
 
 -- name: AddProjectRepo :exec
-INSERT INTO project_repos (project_id, owner, name, full_name, connector_id, role, added_at) VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO project_repos (project_id, owner, name, full_name, connector_id, role, github_id, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: RemoveProjectRepo :execrows
 DELETE FROM project_repos WHERE owner = ? AND name = ?;
@@ -54,7 +54,15 @@ SELECT owner, name, full_name, connector_id, role FROM project_repos WHERE proje
 SELECT owner, name, full_name, connector_id, role FROM project_repos ORDER BY full_name;
 
 -- name: GetProjectRepoByOwnerAndName :one
-SELECT project_id, owner, name, full_name, connector_id, role FROM project_repos WHERE owner = ? AND name = ?;
+-- The git host's names are case-insensitive, so Acme/App is the attachment of acme/app.
+SELECT project_id, owner, name, full_name, connector_id, role, github_id FROM project_repos WHERE lower(owner) = lower(sqlc.arg(owner)) AND lower(name) = lower(sqlc.arg(name));
+
+-- name: GetProjectRepoByGitHubID :one
+SELECT project_id, owner, name, full_name, connector_id, role FROM project_repos WHERE github_id = ?;
+
+-- name: FillProjectRepoGitHubID :exec
+-- Only an attachment with no id yet takes one: an id never moves to another row by name.
+UPDATE project_repos SET github_id = ? WHERE lower(owner) = lower(sqlc.arg(owner)) AND lower(name) = lower(sqlc.arg(name)) AND github_id = 0;
 
 -- name: RehomeTicketBoard :execrows
 -- Columns, lanes and types are a project's own: a ticket joining another project takes its column of the same kind (its

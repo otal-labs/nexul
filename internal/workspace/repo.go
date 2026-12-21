@@ -50,6 +50,10 @@ type Repo interface {
 	ListRepos(ctx context.Context, projectID string) ([]RepoRef, error)
 	// GetRepoByFullName looks up a RepoRef by owner/name regardless of project.
 	GetRepoByFullName(ctx context.Context, owner, name string) (RepoRef, error)
+	GetRepoByGitHubID(ctx context.Context, id int64) (RepoRef, error)
+	FillRepoGitHubID(ctx context.Context, owner, name string, id int64) error
+	// RenameRepo rewrites every stored mention of a repository's owner/name, the attachment's own included.
+	RenameRepo(ctx context.Context, oldOwner, oldName, newOwner, newName string) error
 	MoveTicket(ctx context.Context, ticketID, projectID string, evts ...eventbus.OutboxEvent) error
 }
 

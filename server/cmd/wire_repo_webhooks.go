@@ -27,6 +27,8 @@ type repoWebhooks struct {
 	secret      string
 	openPRs     func(ctx context.Context, owner, name string) ([]int, error)
 	bus         gitprovider.Publisher
+	// repos follows a repository renamed or transferred while no delivery said so; nil skips it.
+	repos gitprovider.RepoMatcher
 }
 
 func (h repoWebhooks) hookURL(ctx context.Context) (string, error) {
@@ -130,8 +132,37 @@ func (h repoWebhooks) ensureAll(ctx context.Context, list func(context.Context) 
 		return
 	}
 	for _, r := range repos {
-		h.track(ctx, r.Owner, r.Name, logger)
+		owner, name := h.heal(ctx, r, logger)
+		h.track(ctx, owner, name, logger)
 	}
+}
+
+// heal asks the host what an attached repository is called now, so one renamed or transferred before its id was stored
+// follows its new name (ADR 0330); the host answers an old name with the repository it became. A failed read changes nothing.
+func (h repoWebhooks) heal(ctx context.Context, r workspace.RepoRef, logger *slog.Logger) (string, string) {
+	if h.repos == nil || r.ConnectorID != githubConnectorID {
+		return r.Owner, r.Name
+	}
+	repo, err := h.git.GetRepo(ctx, r.Owner, r.Name)
+	if err != nil {
+		logger.Warn("repo webhooks: read repository failed", "repo", r.FullName, "error", err)
+		return r.Owner, r.Name
+	}
+	if err := h.repos.MatchDeliveredRepo(ctx, repo.ID, repo.Owner, repo.Name, r.Owner, r.Name); err != nil {
+		logger.Warn("repo webhooks: follow repository failed", "repo", r.FullName, "error", err)
+		return r.Owner, r.Name
+	}
+	return repo.Owner, repo.Name
+}
+
+// repoID is the host's id of owner/name, or 0 when it can't say: the next delivery for the repository fills it then.
+func (h repoWebhooks) repoID(ctx context.Context, owner, name string) int64 {
+	repo, err := h.git.GetRepo(ctx, owner, name)
+	if err != nil {
+		logging.FromCtx(ctx).Warn("repo webhooks: read repository id failed", "repo", owner+"/"+name, "error", err)
+		return 0
+	}
+	return repo.ID
 }
 
 // hookedProjects wraps every repo attach and detach path; a webhook or catch-up failure is logged, never fails the attach.
@@ -151,6 +182,9 @@ func (p hookedProjects) AddRepo(ctx context.Context, projectID string, r workspa
 		if err := p.scope.RequireAttach(ctx, projectID, r.Owner, r.Name, r.ConnectorID); err != nil {
 			return err
 		}
+	}
+	if r.ConnectorID == githubConnectorID && r.GitHubID == 0 {
+		r.GitHubID = p.hooks.repoID(ctx, r.Owner, r.Name)
 	}
 	if err := p.Repo.AddRepo(ctx, projectID, r); err != nil {
 		return err

@@ -141,8 +141,9 @@ func (c *Client) MergedInto(ctx context.Context, owner, name string, number int,
 	return status == "identical" || status == "ahead", nil
 }
 
-// webhookEvents are the delivery types the /hooks/github receiver dispatches; push also carries branch deletes.
-var webhookEvents = []string{"pull_request", "pull_request_review", "pull_request_review_comment", "issues", "issue_comment", "push", "check_run"}
+// webhookEvents are the delivery types the /hooks/github receiver dispatches; push also carries branch deletes, and
+// repository its renames and transfers.
+var webhookEvents = []string{"pull_request", "pull_request_review", "pull_request_review_comment", "issues", "issue_comment", "push", "check_run", "repository"}
 
 // staleEvents reports whether a hook's events differ from webhookEvents, in any order.
 func staleEvents(events []string) bool {

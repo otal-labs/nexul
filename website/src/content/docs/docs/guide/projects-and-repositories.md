@@ -42,7 +42,11 @@ From an existing project:
 - **Add repo**, in **Settings → Repositories**, attaches a repository without deploying it.
 - **Import from this machine**, on the [Runners](/docs/guide/runners/) page next to a machine, adopts what's already running there as unmanaged stacks. Press **Attach repository** on one to give it a repository and make it deployable.
 
-A repository belongs to one project. Attaching one that's already in another project is refused straight away. You can attach only a repository your own GitHub account lists; attaching it is what lets the workspace's deploys, webhooks and pull request reads use its account through the App, and the account then shows as **Used by** this workspace under **Settings → Connectors → GitHub App**.
+A repository belongs to one project. Attaching one that's already in another project is refused straight away, whatever the case of its name: `Acme/App` is `acme/app`. You can attach only a repository your own GitHub account lists; attaching it is what lets the workspace's deploys, webhooks and pull request reads use its account through the App, and the account then shows as **Used by** this workspace under **Settings → Connectors → GitHub App**.
+
+### Renaming or moving a repository on GitHub
+
+Nexul knows an attached repository by its GitHub id as well as its name. When you rename it or transfer it to another account, the next delivery from GitHub (the rename itself, or the next push) moves its attachment, its services' build source, ticket links, issue sync, secret scans and docs mirror to the new name, so deploys and pull requests carry on. A repository renamed before Nexul knew its id catches up when the server next starts, as long as the GitHub App can still read it. If you also attached the new name on its own, both stay attached and the old one stops matching: remove the one you don't want.
 
 ## A tests repository
 

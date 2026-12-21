@@ -11,7 +11,7 @@ import (
 )
 
 const addProjectRepo = `-- name: AddProjectRepo :exec
-INSERT INTO project_repos (project_id, owner, name, full_name, connector_id, role, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO project_repos (project_id, owner, name, full_name, connector_id, role, github_id, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type AddProjectRepoParams struct {
@@ -21,6 +21,7 @@ type AddProjectRepoParams struct {
 	FullName    string
 	ConnectorID string
 	Role        string
+	GithubID    int64
 	AddedAt     int64
 }
 
@@ -32,6 +33,7 @@ func (q *Queries) AddProjectRepo(ctx context.Context, arg AddProjectRepoParams) 
 		arg.FullName,
 		arg.ConnectorID,
 		arg.Role,
+		arg.GithubID,
 		arg.AddedAt,
 	)
 	return err
@@ -99,6 +101,22 @@ func (q *Queries) DeleteProjectFolderRules(ctx context.Context, projectID string
 	return err
 }
 
+const fillProjectRepoGitHubID = `-- name: FillProjectRepoGitHubID :exec
+UPDATE project_repos SET github_id = ? WHERE lower(owner) = lower(?2) AND lower(name) = lower(?3) AND github_id = 0
+`
+
+type FillProjectRepoGitHubIDParams struct {
+	GithubID int64
+	Owner    string
+	Name     string
+}
+
+// Only an attachment with no id yet takes one: an id never moves to another row by name.
+func (q *Queries) FillProjectRepoGitHubID(ctx context.Context, arg FillProjectRepoGitHubIDParams) error {
+	_, err := q.db.ExecContext(ctx, fillProjectRepoGitHubID, arg.GithubID, arg.Owner, arg.Name)
+	return err
+}
+
 const getProject = `-- name: GetProject :one
 SELECT id, name, prefix, position, workspace_id, created_at, updated_at, icon, tests_location, setup_finished, setup_steps, setup_stack_id, setup_env_keys FROM projects WHERE id = ?
 `
@@ -124,8 +142,35 @@ func (q *Queries) GetProject(ctx context.Context, id string) (Project, error) {
 	return i, err
 }
 
+const getProjectRepoByGitHubID = `-- name: GetProjectRepoByGitHubID :one
+SELECT project_id, owner, name, full_name, connector_id, role FROM project_repos WHERE github_id = ?
+`
+
+type GetProjectRepoByGitHubIDRow struct {
+	ProjectID   string
+	Owner       string
+	Name        string
+	FullName    string
+	ConnectorID string
+	Role        string
+}
+
+func (q *Queries) GetProjectRepoByGitHubID(ctx context.Context, githubID int64) (GetProjectRepoByGitHubIDRow, error) {
+	row := q.db.QueryRowContext(ctx, getProjectRepoByGitHubID, githubID)
+	var i GetProjectRepoByGitHubIDRow
+	err := row.Scan(
+		&i.ProjectID,
+		&i.Owner,
+		&i.Name,
+		&i.FullName,
+		&i.ConnectorID,
+		&i.Role,
+	)
+	return i, err
+}
+
 const getProjectRepoByOwnerAndName = `-- name: GetProjectRepoByOwnerAndName :one
-SELECT project_id, owner, name, full_name, connector_id, role FROM project_repos WHERE owner = ? AND name = ?
+SELECT project_id, owner, name, full_name, connector_id, role, github_id FROM project_repos WHERE lower(owner) = lower(?1) AND lower(name) = lower(?2)
 `
 
 type GetProjectRepoByOwnerAndNameParams struct {
@@ -140,8 +185,10 @@ type GetProjectRepoByOwnerAndNameRow struct {
 	FullName    string
 	ConnectorID string
 	Role        string
+	GithubID    int64
 }
 
+// The git host's names are case-insensitive, so Acme/App is the attachment of acme/app.
 func (q *Queries) GetProjectRepoByOwnerAndName(ctx context.Context, arg GetProjectRepoByOwnerAndNameParams) (GetProjectRepoByOwnerAndNameRow, error) {
 	row := q.db.QueryRowContext(ctx, getProjectRepoByOwnerAndName, arg.Owner, arg.Name)
 	var i GetProjectRepoByOwnerAndNameRow
@@ -152,6 +199,7 @@ func (q *Queries) GetProjectRepoByOwnerAndName(ctx context.Context, arg GetProje
 		&i.FullName,
 		&i.ConnectorID,
 		&i.Role,
+		&i.GithubID,
 	)
 	return i, err
 }

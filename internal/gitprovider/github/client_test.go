@@ -308,11 +308,11 @@ func TestListWebhooks(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/repos/acme/app/hooks", func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Query().Get("page") == "2" {
-				_, _ = fmt.Fprintln(w, `[{"id":2,"events":["check_run","push","issue_comment","issues","pull_request_review_comment","pull_request_review","pull_request"],"config":{"url":"https://b.example/hooks/github"}}]`) //nolint:errcheck // test server: write errors are irrelevant
+				_, _ = fmt.Fprintln(w, `[{"id":2,"events":["repository","check_run","push","issue_comment","issues","pull_request_review_comment","pull_request_review","pull_request"],"config":{"url":"https://b.example/hooks/github"}}]`) //nolint:errcheck // test server: write errors are irrelevant
 				return
 			}
 			w.Header().Set("Link", `<http://x/repos/acme/app/hooks?page=2>; rel="next"`)
-			_, _ = fmt.Fprintln(w, `[{"id":1,"events":["pull_request","pull_request_review","pull_request_review_comment","issues","issue_comment","push"],"config":{"url":"https://a.example/hooks/github"}}]`) //nolint:errcheck // test server: write errors are irrelevant
+			_, _ = fmt.Fprintln(w, `[{"id":1,"events":["pull_request","pull_request_review","pull_request_review_comment","issues","issue_comment","push","check_run"],"config":{"url":"https://a.example/hooks/github"}}]`) //nolint:errcheck // test server: write errors are irrelevant
 		})
 		c := newTestClient(t, mux)
 		hooks, err := c.ListWebhooks(t.Context(), "acme", "app")
@@ -320,7 +320,7 @@ func TestListWebhooks(t *testing.T) {
 		assert.Equal(t, []gitprovider.Webhook{
 			{ID: "1", URL: "https://a.example/hooks/github", Stale: true},
 			{ID: "2", URL: "https://b.example/hooks/github"},
-		}, hooks, "a hook without check_run is stale; the same events in another order are not")
+		}, hooks, "a hook without repository is stale; the same events in another order are not")
 	})
 	t.Run("forbidden maps to ErrUnauthorized", func(t *testing.T) {
 		c := newTestClient(t, errorHandler(http.StatusForbidden))
@@ -336,7 +336,7 @@ func TestUpdateWebhook(t *testing.T) {
 			assert.Equal(t, "/repos/acme/app/hooks/42", r.URL.Path)
 			var body map[string]any
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
-			assert.Equal(t, map[string]any{"events": []any{"pull_request", "pull_request_review", "pull_request_review_comment", "issues", "issue_comment", "push", "check_run"}}, body, "the secret and url stay as they are")
+			assert.Equal(t, map[string]any{"events": []any{"pull_request", "pull_request_review", "pull_request_review_comment", "issues", "issue_comment", "push", "check_run", "repository"}}, body, "the secret and url stay as they are")
 			_, _ = fmt.Fprintln(w, `{"id":42}`) //nolint:errcheck // test server: write errors are irrelevant
 		}))
 		require.NoError(t, c.UpdateWebhook(t.Context(), "acme", "app", "42"))
