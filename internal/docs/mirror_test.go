@@ -3,6 +3,9 @@ package docs
 import (
 	"context"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -72,13 +75,12 @@ func (s *memMirrors) DeleteMirror(context.Context, string) error {
 
 func (s *memMirrors) MirrorDocs(context.Context, string) ([]*Doc, error) { return s.docs, nil }
 
-type mirrorTargets struct{ readers []string }
+// mirrorTargets is the project's attached repositories and docs readers; take a repository out of repos to detach it.
+type mirrorTargets struct{ repos, readers []string }
 
-func (mirrorTargets) Repositories(context.Context, string) ([]string, error) {
-	return []string{"acme/app"}, nil
-}
+func (t *mirrorTargets) Repositories(context.Context, string) ([]string, error) { return t.repos, nil }
 
-func (t mirrorTargets) DocReaders(context.Context, string) ([]string, error) { return t.readers, nil }
+func (t *mirrorTargets) DocReaders(context.Context, string) ([]string, error) { return t.readers, nil }
 
 // readerAccess lets each reader open every doc but those listed against them.
 type readerAccess struct {
@@ -122,7 +124,7 @@ func bareRepo(t *testing.T) string {
 func mirrorService(store *memMirrors, access AccessChecker, pusher MirrorPusher) *Service {
 	s := NewService(newFakeRepo(), access, nil)
 	s.now = func() time.Time { return fixedNow }
-	s.SetMirror(store, mirrorTargets{readers: []string{"alice", "bob"}}, pusher)
+	s.SetMirror(store, &mirrorTargets{repos: []string{"acme/app"}, readers: []string{"alice", "bob"}}, pusher)
 	return s
 }
 
@@ -198,9 +200,13 @@ func TestMirror_AFailedPushKeepsItsReasonWithoutTheTokenAndWaitsForAChange(t *te
 }
 
 // scriptedPusher answers each push with the next error in turn, nil for one that lands.
-type scriptedPusher struct{ errs []error }
+type scriptedPusher struct {
+	errs   []error
+	pushed int
+}
 
 func (p *scriptedPusher) Push(context.Context, string, string, map[string][]byte, string) (string, error) {
+	p.pushed++
 	err := p.errs[0]
 	p.errs = p.errs[1:]
 	return "c0ffee", err
@@ -235,6 +241,63 @@ func TestMirror_AFailureStreakTellsWhoSetItUpOnce(t *testing.T) {
 	assert.Empty(t, store.m.Error)
 	pass()
 	assert.Len(t, store.events, 2, "a failure after a push landed starts a new streak")
+}
+
+// A repository detached from the project may be another project's now, so the mirror stops writing there and says why.
+func TestMirror_StopsPushingToARepositoryTheProjectDetached(t *testing.T) {
+	store := &memMirrors{docs: []*Doc{{ID: "doc-plan-0001", Title: "Launch plan", Body: "Ship it.", Version: 1}}}
+	pusher := &scriptedPusher{errs: []error{nil, nil}}
+	targets := &mirrorTargets{repos: []string{"acme/app"}, readers: []string{"alice"}}
+	s := mirrorService(store, fakeAccess{can: true}, pusher)
+	s.SetMirror(store, targets, pusher)
+	_, err := s.SaveMirror(identitytest.OwnDevice(sessionCtx()), "project-1", "acme/app", "docs", true)
+	require.NoError(t, err)
+	require.NoError(t, s.MirrorPass(t.Context()))
+	require.Equal(t, 1, pusher.pushed)
+
+	targets.repos = []string{"acme/web"}
+	store.docs[0].Body, store.docs[0].Version = "Salaries for next year.", 2
+	require.NoError(t, s.MirrorPass(t.Context()))
+
+	assert.Equal(t, 1, pusher.pushed, "the project no longer has acme/app, yet its docs were still written there")
+	assert.Contains(t, store.m.Error, "acme/app is no longer attached to this project")
+	require.Len(t, store.events, 1, "whoever set the mirror up is told")
+	assert.Equal(t, TopicMirrorPushFailed, store.events[0].Topic)
+
+	targets.repos = []string{"acme/web", "acme/app"}
+	_, err = s.SyncMirror(identitytest.OwnDevice(sessionCtx()), "project-1")
+	require.NoError(t, err)
+	require.NoError(t, s.MirrorPass(t.Context()))
+	assert.Equal(t, 2, pusher.pushed, "attached again, Push now pushes")
+	assert.Empty(t, store.m.Error)
+}
+
+// Every push goes through pushAttached, so none writes to a repository the project has detached since.
+func TestMirror_OnlyPushAttachedPushes(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	require.NoError(t, err)
+	var pushers []string
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		require.NoError(t, err)
+		for _, decl := range file.Decls {
+			ast.Inspect(decl, func(n ast.Node) bool {
+				// Any .Push, so a pusher copied into a local or passed along is caught too.
+				if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Push" {
+					name := "a package-level declaration"
+					if fn, ok := decl.(*ast.FuncDecl); ok {
+						name = fn.Name.Name
+					}
+					pushers = append(pushers, path+": "+name)
+				}
+				return true
+			})
+		}
+	}
+	assert.Equal(t, []string{"mirror.go: pushAttached"}, pushers)
 }
 
 func pushTo(bare string) GitPusher {

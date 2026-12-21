@@ -55,6 +55,8 @@ Guards on what the repository holds, since anyone who can commit to it may not b
   over: the branch is read again once, and refused if it is now a person's. A commit's subject proves nothing.
 - git follows no redirect (`http.followRedirects=false`): the credential's header would go with it to whatever host the
   answer names. A repository that moved is refused until it is attached under its new name.
+- Each push checks the repository is still attached to the project, as saving does: one detached since may be another
+  project's, or read by people who were never the project's. A detached one is a failed push with that reason.
 - The folder can't be the root or have a part starting with a dot (`.git`, `.github`), whose contents a merge would replace.
 - Turning the mirror on mints the push credential first and refuses with a plain message when it can't: the App's
   default manifest asks only for Contents: Read, and widening that for every new App is left to the owner.

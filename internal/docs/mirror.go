@@ -225,11 +225,23 @@ func (s *Service) mirrorOne(ctx context.Context, m *Mirror) {
 	if hash == m.TriedHash {
 		return
 	}
-	pushed, err := s.pusher.Push(ctx, m.Repository, m.Path, files, m.PushedSHA)
+	pushed, err := s.pushAttached(ctx, m, files)
 	if err == nil {
 		m.PushedSHA = pushed
 	}
 	s.recordTry(ctx, m, hash, len(files), err)
+}
+
+// pushAttached is the mirror's only push: a repository the project detached since it was set up may be another project's now.
+func (s *Service) pushAttached(ctx context.Context, m *Mirror, files map[string][]byte) (string, error) {
+	repos, err := s.mirrorTargets.Repositories(ctx, m.ProjectID)
+	if err != nil {
+		return "", err
+	}
+	if !slices.Contains(repos, m.Repository) {
+		return "", fmt.Errorf("%w: %s is no longer attached to this project: attach it again, or pick another repository", apperrs.ErrInvalid, m.Repository)
+	}
+	return s.pusher.Push(ctx, m.Repository, m.Path, files, m.PushedSHA)
 }
 
 // recordTry writes only a changed outcome, as the write wakes the loop again; a failure after a landed push, or after
