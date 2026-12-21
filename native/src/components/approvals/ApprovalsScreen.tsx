@@ -8,11 +8,14 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RefreshList } from "@/components/RefreshList";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useFetchTokenApprovals } from "@/hooks/ApprovalHooks";
+import { statusAt } from "@/models/Approval";
+import { useClockStore } from "@/stores/clockStore";
 
 // A token's newest calls, the screen its approval notice opens; the token's own settings stay in the web app.
 export const ApprovalsScreen = ({ tokenId }: { tokenId: string }) => {
   const { data, error, isPending, isRefetching, refetch } = useFetchTokenApprovals(tokenId);
-  const waiting = data?.filter((a) => a.status === "pending").length ?? 0;
+  const now = useClockStore((st) => st.now);
+  const waiting = data?.filter((a) => statusAt(a, now) === "pending").length ?? 0;
   const header = (
     <ScreenHeader
       eyebrow={data?.[0]?.token_name}

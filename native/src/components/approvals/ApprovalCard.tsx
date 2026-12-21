@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useDecideApproval } from "@/hooks/ApprovalHooks";
 import { formatSendTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import type { Approval, ApprovalStatus } from "@/models/Approval";
+import { statusAt, type Approval, type ApprovalStatus } from "@/models/Approval";
 import { useClockStore } from "@/stores/clockStore";
 
 const states: Record<ApprovalStatus, { dot: string; label: string }> = {
@@ -21,11 +21,11 @@ const states: Record<ApprovalStatus, { dot: string; label: string }> = {
   expired: { dot: "bg-muted-foreground", label: "Expired" },
 };
 
-const detail = (a: Approval, now: number): string => {
-  if (a.status === "pending") return `did not run yet · expires ${formatSendTime(a.expires_at, now).toLowerCase()}`;
-  if (a.status === "approved") return "runs once when the agent calls it again";
-  if (a.status === "used") return "ran once";
-  if (a.status === "denied") return a.reason ? `did not run · ${a.reason}` : "did not run";
+const detail = (a: Approval, status: ApprovalStatus, now: number): string => {
+  if (status === "pending") return `did not run yet · expires ${formatSendTime(a.expires_at, now).toLowerCase()}`;
+  if (status === "approved") return "runs once when the agent calls it again";
+  if (status === "used") return "ran once";
+  if (status === "denied") return a.reason ? `did not run · ${a.reason}` : "did not run";
   return "nobody answered, so it did not run";
 };
 
@@ -36,7 +36,8 @@ export const ApprovalCard = ({ approval }: { approval: Approval }) => {
   const now = useClockStore((s) => s.now);
   const [reason, setReason] = useState("");
   const decide = useDecideApproval(approval);
-  const state = states[approval.status];
+  const status = statusAt(approval, now);
+  const state = states[status];
   const answering = decide.isPending ? decide.variables.approve : undefined;
   const answer = (approve: boolean) => decide.mutate({ approve, reason: approve ? "" : reason.trim() });
   return (
@@ -50,7 +51,7 @@ export const ApprovalCard = ({ approval }: { approval: Approval }) => {
           <View className={cn("size-2 rounded-full", state.dot)} aria-hidden />
           <Text className="flex-1 text-xs text-muted-foreground">
             <Text className="text-xs font-medium text-foreground">{state.label}</Text>
-            {` · ${detail(approval, now)}`}
+            {` · ${detail(approval, status, now)}`}
           </Text>
         </View>
       </View>
@@ -62,7 +63,7 @@ export const ApprovalCard = ({ approval }: { approval: Approval }) => {
           </Text>
         </View>
       </View>
-      {approval.status === "pending" && (
+      {status === "pending" && (
         <View className="gap-2">
           <Textarea
             aria-label="Reason, if you deny it"

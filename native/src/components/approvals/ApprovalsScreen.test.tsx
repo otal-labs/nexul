@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent } from "@testing-library/react-native";
+import { act, render, screen, userEvent } from "@testing-library/react-native";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { ApprovalsScreen } from "@/components/approvals/ApprovalsScreen";
 import type { Approval } from "@/models/Approval";
+import { useClockStore } from "@/stores/clockStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
 
@@ -30,6 +31,7 @@ const renderScreen = () =>
   );
 
 beforeEach(() => {
+  useClockStore.setState({ now: new Date("2026-12-21T10:01:00Z").getTime() });
   jest.mocked(api.post).mockReset();
   jest.mocked(api.get).mockReset().mockResolvedValue({ items: [waiting], total: 1 });
 });
@@ -58,6 +60,17 @@ describe("ApprovalsScreen", () => {
     await user.press(screen.getByRole("button", { name: "Deny stack_deploy" }));
 
     expect(api.post).toHaveBeenCalledWith("/api/auth/approvals/a1/deny", { reason: "wrong stack" });
+  });
+
+  test("a call whose time runs out while the screen is open reads expired and takes no answer, though no frame says so", async () => {
+    await renderScreen();
+    expect(await screen.findByText("Waiting for you")).toBeTruthy();
+
+    await act(() => useClockStore.setState({ now: new Date("2099-12-21T10:15:00Z").getTime() }));
+
+    expect(screen.getByText("Expired")).toBeTruthy();
+    expect(screen.getByText("Nothing waits. Each call runs only once you approve it.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve stack_deploy once" })).toBeNull();
   });
 
   test("Approve once runs the call without the reason typed for a denial", async () => {

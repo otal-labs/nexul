@@ -15,3 +15,7 @@ export interface Approval {
   decided_at?: string;
   used_at?: string;
 }
+
+// Expiry sends no frame, so a call whose time ran out while the screen was open reads expired, as the server would answer.
+export const statusAt = (a: Approval, now: number): ApprovalStatus =>
+  (a.status === "pending" || a.status === "approved") && now >= new Date(a.expires_at).getTime() ? "expired" : a.status;
