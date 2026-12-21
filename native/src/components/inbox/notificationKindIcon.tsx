@@ -19,6 +19,7 @@ import Lightbulb from "lucide-react-native/icons/lightbulb";
 import MessageCircleQuestion from "lucide-react-native/icons/message-circle-question-mark";
 import MessageSquareReply from "lucide-react-native/icons/message-square-reply";
 import MoonStar from "lucide-react-native/icons/moon-star";
+import PackageCheck from "lucide-react-native/icons/package-check";
 import Sparkles from "lucide-react-native/icons/sparkles";
 import UserPlus from "lucide-react-native/icons/user-plus";
 import type { LucideIcon } from "lucide-react-native";
@@ -62,6 +63,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.AgentAsked]: MessageCircleQuestion,
   [NotificationKind.BackupFailed]: DatabaseBackup,
   [NotificationKind.RestoreChanged]: DatabaseBackup,
+  [NotificationKind.ShippedDigest]: PackageCheck,
 };
 
 // The notices that carry a state draw their icon in its hue, the web's table; every other kind stays muted.

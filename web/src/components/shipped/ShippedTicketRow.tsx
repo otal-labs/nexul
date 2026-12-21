@@ -5,7 +5,8 @@ import { formatShortAgo } from "@/components/doc/docTime";
 import { ticketQuery } from "@/hooks/TicketHooks";
 import { useHoverPrefetch } from "@/hooks/useHoverPrefetch";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
-import { pullRequestsPhrase, shippedTicketPath, type ShippedTicket } from "@/models/Shipped";
+import { pullRequestsPhrase, type ShippedTicket } from "@nexul/client-core/shipped";
+import { shippedTicketPath } from "@/models/Shipped";
 import { formatFullTime } from "@/utils/TimeUtility";
 
 // Sized like HomeTicketRow: the done mark, the title on the time's baseline, the key and its pull requests under it.

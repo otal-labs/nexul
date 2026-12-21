@@ -50,6 +50,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.AgentAsked]: "Agent question",
   [NotificationKind.BackupFailed]: "Backup failed",
   [NotificationKind.RestoreChanged]: "Restore",
+  [NotificationKind.ShippedDigest]: "Weekly digest",
 };
 
 interface NotificationRowProps {

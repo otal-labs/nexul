@@ -1,6 +1,6 @@
 import { ShippedDeployRow } from "@/components/shipped/ShippedDeployRow";
 import { ShippedTicketRow } from "@/components/shipped/ShippedTicketRow";
-import type { Shipped } from "@/models/Shipped";
+import type { Shipped } from "@nexul/client-core/shipped";
 
 // Tickets first, then deploys, each with how many more the window holds than the rows show.
 export const ShippedList = ({ shipped }: { shipped: Shipped }) => {

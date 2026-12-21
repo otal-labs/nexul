@@ -8,6 +8,7 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { SettingsCard } from "@/components/SettingsCard";
 import { ProfileSection } from "@/components/settings/ProfileSection";
 import { SettingsRow } from "@/components/settings/SettingsRow";
+import { ShippedDigestCard } from "@/components/settings/ShippedDigestCard";
 import { SignOutButton } from "@/components/settings/SignOutButton";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { appearanceLabel, useAppearanceStore } from "@/stores/appearanceStore";
@@ -27,6 +28,7 @@ export const SettingsScreen = () => {
           <SettingsRow icon={MonitorSmartphone} label="Devices" onPress={() => router.push("/more/settings/devices")} />
           <SettingsRow icon={Building2} label="Workspace" meta={workspace?.name ?? ""} onPress={() => router.push("/more/settings/workspace")} />
         </SettingsCard>
+        <ShippedDigestCard />
         <SignOutButton />
       </View>
     </ScrollView>
