@@ -1,5 +1,6 @@
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import type { PlayRunStats } from "@nexul/client-core/playRunStats";
 import type { AnswerValue } from "@nexul/client-core/question";
 import { requires } from "@nexul/client-core/requires";
 import { isTrailActive, mergeLiveStep, type TrailState } from "@nexul/client-core/trail";
@@ -15,6 +16,7 @@ import { applyRunFrame, type PlayRun, type PlayRunsPage, type RunFrame, type Tra
 export const getTrailsKey = "getTrails";
 export const getTrailKey = "getTrail";
 export const getPlayRunsKey = "getPlayRuns";
+export const getPlayRunStatsKey = "getPlayRunStats";
 
 // The last state each run's frame carried, so one frame answers "did the state move" the same for every query it reaches.
 const seenStates = new Map<string, TrailState>();
@@ -98,6 +100,22 @@ const playRunsQuery = defineQuery({
 
 export const useFetchPlayRuns = (playId: string, waiting: boolean, limit: number) =>
   useQuery({ ...playRunsQuery.options(playId, waiting, limit), enabled: playId !== "" });
+
+// A state move can add a run or settle one, so it refetches the play's figures; a step leaves them be.
+const playRunStatsQuery = defineQuery({
+  key: getPlayRunStatsKey,
+  fetch: (workspaceId: string, playId: string) =>
+    api.get<PlayRunStats>(`/api/workspaces/${encodeURIComponent(workspaceId)}/plays/${encodeURIComponent(playId)}/stats`),
+  refreshes: {
+    "play.run": {
+      patch: (client, frame) => {
+        if (runStateChanged(frame)) void client.invalidateQueries({ queryKey: [getPlayRunStatsKey, frame.workspace_id, frame.play_id], exact: true });
+      },
+    },
+  },
+});
+
+export const useFetchPlayRunStats = (workspaceId: string, playId: string) => useQuery(playRunStatsQuery.options(workspaceId, playId));
 
 // shortcut: a running run older than the newest 20 of its play is left out; a workspace-wide active-runs route would lift it.
 const NOW_PAGE = 20;
