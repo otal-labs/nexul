@@ -11,8 +11,10 @@ stores, and pushes, pull requests and ticket links silently stop matching.
 Decision:
 
 - **The attachment stores the git host's repository id** (`project_repos.github_id`, migration 0289), unique when
-  set. Attaching reads it from the host; a delivery fills it on an attachment that has none, so repositories attached
-  before need no backfill pass at startup.
+  set. Attaching reads it from the host, and a delivery fills it on an attachment that has none. The boot pass that
+  already checks each attached repository's webhook first asks the host for the repository by its stored name: the
+  host answers an old name with the repository it became, so one renamed before its id was stored, with no delivery
+  since, takes its id and follows the new name. A read that fails changes nothing.
 - **Every webhook delivery is matched by id first, then by owner/name**, before anything is published: the receiver
   calls the workspace use-case `MatchDeliveredRepo`. Found by id under another owner/name means a rename or a
   transfer, and the stored name follows. Not found by id, the attachment is looked up by the former owner/name a
@@ -29,7 +31,6 @@ Decision:
 
 Consequences: downstream consumers keep matching by owner/name and need no change. A table that copies a repository's
 name has to add its statement to `repo_renames.sql`. A repository deleted and recreated under the same name has a new
-id, and keeps matching by name until someone detaches the old attachment. A repository renamed before its id was stored, with no
-delivery naming its former name since, is not found by either: nothing at startup asks the host, by decision.
+id, and keeps matching by name until someone detaches the old attachment. Each boot costs one more host call per attached repository.
 
 Decided: 2026-12-21

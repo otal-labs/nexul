@@ -368,6 +368,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	authSvc.SetDefaultWorkspace(defaultWorkspaceGate{svc: tenancySvc})
 	authSvc.SetPendingInviteResolver(pendingInviteResolverGate{svc: tenancySvc})
 	workspaceSvc := workspace.NewService(projects, store.Categories, store.TicketTypes, store.Statuses, accessSvc, workspaceGate{svc: tenancySvc})
+	repoHooks.repos = workspaceSvc
 	workspaceSvc.SetTicketProjects(workspaceTicketProjects{tickets: store.Tickets})
 	workspaceSvc.SetShipped(store.Shipped, accessSvc)
 	memoriesSvc := memories.NewService(store.Memories, accessSvc, memoriesProjectLookup{projects: store.Projects}, memoriesAttachmentsGate{svc: attachmentsSvc})

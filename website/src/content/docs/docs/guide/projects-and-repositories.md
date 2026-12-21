@@ -46,7 +46,7 @@ A repository belongs to one project. Attaching one that's already in another pro
 
 ### Renaming or moving a repository on GitHub
 
-Nexul knows an attached repository by its GitHub id as well as its name. When you rename it or transfer it to another account, the next delivery from GitHub (the rename itself, or the next push) moves its attachment, its services' build source, ticket links, issue sync, secret scans and docs mirror to the new name, so deploys and pull requests carry on. A repository attached before this learns its id from its next delivery. If you also attached the new name on its own, both stay attached and the old one stops matching: remove the one you don't want.
+Nexul knows an attached repository by its GitHub id as well as its name. When you rename it or transfer it to another account, the next delivery from GitHub (the rename itself, or the next push) moves its attachment, its services' build source, ticket links, issue sync, secret scans and docs mirror to the new name, so deploys and pull requests carry on. A repository renamed before Nexul knew its id catches up when the server next starts, as long as the GitHub App can still read it. If you also attached the new name on its own, both stay attached and the old one stops matching: remove the one you don't want.
 
 ## A tests repository
 

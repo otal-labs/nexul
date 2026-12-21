@@ -1,6 +1,8 @@
 package main
 
 import (
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -86,4 +89,33 @@ func TestGitWebhook_RenameAsTheFirstDeliveryStillFindsTheAttachment(t *testing.T
 	})
 
 	assertBuiltFrom(t, store, "globex", "web")
+}
+
+// TestRepoWebhooksEnsureAll_FollowsARepositoryRenamedBeforeItsIDWasStored: a repository renamed before the upgrade,
+// with no delivery since, has no id and no delivery to name it; the boot pass asks GitHub, which answers the old name
+// with what it became, and the attachment and its stack follow. A host that can't answer changes nothing.
+func TestRepoWebhooksEnsureAll_FollowsARepositoryRenamedBeforeItsIDWasStored(t *testing.T) {
+	t.Parallel()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	boot := func(host *fakeHookHost) *storage.Store {
+		store, _ := renameFixture(t)
+		hooks := newTestRepoWebhooks(host, "https://nexul.example")
+		hooks.repos = workspace.NewService(store.Projects, nil, nil, nil, nil, nil)
+		hooks.ensureAll(t.Context(), store.Projects.ListAllRepos, logger)
+		return store
+	}
+
+	t.Run("renamed", func(t *testing.T) {
+		t.Parallel()
+		store := boot(&fakeHookHost{repo: &gitprovider.Repo{ID: 42, Owner: "globex", Name: "web"}})
+		assertBuiltFrom(t, store, "globex", "web")
+		ref, err := store.Projects.GetRepoByGitHubID(t.Context(), 42)
+		require.NoError(t, err)
+		assert.Equal(t, "globex/web", ref.FullName)
+	})
+	t.Run("host can't answer", func(t *testing.T) {
+		t.Parallel()
+		store := boot(&fakeHookHost{})
+		assertBuiltFrom(t, store, "acme", "app")
+	})
 }
