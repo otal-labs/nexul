@@ -1,7 +1,7 @@
 import Timer from "lucide-react-native/icons/timer";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 
 import { trialCountdown, type DnsTrial } from "@nexul/client-core/dnsTrials";
 
@@ -12,9 +12,18 @@ import { Text } from "@/components/ui/text";
 import { useConfirmTrial, useFetchTrials, useRetryTrial } from "@/hooks/DnsTrialHooks";
 import { cn } from "@/lib/utils";
 
-// The countdown moves each second while a trial runs; the app-wide clock only ticks each minute.
-const useSecondsClock = (ticking: boolean): number => {
+// Each second while a trial counts down and the app is in front, as clockStore pauses in the background.
+const useSecondsClock = (trials: DnsTrial[]): number => {
   const [now, setNow] = useState(() => Date.now());
+  const [active, setActive] = useState(() => AppState.currentState === "active");
+  const ticking = active && trials.some((trial) => trial.state === "pending" && Date.parse(trial.deadline) > now);
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (status) => {
+      setActive(status === "active");
+      setNow(Date.now());
+    });
+    return () => subscription.remove();
+  }, []);
   useEffect(() => {
     if (!ticking) return;
     const timer = setInterval(() => setNow(Date.now()), 1_000);
@@ -27,10 +36,10 @@ const useSecondsClock = (ticking: boolean): number => {
 export const DnsTrialBanner = () => {
   const { data: trials } = useFetchTrials();
   const shown = trials ?? [];
-  const now = useSecondsClock(shown.some((trial) => trial.state !== "failed"));
+  const now = useSecondsClock(shown);
   if (shown.length === 0) return null;
   return (
-    <View accessibilityLiveRegion="polite" className="border-t border-border bg-card">
+    <View className="border-t border-border bg-card">
       {shown.map((trial, i) => (
         <View key={trial.id} className={cn(i > 0 && "border-t border-border")}>
           {trial.state === "failed" && <FailedTrialRow trial={trial} />}
@@ -48,16 +57,18 @@ const OpenTrialRow = ({ trial, left }: { trial: DnsTrial; left: number }) => {
     <View className="gap-2 px-4 py-2.5">
       <View className="flex-row items-center gap-3">
         <Icon as={Timer} size={16} className="text-warning" />
-        <Text className="min-w-0 flex-1 text-row">
-          <Text className="text-row font-medium">{trial.label}</Text>
-          {" is on trial. "}
+        <View className="min-w-0 flex-1">
+          {/* Announced when a trial arrives or starts reverting; the countdown beside it stays out of the live region. */}
+          <Text accessibilityLiveRegion="polite" className="text-row">
+            <Text className="text-row font-medium">{trial.label}</Text>
+            {reverting ? " is on trial. Reverting…" : " is on trial."}
+          </Text>
           {!reverting && (
-            <>
+            <Text className="text-row">
               Reverts in <Text className="font-mono text-row">{trialCountdown(left)}</Text> unless confirmed.
-            </>
+            </Text>
           )}
-          {reverting && "Reverting…"}
-        </Text>
+        </View>
       </View>
       {!reverting && (
         <View className="flex-row justify-end">
@@ -90,7 +101,7 @@ const FailedTrialRow = ({ trial }: { trial: DnsTrial }) => {
     <View className="gap-2 px-4 py-2.5">
       <View className="flex-row items-center gap-3">
         <Icon as={TriangleAlert} size={16} className="text-destructive" />
-        <Text className="min-w-0 flex-1 text-row">
+        <Text accessibilityLiveRegion="polite" className="min-w-0 flex-1 text-row">
           {"Reverting "}
           <Text className="text-row font-medium">{trial.label}</Text>
           {" failed."}

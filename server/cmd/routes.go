@@ -715,7 +715,7 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("GET", "/api/dns/trials", "List gateway and exposure changes still on trial, and those whose revert failed with what it left", "dns")
 	spec.Register("GET", "/api/dns/trial-settings", "Whether gateway and exposure creates go on trial", "dns")
 	spec.Register("PUT", "/api/dns/trial-settings", "Turn changes on trial on or off (Owner, browser session only)", "dns")
-	spec.Register("POST", "/api/dns/trials/{trialID}/confirm", "Keep a change on trial, or what its failed revert left (browser session only)", "dns")
+	spec.Register("POST", "/api/dns/trials/{trialID}/confirm", "Keep a change on trial, or what its failed revert left (own session, web or phone)", "dns")
 	spec.Register("POST", "/api/dns/trials/{trialID}/revert", "Retry a change's failed revert", "dns")
 	spec.Register("GET", "/api/connectors", "List connectors and their connection status", "connectors")
 	spec.Register("GET", "/api/connectors/managers", "Needs connectors:read on any connector: the secrets managers the server holds a token for, each as its reference scheme and a state (ready, token rejected or unreachable)", "connectors")

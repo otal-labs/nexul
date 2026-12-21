@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { AppState } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 import { api } from "@/api/client";
 import { DnsTrialBanner } from "@/components/DnsTrialBanner";
+import { getDnsTrialsKey } from "@/hooks/DnsTrialHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
@@ -20,9 +22,9 @@ const mockServer = (instancePermissions: string[], trials: unknown[]) =>
     return Promise.reject(new Error(`unexpected ${url}`));
   });
 
-const renderBanner = () =>
+const renderBanner = (client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <DnsTrialBanner />
     </QueryClientProvider>,
   );
@@ -62,4 +64,25 @@ test("a trial past its deadline offers no Keep, since the server is reverting it
 
   expect(await screen.findByText(/Reverting…/)).toBeTruthy();
   expect(screen.queryByLabelText("Keep Gateway acme-edge")).toBeNull();
+});
+
+test("the countdown stops ticking once every trial is reverting", async () => {
+  mockServer(["dns:read", "dns:write"], [trial]);
+  Object.assign(AppState, { currentState: "active" });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const started = jest.spyOn(global, "setInterval");
+  const stopped = jest.spyOn(global, "clearInterval");
+  await renderBanner(client);
+  await screen.findByText(/Reverts in/);
+  const seconds = () => started.mock.calls.filter(([, ms]) => ms === 1_000).length;
+  expect(seconds()).toBe(1);
+  const timer = started.mock.results[started.mock.calls.findIndex(([, ms]) => ms === 1_000)]?.value;
+
+  await act(async () => client.setQueryData([getDnsTrialsKey], [{ ...trial, state: "reverting" }]));
+
+  expect(await screen.findByText(/Reverting…/)).toBeTruthy();
+  expect(stopped).toHaveBeenCalledWith(timer);
+  expect(seconds()).toBe(1);
+  started.mockRestore();
+  stopped.mockRestore();
 });

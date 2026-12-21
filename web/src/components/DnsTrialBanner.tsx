@@ -17,7 +17,7 @@ export const DnsTrialBanner = () => {
   if (shown.length === 0) return null;
 
   return (
-    <div role="status" aria-live="polite" className="animate-in fade-in-0 slide-in-from-top-1 border-b border-border bg-card duration-200 ease-out">
+    <div className="animate-in fade-in-0 slide-in-from-top-1 border-b border-border bg-card duration-200 ease-out">
       {shown.map((trial) => (
         <TrialRow key={trial.id} trial={trial} left={Date.parse(trial.deadline) - now} />
       ))}
@@ -37,13 +37,15 @@ const OpenTrialRow = ({ trial, left }: { trial: DnsTrial; left: number }) => {
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5" data-testid="dns-trial">
       <Timer className="size-4 shrink-0 text-warning" aria-hidden />
       <p className="min-w-0 flex-1 basis-40 text-sm">
-        <span className="font-semibold">{trial.label}</span> is on trial.{" "}
+        {/* Announced when a trial arrives or starts reverting; the countdown stays out of the live region. */}
+        <span role="status" aria-live="polite">
+          <span className="font-semibold">{trial.label}</span> is on trial.{reverting && " Reverting…"}
+        </span>{" "}
         {!reverting && (
           <>
             Reverts in <span className="font-mono tabular-nums">{trialCountdown(left)}</span> unless confirmed.
           </>
         )}
-        {reverting && "Reverting…"}
       </p>
       {!reverting && (
         <ActionButton permission="dns:write" verb="keep DNS changes" size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate(trial.id)}>
@@ -63,7 +65,7 @@ const FailedTrialRow = ({ trial }: { trial: DnsTrial }) => {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5" data-testid="dns-trial">
       <TriangleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
-      <p className="min-w-0 flex-1 basis-40 text-sm">
+      <p role="status" aria-live="polite" className="min-w-0 flex-1 basis-40 text-sm">
         Reverting <span className="font-semibold">{trial.label}</span> failed.
         {left.length > 0 && ` Still in place: ${left.join(", ")}.`}
       </p>
