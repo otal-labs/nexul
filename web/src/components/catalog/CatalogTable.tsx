@@ -1,13 +1,12 @@
+import { CATALOG_HEALTH_LABEL, SCORECARD_RULE_LABEL, type CatalogEntry, type CatalogHealth } from "@nexul/client-core/catalog";
 import { Link } from "react-router";
 
 import { OverflowCount } from "@/components/OverflowCount";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
-import { SCORECARD_RULE_LABEL, type CatalogEntry, type CatalogHealth } from "@/models/Catalog";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 const healthDot: Record<CatalogHealth, string> = { ok: "bg-success", degraded: "bg-warning-mark", down: "bg-destructive" };
-const healthLabel: Record<CatalogHealth, string> = { ok: "Up", degraded: "Degraded", down: "Down" };
 
 const cell = "px-3 py-2.5 align-top";
 const head = "px-3 pb-2 text-left text-xs font-medium text-muted-foreground";
@@ -61,7 +60,7 @@ export const CatalogTable = ({ entries, projectNames }: CatalogTableProps) => {
               <td className={cell}>
                 <span className="inline-flex items-center gap-1.5">
                   <span aria-hidden className={cn("size-2 rounded-full", healthDot[entry.health])} />
-                  {healthLabel[entry.health]}
+                  {CATALOG_HEALTH_LABEL[entry.health]}
                 </span>
               </td>
               <td className={cn(cell, "text-right tabular-nums", entry.open_tickets === 0 && "text-muted-foreground")}>{entry.open_tickets}</td>

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { CatalogEntry } from "@/models/Catalog";
-import { filterCatalog } from "@/utils/CatalogUtility";
+import { filterCatalog, type CatalogEntry } from "./catalog";
 
 const entry = (id: string, over: Partial<CatalogEntry>): CatalogEntry => ({
   id, name: id, machine: "m1", owner: "", health: "ok", last_deploy: null, open_tickets: 0, runbooks: 0,

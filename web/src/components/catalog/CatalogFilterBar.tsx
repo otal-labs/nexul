@@ -1,8 +1,8 @@
+import { SCORECARD_RULE_LABEL, SCORECARD_RULES, type CatalogFilter } from "@nexul/client-core/catalog";
+
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SCORECARD_RULE_LABEL, SCORECARD_RULES } from "@/models/Catalog";
 import type { Project } from "@/models/Project";
-import type { CatalogFilter } from "@/utils/CatalogUtility";
 
 const ANY = "any";
 
