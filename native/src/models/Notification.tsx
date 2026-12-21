@@ -33,6 +33,7 @@ export const NotificationKind = {
   MemoryProposed: "memory.proposed",
   AgentAsked: "chat.agent_asked",
   ApprovalRequested: "approval.requested",
+  AutoRunCapCrossed: "auto_play.cap_crossed",
   BackupFailed: "instance.backup_failed",
   DestinationSwitchedOff: "notification.destination_switched_off",
   RestoreChanged: "instance.restore_changed",
@@ -64,6 +65,8 @@ export const SubjectType = {
   Conversation: "conversation",
   // Opens the token's calls, each waiting one approved or denied there; the id is the token's.
   Approval: "approval",
+  // Opens on the notice's text and where the cap is lifted, in the web app; the id is the workspace's.
+  RunCaps: "run_caps",
   // Opens the notification destination under More, where it is switched back on.
   Destination: "destination",
   // Opens the instance's backups under More, with the notice's title; the id is the backup's name.

@@ -7,6 +7,7 @@ import type { PlayInput } from "@nexul/client-core/plays";
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { RunPlaySheet } from "@/components/plays/RunPlaySheet";
+import { useRunNoticeStore } from "@/stores/runNoticeStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));
@@ -61,6 +62,17 @@ describe("RunPlaySheet", () => {
     expect(await screen.findByText("None of your computers has this project.")).toBeTruthy();
     expect(screen.getByText(/Pick the computer on the web once/)).toBeTruthy();
     expect(mockRouter.back).not.toHaveBeenCalled();
+  });
+
+  test("a run started past a tripped loop breaker keeps the server's notice for its run screen", async () => {
+    const notice = "Fix with AI's loop breaker is tripped on this ticket; automatic runs wait for a reset";
+    jest.mocked(api.post).mockResolvedValue({ id: "r-7", target_type: "ticket", target_id: "t-1", notice });
+    await renderSheet();
+
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Run" }));
+
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith("/board/run/r-7"));
+    expect(useRunNoticeStore.getState().notices["r-7"]).toBe(notice);
   });
 
   test("starts the play on the ticket with this run's instructions, then opens the run", async () => {

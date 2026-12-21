@@ -16,6 +16,8 @@ export interface TrailQuestion {
 // Mirrors internal/plays.Trail, the persisted record of one play run, as the phone reads it.
 export interface Trail {
   id: string;
+  // What the starter is told as the run starts, such as a tripped loop breaker; only on the start's answer.
+  notice?: string;
   workspace_id: string;
   play_id: string;
   play_label: string;

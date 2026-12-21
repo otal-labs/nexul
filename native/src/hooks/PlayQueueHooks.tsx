@@ -5,7 +5,7 @@ import { isTrailActive } from "@nexul/client-core/trail";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
-import { isQueued, type PlayQueue, type PlayQueueItem, type PlayType } from "@/models/Play";
+import { isQueued, type PlayBreaker, type PlayQueue, type PlayQueueItem, type PlayType } from "@/models/Play";
 import type { RunFrame } from "@/models/Trail";
 
 export const getPlayQueueKey = "getPlayQueue";
@@ -23,6 +23,10 @@ const playQueueQuery = defineQuery({
   refreshes: {
     "play.queued": { patch: refetchTargetQueue },
     "play.queue_updated": { patch: refetchTargetQueue },
+    "auto_play.breaker_tripped": { patch: refetchTargetQueue },
+    "auto_play.breaker_reset": { patch: refetchTargetQueue },
+    // Switching the breaker off un-trips every breaker in the workspace at once.
+    "auto_play.caps_updated": "all",
   },
 });
 
@@ -110,5 +114,14 @@ export const useCancelQueuedRun = () => {
       refetchTargetQueue(client, item);
       refetchActiveTickets(client, item);
     },
+  });
+};
+
+// The ticket's developer may reset as an autoplays:write holder may, so the server holds the check.
+export const useResetBreaker = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("autoplays:write", (breakerId: string) => api.post<PlayBreaker>(`/api/plays/breakers/${breakerId}/reset`)),
+    onSuccess: (breaker) => refetchTargetQueue(client, breaker),
   });
 };

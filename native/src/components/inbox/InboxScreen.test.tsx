@@ -253,6 +253,17 @@ describe("InboxScreen", () => {
     expect(mockPush).toHaveBeenCalledWith("/inbox/approvals/tok-1", { withAnchor: true });
   });
 
+  test("tapping a run cap notice opens it by its own id, where the line says the cap is lifted on the web", async () => {
+    mockInbox([{ ...docNotification, id: "n-cap", kind: "auto_play.cap_crossed", subject_type: "run_caps", subject_id: "ws-1", subject_title: "Automatic runs this month: 80 of 100, 80% of the cap" }], []);
+    await renderScreen();
+    await screen.findByText("Automatic runs this month: 80 of 100, 80% of the cap");
+
+    await userEvent.setup().press(screen.getByRole("button", { name: /Automatic runs this month/ }));
+
+    expect(screen.getByText("Run cap")).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith("/inbox/run-caps/n-cap", { withAnchor: true });
+  });
+
   test("tapping an agent-question notice opens its conversation", async () => {
     mockInbox([{ ...docNotification, kind: "chat.agent_asked", subject_type: "conversation", subject_id: "c-1", subject_title: "Which branch holds the fix?" }], []);
     await renderScreen();

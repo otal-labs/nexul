@@ -8,6 +8,7 @@ import { ApiError } from "@/api/errors";
 import { RunScreen } from "@/components/plays/RunScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
 import type { Trail } from "@/models/Trail";
+import { useRunNoticeStore } from "@/stores/runNoticeStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: jest.fn(), deleteItemAsync: jest.fn() }));
@@ -58,6 +59,14 @@ beforeEach(() => {
 });
 
 describe("RunScreen", () => {
+  test("shows what the server told the starter as the run started, which the run itself never carries", async () => {
+    useRunNoticeStore.setState({ notices: { "r-1": "The loop breaker is tripped here" } });
+    await renderRun();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("The loop breaker is tripped here");
+    useRunNoticeStore.setState({ notices: {} });
+  });
+
   test("a run from an older server, which names no toolset, got every tool and no token of its own", async () => {
     await renderRun();
 

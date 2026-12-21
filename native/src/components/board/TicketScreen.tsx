@@ -176,7 +176,7 @@ export const TicketScreen = () => {
 
             <TicketEvidenceSection ticketId={ticket.id} projectId={ticket.project_id} />
 
-            <TargetPlaysSection targetType="ticket" targetId={ticket.id} projectId={ticket.project_id} stage={status?.kind} tab="board" />
+            <TargetPlaysSection targetType="ticket" targetId={ticket.id} projectId={ticket.project_id} stage={status?.kind} tab="board" developerId={ticket.developer_id} />
 
             <View className="gap-2">
               <Microheader>Description</Microheader>
