@@ -17,6 +17,9 @@ vi.mock("@/api/client", () => ({
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+const access = vi.hoisted(() => ({ areas: ["projects"] }));
+vi.mock("@/hooks/AccessHooks", () => ({ useAreaAccess: () => (area: string) => access.areas.includes(area) }));
+
 const computer = (id: string, name: string, projects: { id: string; repository?: string }[]) =>
   ({
     id,
@@ -54,6 +57,21 @@ describe("ProjectLinkForm", () => {
       return { data: {} };
     });
     mocks.put.mockReset().mockImplementation((_url: string, body: object) => Promise.resolve({ data: { project_id: "proj-1", ...body } }));
+    access.areas = ["projects"];
+  });
+
+  // The repositories route answers 403 without projects:read; read as none, every row showed a checkout for no repository.
+  it("says the role can't see the repositories, and shows no checkouts, without projects read", async () => {
+    access.areas = [];
+    renderForm();
+
+    const list = await screen.findByRole("list", { name: /this project's computers/i });
+    const rows = await within(list).findAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(screen.getByText("Your role can't see this project's repositories.")).toBeInTheDocument();
+    expect(within(list).queryByText("t3-app")).not.toBeInTheDocument();
+    expect(within(list).queryByRole("combobox")).not.toBeInTheDocument();
+    expect(mocks.get).not.toHaveBeenCalledWith("/api/projects/proj-1/repos");
   });
 
   it("lists the person's computers in order with the checkout a run would use on each", async () => {

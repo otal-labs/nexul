@@ -2,6 +2,7 @@ import { useFormContext, useWatch } from "react-hook-form";
 
 import { ProjectComputerRow } from "@/components/settings/ProjectComputerRow";
 import { RankedComputersField } from "@/components/settings/RankedComputersField";
+import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useListComputers } from "@/hooks/PairingHooks";
 import { useFetchProjectRepos } from "@/hooks/ProjectHooks";
 import type { ProjectLinkFormData } from "@/models/Pairing";
@@ -19,7 +20,9 @@ export const ProjectComputersField = ({ projectId, projectName }: ProjectCompute
   const ids = useWatch({ control, name: "computers" });
   const checkouts = useWatch({ control, name: "checkouts" });
   const { data: own = [] } = useListComputers();
-  const { data: repos = [] } = useFetchProjectRepos(projectId);
+  const can = useAreaAccess(projectId);
+  const readsRepos = !!can?.("projects");
+  const { data: repos = [] } = useFetchProjectRepos(readsRepos ? projectId : undefined);
   const remotes = projectRemotes(repos);
   const dirty = { shouldDirty: true };
 
@@ -31,6 +34,7 @@ export const ProjectComputersField = ({ projectId, projectName }: ProjectCompute
         own={own}
         ids={ids}
         onChange={(next) => setValue("computers", next, dirty)}
+        note={can && !readsRepos && <p className="mt-1.5 text-xs text-muted-foreground">Your role can't see this project's repositories.</p>}
         renderRow={({ id, rank, controls }) => {
           const computer = own.find((c) => c.id === id);
           return (
@@ -40,7 +44,7 @@ export const ProjectComputersField = ({ projectId, projectName }: ProjectCompute
                 projectName={projectName}
                 computer={computer}
                 rank={rank}
-                checkouts={repoCheckouts(computer, checkouts, remotes)}
+                checkouts={readsRepos ? repoCheckouts(computer, checkouts, remotes) : []}
                 controls={controls}
                 onPick={(repository, harnessProjectId) =>
                   setValue("checkouts", withCheckout(checkouts, computer.id, repository, harnessProjectId), dirty)
