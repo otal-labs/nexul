@@ -148,13 +148,14 @@ describe("DeployScreen Diagnose", () => {
     expect(screen.queryByRole("button", { name: "Diagnose" })).toBeNull();
   });
 
-  test("is left out on a deploy that succeeded", async () => {
+  test("is left out on a deploy that succeeded, which never reads the plays", async () => {
     deploy = { ...deploy, status: "healthy" };
     await renderScreen();
 
     expect(await screen.findByText("pulling image")).toBeTruthy();
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/workspaces/ws-1/plays/applicable?project_id=p-1&type=stack"));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/stacks/s-1"));
     expect(screen.queryByRole("button", { name: "Diagnose" })).toBeNull();
+    expect(api.get).not.toHaveBeenCalledWith("/api/workspaces/ws-1/plays/applicable?project_id=p-1&type=stack");
   });
 
   test("on a failed deploy opens the run sheet for Investigate a crash on the stack, naming the deploy", async () => {

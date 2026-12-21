@@ -12,8 +12,9 @@ export const DiagnoseDeployRow = ({ deploy }: { deploy: Deploy }) => {
   const router = useRouter();
   const { data: stack } = useFetchStack(deploy.stack_id);
   const projectId = stack?.project_id ?? "";
-  const play = useInvestigatePlay(projectId);
-  if (deploy.status !== DeployStatus.Failed || !stack || !play) return null;
+  const failed = deploy.status === DeployStatus.Failed;
+  const play = useInvestigatePlay(projectId, failed);
+  if (!failed || !stack || !play) return null;
   const params = { playId: play.id, label: play.label, targetType: "stack", targetId: stack.id, projectId, stage: "", deployId: deploy.id };
   return (
     <View className="px-4 pb-3">
