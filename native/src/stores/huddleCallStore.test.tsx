@@ -1,3 +1,4 @@
+import { waitFor } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
 
 import { api } from "@/api/client";
@@ -21,6 +22,7 @@ type MockHandler = (reason?: number) => void;
 
 interface FakeRoom {
   handlers: Map<string, MockHandler>;
+  connect: jest.Mock;
   disconnect: jest.Mock;
 }
 
@@ -35,7 +37,7 @@ jest.mock("livekit-client", () => {
         this.localParticipant.isMicrophoneEnabled = on;
       },
     };
-    connect = async () => undefined;
+    connect = jest.fn(async () => undefined);
     disconnect = jest.fn(async () => undefined);
     constructor() {
       rooms.push(this);
@@ -65,7 +67,8 @@ describe("huddleCallStore", () => {
     post.mockResolvedValue(token);
     rooms.length = 0;
     mockNative.missing = false;
-    mockNative.startAudioSession.mockClear();
+    mockNative.startAudioSession.mockReset();
+    mockNative.stopAudioSession.mockReset();
   });
 
   test("a build without LiveKit's native module says to update and asks for no token", async () => {
@@ -122,5 +125,53 @@ describe("huddleCallStore", () => {
     expect(useHuddleCallStore.getState()).toMatchObject({ status: "idle", conversationId: null, failure: null });
     expect(rooms[0]?.disconnect).toHaveBeenCalled();
     expect(post).toHaveBeenCalledWith("/api/voice/c1/leave");
+  });
+
+  // The first start waits for its release; later ones finish at once. Each start and stop lands in `audio` in the order it finishes.
+  const holdFirstAudioStart = () => {
+    const audio: string[] = [];
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    mockNative.startAudioSession.mockImplementationOnce(async () => {
+      await held;
+      audio.push("start");
+      return undefined;
+    });
+    mockNative.startAudioSession.mockImplementation(async () => {
+      audio.push("start");
+      return undefined;
+    });
+    mockNative.stopAudioSession.mockImplementation(async () => {
+      audio.push("stop");
+      return undefined;
+    });
+    return { audio, release };
+  };
+
+  test("Leave pressed while the audio session starts leaves no audio session running and connects no room", async () => {
+    const { audio, release } = holdFirstAudioStart();
+    const joining = useHuddleCallStore.getState().join("c1");
+    await waitFor(() => expect(mockNative.startAudioSession).toHaveBeenCalled());
+
+    useHuddleCallStore.getState().leave();
+    release();
+    await joining;
+
+    expect(useHuddleCallStore.getState().status).toBe("idle");
+    expect(audio.at(-1)).toBe("stop");
+    expect(rooms[0]?.connect).not.toHaveBeenCalled();
+  });
+
+  test("joining another thread while the first one's audio session starts keeps the new call's audio", async () => {
+    const { audio, release } = holdFirstAudioStart();
+    const first = useHuddleCallStore.getState().join("c1");
+    await waitFor(() => expect(mockNative.startAudioSession).toHaveBeenCalled());
+
+    await useHuddleCallStore.getState().join("c2");
+    release();
+    await first;
+
+    expect(useHuddleCallStore.getState()).toMatchObject({ conversationId: "c2", status: "connected" });
+    expect(audio.at(-1)).toBe("start");
   });
 });

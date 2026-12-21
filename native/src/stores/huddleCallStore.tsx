@@ -113,6 +113,11 @@ export const useHuddleCallStore = create<HuddleCallStore>((set, get) => {
           end(conversationId, removed ? "You were taken out of the huddle: you can no longer open this conversation" : "The huddle disconnected");
         });
         await livekit.AudioSession.startAudioSession();
+        if (seq !== joinSeq) {
+          // Leave's stop ran before this start finished; a newer join owns the session and keeps it.
+          if (get().status === "idle") void livekit.AudioSession.stopAudioSession();
+          return;
+        }
         await room.connect(token.ws_url, token.token);
         if (seq !== joinSeq) return void room.disconnect();
         if (mic) await room.localParticipant.setMicrophoneEnabled(true).catch(() => undefined);
