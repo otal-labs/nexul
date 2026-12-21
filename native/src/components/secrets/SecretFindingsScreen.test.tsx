@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent } from "@testing-library/react-native";
+import { act, render, screen, userEvent } from "@testing-library/react-native";
 
 import type { SecretFinding } from "@nexul/client-core/secretFindings";
 
@@ -75,14 +75,20 @@ test("a viewer the server refuses gets the plain refusal and no finding", async 
   expect(screen.queryByText("config/dev.env:3")).toBeNull();
 });
 
-test("a push's frame brings its new finding into the open list", async () => {
+test("a push's frame refetches only the repository it names and brings its new finding into the open list", async () => {
   open = [];
   serve();
   await renderWith(<SecretFindingsScreen />);
   expect(await screen.findByText("No secrets found.")).toBeTruthy();
+  const findingsReads = () => jest.mocked(api.get).mock.calls.filter(([url]) => url === findingsUrl(false)).length;
+  const before = findingsReads();
 
   open = [finding];
-  dispatch(client)({ topic: "secret_scan.found", type: "event", payload: { project_id: "p-1", owner: "acme", repo: "api", commit: "c0ffee", found: 1, held: 0 } });
+  const pushed = (repo: string) => ({ topic: "secret_scan.found", type: "event", payload: { project_id: "p-1", owner: "acme", repo, commit: "c0ffee", found: 1, held: 0 } });
+  await act(async () => dispatch(client)(pushed("web")));
+  expect(findingsReads()).toBe(before);
+
+  dispatch(client)(pushed("api"));
 
   expect(await screen.findByText("config/dev.env:3")).toBeTruthy();
   expect(screen.getByText("GITHUB_TOKEN=ghp_****")).toBeTruthy();

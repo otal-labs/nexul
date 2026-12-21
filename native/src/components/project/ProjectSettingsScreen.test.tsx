@@ -32,8 +32,9 @@ let view: StatusPageView;
 let mail: ProjectMailAddress;
 let client: QueryClient;
 
-const statusReads = () => jest.mocked(api.get).mock.calls.filter(([url]) => url.endsWith("/status-page")).length;
-const mailReads = () => jest.mocked(api.get).mock.calls.filter(([url]) => url.endsWith("/mail-address")).length;
+const reads = (path: string) => jest.mocked(api.get).mock.calls.filter(([url]) => url.endsWith(path)).length;
+const statusReads = () => reads("/status-page");
+const mailReads = () => reads("/mail-address");
 
 const renderScreen = async () => {
   jest.mocked(api.get).mockImplementation((url: string) => {
@@ -43,6 +44,7 @@ const renderScreen = async () => {
     if (url === "/api/projects/p-1") return Promise.resolve(project);
     if (url === "/api/projects/p-1/status-page") return Promise.resolve(view);
     if (url === "/api/projects/p-1/mail-address") return Promise.resolve(mail);
+    if (url === "/api/projects/p-1/secret-scans") return Promise.resolve([{ project_id: "p-1", owner: "acme", repo: "api", enabled: true, skipped: 0, open: 2 }]);
     return Promise.reject(new Error(`unexpected ${url}`));
   });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -72,6 +74,19 @@ describe("ProjectSettingsScreen", () => {
     expect(screen.queryByText("Status page")).toBeNull();
     expect(statusReads()).toBe(0);
     expect(mailReads()).toBe(0);
+  });
+
+  test("a viewer who can read the project but not its repositories never asks for their scans", async () => {
+    me = { role_name: "Member", permissions: ["projects:read"], show_locked_actions: false };
+    await renderScreen();
+
+    expect(await screen.findByText("Repositories")).toBeTruthy();
+    expect(reads("/secret-scans")).toBe(0);
+    expect(screen.queryByText("2 open")).toBeNull();
+
+    me = { role_name: "Member", permissions: ["projects:read", "repositories:read"], show_locked_actions: false };
+    await act(async () => client.invalidateQueries());
+    expect(await screen.findByText("2 open")).toBeTruthy();
   });
 
   test("a page that is off shows no address to open or copy", async () => {

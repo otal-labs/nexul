@@ -27,30 +27,27 @@ const scanLine = (scan: SecretScan | undefined): { label: string; dot: string } 
 
 interface RepoRowProps {
   repo: RepoRef;
-  scan: SecretScan | undefined;
+  line: { label: string; dot: string } | undefined;
   first: boolean;
   onOpen: (() => void) | undefined;
 }
 
-const RepoRow = ({ repo, scan, first, onOpen }: RepoRowProps) => {
-  const line = scanLine(scan);
-  return (
-    <Pressable
-      role={onOpen ? "button" : undefined}
-      accessibilityLabel={`${repo.full_name}, ${line.label}`}
-      disabled={!onOpen}
-      onPress={onOpen}
-      className={cn("min-h-14 flex-row items-center gap-3 px-4 py-3", onOpen && "active:bg-accent", !first && "border-t border-border")}
-    >
-      <Text numberOfLines={2} className="min-w-0 flex-1 font-mono text-row">
-        {repo.full_name}
-      </Text>
-      <View className={cn("size-2 rounded-full", line.dot)} />
-      <Text className="text-row text-muted-foreground">{line.label}</Text>
-      {onOpen && <Icon as={ChevronRight} size={16} className="text-muted-foreground" />}
-    </Pressable>
-  );
-};
+const RepoRow = ({ repo, line, first, onOpen }: RepoRowProps) => (
+  <Pressable
+    role={onOpen ? "button" : undefined}
+    accessibilityLabel={line ? `${repo.full_name}, ${line.label}` : repo.full_name}
+    disabled={!onOpen}
+    onPress={onOpen}
+    className={cn("min-h-14 flex-row items-center gap-3 px-4 py-3", onOpen && "active:bg-accent", !first && "border-t border-border")}
+  >
+    <Text numberOfLines={2} className="min-w-0 flex-1 font-mono text-row">
+      {repo.full_name}
+    </Text>
+    {line && <View className={cn("size-2 rounded-full", line.dot)} />}
+    {line && <Text className="text-row text-muted-foreground">{line.label}</Text>}
+    {onOpen && <Icon as={ChevronRight} size={16} className="text-muted-foreground" />}
+  </Pressable>
+);
 
 // A project's repositories and how each one's secret scan stands; a repository whose findings the viewer may see opens them.
 export const ProjectReposScreen = () => {
@@ -78,7 +75,8 @@ export const ProjectReposScreen = () => {
             <View className="overflow-hidden rounded-xl border border-border bg-card">
               {repos.data.map((repo, i) => {
                 const scan = secretScanOf(scans, repo.owner, repo.name);
-                return <RepoRow key={repo.full_name} repo={repo} scan={scan} first={i === 0} onOpen={open(scan)} />;
+                // No scans means the viewer may not read them (or they are loading), which is not "Scan off".
+                return <RepoRow key={repo.full_name} repo={repo} line={scans && scanLine(scan)} first={i === 0} onOpen={open(scan)} />;
               })}
             </View>
           )}

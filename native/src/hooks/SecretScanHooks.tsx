@@ -1,9 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { requires } from "@nexul/client-core/requires";
 import type { SecretFinding, SecretScan } from "@nexul/client-core/secretFindings";
 
 import { api } from "@/api/client";
+import { useActionState } from "@/hooks/useActionState";
 import { defineQuery } from "@/lib/liveQuery";
 import type { ReleasePage } from "@/models/Release";
 import type { RepoRef } from "@/models/Project";
@@ -31,7 +32,17 @@ const secretScansQuery = defineQuery({
   refreshes: { "secret_scan.found": byProject, "secret_scan.changed": byProject },
 });
 
-export const useFetchSecretScans = (projectId: string | undefined) => useQuery({ ...secretScansQuery.options(projectId), enabled: !!projectId });
+// The server refuses the scans without repositories:read, so a viewer without it asks nothing and sees no scan state.
+export const useFetchSecretScans = (projectId: string | undefined) => {
+  const canRead = useActionState({ permission: "repositories:read", projectId }).state === "live";
+  return useQuery({ ...secretScansQuery.options(projectId), enabled: !!projectId && canRead });
+};
+
+// A frame names its repository, so only that repository's lists refetch.
+const byRepo = {
+  patch: (client: QueryClient, p: { project_id: string; owner: string; repo: string }) =>
+    void client.invalidateQueries({ queryKey: [getSecretFindingsKey, p.project_id, p.owner, p.repo] }),
+};
 
 // The newest 100 of one repository's findings; with dismissed, the dismissed ones too, as on the web.
 const secretFindingsQuery = defineQuery({
@@ -40,7 +51,7 @@ const secretFindingsQuery = defineQuery({
     api.get<ReleasePage<SecretFinding>>(
       `/api/projects/${projectId}/secret-findings?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}&dismissed=${dismissed}&limit=100`,
     ),
-  refreshes: { "secret_scan.found": byProject, "secret_scan.changed": byProject },
+  refreshes: { "secret_scan.found": byRepo, "secret_scan.changed": byRepo },
 });
 
 export const useFetchSecretFindings = (projectId: string | undefined, owner: string, repo: string, dismissed: boolean) =>
