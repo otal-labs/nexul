@@ -2,9 +2,8 @@
 # path is shown on other tabs and phones, so its write publishes a frame naming it, and they refetch instead of offering
 # a stale value. One row per such route, checked by TestLiveSettings_EverySettingNamesItsFrame.
 #
-#   PUT /path <topic>      the live topic the write publishes
-#   PUT /path none <why>   no other client shows it live
-#   PUT /path open         predates this ledger with no frame; never added, only fixed
+#   PUT /path <topic>   the live topic the write publishes
+#   PUT /path open      predates this ledger with no frame, named in openSettings; never added, only fixed
 #
 PUT /api/auth/settings open
 PUT /api/calendar-feed calendar.feed_changed
