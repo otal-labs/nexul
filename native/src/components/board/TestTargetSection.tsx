@@ -1,7 +1,7 @@
 import ExternalLink from "lucide-react-native/icons/external-link";
 import { Linking, Pressable, View } from "react-native";
 
-import { targetRunsLine } from "@nexul/client-core/ticketEvidence";
+import { TestTargetKind, noTestTargetLine, targetRunsLine } from "@nexul/client-core/ticketEvidence";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
@@ -21,7 +21,7 @@ export const TestTargetSection = ({ ticketId }: { ticketId: string }) => {
       {error && <ErrorDisplay error={error} className="px-0" />}
       {target?.url === "" && (
         <Text role="status" className="px-1 text-row text-muted-foreground">
-          No test environment yet. Testing never uses production, so add a branch deploy rule with its own network in the web app.
+          {noTestTargetLine} in the web app.
         </Text>
       )}
       {target && target.url !== "" && (
@@ -35,8 +35,8 @@ export const TestTargetSection = ({ ticketId }: { ticketId: string }) => {
             <Icon as={ExternalLink} size={14} className="text-muted-foreground" />
             <Text className="shrink font-mono text-sm">{target.url}</Text>
           </Pressable>
-          {target.kind === "shared" && <Text className="text-xs text-muted-foreground">Shared, may include other changes.</Text>}
-          {target.kind === "preview" && target.branch && (
+          {target.kind === TestTargetKind.Shared && <Text className="text-xs text-muted-foreground">Shared, may include other changes.</Text>}
+          {target.kind === TestTargetKind.Preview && target.branch && (
             <Text className="text-xs text-muted-foreground">
               Preview of <Text className="font-mono text-xs text-muted-foreground">{target.branch}</Text>
             </Text>

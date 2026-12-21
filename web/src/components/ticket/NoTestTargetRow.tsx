@@ -1,5 +1,7 @@
 import { Link } from "react-router";
 
+import { noTestTargetLine } from "@nexul/client-core/ticketEvidence";
+
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useFetchStacks } from "@/hooks/StackHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
@@ -16,7 +18,7 @@ export const NoTestTargetRow = ({ projectId }: NoTestTargetRowProps) => {
   const stack = stacks?.find((s) => !s.derived_from);
   return (
     <p role="status" className="mx-2 rounded-lg border border-border px-3 py-2.5 text-xs text-muted-foreground">
-      No test environment yet. Testing never uses production, so add a branch deploy rule with its own network
+      {noTestTargetLine}
       {stack && canOpenStack && (
         <>
           {" in "}

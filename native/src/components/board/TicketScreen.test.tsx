@@ -292,6 +292,13 @@ describe("TicketScreen", () => {
     const client = await renderScreen();
     expect(await screen.findByText("runs abcdef1")).toBeTruthy();
     expect(screen.getByText("https://pr-12.example.com")).toBeTruthy();
+    const targetCalls = () => jest.mocked(api.get).mock.calls.filter(([url]) => url === "/api/tickets/t-1/test-target").length;
+
+    // A running deploy sends a frame on every log flush; none of them can change the target.
+    await act(async () => {
+      dispatch(client)({ topic: "deploy.updated", type: "event", payload: { id: "d-2", status: "running", stack_id: "s-1" } });
+    });
+    expect(targetCalls()).toBe(1);
 
     commit = "fedcba9876";
     await act(async () => {

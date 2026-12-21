@@ -2,11 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { requires } from "@nexul/client-core/requires";
+import type { TestTarget } from "@nexul/client-core/ticketEvidence";
 
 import { api, errorMessage } from "@/api/client";
 import { ticketChanged } from "@/hooks/TicketCache";
 import type { Ticket } from "@/models/Ticket";
-import type { TestFailFormData, TestTarget } from "@/models/TicketTest";
+import type { TestFailFormData } from "@/models/TicketTest";
 
 export const getTestTargetKey = "getTestTarget";
 

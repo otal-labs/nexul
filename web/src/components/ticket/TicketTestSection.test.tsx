@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/api/client";
 import { TicketTestSection } from "@/components/ticket/TicketTestSection";
 import type { Ticket } from "@/models/Ticket";
-import type { TestTarget } from "@/models/TicketTest";
+import type { TestTarget } from "@nexul/client-core/ticketEvidence";
 
 const access = vi.hoisted(() => ({ areas: ["stacks"] as string[] }));
 vi.mock("@/hooks/AccessHooks", () => ({ useAreaAccess: () => (area: string) => access.areas.includes(area) }));
