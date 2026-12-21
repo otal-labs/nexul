@@ -1,3 +1,5 @@
+import { pairedThroughRunner } from "@nexul/client-core/addComputer";
+
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { AlreadyDone } from "@/components/welcome/AlreadyDone";
@@ -5,7 +7,6 @@ import { ComputerFlow } from "@/components/welcome/ComputerFlow";
 import { ContinueButton, WelcomeFooter } from "@/components/welcome/WelcomeFooter";
 import { useListComputers } from "@/hooks/PairingHooks";
 import { useDoneOnArrival } from "@/hooks/useWelcomeFlow";
-import { pairedThroughRunner } from "@/models/ComputerChecks";
 import type { Computer } from "@/models/Pairing";
 
 const computerLabel = (computers: Computer[]) => {

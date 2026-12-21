@@ -5,7 +5,7 @@ import { AlreadyDone } from "@/components/welcome/AlreadyDone";
 import { ContinueButton, WelcomeFooter } from "@/components/welcome/WelcomeFooter";
 import { ConnectCodePanel } from "@/components/you/ConnectCodePanel";
 import { useDoneOnArrival, useWelcomeFlow } from "@/hooks/useWelcomeFlow";
-import type { Check } from "@/models/ComputerChecks";
+import type { Check } from "@nexul/client-core/addComputer";
 import { formatShortDate } from "@/utils/TimeUtility";
 
 const PHONE_GUIDE = "https://nexul.io/docs/guide/phone-app/";

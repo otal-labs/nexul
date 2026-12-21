@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 
-import type { Check, CheckState } from "@/models/ComputerChecks";
+import type { Check, CheckState } from "@nexul/client-core/addComputer";
 import { cn } from "@/lib/utils";
 
 // Status is the only colour on the dialog; waiting stays monochrome and pulses.

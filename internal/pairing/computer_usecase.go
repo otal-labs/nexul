@@ -105,9 +105,9 @@ func (s *Service) AddComputer(own identity.OwnDevice, userID, name string) (*Com
 	return &ComputerEnrollment{Computer: computer, Enrollment: withAgentPrompt(enrollment)}, nil
 }
 
-// errNotOnOwnDevice refuses minting a computer's install command to anything but its person's own browser: the command
+// errNotOnOwnDevice refuses minting a computer's install command to anything but its person's own device: the command
 // adds a computer that agents then run on, so a token or an agent may only ask for it (ADR 0295).
-var errNotOnOwnDevice = fmt.Errorf("%w: only you can add a computer, from Nexul's web app signed in as yourself: open Computers and press Add a computer, "+
+var errNotOnOwnDevice = fmt.Errorf("%w: only you can add a computer, from Nexul's web or phone app signed in as yourself: open Computers and press Add a computer, "+
 	"which also gives a line to paste to an agent on that computer", apperrs.ErrForbidden)
 
 // withAgentPrompt adds the sentence that hands the install to an agent on the computer, when the runner gave its steps.

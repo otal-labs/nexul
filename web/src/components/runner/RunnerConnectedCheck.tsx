@@ -2,7 +2,7 @@ import { Server } from "lucide-react";
 
 import { CheckRow } from "@/components/pairing/CheckRow";
 import { useRunners } from "@/hooks/RunnerHooks";
-import type { Check } from "@/models/ComputerChecks";
+import type { Check } from "@nexul/client-core/addComputer";
 import type { Runner } from "@/models/Runner";
 
 const serverCheck = (runner: Runner | undefined): Check => {

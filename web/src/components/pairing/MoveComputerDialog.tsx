@@ -1,3 +1,5 @@
+import { pairedThroughRunner } from "@nexul/client-core/addComputer";
+
 import { AddComputerStep } from "@/components/pairing/AddComputerStep";
 import { ComputerChecks } from "@/components/pairing/ComputerChecks";
 import { MovedStep } from "@/components/pairing/MovedStep";
@@ -7,7 +9,6 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { usePairNow, type useEnrollComputer } from "@/hooks/ComputerHooks";
-import { pairedThroughRunner } from "@/models/ComputerChecks";
 import type { Computer } from "@/models/Pairing";
 
 const lead = (name: string, moved: boolean) => {

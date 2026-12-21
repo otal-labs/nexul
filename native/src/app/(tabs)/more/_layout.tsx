@@ -20,6 +20,7 @@ export default function MoreLayout() {
       <Stack.Screen name="destinations/index" options={{ title: "" }} />
       <Stack.Screen name="destinations/[id]" options={{ title: "" }} />
       <Stack.Screen name="exports" options={{ title: "" }} />
+      <Stack.Screen name="computers" options={{ title: "" }} />
       <Stack.Screen name="runners/index" options={{ title: "" }} />
       <Stack.Screen name="runners/machine/[id]" options={{ title: "" }} />
       <Stack.Screen name="memories/index" options={{ title: "" }} />

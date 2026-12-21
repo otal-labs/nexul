@@ -64,11 +64,6 @@ export interface MissingProviderFacts {
   name: string;
 }
 
-// The relay address a computer with a personal runner is reached at; people never need to see it.
-export const RUNNER_HOST_SUFFIX = ".nexul-computer.invalid";
-
-export const reachedThroughRunner = (serverURL: string) => serverURL.endsWith(RUNNER_HOST_SUFFIX);
-
 const T3_STATE: Record<T3State, { tone: SettingsStatusTone; text: string }> = {
   answering: { tone: "success", text: "Running" },
   not_running: { tone: "warning", text: "Not running" },

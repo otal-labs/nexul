@@ -1,12 +1,14 @@
 import { useEffect, useRef } from "react";
 
+import { pairedThroughRunner } from "@nexul/client-core/addComputer";
+
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { AddComputerStep } from "@/components/pairing/AddComputerStep";
 import { Button } from "@/components/ui/button";
 import { WelcomeFooter } from "@/components/welcome/WelcomeFooter";
 import { useEnrollComputer } from "@/hooks/ComputerHooks";
-import { addedWithRunner, pairedThroughRunner } from "@/models/ComputerChecks";
+import { addedWithRunner } from "@/models/ComputerChecks";
 import type { Computer } from "@/models/Pairing";
 
 interface ComputerEnrollProps {

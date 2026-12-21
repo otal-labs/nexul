@@ -1,10 +1,12 @@
+import { AGENT_LINE_HINT, AGENT_LINE_TITLE } from "@nexul/client-core/addComputer";
+
 import { CommandRow } from "@/components/pairing/CommandRow";
 import { CommandSnippet } from "@/components/pairing/CommandSnippet";
 import { ComputerChecks } from "@/components/pairing/ComputerChecks";
 import { ConnectionPanel } from "@/components/pairing/ConnectionPanel";
 import type { Computer, ComputerEnrollment } from "@/models/Pairing";
 import { formatClockTime } from "@/utils/TimeUtility";
-import { computerCommands, PAIRING_GUIDE } from "@/utils/InstallCommands";
+import { computerCommands, PAIRING_GUIDE } from "@nexul/client-core/installCommands";
 
 interface AddComputerStepProps {
   enrollment: ComputerEnrollment;
@@ -31,8 +33,8 @@ export const AddComputerStep = ({ enrollment, computer }: AddComputerStepProps) 
         {enrollment.agent_prompt && (
           <div className="min-w-0 space-y-2 pt-1">
             <p className="text-xs">
-              <span className="font-medium text-foreground">Or ask an agent there</span>
-              <span className="text-muted-foreground"> · paste this to Claude Code, Codex or another agent on that computer</span>
+              <span className="font-medium text-foreground">{AGENT_LINE_TITLE}</span>
+              <span className="text-muted-foreground"> · {AGENT_LINE_HINT}</span>
             </p>
             <CommandRow lines={[enrollment.agent_prompt]} ariaLabel="Line for an agent on the computer" copyLabel="line for your agent" quiet />
           </div>

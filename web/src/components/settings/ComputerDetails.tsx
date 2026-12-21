@@ -1,3 +1,5 @@
+import { reachedThroughRunner, stillPairing } from "@nexul/client-core/addComputer";
+
 import { ComputerFact as Fact } from "@/components/settings/ComputerFact";
 import { ComputerCommands } from "@/components/settings/ComputerCommands";
 import { ComputerContainers } from "@/components/settings/ComputerContainers";
@@ -5,12 +7,11 @@ import { ComputerSharedRuns } from "@/components/settings/ComputerSharedRuns";
 import { ComputerFactRows } from "@/components/settings/ComputerFactRows";
 import { ComputerMCPToken } from "@/components/settings/ComputerMCPToken";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
-import { reachedThroughRunner, t3Status } from "@/models/ComputerFacts";
+import { t3Status } from "@/models/ComputerFacts";
 import {
   harnessLabel,
   providerSetupLines,
   SKILLS_OUTDATED,
-  stillPairing,
   type Computer,
   type ComputerSetup,
   type ProviderSetupLine,
