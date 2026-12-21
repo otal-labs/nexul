@@ -670,7 +670,12 @@ func TestComputerRule_LeavesOutWhatItNamesBeforeAnyIsChosen(t *testing.T) {
 	require.ErrorAs(t, err, &nc)
 	assert.Len(t, nc.PassedOver, 3, "every computer is named as left out")
 
+	kept, err := preview(labels.ComputerRule{IDs: []string{"removed", "build"}})
+	require.NoError(t, err, "a computer removed or unshared since the rule named it is skipped")
+	assert.Equal(t, "build", kept.Computer.ID)
+
 	gone, err := preview(labels.ComputerRule{IDs: []string{"removed"}})
-	require.NoError(t, err, "a computer removed or unshared since the rule named it is skipped, not waited for")
-	assert.Equal(t, "laptop", gone.Computer.ID)
+	require.ErrorIs(t, err, ErrRuleComputersGone, "with every named computer gone, no other one takes it")
+	assert.Nil(t, gone)
+	assert.NotErrorAs(t, err, &nc, "not a refusal, which would keep it waiting")
 }

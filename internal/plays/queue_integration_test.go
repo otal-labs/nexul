@@ -777,6 +777,24 @@ func TestDispatch_AnAutoPlaysComputerRuleReachesPlacementThroughStorage(t *testi
 	assert.Equal(t, rule, r.LastChoice().ComputerRule)
 }
 
+func TestDispatch_ARunWhoseRuleNamesOnlyGoneComputersEndsAtOnceWithWhy(t *testing.T) {
+	r := newRig(t, openStore(t))
+	fix := r.play(t, "Fix it")
+	r.autoPlay(t, fix.ID, plays.MomentTicketUnblocked, func(a *plays.AutoPlay) {
+		a.RunOn, a.RunAs, a.ComputerRule = plays.RunOnPerson, dev, labels.ComputerRule{IDs: []string{"c-1"}}
+	})
+	r.ComputersGone("c-1")
+	r.ticket("t-1")
+	r.unblock(t, "t-1")
+	r.dispatch(t)
+
+	it := r.only(t, "t-1")
+	assert.Equal(t, []any{plays.QueueDidntRun, true}, []any{it.Status, strings.Contains(it.Reason, "was removed or is no longer shared")}, it.Reason)
+	trails, err := r.store.PlayTrails.ListTrailsByTarget(t.Context(), plays.TargetTicket, "t-1")
+	require.NoError(t, err)
+	assert.False(t, slices.ContainsFunc(trails, func(tr *plays.Trail) bool { return tr.State.Active() || tr.ComputerID != "" }), "no other computer takes it")
+}
+
 func TestQueue_Cancel(t *testing.T) {
 	r := newRig(t, openStore(t))
 	fix := r.play(t, "Fix it")

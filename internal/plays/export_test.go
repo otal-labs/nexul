@@ -252,6 +252,13 @@ func (q *QueueRig) CountRunningWith(runsAtOnce int, running func(ctx context.Con
 // Refuse makes every computer refuse with reason, such as setup_required; "" answers again.
 func (q *QueueRig) Refuse(reason string) { q.harness.refuse(reason) }
 
+// ComputersGone removes or unshares the computers, as pairing then answers a rule that names only them.
+func (q *QueueRig) ComputersGone(ids ...string) {
+	q.harness.mu.Lock()
+	defer q.harness.mu.Unlock()
+	q.harness.gone = append(q.harness.gone, ids...)
+}
+
 // Resolves counts the harness readiness checks, one per start tried.
 func (q *QueueRig) Resolves() int { return q.harness.count() }
 
@@ -345,6 +352,7 @@ type switchableHarness struct {
 	running    func(ctx context.Context, computerID string) (int, error)
 	next       func()
 	last       HarnessChoice
+	gone       []string
 }
 
 func (h *switchableHarness) lastChoice() HarnessChoice {
@@ -383,6 +391,9 @@ func (h *switchableHarness) ResolveTarget(_ context.Context, userID, _ string, c
 	defer h.mu.Unlock()
 	h.resolves++
 	h.last = choice
+	if ids := choice.ComputerRule.IDs; len(ids) > 0 && !slices.ContainsFunc(ids, func(id string) bool { return !slices.Contains(h.gone, id) }) {
+		return HarnessChoice{}, fmt.Errorf("%w: every computer the auto play's computer rule names was removed or is no longer shared", apperrs.ErrInvalid)
+	}
 	computerID := cmp.Or(choice.ComputerID, "c-"+userID)
 	if h.reason != "" {
 		pass := PassedOver{ComputerID: computerID, Name: computerID, Why: h.reason, Text: computerID + " can't: " + h.reason}

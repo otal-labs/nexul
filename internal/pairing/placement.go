@@ -197,6 +197,9 @@ func (s *Service) candidates(ctx context.Context, p *plan) ([]Computer, error) {
 	return out, nil
 }
 
+// ErrRuleComputersGone ends a run at once rather than waiting or widening an "only these" rule to the person's other computers.
+var ErrRuleComputersGone = fmt.Errorf("%w: every computer the auto play's computer rule names was removed or is no longer shared", apperrs.ErrInvalid)
+
 // liveRuleIDs drops the rule's ids userID may no longer run on, so a removed or unshared computer never holds a run forever.
 func (s *Service) liveRuleIDs(ctx context.Context, userID string, ids []string) ([]string, error) {
 	live := make([]string, 0, len(ids))
@@ -208,6 +211,9 @@ func (s *Service) liveRuleIDs(ctx context.Context, userID string, ids []string) 
 		if err == nil {
 			live = append(live, id)
 		}
+	}
+	if len(ids) > 0 && len(live) == 0 {
+		return nil, ErrRuleComputersGone
 	}
 	return live, nil
 }
