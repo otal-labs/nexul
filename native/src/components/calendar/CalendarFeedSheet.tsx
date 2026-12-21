@@ -25,8 +25,8 @@ export const CalendarFeedSheet = () => {
   const host = useSessionStore((s) => s.host);
   const address = make.data?.url && instanceAddress(make.data.url, host);
   const busy = make.isPending || remove.isPending;
-  // At the largest text the address and a confirmation outgrow the sheet, so they scroll inside it.
-  const maxHeight = useWindowDimensions().height * 0.7;
+  // Android grows a fitted sheet only partly when a new address or confirm lands, so the body keeps one height and scrolls, its foot above the gesture bar.
+  const height = useWindowDimensions().height * 0.55;
 
   const confirm = () => {
     setConfirming(undefined);
@@ -41,7 +41,7 @@ export const CalendarFeedSheet = () => {
   return (
     <SheetBody className="gap-4 px-5">
       <SheetTitle title="Subscribe in your calendar" className="px-0 pb-0" />
-      <ScrollView style={{ maxHeight }} contentContainerClassName="gap-4">
+      <ScrollView style={{ height }} contentContainerClassName="gap-4">
         <Text className="text-row text-muted-foreground">{CALENDAR_FEED_LEAD}</Text>
         {feed.isPending && <LoadingDisplay message="Loading your calendar link" />}
         {feed.error && <ErrorDisplay error={feed.error} className="px-0" />}
