@@ -21,7 +21,7 @@ const bothEnds = {
   },
 };
 
-// A merge frame names both tickets; their sets change and no other's.
+// A merge or un-merge moves links between the two tickets it names; a proposal changes only the duplicate's set.
 const mergeEnds = {
   patch: (client: QueryClient, p: { ticket_id: string; into_id: string }) => {
     void client.invalidateQueries({ queryKey: [getTicketLinkSetKey, p.ticket_id], exact: true });
@@ -59,8 +59,8 @@ const ticketLinkSetQuery = defineQuery({
     "ticket.link_deleted": bothEnds,
     "ticket.merged": mergeEnds,
     "ticket.unmerged": mergeEnds,
-    "ticket.merge_proposed": mergeEnds,
-    "ticket.merge_dismissed": mergeEnds,
+    "ticket.merge_proposed": { key: (p) => p.ticket_id },
+    "ticket.merge_dismissed": { key: (p) => p.ticket_id },
     "ticket.updated": naming,
     "ticket.status_changed": naming,
     "ticket.deleted": "all",

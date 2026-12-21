@@ -19,8 +19,8 @@ import { useDismissMerge, useMergeTicket, useUnmergeTicket } from "@/hooks/Ticke
 import { ticketKey } from "@/models/Ticket";
 
 const dismissText = (intoKey: string): MergeConfirmText => ({
-  title: `Dismiss the merge into ${intoKey}?`,
-  message: "The ticket stays open and keeps everything it holds.",
+  title: `Dismiss the proposed merge into ${intoKey}?`,
+  message: "This ticket stays open and nothing moves.",
   confirmLabel: "Dismiss",
 });
 
