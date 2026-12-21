@@ -1,10 +1,7 @@
-import { setStringAsync } from "expo-clipboard";
-import Check from "lucide-react-native/icons/check";
-import Copy from "lucide-react-native/icons/copy";
 import ExternalLink from "lucide-react-native/icons/external-link";
-import { useState } from "react";
 import { Linking, View } from "react-native";
 
+import { CopyButton } from "@/components/CopyButton";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
@@ -72,12 +69,6 @@ const PageCard = ({ page }: { page: StatusPage | null }) => (
 // The address strangers open, whole and selectable, with the two things a phone does with a link.
 const AddressRow = ({ url: sent }: { url: string }) => {
   const url = instanceAddress(sent, useSessionStore((s) => s.host));
-  const [copied, setCopied] = useState(false);
-  const copy = () =>
-    setStringAsync(url).then(
-      () => setCopied(true),
-      (error: unknown) => console.warn("status page: copy failed", error),
-    );
   return (
     <View className="gap-2.5 border-t border-border px-4 py-3">
       <Text className="text-row text-muted-foreground">Address</Text>
@@ -89,10 +80,7 @@ const AddressRow = ({ url: sent }: { url: string }) => {
           <Icon as={ExternalLink} size={14} className="text-foreground" />
           <Text>Open</Text>
         </Button>
-        <Button variant="outline" size="sm" onPress={copy}>
-          <Icon as={copied ? Check : Copy} size={14} className={copied ? "text-success" : "text-foreground"} />
-          <Text>{copied ? "Copied" : "Copy"}</Text>
-        </Button>
+        <CopyButton value={url} what="status page" />
       </View>
     </View>
   );

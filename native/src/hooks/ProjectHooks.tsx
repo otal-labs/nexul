@@ -1,13 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
+import { requires } from "@nexul/client-core/requires";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api } from "@/api/client";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
-import type { Project } from "@/models/Project";
+import type { Project, ProjectMailAddress } from "@/models/Project";
 
 export const getProjectsKey = "getProjects";
 export const getProjectKey = "getProject";
+export const getProjectMailAddressKey = "getProjectMailAddress";
 
 const projectsQuery = defineQuery({
   key: getProjectsKey,
@@ -36,4 +38,22 @@ export const useRevokedProject = (projectId: string | undefined): boolean => {
   const found = !!projectId && !!projects?.some((project) => project.id === projectId);
   if (found && opened !== projectId) setOpened(projectId);
   return !!projectId && !!projects && !found && opened === projectId;
+};
+
+// No event follows the address; it refetches when the screen opens or the app comes back to the front.
+const projectMailAddressQuery = defineQuery({
+  key: getProjectMailAddressKey,
+  fetch: (projectId: string) => api.get<ProjectMailAddress>(`/api/projects/${projectId}/mail-address`),
+  refreshes: {},
+});
+
+export const useFetchProjectMailAddress = (projectId: string) => useQuery(projectMailAddressQuery.options(projectId));
+
+// Turning it on makes a new address, so one that leaked stops filing tickets once turned off and on.
+export const useSetProjectMailAddress = (projectId: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("projects:write", (enabled: boolean) => api.put<ProjectMailAddress>(`/api/projects/${projectId}/mail-address`, { enabled })),
+    onSuccess: (address) => client.setQueryData([getProjectMailAddressKey, projectId], address),
+  });
 };

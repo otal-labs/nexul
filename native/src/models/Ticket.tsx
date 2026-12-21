@@ -1,6 +1,7 @@
 import type { TicketClaim } from "@nexul/client-core/ticketClaim";
 import { ticketDeveloper, ticketTester, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
+import type { ReporterRef } from "@nexul/client-core/ticketReporter";
 
 import { StatusKind } from "@/models/Status";
 
@@ -37,7 +38,7 @@ export interface Ticket {
   // Absent from a server older than priorities; read it through ticketPriority, which takes that as none.
   priority?: TicketPriority;
   // Who filed it; absent from an older server, which reads as text from outside.
-  reporter?: { kind: string };
+  reporter?: ReporterRef;
   // Absent while nobody holds it, and from a server older than claims.
   claim?: TicketClaim | undefined;
 }

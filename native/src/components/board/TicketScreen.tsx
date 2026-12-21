@@ -5,6 +5,7 @@ import { ScrollView, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { namesAccount, ticketDeveloper, ticketTester } from "@nexul/client-core/ticketPeople";
+import { reporterLabel } from "@nexul/client-core/ticketReporter";
 import { reportedByMember, TICKET_PAGE_AUTHOR } from "@nexul/client-core/ticketText";
 
 import { ActionButton } from "@/components/action/ActionButton";
@@ -31,6 +32,7 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useFetchMe } from "@/hooks/AuthHooks";
+import { usePersonNamer } from "@/hooks/PeopleHooks";
 import { useFetchProject } from "@/hooks/ProjectHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useActionState } from "@/hooks/useActionState";
@@ -53,6 +55,7 @@ export const TicketScreen = () => {
   const { data: ticketTypes } = useFetchProjectTicketTypes(ticket?.project_id);
   const { data: me } = useFetchMe(true);
   const workspaceId = useCurrentWorkspaceId();
+  const nameOf = usePersonNamer(workspaceId);
   const setPerson = useSetTicketPerson();
   const openThread = useOpenTicketThread();
   const releaseClaim = useReleaseTicketClaim();
@@ -65,6 +68,7 @@ export const TicketScreen = () => {
 
   const status = statuses?.find((s) => s.id === ticket?.status);
   const type = ticketTypes?.find((t) => t.id === ticket?.type_id);
+  const reporter = ticket?.reporter ? reporterLabel(ticket.reporter, nameOf) : "";
 
   const assignToMe = () => {
     if (!ticket || !me) return;
@@ -113,6 +117,11 @@ export const TicketScreen = () => {
               <FactRow label="Tester">
                 <TicketPerson holder={ticketTester(ticket)} />
               </FactRow>
+              {reporter !== "" && (
+                <FactRow label="Filed by">
+                  <Text className="shrink text-right text-row">{reporter}</Text>
+                </FactRow>
+              )}
               {ticket.claim && (
                 <FactRow label="Claimed">
                   <TicketClaimField
