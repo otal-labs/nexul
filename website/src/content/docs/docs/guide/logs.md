@@ -76,7 +76,7 @@ That road knows nothing of Nexul's people or its redaction, so keep it for yours
 
 ## Play runs as traces
 
-The Owner can have every [play run](/docs/guide/plays/) that ends sent to OpenObserve as one trace, to see where a run spent its time in OpenObserve's **Traces** view. It is off until turned on: in **Settings**, open **Instance** and switch on **Send play runs as traces** on the **Play traces** card, or call `instance_update` with `play_traces: true`. Turning it on takes `instance:write`; reading it, `instance:read`. An instance with no log store can't turn it on.
+The Owner can have every [play run](/docs/guide/plays/) that ends sent to OpenObserve as one trace, to see where a run spent its time in OpenObserve's **Traces** view. It is off until turned on: in **Settings**, open **Instance** and switch on **Send play runs as traces** on the **Play traces** card (on the phone, **More** → **Play traces**), or call `instance_update` with `play_traces: true`. Turning it on takes `instance:write`; reading it, `instance:read`. An instance with no log store can't turn it on.
 
 Each trace is one run: an `invoke_agent` span from start to end, a `turn` span for each turn (a message you send to the run opens the next one), and an `execute_tool` span for each tool call under its turn, named after the tool, such as `execute_tool Bash`. A question the run asked is an event on its turn. The trail keeps only when each step last changed, so a tool's span starts where the step before it ended.
 

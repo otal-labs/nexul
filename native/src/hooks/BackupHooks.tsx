@@ -33,8 +33,8 @@ const newestBackupQuery = defineQuery({
 
 export const useFetchNewestBackup = () => useQuery(newestBackupQuery.options());
 
-// The More row is for whoever may read the instance's settings; the server still answers the screen for everyone else with a 403.
-export const useShowBackupsRow = (): boolean => {
+// The More rows for the instance's settings (Backups, Play traces) are for whoever may read them; the server still answers the screens for everyone else with a 403.
+export const useShowInstanceRows = (): boolean => {
   const { data: me } = useFetchMe(true);
   return me?.instance_owner === true || hasPermission(me?.instance_permissions, "instance:read");
 };
