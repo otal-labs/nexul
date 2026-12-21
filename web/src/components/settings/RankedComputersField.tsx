@@ -29,6 +29,8 @@ interface RankedComputersFieldProps {
   // Puts the segmented Your order | Only these control in a labelled settings field; a field whose owner picks the mode elsewhere leaves it out.
   label?: string;
   toggle?: boolean;
+  // A line under the list, in its column.
+  note?: ReactNode;
   renderRow: (row: { id: string; rank: number; controls: RowControls }) => ReactNode;
 }
 
@@ -43,6 +45,7 @@ export const RankedComputersField = ({
   extra = [],
   label,
   toggle = true,
+  note,
   renderRow,
 }: RankedComputersFieldProps) => {
   const sensors = useRowSortSensors();
@@ -95,6 +98,7 @@ export const RankedComputersField = ({
         <div className="min-w-0">
           {modes}
           {list}
+          {note}
         </div>
       </RunSettingField>
     );
@@ -103,6 +107,7 @@ export const RankedComputersField = ({
     <div>
       {toggle && modes}
       {list}
+      {note}
     </div>
   );
 };
