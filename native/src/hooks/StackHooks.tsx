@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { CatalogEntry } from "@nexul/client-core/catalog";
 import { answerFor, type EntityAnswer, type EntityExplanation } from "@nexul/client-core/actionState";
 import { deployPagePath, latestDeployPath, nextDeployOffset, type DeployPage } from "@nexul/client-core/deployPages";
 import type { PermissionAction } from "@nexul/client-core/permissionActions";
@@ -20,6 +21,7 @@ export const getStackExplanationKey = "getStackExplanation";
 export const getStackDeploysKey = "getStackDeploys";
 export const getStackChecksKey = "getStackChecks";
 export const getStackStatsKey = "getStackStats";
+export const getStackCatalogKey = "getStackCatalog";
 
 const stacksQuery = defineQuery({
   key: getStacksKey,
@@ -31,6 +33,35 @@ const stacksQuery = defineQuery({
 export const useFetchStacks = () => {
   const workspaceId = useCurrentWorkspaceId();
   return useQuery({ ...stacksQuery.options(workspaceId), enabled: !!workspaceId });
+};
+
+// One answer scores every stack, so a frame that moves a rule, a stack's health or its last deploy rereads it; an owner change shows on the next foreground.
+const catalogQuery = defineQuery({
+  key: getStackCatalogKey,
+  fetch: (workspaceId: string | undefined) =>
+    api.get<CatalogEntry[]>(`/api/stacks/catalog?workspace_id=${encodeURIComponent(workspaceId ?? "")}`),
+  refreshes: {
+    "service.created": "all",
+    "service.updated": "all",
+    "service.deleted": "all",
+    "service.container_stopped": "all",
+    "service.container_recovered": "all",
+    "stack.error_rate_crossed": "all",
+    "stack.error_rate_recovered": "all",
+    "stack.checks_changed": "all",
+    "stack.check_failed": "all",
+    "stack.check_recovered": "all",
+    "stack.check_switched_off": "all",
+    "stack.runbooks_changed": "all",
+    "stack.status_page_changed": "all",
+    "deploy.status_changed": "all",
+  },
+  untilPushed: true,
+});
+
+export const useFetchCatalog = () => {
+  const workspaceId = useCurrentWorkspaceId();
+  return useQuery({ ...catalogQuery.options(workspaceId), enabled: !!workspaceId });
 };
 
 // The read carries the stack's open outages and error-rate episode, so a service going down or coming back and the error rate crossing or recovering refetch the stack they name, and so do a change in the value of a secret it references and a runbook linked or unlinked.

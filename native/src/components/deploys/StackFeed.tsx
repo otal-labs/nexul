@@ -1,7 +1,10 @@
-import { FlatList } from "react-native";
+import { useRouter } from "expo-router";
+import ClipboardCheck from "lucide-react-native/icons/clipboard-check";
+import { FlatList, Pressable } from "react-native";
 
 import { StackRow } from "@/components/deploys/StackRow";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { Icon } from "@/components/ui/icon";
 import type { StackWithLatestDeploy } from "@/hooks/StackHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { DeployStatus } from "@/models/Stack";
@@ -21,11 +24,22 @@ const fleetLine = (rows: StackWithLatestDeploy[]) => {
 
 export const StackFeed = ({ rows, onSelect }: StackFeedProps) => {
   const workspace = useSelectedWorkspace();
+  const router = useRouter();
+  const catalog = (
+    <Pressable
+      role="button"
+      aria-label="Catalog"
+      onPress={() => router.push("/deploys/catalog")}
+      className="size-11 items-center justify-center rounded-md border border-input active:bg-accent"
+    >
+      <Icon as={ClipboardCheck} size={18} className="text-muted-foreground" />
+    </Pressable>
+  );
   return (
     <FlatList
       data={rows}
       keyExtractor={(row) => row.stack.id}
-      ListHeaderComponent={<ScreenHeader eyebrow={workspace?.name} title="Deploys" meta={fleetLine(rows)} />}
+      ListHeaderComponent={<ScreenHeader eyebrow={workspace?.name} title="Deploys" meta={fleetLine(rows)} action={catalog} />}
       contentContainerClassName="pb-6"
       renderItem={({ item }) => <StackRow stack={item.stack} latest={item.latest} onPress={() => onSelect(item.stack.id)} />}
     />

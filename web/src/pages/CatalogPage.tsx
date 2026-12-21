@@ -1,3 +1,4 @@
+import { filterCatalog, type CatalogFilter, type CatalogHealth, type ScorecardRule } from "@nexul/client-core/catalog";
 import { useSearchParams } from "react-router";
 
 import { CatalogFilterBar } from "@/components/catalog/CatalogFilterBar";
@@ -10,8 +11,6 @@ import { PageHeader } from "@/components/PageHeader";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchCatalog } from "@/hooks/StackHooks";
 import { useWorkspaceCrumb } from "@/hooks/useCrumbs";
-import type { CatalogHealth, ScorecardRule } from "@/models/Catalog";
-import { filterCatalog, type CatalogFilter } from "@/utils/CatalogUtility";
 
 const PARAM: Record<keyof CatalogFilter, string> = { query: "q", projectId: "project", health: "health", failing: "failing" };
 

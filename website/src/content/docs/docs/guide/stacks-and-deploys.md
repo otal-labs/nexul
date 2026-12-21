@@ -190,6 +190,8 @@ The score counts how many of the rules a stack passes, such as `5/7`; select it 
 
 Each rule is read from those settings when the catalog loads; nothing is stored and nothing runs on a schedule. A page left open keeps what it read, so after fixing a rule elsewhere, open the catalog again or reload it to see the new score. The rules are fixed, the score has no history, and there is no notice when a rule starts failing. Agents ask `stack_list` with `scorecard` set to true for each stack's score, and with `failing` set to a rule, such as `runbook`, for only the stacks that fail it.
 
+In the [phone app](/docs/guide/phone-app/), **Catalog** sits at the top of **Deploys**: each stack with its health and score. Tap a score to list the rules the stack misses, or a rule's chip, such as **No runbook**, to keep only the stacks missing it. The phone rescores as soon as a check, a runbook, an alert switch, a status page or a deploy changes; an owner change shows the next time the app comes to the front.
+
 ## When a machine's disk fills
 
 A stack goes down with the machine under it. Each machine's disk and memory over the last day show on the **Runners** page, and its disk alert tells whoever manages the machine when the disk stays over 85%. See [Disk and memory](/docs/guide/runners/#disk-and-memory).

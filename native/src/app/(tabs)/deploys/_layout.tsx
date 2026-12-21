@@ -13,6 +13,7 @@ export default function DeploysLayout() {
         screenOptions={stackOptions}
       >
         <Stack.Screen name="index" options={{ ...tabRootOptions, title: "Deploys" }} />
+        <Stack.Screen name="catalog" options={{ title: "" }} />
         <Stack.Screen name="stack/[id]" options={{ title: "" }} />
         <Stack.Screen name="stack/[id]/logs/[service]" options={{ title: "Logs" }} />
         <Stack.Screen name="deploy/[id]" options={{ title: "Deploy" }} />
