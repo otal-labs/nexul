@@ -6,6 +6,7 @@ import {
   canChangeMeeting,
   dayKey,
   groupReplies,
+  madeFeedURL,
   type Meeting,
   myReply,
   occurrencesByDay,
@@ -133,5 +134,17 @@ describe("where call notes go", () => {
     ["a repeating meeting with no occurrence named", meeting({ repeats: "weekly" }), undefined, false],
   ])("%s", (_, m, slot, want) => {
     expect(takesCallNotes(m, slot, now)).toBe(want);
+  });
+});
+
+describe("madeFeedURL", () => {
+  const made = { on: true, created_at: "2026-12-21T10:00:00Z", url: "/api/calendar-feeds/aaaa.ics" };
+
+  it.each([
+    ["the feed it made", { on: true, created_at: "2026-12-21T10:00:00Z" }, made.url],
+    ["a reset on another device", { on: true, created_at: "2026-12-21T10:05:00Z" }, undefined],
+    ["a turn-off on another device", { on: false }, undefined],
+  ])("shows the made link only while the feed is %s", (_name, feed, want) => {
+    expect(madeFeedURL(made, feed)).toBe(want);
   });
 });

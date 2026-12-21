@@ -12,6 +12,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/redact"
@@ -35,10 +36,10 @@ const (
 type FeedRepo interface {
 	// FeedCreatedAt is when userID's feed address was made, ErrNotFound when they have none.
 	FeedCreatedAt(ctx context.Context, userID string) (time.Time, error)
-	// SaveFeed makes or replaces userID's feed secret.
-	SaveFeed(ctx context.Context, userID, secretHash string, at time.Time) error
-	// DeleteFeed switches userID's feed off; none is not an error.
-	DeleteFeed(ctx context.Context, userID string) error
+	// SaveFeed makes or replaces userID's feed secret and writes ev in the same transaction.
+	SaveFeed(ctx context.Context, userID, secretHash string, at time.Time, ev eventbus.OutboxEvent) error
+	// DeleteFeed switches userID's feed off and writes ev in the same transaction; none is not an error.
+	DeleteFeed(ctx context.Context, userID string, ev eventbus.OutboxEvent) error
 	// FeedOwner is the person whose feed secret hashes to secretHash and who can still sign in, else ErrNotFound.
 	FeedOwner(ctx context.Context, secretHash string) (string, error)
 	// FeedMeetings are up to limit uncancelled meetings of workspaceIDs userID organises or has not declined that may
@@ -109,7 +110,7 @@ func (s *Service) MakeFeed(own identity.OwnDevice) (*FeedStatus, error) {
 	secret := base64.RawURLEncoding.EncodeToString(b)
 	redact.Learn(secret)
 	at := s.now().UTC().Truncate(time.Second)
-	if err := s.feeds.SaveFeed(ctx, userID, hashFeedSecret(secret), at); err != nil {
+	if err := s.feeds.SaveFeed(ctx, userID, hashFeedSecret(secret), at, feedChanged(userID, true)); err != nil {
 		return nil, fmt.Errorf("save calendar feed: %w", err)
 	}
 	base, err := s.base(ctx)
@@ -126,7 +127,7 @@ func (s *Service) DeleteFeed(own identity.OwnDevice) error {
 	if err != nil {
 		return err
 	}
-	if err := s.feeds.DeleteFeed(ctx, userID); err != nil {
+	if err := s.feeds.DeleteFeed(ctx, userID, feedChanged(userID, false)); err != nil {
 		return fmt.Errorf("delete calendar feed: %w", err)
 	}
 	return nil

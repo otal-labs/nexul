@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -37,12 +38,12 @@ func (f *fakeFeeds) FeedCreatedAt(_ context.Context, userID string) (time.Time, 
 	return at, nil
 }
 
-func (f *fakeFeeds) SaveFeed(_ context.Context, userID, hash string, at time.Time) error {
+func (f *fakeFeeds) SaveFeed(_ context.Context, userID, hash string, at time.Time, _ eventbus.OutboxEvent) error {
 	f.hashes[userID], f.at[userID] = hash, at
 	return nil
 }
 
-func (f *fakeFeeds) DeleteFeed(_ context.Context, userID string) error {
+func (f *fakeFeeds) DeleteFeed(_ context.Context, userID string, _ eventbus.OutboxEvent) error {
 	delete(f.hashes, userID)
 	delete(f.at, userID)
 	return nil

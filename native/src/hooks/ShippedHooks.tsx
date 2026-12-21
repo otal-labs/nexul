@@ -4,6 +4,7 @@ import { requires } from "@nexul/client-core/requires";
 import type { Shipped, ShippedWindow } from "@nexul/client-core/shipped";
 
 import { api } from "@/api/client";
+import { defineQuery } from "@/lib/liveQuery";
 
 export const getShippedKey = "getShipped";
 export const getShippedDigestKey = "getShippedDigest";
@@ -19,11 +20,14 @@ export const useFetchShipped = (projectId: string | undefined, window: ShippedWi
     enabled: !!projectId && !!window,
   });
 
-export const useFetchShippedDigest = () =>
-  useQuery({
-    queryKey: [getShippedDigestKey],
-    queryFn: () => api.get<{ on: boolean }>("/api/notifications/shipped-digest"),
-  });
+// The switch is the viewer's own; its frame reaches only their devices.
+const shippedDigestQuery = defineQuery({
+  key: getShippedDigestKey,
+  fetch: () => api.get<{ on: boolean }>("/api/notifications/shipped-digest"),
+  refreshes: { "notification.shipped_digest_changed": "all" },
+});
+
+export const useFetchShippedDigest = () => useQuery(shippedDigestQuery.options());
 
 // The switch moves at once and goes back if the server refuses; a read still out is cancelled so its older answer can't flip it back.
 export const useSetShippedDigest = () => {

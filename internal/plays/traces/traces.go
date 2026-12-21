@@ -22,6 +22,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/plays"
@@ -35,10 +36,25 @@ const (
 	sendTimeout = 10 * time.Second
 )
 
+// TopicChanged is the switch turned on or off, so an open settings card shows it.
+const TopicChanged = "instance.play_traces_changed"
+
+// Topics lists every topic this package publishes.
+func Topics() []eventbus.Topic {
+	return []eventbus.Topic{{Name: TopicChanged, Payload: ChangedEvent{}, Description: "Sending each ended play run to the instance's log store as a trace was turned on or off."}}
+}
+
+// ChangedEvent is the instance.play_traces_changed payload.
+type ChangedEvent struct {
+	Enabled   bool   `json:"enabled" jsonschema:"Whether ended play runs are sent now."`
+	ChangedBy string `json:"changed_by" jsonschema:"The account that switched it."`
+}
+
 // Repo stores the on and off switch.
 type Repo interface {
 	Enabled(ctx context.Context) (bool, error)
-	SetEnabled(ctx context.Context, on bool, setBy string, at time.Time) error
+	// SetEnabled saves the switch and writes ev in the same transaction.
+	SetEnabled(ctx context.Context, on bool, setBy string, at time.Time, ev eventbus.OutboxEvent) error
 }
 
 // Trails reads one saved trail, without a caller's access: the export is the instance's, not a person's.
@@ -130,7 +146,8 @@ func (s *Service) SetEnabled(ctx context.Context, on bool) (Settings, error) {
 		return Settings{}, fmt.Errorf("%w: this instance keeps no logs, so there is nowhere to send traces", apperrs.ErrConflict)
 	}
 	actor, _ := identity.ActorFromCtx(ctx)
-	if err := s.cfg.Repo.SetEnabled(ctx, on, actor.ID, s.cfg.Now()); err != nil {
+	ev := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChanged, Payload: ChangedEvent{Enabled: on, ChangedBy: actor.ID}}
+	if err := s.cfg.Repo.SetEnabled(ctx, on, actor.ID, s.cfg.Now(), ev); err != nil {
 		return Settings{}, err
 	}
 	if !on {

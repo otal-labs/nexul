@@ -40,11 +40,11 @@ export const useRevokedProject = (projectId: string | undefined): boolean => {
   return !!projectId && !!projects && !found && opened === projectId;
 };
 
-// No event follows the address; it refetches when the screen opens or the app comes back to the front.
+// A frame names the project whose address changed, so a rotation on another device never leaves the old one on screen.
 const projectMailAddressQuery = defineQuery({
   key: getProjectMailAddressKey,
   fetch: (projectId: string) => api.get<ProjectMailAddress>(`/api/projects/${projectId}/mail-address`),
-  refreshes: {},
+  refreshes: { "project.mail_address_changed": { key: (p) => p.project_id } },
 });
 
 export const useFetchProjectMailAddress = (projectId: string) => useQuery(projectMailAddressQuery.options(projectId));

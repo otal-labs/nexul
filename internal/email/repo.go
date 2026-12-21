@@ -15,9 +15,10 @@ type Repo interface {
 	// Preference is apperrs.ErrNotFound for someone who never set one.
 	Preference(ctx context.Context, userID string) (StoredPreference, error)
 	PreferenceByToken(ctx context.Context, token string) (StoredPreference, error)
-	SavePreference(ctx context.Context, p StoredPreference, at time.Time) error
-	// Unsubscribe turns p's mail off and adds its address to those never set or mailed again, in one transaction.
-	Unsubscribe(ctx context.Context, p StoredPreference, at time.Time) error
+	// SavePreference saves p and writes ev, which names the change, in one transaction.
+	SavePreference(ctx context.Context, p StoredPreference, at time.Time, ev eventbus.OutboxEvent) error
+	// Unsubscribe turns p's mail off, adds its address to those never set or mailed again and writes ev, in one transaction.
+	Unsubscribe(ctx context.Context, p StoredPreference, at time.Time, ev eventbus.OutboxEvent) error
 	Unsubscribed(ctx context.Context, address string) (bool, error)
 	// MissedOptedIn is every active person mailing missed items to an address nobody unsubscribed.
 	MissedOptedIn(ctx context.Context) ([]StoredPreference, error)
@@ -34,8 +35,8 @@ type Repo interface {
 	// ProjectToken is apperrs.ErrNotFound while the project's address is off.
 	ProjectToken(ctx context.Context, projectID string) (string, error)
 	ProjectByToken(ctx context.Context, token string) (string, error)
-	// SetProjectToken replaces the project's address; an empty token turns it off.
-	SetProjectToken(ctx context.Context, projectID, token, by string, at time.Time) error
+	// SetProjectToken replaces the project's address, an empty token turning it off, and writes ev in the same transaction.
+	SetProjectToken(ctx context.Context, projectID, token, by string, at time.Time, ev eventbus.OutboxEvent) error
 	// Claim is apperrs.ErrConflict, with the ticket filed, for a Message-ID received before, and
 	// apperrs.ErrRateLimited past a cap, checked and claimed in one transaction.
 	Claim(ctx context.Context, c Claim, caps Caps) (string, error)

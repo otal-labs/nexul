@@ -8,11 +8,11 @@ import { defineQuery } from "@/lib/liveQuery";
 
 export const getPlayTracesKey = "getPlayTraces";
 
-// No frame names the switch or its counts, so the screen reads them on open and on return, as the web does.
+// A frame follows the switch; the counts have none, so the screen also reads them on open and on return.
 const playTracesQuery = defineQuery({
   key: getPlayTracesKey,
   fetch: () => api.get<PlayTraces>("/api/instance/play-traces"),
-  refreshes: {},
+  refreshes: { "instance.play_traces_changed": "all" },
 });
 
 export const useFetchPlayTraces = () => useQuery(playTracesQuery.options());

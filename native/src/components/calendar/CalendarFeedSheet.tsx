@@ -1,4 +1,4 @@
-import { CALENDAR_FEED_LEAD, CALENDAR_FEED_OFF, CALENDAR_FEED_RESET } from "@nexul/client-core/calendar";
+import { CALENDAR_FEED_LEAD, CALENDAR_FEED_OFF, CALENDAR_FEED_RESET, madeFeedURL } from "@nexul/client-core/calendar";
 import { useState } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 
@@ -23,7 +23,8 @@ export const CalendarFeedSheet = () => {
   const remove = useDeleteCalendarFeed();
   const [confirming, setConfirming] = useState<Confirming>();
   const host = useSessionStore((s) => s.host);
-  const address = make.data?.url && instanceAddress(make.data.url, host);
+  const made = madeFeedURL(make.data, feed.data);
+  const address = made && instanceAddress(made, host);
   const busy = make.isPending || remove.isPending;
   // Android grows a fitted sheet only partly when a new address or confirm lands, so the body keeps one height and scrolls, its foot above the gesture bar.
   const height = useWindowDimensions().height * 0.55;

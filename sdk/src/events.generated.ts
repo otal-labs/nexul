@@ -26,6 +26,7 @@ export interface EventPayloads {
   "botwebhook.deleted": { "botwebhook_id": string; "conversation_id": string; "workspace_id": string; "name": string; "actor_id"?: string; "changes"?: ("renamed" | "avatar" | "regenerated" | "senders")[]; "members_only"?: boolean; };
   "botwebhook.restored": { "botwebhook_id": string; "conversation_id": string; "workspace_id": string; "name": string; "actor_id"?: string; "changes"?: ("renamed" | "avatar" | "regenerated" | "senders")[]; "members_only"?: boolean; };
   "botwebhook.updated": { "botwebhook_id": string; "conversation_id": string; "workspace_id": string; "name": string; "actor_id"?: string; "changes"?: ("renamed" | "avatar" | "regenerated" | "senders")[]; "members_only"?: boolean; };
+  "calendar.feed_changed": { "user_id": string; "on": boolean; };
   "category.created": { "category": { "id": string; "project_id": string; "name": string; "position": number; "color": string; "starts_on": string; "ends_on": string; "created_at": string; "updated_at": string; }; };
   "category.deleted": { "category": { "id": string; "project_id": string; "name": string; "position": number; "color": string; "starts_on": string; "ends_on": string; "created_at": string; "updated_at": string; }; };
   "category.updated": { "category": { "id": string; "project_id": string; "name": string; "position": number; "color": string; "starts_on": string; "ends_on": string; "created_at": string; "updated_at": string; }; };
@@ -126,6 +127,7 @@ export interface EventPayloads {
   "instance.branding_changed": { "cleared": boolean; "changed_by": string; "changed_at": string; };
   "instance.license_auto_refresh_changed": { "enabled": boolean; "changed_by": string; "changed_at": string; };
   "instance.license_changed": { "licensee": string; "features": string[]; "expires_at"?: string; "removed": boolean; "changed_by": string; "changed_at": string; };
+  "instance.play_traces_changed": { "enabled": boolean; "changed_by": string; };
   "instance.restore_changed": { "name": string; "state": "preparing" | "applied" | "failed"; "error": string; "kept_as": string; "requested_by": string; "changed_at": string; };
   "instance.saml_changed": { "display_name": string; "entity_id": string; "only": boolean; "removed": boolean; "changed_by": string; "changed_at": string; };
   "instance.sso_changed": { "display_name": string; "issuer_url": string; "only": boolean; "removed": boolean; "changed_by": string; "changed_at": string; };
@@ -151,6 +153,7 @@ export interface EventPayloads {
   "machine.threshold_recovered": { "machine_id": string; "machine_name": string; "metric": "disk"; "used_percent": number; "limit_percent": number; "window_minutes": number; "started_at": string; "ended_at"?: string; };
   "mail.dropped": { "project_id": string; "reason": string; };
   "mail.failed": { "message_id": string; "kind": string; "user_id"?: string; "error"?: string; };
+  "mail.preference_changed": { "user_id": string; "level": "off" | "mentions" | "all"; };
   "mail.sent": { "message_id": string; "kind": string; "user_id"?: string; "error"?: string; };
   "meeting.call_notes_saved": { "meeting": { "id": string; "workspace_id": string; "organiser_id": string; "title": string; "starts_at": string; "ends_at": string; "timezone": string; "repeats": "none" | "daily" | "weekly" | "monthly"; "series_id"?: string; "voice_channel_id"?: string; "link"?: string; "cancelled_at"?: string; }; "actor_id": string; "user_ids": string[]; "cleared"?: boolean; };
   "meeting.cancelled": { "meeting": { "id": string; "workspace_id": string; "organiser_id": string; "title": string; "starts_at": string; "ends_at": string; "timezone": string; "repeats": "none" | "daily" | "weekly" | "monthly"; "series_id"?: string; "voice_channel_id"?: string; "link"?: string; "cancelled_at"?: string; }; "actor_id": string; "user_ids": string[]; "invited_ids": string[]; "booked_by"?: string; };
@@ -170,6 +173,7 @@ export interface EventPayloads {
   "notification.created": { "user_ids": string[]; "workspace_id": string; "project_id"?: string; };
   "notification.destination_changed": { "id": string; "workspace_id": string; "removed"?: boolean; };
   "notification.push_requested": { "notifications": { "id": string; "user_id": string; "workspace_id"?: string; }[]; };
+  "notification.shipped_digest_changed": { "user_id": string; "on": boolean; };
   "passkey.added": { "user_id": string; "passkey_id": string; "name": string; };
   "passkey.removed": { "user_id": string; "passkey_id": string; "name": string; };
   "personal_access_token.minted": { "token_id": string; "user_id": string; "name": string; "computer_id"?: string; "toolset"?: "full" | "read_only" | "tickets_docs"; };
@@ -185,6 +189,7 @@ export interface EventPayloads {
   "play.run_steered": { "trail_id": string; "play_id": string; "play_label": string; "target_type": "ticket" | "doc" | "interview"; "target_id": string; "target_title": string; "starter_id": string; "via": "web" | "mcp" | "automation" | "mention"; "workspace_id"?: string; "steerer_id": string; "teammate": boolean; };
   "play.run_waiting": { "trail_id": string; "play_id": string; "play_label": string; "target_type": "ticket" | "doc" | "interview"; "target_id": string; "target_title": string; "starter_id": string; "via": "web" | "mcp" | "automation" | "mention"; "workspace_id"?: string; "reminder"?: boolean; };
   "play.updated": { "play": { "id": string; "workspace_id": string; "label": string; "type": string; "description": string; "instructions": string; "enabled": boolean; "show_when_stage": null | string; "excluded_project_ids": string[]; "repository": "app" | "tests"; "needs": string[]; "toolset": "full" | "read_only" | "tickets_docs"; "inputs": ({ "name": string; "type": "text" | "number" | "choice" | "boolean"; "required"?: boolean; "default"?: string; "options"?: string[]; })[]; "builtin_key": string; "created_by": string; "created_at": string; "updated_at": string; }; };
+  "project.mail_address_changed": { "project_id": string; "on": boolean; "actor_id": string; };
   "project.setup_changed": { "project_id": string; "workspace_id": string; "setup": { "stack_id"?: string; "env_keys"?: string[]; "finished": boolean; "steps": Record<string, string>; }; };
   "release.created": { "release": { "id": string; "project_id": string; "name": string; "date": string; "state": "planned" | "shipped"; "notes_doc_id": string; "archived": boolean; "created_by": string; "created_at": string; "updated_at": string; }; "ticket_id"?: string; "actor_id"?: string; };
   "release.shipped": { "release": { "id": string; "project_id": string; "name": string; "date": string; "state": "planned" | "shipped"; "notes_doc_id": string; "archived": boolean; "created_by": string; "created_at": string; "updated_at": string; }; "ticket_id"?: string; "actor_id"?: string; };
@@ -301,6 +306,7 @@ export const TOPICS: Topic[] = [
   "botwebhook.deleted",
   "botwebhook.restored",
   "botwebhook.updated",
+  "calendar.feed_changed",
   "category.created",
   "category.deleted",
   "category.updated",
@@ -401,6 +407,7 @@ export const TOPICS: Topic[] = [
   "instance.branding_changed",
   "instance.license_auto_refresh_changed",
   "instance.license_changed",
+  "instance.play_traces_changed",
   "instance.restore_changed",
   "instance.saml_changed",
   "instance.sso_changed",
@@ -426,6 +433,7 @@ export const TOPICS: Topic[] = [
   "machine.threshold_recovered",
   "mail.dropped",
   "mail.failed",
+  "mail.preference_changed",
   "mail.sent",
   "meeting.call_notes_saved",
   "meeting.cancelled",
@@ -445,6 +453,7 @@ export const TOPICS: Topic[] = [
   "notification.created",
   "notification.destination_changed",
   "notification.push_requested",
+  "notification.shipped_digest_changed",
   "passkey.added",
   "passkey.removed",
   "personal_access_token.minted",
@@ -460,6 +469,7 @@ export const TOPICS: Topic[] = [
   "play.run_steered",
   "play.run_waiting",
   "play.updated",
+  "project.mail_address_changed",
   "project.setup_changed",
   "release.created",
   "release.shipped",
@@ -574,6 +584,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "botwebhook.deleted": {"botwebhook_id":"fixture-botwebhook_id","conversation_id":"fixture-conversation_id","workspace_id":"fixture-workspace_id","name":"fixture-name","actor_id":"fixture-actor_id","changes":["renamed"],"members_only":false},
   "botwebhook.restored": {"botwebhook_id":"fixture-botwebhook_id","conversation_id":"fixture-conversation_id","workspace_id":"fixture-workspace_id","name":"fixture-name","actor_id":"fixture-actor_id","changes":["renamed"],"members_only":false},
   "botwebhook.updated": {"botwebhook_id":"fixture-botwebhook_id","conversation_id":"fixture-conversation_id","workspace_id":"fixture-workspace_id","name":"fixture-name","actor_id":"fixture-actor_id","changes":["renamed"],"members_only":false},
+  "calendar.feed_changed": {"user_id":"fixture-user_id","on":false},
   "category.created": {"category":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"color":"fixture-color","starts_on":"fixture-starts_on","ends_on":"fixture-ends_on","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
   "category.deleted": {"category":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"color":"fixture-color","starts_on":"fixture-starts_on","ends_on":"fixture-ends_on","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
   "category.updated": {"category":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"color":"fixture-color","starts_on":"fixture-starts_on","ends_on":"fixture-ends_on","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
@@ -674,6 +685,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "instance.branding_changed": {"cleared":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.license_auto_refresh_changed": {"enabled":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.license_changed": {"licensee":"fixture-licensee","features":["fixture-features"],"expires_at":"2026-01-01T00:00:00Z","removed":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
+  "instance.play_traces_changed": {"enabled":false,"changed_by":"fixture-changed_by"},
   "instance.restore_changed": {"name":"fixture-name","state":"preparing","error":"fixture-error","kept_as":"fixture-kept_as","requested_by":"fixture-requested_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.saml_changed": {"display_name":"fixture-display_name","entity_id":"fixture-entity_id","only":false,"removed":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.sso_changed": {"display_name":"fixture-display_name","issuer_url":"fixture-issuer_url","only":false,"removed":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
@@ -699,6 +711,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "machine.threshold_recovered": {"machine_id":"fixture-machine_id","machine_name":"fixture-machine_name","metric":"disk","used_percent":1,"limit_percent":1,"window_minutes":1,"started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z"},
   "mail.dropped": {"project_id":"fixture-project_id","reason":"fixture-reason"},
   "mail.failed": {"message_id":"fixture-message_id","kind":"fixture-kind","user_id":"fixture-user_id","error":"fixture-error"},
+  "mail.preference_changed": {"user_id":"fixture-user_id","level":"off"},
   "mail.sent": {"message_id":"fixture-message_id","kind":"fixture-kind","user_id":"fixture-user_id","error":"fixture-error"},
   "meeting.call_notes_saved": {"meeting":{"id":"fixture-id","workspace_id":"fixture-workspace_id","organiser_id":"fixture-organiser_id","title":"fixture-title","starts_at":"2026-01-01T00:00:00Z","ends_at":"2026-01-01T00:00:00Z","timezone":"fixture-timezone","repeats":"none","series_id":"fixture-series_id","voice_channel_id":"fixture-voice_channel_id","link":"fixture-link","cancelled_at":"2026-01-01T00:00:00Z"},"actor_id":"fixture-actor_id","user_ids":["fixture-user_ids"],"cleared":false},
   "meeting.cancelled": {"meeting":{"id":"fixture-id","workspace_id":"fixture-workspace_id","organiser_id":"fixture-organiser_id","title":"fixture-title","starts_at":"2026-01-01T00:00:00Z","ends_at":"2026-01-01T00:00:00Z","timezone":"fixture-timezone","repeats":"none","series_id":"fixture-series_id","voice_channel_id":"fixture-voice_channel_id","link":"fixture-link","cancelled_at":"2026-01-01T00:00:00Z"},"actor_id":"fixture-actor_id","user_ids":["fixture-user_ids"],"invited_ids":["fixture-invited_ids"],"booked_by":"fixture-booked_by"},
@@ -718,6 +731,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "notification.created": {"user_ids":["fixture-user_ids"],"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id"},
   "notification.destination_changed": {"id":"fixture-id","workspace_id":"fixture-workspace_id","removed":false},
   "notification.push_requested": {"notifications":[{"id":"fixture-id","user_id":"fixture-user_id","workspace_id":"fixture-workspace_id"}]},
+  "notification.shipped_digest_changed": {"user_id":"fixture-user_id","on":false},
   "passkey.added": {"user_id":"fixture-user_id","passkey_id":"fixture-passkey_id","name":"fixture-name"},
   "passkey.removed": {"user_id":"fixture-user_id","passkey_id":"fixture-passkey_id","name":"fixture-name"},
   "personal_access_token.minted": {"token_id":"fixture-token_id","user_id":"fixture-user_id","name":"fixture-name","computer_id":"fixture-computer_id","toolset":"full"},
@@ -733,6 +747,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "play.run_steered": {"trail_id":"fixture-trail_id","play_id":"fixture-play_id","play_label":"fixture-play_label","target_type":"ticket","target_id":"fixture-target_id","target_title":"fixture-target_title","starter_id":"fixture-starter_id","via":"web","workspace_id":"fixture-workspace_id","steerer_id":"fixture-steerer_id","teammate":false},
   "play.run_waiting": {"trail_id":"fixture-trail_id","play_id":"fixture-play_id","play_label":"fixture-play_label","target_type":"ticket","target_id":"fixture-target_id","target_title":"fixture-target_title","starter_id":"fixture-starter_id","via":"web","workspace_id":"fixture-workspace_id","reminder":false},
   "play.updated": {"play":{"id":"fixture-id","workspace_id":"fixture-workspace_id","label":"fixture-label","type":"fixture-type","description":"fixture-description","instructions":"fixture-instructions","enabled":false,"show_when_stage":"fixture-show_when_stage","excluded_project_ids":["fixture-excluded_project_ids"],"repository":"app","needs":["fixture-needs"],"toolset":"full","inputs":[{"name":"fixture-name","type":"text","required":false,"default":"fixture-default","options":["fixture-options"]}],"builtin_key":"fixture-builtin_key","created_by":"fixture-created_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
+  "project.mail_address_changed": {"project_id":"fixture-project_id","on":false,"actor_id":"fixture-actor_id"},
   "project.setup_changed": {"project_id":"fixture-project_id","workspace_id":"fixture-workspace_id","setup":{"stack_id":"fixture-stack_id","env_keys":["fixture-env_keys"],"finished":false,"steps":{}}},
   "release.created": {"release":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","date":"fixture-date","state":"planned","notes_doc_id":"fixture-notes_doc_id","archived":false,"created_by":"fixture-created_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"ticket_id":"fixture-ticket_id","actor_id":"fixture-actor_id"},
   "release.shipped": {"release":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","date":"fixture-date","state":"planned","notes_doc_id":"fixture-notes_doc_id","archived":false,"created_by":"fixture-created_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"ticket_id":"fixture-ticket_id","actor_id":"fixture-actor_id"},

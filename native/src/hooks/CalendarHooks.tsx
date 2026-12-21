@@ -147,11 +147,11 @@ export const useMeetingPlace = (meeting: Meeting): MeetingPlace | undefined => {
   return meeting.link ? { label: meeting.link } : undefined;
 };
 
-// The feed is the person's own and no frame names it, so the sheet reads it each time it opens.
+// The feed is the person's own; its frame reaches only their devices, so a reset elsewhere refetches it here.
 const calendarFeedQuery = defineQuery({
   key: getCalendarFeedKey,
   fetch: () => api.get<CalendarFeed>("/api/calendar-feed"),
-  refreshes: {},
+  refreshes: { "calendar.feed_changed": "all" },
 });
 
 export const useFetchCalendarFeed = () => useQuery(calendarFeedQuery.options());

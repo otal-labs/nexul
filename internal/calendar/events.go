@@ -17,6 +17,8 @@ const (
 	TopicCallNotesSaved   = "meeting.call_notes_saved"
 	TopicReminderDue      = "meeting.reminder_due"
 	TopicDueDateReminder  = "due_date.reminder_due"
+	// TopicFeedChanged is a person's feed address made, reset or turned off, so their other devices stop showing the old one.
+	TopicFeedChanged = "calendar.feed_changed"
 )
 
 // Topics returns every topic the calendar domain publishes.
@@ -30,7 +32,18 @@ func Topics() []eventbus.Topic {
 		{Name: TopicCallNotesSaved, Payload: CallNotesEvent{}},
 		{Name: TopicReminderDue, Payload: ReminderEvent{}},
 		{Name: TopicDueDateReminder, Payload: DueDateReminderEvent{}},
+		{Name: TopicFeedChanged, Payload: FeedChangedEvent{}, Description: "A person's calendar feed address was made, reset or turned off; the address itself stays out."},
 	}
+}
+
+// FeedChangedEvent names whose calendar feed changed, never its address.
+type FeedChangedEvent struct {
+	UserID string `json:"user_id" jsonschema:"The person whose feed changed."`
+	On     bool   `json:"on" jsonschema:"Whether they have a feed now; a reset is on, with a new address."`
+}
+
+func feedChanged(userID string, on bool) eventbus.OutboxEvent {
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicFeedChanged, Payload: FeedChangedEvent{UserID: userID, On: on}}
 }
 
 // MeetingRef is a meeting event's identity, everything but its notes and invitees.

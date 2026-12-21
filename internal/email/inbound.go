@@ -157,7 +157,9 @@ func (s *Service) SetProjectAddress(ctx context.Context, projectID string, on bo
 		}
 		token = strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))
 	}
-	if err := s.cfg.Repo.SetProjectToken(ctx, projectID, token, identity.UserID(ctx), s.cfg.Now().UTC()); err != nil {
+	by := identity.UserID(ctx)
+	ev := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectAddressChanged, Payload: ProjectAddressChangedEvent{ProjectID: projectID, On: on, ActorID: by}}
+	if err := s.cfg.Repo.SetProjectToken(ctx, projectID, token, by, s.cfg.Now().UTC(), ev); err != nil {
 		return ProjectAddress{}, err
 	}
 	return s.projectAddress(ctx, projectID)

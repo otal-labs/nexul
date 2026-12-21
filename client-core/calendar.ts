@@ -173,6 +173,10 @@ export interface CalendarFeed {
   url?: string;
 }
 
+// The address a make answered with, while the feed is still the one it made: a reset or turn-off on another device hides it.
+export const madeFeedURL = (made: CalendarFeed | undefined, feed: CalendarFeed | undefined): string | undefined =>
+  made?.url && feed?.on && made.created_at === feed.created_at ? made.url : undefined;
+
 export const CALENDAR_FEED_LEAD =
   "Your meetings and the tickets you develop that are due, in Google Calendar, Apple Calendar or Outlook. Anyone with the link can read them, so keep it to yourself.";
 

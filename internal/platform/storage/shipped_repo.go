@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -135,7 +136,7 @@ func (r *ShippedRepo) ShippedDigestOn(ctx context.Context, userID string) (bool,
 	return true, nil
 }
 
-func (r *ShippedRepo) SetShippedDigest(ctx context.Context, userID string, on bool) error {
+func (r *ShippedRepo) SetShippedDigest(ctx context.Context, userID string, on bool, ev eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		err := q.AddShippedDigest(ctx, userID)
@@ -145,7 +146,7 @@ func (r *ShippedRepo) SetShippedDigest(ctx context.Context, userID string, on bo
 		if err != nil {
 			return fmt.Errorf("set shipped digest of %s: %w", userID, classifyWriteErr(err))
 		}
-		return nil
+		return insertOutboxRow(ctx, tx, ev.ID, ev.Topic, ev.Payload)
 	})
 }
 

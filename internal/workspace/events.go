@@ -24,6 +24,9 @@ const TopicNotificationPushRequested = "notification.push_requested"
 // refetches (ADR 0227).
 const TopicDestinationChanged = "notification.destination_changed"
 
+// TopicShippedDigestChanged is a person's weekly shipped digest turned on or off, so their other devices show the switch.
+const TopicShippedDigestChanged = "notification.shipped_digest_changed"
+
 // Category topics (ws-15); web refetches the board's swimlanes and filter bar via WS push when categories change.
 const (
 	TopicCategoryCreated = "category.created"
@@ -60,6 +63,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicNotificationCreated, Payload: NotificationCreatedEvent{}},
 		{Name: TopicNotificationPushRequested, Payload: NotificationPushRequestedEvent{}},
 		{Name: TopicDestinationChanged, Payload: DestinationChangedEvent{}},
+		{Name: TopicShippedDigestChanged, Payload: ShippedDigestChangedEvent{}, Description: "A person turned their weekly shipped digest on or off."},
 		{Name: TopicCategoryCreated, Payload: CategoryEvent{}},
 		{Name: TopicCategoryUpdated, Payload: CategoryEvent{}},
 		{Name: TopicCategoryDeleted, Payload: CategoryEvent{}},
@@ -73,6 +77,12 @@ func Topics() []eventbus.Topic {
 		{Name: TopicTicketProjectChanged, Payload: TicketProjectChangedEvent{}},
 		{Name: TopicProjectSetupChanged, Payload: ProjectSetupChangedEvent{}},
 	}
+}
+
+// ShippedDigestChangedEvent names whose weekly shipped digest was switched.
+type ShippedDigestChangedEvent struct {
+	UserID string `json:"user_id" jsonschema:"The person whose digest changed."`
+	On     bool   `json:"on" jsonschema:"Whether they get the digest now."`
 }
 
 // CategoryEvent is the payload for category.created/updated/deleted.

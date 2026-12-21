@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/calendar"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -20,19 +21,22 @@ func (r *MeetingsRepo) FeedCreatedAt(ctx context.Context, userID string) (time.T
 	return time.Unix(at, 0).UTC(), nil
 }
 
-func (r *MeetingsRepo) SaveFeed(ctx context.Context, userID, secretHash string, at time.Time) error {
+func (r *MeetingsRepo) SaveFeed(ctx context.Context, userID, secretHash string, at time.Time, ev eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).CalendarFeedUpsert(ctx, sqlcgen.CalendarFeedUpsertParams{UserID: userID, SecretHash: secretHash, CreatedAt: at.Unix()})
 		if err != nil {
 			return fmt.Errorf("save calendar feed of %s: %w", userID, classifyWriteErr(err))
 		}
-		return nil
+		return insertOutboxRow(ctx, tx, ev.ID, ev.Topic, ev.Payload)
 	})
 }
 
-func (r *MeetingsRepo) DeleteFeed(ctx context.Context, userID string) error {
+func (r *MeetingsRepo) DeleteFeed(ctx context.Context, userID string, ev eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		return r.q.WithTx(tx).CalendarFeedDelete(ctx, userID)
+		if err := r.q.WithTx(tx).CalendarFeedDelete(ctx, userID); err != nil {
+			return fmt.Errorf("delete calendar feed of %s: %w", userID, err)
+		}
+		return insertOutboxRow(ctx, tx, ev.ID, ev.Topic, ev.Payload)
 	})
 }
 

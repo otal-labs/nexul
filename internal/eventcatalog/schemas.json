@@ -1661,6 +1661,25 @@
       "name"
     ]
   },
+  "calendar.feed_changed": {
+    "type": "object",
+    "properties": {
+      "user_id": {
+        "type": "string",
+        "description": "The person whose feed changed."
+      },
+      "on": {
+        "type": "boolean",
+        "description": "Whether they have a feed now; a reset is on, with a new address."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A person's calendar feed address was made, reset or turned off; the address itself stays out.",
+    "required": [
+      "user_id",
+      "on"
+    ]
+  },
   "category.created": {
     "type": "object",
     "properties": {
@@ -6862,6 +6881,25 @@
       "changed_at"
     ]
   },
+  "instance.play_traces_changed": {
+    "type": "object",
+    "properties": {
+      "enabled": {
+        "type": "boolean",
+        "description": "Whether ended play runs are sent now."
+      },
+      "changed_by": {
+        "type": "string",
+        "description": "The account that switched it."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Sending each ended play run to the instance's log store as a trace was turned on or off.",
+    "required": [
+      "enabled",
+      "changed_by"
+    ]
+  },
   "instance.restore_changed": {
     "type": "object",
     "properties": {
@@ -7745,6 +7783,30 @@
     "required": [
       "message_id",
       "kind"
+    ]
+  },
+  "mail.preference_changed": {
+    "type": "object",
+    "properties": {
+      "user_id": {
+        "type": "string",
+        "description": "The person whose missed-item mail changed."
+      },
+      "level": {
+        "type": "string",
+        "description": "What is mailed now.",
+        "enum": [
+          "off",
+          "mentions",
+          "all"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A person's missed-item mail was set, or turned off from the link in one.",
+    "required": [
+      "user_id",
+      "level"
     ]
   },
   "mail.sent": {
@@ -8783,6 +8845,25 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "required": [
       "notifications"
+    ]
+  },
+  "notification.shipped_digest_changed": {
+    "type": "object",
+    "properties": {
+      "user_id": {
+        "type": "string",
+        "description": "The person whose digest changed."
+      },
+      "on": {
+        "type": "boolean",
+        "description": "Whether they get the digest now."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A person turned their weekly shipped digest on or off.",
+    "required": [
+      "user_id",
+      "on"
     ]
   },
   "passkey.added": {
@@ -10057,6 +10138,30 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "required": [
       "play"
+    ]
+  },
+  "project.mail_address_changed": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "The project whose mail address changed."
+      },
+      "on": {
+        "type": "boolean",
+        "description": "Whether the project has an address now; turning it on again makes a new one."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "Who changed it."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A project's mail address was turned on, made new or turned off; the address itself stays out.",
+    "required": [
+      "project_id",
+      "on",
+      "actor_id"
     ]
   },
   "project.setup_changed": {

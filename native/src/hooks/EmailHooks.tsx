@@ -7,11 +7,11 @@ import { defineQuery } from "@/lib/liveQuery";
 
 export const getMailPreferenceKey = "getMailPreference";
 
-// No frame names a preference: it is the viewer's own, so it is read again each time Your settings opens.
+// The preference is the viewer's own; its frame reaches only their devices, a change from the mail's link included.
 const mailPreferenceQuery = defineQuery({
   key: getMailPreferenceKey,
   fetch: () => api.get<MailPreference>("/api/email/preference"),
-  refreshes: {},
+  refreshes: { "mail.preference_changed": "all" },
 });
 
 export const useFetchMailPreference = () => useQuery(mailPreferenceQuery.options());

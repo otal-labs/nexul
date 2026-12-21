@@ -1,0 +1,43 @@
+# The live frame each setting announces itself with: a value a client reads with GET and replaces with PUT on the same
+# path is shown on other tabs and phones, so its write publishes a frame naming it, and they refetch instead of offering
+# a stale value. One row per such route, checked by TestLiveSettings_EverySettingNamesItsFrame.
+#
+#   PUT /path <topic>      the live topic the write publishes
+#   PUT /path none <why>   no other client shows it live
+#   PUT /path open         predates this ledger with no frame; never added, only fixed
+#
+PUT /api/auth/settings open
+PUT /api/calendar-feed calendar.feed_changed
+PUT /api/connectors/{id}/app-config open
+PUT /api/dns/trial-settings open
+PUT /api/docs/mirror open
+PUT /api/docs/{id} doc.updated
+PUT /api/email/preference mail.preference_changed
+PUT /api/instance/audit instance.audit_settings_changed
+PUT /api/instance/backups/settings instance.backup_settings_changed
+PUT /api/instance/license instance.license_changed
+PUT /api/instance/play-traces instance.play_traces_changed
+PUT /api/instance/private-network-targets open
+PUT /api/instance/saml instance.saml_changed
+PUT /api/instance/sso instance.sso_changed
+PUT /api/memories/interview-answers interview_answer.saved
+PUT /api/memories/interview-template open
+PUT /api/memories/review memory.review_changed
+PUT /api/memories/{id} memory.updated
+PUT /api/notifications/shipped-digest notification.shipped_digest_changed
+PUT /api/pairing/defaults open
+PUT /api/pairing/projects/{id} open
+PUT /api/permissions access.grant.changed
+PUT /api/projects/{id}/ci-reports open
+PUT /api/projects/{id}/feedback-board ticket.feedback_changed
+PUT /api/projects/{id}/intake-form ticket.intake_form_changed
+PUT /api/projects/{id}/issue-sync open
+PUT /api/projects/{id}/mail-address project.mail_address_changed
+PUT /api/projects/{id}/secret-scans secret_scan.changed
+PUT /api/projects/{id}/status-page stack.status_page_changed
+PUT /api/stacks/{id}/errors open
+PUT /api/stacks/{id}/ownership stack.ownership_changed
+PUT /api/templates/{kind} instance_template.updated
+PUT /api/tickets/{id}/release release.updated
+PUT /api/topology topology
+PUT /api/workspaces/{workspaceID}/access access.grant.changed
