@@ -160,7 +160,7 @@ Each outage posts once, such as `` `web` crashed on `api`: exit 137, out of memo
 
 A runbook is a doc that holds your team's steps for a stack: the restart order, who to ask, what is safe to try. Write it as any other doc in the stack's project, then under **Settings → Alerts → Runbooks** choose **Add runbook** and pick it. A stack holds up to five. **Remove** unlinks one and leaves the doc as it is. Adding or removing one needs permission to change the stack, and adding one needs you to be able to open the doc. A stack with no project, such as a gateway, has none.
 
-The runbooks show on the stack's **Overview**, each opening its doc. Everyone sees only the runbooks whose doc they can open; a doc closed to someone leaves no trace of it on the stack for them. Archiving a doc hides it as a runbook until it is restored, and deleting the doc removes the link.
+The runbooks show on the stack's **Overview**, and on the stack in the [phone app](/docs/guide/phone-app/), each opening its doc; adding and removing them stay on the web. Everyone sees only the runbooks whose doc they can open; a doc closed to someone leaves no trace of it on the stack for them. Archiving a doc hides it as a runbook until it is restored, and deleting the doc removes the link.
 
 A new crash ticket, or an error-rate ticket, lists the stack's runbooks with their first lines, but only the ones everyone who reads the project's tickets can open, since the ticket reads the same for all of them; in a workspace of more than 200 members it lists none. What a ticket quotes stays in it even if the doc is closed later. The notification a watcher gets opens the stack page, which shows them their own.
 
