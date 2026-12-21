@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
@@ -12,16 +12,19 @@ import { useSessionStore } from "@/stores/sessionStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 
+const mockCopy = jest.fn((_text: string) => Promise.resolve(true));
+jest.mock("expo-clipboard", () => ({ setStringAsync: (text: string) => mockCopy(text) }));
+
 const doc = { id: "doc-1", project_id: "p-1", folder_id: "f-1", title: "Runbook" } as Doc;
 const site = { site: "acme-help", url: "", indexable: false, published_by: "u-1", published_at: "2026-12-01T00:00:00Z" };
 const folder = (published: boolean): DocFolder => ({ id: "f-1", project_id: "p-1", name: "Help", ...(published ? { public: site } : {}) });
 
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-const renderRow = async (client = newClient()) => {
+const renderRow = async (client = newClient(), shown: Doc = doc) => {
   await render(
     <QueryClientProvider client={client}>
-      <DocPublicRow doc={doc} />
+      <DocPublicRow doc={shown} />
     </QueryClientProvider>,
   );
   return client;
@@ -40,6 +43,24 @@ describe("DocPublicRow", () => {
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/docs/folders?project_id=p-1"));
     await act(async () => {});
     expect(screen.queryByText("Public")).toBeNull();
+  });
+
+  test("an archived doc in a published folder shows no mark, since the public site answers it as missing", async () => {
+    jest.mocked(api.get).mockResolvedValue([folder(true)]);
+    await renderRow(newClient(), { ...doc, archived: true });
+
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/docs/folders?project_id=p-1"));
+    await act(async () => {});
+    expect(screen.queryByText("Public")).toBeNull();
+  });
+
+  test("Copy copies the page's whole address", async () => {
+    jest.mocked(api.get).mockResolvedValue([folder(true)]);
+    await renderRow();
+
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Copy" }));
+
+    expect(mockCopy).toHaveBeenCalledWith("https://nexul.example.com/pub/acme-help/doc-1");
   });
 
   test("a doc in a published folder shows Public with its page's whole address, and an unpublish frame takes it away", async () => {
