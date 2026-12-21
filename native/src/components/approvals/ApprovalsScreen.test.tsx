@@ -4,6 +4,7 @@ import { act, render, screen, userEvent } from "@testing-library/react-native";
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { ApprovalsScreen } from "@/components/approvals/ApprovalsScreen";
+import { dispatch } from "@/hooks/useLiveEvents";
 import type { Approval } from "@/models/Approval";
 import { useClockStore } from "@/stores/clockStore";
 
@@ -23,12 +24,16 @@ const waiting: Approval = {
 
 const LIST = "/api/auth/approvals?token_id=tok-1&limit=20";
 
-const renderScreen = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+let client: QueryClient;
+
+const renderScreen = () => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
       <ApprovalsScreen tokenId="tok-1" />
     </QueryClientProvider>,
   );
+};
 
 beforeEach(() => {
   useClockStore.setState({ now: new Date("2026-12-21T10:01:00Z").getTime() });
@@ -71,6 +76,30 @@ describe("ApprovalsScreen", () => {
     expect(screen.getByText("Expired")).toBeTruthy();
     expect(screen.getByText("Nothing waits. Each call runs only once you approve it.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve stack_deploy once" })).toBeNull();
+  });
+
+  test.each([
+    ["approval.requested lists a call the token asked while the screen is open", "approval.requested", [waiting, { ...waiting, id: "a2", tool: "dns_record_create" }], "dns_record_create"],
+    ["approval.decided shows a call answered on the web", "approval.decided", [{ ...waiting, status: "denied" as const }], "Denied"],
+  ])("%s", async (_name, topic, items, shown) => {
+    await renderScreen();
+    await screen.findByText("Waiting for you");
+    jest.mocked(api.get).mockResolvedValue({ items, total: items.length });
+
+    await act(async () => dispatch(client)({ topic, type: "event", payload: { token_id: "tok-1", approval_id: "a2" } }));
+
+    expect(await screen.findByText(shown)).toBeTruthy();
+  });
+
+  test("an approved call whose time ran out reads expired, not that it runs on the next call", async () => {
+    jest.mocked(api.get).mockResolvedValue({ items: [{ ...waiting, status: "approved" }], total: 1 });
+    await renderScreen();
+    expect(await screen.findByText("Approved")).toBeTruthy();
+
+    await act(() => useClockStore.setState({ now: new Date("2099-12-21T10:15:00Z").getTime() }));
+
+    expect(screen.getByText("Expired")).toBeTruthy();
+    expect(screen.queryByText(/runs once when the agent calls it again/)).toBeNull();
   });
 
   test("Approve once runs the call without the reason typed for a denial", async () => {
