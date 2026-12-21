@@ -1,3 +1,13 @@
+import {
+  PLAY_TRACES_LEAD,
+  PLAY_TRACES_SINCE,
+  PLAY_TRACES_SWITCH,
+  playTracesCounts,
+  playTracesDropped,
+  playTracesHint,
+  type PlayTraces,
+} from "@nexul/client-core/playTraces";
+
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { SettingsCard } from "@/components/settings/SettingsCard";
@@ -6,18 +16,13 @@ import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { Switch } from "@/components/ui/switch";
 import { useHasInstancePermission } from "@/hooks/AccessHooks";
 import { usePlayTraces, useSetPlayTraces } from "@/hooks/PlayTracesHooks";
-import type { PlayTraces } from "@/models/PlayTraces";
-
-const droppedCount = (t: PlayTraces) => t.dropped.queue_full + t.dropped.unreachable + t.dropped.switched_off;
 
 const Counts = ({ traces }: { traces: PlayTraces }) => (
   <SettingsRow
-    label="Since the server started"
-    description={droppedCount(traces) > 0 && `${traces.dropped.unreachable} not taken by the log store, ${traces.dropped.queue_full} over the queue, ${traces.dropped.switched_off} waiting when turned off. A dropped run is not sent again.`}
+    label={PLAY_TRACES_SINCE}
+    description={playTracesDropped(traces)}
   >
-    <span className="text-sm text-muted-foreground tabular-nums">
-      {traces.sent} sent · {droppedCount(traces)} dropped
-    </span>
+    <span className="text-sm text-muted-foreground tabular-nums">{playTracesCounts(traces)}</span>
   </SettingsRow>
 );
 
@@ -28,13 +33,9 @@ const PlayTracesBody = ({ traces }: { traces: PlayTraces }) => {
   return (
     <SettingsRows>
       <SettingsRow
-        label="Send play runs as traces"
+        label={PLAY_TRACES_SWITCH}
         htmlFor="play-traces-enabled"
-        description={
-          traces.available
-            ? "Each run that ends becomes one trace in the log store: the run, its turns and its tool calls, with times, tool names, the model and the outcome. Prompts, tool arguments and results, messages and people's names are never sent."
-            : "This instance keeps no logs, so there is nowhere to send traces."
-        }
+        description={playTracesHint(traces)}
       >
         <Switch
           id="play-traces-enabled"
@@ -54,7 +55,7 @@ export const PlayTracesSection = () => {
     <SettingsCard
       id="play-traces"
       title="Play traces"
-      description="Follow where a play run spent its time in OpenObserve, next to the instance's own logs."
+      description={PLAY_TRACES_LEAD}
       aside={data && <SettingsStatus tone={data.enabled ? "success" : "muted"}>{data.enabled ? "On" : "Off"}</SettingsStatus>}
     >
       {isPending && <LoadingDisplay />}

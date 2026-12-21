@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import type { PlayTraces } from "@nexul/client-core/playTraces";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
-import type { PlayTraces } from "@/models/PlayTraces";
 
 export const getPlayTracesKey = "playTraces";
 

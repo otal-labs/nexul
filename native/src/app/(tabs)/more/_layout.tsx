@@ -14,6 +14,7 @@ export default function MoreLayout() {
       <Stack.Screen name="search" options={{ title: "Search" }} />
       <Stack.Screen name="backups" options={{ title: "" }} />
       <Stack.Screen name="audit" options={{ title: "" }} />
+      <Stack.Screen name="play-traces" options={{ title: "" }} />
       <Stack.Screen name="runners/index" options={{ title: "" }} />
       <Stack.Screen name="runners/machine/[id]" options={{ title: "" }} />
       <Stack.Screen name="plays/index" options={{ title: "" }} />
