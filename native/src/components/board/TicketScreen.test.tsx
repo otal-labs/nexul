@@ -214,6 +214,30 @@ describe("TicketScreen", () => {
     expect(screen.queryByLabelText(/^Proven/)).toBeNull();
   });
 
+  test("the test history reads each result's note as the web does, markdown and all", async () => {
+    const failed = (id: string, actual: string) => ({
+      id,
+      kind: "test",
+      passed: false,
+      by_agent: false,
+      author: "alice",
+      summary: "",
+      heads: [],
+      stale: false,
+      attachments: [],
+      created_at: "2026-12-19T09:00:00Z",
+      note: `**Steps to reproduce**\nSend the alert\n**Actual result**\n${actual}`,
+    });
+    const tests = [failed("r-2", "still 9 rows"), failed("r-1", "9 rows")];
+    evidence = { ...noEvidence, test: tests[0], tests };
+    await renderScreen();
+
+    expect(await screen.findByText("TEST HISTORY", { exact: false })).toBeTruthy();
+    expect(screen.getAllByText("Steps to reproduce")).toHaveLength(2);
+    expect(screen.getByText("still 9 rows")).toBeTruthy();
+    expect(screen.queryByText(/\*\*/)).toBeNull();
+  });
+
   test("a save refused because the body moved shows why and keeps the body the server has", async () => {
     currentTicket = { ...ticket, body: "- [ ] Tests added" };
     jest.mocked(api.patch).mockRejectedValue(new ApiError(409, { message: "Someone saved this ticket since you opened it" }, "PATCH failed: 409"));
