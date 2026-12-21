@@ -13,6 +13,7 @@ import { PlayEnabledSwitch } from "@/components/plays/PlayEnabledSwitch";
 import { PlayHealthLine } from "@/components/plays/PlayHealthLine";
 import { PlayQueuedSection } from "@/components/plays/PlayQueuedSection";
 import { PlayRunsSection } from "@/components/plays/PlayRunsSection";
+import { PlayRunStatsSection } from "@/components/plays/PlayRunStatsSection";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/ui/text";
 import { useFetchWorkspacePlays } from "@/hooks/PlayHooks";
@@ -55,6 +56,7 @@ export const PlayScreen = () => {
                 </FactRow>
               )}
             </View>
+            <PlayRunStatsSection workspaceId={play.workspace_id} playId={play.id} />
             <PlayRunsSection playId={play.id} />
             <PlayQueuedSection playId={play.id} />
             {play.type !== "interview" && <AutoPlaysSection play={play} />}

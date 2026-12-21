@@ -1,6 +1,22 @@
 import { formatElapsed } from "@nexul/client-core/agentSteps";
 
-import type { PlayRunWindow } from "@/models/Play";
+// Mirrors internal/plays.RunWindow: the runs that reached a computer in the last `days`, the caller's to open. Succeeded
+// ended done over a day ago with no run of the play on the same target within a day of its end, a scheduled or
+// doc-change run aside; redone had one.
+export interface PlayRunWindow {
+  days: number;
+  runs: number;
+  succeeded: number;
+  redone: number;
+  failed: number;
+  stopped: number;
+  median_seconds: number | null;
+}
+
+export interface PlayRunStats {
+  week: PlayRunWindow;
+  month: PlayRunWindow;
+}
 
 export interface RunFigure {
   value: string;

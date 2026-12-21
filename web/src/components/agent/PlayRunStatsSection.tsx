@@ -1,7 +1,8 @@
+import { runWindowFigures, type PlayRunWindow } from "@nexul/client-core/playRunStats";
+
 import { ComposerSection } from "@/components/autoplay/ComposerControls";
 import { useFetchPlayRunStats } from "@/hooks/TrailHooks";
-import type { Play, PlayRunWindow } from "@/models/Play";
-import { runWindowFigures } from "@/utils/PlayRunStatsUtility";
+import type { Play } from "@/models/Play";
 
 const RunWindowLine = ({ window }: { window: PlayRunWindow }) => (
   <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">

@@ -1,7 +1,7 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import type { PlayRunWindow } from "@/models/Play";
-import { runWindowFigures } from "@/utils/PlayRunStatsUtility";
+import { runWindowFigures, type PlayRunWindow } from "@nexul/client-core/playRunStats";
 
 const none: PlayRunWindow = { days: 7, runs: 0, succeeded: 0, redone: 0, failed: 0, stopped: 0, median_seconds: null };
 

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 
 import type { Conversation } from "@nexul/client-core/chat";
+import type { PlayRunStats } from "@nexul/client-core/playRunStats";
 import { requires } from "@nexul/client-core/requires";
 import { isTrailActive, mergeLiveSteps, type TrailState } from "@nexul/client-core/trail";
 
@@ -14,7 +15,7 @@ import { lanesMoved } from "@/hooks/TicketLaneHooks";
 import { invalidateProjectLinks } from "@/hooks/PairingProjectHooks";
 import { conversationPlayTarget } from "@/models/Chat";
 import { isNeedsLocationRefusal } from "@/models/Pairing";
-import { DECISIONS_CHECK_KEY, type PlayRunStats, type PlayType } from "@/models/Play";
+import { DECISIONS_CHECK_KEY, type PlayType } from "@/models/Play";
 import type { QuestionAnswers } from "@/models/Question";
 import { isMemoryRead, latestRunOf, type ActivityEntry, type LatestChoices, type RunFrame, type RunPlace, type RunPlayInput, type Trail, type TrailQuestion } from "@/models/Trail";
 import { targetKey, usePlayRunStore, type PlayRunStore } from "@/stores/playRunStore";
