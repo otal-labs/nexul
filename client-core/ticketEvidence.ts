@@ -130,3 +130,30 @@ export const shortSha = (sha: string) => sha.slice(0, 7);
 
 // A deploy id's leading characters are its timestamp and repeat between deploys a minute apart; its tail tells them apart.
 export const shortDeployId = (id: string) => id.slice(-8);
+
+// preview is the branch's own deployment; shared is an environment other work also lands on.
+export const TestTargetKind = {
+  Preview: "preview",
+  Shared: "shared",
+} as const;
+
+export type TestTargetKind = (typeof TestTargetKind)[keyof typeof TestTargetKind];
+
+// An empty url means no deployment is safe to test on; the server never returns production. deploy_id and commit name
+// the healthy deploy it runs now, absent before its first.
+export interface TestTarget {
+  url: string;
+  kind?: TestTargetKind;
+  branch?: string;
+  deploy_id?: string;
+  commit?: string;
+}
+
+// Never a fallback to production; each surface ends it with where that rule is added.
+export const noTestTargetLine = "No test environment yet. Testing never uses production, so add a branch deploy rule with its own network";
+
+// The healthy deploy a test target runs now; an image deploy has no commit.
+export const targetRunsLine = (target: Pick<TestTarget, "deploy_id" | "commit">): string => {
+  if (!target.deploy_id) return "not deployed yet";
+  return `runs ${target.commit ? shortSha(target.commit) : "an image deploy"}`;
+};

@@ -7,6 +7,7 @@ import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { TicketScreen } from "@/components/board/TicketScreen";
 import { getProjectsKey } from "@/hooks/ProjectHooks";
+import { dispatch } from "@/hooks/useLiveEvents";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 // The shared renderer pulls in the app query client and native markdown; the ticket screen only needs the body text.
@@ -25,7 +26,10 @@ jest.mock("expo-router", () => ({
 
 const me = { user: { id: "u1", login: "onik97", name: "Onik" } };
 const project = { id: "p-1", name: "Nexul", prefix: "NEX" };
-const statuses = [{ id: "st-open", name: "Open", position: 0, kind: "backlog" }];
+const statuses = [
+  { id: "st-open", name: "Open", position: 0, kind: "backlog" },
+  { id: "st-test", name: "QA", position: 0, kind: "testing" },
+];
 const ticketTypes = [{ id: "ty-1", name: "bug", color: "" }];
 const ticket = {
   id: "t-1",
@@ -47,6 +51,7 @@ let evidence: object = noEvidence;
 const noLinks = { parent: null, children: [] };
 let links: object = noLinks;
 let myRole: MyWorkspaceInfo;
+let target: () => Promise<object>;
 notifyManager.setScheduler((callback) => callback());
 
 const mockGet = (url: string) => {
@@ -56,6 +61,7 @@ const mockGet = (url: string) => {
   if (url === "/api/tickets/t-1") return Promise.resolve(currentTicket);
   if (url === "/api/tickets/t-1/ticket-links") return Promise.resolve(links);
   if (url === "/api/tickets/t-1/evidence") return Promise.resolve(evidence);
+  if (url === "/api/tickets/t-1/test-target") return target();
   if (url.startsWith("/api/projects/")) return Promise.resolve(project);
   if (url.startsWith("/api/statuses")) return Promise.resolve(statuses);
   if (url.startsWith("/api/ticket-types")) return Promise.resolve(ticketTypes);
@@ -76,6 +82,7 @@ beforeEach(() => {
   currentTicket = ticket;
   links = noLinks;
   evidence = noEvidence;
+  target = () => Promise.resolve({ url: "" });
   myRole = { role_name: "Developer", permissions: ["tickets:write"], show_locked_actions: false };
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   jest.mocked(api.get).mockReset().mockImplementation(mockGet);
@@ -256,6 +263,48 @@ describe("TicketScreen", () => {
 
     expect(await screen.findByText("Flaky")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Why it failed/ })).toBeNull();
+  });
+
+  test("a testing ticket whose target can't be read says so, and one with no safe target never offers production", async () => {
+    currentTicket = { ...ticket, status: "st-test" };
+    target = () => Promise.reject(new Error("The deploy list is unavailable"));
+    await renderScreen();
+    expect(await screen.findByText(/The deploy list is unavailable/)).toBeTruthy();
+
+    target = () => Promise.resolve({ url: "" });
+    await renderScreen();
+    expect(await screen.findByText(/Testing never uses production/)).toBeTruthy();
+  });
+
+  test("only a ticket in a testing column asks where to test", async () => {
+    await renderScreen();
+    await screen.findByText("Fix login");
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/tickets/t-1/evidence"));
+
+    expect(screen.queryByText("Where to test")).toBeNull();
+    expect(api.get).not.toHaveBeenCalledWith("/api/tickets/t-1/test-target");
+  });
+
+  test("a testing ticket's target follows its newest healthy deploy live", async () => {
+    currentTicket = { ...ticket, status: "st-test" };
+    let commit = "abcdef1234";
+    target = () => Promise.resolve({ url: "https://pr-12.example.com", kind: "preview", branch: "fix-login", deploy_id: "d-1", commit });
+    const client = await renderScreen();
+    expect(await screen.findByText("runs abcdef1")).toBeTruthy();
+    expect(screen.getByText("https://pr-12.example.com")).toBeTruthy();
+    const targetCalls = () => jest.mocked(api.get).mock.calls.filter(([url]) => url === "/api/tickets/t-1/test-target").length;
+
+    // A running deploy sends a frame on every log flush; none of them can change the target.
+    await act(async () => {
+      dispatch(client)({ topic: "deploy.updated", type: "event", payload: { id: "d-2", status: "running", stack_id: "s-1" } });
+    });
+    expect(targetCalls()).toBe(1);
+
+    commit = "fedcba9876";
+    await act(async () => {
+      dispatch(client)({ topic: "deploy.updated", type: "event", payload: { id: "d-2", status: "healthy", stack_id: "s-1" } });
+    });
+    expect(await screen.findByText("runs fedcba9")).toBeTruthy();
   });
 
   test("a save refused because the body moved shows why and keeps the body the server has", async () => {
