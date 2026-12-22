@@ -5,11 +5,15 @@ import { followEach, type LiveFollower } from "@/lib/live";
 import type { Lane, LanePage } from "@nexul/client-core/ticketLane";
 
 import type { LaneTicket } from "@/models/TicketLane";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 const getLaneKey = "getLane";
 
 // A lane is one project's, or every project's of a workspace.
 type LanePlace = { projectId: string } | { workspaceId: string };
+
+// What the inbox first shows of a lane; the sidebar's count reads the same window, so the two are one request.
+export const LANE_FIRST = 5;
 
 // One request reads a window of one lane and every lane's count, so the whole view is one request at any length.
 export const useFetchLane = (place: LanePlace, lane: Lane | null, limit: number) =>
@@ -25,6 +29,13 @@ export const useFetchLane = (place: LanePlace, lane: Lane | null, limit: number)
     // A longer window keeps the rows already shown while the rest load.
     placeholderData: keepPreviousData,
   });
+
+// The viewer's Needs you count in the selected workspace; zero while another workspace's answer stands in for it.
+export const useNeedsYouCount = () => {
+  const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId) ?? "";
+  const { data, isPlaceholderData } = useFetchLane({ workspaceId }, "needs_you", LANE_FIRST);
+  return isPlaceholderData ? 0 : (data?.counts.needs_you ?? 0);
+};
 
 // Refetches only the lanes a frame's project reaches: that project's, and its workspace's (any, when the frame names none).
 export const lanesMoved = (client: QueryClient, projectId: string, workspaceId?: string) =>

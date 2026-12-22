@@ -8,12 +8,11 @@ import { HomeRowsSkeleton } from "@/components/home/HomeRowsSkeleton";
 import { LaneRow } from "@/components/lanes/LaneRow";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
-import { useFetchLane } from "@/hooks/TicketLaneHooks";
+import { LANE_FIRST, useFetchLane } from "@/hooks/TicketLaneHooks";
 import { LANES, laneEmptyLine, laneLabel, laneShort, type Lane } from "@nexul/client-core/ticketLane";
 import { useInboxFilterStore } from "@/stores/inboxFilterStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-const FIRST = 5;
 const MORE = 20;
 const MAX = 100;
 
@@ -22,7 +21,7 @@ export const NeedsYouSection = () => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId) ?? "";
   const lane = useInboxFilterStore((s) => s.lane);
   const setLane = useInboxFilterStore((s) => s.setLane);
-  const [limit, setLimit] = useState(FIRST);
+  const [limit, setLimit] = useState(LANE_FIRST);
   const { data, error, isPending } = useFetchLane({ workspaceId }, lane, limit);
   const { data: projects } = useFetchProjects();
   const prefixOf = (projectId: string) => projects?.find((p) => p.id === projectId)?.prefix ?? "";
@@ -31,7 +30,7 @@ export const NeedsYouSection = () => {
   const pick = (value: string) => {
     if (!value) return;
     setLane(value as Lane);
-    setLimit(FIRST);
+    setLimit(LANE_FIRST);
   };
 
   return (

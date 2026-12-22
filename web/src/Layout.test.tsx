@@ -57,6 +57,7 @@ const ownerGrid = [
 // Sidebar entries are gated on the selected workspace's resolved `/me` permission list, so tests toggle this instead of a user field.
 let meResponse = { role_name: "Owner", permissions: ownerGrid };
 let projects: unknown[] = [];
+let lanes = { items: [], total: 0, counts: { needs_you: 0, working: 0, in_review: 0, ready_to_merge: 0 } };
 let machines: { id: string; name: string }[] = [];
 
 const ownerUser = {
@@ -97,6 +98,7 @@ describe("Layout", () => {
     meResponse = { role_name: "Owner", permissions: ownerGrid };
     projects = [];
     machines = [{ id: "m-1", name: "box" }];
+    lanes = { items: [], total: 0, counts: { needs_you: 0, working: 4, in_review: 0, ready_to_merge: 0 } };
     authUser = ownerUser;
     useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
     useWorkspaceStore.persist.clearStorage();
@@ -110,6 +112,7 @@ describe("Layout", () => {
       }
       if (url.endsWith("/me")) return { data: meResponse };
       if (url === "/api/projects") return { data: projects };
+      if (url === "/api/tickets/lanes") return { data: lanes };
       if (url === "/api/machines") return { data: machines };
       if (url === "/api/me/welcome") return { data: { first_run_done: true, steps: [], dot: false } };
       if (url === "/api/team") throw new Error("403");
@@ -182,6 +185,23 @@ describe("Layout", () => {
     useSidebarStore.setState({ collapsed: true });
     renderLayout();
     expect(screen.getByRole("link", { name: "Inbox, 3 unread" })).not.toHaveTextContent("3");
+  });
+
+  it("counts what needs the viewer in the selected workspace beside the unread count, in the inbox's own request, and hides it at zero", async () => {
+    lanes = { ...lanes, counts: { ...lanes.counts, needs_you: 2 } };
+    vi.mocked(useFetchUnreadCount).mockReturnValue({ data: { count: 3 } } as ReturnType<typeof useFetchUnreadCount>);
+    useSessionStore.setState({ token: "t", isLoggedIn: true });
+    const { unmount } = renderLayout();
+    expect(await screen.findByRole("link", { name: "Inbox, 2 need you, 3 unread" })).toHaveTextContent("Inbox23");
+    const asked = vi.mocked(api.get).mock.calls.filter(([url]) => url === "/api/tickets/lanes");
+    expect(asked).toEqual([["/api/tickets/lanes", { params: { workspace_id: "ws-1", lane: "needs_you", limit: 5 } }]]);
+    unmount();
+
+    lanes = { ...lanes, counts: { ...lanes.counts, needs_you: 0 } };
+    renderLayout();
+    await screen.findByText("Onik");
+    expect(screen.getByRole("link", { name: "Inbox, 3 unread" })).toHaveTextContent("Inbox3");
+    vi.mocked(useFetchUnreadCount).mockReturnValue({ data: { count: 0 } } as ReturnType<typeof useFetchUnreadCount>);
   });
 
   it("reaches Configuration from the Workspace section and Your settings from the footer gear, with no Members or Settings links", async () => {
