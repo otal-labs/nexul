@@ -29,11 +29,7 @@ func (h *Handler) runCommand(w http.ResponseWriter, r *http.Request) {
 	job, err := h.svc.RunCommand(r.Context(), actorID(r), r.PathValue("id"), shelljob.Input{
 		Command: req.Command, Shell: req.Shell, Cwd: req.Cwd, Timeout: time.Duration(req.TimeoutSeconds) * time.Second, Adapter: shelljob.AdapterWeb,
 	})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusAccepted, job)
+	httpx.Reply(w, http.StatusAccepted, job, err)
 }
 
 func (h *Handler) listCommands(w http.ResponseWriter, r *http.Request) {
@@ -60,20 +56,12 @@ func (h *Handler) listSharedRuns(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) getCommand(w http.ResponseWriter, r *http.Request) {
 	job, err := h.svc.GetShellJob(r.Context(), actorID(r), r.PathValue("jobID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, job)
+	httpx.Reply(w, http.StatusOK, job, err)
 }
 
 func (h *Handler) cancelCommand(w http.ResponseWriter, r *http.Request) {
 	job, err := h.svc.CancelShellJob(r.Context(), actorID(r), r.PathValue("jobID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, job)
+	httpx.Reply(w, http.StatusOK, job, err)
 }
 
 // CommandOutputSocket streams one command's output from its first line to its computer's owner or the person who ran
@@ -96,11 +84,7 @@ func (h *Handler) openTerminal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	job, err := h.svc.OpenTerminal(r.Context(), actorID(r), r.PathValue("id"), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, job)
+	httpx.Reply(w, http.StatusCreated, job, err)
 }
 
 // TerminalSocket carries a terminal the caller opened, until either end closes it.

@@ -73,11 +73,7 @@ type unsubscribeRequest struct {
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.Settings(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -91,11 +87,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := h.svc.Update(own, Patch(req))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *Handler) test(w http.ResponseWriter, r *http.Request) {
@@ -104,20 +96,12 @@ func (h *Handler) test(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.SendTest(r.Context(), req.To); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.SendTest(r.Context(), req.To))
 }
 
 func (h *Handler) preference(w http.ResponseWriter, r *http.Request) {
 	p, err := h.svc.Preference(r.Context(), identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, p)
+	httpx.Reply(w, http.StatusOK, p, err)
 }
 
 func (h *Handler) setPreference(w http.ResponseWriter, r *http.Request) {
@@ -127,11 +111,7 @@ func (h *Handler) setPreference(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := h.svc.SetPreference(r.Context(), identity.UserID(r.Context()), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, p)
+	httpx.Reply(w, http.StatusOK, p, err)
 }
 
 func (h *Handler) unsubscribe(w http.ResponseWriter, r *http.Request) {
@@ -140,20 +120,12 @@ func (h *Handler) unsubscribe(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.Unsubscribe(r.Context(), req.Token); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Unsubscribe(r.Context(), req.Token))
 }
 
 func (h *Handler) projectAddress(w http.ResponseWriter, r *http.Request) {
 	a, err := h.svc.ProjectAddress(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, a)
+	httpx.Reply(w, http.StatusOK, a, err)
 }
 
 func (h *Handler) setProjectAddress(w http.ResponseWriter, r *http.Request) {
@@ -163,11 +135,7 @@ func (h *Handler) setProjectAddress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a, err := h.svc.SetProjectAddress(r.Context(), r.PathValue("id"), req.Enabled)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, a)
+	httpx.Reply(w, http.StatusOK, a, err)
 }
 
 // receive hands the relay's mail to the use-case, which checks the switch and the signed headers before reading it.
@@ -183,9 +151,5 @@ func (h *Handler) receive(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusRequestEntityTooLarge, httpx.Envelope{Message: httpx.Message(mail.ErrTooLarge), Code: "TOO_LARGE"})
 		return
 	}
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, res)
+	httpx.Reply(w, http.StatusOK, res, err)
 }

@@ -71,20 +71,12 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	list, err := h.svc.List(r.Context(), actorID(r), r.URL.Query().Get("workspace_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, list)
+	httpx.Reply(w, http.StatusOK, list, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	a, err := h.svc.Get(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, a)
+	httpx.Reply(w, http.StatusOK, a, err)
 }
 
 type updateConfigRequest struct {
@@ -98,11 +90,7 @@ func (h *Handler) updateConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a, err := h.svc.UpdateConfigValues(r.Context(), actorID(r), r.PathValue("id"), req.ConfigValues)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, a)
+	httpx.Reply(w, http.StatusOK, a, err)
 }
 
 type setEnabledRequest struct {
@@ -116,11 +104,7 @@ func (h *Handler) setEnabled(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a, err := h.svc.SetEnabled(r.Context(), actorID(r), r.PathValue("id"), req.Enabled)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, a)
+	httpx.Reply(w, http.StatusOK, a, err)
 }
 
 // setHostRequest's null or empty host_id places the automation back on the bundled instance host.
@@ -139,19 +123,11 @@ func (h *Handler) setHost(w http.ResponseWriter, r *http.Request) {
 		hostID = *req.HostID
 	}
 	a, err := h.svc.SetHost(r.Context(), actorID(r), r.PathValue("id"), hostID)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, a)
+	httpx.Reply(w, http.StatusOK, a, err)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Delete(r.Context(), actorID(r), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Delete(r.Context(), actorID(r), r.PathValue("id")))
 }
 
 func (h *Handler) mintToken(w http.ResponseWriter, r *http.Request) {
@@ -165,11 +141,7 @@ func (h *Handler) mintToken(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) revokeToken(w http.ResponseWriter, r *http.Request) {
 	a, err := h.svc.RevokeToken(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, a)
+	httpx.Reply(w, http.StatusOK, a, err)
 }
 
 func actorID(r *http.Request) string { return actorIDFromCtx(r.Context()) }

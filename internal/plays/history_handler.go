@@ -31,11 +31,7 @@ func (h *HistoryHandler) Routes() http.Handler {
 
 func (h *HistoryHandler) history(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.History(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *HistoryHandler) version(w http.ResponseWriter, r *http.Request) {
@@ -45,11 +41,7 @@ func (h *HistoryHandler) version(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.Version(r.Context(), r.PathValue("id"), n)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *HistoryHandler) restore(w http.ResponseWriter, r *http.Request) {

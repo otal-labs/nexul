@@ -31,29 +31,17 @@ func (h *Handler) pushVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.versions.Push(r.Context(), actorID(r), r.PathValue("id"), req.Code, req.Source, req.Message)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, v)
+	httpx.Reply(w, http.StatusCreated, v, err)
 }
 
 func (h *Handler) listVersions(w http.ResponseWriter, r *http.Request) {
 	list, err := h.versions.List(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, list)
+	httpx.Reply(w, http.StatusOK, list, err)
 }
 
 func (h *Handler) history(w http.ResponseWriter, r *http.Request) {
 	out, err := h.versions.History(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 // getVersion answers a version id with the whole version, and a number with the history dialog's shape: that sequence with
@@ -69,11 +57,7 @@ func (h *Handler) getVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.versions.Get(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("versionID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 // diffResponse pairs active/pending versions for the UI to diff client-side; pending is nil when none.
@@ -94,9 +78,5 @@ func (h *Handler) diffVersions(w http.ResponseWriter, r *http.Request) {
 // activateVersion is both a merge and a rollback: each makes the version it names the active one.
 func (h *Handler) activateVersion(w http.ResponseWriter, r *http.Request) {
 	v, err := h.versions.Activate(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("versionID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }

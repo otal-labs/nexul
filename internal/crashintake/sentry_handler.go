@@ -134,11 +134,7 @@ func (h *TrackingHandler) get(w http.ResponseWriter, r *http.Request) {
 	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // a bad number reads as the first page, as Clamped does with any other
 	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // a bad number reads as the default page size, as Clamped does with any other
 	t, err := h.svc.Tracking(r.Context(), r.PathValue("id"), q.Get("archived") == "true", paging.Window{Offset: offset, Limit: limit})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *TrackingHandler) set(w http.ResponseWriter, r *http.Request) {
@@ -150,11 +146,7 @@ func (h *TrackingHandler) set(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.SetTracking(r.Context(), r.PathValue("id"), req.Enabled)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *TrackingHandler) status(w http.ResponseWriter, r *http.Request) {
@@ -166,9 +158,5 @@ func (h *TrackingHandler) status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g, err := h.svc.SetGroupStatus(r.Context(), r.PathValue("id"), req.Status)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, g)
+	httpx.Reply(w, http.StatusOK, g, err)
 }

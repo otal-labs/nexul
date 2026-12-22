@@ -64,9 +64,5 @@ func (h *Handler) find(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit")) //nolint:errcheck // not a number reads as the default size
 	found, err := h.svc.Find(r.Context(), q.Get("q"), q.Get("workspace_id"), q.Get("kind"), limit)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, found)
+	httpx.Reply(w, http.StatusOK, found, err)
 }

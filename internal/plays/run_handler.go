@@ -81,11 +81,7 @@ func (h *RunHandler) Routes() http.Handler {
 func (h *RunHandler) queue(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	queue, err := h.runner.GetQueue(r.Context(), TargetType(q.Get("target_type")), q.Get("target_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, queue)
+	httpx.Reply(w, http.StatusOK, queue, err)
 }
 
 // queued answers one play's queue, or with workspace_id every play's in the workspace.
@@ -96,11 +92,7 @@ func (h *RunHandler) queued(w http.ResponseWriter, r *http.Request) {
 		read = func() ([]*QueueItem, error) { return h.runner.QueuedInWorkspace(r.Context(), q.Get("workspace_id")) }
 	}
 	items, err := read()
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, items)
+	httpx.Reply(w, http.StatusOK, items, err)
 }
 
 type queuePlayRequest struct {
@@ -146,39 +138,23 @@ func (h *RunHandler) assign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	it, err := h.runner.AssignPlay(r.Context(), r.PathValue("id"), req.TicketID, ViaWeb)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusAccepted, it)
+	httpx.Reply(w, http.StatusAccepted, it, err)
 }
 
 func (h *RunHandler) cancelQueued(w http.ResponseWriter, r *http.Request) {
 	item, err := h.runner.CancelQueued(r.Context(), r.PathValue("itemID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, item)
+	httpx.Reply(w, http.StatusOK, item, err)
 }
 
 func (h *RunHandler) resetBreaker(w http.ResponseWriter, r *http.Request) {
 	b, err := h.runner.ResetBreaker(r.Context(), r.PathValue("breakerID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, b)
+	httpx.Reply(w, http.StatusOK, b, err)
 }
 
 // caps answers a workspace's caps on automatic runs with this month's count.
 func (h *RunHandler) caps(w http.ResponseWriter, r *http.Request) {
 	caps, err := h.runner.GetRunCaps(r.Context(), r.URL.Query().Get("workspace_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, caps)
+	httpx.Reply(w, http.StatusOK, caps, err)
 }
 
 type capsRequest struct {
@@ -193,11 +169,7 @@ func (h *RunHandler) setCaps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	caps, err := h.runner.SetRunCaps(r.Context(), req.WorkspaceID, req.RunCapsPatch)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, caps)
+	httpx.Reply(w, http.StatusOK, caps, err)
 }
 
 // dryRunRequest names the auto play to test; auto_play, when sent, is an unsaved edit of it, or a new one without id.
@@ -220,11 +192,7 @@ func (h *RunHandler) dryRun(w http.ResponseWriter, r *http.Request) {
 		in = &edit
 	}
 	out, err := h.runner.DryRunAutoPlay(r.Context(), req.WorkspaceID, req.PlayID, req.AutoPlayID, in)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 type decisionsCheckRequest struct {
@@ -238,20 +206,12 @@ func (h *RunHandler) retryDecisionsCheck(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	trail, err := h.runner.RetryDecisionsCheck(r.Context(), req.TicketID, ViaWeb)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusAccepted, trail)
+	httpx.Reply(w, http.StatusAccepted, trail, err)
 }
 
 func (h *RunHandler) stop(w http.ResponseWriter, r *http.Request) {
 	trail, err := h.runner.Stop(r.Context(), r.PathValue("trailID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, trail)
+	httpx.Reply(w, http.StatusOK, trail, err)
 }
 
 type answerRequest struct {
@@ -271,11 +231,7 @@ func (h *RunHandler) answer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	trail, err := h.runner.Answer(own, r.PathValue("trailID"), req.RequestID, harness.QuestionAnswer{Answers: req.Answers})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, trail)
+	httpx.Reply(w, http.StatusOK, trail, err)
 }
 
 type continueRequest struct {
@@ -290,11 +246,7 @@ func (h *RunHandler) continueRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	trail, err := h.runner.Continue(r.Context(), r.PathValue("trailID"), req.Message, ViaWeb)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusAccepted, trail)
+	httpx.Reply(w, http.StatusAccepted, trail, err)
 }
 
 // steer hands a running run a message between its steps (ADR 0273).
@@ -305,11 +257,7 @@ func (h *RunHandler) steer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	trail, err := h.runner.Steer(r.Context(), r.PathValue("trailID"), req.Message, ViaWeb)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, trail)
+	httpx.Reply(w, http.StatusOK, trail, err)
 }
 
 type patchRequest struct {
@@ -328,11 +276,7 @@ func (h *RunHandler) patch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	trail, err := h.runner.SetTeammatesSteer(r.Context(), r.PathValue("trailID"), *req.TeammatesSteer, ViaWeb)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, trail)
+	httpx.Reply(w, http.StatusOK, trail, err)
 }
 
 func (h *RunHandler) run(w http.ResponseWriter, r *http.Request) {
@@ -347,20 +291,12 @@ func (h *RunHandler) run(w http.ResponseWriter, r *http.Request) {
 		ComputerID:         req.ComputerID, HarnessProjectID: req.HarnessProjectID, Provider: req.Provider, Model: req.Model,
 		ModelOptions: req.ModelOptions, Via: ViaWeb, DeployID: req.DeployID, Inputs: req.Inputs,
 	})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusAccepted, trail)
+	httpx.Reply(w, http.StatusAccepted, trail, err)
 }
 
 func (h *RunHandler) get(w http.ResponseWriter, r *http.Request) {
 	trail, err := h.runner.GetTrail(r.Context(), r.PathValue("trailID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, trail)
+	httpx.Reply(w, http.StatusOK, trail, err)
 }
 
 // list takes ?steps=last for a page that shows each run's newest step only: the whole transcript is up to
@@ -498,29 +434,17 @@ func (h *RunHandler) running(w http.ResponseWriter, r *http.Request) {
 func (h *RunHandler) latestChoices(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	choices, err := h.runner.LatestChoices(r.Context(), actorID(r.Context()), q.Get("play_id"), q.Get("project_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, choices)
+	httpx.Reply(w, http.StatusOK, choices, err)
 }
 
 // lastSweeps answers the latest sweep of each of a play's schedule auto plays, keyed by auto play id.
 func (h *RunHandler) lastSweeps(w http.ResponseWriter, r *http.Request) {
 	sweeps, err := h.runner.LastSweeps(r.Context(), r.URL.Query().Get("play_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, sweeps)
+	httpx.Reply(w, http.StatusOK, sweeps, err)
 }
 
 // sweep answers one sweep's digest: what ran, finished, asked, failed or was skipped, and the bugs it found.
 func (h *RunHandler) sweep(w http.ResponseWriter, r *http.Request) {
 	d, err := h.runner.GetSweepDigest(r.Context(), r.PathValue("sweepID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, d)
+	httpx.Reply(w, http.StatusOK, d, err)
 }

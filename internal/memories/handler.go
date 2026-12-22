@@ -80,11 +80,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.CreateWithKind(r.Context(), req.Kind, req.ProjectID, req.Title, req.WhenToUse, req.Body, req.AlwaysIncluded, "")
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, m)
+	httpx.Reply(w, http.StatusCreated, m, err)
 }
 
 // list branches on project_id (one project) or workspace_id (the whole page, grouped by project client-side).
@@ -99,20 +95,12 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ms, err := h.svc.List(r.Context(), r.URL.Query().Get("workspace_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ms)
+	httpx.Reply(w, http.StatusOK, ms, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	m, err := h.svc.Get(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -122,28 +110,16 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.UpdateWithFooter(r.Context(), r.PathValue("id"), req.Title, req.WhenToUse, req.Body, req.AlwaysIncluded, req.Footer, "", req.ExpectedVersion)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Delete(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Delete(r.Context(), r.PathValue("id")))
 }
 
 func (h *Handler) history(w http.ResponseWriter, r *http.Request) {
 	hist, err := h.svc.History(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, hist)
+	httpx.Reply(w, http.StatusOK, hist, err)
 }
 
 func (h *Handler) getVersion(w http.ResponseWriter, r *http.Request) {
@@ -153,11 +129,7 @@ func (h *Handler) getVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.svc.GetVersion(r.Context(), r.PathValue("id"), version)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 // restoreVersion saves the version as a new one on top and answers with the memory as it now stands.
@@ -168,11 +140,7 @@ func (h *Handler) restoreVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.Revert(r.Context(), r.PathValue("id"), version, "")
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 // publish makes the version the person reviewed the one agents read, and answers with the memory as it now stands.
@@ -189,11 +157,7 @@ func (h *Handler) publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.Publish(own, r.PathValue("id"), req.ExpectedVersion)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 // discard drops the unpublished changes and answers with the memory as it now stands.
@@ -203,11 +167,7 @@ func (h *Handler) discard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.Discard(own, r.PathValue("id"), "")
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 type reviewSetting struct {
@@ -250,11 +210,7 @@ func (h *Handler) clone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.Clone(r.Context(), r.PathValue("id"), req.ProjectID)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, m)
+	httpx.Reply(w, http.StatusCreated, m, err)
 }
 
 type interviewRequest struct {
@@ -268,20 +224,12 @@ func (h *Handler) createInterview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.CreateInterview(r.Context(), req.ProjectID, "")
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 func (h *Handler) getInterviewTemplate(w http.ResponseWriter, r *http.Request) {
 	t, err := h.templateFor(r)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 // templateFor reads a project's template with project_id, the Interview page's call, else the workspace's.
@@ -305,20 +253,12 @@ func (h *Handler) saveInterviewTemplate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	t, err := h.svc.SaveInterviewTemplate(r.Context(), req.WorkspaceID, req.Body)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) listAnswers(w http.ResponseWriter, r *http.Request) {
 	as, err := h.svc.ListAnswers(r.Context(), r.URL.Query().Get("project_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, as)
+	httpx.Reply(w, http.StatusOK, as, err)
 }
 
 type answerRequest struct {
@@ -346,11 +286,7 @@ func (h *Handler) writeAnswer(w http.ResponseWriter, r *http.Request, skip bool)
 	a, err := h.svc.SaveAnswer(r.Context(), InterviewAnswer{
 		ProjectID: req.ProjectID, Round: req.Round, Question: req.Question, Selected: req.Selected, Text: req.Text, Skipped: skip,
 	})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, a)
+	httpx.Reply(w, http.StatusOK, a, err)
 }
 
 func (h *Handler) clearAnswer(w http.ResponseWriter, r *http.Request) {
@@ -359,20 +295,12 @@ func (h *Handler) clearAnswer(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.ClearAnswer(r.Context(), req.ProjectID, req.Round, req.Question); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.ClearAnswer(r.Context(), req.ProjectID, req.Round, req.Question))
 }
 
 func (h *Handler) listSources(w http.ResponseWriter, r *http.Request) {
 	srcs, err := h.svc.ListSources(r.Context(), r.URL.Query().Get("project_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, srcs)
+	httpx.Reply(w, http.StatusOK, srcs, err)
 }
 
 type sourceRequest struct {
@@ -393,11 +321,7 @@ func (h *Handler) addSource(w http.ResponseWriter, r *http.Request) {
 	src, err := h.svc.AddSource(r.Context(), InterviewSource{
 		ProjectID: req.ProjectID, Kind: req.Kind, Ref: req.Ref, Label: req.Label, Body: req.Body, Stance: req.Stance,
 	})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, src)
+	httpx.Reply(w, http.StatusCreated, src, err)
 }
 
 func (h *Handler) updateSource(w http.ResponseWriter, r *http.Request) {
@@ -407,36 +331,20 @@ func (h *Handler) updateSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	src, err := h.svc.UpdateSource(r.Context(), r.PathValue("id"), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, src)
+	httpx.Reply(w, http.StatusOK, src, err)
 }
 
 func (h *Handler) removeSource(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.RemoveSource(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RemoveSource(r.Context(), r.PathValue("id")))
 }
 
 func (h *Handler) listDrafts(w http.ResponseWriter, r *http.Request) {
 	ds, err := h.svc.ListDrafts(r.Context(), r.URL.Query().Get("project_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ds)
+	httpx.Reply(w, http.StatusOK, ds, err)
 }
 
 func (h *Handler) dismissDraft(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DismissDraft(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DismissDraft(r.Context(), r.PathValue("id")))
 }
 
 type proposeRequest struct {
@@ -450,11 +358,7 @@ type proposeRequest struct {
 
 func (h *Handler) listProposals(w http.ResponseWriter, r *http.Request) {
 	ps, err := h.svc.ListProposals(r.Context(), r.URL.Query().Get("project_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ps)
+	httpx.Reply(w, http.StatusOK, ps, err)
 }
 
 func (h *Handler) propose(w http.ResponseWriter, r *http.Request) {
@@ -464,11 +368,7 @@ func (h *Handler) propose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := h.svc.Propose(r.Context(), ProposalInput(req), "")
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, p)
+	httpx.Reply(w, http.StatusCreated, p, err)
 }
 
 // acceptProposal answers the memory the accept created.
@@ -483,17 +383,9 @@ func (h *Handler) acceptProposal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.AcceptProposal(own, r.PathValue("id"), req, "")
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, m)
+	httpx.Reply(w, http.StatusCreated, m, err)
 }
 
 func (h *Handler) dismissProposal(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DismissProposal(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DismissProposal(r.Context(), r.PathValue("id")))
 }

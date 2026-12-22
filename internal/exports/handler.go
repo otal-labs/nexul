@@ -30,11 +30,7 @@ func (h *Handler) Routes() http.Handler {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	list, err := h.svc.List(r.Context(), r.URL.Query().Get("workspace_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, list)
+	httpx.Reply(w, http.StatusOK, list, err)
 }
 
 func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
@@ -44,20 +40,12 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, err := h.svc.Start(r.Context(), req.ProjectID)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, e)
+	httpx.Reply(w, http.StatusCreated, e, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	e, err := h.svc.Get(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, e)
+	httpx.Reply(w, http.StatusOK, e, err)
 }
 
 func (h *Handler) download(w http.ResponseWriter, r *http.Request) {

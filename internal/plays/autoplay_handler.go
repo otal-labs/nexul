@@ -36,11 +36,7 @@ func (req autoPlayRequest) input() AutoPlayInput {
 
 func (h *Handler) listAutoPlays(w http.ResponseWriter, r *http.Request) {
 	list, err := h.svc.ListAutoPlays(r.Context(), r.PathValue("workspaceID"), r.PathValue("playID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, list)
+	httpx.Reply(w, http.StatusOK, list, err)
 }
 
 func (h *Handler) createAutoPlay(w http.ResponseWriter, r *http.Request) {
@@ -50,11 +46,7 @@ func (h *Handler) createAutoPlay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a, err := h.svc.CreateAutoPlay(r.Context(), r.PathValue("workspaceID"), r.PathValue("playID"), req.input())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, a)
+	httpx.Reply(w, http.StatusCreated, a, err)
 }
 
 func (h *Handler) updateAutoPlay(w http.ResponseWriter, r *http.Request) {
@@ -64,17 +56,9 @@ func (h *Handler) updateAutoPlay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a, err := h.svc.UpdateAutoPlay(r.Context(), r.PathValue("workspaceID"), r.PathValue("playID"), r.PathValue("autoPlayID"), req.Enabled, req.input())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, a)
+	httpx.Reply(w, http.StatusOK, a, err)
 }
 
 func (h *Handler) deleteAutoPlay(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteAutoPlay(r.Context(), r.PathValue("workspaceID"), r.PathValue("playID"), r.PathValue("autoPlayID")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DeleteAutoPlay(r.Context(), r.PathValue("workspaceID"), r.PathValue("playID"), r.PathValue("autoPlayID")))
 }

@@ -52,11 +52,7 @@ func (h *Handler) answer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.svc.AnswerFromChat(own, r.PathValue("id"), actor.ID, req.RequestID, harness.QuestionAnswer{Answers: req.Answers}); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.AnswerFromChat(own, r.PathValue("id"), actor.ID, req.RequestID, harness.QuestionAnswer{Answers: req.Answers}))
 }
 
 // SecretRequest is the body of the secret route: the request's id and the value, empty to decline.
@@ -76,11 +72,7 @@ func (h *Handler) secret(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized))
 		return
 	}
-	if err := h.svc.AnswerSecret(r.Context(), r.PathValue("id"), actor.ID, req.RequestID, strings.TrimSpace(req.Secret)); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.AnswerSecret(r.Context(), r.PathValue("id"), actor.ID, req.RequestID, strings.TrimSpace(req.Secret)))
 }
 
 // SteerRequest is the body of the steer route: the queued message to hand to the turn under way.
@@ -98,17 +90,9 @@ func (h *Handler) steer(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, fmt.Errorf("%w: message_id is required", apperrs.ErrInvalid))
 		return
 	}
-	if err := h.svc.Steer(r.Context(), r.PathValue("id"), req.MessageID); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Steer(r.Context(), r.PathValue("id"), req.MessageID))
 }
 
 func (h *Handler) interrupt(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Interrupt(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Interrupt(r.Context(), r.PathValue("id")))
 }

@@ -31,11 +31,7 @@ type setSecretRequest struct {
 
 func (h *SecretsHandler) list(w http.ResponseWriter, r *http.Request) {
 	list, err := h.svc.List(r.Context(), actorID(r), r.URL.Query().Get("workspace_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, list)
+	httpx.Reply(w, http.StatusOK, list, err)
 }
 
 func (h *SecretsHandler) set(w http.ResponseWriter, r *http.Request) {
@@ -44,17 +40,9 @@ func (h *SecretsHandler) set(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.Set(r.Context(), actorID(r), r.URL.Query().Get("workspace_id"), r.PathValue("name"), req.Value); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Set(r.Context(), actorID(r), r.URL.Query().Get("workspace_id"), r.PathValue("name"), req.Value))
 }
 
 func (h *SecretsHandler) delete(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Delete(r.Context(), actorID(r), r.URL.Query().Get("workspace_id"), r.PathValue("name")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Delete(r.Context(), actorID(r), r.URL.Query().Get("workspace_id"), r.PathValue("name")))
 }

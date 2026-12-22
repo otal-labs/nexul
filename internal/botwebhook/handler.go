@@ -51,11 +51,7 @@ func (h *Handler) Routes() http.Handler {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	bots, err := h.svc.List(r.Context(), r.PathValue("id"), r.URL.Query().Get("deleted") == "true")
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, bots)
+	httpx.Reply(w, http.StatusOK, bots, err)
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
@@ -65,11 +61,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b, err := h.svc.create(r.Context(), r.PathValue("id"), req.Name, req.Avatar, req.Kind, req.Senders)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, b)
+	httpx.Reply(w, http.StatusCreated, b, err)
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -79,11 +71,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b, err := h.svc.Update(r.Context(), r.PathValue("id"), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, b)
+	httpx.Reply(w, http.StatusOK, b, err)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
