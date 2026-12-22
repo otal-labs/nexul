@@ -27,6 +27,11 @@ const (
 	TopicQueueResumed          = "play.queue_resumed"
 	TopicGoalUpdated           = "play.goal_updated"
 
+	TopicPipelineChanged     = "pipeline.changed"
+	TopicPipelineRunUpdated  = "pipeline.run_updated"
+	TopicPipelineGateWaiting = "pipeline.gate_waiting"
+	TopicPipelineSentBack    = "pipeline.sent_back"
+
 	TopicSweepStarted  = "auto_play.sweep_started"
 	TopicSweepFinished = "auto_play.sweep_finished"
 )
@@ -53,6 +58,10 @@ func Topics() []eventbus.Topic {
 		{Name: TopicQueueUpdated, Payload: QueueItem{}, Description: "A queued auto run changed: it waits for another reason, started, was skipped because it no longer matched, did not run, or was cancelled."},
 		{Name: TopicQueueResumed, Payload: QueueResumedEvent{}, Description: "Never sent now that the daily cap is gone (ADR 0214); kept so the published contract only grows."},
 		{Name: TopicGoalUpdated, Payload: GoalChangedEvent{}, Description: "A split goal's approval to run its pieces was given, changed or withdrawn, or a person agreed to run one of them or took that back."},
+		{Name: TopicPipelineChanged, Payload: PipelineChangedEvent{}, Description: "A workspace's pipeline was created, changed or deleted; the ones going on tickets keep the steps they started with."},
+		{Name: TopicPipelineRunUpdated, Payload: PipelineRunEvent{}, Description: "A pipeline on a ticket started, moved to another step, stopped, or is over."},
+		{Name: TopicPipelineGateWaiting, Payload: PipelineWaitEvent{}, Description: "A pipeline on a ticket reached a gate and waits for a person to approve it or send the work back."},
+		{Name: TopicPipelineSentBack, Payload: PipelineWaitEvent{}, Description: "Someone sent a pipeline's work back to an earlier play, which waits for the person whose computer it uses to start it again."},
 		{Name: TopicSweepStarted, Payload: SweepEvent{}, Description: "A schedule auto play fired: its sweep queued the tickets its conditions held for, up to its cap. An automation can start what the runs need, such as a virtual machine."},
 		{Name: TopicSweepFinished, Payload: SweepEvent{}, Description: "Nothing of a sweep waits or works any more: its counts say how its runs ended, and its people hear of it. An automation can stop what the sweep needed."},
 		{Name: TopicCapsUpdated, Payload: RunCaps{}, Description: "A workspace's caps on automatic runs changed: its monthly cap or its loop breaker (ADR 0242)."},

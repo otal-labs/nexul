@@ -9272,6 +9272,172 @@
       "name"
     ]
   },
+  "pipeline.changed": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "deleted": {
+        "type": "boolean"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A workspace's pipeline was created, changed or deleted; the ones going on tickets keep the steps they started with.",
+    "required": [
+      "id",
+      "workspace_id"
+    ]
+  },
+  "pipeline.gate_waiting": {
+    "type": "object",
+    "properties": {
+      "run_id": {
+        "type": "string"
+      },
+      "ticket_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string",
+        "description": "The pipeline's name when it started."
+      },
+      "step_name": {
+        "type": "string",
+        "description": "The gate that waits, or that sent the work back."
+      },
+      "ticket": {
+        "type": "string",
+        "description": "The ticket's key and title."
+      },
+      "by": {
+        "type": "string",
+        "description": "The login of who sent it back."
+      },
+      "user_ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Who can act on it: a gate's role's holders, or the person whose computer the plays run on."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A pipeline on a ticket reached a gate and waits for a person to approve it or send the work back.",
+    "required": [
+      "run_id",
+      "ticket_id",
+      "project_id",
+      "workspace_id",
+      "name",
+      "step_name",
+      "ticket",
+      "user_ids"
+    ]
+  },
+  "pipeline.run_updated": {
+    "type": "object",
+    "properties": {
+      "run_id": {
+        "type": "string"
+      },
+      "ticket_id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string",
+        "description": "The pipeline's name when it started."
+      },
+      "step": {
+        "type": "integer",
+        "description": "The step it is at, from 0."
+      },
+      "state": {
+        "type": "string",
+        "enum": [
+          "running",
+          "waiting",
+          "stopped",
+          "done",
+          "cancelled"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A pipeline on a ticket started, moved to another step, stopped, or is over.",
+    "required": [
+      "run_id",
+      "ticket_id",
+      "workspace_id",
+      "name",
+      "step",
+      "state"
+    ]
+  },
+  "pipeline.sent_back": {
+    "type": "object",
+    "properties": {
+      "run_id": {
+        "type": "string"
+      },
+      "ticket_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string",
+        "description": "The pipeline's name when it started."
+      },
+      "step_name": {
+        "type": "string",
+        "description": "The gate that waits, or that sent the work back."
+      },
+      "ticket": {
+        "type": "string",
+        "description": "The ticket's key and title."
+      },
+      "by": {
+        "type": "string",
+        "description": "The login of who sent it back."
+      },
+      "user_ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Who can act on it: a gate's role's holders, or the person whose computer the plays run on."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Someone sent a pipeline's work back to an earlier play, which waits for the person whose computer it uses to start it again.",
+    "required": [
+      "run_id",
+      "ticket_id",
+      "project_id",
+      "workspace_id",
+      "name",
+      "step_name",
+      "ticket",
+      "user_ids"
+    ]
+  },
   "play.created": {
     "type": "object",
     "properties": {

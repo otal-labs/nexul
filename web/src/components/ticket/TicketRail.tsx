@@ -1,4 +1,5 @@
 import { ReviewPanel } from "@/components/codereview/ReviewPanel";
+import { TicketPipelineSection } from "@/components/pipeline/TicketPipelineSection";
 import { DecisionsCheckNotice } from "@/components/play/DecisionsCheckNotice";
 import { PlaysRailSection } from "@/components/play/PlaysRailSection";
 import { TrailSection } from "@/components/play/TrailSection";
@@ -35,6 +36,7 @@ export const TicketRail = ({ ticket, workspaceId, onTransition, onSetType, onAdd
     <TicketEvidenceSection ticketId={ticket.id} />
     <TicketTestSection ticket={ticket} />
     <PlaysRailSection ticket={ticket} />
+    <TicketPipelineSection ticket={ticket} />
     <DecisionsCheckNotice ticketId={ticket.id} />
     <TicketAttachmentsSection ticketId={ticket.id} projectId={ticket.project_id} workspaceId={workspaceId} />
     <TicketBugsSection ticket={ticket} />

@@ -489,6 +489,15 @@ PUT /api/plays/goals/{goalID} session ApproveGoal takes identity.OwnDevice
 DELETE /api/plays/goals/{goalID}/pieces/{ticketID} session withdraws a person's yes; an agent cancels the queued run with trail_update
 PUT /api/plays/goals/{goalID}/pieces/{ticketID} session AgreeToPiece takes identity.OwnDevice
 GET /api/plays/latest-choices legacy
+GET /api/plays/pipeline-runs tool pipeline_list
+POST /api/plays/pipeline-runs session StartPipeline takes identity.OwnDevice
+POST /api/plays/pipeline-runs/{runID}/cancel session CancelPipeline takes identity.OwnDevice; an agent cancels the queued run with trail_update
+POST /api/plays/pipeline-runs/{runID}/decision session DecideGate takes identity.OwnDevice
+POST /api/plays/pipeline-runs/{runID}/resume session ResumePipeline takes identity.OwnDevice
+GET /api/plays/pipelines tool pipeline_list
+POST /api/plays/pipelines tool pipeline_update
+DELETE /api/plays/pipelines/{pipelineID} tool pipeline_delete
+PUT /api/plays/pipelines/{pipelineID} tool pipeline_update
 GET /api/plays/queue tool trail_list
 POST /api/plays/queue legacy
 POST /api/plays/queue/{itemID}/cancel tool trail_update

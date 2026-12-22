@@ -257,6 +257,6 @@ func toQueueItem(row sqlcgen.PlayQueue) *plays.QueueItem {
 		DecidedAt: unixPtrFromNull(row.DecidedAt), NotBefore: time.Unix(row.NotBefore, 0).UTC(),
 		ComputerIDs: []string{}, Service: row.Service, OutageID: row.OutageID, WaitingOn: decodePassedOver(row.WaitingOn),
 		SweepID: row.SweepID, SweepPosition: int(row.SweepPosition), StartBy: unixPtrFromNull(row.StartBy), LockKey: row.LockKey, Repository: row.Repository,
-		PullRequest: int(row.PullRequest), HeadSHA: row.HeadSha, Wake: row.Wake, HeldTo: splitHeldTo(row.HeldTo), DeployID: row.DeployID, OwnDevice: row.OwnDevice != 0, GoalID: row.GoalID,
+		PullRequest: int(row.PullRequest), HeadSHA: row.HeadSha, Wake: row.Wake, HeldTo: splitHeldTo(row.HeldTo), DeployID: row.DeployID, OwnDevice: row.OwnDevice != 0, GoalID: row.GoalID, PipelineRunID: row.PipelineRunID,
 	}
 }

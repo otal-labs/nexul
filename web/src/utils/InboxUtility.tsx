@@ -28,6 +28,8 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.OnCallPaged]: "you're on call",
   [NotificationKind.OnCallOver]: "back up",
   [NotificationKind.OnCallAssigned]: "on call",
+  [NotificationKind.PipelineGate]: "needs your approval",
+  [NotificationKind.PipelineSentBack]: "sent back to you",
   [NotificationKind.MeetingInvited]: "invited",
   [NotificationKind.MeetingCancelled]: "cancelled",
   [NotificationKind.MeetingReminder]: "starting soon",
@@ -118,6 +120,8 @@ const ticketSummary = (ns: Notification[]) => {
   const parts = [
     mentions === 1 && "mentioned you",
     mentions > 1 && `mentioned you ${mentions} times`,
+    count(NotificationKind.PipelineGate) > 0 && kindLabels[NotificationKind.PipelineGate],
+    count(NotificationKind.PipelineSentBack) > 0 && kindLabels[NotificationKind.PipelineSentBack],
     count(NotificationKind.TicketDueSoon) > 0 && kindLabels[NotificationKind.TicketDueSoon],
     count(NotificationKind.TicketAssigned) > 0 && kindLabels[NotificationKind.TicketAssigned],
     changes === 1 && kindLabels[NotificationKind.TicketStatusChanged],
@@ -138,6 +142,8 @@ const titleWorded: NotificationKind[] = [
   NotificationKind.TicketDueSoon,
   NotificationKind.PlayRunFinished,
   NotificationKind.PlayRunWaiting,
+  NotificationKind.PipelineGate,
+  NotificationKind.PipelineSentBack,
 ];
 
 // "GetSource EP07: Bluesky" under GetSource reads "EP07: Bluesky"; a title that is only the name stays whole.

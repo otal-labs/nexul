@@ -359,6 +359,27 @@ Each piece shows its run: queued and why it waits, running, waiting on an answer
 
 To take it back, press **Don't run it** on a piece, turn the switch off, or press **Withdraw** on the goal; each drops the runs it still has queued. A yes also ends when the piece gets another developer, when it leaves the goal, or when the goal's play changes, and it doesn't come back if that is undone. A run already going goes on until its starter stops it. Agents see all of this with `trail_list`, the goal's `target_id` and `queue` true, and can cancel a queued run with `trail_update`; approving and agreeing are a person's, in the web app.
 
+## Pipelines
+
+A pipeline is a list of ticket plays in a fixed order, with gates between them where a person looks before the work goes on: plan, a check of the plan, build, a sign-off. A workspace starts with none.
+
+Make one under **Agent → Ticket plays → Pipelines** with **New pipeline**: name it and add up to 20 steps, each a **Play** or a **Gate**. A gate has a name and may name one role; without one, anyone who can edit the ticket decides it. Making and changing pipelines takes the permission to write plays, and deleting one the permission to delete them.
+
+Start it from a ticket, under **Pipeline** beside the ticket. Before anything runs you see every step, that its plays run on your computer, and who decides each gate; **Start on my computer** agrees to that list. If someone changed the pipeline since you opened it, it is refused and shows you the new list. You must be allowed to run every play in it there. Its plays run **as you, on your own computers, with your tokens**, one after the other, never on a computer someone shared with you. Each waits in your queue like a play you [assigned](#assign-a-ticket-to-an-agent), and starts once nothing else is running on the ticket. A ticket has one open pipeline at a time.
+
+At a gate it stops and tells whoever may decide it: the role's holders, or you when it names none.
+
+- **Approve** lets the next step start.
+- **Send back** picks an earlier play and takes a note saying what has to change. The play that runs again is given your note, and every step after it runs again too.
+
+If you started the pipeline and send it back yourself, the play starts at once. If someone else sends it back, nothing runs until you press **Run it again on my computer**: nobody else can spend your tokens. The same button starts a step again when its run failed, was stopped or was cancelled; the ticket says why it stopped.
+
+A pipeline starts no further step once its ticket is done, and says so; reopen the ticket and run the step again to go on. When a ticket a stranger wrote is merged into this one after you started, the next step waits for you to read it and press the button again. If the account of whoever started it is closed, the pipeline ends.
+
+**Cancel pipeline** ends it and drops the run it has queued; a run already going goes on. You can cancel your own, and anyone who can edit the ticket can cancel any. Changing or deleting a pipeline leaves the ones already on tickets with the steps they started with. If a gate's role is deleted, nobody can decide it, so cancel and start again.
+
+Agents list, make and change pipelines and read one's progress on a ticket, but only a person signed in to the web app starts one or decides a gate. The phone app shows the notices and opens the ticket; decide in the web app.
+
 ## Heal a failing test
 
 **Heal tests with AI** sorts failing tests into "we changed it on purpose" and "it broke". Press it on a ticket in a Review column whose pull request's tests fail. The run reads the failed tests from the ticket's [CI test reports](/docs/guide/ci-test-reports/) on its pull request's current head, or, with none, from the ticket's newest failed test result. It reads the diff of each open pull request at its head, runs each failed test to watch it fail, and judges it:

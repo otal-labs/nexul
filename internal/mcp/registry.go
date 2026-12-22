@@ -197,6 +197,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		pairing.MCPTools(opts.Pairing),
 		plays.MCPTools(opts.Plays),
 		plays.RunMCPTools(opts.PlayRuns),
+		plays.PipelineMCPTools(opts.PlayRuns),
 		deadLetterTools(opts.DeadLetter, opts.Publisher, opts.Access, opts.DeadLetterReads),
 	)
 }

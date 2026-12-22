@@ -1647,6 +1647,37 @@ type PersonalAccessToken struct {
 	WritesMemories      int64
 }
 
+type Pipeline struct {
+	ID          string
+	WorkspaceID string
+	Name        string
+	Steps       string
+	Rev         int64
+	UpdatedBy   string
+	UpdatedAt   int64
+}
+
+type PipelineRun struct {
+	ID           string
+	PipelineID   string
+	Name         string
+	WorkspaceID  string
+	TicketID     string
+	PersonID     string
+	Steps        string
+	Step         int64
+	State        string
+	Reason       string
+	ItemID       string
+	Note         string
+	Log          string
+	Rev          int64
+	YesAt        int64
+	ReadStranger int64
+	StartedAt    int64
+	EndedAt      sql.NullInt64
+}
+
 type Play struct {
 	ID                 string
 	WorkspaceID        string
@@ -1743,6 +1774,7 @@ type PlayQueue struct {
 	DeployID         string
 	OwnDevice        int64
 	GoalID           string
+	PipelineRunID    string
 }
 
 type PlayTraceSetting struct {

@@ -695,6 +695,17 @@ only, or tickets and docs. A narrowed run reaches Nexul on a token of its own
 that lists and runs only those tools and ends with the run (ADR 0228).
 _Avoid_: Tool profile, scope
 
+**Pipeline**:
+A workspace's named, ordered list of ticket plays and gates (ADR 0391). A person starts one on a ticket; its plays run one
+after the other as that person, on their own computers, and it keeps the steps it started with. A ticket has one open at a
+time.
+_Avoid_: Workflow, flow (the built-in auto plays' chain through stages), CI pipeline
+
+**Gate**:
+A step of a pipeline that waits until a person approves the work or sends it back to an earlier play with a note. It may name
+the one role whose holders decide it.
+_Avoid_: Approval (a token's call waiting on its owner), check, stage
+
 **Trail**:
 What one press of a play leaves behind: who started it, on which ticket,
 doc, or project interview, with which memories and instructions, every step the Agent took,

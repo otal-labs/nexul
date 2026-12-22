@@ -341,6 +341,18 @@ type onCallAssignedEvent struct {
 	} `json:"people"`
 }
 
+// pipelineWaitEvent mirrors the plays domain's pipeline.gate_waiting and pipeline.sent_back payloads.
+type pipelineWaitEvent struct {
+	TicketID    string   `json:"ticket_id"`
+	ProjectID   string   `json:"project_id"`
+	WorkspaceID string   `json:"workspace_id"`
+	Name        string   `json:"name"`
+	StepName    string   `json:"step_name"`
+	Ticket      string   `json:"ticket"`
+	By          string   `json:"by"`
+	UserIDs     []string `json:"user_ids"`
+}
+
 // errorRateEvent mirrors the deploy domain's stack.error_rate_crossed and stack.error_rate_recovered payloads.
 type errorRateEvent struct {
 	WorkspaceID   string  `json:"workspace_id"`
@@ -590,6 +602,21 @@ func HandleOnCallOver(ctx context.Context, svc *NotificationService, ev eventbus
 // HandleOnCallAssigned tells each person a role put on call when their first week is.
 func HandleOnCallAssigned(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
 	return onEvent(ctx, ev, "project", func(e onCallAssignedEvent) bool { return e.ProjectID != "" }, svc.onOnCallAssigned)
+}
+
+// HandlePipelineWaiting tells whoever a pipeline waits for: a gate's deciders, or whose plays were sent back. The title
+// says it all, since a phone app from before pipelines opens the ticket and shows nothing else of it.
+func HandlePipelineWaiting(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	e, err := readEvent(ev, "ticket id", func(e pipelineWaitEvent) bool { return e.TicketID != "" })
+	if err != nil {
+		return err
+	}
+	kind, title := KindPipelineGate, fmt.Sprintf("%s waits for your approval at %s: %s", e.Name, e.StepName, e.Ticket)
+	if ev.Topic == string(KindPipelineSentBack) {
+		kind, title = KindPipelineSentBack, fmt.Sprintf("%s sent %s back at %s; start it again when you agree: %s", e.By, e.Name, e.StepName, e.Ticket)
+	}
+	n := notice{subjectType: SubjectTicket, subjectID: e.TicketID, subjectTitle: title, workspaceID: e.WorkspaceID, projectID: e.ProjectID}
+	return svc.fanOutByUserID(ctx, ev.ID, n, kind, e.UserIDs)
 }
 
 // HandleErrorRateCrossed tells the stack's watchers its 5xx share went over the rule.
