@@ -91,7 +91,7 @@ func (s *Service) UpdateScheduledMessage(ctx context.Context, id, callerID strin
 		m.Body = *ch.Body
 	}
 	if ch.SendAt != nil {
-		m.StartsAt, m.SendAt = *ch.SendAt, *ch.SendAt
+		m.StartsAt, m.SendAt, m.Missed = *ch.SendAt, *ch.SendAt, false
 	}
 	if ch.Repeats != nil {
 		m.Repeats = *ch.Repeats
@@ -100,6 +100,9 @@ func (s *Service) UpdateScheduledMessage(ctx context.Context, id, callerID strin
 		m.Timezone = *ch.Timezone
 	}
 	m.UpdatedAt = s.now().UTC()
+	if next, ok := m.NextAfter(m.UpdatedAt); ok && m.Missed {
+		m.SendAt, m.Missed = next, false
+	}
 	if err := s.validSchedule(m, ch.SendAt != nil); err != nil {
 		return nil, err
 	}

@@ -21,10 +21,21 @@ LIMIT ? OFFSET ?;
 SELECT COUNT(*) FROM scheduled_messages WHERE conversation_id = ? AND author_id = ?;
 
 -- name: ScheduledMessagesDue :many
-SELECT * FROM scheduled_messages WHERE send_at <= ? ORDER BY send_at, id LIMIT ?;
+-- A send_at of 0 is a message missed while its author's account was closed: it waits for them to pick a time.
+SELECT * FROM scheduled_messages WHERE send_at > 0 AND send_at <= ?
+  AND EXISTS (SELECT 1 FROM users u WHERE u.id = author_id AND u.account_status = 'active')
+ORDER BY send_at, id LIMIT ?;
 
 -- name: ScheduledMessageNext :one
-SELECT MIN(send_at) FROM scheduled_messages;
+SELECT send_at FROM scheduled_messages WHERE send_at > 0
+  AND EXISTS (SELECT 1 FROM users u WHERE u.id = author_id AND u.account_status = 'active')
+ORDER BY send_at, id LIMIT 1;
+
+-- name: ScheduledMessagesMissedBy :many
+SELECT * FROM scheduled_messages WHERE author_id = ? AND send_at > 0 AND send_at <= ?;
+
+-- name: ScheduledMessageSetSendAt :exec
+UPDATE scheduled_messages SET send_at = ?, updated_at = ? WHERE id = ?;
 
 -- name: ScheduledMessageAdvance :execrows
 UPDATE scheduled_messages SET send_at = sqlc.arg(next_send_at), updated_at = sqlc.arg(updated_at)

@@ -22,6 +22,9 @@ Decision: a member may write a message now and have Nexul post it in a conversat
   is still as it was read, so an edit or cancel at the moment it sends posts nothing twice and nothing stale.
 - A message missed while the server was down posts once when it comes back, late; a repeating one then skips to its
   first send still ahead, rather than posting every missed one.
+- Nothing is sent while its author's account is disabled, and nothing is caught up on after, or their return would post
+  a burst. In the transaction that makes the account active a repeat moves to its next send, and a message whose one time
+  passed keeps its row with `send_at` 0, which is never due: it reads as `missed`, and its author moves, sends or cancels it.
 - Only its author lists, changes, sends early or cancels it; anyone else reads it as not found.
   `chat.scheduled_message.changed` carries ids, never the text, reaches only the author's sockets, and is members-only,
   so no integration or automation receives it. The message it posts is an ordinary `chat.message.created`.

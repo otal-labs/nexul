@@ -55,6 +55,8 @@ Write the message, then click the calendar clock beside the emoji button and pic
 
 While you have messages waiting in a conversation, a line above the composer counts them. Open it to edit one, post it now, or cancel it. A repeating one posted early still keeps its next time. If you can no longer post in that conversation when the time comes, the message is dropped, not posted. On the phone, the same clock sits beside **Send**.
 
+While your account is disabled nothing you scheduled is sent. Once it is active again, a repeat goes on with its next time, and a message whose one time passed stays in your list as not sent until you pick a new time or send it.
+
 Agents schedule through `message_post` with `schedule`, and list yours with `message_list` and `scheduled`.
 
 ### Times in everyone's zone

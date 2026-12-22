@@ -75,7 +75,7 @@ The [phone app](/docs/guide/phone-app/) lists your meetings and due tickets for 
 
 A booking page lets people outside Nexul book a call with you without an account. Open **Settings → Booking page**.
 
-- **Online** puts the page at its **Address**, such as `https://nexul.example.com/book/alice`. Share that link or link it from your website; one page per person, so a team with two regions links each person's page. Offline, the address finds nothing and calls already booked stay booked.
+- **Online** puts the page at its **Address**, such as `https://nexul.example.com/book/alice`. Share that link or link it from your website; one page per person, so a team with two regions links each person's page. Offline, or while your account is disabled, the address finds nothing and calls already booked stay booked; their visitors can still cancel.
 - **Calls land in** is the workspace whose calendar gets each call. It needs **Create meetings** (`calendar:write`) there.
 - **Video link** is where every booked call takes place, such as your own video meeting room. Voice channels need an account, so a booked call never uses one.
 - **Your invites** is the address your own copy of each invite goes to.

@@ -394,11 +394,15 @@ export interface ScheduledMessage {
   // The first send, which a repeat steps from.
   starts_at: string;
   send_at: string;
+  // Its one send passed while its author's account was closed, so it waits for them to pick a new time.
+  missed?: boolean;
   repeats: Repeat;
   timezone: string;
   created_at: string;
   updated_at: string;
 }
+
+export const SCHEDULE_MISSED = "Not sent: your account wasn't active. Edit it to pick a new time.";
 
 // What a schedule or a change to one sends; a change leaves out what stays.
 export interface ScheduleInput {

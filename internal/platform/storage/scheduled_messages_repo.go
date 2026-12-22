@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -17,7 +18,7 @@ func (r *ChatRepo) CreateScheduledMessage(ctx context.Context, m *chat.Scheduled
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).ScheduledMessageInsert(ctx, sqlcgen.ScheduledMessageInsertParams{
 			ID: m.ID, ConversationID: m.ConversationID, AuthorID: m.AuthorID, Body: m.Body, StartsAt: m.StartsAt.Unix(),
-			SendAt: m.SendAt.Unix(), Repeats: string(m.Repeats), Timezone: m.Timezone, CreatedAt: m.CreatedAt.Unix(),
+			SendAt: storedSendAt(m), Repeats: string(m.Repeats), Timezone: m.Timezone, CreatedAt: m.CreatedAt.Unix(),
 			UpdatedAt: m.UpdatedAt.Unix(),
 		})
 		if err != nil {
@@ -38,7 +39,7 @@ func (r *ChatRepo) GetScheduledMessage(ctx context.Context, id string) (*chat.Sc
 func (r *ChatRepo) UpdateScheduledMessage(ctx context.Context, m *chat.ScheduledMessage, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).ScheduledMessageUpdate(ctx, sqlcgen.ScheduledMessageUpdateParams{
-			Body: m.Body, StartsAt: m.StartsAt.Unix(), SendAt: m.SendAt.Unix(), Repeats: string(m.Repeats),
+			Body: m.Body, StartsAt: m.StartsAt.Unix(), SendAt: storedSendAt(m), Repeats: string(m.Repeats),
 			Timezone: m.Timezone, UpdatedAt: m.UpdatedAt.Unix(), ID: m.ID,
 		})
 		if err != nil {
@@ -88,13 +89,12 @@ func (r *ChatRepo) ScheduledMessagesDue(ctx context.Context, now time.Time, limi
 }
 
 func (r *ChatRepo) NextScheduledMessage(ctx context.Context) (time.Time, bool, error) {
-	v, err := r.q.ScheduledMessageNext(ctx)
+	at, err := r.q.ScheduledMessageNext(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
 	if err != nil {
 		return time.Time{}, false, fmt.Errorf("next scheduled message: %w", err)
-	}
-	at, ok, err := optionalInt(v)
-	if err != nil || !ok {
-		return time.Time{}, false, err
 	}
 	return time.Unix(at, 0).UTC(), true, nil
 }
@@ -118,11 +118,41 @@ func (r *ChatRepo) SendScheduledMessage(ctx context.Context, m *chat.ScheduledMe
 }
 
 func toScheduledMessage(row sqlcgen.ScheduledMessage) *chat.ScheduledMessage {
-	return &chat.ScheduledMessage{
+	m := &chat.ScheduledMessage{
 		ID: row.ID, ConversationID: row.ConversationID, AuthorID: row.AuthorID, Body: row.Body,
 		StartsAt: time.Unix(row.StartsAt, 0).UTC(), SendAt: time.Unix(row.SendAt, 0).UTC(), Repeats: chat.Repeat(row.Repeats),
 		Timezone: row.Timezone, CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
 	}
+	if row.SendAt == 0 {
+		m.SendAt, m.Missed = m.StartsAt, true
+	}
+	return m
+}
+
+// storedSendAt is 0 for a missed message, which no read of what is due ever picks up.
+func storedSendAt(m *chat.ScheduledMessage) int64 {
+	if m.Missed {
+		return 0
+	}
+	return m.SendAt.Unix()
+}
+
+// passMissedSchedules runs in the transaction that opens authorID's account again, so nothing due meanwhile goes out in
+// a burst: a repeat moves to its next send, and a message meant for one time stays, unsent, for its author to move.
+func passMissedSchedules(ctx context.Context, q *sqlcgen.Queries, authorID string, now time.Time) error {
+	rows, err := q.ScheduledMessagesMissedBy(ctx, sqlcgen.ScheduledMessagesMissedByParams{AuthorID: authorID, SendAt: now.Unix()})
+	if err != nil {
+		return fmt.Errorf("scheduled messages %s missed: %w", authorID, err)
+	}
+	for _, m := range toScheduledMessages(rows) {
+		next, repeats := m.NextAfter(now)
+		m.SendAt, m.Missed = next, !repeats
+		err := q.ScheduledMessageSetSendAt(ctx, sqlcgen.ScheduledMessageSetSendAtParams{SendAt: storedSendAt(m), UpdatedAt: now.Unix(), ID: m.ID})
+		if err != nil {
+			return fmt.Errorf("pass missed scheduled message %s: %w", m.ID, err)
+		}
+	}
+	return nil
 }
 
 func toScheduledMessages(rows []sqlcgen.ScheduledMessage) []*chat.ScheduledMessage {
@@ -137,10 +167,10 @@ func toScheduledMessages(rows []sqlcgen.ScheduledMessage) []*chat.ScheduledMessa
 func moveScheduledMessage(ctx context.Context, q *sqlcgen.Queries, m *chat.ScheduledMessage, next, at time.Time) (int64, error) {
 	if next.IsZero() {
 		return q.ScheduledMessageDeleteSent(ctx, sqlcgen.ScheduledMessageDeleteSentParams{
-			ID: m.ID, SendAt: m.SendAt.Unix(), Body: m.Body, Repeats: string(m.Repeats),
+			ID: m.ID, SendAt: storedSendAt(m), Body: m.Body, Repeats: string(m.Repeats),
 		})
 	}
 	return q.ScheduledMessageAdvance(ctx, sqlcgen.ScheduledMessageAdvanceParams{
-		NextSendAt: next.Unix(), UpdatedAt: at.Unix(), ID: m.ID, SendAt: m.SendAt.Unix(), Body: m.Body, Repeats: string(m.Repeats),
+		NextSendAt: next.Unix(), UpdatedAt: at.Unix(), ID: m.ID, SendAt: storedSendAt(m), Body: m.Body, Repeats: string(m.Repeats),
 	})
 }

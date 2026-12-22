@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Pencil, Send, Trash2 } from "lucide-react";
 
 import { REPEAT_LABELS } from "@nexul/client-core/calendar";
-import type { ScheduledMessage } from "@nexul/client-core/chat";
+import { SCHEDULE_MISSED, type ScheduledMessage } from "@nexul/client-core/chat";
 
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -53,7 +53,7 @@ export const ScheduledMessageRow = ({ scheduled }: { scheduled: ScheduledMessage
   return (
     <li className="group flex items-start gap-2 px-3 py-2">
       <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="text-xs text-muted-foreground">{formatAheadTime(scheduled.send_at)}{repeat}</p>
+        <p className="text-xs text-muted-foreground">{scheduled.missed ? SCHEDULE_MISSED : `${formatAheadTime(scheduled.send_at)}${repeat}`}</p>
         <p className="line-clamp-3 text-sm break-words whitespace-pre-wrap">{scheduled.body}</p>
       </div>
       {/* On touch each 28px button takes a 44px hit area, so the gap keeps a missed tap off its neighbour. */}

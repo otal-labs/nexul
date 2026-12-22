@@ -271,7 +271,10 @@ type ScheduledMessage struct {
 	// StartsAt is the first send, which a repeat steps from so a monthly one on the 31st keeps its day.
 	StartsAt time.Time `json:"starts_at"`
 	SendAt   time.Time `json:"send_at"`
-	Repeats  Repeat    `json:"repeats"`
+	// Missed is a message whose one send passed while its author's account was closed: SendAt says when, and it is never
+	// sent until its author picks a new time or sends it now.
+	Missed  bool   `json:"missed,omitempty"`
+	Repeats Repeat `json:"repeats"`
 	// Timezone is where a repeat keeps its clock time across daylight saving.
 	Timezone  string    `json:"timezone"`
 	CreatedAt time.Time `json:"created_at"`
