@@ -1,5 +1,6 @@
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import * as Y from "yjs";
 
@@ -11,6 +12,7 @@ import { collabAddress } from "@/lib/collab/url";
 import { RelayCollabProvider } from "@/lib/collab/provider";
 import { useIsViewingAs } from "@/stores/viewAsStore";
 import type { Doc } from "@/models/Doc";
+import { bodyToMarkdown } from "@/utils/RichtextUtility";
 
 // Cool-hue palette only, keyed by y client id, so cursors read as part of the black+blue canvas.
 const PRESENCE_COLORS = [
@@ -72,6 +74,17 @@ export interface CollabSessionOptions {
   /** The query a reset reloads before the fresh session starts; a doc room reloads its doc. */
   reloadKey?: QueryKey;
 }
+
+// The room drops what was typed since its last save (ADR 0109), so whoever typed it hears so and can take it with them.
+const sayReplaced = (body: string | undefined) => {
+  if (!body) return;
+  toast.warning("This text was replaced while you were typing", {
+    description: "What you typed in the last few seconds isn't in it.",
+    action: { label: "Copy my version", onClick: () => void navigator.clipboard.writeText(bodyToMarkdown(body)) },
+    duration: Infinity,
+    closeButton: true,
+  });
+};
 
 // One entry per person: every tab is its own awareness client, so clients sharing an account id fold into the lowest one.
 const participantsFrom = (states: Map<number, unknown>): CollabParticipant[] => {
@@ -141,6 +154,7 @@ export const useCollabSession = (
       // A server-side write replaced the body: reload it first, so the fresh session seeds the new one, not the old.
       onReset: () => {
         const key = reloadKey();
+        if (provider.dirty) sayReplaced(getStateRef.current?.()?.body);
         void queryClient
           .invalidateQueries({ queryKey: key })
           .then(() => {
