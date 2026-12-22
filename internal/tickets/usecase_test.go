@@ -526,7 +526,7 @@ func (f *fakeRepo) UpdatePerson(_ context.Context, id string, role Role, p Perso
 	return nil
 }
 
-func (f *fakeRepo) UpdateTicket(_ context.Context, id, title, body string, _ SaveGuard, _ []Change, _ *Credit, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) UpdateTicket(_ context.Context, id string, title, body *string, _ SaveGuard, _ []Change, _ *Credit, events SavedEvents) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.updateErr != nil {
@@ -536,9 +536,15 @@ func (f *fakeRepo) UpdateTicket(_ context.Context, id, title, body string, _ Sav
 	if !ok {
 		return apperrs.ErrNotFound
 	}
-	t.Title = title
-	t.Body = body
-	f.events = append(f.events, evts...)
+	if title != nil {
+		t.Title = *title
+	}
+	if body != nil {
+		t.Body = *body
+	}
+	if events != nil {
+		f.events = append(f.events, events(t.Title, t.Body)...)
+	}
 	return nil
 }
 

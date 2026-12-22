@@ -372,19 +372,25 @@ func (r ticketRepo) edit(id string, change func(*tickets.Ticket)) error {
 	return nil
 }
 
-func (r ticketRepo) UpdateTicket(_ context.Context, id, title, body string, _ tickets.SaveGuard, changes []tickets.Change, credit *tickets.Credit, _ ...eventbus.OutboxEvent) error {
+func (r ticketRepo) UpdateTicket(_ context.Context, id string, title, body *string, _ tickets.SaveGuard, changes []tickets.Change, credit *tickets.Credit, events tickets.SavedEvents) error {
 	if err := r.w.check("UpdateTicket"); err != nil {
 		return err
 	}
-	if err := r.edit(id, func(t *tickets.Ticket) { t.Title, t.Body = title, body }); err != nil {
+	err := r.edit(id, func(t *tickets.Ticket) {
+		t.Title, t.Body = valueOr(title, t.Title), valueOr(body, t.Body)
+		if events != nil {
+			events(t.Title, t.Body)
+		}
+	})
+	if err != nil {
 		return err
 	}
 	r.w.changes[id] = append(slices.Clone(changes), r.w.changes[id]...)
 	versions := r.w.versions[id]
-	if credit == nil || (len(versions) > 0 && versions[len(versions)-1].Body == body) {
+	if credit == nil || (len(versions) > 0 && versions[len(versions)-1].Body == *body) {
 		return nil
 	}
-	r.w.versions[id] = append(versions, tickets.DescriptionVersion{TicketID: id, Version: len(versions) + 1, Body: body, EditorIDs: credit.EditorIDs, Via: credit.Via})
+	r.w.versions[id] = append(versions, tickets.DescriptionVersion{TicketID: id, Version: len(versions) + 1, Body: *body, EditorIDs: credit.EditorIDs, Via: credit.Via})
 	return nil
 }
 

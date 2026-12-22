@@ -901,54 +901,79 @@ func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Ed
 
 // UpdateTicket keeps title non-empty like Create; body may be cleared.
 func (s *Service) UpdateTicket(ctx context.Context, id, title, body string) (*Ticket, error) {
-	return s.updateTicket(ctx, id, title, body, 0, SaveGuard{})
+	return s.updateTicket(ctx, id, &title, &body, 0, SaveGuard{})
 }
 
 // UpdateTicketFrom is UpdateTicket refused with a conflict when the ticket was saved after readAt, the updated_at the
 // caller read; a zero readAt skips the check (ADR 0269).
 func (s *Service) UpdateTicketFrom(ctx context.Context, id, title, body string, readAt time.Time) (*Ticket, error) {
-	return s.updateTicket(ctx, id, title, body, 0, SaveGuard{ReadAt: readAt})
+	return s.updateTicket(ctx, id, &title, &body, 0, SaveGuard{ReadAt: readAt})
 }
 
-// UpdateTicketGuarded is UpdateTicket refused with a conflict, inside the write, once the ticket moved on from guard.
-func (s *Service) UpdateTicketGuarded(ctx context.Context, id, title, body string, guard SaveGuard) (*Ticket, error) {
+// UpdateTicketGuarded is UpdateTicket refused with a conflict, inside the write, once the ticket moved on from guard. A
+// nil title or body is not written, so what someone else saved there meanwhile stays.
+func (s *Service) UpdateTicketGuarded(ctx context.Context, id string, title, body *string, guard SaveGuard) (*Ticket, error) {
 	return s.updateTicket(ctx, id, title, body, 0, guard)
 }
 
-// updateTicket is UpdateTicket that records the version a restore copied the body from, zero for an ordinary save.
-func (s *Service) updateTicket(ctx context.Context, id, title, body string, restoredFrom int, guard SaveGuard) (*Ticket, error) {
+// updateTicket writes only the title or body that is given and differs from the one read; restoredFrom is the version a
+// restore copied the body from, zero for an ordinary save.
+func (s *Service) updateTicket(ctx context.Context, id string, title, body *string, restoredFrom int, guard SaveGuard) (*Ticket, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
-	title = strings.TrimSpace(title)
-	if title == "" {
-		return nil, fmt.Errorf("%w: title is required", apperrs.ErrInvalid)
+	if title != nil {
+		title = new(strings.TrimSpace(*title))
+		if *title == "" {
+			return nil, fmt.Errorf("%w: title is required", apperrs.ErrInvalid)
+		}
 	}
 	current, err := s.load(ctx, id, permissions.TicketsWrite)
 	if err != nil {
 		return nil, fmt.Errorf("update ticket %s: %w", id, err)
 	}
-	updated := *current
-	updated.Title = title
-	updated.Body = body
-	updated.UpdatedAt = s.now().UTC()
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{
-		Ticket: updated, ActorID: ActorOf(ctx).UserID, MentionedUserIDs: richtext.AddedPersonMentions(current.Body, body),
-	}}
+	title, body = unlessSame(title, current.Title), unlessSame(body, current.Body)
 	var credit *Credit
-	if body != current.Body {
+	if body != nil {
 		credit = creditOf(ctx)
 		credit.RestoredFrom = restoredFrom
 	}
-	changes := s.changed(ActorOf(ctx), FieldTitle, current.Title, title)
-	evts := append([]eventbus.OutboxEvent{evt}, s.checklistMoved(updated, current.Body)...)
+	updated := *current
 	write := func(ctx context.Context) error {
-		return s.repo.UpdateTicket(ctx, id, title, body, guard, changes, credit, evts...)
+		return s.repo.UpdateTicket(ctx, id, title, body, guard, s.titleChanged(ctx, current, title), credit, s.saved(ctx, current, body, &updated))
 	}
-	if err := s.fence(ctx, id, body != current.Body, write); err != nil {
+	if err := s.fence(ctx, id, body != nil, write); err != nil {
 		return nil, fmt.Errorf("update ticket %s: %w", id, err)
 	}
 	return &updated, nil
+}
+
+// unlessSame drops a value equal to the one read, so the save leaves that field to whoever changed it meanwhile.
+func unlessSame(value *string, read string) *string {
+	if value == nil || *value == read {
+		return nil
+	}
+	return value
+}
+
+func (s *Service) titleChanged(ctx context.Context, current *Ticket, title *string) []Change {
+	if title == nil {
+		return nil
+	}
+	return s.changed(ActorOf(ctx), FieldTitle, current.Title, *title)
+}
+
+// saved fills updated with the title and body as stored and builds the save's events from it; a nil body was not written.
+func (s *Service) saved(ctx context.Context, current *Ticket, body *string, updated *Ticket) SavedEvents {
+	return func(storedTitle, storedBody string) []eventbus.OutboxEvent {
+		updated.Title, updated.Body, updated.UpdatedAt = storedTitle, storedBody, s.now().UTC()
+		evt := UpdatedEvent{Ticket: *updated, ActorID: ActorOf(ctx).UserID}
+		if body == nil {
+			return []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicUpdated, Payload: evt}}
+		}
+		evt.MentionedUserIDs = richtext.AddedPersonMentions(current.Body, storedBody)
+		return append([]eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicUpdated, Payload: evt}}, s.checklistMoved(*updated, current.Body)...)
+	}
 }
 
 // fence runs a body change through the ticket's live room when one is wired; a title-only write leaves the room be.
@@ -966,18 +991,12 @@ func (s *Service) CommitCollab(ctx context.Context, id, title, body string) erro
 	if err != nil {
 		return fmt.Errorf("commit ticket %s: %w", id, err)
 	}
-	updated := *current
+	var renamed *string
 	if title = strings.TrimSpace(title); title != "" {
-		updated.Title = title
+		renamed = &title
 	}
-	updated.Body = body
-	updated.UpdatedAt = s.now().UTC()
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{
-		Ticket: updated, ActorID: ActorOf(ctx).UserID, MentionedUserIDs: richtext.AddedPersonMentions(current.Body, body),
-	}}
-	changes := s.changed(ActorOf(ctx), FieldTitle, current.Title, updated.Title)
-	evts := append([]eventbus.OutboxEvent{evt}, s.checklistMoved(updated, current.Body)...)
-	if err := s.repo.UpdateTicket(ctx, id, updated.Title, body, SaveGuard{}, changes, nil, evts...); err != nil {
+	updated := *current
+	if err := s.repo.UpdateTicket(ctx, id, renamed, &body, SaveGuard{}, s.titleChanged(ctx, current, renamed), nil, s.saved(ctx, current, &body, &updated)); err != nil {
 		return fmt.Errorf("commit ticket %s: %w", id, err)
 	}
 	return nil

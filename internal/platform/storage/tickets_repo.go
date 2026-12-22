@@ -926,31 +926,34 @@ func (r *TicketsRepo) ListDue(ctx context.Context, workspaceID, from, to string,
 
 // UpdateTicket edits a ticket's title and body in place, enqueueing the
 // given outbox events in the same transaction.
-func (r *TicketsRepo) UpdateTicket(ctx context.Context, id, title, body string, guard tickets.SaveGuard, changes []tickets.Change, credit *tickets.Credit, evts ...eventbus.OutboxEvent) error {
+func (r *TicketsRepo) UpdateTicket(ctx context.Context, id string, title, body *string, guard tickets.SaveGuard, changes []tickets.Change, credit *tickets.Credit, events tickets.SavedEvents) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		if err := savedSince(ctx, q, id, guard); err != nil {
 			return err
 		}
 		now := time.Now()
-		n, err := q.UpdateTicketTitleBody(ctx, sqlcgen.UpdateTicketTitleBodyParams{
-			Title: title, Body: body, UpdatedAt: now.Unix(), ID: id,
+		stored, err := q.UpdateTicketTitleBody(ctx, sqlcgen.UpdateTicketTitleBodyParams{
+			Title: nullStringPtr(title), Body: nullStringPtr(body), UpdatedAt: now.Unix(), ID: id,
 		})
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("update ticket %s: %w", id, apperrs.ErrNotFound)
+		}
 		if err != nil {
 			return fmt.Errorf("update ticket %s: %w", id, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("update ticket %s: %w", id, apperrs.ErrNotFound)
 		}
 		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
 			return err
 		}
 		if credit != nil {
-			if err := writeDescriptionVersion(ctx, q, id, body, credit.EditorIDs, credit.Via, credit.RestoredFrom, now); err != nil {
+			if err := writeDescriptionVersion(ctx, q, id, stored.Body, credit.EditorIDs, credit.Via, credit.RestoredFrom, now); err != nil {
 				return err
 			}
 		}
-		return enqueueTicketsOutbox(ctx, tx, evts)
+		if events == nil {
+			return nil
+		}
+		return enqueueTicketsOutbox(ctx, tx, events(stored.Title, stored.Body))
 	})
 }
 
