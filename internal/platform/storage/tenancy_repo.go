@@ -115,6 +115,9 @@ func (r *WorkspacesRepo) SetArchived(ctx context.Context, id string, at *time.Ti
 			if err := passMissedSchedulesIn(ctx, q, id, now); err != nil {
 				return err
 			}
+			if err := q.RestartHeartbeatsInWorkspace(ctx, sqlcgen.RestartHeartbeatsInWorkspaceParams{WorkspaceID: id, Now: now.Unix()}); err != nil {
+				return fmt.Errorf("restart the heartbeats of workspace %s: %w", id, err)
+			}
 		}
 		return insertOutboxRows(ctx, tx, events)
 	})

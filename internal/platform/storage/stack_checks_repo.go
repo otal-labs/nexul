@@ -138,7 +138,16 @@ func (r *StackChecksRepo) DueChecks(ctx context.Context, now time.Time, limit in
 	if err != nil {
 		return nil, fmt.Errorf("list due checks: %w", err)
 	}
-	return toChecks(rows)
+	out := make([]*deploy.Check, 0, len(rows))
+	for _, row := range rows {
+		c, err := toCheck(row.StackCheck)
+		if err != nil {
+			return nil, err
+		}
+		c.WorkspaceArchived = row.WorkspaceArchived
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 func (r *StackChecksRepo) NextCheckDue(ctx context.Context) (time.Time, bool, error) {

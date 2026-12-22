@@ -156,7 +156,7 @@ func (s *Service) runChecks(ctx context.Context, due []*Check, now time.Time) er
 		return err
 	}
 	var errs []error
-	due, err = s.passSleeping(ctx, due, now)
+	due, err = s.passResting(ctx, due, now)
 	if err != nil {
 		errs = append(errs, err)
 	}
@@ -275,16 +275,16 @@ func (s *Service) probeCheck(ctx context.Context, c *Check) ProbeResult {
 	return s.probe(ctx, c.target())
 }
 
-// passSleeping moves the checks of sleeping copies on to their next time and answers the rest.
-func (s *Service) passSleeping(ctx context.Context, due []*Check, now time.Time) ([]*Check, error) {
+// passResting moves the checks of sleeping copies and of archived workspaces on to their next time and answers the rest.
+func (s *Service) passResting(ctx context.Context, due []*Check, now time.Time) ([]*Check, error) {
 	asleep, err := s.asleepAmong(ctx, checkedStacks(due))
-	if err != nil || len(asleep) == 0 {
+	if err != nil {
 		return due, err
 	}
 	var errs []error
 	awake := make([]*Check, 0, len(due))
 	for _, c := range due {
-		if !asleep[c.StackID] {
+		if !asleep[c.StackID] && !c.WorkspaceArchived {
 			awake = append(awake, c)
 			continue
 		}
@@ -295,7 +295,8 @@ func (s *Service) passSleeping(ctx context.Context, due []*Check, now time.Time)
 	return awake, errors.Join(errs...)
 }
 
-// passOver moves a sleeping copy's check on to its next time and records nothing: it is neither up nor down.
+// passOver moves a check on to its next time and records nothing: a sleeping copy is neither up nor down, and an outage
+// that opened in an archived workspace would stay untold after its restore.
 func (s *Service) passOver(ctx context.Context, read *Check, now time.Time) error {
 	return s.updateCheck(ctx, read, func(c *Check, _ *checkInfo) ([]eventbus.OutboxEvent, error) {
 		if !c.Enabled || c.NextRunAt == nil || c.NextRunAt.After(now) {

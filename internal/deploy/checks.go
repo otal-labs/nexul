@@ -102,6 +102,8 @@ type Check struct {
 	History         []CheckResult `json:"history"`
 	CreatedAt       time.Time     `json:"created_at"`
 	UpdatedAt       time.Time     `json:"updated_at"`
+	// WorkspaceArchived is read with the due checks only.
+	WorkspaceArchived bool `json:"-"`
 }
 
 func (c *Check) interval() time.Duration { return time.Duration(c.IntervalSeconds) * time.Second }

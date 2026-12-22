@@ -92,7 +92,10 @@ func (q *Queries) DeleteStackCheck(ctx context.Context, id string) (int64, error
 }
 
 const dueStackChecks = `-- name: DueStackChecks :many
-SELECT id, stack_id, kind, name, hostname, path, token_hash, interval_seconds, grace_seconds, enabled, status, status_code, checked_at, next_run_at, fail_streak, ok_streak, failing_since, episode_id, cert_expires_at, cert_warned, history, created_at, updated_at FROM stack_checks WHERE enabled = 1 AND next_run_at <= ? ORDER BY next_run_at, id LIMIT ?
+SELECT c.id, c.stack_id, c.kind, c.name, c.hostname, c.path, c.token_hash, c.interval_seconds, c.grace_seconds, c.enabled, c.status, c.status_code, c.checked_at, c.next_run_at, c.fail_streak, c.ok_streak, c.failing_since, c.episode_id, c.cert_expires_at, c.cert_warned, c.history, c.created_at, c.updated_at, EXISTS (
+    SELECT 1 FROM stacks s JOIN projects p ON p.id = s.project_id JOIN workspaces w ON w.id = p.workspace_id
+    WHERE s.id = c.stack_id AND w.archived_at IS NOT NULL) AS workspace_archived
+FROM stack_checks c WHERE c.enabled = 1 AND c.next_run_at <= ? ORDER BY c.next_run_at, c.id LIMIT ?
 `
 
 type DueStackChecksParams struct {
@@ -100,39 +103,45 @@ type DueStackChecksParams struct {
 	Limit     int64
 }
 
-func (q *Queries) DueStackChecks(ctx context.Context, arg DueStackChecksParams) ([]StackCheck, error) {
+type DueStackChecksRow struct {
+	StackCheck        StackCheck
+	WorkspaceArchived bool
+}
+
+func (q *Queries) DueStackChecks(ctx context.Context, arg DueStackChecksParams) ([]DueStackChecksRow, error) {
 	rows, err := q.db.QueryContext(ctx, dueStackChecks, arg.NextRunAt, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []StackCheck
+	var items []DueStackChecksRow
 	for rows.Next() {
-		var i StackCheck
+		var i DueStackChecksRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.StackID,
-			&i.Kind,
-			&i.Name,
-			&i.Hostname,
-			&i.Path,
-			&i.TokenHash,
-			&i.IntervalSeconds,
-			&i.GraceSeconds,
-			&i.Enabled,
-			&i.Status,
-			&i.StatusCode,
-			&i.CheckedAt,
-			&i.NextRunAt,
-			&i.FailStreak,
-			&i.OkStreak,
-			&i.FailingSince,
-			&i.EpisodeID,
-			&i.CertExpiresAt,
-			&i.CertWarned,
-			&i.History,
-			&i.CreatedAt,
-			&i.UpdatedAt,
+			&i.StackCheck.ID,
+			&i.StackCheck.StackID,
+			&i.StackCheck.Kind,
+			&i.StackCheck.Name,
+			&i.StackCheck.Hostname,
+			&i.StackCheck.Path,
+			&i.StackCheck.TokenHash,
+			&i.StackCheck.IntervalSeconds,
+			&i.StackCheck.GraceSeconds,
+			&i.StackCheck.Enabled,
+			&i.StackCheck.Status,
+			&i.StackCheck.StatusCode,
+			&i.StackCheck.CheckedAt,
+			&i.StackCheck.NextRunAt,
+			&i.StackCheck.FailStreak,
+			&i.StackCheck.OkStreak,
+			&i.StackCheck.FailingSince,
+			&i.StackCheck.EpisodeID,
+			&i.StackCheck.CertExpiresAt,
+			&i.StackCheck.CertWarned,
+			&i.StackCheck.History,
+			&i.StackCheck.CreatedAt,
+			&i.StackCheck.UpdatedAt,
+			&i.WorkspaceArchived,
 		); err != nil {
 			return nil, err
 		}
@@ -340,6 +349,22 @@ func (q *Queries) NextStackCheckDue(ctx context.Context) (interface{}, error) {
 	var min interface{}
 	err := row.Scan(&min)
 	return min, err
+}
+
+const restartHeartbeatsInWorkspace = `-- name: RestartHeartbeatsInWorkspace :exec
+UPDATE stack_checks SET next_run_at = ?1 + interval_seconds + grace_seconds
+WHERE enabled = 1 AND kind = 'heartbeat' AND stack_id IN (
+    SELECT s.id FROM stacks s JOIN projects p ON p.id = s.project_id WHERE p.workspace_id = ?2)
+`
+
+type RestartHeartbeatsInWorkspaceParams struct {
+	Now         int64
+	WorkspaceID string
+}
+
+func (q *Queries) RestartHeartbeatsInWorkspace(ctx context.Context, arg RestartHeartbeatsInWorkspaceParams) error {
+	_, err := q.db.ExecContext(ctx, restartHeartbeatsInWorkspace, arg.Now, arg.WorkspaceID)
+	return err
 }
 
 const resumeStackChecks = `-- name: ResumeStackChecks :exec
