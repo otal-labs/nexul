@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 
 	"github.com/otal-labs/nexul/internal/platform/mirrortest"
@@ -47,14 +48,14 @@ func (f *fakeMessages) CopyFile(_ context.Context, fileID, conversationID, _ str
 	return "copy-" + fileID, nil
 }
 
-func (f *fakeMessages) LinkTicket(_ context.Context, messageID, ticketID string) error {
+func (f *fakeMessages) TicketLinked(_ context.Context, messageID, ticketID string) (eventbus.OutboxEvent, error) {
 	if f.linkErr != nil {
-		return f.linkErr
+		return eventbus.OutboxEvent{}, f.linkErr
 	}
 	m := f.msgs[messageID]
 	m.TicketID = ticketID
 	f.msgs[messageID] = m
-	return nil
+	return eventbus.OutboxEvent{Topic: "chat.message.updated"}, nil
 }
 
 // hiddenGate refuses every action in one project, as a project rule hiding it from the caller does.
@@ -141,14 +142,14 @@ func TestCreateFromMessage_AMailIsNamedByItsOwnText(t *testing.T) {
 	assert.Equal(t, "Disk full [x](https://example.com)", got.Ticket.Title)
 }
 
-func TestCreateFromMessage_ALinkThatFailsTakesTheTicketBack(t *testing.T) {
+func TestCreateFromMessage_ALinkThatFailsFilesNothing(t *testing.T) {
 	s, repo, msgs := messageRig("Login loops")
 	msgs.linkErr = errors.New("database is locked")
 
 	_, err := s.CreateFromMessage(t.Context(), MessageTicket{MessageID: "m-1", ProjectID: "p-1"})
 	require.ErrorContains(t, err, "database is locked")
 	assert.Empty(t, repo.tickets, "no ticket is left without its link")
-	assert.Len(t, repo.eventsFor(TopicDeleted), 1)
+	assert.Empty(t, repo.eventsFor(TopicCreated))
 
 	msgs.linkErr = nil
 	res, err := s.CreateFromMessage(t.Context(), MessageTicket{MessageID: "m-1", ProjectID: "p-1"})

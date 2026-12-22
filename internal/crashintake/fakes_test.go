@@ -15,6 +15,8 @@ type fakeDesk struct {
 	filed   []Bug
 	findErr error
 	fileErr error
+	// messageTickets are the tickets already made from messages, by message.
+	messageTickets map[string]string
 }
 
 type fakeTicket struct {
@@ -35,6 +37,10 @@ func (d *fakeDesk) Find(_ context.Context, _ string, fingerprint string) ([]Matc
 		}
 	}
 	return out, nil
+}
+
+func (d *fakeDesk) MessageTicket(_ context.Context, _, messageID string) (string, error) {
+	return d.messageTickets[messageID], nil
 }
 
 func (d *fakeDesk) File(_ context.Context, bug Bug) (string, error) {

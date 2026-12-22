@@ -51,8 +51,10 @@ type Config struct {
 
 // Post is a bot's message as chat.bot_message.posted carries it.
 type Post struct {
-	Content string          `json:"content"`
-	Embeds  json.RawMessage `json:"embeds,omitempty"`
+	// MessageID is the bot's message, linked to the ticket its report files; empty from a caller that has none.
+	MessageID string          `json:"message_id,omitempty"`
+	Content   string          `json:"content"`
+	Embeds    json.RawMessage `json:"embeds,omitempty"`
 }
 
 // Result says what the intake did, on which ticket, and why when it did nothing or couldn't tell.
@@ -93,6 +95,8 @@ type Bug struct {
 	High bool
 	// Reporter, when set, names the instance's own automation that files it instead of the caller.
 	Reporter string
+	// MessageID is the bot's message the bug comes from, which marks its text as a stranger's (ADR 0262).
+	MessageID string
 	// Developer is the login of the member the stack's ownership gives it to, empty for nobody.
 	Developer string
 }
@@ -101,7 +105,11 @@ type Bug struct {
 type Desk interface {
 	// Find lists the project's tickets whose body carries the fingerprint line.
 	Find(ctx context.Context, projectID, fingerprint string) ([]Match, error)
-	// File creates the bug and returns its id.
+	// MessageTicket checks that a bot posted messageID in projectID's workspace, where the caller may use it, and returns
+	// the ticket already made from it, "" for none.
+	MessageTicket(ctx context.Context, projectID, messageID string) (string, error)
+	// File creates the bug, linked in the same write to its message when it names one, and returns its id; ErrConflict
+	// when that message has a ticket by then.
 	File(ctx context.Context, bug Bug) (string, error)
 	// Reopen moves a done ticket back to its project's first column as the automation named by, and comments on it;
 	// a deleted ticket is skipped.
@@ -173,7 +181,7 @@ func (s *Service) Intake(ctx context.Context, cfg Config, post Post) (Result, er
 		return Result{}, fmt.Errorf("find crash %s: %w", r.Fingerprint, err)
 	}
 	if len(matches) == 0 {
-		return s.file(ctx, cfg, r, "", OutcomeFiled)
+		return s.file(ctx, cfg, r, post.MessageID, "", OutcomeFiled)
 	}
 	m := slices.MaxFunc(matches, func(a, b Match) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	if !m.Done || len(m.Merged) == 0 {
@@ -186,7 +194,7 @@ func (s *Service) Intake(ctx context.Context, cfg Config, post Post) (Result, er
 	if !fixed {
 		return s.tally(ctx, m.ID, oldBuild, r, "")
 	}
-	return s.file(ctx, cfg, r, m.ID, OutcomeRegression)
+	return s.file(ctx, cfg, r, post.MessageID, m.ID, OutcomeRegression)
 }
 
 func (c Config) normalized() (Config, error) {
@@ -230,12 +238,31 @@ func cantTellReason(pr PR, build string, err error) string {
 	return fmt.Sprintf("GitHub didn't answer for %s", where)
 }
 
-func (s *Service) file(ctx context.Context, cfg Config, r Report, foundIn string, outcome Outcome) (Result, error) {
-	bug := Bug{ProjectID: cfg.ProjectID, TypeName: cfg.BugType, Title: bugTitle(r), Body: bugBody(r, foundIn != ""), FoundIn: foundIn}
+func byHand(ticketID string) Result {
+	return Result{Outcome: OutcomeIgnored, TicketID: ticketID, Reason: "someone already made a ticket from this report"}
+}
+
+func (s *Service) file(ctx context.Context, cfg Config, r Report, messageID, foundIn string, outcome Outcome) (Result, error) {
+	if messageID != "" {
+		ticketID, err := s.desk.MessageTicket(ctx, cfg.ProjectID, messageID)
+		if err != nil {
+			return Result{}, fmt.Errorf("file crash %s: %w", r.Fingerprint, err)
+		}
+		if ticketID != "" {
+			return byHand(ticketID), nil
+		}
+	}
+	bug := Bug{ProjectID: cfg.ProjectID, TypeName: cfg.BugType, Title: bugTitle(r), Body: bugBody(r, foundIn != ""), FoundIn: foundIn, MessageID: messageID}
 	if foundIn != "" {
 		bug.Label, bug.High = cfg.Label, true
 	}
 	id, err := s.desk.File(ctx, bug)
+	if messageID != "" && errors.Is(err, apperrs.ErrConflict) {
+		// Someone made a ticket from the report by hand while this one was being filed; theirs stands.
+		if ticketID, readErr := s.desk.MessageTicket(ctx, cfg.ProjectID, messageID); readErr == nil && ticketID != "" {
+			return byHand(ticketID), nil
+		}
+	}
 	if err != nil {
 		return Result{}, fmt.Errorf("file crash %s: %w", r.Fingerprint, err)
 	}
@@ -264,11 +291,11 @@ func (s *Service) tally(ctx context.Context, ticketID string, k noteKind, r Repo
 }
 
 func bugTitle(r Report) string {
-	title := "Crash: " + cmp.Or(r.Signature, "[redacted]")
-	if frame := r.TopFrame(); frame != "" {
+	title := "Crash: " + cmp.Or(oneLine(r.Signature), "[redacted]")
+	if frame := oneLine(r.TopFrame()); frame != "" {
 		title += " in " + frame
 	}
-	return title + " (" + r.Kind + ")"
+	return title + " (" + oneLine(r.Kind) + ")"
 }
 
 func bugBody(r Report, returned bool) string {

@@ -31,13 +31,14 @@ func TestMessageForTicket_ReadsOnlyALiveMessageItsCallerReads(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{m.ID, c.ID}, []string{got.ID, conv.ID})
 
-	require.NoError(t, s.LinkTicket(t.Context(), m.ID, "t-1"))
-	updated := repo.eventsFor(TopicMessageUpdated)
-	require.Len(t, updated, 1)
-	evt := updated[0].Payload.(MessageUpdatedEvent)
+	linked, err := s.TicketLinked(t.Context(), m.ID, "t-1")
+	require.NoError(t, err)
+	assert.Equal(t, TopicMessageUpdated, linked.Topic)
+	evt := linked.Payload.(MessageUpdatedEvent)
 	assert.Equal(t, "t-1", evt.Message.TicketID, "open threads show the link from the frame")
 	assert.True(t, evt.MembersOnly)
-	require.ErrorIs(t, s.LinkTicket(t.Context(), "missing", "t-1"), apperrs.ErrNotFound)
+	_, err = s.TicketLinked(t.Context(), "missing", "t-1")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
 
 	require.NoError(t, s.DeleteMessage(t.Context(), m.ID, "u-1"))
 	_, _, err = s.MessageForTicket(as("u-2"), m.ID)
@@ -64,7 +65,7 @@ func TestListMessages_NamesFiledTicketsInOneLookupPerList(t *testing.T) {
 		m, err := s.PostMessage(t.Context(), c.ID, "u-1", fmt.Sprintf("message %d", i))
 		require.NoError(t, err)
 		if ticketID != "" {
-			require.NoError(t, s.LinkTicket(t.Context(), m.ID, ticketID))
+			repo.messages[m.ID].TicketID = ticketID
 		}
 	}
 	refs := &countingRefs{err: errors.New("database is locked")}

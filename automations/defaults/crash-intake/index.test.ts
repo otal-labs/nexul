@@ -21,7 +21,7 @@ describe("crash-intake default", () => {
       {
         method: "POST",
         path: "/api/crash-reports",
-        body: { project_id: "project-1", bug_type: "bug", label: "high-priority", content: "Crash fingerprint: ab", embeds },
+        body: { project_id: "project-1", bug_type: "bug", label: "high-priority", message_id: payload.message_id, content: "Crash fingerprint: ab", embeds },
       },
     ]);
     expect(ctx.logs[0]).toContain("crash report filed");

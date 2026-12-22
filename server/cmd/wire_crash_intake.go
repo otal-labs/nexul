@@ -57,6 +57,22 @@ type crashIntakeDesk struct {
 	statuses *storage.StatusesRepo
 	types    *storage.TicketTypesRepo
 	comments crashTicketDesk
+	chat     *chat.Service
+	projects *storage.ProjectsRepo
+}
+
+// MessageTicket reads the message as the calling person may, or for a shipped default automation, which has none, only
+// where its whole workspace reads.
+func (d crashIntakeDesk) MessageTicket(ctx context.Context, projectID, messageID string) (string, error) {
+	project, err := d.projects.Get(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	m, err := d.chat.BotMessageForReport(ctx, project.WorkspaceID, messageID)
+	if err != nil {
+		return "", err
+	}
+	return m.TicketID, nil
 }
 
 // Reopen raises the regressed ticket to high, moves it out of a done column to its project's first column, where new
@@ -155,6 +171,8 @@ func (d crashIntakeDesk) File(ctx context.Context, bug crashintake.Bug) (string,
 	if bug.Reporter != "" {
 		opt.Reporter = &tickets.Reporter{Kind: tickets.ActorKindAutomation, AutomationName: bug.Reporter}
 	}
+	// Linked to a bot's message, its text counts as a stranger's, whose filing starts no auto play (ADR 0262).
+	opt.FromMessage, opt.Quiet = bug.MessageID, bug.MessageID != ""
 	t, err := createOwned(ctx, d.tickets, bug.ProjectID, bug.Title, bug.Body, bug.Developer, opt)
 	if err != nil {
 		return "", err

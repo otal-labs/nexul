@@ -22,8 +22,9 @@ seam wired in `server/cmd`, so it still imports neither chat nor attachments (AD
   through the caller's own read and write checks (the same copy as `attachment_create`'s `from_attachment_id`), so
   ticket readers can open them; more files, and links to anything else, stay as they are. Ten keeps a filing, which
   holds doc feedback's lock, to a bounded amount of copying. The copy rewrites the new ticket's body once, without a
-  version or event, before anyone else can have read it. If copying or linking fails, the new ticket is deleted again,
-  so a retry files one ticket instead of a second beside an unlinked one.
+  version or event, before anyone else can have read it. If copying fails, the new ticket is deleted again, so a
+  retry files it whole. The link is part of the ticket's own write, so no ticket exists without it and a message that
+  already has one takes no second.
 - **Same workspace.** The project must be in the message's workspace; a project elsewhere is refused, whatever client
   asks.
 - **Who filed it, and who wrote it.** The reporter is the person (`user`, or `user:mcp`). A message a bot, an outside

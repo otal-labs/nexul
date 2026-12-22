@@ -21,6 +21,15 @@ only picks out posts in its configured channel and hands each one to that route 
 - **Two posts at once file one ticket.** The intake handles one report at a time, so the second post finds the ticket
   the first one filed.
 
+- **A report's text is a stranger's.** Whoever holds the bot's address writes it. The automation names the message it
+  read, and the intake links the bug to it, so the one rule for text nobody on the team wrote covers it as it covers a
+  ticket filed from that message by hand (ADR 0262): no auto play starts on it and prompts fence its title. A default
+  automation names no person, so it may only name a bot's message in a channel its whole workspace reads; anyone else
+  must be able to read the message, and a message the caller can't use is answered like one that doesn't exist. The bug
+  and its link are one write, refused when the message already has a ticket: a stop in between leaves neither, and a
+  person filing the same message by hand at that moment gets the same ticket. A call without a message, as
+  older code of the automation makes, files an unlinked bug as before.
+
 The trade-off: a custom automation can call the same route, so the rules cannot be read or changed in the automation's
 code the way a default's usually can.
 

@@ -48,14 +48,16 @@ type Ticket struct {
 	TesterID    string   `json:"tester_id" jsonschema:"The tester's user id; empty when there is none or nobody has signed in with the tester's login."`
 	Reporter    Reporter `json:"reporter"`
 	// IntakeCap is a create's daily cap, checked inside its write; never stored.
-	IntakeCap  *IntakeCap `json:"-"`
-	DueOn      string     `json:"due_on"`
-	Priority   Priority   `json:"priority" enum:",urgent,high,normal,low"`
-	CreatedAt  time.Time  `json:"created_at"`
-	UpdatedAt  time.Time  `json:"updated_at"`
-	FinishedAt *time.Time `json:"finished_at,omitempty"`
-	Labels     []string   `json:"labels"`
-	Claim      *Claim     `json:"claim,omitempty" jsonschema:"Who holds the ticket and until when; absent when nobody has claimed it."`
+	IntakeCap *IntakeCap `json:"-"`
+	// FromMessage is the chat message a create files, linked to the ticket inside its write; never stored here.
+	FromMessage string     `json:"-"`
+	DueOn       string     `json:"due_on"`
+	Priority    Priority   `json:"priority" enum:",urgent,high,normal,low"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	FinishedAt  *time.Time `json:"finished_at,omitempty"`
+	Labels      []string   `json:"labels"`
+	Claim       *Claim     `json:"claim,omitempty" jsonschema:"Who holds the ticket and until when; absent when nobody has claimed it."`
 }
 
 // Claim is a lease on a ticket (ADR 0260): By holds it until Until, and a claim without Until has lapsed. Its id, which

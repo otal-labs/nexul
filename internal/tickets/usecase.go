@@ -257,6 +257,9 @@ type CreateOptions struct {
 	// IntakeCap, when set, files the ticket only while its project's intake form is under today's caps, counted inside
 	// the write that inserts it.
 	IntakeCap *IntakeCap
+	// FromMessage is the chat message the ticket is made from; the ticket and their link are one write, refused with
+	// ErrConflict once the message has a ticket.
+	FromMessage string
 }
 
 // ImportedTicket is what an import fixes about a ticket it files (ADR 0201).
@@ -332,6 +335,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, body, docID, dev
 		Reporter:    cmp.Or(deref(opt.Reporter), s.reporter(ctx, opt.ViaMCP)),
 		Labels:      normalizeLabels(opt.Labels),
 		IntakeCap:   opt.IntakeCap,
+		FromMessage: opt.FromMessage,
 		Priority:    opt.Priority,
 		CreatedAt:   now,
 		UpdatedAt:   now,
@@ -486,6 +490,13 @@ func (s *Service) persist(ctx context.Context, t *Ticket, opt CreateOptions) err
 	}
 	created := CreatedEvent{Ticket: *t, MentionedUserIDs: mentioned, Quiet: opt.Quiet}
 	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicCreated, Payload: created}}
+	if t.FromMessage != "" {
+		linked, err := s.messages.TicketLinked(ctx, t.FromMessage, t.ID)
+		if err != nil {
+			return err
+		}
+		evts = append(evts, linked)
+	}
 	var links []TicketLink
 	if opt.OriginID != "" || opt.OriginUnknown {
 		links = append(links, TicketLink{TicketID: t.ID, Kind: LinkFoundIn, TargetID: opt.OriginID, CreatedAt: t.CreatedAt})

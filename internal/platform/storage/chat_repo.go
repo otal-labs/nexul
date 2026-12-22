@@ -711,22 +711,6 @@ func (r *ChatRepo) UpdateMessage(ctx context.Context, id, body string, mentions 
 	})
 }
 
-// SetMessageTicket marks the ticket made from a live message, enqueueing evts in the same transaction.
-func (r *ChatRepo) SetMessageTicket(ctx context.Context, id, ticketID string, at time.Time, evts ...eventbus.OutboxEvent) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).SetMessageTicket(ctx, sqlcgen.SetMessageTicketParams{
-			TicketID: sql.NullString{String: ticketID, Valid: true}, UpdatedAt: at.Unix(), ID: id,
-		})
-		if err != nil {
-			return fmt.Errorf("set ticket of message %s: %w", id, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("set ticket of message %s: %w", id, apperrs.ErrNotFound)
-		}
-		return enqueueChatOutbox(ctx, tx, evts)
-	})
-}
-
 // SetMessageResolved resolves a live comment as by, or reopens it when at is nil, enqueueing evts in the same transaction.
 func (r *ChatRepo) SetMessageResolved(ctx context.Context, id, by string, at *time.Time, updatedAt time.Time, evts ...eventbus.OutboxEvent) error {
 	params := sqlcgen.SetMessageResolvedParams{ID: id, UpdatedAt: updatedAt.Unix()}
