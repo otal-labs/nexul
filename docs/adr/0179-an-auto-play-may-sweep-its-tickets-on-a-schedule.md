@@ -32,6 +32,9 @@ a run lands on are the ones every auto play uses.
 - **Firing.** A sweep's id comes from its auto play and minute, so a firing sweeps once. Editing the auto play starts
   its schedule over from the edit. After downtime only the latest missed firing sweeps, and only while it can still
   start something: before its stop time, or within the hour when it names none.
+- **A time that happens twice.** When clocks go back, a schedule set for a time in the repeated stretch fires the first
+  time only, so nobody gets two sweeps in one night. A schedule for every hour of the day fires in both, an hour apart,
+  since for it nothing is repeated. A time that spring skips waits for the next day it exists.
 - **Agents set it with `play_update`.** The schedule, one at a time and the resource are fields of `add_auto_plays` and
   `update_auto_plays`, no new tool; the advertised tool size rises from 188,000 to 189,500 characters for them.
 

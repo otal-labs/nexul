@@ -30,6 +30,9 @@ var cronFields = [5]cronField{
 	{name: "day of week", min: 0, max: 7, names: []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}},
 }
 
+// everyHour is the hour field of a schedule for every hour of the day.
+const everyHour = 1<<24 - 1
+
 // minScheduleGap is the shortest a schedule may leave between two sweeps.
 const minScheduleGap = time.Hour
 
@@ -155,7 +158,8 @@ func (c cronSpec) dayMatches(t time.Time) bool {
 	return dom || dow
 }
 
-// next is the first time after from that the spec allows, read in from's location; zero when none in five years.
+// next is the first time after from that the spec allows, read in from's location; zero when none in five years. A time
+// clocks going back show twice counts the first time only (ADR 0179).
 func (c cronSpec) next(from time.Time) time.Time {
 	loc := from.Location()
 	t := from.Truncate(time.Minute).Add(time.Minute)
@@ -173,7 +177,7 @@ func (c cronSpec) next(from time.Time) time.Time {
 			t = stepTo(t, time.Date(t.Year(), t.Month(), t.Day(), t.Hour()+1, 0, 0, 0, loc))
 			continue
 		}
-		if c.minute&(1<<t.Minute()) == 0 {
+		if c.minute&(1<<t.Minute()) == 0 || c.ranBefore(t) {
 			t = t.Add(time.Minute)
 			continue
 		}
@@ -182,8 +186,33 @@ func (c cronSpec) next(from time.Time) time.Time {
 	return time.Time{}
 }
 
-// stepTo is to, unless to sits inside a spring gap and reads back at or before t: then a minute step crosses the gap.
+// ranBefore is t showing a time its day already had, unless the schedule is for every hour and an hour has passed since.
+func (c cronSpec) ranBefore(t time.Time) bool {
+	ago := repeats(t)
+	return ago > 0 && (c.hour != everyHour || ago < minScheduleGap)
+}
+
+// repeats is how long before t its zone's clocks showed the same date and time, zero when they had not.
+func repeats(t time.Time) time.Duration {
+	since, _ := t.ZoneBounds()
+	if since.IsZero() {
+		return 0
+	}
+	_, offset := t.Zone()
+	_, before := since.Add(-time.Second).Zone()
+	ago := time.Duration(before-offset) * time.Second
+	if ago <= 0 || !t.Add(-ago).Before(since) {
+		return 0
+	}
+	return ago
+}
+
+// stepTo is to, or its first showing when clocks going back show it twice. A to inside a spring gap may read back at or
+// before t: then a minute step crosses the gap.
 func stepTo(t, to time.Time) time.Time {
+	if first := to.Add(-repeats(to)); first.After(t) {
+		return first
+	}
 	if to.After(t) {
 		return to
 	}
