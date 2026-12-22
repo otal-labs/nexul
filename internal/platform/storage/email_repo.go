@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -88,11 +89,21 @@ func (r *EmailRepo) MissedOptedIn(ctx context.Context) ([]email.StoredPreference
 	return out, nil
 }
 
+// MissedItems are p's unread notices newer than what was last mailed, oldest first, without what their inbox hides now.
 func (r *EmailRepo) MissedItems(ctx context.Context, p email.StoredPreference, scope email.Scope, limit int) ([]email.Item, error) {
-	rows, err := r.q.ListMissedMailItems(ctx, sqlcgen.ListMissedMailItemsParams{
-		UserID: p.UserID, After: p.MailedThrough.Unix(), Level: string(p.Level),
-		WorkspaceIds: idsJSON(scope.WorkspaceIDs), ProjectIds: idsJSON(scope.ProjectIDs), PageLimit: int64(limit),
-	})
+	q := pageQuery{from: "notifications n", id: "n.id", order: "n.created_at, n.id", uncounted: true}
+	q.where("n.user_id = ? AND n.created_at > ? AND n.read = 0", p.UserID, p.MailedThrough.Unix())
+	if p.Level != email.LevelAll {
+		q.where("n.kind IN ('ticket.mentioned', 'doc.mentioned')")
+	}
+	// A secret finding's notice stays in the inbox: mail leaves the instance (ADR 0283). An agent's ask expires in the 15 minutes a notice waits before it is mailed (ADR 0302).
+	q.where("n.kind NOT IN ('secret_scan.found', 'chat.agent_asked')")
+	q.aboutReadable(scope.WorkspaceIDs, scope.ProjectIDs)
+	ids, _, err := q.page(ctx, r.db, paging.Window{Limit: limit})
+	if err != nil {
+		return nil, fmt.Errorf("pick missed mail items: %w", err)
+	}
+	rows, err := r.q.ListMissedMailItems(ctx, idsJSON(ids))
 	if err != nil {
 		return nil, fmt.Errorf("list missed mail items: %w", err)
 	}
