@@ -101,6 +101,42 @@ func addDestination(t *testing.T, f permFixture, r *receiver, name, path string,
 	return saved
 }
 
+// switchedOffAfterRead lets the relay give up on a destination between an edit's read of it and the edit's save.
+type switchedOffAfterRead struct {
+	workspace.DestinationRepo
+	off func()
+}
+
+func (r switchedOffAfterRead) GetDestination(ctx context.Context, id string) (*workspace.Destination, error) {
+	d, err := r.DestinationRepo.GetDestination(ctx, id)
+	r.off()
+	return d, err
+}
+
+// A rename sets the name only: a destination the relay switched off meanwhile stays off, with its count of failed sends.
+func TestDestinations_RenamedWhileTheRelaySwitchesItOff_StaysOff(t *testing.T) {
+	t.Parallel()
+	f, _, r := destinationFixture(t)
+	ctx := t.Context()
+	dest := addDestination(t, f, r, "ops", "/broken", workspace.DestinationDiscord, workspace.AlertServiceDown)
+	now := time.Now().UTC()
+	row := &workspace.Delivery{ID: "send-1", DestinationID: dest.ID, EventKey: "down-1", Event: workspace.AlertServiceDown, Status: workspace.DeliveryPending, CreatedAt: now, NextAttemptAt: now}
+	require.NoError(t, f.store.Destinations.Enqueue(ctx, []*workspace.Delivery{row}))
+	repo := switchedOffAfterRead{f.store.Destinations, func() {
+		row.Status = workspace.DeliveryFailed
+		require.NoError(t, f.store.Destinations.RecordAttempt(ctx, row, workspace.DisableAfter, true))
+	}}
+	f.svc.notifSvc.WithDestinations(repo, f.svc.accessSvc, nil, nil, r.srv.Client(), nil)
+
+	name := "ops alerts"
+	saved, err := f.svc.notifSvc.UpdateDestination(identitytest.OwnDevice(signedIn(uOwner)), dest.ID, workspace.DestinationPatch{Name: &name})
+	require.NoError(t, err)
+	assert.False(t, saved.Enabled, "the answer is the destination as saved")
+	got, err := f.store.Destinations.GetDestination(ctx, dest.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []any{"ops alerts", false, workspace.DisableAfter}, []any{got.Name, got.Enabled, got.Failures})
+}
+
 // drain runs relay passes at now until nothing is due, as the relay's own commits would.
 func drain(t *testing.T, f permFixture, now time.Time) {
 	t.Helper()

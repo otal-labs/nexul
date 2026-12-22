@@ -175,65 +175,80 @@ func (s *NotificationService) UpdateDestination(own identity.OwnDevice, id strin
 	if err != nil {
 		return SavedDestination{}, err
 	}
-	if err := s.applyDestination(ctx, dest, p); err != nil {
+	change, err := s.checkedPatch(ctx, dest, p)
+	if err != nil {
 		return SavedDestination{}, err
 	}
-	saved := SavedDestination{Destination: dest}
+	var saved SavedDestination
 	if p.RotateSecret {
 		if dest.Kind != DestinationWebhook {
 			return SavedDestination{}, fmt.Errorf("%w: only a webhook destination has a signing secret to rotate", apperrs.ErrInvalid)
 		}
-		if dest.Secret, err = newSigningSecret(); err != nil {
+		if saved.NewSecret, err = newSigningSecret(); err != nil {
 			return SavedDestination{}, err
 		}
-		saved.NewSecret = dest.Secret
 	}
-	dest.UpdatedAt = s.now().UTC()
-	if err := d.repo.UpdateDestination(ctx, dest, destinationChanged(dest, false)); err != nil {
+	saved.Destination, err = d.repo.UpdateDestination(ctx, dest.ID, func(now *Destination) {
+		change(now)
+		if saved.NewSecret != "" {
+			now.Secret = saved.NewSecret
+		}
+		now.UpdatedAt = s.now().UTC()
+	}, destinationChanged(dest, false))
+	if err != nil {
 		return SavedDestination{}, err
 	}
 	return saved, nil
 }
 
-func (s *NotificationService) applyDestination(ctx context.Context, dest *Destination, p DestinationPatch) error {
+// checkedPatch checks p before the write, since a check asks the network and the project's access, and returns what it
+// sets, so the write leaves every other field as it is stored then.
+func (s *NotificationService) checkedPatch(ctx context.Context, dest *Destination, p DestinationPatch) (func(*Destination), error) {
+	var sets []func(*Destination)
 	if p.Name != nil {
 		name, err := checkDestinationName(*p.Name)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		dest.Name = name
+		sets = append(sets, func(d *Destination) { d.Name = name })
 	}
 	if p.URL != nil {
 		host, err := checkDestinationURL(*p.URL)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := s.dest.reachable(ctx, host); err != nil {
-			return err
+			return nil, err
 		}
-		dest.URL, dest.URLHost, dest.OwnerID = strings.TrimSpace(*p.URL), host, actorID(ctx)
+		sets = append(sets, func(d *Destination) { d.URL, d.URLHost, d.OwnerID = strings.TrimSpace(*p.URL), host, actorID(ctx) })
 	}
 	if p.Events != nil {
 		events, err := checkAlertEvents(*p.Events)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		dest.Events, dest.OwnerID = events, actorID(ctx)
+		sets = append(sets, func(d *Destination) { d.Events, d.OwnerID = events, actorID(ctx) })
 	}
 	if p.ProjectID != nil {
 		projectID, err := s.checkDestinationProject(ctx, dest.WorkspaceID, *p.ProjectID)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		dest.ProjectID, dest.OwnerID = projectID, actorID(ctx)
+		sets = append(sets, func(d *Destination) { d.ProjectID, d.OwnerID = projectID, actorID(ctx) })
 	}
 	if p.Enabled != nil {
-		dest.Enabled = *p.Enabled
-		if dest.Enabled {
-			dest.Failures = 0
-		}
+		sets = append(sets, func(d *Destination) {
+			d.Enabled = *p.Enabled
+			if d.Enabled {
+				d.Failures = 0
+			}
+		})
 	}
-	return nil
+	return func(d *Destination) {
+		for _, set := range sets {
+			set(d)
+		}
+	}, nil
 }
 
 // DeleteDestination removes a destination with its delivery log; it needs destinations:write.

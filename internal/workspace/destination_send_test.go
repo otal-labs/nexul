@@ -88,7 +88,7 @@ func TestDestinationSave_RefusesWhatTheDialWouldWithTheRule(t *testing.T) {
 			}
 		}
 		dest := &Destination{Kind: DestinationSlack, URL: "https://93.184.216.34/hook"}
-		err := s.applyDestination(ctx, dest, DestinationPatch{URL: ptrTo("https://169.254.169.254/")})
+		_, err := s.checkedPatch(ctx, dest, DestinationPatch{URL: ptrTo("https://169.254.169.254/")})
 		require.ErrorIs(t, err, apperrs.ErrInvalid, "an update asks the same rule")
 	}
 }
