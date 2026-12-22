@@ -220,12 +220,19 @@ func (h *Host) rehearse(ctx context.Context, u Unit, bin, dbPath string) (string
 	if help, _ := h.Exec.Run(ctx, bin, "help"); !strings.Contains(help, "rehearse") { //nolint:errcheck // help's exit code says nothing
 		return "", nil
 	}
-	out, err := h.Exec.Run(ctx, bin, "rehearse", "--db", dbPath)
-	if u.User != "" {
-		// Root opened the live database: a log or folder SQLite made beside it must stay the server's.
-		if cerr := h.giveExisting(ctx, dbPath+"-wal", dbPath+"-shm", filepath.Join(filepath.Dir(dbPath), "backups")); cerr != nil {
-			return "", errors.Join(err, cerr)
+	// The rehearsal runs as the server's user, whom a release from before that left files of root's here.
+	give := func() error {
+		if u.User == "" {
+			return nil
 		}
+		return h.giveExisting(ctx, dbPath+"-wal", dbPath+"-shm", filepath.Join(filepath.Dir(dbPath), "backups"))
+	}
+	if err := give(); err != nil {
+		return "", err
+	}
+	out, err := h.Exec.Run(ctx, bin, "rehearse", "--db", dbPath)
+	if cerr := give(); cerr != nil { // an older release, going back to one, rehearses as root
+		return "", errors.Join(err, cerr)
 	}
 	if err != nil {
 		return "", fmt.Errorf("the new release could not migrate a copy of the database: %w", err)

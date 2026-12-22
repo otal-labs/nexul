@@ -44,6 +44,22 @@ func lockRestoreDir(ctx context.Context, dbPath, as string) (*osfile.Lock, error
 	return held, err
 }
 
+// awaitRestoreDir is lockRestoreDir for a start, which waits for as long as a restore command is copying its backup: a
+// large one takes longer than lockWait, and the command never holds the lock while it waits for a person.
+func awaitRestoreDir(ctx context.Context, dbPath, as string) (*osfile.Lock, error) {
+	for {
+		held, err := takeLock(ctx, dbPath+".restore-lock", as)
+		by := (*osfile.HeldError)(nil)
+		if !errors.As(err, &by) {
+			return held, err
+		}
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("gave up waiting for %s: %w", by.By, ctx.Err())
+		}
+		slog.Info("the start waits for a restore that is being copied", "holder", by.By)
+	}
+}
+
 // takeLock waits for the lock at path. Only another holder is an error: a folder that can't hold a lock must not keep
 // a server from starting.
 func takeLock(ctx context.Context, path, as string) (*osfile.Lock, error) {

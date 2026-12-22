@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -49,7 +50,7 @@ func RollBackUpgrade(ctx context.Context, dbPath, version string, since time.Tim
 			return "", err
 		}
 	}
-	if err := errors.Join(copyFile(snapshot, staged), makeLike(dbPath, staged)); err != nil {
+	if err := copyLike(snapshot, staged, dbPath); err != nil {
 		discardCopy(staged)
 		return "", err
 	}
@@ -71,24 +72,11 @@ func resumeRollBack(dbPath, dir string) (keptAs string, err error) {
 	if len(names) > 0 {
 		keptAs = names[len(names)-1]
 	}
-	logOf := keptAs
-	if logOf == "" || exists(filepath.Join(dir, logOf+"-wal")) {
-		logOf = freeName(dir, failedUpgradePrefix)
-	}
+	logOf := cmp.Or(keptAs, freeName(dir, failedUpgradePrefix))
 	if err := setAside(dbPath, dir, logOf); err != nil {
 		return "", err
 	}
 	return keptAs, finishRollBack(dbPath+rollbackSuffix, dbPath, dir)
-}
-
-// makeLike gives path the owner and mode of like, before it takes its place: root runs a rollback, and the service's
-// own user opens what it leaves, also when it is killed before anything hands the files over.
-func makeLike(like, path string) error {
-	info, err := os.Stat(like)
-	if err != nil {
-		return err
-	}
-	return errors.Join(os.Chmod(path, info.Mode().Perm()), osfile.CopyOwner(like, path))
 }
 
 // guardEmpty stops a start from making an empty database at dbPath while the real one sits beside it: it finishes a

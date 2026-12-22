@@ -1,5 +1,5 @@
 // Package osfile holds the file operations the standard library leaves to each system: a lock that ends with its
-// process, a rename that never replaces, a file's owner, and a disk's free space.
+// process, a rename that never replaces, giving up root for a folder's owner, and a disk's free space.
 package osfile
 
 import (
@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -24,8 +23,7 @@ func (e *HeldError) Error() string { return "held by " + e.By }
 const lockRetry = 100 * time.Millisecond
 
 // Acquire takes the lock on the file at path, which it makes and never removes, waiting for it until ctx is done. as
-// is how the holder is named to whoever is refused. The file belongs to its folder's owner, so root taking the lock
-// first does not keep a service user from it.
+// is how the holder is named to whoever is refused.
 func Acquire(ctx context.Context, path, as string) (*Lock, error) {
 	for {
 		f, err := openLock(path)
@@ -71,13 +69,7 @@ func openLock(path string) (*os.File, error) {
 	if errors.Is(err, os.ErrPermission) {
 		return os.OpenFile(path, os.O_RDONLY|noFollow, 0)
 	}
-	if err != nil {
-		return nil, err
-	}
-	if err := CopyOwner(filepath.Dir(path), path); err != nil {
-		return nil, errors.Join(err, f.Close())
-	}
-	return f, nil
+	return f, err
 }
 
 func stillAt(f *os.File, path string) bool {

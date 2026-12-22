@@ -27,6 +27,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/otal-labs/nexul/internal/backups"
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 )
 
 // A start, a restore's swap and a rollback are each run in a child process, and a copy of the data folder is taken
@@ -53,6 +54,15 @@ func TestDatabaseFiles_KilledAtAnyStep_LoseNoDatabaseAndStartAgain(t *testing.T)
 			require.NoError(t, writeMarker(filepath.Join(restoreDir(dbPath), pendingMarker), m))
 		},
 	}
+	if hasOtherDisk(t) {
+		// Another program reads the database, so its log can't be folded in and is moved by itself, after it.
+		worlds["a restore staged, with the backups on another disk and a log that stays"] = func(t *testing.T, dbPath string) {
+			t.Helper()
+			require.NoError(t, os.Symlink(elsewhere(t), filepath.Join(filepath.Dir(dbPath), "backups")))
+			require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(dbPath), beingRead), nil, 0o600))
+			stageUnchecked(t, dbPath, oldDatabase(t, "restored"))
+		}
+	}
 	for name, prepare := range worlds {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -66,6 +76,48 @@ func TestDatabaseFiles_KilledAtAnyStep_LoseNoDatabaseAndStartAgain(t *testing.T)
 			assert.Greater(t, len(w.seen), 8, "the kills were seen at all")
 		})
 	}
+}
+
+// beingRead is a file that has the child read the database all along, as a program beside the server would.
+const beingRead = "being-read"
+
+// hasOtherDisk reports whether a rename from the tests' folder to elsewhere's fails for being on another disk.
+func hasOtherDisk(t *testing.T) bool {
+	t.Helper()
+	same, err := osfile.SameDisk(t.TempDir(), "/dev/shm")
+	return err == nil && !same
+}
+
+// copyFolder copies a data folder, and a backups folder that is a link to another disk to a new one there.
+func copyFolder(t *testing.T, to, from string) error {
+	if err := os.CopyFS(to, os.DirFS(from)); err != nil {
+		return err
+	}
+	link := filepath.Join(to, "backups")
+	target, err := os.Readlink(link)
+	if err != nil {
+		return nil //nolint:nilerr // a folder of its own, copied with the rest
+	}
+	other := elsewhere(t)
+	return errors.Join(os.Remove(link), os.Symlink(other, link), os.CopyFS(other, os.DirFS(target)))
+}
+
+// walkFolder visits every file of a data folder, and those its backups link points at as if they were inside.
+func walkFolder(dir string, visit func(name, path string) error) error {
+	walk := func(root, as string) error {
+		return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || !d.Type().IsRegular() {
+				return err
+			}
+			name, err := filepath.Rel(root, path)
+			return errors.Join(err, visit(filepath.Join(as, name), path))
+		})
+	}
+	err := walk(dir, "")
+	if target, lerr := os.Readlink(filepath.Join(dir, "backups")); lerr == nil {
+		err = errors.Join(err, walk(target, "backups"))
+	}
+	return err
 }
 
 // oldDatabase writes a database two migrations behind this binary, holding one marked row.
@@ -189,7 +241,7 @@ func (w *killWorld) checkEnd(r killRun) {
 func (r *killRun) trace(w *killWorld) error {
 	t := w.t
 	r.last = filepath.Join(t.TempDir(), "data")
-	if err := os.CopyFS(r.last, os.DirFS(r.from)); err != nil {
+	if err := copyFolder(t, r.last, r.from); err != nil {
 		return err
 	}
 	cmd, out := childCommand(t, r.op, r.last, w.since)
@@ -199,7 +251,7 @@ func (r *killRun) trace(w *killWorld) error {
 		}
 		dir := filepath.Join(t.TempDir(), "data")
 		r.folders = append(r.folders, dir)
-		return os.CopyFS(dir, os.DirFS(r.last))
+		return copyFolder(t, dir, r.last)
 	})
 	if err != nil {
 		return fmt.Errorf("%s: %w", r.op, err)
@@ -290,7 +342,7 @@ func (w *killWorld) overlap(from, first, second string, met map[string]bool, ref
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, "data")
-	require.NoError(t, os.CopyFS(dir, os.DirFS(from)))
+	require.NoError(t, copyFolder(t, dir, from))
 	require.NoError(t, copyFile(filepath.Join(filepath.Dir(from), "backup.db"), filepath.Join(root, "backup.db")))
 	dbPath := filepath.Join(dir, "nexul.db")
 	locks := []string{dbPath + ".lock", dbPath + ".restore-lock"}
@@ -316,7 +368,7 @@ func (w *killWorld) overlap(from, first, second string, met map[string]bool, ref
 		atOnce, cancel := context.WithCancel(t.Context())
 		cancel()
 		err := runOp(atOnce, second, dbPath, w.since)
-		if err != nil && (strings.Contains(err.Error(), "is in use by") || strings.Contains(err.Error(), "is working on the restore files")) {
+		if err != nil && (strings.Contains(err.Error(), "is in use by") || strings.Contains(err.Error(), "is working on the restore files") || strings.Contains(err.Error(), "gave up waiting for")) {
 			*refused++
 			return nil
 		}
@@ -342,6 +394,14 @@ func TestKilledChild(t *testing.T) {
 	}
 	since, err := time.Parse(time.RFC3339, os.Getenv("NEXUL_KILL_SINCE"))
 	require.NoError(t, err)
+	if exists(filepath.Join(filepath.Dir(dbPath), beingRead)) && exists(dbPath) {
+		reader, err := OpenDB(dbPath)
+		require.NoError(t, err)
+		tx, err := reader.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
+		require.NoError(t, err)
+		var n int
+		require.NoError(t, tx.QueryRow(`SELECT COUNT(*) FROM marks`).Scan(&n)) // held to the process's end
+	}
 	require.NoError(t, stopAtFileCalls())
 	msg := ""
 	if err := runOp(context.Background(), op, dbPath, since); err != nil {
@@ -358,7 +418,7 @@ func runOp(ctx context.Context, op, dbPath string, since time.Time) (err error) 
 		_, err := RollBackUpgrade(ctx, dbPath, "v2", since)
 		return err
 	case "restore":
-		cp, err := PrepareRestore(ctx, dbPath, filepath.Join(filepath.Dir(filepath.Dir(dbPath)), "backup.db"))
+		cp, err := prepareFrom(ctx, dbPath, filepath.Join(filepath.Dir(filepath.Dir(dbPath)), "backup.db"))
 		if err != nil {
 			return err
 		}
@@ -497,19 +557,18 @@ var stampInName = regexp.MustCompile(`\d{8}T\d{6}`)
 // shape is what tells two folders apart: each kind of file in it, what each database holds, and how a marker reads.
 func (w *killWorld) shape(dir string) string {
 	var lines []string
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || strings.HasSuffix(path, "-wal") || strings.HasSuffix(path, "-shm") || strings.HasSuffix(path, "lock") { // read with their database, or empty of meaning
-			return err
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		line := stampInName.ReplaceAllString(rel, "<time>")
+	err := walkFolder(dir, func(name, path string) error {
+		line := stampInName.ReplaceAllString(name, "<time>")
 		switch {
-		case strings.Contains(d.Name(), ".db"):
+		case strings.HasSuffix(name, "-shm") || strings.HasSuffix(name, "lock"): // built again, or empty of meaning
+			return nil
+		case strings.Contains(name, "-wal"): // its rows are read with its database
+			if info, err := os.Stat(path); err != nil || info.Size() == 0 {
+				return err
+			}
+		case strings.Contains(name, ".db"):
 			line += ": " + w.contents(path)
-		case d.Name() == pendingMarker:
+		case filepath.Base(name) == pendingMarker:
 			body, err := os.ReadFile(path)
 			if err != nil {
 				return err
@@ -526,6 +585,9 @@ func (w *killWorld) shape(dir string) string {
 
 // contents says what a database file holds, with the log beside it; one a copy or a snapshot is still writing holds nothing.
 func (w *killWorld) contents(path string) string {
+	if !exists(path) {
+		return "no file"
+	}
 	var key string
 	for _, suffix := range []string{"", "-wal"} {
 		if info, err := os.Stat(path + suffix); err == nil && info.Size() > 0 {

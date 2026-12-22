@@ -56,8 +56,14 @@ Whoever comes second waits ten seconds, then stops and names the holder. That al
 port or in a second container, off the same database, which ADR 0013 assumes. The kernel drops the lock with the
 process, so a crash or a power cut never blocks a start; the file itself stays and means nothing. Staging a restore
 works beside a running server, so it takes a second lock, `nexul.db.restore-lock`, that a start holds only while it
-swaps. On a file system without locks the server logs that and runs. What root writes here for the service gets the
-owner of the folder, so a command killed halfway leaves nothing the service cannot open.
+swaps, and waits for as long as a backup is still being copied. On a file system without locks the server logs that and
+runs.
+
+**Root works as the server's user.** `nexul` runs `rollback`, `restore` and `rehearse` as root, in a folder that is the
+server's own. There the server's user could leave a link where root is about to read or write, and be handed a file only
+root may read. Checking each path loses to the next one added, so these commands give root up for the owner of the
+folder before they touch it. That also leaves nothing behind the server cannot open. The one file opened as root first
+is a backup named on the command line, and only when no part of its path leads through that folder.
 
 **Confirmation and who.** A restore needs the backup's own name typed back, checked in the use-case, and a new
 permission, `instance:restore`, which only an Owner holds until a role is given it: changing the settings does not

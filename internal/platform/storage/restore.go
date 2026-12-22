@@ -87,8 +87,8 @@ func readOnlyDSN(path string) string {
 	return (&url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&immutable=1"}).String()
 }
 
-// PrepareRestore copies the file at src into the restore directory and checks the copy, for a restore from a file.
-func PrepareRestore(ctx context.Context, dbPath, src string) (cp backups.Copy, err error) {
+// PrepareRestore copies src into the restore directory and checks the copy, for a restore from a file.
+func PrepareRestore(ctx context.Context, dbPath string, src *BackupFile) (cp backups.Copy, err error) {
 	lock, err := lockRestoreDir(ctx, dbPath, "nexul-server restore")
 	if err != nil {
 		return backups.Copy{}, err
@@ -101,7 +101,7 @@ func PrepareRestore(ctx context.Context, dbPath, src string) (cp backups.Copy, e
 	if err := makeRestoreDir(dbPath); err != nil {
 		return backups.Copy{}, err
 	}
-	if err := copyWithLog(src, dst); err != nil {
+	if err := src.copyTo(dst); err != nil {
 		discardCopy(dst)
 		return backups.Copy{}, err
 	}
@@ -113,14 +113,36 @@ func PrepareRestore(ctx context.Context, dbPath, src string) (cp backups.Copy, e
 	return cp, nil
 }
 
-// makeRestoreDir makes the folder a restore is staged in. Root stages one from the command line, and the folder is the
-// database's owner's all the same, or the server's own user could not even read that a restore waits.
 func makeRestoreDir(dbPath string) error {
-	dir := restoreDir(dbPath)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(restoreDir(dbPath), 0o700); err != nil {
 		return fmt.Errorf("create restore dir: %w", err)
 	}
-	return osfile.CopyOwner(filepath.Dir(dbPath), dir)
+	return nil
+}
+
+// BackupFile is a database file to restore from, opened with the write-ahead log beside it, if there is one: a database
+// set aside before it could be checkpointed has rows only in its log, and the .db alone would lose them.
+type BackupFile struct{ db, log *os.File }
+
+// OpenBackup opens the backup at path. The files stay readable when the process gives up root afterwards.
+func OpenBackup(path string) (*BackupFile, error) {
+	db, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("open the backup: %w", err)
+	}
+	log, err := os.Open(path + "-wal")
+	if err != nil && !os.IsNotExist(err) {
+		return nil, errors.Join(fmt.Errorf("open the backup's write-ahead log: %w", err), db.Close())
+	}
+	return &BackupFile{db: db, log: log}, nil
+}
+
+// Close closes the backup's files.
+func (b *BackupFile) Close() error {
+	if b.log == nil {
+		return b.db.Close()
+	}
+	return errors.Join(b.db.Close(), b.log.Close())
 }
 
 // roomToSetAside refuses a restore whose swap would have to copy the live database to a disk without room for it. On
@@ -146,20 +168,19 @@ func roomToSetAside(dbPath string) error {
 	return nil
 }
 
-// copyWithLog copies the database at src to dst with whatever its write-ahead log still holds folded in: a database
-// set aside before it could be checkpointed has rows only in the -wal beside it, and the .db alone would lose them.
-func copyWithLog(src, dst string) error {
-	if err := copyFile(src, dst); err != nil {
+// copyTo copies the backup to dst with whatever its write-ahead log still holds folded in.
+func (b *BackupFile) copyTo(dst string) error {
+	if err := copyOpen(b.db, dst, 0o600); err != nil {
 		return err
 	}
-	if !exists(src + "-wal") {
+	if b.log == nil {
 		return nil
 	}
-	if err := copyFile(src+"-wal", dst+"-wal"); err != nil {
+	if err := copyOpen(b.log, dst+"-wal", 0o600); err != nil {
 		return err
 	}
 	if err := checkpoint(dst); err != nil {
-		return fmt.Errorf("fold the write-ahead log beside %s into the copy: %w", filepath.Base(src), err)
+		return fmt.Errorf("fold the write-ahead log beside %s into the copy: %w", filepath.Base(b.db.Name()), err)
 	}
 	// Folded in, the log is empty; nothing of it may travel on beside the copy.
 	for _, suffix := range []string{"-wal", "-shm"} {
@@ -215,6 +236,9 @@ func StageRestore(ctx context.Context, dbPath, path string, req backups.RestoreR
 	// An earlier marker must not vouch for the copy that replaces its own.
 	if err := os.Remove(marker); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("clear the earlier staged restore: %w", err)
+	}
+	if !exists(path) {
+		return errors.New("the checked copy is gone: the server started meanwhile and cleared it; run the restore again")
 	}
 	if err := syncFile(path); err != nil {
 		return err
@@ -274,7 +298,7 @@ func refuseMidSwap(dbPath string) error {
 // was set aside from it, and the server must not start on whatever is at its path.
 func ApplyPendingRestore(ctx context.Context, lock *DatabaseLock, backupDir string) (out *backups.RestoreOutcome, err error) {
 	dbPath := lock.dbPath
-	staging, err := lockRestoreDir(ctx, dbPath, "a starting server")
+	staging, err := awaitRestoreDir(ctx, dbPath, "a starting server")
 	if err != nil {
 		return nil, err
 	}
@@ -322,7 +346,7 @@ func applyStaged(ctx context.Context, dbPath, backupDir string, m restoreMarker)
 		}
 		// A database put at the path since the swap was stopped is not the one its aside name holds.
 		var err error
-		if !m.Began || (exists(dbPath) && (m.KeptAs == "" || exists(filepath.Join(backupDir, m.KeptAs)))) {
+		if !m.Began || (exists(dbPath) && !freeFor(dbPath, backupDir, m.KeptAs)) {
 			err = beginSwap(marker, dbPath, backupDir, &m)
 		}
 		out.KeptAs = m.KeptAs
@@ -449,10 +473,8 @@ func setAside(dbPath, backupDir, name string) error {
 	if name == "" {
 		return nil
 	}
-	if !exists(backupDir) {
-		if err := errors.Join(os.MkdirAll(backupDir, 0o755), osfile.CopyOwner(filepath.Dir(dbPath), backupDir)); err != nil {
-			return fmt.Errorf("create backup dir: %w", err)
-		}
+	if err := os.MkdirAll(backupDir, 0o755); err != nil {
+		return fmt.Errorf("create backup dir: %w", err)
 	}
 	if exists(dbPath) {
 		if err := checkpoint(dbPath); err != nil {
@@ -464,22 +486,48 @@ func setAside(dbPath, backupDir, name string) error {
 		if !exists(dbPath + suffix) {
 			continue
 		}
-		if err := moveFile(dbPath+suffix, filepath.Join(backupDir, name+suffix)); err != nil {
+		if err := moveFile(dbPath+suffix, freeBeside(dbPath+suffix, filepath.Join(backupDir, name+suffix))); err != nil {
 			return fmt.Errorf("set the database aside: %w", err)
 		}
 	}
 	return syncDir(backupDir)
 }
 
-// moveFile renames src to dst, never over a file already there. Between two disks, as when the backups folder is a link
-// to another one, it copies src and removes it only once the copy is whole and flushed under its final name.
+// freeFor reports whether the database at dbPath can be set aside as name: nothing is there yet, or its own copy is.
+func freeFor(dbPath, backupDir, name string) bool {
+	path := filepath.Join(backupDir, name)
+	return name != "" && (!exists(path) || sameContent(dbPath, path))
+}
+
+// freeBeside is path, or path with the first number that is free when another file than src's own copy is there. A log
+// may have grown since a stop left its copy, when another program still has the database open; both are kept.
+func freeBeside(src, path string) string {
+	free := path
+	for n := 1; exists(free) && !sameContent(src, free); n++ {
+		free = fmt.Sprintf("%s.%d", path, n)
+	}
+	return free
+}
+
+func sameContent(a, b string) bool {
+	x, xerr := sha256File(a)
+	y, yerr := sha256File(b)
+	return xerr == nil && yerr == nil && x == y
+}
+
+// moveFile renames src to dst, never over another file. Between two disks, as when the backups folder is a link to
+// another one, it copies src and removes it only once the copy is whole and flushed under its final name. A stop
+// between those two leaves both, and only the removal is left to do.
 func moveFile(src, dst string) error {
+	if exists(dst) && sameContent(src, dst) {
+		return os.Remove(src)
+	}
 	err := osfile.Rename(src, dst)
 	if !osfile.CrossesDisks(err) {
 		return err
 	}
 	tmp := dst + ".tmp"
-	if err := errors.Join(copyFile(src, tmp), makeLike(src, tmp)); err != nil {
+	if err := copyLike(src, tmp, src); err != nil {
 		_ = os.Remove(tmp) //nolint:errcheck // a partial copy; src is untouched
 		return err
 	}
@@ -527,18 +575,36 @@ func sha256File(path string) (sum string, err error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func copyFile(src, dst string) (err error) {
+func copyFile(src, dst string) error { return copyMode(src, dst, 0o600) }
+
+// copyLike copies src to dst, which gets the mode of the file it is going to stand for.
+func copyLike(src, dst, like string) error {
+	info, err := os.Stat(like)
+	if err != nil {
+		return err
+	}
+	return copyMode(src, dst, info.Mode().Perm())
+}
+
+func copyMode(src, dst string, mode os.FileMode) (err error) {
 	in, err := os.Open(src)
 	if err != nil {
 		return fmt.Errorf("open %s: %w", src, err)
 	}
 	defer func() { err = errors.Join(err, in.Close()) }()
+	return copyOpen(in, dst, mode)
+}
+
+func copyOpen(in *os.File, dst string, mode os.FileMode) error {
 	out, err := createNew(dst)
 	if err != nil {
 		return fmt.Errorf("create the copy: %w", err)
 	}
 	if _, err := io.Copy(out, in); err != nil {
-		return errors.Join(fmt.Errorf("copy %s: %w", src, err), out.Close())
+		return errors.Join(fmt.Errorf("copy %s: %w", in.Name(), err), out.Close())
+	}
+	if err := out.Chmod(mode); err != nil {
+		return errors.Join(fmt.Errorf("set the copy's mode: %w", err), out.Close())
 	}
 	if err := out.Sync(); err != nil {
 		return errors.Join(fmt.Errorf("flush the copy: %w", err), out.Close())
@@ -583,20 +649,12 @@ func writeWhole(path string, body []byte) error {
 	return os.Rename(tmp, path)
 }
 
-// createNew makes a new, empty file at path in place of a leftover, owned like its folder. Root writes here for the
-// service, in a folder that is the service's own, so it never opens what is already there: a link could name any file.
+// createNew makes a new, empty file at path in place of a leftover, never opening what is already there.
 func createNew(path string) (*os.File, error) {
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err := osfile.CopyOwner(filepath.Dir(path), path); err != nil {
-		return nil, errors.Join(err, f.Close())
-	}
-	return f, nil
+	return os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 }
 
 func writeFileSynced(path string, body []byte) error {

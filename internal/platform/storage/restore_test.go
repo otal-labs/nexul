@@ -3,10 +3,12 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -31,6 +33,16 @@ func placeDB(t *testing.T, label string, alter ...string) string {
 	}
 	require.NoError(t, db.Close())
 	return path
+}
+
+// prepareFrom prepares a restore of the backup at path.
+func prepareFrom(ctx context.Context, dbPath, path string) (cp backups.Copy, err error) {
+	src, err := OpenBackup(path)
+	if err != nil {
+		return cp, err
+	}
+	defer func() { err = errors.Join(err, src.Close()) }()
+	return PrepareRestore(ctx, dbPath, src)
 }
 
 // unlocked stands for the start's hold in a test where nothing else touches the database.
@@ -209,7 +221,7 @@ func TestPrepareRestore_AFileThatCannotBeRestored_IsRefusedAndLeavesNothingStage
 			t.Parallel()
 			live := placeDB(t, "live")
 
-			_, err := PrepareRestore(t.Context(), live, tt.src)
+			_, err := prepareFrom(t.Context(), live, tt.src)
 
 			require.ErrorContains(t, err, tt.wantMsg)
 			assert.Empty(t, leftIn(t, restoreDir(live)))
@@ -258,7 +270,7 @@ func TestPrepareRestore_RelativePaths_AreCheckedLikeAbsoluteOnes(t *testing.T) {
 	require.NoError(t, copyFile(src, filepath.Join(dir, "backup.db")))
 	t.Chdir(dir)
 
-	cp, err := PrepareRestore(t.Context(), filepath.Join("data", "nexul.db"), "backup.db")
+	cp, err := prepareFrom(t.Context(), filepath.Join("data", "nexul.db"), "backup.db")
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, cp.SchemaVersion)
@@ -384,7 +396,7 @@ func TestPrepareRestore_AFileWithItsLogBesideIt_KeepsTheRowsInTheLog(t *testing.
 	require.NoError(t, db.Close())
 	target := placeDB(t, "current")
 
-	cp, err := PrepareRestore(t.Context(), target, aside)
+	cp, err := prepareFrom(t.Context(), target, aside)
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{pendingLeft(cp.Path)}, leftIn(t, restoreDir(target)), "no log travels on beside the copy")
@@ -564,4 +576,54 @@ func TestApplyPendingRestore_UnfinishedCopiesOfASetAsideDatabase_AreRemoved(t *t
 
 	require.NoError(t, err)
 	assert.Equal(t, kept, leftIn(t, backupDir))
+}
+
+// A large backup takes a restore command longer to copy than anything else waits for a lock.
+func TestAwaitRestoreDir_ACommandStillCopying_TheStartWaitsForItToEnd(t *testing.T) {
+	t.Parallel()
+	dbPath := filepath.Join(t.TempDir(), "nexul.db")
+	synctest.Test(t, func(t *testing.T) {
+		copying, err := lockRestoreDir(t.Context(), dbPath, "nexul-server restore")
+		require.NoError(t, err)
+		_, err = lockRestoreDir(t.Context(), dbPath, "another command")
+		require.ErrorContains(t, err, "nexul-server restore (pid ")
+		began := time.Now()
+		time.AfterFunc(3*time.Minute, func() { assert.NoError(t, copying.Release()) })
+
+		held, err := awaitRestoreDir(t.Context(), dbPath, "a starting server")
+
+		require.NoError(t, err)
+		assert.GreaterOrEqual(t, time.Since(began), 3*time.Minute)
+		require.NoError(t, held.Release())
+	})
+}
+
+// A server that starts while the command waits for its answer clears the copy it takes for a leftover.
+func TestStageRestore_TheCopyIsGone_SaysToRunTheRestoreAgain(t *testing.T) {
+	t.Parallel()
+	live := placeDB(t, "live")
+	cp, err := prepareFrom(t.Context(), live, placeDB(t, "restored"))
+	require.NoError(t, err)
+	(&BackupFiles{dbPath: live}).Sweep()
+
+	err = StageRestore(t.Context(), live, cp.Path, backups.RestoreRequest{Name: "nexul.db", SHA256: cp.SHA256})
+
+	require.ErrorContains(t, err, "run the restore again")
+	assert.Empty(t, leftIn(t, restoreDir(live)))
+}
+
+// A log another program still writes to may have grown since a stop left its copy on the other disk.
+func TestSetAside_ALogThatChangedSinceItsCopy_KeepsBoth(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	dbPath, backupDir := filepath.Join(dir, "nexul.db"), filepath.Join(dir, "backups")
+	require.NoError(t, os.MkdirAll(backupDir, 0o755))
+	kept := filepath.Join(backupDir, "before-restore-20260301T020000.db")
+	require.NoError(t, os.WriteFile(kept+"-wal", []byte("as it was"), 0o600))
+	require.NoError(t, os.WriteFile(dbPath+"-wal", []byte("as it is now"), 0o600))
+
+	require.NoError(t, setAside(dbPath, backupDir, filepath.Base(kept)))
+
+	assert.Equal(t, []string{filepath.Base(kept) + "-wal", filepath.Base(kept) + "-wal.1"}, leftIn(t, backupDir))
+	assert.NoFileExists(t, dbPath+"-wal")
 }

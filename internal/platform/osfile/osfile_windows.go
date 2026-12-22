@@ -22,8 +22,8 @@ func tryLock(f *os.File) (bool, error) {
 
 const noFollow = 0
 
-// CopyOwner does nothing: files take their folder's permissions here.
-func CopyOwner(string, string) error { return nil }
+// ActAsOwner does nothing: a server here runs as the person who installs it.
+func ActAsOwner(string) error { return nil }
 
 // Free is the space left for the person on the volume holding path, in bytes.
 func Free(path string) (int64, error) {
