@@ -189,11 +189,11 @@ type hostContainer struct {
 }
 
 func (h *dockerHost) run(ctx context.Context, _ string, logf func(string), name string, args ...string) error {
-	takes := h.takes(name, args)
+	takes, meant := h.takes(name, args), h.byName()
 	select {
 	case <-ctx.Done():
 		if h.story.doneAnyway && name == "docker" {
-			_, _ = h.do(args) //nolint:errcheck // nobody is left to hear it
+			_, _ = h.do(args, meant) //nolint:errcheck // nobody is left to hear it
 		}
 		return ctx.Err()
 	case <-time.After(takes):
@@ -201,7 +201,7 @@ func (h *dockerHost) run(ctx context.Context, _ string, logf func(string), name 
 	if name != "docker" {
 		return nil
 	}
-	out, err := h.do(args)
+	out, err := h.do(args, meant)
 	if err == nil && out != "" {
 		logf(out)
 	}
@@ -227,7 +227,19 @@ func (h *dockerHost) takes(name string, args []string) time.Duration {
 	return h.story.commands[h.calls%len(h.story.commands)]
 }
 
-func (h *dockerHost) do(a []string) (string, error) {
+// byName says when each container started, by its name now: Docker looks a name up as a command begins, so one that takes
+// long leaves a container that has come by the name since.
+func (h *dockerHost) byName() map[string]time.Time {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	started := map[string]time.Time{}
+	for name, c := range h.up {
+		started[name] = c.started
+	}
+	return started
+}
+
+func (h *dockerHost) do(a []string, meant map[string]time.Time) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	last := a[len(a)-1]
@@ -236,7 +248,9 @@ func (h *dockerHost) do(a []string) (string, error) {
 		return "", h.start(a[slices.Index(a, "--name")+1], last)
 	case "rm":
 		for _, n := range a[2:] {
-			delete(h.up, n)
+			if h.up[n].started.Equal(meant[n]) {
+				delete(h.up, n)
+			}
 		}
 	case "rename":
 		return "", h.rename(a[1], a[2])

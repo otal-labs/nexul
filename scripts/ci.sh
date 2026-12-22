@@ -203,6 +203,16 @@ plain_tests() { # the Go tests without -race or coverage, as the merge gate runs
   return $rc
 }
 
+race_excluded() { # the tests in files a race build leaves out, once: the coverage run builds with -race and never sees them
+  local files names pkgs
+  files=$(git grep -lE '^//go:build !race' -- '*_test.go') || return 0
+  # shellcheck disable=SC2086 # one argument per file
+  names=$(grep -hoE '^func Test[A-Za-z0-9_]*' $files | cut -d' ' -f2 | paste -sd'|')
+  pkgs=$(while read -r f; do echo "./$(dirname "$f")"; done <<<"$files" | sort -u)
+  # shellcheck disable=SC2086 # one argument per package
+  go test -run "^($names)\$" $pkgs
+}
+
 # The flake gate: the tests a change adds or touches run many times before merge, so a new flaky test fails its own PR
 # (practices/testing.md section 9); a package whose tests the change leaves alone costs nothing.
 STRESS_CAP=40
@@ -299,6 +309,7 @@ job_go() {
   # Both deadcode passes take about 20s.
   step go-deadcode go_deadcode
   step go-coverage coverage
+  step go-race-excluded race_excluded
   step go-stress stress_go
   wait_steps
 }
