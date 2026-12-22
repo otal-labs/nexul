@@ -473,7 +473,7 @@ func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, a *
 		}
 		hears, err := h.hears(ctx, a, &ev)
 		if err != nil {
-			h.log.Error("an automation waits at an event whose workspace cannot be read", "automation_id", c.id, "topic", ev.Topic, "event_id", ev.ID, "error", err)
+			h.log.Error("an automation waits at an event the server cannot tell it may hear", "automation_id", c.id, "topic", ev.Topic, "event_id", ev.ID, "error", err)
 			return false, true
 		}
 		if !hears {
@@ -503,7 +503,10 @@ func (h *DialinHandler) hears(ctx context.Context, a *Automation, ev *LogEvent) 
 	if err != nil || !inScope || h.cfg.Audience == nil || a.CreatedBy == "" {
 		return inScope, err
 	}
-	shown, ok := h.cfg.Audience.Shown(ctx, a.CreatedBy, *ev)
+	shown, ok, err := h.cfg.Audience.Shown(ctx, a.CreatedBy, *ev)
+	if err != nil {
+		return false, fmt.Errorf("read what the automation's creator may see: %w", err)
+	}
 	// A check cut short by the closing connection says no; the event stays for the next one.
 	if err := ctx.Err(); err != nil {
 		return false, err

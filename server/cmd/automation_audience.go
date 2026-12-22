@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/codereview"
@@ -24,7 +25,16 @@ type automationAudience struct {
 
 // Shown implements automations.EventAudience. An event a frame would carry in two versions, such as a doc comment with
 // and without the text it quotes, is delivered in the one its creator is shown.
-func (a automationAudience) Shown(ctx context.Context, creatorID string, ev automations.LogEvent) ([]byte, bool) {
+func (a automationAudience) Shown(ctx context.Context, creatorID string, ev automations.LogEvent) ([]byte, bool, error) {
+	ctx, unread := access.WithUnread(ctx)
+	shown, ok := a.shown(ctx, creatorID, ev)
+	if err := unread(); err != nil || !ok {
+		return nil, false, err
+	}
+	return shown, true, nil
+}
+
+func (a automationAudience) shown(ctx context.Context, creatorID string, ev automations.LogEvent) ([]byte, bool) {
 	ctx = identity.WithActor(ctx, identity.Actor{ID: creatorID})
 	// What the event is about is gone, and with it the rules on it, so only the people it names could read it.
 	if ev.Audience != nil {
@@ -106,10 +116,10 @@ var automationRules = map[string]automationRule{
 	"runner.heartbeat":                instanceEvent,
 	"instance.upgrade_requested":      instanceEvent,
 	"secret_manager.token_rejected":   instanceEvent,
-	"git.pr_opened":                   pullRequestEvent,
-	"git.pr_merged":                   pullRequestEvent,
-	"git.pr_closed":                   pullRequestEvent,
-	"git.pr_comment":                  pullRequestEvent,
+	"git.pr_opened":                   repoEvent,
+	"git.pr_merged":                   repoEvent,
+	"git.pr_closed":                   repoEvent,
+	"git.pr_comment":                  repoEvent,
 	"git.pr_review_submitted":         repoEvent,
 	"git.push":                        repoEvent,
 	"git.branch_deleted":              repoEvent,
@@ -150,7 +160,7 @@ var reviewedTicketFrame = prepared(func(a liveAudience, p struct {
 
 func (a automationAudience) readsRepo(owner, name string, action permissions.Action) liveCheck {
 	return func(ctx context.Context) bool {
-		return owner != "" && name != "" && a.repos.RequireRepo(ctx, owner, name, action) == nil
+		return owner != "" && name != "" && passes(ctx, a.repos.RequireRepo(ctx, owner, name, action))
 	}
 }
 
@@ -163,30 +173,6 @@ func repoEvent(a automationAudience, raw json.RawMessage) liveCheck {
 		return never
 	}
 	return a.readsRepo(p.Owner, p.Repo, permissions.ReposRead)
-}
-
-// pullRequestEvent reaches who reads the repository, or a ticket the pull request is linked to, which shows it.
-func pullRequestEvent(a automationAudience, raw json.RawMessage) liveCheck {
-	var p struct {
-		PR struct {
-			LinkedTicketIDs []string `json:"linked_ticket_ids"`
-		} `json:"pr"`
-	}
-	if !decode(raw, &p) {
-		return never
-	}
-	checks := []liveCheck{repoEvent(a, raw)}
-	for _, id := range p.PR.LinkedTicketIDs {
-		checks = append(checks, readsTicket(a.live, id))
-	}
-	return func(ctx context.Context) bool {
-		for _, reads := range checks {
-			if reads(ctx) {
-				return true
-			}
-		}
-		return false
-	}
 }
 
 func providerEvent(a automationAudience, raw json.RawMessage) liveCheck {

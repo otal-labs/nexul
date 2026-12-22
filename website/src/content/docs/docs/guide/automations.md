@@ -7,7 +7,7 @@ sidebar:
 
 An automation is code that runs when an event happens: a ticket is created, a pull request opens, a deploy fails. There's no rule builder. You write a handler in TypeScript against the Nexul SDK, push it, and Nexul runs it.
 
-Each automation belongs to one workspace. It hears that workspace's events, plus instance-wide ones such as runners and DNS, as far as whoever created it may read what each event is about: an automation you make hears nothing of a project you can't open, and goes quiet about one you lose. The built-in ones have no creator and hear the whole workspace. You switch and configure it on that workspace's **Automations** page. It never hears a direct message or a private channel.
+Each automation belongs to one workspace. It hears that workspace's events, plus instance-wide ones such as runners and DNS, as far as whoever created it may read what each event is about: an automation you make hears nothing of a project you can't open, and goes quiet about one you lose. A pull request's events need its repository: reading a ticket it is linked to is not enough. The built-in ones have no creator and hear the whole workspace. You switch and configure it on that workspace's **Automations** page. It never hears a direct message or a private channel.
 
 ## Which ones need you
 

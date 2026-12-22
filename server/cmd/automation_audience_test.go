@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,6 +23,8 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/runner"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -131,17 +134,27 @@ func addressedEvents(t *testing.T) int {
 // made hears both, and neither is told who the readers were.
 func TestAutomationEvents_AboutADeletedThing_ReachWhoseCreatorCouldReadIt(t *testing.T) {
 	t.Parallel()
-	// Each deletes a thing in projectID, or the project, and returns the id the event names it by.
-	deletes := map[string]func(t *testing.T, c privacyCast, projectID string) string{
-		deploy.TopicStackDeleted: func(t *testing.T, c privacyCast, projectID string) string {
+	// Each deletes a thing in projectID, or the project, and returns the id the event names it by; carol sees it or not.
+	deletes := map[string]func(t *testing.T, c privacyCast, projectID string, seen bool) string{
+		deploy.TopicStackDeleted: func(t *testing.T, c privacyCast, projectID string, _ bool) string {
 			id, now := "stack-of-"+projectID, time.Now()
 			require.NoError(t, c.store.Stacks.Create(t.Context(), &deploy.Stack{ID: id, ProjectID: projectID, Name: id, Slug: id, Machine: "m1", Strategy: deploy.StrategyRun, CreatedAt: now, UpdatedAt: now}))
 			require.NoError(t, c.svc.deploySvc.DeleteStack(as("u-bob"), id))
 			return id
 		},
-		workspace.TopicProjectDeleted: func(t *testing.T, c privacyCast, projectID string) string {
+		workspace.TopicProjectDeleted: func(t *testing.T, c privacyCast, projectID string, _ bool) string {
 			require.NoError(t, c.svc.workspaceSvc.Delete(as("u-bob"), projectID))
 			return projectID
+		},
+		runner.TopicMachineDeleted: func(t *testing.T, c privacyCast, projectID string, seen bool) string {
+			id, now := "machine-of-"+projectID, time.Now()
+			require.NoError(t, c.store.Machines.Create(t.Context(), &runner.Machine{ID: id, Name: id, FirstSeen: now, LastSeen: now}))
+			if seen {
+				require.NoError(t, c.store.Access.SetRole(t.Context(), "machine", id, "role-everything", permissions.SetOf(permissions.MachinesSee), permissions.Set{}))
+			}
+			rec := callAPI(t, c.h, http.MethodDelete, "/api/machines/"+id, c.owner, "")
+			require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+			return id
 		},
 	}
 	assert.Len(t, deletes, addressedEvents(t), "every event made with eventbus.ToPeople is one of these")
@@ -158,7 +171,7 @@ func TestAutomationEvents_AboutADeletedThing_ReachWhoseCreatorCouldReadIt(t *tes
 			callTool(t, c.h, c.owner, "permission_overwrite_update", `{"resource_type":"project","resource_ids":["`+open+`"],"role_ids":["role-everything"],"actions":["projects:open"],"state":"allow"}`)
 			carols, shipped := dialAutomation(t, c, srv, c.everyBits, false, topic), dialAutomation(t, c, srv, c.everyBits, true, topic)
 
-			hiddenID, openID := remove(t, c, hidden), remove(t, c, open)
+			hiddenID, openID := remove(t, c, hidden, false), remove(t, c, open, true)
 
 			sent := []string{nextEvent(t, shipped), nextEvent(t, carols)}
 			assert.Contains(t, sent[0], hiddenID, "nobody made it, so it hears its workspace")
@@ -185,13 +198,14 @@ func TestAutomationAudience_AnEventWithNoFrameFollowsItsSubjectsRead(t *testing.
 	quoted, err := f.svc.chatSvc.GetOrCreateDocThread(as(uOwner), "workspace-default", "doc-quoted", uOwner)
 	require.NoError(t, err)
 
-	linked := `{"owner":"acme","repo":"elsewhere","pr":{"title":"Cart","linked_ticket_ids":["` + f.ticket.ID + `"]}}`
+	linked := `{"owner":"acme","repo":"web","pr":{"title":"Cart","linked_ticket_ids":["` + f.ticket.ID + `"]}}`
 	for _, tc := range []struct {
 		topic, payload string
 		want           map[string]bool
 	}{
 		{"git.push", `{"owner":"acme","repo":"web"}`, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
-		{"git.pr_opened", linked, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
+		// A ticket's page names its pull requests; their description and branch take the repository.
+		{"git.pr_opened", linked, map[string]bool{uReader: true, uWriter: false, uPlain: false}},
 		{"git.provider_event", `{"repository":{"owner":"acme","name":"web"}}`, map[string]bool{uReader: true, uPlain: false}},
 		{"review.checks_changed", `{"repo":"acme/web"}`, map[string]bool{uReader: true, uPlain: false}},
 		{"ticket.unblocked", `{"ticket_id":"` + f.ticket.ID + `"}`, map[string]bool{uReader: true, uPlain: false}},
@@ -202,7 +216,8 @@ func TestAutomationAudience_AnEventWithNoFrameFollowsItsSubjectsRead(t *testing.
 		{"made.up", `{}`, map[string]bool{uOwner: false}},
 	} {
 		for user, want := range tc.want {
-			_, got := a.Shown(t.Context(), user, automations.LogEvent{Topic: tc.topic, Payload: []byte(tc.payload)})
+			_, got, err := a.Shown(t.Context(), user, automations.LogEvent{Topic: tc.topic, Payload: []byte(tc.payload)})
+			require.NoError(t, err)
 			assert.Equal(t, want, got, "%s as %s", tc.topic, user)
 		}
 	}
@@ -210,10 +225,83 @@ func TestAutomationAudience_AnEventWithNoFrameFollowsItsSubjectsRead(t *testing.
 	comment, err := json.Marshal(chat.MessageCreatedEvent{Message: chat.Message{ID: "m-1", ConversationID: quoted.ID, Body: "fix", Anchor: "Quoted."}})
 	require.NoError(t, err)
 	for user, anchor := range map[string]string{uWriter: "", uOwner: "Quoted."} {
-		shown, ok := a.Shown(t.Context(), user, automations.LogEvent{Topic: chat.TopicMessageCreated, Payload: comment})
+		shown, ok, err := a.Shown(t.Context(), user, automations.LogEvent{Topic: chat.TopicMessageCreated, Payload: comment})
+		require.NoError(t, err)
 		require.True(t, ok, user)
 		var e chat.MessageCreatedEvent
 		require.NoError(t, json.Unmarshal(shown, &e))
 		assert.Equal(t, anchor, e.Message.Anchor, "a comment reaches an automation as its creator %s is shown it", user)
 	}
+}
+
+// about is payload with each field that names a thing pointed at one that exists.
+func about(payload any, parent string, ids map[string]string) any {
+	switch v := payload.(type) {
+	case map[string]any:
+		for key, field := range v {
+			if id, ok := ids[strings.TrimPrefix(parent+"."+key, ".")]; ok {
+				v[key] = id
+				continue
+			}
+			if id, ok := ids[key]; ok {
+				v[key] = id
+				continue
+			}
+			v[key] = about(field, key, ids)
+		}
+	case []any:
+		for i := range v {
+			v[i] = about(v[i], parent, ids)
+		}
+	}
+	return payload
+}
+
+// A no that rests on a failed read would pass the event over for good, so it has to come with the error.
+func TestAutomationAudience_WhenTheDatabaseFails_NoTopicIsAnsweredNo(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	_, err := f.db.Exec(`INSERT INTO project_repos (project_id, owner, name, added_at) VALUES ('project-general', 'acme', 'web', 1);
+		INSERT INTO doc_folders (id, project_id, name, created_at, updated_at) VALUES ('folder-1', 'project-general', 'Plans', 1, 1)`)
+	require.NoError(t, err)
+	a := automationAudience{liveAudienceOf(f.svc), projectEntityGate{access: f.svc.accessSvc, projects: f.store.Projects, tickets: f.store.Tickets}}
+	ids := map[string]string{
+		"workspace_id": "workspace-default", "project_id": "project-general", "previous_project_id": "project-general",
+		"ticket_id": f.ticket.ID, "ticket.id": f.ticket.ID, "doc_id": f.doc, "doc.id": f.doc, "folder_id": "folder-1", "folder.id": "folder-1",
+		"conversation_id": f.channel.ID, "conversation.id": f.channel.ID, "stack_id": f.stack, "stack.id": f.stack, "deploy_id": f.deploy,
+		"target_type": "ticket", "target_id": f.ticket.ID, "owner": "acme", "repo": "web", "repository.name": "web",
+		"resource_type": "project", "resource_id": "project-general",
+	}
+	events := map[string]automations.LogEvent{}
+	for _, topic := range eventcatalog.AllTopics() {
+		var payload any
+		require.NoError(t, json.Unmarshal(filled(t, topic), &payload))
+		prefix, _, _ := strings.Cut(topic, ".")
+		byTopic := maps.Clone(ids)
+		byTopic["id"] = map[string]string{"doc": f.doc, "deploy": f.deploy, "ticket": f.ticket.ID}[prefix]
+		if prefix == "review" {
+			byTopic["repo"] = "acme/web"
+		}
+		raw, err := json.Marshal(about(payload, "", byTopic))
+		require.NoError(t, err)
+		events[topic] = automations.LogEvent{Topic: topic, Payload: raw}
+	}
+	heard := map[string]bool{}
+	for topic, ev := range events {
+		_, ok, err := a.Shown(t.Context(), uOwner, ev)
+		require.NoError(t, err, topic)
+		heard[topic] = ok
+	}
+	require.NoError(t, f.db.Close())
+
+	asked := 0
+	for topic, ev := range events {
+		_, ok, err := a.Shown(t.Context(), uOwner, ev)
+		if err != nil {
+			asked++
+			continue
+		}
+		assert.Equal(t, heard[topic], ok, "%s: a failed read answered it", topic)
+	}
+	t.Logf("%d of %d topics reach the owner, %d ask the database", len(slices.DeleteFunc(slices.Collect(maps.Values(heard)), func(ok bool) bool { return !ok })), len(events), asked)
 }

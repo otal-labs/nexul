@@ -392,6 +392,12 @@ func perPerson[P any](check func(ctx context.Context, a liveAudience, p P) bool)
 	})
 }
 
+// passes is a check's yes. A read that failed is no, and noted for a caller who asks what the no rests on.
+func passes(ctx context.Context, err error) bool {
+	access.NoteUnread(ctx, err)
+	return err == nil
+}
+
 // readsRow reads the row a frame names for the first person whose check reaches it and answers everyone from that
 // read; a row that cannot be read reaches nobody.
 func readsRow(load func(context.Context, string) (func(context.Context) error, error), id string) liveCheck {
@@ -401,10 +407,12 @@ func readsRow(load func(context.Context, string) (func(context.Context) error, e
 	)
 	return func(ctx context.Context) bool {
 		if !loaded {
-			check, _ = load(ctx, id) //nolint:errcheck // a failed load leaves check nil
+			var err error
+			check, err = load(ctx, id)
+			access.NoteUnread(ctx, err)
 			loaded = true
 		}
-		return check != nil && check(ctx) == nil
+		return check != nil && passes(ctx, check(ctx))
 	}
 }
 
@@ -961,7 +969,7 @@ func playRunTarget(a liveAudience, targetType plays.TargetType, id string) liveC
 	if targetType == plays.TargetStack {
 		return func(ctx context.Context) bool {
 			_, err := a.deploy.GetStack(ctx, id)
-			return err == nil
+			return passes(ctx, err)
 		}
 	}
 	return readsTicket(a, id)
@@ -1026,7 +1034,7 @@ func requireStackRead(ctx context.Context, gate *access.Service, p stackPayload)
 var stackFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	Stack stackPayload `json:"stack"`
 }) bool {
-	return requireStackRead(ctx, a.access, p.Stack) == nil
+	return passes(ctx, requireStackRead(ctx, a.access, p.Stack))
 })
 
 // stackReaders asks requireStackRead for everyone who might pass it, before a delete takes the stack's rules with it: the
@@ -1094,7 +1102,7 @@ var outageFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	StackID string `json:"stack_id"`
 }) bool {
 	_, err := a.deploy.GetStack(ctx, p.StackID)
-	return err == nil
+	return passes(ctx, err)
 })
 
 // intakeFormFrame reaches whoever reads the project's tickets, as the form's settings do.
@@ -1124,7 +1132,7 @@ var statsFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 }) bool {
 	return slices.ContainsFunc(p.StackIDs, func(id string) bool {
 		_, err := a.deploy.GetStack(ctx, id)
-		return err == nil
+		return passes(ctx, err)
 	})
 })
 
@@ -1133,14 +1141,14 @@ var errorGroupFrame = perPerson(func(ctx context.Context, a liveAudience, p stru
 	StackID string `json:"stack_id"`
 }) bool {
 	_, err := a.deploy.StackFor(ctx, p.StackID, permissions.StacksLogs)
-	return err == nil
+	return passes(ctx, err)
 })
 
 var deployFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	ID string `json:"id"`
 }) bool {
 	_, err := a.deploy.Get(ctx, p.ID)
-	return err == nil
+	return passes(ctx, err)
 })
 
 // sweepFrame reaches whoever can see the sweep's play, as its digest does.

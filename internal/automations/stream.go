@@ -41,9 +41,9 @@ type CursorRepo interface {
 }
 
 // EventAudience holds an event to what the automation's creator may read of its subject: it returns the payload as they
-// would be shown it, false when they may not read it at all (ADR 0095).
+// would be shown it, false when they may not read it at all (ADR 0095), and an error when that could not be found out.
 type EventAudience interface {
-	Shown(ctx context.Context, creatorID string, ev LogEvent) (shown []byte, ok bool)
+	Shown(ctx context.Context, creatorID string, ev LogEvent) (shown []byte, ok bool, err error)
 }
 
 // EventScope names the workspaces an event happened in; every marks an instance-level event, reaching all of them.
