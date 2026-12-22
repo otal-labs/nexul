@@ -127,15 +127,7 @@ func (h *Host) setUnitToken(ctx context.Context, u *Unit, key, subject, token st
 		h.printf("%s has no 1Password token.\n", strings.ToUpper(subject[:1])+subject[1:])
 		return nil
 	}
-	if u.Env == nil {
-		u.Env = map[string]string{}
-	}
-	if token == "" {
-		delete(u.Env, key)
-	}
-	if token != "" {
-		u.Env[key] = token
-	}
+	u.Env = withToken(u.Env, key, token)
 	if err := h.apply(ctx, *u); err != nil {
 		return err
 	}
@@ -145,6 +137,18 @@ func (h *Host) setUnitToken(ctx context.Context, u *Unit, key, subject, token st
 	}
 	h.printf("Stored the 1Password token for %s and restarted it.\n", subject)
 	return nil
+}
+
+// withToken is env with key set to token, or without key when token is empty.
+func withToken(env map[string]string, key, token string) map[string]string {
+	if env == nil {
+		env = map[string]string{}
+	}
+	env[key] = token
+	if token == "" {
+		delete(env, key)
+	}
+	return env
 }
 
 // hostUnit is the installed runner or automations host unit called name, or the error that says there is none.

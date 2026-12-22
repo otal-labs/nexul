@@ -299,14 +299,8 @@ func (h *Host) t3Answers(ctx context.Context, port int) bool {
 
 // waitForT3 gives a T3 Code service that just started the health timeout to answer.
 func (h *Host) waitForT3(ctx context.Context, port int) error {
-	ctx, cancel := context.WithTimeout(ctx, h.HealthTimeout)
-	defer cancel()
-	for !h.t3Answers(ctx, port) {
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("T3 Code's service is installed but nothing answers on port %d", port)
-		case <-time.After(h.PollInterval):
-		}
+	if !h.until(ctx, func(ctx context.Context) bool { return h.t3Answers(ctx, port) }) {
+		return fmt.Errorf("T3 Code's service is installed but nothing answers on port %d", port)
 	}
 	return nil
 }

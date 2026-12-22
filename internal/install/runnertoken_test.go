@@ -241,3 +241,18 @@ func TestRunnerToken_Remove_WithNoneSet_RestartsNothing(t *testing.T) {
 	assert.Contains(t, th.out.String(), "has no 1Password token")
 	assert.Empty(t, th.exec.calls)
 }
+
+func TestRunnerToken_ARecordWithoutSettings_TakesTheToken(t *testing.T) {
+	th := newTestHost(t)
+	th.installed(t)
+	u, err := th.loadUnit("nexul-runner-instance")
+	require.NoError(t, err)
+	u.Env = nil
+	require.NoError(t, th.saveUnit(*u))
+
+	require.NoError(t, th.SetRunnerToken(t.Context(), "instance", testOPToken))
+
+	u, err = th.loadUnit("nexul-runner-instance")
+	require.NoError(t, err)
+	assert.Equal(t, testOPToken, u.Env[opTokenEnv])
+}

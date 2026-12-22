@@ -255,3 +255,16 @@ func TestUninstallComputer_Foreground_StopsItsSupervisorThenRemovesEverythingAnd
 	assert.NoFileExists(t, filepath.Join(th.Paths.BinDir, "nexul"))
 	assert.Empty(t, th.exec.calls, "no service to stop or remove")
 }
+
+func TestStopForeground_ReturnsOnceTheSupervisorLetGo(t *testing.T) {
+	th := newTestHost(t)
+	th.noSystemd(t)
+	u := foregroundInstallOnDisk(t, th)
+	_, wait := lockHolder(t, u.Dir)
+
+	require.NoError(t, th.stopForeground(t.Context(), u.Dir))
+
+	_, running := supervisorPID(u.Dir)
+	assert.False(t, running, "what comes next deletes the folder it runs from")
+	wait()
+}

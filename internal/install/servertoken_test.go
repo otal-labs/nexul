@@ -44,6 +44,33 @@ func TestServerToken_SetRotateRemove_ReachTheEnvFileAndTheUnitAndRestartTheServe
 	assert.NotContains(t, th.out.String(), "ops_acme", "the terminal never shows the token")
 }
 
+// The settings and the unit each hold the token, and an edited or half-written one can differ from the other.
+func TestServerToken_RemoveFromOneThatOnlyOneFileHolds_RemovesAndRestarts(t *testing.T) {
+	for _, holder := range []string{"the settings", "the unit"} {
+		t.Run(holder, func(t *testing.T) {
+			th := newTestHost(t)
+			dir := th.installed(t)
+			envFile := filepath.Join(dir, ".env")
+			settings, err := readEnvFile(envFile)
+			require.NoError(t, err)
+			u, err := th.loadUnit("nexul-server")
+			require.NoError(t, err)
+			held := map[string]map[string]string{"the settings": settings, "the unit": u.Env}[holder]
+			held[opTokenEnv] = testOPToken
+			require.NoError(t, writeEnvFile(envFile, settings))
+			require.NoError(t, th.saveUnit(*u))
+			th.exec.calls = nil
+
+			require.NoError(t, th.SetServerToken(t.Context(), ""))
+
+			assert.NotContains(t, readFile(t, envFile), opTokenEnv)
+			assert.NotContains(t, readFile(t, filepath.Join(th.Paths.UnitRoot, "server", "env")), opTokenEnv)
+			assert.True(t, th.exec.ran("systemctl restart nexul-server.service"))
+			assert.Contains(t, th.out.String(), "Removed the 1Password token from the server and restarted it.")
+		})
+	}
+}
+
 func TestServerToken_Upgrade_KeepsItInBothFiles(t *testing.T) {
 	th := newTestHost(t)
 	dir := th.installed(t)

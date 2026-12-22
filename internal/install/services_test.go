@@ -3,6 +3,7 @@ package install
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -174,5 +175,29 @@ func TestSCM_StopThatNeverFinishes_GivesUpAtTheTimeout(t *testing.T) {
 	th.HealthTimeout = 0
 	th.set("sc.exe query", "        STATE              : 3  STOP_PENDING\n", nil)
 	require.NoError(t, th.services().install(t.Context(), th.newUnit(kindServer, "", "v1")))
+	assert.True(t, th.exec.ran("sc.exe start nexul-server"))
+}
+
+// sc.exe returns while a service is still stopping, and one that has not stopped cannot be started on its new binary.
+func TestSCM_AServiceThatIsSlowToStop_IsWaitedFor(t *testing.T) {
+	th := newTestHost(t)
+	th.GOOS = "windows"
+	asked, stopped := 0, false
+	th.set("sc.exe query", "        STATE              : 3  STOP_PENDING\n", nil)
+	th.exec.onRun = func(line string) {
+		if strings.HasPrefix(line, "sc.exe query") {
+			asked++
+		}
+		if asked == 4 {
+			stopped = true
+			th.set("sc.exe query", "        STATE              : 1  STOPPED\n", nil)
+		}
+		if strings.HasPrefix(line, "sc.exe start") {
+			assert.True(t, stopped, "started while it was still stopping")
+		}
+	}
+
+	require.NoError(t, th.services().install(t.Context(), th.newUnit(kindServer, "", "v1")))
+
 	assert.True(t, th.exec.ran("sc.exe start nexul-server"))
 }

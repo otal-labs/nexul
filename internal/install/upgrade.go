@@ -21,16 +21,12 @@ import (
 
 func (h *Host) runUpgrade(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("upgrade", flag.ContinueOnError)
-	fs.SetOutput(h.Out)
 	target := fs.String("version", "", "release to upgrade or roll back to (default: the newest on this install's channel)")
 	detach := fs.Bool("detach", false, "run the upgrade outside the calling service and return at once")
 	report := fs.String("report", "", "write the upgrade's outcome to this file when it ends: empty on success, else the error")
 	fs.Bool("yes", false, "accepted for scripts; upgrade never asks")
-	if err := fs.Parse(args); err != nil {
+	if err := h.parse(fs, args); err != nil {
 		return err
-	}
-	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	if *detach {
 		return h.detach(ctx, append([]string{"upgrade"}, args...))
@@ -596,16 +592,25 @@ func (h *Host) runUninstall(ctx context.Context, args []string) error {
 		return h.runUninstallComputer(ctx, args[1:])
 	}
 	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
-	fs.SetOutput(h.Out)
 	purge := fs.Bool("purge", false, "also delete the install directory: the database, logs and stack checkouts")
 	yes := fs.Bool("yes", false, "do not ask for confirmation")
-	if err := fs.Parse(args); err != nil {
+	if err := h.parse(fs, args); err != nil {
 		return err
 	}
-	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
-	}
 	return h.Uninstall(ctx, *purge, *yes)
+}
+
+// loadAll is every unit on this machine and the server install, nil when it has none; it refuses a machine with neither.
+func (h *Host) loadAll() ([]Unit, *installed, error) {
+	units, err := h.loadUnits()
+	if err != nil {
+		return nil, nil, err
+	}
+	prev, err := h.loadInstall()
+	if err == nil && len(units) == 0 && prev == nil {
+		err = errors.New("nexul is not installed on this host; run nexul install")
+	}
+	return units, prev, err
 }
 
 // Uninstall removes every unit on this machine, the server's settings and the nexul command. The install directory
@@ -614,16 +619,9 @@ func (h *Host) Uninstall(ctx context.Context, purge, yes bool) error {
 	if err := h.checkUser(); err != nil {
 		return err
 	}
-	units, err := h.loadUnits()
+	units, prev, err := h.loadAll()
 	if err != nil {
 		return err
-	}
-	prev, err := h.loadInstall()
-	if err != nil {
-		return err
-	}
-	if len(units) == 0 && prev == nil {
-		return errors.New("nexul is not installed on this host; run nexul install")
 	}
 	h.printUninstallPlan(prev, purge)
 	if err := h.confirm(yes); err != nil {
@@ -722,16 +720,9 @@ func (h *Host) Status(ctx context.Context) error {
 	if err := h.checkUser(); err != nil {
 		return err
 	}
-	units, err := h.loadUnits()
+	units, prev, err := h.loadAll()
 	if err != nil {
 		return err
-	}
-	prev, err := h.loadInstall()
-	if err != nil {
-		return err
-	}
-	if len(units) == 0 && prev == nil {
-		return errors.New("nexul is not installed on this host; run nexul install")
 	}
 	h.printf("nexul %s\n", version.Version)
 	if prev != nil {
