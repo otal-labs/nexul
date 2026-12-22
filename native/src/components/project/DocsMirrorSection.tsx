@@ -1,5 +1,7 @@
 import { View } from "react-native";
 
+import type { DocsMirror } from "@nexul/client-core/docsMirror";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -10,7 +12,6 @@ import { Text } from "@/components/ui/text";
 import { useFetchDocsMirror, usePushDocsMirror } from "@/hooks/DocsMirrorHooks";
 import { cn } from "@/lib/utils";
 import { formatSendTime } from "@/lib/time";
-import type { DocsMirror } from "@/models/DocsMirror";
 
 // Read-only but for Push now: setting the mirror up is an Owner's act in the web app, as on the status page.
 export const DocsMirrorSection = ({ projectId }: { projectId: string }) => {

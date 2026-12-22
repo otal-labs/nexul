@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { View } from "react-native";
 
+import { SHARE_LINK_DAYS } from "@nexul/client-core/docSharing";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { OneTimeAddress } from "@/components/OneTimeAddress";
@@ -8,7 +10,6 @@ import { Text } from "@/components/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useCreateDocShareLink } from "@/hooks/DocShareLinkHooks";
 import { instanceAddress } from "@/lib/instanceAddress";
-import { SHARE_LINK_DAYS } from "@/models/DocShareLink";
 import { useSessionStore } from "@/stores/sessionStore";
 
 interface ShareLinkCreateProps {

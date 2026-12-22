@@ -1,9 +1,9 @@
 import { requires } from "@nexul/client-core/requires";
+import type { DocShareLink } from "@nexul/client-core/docSharing";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
-import type { DocShareLink } from "@/models/DocShareLink";
 
 export const getDocShareLinksKey = "getDocShareLinks";
 

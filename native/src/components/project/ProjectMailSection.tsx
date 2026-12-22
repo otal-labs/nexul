@@ -1,5 +1,7 @@
 import { View } from "react-native";
 
+import type { ProjectMailAddress } from "@nexul/client-core/projectMail";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { CopyButton } from "@/components/CopyButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -9,7 +11,6 @@ import { Microheader } from "@/components/Microheader";
 import { Text } from "@/components/ui/text";
 import { useFetchProjectMailAddress, useSetProjectMailAddress } from "@/hooks/ProjectHooks";
 import { cn } from "@/lib/utils";
-import type { ProjectMailAddress } from "@/models/Project";
 
 // The project's address for mail that files tickets, the web's Mail card; turning it off is how a leaked one stops.
 export const ProjectMailSection = ({ projectId }: { projectId: string }) => {

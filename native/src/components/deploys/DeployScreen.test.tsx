@@ -2,12 +2,12 @@ import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react
 import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
+import type { DeployLogLine } from "@nexul/client-core/deployLog";
 
 import { api } from "@/api/client";
 import { DeployScreen } from "@/components/deploys/DeployScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import type { DeployLogLine } from "@/models/Stack";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 

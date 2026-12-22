@@ -2,10 +2,12 @@ import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react
 import { act, renderHook } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
+import { TicketRole } from "@nexul/client-core/ticketPeople";
+
 import { api } from "@/api/client";
 import { getTicketKey, getTicketsByProjectKey, useReleaseTicketClaim, useSetTicketPerson, useTickTicketTask, useUpdateTicketStatus } from "@/hooks/TicketHooks";
 import { dispatch } from "@/hooks/useLiveEvents";
-import { TicketRole, type Ticket } from "@/models/Ticket";
+import type { Ticket } from "@/models/Ticket";
 
 jest.mock("@/api/client", () => ({ api: { patch: jest.fn(), delete: jest.fn() } }));
 

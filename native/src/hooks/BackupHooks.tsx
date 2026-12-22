@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { hasPermission } from "@nexul/client-core/permissions";
+import type { BackupPage, BackupSettings } from "@nexul/client-core/backups";
 
 import { api } from "@/api/client";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { defineQuery } from "@/lib/liveQuery";
-import type { BackupPage, BackupSettings } from "@/models/Backup";
 
 export const getBackupSettingsKey = "getBackupSettings";
 export const getNewestBackupKey = "getNewestBackup";

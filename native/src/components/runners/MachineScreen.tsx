@@ -1,4 +1,4 @@
-import { formatGigabytes } from "@nexul/client-core/machineMetrics";
+import { formatGigabytes, type MachineMetrics } from "@nexul/client-core/machineMetrics";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { ScrollView, View } from "react-native";
 
@@ -10,7 +10,6 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/ui/text";
 import { useFetchMachineMetrics, useMachineName } from "@/hooks/MachineHooks";
 import { formatMessageTime } from "@/lib/time";
-import type { MachineMetrics } from "@/models/MachineMetrics";
 
 // The disk rule as one line: the open episode in the warning hue, else what the rule watches, else that it is off.
 // Turning it on or off stays on the web.

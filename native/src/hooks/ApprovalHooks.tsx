@@ -1,9 +1,9 @@
 import { requires } from "@nexul/client-core/requires";
+import type { Approval } from "@nexul/client-core/approval";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
-import type { Approval } from "@/models/Approval";
 
 export const getTokenApprovalsKey = "getTokenApprovals";
 

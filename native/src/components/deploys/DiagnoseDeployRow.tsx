@@ -1,11 +1,13 @@
 import { useRouter } from "expo-router";
 import { View } from "react-native";
 
+import { DeployStatus } from "@nexul/client-core/deployStates";
+
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useInvestigatePlay } from "@/hooks/PlayHooks";
 import { useFetchStack } from "@/hooks/StackHooks";
-import { DeployStatus, type Deploy } from "@/models/Stack";
+import type { Deploy } from "@/models/Stack";
 
 // Offered on a failed deploy to whoever may run Investigate a crash on its stack; the run sheet hands the run this deploy.
 export const DiagnoseDeployRow = ({ deploy }: { deploy: Deploy }) => {

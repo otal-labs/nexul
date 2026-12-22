@@ -1,3 +1,13 @@
+/** A folder's public site: its docs, readable by anyone at url. */
+export interface DocPublication {
+  site: string;
+  /** Empty while the instance has no address; the site is then at /pub/<site>/ on it. */
+  url: string;
+  indexable: boolean;
+  published_by: string;
+  published_at: string;
+}
+
 /** A doc's read-only link for anyone who holds it; only the answer that creates it carries url. */
 export interface DocShareLink {
   id: string;
@@ -10,5 +20,5 @@ export interface DocShareLink {
   url?: string;
 }
 
-/** How long a new link lives, in days, as the web offers; the server takes 1 to 365. */
+/** How long a new link lives, in days; the server takes 1 to 365 and defaults to 30. */
 export const SHARE_LINK_DAYS = [1, 7, 30, 90, 365] as const;

@@ -1,4 +1,5 @@
 import { personLabel } from "@nexul/client-core/person";
+import type { DocShareLink } from "@nexul/client-core/docSharing";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -11,7 +12,6 @@ import { usePersonLookup } from "@/hooks/PeopleHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { cn } from "@/lib/utils";
 import { formatDayLabel } from "@/lib/time";
-import type { DocShareLink } from "@/models/DocShareLink";
 
 interface ShareLinkRowProps {
   link: DocShareLink;

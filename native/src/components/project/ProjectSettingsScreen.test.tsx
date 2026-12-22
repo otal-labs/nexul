@@ -3,12 +3,12 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Linking } from "react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
+import type { ProjectMailAddress } from "@nexul/client-core/projectMail";
+import type { StatusPageView } from "@nexul/client-core/statusPage";
 
 import { api } from "@/api/client";
 import { ProjectSettingsScreen } from "@/components/project/ProjectSettingsScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
-import type { ProjectMailAddress } from "@/models/Project";
-import type { StatusPageView } from "@/models/StatusPage";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 

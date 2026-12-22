@@ -2,12 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
+import type { DocsMirror } from "@nexul/client-core/docsMirror";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { DocsMirrorSection } from "@/components/project/DocsMirrorSection";
 import { dispatch } from "@/hooks/useLiveEvents";
-import type { DocsMirror } from "@/models/DocsMirror";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));

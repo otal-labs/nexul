@@ -1,16 +1,8 @@
 import type { TicketClaim } from "@nexul/client-core/ticketClaim";
-import { ticketDeveloper, ticketTester, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
+import { ticketDeveloper, ticketTester, type TicketPersonRef, TicketRole } from "@nexul/client-core/ticketPeople";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 import type { ReporterRef } from "@nexul/client-core/ticketReporter";
-
-import { StatusKind } from "@/models/Status";
-
-export const TicketRole = {
-  Developer: "developer",
-  Tester: "tester",
-} as const;
-
-export type TicketRole = (typeof TicketRole)[keyof typeof TicketRole];
+import { StatusKind } from "@nexul/client-core/boardStage";
 
 export interface Ticket {
   id: string;

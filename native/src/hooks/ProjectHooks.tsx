@@ -1,11 +1,12 @@
 import { requires } from "@nexul/client-core/requires";
+import type { ProjectMailAddress } from "@nexul/client-core/projectMail";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api } from "@/api/client";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
-import type { Project, ProjectMailAddress } from "@/models/Project";
+import type { Project } from "@/models/Project";
 
 export const getProjectsKey = "getProjects";
 export const getProjectKey = "getProject";

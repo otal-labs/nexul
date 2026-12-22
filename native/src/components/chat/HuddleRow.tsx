@@ -6,7 +6,7 @@ import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { useShallow } from "zustand/react/shallow";
 
-import { roomNames } from "@nexul/client-core/voice";
+import { roomNames, type VoiceOccupant } from "@nexul/client-core/voice";
 
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,6 @@ import { Text } from "@/components/ui/text";
 import { usePersonLookup } from "@/hooks/PeopleHooks";
 import { useHuddleOccupants, useMayHuddle } from "@/hooks/VoiceHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
-import type { VoiceOccupant } from "@/models/Voice";
 import { useHuddleCallStore } from "@/stores/huddleCallStore";
 
 const Avatars = ({ occupants }: { occupants: VoiceOccupant[] }) => {

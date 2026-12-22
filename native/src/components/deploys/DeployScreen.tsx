@@ -2,6 +2,8 @@ import { LegendList } from "@legendapp/list/react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 
+import { DeployStatus } from "@nexul/client-core/deployStates";
+
 import { CancelDeployRow } from "@/components/deploys/CancelDeployRow";
 import { DiagnoseDeployRow } from "@/components/deploys/DiagnoseDeployRow";
 import { DeployLogLineRow } from "@/components/deploys/DeployLogLineRow";
@@ -12,7 +14,7 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/ui/text";
 import { useFetchDeploy, useFetchDeployLog } from "@/hooks/DeployHooks";
 import { cn } from "@/lib/utils";
-import { DeployStatus, deployStatusDot, deployTitle, type Deploy } from "@/models/Stack";
+import { deployStatusDot, deployTitle, type Deploy } from "@/models/Stack";
 
 // The header names the outcome, the way the web's deploy page does.
 const OUTCOME: Record<DeployStatus, string> = {

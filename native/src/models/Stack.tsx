@@ -1,30 +1,6 @@
 import type { ServiceOutage } from "@nexul/client-core/episode";
-
-export const DeployStrategy = {
-  Compose: "compose",
-  Run: "run",
-} as const;
-
-export type DeployStrategy = (typeof DeployStrategy)[keyof typeof DeployStrategy];
-
-export const DeployStatus = {
-  Pending: "pending",
-  Running: "running",
-  Healthy: "healthy",
-  Failed: "failed",
-} as const;
-
-export type DeployStatus = (typeof DeployStatus)[keyof typeof DeployStatus];
-
-export const ContainerStatus = {
-  Pending: "pending",
-  Running: "running",
-  Healthy: "healthy",
-  Exited: "exited",
-  Stopped: "stopped",
-} as const;
-
-export type ContainerStatus = (typeof ContainerStatus)[keyof typeof ContainerStatus];
+import type { LogStream } from "@nexul/client-core/containerLog";
+import { type DeployStrategy, DeployStatus, ContainerStatus, type Runbook } from "@nexul/client-core/deployStates";
 
 const DEPLOY_STATUS_DOT: Record<DeployStatus, string> = {
   [DeployStatus.Pending]: "bg-warning-mark",
@@ -67,12 +43,6 @@ export interface Stack {
   updated_at: string;
 }
 
-export interface Runbook {
-  doc_id: string;
-  title: string;
-  snippet: string;
-}
-
 export interface Deploy {
   id: string;
   stack_id: string;
@@ -112,19 +82,6 @@ export interface Container {
 // A container's declared image, or the image observed running once the runner reports one.
 export const containerImage = (container: Container): string =>
   container.image || container.declared.image || container.declared.build || "—";
-
-// "" is a line outside any phase (the final "deploy failed: …"); it belongs to whichever phase was last active.
-export type DeployPhase = "checkout" | "build" | "deploy" | "";
-
-// One line of GET /api/deploys/{id}/log, oldest first; ts is unix milliseconds.
-export interface DeployLogLine {
-  seq: number;
-  ts: number;
-  phase: DeployPhase;
-  text: string;
-}
-
-export type LogStream = "stdout" | "stderr";
 
 // One line a service's container printed, as the logs socket sends it; ts is an RFC 3339 time with nanoseconds.
 export interface ContainerLogLine {

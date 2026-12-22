@@ -2,12 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
+import type { DocShareLink } from "@nexul/client-core/docSharing";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { DocShareSheet } from "@/components/docs/share/DocShareSheet";
 import { dispatch } from "@/hooks/useLiveEvents";
-import type { DocShareLink } from "@/models/DocShareLink";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 

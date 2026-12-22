@@ -3,6 +3,14 @@ import type { Embed } from "@nexul/client-core/embed";
 import { HTML_PAGE_LANGUAGE } from "@nexul/client-core/htmlPage";
 import { personLabel, type Person } from "@nexul/client-core/person";
 
+// queue makes an Agent turn the message starts wait behind the one under way; without it the message steers into that turn.
+// computerId runs that turn on one of the poster's computers instead of the run order.
+export interface PostMessageInput {
+  body: string;
+  queue?: boolean;
+  computerId?: string;
+}
+
 // Mirrors internal/chat/model.go; "voice_channel" is a real conversation that internal/voice attaches a LiveKit room to.
 export type ConversationKind =
   | "channel"

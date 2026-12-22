@@ -1,4 +1,5 @@
 import { showInvisible } from "@nexul/client-core/visibleText";
+import { statusAt, type Approval, type ApprovalStatus } from "@nexul/client-core/approval";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -10,7 +11,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { useDecideApproval } from "@/hooks/ApprovalHooks";
 import { formatSendTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { statusAt, type Approval, type ApprovalStatus } from "@/models/Approval";
 import { useClockStore } from "@/stores/clockStore";
 
 const states: Record<ApprovalStatus, { dot: string; label: string }> = {

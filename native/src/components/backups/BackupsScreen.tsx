@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { ScrollView, View } from "react-native";
 
-import { backupConfigured, backupHeadline, type BackupHeadline } from "@nexul/client-core/backups";
+import { backupConfigured, backupHeadline, type BackupHeadline, BackupStatus, type Backup, type BackupSettings, type RestoreState } from "@nexul/client-core/backups";
 import { formatMemory } from "@nexul/client-core/stackStats";
 
 import { EmptyRow } from "@/components/EmptyRow";
@@ -15,7 +15,6 @@ import { useFetchBackupSettings, useFetchNewestBackup } from "@/hooks/BackupHook
 import { useNotification } from "@/hooks/NotificationHooks";
 import { formatSendTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { BackupStatus, type Backup, type BackupSettings, type RestoreState } from "@/models/Backup";
 
 const HEADLINE: Record<BackupHeadline, { label: string; dot: string }> = {
   failed: { label: "Last backup failed", dot: "bg-destructive" },

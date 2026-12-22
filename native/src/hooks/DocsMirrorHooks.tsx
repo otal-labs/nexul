@@ -1,9 +1,9 @@
 import { requires } from "@nexul/client-core/requires";
+import type { DocsMirror } from "@nexul/client-core/docsMirror";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
-import type { DocsMirror } from "@/models/DocsMirror";
 
 export const getDocsMirrorKey = "getDocsMirror";
 

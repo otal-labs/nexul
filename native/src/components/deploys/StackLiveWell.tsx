@@ -1,11 +1,12 @@
 import { deployOutcome } from "@nexul/client-core/deployOutcome";
+import { ContainerStatus } from "@nexul/client-core/deployStates";
 import { View } from "react-native";
 
 import { Microheader } from "@/components/Microheader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
-import { ContainerStatus, deployStatusDot, type Container, type Deploy } from "@/models/Stack";
+import { deployStatusDot, type Container, type Deploy } from "@/models/Stack";
 
 interface StackLiveWellProps {
   latest: Deploy | undefined;

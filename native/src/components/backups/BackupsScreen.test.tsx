@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react-native";
 
+import type { Backup, BackupSettings } from "@nexul/client-core/backups";
+
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { BackupsScreen } from "@/components/backups/BackupsScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
-import type { Backup, BackupSettings } from "@/models/Backup";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn() } }));
 

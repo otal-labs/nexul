@@ -15,13 +15,3 @@ export interface RepoRef {
 // No pick in this workspace yet (none, or one from another workspace): the first project stands in.
 export const effectiveProject = (projects: Project[] | undefined, selectedId: string | null): Project | undefined =>
   projects?.find((p) => p.id === selectedId) ?? projects?.[0];
-
-// GET /api/projects/{id}/mail-address (internal/email/model.go ProjectAddress).
-export interface ProjectMailAddress {
-  enabled: boolean;
-  // Absent while the address is off.
-  address?: string;
-  // False until an admin sets up inbound mail, without which no address receives anything.
-  inbound_on: boolean;
-  dropped_last_hour: number;
-}

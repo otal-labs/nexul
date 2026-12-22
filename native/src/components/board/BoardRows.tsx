@@ -4,12 +4,13 @@ import { memo } from "react";
 import { Pressable, View } from "react-native";
 
 import type { SubProgress, SubProgressByTicket } from "@nexul/client-core/ticketLinks";
+import { StatusKind } from "@nexul/client-core/boardStage";
 
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { TicketType } from "@/hooks/TicketTypeHooks";
 import { cn } from "@/lib/utils";
-import { StatusKind, statusStageDot, type BoardStatus } from "@/models/Status";
+import { statusStageDot, type BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 
 export type BoardRow =

@@ -2,12 +2,13 @@ import { useRouter } from "expo-router";
 import ClipboardCheck from "lucide-react-native/icons/clipboard-check";
 import { FlatList, Pressable } from "react-native";
 
+import { DeployStatus } from "@nexul/client-core/deployStates";
+
 import { StackRow } from "@/components/deploys/StackRow";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Icon } from "@/components/ui/icon";
 import type { StackWithLatestDeploy } from "@/hooks/StackHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
-import { DeployStatus } from "@/models/Stack";
 
 interface StackFeedProps {
   rows: StackWithLatestDeploy[];

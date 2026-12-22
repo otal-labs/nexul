@@ -1,3 +1,14 @@
+// "" is a line outside any phase (the final "deploy failed: …"); it belongs to whichever phase was last active.
+export type DeployPhase = "checkout" | "build" | "deploy" | "";
+
+// One line of GET /api/deploys/{id}/log, oldest first; ts is unix milliseconds.
+export interface DeployLogLine {
+  seq: number;
+  ts: number;
+  phase: DeployPhase;
+  text: string;
+}
+
 // A deploy log line as both apps hold it: seq is the server's insert order, ts the runner's unix milliseconds.
 interface LogLine {
   seq: number;

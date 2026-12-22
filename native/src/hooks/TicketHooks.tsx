@@ -4,11 +4,12 @@ import { createAfterBurst, burstQuietMs } from "@nexul/client-core/afterBurst";
 import { requires } from "@nexul/client-core/requires";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 import { pauseReads } from "@nexul/client-core/pausedReads";
+import type { TicketRole } from "@nexul/client-core/ticketPeople";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
 import { recordQueries } from "@/lib/queryClient";
-import type { Ticket, TicketRole } from "@/models/Ticket";
+import type { Ticket } from "@/models/Ticket";
 
 export const getTicketsByProjectKey = "getTicketsByProject";
 export const getTicketKey = "getTicket";

@@ -1,5 +1,12 @@
 import { unknownPerson, type Person } from "@nexul/client-core/person";
 
+export const TicketRole = {
+  Developer: "developer",
+  Tester: "tester",
+} as const;
+
+export type TicketRole = (typeof TicketRole)[keyof typeof TicketRole];
+
 // A ticket names its developer and tester by user id beside the login, or by the login alone for someone who has not
 // signed in yet (ADR 0170).
 export interface TicketPeople {

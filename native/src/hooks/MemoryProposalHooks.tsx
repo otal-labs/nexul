@@ -1,9 +1,9 @@
 import { requires } from "@nexul/client-core/requires";
+import type { MemoryProposal } from "@nexul/client-core/memoryProposal";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
-import type { MemoryProposal } from "@/models/MemoryProposal";
 
 export const getMemoryProposalsKey = "getMemoryProposals";
 
