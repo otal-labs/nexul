@@ -67,7 +67,7 @@ A yes starts one run, and any run on the piece uses it up. It is to the play, no
 
 Each piece shows its run: queued and why it waits, running, waiting on an answer, failed or finished. A finished run is not a finished piece: what a piece blocks starts once its pull request merges or it reaches a done column. When a run fails or stands on a question, the pieces it blocks say **Paused by** it; **Run again on my computer** tries it again.
 
-To take it back, press **Don't run it** on a piece, turn the switch off, or press **Withdraw** on the goal; each drops the runs it still has queued. A run already going goes on until its starter stops it.
+To take it back, press **Don't run it** on a piece, turn the switch off, or press **Withdraw** on the goal; each drops the runs it still has queued. Moving the goal to a done column stops it too: no further piece starts while it is there. A run already going goes on until its starter stops it.
 
 A yes also ends when the piece gets another developer, when it leaves the goal, when the goal's play changes, or when the goal is merged into another ticket. It doesn't come back if that is undone.
 

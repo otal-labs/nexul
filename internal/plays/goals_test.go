@@ -451,6 +451,34 @@ func TestGoalRuns_AStrangersPieceTakesAYesOnThePieceItself(t *testing.T) {
 	assert.Equal(t, map[string]string{"theirs": dev, "merged": dev}, g.runsOf(t, "theirs", "merged"))
 }
 
+// TestGoalRuns_ADoneGoalStartsNoMore: whoever closes the goal means its rest not to run, a piece a yes was given for, one a
+// standing yes covers and one already queued alike; opened again, a yes not yet spent counts again.
+func TestGoalRuns_ADoneGoalStartsNoMore(t *testing.T) {
+	g := newGoalRig(t, map[string]string{"first": tester, "agreed": dev, "queued": dev, "standing": tester})
+	for _, id := range []string{"agreed", "standing"} {
+		g.blockedBy(t, id, "first")
+	}
+	g.Offline(true)
+	g.approve(t, dev, 5, true)
+	require.NoError(t, g.Runner.SetGoalOptIn(person(t.Context(), tester), g.fix.ID, true))
+	g.dispatch(t)
+	g.exec(t, `UPDATE tickets SET status = 'done' WHERE id IN ('goal', 'first')`)
+	g.ticket("goal", func(f *plays.Facts) { f.Stage = plays.StageDone })
+	g.Offline(false)
+	g.clock = g.clock.Add(2 * time.Minute)
+	g.dispatch(t)
+	assert.Empty(t, g.runsOf(t, "agreed", "queued", "standing"))
+	assert.Equal(t, []any{plays.QueueSkipped, "the goal is done"}, []any{g.only(t, "queued").Status, g.only(t, "queued").Reason})
+	_, err := g.Runner.ApproveGoal(person(t.Context(), dev), "goal", plays.GoalApprovalInput{PlayID: g.fix.ID})
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	_, err = g.Runner.AgreeToPiece(person(t.Context(), dev), "goal", "queued")
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+
+	g.exec(t, `UPDATE tickets SET status = 'open' WHERE id = 'goal'`)
+	g.dispatch(t)
+	assert.Equal(t, map[string]string{"agreed": dev, "standing": tester}, g.runsOf(t, "agreed", "queued", "standing"))
+}
+
 // TestGoalRuns_AMergedGoalsYesesEnd: a merge hands the goal's pieces to the ticket it goes into, whose own approval and
 // yeses then decide; undoing it brings the pieces back and no yes, so nothing starts that nobody pressed for since.
 func TestGoalRuns_AMergedGoalsYesesEnd(t *testing.T) {

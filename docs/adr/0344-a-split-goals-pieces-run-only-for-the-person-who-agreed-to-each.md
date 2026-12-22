@@ -33,6 +33,8 @@ How it runs:
   write reads it again in its transaction, so a yes taken back meanwhile queues nothing.
 - **The limit is checked where runs start.** One dispatcher starts every queued run, so counting the runs going on the
   goal's pieces there holds it however many come free at once. A run started by hand counts, and is never refused.
+- **A done goal starts no more.** Whoever closes it means the rest not to run, so its pieces are not due, one already queued
+  is dropped, and nobody approves or agrees on it. Moved back to open work, a yes not yet spent counts again.
 - **A failed or stuck piece pauses what it blocks** by leaving it blocked: a blocker clears when its pull request merges or
   it is done, never because its run ended. The goal's read names the piece that holds the others up.
 - **Everything is taken back**: the approval, one yes, the standing yes, one queued run, each dropping what is still only
