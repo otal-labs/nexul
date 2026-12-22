@@ -120,7 +120,7 @@ func GroupDiscovery(report DiscoverReport) GroupedDiscovery {
 			gateways = append(gateways, c)
 			continue
 		}
-		project := c.Labels[composeProjectLabel]
+		project := c.ComposeProject()
 		if project == "" {
 			standalone = append(standalone, c)
 			continue
@@ -140,6 +140,9 @@ func GroupDiscovery(report DiscoverReport) GroupedDiscovery {
 	}
 	return GroupedDiscovery{Stacks: stacks, Standalone: standalone, Gateways: gateways, Networks: report.Networks}
 }
+
+// ComposeProject is the compose project c's labels name, "" for none.
+func (c DiscoveredContainer) ComposeProject() string { return c.Labels[composeProjectLabel] }
 
 func isGatewayImage(image string) bool {
 	for _, p := range gatewayImagePrefixes {

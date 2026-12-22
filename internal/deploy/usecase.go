@@ -946,14 +946,7 @@ func (s *Service) UpdateStack(ctx context.Context, stack Stack) (*Stack, error) 
 	if err := s.checkSlugUnique(ctx, &stack, stack.ID); err != nil {
 		return nil, err
 	}
-	stack.Managed = existing.Managed || stack.BuildSource != nil
-	stack.Template, stack.ComposeFile = existing.Template, existing.ComposeFile
-	if stack.BuildSource != nil {
-		stack.Template, stack.ComposeFile = "", ""
-	}
-	stack.CreatedAt = existing.CreatedAt
-	stack.UpdatedAt = s.now().UTC()
-	if stack.ContainersMachine, err = s.containersMachine(ctx, existing, stack.Machine); err != nil {
+	if err := s.keepStored(ctx, existing, &stack); err != nil {
 		return nil, err
 	}
 	evt := eventbus.OutboxEvent{
@@ -1004,6 +997,20 @@ func (s *Service) saveStack(ctx context.Context, existing, stack *Stack, evt eve
 	}
 	s.sleepRulesChanged(ctx, existing, stack)
 	return nil
+}
+
+// keepStored fills what an update never sets itself, from the stack it replaces.
+func (s *Service) keepStored(ctx context.Context, existing, stack *Stack) error {
+	stack.Managed = existing.Managed || stack.BuildSource != nil
+	stack.Template, stack.ComposeFile = existing.Template, existing.ComposeFile
+	if stack.BuildSource != nil {
+		stack.Template, stack.ComposeFile = "", ""
+	}
+	stack.CreatedAt = existing.CreatedAt
+	stack.UpdatedAt = s.now().UTC()
+	var err error
+	stack.ContainersMachine, err = s.containersMachine(ctx, existing, stack.Machine)
+	return err
 }
 
 // linkNewRepo links the repository a stack has just been given to its project.

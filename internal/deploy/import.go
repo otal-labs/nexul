@@ -28,6 +28,8 @@ type DiscoveredContainer struct {
 	Ports    []string
 	// TunnelID is the Cloudflare tunnel a discovered cloudflared container connects (runner read it off the token).
 	TunnelID string
+	// Project is the compose project its labels name, "" for none.
+	Project string
 }
 
 // AdoptGatewayInput is what the dns domain needs to adopt a running tunnel as a gateway: the tunnel, the
@@ -151,16 +153,14 @@ func (s *Service) Import(ctx context.Context, machineID string, req ImportReques
 	if err != nil {
 		return nil, fmt.Errorf("resolve machine %s: %w", machineID, err)
 	}
-	observed, err := s.discoverer.DiscoverContainers(ctx, machineID)
+	byName, err := s.discovered(ctx, machineID)
 	if err != nil {
-		return nil, fmt.Errorf("discover machine %s: %w", machineID, err)
+		return nil, err
 	}
-	byName := make(map[string]DiscoveredContainer, len(observed))
-	for _, c := range observed {
-		byName[c.Name] = c
-	}
-
 	if err := s.requireUnclaimed(ctx, machineName, req); err != nil {
+		return nil, err
+	}
+	if err := requireOwnProject(req.Stacks, byName); err != nil {
 		return nil, err
 	}
 
@@ -190,6 +190,38 @@ func (s *Service) Import(ctx context.Context, machineID string, req ImportReques
 		gateways = append(gateways, s.adoptGateway(ctx, req.ProjectID, machineName, stack, byName[name]))
 	}
 	return &ImportResult{Stacks: stacks, Gateways: gateways}, nil
+}
+
+// discovered is what runs on the machine now, by container name.
+func (s *Service) discovered(ctx context.Context, machineID string) (map[string]DiscoveredContainer, error) {
+	observed, err := s.discoverer.DiscoverContainers(ctx, machineID)
+	if err != nil {
+		return nil, fmt.Errorf("discover machine %s: %w", machineID, err)
+	}
+	byName := make(map[string]DiscoveredContainer, len(observed))
+	for _, c := range observed {
+		byName[c.Name] = c
+	}
+	return byName, nil
+}
+
+// requireOwnProject refuses containers grouped under another name than their compose project's: a runner asked to run
+// something in one tells whose it is by that label, or by its name (ADR 0480). One that is gone by now has nothing to say.
+func requireOwnProject(groups []ImportStackGroup, byName map[string]DiscoveredContainer) error {
+	for _, group := range groups {
+		slug := Slug(group.Project, dnsLabelMaxLen)
+		for _, name := range group.Containers {
+			c, there := byName[name]
+			if !there || Slug(c.Project, dnsLabelMaxLen) == slug || Slug(name, dnsLabelMaxLen) == slug {
+				continue
+			}
+			if c.Project == "" {
+				return fmt.Errorf("%w: container %q is in no compose project, so not in %q; import it as standalone", apperrs.ErrInvalid, name, group.Project)
+			}
+			return fmt.Errorf("%w: container %q is in the compose project %q, not %q; import it under that name", apperrs.ErrInvalid, name, c.Project, group.Project)
+		}
+	}
+	return nil
 }
 
 // requireImport takes Deploy to on the machine, which a machine the caller can't see answers as not found, and

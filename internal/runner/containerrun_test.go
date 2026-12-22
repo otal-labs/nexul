@@ -5,9 +5,12 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -72,7 +75,7 @@ func (d *hostDocker) command(ctx context.Context, _ string, out func(string), _ 
 	if args[0] == "container" {
 		name := args[len(args)-1]
 		if name != "web" && name != "web-id" {
-			return fmt.Errorf("Error response from daemon: No such container: %s", name) //nolint:staticcheck // Docker's own words
+			return fmt.Errorf("Error response from daemon: No such container: %s", name)
 		}
 		out(`web-id|2026-12-22T10:00:00Z|true|{"com.docker.compose.project":"shop"}` + "\n")
 		return nil
@@ -158,6 +161,49 @@ func TestRunInContainer_OnlyInTheStacksOwn(t *testing.T) {
 	}
 }
 
+// TestKillInContainer_InAnImageWithShOnlyOnItsPath: the job itself was started by that sh as the same user, so a stop may
+// use it too; root never does.
+func TestKillInContainer_InAnImageWithShOnlyOnItsPath(t *testing.T) {
+	var tried []string
+	docker := func(_ context.Context, _ string, out func(string), _ string, args ...string) error {
+		if args[0] == "container" {
+			out("web-id|at|true|{}\n")
+			return nil
+		}
+		assert.NotContains(t, args, "-u")
+		sh := args[slices.Index(args, "-c")-1]
+		tried = append(tried, sh)
+		if sh != "sh" {
+			return fmt.Errorf("OCI runtime exec failed: exec: %q: stat %s: no such file or directory", sh, sh)
+		}
+		return nil
+	}
+	e := NewShellExecutor(docker, ExecutorConfig{}, testLogger())
+	e.killInContainer(t.Context(), containerStart{id: "web-id", at: "at"}, 7)
+	assert.Equal(t, []string{"/bin/sh", "/busybox/sh", "sh"}, tried)
+
+	tried = nil
+	refuses := func(ctx context.Context, dir string, out func(string), name string, args ...string) error {
+		if args[0] == "exec" {
+			tried = append(tried, args[slices.Index(args, "-c")-1])
+			return errors.New("exit status 1")
+		}
+		return docker(ctx, dir, out, name, args...)
+	}
+	NewShellExecutor(refuses, ExecutorConfig{}, testLogger()).killInContainer(t.Context(), containerStart{id: "web-id", at: "at"}, 7)
+	assert.Equal(t, []string{"/bin/sh"}, tried, "a shell that is there and failed is no reason to try another")
+}
+
+func TestKillInContainer_SaysThatItCouldNotLook(t *testing.T) {
+	var logged strings.Builder
+	docker := func(context.Context, string, func(string), string, ...string) error {
+		return errors.New("the daemon is away")
+	}
+	e := NewShellExecutor(docker, ExecutorConfig{}, slog.New(slog.NewTextHandler(&logged, nil)))
+	e.killInContainer(t.Context(), containerStart{id: "web-id", at: "at"}, 7)
+	assert.Contains(t, logged.String(), "level=WARN")
+}
+
 func TestStartedContainer_WhoseItIs(t *testing.T) {
 	for _, tt := range []struct {
 		name, stackLabel, project, slug string
@@ -168,6 +214,9 @@ func TestStartedContainer_WhoseItIs(t *testing.T) {
 		{"my_app-web-1", "", "my_app", "my-app", true},
 		{"standalone", "", "", "standalone", true},
 		{"shop", "shop", "built-elsewhere", "shop", true},
+		{"infra-proxy-1", "", "infra", "infra-proxy-1", true}, // a gateway is imported under its own name
+		{"shop", "", "built-by-compose", "shop", true},        // a label its image brought along
+		{"shop", "other", "", "shop", false},
 		{"shop-web-1", "", "other", "shop", false},
 		{"shop-web-1", "", "", "shop", false},
 	} {

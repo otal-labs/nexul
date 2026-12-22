@@ -16,8 +16,10 @@ Decision: a stack's container is one more place a machine's terminal opens in, a
 - **The container comes from Nexul's record.** A caller names a stack and one of its services. A service scaled to
   several containers has one on record, the one its logs come from. A stack moved to another machine and not
   deployed there is refused, since its containers are on the old one; one moved before its first deploy keeps the machine
-  its import found them on. The runner then refuses a container whose labels, or name when it has none, are another
-  stack's. Both hold for a stack's jobs too.
+  its import found them on. The runner then checks that the container is the stack's: by Nexul's own label where there is
+  one, else by its compose project or its name, since an imported gateway goes by its name and an image can bring a
+  project's label along. Both hold for a stack's jobs too, so an import refuses containers grouped under a name that is not
+  their project's.
 - **A frame of its own.** `container_terminal` opens it on the stream a terminal has. A runner that predates it would skip
   the container on a `terminal_open` and open its machine's shell, so an older one is refused by its version. A command goes as
   `container_run`, marked so that the runner's own switch applies, which a stack's jobs do not ask.
@@ -37,7 +39,7 @@ Decision: a stack's container is one more place a machine's terminal opens in, a
   lone Ctrl+^ arrives with the next key.
 - **The machine's record.** A row in `runner_shell_jobs` with the stack, its name then and the container, read by whoever
   holds Run commands on the machine: they could read as much from the machine's own shell. Never what was typed, and what was printed without the values of the
-  stack's environment, as in its logs. A value a secrets manager resolved at the deploy is not known to the server and stays.
+  stack's environment, a command's for its viewers too, as in its logs. A value a secrets manager resolved at the deploy is not known to the server and stays.
 - **`bash`, else `sh`, as the image's user, with its environment,** and no login shell, whose profile would replace the
   image's `PATH`. An image with neither is refused with that reason.
 

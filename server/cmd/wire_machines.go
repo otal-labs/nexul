@@ -99,7 +99,7 @@ func (a deployMachineDiscovererAdapter) DiscoverContainers(ctx context.Context, 
 	}
 	out := make([]deploy.DiscoveredContainer, 0, len(report.Containers))
 	for _, c := range report.Containers {
-		dc := deploy.DiscoveredContainer{Name: c.Name, Image: c.Image, Status: c.Status, Ports: c.Ports, TunnelID: c.TunnelID}
+		dc := deploy.DiscoveredContainer{Name: c.Name, Image: c.Image, Status: c.Status, Ports: c.Ports, TunnelID: c.TunnelID, Project: c.ComposeProject()}
 		for _, n := range c.Networks {
 			dc.Networks = append(dc.Networks, deploy.ImportNetwork{Name: n.Name, Address: n.Address})
 		}

@@ -2,7 +2,6 @@ package runner
 
 import (
 	"bufio"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,11 +22,11 @@ import (
 const (
 	// containerShellWait is how long Docker may take to start a container's shell, under streamTTL so the reason still arrives.
 	containerShellWait = 8 * time.Second
-	// containerShellOrphan ends a bash left at its prompt by a runner that was killed outright, in seconds, past
-	// shelljob.TerminalIdle so it never ends one the server still holds.
 	// containerDetachKeys stands in for Docker's own way out of a terminal, Ctrl+P and Ctrl+Q, which the shell uses: it can't
 	// be switched off, and holds its first key back until the next.
-	containerDetachKeys  = "ctrl-^,ctrl-@,ctrl-^,ctrl-@"
+	containerDetachKeys = "ctrl-^,ctrl-@,ctrl-^,ctrl-@"
+	// containerShellOrphan ends a bash left at its prompt by a runner that was killed outright, in seconds, past
+	// shelljob.TerminalIdle so it never ends one the server still holds.
 	containerShellOrphan = 35 * 60
 	// containerShellMark is the variable everything started in a container's terminal inherits, set to the terminal's id.
 	containerShellMark = "NEXUL_TERMINAL"
@@ -70,19 +69,25 @@ var containerShells = []string{"/bin/sh", "/busybox/sh"}
 // cleanUpEnv is what a clean-up runs with in place of the image's: where its commands are found, and nothing loaded into them.
 var cleanUpEnv = []string{"-e", "PATH=/usr/sbin:/usr/bin:/sbin:/bin:/busybox", "-e", "LD_PRELOAD=", "-e", "LD_LIBRARY_PATH="}
 
-// cleanUpIn runs script by a shell inside in, as user or the container's own when it is "".
+// cleanUpIn runs script by a shell inside in, as user or the container's own when it is "". It is errNoContainerShell when
+// none of containerShells is in the image.
 func cleanUpIn(run func(args ...string) error, in containerStart, user, script string, args ...string) error {
-	var err error
 	for _, sh := range containerShells {
 		exe := append([]string{"exec"}, cleanUpEnv...)
 		if user != "" {
 			exe = append(exe, "-u", user)
 		}
-		if err = run(append(append(exe, in.id, sh, "-c", script), args...)...); err == nil {
-			return nil
+		err := run(append(append(exe, in.id, sh, "-c", script), args...)...)
+		if err == nil || !lacksShell(err.Error(), sh) {
+			return err
 		}
 	}
-	return err
+	return errNoContainerShell
+}
+
+// lacksShell reports whether said is Docker's answer for an image without sh.
+func lacksShell(said, sh string) bool {
+	return strings.Contains(said, `exec: "`+sh+`"`)
 }
 
 // containerStart is one run of a container. A deploy gives its name to another container, and a restart its process ids to
@@ -111,10 +116,20 @@ func startedContainer(ctx context.Context, docker dockerOutput, name, slug strin
 	if err := json.Unmarshal([]byte(f[3]), &labels); err != nil {
 		return containerStart{}, fmt.Errorf("read the labels of the container %s: %w", name, err)
 	}
-	if owner := cmp.Or(labels[stackLabel], labels[composeProjectLabel], name); slug != "" && stackSlugOf(owner) != slug {
-		return containerStart{}, fmt.Errorf("the container %s on this machine is not this stack's; deploy the stack here first", name)
+	if slug != "" && !isStacks(labels, name, slug) {
+		return containerStart{}, fmt.Errorf("the container %s on this machine is not this stack's by its labels or its name; deploy the stack here, or import the container under its own project", name)
 	}
 	return containerStart{id: f[0], at: f[1]}, nil
+}
+
+// isStacks reports whether a container is the stack's of slug. Its own label decides where there is one. Without, the compose
+// project or the name may say so: a gateway of a project is imported under its own name, and a container started before
+// the label may carry the project its image was built in.
+func isStacks(labels map[string]string, name, slug string) bool {
+	if stack := labels[stackLabel]; stack != "" {
+		return stackSlugOf(stack) == slug
+	}
+	return stackSlugOf(labels[composeProjectLabel]) == slug || stackSlugOf(name) == slug
 }
 
 var notInSlug = regexp.MustCompile("[^a-z0-9]+")
@@ -130,7 +145,7 @@ func dockerSays(ctx context.Context, name string, args ...string) (string, error
 	out, err := exec.CommandContext(ctx, name, args...).Output()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
-		return "", fmt.Errorf("%w: %s", err, exit.Stderr)
+		return "", fmt.Errorf("%w: %s%s", err, out, exit.Stderr)
 	}
 	return string(out), err
 }
@@ -185,7 +200,7 @@ func (c *Client) openContainerShell(ctx context.Context, f Frame, in containerSt
 	t.close()
 	_ = t.cmd.Wait() //nolint:errcheck // killed above; this only collects it
 	said = strings.Join(strings.Fields(said+" "+string(rest)), " ")
-	if strings.Contains(said, `exec: "`+sh+`"`) {
+	if lacksShell(said, sh) {
 		return nil, errNoContainerShell
 	}
 	if !inTime {
@@ -219,7 +234,10 @@ func (c *Client) endContainerShell(ctx context.Context, in containerStart, f Fra
 	if now, err := startedContainer(ctx, dockerSays, in.id, ""); err != nil || now != in {
 		return
 	}
-	run := func(args ...string) error { return exec.CommandContext(ctx, "docker", args...).Run() }
+	run := func(args ...string) error {
+		_, err := dockerSays(ctx, "docker", args...)
+		return err
+	}
 	var err error
 	for _, user := range []string{"", "0"} {
 		if err = cleanUpIn(run, in, user, containerShellEnd, f.ID, session); err == nil {

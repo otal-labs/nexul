@@ -122,7 +122,7 @@ func TestStartContainerPty_SaysWhyNoShellOpens(t *testing.T) {
 	for container, want := range map[string]string{
 		"gone":    "the container gone was not found",
 		"stopped": "the container stopped is not running",
-		"other":   "the container other on this machine is not this stack's; deploy the stack here first",
+		"other":   "the container other on this machine is not this stack's by its labels or its name; deploy the stack here, or import the container under its own project",
 		"scratch": "the image of the container scratch has no shell, so no terminal can open in it",
 	} {
 		_, err := c.startContainerPty(t.Context(), Frame{ID: "t1", Container: container, StackSlug: strings.ReplaceAll(container, "other", "shop"), Cols: 80, Rows: 24})

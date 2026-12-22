@@ -136,14 +136,25 @@ func (e *ShellExecutor) killInContainer(ctx context.Context, in containerStart, 
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), containerKillTimeout)
 	defer cancel()
-	if now, err := startedContainer(ctx, e.output, in.id, ""); err != nil || now != in {
+	now, err := startedContainer(ctx, e.output, in.id, "")
+	if err != nil {
+		e.log.Warn("could not look for a command to stop in its container", "container", in.id, "error", err)
+		return
+	}
+	if now != in {
 		return
 	}
 	run := func(args ...string) error {
 		_, err := e.output(ctx, "docker", args...)
 		return err
 	}
-	if err := cleanUpIn(run, in, "", "kill -s KILL -- -"+strconv.Itoa(pid)); err != nil {
+	kill := "kill -KILL -" + strconv.Itoa(pid) // busybox takes "--" for a process and calls the stop failed
+	err = cleanUpIn(run, in, "", kill)
+	if errors.Is(err, errNoContainerShell) {
+		// The sh on the image's PATH, which started the command as this same user.
+		err = run("exec", in.id, "sh", "-c", kill)
+	}
+	if err != nil {
 		e.log.Warn("could not stop a command in its container", "container", in.id, "error", err)
 	}
 }

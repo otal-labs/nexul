@@ -69,7 +69,7 @@ type Job struct {
 	StackName string `json:"stack_name,omitempty"`
 	Container string `json:"container,omitempty"`
 	// StackSlug and Mask go with one in a container while it is live: what its runner checks the container against, and what
-	// hides the stack's env values in the output that is kept.
+	// hides the stack's env values in a command's output and in what is kept of a terminal's.
 	StackSlug   string            `json:"-"`
 	Mask        *strings.Replacer `json:"-"`
 	RequesterID string            `json:"requester_id"`
@@ -110,7 +110,7 @@ type Container struct {
 	StackName string
 	// StackSlug is what the container's labels or its name must say for it to be the stack's.
 	StackSlug string
-	// Mask hides the stack's env values in what is kept of a terminal's output.
+	// Mask hides the stack's env values.
 	Mask *strings.Replacer
 	// Machine is the name of the machine it runs on.
 	Machine string
@@ -348,6 +348,12 @@ func (l *live) Output(lines []containerlog.Line) {
 	defer l.mu.Unlock()
 	if l.ended {
 		return
+	}
+	if mask := l.asked.Mask; mask != nil {
+		lines = slices.Clone(lines)
+		for i := range lines {
+			lines[i].Line = mask.Replace(lines[i].Line)
+		}
 	}
 	for _, line := range lines {
 		l.lines = append(l.lines, line)
