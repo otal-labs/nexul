@@ -344,6 +344,7 @@ PUT /api/projects/{id}/tests-location gap the project's settings keep its old re
 POST /api/projects/{id}/tickets/{ticketID} live ticket.project_changed
 POST /api/releases live release.created
 PATCH /api/releases/{id} live release.shipped release.updated
+DELETE /api/releases/{id} live release.deleted
 POST /api/releases/{id}/notes live release.updated
 DELETE /api/repositories/installations/{account}/workspaces/{workspaceID} live repository.installation.unassigned
 PUT /api/repositories/installations/{account}/workspaces/{workspaceID} live repository.installation.assigned

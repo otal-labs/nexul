@@ -162,6 +162,7 @@
   "project.setup_changed",
   "project.updated",
   "release.created",
+  "release.deleted",
   "release.shipped",
   "release.updated",
   "repository.installation.assigned",

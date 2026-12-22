@@ -7,10 +7,12 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -24,6 +26,8 @@ type PublicationRepo interface {
 	// SavePublication publishes a folder, or changes only Indexable when it already is.
 	SavePublication(ctx context.Context, p *Publication, evts ...eventbus.OutboxEvent) error
 	DeletePublication(ctx context.Context, folderID string, evts ...eventbus.OutboxEvent) error
+	// DocIsPublic says whether the doc sits in a published folder or has a share link live at now.
+	DocIsPublic(ctx context.Context, docID string, now time.Time) (bool, error)
 	// PublishedBodies returns the bodies of the docs among ids that are unarchived in the folder.
 	PublishedBodies(ctx context.Context, folderID string, ids []string) ([]*Doc, error)
 	// PublishedDocs returns up to limit unarchived docs of the folder by title, with only their ids, titles, versions and
@@ -116,6 +120,41 @@ func (s *Service) folderChanged(ctx context.Context, from, to *Folder) eventbus.
 	}}
 }
 
+// ErrPublicDoc is a save of a run whose words stay private onto a doc anyone can open; it is told where they go instead.
+var ErrPublicDoc = fmt.Errorf("%w: anyone can open this doc, through a public site or a share link, and what this run writes comes from private tickets, "+
+	"so nothing was saved; put the notes in your reply instead, for a person to read first", apperrs.ErrConflict)
+
+// PrivateRuns says which play runs write from private records text no person has read: those never write a public doc nor
+// make one public (ADR 0342). Docs never imports plays (ADR 0017).
+type PrivateRuns interface {
+	WritesPrivately(ctx context.Context, trailID string) (bool, error)
+}
+
+// SetPrivateRuns wires the lookup; without it every run saves as its person does.
+func (s *Service) SetPrivateRuns(r PrivateRuns) { s.privateRuns = r }
+
+// writesPrivately reports a call from such a run; a run that can't be read counts as one.
+func (s *Service) writesPrivately(ctx context.Context) bool {
+	actor, _ := identity.ActorFromCtx(ctx)
+	if actor.Trail == "" || s.privateRuns == nil {
+		return false
+	}
+	private, err := s.privateRuns.WritesPrivately(ctx, actor.Trail)
+	return err != nil || private
+}
+
+// IsPublic says whether anyone can open the doc now, through a published folder or a live share link.
+func (s *Service) IsPublic(ctx context.Context, docID string) (bool, error) {
+	if s.publishing.Repo == nil {
+		return false, nil
+	}
+	public, err := s.publishing.Repo.DocIsPublic(ctx, docID, s.now().UTC())
+	if err != nil {
+		return false, fmt.Errorf("is doc %s public: %w", docID, err)
+	}
+	return public, nil
+}
+
 // publishableFolder reads a folder with its publication, for a caller holding docs:publish in its project.
 func (s *Service) publishableFolder(ctx context.Context, id string) (*Folder, error) {
 	if s.publishing.Repo == nil {
@@ -150,7 +189,7 @@ func (s *Service) requireIntoPublic(ctx context.Context, projectID, folderID str
 	if _, ok := pubs[folderID]; !ok {
 		return nil
 	}
-	if !publisher(ctx) || s.requireFolderDocs(ctx, projectID, folderID, permissions.DocsPublish) != nil {
+	if !s.publisher(ctx) || s.requireFolderDocs(ctx, projectID, folderID, permissions.DocsPublish) != nil {
 		return fmt.Errorf("%w: that folder is published as a public site, so a doc in it is public to anyone; putting one there takes docs:publish", apperrs.ErrForbidden)
 	}
 	return nil

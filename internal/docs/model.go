@@ -38,6 +38,8 @@ type Doc struct {
 	KeepBody  bool `json:"-"`
 	// BasedOn is the version a save's edits were applied to; the save refuses as a conflict once the doc moved past it.
 	BasedOn int `json:"-"`
+	// KeepPrivate refuses the save while anyone can open the doc, asked inside its write (ErrPublicDoc).
+	KeepPrivate bool `json:"-"`
 }
 
 // TrashRetention is how long a doc waits in the trash before the daily retention sweep deletes it for good (ADR 0248).

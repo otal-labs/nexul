@@ -1,13 +1,19 @@
-import { ArchiveIcon, ArchiveRestoreIcon, CircleCheckIcon, CircleDashedIcon, Ellipsis, FileTextIcon, NotebookPenIcon, PencilIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, CircleCheckIcon, CircleDashedIcon, Ellipsis, FileTextIcon, NotebookPenIcon, PencilIcon, SparklesIcon, Trash2Icon } from "lucide-react";
 import { Link } from "react-router";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ActionMenuItem } from "@/components/action/ActionMenuItem";
+import { menuItemClass } from "@/components/MenuItem";
+import { DraftNotesButton } from "@/components/release/DraftNotesButton";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useReleaseNotesPlay } from "@/hooks/PlayHooks";
 import { useListReleaseIntoDoc, useUpdateRelease } from "@/hooks/ReleaseHooks";
+import { useNotesDrafted } from "@/hooks/TrailHooks";
+import { useConfirmDeleteRelease } from "@/hooks/useConfirmDeleteRelease";
 import { useReleaseDialog } from "@/hooks/useReleaseDialog";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
+import { agentPlayPath } from "@/models/Agent";
 import type { Release } from "@/models/Release";
 
 interface ReleaseActionsProps {
@@ -22,6 +28,9 @@ export const ReleaseActions = ({ release }: ReleaseActionsProps) => {
   const openEdit = useReleaseDialog(release.project_id);
   const shipped = release.state === "shipped";
   const projectId = release.project_id;
+  const play = useReleaseNotesPlay(projectId);
+  const drafted = useNotesDrafted(release.notes_doc_id, (play.runnable ?? play.off)?.id);
+  const remove = useConfirmDeleteRelease(release);
 
   return (
     <>
@@ -29,11 +38,12 @@ export const ReleaseActions = ({ release }: ReleaseActionsProps) => {
         <Button variant="outline" size="sm" asChild>
           <Link to={wsPath(`/docs/${release.notes_doc_id}`)}>
             <FileTextIcon />
-            Open list
+            {drafted ? "Open notes" : "Open list"}
           </Link>
         </Button>
       )}
-      {!release.notes_doc_id && (
+      {play.runnable && <DraftNotesButton release={release} play={play.runnable} again={drafted} />}
+      {!release.notes_doc_id && !play.runnable && (
         <ActionButton
           permission="tickets:write"
           projectId={projectId}
@@ -69,10 +79,16 @@ export const ReleaseActions = ({ release }: ReleaseActionsProps) => {
           <ActionMenuItem permission="tickets:write" projectId={projectId} icon={PencilIcon} onSelect={() => void openEdit(release)}>
             Edit
           </ActionMenuItem>
-          {release.notes_doc_id && (
+          {(release.notes_doc_id || play.runnable) && (
             <ActionMenuItem permission="tickets:write" projectId={projectId} icon={NotebookPenIcon} onSelect={() => listIntoDoc.mutate(release.id)}>
-              List again
+              {release.notes_doc_id ? "List again" : "List in a doc"}
             </ActionMenuItem>
+          )}
+          {play.off && (
+            <Link to={wsPath(agentPlayPath("doc", play.off.id))} className={menuItemClass}>
+              <SparklesIcon />
+              Turn on drafted notes
+            </Link>
           )}
           <ActionMenuItem
             permission="tickets:write"
@@ -82,6 +98,9 @@ export const ReleaseActions = ({ release }: ReleaseActionsProps) => {
             onSelect={() => update.mutate({ id: release.id, archived: !release.archived })}
           >
             {release.archived ? "Restore" : "Archive"}
+          </ActionMenuItem>
+          <ActionMenuItem permission="tickets:delete" projectId={projectId} icon={Trash2Icon} destructive onSelect={() => void remove()}>
+            Delete
           </ActionMenuItem>
         </PopoverContent>
       </Popover>

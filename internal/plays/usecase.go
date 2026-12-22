@@ -426,6 +426,8 @@ type Builtin struct {
 	KeepsToolset bool
 	// WritesMemories opts its runs in to writing memories under a narrowed toolset: its instructions do (ADR 0340).
 	WritesMemories bool
+	// Off seeds the play switched off, for a person to turn on.
+	Off bool
 	// AutoPlays are seeded on the play switched off, so a workspace turns them on rather than composing them.
 	AutoPlays []AutoPlayInput
 }
@@ -477,6 +479,8 @@ func Builtins() []Builtin {
 			KeepsToolset: true, Description: healDescription, Instructions: healInstructions},
 		{Key: ClassifyKey, Label: classifyLabel, Type: TypeTicket, ShowWhenStage: &testingStage, Toolset: mcptool.ToolsetTicketsDocs,
 			KeepsToolset: true, Description: classifyDescription, Instructions: classifyInstructions},
+		{Key: DraftNotesKey, Label: draftNotesLabel, Type: TypeDoc, Toolset: mcptool.ToolsetTicketsDocs, KeepsToolset: true, Off: true,
+			Description: draftNotesDescription, Instructions: draftNotesInstructions},
 	}
 }
 
@@ -507,7 +511,7 @@ func (s *Service) SeedDefaults(ctx context.Context, workspaceID string) error {
 		}
 		p := &Play{
 			ID: ids.New(), WorkspaceID: workspaceID, Label: b.Label, Type: b.Type, Description: b.Description,
-			Instructions: instructions, Enabled: true, ShowWhenStage: b.ShowWhenStage, BuiltinKey: b.Key, Repository: RepositoryApp,
+			Instructions: instructions, Enabled: !b.Off, ShowWhenStage: b.ShowWhenStage, BuiltinKey: b.Key, Repository: RepositoryApp,
 			Toolset: mcptool.ToolsetFull, WritesMemories: b.WritesMemories, CreatedAt: now, UpdatedAt: now,
 		}
 		// Instance instructions an admin wrote may call tools the built-in toolset leaves out.

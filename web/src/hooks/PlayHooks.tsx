@@ -11,7 +11,7 @@ import { useChange } from "@/hooks/useChange";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import type { AutoPlay, SaveAutoPlayRequest } from "@/models/AutoPlay";
 import type { ListedPlay, Play, PlayRenameImpact, PlayType, SavePlayFormData, WorkspacePlay } from "@/models/Play";
-import { toSavePlayRequest } from "@/models/Play";
+import { RELEASE_NOTES_KEY, toSavePlayRequest } from "@/models/Play";
 import type { Ticket } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { followEach, type LiveFollower } from "@/lib/live";
@@ -135,6 +135,18 @@ export const useDocBuiltinPlays = (projectId: string) => {
     clarify: plays?.find((p) => p.builtin_key === "clarify"),
     updateDoc: plays?.find((p) => p.builtin_key === "update-doc"),
     toTickets: plays?.find((p) => p.builtin_key === "to-tickets-via-ai"),
+  };
+};
+
+// The seeded Draft release notes play: runnable when the caller may run it on this project, off when it is switched off and
+// they may see that.
+export const useReleaseNotesPlay = (projectId: string) => {
+  const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
+  const { data: applicable } = useFetchApplicablePlays(workspaceId, projectId, "doc", undefined);
+  const { data: plays } = useFetchWorkspacePlays(workspaceId);
+  return {
+    runnable: applicable?.find((p) => p.builtin_key === RELEASE_NOTES_KEY),
+    off: plays?.find((p) => p.builtin_key === RELEASE_NOTES_KEY && !p.enabled && p.can_write),
   };
 };
 

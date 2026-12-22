@@ -49,6 +49,13 @@ const refetchRelease = (client: QueryClient, release: Pick<Release, "id" | "proj
     client.invalidateQueries({ queryKey: [getReleaseKey, release.id], exact: true }),
   ]);
 
+// A deleted release leaves its lists and its tickets' Release rows; its own page keeps what it showed until it is left.
+const forgetRelease = (client: QueryClient, release: Pick<Release, "id" | "project_id">) =>
+  Promise.all([
+    client.invalidateQueries({ queryKey: [getReleasesKey, release.project_id] }),
+    refetchHolding<Release | null>(client, [getTicketReleaseKey], (held) => held?.id === release.id),
+  ]);
+
 interface CreateRelease {
   project_id: string;
   name: string;
@@ -80,6 +87,15 @@ export const useUpdateRelease = () => {
   return useMutation({
     mutationFn: requires("tickets:write", async ({ id, ...patch }: UpdateRelease) => (await api.patch<Release>(`/api/releases/${id}`, patch)).data),
     onSuccess: (release) => refetchRelease(client, release),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+export const useDeleteRelease = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("tickets:delete", async ({ id }: Pick<Release, "id" | "project_id">) => api.delete(`/api/releases/${id}`)),
+    onSuccess: (_, release) => forgetRelease(client, release),
     onError: (error) => toast.error(errorMessage(error)),
   });
 };
@@ -137,6 +153,9 @@ export const releaseFollower: LiveFollower = {
       ticket_id && client.invalidateQueries({ queryKey: [getTicketReleaseKey, ticket_id], exact: true }),
     ]),
   ),
+  "release.deleted": async ({ release }: ReleaseFrame, { client }) => {
+    await Promise.all([forgetRelease(client, release), client.invalidateQueries({ queryKey: [getReleaseKey, release.id], exact: true })]);
+  },
   ...followEach(["ticket.updated", "ticket.status_changed", "ticket.developer_changed", "ticket.finished"], ({ ticket }: TicketFrame, { client }) =>
     refetchListing(client, ticket.id),
   ),

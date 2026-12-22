@@ -295,6 +295,8 @@ type RunnerConfig struct {
 	Answers InterviewAnswers
 	// Rounds is optional; nil means a Clarify run opens no round.
 	Rounds ClarifyRounds
+	// Releases is optional; nil refuses every notes run.
+	Releases ReleaseNotes
 	// Checkouts is optional; nil names every project source with no checkout on the run's computer.
 	Checkouts Checkouts
 	// Background is optional; nil means no ticket shows harness work left running past its turn.
@@ -325,6 +327,7 @@ type Runner struct {
 	targets   TargetReader
 	docs      DocLocker
 	rounds    ClarifyRounds
+	releases  ReleaseNotes
 	projects  ProjectLookup
 	harness   HarnessResolver
 	memories  MemoryReader
@@ -393,7 +396,7 @@ func NewRunner(cfg RunnerConfig) *Runner {
 		cfg.Answers = redactedAnswers{cfg.Answers}
 	}
 	return &Runner{
-		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, projects: cfg.Projects,
+		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, releases: cfg.Releases, projects: cfg.Projects,
 		harness: cfg.Harness, memories: cfg.Memories, threads: redactedThreads{cfg.Threads}, turns: cfg.Turns,
 		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts,
 		pulls: cfg.PullRequests, stacks: cfg.Stacks,
@@ -448,6 +451,8 @@ type target struct {
 	stack    []string
 	// wake is what a pull request moment hands its run: the failing checks or the review's text.
 	wake string
+	// release is a notes run's release and the tickets it may write about.
+	release string
 	// ticketTitle and ticketBody are a ticket's text, which only a triage, test plan or split run is handed.
 	ticketTitle, ticketBody string
 	claimedBy               string

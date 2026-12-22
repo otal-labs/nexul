@@ -64,6 +64,7 @@ type Service struct {
 	runs        RunningPlays
 	retros      Retrospectives
 	publishing  Publishing
+	privateRuns PrivateRuns
 	// mirrors, mirrorTargets and pusher write docs out to a repository (ADR 0301); nil leaves mirroring off.
 	mirrors       MirrorStore
 	mirrorTargets MirrorTargets
@@ -570,6 +571,7 @@ func (s *Service) update(ctx context.Context, id string, title, body *string, op
 	current.RestoredFrom = opts.restoredFrom
 	current.Accepting = opts.accepting
 	current.BasedOn = opts.basedOn
+	current.KeepPrivate = s.writesPrivately(ctx)
 	current.UpdatedAt = s.now().UTC()
 	if err := s.persistUpdate(ctx, current, mentioned, opts.events...); err != nil {
 		return nil, fmt.Errorf("update doc %s: %w", id, err)

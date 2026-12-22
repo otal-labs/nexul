@@ -417,6 +417,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 		Targets:   playsTargetReader{tickets: svc.ticketsSvc, docs: svc.docsSvc, workspace: svc.workspaceSvc, deploy: svc.deploySvc},
 		Docs:      svc.docsSvc,
 		Rounds:    svc.docsSvc,
+		Releases:  playsReleaseNotes{tickets: svc.ticketsSvc, docs: svc.docsSvc},
 		Projects:  playsProjectLookup{memoriesProjectLookup{projects: store.Projects}},
 		Harness:   playsHarnessResolver{svc: svc.pairingSvc},
 		Memories:  playsMemoryReader{svc: svc.memoriesSvc},

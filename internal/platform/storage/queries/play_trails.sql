@@ -112,3 +112,8 @@ SELECT q.target_id FROM play_queue q WHERE q.status = 'queued' AND +q.target_typ
 
 -- name: CountTicketFiledByRun :execrows
 UPDATE play_trails SET tickets_filed = tickets_filed + 1 WHERE id = ? AND tickets_filed < sqlc.arg(most);
+
+-- name: PlayTrailBuiltin :one
+-- The built-in key of a run's play, and whether that play is gone.
+SELECT CAST(COALESCE(p.builtin_key, '') AS TEXT) AS builtin_key, CAST(p.id IS NULL AS INTEGER) AS play_gone
+FROM play_trails t LEFT JOIN plays p ON p.id = t.play_id WHERE t.id = ?;

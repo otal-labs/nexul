@@ -66,6 +66,10 @@ type ReleaseRepo interface {
 	TicketRelease(ctx context.Context, ticketID string) (string, error)
 	// SetTicketRelease puts a ticket in a release, out of any other, or out of every release when releaseID is "".
 	SetTicketRelease(ctx context.Context, ticketID, releaseID string, at time.Time, evts ...eventbus.OutboxEvent) error
+	// ReleaseOfNotes returns the release whose notes doc is docID, ErrNotFound for none.
+	ReleaseOfNotes(ctx context.Context, docID string) (*Release, error)
+	// DeleteRelease removes a release; its tickets leave it and are otherwise untouched.
+	DeleteRelease(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
 	// ShareWorkspace reports whether two projects are in the same workspace.
 	ShareWorkspace(ctx context.Context, projectA, projectB string) (bool, error)
 }
@@ -185,6 +189,18 @@ func (s *Service) UpdateRelease(ctx context.Context, id string, p ReleasePatch) 
 		return nil, fmt.Errorf("update release %s: %w", id, err)
 	}
 	return r, nil
+}
+
+// DeleteRelease removes a release and leaves its tickets and its doc as they are; it needs tickets:delete in its project.
+func (s *Service) DeleteRelease(ctx context.Context, id string) error {
+	r, err := s.release(ctx, id, permissions.TicketsDelete)
+	if err != nil {
+		return err
+	}
+	if err := s.releases.DeleteRelease(ctx, r.ID, releaseEvent(ctx, TopicReleaseDeleted, *r, "")); err != nil {
+		return fmt.Errorf("delete release %s: %w", id, err)
+	}
+	return nil
 }
 
 func (p ReleasePatch) apply(r *Release) (err error) {
@@ -341,16 +357,9 @@ func (s *Service) DraftNotes(ctx context.Context, id string) (*Draft, error) {
 			return nil, fmt.Errorf("%w: release %q is already listed in doc %s; edit that doc, or delete it to list again", apperrs.ErrConflict, r.Name, r.NotesDocID)
 		}
 	}
-	var entries []ReleaseEntry
-	for offset := 0; ; offset += notesPage {
-		page, total, err := s.releaseEntries(ctx, r.ID, paging.Window{Offset: offset, Limit: notesPage})
-		if err != nil {
-			return nil, err
-		}
-		entries = append(entries, page...)
-		if offset+notesPage >= total || len(page) == 0 {
-			break
-		}
+	entries, err := s.allEntries(ctx, r.ID)
+	if err != nil {
+		return nil, err
 	}
 	// The doc is created first, with no ticket in it, so the readers checked are exactly the doc's, folder rules included.
 	title := r.Name + " contents"
@@ -376,6 +385,63 @@ func (s *Service) DraftNotes(ctx context.Context, id string) (*Draft, error) {
 		return nil, fmt.Errorf("link the doc of release %s: %w", id, err)
 	}
 	return &Draft{Release: listed, LeftOut: leftOut, Message: leftOutLine(leftOut)}, nil
+}
+
+// allEntries is every ticket of a release the caller may read, for a list to be written from.
+func (s *Service) allEntries(ctx context.Context, releaseID string) ([]ReleaseEntry, error) {
+	var entries []ReleaseEntry
+	for offset := 0; ; offset += notesPage {
+		page, total, err := s.releaseEntries(ctx, releaseID, paging.Window{Offset: offset, Limit: notesPage})
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, page...)
+		if offset+notesPage >= total || len(page) == 0 {
+			return entries, nil
+		}
+	}
+}
+
+// NotesSource is what the release listed in docID may have its notes written from: the listing DraftNotes writes, of the
+// tickets every reader of the doc may open as of now, and the projects they and the doc sit in. It needs tickets:write
+// in the release's project, and is refused when no ticket is left to write about.
+func (s *Service) NotesSource(ctx context.Context, docID string) (listing string, projectIDs []string, err error) {
+	if s.releases == nil || s.notes == nil {
+		return "", nil, fmt.Errorf("release of doc %s: %w", docID, apperrs.ErrNotFound)
+	}
+	r, err := s.releases.ReleaseOfNotes(ctx, docID)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := s.require(ctx, r.ProjectID, permissions.TicketsWrite); err != nil {
+		return "", nil, err
+	}
+	// The run's token must reach the doc's own project, so every ticket there must be one the doc's readers may open.
+	own, err := s.notes.OpenToReaders(ctx, docID, r.ProjectID, []string{r.ProjectID})
+	if err != nil {
+		return "", nil, fmt.Errorf("check who reads doc %s: %w", docID, err)
+	}
+	if !own[r.ProjectID] {
+		return "", nil, fmt.Errorf("%w: someone who reads the doc of release %q can't open the tickets of its project, so its notes can't be drafted", apperrs.ErrConflict, r.Name)
+	}
+	entries, err := s.allEntries(ctx, r.ID)
+	if err != nil {
+		return "", nil, err
+	}
+	entries, leftOut, err := s.openToDocReaders(ctx, docID, r.ProjectID, entries)
+	if err != nil {
+		return "", nil, err
+	}
+	if len(entries) == 0 {
+		return "", nil, fmt.Errorf("%w: release %q has no ticket that you and everyone who reads its doc can open, so there is nothing to write notes from", apperrs.ErrConflict, r.Name)
+	}
+	projectIDs = []string{r.ProjectID}
+	for _, e := range entries {
+		if !slices.Contains(projectIDs, e.Ticket.ProjectID) {
+			projectIDs = append(projectIDs, e.Ticket.ProjectID)
+		}
+	}
+	return fmt.Sprintf("Release: %s\n\n%s", r.Name, NotesMarkdown(*r, entries, leftOut)), projectIDs, nil
 }
 
 // openToDocReaders keeps the entries whose project every reader of docID may open, and counts the rest.

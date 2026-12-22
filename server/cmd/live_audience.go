@@ -168,6 +168,7 @@ var liveRules = map[string]liveRule{
 	tickets.TopicReleaseCreated:          releaseFrame,
 	tickets.TopicReleaseUpdated:          releaseFrame,
 	tickets.TopicReleaseShipped:          releaseFrame,
+	tickets.TopicReleaseDeleted:          releaseFrame,
 	tickets.TopicMerged:                  ticketIDFrame,
 	tickets.TopicUnmerged:                ticketIDFrame,
 	tickets.TopicMergeProposed:           ticketIDFrame,

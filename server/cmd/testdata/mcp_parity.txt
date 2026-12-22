@@ -545,6 +545,7 @@ GET /api/releases tool project_get
 POST /api/releases tool release_update
 GET /api/releases/{id} legacy
 PATCH /api/releases/{id} tool release_update
+DELETE /api/releases/{id} tool release_update
 POST /api/releases/{id}/notes tool release_update
 GET /api/releases/{id}/tickets legacy
 GET /api/repos/{owner}/{repo} legacy

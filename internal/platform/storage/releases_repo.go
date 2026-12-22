@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
@@ -35,6 +36,27 @@ func (r *TicketsRepo) GetRelease(ctx context.Context, id string) (*tickets.Relea
 		return nil, fmt.Errorf("get release %s: %w", id, notFoundIfNoRows(err))
 	}
 	return toRelease(row), nil
+}
+
+func (r *TicketsRepo) ReleaseOfNotes(ctx context.Context, docID string) (*tickets.Release, error) {
+	row, err := r.q.GetReleaseByNotesDoc(ctx, docID)
+	if err != nil {
+		return nil, fmt.Errorf("get the release of doc %s: %w", docID, notFoundIfNoRows(err))
+	}
+	return toRelease(row), nil
+}
+
+func (r *TicketsRepo) DeleteRelease(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).DeleteRelease(ctx, id)
+		if err != nil {
+			return classifyWriteErr(err)
+		}
+		if n == 0 {
+			return apperrs.ErrNotFound
+		}
+		return enqueueTicketsOutbox(ctx, tx, evts)
+	})
 }
 
 func (r *TicketsRepo) PageReleases(ctx context.Context, projectID string, archived bool, w paging.Window) ([]*tickets.Release, int, error) {

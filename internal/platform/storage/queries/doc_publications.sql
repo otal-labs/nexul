@@ -22,3 +22,7 @@ ORDER BY title COLLATE NOCASE, id LIMIT ?;
 -- name: ListPublishedBodies :many
 SELECT id, body FROM docs
 WHERE folder_id = sqlc.arg(folder_id) AND archived = 0 AND deleted_at IS NULL AND id IN (sqlc.slice('ids'));
+
+-- name: DocIsPublic :one
+SELECT CAST(EXISTS (SELECT 1 FROM docs d JOIN doc_publications p ON p.folder_id = d.folder_id WHERE d.id = sqlc.arg(doc_id))
+    OR EXISTS (SELECT 1 FROM doc_share_links l WHERE l.doc_id = sqlc.arg(doc_id) AND l.expires_at > sqlc.arg(now)) AS INTEGER);

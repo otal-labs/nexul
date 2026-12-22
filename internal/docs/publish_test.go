@@ -55,6 +55,10 @@ func (m *memPublications) SavePublication(_ context.Context, p *Publication, evt
 	return nil
 }
 
+func (m *memPublications) DocIsPublic(context.Context, string, time.Time) (bool, error) {
+	return false, nil
+}
+
 func (m *memPublications) DeletePublication(_ context.Context, folderID string, evts ...eventbus.OutboxEvent) error {
 	delete(m.byID, folderID)
 	m.events = append(m.events, evts...)

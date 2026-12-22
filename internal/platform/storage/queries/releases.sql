@@ -5,6 +5,13 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 -- name: GetRelease :one
 SELECT * FROM releases WHERE id = ?;
 
+-- name: GetReleaseByNotesDoc :one
+SELECT * FROM releases WHERE notes_doc_id = ? AND notes_doc_id <> '' LIMIT 1;
+
+-- name: DeleteRelease :execrows
+-- Its tickets leave it by cascade.
+DELETE FROM releases WHERE id = ?;
+
 -- name: CountReleases :one
 SELECT COUNT(*) FROM releases WHERE project_id = ? AND archived = ?;
 

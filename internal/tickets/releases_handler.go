@@ -48,6 +48,7 @@ func (h *Handler) ReleaseRoutes() http.Handler {
 	mux.HandleFunc("POST /api/releases", h.createRelease)
 	mux.HandleFunc("GET /api/releases/{id}", h.getRelease)
 	mux.HandleFunc("PATCH /api/releases/{id}", h.updateRelease)
+	mux.HandleFunc("DELETE /api/releases/{id}", h.deleteRelease)
 	mux.HandleFunc("GET /api/releases/{id}/tickets", h.releaseTickets)
 	mux.HandleFunc("POST /api/releases/{id}/notes", h.draftNotes)
 	return mux
@@ -92,6 +93,10 @@ func (h *Handler) updateRelease(w http.ResponseWriter, r *http.Request) {
 	}
 	rel, err := h.svc.UpdateRelease(r.Context(), r.PathValue("id"), req)
 	httpx.Reply(w, http.StatusOK, rel, err)
+}
+
+func (h *Handler) deleteRelease(w http.ResponseWriter, r *http.Request) {
+	httpx.NoContent(w, h.svc.DeleteRelease(r.Context(), r.PathValue("id")))
 }
 
 func (h *Handler) releaseTickets(w http.ResponseWriter, r *http.Request) {

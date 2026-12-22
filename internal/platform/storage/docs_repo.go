@@ -161,6 +161,9 @@ func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string
 		if d.BasedOn != 0 && d.BasedOn != int(cur.Version) {
 			return fmt.Errorf("doc %s changed while edits were applied to version %d: %w", d.ID, d.BasedOn, apperrs.ErrConflict)
 		}
+		if err := stillPrivate(ctx, q, d); err != nil {
+			return err
+		}
 		keepStored(d, cur)
 		version, err := q.UpdateDoc(ctx, sqlcgen.UpdateDocParams{
 			Title: d.Title, Body: d.Body, BodyMd: richtext.SearchText(d.Body), Snippet: docSnippet(d.Body),
@@ -185,6 +188,22 @@ func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string
 		}
 		return enqueueDocsOutbox(ctx, tx, events.Of(d))
 	})
+}
+
+// stillPrivate refuses a save that must stay private once anyone can open the doc: a person may have published it since the
+// save was prepared.
+func stillPrivate(ctx context.Context, q *sqlcgen.Queries, d *docs.Doc) error {
+	if !d.KeepPrivate {
+		return nil
+	}
+	public, err := q.DocIsPublic(ctx, sqlcgen.DocIsPublicParams{DocID: d.ID, Now: d.UpdatedAt.Unix()})
+	if err != nil {
+		return fmt.Errorf("is doc %s public: %w", d.ID, err)
+	}
+	if public != 0 {
+		return docs.ErrPublicDoc
+	}
+	return nil
 }
 
 // keepStored fills in what the save leaves alone from the stored row; a restore that then holds something else than its

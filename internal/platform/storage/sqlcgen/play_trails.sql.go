@@ -1103,6 +1103,24 @@ func (q *Queries) MarkPlayQuestionReminded(ctx context.Context, arg MarkPlayQues
 	return result.RowsAffected()
 }
 
+const playTrailBuiltin = `-- name: PlayTrailBuiltin :one
+SELECT CAST(COALESCE(p.builtin_key, '') AS TEXT) AS builtin_key, CAST(p.id IS NULL AS INTEGER) AS play_gone
+FROM play_trails t LEFT JOIN plays p ON p.id = t.play_id WHERE t.id = ?
+`
+
+type PlayTrailBuiltinRow struct {
+	BuiltinKey string
+	PlayGone   int64
+}
+
+// The built-in key of a run's play, and whether that play is gone.
+func (q *Queries) PlayTrailBuiltin(ctx context.Context, id string) (PlayTrailBuiltinRow, error) {
+	row := q.db.QueryRowContext(ctx, playTrailBuiltin, id)
+	var i PlayTrailBuiltinRow
+	err := row.Scan(&i.BuiltinKey, &i.PlayGone)
+	return i, err
+}
+
 const recordTrailMemoryRead = `-- name: RecordTrailMemoryRead :exec
 INSERT INTO trail_memory_reads (trail_id, memory_id, title, read_at)
 SELECT ?1, m.id, m.title, ?2 FROM memories m

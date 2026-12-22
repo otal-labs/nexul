@@ -46,6 +46,8 @@ func TestAsksBefore_ATickedToolGatesEveryCallDoingItsWork(t *testing.T) {
 		{"a role template grants permissions", "ticket_delete", "template_update", `{"kind":"role","body":"x"}`, true},
 		{"a ticket body template does not", "ticket_delete", "template_update", `{"kind":"ticket_body","body":"x"}`, false},
 		{"a test report moves the ticket", "ticket_update", "ticket_test_report", `{"id":"T-1","outcome":"pass"}`, true},
+		{"deleting a release counts as deleting a ticket", "ticket_delete", "release_update", `{"id":"r","delete":true}`, true},
+		{"changing a release does not", "ticket_delete", "release_update", `{"id":"r","delete":false,"name":"2.4"}`, false},
 		{"archiving a doc counts as deleting it", "doc_delete", "doc_update", `{"id":"d","archived":true}`, true},
 		{"restoring a doc may publish it, as its folder may be public", "doc_delete", "doc_update", `{"id":"d","archived":false}`, true},
 		{"moving a doc to the trash is deleting it", "doc_delete", "doc_delete", `{"id":"d"}`, true},

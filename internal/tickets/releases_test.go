@@ -85,6 +85,21 @@ func (f *fakeReleases) SetTicketRelease(_ context.Context, ticketID, releaseID s
 	return nil
 }
 
+func (f *fakeReleases) ReleaseOfNotes(_ context.Context, docID string) (*Release, error) {
+	for _, r := range f.releases {
+		if r.NotesDocID == docID {
+			return r, nil
+		}
+	}
+	return nil, apperrs.ErrNotFound
+}
+
+func (f *fakeReleases) DeleteRelease(_ context.Context, id string, evts ...eventbus.OutboxEvent) error {
+	delete(f.releases, id)
+	f.events = append(f.events, evts...)
+	return nil
+}
+
 func (f *fakeReleases) ShareWorkspace(_ context.Context, a, b string) (bool, error) {
 	return f.otherWorkspace[a] == f.otherWorkspace[b], nil
 }

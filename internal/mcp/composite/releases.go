@@ -12,12 +12,13 @@ import (
 
 type releaseUpdateIn struct {
 	ID         string                `json:"id,omitempty" jsonschema:"The release's id, from project_get; omit it to create one in project_id."`
-	ProjectID  string                `json:"project_id,omitempty" jsonschema:"The project a new release belongs to."`
+	ProjectID  string                `json:"project_id,omitempty" jsonschema:"A new release's project."`
 	Name       *string               `json:"name,omitempty" jsonschema:"Its name, such as 2.4; needed to create one."`
-	Date       *string               `json:"date,omitempty" jsonschema:"Its day, YYYY-MM-DD; an empty string clears it."`
+	Date       *string               `json:"date,omitempty" jsonschema:"Its day, YYYY-MM-DD; empty clears it."`
 	State      *tickets.ReleaseState `json:"state,omitempty" jsonschema:"planned or shipped."`
-	Archived   *bool                 `json:"archived,omitempty" jsonschema:"true archives it, false restores it; its tickets stay as they are."`
-	DraftNotes bool                  `json:"draft_notes,omitzero" jsonschema:"true lists its tickets into a new doc in its project after the other changes."`
+	Archived   *bool                 `json:"archived,omitempty" jsonschema:"true archives it, false restores it."`
+	Delete     bool                  `json:"delete,omitzero" jsonschema:"true deletes it, not its tickets or doc; send only id with it."`
+	DraftNotes bool                  `json:"draft_notes,omitzero" jsonschema:"true lists its tickets into a new doc, after the other changes."`
 }
 
 // changes reports whether the call changes anything besides listing the tickets into a doc.
@@ -28,12 +29,15 @@ func (in releaseUpdateIn) changes() bool {
 func releaseUpdateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 	return mcptool.New("release_update", "Create or update release",
 		"Creates a release, a project's named group of tickets that ship together, when id is omitted, or renames, "+
-			"re-dates, ships, archives or restores one. Tickets join it through ticket_update's release_id, and "+
-			"ticket_list's release_id lists them. draft_notes lists the tickets with their pull requests into a new doc "+
-			"for a person to write the notes from, leaving out any ticket not every reader of that doc may open; it is "+
-			"refused while an earlier list's doc exists, and nothing is published or sent. Returns the release.",
+			"re-dates, ships, archives, restores or deletes one. Tickets join it, and list by it, through "+
+			"release_id on ticket_update and ticket_list. draft_notes lists the tickets with their pull requests into a new doc, "+
+			"leaving out any not every reader of it may open, and is refused while an earlier one exists; the "+
+			"Draft release notes play, run on that doc, writes the notes.",
 		mcptool.Hints{Local: true},
 		func(ctx context.Context, in releaseUpdateIn) (any, error) {
+			if in.Delete {
+				return deleteRelease(ctx, t, in)
+			}
 			r, err := saveRelease(ctx, t, w, in)
 			if err != nil || !in.DraftNotes {
 				return r, err
@@ -44,6 +48,16 @@ func releaseUpdateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			}
 			return drafted, err
 		})
+}
+
+func deleteRelease(ctx context.Context, t *tickets.Service, in releaseUpdateIn) (any, error) {
+	if in.ID == "" || in.ProjectID != "" || in.changes() || in.DraftNotes {
+		return nil, fmt.Errorf("%w: delete takes id alone", apperrs.ErrInvalid)
+	}
+	if err := t.DeleteRelease(ctx, in.ID); err != nil {
+		return nil, err
+	}
+	return mcptool.Gone(in.ID), nil
 }
 
 // saveRelease creates the release when no id is given, then applies the rest as a patch.
