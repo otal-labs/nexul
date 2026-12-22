@@ -28,8 +28,17 @@ type Service struct {
 	noteLive  NoteLive
 	askCaps   AskCaps
 	tickets   TicketRefs
+	bus       Publisher
 	now       func() time.Time
 }
+
+// Publisher sends an event that is not stored: one lost in a restart costs a badge, not a record.
+type Publisher interface {
+	Publish(ctx context.Context, topic string, payload any) error
+}
+
+// SetBus wires where a read is announced; without it a person's other tabs keep their badge until they read again.
+func (s *Service) SetBus(b Publisher) { s.bus = b }
 
 // NoteLive fences a note file write against the note's live room, then resets the room so the write wins (ADR 0109).
 type NoteLive interface {

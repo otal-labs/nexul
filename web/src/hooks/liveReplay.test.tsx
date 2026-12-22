@@ -328,6 +328,20 @@ describe("with the app's socket", () => {
     expect(Object.fromEntries(sent)).toEqual({ '["getTicketsByProject","p-1"]': 1 });
   });
 
+  it("many notices marked read elsewhere read the inbox and its count once", async () => {
+    const { read, push, pass, sent } = openApp();
+    read(["getNotifications", "ws-1"], 50);
+    read(["getUnreadCount", "ws-1"], 50, { count: 10, workspaces: {} });
+    await pass(100);
+    sent.clear();
+    for (let i = 0; i < 10; i++) {
+      push("notification.read_changed", { user_id: "u-1", members_only: true });
+      await pass(20);
+    }
+    await pass(1000);
+    expect([...sent.values()]).toEqual([1, 1]);
+  });
+
   it("a run that finishes during a page load costs each query it moves one more read", async () => {
     const { client, read, push, pass, sent } = openApp();
     client.setQueryData(["getMe"], { user: { id: "u-1" } });

@@ -11,5 +11,5 @@ export const createAfterBurst = (quietMs: number) => {
   };
 };
 
-// A drag on the board saves each card whose place changed on its own.
-export const dragQuietMs = 250;
+// One action can save many rows, each with its own frame: a drag every card it moved, an inbox every notice marked read.
+export const burstQuietMs = 250;

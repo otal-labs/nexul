@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey 
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 
+import { burstQuietMs, createAfterBurst } from "@nexul/client-core/afterBurst";
 import { SubjectType } from "@nexul/client-core/notifications";
 import { requires } from "@nexul/client-core/requires";
 
@@ -157,10 +158,14 @@ interface NotificationCreatedPayload {
 // The inbox and badge of that workspace, and the views across every workspace, which hold it too.
 const showsWorkspace = (workspaceId: string) => ({ queryKey }: { queryKey: QueryKey }) => !queryKey[1] || queryKey[1] === workspaceId;
 
+const afterReads = createAfterBurst(burstQuietMs);
+
 // The inbox groups doc rows by the folder each doc is in now, so a move, rename, or delete regroups them.
 export const notificationFollower: LiveFollower = {
   "notification.created": ({ workspace_id }: NotificationCreatedPayload, { client }) =>
     Promise.all([getNotificationsKey, getUnreadCountKey].map((key) => client.invalidateQueries({ queryKey: [key], predicate: showsWorkspace(workspace_id) }))),
+  // Marking several at once sends a frame each, so the inbox and its count are read once when they stop.
+  "notification.read_changed": (_payload: unknown, { client }) => afterReads("inbox", () => void refreshInbox(client)),
   "doc.moved": ({ doc }: { doc: { id: string } }, { client }) => refetchInboxes(client, (n) => n.subject_type === SubjectType.Doc && n.subject_id === doc.id),
   "doc.folder.updated": ({ folder }: FolderPayload, { client }) =>
     client.setQueriesData<Notification[]>({ queryKey: [getNotificationsKey] }, (rows) =>

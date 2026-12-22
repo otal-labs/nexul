@@ -1527,7 +1527,22 @@ func TestDeleteMessage(t *testing.T) {
 	})
 }
 
-func TestMarkRead(t *testing.T) {
+type fakePublisher struct{ sent []any }
+
+func (f *fakePublisher) Publish(_ context.Context, topic string, payload any) error {
+	f.sent = append(f.sent, topic, payload)
+	return nil
+}
+
+func TestMarkRead_TellsTheReadersOtherAppsAndARefusedOneNobody(t *testing.T) {
+	s, bus := newTestService(newFakeRepo()), &fakePublisher{}
+	s.SetBus(bus)
+	dm, err := s.CreateDM(t.Context(), "w-1", "u-1", []string{"u-2"})
+	require.NoError(t, err)
+	require.ErrorIs(t, s.MarkRead(identity.WithActor(t.Context(), identity.Actor{ID: "u-3"}), dm.ID, "u-3"), apperrs.ErrNotFound)
+	require.Empty(t, bus.sent)
+	require.NoError(t, s.MarkRead(identity.WithActor(t.Context(), identity.Actor{ID: "u-2"}), dm.ID, "u-2"))
+	assert.Equal(t, []any{TopicConversationRead, ConversationReadEvent{UserID: "u-2", ConversationID: dm.ID, MembersOnly: true}}, bus.sent)
 }
 
 func TestGetConversation_DMOutsideItsWorkspace_IsReadByItsParticipantsAlone(t *testing.T) {

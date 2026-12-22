@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
-import { createAfterBurst, dragQuietMs } from "@nexul/client-core/afterBurst";
+import { createAfterBurst, burstQuietMs } from "@nexul/client-core/afterBurst";
 import { requires } from "@nexul/client-core/requires";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 import { pauseReads } from "@nexul/client-core/pausedReads";
@@ -53,7 +53,7 @@ const bothMerged = {
     [p.ticket_id, p.into_id].forEach((id) => void client.invalidateQueries(recordQueries(getTicketKey, id))),
 };
 
-const afterDrag = createAfterBurst(dragQuietMs);
+const afterDrag = createAfterBurst(burstQuietMs);
 
 const intoLists = { patch: (client: QueryClient, p: { ticket?: unknown }) => takeIntoLists(client, p.ticket as Partial<Ticket> | undefined) };
 const intoRecord = { patch: (client: QueryClient, p: { ticket?: unknown }) => takeIntoRecord(client, p.ticket as Partial<Ticket> | undefined) };

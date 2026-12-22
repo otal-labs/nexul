@@ -14,6 +14,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
@@ -33,6 +34,7 @@ type NotificationService struct {
 	mail     MailPreferences
 	dest     *destinations
 	digests  ShippedDigestRepo
+	bus      Publisher
 	stacks   ShippedStacks
 	now      func() time.Time
 }
@@ -72,6 +74,26 @@ func (s *NotificationService) SetTicketProjects(t TicketProjects) { s.tickets = 
 // projects resolves a ticket's or doc's workspace.
 func NewNotificationService(repo NotificationRepo, users UserStore, members WorkspaceMemberStore, access PermissionChecker, projects ProjectReader) *NotificationService {
 	return &NotificationService{repo: repo, users: users, members: members, access: access, projects: projects, now: time.Now}
+}
+
+// Publisher sends an event that is not stored: one lost in a restart costs a badge, not a record.
+type Publisher interface {
+	Publish(ctx context.Context, topic string, payload any) error
+}
+
+// WithBus sets where a read mark is announced; without it a person's other tabs keep their count until they read again.
+func (s *NotificationService) WithBus(b Publisher) *NotificationService {
+	s.bus = b
+	return s
+}
+
+func (s *NotificationService) readChanged(ctx context.Context, userID string) {
+	if s.bus == nil {
+		return
+	}
+	if err := s.bus.Publish(ctx, TopicNotificationReadChanged, NotificationReadChangedEvent{UserID: userID, MembersOnly: true}); err != nil {
+		logging.FromCtx(ctx).Warn("publish inbox read change", "user_id", userID, "error", err)
+	}
 }
 
 // WithDocWatchers sets who a doc's changes notify; without it a doc save notifies only the people it mentions.
@@ -162,6 +184,7 @@ func (s *NotificationService) MarkRead(ctx context.Context, userID, id string) e
 	if err := s.repo.MarkRead(ctx, userID, id, s.now().UTC()); err != nil {
 		return fmt.Errorf("mark notification %s read: %w", id, err)
 	}
+	s.readChanged(ctx, userID)
 	return nil
 }
 
@@ -176,6 +199,7 @@ func (s *NotificationService) MarkUnread(ctx context.Context, userID, id string)
 	if err := s.repo.MarkUnread(ctx, userID, id); err != nil {
 		return fmt.Errorf("mark notification %s unread: %w", id, err)
 	}
+	s.readChanged(ctx, userID)
 	return nil
 }
 
@@ -187,6 +211,7 @@ func (s *NotificationService) MarkAllRead(ctx context.Context, userID, workspace
 	if err := s.repo.MarkAllRead(ctx, userID, strings.TrimSpace(workspaceID), s.now().UTC()); err != nil {
 		return fmt.Errorf("mark all read: %w", err)
 	}
+	s.readChanged(ctx, userID)
 	return nil
 }
 

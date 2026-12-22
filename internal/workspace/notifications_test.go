@@ -477,6 +477,35 @@ func TestNotifMarkRead(t *testing.T) {
 	})
 }
 
+type fakePublisher struct{ sent []any }
+
+func (f *fakePublisher) Publish(_ context.Context, topic string, payload any) error {
+	f.sent = append(f.sent, topic, payload)
+	return nil
+}
+
+func TestReadMarks_TellThePersonsOtherApps(t *testing.T) {
+	ctx := t.Context()
+	told := []any{TopicNotificationReadChanged, NotificationReadChangedEvent{UserID: "u1", MembersOnly: true}}
+	for name, tt := range map[string]struct {
+		mark func(*NotificationService) error
+		want []any
+	}{
+		"read":        {func(s *NotificationService) error { return s.MarkRead(ctx, "u1", "n1") }, told},
+		"unread":      {func(s *NotificationService) error { return s.MarkUnread(ctx, "u1", "n1") }, told},
+		"all read":    {func(s *NotificationService) error { return s.MarkAllRead(ctx, "u1", "") }, told},
+		"not theirs":  {func(s *NotificationService) error { return s.MarkRead(ctx, "u2", "n1") }, nil},
+		"not a thing": {func(s *NotificationService) error { return s.MarkUnread(ctx, "u1", "nope") }, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, bus := newFakeNotifRepo(), &fakePublisher{}
+			repo.notifs["n1"] = &Notification{ID: "n1", UserID: "u1"}
+			assert.Equal(t, tt.want == nil, tt.mark(newTestNotifService(repo, newFakeNotifUsers()).WithBus(bus)) != nil)
+			assert.Equal(t, tt.want, bus.sent)
+		})
+	}
+}
+
 func TestNotifMarkAllRead(t *testing.T) {
 	t.Run("empty user id is invalid", func(t *testing.T) {
 		s := newTestNotifService(newFakeNotifRepo(), newFakeNotifUsers())

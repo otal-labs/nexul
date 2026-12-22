@@ -79,6 +79,10 @@ const unreadQuery = defineQuery({
         void client.invalidateQueries({ queryKey: p.members_only || !p.workspace_id ? [getChatUnreadKey] : [getChatUnreadKey, p.workspace_id] });
       },
     },
+    "chat.conversation.read": {
+      patch: (client, p) =>
+        client.setQueriesData<UnreadCounts>({ queryKey: [getChatUnreadKey] }, (counts) => (counts?.[p.conversation_id] ? { ...counts, [p.conversation_id]: 0 } : counts)),
+    },
     "chat.message.deleted": "all",
     // A moved ticket's thread counts in the workspace it moves to; the frame names projects only, so every count rereads.
     "ticket.project_changed": "all",

@@ -105,6 +105,8 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		{deploy.TopicStackUpdated, deploy.StackEvent{Stack: *stack}, map[string]bool{uReader: true, uPlain: false}},
 		{deploy.TopicStatsSampled, deploy.StatsSampledEvent{Machine: "m1", StackIDs: []string{"stack-gone", f.stack}}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{deploy.TopicStatsSampled, deploy.StatsSampledEvent{Machine: "m1", StackIDs: []string{"stack-gone"}}, map[string]bool{uReader: false, uOwner: false}},
+		{chat.TopicConversationRead, chat.ConversationReadEvent{UserID: uPlain, ConversationID: f.dm.ID, MembersOnly: true}, map[string]bool{uPlain: true, uOwner: false}},
+		{workspace.TopicNotificationReadChanged, workspace.NotificationReadChangedEvent{UserID: uPlain, MembersOnly: true}, map[string]bool{uPlain: true, uOwner: false}},
 		{auth.TopicSessionCreated, auth.SessionChangedEvent{UserID: uPlain}, map[string]bool{uPlain: true, uOwner: false}},
 		{tenancy.TopicWorkspaceUpdated, tenancy.WorkspaceEvent{WorkspaceID: "workspace-default", Name: "Acme", Slug: "acme"}, map[string]bool{uOwner: true, uPlain: true, uOutsider: false}},
 		{access.TopicGrantChanged, access.GrantEvent{ResourceType: "doc", ResourceID: "doc-gone", UserID: uPlain}, map[string]bool{uPlain: true, uOwner: false, uOutsider: false}},

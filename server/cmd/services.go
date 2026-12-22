@@ -348,6 +348,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	// tenancy and roles need each other, so roles starts with a nil member gate, closed via SetMemberGate below.
 	rolesSvc := roles.NewService(store.Roles, nil)
 	chatSvc := chat.NewService(store.Chat, chatThreadGate{projectEntityGate{access: accessSvc, projects: store.Projects, tickets: store.Tickets}})
+	chatSvc.SetBus(bus)
 	// voice never imports chat or connectors directly (ADR 0017); ephemeral occupancy publishes onto bus, not the outbox.
 	voiceSvc := voice.NewService(voice.Config{
 		Conversations: voiceConversations{svc: chatSvc, repo: store.Chat, users: store.Users},
@@ -504,6 +505,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		WithDestinations(store.Destinations, accessSvc, destinationPlaces{stacks: store.Stacks, projects: store.Projects}, workspaceLinks{workspaces: store.Workspaces, instance: dnsSettingsAdapter{store.Settings}}, workspace.NewDestinationClient(netguard.Outbound(privateTargets.DestinationsAllowed)), netguard.Outbound(privateTargets.DestinationsAllowed))
 	notifSvc.SetTicketProjects(workspaceTicketProjects{tickets: store.Tickets})
 	notifSvc.WithShippedDigest(store.Shipped, accessSvc)
+	notifSvc.WithBus(bus)
 	licenseSvc := license.NewService(store.License, dnsSettingsAdapter{store.Settings}.GetInstanceURL).WithGate(accessSvc)
 	brandingSvc := branding.NewService(store.Branding, licenseSvc).WithGate(accessSvc)
 	pushSender := push.New(push.Config{

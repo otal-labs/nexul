@@ -1,7 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { createAfterBurst, dragQuietMs } from "@nexul/client-core/afterBurst";
+import { createAfterBurst, burstQuietMs } from "@nexul/client-core/afterBurst";
 import { requires } from "@nexul/client-core/requires";
 import { isTrailActive } from "@nexul/client-core/trail";
 
@@ -344,7 +344,7 @@ interface PositionPayload {
   project_id: string;
 }
 
-const afterDrag = createAfterBurst(dragQuietMs);
+const afterDrag = createAfterBurst(burstQuietMs);
 
 export const ticketFollower: LiveFollower = {
   "ticket.created": ({ ticket }: TicketPayload, { client }) => ticketCreated(client, ticket),

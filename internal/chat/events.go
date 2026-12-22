@@ -23,6 +23,9 @@ const (
 	TopicBotMessagePosted = "chat.bot_message.posted"
 	// TopicScheduledMessageChanged is a scheduled message saved, sent, or cancelled; it reaches only its author.
 	TopicScheduledMessageChanged = "chat.scheduled_message.changed"
+	// TopicConversationRead is ephemeral: a person read a conversation, so their other tabs and phone drop its badge. It
+	// happens for every message each reader sees, so it goes straight to the bus and is never stored.
+	TopicConversationRead = "chat.conversation.read"
 )
 
 // Topics returns every topic the chat domain publishes.
@@ -38,6 +41,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicMessageReactionsChanged, Payload: MessageReactionsChangedEvent{}},
 		{Name: TopicBotMessagePosted, Payload: BotMessagePostedEvent{}},
 		{Name: TopicScheduledMessageChanged, Payload: ScheduledMessageChangedEvent{}},
+		{Name: TopicConversationRead, Payload: ConversationReadEvent{}, Description: "A person read a conversation up to its newest message. It reaches that person's own open apps alone; integrations and automations never receive it."},
 	}
 }
 
@@ -139,4 +143,11 @@ type ScheduledMessageChangedEvent struct {
 	UserID         string `json:"user_id" jsonschema:"Its author, the only person who sees it before it posts."`
 	Removed        bool   `json:"removed,omitempty" jsonschema:"Set when it is gone: cancelled, sent for the last time, or dropped because its author can no longer post there."`
 	MembersOnly    bool   `json:"members_only" jsonschema:"Always set: a scheduled message is never delivered to integrations or automations."`
+}
+
+// ConversationReadEvent is the payload for chat.conversation.read.
+type ConversationReadEvent struct {
+	UserID         string `json:"user_id" jsonschema:"The person who read it, the only one it reaches."`
+	ConversationID string `json:"conversation_id"`
+	MembersOnly    bool   `json:"members_only" jsonschema:"Always true: what a person has read is never delivered to integrations or automations."`
 }

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import { burstQuietMs, createAfterBurst } from "@nexul/client-core/afterBurst";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
@@ -14,16 +15,21 @@ export const getUnreadCountKey = "getUnreadCount";
 const inWorkspace = (path: string, workspaceId: string | undefined) =>
   `${path}?workspace_id=${encodeURIComponent(workspaceId ?? "")}`;
 
+const afterReads = createAfterBurst(burstQuietMs);
+
+// Marking several at once sends a frame each, so each list is read once when they stop.
+const readElsewhere = (key: string) => ({ patch: (client: QueryClient) => afterReads(key, () => void client.invalidateQueries({ queryKey: [key] })) });
+
 const notificationsQuery = defineQuery({
   key: getNotificationsKey,
   fetch: (workspaceId: string | undefined) => api.get<Notification[]>(inWorkspace("/api/notifications", workspaceId)),
-  refreshes: { "notification.created": "all" },
+  refreshes: { "notification.created": "all", "notification.read_changed": readElsewhere(getNotificationsKey) },
 });
 
 const unreadCountQuery = defineQuery({
   key: getUnreadCountKey,
   fetch: (workspaceId: string | undefined) => api.get<UnreadCount>(inWorkspace("/api/notifications/unread-count", workspaceId)),
-  refreshes: { "notification.created": "all" },
+  refreshes: { "notification.created": "all", "notification.read_changed": readElsewhere(getUnreadCountKey) },
 });
 
 // The Inbox and its tab badge follow the selected workspace, like every other tab.
