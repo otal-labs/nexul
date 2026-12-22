@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
 
 import { api } from "@/api/client";
@@ -28,8 +28,9 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
 }));
 
-const renderSheet = () => {
+const renderSheet = (prepare?: (client: QueryClient) => void) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  prepare?.(client);
   return render(
     <QueryClientProvider client={client}>
       <SignOutSheet />
@@ -59,6 +60,15 @@ describe("SignOutSheet", () => {
     await renderSheet();
 
     expect(screen.getByText("Sign out of nexul.example.com?")).toBeTruthy();
+  });
+
+  test("signing out of this phone says which changes made offline would be lost", async () => {
+    mockParams = { mode: "current" };
+    onlineManager.setOnline(false);
+    await renderSheet((client) => void client.getMutationCache().build(client, { mutationFn: async () => undefined }).execute(undefined));
+
+    expect(await screen.findByText("1 unsent change will be lost.")).toBeTruthy();
+    onlineManager.setOnline(true);
   });
 
   test("signing out everywhere else deletes every other session at once", async () => {

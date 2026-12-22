@@ -174,8 +174,10 @@ as written. In particular:
 - The theme follows the system by default; the Appearance setting calls
   `Uniwind.setTheme`. Both themes define every token.
 - Offline is a state, not an error: the root layout shows `OfflineBanner`
-  while the online manager reports no connection, and paused queries resume on
-  reconnect. There is no offline cache.
+  while the online manager reports no connection, and paused queries and writes
+  resume on reconnect. A write made offline is shown at once and counted in the
+  banner as unsent (`useUnsentChanges`); nothing stores it, so the banner and the
+  sign-out sheet say when it would be lost. There is no offline cache.
 - One API client for the connected instance; components never call it
   directly, only typed hooks do.
   A request has no deadline unless its hook chooses one: a ticket move passes
