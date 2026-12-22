@@ -88,18 +88,23 @@ func (s *Service) OnSessionUpdate(userID, computerID string, u harness.SessionUp
 		logging.Go(s.log, "agent resume turns", func() { s.resumeCut(context.Background(), conv.ID) })
 		return
 	}
-	since := parseSeen(conv.SeenMarker).Since
-	news := u.Working || (u.Latest != "" && u.Latest != since)
-	// A thread from before Nexul kept a marker starts from what is there now, so its past never replays.
-	if since == "" {
-		s.markSeen(ctx, conv.ID, &harness.TurnResult{Marker: u.Latest})
-		news = u.Working
-	}
+	since, news := s.newsSince(ctx, conv, u)
 	if !news {
 		s.releaseFollow(conv.ID)
 		return
 	}
 	logging.Go(s.log, "agent follow", func() { s.follow(conv.ID, u.SessionID, userID, computerID, since) })
+}
+
+// newsSince is the marker the conversation has seen its thread up to, and whether the update tells of anything after it.
+func (s *Service) newsSince(ctx context.Context, conv Conversation, u harness.SessionUpdate) (since string, news bool) {
+	since = parseSeen(conv.SeenMarker).Since
+	if since != "" {
+		return since, u.Working || (u.Latest != "" && u.Latest != since)
+	}
+	// A thread from before Nexul kept a marker starts from what is there now, so its past never replays.
+	s.markSeen(ctx, conv.ID, &harness.TurnResult{Marker: u.Latest})
+	return "", u.Working
 }
 
 // follow runs the catch-up through the follower when it takes it, else as a plain turn, and frees the conversation after.
