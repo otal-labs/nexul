@@ -33,6 +33,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
 	"github.com/otal-labs/nexul/internal/secretscan"
 	"github.com/otal-labs/nexul/internal/tenancy"
@@ -228,6 +229,15 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "deploy.crash_tickets", deploy.TopicCheckFailed, "", svc.deploySvc.HandleCheckFailed)
 	mustSubscribe(ctx, bus, "deploy.crash_tickets", deploy.TopicCheckRecovered, "", svc.deploySvc.HandleCheckRecovered)
 	mustSubscribe(ctx, bus, "deploy.crash_tickets", deploy.TopicCertificateExpiring, "", svc.deploySvc.HandleCertificateExpiring)
+	// Every event that can turn a scorecard rule looks at its stacks again; a rule that starts failing says so.
+	for _, topic := range []string{
+		deploy.TopicStackCreated, deploy.TopicStackUpdated, deploy.TopicOwnershipChanged, deploy.TopicRunbooksChanged, deploy.TopicChecksChanged,
+		deploy.TopicCheckSwitchedOff, deploy.TopicStatusPageChanged, docs.TopicUpdated, docs.TopicTrashed, docs.TopicRestored, docs.TopicMoved, roles.TopicUpdated,
+	} {
+		mustSubscribe(ctx, bus, "deploy.scorecards", topic, "", svc.deploySvc.HandleScorecardChange)
+	}
+	mustSubscribe(ctx, bus, "deploy.campaigns", deploy.TopicCampaignChanged, "", svc.deploySvc.HandleCampaignChanged)
+	mustSubscribe(ctx, bus, "deploy.campaigns", deploy.TopicRuleFailing, "", svc.deploySvc.HandleRuleFailing)
 	// A healthy deploy settles its containers' exposures: an exposure made mid-deploy would otherwise wait for the next one.
 	mustSubscribe(ctx, bus, "dns.exposure_reconcile", deploy.TopicDeployStatusChanged, "", exposureReconcileHandler(svc.deploySvc, svc.dnsSvc))
 

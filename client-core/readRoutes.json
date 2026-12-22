@@ -182,6 +182,7 @@
   "GET /api/projects",
   "GET /api/projects/{id}",
   "GET /api/projects/{id}/access",
+  "GET /api/projects/{id}/campaigns",
   "GET /api/projects/{id}/ci-reports",
   "GET /api/projects/{id}/ci-tests",
   "GET /api/projects/{id}/detail",

@@ -14,8 +14,8 @@ export const latestDeployPath = (stackId: string): string => `/api/stacks/${stac
 export const deployPagePath = (stackId: string, offset: number, failedOnly: boolean): string =>
   `/api/stacks/${stackId}/deploys?limit=${DEPLOY_PAGE_SIZE}&offset=${offset}${failedOnly ? "&status=failed" : ""}`;
 
-// Where the next window starts, or undefined once every deploy is loaded or a window came back empty.
-export const nextDeployOffset = <D>(pages: DeployPage<D>[]): number | undefined => {
+// Where the next window starts, or undefined once every row is loaded or a window came back empty.
+export const nextDeployOffset = (pages: { items: unknown[]; total: number }[]): number | undefined => {
   const last = pages.at(-1);
   const loaded = pages.reduce((n, p) => n + p.items.length, 0);
   if (!last?.items.length || loaded >= last.total) return undefined;

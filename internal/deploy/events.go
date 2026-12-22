@@ -53,6 +53,10 @@ const (
 	// TopicEpisodeAcknowledged and TopicEpisodeUnacknowledged are a person taking up an open episode, or letting it go.
 	TopicEpisodeAcknowledged   = "stack.episode_acknowledged"
 	TopicEpisodeUnacknowledged = "stack.episode_unacknowledged"
+	// TopicRuleFailing is a stack starting to fail a scorecard rule it passed at its last look.
+	TopicRuleFailing = "stack.rule_failing"
+	// TopicCampaignChanged is a project's campaign for a scorecard rule switched on or off, or given another play.
+	TopicCampaignChanged = "stack.campaign_changed"
 	// TopicStatusPageChanged is a project's status page saved, switched on or off, or an incident's summary changed.
 	TopicStatusPageChanged = "stack.status_page_changed"
 	// TopicEpisodeRetrospective is a resolved episode's retrospective written into a doc; only open pages follow it.
@@ -91,6 +95,8 @@ func Topics() []eventbus.Topic {
 		{Name: TopicJobFailed, Payload: JobRunEvent{}},
 		{Name: TopicStatsSampled, Payload: StatsSampledEvent{}},
 		{Name: TopicStatusPageChanged, Payload: StatusPageChangedEvent{}},
+		{Name: TopicRuleFailing, Payload: RuleFailingEvent{}},
+		{Name: TopicCampaignChanged, Payload: CampaignChangedEvent{}},
 	}
 }
 
@@ -256,6 +262,23 @@ type RunbooksChangedEvent struct {
 type OwnershipChangedEvent struct {
 	ProjectID string `json:"project_id" jsonschema:"The stack's project."`
 	StackID   string `json:"stack_id" jsonschema:"The stack whose ownership changed; stack_get reads it."`
+}
+
+// RuleFailingEvent is the stack.rule_failing payload. The instance's backups rule is never one: it covers every stack.
+type RuleFailingEvent struct {
+	WorkspaceID string        `json:"workspace_id" jsonschema:"The workspace of the stack's project."`
+	ProjectID   string        `json:"project_id" jsonschema:"The stack's project."`
+	StackID     string        `json:"stack_id" jsonschema:"The stack that started failing the rule."`
+	StackName   string        `json:"stack_name" jsonschema:"The stack's name."`
+	Rule        ScorecardRule `json:"rule" enum:"owner,runbook,health_check,crash_tickets,error_rate,status_page" jsonschema:"The rule it passed before and fails now."`
+}
+
+// CampaignChangedEvent is the stack.campaign_changed payload.
+type CampaignChangedEvent struct {
+	ProjectID string        `json:"project_id" jsonschema:"The campaign's project."`
+	Rule      ScorecardRule `json:"rule" enum:"owner,runbook,health_check,crash_tickets,error_rate,status_page" jsonschema:"The scorecard rule it files tickets for."`
+	Enabled   bool          `json:"enabled" jsonschema:"Whether it files tickets now."`
+	ActorID   string        `json:"actor_id" jsonschema:"Who changed it."`
 }
 
 // EpisodeAckEvent is the stack.episode_acknowledged, stack.episode_unacknowledged and

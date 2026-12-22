@@ -325,6 +325,7 @@ POST /api/projects/reorder live project.reordered
 DELETE /api/projects/repos/{owner}/{name} gap the project's settings keep its old repositories, tests answer or switch
 DELETE /api/projects/{id} live project.deleted
 PATCH /api/projects/{id} live project.updated
+PUT /api/projects/{id}/campaigns/{rule} live stack.campaign_changed
 PUT /api/projects/{id}/ci-reports gap the project's settings keep its old repositories, tests answer or switch
 PUT /api/projects/{id}/feedback-board live ticket.feedback_changed
 PUT /api/projects/{id}/feedback-board/requests/{request_id} live ticket.feedback_changed

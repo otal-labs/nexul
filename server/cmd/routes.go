@@ -169,6 +169,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	apiMux.Handle("POST /api/machines/{id}/import", deployHandler)
 	apiMux.Handle("GET /api/machines/deployable", deployHandler)
 	// Exact patterns, more specific than the "/api/projects/" subtree the workspace domain claims.
+	apiMux.Handle("GET /api/projects/{id}/campaigns", deployHandler)
+	apiMux.Handle("PUT /api/projects/{id}/campaigns/{rule}", deployHandler)
 	apiMux.Handle("GET /api/projects/{id}/status-page", deployHandler)
 	apiMux.Handle("PUT /api/projects/{id}/status-page", deployHandler)
 	apiMux.Handle("PUT /api/projects/{id}/status-page/incidents/{incident_id}", deployHandler)

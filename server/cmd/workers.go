@@ -10,6 +10,7 @@ import (
 
 	"github.com/otal-labs/nexul/ee/branding"
 	"github.com/otal-labs/nexul/internal/automations"
+	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/platform/config"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
@@ -139,6 +140,10 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	logging.Loop(ctx, logger, "deploySvc.RunRequestCounts", func(ctx context.Context) {
 		svc.deploySvc.RunRequestCounts(ctx, store.CommitsTo(storage.RequestCountWrites...).Next, logger)
 	})
+	// The first look after an upgrade only records where each stack stands; a later start catches what changed meanwhile.
+	if err := svc.deploySvc.LookAtScorecards(ctx, deploy.ScorecardScope{}); err != nil {
+		logger.Warn("couldn't look at the stacks' scorecards", "error", err)
+	}
 	logging.Loop(ctx, logger, "deploySvc.RunChecks", func(ctx context.Context) { svc.deploySvc.RunChecks(ctx, logger) })
 	logging.Loop(ctx, logger, "deploySvc.RunJobs", func(ctx context.Context) { svc.deploySvc.RunJobs(ctx, logger) })
 	logging.Loop(ctx, logger, "integrationsSvc.RunAuditRetention", func(ctx context.Context) {

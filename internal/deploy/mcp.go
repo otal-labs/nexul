@@ -8,12 +8,14 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -35,6 +37,7 @@ func MCPTools(s *Service) []mcptool.Tool {
 		stackGetTool(s),
 		stackCreateTool(s),
 		stackUpdateTool(s),
+		campaignUpdateTool(s),
 		stackDeleteTool(s),
 		stackDeployTool(s),
 		machineImportTool(s),
@@ -42,8 +45,8 @@ func MCPTools(s *Service) []mcptool.Tool {
 }
 
 type deployListIn struct {
-	ID       string `json:"id,omitempty" jsonschema:"One deploy, from this list or stack_deploy's result, returned with its log instead of a page."`
-	LogLines int    `json:"log_lines,omitzero" jsonschema:"With an id, how many of the log's last lines to return, 1 to 1000, default 200."`
+	ID       string `json:"id,omitempty" jsonschema:"One deploy, returned with its log instead of a page."`
+	LogLines int    `json:"log_lines,omitzero" jsonschema:"With an id, the log's last lines to return, 1 to 1000, default 200."`
 	StackID  string `json:"stack_id,omitempty" jsonschema:"Only this stack's deploys, by its id from stack_list."`
 	Status   string `json:"status,omitempty" jsonschema:"Only deploys in this state: pending, running, healthy, or failed."`
 	mcptool.PageArgs
@@ -111,8 +114,8 @@ func deployCancelTool(s *Service) mcptool.Tool {
 }
 
 type stackListIn struct {
-	ProjectID   string        `json:"project_id,omitempty" jsonschema:"Only this project's stacks, by the project's id from project_list. Omit for every stack, the instance's own gateways included."`
-	WorkspaceID string        `json:"workspace_id,omitempty" jsonschema:"Only the stacks of this workspace's projects, by its id from workspace_list; project_id wins when both are given."`
+	ProjectID   string        `json:"project_id,omitempty" jsonschema:"Only this project's stacks. Omit for every stack, the instance's own gateways included."`
+	WorkspaceID string        `json:"workspace_id,omitempty" jsonschema:"Only this workspace's stacks; project_id wins."`
 	Scorecard   bool          `json:"scorecard,omitzero" jsonschema:"True adds scorecards."`
 	Failing     ScorecardRule `json:"failing,omitempty" jsonschema:"Only stacks failing this rule, such as runbook."`
 	mcptool.PageArgs
@@ -124,37 +127,71 @@ func stackListTool(s *Service) mcptool.Tool {
 			"stack_get has its branch deployments, services and recent deploys.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in stackListIn) (any, error) {
-			stacks, err := s.ListScopedStacks(ctx, in.ProjectID, in.WorkspaceID)
+			f, w := stackFilter(in.ProjectID, in.WorkspaceID), in.Window()
+			if in.Scorecard || in.Failing != "" {
+				f.Failing = in.Failing
+				return s.scoredSummaries(ctx, f, w)
+			}
+			stacks, total, err := s.PageStacks(ctx, f, w)
 			if err != nil {
 				return nil, err
 			}
-			if !in.Scorecard && in.Failing == "" {
-				return mcptool.Paginate(toStackSummaries(stacks), in.PageArgs), nil
-			}
-			return s.scoredSummaries(ctx, stacks, in)
+			return mcptool.PageOf(toStackSummaries(stacks), total, w), nil
 		})
 }
 
-// scoredSummaries is stack_list's answer with each stack's scorecard, narrowed to the stacks failing in.Failing.
-func (s *Service) scoredSummaries(ctx context.Context, stacks []*Stack, in stackListIn) (any, error) {
-	if err := s.checkCatalog(in.Failing); err != nil {
-		return nil, err
+// stackFilter narrows to a project when given, else to a workspace.
+func stackFilter(projectID, workspaceID string) StackFilter {
+	f := StackFilter{ProjectID: strings.TrimSpace(projectID), WorkspaceID: strings.TrimSpace(workspaceID)}
+	if f.ProjectID != "" {
+		f.WorkspaceID = ""
 	}
-	entries, err := s.catalogOf(ctx, stacks, in.Failing)
+	return f
+}
+
+// scoredSummaries is stack_list's answer with each stack's scorecard.
+func (s *Service) scoredSummaries(ctx context.Context, f StackFilter, w paging.Window) (any, error) {
+	stacks, total, err := s.scoredStacks(ctx, &f, w)
 	if err != nil {
 		return nil, err
 	}
-	byID := make(map[string]*Stack, len(stacks))
-	for _, st := range stacks {
-		byID[st.ID] = st
+	entries, err := s.catalogOf(ctx, stacks)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]stackSummary, 0, len(entries))
-	for _, e := range entries {
-		summary := toStackSummary(byID[e.ID])
+	for i, e := range entries {
+		summary := toStackSummary(stacks[i])
 		summary.Scorecard = &e.Scorecard
 		out = append(out, summary)
 	}
-	return mcptool.Paginate(out, in.PageArgs), nil
+	return mcptool.PageOf(out, total, w), nil
+}
+
+type campaignUpdateIn struct {
+	ProjectID string        `json:"project_id" jsonschema:"The project."`
+	Rule      ScorecardRule `json:"rule,omitempty" jsonschema:"The rule, such as runbook; omit to only list."`
+	Enabled   bool          `json:"enabled,omitzero" jsonschema:"True switches it on."`
+	PlayID    string        `json:"play_id,omitempty" jsonschema:"A ticket play they name as the fix."`
+}
+
+func campaignUpdateTool(s *Service) mcptool.Tool {
+	return mcptool.New("campaign_update", "Update campaign",
+		"Files a ticket per stack failing a scorecard rule, now and as more fail. Off, it files no more. Returns the project's campaigns.",
+		mcptool.Hints{Idempotent: true, Local: true},
+		func(ctx context.Context, in campaignUpdateIn) (any, error) {
+			read := func() ([]Campaign, error) { return s.Campaigns(ctx, in.ProjectID) }
+			if in.Rule != "" {
+				read = func() ([]Campaign, error) {
+					return s.SetCampaign(ctx, in.ProjectID, Campaign{Rule: in.Rule, PlayID: in.PlayID, Enabled: in.Enabled})
+				}
+			}
+			list, err := read()
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"campaigns": list}, nil
+		})
 }
 
 type stackGetIn struct {
@@ -1127,7 +1164,7 @@ type machineImportIn struct {
 	ProjectID  string          `json:"project_id" jsonschema:"The project the adopted stacks belong to, by id from project_list."`
 	Stacks     []importStackIn `json:"stacks,omitempty" jsonschema:"Compose projects to adopt, each as one stack, as machine_discover grouped them."`
 	Standalone []string        `json:"standalone,omitempty" jsonschema:"Names of standalone containers to adopt, each as a stack of one."`
-	Gateways   []string        `json:"gateways,omitempty" jsonschema:"Names of cloudflared containers to adopt as stacks and as gateways with their routed hostnames."`
+	Gateways   []string        `json:"gateways,omitempty" jsonschema:"cloudflared containers to adopt as stacks and as gateways with their hostnames."`
 }
 
 type importResult struct {

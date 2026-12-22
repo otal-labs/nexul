@@ -65,6 +65,7 @@ import { emailFollower } from "@/hooks/EmailHooks";
 import { playTracesFollower } from "@/hooks/PlayTracesHooks";
 import { shippedDigestFollower, shippedFollower } from "@/hooks/ShippedHooks";
 import { statusPageFollower } from "@/hooks/StatusPageHooks";
+import { campaignFollower } from "@/hooks/CampaignHooks";
 import { errorFollower } from "@/hooks/ErrorHooks";
 import { statusFollower } from "@/hooks/StatusHooks";
 import { sweepFollower } from "@/hooks/SweepHooks";
@@ -173,6 +174,7 @@ const followers: LiveFollower[] = [
   stackJobFollower,
   episodeFollower,
   statusPageFollower,
+  campaignFollower,
   feedbackBoardFollower,
   intakeFormFollower,
   emailFollower,

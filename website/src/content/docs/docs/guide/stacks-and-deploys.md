@@ -189,7 +189,7 @@ Agents change it with `stack_update` and `watching`, which needs only read acces
 
 ## Catalog and scorecards
 
-**Catalog**, in the sidebar under the workspace, is one table of every stack you can read: its owner, the repository it builds from, its last deploy, its health, its open crash tickets, its runbooks and its score. A stack you can't read never shows. Health is **Down** while a service is down or a switched-on check fails, **Degraded** while the error rate is over its rule, and **Up** otherwise. Filter by name, owner or repository, by project, by health, or by a rule the stack fails, such as **No runbook**. The filters stay in the address, so a filtered view is a link you can share.
+**Catalog**, in the sidebar under the workspace, is one table of every stack you can read: its owner, the repository it builds from, its last deploy, its health, its open crash tickets, its runbooks and its score. A stack you can't read never shows. Health is **Down** while a service is down or a switched-on check fails, **Degraded** while the error rate is over its rule, and **Up** otherwise. Filter by name, owner or repository, by project, by health, or by a rule the stack fails, such as **No runbook**. The filters stay in the address, so a filtered view is a link you can share. The header counts the stacks the filters keep and how many of them pass every rule, and **Show more** adds the next fifty.
 
 The score counts how many of the rules a stack passes, such as `5/7`; select it to see the ones it misses:
 
@@ -201,7 +201,17 @@ The score counts how many of the rules a stack passes, such as `5/7`; select it 
 - **Backups**: the instance's backups are on. They cover every stack at once, so this rule passes or fails for all of them together. Only people who can read the instance's settings are scored on it; everyone else is scored out of six.
 - **Status page**: the status page of the stack's own project lists it, and the page has an address.
 
-Each rule is read from those settings when the catalog loads; nothing is stored and nothing runs on a schedule. A page left open keeps what it read, so after fixing a rule elsewhere, open the catalog again or reload it to see the new score. The rules are fixed, the score has no history, and there is no notice when a rule starts failing. Agents ask `stack_list` with `scorecard` set to true for each stack's score, and with `failing` set to a rule, such as `runbook`, for only the stacks that fail it.
+Each rule is read from those settings when the catalog loads. A page left open follows a stack that starts failing a rule; after fixing a rule elsewhere, open the catalog again or reload it to see the new score. The rules are fixed and the score has no history.
+
+When a stack starts failing a rule it passed, Nexul sends the event `stack.rule_failing` with the stack and the rule, for an [automation](/docs/guide/automations/) or a webhook. It is sent once each time the rule turns: unlinking the last runbook sends it, and a stack that never had one doesn't. The instance's backups send none, since they are no stack's own. Agents ask `stack_list` with `scorecard` set to true for each stack's score, and with `failing` set to a rule, such as `runbook`, for only the stacks that fail it.
+
+### Campaigns
+
+A campaign closes one gap across a project. In the catalog, pick a **project** and a rule its stacks fail, such as **No runbook**, and switch **Campaign** on. It is off until someone does. Each stack in the project failing that rule then gets one ticket saying what is missing and how to add it, assigned to whoever the stack's [ownership](#ownership) names. While the campaign is on, a stack that starts failing the rule gets a ticket too, unless its last one is still open.
+
+Pick a play and the tickets name it as the way to fix the gap; a person still presses it on the ticket. The tickets are filed by the instance, so they start no [auto play](/docs/guide/plays/#auto-plays) waiting for **Ticket created**.
+
+Switching the campaign off files no more tickets and leaves the ones it filed. A ticket doesn't close by itself once its stack passes. A stack created while a campaign is on gets no ticket for what it never had, until the campaign is switched on again. Backups have no campaign: they are one switch for the whole instance. Changing a campaign needs permission to change stacks and to write tickets; agents use `campaign_update`.
 
 In the [phone app](/docs/guide/phone-app/), **Catalog** sits at the top of **Deploys**: each stack with its health and score. Tap a score to list the rules the stack misses, or a rule's chip, such as **No runbook**, to keep only the stacks missing it. The phone rescores as soon as a check, a runbook, an alert switch, a status page or a deploy changes; an owner change shows the next time the app comes to the front.
 

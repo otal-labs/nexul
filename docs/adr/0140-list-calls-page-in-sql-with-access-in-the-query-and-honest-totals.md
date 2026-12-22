@@ -43,7 +43,7 @@ reading more until it fills, which leaves the total unknowable; and keeping the 
 Lists that still page in memory: those that arrive whole from GitHub or Cloudflare (`pull_request_list`,
 `repository_list`, `dns_zone_list`, `dns_record_list`, `dns_tunnel_list`); configuration-sized ones (`workspace_list`,
 `project_list`, `account_list`, `invitation_list`, `permission_overwrite_list`, `automation_list`,
-`play_list`, `stack_list`, `machine_list`, `computer_list`, `gateway_list`, `exposure_list`, `botwebhook_list`);
+`play_list`, `machine_list`, `computer_list`, `gateway_list`, `exposure_list`, `botwebhook_list`);
 `mention_search`, whose results are bounded. `conversation_list` pages in SQL too: doc and ticket threads are decided
 by access in the query, and its channels, DMs, and project threads, which the team sizes, are checked row by row before
 paging. Its HTTP twin, `GET /api/chat/conversations`, pages when asked with `limit` or `offset` and otherwise answers the

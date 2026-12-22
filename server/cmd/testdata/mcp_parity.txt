@@ -509,7 +509,9 @@ DELETE /api/projects/{id} tool project_delete
 GET /api/projects/{id} tool project_get
 PATCH /api/projects/{id} tool project_update
 GET /api/projects/{id}/access legacy
+GET /api/projects/{id}/campaigns tool campaign_update
 GET /api/projects/{id}/ci-reports legacy
+PUT /api/projects/{id}/campaigns/{rule} tool campaign_update
 PUT /api/projects/{id}/ci-reports legacy
 GET /api/projects/{id}/ci-tests legacy
 GET /api/projects/{id}/detail tool project_get

@@ -389,6 +389,13 @@ func (f *fakeStackRepo) ListReached(ctx context.Context, projectID, workspaceID 
 	return out, nil
 }
 
+// Page pages ListReached; the filters are tested over real storage.
+func (f *fakeStackRepo) Page(ctx context.Context, q StackFilter, scope DeployScope, w paging.Window) ([]*Stack, int, error) {
+	all, err := f.ListReached(ctx, q.ProjectID, q.WorkspaceID, scope)
+	start := min(w.Offset, len(all))
+	return all[start:min(start+w.Limit, len(all))], len(all), err
+}
+
 func (f *fakeStackRepo) ListByProject(_ context.Context, projectID string) ([]*Stack, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

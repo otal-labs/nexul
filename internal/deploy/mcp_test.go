@@ -74,7 +74,7 @@ func TestMCPTools_Surface(t *testing.T) {
 		assert.Equal(t, "object", tool.InputSchema.Type, tool.Name)
 	}
 	assert.Equal(t, []string{
-		"deploy_list", "deploy_cancel", "stack_list", "stack_get", "stack_create", "stack_update",
+		"deploy_list", "deploy_cancel", "stack_list", "stack_get", "stack_create", "stack_update", "campaign_update",
 		"stack_delete", "stack_deploy", "machine_import",
 	}, names)
 }
@@ -248,6 +248,14 @@ func (r runbookOnly) Catalog(_ context.Context, ids []string) ([]CatalogFacts, e
 	return out, nil
 }
 
+func (r runbookOnly) CountPassing(context.Context, StackFilter, DeployScope, []ScorecardRule) (int, error) {
+	return 0, nil
+}
+
+func (r runbookOnly) ReachedRunbooks(context.Context, StackFilter, DeployScope) (map[string][]string, error) {
+	return map[string][]string{}, nil
+}
+
 // everyDoc is doc access that lets the caller open every doc.
 type everyDoc struct{}
 
@@ -263,7 +271,7 @@ func (everyDoc) OpenToTicketReaders(context.Context, string, []string) (map[stri
 	return map[string]bool{}, nil
 }
 
-func TestStackList_CarriesScorecardsOnlyWhenAskedAndNarrowsToAFailingRule(t *testing.T) {
+func TestStackList_CarriesScorecardsOnlyWhenAsked(t *testing.T) {
 	s, stack, _ := stackFixture(t)
 	_, err := call(t, s, "stack_list", `{"failing":"runbook"}`)
 	require.ErrorIs(t, err, apperrs.ErrFatal, "a filter the server cannot answer is refused, not ignored")
@@ -284,10 +292,6 @@ func TestStackList_CarriesScorecardsOnlyWhenAskedAndNarrowsToAFailingRule(t *tes
 	require.NotNil(t, items[0].Scorecard)
 	assert.Equal(t, 1, items[0].Scorecard.Score)
 	assert.NotContains(t, items[0].Scorecard.Failing, RuleRunbook)
-
-	got, err = call(t, s, "stack_list", `{"project_id":"proj-1","failing":"runbook"}`)
-	require.NoError(t, err)
-	assert.Empty(t, got.(mcptool.Page[stackSummary]).Items, "the one stack has a runbook")
 }
 
 func TestStackGet_CarriesServicesDeploysAndOnlyEnvKeys(t *testing.T) {

@@ -109,6 +109,8 @@ func TestRows_ListToolsReadOnlyTheirPage(t *testing.T) {
 		`INSERT INTO conversation_participants (conversation_id, user_id, created_at) SELECT printf('ct-%05d', i), 'u-owner', 1 FROM n`,
 		`INSERT INTO deploys (id, service, target, image, status, strategy, created_at, updated_at, stack_id)
 			SELECT printf('dep-%05d', i), 'web', 'm1', 'web:' || i, 'healthy', 'run', 1700000000 + i, 1700000000 + i, 'stack-1' FROM n`,
+		`INSERT INTO stacks (id, project_id, name, slug, machine, strategy, created_at, updated_at)
+			SELECT printf('st-%05d', i), 'project-general', printf('svc %05d', i), printf('svc-%05d', i), 'm1', 'run', 1, 1 FROM n`,
 		`INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, created_at)
 			SELECT printf('n-%05d', i), 'u-owner', 'workspace-default', 'ticket_assigned', 'ticket', printf('t-%05d', i), 'Ticket', 0, 1700000000 + i FROM n`,
 		`INSERT INTO memories (id, workspace_id, project_id, title, when_to_use, body, created_at, updated_at, published_version, published_title)
@@ -140,6 +142,8 @@ func TestRows_ListToolsReadOnlyTheirPage(t *testing.T) {
 		{"doc_list", `{}`, uReader},
 		{"doc_list", `{"query":"rollback"}`, uOwner},
 		{"deploy_list", `{}`, uOwner},
+		{"stack_list", `{}`, uOwner},
+		{"stack_list", `{"failing":"runbook"}`, uReader},
 		{"conversation_list", `{"workspace_id":"workspace-default"}`, uOwner},
 		{"notification_list", `{"offset":1500}`, uOwner},
 		{"memory_list", `{"project_id":"project-general"}`, uOwner},

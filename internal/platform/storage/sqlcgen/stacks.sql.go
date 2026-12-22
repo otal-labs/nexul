@@ -441,6 +441,65 @@ func (q *Queries) ListStacksByDerivedFrom(ctx context.Context, derivedFrom strin
 	return items, nil
 }
 
+const listStacksByIDs = `-- name: ListStacksByIDs :many
+SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed FROM stacks WHERE id IN (SELECT value FROM json_each(?1))
+`
+
+func (q *Queries) ListStacksByIDs(ctx context.Context, ids interface{}) ([]Stack, error) {
+	rows, err := q.db.QueryContext(ctx, listStacksByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Stack
+	for rows.Next() {
+		var i Stack
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Name,
+			&i.Slug,
+			&i.Machine,
+			&i.Strategy,
+			&i.ComposePath,
+			&i.Env,
+			&i.DockerNetwork,
+			&i.Ports,
+			&i.Mounts,
+			&i.Command,
+			&i.BuildRepoOwner,
+			&i.BuildRepoName,
+			&i.BuildBranch,
+			&i.BuildDockerfile,
+			&i.BuildComposePath,
+			&i.BranchDeployRules,
+			&i.DerivedFrom,
+			&i.Branch,
+			&i.Managed,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CrashTickets,
+			&i.ErrorRateEnabled,
+			&i.ErrorRatePercent,
+			&i.ErrorRateMinutes,
+			&i.ErrorRateMinRequests,
+			&i.CrashNoticeConversationID,
+			&i.CrashNoticeBotID,
+			&i.SecretsChanged,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStacksByName = `-- name: ListStacksByName :many
 SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed FROM stacks WHERE name = ? ORDER BY created_at
 `
