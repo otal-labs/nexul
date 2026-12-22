@@ -3,8 +3,11 @@ package live
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -30,6 +33,9 @@ const WriteTimeout = 10 * time.Second
 // sendBuffer is how many frames a socket may fall behind before it is dropped; it reconnects and refetches.
 const sendBuffer = 64
 
+// heldFrames is how many frames wait for sockets still opening; past it a socket misses the oldest, as if none were held.
+const heldFrames = 256
+
 // Audience prepares a frame once and returns the check that decides whether it may reach the person behind one socket;
 // the check's ctx carries them as the actor, and one frame's checks run on one goroutine.
 type Audience func(topic string, payload any) func(ctx context.Context) bool
@@ -42,6 +48,34 @@ type Hub struct {
 	sockets  map[string]int
 	audience Audience
 	gone     func(userID string)
+	// seq numbers every published frame. While a socket may still open from a mark, the frames since are held for it.
+	seq       int64
+	held      []heldFrame
+	holdFor   time.Duration
+	holdUntil time.Time
+}
+
+type heldFrame struct {
+	seq   int64
+	at    time.Time
+	topic string
+	data  []byte
+}
+
+type markKey struct{}
+
+// WithMark opens the socket behind ctx from mark: it is first sent the frames published since.
+func WithMark(ctx context.Context, mark int64) context.Context {
+	return context.WithValue(ctx, markKey{}, mark)
+}
+
+// Mark is where the feed stands now, for a socket that opens within d. What its client reads after it holds every
+// earlier frame, so between the two nothing is missed.
+func (h *Hub) Mark(d time.Duration) int64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.holdFor, h.holdUntil = d, time.Now().Add(d)
+	return h.seq
 }
 
 type client struct {
@@ -80,8 +114,12 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c := &client{ws: conn, userID: actor.ID, send: make(chan []byte, sendBuffer)}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	logging.Go(h.log, "live write loop", func() { h.writeLoop(ctx, c) })
-	h.add(c)
+	held := h.add(r.Context(), c)
+	logging.Go(h.log, "live write loop", func() {
+		if h.writeHeld(ctx, c, held) {
+			h.writeLoop(ctx, c)
+		}
+	})
 	h.log.Info("browser ws connected", "remote", r.RemoteAddr)
 
 	// Drain inbound until the peer closes; browsers send nothing, but reading
@@ -105,12 +143,7 @@ func (h *Hub) Publish(ctx context.Context, topic string, payload any) error {
 	if err != nil {
 		return err
 	}
-	h.mu.Lock()
-	clients := make([]*client, 0, len(h.clients))
-	for c := range h.clients {
-		clients = append(clients, c)
-	}
-	h.mu.Unlock()
+	clients := h.takeFrame(topic, data)
 	// A person's tabs and phone share one read check per frame, and the frame is prepared once for everyone; agent streams publish at token rate.
 	allowed := make(map[string]bool, len(clients))
 	var check func(context.Context) bool
@@ -137,11 +170,33 @@ func (h *Hub) Publish(ctx context.Context, topic string, payload any) error {
 	return nil
 }
 
-func (h *Hub) add(c *client) {
+// takeFrame numbers a frame, holds it while a socket may still open from a mark, and returns the sockets open now. One
+// lock covers all three, so a socket gets each frame from the held ones or live, never both or neither.
+func (h *Hub) takeFrame(topic string, data []byte) []*client {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.seq++
+	now := time.Now()
+	if now.Before(h.holdUntil) {
+		h.held = append(h.held, heldFrame{seq: h.seq, at: now, topic: topic, data: data})
+	}
+	h.held = slices.DeleteFunc(h.held, func(f heldFrame) bool {
+		return f.seq <= h.seq-heldFrames || now.Sub(f.at) > h.holdFor
+	})
+	return slices.Collect(maps.Keys(h.clients))
+}
+
+// add opens c to the frames published from now on, and returns the held ones since the mark ctx carries.
+func (h *Hub) add(ctx context.Context, c *client) []heldFrame {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.clients[c] = struct{}{}
 	h.sockets[c.userID]++
+	mark, marked := ctx.Value(markKey{}).(int64)
+	if !marked {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(h.held), func(f heldFrame) bool { return f.seq <= mark })
 }
 
 // remove forgets c, once however often it is called, and tells gone when it was its person's last socket.
@@ -162,6 +217,25 @@ func (h *Hub) remove(c *client) {
 	}
 }
 
+// writeHeld sends the frames held for a client, and reports whether it is still connected. Who may read each is asked
+// now, not when it was published, since access can end while a socket opens.
+func (h *Hub) writeHeld(ctx context.Context, c *client, held []heldFrame) bool {
+	viewer := identity.WithActor(ctx, identity.Actor{ID: c.userID})
+	for _, f := range held {
+		var frame struct {
+			Payload json.RawMessage `json:"payload"`
+		}
+		if err := json.Unmarshal(f.data, &frame); err != nil {
+			h.log.Error("held frame does not decode", "topic", f.topic, "error", err)
+			continue
+		}
+		if h.audience(f.topic, frame.Payload)(viewer) && !h.write(ctx, c, f.data) {
+			return false
+		}
+	}
+	return true
+}
+
 // writeLoop sends a client's queued frames in order until its connection ends; a failed write drops the client.
 func (h *Hub) writeLoop(ctx context.Context, c *client) {
 	for {
@@ -169,12 +243,20 @@ func (h *Hub) writeLoop(ctx context.Context, c *client) {
 		case <-ctx.Done():
 			return
 		case data := <-c.send:
-			if err := c.ws.WriteWithin(ctx, WriteTimeout, websocket.MessageText, data); err != nil {
-				h.log.Warn("browser ws write failed; dropping client", "error", err)
-				h.remove(c)
-				_ = c.ws.CloseNow() //nolint:errcheck // the read loop sees the close and ends the connection
+			if !h.write(ctx, c, data) {
 				return
 			}
 		}
 	}
+}
+
+func (h *Hub) write(ctx context.Context, c *client, data []byte) bool {
+	err := c.ws.WriteWithin(ctx, WriteTimeout, websocket.MessageText, data)
+	if err == nil {
+		return true
+	}
+	h.log.Warn("browser ws write failed; dropping client", "error", err)
+	h.remove(c)
+	_ = c.ws.CloseNow() //nolint:errcheck // the read loop sees the close and ends the connection
+	return false
 }

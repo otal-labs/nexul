@@ -1,11 +1,12 @@
 import { eventFixtures, TOPICS } from "@otal-labs/nexul-sdk/events";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook } from "@testing-library/react-native";
+import { focusManager, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ReactNode } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 
+import { api } from "@/api/client";
 import { getMeKey } from "@/hooks/AuthHooks";
 import { getDueTicketsKey, getMeetingKey, getMeetingsKey } from "@/hooks/CalendarHooks";
 import { getChatConversationsKey, getChatMessagesKey, getChatUnreadKey } from "@/hooks/ChatHooks";
@@ -436,6 +437,28 @@ describe("useLiveEvents", () => {
 
     expect(FakeSocket.all).toHaveLength(2);
     expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  // The server sends a socket what changed since its ticket, so a read that went out before the ticket could miss a change.
+  test("a return to the front asks for the socket's ticket before it reads, even when the reads' listener comes first", async () => {
+    jest.useRealTimers();
+    appStateListeners.push((status) => focusManager.setFocused(status === "active"));
+    const sent: string[] = [];
+    jest.mocked(api.post).mockImplementation(async () => {
+      sent.push("ticket");
+      return { ticket: "wst_a" };
+    });
+    const client = new QueryClient();
+    await renderHook(() => (useLiveEvents(), useQuery({ queryKey: ["board"], queryFn: async () => sent.push("read"), notifyOnChangeProps: [] })), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await act(async () => appStateChange("background"));
+    sent.length = 0;
+
+    await act(async () => appStateChange("active"));
+
+    await waitFor(() => expect(sent).toEqual(["ticket", "read"]));
+    focusManager.setFocused(undefined);
   });
 });
 

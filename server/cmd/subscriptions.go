@@ -435,6 +435,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	audience, memo := liveAudienceMemo(svc)
 	liveHub.SetAudience(audience)
 	liveHub.SetGone(memo.Forget)
+	svc.authSvc.SetLiveMark(liveHub.Mark)
 	watchOpenSockets(ctx, bus, store, svc, logger)
 	for _, topic := range bridgedLiveTopics {
 		mustSubscribe(ctx, bus, "live.push", topic, " for live push", func(ctx context.Context, ev eventbus.Event) error {

@@ -283,6 +283,8 @@ type Service struct {
 	hold time.Duration
 	// tickets holds the tickets a WebSocket opens with in place of its credential.
 	tickets *socketTickets
+	// liveMark is where the live feed stands, kept open for a socket that opens in time; see SetLiveMark.
+	liveMark func(time.Duration) int64
 }
 
 // WelcomeReader reads a person's Welcome wizard progress without auth importing the welcome domain (ADR 0017).

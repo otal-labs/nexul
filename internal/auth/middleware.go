@@ -9,6 +9,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/live"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/opensocket"
 )
@@ -201,12 +202,12 @@ func (s *Service) RequireWS(next http.Handler) http.Handler {
 			httpx.WriteError(w, apperrs.ErrUnauthorized)
 			return
 		}
-		token, ok := s.socketCredential(r)
+		ticket, ok := s.socketCredential(r)
 		if !ok {
 			httpx.WriteError(w, apperrs.ErrUnauthorized)
 			return
 		}
-		user, ses, pat, err := s.authenticate(r, token)
+		user, ses, pat, err := s.authenticate(r, ticket.credential)
 		if err != nil || mcpOnly(pat) {
 			httpx.WriteError(w, apperrs.ErrUnauthorized)
 			return
@@ -228,17 +229,20 @@ func (s *Service) RequireWS(next http.Handler) http.Handler {
 		if pat != nil {
 			ctx = context.WithValue(ctx, tokenCtxKey, pat)
 		}
+		if ticket.mark != nil {
+			ctx = live.WithMark(ctx, *ticket.mark)
+		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
 // socketCredential is the credential a socket opens with: a ticket it spends, or, from a client older than tickets,
 // the credential itself in ?token= (kept for one release window).
-func (s *Service) socketCredential(r *http.Request) (string, bool) {
+func (s *Service) socketCredential(r *http.Request) (socketTicket, bool) {
 	q := r.URL.Query()
 	if ticket := strings.TrimSpace(q.Get("ticket")); ticket != "" {
 		return s.redeemSocketTicket(ticket)
 	}
 	token := strings.TrimSpace(q.Get("token"))
-	return token, token != ""
+	return socketTicket{credential: token}, token != ""
 }
