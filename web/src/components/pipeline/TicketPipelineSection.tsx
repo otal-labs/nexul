@@ -5,12 +5,13 @@ import { pipelineOpen } from "@nexul/client-core/pipelines";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { microheaderClass } from "@/components/Microheader";
 import { PipelineProgress } from "@/components/pipeline/PipelineProgress";
 import { StartPipelineDialog } from "@/components/pipeline/StartPipelineDialog";
+import { TicketWorkSection } from "@/components/ticket/TicketWorkSection";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useFetchPipelineRun, useFetchPipelines } from "@/hooks/PipelineHooks";
+import { useActionState } from "@/hooks/useActionState";
 import type { Ticket } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -25,15 +26,13 @@ export const TicketPipelineSection = ({ ticket }: TicketPipelineSectionProps) =>
   const { data: pipelines } = useFetchPipelines(workspaceId, canRead);
   const { data: run, error } = useFetchPipelineRun(ticket.id);
   const [picked, setPicked] = useState("");
-  const startable = run !== undefined && !(run && pipelineOpen(run)) && !!pipelines?.length;
+  const mayStart = useActionState({ permission: "plays:run", projectId: ticket.project_id }).state !== "hidden";
+  const startable = mayStart && run !== undefined && !(run && pipelineOpen(run)) && !!pipelines?.length;
   const starting = pipelines?.find((p) => p.id === picked);
   if (!run && !startable && !error) return null;
 
   return (
-    <section aria-labelledby="ticket-pipeline" className="space-y-2">
-      <h2 id="ticket-pipeline" className={`${microheaderClass} px-2`}>
-        Pipeline
-      </h2>
+    <TicketWorkSection title="Pipeline">
       {error && <ErrorDisplay error={error} title="Couldn't load the pipeline." />}
       {run && <PipelineProgress run={run} projectId={ticket.project_id} />}
       {startable && (
@@ -55,6 +54,6 @@ export const TicketPipelineSection = ({ ticket }: TicketPipelineSectionProps) =>
           {starting && <StartPipelineDialog pipeline={starting} ticketId={ticket.id} onClose={() => setPicked("")} />}
         </div>
       )}
-    </section>
+    </TicketWorkSection>
   );
 };

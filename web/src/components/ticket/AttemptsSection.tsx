@@ -4,10 +4,10 @@ import { personLabel } from "@nexul/client-core/person";
 import { waitingLines } from "@nexul/client-core/playQueue";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { microheaderClass } from "@/components/Microheader";
 import { TrailDetail } from "@/components/play/TrailDetail";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { PRChip } from "@/components/ticket/PRChip";
+import { TicketWorkSection } from "@/components/ticket/TicketWorkSection";
 import { Button } from "@/components/ui/button";
 import { useFetchAttempts, useKeepAttempt, useUnkeepAttempt } from "@/hooks/AttemptHooks";
 import { useFetchMe } from "@/hooks/AuthHooks";
@@ -91,7 +91,7 @@ const AttemptsPress = ({ press, workspaceId, onOpen }: AttemptsPressProps) => {
   const mine = me?.user.id === press.person_id;
 
   return (
-    <div className="rounded-lg border border-border">
+    <div className="mx-2 rounded-lg border border-border">
       <div className="flex items-center justify-between gap-2 border-b border-border px-2 py-1.5 text-xs">
         <p className="min-w-0 truncate text-muted-foreground">
           <span className="font-medium text-foreground">{press.play_label}</span> · {personLabel(lookup(press.person_id))}
@@ -123,13 +123,10 @@ export const AttemptsSection = ({ ticketId, workspaceId }: AttemptsSectionProps)
   if (!error && (!presses || presses.length === 0)) return null;
 
   return (
-    <section className="space-y-2">
-      <div className="flex h-5 items-center px-2">
-        <h2 className={microheaderClass}>Attempts</h2>
-      </div>
+    <TicketWorkSection title="Attempts">
       {error && <ErrorDisplay error={error} title="Couldn't load the attempts." />}
       {presses?.map((press) => <AttemptsPress key={press.id} press={press} workspaceId={workspaceId} onOpen={setOpenTrailId} />)}
       <TrailDetail trailId={openTrailId} onClose={() => setOpenTrailId(null)} />
-    </section>
+    </TicketWorkSection>
   );
 };

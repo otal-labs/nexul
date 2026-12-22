@@ -3,8 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
-import { TicketFieldRows } from "@/components/ticket/TicketFieldRows";
+import { TicketPropertiesPanel } from "@/components/ticket/TicketPropertiesPanel";
 import { ticketFieldFollower } from "@/hooks/TicketFieldHooks";
+import { useEmptyPropertiesStore } from "@/stores/emptyPropertiesStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { followFrame } from "@/test/followFrame";
 import { makeTicket } from "@/test/makeTicket";
@@ -22,15 +23,20 @@ const answer = (fields: unknown[], values: unknown[]) =>
     withOwner((url: string) => Promise.resolve({ data: { "/api/ticket-fields": fields, "/api/tickets/t-1/fields": values }[url] ?? [] })),
   );
 
-const renderRows = (client = testClient()) => renderWithClient(<TicketFieldRows ticket={makeTicket({ id: "t-1", project_id: "p-1" })} />, client);
+const renderRows = (client = testClient()) => 
+  renderWithClient(
+    <TicketPropertiesPanel ticket={makeTicket({ id: "t-1", project_id: "p-1" })} onTransition={vi.fn()} onSetType={vi.fn()} onAddLabel={vi.fn()} onRemoveLabel={vi.fn()} />,
+    client,
+  );
 
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
+  useEmptyPropertiesStore.setState({ open: { "": true } });
   vi.mocked(api.get).mockReset();
   vi.mocked(api.patch).mockReset().mockResolvedValue({ data: {} });
 });
 
-describe("TicketFieldRows", () => {
+describe("a project's own fields in the properties", () => {
   it("draws nothing and reads no values for a project whose fields are all removed", async () => {
     answer([{ ...area, removed: true }], []);
     renderRows();

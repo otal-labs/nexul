@@ -17,7 +17,7 @@ Open **Agent → Ticket plays → Pipelines** and press **New pipeline**. Name i
 
 ### Start it on a ticket
 
-Under **Pipeline** beside the ticket, pick it. Before anything runs you see every step and who decides each gate; **Start on my computer** agrees to that list. If someone changed the pipeline since you opened it, it is refused and shows you the new list. You must be allowed to run every play in it there.
+Under **Pipeline** below the ticket's description, pick it. Before anything runs you see every step and who decides each gate; **Start on my computer** agrees to that list. If someone changed the pipeline since you opened it, it is refused and shows you the new list. You must be allowed to run every play in it there.
 
 Its plays run **as you, on your own computers, with your tokens**, one after the other, never on a computer someone shared with you. Each waits in your queue like a play you [assigned](/docs/guide/running-plays/#assign-a-ticket-to-an-agent). A ticket has one open pipeline at a time.
 
@@ -55,7 +55,7 @@ A split leaves at most 20 sub-tickets under one ticket, counting those already t
 
 ## Run a goal's pieces
 
-Once you have read the plan, **Run the sub-tickets** under the goal's **Sub-tickets** approves running them: pick a ticket play and how many may run at once, 1 to 10. It needs permission to change tickets in the project and to run the play. Each piece is then queued as soon as nothing blocks it.
+Once you have read the plan, **Run the sub-tickets**, under **Sub-tickets** below the goal's description, approves running them: pick a ticket play and how many may run at once, 1 to 10. It needs permission to change tickets in the project and to run the play. Each piece is then queued as soon as nothing blocks it.
 
 **Approving pays for nobody but you, and only if you say so.** A run spends the computer and agent tokens of the person it runs as, so a piece starts only for someone who agreed to run it:
 

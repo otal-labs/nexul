@@ -8,6 +8,7 @@ import { ticketMoveRequest } from "@/api/ticketMoveRequest";
 import { TicketPropertiesPanel } from "@/components/ticket/TicketPropertiesPanel";
 import { TicketStatus, type Ticket } from "@/models/Ticket";
 import { withOwner } from "@/test/viewer";
+import { useEmptyPropertiesStore } from "@/stores/emptyPropertiesStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { renderWithClient } from "@/test/renderWithClient";
 
@@ -63,6 +64,7 @@ const renderPanel = (props: Partial<ComponentProps<typeof TicketPropertiesPanel>
 
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
+  useEmptyPropertiesStore.setState({ open: { "": true } });
   vi.mocked(api.get).mockReset();
   vi.mocked(api.patch).mockReset();
   vi.mocked(api.post).mockReset();

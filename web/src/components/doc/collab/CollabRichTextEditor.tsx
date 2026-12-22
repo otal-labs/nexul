@@ -10,10 +10,27 @@ interface CollabRichTextEditorProps
   session: CollabSession;
 }
 
+// The editor mounts empty and fills a frame or two later; the static body's height is held meanwhile, so what sits under
+// it doesn't jump up and back.
+const HOLD_MS = 500;
+const holdHeight = (shown: HTMLElement | null) => {
+  if (!shown) return;
+  return () => {
+    const frame = shown.parentElement;
+    if (!frame) return;
+    frame.style.minHeight = `${shown.offsetHeight}px`;
+    setTimeout(() => (frame.style.minHeight = ""), HOLD_MS);
+  };
+};
+
 // A body joined to its live room, read-only until its replay lands so typing into the empty doc never merges over it.
 export const CollabRichTextEditor = ({ session, ...editor }: CollabRichTextEditorProps) => (
-  <>
-    {!session.synced && <DocBodyView body={editor.value} pageAuthor={editor.pageAuthor} holdOutsideImages={editor.holdOutsideImages} />}
+  <div>
+    {!session.synced && (
+      <div ref={holdHeight}>
+        <DocBodyView body={editor.value} pageAuthor={editor.pageAuthor} holdOutsideImages={editor.holdOutsideImages} />
+      </div>
+    )}
     {session.synced && (
       <RichTextEditor
         key={session.key}
@@ -33,5 +50,5 @@ export const CollabRichTextEditor = ({ session, ...editor }: CollabRichTextEdito
         }}
       />
     )}
-  </>
+  </div>
 );

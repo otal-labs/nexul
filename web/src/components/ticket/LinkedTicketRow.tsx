@@ -21,7 +21,7 @@ interface LinkedTicketRowProps {
   removeLabel?: string;
   /** Why this link can't go now, which locks the remove. */
   blocked?: string | undefined;
-  /** A second line under the ticket, such as its run. */
+  /** A second line under the ticket, such as its run; beside it where the row is wide. */
   footer?: ReactNode;
 }
 
@@ -65,7 +65,7 @@ export const LinkedTicketRow = ({ ticket, waiting = false, onRemove, hostProject
       {onRemove && (
         <RemoveLinkButton projectId={hostProjectId} label={removeLabel ?? `Remove link to ${key}`} onRemove={onRemove} blocked={blocked} />
       )}
-      {footer && <div className="basis-full pb-1 pl-5.5">{footer}</div>}
+      {footer && <div className="basis-full pb-1 pl-5.5 @2xl/work:basis-auto @2xl/work:pb-0 @2xl/work:pl-0">{footer}</div>}
     </li>
   );
 };

@@ -26,6 +26,18 @@ export const useFetchTicketFieldValues = (ticketId: string, enabled: boolean) =>
     enabled,
   });
 
+// The fields a ticket's page shows with the value each holds, "" for none; a project without any reads no values.
+export const useTicketFieldsShown = (ticket: Pick<Ticket, "id" | "project_id">) => {
+  const fields = useFetchProjectTicketFields(ticket.project_id);
+  const shown = fields.data?.filter((field) => !field.removed) ?? [];
+  const values = useFetchTicketFieldValues(ticket.id, shown.length > 0);
+  return {
+    error: fields.error ?? values.error,
+    isPending: fields.isPending || (shown.length > 0 && values.isPending),
+    fields: values.data ? shown.map((field) => ({ field, value: values.data.find((v) => v.field_id === field.id)?.value ?? "" })) : [],
+  };
+};
+
 interface CreateTicketField {
   project_id: string;
   name: string;

@@ -1062,8 +1062,14 @@ picked note open on the left at the body's measure, headed as its dialog is,
 and a Notes rail of rows (file, time, the summary clamped to two lines) with
 the picked one on the active edge, in place of the ticket's rail; the newest
 opens first. Ticket holds the body, open on the panel with no card and held to
-a 68ch measure (a card around it only framed the empty editing space), then,
-once the ticket has a thread, its three latest lines behind a hairline: a
+a 68ch measure (a card around it only framed the empty editing space), then
+what is going on on the ticket, at the column's full width and each behind a
+hairline with its microheader (`TicketWorkSection`): a split goal's
+sub-tickets with their runs (ten rows, then "Show N more"; from 42rem a piece's
+run sits on its row, narrower under it), the pipeline and the attempts. Each is
+there only when it has something to show, the pipeline also when the viewer may
+start one. While a gate waits on the viewer the Ticket tab carries the update
+dot, so Thread says so too. Then, once the ticket has a thread, its three latest lines behind a hairline: a
 `Thread` microheader with an "Open thread" link, and one line each (a 20px
 avatar, the name, a mono time, the text muted and truncated; a system line has
 no avatar or name; a question or secret request says what it asks). Thread
@@ -1072,10 +1078,15 @@ inside another page (the Inbox split view) fills its detail pane with the same
 tabs. The rail is a run of sections, each a mono uppercase microheader with its
 one action trailing as a ghost `+`, compact rows, and a muted one-line sentence
 when empty ("No bugs reported."), ordered by what decides where the ticket
-stands: Properties (Status, Developer, Tester, Due, Labels wrapping inline,
-Category, Type), Links (each group shows five rows and the rest behind a
-muted "Show N more"), Development, Reviews, Testing, Plays, then
-Attachments, Bugs and Trail, and a muted mono foot line, "created 17 Aug by
+stands: Properties (Status, Type, then Developer, Tester, Due, Priority, Labels
+wrapping inline, Category, Release and the project's own fields), Links (each
+group shows five rows and the rest behind a muted "Show N more"; sub-tickets are
+one line, "Sub-tickets · 1 of 7 done", their list being under the body), Development, Reviews, Testing, Plays, then
+Attachments, Bugs and Trail. Two or more properties without a value fold behind one
+row, "8 empty properties" (`PropertyFold`), closed at first; it opens them right
+after itself, so Tab goes on into them, and the browser remembers it per person for
+every ticket. One emptied while the ticket is open stays in sight, and one filled in
+where it stands does not move. Last a muted mono foot line, "created 17 Aug by
 <reporter>". A play is one line, its full prompt in the tooltip, ending in its
 latest run's state icon and mono time. Plays is stage-bound, so it is
 absent, not empty, when no play applies to the ticket's stage, unless an auto play waits there:
@@ -2212,6 +2223,7 @@ The web app's pattern decisions, each with what it was picked over.
 | Board header: the title and its count line only (2026-10-28) — reversed 2026-10-29 | Against the five-colour stage bar beside the title, then a stage legend without the bar, a full-width stage strip and a stat row of stages: the bar was the loudest shape on the board and competed with the project's name; the legend's project-wide counts (Backlog 28) sat beside a lane's column counts (Backlog 6) and read as a contradiction; the strip and the row cost 50 to 80px of height on the page where height is cards. The breadcrumb and the 36px project mark went too: the sidebar's switchers show both, and the green mark was the largest colour block in the header, louder than Create |
 | The board is one grid: stage row once, lanes as bands, Done folded (2026-10-28) | Agreed by a review council after six score-driven rounds left it at 6: each lane had drawn its own five-column board, so the stage headers repeated per lane, a one-card stage stretched to the tallest stage in its lane, one lane filled 1440×900, and Done took a fifth of the width. Against dropping lanes for a category label (lanes carry per-category collapse and drag to recategorise) and against no wells (with lanes as bands the stages need their columns). Replaces the folded 72px and 128px rails and the per-lane column headers |
 | The ticket page keeps its standing on screen: a header strip in the board card's marks, the rail beside Ticket and Thread, Details below 52rem (2026-10-28) | The blockers, the pull request and the test result sat below the fold of a rail ordered by data type, the rail fell under the whole body at 768 and left the Thread tab entirely, and the meta line repeated the status while leaving out what the card shows. Against one scroll with the thread under the body (the thread is its own virtualised scroller with its own path, so the body shows its three latest lines instead) and against moving the rail inward off the panel edge (it stays where every issue page puts it) |
+| What is going on on a ticket sits under its body, and the rail folds the properties without a value (2026-12-22) | A pipeline waiting on you, the attempts to pick from and a goal's pieces started near or below the fold of a 24rem rail, under up to thirteen properties that mostly read None, while the main column stood empty. Against keeping them in the rail above Properties: a piece's run and its button took two lines each there, and the properties fell below the fold instead. Against folding every property: Status and Type decide what to do next. Against moving a property up the moment it is filled in: it left from under the keyboard |
 | An empty column is a 72px rail with its name in two lines (2026-10-28) | Against a 160px column with its full header (two of them still took a fifth of the board to say No tickets), a 40px well of mark and count (In progress and Testing could not be told apart), a 40px strip with the name set vertically (the rotated names were the hardest text on the board to read and broke the stages' left-to-right sweep), an empty column at the full width, and narrowing a stage only when every lane is empty: with all five stages on screen, In progress and Testing were two 220px columns of "No tickets" splitting the work into islands, and a stage empty in every lane almost never happens on a real board. Narrowing per lane lets the columns of two lanes sit at different x, which the repeated column headers in each lane make readable |
 | Board lanes as 32px bars and columns that fit the panel (2026-10-28) | Against a lane header ruled off with a 56px done bar and 288px columns capped at five cards: the columns scrolled inside the page, so a lane showed four cards and the fifth stage sat off the right edge at 1440. Flexible columns down to 220px fit all five stages, and the page scroll carries the cards |
 | Palettes theme the accent and the field | A palette's primary becomes its brand, so Ocean is blue and Grove is green everywhere the ember was, field included |

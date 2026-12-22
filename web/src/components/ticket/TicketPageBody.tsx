@@ -4,15 +4,19 @@ import { TicketThreadMenu } from "@/components/chat/TicketThreadMenu";
 import { TicketThreadSection } from "@/components/chat/TicketThreadSection";
 import { TicketNotesTab } from "@/components/note/TicketNotesTab";
 import { PageTabs, PageTabsContent, type PageTab } from "@/components/PageTabs";
+import { TicketPipelineSection } from "@/components/pipeline/TicketPipelineSection";
 import { TicketChangesTab } from "@/components/diff/TicketChangesTab";
+import { AttemptsSection } from "@/components/ticket/AttemptsSection";
 import { TicketDetail } from "@/components/ticket/TicketDetail";
 import { TicketDetailsToggle } from "@/components/ticket/TicketDetailsToggle";
 import { ticketBodyLayout, ticketPageLayout } from "@/components/ticket/ticketPageLayout";
 import { TicketRail } from "@/components/ticket/TicketRail";
+import { TicketSubTicketsSection } from "@/components/ticket/TicketSubTicketsSection";
 import { TicketThreadPreview } from "@/components/ticket/TicketThreadPreview";
 import { TicketVisualTab } from "@/components/visual/TicketVisualTab";
 import { useFetchTicketNotes } from "@/hooks/NoteHooks";
 import { useFetchTicketLinks } from "@/hooks/TicketHooks";
+import { useFetchPipelineRun } from "@/hooks/PipelineHooks";
 import { useTicketRunState } from "@/hooks/TrailHooks";
 import { useFetchVisualCheck } from "@/hooks/VisualCheckHooks";
 import { useActionState } from "@/hooks/useActionState";
@@ -42,6 +46,7 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
   const { data: links } = useFetchTicketLinks(ticket.id);
   const prs = links?.prs ?? [];
   const waiting = useTicketRunState(ticket.project_id, ticket.id) === "waiting";
+  const { data: pipeline } = useFetchPipelineRun(ticket.id);
   const { current, tabPath } = useTabPath();
   const onNotes = hasNotes && current === "notes";
   const showsChanges = useActionState({ permission: "repos:code", projectId: ticket.project_id }).state === "live" && prs.length > 0;
@@ -57,7 +62,7 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
   const detailsId = useId();
 
   const tabs: PageTab[] = [
-    { value: "ticket", label: "Ticket" },
+    { value: "ticket", label: "Ticket", dot: pipeline?.can_decide ? "a gate waits for your decision" : undefined },
     { value: "thread", label: "Thread", hidden: !hasThread, dot: waiting ? "needs your answer" : undefined },
     { value: "changes", label: "Changes", hidden: !showsChanges },
     { value: "visual", label: "Visual", hidden: !hasVisual, dot: unapproved ? "pictures to approve" : undefined },
@@ -89,6 +94,9 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
             >
               <PageTabsContent value="ticket" className={layout.ticketTab}>
                 {article}
+                <TicketSubTicketsSection ticket={ticket} />
+                <TicketPipelineSection ticket={ticket} />
+                <AttemptsSection ticketId={ticket.id} workspaceId={workspaceId} />
                 {hasThread && <TicketThreadPreview workspaceId={workspaceId} ticketId={ticket.id} threadPath={tabPath("thread")} />}
               </PageTabsContent>
               {hasThread && (
