@@ -309,7 +309,7 @@ func TestAuthorizeURL_Configured_ReturnsProviderURL(t *testing.T) {
 
 func TestCompleteOAuth_ComingSoon_Rejected(t *testing.T) {
 	svc, _ := testService(t, &fakeOAuthClient{configured: true}, nil)
-	svc.await("state", "google", "u1")
+	svc.await("state", "google", "u1", signInTTL)
 	if _, err := svc.CompleteOAuth(context.Background(), "google", "state", "code"); !errors.Is(err, apperrs.ErrInvalid) {
 		t.Fatalf("CompleteOAuth(google) = %v, want ErrInvalid", err)
 	}
@@ -322,7 +322,7 @@ func TestCompleteOAuth_SavesCredentials(t *testing.T) {
 	}}
 	svc, store := testService(t, oauth, func() time.Time { return now })
 
-	svc.await("state", "github", "user-1")
+	svc.await("state", "github", "user-1", signInTTL)
 	if _, err := svc.CompleteOAuth(context.Background(), "github", "state", "code"); err != nil {
 		t.Fatalf("CompleteOAuth: %v", err)
 	}
@@ -535,5 +535,30 @@ func TestAccessToken_NotExpired_NoRefresh(t *testing.T) {
 	}
 	if token != "at1-still-valid" {
 		t.Fatalf("accessToken = %q, want unchanged at1-still-valid", token)
+	}
+}
+
+// One person's starts never crowd out their newest, nor anybody else's.
+func TestStartOAuth_KeepsAPersonsNewestSignIns(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	oauth := &fakeOAuthClient{configured: true, exchangeTS: &TokenSet{AccessToken: "at1", ExpiresIn: time.Hour}}
+	svc, _ := testService(t, oauth, func() time.Time { return now })
+	start := func(userID string) string {
+		now = now.Add(time.Second)
+		got, err := svc.StartOAuth(t.Context(), "github", userID)
+		require.NoError(t, err)
+		return got.State
+	}
+	bob := start("bob")
+	var alice []string
+	for range maxSignIns + 1 {
+		alice = append(alice, start("alice"))
+	}
+
+	_, err := svc.CompleteOAuth(t.Context(), "github", alice[0], "code")
+	require.ErrorIs(t, err, errSignInState)
+	for _, state := range append(alice[1:], bob) {
+		_, err := svc.CompleteOAuth(t.Context(), "github", state, "code")
+		require.NoError(t, err)
 	}
 }

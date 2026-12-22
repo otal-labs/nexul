@@ -214,6 +214,25 @@ func TestOAuthCallback_CompletesOnlyASignInItsStarterMayStillMake(t *testing.T) 
 	}
 }
 
+func TestOAuthCallback_CancelledAtTheProvider_SaysSoPlainly(t *testing.T) {
+	h, _ := newTestHandler(t, &fakeOAuthClient{configured: true})
+	state := startSignIn(t, h)
+	req := httptest.NewRequest("GET", "/auth/connectors/github/callback?error=access_denied&state="+url.QueryEscape(state.Value), nil)
+	req.AddCookie(state)
+	rec := httptest.NewRecorder()
+	h.PublicRoutes().ServeHTTP(rec, req)
+
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "the provider sent no authorization code — try connecting again", loc.Query().Get("error"))
+}
+
+// The instance is at an https address behind a proxy that ends TLS, so the request itself arrives without it.
+func TestOAuthStart_BehindATLSProxy_SetsASecureCookie(t *testing.T) {
+	h, _ := newTestHandler(t, &fakeOAuthClient{configured: true})
+	assert.True(t, startSignIn(t, h).Secure)
+}
+
 func TestOAuthCallback_AStateCompletesOneSignIn(t *testing.T) {
 	oauth := &fakeOAuthClient{configured: true, exchangeTS: &connectors.TokenSet{AccessToken: "at1", ExpiresIn: time.Hour}}
 	h, _ := newTestHandler(t, oauth)
@@ -355,7 +374,7 @@ func TestOAuthCallback_NotInstalled_ForwardsToInstall(t *testing.T) {
 
 func TestOAuthCallback_AfterTheInstall_ConnectsForWhoeverStartedIt(t *testing.T) {
 	oauth := &fakeOAuthClient{configured: true, exchangeErr: &connectors.NotInstalledError{InstallURL: "https://github.com/apps/my-app/installations/new"}}
-	h, store := newTestHandler(t, oauth)
+	h, store, who := newSignInHandler(t, oauth)
 	var fresh *http.Cookie
 	for _, c := range comeBack(h, "github", startSignIn(t, h)).Result().Cookies() {
 		if c.MaxAge > 0 {
@@ -363,6 +382,7 @@ func TestOAuthCallback_AfterTheInstall_ConnectsForWhoeverStartedIt(t *testing.T)
 		}
 	}
 	require.NotNil(t, fresh)
+	who.now = who.now.Add(23 * time.Hour) // an organization's owner approved it the next day
 	oauth.exchangeErr, oauth.exchangeTS = nil, &connectors.TokenSet{AccessToken: "at1", ExpiresIn: time.Hour}
 
 	assert.Contains(t, comeBack(h, "github", fresh).Header().Get("Location"), "connected=1")

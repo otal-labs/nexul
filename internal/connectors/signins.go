@@ -7,21 +7,34 @@ import (
 	"time"
 )
 
-// signInTTL is how long a provider sign-in may take to come back.
-const signInTTL = 10 * time.Minute
+const (
+	// signInTTL is how long a provider sign-in may take to come back.
+	signInTTL = 10 * time.Minute
+	// installTTL is how long the install page may take, since an organization's owner may have to approve it first.
+	installTTL = 24 * time.Hour
+	// maxSignIns is how many sign-ins one person may have waiting; another start drops their oldest.
+	maxSignIns = 10
+)
 
-// errSignInState is a callback for no sign-in waiting here.
-var errSignInState = errors.New("sign-in state expired or mismatched — try connecting again")
+var (
+	// errSignInState is a callback for no sign-in waiting here.
+	errSignInState = errors.New("sign-in state expired or mismatched — try connecting again")
+	// errNoCode is a sign-in cancelled at the provider.
+	errNoCode = errors.New("the provider sent no authorization code — try connecting again")
+)
 
 // OAuthStart is where a sign-in sends the browser, and the state the provider must give back.
 type OAuthStart struct {
 	URL   string
 	State string
+	// Life is how long the state holds.
+	Life time.Duration
 }
 
 type signIn struct {
 	connectorID string
 	userID      string
+	started     time.Time
 	expires     time.Time
 }
 
@@ -39,7 +52,25 @@ func (s *signIns) add(state string, in signIn, now time.Time) {
 		s.waiting = map[string]signIn{}
 	}
 	maps.DeleteFunc(s.waiting, func(_ string, old signIn) bool { return !now.Before(old.expires) })
+	s.dropOldest(in.userID)
 	s.waiting[state] = in
+}
+
+// dropOldest leaves userID room for one more sign-in.
+func (s *signIns) dropOldest(userID string) {
+	oldest, theirs := "", 0
+	for state, in := range s.waiting {
+		if in.userID != userID {
+			continue
+		}
+		theirs++
+		if oldest == "" || in.started.Before(s.waiting[oldest].started) {
+			oldest = state
+		}
+	}
+	if theirs >= maxSignIns {
+		delete(s.waiting, oldest)
+	}
 }
 
 // take ends the wait for state, so it completes one sign-in at most, on the connector it was started for.

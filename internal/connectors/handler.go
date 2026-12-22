@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
+	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
@@ -82,20 +84,25 @@ func (h *Handler) oauthStart(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	setStateCookie(w, r, start.State)
+	h.setStateCookie(w, r, start.State, start.Life)
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"url": start.URL})
 }
 
-func setStateCookie(w http.ResponseWriter, r *http.Request, state string) {
+func (h *Handler) setStateCookie(w http.ResponseWriter, r *http.Request, state string, life time.Duration) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     oauthStateCookie,
 		Value:    state,
 		Path:     "/",
-		MaxAge:   int(signInTTL.Seconds()),
+		MaxAge:   int(life.Seconds()),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Secure:   r.TLS != nil,
+		Secure:   h.secure(r),
 	})
+}
+
+// secure is whether the browser reaches this server over https, also through a proxy that ends TLS.
+func (h *Handler) secure(r *http.Request) bool {
+	return r.TLS != nil || strings.HasPrefix(strings.ToLower(h.svc.InstanceURL(r.Context())), "https://")
 }
 
 // oauthCallback verifies the state cookie, completes the sign-in, and redirects to the SPA; failures redirect too.
@@ -106,14 +113,14 @@ func (h *Handler) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		h.redirectSPAError(w, r, connectorID, errSignInState.Error())
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: oauthStateCookie, Value: "", MaxAge: -1, Path: "/", HttpOnly: true})
+	http.SetCookie(w, &http.Cookie{Name: oauthStateCookie, Value: "", MaxAge: -1, Path: "/", HttpOnly: true, Secure: h.secure(r)})
 	next, err := h.svc.CompleteOAuth(r.Context(), connectorID, state, r.URL.Query().Get("code"))
 	if err != nil {
 		h.redirectSPAError(w, r, connectorID, err.Error())
 		return
 	}
 	if next != nil {
-		setStateCookie(w, r, next.State)
+		h.setStateCookie(w, r, next.State, next.Life)
 		http.Redirect(w, r, next.URL, http.StatusFound)
 		return
 	}
