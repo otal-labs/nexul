@@ -204,3 +204,44 @@ func TestIntegration_ARunEndingWhileItsDocIsInTheTrash_LeavesNothingRunning(t *t
 		})
 	}
 }
+
+// TestIntegration_Boot_EndsTheRoundsOfRunsThatEndedWithoutThem starts from what a crash between the two leaves behind.
+func TestIntegration_Boot_EndsTheRoundsOfRunsThatEndedWithoutThem(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	s, ctx, now := f.svc.docsSvc, as(uOwner), time.Now()
+	left := func(title string, state plays.TrailState) string {
+		d, err := s.Create(ctx, pGeneral, title, "body")
+		require.NoError(t, err)
+		trail := &plays.Trail{ID: "trail-" + title, WorkspaceID: wsDefault, PlayID: "play-1", PlayLabel: "Clarify via AI", TargetType: plays.TargetDoc, TargetID: d.ID,
+			ProjectID: pGeneral, StarterID: uOwner, Via: plays.ViaWeb, State: state, StartedAt: now}
+		if !state.Active() {
+			trail.EndedAt = &now
+		}
+		require.NoError(t, f.store.PlayTrails.CreateTrail(ctx, trail))
+		tookLock, err := s.LockForPlay(ctx, d.ID)
+		require.NoError(t, err)
+		_, err = s.OpenRound(ctx, d.ID, uOwner, trail.ID, tookLock)
+		require.NoError(t, err)
+		require.NoError(t, s.PostRound(ctx, d.ID, []docs.ClarificationQuestion{{Question: "Who signs in?", Options: []docs.QuestionOption{{Label: "Staff"}, {Label: "Customers"}}}}, ""))
+		return d.ID
+	}
+	stuck, trashed, going := left("stuck", plays.TrailDone), left("trashed", plays.TrailInterrupted), left("going", plays.TrailWaiting)
+	require.NoError(t, s.Delete(ctx, trashed))
+
+	runner := plays.NewRunner(plays.RunnerConfig{Plays: f.store.Plays, Trails: f.store.PlayTrails, Perm: f.svc.accessSvc, Rounds: s})
+	require.NoError(t, runner.ResumeRunsAfterRestart(context.Background()))
+
+	_, err := s.RestoreFromTrash(ctx, trashed)
+	require.NoError(t, err)
+	for id, running := range map[string]bool{stuck: false, trashed: false, going: true} {
+		d, err := s.Get(ctx, id)
+		require.NoError(t, err)
+		assert.Equal(t, running, d.Locked, d.Title)
+		c, err := s.Clarification(ctx, id)
+		require.NoError(t, err)
+		assert.Equal(t, running, c.Running, d.Title)
+		require.Len(t, c.Rounds, 1, d.Title)
+		assert.Len(t, c.Rounds[0].Questions, 1, d.Title)
+	}
+}

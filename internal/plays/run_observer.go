@@ -318,7 +318,8 @@ func (r *Runner) stopRun(ctx context.Context, trail *Trail, reason string) (*Tra
 	return trail, nil
 }
 
-// ResumeRunsAfterRestart follows again the runs whose turns only the previous process watched; call it at boot, before any run starts.
+// ResumeRunsAfterRestart follows again the runs whose turns only the previous process watched, and ends the Clarify rounds
+// of runs that ended without ending theirs; call it at boot, before any run starts.
 func (r *Runner) ResumeRunsAfterRestart(ctx context.Context) error {
 	trails, err := r.trails.ListRunningTrails(ctx)
 	if err != nil {
@@ -342,6 +343,18 @@ func (r *Runner) ResumeRunsAfterRestart(ctx context.Context) error {
 			ConversationID: trail.ConversationID, ViaUserID: trail.StarterID, Watch: true,
 			Target: trailTarget(trail),
 		}, true)
+	}
+	return r.endLeftoverRounds(ctx)
+}
+
+// endLeftoverRounds frees the docs a crash between saving a run's end and ending its round left locked.
+func (r *Runner) endLeftoverRounds(ctx context.Context) error {
+	ended, err := r.trails.ListEndedTrailsWithRunningRound(ctx)
+	if err != nil {
+		return fmt.Errorf("list ended runs with a running round: %w", err)
+	}
+	for _, trail := range ended {
+		r.endRound(ctx, trail)
 	}
 	return nil
 }
