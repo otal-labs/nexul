@@ -76,8 +76,35 @@ const statusChange = (action: AccountAction, name: string, consequence: string, 
   destructive,
 });
 
-// What each account action asks before it runs, word for word on the web and the phone.
-export const accountConfirm = (action: AccountAction, name: string, workspaces: number): AccountConfirm => {
+// The workspaces disabling or removing an account leaves without an active Owner: those the viewer may know of, and how
+// many more. GET /api/team/{userID}/without-owner.
+export interface WithoutOwner {
+  workspaces: { id: string; name: string }[];
+  others: number;
+}
+
+export const getWithoutOwnerKey = "getWithoutOwner";
+export const withoutOwnerPath = (userId: string) => `/api/team/${encodeURIComponent(userId)}/without-owner`;
+
+export const leavesOwners = (action: AccountAction | null) => action === "disable" || action === "remove";
+
+const listed = (names: string[]): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+const ownerNote = (left: WithoutOwner | undefined): string => {
+  if (!left) return " Couldn't check whether this leaves a workspace without an active Owner.";
+  const others = left.others > 0 ? [`${left.others} workspace${left.others === 1 ? "" : "s"} you can't see`] : [];
+  const names = [...left.workspaces.map((workspace) => workspace.name), ...others];
+  return names.length === 0 ? "" : ` This leaves ${listed(names)} without an active Owner.`;
+};
+
+// What each account action asks before it runs, word for word on the web and the phone; left is undefined when it could
+// not be read.
+export const accountConfirm = (action: AccountAction, name: string, workspaces: number, left?: WithoutOwner): AccountConfirm => {
+  const asked = accountQuestion(action, name, workspaces);
+  return leavesOwners(action) ? { ...asked, message: asked.message + ownerNote(left) } : asked;
+};
+
+const accountQuestion = (action: AccountAction, name: string, workspaces: number): AccountConfirm => {
   switch (action) {
     case "disable":
       return statusChange(action, name, "lose sign-in but keep their workspace access, and their computers are disconnected", true);

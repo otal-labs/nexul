@@ -1,10 +1,10 @@
 import { UserMinus, UserRoundCheck, UserRoundX } from "lucide-react";
 
-import { accountConfirm, type AccountAction } from "@nexul/client-core/accessReview";
+import { accountConfirm, leavesOwners, type AccountAction } from "@nexul/client-core/accessReview";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
-import { useRemoveAccount, useUpdateAccountStatus } from "@/hooks/TeamHooks";
+import { useReadWithoutOwner, useRemoveAccount, useUpdateAccountStatus } from "@/hooks/TeamHooks";
 import type { TeamPerson } from "@/models/Team";
 import { personName } from "@/utils/TeamUtility";
 
@@ -16,12 +16,17 @@ type AccountPerson = Pick<TeamPerson, "id" | "login" | "name" | "display_name" |
 export const TeamAccountActions = ({ person }: { person: AccountPerson }) => {
   const update = useUpdateAccountStatus();
   const remove = useRemoveAccount();
+  const withoutOwner = useReadWithoutOwner();
   const { open: confirm } = useConfirmationDialog();
-  const busy = update.isPending || remove.isPending;
+  const busy = update.isPending || remove.isPending || withoutOwner.isPending;
   const name = personName(person);
 
   // The question each action asks is shared with the phone, so both confirm in the same words.
-  const ask = (action: AccountAction) => confirm(accountConfirm(action, name, person.workspaces.length));
+  // A failed read never blocks the action: the question says it could not check.
+  const ask = async (action: AccountAction) => {
+    const left = leavesOwners(action) ? await withoutOwner.mutateAsync(person.id).catch(() => undefined) : undefined;
+    return confirm(accountConfirm(action, name, person.workspaces.length, left));
+  };
 
   const setStatus = async (status: "active" | "disabled", action: AccountAction) => {
     if (await ask(action)) update.mutate({ id: person.id, status });

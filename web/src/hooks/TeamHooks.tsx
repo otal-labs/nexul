@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { withoutOwnerPath, type WithoutOwner } from "@nexul/client-core/accessReview";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
@@ -38,6 +39,10 @@ const useTeamMutation = <TInput,>(request: (input: TInput) => Promise<unknown>, 
     onError: (error) => toast.error(errorMessage(error)),
   });
 };
+
+// Read when the question opens rather than cached, so it names what is true then.
+export const useReadWithoutOwner = () =>
+  useMutation({ mutationFn: async (userId: string) => (await api.get<WithoutOwner>(withoutOwnerPath(userId))).data });
 
 const memberPath = (workspaceId: string, userId: string) =>
   `/api/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}`;

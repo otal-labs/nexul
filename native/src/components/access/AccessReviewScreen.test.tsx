@@ -42,6 +42,7 @@ const renderScreen = (people: AccessReviewPerson[] = [alice]) => {
     if (url === "/api/auth/me") return { user: { id: "u-1" }, ...account };
     if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
     if (url === "/api/workspaces/ws-1/me") return member;
+    if (url === "/api/team/u-2/without-owner") return { workspaces: [{ id: "ws-2", name: "Globex" }], others: 0 };
     return { items: people, total: people.length, stale_days: 30, has_more: false, next_offset: people.length };
   });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -79,12 +80,13 @@ test("Disable asks with the web's words and sends nothing until confirmed", asyn
   const user = userEvent.setup();
 
   await user.press(await screen.findByRole("button", { name: "Disable" }));
-  expect(screen.getByText("Disable account?")).toBeTruthy();
-  expect(screen.getByText("Alice Example will lose sign-in but keep their workspace access, and their computers are disconnected.")).toBeTruthy();
+  expect(await screen.findByText("Disable account?")).toBeTruthy();
+  expect(screen.getByText("Alice Example will lose sign-in but keep their workspace access, and their computers are disconnected. This leaves Globex without an active Owner.")).toBeTruthy();
   await user.press(screen.getByRole("button", { name: "Cancel" }));
   expect(api.patch).not.toHaveBeenCalled();
 
   await user.press(screen.getByRole("button", { name: "Disable" }));
+  await screen.findByText("Disable account?");
   await user.press(screen.getByRole("button", { name: "Disable" }));
   expect(api.patch).toHaveBeenCalledWith("/api/auth/accounts/u-2", { status: "disabled" });
 });
@@ -95,7 +97,7 @@ test("Remove account counts the workspaces the account loses on a destructive bu
   const user = userEvent.setup();
 
   await user.press(await screen.findByRole("button", { name: "Remove account" }));
-  expect(screen.getByText(/^Alice Example loses sign-in, their credentials, and access to 2 workspaces\./)).toBeTruthy();
+  expect(await screen.findByText(/^Alice Example loses sign-in, their credentials, and access to 2 workspaces\./)).toBeTruthy();
   const confirm = screen.getByRole("button", { name: "Remove account" });
   expect(String(confirm.props.className)).toMatch(/(^|\s)bg-destructive-fill(\s|$)/);
   await user.press(confirm);
@@ -141,6 +143,7 @@ test("a refused Disable says why and keeps the question open", async () => {
   const user = userEvent.setup();
 
   await user.press(await screen.findByRole("button", { name: "Disable" }));
+  await screen.findByText("Disable account?");
   await user.press(screen.getByRole("button", { name: "Disable" }));
 
   expect(await screen.findByText("the last owner can't be disabled")).toBeTruthy();

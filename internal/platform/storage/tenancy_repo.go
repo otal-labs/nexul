@@ -366,6 +366,18 @@ func (r *WorkspaceMembersRepo) ListAllMemberships(ctx context.Context) ([]*tenan
 	return out, nil
 }
 
+func (r *WorkspaceMembersRepo) OnlyOwnerOf(ctx context.Context, userID, actorID string) ([]tenancy.OwnedAlone, error) {
+	rows, err := r.q.ListOnlyOwnerOf(ctx, sqlcgen.ListOnlyOwnerOfParams{ActorID: actorID, UserID: userID})
+	if err != nil {
+		return nil, fmt.Errorf("list workspaces %s alone owns: %w", userID, err)
+	}
+	out := make([]tenancy.OwnedAlone, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, tenancy.OwnedAlone{NamedWorkspace: tenancy.NamedWorkspace{ID: row.ID, Name: row.Name}, ActorIn: row.ActorIn})
+	}
+	return out, nil
+}
+
 func toTeamMembership(row sqlcgen.ListTeamMembershipsRow) *tenancy.TeamMembership {
 	return &tenancy.TeamMembership{UserID: row.UserID, WorkspaceID: row.WorkspaceID, WorkspaceName: row.WorkspaceName}
 }

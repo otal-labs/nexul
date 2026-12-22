@@ -38,6 +38,8 @@ type MemberRepo interface {
 	ChangeRoles(ctx context.Context, workspaceID, userID string, add, remove []string, events ...eventbus.OutboxEvent) error
 	// ListAllMemberships returns every membership on the instance with its workspace and roles.
 	ListAllMemberships(ctx context.Context) ([]*TeamMembership, error)
+	// OnlyOwnerOf returns the live workspaces whose one active Owner is userID, with whether actorID is in each.
+	OnlyOwnerOf(ctx context.Context, userID, actorID string) ([]OwnedAlone, error)
 	// Member returns userID's membership of workspaceID with their roles, or apperrs.ErrNotFound.
 	Member(ctx context.Context, workspaceID, userID string) (*Member, error)
 	// ProjectMemberIDs lists the members of workspaceID who are in projectID, in membership order, in one read.

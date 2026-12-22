@@ -232,6 +232,7 @@
   "GET /api/statuses",
   "GET /api/statuses/{id}",
   "GET /api/team",
+  "GET /api/team/{userID}/without-owner",
   "GET /api/templates",
   "GET /api/templates/{kind}",
   "GET /api/ticket-types",

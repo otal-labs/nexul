@@ -4,6 +4,7 @@ import { View } from "react-native";
 import {
   ACCOUNT_ACTION_LABEL,
   accountConfirm,
+  leavesOwners,
   reviewRoleText,
   tokenKindLabel,
   type AccessReviewPerson,
@@ -17,7 +18,7 @@ import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { useRemoveAccount, useUpdateAccountStatus } from "@/hooks/AccessReviewHooks";
+import { useRemoveAccount, useUpdateAccountStatus, useWithoutOwner } from "@/hooks/AccessReviewHooks";
 import { formatRelativeTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -70,9 +71,10 @@ const AccountActions = ({ person }: { person: AccessReviewPerson }) => {
   const update = useUpdateAccountStatus();
   const remove = useRemoveAccount();
   const [asking, setAsking] = useState<AccountAction | null>(null);
-  const busy = update.isPending || remove.isPending;
+  const withoutOwner = useWithoutOwner(person.id, leavesOwners(asking));
+  const busy = update.isPending || remove.isPending || withoutOwner.isLoading;
   const workspaces = new Set(person.roles.map((role) => role.workspace_name)).size;
-  const confirm = asking && { action: asking, ...accountConfirm(asking, reviewName(person), workspaces) };
+  const confirm = asking && !withoutOwner.isLoading && { action: asking, ...accountConfirm(asking, reviewName(person), workspaces, withoutOwner.data) };
   const run = (action: AccountAction) => {
     const done = { onSuccess: () => setAsking(null) };
     if (action === "remove") return remove.mutate(person.id, done);

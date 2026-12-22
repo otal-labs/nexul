@@ -89,6 +89,7 @@ func (h *Handler) Routes() http.Handler {
 func (h *Handler) TeamRoutes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("GET /api/team", h.team)
+	mux.HandleFunc("GET /api/team/{userID}/without-owner", h.withoutOwner)
 	return mux
 }
 
@@ -154,6 +155,15 @@ func (h *Handler) avatar(w http.ResponseWriter, r *http.Request) {
 }
 
 // team is scoped by the use-case: everything for a holder of accounts:read, else only the workspaces the caller manages.
+func (h *Handler) withoutOwner(w http.ResponseWriter, r *http.Request) {
+	left, err := h.svc.LeavesWithoutOwner(r.Context(), identity.UserID(r.Context()), r.PathValue("userID"))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, left)
+}
+
 func (h *Handler) team(w http.ResponseWriter, r *http.Request) {
 	team, err := h.svc.ListTeam(r.Context(), identity.UserID(r.Context()))
 	if err != nil {

@@ -1,6 +1,6 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { AccessReviewPage } from "@nexul/client-core/accessReview";
+import { getWithoutOwnerKey, withoutOwnerPath, type AccessReviewPage, type WithoutOwner } from "@nexul/client-core/accessReview";
 import { hasPermission } from "@nexul/client-core/permissions";
 import { requires } from "@nexul/client-core/requires";
 
@@ -56,3 +56,7 @@ export const useUpdateAccountStatus = () =>
   );
 
 export const useRemoveAccount = () => useAccountMutation(requires("accounts:delete", (id: string) => api.delete(`/api/auth/accounts/${encodeURIComponent(id)}`)));
+
+// Read each time the question opens and kept for no longer, so it names what is true then.
+export const useWithoutOwner = (userId: string, enabled: boolean) =>
+  useQuery({ queryKey: [getWithoutOwnerKey, userId], queryFn: () => api.get<WithoutOwner>(withoutOwnerPath(userId)), enabled, gcTime: 0, retry: false });

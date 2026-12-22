@@ -46,6 +46,10 @@ func (f *fakeTeam) ListTeam(context.Context, string) (*tenancy.Team, error) {
 	return f.team, nil
 }
 
+func (f *fakeTeam) LeavesWithoutOwner(context.Context, string, string) (*tenancy.WithoutOwner, error) {
+	return &tenancy.WithoutOwner{}, nil
+}
+
 func (f *fakeTeam) MemberRoleID(_ context.Context, workspaceID, userID string) (string, error) {
 	for _, u := range f.members[workspaceID] {
 		if u == userID {
@@ -93,6 +97,8 @@ func (f *fakeTeam) RemoveMember(_ context.Context, _, workspaceID, _ string) err
 }
 
 type fakeStatusSetter struct{ calls []auth.AccountStatus }
+
+func (f *fakeStatusSetter) RemoveAccount(context.Context, string, string) error { return nil }
 
 func (f *fakeStatusSetter) UpdateAccountStatus(_ context.Context, _, _ string, status auth.AccountStatus) error {
 	f.calls = append(f.calls, status)

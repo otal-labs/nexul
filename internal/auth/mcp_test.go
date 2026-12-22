@@ -49,13 +49,10 @@ func TestAccountTools_ErrorPaths(t *testing.T) {
 		wantErr error
 	}{
 		{"get with a numeric id", "owner", "account_get", `{"id": 1}`, apperrs.ErrInvalid},
-		{"delete without an id", "owner", "account_delete", `{}`, apperrs.ErrInvalid},
 		{"get without a caller", "", "account_get", `{}`, apperrs.ErrUnauthorized},
 		{"get a caller that no longer exists", "ghost", "account_get", `{}`, apperrs.ErrNotFound},
 		{"get an unknown account", "owner", "account_get", `{"id": "ghost"}`, apperrs.ErrNotFound},
-		{"delete an unknown account", "owner", "account_delete", `{"id": "ghost"}`, apperrs.ErrNotFound},
 		{"member gets another account", "member", "account_get", `{"id": "owner"}`, apperrs.ErrForbidden},
-		{"member removes an account", "member", "account_delete", `{"id": "owner"}`, apperrs.ErrForbidden},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -180,9 +177,10 @@ func TestUpdateAccountStatus_ActivePicksReactivateOrRestore(t *testing.T) {
 	assert.Equal(t, AccountActive, status(AccountActive), "a disabled account is reactivated")
 	assert.Equal(t, AccountActive, status(AccountActive), "an active account stays active")
 
-	got, err := callAccountTool(t, s, "owner", "account_delete", `{"id": "member"}`)
-	require.NoError(t, err)
-	assert.Equal(t, mcptool.Gone("member"), got)
+	require.ErrorIs(t, s.RemoveAccount(t.Context(), "owner", ""), apperrs.ErrInvalid)
+	require.ErrorIs(t, s.RemoveAccount(t.Context(), "owner", "ghost"), apperrs.ErrNotFound)
+	require.ErrorIs(t, s.RemoveAccount(t.Context(), "member", "owner"), apperrs.ErrForbidden)
+	require.NoError(t, s.RemoveAccount(t.Context(), "owner", "member"))
 	removed, err := users.GetUserByID(t.Context(), "member")
 	require.NoError(t, err)
 	assert.Equal(t, AccountRemoved, removed.AccountStatus)
