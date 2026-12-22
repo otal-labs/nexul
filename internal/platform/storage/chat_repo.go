@@ -454,7 +454,7 @@ func (r *ChatRepo) ReplaceNoteFile(ctx context.Context, m *chat.Message, markdow
 }
 
 // DeleteNote has no foreign key to lean on (messages.attachment_id has none), so it deletes the file by hand.
-func (r *ChatRepo) DeleteNote(ctx context.Context, m *chat.Message, imageIDs []string, deletedAt time.Time, evts ...eventbus.OutboxEvent) error {
+func (r *ChatRepo) DeleteNote(ctx context.Context, m *chat.Message, imageIDs []string, deleterID string, deletedAt time.Time, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := q.DeleteMessage(ctx, sqlcgen.DeleteMessageParams{
@@ -470,7 +470,9 @@ func (r *ChatRepo) DeleteNote(ctx context.Context, m *chat.Message, imageIDs []s
 			return fmt.Errorf("delete note file %s: %w", m.AttachmentID, err)
 		}
 		if len(imageIDs) > 0 {
-			err := q.DeleteNoteImages(ctx, sqlcgen.DeleteNoteImagesParams{ConversationID: nullString(m.ConversationID), Ids: imageIDs})
+			err := q.DeleteNoteImages(ctx, sqlcgen.DeleteNoteImagesParams{
+				ConversationID: nullString(m.ConversationID), AuthorID: m.AuthorID, DeleterID: deleterID, Ids: imageIDs,
+			})
 			if err != nil {
 				return fmt.Errorf("delete images of note %s: %w", m.ID, err)
 			}

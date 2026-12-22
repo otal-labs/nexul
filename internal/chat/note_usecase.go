@@ -245,7 +245,7 @@ func (s *Service) IsNoteFile(ctx context.Context, conversationID, attachmentID s
 // noteImageRef finds the attachment ids a note's markdown points at, the images pasted into it.
 var noteImageRef = regexp.MustCompile(`/api/attachments/([\w-]+)`)
 
-// deleteNote takes tickets:write rather than authorship, and takes the note's file and its images with it.
+// deleteNote takes tickets:write rather than authorship, and takes the note's file and the images only it shows with it.
 func (s *Service) deleteNote(ctx context.Context, m *Message, callerID string) error {
 	c, err := s.noteThread(ctx, m.ConversationID, callerID)
 	if err != nil {
@@ -262,7 +262,7 @@ func (s *Service) deleteNote(ctx context.Context, m *Message, callerID string) e
 		}
 	}
 	now := s.now().UTC()
-	if err := s.repo.DeleteNote(ctx, m, slices.Compact(slices.Sorted(slices.Values(images))), now, messageDeleted(m, c, now)); err != nil {
+	if err := s.repo.DeleteNote(ctx, m, slices.Compact(slices.Sorted(slices.Values(images))), callerID, now, messageDeleted(m, c, now)); err != nil {
 		return fmt.Errorf("delete note %s: %w", m.ID, err)
 	}
 	return nil

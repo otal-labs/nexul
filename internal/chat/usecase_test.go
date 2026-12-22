@@ -598,7 +598,7 @@ func (f *fakeRepo) ListNoteFiles(_ context.Context, ids []string) ([]*NoteFile, 
 	return out, nil
 }
 
-func (f *fakeRepo) DeleteNote(ctx context.Context, m *Message, imageIDs []string, deletedAt time.Time, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) DeleteNote(ctx context.Context, m *Message, _ []string, _ string, deletedAt time.Time, evts ...eventbus.OutboxEvent) error {
 	if err := f.DeleteMessage(ctx, m.ID, deletedAt, evts...); err != nil {
 		return err
 	}

@@ -184,7 +184,7 @@ func TestSearchTickets_DeletedNote_StopsMatching(t *testing.T) {
 	note := seedNoteThread(t, s, "t-1", "Slow board", "columns lag")("n-1", "reconnect storm")
 	require.Equal(t, []string{"t-1"}, searchIDs(t, s, "reconnect"))
 
-	require.NoError(t, s.Chat.DeleteNote(context.Background(), note, nil, chatFixedNow))
+	require.NoError(t, s.Chat.DeleteNote(context.Background(), note, nil, "", chatFixedNow))
 
 	assert.Empty(t, searchIDs(t, s, "reconnect"))
 }

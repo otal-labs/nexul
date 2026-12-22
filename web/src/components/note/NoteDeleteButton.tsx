@@ -9,7 +9,7 @@ interface NoteDeleteButtonProps {
   message: Message;
 }
 
-// Deleting the note's message takes its file and the images it shows with it; the thread row then drops the dialog.
+// Deleting the note's message takes its file and the images only it shows with it; the thread row then drops the dialog.
 export const NoteDeleteButton = ({ message }: NoteDeleteButtonProps) => {
   const { open: confirmDelete } = useConfirmationDialog();
   const deleteMessage = useDeleteMessage(message.conversation_id);

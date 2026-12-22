@@ -310,18 +310,33 @@ func (q *Queries) DeleteMessageReaction(ctx context.Context, arg DeleteMessageRe
 }
 
 const deleteNoteImages = `-- name: DeleteNoteImages :exec
-DELETE FROM attachments WHERE conversation_id = ?1 AND content_type LIKE 'image/%' AND id IN (/*SLICE:ids*/?)
+DELETE FROM attachments WHERE attachments.conversation_id = ?1 AND attachments.content_type LIKE 'image/%'
+  AND attachments.uploaded_by IN (?2, ?3)
+  AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = attachments.conversation_id AND m.deleted_at IS NULL
+    AND instr(m.body, '/api/attachments/' || attachments.id) > 0)
+  AND NOT EXISTS (SELECT 1 FROM messages m JOIN attachments n ON n.id = m.attachment_id
+    WHERE m.conversation_id = attachments.conversation_id AND m.deleted_at IS NULL
+    AND instr(CAST(n.data AS TEXT), '/api/attachments/' || attachments.id) > 0)
+  AND NOT EXISTS (SELECT 1 FROM conversations c JOIN tickets t ON t.id = c.ticket_id WHERE c.id = attachments.conversation_id
+    AND instr(t.body, '/api/attachments/' || attachments.id) > 0)
+  AND attachments.id IN (/*SLICE:ids*/?)
 `
 
 type DeleteNoteImagesParams struct {
 	ConversationID sql.NullString
+	AuthorID       string
+	DeleterID      string
 	Ids            []string
 }
 
+// Only images the note's author or whoever deletes it uploaded, as only an uploader deletes a file, and that nothing left
+// in the thread shows: no message, no other note, not the ticket's description. Runs after the note itself is deleted.
 func (q *Queries) DeleteNoteImages(ctx context.Context, arg DeleteNoteImagesParams) error {
 	query := deleteNoteImages
 	var queryParams []interface{}
 	queryParams = append(queryParams, arg.ConversationID)
+	queryParams = append(queryParams, arg.AuthorID)
+	queryParams = append(queryParams, arg.DeleterID)
 	if len(arg.Ids) > 0 {
 		for _, v := range arg.Ids {
 			queryParams = append(queryParams, v)
