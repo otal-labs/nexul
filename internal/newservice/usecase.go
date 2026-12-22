@@ -26,6 +26,8 @@ const (
 	copyTries = 20
 	// clockSkew is how far GitHub's clock may sit behind ours.
 	clockSkew = 2 * time.Minute
+	// oursWithin is how long after GitHub was asked a repository can still be what it made of that.
+	oursWithin = time.Hour
 	// listed is how many runs a person's list holds.
 	listed = 20
 )
@@ -360,7 +362,8 @@ func (s *Service) askForRepository(ctx context.Context, r *Run) error {
 	if held == nil {
 		return s.askGitHub(ctx, r)
 	}
-	if !r.AskedAt.IsZero() && strings.EqualFold(held.From, a.Template) && !held.CreatedAt.Before(r.AskedAt.Add(-clockSkew)) {
+	if !r.AskedAt.IsZero() && strings.EqualFold(held.From, a.Template) &&
+		!held.CreatedAt.Before(r.AskedAt.Add(-clockSkew)) && !held.CreatedAt.After(r.AskedAt.Add(oursWithin)) {
 		return nil
 	}
 	return errTaken(a)
@@ -368,8 +371,9 @@ func (s *Service) askForRepository(ctx context.Context, r *Run) error {
 
 // askGitHub stores when it asks before it does, so an answer that is lost still tells our repository from another's.
 func (s *Service) askGitHub(ctx context.Context, r *Run) error {
-	// The first time stays while it has no clear answer: a repository made then would look older than a later one.
-	first := r.AskedAt.IsZero()
+	// The first time stays while it has no clear answer: a repository made then would look older than a later one. Once
+	// GitHub has shown none for as long as one could still be ours, the next try is the first.
+	first := r.AskedAt.IsZero() || s.d.Now().Sub(r.AskedAt) > oursWithin
 	if first {
 		r.AskedAt = s.d.Now().UTC()
 	}

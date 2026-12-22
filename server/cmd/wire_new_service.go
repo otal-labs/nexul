@@ -192,6 +192,10 @@ func (b newServiceBuilds) MakeStack(ctx context.Context, projectID string, ask n
 		return h.Name == st.Name && h.Machine == st.Machine && h.BuildSource != nil &&
 			strings.EqualFold(h.BuildSource.RepoOwner+"/"+h.BuildSource.RepoName, ask.Owner+"/"+ask.Repo)
 	})
+	// Someone who has since pointed it at another file means that file's services, which its deploy names.
+	if made >= 0 && !sameFile(*held[made], st) {
+		return held[made].ID, nil
+	}
 	declared, err := b.declared(ctx, projectID, ask)
 	if err != nil {
 		return "", err
@@ -204,6 +208,12 @@ func (b newServiceBuilds) MakeStack(ctx context.Context, projectID string, ask n
 		return "", err
 	}
 	return stack.ID, nil
+}
+
+// sameFile reports that two stacks deploy the same way from the same compose file or Dockerfile.
+func sameFile(a, b deploy.Stack) bool {
+	return a.Strategy == b.Strategy && a.ComposePath == b.ComposePath &&
+		a.BuildSource.ComposePath == b.BuildSource.ComposePath && a.BuildSource.Dockerfile == b.BuildSource.Dockerfile
 }
 
 // declared is the services the stack's file names, so its hostname has one to go to before the first deploy.

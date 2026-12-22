@@ -676,7 +676,7 @@ func mapErr(err error) error {
 	case status == http.StatusNotFound || status == http.StatusGone:
 		return fmt.Errorf("%w: GitHub said %s", apperrors.ErrNotFound, reason)
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
-		return &apperrors.RefusedElsewhereError{Service: "GitHub", Reason: reason}
+		return &apperrors.RefusedElsewhereError{Service: "GitHub", Reason: reason, Expired: status == http.StatusUnauthorized}
 	case status == http.StatusConflict || status == http.StatusUnprocessableEntity:
 		return fmt.Errorf("%w: GitHub said %s", apperrors.ErrConflict, reason)
 	case status >= 500:

@@ -51,7 +51,7 @@ it, starts its first deploy and routes its hostname. The GitHub App may ask for 
   answers. Each step first looks for what an interrupted try made: the stack by its name, machine and repository, any
   deploy of it, the hostname on that service.
 - **A lost answer makes no second repository.** The time GitHub is asked is stored before the call. A repository at that name
-  is taken for ours only when it came from the same template since then. Any other is refused, never taken over. The first
+  is taken for ours only when it came from the same template within the hour after. Any other is refused, never taken over. The first
   time asked is kept through later tries, so one that comes before GitHub shows the repository doesn't disown it.
 - **Nothing is deleted.** A repository without its stack stays, and the run says so. Dismissing a run forgets the row.
 - The files GitHub copies after it answers are waited for, up to twenty seconds, then the step says to carry on.

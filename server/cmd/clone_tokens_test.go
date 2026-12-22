@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -89,6 +90,7 @@ func TestRepoToken_WithNoKeyNeverHandsOutASignInThatMayDeleteRepositories(t *tes
 		answer       string
 		want         string
 		refused      error
+		says         string
 		exchanged    bool
 	}{
 		"no account has the permission": {acme: plain, globex: plain, want: "ghu_wide"},
@@ -102,6 +104,7 @@ func TestRepoToken_WithNoKeyNeverHandsOutASignInThatMayDeleteRepositories(t *tes
 		"GitHub is down":              {acme: wide, globex: plain, status: 502, answer: `{}`, refused: apperrs.ErrRetryable, exchanged: true},
 		"a host that has no Apps":     {listStatus: 404, want: "ghu_wide"},
 		"GitHub refuses to say":       {listStatus: 403, refused: apperrs.ErrForbidden},
+		"the sign-in has run out":     {listStatus: 401, refused: apperrs.ErrForbidden, says: "connect GitHub again"},
 		"GitHub won't say":            {listStatus: 502, refused: apperrs.ErrRetryable},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -139,7 +142,7 @@ func TestRepoToken_WithNoKeyNeverHandsOutASignInThatMayDeleteRepositories(t *tes
 				assert.NotContains(t, err.Error(), "ghu_")
 				assert.Equal(t, runner.CloneCredentials{}, got, "and the machine's own sign-in is no way round")
 				if errors.Is(tt.refused, apperrs.ErrForbidden) {
-					assert.ErrorContains(t, err, "add the App's private key")
+					assert.ErrorContains(t, err, cmp.Or(tt.says, "add the App's private key"))
 				}
 				return
 			}
