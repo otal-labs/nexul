@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -745,7 +746,7 @@ func (f *fakeInvitationGate) GetInvitationByAcceptance(_ context.Context, accept
 	if f.err != nil {
 		return nil, f.err
 	}
-	if acceptanceHash != hashCredential(f.acceptance) {
+	if acceptanceHash != crypto.Digest(f.acceptance) {
 		return nil, apperrs.ErrNotFound
 	}
 	return f.invitation, nil
@@ -755,7 +756,7 @@ func (f *fakeInvitationGate) RedeemInvitation(_ context.Context, acceptanceHash 
 	if f.err != nil {
 		return InvitationAdmission{}, f.err
 	}
-	if acceptanceHash != hashCredential(f.acceptance) {
+	if acceptanceHash != crypto.Digest(f.acceptance) {
 		return InvitationAdmission{}, apperrs.ErrNotFound
 	}
 	return f.admission, nil

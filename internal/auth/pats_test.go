@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
@@ -64,7 +65,7 @@ func TestMintPAT_ReturnsRawOnce_StoresHash(t *testing.T) {
 		defer pats.mu.Unlock()
 		for _, stored := range pats.byID {
 			assert.NotEqual(t, raw, stored.TokenHash, "raw token must not be persisted")
-			assert.Equal(t, hashToken(raw), stored.TokenHash)
+			assert.Equal(t, crypto.Digest(raw), stored.TokenHash)
 		}
 	})
 

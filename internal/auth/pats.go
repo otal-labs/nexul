@@ -2,16 +2,13 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -153,12 +150,9 @@ func (s *Service) mintPAT(ctx context.Context, seed PersonalAccessToken) (string
 	if _, err := s.cfg.Users.GetUserByID(ctx, seed.UserID); err != nil {
 		return "", nil, fmt.Errorf("get user %s: %w", seed.UserID, err)
 	}
-	raw, err := newToken(patPrefix)
-	if err != nil {
-		return "", nil, err
-	}
+	raw := newToken(patPrefix)
 	pat := &seed
-	pat.ID, pat.Prefix, pat.CreatedAt, pat.TokenHash = newUserID(), raw[len(raw)-6:], s.cfg.Now(), hashToken(raw)
+	pat.ID, pat.Prefix, pat.CreatedAt, pat.TokenHash = newUserID(), raw[len(raw)-6:], s.cfg.Now(), crypto.Digest(raw)
 	if err := s.cfg.PATs.Create(ctx, pat, tokenEvent(TopicTokenMinted, *pat)); err != nil {
 		return "", nil, fmt.Errorf("create pat: %w", err)
 	}
@@ -231,7 +225,7 @@ func (s *Service) AuthenticatePAT(ctx context.Context, raw string) (*User, error
 }
 
 func (s *Service) authenticatePAT(ctx context.Context, raw string) (*User, *Session, *PersonalAccessToken, error) {
-	pat, err := s.cfg.PATs.GetByHash(ctx, hashToken(raw))
+	pat, err := s.cfg.PATs.GetByHash(ctx, crypto.Digest(raw))
 	if err != nil {
 		return nil, nil, nil, apperrs.ErrUnauthorized
 	}
@@ -256,20 +250,10 @@ func (s *Service) authenticatePAT(ctx context.Context, raw string) (*User, *Sess
 }
 
 // newToken mints a raw bearer: prefix + 32 bytes of randomness, base64url; sessions and PATs share it.
-func newToken(prefix string) (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate token: %w", err)
-	}
-	raw := prefix + base64.RawURLEncoding.EncodeToString(b)
+func newToken(prefix string) string {
+	raw := prefix + crypto.RandomToken(32)
 	redact.Learn(raw)
-	return raw, nil
-}
-
-// hashToken derives the stored hash of a raw token; tokens are high-entropy, so a non-keyed hash is safe.
-func hashToken(raw string) string {
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:])
+	return raw
 }
 
 // isPAT reports whether a Bearer token is a PAT rather than a session token; each kind carries its own prefix.

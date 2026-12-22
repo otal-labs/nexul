@@ -2,10 +2,6 @@ package deploy
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	mrand "math/rand/v2"
@@ -15,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -351,7 +348,7 @@ func (s *Service) shapeNewCheck(ctx context.Context, stack *Stack, c *Check, in 
 	if c.Kind != CheckHeartbeat {
 		return "", nil
 	}
-	return newCheckToken(c)
+	return newCheckToken(c), nil
 }
 
 func hostList(hosts []string) string {
@@ -441,20 +438,11 @@ func switchCheck(c *Check, on bool, now time.Time) {
 }
 
 // newCheckToken makes c a ping token and keeps only its hash.
-func newCheckToken(c *Check) (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("make a ping token: %w", err)
-	}
-	token := base64.RawURLEncoding.EncodeToString(b)
-	c.TokenHash = hashCheckToken(token)
+func newCheckToken(c *Check) string {
+	token := crypto.RandomToken(32)
+	c.TokenHash = crypto.Digest(token)
 	redact.Learn(token)
-	return token, nil
-}
-
-func hashCheckToken(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
+	return token
 }
 
 // saved answers c, with the ping URL of a token just made.
@@ -506,11 +494,7 @@ func (s *Service) UpdateCheck(ctx context.Context, stackID, checkID string, in C
 			return nil, err
 		}
 		if in.RotateToken {
-			t, err := newCheckToken(c)
-			if err != nil {
-				return nil, err
-			}
-			token = t
+			token = newCheckToken(c)
 		}
 		c.UpdatedAt = now
 		return []eventbus.OutboxEvent{s.checksChanged(place)}, nil
@@ -568,7 +552,7 @@ func (s *Service) RecordHeartbeat(ctx context.Context, token string) error {
 	if s.checks == nil || token == "" || len(token) > 128 {
 		return nil
 	}
-	c, err := s.checks.CheckByToken(ctx, hashCheckToken(token))
+	c, err := s.checks.CheckByToken(ctx, crypto.Digest(token))
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil
 	}

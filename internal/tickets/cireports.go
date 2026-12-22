@@ -2,10 +2,6 @@ package tickets
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +16,7 @@ import (
 
 	"golang.org/x/time/rate"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/fence"
@@ -183,21 +180,12 @@ func (s *Service) SetCIReportsOn(ctx context.Context, projectID string, on bool)
 	if current, err := s.CIReports(ctx, projectID); err != nil || current.Enabled {
 		return current, err
 	}
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return nil, fmt.Errorf("make a ci report token: %w", err)
-	}
-	token := ciTokenPrefix + base64.RawURLEncoding.EncodeToString(b)
+	token := ciTokenPrefix + crypto.RandomToken(32)
 	at := s.now().UTC().Truncate(time.Second)
-	if err := s.ci.SetCIReportToken(ctx, projectID, hashCIToken(token), a.ID, at); err != nil {
+	if err := s.ci.SetCIReportToken(ctx, projectID, crypto.Digest(token), a.ID, at); err != nil {
 		return nil, fmt.Errorf("turn on ci reports of project %s: %w", projectID, err)
 	}
 	return &CIReportsSetting{Enabled: true, CreatedAt: &at, Token: token}, nil
-}
-
-func hashCIToken(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
 }
 
 // ReportCI stores a CTRF report sent with a project's token. The token is checked before body is read, so an unknown
@@ -206,7 +194,7 @@ func (s *Service) ReportCI(ctx context.Context, token string, target CIReportTar
 	if s.ci == nil || !strings.HasPrefix(token, ciTokenPrefix) || len(token) > 128 {
 		return nil, fmt.Errorf("%w: send the project's CI report token as a bearer token", apperrs.ErrUnauthorized)
 	}
-	projectID, err := s.ci.ProjectOfCIReportToken(ctx, hashCIToken(token))
+	projectID, err := s.ci.ProjectOfCIReportToken(ctx, crypto.Digest(token))
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil, fmt.Errorf("%w: send the project's CI report token as a bearer token", apperrs.ErrUnauthorized)
 	}

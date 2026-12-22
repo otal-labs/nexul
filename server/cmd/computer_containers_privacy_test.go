@@ -33,11 +33,9 @@ func connectRecordingComputerRunner(t *testing.T, c privacyCast, srv *httptest.S
 	t.Helper()
 	ctx := t.Context()
 	now := time.Now().UTC()
-	_, codeHash, err := hostcred.MintCode()
-	require.NoError(t, err)
+	_, codeHash := hostcred.MintCode()
 	require.NoError(t, c.store.Runners.CreateEnrollment(ctx, &runner.EnrollmentCode{ID: "id-" + codeHash, CodeHash: codeHash, Name: "computer-ab12cd34", OwnerUserID: "u-alice", ComputerID: computerID, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}))
-	credential, credentialHash, err := hostcred.MintCredential("nxr_")
-	require.NoError(t, err)
+	credential, credentialHash := hostcred.MintCredential("nxr_")
 	require.NoError(t, c.store.Runners.Enroll(ctx, codeHash, &runner.Runner{ID: "r-laptop", Name: "computer-ab12cd34", OwnerUserID: "u-alice", ComputerID: computerID, LastSeen: now, CreatedAt: now}, credentialHash, now, nil))
 
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws/runner", &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + credential}}})

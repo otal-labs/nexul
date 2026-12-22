@@ -2,15 +2,12 @@ package calendar
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -103,14 +100,10 @@ func (s *Service) MakeFeed(own identity.OwnDevice) (*FeedStatus, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return nil, fmt.Errorf("make a calendar feed secret: %w", err)
-	}
-	secret := base64.RawURLEncoding.EncodeToString(b)
+	secret := crypto.RandomToken(32)
 	redact.Learn(secret)
 	at := s.now().UTC().Truncate(time.Second)
-	if err := s.feeds.SaveFeed(ctx, userID, hashFeedSecret(secret), at, feedChanged(userID, true)); err != nil {
+	if err := s.feeds.SaveFeed(ctx, userID, crypto.Digest(secret), at, feedChanged(userID, true)); err != nil {
 		return nil, fmt.Errorf("save calendar feed: %w", err)
 	}
 	base, err := s.base(ctx)
@@ -133,11 +126,6 @@ func (s *Service) DeleteFeed(own identity.OwnDevice) error {
 	return nil
 }
 
-func hashFeedSecret(secret string) string {
-	sum := sha256.Sum256([]byte(secret))
-	return hex.EncodeToString(sum[:])
-}
-
 // base is the instance's address without a trailing slash, empty while none is set.
 func (s *Service) base(ctx context.Context) (string, error) {
 	if s.instanceURL == nil {
@@ -157,7 +145,7 @@ func (s *Service) FeedICS(ctx context.Context, secret string) ([]byte, error) {
 	if secret == "" || len(secret) > maxFeedSecret {
 		return nil, apperrs.ErrNotFound
 	}
-	userID, err := s.feeds.FeedOwner(ctx, hashFeedSecret(secret))
+	userID, err := s.feeds.FeedOwner(ctx, crypto.Digest(secret))
 	if err != nil {
 		return nil, err
 	}

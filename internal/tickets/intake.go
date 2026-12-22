@@ -2,8 +2,6 @@ package tickets
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -17,6 +15,7 @@ import (
 
 	"golang.org/x/time/rate"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -182,9 +181,7 @@ func (s *Service) SaveIntakeForm(own identity.OwnDevice, projectID string, in In
 	case !in.Public:
 		f.Site = ""
 	case f.Site == "":
-		if f.Site, err = newIntakeSite(); err != nil {
-			return nil, err
-		}
+		f.Site = crypto.RandomToken(16)
 	}
 	e := IntakeFormChangedEvent{ProjectID: projectID, Public: in.Public, ActorID: a.ID}
 	if s.messages != nil {
@@ -339,12 +336,4 @@ func (s *Service) withIntakeURL(ctx context.Context, f *IntakeForm) {
 	if base, err := s.intake.instanceURL(ctx); err == nil && base != "" {
 		f.URL = strings.TrimRight(base, "/") + f.URL
 	}
-}
-
-func newIntakeSite() (string, error) {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("make intake form address: %w", err)
-	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
 }

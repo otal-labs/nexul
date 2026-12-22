@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
@@ -36,10 +37,7 @@ func newSocketTickets() *socketTickets {
 
 // MintSocketTicket gives the caller's credential, which a request just authenticated with, a ticket for one socket.
 func (s *Service) MintSocketTicket(credential string) (string, error) {
-	raw, err := newToken("wst_")
-	if err != nil {
-		return "", err
-	}
+	raw := newToken("wst_")
 	var mark *int64
 	if s.liveMark != nil {
 		at := s.liveMark(SocketTicketTTL)
@@ -57,7 +55,7 @@ func (s *Service) MintSocketTicket(credential string) (string, error) {
 	if len(t.m) >= socketTicketCap {
 		return "", fmt.Errorf("%w: too many connections opening at once, try again in a moment", apperrs.ErrRateLimited)
 	}
-	t.m[hashToken(raw)] = socketTicket{credential: credential, expires: now.Add(SocketTicketTTL), mark: mark}
+	t.m[crypto.Digest(raw)] = socketTicket{credential: credential, expires: now.Add(SocketTicketTTL), mark: mark}
 	return raw, nil
 }
 
@@ -67,7 +65,7 @@ func (s *Service) SetLiveMark(mark func(time.Duration) int64) { s.liveMark = mar
 // redeemSocketTicket spends a ticket; false for an unknown, spent or expired one alike.
 func (s *Service) redeemSocketTicket(raw string) (socketTicket, bool) {
 	t := s.tickets
-	key := hashToken(raw)
+	key := crypto.Digest(raw)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	v, ok := t.m[key]

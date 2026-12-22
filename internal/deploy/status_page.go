@@ -3,8 +3,6 @@ package deploy
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"regexp"
@@ -15,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -229,9 +228,7 @@ func (s *Service) SaveStatusPage(own identity.OwnDevice, projectID string, in St
 	case !in.Public:
 		p.Site = ""
 	case p.Site == "":
-		if p.Site, err = newStatusSite(); err != nil {
-			return nil, err
-		}
+		p.Site = crypto.RandomToken(16)
 	}
 	evt, err := s.statusChanged(ctx, projectID, in.Public)
 	if err != nil {
@@ -547,14 +544,6 @@ func (s *Service) withStatusURL(ctx context.Context, p *StatusPage) {
 	if base, err := s.instanceURL(ctx); err == nil && base != "" {
 		p.URL = strings.TrimRight(base, "/") + p.URL
 	}
-}
-
-func newStatusSite() (string, error) {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("make status page address: %w", err)
-	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 func actorID(ctx context.Context) string {

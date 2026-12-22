@@ -2,17 +2,13 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
 	"strings"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
-	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // StartInvitationOAuth validates a bearer invitation and creates a state-bound OAuth handoff.
@@ -45,7 +41,7 @@ func (s *Service) RestartInvitationOAuth(ctx context.Context, provider Provider,
 	if _, ok := signInProviders[provider]; !ok {
 		return nil, invalidInvitationError()
 	}
-	invitation, err := s.cfg.Invitations.GetInvitationByAcceptance(ctx, hashCredential(acceptance), s.cfg.Now())
+	invitation, err := s.cfg.Invitations.GetInvitationByAcceptance(ctx, crypto.Digest(acceptance), s.cfg.Now())
 	if err != nil {
 		return nil, classifyInvitationError(err)
 	}
@@ -57,7 +53,7 @@ func (s *Service) startInvitationHandoff(ctx context.Context, provider Provider,
 	if err != nil {
 		return nil, err
 	}
-	stateHash := hashCredential(state)
+	stateHash := crypto.Digest(state)
 	url, err := s.AuthorizeURLFor(ctx, provider, state)
 	if err != nil {
 		return nil, err
@@ -96,12 +92,9 @@ func (s *Service) CompleteInvitationOAuth(ctx context.Context, provider Provider
 	if !errors.Is(lookupErr, apperrs.ErrNotFound) {
 		return "", fmt.Errorf("find invitation user: %w", lookupErr)
 	}
-	acceptance, err := newCredential()
-	if err != nil {
-		return "", err
-	}
+	acceptance := newToken("")
 	identity := OAuthHandoffIdentity{Provider: provider, ProviderUserID: providerUser.ID, Login: providerUser.Login, Name: providerUser.Name, AvatarURL: providerUser.AvatarURL}
-	if _, err := s.cfg.OAuthHandoffs.CompleteOAuthCallback(ctx, hashCredential(state), hashCredential(acceptance), identity, s.cfg.Now().Add(stateMaxAge), s.cfg.Now()); err != nil {
+	if _, err := s.cfg.OAuthHandoffs.CompleteOAuthCallback(ctx, crypto.Digest(state), crypto.Digest(acceptance), identity, s.cfg.Now().Add(stateMaxAge), s.cfg.Now()); err != nil {
 		return "", classifyInvitationError(err)
 	}
 	return acceptance, nil
@@ -128,11 +121,11 @@ func (s *Service) GetInvitationAcceptance(ctx context.Context, acceptance string
 	if s.cfg.Invitations == nil || s.cfg.OAuthHandoffs == nil {
 		return nil, invalidInvitationError()
 	}
-	handoff, err := s.cfg.OAuthHandoffs.GetOAuthHandoffByAcceptanceHash(ctx, hashCredential(acceptance), s.cfg.Now())
+	handoff, err := s.cfg.OAuthHandoffs.GetOAuthHandoffByAcceptanceHash(ctx, crypto.Digest(acceptance), s.cfg.Now())
 	if err != nil {
 		return nil, classifyInvitationError(err)
 	}
-	details, err := s.cfg.Invitations.GetInvitationByAcceptance(ctx, hashCredential(acceptance), s.cfg.Now())
+	details, err := s.cfg.Invitations.GetInvitationByAcceptance(ctx, crypto.Digest(acceptance), s.cfg.Now())
 	if err != nil {
 		return nil, classifyInvitationError(err)
 	}
@@ -163,7 +156,7 @@ func (s *Service) RedeemInvitation(ctx context.Context, acceptance string) (Invi
 	if s.cfg.Invitations == nil || s.cfg.OAuthHandoffs == nil {
 		return InvitationRedeemResult{}, invalidInvitationError()
 	}
-	handoff, err := s.cfg.OAuthHandoffs.GetOAuthHandoffByAcceptanceHash(ctx, hashCredential(acceptance), s.cfg.Now())
+	handoff, err := s.cfg.OAuthHandoffs.GetOAuthHandoffByAcceptanceHash(ctx, crypto.Digest(acceptance), s.cfg.Now())
 	if err != nil {
 		return InvitationRedeemResult{}, classifyInvitationError(err)
 	}
@@ -171,7 +164,7 @@ func (s *Service) RedeemInvitation(ctx context.Context, acceptance string) (Invi
 		return InvitationRedeemResult{}, invalidInvitationError()
 	}
 	identity := InvitationIdentity{ID: newUserID(), Provider: handoff.Provider, ProviderUserID: handoff.ProviderUserID, Login: handoff.Login, Name: handoff.Name, AvatarURL: handoff.AvatarURL}
-	admission, err := s.cfg.Invitations.RedeemInvitation(ctx, hashCredential(acceptance), identity, s.cfg.Now())
+	admission, err := s.cfg.Invitations.RedeemInvitation(ctx, crypto.Digest(acceptance), identity, s.cfg.Now())
 	if err != nil {
 		return InvitationRedeemResult{}, classifyInvitationError(err)
 	}
@@ -180,21 +173,6 @@ func (s *Service) RedeemInvitation(ctx context.Context, acceptance string) (Invi
 		return InvitationRedeemResult{}, err
 	}
 	return InvitationRedeemResult{Token: token, WorkspaceIDs: admission.WorkspaceIDs}, nil
-}
-
-func newCredential() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate credential: %w", err)
-	}
-	credential := base64.RawURLEncoding.EncodeToString(b)
-	redact.Learn(credential)
-	return credential, nil
-}
-
-func hashCredential(raw string) string {
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:])
 }
 
 func invitationStateCookie(stateHash string) string {

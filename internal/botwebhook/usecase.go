@@ -2,15 +2,14 @@ package botwebhook
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/base32"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -449,20 +448,14 @@ func renew(b *Bot) {
 
 // newMailToken is a project address's token shape (ADR 0243): 80 random bits as 16 lowercase base32 characters.
 func newMailToken() string {
-	b := make([]byte, 10)
-	// crypto/rand.Read never returns an error; it crashes the program instead.
-	_, _ = rand.Read(b)
-	token := strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))
+	token := strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(crypto.Random(10)))
 	redact.Learn(token)
 	return token
 }
 
 // newToken is the scoped-token shape: 32 random bytes as 43 URL-safe characters.
 func newToken() string {
-	b := make([]byte, 32)
-	// crypto/rand.Read never returns an error; it crashes the program instead.
-	_, _ = rand.Read(b)
-	token := base64.RawURLEncoding.EncodeToString(b)
+	token := crypto.RandomToken(32)
 	redact.Learn(token)
 	return token
 }

@@ -4,10 +4,8 @@ package hostcred
 
 import (
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
@@ -27,25 +26,15 @@ const CodePrefix = "nxe_"
 var NamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
 // MintCode returns a fresh enrollment code and its hash.
-func MintCode() (raw, hash string, err error) {
+func MintCode() (raw, hash string) {
 	return MintCredential(CodePrefix)
 }
 
 // MintCredential returns prefix plus 32 random bytes base64url, and its hash.
-func MintCredential(prefix string) (raw, hash string, err error) {
-	buf := make([]byte, 32)
-	if _, err := rand.Read(buf); err != nil {
-		return "", "", fmt.Errorf("generate %s credential: %w", prefix, err)
-	}
-	raw = prefix + base64.RawURLEncoding.EncodeToString(buf)
+func MintCredential(prefix string) (raw, hash string) {
+	raw = prefix + crypto.RandomToken(32)
 	redact.Learn(raw)
-	return raw, Hash(raw), nil
-}
-
-// Hash is the sha256 hex digest stored in place of a code or credential.
-func Hash(raw string) string {
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:])
+	return raw, crypto.Digest(raw)
 }
 
 // InstallCommands renders the one-liners that install a host through script (runner or automations) on Linux or

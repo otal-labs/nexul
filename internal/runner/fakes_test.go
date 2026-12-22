@@ -16,9 +16,9 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
-	"github.com/otal-labs/nexul/internal/platform/hostcred"
 )
 
 func testLogger() *slog.Logger {
@@ -74,7 +74,7 @@ func (f *fakeRunnerRepo) enrolled(id, name, machine string) string {
 	defer f.mu.Unlock()
 	f.runners[id] = &Runner{ID: id, Name: name, MachineID: machineID, LastSeen: now, CreatedAt: now}
 	raw := "nxr_" + id
-	f.credentials[hostcred.Hash(raw)] = &Credential{RunnerID: id, RunnerName: name, CreatedAt: now}
+	f.credentials[crypto.Digest(raw)] = &Credential{RunnerID: id, RunnerName: name, CreatedAt: now}
 	return raw
 }
 

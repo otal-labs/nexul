@@ -2,15 +2,14 @@ package docs
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -101,11 +100,7 @@ func (s *Service) CreateShareLink(own identity.OwnDevice, docID string, days int
 	if len(live) >= maxLiveLinks {
 		return nil, fmt.Errorf("%w: doc %s already has %d live links; revoke one first", apperrs.ErrInvalid, d.ID, maxLiveLinks)
 	}
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return nil, fmt.Errorf("make share link: %w", err)
-	}
-	token := base64.RawURLEncoding.EncodeToString(b)
+	token := crypto.RandomToken(32)
 	redact.Learn(token)
 	hash := sha256.Sum256([]byte(token))
 	l := &ShareLink{ID: ids.New(), DocID: d.ID, CreatedBy: actorID(ctx), CreatedAt: now, ExpiresAt: now.AddDate(0, 0, days)}

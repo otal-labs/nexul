@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
@@ -91,17 +92,14 @@ func (s *Service) CreateSession(ctx context.Context, userID string) (string, err
 	if err := s.cfg.Sessions.DeleteExpiredSessions(ctx, userID, now); err != nil {
 		return "", fmt.Errorf("sweep expired sessions: %w", err)
 	}
-	raw, err := newToken(sessionPrefix)
-	if err != nil {
-		return "", err
-	}
+	raw := newToken(sessionPrefix)
 	d := deviceFromCtx(ctx)
 	if d.Client == "" {
 		d.Client = ClientBrowser
 	}
 	ses := &Session{
 		ID: newUserID(), UserID: userID, Client: d.Client, Platform: d.Platform, Label: d.Label, IP: d.IP,
-		CreatedAt: now, LastActiveAt: now, ExpiresAt: now.Add(sessionTTL(d.Client)), TokenHash: hashToken(raw), SSO: d.SSO,
+		CreatedAt: now, LastActiveAt: now, ExpiresAt: now.Add(sessionTTL(d.Client)), TokenHash: crypto.Digest(raw), SSO: d.SSO,
 	}
 	if err := s.cfg.Sessions.CreateSession(ctx, ses, sessionEvent(TopicSessionCreated, *ses)); err != nil {
 		return "", fmt.Errorf("create session: %w", err)
@@ -114,7 +112,7 @@ func (s *Service) AuthenticateSession(ctx context.Context, raw, ip string) (*Use
 	if s.cfg.Sessions == nil || !strings.HasPrefix(raw, sessionPrefix) {
 		return nil, nil, apperrs.ErrUnauthorized
 	}
-	ses, err := s.cfg.Sessions.GetSessionByHash(ctx, hashToken(raw))
+	ses, err := s.cfg.Sessions.GetSessionByHash(ctx, crypto.Digest(raw))
 	if err != nil {
 		return nil, nil, apperrs.ErrUnauthorized
 	}

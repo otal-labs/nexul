@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/hostcred"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -152,7 +153,7 @@ func (s *Service) ComputerSteps(ctx context.Context, token string) (string, erro
 	if err != nil || computerID == "" {
 		return "", errStepsGone
 	}
-	code, err := s.repo.GetEnrollment(ctx, hostcred.Hash(req.Code), now)
+	code, err := s.repo.GetEnrollment(ctx, crypto.Digest(req.Code), now)
 	if errors.Is(err, apperrs.ErrNotFound) || err == nil && code.ComputerID != computerID {
 		return "", errStepsGone
 	}
@@ -224,10 +225,7 @@ func (s *Service) mintEnrollment(ctx context.Context, name, machine, enrolledBy 
 
 // storeCode mints a raw code for code and stores its hash, valid for ttl.
 func (s *Service) storeCode(ctx context.Context, code *EnrollmentCode, ttl time.Duration) (string, error) {
-	raw, hash, err := hostcred.MintCode()
-	if err != nil {
-		return "", err
-	}
+	raw, hash := hostcred.MintCode()
 	now := s.now().UTC()
 	code.ID, code.CodeHash, code.CreatedAt, code.ExpiresAt = ids.New(), hash, now, now.Add(ttl)
 	if err := s.repo.CreateEnrollment(ctx, code); err != nil {
@@ -256,7 +254,7 @@ func (s *Service) Enroll(ctx context.Context, req EnrollRequest) (Enrolled, erro
 	if err != nil {
 		return Enrolled{}, err
 	}
-	codeHash := hostcred.Hash(strings.TrimSpace(req.Code))
+	codeHash := crypto.Digest(strings.TrimSpace(req.Code))
 	code, err := s.repo.GetEnrollment(ctx, codeHash, now)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return Enrolled{}, errInvalidCode
@@ -329,11 +327,8 @@ func (s *Service) enrollPersonal(ctx context.Context, codeHash string, code *Enr
 
 // enroll consumes the code, stores r and returns its new credential, once.
 func (s *Service) enroll(ctx context.Context, codeHash string, r *Runner, now time.Time, created *CreatedMachine) (string, error) {
-	credential, credentialHash, err := hostcred.MintCredential(credentialPrefix)
-	if err != nil {
-		return "", err
-	}
-	err = s.repo.Enroll(ctx, codeHash, r, credentialHash, now, created)
+	credential, credentialHash := hostcred.MintCredential(credentialPrefix)
+	err := s.repo.Enroll(ctx, codeHash, r, credentialHash, now, created)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return "", errInvalidCode
 	}
@@ -493,7 +488,7 @@ func authenticate(ctx context.Context, creds CredentialStore, raw string) (*Cred
 	if raw == "" {
 		return nil, apperrs.ErrUnauthorized
 	}
-	cred, err := creds.GetCredential(ctx, hostcred.Hash(raw))
+	cred, err := creds.GetCredential(ctx, crypto.Digest(raw))
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil, apperrs.ErrUnauthorized
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/logging"
@@ -297,7 +298,7 @@ func (h *Handler) callbackGET(provider Provider) http.HandlerFunc {
 			h.stateless(w, r)
 			return
 		}
-		if cookie, cookieErr := r.Cookie(invitationStateCookie(hashCredential(state))); cookieErr == nil && cookie.Value == state {
+		if cookie, cookieErr := r.Cookie(invitationStateCookie(crypto.Digest(state))); cookieErr == nil && cookie.Value == state {
 			h.invitationCallback(w, r, provider, state)
 			return
 		}
@@ -400,7 +401,7 @@ func (h *Handler) invitationCallback(w http.ResponseWriter, r *http.Request, pro
 		h.signInFailed(w, r, provider, signInErrorCode(err), err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: invitationStateCookie(hashCredential(state)), Value: "", MaxAge: -1, Path: "/", HttpOnly: true, Secure: h.svc.secureCookie(r.Context(), r.TLS != nil)})
+	http.SetCookie(w, &http.Cookie{Name: invitationStateCookie(crypto.Digest(state)), Value: "", MaxAge: -1, Path: "/", HttpOnly: true, Secure: h.svc.secureCookie(r.Context(), r.TLS != nil)})
 	// The invite page reads an unlabeled fragment as the invitation link itself, not the handoff.
 	http.Redirect(w, r, h.spaOrigin(r)+"/invite#acceptance-token="+acceptance, http.StatusFound)
 }

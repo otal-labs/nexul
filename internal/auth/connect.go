@@ -2,12 +2,12 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/redact"
@@ -33,15 +33,12 @@ func (s *Service) IssueConnectCode(ctx context.Context, userID, host string) (Co
 	if s.cfg.ConnectCodes == nil {
 		return ConnectCode{}, errConnectUnavailable
 	}
-	raw, err := newConnectCode()
-	if err != nil {
-		return ConnectCode{}, err
-	}
+	raw := newConnectCode()
 	now := s.cfg.Now().UTC()
 	expires := now.Add(connectCodeTTL)
 	ses := SessionFromCtx(ctx)
 	sso := ses != nil && ses.SSO
-	if err := s.cfg.ConnectCodes.ReplaceConnectCode(ctx, userID, hashToken(raw), sso, now, expires); err != nil {
+	if err := s.cfg.ConnectCodes.ReplaceConnectCode(ctx, userID, crypto.Digest(raw), sso, now, expires); err != nil {
 		return ConnectCode{}, fmt.Errorf("store connect code: %w", err)
 	}
 	return ConnectCode{Code: formatConnectCode(raw), Host: host, ExpiresAt: expires}, nil
@@ -70,7 +67,7 @@ func (s *Service) ExchangeConnectCode(ctx context.Context, addr, code string, de
 	if s.exchanges.blocked(addr, now) {
 		return "", errExchangeThrottled
 	}
-	userID, sso, err := s.cfg.ConnectCodes.ConsumeConnectCode(ctx, hashToken(normalizeConnectCode(code)), now)
+	userID, sso, err := s.cfg.ConnectCodes.ConsumeConnectCode(ctx, crypto.Digest(normalizeConnectCode(code)), now)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		s.exchanges.fail(addr, now)
 		return "", errInvalidConnectCode
@@ -96,16 +93,13 @@ func phonePlatform(os string) string {
 	return "Android"
 }
 
-func newConnectCode() (string, error) {
-	b := make([]byte, connectCodeLen)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate connect code: %w", err)
-	}
+func newConnectCode() string {
+	b := crypto.Random(connectCodeLen)
 	for i := range b {
 		b[i] = connectAlphabet[int(b[i])%len(connectAlphabet)]
 	}
 	redact.Learn(string(b))
-	return string(b), nil
+	return string(b)
 }
 
 // formatConnectCode groups a raw code as XXXX-XXXX-XXXX for reading aloud.

@@ -3,10 +3,8 @@ package calendar
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"fmt"
 	"math/bits"
 	"strconv"
@@ -14,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
@@ -61,11 +60,7 @@ func (g *guard) sign(parts ...string) string {
 
 // challenge issues a puzzle valid for an hour.
 func (g *guard) challenge(now time.Time) (Challenge, error) {
-	salt := make([]byte, 12)
-	if _, err := rand.Read(salt); err != nil {
-		return Challenge{}, fmt.Errorf("make challenge: %w", err)
-	}
-	body := hex.EncodeToString(salt) + "." + strconv.FormatInt(now.Add(challengeTTL).Unix(), 10)
+	body := crypto.RandomHex(12) + "." + strconv.FormatInt(now.Add(challengeTTL).Unix(), 10)
 	return Challenge{Token: body + "." + g.sign("challenge", body), Bits: ChallengeBits}, nil
 }
 

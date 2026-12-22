@@ -2,8 +2,6 @@ package auditlog
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -12,6 +10,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/ee/license"
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -260,10 +259,7 @@ func withSecret(st Settings) (Settings, string, error) {
 	if st.StreamURL == "" || st.StreamSecret != "" {
 		return st, "", nil
 	}
-	made, err := newSecret()
-	if err != nil {
-		return Settings{}, "", err
-	}
+	made := newSecret()
 	st.StreamSecret = made
 	return st, made, nil
 }
@@ -309,14 +305,10 @@ func (s *Service) changed(e SettingsChangedEvent, at time.Time) eventbus.OutboxE
 }
 
 // newSecret is 32 random bytes as hex, the key a receiver checks X-Nexul-Signature with.
-func newSecret() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate stream secret: %w", err)
-	}
-	secret := hex.EncodeToString(b)
+func newSecret() string {
+	secret := crypto.RandomHex(32)
 	redact.Learn(secret)
-	return secret, nil
+	return secret
 }
 
 func trim(p *string) string {

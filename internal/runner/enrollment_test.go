@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
-	"github.com/otal-labs/nexul/internal/platform/hostcred"
 )
 
 var enrollNow = time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
@@ -97,7 +97,7 @@ func TestService_CreateEnrollment_RendersTheInstallCommands(t *testing.T) {
 		repo := newFakeRunnerRepo()
 		e, err := newEnrollService(repo, &fakeDispatch{}).CreateEnrollment(asAdmin(), "build-box", " prod ")
 		require.NoError(t, err)
-		stored, ok := repo.codes[hostcred.Hash(e.Code)]
+		stored, ok := repo.codes[crypto.Digest(e.Code)]
 		require.True(t, ok)
 		assert.Equal(t, "build-box", stored.Name)
 		assert.Equal(t, "prod", stored.Machine)
@@ -241,7 +241,7 @@ func TestService_WriteInstanceEnrollment(t *testing.T) {
 		}
 		code, err := os.ReadFile(path)
 		require.NoError(t, err)
-		stored, ok := repo.codes[hostcred.Hash(string(code))]
+		stored, ok := repo.codes[crypto.Digest(string(code))]
 		require.True(t, ok)
 		assert.Equal(t, "instance", stored.Name)
 		assert.Equal(t, enrollNow.Add(24*time.Hour), stored.ExpiresAt)

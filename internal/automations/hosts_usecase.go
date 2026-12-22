@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/hostcred"
@@ -145,10 +146,7 @@ func (h *HostsService) mintEnrollment(ctx context.Context, name, machine, enroll
 	if !errors.Is(err, apperrs.ErrNotFound) {
 		return "", time.Time{}, err
 	}
-	raw, hash, err := hostcred.MintCode()
-	if err != nil {
-		return "", time.Time{}, err
-	}
+	raw, hash := hostcred.MintCode()
 	now := h.now().UTC()
 	code := &HostEnrollmentCode{CodeHash: hash, Name: name, Machine: strings.TrimSpace(machine), EnrolledBy: enrolledBy, CreatedAt: now, ExpiresAt: now.Add(ttl)}
 	if err := h.repo.CreateHostEnrollment(ctx, code); err != nil {
@@ -161,7 +159,7 @@ func (h *HostsService) mintEnrollment(ctx context.Context, name, machine, enroll
 // takes no actor; a host with no machine on its code is filed under its reported hostname, else its own name.
 func (h *HostsService) Enroll(ctx context.Context, req HostEnrollRequest) (HostEnrolled, error) {
 	now := h.now().UTC()
-	codeHash := hostcred.Hash(strings.TrimSpace(req.Code))
+	codeHash := crypto.Digest(strings.TrimSpace(req.Code))
 	code, err := h.repo.GetHostEnrollment(ctx, codeHash, now)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return HostEnrolled{}, errInvalidHostCode
@@ -182,10 +180,7 @@ func (h *HostsService) Enroll(ctx context.Context, req HostEnrollRequest) (HostE
 	if machine == "" {
 		machine = code.Name
 	}
-	credential, credentialHash, err := hostcred.MintCredential(hostCredentialPrefix)
-	if err != nil {
-		return HostEnrolled{}, err
-	}
+	credential, credentialHash := hostcred.MintCredential(hostCredentialPrefix)
 	host := &Host{ID: ids.New(), Name: code.Name, Machine: machine, OS: req.OS, Arch: req.Arch, Version: req.Version, LastSeen: now, CreatedAt: now}
 	err = h.repo.EnrollHost(ctx, codeHash, host, credentialHash, now)
 	if errors.Is(err, apperrs.ErrNotFound) {
@@ -581,7 +576,7 @@ func (h *HostsService) authenticate(ctx context.Context, raw string) (*HostCrede
 	if raw == "" {
 		return nil, apperrs.ErrUnauthorized
 	}
-	cred, err := h.repo.GetHostCredential(ctx, hostcred.Hash(raw))
+	cred, err := h.repo.GetHostCredential(ctx, crypto.Digest(raw))
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil, apperrs.ErrUnauthorized
 	}

@@ -91,10 +91,7 @@ func (s *Service) RotateSecret(ctx context.Context) (Saved, error) {
 	if cur.StreamURL == "" {
 		return Saved{}, errNoDestination
 	}
-	made, err := newSecret()
-	if err != nil {
-		return Saved{}, err
-	}
+	made := newSecret()
 	next := cur
 	next.StreamSecret, next.UpdatedBy, next.UpdatedAt = made, actorID(ctx), s.cfg.Now()
 	evt := s.changed(SettingsChangedEvent{

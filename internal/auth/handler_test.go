@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/still"
 )
@@ -171,7 +172,7 @@ func TestHandler_InvitationCallback_ReturnsAnAcceptanceFragment(t *testing.T) {
 	require.NoError(t, err)
 
 	req := httptest.NewRequest(http.MethodGet, "/auth/callback?code=good-code&state="+start.State, nil)
-	req.AddCookie(&http.Cookie{Name: invitationStateCookie(hashCredential(start.State)), Value: start.State})
+	req.AddCookie(&http.Cookie{Name: invitationStateCookie(crypto.Digest(start.State)), Value: start.State})
 	rec := httptest.NewRecorder()
 	NewHandler(s).Routes().ServeHTTP(rec, req)
 
@@ -209,7 +210,7 @@ func TestHandler_InvitationCallback_RefusalsLandOnTheInvitePage(t *testing.T) {
 			tt.arrange(t, s, handoffs)
 
 			req := httptest.NewRequest(http.MethodGet, "/auth/callback?code=good-code&state="+start.State, nil)
-			req.AddCookie(&http.Cookie{Name: invitationStateCookie(hashCredential(start.State)), Value: start.State})
+			req.AddCookie(&http.Cookie{Name: invitationStateCookie(crypto.Digest(start.State)), Value: start.State})
 			rec := httptest.NewRecorder()
 			NewHandler(s).Routes().ServeHTTP(rec, req)
 
@@ -1149,7 +1150,7 @@ func TestHandler_InvitationCallback_FailuresRedirectToSignIn(t *testing.T) {
 			require.NoError(t, err)
 
 			req := httptest.NewRequest(http.MethodGet, "/auth/callback?state="+start.State+tt.query, nil)
-			req.AddCookie(&http.Cookie{Name: invitationStateCookie(hashCredential(start.State)), Value: start.State})
+			req.AddCookie(&http.Cookie{Name: invitationStateCookie(crypto.Digest(start.State)), Value: start.State})
 			rec := httptest.NewRecorder()
 			NewHandler(s).Routes().ServeHTTP(rec, req)
 

@@ -2,9 +2,7 @@ package sso
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -14,6 +12,7 @@ import (
 
 	"github.com/crewjam/saml"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
@@ -66,11 +65,7 @@ func (s *Service) StartSAML(ctx context.Context) (string, error) {
 	if err := s.cfg.SAML.SaveSAMLRequest(ctx, req.ID, now, now.Add(-samlRequestLife)); err != nil {
 		return "", err
 	}
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate relay state: %w", err)
-	}
-	u, err := req.Redirect(hex.EncodeToString(b), sp)
+	u, err := req.Redirect(crypto.RandomHex(16), sp)
 	if err != nil {
 		return "", fmt.Errorf("encode the sign-in request: %w", err)
 	}
