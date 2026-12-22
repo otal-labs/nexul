@@ -5,7 +5,7 @@ sidebar:
   order: 10
 ---
 
-A project can have a **status page**: a public page on your instance that anyone with its address can read without an account. It lists the services you choose under names you give them, whether each is up, and its recent incidents. Nexul keeps it current from what it already watches: your stacks' [checks](/docs/guide/stacks-and-deploys/#checks), crashes and error rate.
+A project can have a **status page**: a public page on your instance that anyone with its address can read without an account. It lists the services you choose under names you give them, whether each is up, and its recent incidents. Nexul keeps it current from what it already watches: your stacks' [checks](/docs/guide/stack-health/#checks), crashes and error rate.
 
 Nothing is public until an Owner sets the page up and switches it on.
 

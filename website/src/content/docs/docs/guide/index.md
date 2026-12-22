@@ -14,7 +14,7 @@ The first time, read these in order:
 2. [Setup wizard](/docs/guide/setup-wizard/): give the instance its domain and sign in as the owner.
 3. [GitHub App](/docs/guide/github-app/): create the App Nexul signs people in and reads repositories with.
 4. [Runners](/docs/guide/runners/): add the services that build and deploy.
-5. [Stacks and deploys](/docs/guide/stacks-and-deploys/): ship a repository and its branches.
+5. [Stacks and deploys](/docs/guide/stacks-and-deploys/): ship a repository, then [its branches](/docs/guide/branch-deploys/).
 6. [Topology and DNS](/docs/guide/topology-and-dns/): put your services on the internet.
 7. [Logs](/docs/guide/logs/): read the instance's own logs.
 

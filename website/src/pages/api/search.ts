@@ -10,7 +10,7 @@ export const GET: APIRoute = async () => {
 		url: docUrl(entry.id),
 		title: entry.data.title,
 		description: entry.data.description,
-		structuredData: structure(entry.body ?? ''),
+		structuredData: structure((entry.body ?? '').replace(/<a id="[^"]*"><\/a>/g, '')),
 	}));
 	return createSearchAPI('advanced', { indexes }).staticGET();
 };

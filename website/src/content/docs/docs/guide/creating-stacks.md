@@ -1,0 +1,95 @@
+---
+title: Create and set up a stack
+description: Make a stack from a repository or a ready-made template, set its environment, decide who may see and deploy it, and delete it.
+sidebar:
+  order: 6
+---
+
+This page is about the [stack](/docs/guide/stacks-and-deploys/) itself: where it comes from, its variables, who may touch it, and how to remove it. To ship it, see [Deploy and roll back](/docs/guide/deploying/).
+
+## Creating a stack
+
+There are three ways:
+
+- **From a repository.** The project wizard picks the repository, finds its compose file or Dockerfile, asks for the machine, environment values, a hostname and branches, then deploys. See [Creating a project](/docs/guide/projects-and-repositories/#creating-a-project) for each step.
+- **From a template**, below, for a service you did not write.
+- **From containers already running** on a machine. See [Importing what's already running](/docs/guide/runners/#importing-whats-already-running).
+
+### From a template
+
+For a database next to your app and the like, choose **New service** in the project's **Settings → Services**, then **Start from a template** at the foot of the step it opens on. Ten templates ship with Nexul: PostgreSQL, MariaDB, Valkey (works with every Redis client), RabbitMQ, NATS, Umami, Uptime Kuma, Mailpit, Adminer and Gitea. Each names an exact image version, and none needs a licence or an account.
+
+Pick one, name the stack, choose the machine and press **Create & deploy**. The form shows the template's images, its port, what a backup means for it and what to do first, and asks for its values:
+
+- **Secrets**: leave a password empty and Nexul generates one. Whoever can change the stack reads it under **Settings → Environment**. A password you type takes 8 to 200 letters, digits and `. _ ~ -`.
+- **Join a Docker network**: a new stack is reachable only on its own network, `<name>_default`. Give your app's network, such as `web_default`, and the app reaches the service by the stack's name, for example `my-db:5432`. The network must exist already.
+- **Host port**: opens the service on the machine itself, to everyone who can reach the machine. Leave it empty unless something outside Docker needs it. For a hostname, add an [exposure](/docs/guide/topology-and-dns/#exposures) as for any stack.
+
+The last two can be changed later as `APP_NETWORK` and `HOST_PORT` in the environment, followed by **Deploy**. Changing a database's password there does not change it inside a database that already has data; change it in the database too.
+
+If the stack was made but its first deploy could not start, the form says so and offers to deploy it again.
+
+**Its version stays put.** The stack keeps the compose file it was made with, so a newer Nexul never changes the version it runs. To move to another image, or change anything else in the file, put a compose file in a repository and use **Attach repository** on the stack's page. Give it the same service and volume names to keep the data.
+
+**Its data outlives it.** Deleting the stack leaves its volume on the machine, named after the stack, such as `my-db_data`. A new stack from a template never takes over such a volume: its first deploy is refused. Give the new stack another name, or have someone who knows the data is not needed run `docker volume rm my-db_data` on the machine, then deploy again.
+
+Agents list the templates with `stack_list` and `templates`, and create a stack with `stack_create` and `template`, with the values in `env`. The phone app shows these stacks but can't create or deploy them.
+
+## The stack page
+
+Open a stack from its project's services, or from its node on **Topology**. Above the tabs, a status strip reads:
+
+- **Health**: what is down, over its error-rate rule or failing a check now, and how long ago the runner last looked when that was over an hour ago.
+- **Last deploy**: how the latest deploy went and when, never how the stack is doing. Under it, **live** names the image that runs now.
+- **Requests**: the last hour's total and its 5xx share.
+- **Hostnames**.
+
+| Tab | What you do there |
+| --- | --- |
+| **Overview** | See each service's image, status and how it is reached, which are down, the [runbooks](/docs/guide/outages/#runbooks), and the [requests and resources](/docs/guide/stack-health/) |
+| **Deploys** | Every build and deploy, newest first, with its log, which is kept for 45 days; **Failed** narrows the list |
+| **Logs** | [Read each container's output](/docs/guide/stack-health/#logs) live |
+| **Jobs** | [Commands on a schedule](/docs/guide/stack-jobs/) and how each run ended |
+| **Settings** | **Environment**, **Alerts**, **Exposures**, **Branch deploys** and **Danger zone** |
+
+The containers table is read-only. To change a container, change the compose file or Dockerfile and deploy again.
+
+## Environment
+
+**Settings → Environment** lists the stack's variables, a name and a value each. Values show as dots until you click the eye at the head of the value column. Edit a value, **Add variable**, or remove a row with the **×** beside it, then **Save**. Emptying a value keeps the variable with an empty value.
+
+**Saving doesn't redeploy.** The running containers keep their old values, and the next deploy starts with the new ones. **Deploy now**, beside **Save**, ships it at once. It takes `deploys:write`.
+
+- Changing the environment takes `stacks:write` on the stack. Someone who can read the stack but not change it sees the names and never the values, on the page and over the API.
+- A stack built from a Dockerfile also gets these values at build time: each variable the Dockerfile declares with `ARG` is passed as that build argument. One it does not declare stays out of the build.
+- Two people editing at once: the page shows the other person's save when it arrives, and saving replaces the whole environment with what your page holds.
+- A change reaches live updates, webhooks and automations as the names only.
+- A value can also be a 1Password reference, read by the runner at deploy: see [External secrets](/docs/guide/external-secrets/).
+
+Agents list a stack's variables by name with `stack_get` and set and unset single ones with `stack_update`. A value never leaves the server over MCP, whatever the caller may do.
+
+## Who can see and deploy a stack
+
+A stack follows its project: whoever is in the project gets what their roles allow on its stacks. To narrow or widen that for one stack, such as letting only one role deploy production, right-click the stack in its project's services, or open **⋯** on the stack page, and pick **Permissions…**. It shows only to someone who holds `stacks:write` on the stack.
+
+The panel sets **Read**, **Write**, **Delete** and **Read container logs** on the stack, and **Read** and **Write** on its deploys, for a role or a person, each as **Allow**, **Fallback** or **Deny**; see [how the three work](/docs/guide/people-and-access/#permissions-on-a-project-a-folder-a-doc-or-a-play). They beat the project's rules, and reach the stack's branch copies, which have none of their own.
+
+Deny **Read** on a stack for a role and the stack is gone from that role's lists, Topology and live updates, deploys included, and its link answers not found. A refused deploy names the rule that refused it, such as `deploys:write required (Denied on stack production for role Developer)`. Deleting a stack deletes its rules.
+
+The instance's own stacks, a gateway's, carry no rules: seeing one takes **See** on its machine and reading DNS, and deploying one takes **Deploy to** on its machine and writing DNS. Agents set the same rules with `permission_overwrite_update` and `resource_type: stack`.
+
+## Which machines a stack can use
+
+Putting a stack on a machine takes **Deploy to** on that [machine](/docs/guide/runners/#who-sees-a-machine), beside the stack permissions above. It is checked when you create or move a stack, import containers or set up a gateway, and again on every deploy you start. Without it a stack page hides its deploy actions, or shows them dimmed with `No Deploy to on machine <name>` for a role set to show locked actions.
+
+Taking someone off a machine stops their next deploy there. Deploys Nexul starts itself, after a push to a branch with a deploy rule, keep running. A stack on a machine you can't see still shows that machine's name, as plain text with no link.
+
+## Deleting a stack
+
+**Delete stack**, under **Settings → Danger zone**, removes the stack, its hostnames' routes and its services from Nexul, and keeps its deploy history. A hostname you have since routed to something else at Cloudflare keeps that route and its DNS record.
+
+The machine's runner also removes the stack's containers. A deploy still under way is cancelled first. If the runner is offline, it removes them when it next connects, and a new stack with the same name on that machine waits with its first deploy until they are gone.
+
+**Volumes, networks and the stack's checkout stay on the machine.** Remove them there if you want the data gone.
+
+A stack adopted by [importing what's already running](/docs/guide/runners/#importing-whats-already-running) is the exception: its containers were started outside Nexul, so deleting the stack leaves them running, and the confirm says so.

@@ -83,7 +83,7 @@ What a new project starts with is the instance's to change, under **Memories** i
 
 ## Proposed memories
 
-A lesson learned from a failure can arrive as a proposal instead of a memory. The [Investigate a crash](/docs/guide/plays/#investigate-a-crash) play proposes one when the cause it found is something a later run should know, and any agent can propose one from a ticket of the project that records a failure. A proposal is inert: no agent turn names it, no search finds it, and it changes nothing until someone accepts it.
+A lesson learned from a failure can arrive as a proposal instead of a memory. The [Investigate a crash](/docs/guide/built-in-plays/#investigate-a-crash) play proposes one when the cause it found is something a later run should know, and any agent can propose one from a ticket of the project that records a failure. A proposal is inert: no agent turn names it, no search finds it, and it changes nothing until someone accepts it.
 
 Everyone who can write memories in the project gets an inbox item, and the top of the project's **Memories** list says how many wait, with **Review**. Each proposal shows:
 
@@ -95,7 +95,7 @@ Everyone who can write memories in the project gets an inbox item, and the top o
 
 The title, **When to use** and lesson can't hold invisible characters (zero-width characters, text-direction controls and the like), which a browser draws as nothing but an agent reads, and a title is at most 120 characters. In the evidence such characters show as `\u{…}`. The lesson and the evidence may come from text someone outside the team wrote, such as a log, an error message or a mailed ticket, so read both before you accept.
 
-A play run held to fewer **Nexul tools** can only propose: it is refused creating, changing and deleting memories until someone turns on **Writes memories** on [its play](/docs/guide/plays/#create-or-change-a-play). An agent with every tool, whose person may write memories, can still write one directly with `memory_create` or `memory_update`.
+A play run held to fewer **Nexul tools** can only propose: it is refused creating, changing and deleting memories until someone turns on **Writes memories** on [its play](/docs/guide/writing-plays/#create-or-change-a-play). An agent with every tool, whose person may write memories, can still write one directly with `memory_create` or `memory_update`.
 
 To keep proposals from piling up, a ticket gets at most one, ever, so a failure that keeps happening or a dismissed lesson isn't proposed again; a project holds at most five open proposals at a time; and a proposal nobody decides expires after 14 days. Agents propose with `memory_create` and its `proposed_from_ticket` and `evidence` fields.
 
@@ -111,7 +111,7 @@ The list has two folders. **Main** holds everyday memories. **Footer** holds mem
 
 A project can have a decisions log: a memory listing only the tickets that changed how the project works, such as a new pattern, a dropped library, or a reversed decision. Each entry is at most three lines: the date and the decision, `Why:` in one line, and a link to the ticket. When a later decision reverses an entry, the old one is marked `(superseded by <ticket>)`.
 
-The [decisions check](/docs/guide/plays/#the-decisions-check) writes it as tickets reach Done. You can edit it like any memory. It is never always included, so its row and its page show a lock instead of the switch; agents look it up when they need the why. The interview memory shows the same lock, because it is always included.
+The [decisions check](/docs/guide/built-in-plays/#the-decisions-check) writes it as tickets reach Done. You can edit it like any memory. It is never always included, so its row and its page show a lock instead of the switch; agents look it up when they need the why. The interview memory shows the same lock, because it is always included.
 
 ## Templates
 
