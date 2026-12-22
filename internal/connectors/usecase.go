@@ -12,6 +12,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
@@ -99,6 +100,27 @@ func (s *Service) require(ctx context.Context, connectorID string, action permis
 	return s.gate.RequireArea(ctx, permissions.ConnectorAreaKey(connectorID), action)
 }
 
+// ErrChangeOnOwnDevice refuses changing or checking a connector's credentials to anything but a person on their own device:
+// they name the servers this instance trusts and hands its secrets to.
+var ErrChangeOnOwnDevice = fmt.Errorf("%w: change a connector in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
+// onOwnDevice is asked by every use-case that changes a connector. It is a question and not the proof type (ADR 0309),
+// since first-run setup saves the Cloudflare token before there is a person: a setup pass attaches no actor.
+func onOwnDevice(ctx context.Context) error {
+	a, someone := identity.ActorFromCtx(ctx)
+	if someone && (!a.OnOwnDevice() || len(a.Projects) > 0) {
+		return ErrChangeOnOwnDevice
+	}
+	return nil
+}
+
+func (s *Service) requireChange(ctx context.Context, connectorID string) error {
+	if err := onOwnDevice(ctx); err != nil {
+		return err
+	}
+	return s.require(ctx, connectorID, permissions.ConnectorsWrite)
+}
+
 // Areas is each connector's instance area, which carries its rules.
 func Areas(regs []Connector) []permissions.InstanceArea {
 	out := make([]permissions.InstanceArea, 0, len(regs))
@@ -167,7 +189,7 @@ func (s *Service) List(ctx context.Context) ([]ConnectorStatus, error) {
 
 // AuthorizeURL builds the provider consent URL for connectorID and a CSRF state token.
 func (s *Service) AuthorizeURL(ctx context.Context, connectorID, state string) (string, error) {
-	if err := s.require(ctx, connectorID, permissions.ConnectorsWrite); err != nil {
+	if err := s.requireChange(ctx, connectorID); err != nil {
 		return "", err
 	}
 	c, err := s.get(connectorID)
@@ -272,7 +294,7 @@ func (s *Service) toInstall(in signIn, exchangeErr error) (*OAuthStart, error) {
 
 // Disconnect revokes and deletes the stored credential; the local row is deleted even if provider revocation fails.
 func (s *Service) Disconnect(ctx context.Context, connectorID string) error {
-	if err := s.require(ctx, connectorID, permissions.ConnectorsWrite); err != nil {
+	if err := s.requireChange(ctx, connectorID); err != nil {
 		return err
 	}
 	c, ok := s.registry[connectorID]
@@ -335,7 +357,7 @@ func (s *Service) checkManual(ctx context.Context, connectorID string, fields ma
 
 // VerifyManualCredentials runs the live provider check without storing, so the UI can show a green light before Confirm.
 func (s *Service) VerifyManualCredentials(ctx context.Context, connectorID string, fields map[string]string) error {
-	if err := s.require(ctx, connectorID, permissions.ConnectorsWrite); err != nil {
+	if err := s.requireChange(ctx, connectorID); err != nil {
 		return err
 	}
 	_, err := s.checkManual(ctx, connectorID, fields)
@@ -344,7 +366,7 @@ func (s *Service) VerifyManualCredentials(ctx context.Context, connectorID strin
 
 // VerifyManualCheck runs one named permission check, so the dialog can fan the checks out in parallel and tick each row.
 func (s *Service) VerifyManualCheck(ctx context.Context, connectorID string, fields map[string]string, key string) (string, error) {
-	if err := s.require(ctx, connectorID, permissions.ConnectorsWrite); err != nil {
+	if err := s.requireChange(ctx, connectorID); err != nil {
 		return "", err
 	}
 	c, ok := s.registry[connectorID]
@@ -387,7 +409,7 @@ func asInvalid(err error) error {
 
 // SaveManualCredentials verifies again and stores, so a save can never bypass the live check.
 func (s *Service) SaveManualCredentials(ctx context.Context, connectorID, userID string, fields map[string]string) (CredentialStatus, error) {
-	if err := s.require(ctx, connectorID, permissions.ConnectorsWrite); err != nil {
+	if err := s.requireChange(ctx, connectorID); err != nil {
 		return CredentialStatus{}, err
 	}
 	clean, err := s.checkManual(ctx, connectorID, fields)
@@ -405,7 +427,7 @@ func (s *Service) SaveManualCredentials(ctx context.Context, connectorID, userID
 // PatchManualCredentials saves fields over the stored ones, so a change that leaves the secret out keeps the stored
 // secret, or its reference, as it is.
 func (s *Service) PatchManualCredentials(ctx context.Context, connectorID, userID string, fields map[string]string) (CredentialStatus, error) {
-	if err := s.require(ctx, connectorID, permissions.ConnectorsWrite); err != nil {
+	if err := s.requireChange(ctx, connectorID); err != nil {
 		return CredentialStatus{}, err
 	}
 	cred, err := s.store.GetCredentials(ctx, connectorID)
@@ -477,9 +499,12 @@ func (s *Service) SetAppConfig(ctx context.Context, userID, connectorID, clientI
 	return cfg.Status(), nil
 }
 
-// requireAppWriter checks userID holds connectors:write on connectorID, what changing an instance-wide app credential
+// requireAppWriter checks userID, on their own device, holds connectors:write on connectorID, what changing an instance-wide app credential
 // takes.
 func (s *Service) requireAppWriter(ctx context.Context, userID, connectorID string) error {
+	if err := onOwnDevice(ctx); err != nil {
+		return err
+	}
 	if userID == "" {
 		return apperrs.ErrUnauthorized
 	}
