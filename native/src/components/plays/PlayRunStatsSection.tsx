@@ -1,14 +1,11 @@
 import { View } from "react-native";
 
-import { runWindowFigures, type PlayRunWindow } from "@nexul/client-core/playRunStats";
+import { RUN_STATS_RULE, runWindowFigures, type PlayRunWindow } from "@nexul/client-core/playRunStats";
 
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Microheader } from "@/components/Microheader";
 import { Text } from "@/components/ui/text";
 import { useFetchPlayRunStats } from "@/hooks/TrailHooks";
-
-const RULE =
-  "Succeeded means it ended done and the play didn't run on the same target again within a day, scheduled and doc-change runs aside. A run counts once a day has passed since it ended.";
 
 const WindowLine = ({ window }: { window: PlayRunWindow }) => (
   <Text className="text-xs text-muted-foreground">
@@ -35,7 +32,7 @@ export const PlayRunStatsSection = ({ workspaceId, playId }: { workspaceId: stri
         <View className="gap-1.5 rounded-xl border border-border bg-card px-4 py-3">
           <WindowLine window={data.week} />
           <WindowLine window={data.month} />
-          <Text className="text-xs text-muted-foreground">{RULE}</Text>
+          <Text className="text-xs text-muted-foreground">{RUN_STATS_RULE}</Text>
         </View>
       )}
     </View>

@@ -75,7 +75,7 @@ Open a play's row on the **Agent** page. Its **Runs** section has one line for t
 
 - A run **succeeded** when it ended done and the play didn't run on the same target again within a day. One that did is **redone**. Runs an auto play started on a schedule or on a doc change don't count as doing it again.
 - A run that ended done in the last day is in neither yet.
-- Only runs you can open are counted, and a run that never reached a computer isn't.
+- Only runs you can open are counted, and a run that never reached a computer isn't. The number in the play's row, **Runs · 7d**, counts every run that started; when the two differ, a line under the figures says how many reached no computer.
 
 These figures can't say whether the work was right; a ticket's **Evidence** says that. Nexul shows no tokens or cost: runs happen on your own computer under your own sign-in. Agents read the same figures as `run_stats` from `play_list` with a play's id.
 
