@@ -30,7 +30,8 @@ type Config struct {
 	Logger    *slog.Logger
 	// Linger overrides DefaultLinger (tests use a tiny value).
 	Linger time.Duration
-	// OnState hears each held computer's state change, "" once it is no longer held; called outside the lock. Optional.
+	// OnState hears each held computer's state change in order, "" once it is no longer held. Only publish from it: changes
+	// are told one at a time, so a callback that waits holds back every later one, and one that waits for a change hangs. Optional.
 	OnState func(userID, computerID, state string)
 }
 
