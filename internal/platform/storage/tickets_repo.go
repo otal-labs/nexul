@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -1340,13 +1341,55 @@ func atPtr(t time.Time) *time.Time {
 	return &t
 }
 
+// enqueueTicketsOutbox writes events last in their transaction. One that carries its ticket carries the row as that
+// transaction leaves it: the service builds events from the copy it read before, which has no number or place yet for a
+// new ticket, the old place for a moved one, and none of what another write changed in between.
 func enqueueTicketsOutbox(ctx context.Context, tx *sql.Tx, evts []eventbus.OutboxEvent) error {
+	stored := map[string]*tickets.Ticket{}
 	for _, evt := range evts {
-		if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
+		payload, err := withStoredTicket(ctx, sqlcgen.New(tx), evt.Payload, stored)
+		if err != nil {
+			return fmt.Errorf("enqueue %s: %w", evt.Topic, err)
+		}
+		if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, payload); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+var ticketType = reflect.TypeFor[tickets.Ticket]()
+
+// withStoredTicket finds the ticket by its field's type, so an event added later is covered without naming it here.
+func withStoredTicket(ctx context.Context, q *sqlcgen.Queries, payload any, stored map[string]*tickets.Ticket) (any, error) {
+	in := reflect.ValueOf(payload)
+	if in.Kind() != reflect.Struct {
+		return payload, nil
+	}
+	field, ok := in.Type().FieldByName("Ticket")
+	if !ok || field.Type != ticketType {
+		return payload, nil
+	}
+	id := in.FieldByIndex(field.Index).Interface().(tickets.Ticket).ID
+	if stored[id] == nil {
+		row, err := q.GetTicket(ctx, id)
+		// An event published on its own can come after its ticket's delete; it keeps the copy it has rather than fail.
+		if errors.Is(err, sql.ErrNoRows) {
+			return payload, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read ticket %s: %w", id, err)
+		}
+		t := toTicket(row)
+		if t.Labels, err = q.ListTicketLabels(ctx, id); err != nil {
+			return nil, fmt.Errorf("read labels of ticket %s: %w", id, err)
+		}
+		stored[id] = t
+	}
+	out := reflect.New(in.Type()).Elem()
+	out.Set(in)
+	out.FieldByIndex(field.Index).Set(reflect.ValueOf(*stored[id]))
+	return out.Interface(), nil
 }
 
 // enqueueWorkspaceOutbox writes the workspace domain's outbox events inside the same transaction as the mutation.

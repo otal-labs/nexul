@@ -82,7 +82,8 @@ func (r *TicketsRepo) LapseClaims(ctx context.Context, now time.Time, lapsed fun
 			return fmt.Errorf("read lapsed tickets' labels: %w", err)
 		}
 		n = len(ids)
-		return enqueueTicketsOutbox(ctx, tx, lapsed(withLabels(toTickets(rows), labels)))
+		// These are the stored rows already, so nothing is read again for each.
+		return insertOutboxRows(ctx, tx, lapsed(withLabels(toTickets(rows), labels)))
 	})
 	return n, err
 }

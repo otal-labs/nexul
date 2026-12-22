@@ -45,7 +45,7 @@ func (r *TicketsRepo) RecordEvidence(ctx context.Context, item tickets.EvidenceI
 			}
 			evts = append(evts, more...)
 		}
-		return insertOutboxRows(ctx, tx, evts)
+		return enqueueTicketsOutbox(ctx, tx, evts)
 	})
 }
 
@@ -139,7 +139,7 @@ func (r *TicketsRepo) TicketOfThread(ctx context.Context, conversationID string)
 }
 
 func (r *TicketsRepo) Publish(ctx context.Context, evts ...eventbus.OutboxEvent) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error { return insertOutboxRows(ctx, tx, evts) })
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error { return enqueueTicketsOutbox(ctx, tx, evts) })
 }
 
 func toEvidence(rows []sqlcgen.TicketEvidence) (map[string][]tickets.EvidenceItem, error) {
@@ -187,7 +187,7 @@ func (r *TicketsRepo) ClassifyTest(ctx context.Context, ticketID, resultID strin
 		if err != nil {
 			return fmt.Errorf("label test result %s: %w", resultID, classifyWriteErr(err))
 		}
-		if err := insertOutboxRows(ctx, tx, evts); err != nil {
+		if err := enqueueTicketsOutbox(ctx, tx, evts); err != nil {
 			return err
 		}
 		if move == nil {

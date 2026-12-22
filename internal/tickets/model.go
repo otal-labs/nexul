@@ -117,9 +117,20 @@ type ticketJSON struct {
 type ticketFields Ticket
 
 func (t Ticket) MarshalJSON() ([]byte, error) {
+	return json.Marshal(t.wire())
+}
+
+// wire carries times to the second, as the row keeps them: a client drops a copy older than the one it holds, so a
+// write's answer a fraction ahead of its own row would shut out the next frame that changes no updated_at, such as a claim.
+func (t Ticket) wire() ticketJSON {
 	f := ticketFields(t)
 	f.Title = t.ShownTitle()
-	return json.Marshal(ticketJSON{f, t.Developer})
+	f.CreatedAt, f.UpdatedAt = t.CreatedAt.Truncate(time.Second), t.UpdatedAt.Truncate(time.Second)
+	if t.FinishedAt != nil {
+		at := t.FinishedAt.Truncate(time.Second)
+		f.FinishedAt = &at
+	}
+	return ticketJSON{f, t.Developer}
 }
 
 // ShownTitle is the title as people and agents read it. A GitHub-synced one is stored as GitHub has it, since the sync
@@ -139,9 +150,7 @@ const maxShownTitle = 1000
 func jsonList(ts []*Ticket) []ticketJSON {
 	out := make([]ticketJSON, len(ts))
 	for i, t := range ts {
-		f := ticketFields(*t)
-		f.Title = t.ShownTitle()
-		out[i] = ticketJSON{f, t.Developer}
+		out[i] = t.wire()
 	}
 	return out
 }
