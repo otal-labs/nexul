@@ -40,7 +40,7 @@ const TrailRow = ({ workspaceId, trail, onOpen, layout = "inline" }: TrailRowPro
         type="button"
         onClick={() => onOpen(trail.id)}
         className={cn(
-          "flex w-full gap-2 px-2 py-1.5 text-left transition-colors duration-150 ease-standard hover:bg-accent",
+          "flex w-full gap-2 px-2 py-1.5 text-left transition-colors duration-150 ease-standard hover:bg-accent pointer-coarse:min-h-12",
           stacked ? "items-start" : "items-center",
         )}
       >
