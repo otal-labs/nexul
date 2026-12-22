@@ -91,7 +91,6 @@ var columnValues = map[string]string{
 	"machines.id":                        "'m1'",
 	"pairing_computers.token_expires_at": "unixepoch() + 864000",
 	"play_trails.state":                  "'done'",
-	"scheduled_messages.send_at":         "unixepoch() + 864000", // the server under the test posts, and so deletes, one that is due
 	"play_changes.from_value":            `'"a"'`,
 	"play_changes.to_value":              `'"b"'`,
 	"play_changes.actor":                 `'{"id":"u-owner"}'`,

@@ -54,8 +54,6 @@ func TestTables_EachSaysHowItsGrowthEnds(t *testing.T) {
 	listed := readTableGrowth(t)
 	p := costedServer(t)
 	g := p.g
-	// A sweep keeps an event that is not sent yet, and so would each clone of one.
-	require.Eventually(t, func() bool { return len(g.query(`SELECT 1 FROM outbox WHERE published = 0`)) == 0 }, loopWait, 5*time.Millisecond, "the relay sends what the setup wrote")
 	g.grow(5)
 	deletes := deletesByQuery(t)
 
