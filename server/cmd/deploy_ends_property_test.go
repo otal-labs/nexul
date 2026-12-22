@@ -178,17 +178,23 @@ type fate struct {
 	deleted           bool
 }
 
+// awaitDeath kills the runners at the step the story names, if the deploy comes to it.
+func (w *deployWorld) awaitDeath() {
+	if w.story.diesAt == "" {
+		return
+	}
+	select {
+	case <-w.docker.begun:
+		for _, r := range w.runners {
+			w.sendAway(r, 20*time.Second)
+		}
+	case <-time.After(10 * time.Minute): // the deploy does not come to it
+	}
+}
+
 // happen plays what befalls the deploy.
 func (w *deployWorld) happen(f *fate) {
-	if w.story.diesAt != "" {
-		select {
-		case <-w.docker.begun:
-			for _, r := range w.runners {
-				w.sendAway(r, 20*time.Second)
-			}
-		case <-time.After(10 * time.Minute): // the deploy does not come to it
-		}
-	}
+	w.awaitDeath()
 	for _, h := range w.story.happens {
 		time.Sleep(time.Until(w.asked.Add(h.at)))
 		switch h.what {

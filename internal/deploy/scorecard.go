@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"time"
 
@@ -112,7 +111,7 @@ type CatalogPage struct {
 
 // Catalog lists every base stack the caller reads in f with its catalog facts and scorecard.
 func (s *Service) Catalog(ctx context.Context, f StackFilter) ([]CatalogEntry, error) {
-	page, err := s.readCatalog(ctx, f, paging.Window{Limit: math.MaxInt32})
+	page, err := s.readCatalog(ctx, f, paging.Everything)
 	return page.entries, err
 }
 

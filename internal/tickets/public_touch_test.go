@@ -13,7 +13,7 @@ import (
 func TestPublicPages_KeepFieldsAt16pxAndControlsAt44px(t *testing.T) {
 	var intake, board strings.Builder
 	require.NoError(t, intakeTemplate.Execute(&intake, intakeView{Title: "Report a bug"}))
-	require.NoError(t, boardTemplates.ExecuteTemplate(&board, "board", &PublicBoard{Title: "Ideas", Site: "acme"}))
+	require.NoError(t, boardTemplates.ExecuteTemplate(&board, "board", boardView{&PublicBoard{Title: "Ideas", Site: "acme"}, BoardVisitor{Address: "alice@example.com"}}))
 	for _, tt := range []struct {
 		name, page   string
 		fields, taps []string

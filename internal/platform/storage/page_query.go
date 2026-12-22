@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -45,6 +46,10 @@ func (q *pageQuery) clause() string {
 
 // page reads the ids of window w in order, and how many rows match in all.
 func (q *pageQuery) page(ctx context.Context, db *sql.DB, w paging.Window) (ids []string, total int, err error) {
+	if w == paging.Everything {
+		ids, err = q.every(ctx, db)
+		return ids, len(ids), err
+	}
 	if !q.uncounted {
 		if total, err = q.count(ctx, db); err != nil {
 			return nil, 0, err
@@ -70,6 +75,18 @@ func (q *pageQuery) page(ctx context.Context, db *sql.DB, w paging.Window) (ids 
 		ids = append(ids, id)
 	}
 	return ids, total, rows.Err()
+}
+
+// every reads the ids of all the rows that match, in order, as one row.
+func (q *pageQuery) every(ctx context.Context, db *sql.DB) ([]string, error) {
+	var list string
+	err := db.QueryRowContext(ctx, "SELECT json_group_array("+q.id+" ORDER BY "+q.order+") FROM "+q.from+q.clause(), append(slices.Clip(q.fromArgs), q.args...)...).Scan(&list)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	err = json.Unmarshal([]byte(list), &ids)
+	return ids, err
 }
 
 // count is how many rows match in all.

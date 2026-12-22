@@ -192,12 +192,14 @@ func (s *Service) campaignsOf(ctx context.Context, projectID string) ([]Campaign
 	if err != nil {
 		return nil, err
 	}
-	// Only stacks the caller reads are counted: a bigger number would tell them that others exist.
-	reads, err := s.listScope(ctx, "", permissions.StacksRead, false)
-	if err != nil {
-		return nil, err
+	if len(seen) > 0 {
+		// Only stacks the caller reads are counted: a bigger number would tell them that others exist.
+		reads, err := s.listScope(ctx, seen[0].WorkspaceID, permissions.StacksRead, false)
+		if err != nil {
+			return nil, err
+		}
+		seen = slices.DeleteFunc(seen, func(st SeenScorecard) bool { return !reads.covers(&Stack{ID: st.StackID, ProjectID: st.ProjectID}) })
 	}
-	seen = slices.DeleteFunc(seen, func(st SeenScorecard) bool { return !reads.covers(&Stack{ID: st.StackID, ProjectID: st.ProjectID}) })
 	out := make([]Campaign, 0, len(stackRules))
 	for _, rule := range stackRules {
 		c := storedCampaign(stored, rule)

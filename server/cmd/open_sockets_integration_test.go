@@ -200,7 +200,10 @@ func connectShellRunner(t *testing.T, c socketCast) (runnerID, machineID string)
 	ctx, stop := context.WithCancel(context.Background())
 	stopped := make(chan error, 1)
 	go func() { stopped <- edge.Run(ctx) }()
-	t.Cleanup(func() { stop(); <-stopped })
+	t.Cleanup(func() {
+		stop()
+		<-stopped //nolint:errcheck // a stopped client ends with its context's error
+	})
 	require.Eventually(t, func() bool {
 		rn, err := c.store.Runners.GetByID(t.Context(), enrolled.ID)
 		return err == nil && rn.Connected

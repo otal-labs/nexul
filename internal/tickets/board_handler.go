@@ -99,10 +99,12 @@ func (h *BoardHandler) board(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.svc.FeedbackVisitor(r.Context(), b.Site, boardSession(r))
-	h.render(w, r, "board", struct {
-		*PublicBoard
-		Visitor BoardVisitor
-	}{b, v}, err)
+	h.render(w, r, "board", boardView{b, v}, err)
+}
+
+type boardView struct {
+	*PublicBoard
+	Visitor BoardVisitor
 }
 
 // boardCookie holds a signed-in visitor's session, sent only to the board that gave it.
