@@ -51,6 +51,30 @@ func TestChatRepo_SendScheduledMessage_PostsOnceAndMovesOrRemovesIt(t *testing.T
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
+// TestChatRepo_SendScheduledMessage_ASendThatKeepsTheNextTimeClaimsItToo: Send now leaves send_at where it was, so two
+// presses read alike, and so does a press as the message falls due.
+func TestChatRepo_SendScheduledMessage_ASendThatKeepsTheNextTimeClaimsItToo(t *testing.T) {
+	t.Parallel()
+	kept, moved := chatFixedNow, chatFixedNow.AddDate(0, 0, 1)
+	for name, next := range map[string][2]time.Time{"two presses": {kept, kept}, "a press, then the due send": {kept, moved}, "the due send, then a press": {moved, kept}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newTestStore(t)
+			m := seedScheduledMessage(t, s, chat.RepeatDaily)
+
+			require.NoError(t, s.Chat.SendScheduledMessage(t.Context(), m, sentMessage("msg-1"), next[0]))
+			require.ErrorIs(t, s.Chat.SendScheduledMessage(t.Context(), m, sentMessage("msg-2"), next[1]), apperrs.ErrConflict)
+
+			_, err := s.Chat.GetMessage(t.Context(), "msg-2")
+			require.ErrorIs(t, err, apperrs.ErrNotFound)
+			got, err := s.Chat.GetScheduledMessage(t.Context(), m.ID)
+			require.NoError(t, err)
+			assert.True(t, next[0].Equal(got.SendAt))
+			require.NoError(t, s.Chat.SendScheduledMessage(t.Context(), got, sentMessage("msg-3"), moved), "read again, it sends")
+		})
+	}
+}
+
 func TestChatRepo_SendScheduledMessage_AnEditMeanwhilePostsNothing(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

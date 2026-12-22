@@ -53,12 +53,12 @@ export const useCancelScheduledMessage = () => {
   });
 };
 
-// Posts it at once; a repeating one keeps its next send.
+// Posts it at once; a repeating one keeps its next send. It names the copy pressed on, so a second press is refused.
 export const useSendScheduledMessageNow = () => {
   const client = useQueryClient();
   const refetch = useRefetchScheduled();
   return useMutation({
-    mutationFn: requires("channels:post", (scheduled: ScheduledMessage) => api.post<Message>(`/api/chat/scheduled-messages/${scheduled.id}/send`)),
+    mutationFn: requires("channels:post", (scheduled: ScheduledMessage) => api.post<Message>(`/api/chat/scheduled-messages/${scheduled.id}/send`, { expected_updated_at: scheduled.updated_at })),
     onSuccess: (message) => {
       upsertCachedMessage(client, message);
       return refetch(message.conversation_id);

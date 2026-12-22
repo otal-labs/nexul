@@ -62,7 +62,7 @@ describe("Send now on a scheduled message", () => {
     await user.click(screen.getByRole("button", { name: "Send now" }));
     await user.click(await screen.findByRole("button", { name: "Post now" }));
 
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/chat/scheduled-messages/sm-1/send"));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/chat/scheduled-messages/sm-1/send", { expected_updated_at: scheduled.updated_at }));
   });
 });
 

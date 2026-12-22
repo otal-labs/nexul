@@ -86,7 +86,7 @@ func changeScheduled(ctx context.Context, s *Service, in messagePostIn, ch Sched
 		return map[string]any{"id": sc.ID, "cancelled": true}, nil
 	}
 	if sc.SendNow {
-		m, err := s.SendScheduledMessageNow(ctx, sc.ID, caller)
+		m, err := s.SendScheduledMessageNow(ctx, sc.ID, caller, time.Time{})
 		if err != nil {
 			return nil, err
 		}

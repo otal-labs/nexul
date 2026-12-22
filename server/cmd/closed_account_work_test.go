@@ -57,7 +57,7 @@ func TestClosedAccount_ScheduledMessagesWaitAndAreNeverSentLate(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, edited.Missed)
 	assert.Zero(t, posted(), "changing only its text sends nothing")
-	_, err = s.SendScheduledMessageNow(ctx, once.ID, uWriter)
+	_, err = s.SendScheduledMessageNow(ctx, once.ID, uWriter, time.Time{})
 	require.NoError(t, err)
 	assert.Equal(t, 1, posted(), "its author sends it")
 }

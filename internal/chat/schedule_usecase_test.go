@@ -46,10 +46,11 @@ func (f *fakeRepo) UpdateScheduledMessage(_ context.Context, m, read *ScheduledM
 	if !ok {
 		return apperrs.ErrNotFound
 	}
-	if !stored.SendAt.Equal(read.SendAt) || stored.Body != read.Body || stored.Repeats != read.Repeats {
+	if !stored.UpdatedAt.Equal(read.UpdatedAt) {
 		return apperrs.ErrConflict
 	}
 	cp := *m
+	cp.UpdatedAt = stored.UpdatedAt.Add(time.Second)
 	f.scheduled[m.ID] = &cp
 	f.events = append(f.events, evts...)
 	return nil
@@ -111,12 +112,12 @@ func (f *fakeRepo) SendScheduledMessage(_ context.Context, m *ScheduledMessage, 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	cur, ok := f.scheduled[m.ID]
-	if !ok || !cur.SendAt.Equal(m.SendAt) || cur.Body != m.Body || cur.Repeats != m.Repeats {
+	if !ok || !cur.UpdatedAt.Equal(m.UpdatedAt) {
 		return apperrs.ErrConflict
 	}
 	delete(f.scheduled, m.ID)
 	if !next.IsZero() {
-		cur.SendAt = next
+		cur.SendAt, cur.UpdatedAt = next, cur.UpdatedAt.Add(time.Second)
 		f.scheduled[m.ID] = cur
 	}
 	cp := *msg
@@ -211,7 +212,7 @@ func TestService_ScheduledMessage_OnlyItsAuthorSeesOrChangesIt(t *testing.T) {
 	_, err = s.UpdateScheduledMessage(ctx, m.ID, "u-2", ScheduleChange{Body: &body})
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 	require.ErrorIs(t, s.CancelScheduledMessage(ctx, m.ID, "u-2"), apperrs.ErrNotFound)
-	_, err = s.SendScheduledMessageNow(ctx, m.ID, "u-2")
+	_, err = s.SendScheduledMessageNow(ctx, m.ID, "u-2", time.Time{})
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 
 	own, total, err := s.PageScheduledMessages(ctx, "c-1", "u-1", paging.Window{})
@@ -282,7 +283,7 @@ func TestService_SendScheduledMessageNow_KeepsARepeatsNextSend(t *testing.T) {
 	m, err := s.ScheduleMessage(ctx, "c-1", "u-1", ScheduleInput{Body: "Weekly notes", SendAt: fixedNow.Add(time.Hour), Repeats: RepeatWeekly})
 	require.NoError(t, err)
 
-	msg, err := s.SendScheduledMessageNow(ctx, m.ID, "u-1")
+	msg, err := s.SendScheduledMessageNow(ctx, m.ID, "u-1", time.Time{})
 	require.NoError(t, err)
 
 	assert.Equal(t, "Weekly notes", msg.Body)
@@ -407,4 +408,23 @@ func TestService_UpdateScheduledMessage_AsItIsSent_PostsOncePerSendTime(t *testi
 	assert.Equal(t, [2]int{1, 1}, repo.sentAndWaiting(), "sent once, with tomorrow's waiting")
 	_, err = editor.UpdateScheduledMessage(t.Context(), m.ID, "u-1", ScheduleChange{Body: &body})
 	require.NoError(t, err, "the same edit lands on the next one")
+}
+
+func TestService_SendScheduledMessageNow_PressedTwiceAtOnce_PostsOnce(t *testing.T) {
+	repo := newFakeRepo()
+	first := newTestService(repo)
+	c, err := first.CreateChannel(t.Context(), "ws-1", "u-1", "eng")
+	require.NoError(t, err)
+	m, err := first.ScheduleMessage(t.Context(), c.ID, "u-1", ScheduleInput{Body: "Weekly notes", SendAt: fixedNow.Add(time.Hour), Repeats: RepeatWeekly})
+	require.NoError(t, err)
+	second := newTestService(repo)
+	second.repo = &sendsBetween{fakeRepo: repo, send: func() {
+		_, err := first.SendScheduledMessageNow(t.Context(), m.ID, "u-1", time.Time{})
+		require.NoError(t, err)
+	}}
+
+	_, err = second.SendScheduledMessageNow(t.Context(), m.ID, "u-1", time.Time{})
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.ErrorContains(t, err, "just sent or changed")
+	assert.Equal(t, [2]int{1, 1}, repo.sentAndWaiting())
 }
