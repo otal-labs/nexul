@@ -67,7 +67,7 @@ The **Decisions check** isn't here: it's a [play](/docs/guide/built-in-plays/#th
    ```
 
    Return `true` for success. A thrown error, a timeout (30 seconds by default), or any other value counts as a failed run. At the timeout the run is over: requests through `ctx` are cancelled and no further step starts. Code that still goes on 5 seconds later is ended by restarting the automation, so the next event never runs beside it. `payload` is typed from the event catalog, and a list in it is always an array, `[]` when empty. `ctx` gives you `ctx.api`, a typed client acting with the automation's token, plus `ctx.config`, `ctx.secrets`, `ctx.log`, and `ctx.runPlay` ([Start a play](#start-a-play)). A `ctx.api` call the server answers `429`, `500`, `502`, `503` or `504`, or that loses its connection, is sent up to three more times over about 3 seconds before it throws. A `POST` is sent again only after `429`, or a `503` without the code `RETRYABLE`, so nothing is created twice.
-4. Run `bunx nexul dev`, pick a topic, and it fires a sample event at your handler. You see the outcome, the logs, and every API call it would have made. Nothing reaches your instance.
+4. Run `bunx nexul dev`, pick a topic, and it fires a sample event at your handler. You see the outcome, the logs, and every API call it would have made. Nothing reaches your instance. To try a pushed version on a real event, use [Dry run](#dry-run).
 5. Run `bunx nexul push <automation-id> "message"` to upload the code as a pending version.
 6. On the automation's **Versions** tab, read the new code against the active one and press **Merge**. The automation restarts on the new code.
 7. A new automation starts switched off. Switch it on at the top of its page, and its next event runs your code; each run shows on the **Runs** tab with its logs.
@@ -95,6 +95,29 @@ Two events mark a moment rather than one change. `ticket.unblocked` fires when a
 ## When a machine's disk fills
 
 `machine.threshold_crossed` fires when a machine's [disk alert](/docs/guide/runners/#the-disk-alert) trips: its root file system stayed over 85% for 10 minutes in a row. `machine.threshold_recovered` fires once it has stayed at or under that for 10 minutes. Both carry the machine's `machine_id` and `machine_name`, `metric` (`disk`), `used_percent` at that minute, `limit_percent`, `window_minutes` and `started_at`; the recovery adds `ended_at`. Turning the alert off ends an episode without sending the recovery.
+
+## Dry run
+
+**Dry run** at the top of an automation's page runs a version on one event and shows what it would do, without doing it. Pick the active or the pending version, so you can test a push before you merge it, and an event: one of the newest 20 past events you may read in full, or a sample of a topic the code names. The automation can be switched off. It takes **Create and update automations**, like merging, because it runs that version's code on the automation's host. It starts within about 10 seconds.
+
+The answer shows how the handler ended and what it returned, its logs, and every call in order:
+
+- **Reads are real.** A `GET` through `ctx.api` is made with the automation's scopes and as its creator, and shows the status it got.
+- **Writes are listed, not made.** Your code gets a made-up answer it can go on with: a created record comes back with what you sent and an id such as `dry-run-1`, and a changed one with the change applied. Reading either again finds it. Lists don't hold it. `ctx.runPlay` answers `queued`.
+- **A call its token's scopes don't allow** is marked, since a real run is refused there.
+- **A web request** is listed and answered with an empty `{}`. Opening a connection or starting a program is listed and throws.
+- **Secrets are masked.** `ctx.secrets.NAME` reads `[secret NAME]`; the value never leaves the server.
+- **Steps** run from the start, and their sleeps end at once.
+
+A sample's ids name nothing on your instance, so reading its ticket gets a 404. Use a past event for a handler that reads.
+
+Nothing of a dry run is kept but a line in the [audit log](/docs/guide/audit-log/) with the version and a hash of its code: it adds no run to **Runs**, no event, no notification and no play. The handler has 30 seconds and 512 MB of memory, and a host does two dry runs at once.
+
+**It is not a full lock.** It stops and lists Nexul calls, web requests and the usual ways to open a connection or start a program. Code that finds another way out is not stopped. It could write files on that computer, or use the automations' own sign-in there and act as any automation on that host. The token a dry run is given can't change anything in Nexul. Dry run code you would let run there.
+
+If the answer says the host is older than dry runs, update Nexul on that machine.
+
+Agents do the same over [MCP](/docs/guide/mcp-server/): `automation_list` with an `id` and `events` lists the events, and `automation_update` with `dry_run` and an `event_id` or a `topic`, and the `version_id` of a version that isn't active, answers with the same. A token with [ask-first tools](/docs/guide/mcp-server/#ask-before-a-risky-call) asks first. Over HTTP it is `POST /api/automations/{id}/dry-run`.
 
 ## Start a play
 

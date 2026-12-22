@@ -85,14 +85,17 @@ export class WorkspaceManagers {
     this.states.set(workspaceId, results.every((r) => !r.ok && r.error === "unreachable") ? "unreachable" : "ready");
   }
 
+  // Whether code of this workspace may run here at all, a dry run's included.
+  serves(workspaceId: string): boolean {
+    return this.tokens.size === 0 || (this.tokens.size === 1 && this.tokens.has(workspaceId));
+  }
+
   // The targets this host may run. Every automation on it can read its tokens, so with a token held only that token's
   // workspace's automations run, and tokens of two workspaces run none; the server refuses such placements, this
   // catches one it let through.
   servable(targets: AutomationTarget[]): AutomationTarget[] {
-    if (this.tokens.size === 0) return targets;
-    const [only] = this.tokens.keys();
     return targets.filter((target) => {
-      if (this.tokens.size === 1 && target.workspace_id === only) return true;
+      if (this.serves(target.workspace_id)) return true;
       if (!this.refused.has(target.id)) {
         this.refused.add(target.id);
         log("error", "automation not run: this host holds a 1Password token for another workspace", {

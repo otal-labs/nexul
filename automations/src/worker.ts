@@ -73,7 +73,7 @@ export const threadWorkerFactory: WorkerFactory = {
       Math.max(1000, Math.floor(opts.heartbeatTimeoutMs / 3)),
     );
 
-    worker.on("message", (msg: WorkerMessage) => {
+    const onMessage = (msg: WorkerMessage) => {
       if (msg.type === "heartbeat") {
         lastHeartbeat = Date.now();
         return;
@@ -90,6 +90,14 @@ export const threadWorkerFactory: WorkerFactory = {
         return;
       }
       logScript(msg.level ?? "info", msg.message ?? "", { automationId: opts.automationId, automationName: opts.automationName, ...msg.meta });
+    };
+    // The automation's own code can post anything; an error thrown here would end the host and every automation on it.
+    worker.on("message", (msg: WorkerMessage) => {
+      try {
+        onMessage(msg);
+      } catch {
+        log("warn", "automation sent the host a message it cannot read", { automationId: opts.automationId });
+      }
     });
     worker.on("error", (err: Error) => log("error", "automation worker error", { automationId: opts.automationId, error: err.message }));
     worker.on("exit", (code) => {

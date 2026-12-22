@@ -85,6 +85,7 @@ GET /api/automation-hosts legacy
 POST /api/automation-hosts/enroll legacy
 POST /api/automation-hosts/enrollments legacy
 GET /api/automation-hosts/self/assignments legacy
+POST /api/automation-hosts/self/dry-runs/{id} browser an automations host's answer, sent with its own credential
 POST /api/automation-hosts/self/logs legacy
 POST /api/automation-hosts/self/managers legacy
 POST /api/automation-hosts/self/remove legacy
@@ -98,6 +99,8 @@ POST /api/automations tool automation_create
 DELETE /api/automations/{id} tool automation_delete
 GET /api/automations/{id} tool automation_list
 PATCH /api/automations/{id}/config tool automation_update
+POST /api/automations/{id}/dry-run tool automation_update
+GET /api/automations/{id}/dry-run/events tool automation_list
 PATCH /api/automations/{id}/enabled tool automation_update
 GET /api/automations/{id}/history tool automation_list
 PATCH /api/automations/{id}/host tool automation_update

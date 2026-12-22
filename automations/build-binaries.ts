@@ -31,7 +31,7 @@ for (const [target, suffix] of targets) {
   if (only && !suffix.startsWith(only)) continue;
   // A failed build throws, which exits non-zero with the bundler's messages.
   await Bun.build({
-    entrypoints: [`${import.meta.dir}/src/main.ts`, `${import.meta.dir}/src/worker-entry.ts`],
+    entrypoints: [`${import.meta.dir}/src/main.ts`, `${import.meta.dir}/src/worker-entry.ts`, `${import.meta.dir}/src/dry-run-worker.ts`],
     compile: { target, outfile: `${import.meta.dir}/dist/nexul-automations-${suffix}` },
     define,
     plugins: [embedOnePasswordWasm],

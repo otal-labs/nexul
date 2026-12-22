@@ -3,6 +3,7 @@ package automations
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -13,6 +14,9 @@ import (
 )
 
 type ctxKey string
+
+// errDryRunWrites refuses a dry run's token every request but a read.
+var errDryRunWrites = apperrs.WithCode("dry_run_reads_only", fmt.Errorf("%w: a dry run only reads", apperrs.ErrForbidden))
 
 const automationCtxKey ctxKey = "automation_auth"
 
@@ -44,9 +48,13 @@ func (s *Service) RequireAutomation(userAuth func(http.Handler) http.Handler, ne
 			userAuth(next).ServeHTTP(w, r)
 			return
 		}
-		a, err := s.AuthenticateToken(r.Context(), token)
+		a, dry, err := s.authenticateGateway(r.Context(), token)
 		if err != nil {
 			httpx.WriteError(w, refusal(err))
+			return
+		}
+		if dry && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			httpx.WriteError(w, errDryRunWrites)
 			return
 		}
 		if !isSelfRead(r, a.ID) && (s.scopeAllows == nil || !s.scopeAllows(r.Method, r.URL.Path, a.Scopes)) {
@@ -61,6 +69,9 @@ func (s *Service) RequireAutomation(userAuth func(http.Handler) http.Handler, ne
 		})
 		if s.conns != nil {
 			ctx = eventbus.WithHeldTo(ctx, s.conns.HeldTo(a.ID))
+		}
+		if dry {
+			ctx = identity.WithReadOnly(ctx)
 		}
 		r = r.WithContext(ctx)
 		next.ServeHTTP(w, r)

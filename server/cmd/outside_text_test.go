@@ -87,7 +87,7 @@ var insideColumns = map[string]string{
 	"collab_updates.payload":         "a member's edits, as bytes no tool answers",
 	"integration_deliveries.payload": "an event sent to an integration, which no tool answers",
 	"messages.diff_line":             "the line of a diff a member's comment is on, quoted with their comment",
-	"outbox.payload":                 "events, which no tool answers before they are dead letters",
+	"outbox.payload":                 "events, of which automation_list answers a subject (automation_dry_run_integration_test.go plants one)",
 	"pipeline_runs.log":              "the steps the server took and members' notes",
 	"pipeline_runs.reason":           "one of the server's own words",
 	"play_breakers.reason":           "one of the server's own words",
@@ -219,9 +219,11 @@ func readTicketResource(t *testing.T, h http.Handler, token, id string) string {
 	return strings.Replace(rec.Body.String(), `"contents":`, `"content":`, 1)
 }
 
-// fencedElsewhere are the rows only a connected runner answers; the tests that have one call requireFenced.
+// fencedElsewhere are the rows only a connected runner or automations host answers, and what an automation hears; the tests that have one call requireFenced.
 var fencedElsewhere = map[string]bool{
 	"command_run error": true, "command_run output": true,
+	"automation_list events[].subject": true, "automation_update calls": true, "automation_update error": true, "automation_update event.subject": true,
+	"automation_update logs": true, "automation_update returned": true,
 	"computer_list items[].container_logs.lines": true, "computer_list items[].runner_logs.lines": true,
 }
 

@@ -68,6 +68,7 @@ var otherTopRoutes = map[string]string{
 	`"GET /api/automation-hosts/self/assignments"`:            "automation host credential",
 	`"POST /api/automation-hosts/self/logs"`:                  "automation host credential",
 	`"POST /api/automation-hosts/self/managers"`:              "automation host credential",
+	`"POST /api/automation-hosts/self/dry-runs/{id}"`:         "automation host credential",
 	`"GET /api/automation-hosts/self/workspace"`:              "automation host credential",
 	`"GET /api/heartbeats/{token}"`:                           "the check's token",
 	`"POST /api/heartbeats/{token}"`:                          "the check's token",

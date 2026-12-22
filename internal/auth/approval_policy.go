@@ -150,8 +150,8 @@ var toolRules = map[string]ToolRule{
 	"automation_create": {Class: Refused, Why: "returns the automation's token."},
 	"automation_update": {Class: Mapped, Why: "code it activates runs on the automations host, which holds other automations' tokens and secrets, and a pushed " +
 		"version is what a person would merge next; a secret, config values, a host, or switching it on change what that code " +
-		"does; switching off or revoking its token is safe.",
-		AskedWith: []string{"push_version", "activate_version", "set_secrets", "delete_secrets", "config_values", "host_id"},
+		"does; a dry run runs a version's code on that host; switching off or revoking its token is safe.",
+		AskedWith: []string{"push_version", "activate_version", "set_secrets", "delete_secrets", "config_values", "host_id", "dry_run"},
 		Asks:      func(a CallArgs) bool { return a.is("enabled", "true") }},
 	"automation_delete":           {Class: Plain},
 	"automation_token_create":     {Class: Refused, Why: "returns an automation token."},

@@ -16,3 +16,11 @@ SELECT id, created_at FROM outbox
 WHERE created_at <> (SELECT n.created_at FROM outbox AS n ORDER BY n.rowid DESC LIMIT 1)
   AND rowid > COALESCE((SELECT c.rowid FROM outbox AS c WHERE c.id = sqlc.arg(cursor_id)), (SELECT MAX(c.rowid) FROM outbox AS c WHERE c.created_at <= sqlc.arg(cursor_created_at)), 0)
 ORDER BY rowid DESC LIMIT 1;
+
+-- name: ListNewestOutbox :many
+SELECT id, topic, payload, created_at, held_to FROM outbox
+WHERE topic IN (SELECT value FROM json_each(sqlc.arg(topics)))
+ORDER BY rowid DESC LIMIT sqlc.arg('limit');
+
+-- name: GetLoggedEvent :one
+SELECT id, topic, payload, created_at, held_to FROM outbox WHERE id = ?;

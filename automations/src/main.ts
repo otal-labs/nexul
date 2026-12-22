@@ -1,6 +1,8 @@
 import { dirname, join } from "node:path";
-import { httpAutomationsApi } from "./automations-api.ts";
+import { httpAutomationsApi, reportDryRun } from "./automations-api.ts";
 import { loadConfig } from "./config.ts";
+import { DRY_RUN_ARG, dryRunLimits, dryRunner } from "./dry-run.ts";
+import { dryRunChild } from "./dry-run-child.ts";
 import { loadCredential } from "./enroll.ts";
 import { pollEvery, pollOnce, uninstallSelf } from "./host.ts";
 import { log, LogQueue, shipLogsTo } from "./log.ts";
@@ -43,7 +45,13 @@ async function main(): Promise<void> {
   const secretCheck = new SecretCheck(supervisor, managers, cfg.secretCheckIntervalMs);
   secretCheck.start();
   if (cfg.secretCheckIntervalMs === 0) log("info", "secret check is off");
-  const deps = { api: httpAutomationsApi, supervisor, managers, serverUrl: cfg.serverUrl, credential };
+  const dryRuns = dryRunner(
+    cfg.serverUrl,
+    dryRunLimits(cfg.runTimeoutMs),
+    (workspaceId) => managers.serves(workspaceId),
+    (id, report) => reportDryRun(cfg.serverUrl, credential, id, report),
+  );
+  const deps = { api: httpAutomationsApi, supervisor, managers, dryRuns, serverUrl: cfg.serverUrl, credential };
 
   const tick = async (): Promise<void> => {
     try {
@@ -74,7 +82,9 @@ async function main(): Promise<void> {
   process.on("SIGINT", () => void shutdown("SIGINT"));
 }
 
-main().catch((err) => {
+// The host starts itself again for each dry run, whose code gets a process of its own.
+const run = process.argv.includes(DRY_RUN_ARG) ? dryRunChild : main;
+run().catch((err) => {
   log("error", "automations host failed to start", { error: err instanceof Error ? err.message : String(err) });
   process.exit(1);
 });

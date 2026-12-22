@@ -1,4 +1,5 @@
 import { AutomationDescription } from "@/components/automation/AutomationDescription";
+import { AutomationDryRunDialog } from "@/components/automation/AutomationDryRunDialog";
 import { AutomationMetaLine } from "@/components/automation/AutomationMetaLine";
 import { AutomationProblemChips } from "@/components/automation/AutomationProblemChips";
 import { ClampedTitle, PageHeader, pageTitleClassFor } from "@/components/PageHeader";
@@ -41,17 +42,20 @@ export const AutomationDetailHeader = ({ automation }: AutomationDetailHeaderPro
         </>
       }
       actions={
-        <label className="flex h-8 items-center gap-2 text-sm text-muted-foreground">
-          {automation.enabled ? "Enabled" : "Disabled"}
-          <ActionSwitch
-            permission="automations:write"
-            verb="switch automations on or off"
-            aria-label={automation.enabled ? "Disable automation" : "Enable automation"}
-            checked={automation.enabled}
-            disabled={power.isPending}
-            onCheckedChange={(checked) => void power.switchTo(automation, checked)}
-          />
-        </label>
+        <>
+          <AutomationDryRunDialog automationId={automation.id} />
+          <label className="flex h-8 items-center gap-2 text-sm text-muted-foreground">
+            {automation.enabled ? "Enabled" : "Disabled"}
+            <ActionSwitch
+              permission="automations:write"
+              verb="switch automations on or off"
+              aria-label={automation.enabled ? "Disable automation" : "Enable automation"}
+              checked={automation.enabled}
+              disabled={power.isPending}
+              onCheckedChange={(checked) => void power.switchTo(automation, checked)}
+            />
+          </label>
+        </>
       }
     />
   );

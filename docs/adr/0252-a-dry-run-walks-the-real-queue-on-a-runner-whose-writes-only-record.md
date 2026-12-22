@@ -1,5 +1,7 @@
 # A dry run walks the real queue on a runner whose writes only record
 
+Amended by ADR 0500: an automation can be dry run too, with its calls recorded and no wall around its code.
+
 Teams leave an auto play switched off because they cannot see what it would do. A preview is only worth having if it
 says what a real run would do under every rule that decides a run: its conditions, its moment, its once-within window,
 who it runs on and whether they may, the workspace's monthly cap and loop breaker (ADR 0242), where it would land
@@ -54,9 +56,7 @@ one dry run whose ports that read are the real ones and whose ports that write, 
 - `play_update`'s `dry_run` adds 59 characters to `tools/list` after cutting a sentence of `play_update` that
   `enabled` and `play_delete` already say; the budget moves from 216,986 to 216,992, just above the new size.
 
-Not in this decision: replaying a real event through an automation's handler. A handler is code of its own on the
-automations host, and the brief that the dry run sends nothing out cannot be kept by recording `fetch` and the API
-alone while the handler can open a socket or start a process. That needs a worker with no network of its own first.
+Not in this decision: an automation's handler, which ADR 0500 now covers.
 Doc and stack plays' auto plays, which match docs and stacks, not tickets, come later too.
 
 Rejected: a separate preview function per rule (the drift above); running the real path inside a database transaction

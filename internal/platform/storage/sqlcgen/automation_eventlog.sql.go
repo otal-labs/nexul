@@ -9,6 +9,31 @@ import (
 	"context"
 )
 
+const getLoggedEvent = `-- name: GetLoggedEvent :one
+SELECT id, topic, payload, created_at, held_to FROM outbox WHERE id = ?
+`
+
+type GetLoggedEventRow struct {
+	ID        string
+	Topic     string
+	Payload   []byte
+	CreatedAt int64
+	HeldTo    string
+}
+
+func (q *Queries) GetLoggedEvent(ctx context.Context, id string) (GetLoggedEventRow, error) {
+	row := q.db.QueryRowContext(ctx, getLoggedEvent, id)
+	var i GetLoggedEventRow
+	err := row.Scan(
+		&i.ID,
+		&i.Topic,
+		&i.Payload,
+		&i.CreatedAt,
+		&i.HeldTo,
+	)
+	return i, err
+}
+
 const latestOutboxPosition = `-- name: LatestOutboxPosition :one
 SELECT id, created_at FROM outbox ORDER BY rowid DESC LIMIT 1
 `
@@ -23,6 +48,54 @@ func (q *Queries) LatestOutboxPosition(ctx context.Context) (LatestOutboxPositio
 	var i LatestOutboxPositionRow
 	err := row.Scan(&i.ID, &i.CreatedAt)
 	return i, err
+}
+
+const listNewestOutbox = `-- name: ListNewestOutbox :many
+SELECT id, topic, payload, created_at, held_to FROM outbox
+WHERE topic IN (SELECT value FROM json_each(?1))
+ORDER BY rowid DESC LIMIT ?2
+`
+
+type ListNewestOutboxParams struct {
+	Topics interface{}
+	Limit  int64
+}
+
+type ListNewestOutboxRow struct {
+	ID        string
+	Topic     string
+	Payload   []byte
+	CreatedAt int64
+	HeldTo    string
+}
+
+func (q *Queries) ListNewestOutbox(ctx context.Context, arg ListNewestOutboxParams) ([]ListNewestOutboxRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNewestOutbox, arg.Topics, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNewestOutboxRow
+	for rows.Next() {
+		var i ListNewestOutboxRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Topic,
+			&i.Payload,
+			&i.CreatedAt,
+			&i.HeldTo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listOutboxAfterCursor = `-- name: ListOutboxAfterCursor :many

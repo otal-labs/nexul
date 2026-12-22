@@ -32,6 +32,7 @@
   "GET /api/automation-secrets",
   "GET /api/automations",
   "GET /api/automations/{id}",
+  "GET /api/automations/{id}/dry-run/events",
   "GET /api/automations/{id}/history",
   "GET /api/automations/{id}/runs",
   "GET /api/automations/{id}/runs/{runID}",

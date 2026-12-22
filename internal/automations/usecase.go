@@ -35,6 +35,8 @@ type Service struct {
 	hosts *HostsService
 	// pool is the workspace's secrets, read only to say whether it holds references; nil until SetSecrets wires it.
 	pool SecretsProvider
+	// dryRuns holds the tokens of the dry runs going on; nil until NewDryRunService wires it.
+	dryRuns *dryRunJobs
 }
 
 // NewService wires the automations use-cases over the given repo and permission gate.
@@ -88,6 +90,23 @@ func (s *Service) AuthenticateToken(ctx context.Context, raw string) (*Automatio
 		return nil, refusalWhyNotRunning(a)
 	}
 	return a, nil
+}
+
+// authenticateGateway is AuthenticateToken for the API, which also takes a running dry run's token: dry is then true, and the
+// automation may be switched off (ADR 0500).
+func (s *Service) authenticateGateway(ctx context.Context, raw string) (a *Automation, dry bool, err error) {
+	id := s.dryRuns.automationOf(crypto.Digest(raw))
+	if id == "" {
+		a, err = s.AuthenticateToken(ctx, raw)
+		return a, false, err
+	}
+	if a, err = s.repo.Get(ctx, id); err != nil {
+		return nil, true, fmt.Errorf("authenticate dry run token: %w", err)
+	}
+	if a.WorkspaceArchived || a.CreatorInactive || a.TokenRevokedAt != nil {
+		return nil, true, errInvalidToken
+	}
+	return a, true, nil
 }
 
 // AuthenticateDialin is AuthenticateToken for the dial-in (ADR 0046): a switched-off automation's own token

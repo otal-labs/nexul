@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { beforeEach, describe, it, vi } from "vitest";
 
 import { AutomationDeleteButton } from "@/components/automation/AutomationDeleteButton";
+import { AutomationDryRunDialog } from "@/components/automation/AutomationDryRunDialog";
 import { AutomationRow } from "@/components/automation/AutomationRow";
 import { AutomationSecretsSection } from "@/components/automation/AutomationSecretsSection";
 import { AutomationTokenSection } from "@/components/automation/AutomationTokenSection";
@@ -56,6 +57,7 @@ const reason = (what: string) => `Your role can't ${what}`;
 // What a reader is offered on every automations surface, one row per surface.
 const surfaces: { name: string; ui: React.ReactElement; controls: WriteControl[] }[] = [
   { name: "a row", ui: <AutomationRow item={{ automation, state: AutomationState.On, attention: null }} />, controls: [{ role: "switch", name: "Disable Ticket finished", reason: reason("switch automations on or off") }] },
+  { name: "Dry run", ui: <AutomationDryRunDialog automationId="a1" />, controls: [{ role: "button", name: "Dry run", reason: reason("dry run automations") }] },
   { name: "New automation", ui: <NewAutomationDialog />, controls: [{ role: "button", name: "New automation", reason: reason("create automations") }] },
   {
     name: "the token",

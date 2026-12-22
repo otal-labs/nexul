@@ -87,6 +87,7 @@ type RegistryOptions struct {
 	// AutomationVersions and AutomationSecrets back the code and secret fields of automation_list and automation_update.
 	AutomationVersions *automations.VersionsService
 	AutomationSecrets  *automations.SecretsService
+	AutomationDryRuns  *automations.DryRunService
 	Access             *access.Service
 	Auth               *auth.Service
 	Invitations        *tenancy.InvitationService
@@ -183,6 +184,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		dns.MCPTools(opts.DNS),
 		automations.MCPTools(automations.MCPServices{
 			Automations: opts.Automations, Runs: opts.AutomationRuns, Versions: opts.AutomationVersions, Secrets: opts.AutomationSecrets,
+			DryRuns: opts.AutomationDryRuns,
 		}),
 		access.MCPTools(opts.Access),
 		auth.MCPTools(opts.Auth),

@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/codereview"
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/eventcatalog"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -74,6 +75,20 @@ func (a integrationAudience) Shown(ctx context.Context, installerID string, ev e
 
 func automationAudienceOf(svc *coreServices, store *storage.Store) automationAudience {
 	return automationAudience{liveAudienceOf(svc), projectEntityGate{access: svc.accessSvc, projects: store.Projects, tickets: store.Tickets}}
+}
+
+// newAutomationDryRuns wires the dry runs: the event an automation is run on is one it hears and its caller is shown the same of.
+func newAutomationDryRuns(svc *coreServices, store *storage.Store) *automations.DryRunService {
+	audience := automationAudienceOf(svc, store)
+	return automations.NewDryRunService(automations.DryRunDeps{
+		Automations: svc.automationsSvc,
+		Versions:    store.AutomationVersions,
+		Events:      store.AutomationEventLog,
+		Scope:       automationScope{lookup: store.EventWorkspaces},
+		Audience:    audience,
+		CallerShown: audience.shownTo,
+		Topics:      eventcatalog.AllTopics(),
+	})
 }
 
 // payloadReader shows of a stored event, one that failed or was sent to an integration, what an automation of the

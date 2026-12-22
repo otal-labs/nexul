@@ -55,6 +55,7 @@ PATCH /api/auth/tokens/{id} gap the person's other tabs keep the old account set
 POST /api/auth/tokens/{id}/deny-waiting live approval.decided
 POST /api/automation-hosts/enroll gap the automations pages keep the old automation, version, secret or host
 POST /api/automation-hosts/enrollments gap the automations pages keep the old automation, version, secret or host
+POST /api/automation-hosts/self/dry-runs/{id} silent a host's answer to the request that waits for it
 POST /api/automation-hosts/self/logs silent a report from a browser, a host or a service; the pages read it when opened
 POST /api/automation-hosts/self/managers silent a report from a browser, a host or a service; the pages read it when opened
 POST /api/automation-hosts/self/remove gap the automations pages keep the old automation, version, secret or host
@@ -64,6 +65,7 @@ PUT /api/automation-secrets/{name} gap the automations pages keep the old automa
 POST /api/automations gap the automations pages keep the old automation, version, secret or host
 DELETE /api/automations/{id} gap the automations pages keep the old automation, version, secret or host
 PATCH /api/automations/{id}/config gap the automations pages keep the old automation, version, secret or host
+POST /api/automations/{id}/dry-run silent a check: it answers what the code would do and saves nothing
 PATCH /api/automations/{id}/enabled gap the automations pages keep the old automation, version, secret or host
 PATCH /api/automations/{id}/host gap the automations pages keep the old automation, version, secret or host
 DELETE /api/automations/{id}/token gap the automations pages keep the old automation, version, secret or host

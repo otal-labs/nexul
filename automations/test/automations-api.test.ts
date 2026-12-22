@@ -38,7 +38,7 @@ describe("httpAutomationsApi.fetchAssignments", () => {
     const automations = [{ id: "a1", name: "Ticket finished", token: "dat_h.a1.x", workspace_id: "ws-1", workspace: "acme" }];
     responses.nxa_live = [200, JSON.stringify({ automations })];
     expect(await httpAutomationsApi.fetchAssignments(url, "nxa_live")).toEqual({ removed: false, automations });
-    expect(requested).toContain("/api/automation-hosts/self/assignments?version=dev");
+    expect(requested).toContain("/api/automation-hosts/self/assignments?version=dev&dry_runs=1");
   });
 });
 

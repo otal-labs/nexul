@@ -9,6 +9,8 @@ import (
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
@@ -64,6 +66,9 @@ func (s *Serializer) lock()   { s.mu <- struct{}{} }
 func (s *Serializer) unlock() { <-s.mu }
 
 func (s *Serializer) WithTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) (err error) {
+	if identity.ReadOnly(ctx) {
+		return fmt.Errorf("%w: this request only reads", apperrs.ErrForbidden)
+	}
 	s.lock()
 	defer s.unlock()
 

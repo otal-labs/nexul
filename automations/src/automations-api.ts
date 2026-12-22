@@ -1,3 +1,4 @@
+import type { DryRunReport, DryRunSpec } from "./dry-run.ts";
 import type { ManagerState } from "./resolver.ts";
 import { hostVersion } from "./version.ts";
 
@@ -27,7 +28,7 @@ export interface RemoteState {
 }
 
 // A removed host is refused with {"error":"automations_host_removed"}; it uninstalls itself rather than retry.
-export type AssignmentsResult = { removed: true } | { removed: false; automations: AutomationTarget[] };
+export type AssignmentsResult = { removed: true } | { removed: false; automations: AutomationTarget[]; dryRuns?: DryRunSpec[] };
 
 export interface AutomationsApi {
   fetchAssignments(serverUrl: string, credential: string): Promise<AssignmentsResult>;
@@ -50,31 +51,25 @@ interface VersionDiffResponse {
 
 interface AssignmentsResponse {
   automations: AutomationTarget[];
+  // Absent when none waits, and from a server older than dry runs.
+  dry_runs?: DryRunSpec[];
 }
 
 export const httpAutomationsApi: AutomationsApi = {
   async fetchAssignments(serverUrl, credential) {
     const url = `${serverUrl}/api/automation-hosts/self/assignments`;
-    const res = await fetch(`${url}?version=${encodeURIComponent(hostVersion)}`, {
+    // dry_runs says this host runs them; the server hands none to one that doesn't.
+    const res = await fetch(`${url}?version=${encodeURIComponent(hostVersion)}&dry_runs=1`, {
       headers: { Authorization: `Bearer ${credential}` },
       signal: deadline(),
     });
     if (res.status === 401 && (await res.text()).includes('"automations_host_removed"')) return { removed: true };
     if (!res.ok) throw new Error(`GET ${url} failed: ${res.status}`);
     const body = (await res.json()) as AssignmentsResponse;
-    return { removed: false, automations: body.automations };
+    return { removed: false, automations: body.automations, ...(body.dry_runs && { dryRuns: body.dry_runs }) };
   },
 
-  async reportManagers(serverUrl, credential, managers) {
-    const url = `${serverUrl}/api/automation-hosts/self/managers`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ managers }),
-      signal: deadline(),
-    });
-    if (!res.ok) throw new Error(`POST ${url} failed: ${res.status}`);
-  },
+  reportManagers: (serverUrl, credential, managers) => postJSON(`${serverUrl}/api/automation-hosts/self/managers`, credential, { managers }),
 
   // The worker's own token reads its automation: a self-read needs no scope (CONTEXT.md, Self-read).
   async fetchState(target, serverUrl) {
@@ -91,6 +86,20 @@ export const httpAutomationsApi: AutomationsApi = {
     };
   },
 };
+
+// reportDryRun hands the server what a dry run did.
+export const reportDryRun = (serverUrl: string, credential: string, id: string, report: DryRunReport): Promise<void> =>
+  postJSON(`${serverUrl}/api/automation-hosts/self/dry-runs/${encodeURIComponent(id)}`, credential, report);
+
+async function postJSON(url: string, credential: string, body: unknown): Promise<void> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: deadline(),
+  });
+  if (!res.ok) throw new Error(`POST ${url} failed: ${res.status}`);
+}
 
 async function fetchJSON<T>(url: string, headers: Record<string, string>): Promise<T> {
   const res = await fetch(url, { headers, signal: deadline() });
