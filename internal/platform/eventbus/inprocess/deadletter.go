@@ -28,11 +28,15 @@ func NewDeadLetter(store deadletter.Storer, log *slog.Logger) eventbus.Middlewar
 			if errors.As(err, &exhausted) {
 				attempts = exhausted.Attempts
 			}
+			note := ""
+			if len(ev.HeldTo) > 0 || ev.Narrowed {
+				note = deadletter.HeldNote
+			}
 			dl := deadletter.DeadLetter{
 				ID:        ev.ID,
 				Topic:     ev.Topic,
 				Payload:   ev.Payload,
-				Error:     err.Error(),
+				Error:     err.Error() + note,
 				Attempts:  attempts,
 				CreatedAt: time.Now().UTC(),
 			}

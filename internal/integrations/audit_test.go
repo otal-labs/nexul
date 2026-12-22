@@ -143,7 +143,8 @@ func (f *fakeRetention) DeleteProcessedBefore(_ context.Context, before time.Tim
 	return f.record("processed", before)
 }
 
-func (f *fakeRetention) DeleteOutboxBefore(_ context.Context, before time.Time, _ int) (int64, error) {
+func (f *fakeRetention) DeleteOutboxBefore(_ context.Context, before, replayable time.Time, _ int) (int64, error) {
+	f.cutoffs["outbox with a dead letter"] = replayable
 	return f.record("outbox", before)
 }
 
@@ -169,7 +170,7 @@ func TestPurgeEvents_PurgesEveryEventTableAtTheAuditCutoff(t *testing.T) {
 
 	want := svc.cfg.Now().Add(-AuditRetention)
 	assert.Equal(t, map[string]time.Time{"processed": want, "outbox": want, "deploylog": want, "errorgroups": svc.cfg.Now().Add(-30 * 24 * time.Hour),
-		"trasheddocs": svc.cfg.Now().Add(-20 * 24 * time.Hour)}, retention.cutoffs)
+		"trasheddocs": svc.cfg.Now().Add(-20 * 24 * time.Hour), "outbox with a dead letter": svc.cfg.Now().Add(-180 * 24 * time.Hour)}, retention.cutoffs)
 }
 
 func TestRunAuditRetention_ALongerSetting_LeavesTheEventsPurgeAt45Days(t *testing.T) {
@@ -192,6 +193,6 @@ func TestRunAuditRetention_ALongerSetting_LeavesTheEventsPurgeAt45Days(t *testin
 
 		assert.Len(t, f.audit, 2, "the saved days keep the audit rows")
 		want := time.Now().Add(-AuditRetention)
-		assert.Equal(t, map[string]time.Time{"processed": want, "outbox": want, "deploylog": want}, retention.cutoffs)
+		assert.Equal(t, map[string]time.Time{"processed": want, "outbox": want, "deploylog": want, "outbox with a dead letter": time.Now().Add(-180 * 24 * time.Hour)}, retention.cutoffs)
 	})
 }

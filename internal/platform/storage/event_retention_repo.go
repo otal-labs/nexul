@@ -29,10 +29,11 @@ func (r *EventRetentionRepo) DeleteProcessedBefore(ctx context.Context, before t
 	})
 }
 
-// DeleteOutboxBefore deletes at most limit published rows older than before that no enabled automation still has to read.
-func (r *EventRetentionRepo) DeleteOutboxBefore(ctx context.Context, before time.Time, limit int) (int64, error) {
+// DeleteOutboxBefore deletes at most limit published rows older than before that no enabled automation still has to read
+// and no dead letter since replayable needs.
+func (r *EventRetentionRepo) DeleteOutboxBefore(ctx context.Context, before, replayable time.Time, limit int) (int64, error) {
 	return r.delete(ctx, "outbox rows", before, func(q *sqlcgen.Queries) (int64, error) {
-		return q.DeleteOutboxBefore(ctx, sqlcgen.DeleteOutboxBeforeParams{Before: before.Unix(), MaxRows: int64(limit)})
+		return q.DeleteOutboxBefore(ctx, sqlcgen.DeleteOutboxBeforeParams{Before: before.Unix(), Replayable: replayable.Unix(), MaxRows: int64(limit)})
 	})
 }
 

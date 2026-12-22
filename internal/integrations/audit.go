@@ -10,13 +10,14 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/auditnote"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // AuditRetention is how long a dedupe record, a published outbox row and a deploy log line are kept, and an audit row
 // unless the enterprise setting keeps it longer (ADR 0138, ADR 0190).
-const AuditRetention = 45 * 24 * time.Hour
+const AuditRetention = eventbus.LogRetention
 
 // auditPurgeBatch bounds one retention delete, so the purge never holds the single writer for long.
 const auditPurgeBatch = 500
@@ -153,8 +154,11 @@ func (s *Service) PurgeEvents(ctx context.Context) (int64, error) {
 		del    func(context.Context, time.Time, int) (int64, error)
 	}
 	steps := []step{
+		{"outbox rows", before, func(ctx context.Context, before time.Time, limit int) (int64, error) {
+			return s.cfg.Retention.DeleteOutboxBefore(ctx, before, now.Add(-eventbus.ReplayRetention), limit)
+		}},
+		// After the rows: a receipt goes with the row it belongs to.
 		{"processed events", before, s.cfg.Retention.DeleteProcessedBefore},
-		{"outbox rows", before, s.cfg.Retention.DeleteOutboxBefore},
 		{"deploy log lines", before, s.cfg.Retention.DeleteDeployLogBefore},
 	}
 	if s.cfg.ErrorRetention > 0 {

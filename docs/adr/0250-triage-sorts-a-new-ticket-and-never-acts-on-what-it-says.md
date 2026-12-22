@@ -52,9 +52,13 @@ held to a narrowed toolset (ADR 0228) starts no auto play by anything it writes,
   publishes `ticket.updated` for a priority, `ticket.category_changed`, `ticket.labels_changed`, `ticket.evidence_changed` and its message's events (a
   type change publishes nothing), which automations may still answer.
 
-What the mark does not cover, each failing toward an auto play that runs: a dead letter stores no mark, so a replay of
-a narrowed run's event starts its auto plays (a replay is asked for a gated token); and an automation answering a
-narrowed run's event writes under its own token, unmarked.
+What the mark does not cover, failing toward an auto play that runs: an automation answering a narrowed run's event
+writes under its own token, unmarked.
+
+Amended: a dead letter stores no mark, but a replay goes back through the event's outbox row, which does, and that row
+and the handlers' receipts are now kept while the dead letter is, up to 180 days after the event. An event that never
+had a row, published straight on the bus, is replayed there; one that was held or narrowed, or is older than the log
+keeps rows, is refused.
 
 Rejected: running on whoever filed the ticket, which would spend each reporter's own agent and leaves a synced issue
 or the instance's tickets with nobody; a triage queue page, which the board's backlog column already is for now; a new

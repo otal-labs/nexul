@@ -18,6 +18,13 @@ var (
 // the outbox relay hands over. It has no more rows of a topic than this in flight, so its publishes never do.
 const SubscriberBuffer = 256
 
+// LogRetention is how long a published outbox row and a handler's receipt are kept, unless the event has a dead letter.
+const LogRetention = 45 * 24 * time.Hour
+
+// ReplayRetention is how long after the event they are kept when it has one, so a handler that keeps failing can't grow
+// the log without end.
+const ReplayRetention = 180 * 24 * time.Hour
+
 // Event is the envelope every message carries. ID and TraceID
 // are time-sortable UUIDv7s so consumers can dedupe and correlate.
 type Event struct {

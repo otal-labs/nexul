@@ -29,24 +29,26 @@ func (q *Queries) DeleteDeployLogLinesBefore(ctx context.Context, arg DeleteDepl
 const deleteOutboxBefore = `-- name: DeleteOutboxBefore :execrows
 DELETE FROM outbox WHERE id IN (
     SELECT o.id FROM outbox AS o
-    WHERE o.published = 1 AND o.created_at < ?1
+    WHERE o.published = 1 AND o.created_at < ?1 AND NOT EXISTS (SELECT 1 FROM dead_letters AS d WHERE d.id = o.id AND o.created_at >= ?2)
       AND o.rowid + 0 < COALESCE((SELECT MIN(COALESCE((SELECT e.rowid FROM outbox AS e WHERE e.id = c.last_event_id), (SELECT MAX(e.rowid) + 1 FROM outbox AS e WHERE e.created_at <= c.last_created_at), 0))
         FROM automation_cursors AS c JOIN automations AS a ON a.id = c.automation_id WHERE a.enabled = 1 AND json_array_length(CAST(a.subscriptions AS TEXT)) > 0
           AND NOT EXISTS (SELECT 1 FROM workspaces AS w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM users AS u WHERE u.id = a.created_by AND u.account_status <> 'active')), 9223372036854775807)
-    LIMIT ?2)
+    LIMIT ?3)
 `
 
 type DeleteOutboxBeforeParams struct {
-	Before  int64
-	MaxRows int64
+	Before     int64
+	Replayable int64
+	MaxRows    int64
 }
 
 // Keeps every row an automation that runs and is subscribed to something has not yet read (one stopped by its workspace or its
 // creator's account skips them when it may run again), and the event its cursor stands on, which the next read starts from.
+// Keeps a dead letter's event since replayable too: a replay goes back through its row, which alone says what it was held to.
 // The + 0 keeps the read on the created_at index, so a pass with nothing to delete does not walk the table.
 func (q *Queries) DeleteOutboxBefore(ctx context.Context, arg DeleteOutboxBeforeParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteOutboxBefore, arg.Before, arg.MaxRows)
+	result, err := q.db.ExecContext(ctx, deleteOutboxBefore, arg.Before, arg.Replayable, arg.MaxRows)
 	if err != nil {
 		return 0, err
 	}
@@ -54,7 +56,11 @@ func (q *Queries) DeleteOutboxBefore(ctx context.Context, arg DeleteOutboxBefore
 }
 
 const deleteProcessedEventsBefore = `-- name: DeleteProcessedEventsBefore :execrows
-DELETE FROM processed_events WHERE rowid IN (SELECT p.rowid FROM processed_events AS p WHERE p.processed_at < ?1 LIMIT ?2)
+DELETE FROM processed_events WHERE rowid IN (
+    SELECT p.rowid FROM processed_events AS p
+    WHERE p.processed_at < ?1 AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.id = substr(p.event_id, instr(p.event_id, ':') + 1)
+      AND (o.published = 0 OR EXISTS (SELECT 1 FROM dead_letters AS d WHERE d.id = o.id)))
+    LIMIT ?2)
 `
 
 type DeleteProcessedEventsBeforeParams struct {
@@ -62,6 +68,8 @@ type DeleteProcessedEventsBeforeParams struct {
 	MaxRows int64
 }
 
+// Keeps the receipts of an event whose row can still be delivered again, or the handlers that succeeded would run twice: it has
+// a dead letter, or its replay waits for the relay. A receipt is the consumer, a colon and the event's id.
 func (q *Queries) DeleteProcessedEventsBefore(ctx context.Context, arg DeleteProcessedEventsBeforeParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteProcessedEventsBefore, arg.Before, arg.MaxRows)
 	if err != nil {

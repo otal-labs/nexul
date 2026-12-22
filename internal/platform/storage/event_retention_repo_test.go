@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 )
 
 var retentionCutoff = time.Date(2026, 9, 25, 12, 0, 0, 0, time.UTC)
@@ -38,6 +39,61 @@ func TestEventRetention_DeleteProcessedBefore_DropsOnlyRowsBeforeTheCutoff(t *te
 
 	assert.Equal(t, 1, countRows(t, s, `SELECT COUNT(*) FROM processed_events WHERE event_id = 'new'`))
 	assert.Equal(t, 1, countRows(t, s, `SELECT COUNT(*) FROM processed_events`))
+}
+
+// A replay runs only the handler that failed, for as long as the dead letter is there to replay: the others' receipts and
+// the event's row, with what the event was held to, outlive the retention with it.
+func TestEventRetention_AnEventWithADeadLetter_KeepsItsRowAndReceiptsUntilItIsReplayed(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	old := retentionCutoff.Add(-time.Hour)
+	for _, id := range []string{"ev-dead", "ev-done"} {
+		insertOutboxTestRowAt(t, s, id, "chat.message.created", []byte(`{}`), old)
+		require.NoError(t, s.Outbox.MarkPublished(ctx, id))
+		_, err := s.db.ExecContext(ctx, `INSERT INTO processed_events (event_id, processed_at) VALUES (?, ?)`, "agent.mention:"+id, old.Unix())
+		require.NoError(t, err)
+	}
+	require.NoError(t, s.DeadLetters.Put(ctx, deadletter.DeadLetter{ID: "ev-dead", Topic: "chat.message.created", Payload: []byte(`{}`), Error: "boom", Attempts: 3}))
+	replayable := old
+	purge := func() (left []int) {
+		_, err := s.EventRetention.DeleteProcessedBefore(ctx, retentionCutoff, 10)
+		require.NoError(t, err)
+		_, err = s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, replayable, 10)
+		require.NoError(t, err)
+		return []int{countRows(t, s, `SELECT COUNT(*) FROM outbox`), countRows(t, s, `SELECT COUNT(*) FROM processed_events`)}
+	}
+
+	assert.Equal(t, []int{1, 1}, purge(), "only the event without a dead letter goes")
+	assert.Equal(t, 1, countRows(t, s, `SELECT COUNT(*) FROM outbox WHERE id = 'ev-dead'`))
+
+	requeued, err := s.DeadLetters.Requeue(ctx, "ev-dead")
+	require.NoError(t, err)
+	require.True(t, requeued)
+	assert.Equal(t, []int{1, 1}, purge(), "a server stopped before the relay sent the replay purges at its next start, before the relay")
+	require.NoError(t, s.Outbox.MarkPublished(ctx, "ev-dead"))
+	assert.Equal(t, []int{0, 0}, purge(), "replayed, it ages out like any other")
+}
+
+func TestEventRetention_ADeadLetterOlderThanAReplayMayBe_LosesItsRowThenItsReceipts(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	old := retentionCutoff.Add(-time.Hour)
+	insertOutboxTestRowAt(t, s, "ev-1", "chat.message.created", []byte(`{}`), old)
+	require.NoError(t, s.Outbox.MarkPublished(ctx, "ev-1"))
+	_, err := s.db.ExecContext(ctx, `INSERT INTO processed_events (event_id, processed_at) VALUES ('agent.mention:ev-1', ?)`, old.Unix())
+	require.NoError(t, err)
+	require.NoError(t, s.DeadLetters.Put(ctx, deadletter.DeadLetter{ID: "ev-1", Topic: "chat.message.created", Payload: []byte(`{}`), Error: "boom", Attempts: 3}))
+
+	n, err := s.EventRetention.DeleteProcessedBefore(ctx, retentionCutoff, 10)
+	require.NoError(t, err)
+	assert.Zero(t, n, "a receipt never goes before the row, which a replay may still use")
+	n, err = s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, old.Add(time.Second), 10)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, n)
+	n, err = s.EventRetention.DeleteProcessedBefore(ctx, retentionCutoff, 10)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, n)
+	assert.Equal(t, 1, countRows(t, s, `SELECT COUNT(*) FROM dead_letters`), "the dead letter itself stays")
 }
 
 func TestEventRetention_DeleteDeployLogBefore_DropsOnlyLinesBeforeTheCutoffInMilliseconds(t *testing.T) {
@@ -72,7 +128,7 @@ func TestEventRetention_DeleteOutboxBefore_KeepsTheCursorsEventAndWhatCommittedA
 	require.NoError(t, err)
 	require.NoError(t, s.AutomationCursors.Set(ctx, "a1", automations.Cursor{CreatedAt: old, ID: "cursor"}))
 
-	n, err := s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, 10)
+	n, err := s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, retentionCutoff, 10)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), n)
 	assert.Equal(t, 0, countRows(t, s, `SELECT COUNT(*) FROM outbox WHERE id = 'read'`))
@@ -106,7 +162,7 @@ func TestEventRetention_DeleteOutboxBefore_OnlyAnAutomationThatCanBeHandedAnEven
 			insertOutboxTestRowAt(t, s, "old", "ticket.created", []byte(`{}`), retentionCutoff.Add(-time.Hour))
 			require.NoError(t, s.Outbox.MarkPublished(ctx, "old"))
 
-			_, err = s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, 10)
+			_, err = s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, retentionCutoff, 10)
 			require.NoError(t, err)
 			assert.Equal(t, tt.holds, countRows(t, s, `SELECT COUNT(*) FROM outbox`) == 1)
 		})
@@ -151,7 +207,7 @@ UPDATE automations SET workspace_id = 'ws-closed' WHERE id = 'archived'`)
 	_, err = s.db.ExecContext(ctx, `INSERT INTO automation_cursors (automation_id, last_created_at, last_event_id, updated_at) VALUES ('deleted', 0, '', 1)`)
 	require.NoError(t, err)
 
-	_, err = s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, 10)
+	_, err = s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, retentionCutoff, 10)
 	require.NoError(t, err)
 
 	var kept []string
@@ -169,7 +225,7 @@ UPDATE automations SET workspace_id = 'ws-closed' WHERE id = 'archived'`)
 
 	_, err = s.db.ExecContext(ctx, `UPDATE automations SET enabled = 0 WHERE id = 'live'`)
 	require.NoError(t, err)
-	_, err = s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, 10)
+	_, err = s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, retentionCutoff, 10)
 	require.NoError(t, err)
 	assert.Equal(t, 0, countRows(t, s, `SELECT COUNT(*) FROM outbox WHERE id = 'unread-by-live'`), "once no enabled automation is behind, the old row goes")
 	assert.Equal(t, 1, countRows(t, s, `SELECT COUNT(*) FROM outbox WHERE id = 'unpublished-old'`))

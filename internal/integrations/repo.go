@@ -75,9 +75,11 @@ type ChainSnapshot interface {
 
 // EventRetentionStore deletes what the event pipeline no longer needs; each call removes at most limit rows.
 type EventRetentionStore interface {
+	// DeleteProcessedBefore leaves the receipts of an event whose outbox row is unpublished or has a dead letter.
 	DeleteProcessedBefore(ctx context.Context, before time.Time, limit int) (int64, error)
-	// DeleteOutboxBefore leaves unpublished rows and rows an enabled automation has not yet read.
-	DeleteOutboxBefore(ctx context.Context, before time.Time, limit int) (int64, error)
+	// DeleteOutboxBefore leaves unpublished rows, rows an enabled automation has not yet read, and rows created since
+	// replayable that have a dead letter.
+	DeleteOutboxBefore(ctx context.Context, before, replayable time.Time, limit int) (int64, error)
 	DeleteDeployLogBefore(ctx context.Context, before time.Time, limit int) (int64, error)
 	DeleteErrorGroupsBefore(ctx context.Context, before time.Time, limit int) (int64, error)
 	// DeleteTrashedDocsBefore deletes for good the docs moved to the trash before before, publishing doc.deleted for each.
