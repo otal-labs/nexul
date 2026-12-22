@@ -92,7 +92,9 @@ Reading the boot order for the restart fix found a fifth path, outside the model
   job the server no longer tracks.
 - A status event that fails to save and is dead-lettered (the outbox model covers dead letters).
 - A deploy left pending on a runner that stays connected but never reports: the heartbeat watchdog ends the
-  connection, which the disconnect step covers; a runner that keeps beating while its job hangs is not modelled.
+  connection, which the disconnect step covers; a runner that keeps beating while its job hangs is not modelled. The runner
+  bounds each command once the old version is down, and a second cancel ends the job; both are the failed result of
+  `RunnerFinishes`.
 - Retry and rollback, which start a new deploy through the same path.
 
 ## Rerun

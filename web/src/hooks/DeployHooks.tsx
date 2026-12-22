@@ -34,7 +34,7 @@ export const useCancelDeploy = () => {
     mutationFn: requires("deploys:write", async (id: string) => api.post(`/api/deploys/${id}/cancel`)),
     onSuccess: async (_data, id) => {
       await client.invalidateQueries({ queryKey: [getDeployKey, id] });
-      toast.success("Cancel requested");
+      toast.success("Cancel requested", { description: "If the old version is already down, the deploy goes on. Cancel again to end it anyway." });
     },
     onError: (error) => toast.error(errorMessage(error)),
   });

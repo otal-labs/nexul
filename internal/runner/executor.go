@@ -143,6 +143,7 @@ func NewShellExecutor(cmd CommandRunner, cfg ExecutorConfig, log *slog.Logger) *
 	if cmd == nil {
 		cmd = ShellCommandRunner
 	}
+	cmd = bounded(cmd)
 	streams := cfg.Streams
 	if streams == nil {
 		streams = ShellStreamRunner

@@ -134,7 +134,7 @@ describe("DeployPage", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(await screen.findByRole("button", { name: "Cancel deploy" }));
     expect(mocks.post).toHaveBeenCalledWith("/api/deploys/d-1/cancel");
-    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Cancel requested"));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Cancel requested", { description: expect.stringContaining("Cancel again to end it") }));
   });
 
   it("copies the log as timestamped text and toasts", async () => {

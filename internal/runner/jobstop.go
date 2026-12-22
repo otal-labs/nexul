@@ -7,21 +7,39 @@ import (
 	"time"
 )
 
+const (
+	// commandLimit is how long one command may take once the old version is down. The slowest healthy one is compose's `up`,
+	// its images pulled before: it waits on each depends_on in turn, and healthyTimeout grants a service five minutes, so
+	// this lets a chain of six be slow.
+	commandLimit = 6 * healthyTimeout
+	// cancelAgain is how soon after a cancel another is the same one: a double click, or an event delivered twice.
+	cancelAgain = 2 * time.Second
+
+	servesUnknown = "after the old version went down: what serves is unknown until the machine's next report"
+	endedLate     = "cancelled twice, the second time " + servesUnknown
+)
+
 // jobStop is how a cancel reaches a running job. Until the job takes the old version down a cancel ends its context;
-// after that stopping halfway would leave nothing serving, so the job goes on and its result says what does (ADR 0206).
+// after that stopping halfway could leave nothing serving, so the job goes on and its result says what does (ADR 0206).
+// Only a second cancel, or a command that hangs, ends it then.
 type jobStop struct {
 	end context.CancelFunc
+	// say adds a line to the deploy's log; it must not block.
+	say func(line string)
 
-	mu sync.Mutex
-	// stopped is a cancel that ended the job; tookOver is the job past that point, and late a cancel after it.
-	stopped, tookOver, late bool
+	mu       sync.Mutex
+	tookOver bool
+	// late is when the first cancel after tookOver came.
+	late time.Time
+	// reason is why the job was ended, which its failed result says instead of the error that left.
+	reason string
 }
 
 type jobStopKey struct{}
 
 func withJobStop(ctx context.Context) (context.Context, *jobStop) {
 	ctx, end := context.WithCancel(ctx)
-	s := &jobStop{end: end}
+	s := &jobStop{end: end, say: func(string) {}}
 	return context.WithValue(ctx, jobStopKey{}, s), s
 }
 
@@ -41,46 +59,109 @@ func takeOver(ctx context.Context) error {
 	return nil
 }
 
+// bounded ends the whole job when one of its commands hangs after takeOver: a cancel no longer would, and the job holds
+// its machine's runner.
+func bounded(cmd CommandRunner) CommandRunner {
+	return func(ctx context.Context, dir string, logf func(string), name string, args ...string) error {
+		s, ok := ctx.Value(jobStopKey{}).(*jobStop)
+		if !ok || !s.pastSwitch() {
+			return cmd(ctx, dir, logf, name, args...)
+		}
+		limited, cancel := context.WithTimeout(ctx, commandLimit)
+		defer cancel()
+		err := cmd(limited, dir, logf, name, args...)
+		if limited.Err() != nil && ctx.Err() == nil {
+			s.endAs(fmt.Sprintf("%s did not answer for %s %s", name, commandLimit, servesUnknown))
+		}
+		return err
+	}
+}
+
+func (s *jobStop) pastSwitch() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tookOver
+}
+
 // stop is a cancel.
 func (s *jobStop) stop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.tookOver {
-		s.late = true
+	if !s.tookOver {
+		s.endLocked(DeployErrorCancelled)
 		return
 	}
-	s.stopped = true
-	s.end()
+	if s.late.IsZero() {
+		s.late = time.Now()
+		s.say("the cancel came too late to keep the old version, so the deploy goes on; cancel again to end it anyway\n")
+		return
+	}
+	if time.Since(s.late) >= cancelAgain {
+		s.endLocked(endedLate)
+	}
 }
 
-// kill ends the job wherever it is, for a stack whose containers go anyway.
-func (s *jobStop) kill() {
+// supersede makes way for the runner's next job, which waits for this one when it is past its switch.
+func (s *jobStop) supersede() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.stopped, s.late = true, false
+	if !s.tookOver {
+		s.endLocked(DeployErrorCancelled)
+	}
+}
+
+// endAs ends the job wherever it is.
+func (s *jobStop) endAs(reason string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.endLocked(reason)
+}
+
+func (s *jobStop) endLocked(reason string) {
+	if s.reason == "" {
+		s.reason = reason
+	}
 	s.end()
 }
 
-// answer is what goes out for a deploy_result: a stopped job failed because it was cancelled, whatever error that left, and
-// a cancel that came too late is said in the deploy's log first.
+// answer is what goes out for a deploy_result: a job that was ended failed for that reason, whatever error it left, and
+// what became of a cancel that came too late is said in the deploy's log first.
 func (s *jobStop) answer(result Frame) []Frame {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.stopped && result.Status == DeployStatusFailed {
-		result.Error = DeployErrorCancelled
+	failed := result.Status == DeployStatusFailed
+	if failed && s.reason != "" {
+		result.Error = s.reason
 	}
-	if !s.late {
+	line := s.lastLine(failed)
+	if line == "" {
 		return []Frame{result}
 	}
-	line := "the cancel came too late: the new version had taken over, and goes on serving\n"
-	if result.Status == DeployStatusFailed {
-		line = "the cancel came too late: the old version was already down\n"
-	}
-	return []Frame{{Type: FrameDeployLog, ID: result.ID, Phase: LogPhaseDeploy, Log: line, TS: time.Now().UnixMilli()}, result}
+	return []Frame{deployLine(result.ID, line), result}
 }
 
-func (s *jobStop) wasStopped() bool {
+func (s *jobStop) lastLine(failed bool) string {
+	if failed && s.reason == DeployErrorCancelled {
+		return ""
+	}
+	if failed && s.reason != "" {
+		return s.reason + "\n"
+	}
+	if s.late.IsZero() {
+		return ""
+	}
+	if failed {
+		return "the cancel came too late, and the deploy failed by itself\n"
+	}
+	return "the cancel came too late: the new version had taken over, and goes on serving\n"
+}
+
+func deployLine(id, line string) Frame {
+	return Frame{Type: FrameDeployLog, ID: id, Phase: LogPhaseDeploy, Log: line, TS: time.Now().UnixMilli()}
+}
+
+func (s *jobStop) wasEnded() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.stopped
+	return s.reason != ""
 }

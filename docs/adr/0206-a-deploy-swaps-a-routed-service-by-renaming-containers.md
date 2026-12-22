@@ -22,6 +22,13 @@ record says what serves, and its log says the cancel came too late. The server k
 answered, because only the runner knows which side of that moment the cancel met; a runner older than this answers
 nothing, and its cancelled deploy ends at once, as before.
 
+A deploy past that moment holds its machine's runner, so it still has to end when Docker hangs. A second cancel, at least
+two seconds after the first so that a double click is one, ends it, and so does a single command that takes 30 minutes.
+The limit is per command, since a deploy has as many as its stack has services, and comes from the slowest healthy one:
+compose's `up`, its images pulled before, waits on each `depends_on` in turn, and a service gets five minutes to turn
+healthy, so 30 lets a chain of six be slow. The record then says that what serves is unknown until the machine's next
+report.
+
 Rewriting the gateway's route to the new container was rejected: a tunnel's ingress lives in Cloudflare and changes in
 seconds, not milliseconds, through the server, and the routes and exposures would then name a container that is gone
 after the next deploy. Giving the new container the old name as a network alias from its start was rejected: Docker's

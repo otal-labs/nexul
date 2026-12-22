@@ -77,12 +77,10 @@ type Client struct {
 	log *slog.Logger
 	hb  time.Duration
 
-	mu        sync.Mutex
-	jobID     string
-	jobCancel context.CancelFunc
-	// jobKill ends the newest job, of the stack jobSlug, even past the point where a cancel comes too late.
-	jobKill context.CancelFunc
-	jobSlug string
+	mu sync.Mutex
+	// job is the newest job, of the stack jobSlug, until it has answered or returned.
+	job            *jobStop
+	jobID, jobSlug string
 	// jobDone closes once the newest job has returned, which a cancelled one does some time after its cancel.
 	jobDone chan struct{}
 	// stackDone is jobDone of the newest job of each stack, by slug.
@@ -230,7 +228,6 @@ func (c *Client) runOnce(ctx context.Context) (connected bool, err error) {
 	defer loops.Wait() // after cancel: a facts report still reading the computer must not outlive its connection
 	ctx, cancel = context.WithCancel(ctx)
 	defer cancel()
-	defer c.cancelJob("")
 
 	loops.Go(func() {
 		defer logging.Recover(c.log, "runner loop")
@@ -352,17 +349,20 @@ func (c *Client) handleFrame(streamCtx, ctx context.Context, conn *websocket.Con
 func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 	jobCtx, stop := withJobStop(ctx)
 	c.mu.Lock()
-	if c.jobCancel != nil {
-		c.jobCancel()
+	if c.job != nil {
+		c.job.supersede()
 	}
-	c.jobID = f.ID
-	c.jobCancel, c.jobSlug, c.jobKill = stop.stop, f.StackSlug, stop.kill
+	stop.say = func(line string) {
+		logging.Go(c.log, "deploy log line", func() { c.sendFrame(ctx, conn, deployLine(f.ID, line)) })
+	}
+	c.job, c.jobID, c.jobSlug = stop, f.ID, f.StackSlug
 	last, done := c.jobDone, make(chan struct{})
 	c.jobDone = done
 	c.stackDone[f.StackSlug] = done
 	c.mu.Unlock()
 	run := func(job func()) {
 		c.work("runner job", done, func() {
+			defer c.jobFinished(f.ID)
 			awaitJob(last)
 			job()
 		})
@@ -427,7 +427,7 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		run(func() {
 			defer stop.end()
 			job()
-			if stop.wasStopped() && !answered {
+			if stop.wasEnded() && !answered {
 				send(Frame{Type: FrameDeployResult, ID: f.ID, Status: DeployStatusFailed, Error: DeployErrorCancelled})
 			}
 		})
@@ -463,8 +463,8 @@ func (c *Client) setRoutes(ctx context.Context, conn *websocket.Conn, f Frame) {
 // server sends a teardown once.
 func (c *Client) startTeardown(ctx context.Context, conn *websocket.Conn, f Frame) {
 	c.mu.Lock()
-	if c.jobKill != nil && c.jobSlug == f.StackSlug {
-		c.jobKill()
+	if c.job != nil && c.jobSlug == f.StackSlug {
+		c.job.endAs(DeployErrorCancelled) // its containers go anyway
 	}
 	own, last, done := c.stackDone[f.StackSlug], c.jobDone, make(chan struct{})
 	c.jobDone = done
@@ -514,19 +514,13 @@ func (c *Client) contained(f Frame, reply func(msg string)) {
 	}
 }
 
-// cancelJob aborts the running job, if any and if its id matches.
+// cancelJob passes a cancel to the job with that id; the job stays the runner's until it has answered.
 func (c *Client) cancelJob(id string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.jobCancel == nil {
-		return
+	if c.job != nil && c.jobID == id {
+		c.job.stop()
 	}
-	if id != "" && id != c.jobID {
-		return
-	}
-	c.jobCancel()
-	c.jobCancel = nil
-	c.jobID = ""
 }
 
 func (c *Client) heartbeatLoop(ctx context.Context, conn *websocket.Conn) {

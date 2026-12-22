@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -136,6 +137,100 @@ func TestHandler_Cancel_WaitsForTheRunnerThatAnswers(t *testing.T) {
 			assert.Contains(t, got[0].Error, "disconnected before it answered")
 		})
 	}
+}
+
+// hangingRun is Docker whose `docker run` never answers, on a job past its switch.
+func hangingRun(hung chan<- struct{}) CommandRunner {
+	return func(ctx context.Context, _ string, _ func(string), _ string, args ...string) error {
+		if args[0] != "run" {
+			return nil
+		}
+		hung <- struct{}{}
+		<-ctx.Done()
+		return ctx.Err()
+	}
+}
+
+func TestCancel_ASecondOneEndsADeployThatHangsPastItsSwitch(t *testing.T) {
+	bus, repo := newFakeBus(), newFakeRunnerRepo()
+	h, srv := newIntegrationHandler(t, bus, repo)
+	hung := make(chan struct{}, 2)
+	startTestClient(t, srv.URL, repo, NewShellExecutor(hangingRun(hung), ExecutorConfig{}, testLogger()))
+	logged := func(text string) func() bool {
+		return func() bool {
+			var log strings.Builder
+			for _, ev := range bus.topicEvents(TopicDeployLog) {
+				log.WriteString(decodeEvent[DeployLogEvent](t, ev).Log)
+			}
+			return strings.Contains(log.String(), text)
+		}
+	}
+	require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, DeployRequestedEvent{ID: "d-1", Kind: RequestDeploy, Service: "api", Image: "api:2", Strategy: "run", StackSlug: "api"})}))
+	<-hung
+
+	require.NoError(t, h.Cancel(t.Context(), "d-1"))
+	eventually(t, 5*time.Second, logged("cancel again to end it anyway"))
+	assert.Empty(t, statusEvents(t, bus))
+	eventually(t, 10*time.Second, func() bool {
+		require.NoError(t, h.Cancel(t.Context(), "d-1"))
+		return len(statusEvents(t, bus)) == 1
+	})
+	assert.Equal(t, DeployStatusChangedEvent{ID: "d-1", Status: DeployStatusFailed, Error: endedLate}, statusEvents(t, bus)[0])
+	assert.True(t, logged(endedLate)())
+	eventually(t, 5*time.Second, func() bool { return h.Runners()[0].RunningJob == nil })
+}
+
+func TestJobStop_ADoubleClickIsOneCancel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, stop := withJobStop(t.Context())
+		require.NoError(t, takeOver(ctx))
+		stop.stop()
+		stop.stop()
+		require.NoError(t, ctx.Err())
+		time.Sleep(cancelAgain)
+		stop.stop()
+		require.Error(t, ctx.Err())
+	})
+}
+
+func TestJobStop_ACommandThatHangsPastTheSwitchEndsTheJob(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, stop := withJobStop(t.Context())
+		start := time.Now()
+		e := NewShellExecutor(hangingRun(make(chan struct{}, 1)), ExecutorConfig{}, testLogger())
+		err := e.replaceContainer(ctx, DeployRequestedEvent{ID: "d-1", StackSlug: "api"}, newLogStream("d-1", func(Frame) {}))
+		require.Error(t, err)
+		assert.Equal(t, commandLimit, time.Since(start))
+		out := stop.answer(Frame{Type: FrameDeployResult, ID: "d-1", Status: DeployStatusFailed, Error: err.Error()})
+		require.Len(t, out, 2)
+		assert.Contains(t, out[0].Log, "docker did not answer for 30m0s")
+		assert.Contains(t, out[1].Error, "what serves is unknown until the machine's next report")
+	})
+}
+
+// Compose has started the second container, and the cancel ends the listing that would have named it.
+func TestCancel_BetweenAComposeScaleUpAndItsListingLeavesNothing(t *testing.T) {
+	ctx, stop := withJobStop(t.Context())
+	listed := 0
+	docker := &scriptCmd{}
+	e := NewShellExecutor(func(ctx context.Context, dir string, logf func(string), name string, args ...string) error {
+		if args[0] == "ps" {
+			listed++
+			if listed == 1 {
+				stop.stop()
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			logf("shop-web-1\nshop-web-2")
+			return nil
+		}
+		return docker.run(ctx, dir, logf, name, args...)
+	}, ExecutorConfig{}, testLogger())
+	err := e.swapCompose(ctx, DeployRequestedEvent{ID: "d-1", StackSlug: "shop", Strategy: "compose"}, t.TempDir(), newLogStream("d-1", func(Frame) {}), composeSwap{service: "web", old: "shop-web-1"})
+	require.Error(t, err)
+	assert.True(t, docker.ran("docker rm -f shop-web-2"), "%q", docker.calls)
+	assert.False(t, docker.ran("docker rm -f shop-web-1 "), "%q", docker.calls)
 }
 
 // A deleted stack's containers go anyway, so its teardown stops a job that no cancel stops any more.

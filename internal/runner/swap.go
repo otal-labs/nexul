@@ -422,6 +422,8 @@ func (e *ShellExecutor) swapCompose(ctx context.Context, req DeployRequestedEven
 		}
 	}
 	if next == "" {
+		// A cancel during the listing hides a container that did start.
+		e.removeNewReplicas(ctx, req.StackSlug, s)
 		return fmt.Errorf("start new %s: compose started no second container", s.service)
 	}
 	return e.swapIn(ctx, logs, next, s.old)
