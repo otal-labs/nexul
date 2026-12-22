@@ -335,7 +335,7 @@ interface TicketPayload {
 type StatusFrame = { status: { id: string; project_id: string; kind: string }; previous_kind?: string };
 
 const changedTopics = [
-  "ticket.updated", "ticket.status_changed", "ticket.developer_changed", "ticket.tester_changed", "ticket.due_date_changed", "ticket.finished",
+  "ticket.updated", "ticket.developer_changed", "ticket.tester_changed", "ticket.due_date_changed",
   "ticket.claimed", "ticket.claim_released", "ticket.claim_expired", "ticket.labels_changed",
 ];
 
@@ -348,7 +348,8 @@ const afterDrag = createAfterBurst(dragQuietMs);
 
 export const ticketFollower: LiveFollower = {
   "ticket.created": ({ ticket }: TicketPayload, { client }) => ticketCreated(client, ticket),
-  ...followEach(changedTopics, ({ ticket }: TicketPayload, { client, again }) => ticketChanged(client, ticket, undefined, again)),
+  ...followEach(changedTopics, ({ ticket }: TicketPayload, { client }) => ticketChanged(client, ticket)),
+  ...followEach(["ticket.status_changed", "ticket.finished"], ({ ticket }: TicketPayload, { client }) => ticketChanged(client, ticket, undefined, true)),
   "ticket.project_changed": ({ ticket_id, project_id, previous_project_id }: { ticket_id: string; project_id: string; previous_project_id: string }, { client }) =>
     ticketProjectMoved(client, ticket_id, project_id, previous_project_id),
   "ticket.category_changed": ({ ticket_id, category_id }: { ticket_id: string; category_id: string }, { client, again }) => ticketCategoryMoved(client, ticket_id, category_id, again),

@@ -3,7 +3,9 @@ import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import { ticketChanged, ticketCreated, ticketRemoved } from "@/hooks/TicketCache";
+import { ticketFollower } from "@/hooks/TicketHooks";
 import type { Ticket, TicketRow, TicketRowPage } from "@/models/Ticket";
+import { followFrame } from "@/test/followFrame";
 
 const ticket = {
   id: "t-1",
@@ -49,6 +51,40 @@ describe("the ticket cache", () => {
     expect(stale(client, ["getBlockers"])).toBe(false);
     await ticketChanged(client, { ...ticket, finished_at: "2026-10-01T10:00:09Z", updated_at: "2026-10-01T10:00:09Z" });
     expect(stale(client, ["getBlockers"])).toBe(true);
+  });
+
+  // Whatever read the change first, each view naming the ticket is judged by the copy it shows itself.
+  const linked = { id: "t-1", project_id: "p-1", prefix: "ACM", number: 1, title: "Login times out", status: "open", done: false, finished: false };
+  const naming = () => {
+    const client = seeded();
+    client.setQueryData(["getTicketLinkSet", "t-2"], { found_in: null, bugs_found: [], blocked_by: [linked], blocks: [], parent: null, children: [] });
+    client.setQueryData(["getTicketLinkSet", "t-3"], { found_in: null, bugs_found: [], blocked_by: [], blocks: [], parent: null, children: [] });
+    client.setQueryData(["getBlockers"], { "t-2": [linked] });
+    client.setQueryData(["getSubProgress"], { "t-9": { done: 0, total: 1 } });
+    return client;
+  };
+  const views = [["getTicketLinkSet", "t-2"], ["getBlockers"], ["getSubProgress"], ["getTicketLinkSet", "t-3"]];
+
+  it.each([
+    ["a move", "ticket.status_changed", { status: "done" }, [true, true, true, false]],
+    ["a merged pull request", "ticket.finished", { finished_at: "2026-10-01T10:00:05Z" }, [true, true, true, false]],
+    ["a new title", "ticket.updated", { title: "Login hangs" }, [true, true, false, false]],
+    ["an edit they do not show", "ticket.updated", { body: "second draft" }, [false, false, false, false]],
+  ])("rereads the links and blockers that show a ticket from before %s, though the board has it already", async (_, topic, change, behind) => {
+    const client = naming();
+    const changed = { ...ticket, ...change, updated_at: "2026-10-01T10:00:05Z" };
+    client.setQueryData(["getTicketsByProject", "p-1"], [changed]);
+    client.setQueryData(["getTicket", ticket.id], changed);
+    await followFrame(ticketFollower, topic, { ticket: changed }, client);
+    expect(views.map((key) => stale(client, key))).toEqual(behind);
+  });
+
+  it("rereads the blockers for a move whose frame trails a newer edit", async () => {
+    const client = naming();
+    const moved = { ...ticket, status: "done", updated_at: "2026-10-01T10:00:05Z" };
+    client.setQueryData(["getTicket", ticket.id], { ...moved, title: "Login hangs", updated_at: "2026-10-01T10:00:09Z" });
+    await followFrame(ticketFollower, "ticket.status_changed", { ticket: moved }, client);
+    expect(views.map((key) => stale(client, key))).toEqual([true, true, true, false]);
   });
 
   it("refetches the lists a new ticket belongs to and leaves the others alone", async () => {
