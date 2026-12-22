@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"slices"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/colors"
@@ -422,6 +423,14 @@ type InboxFilter struct {
 type InboxScope struct {
 	WorkspaceIDs []string
 	ProjectIDs   []string
+}
+
+// shows is the scope's rule for one notice, as the inbox page applies it in SQL; a nil scope shows everything.
+func (scope *InboxScope) shows(workspaceID, projectID string) bool {
+	if scope == nil {
+		return true
+	}
+	return (workspaceID == "" || slices.Contains(scope.WorkspaceIDs, workspaceID)) && (projectID == "" || slices.Contains(scope.ProjectIDs, projectID))
 }
 
 // UnreadGroup is how many unread notices one inbox holds about one project ("" for a subject with none).

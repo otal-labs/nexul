@@ -134,7 +134,7 @@ func (s *Service) ReorderStatuses(ctx context.Context, projectID string, ids []s
 	for i, st := range statuses {
 		existingIDs[i] = st.ID
 	}
-	if err := validateReorderIDs(ids, existingIDs, "status"); err != nil {
+	if ids, err = cleanReorderIDs(ids, existingIDs, "status"); err != nil {
 		return err
 	}
 	return s.statuses.Reorder(ctx, projectID, ids)

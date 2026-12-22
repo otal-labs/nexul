@@ -217,7 +217,7 @@ func (s *Service) ReorderTicketTypes(ctx context.Context, projectID string, ids 
 	for i, t := range types {
 		existingIDs[i] = t.ID
 	}
-	if err := validateReorderIDs(ids, existingIDs, "ticket type"); err != nil {
+	if ids, err = cleanReorderIDs(ids, existingIDs, "ticket type"); err != nil {
 		return err
 	}
 	return s.types.Reorder(ctx, projectID, ids)

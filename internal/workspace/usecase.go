@@ -324,28 +324,30 @@ func (s *Service) SetPrefix(ctx context.Context, id, prefix string) (*Project, e
 	return s.forViewer(ctx, &updated), nil
 }
 
-// validateReorderIDs checks ids has no blank/duplicate entries and lists every existingIDs entry exactly once.
-func validateReorderIDs(ids []string, existingIDs []string, noun string) error {
+// cleanReorderIDs is ids trimmed, refused unless they list every existingIDs entry exactly once, so what is saved is what
+// was checked.
+func cleanReorderIDs(ids, existingIDs []string, noun string) ([]string, error) {
+	clean := make([]string, len(ids))
 	seen := map[string]bool{}
-	for _, id := range ids {
+	for i, id := range ids {
 		id = strings.TrimSpace(id)
 		if id == "" {
-			return fmt.Errorf("%w: %s ids are required", apperrs.ErrInvalid, noun)
+			return nil, fmt.Errorf("%w: %s ids are required", apperrs.ErrInvalid, noun)
 		}
 		if seen[id] {
-			return fmt.Errorf("%w: duplicate %s id %s", apperrs.ErrInvalid, noun, id)
+			return nil, fmt.Errorf("%w: duplicate %s id %s", apperrs.ErrInvalid, noun, id)
 		}
-		seen[id] = true
+		clean[i], seen[id] = id, true
 	}
 	if len(ids) != len(existingIDs) {
-		return fmt.Errorf("%w: every %s must be listed in the new order", apperrs.ErrInvalid, noun)
+		return nil, fmt.Errorf("%w: every %s must be listed in the new order", apperrs.ErrInvalid, noun)
 	}
 	for _, eid := range existingIDs {
 		if !seen[eid] {
-			return fmt.Errorf("%w: every %s must be listed in the new order", apperrs.ErrInvalid, noun)
+			return nil, fmt.Errorf("%w: every %s must be listed in the new order", apperrs.ErrInvalid, noun)
 		}
 	}
-	return nil
+	return clean, nil
 }
 
 // Reorder sets the display order of the workspace's projects the caller is in (projects:create): each must appear
@@ -366,7 +368,7 @@ func (s *Service) Reorder(ctx context.Context, workspaceID string, ids []string)
 	if err != nil {
 		return err
 	}
-	if err := validateReorderIDs(ids, projectIDs(visible), "project"); err != nil {
+	if ids, err = cleanReorderIDs(ids, projectIDs(visible), "project"); err != nil {
 		return err
 	}
 	return s.repo.Reorder(ctx, inTheirSlots(projectIDs(projects), projectIDs(visible), ids))
