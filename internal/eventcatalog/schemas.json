@@ -7663,7 +7663,7 @@
         "items": {
           "type": "string"
         },
-        "description": "The people who saw the machine when it went; the frame reaches only them."
+        "description": "Always empty; it named the people who saw the machine."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -179,11 +179,13 @@ type FactsReportedEvent struct {
 	MembersOnly bool   `json:"members_only" jsonschema:"Always true: a person's computer is never delivered to integrations or automations."`
 }
 
-// MachineDeletedEvent is a machine going. The machine's rules go with it, so the frame names the people who saw it.
+// MachineDeletedEvent is a machine going.
 type MachineDeletedEvent struct {
-	MachineID string   `json:"machine_id"`
-	Name      string   `json:"name"`
-	UserIDs   []string `json:"user_ids" jsonschema:"The people who saw the machine when it went; the frame reaches only them."`
+	MachineID string `json:"machine_id"`
+	Name      string `json:"name"`
+	// UserIDs is part of the published contract and stays empty: who saw the machine is the event's audience, which never
+	// leaves the server (eventbus.ToPeople).
+	UserIDs []string `json:"user_ids" jsonschema:"Always empty; it named the people who saw the machine."`
 }
 
 func personalChanged(r *Runner, state, hostname string) PersonalChangedEvent {

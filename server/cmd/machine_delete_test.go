@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/runner"
 )
 
@@ -51,7 +52,8 @@ INSERT INTO stacks (id, name, slug, machine, strategy, created_at, updated_at) V
 
 // TestMachineDelete_FreeMachineGoesForEveryoneWhoSawIt: with nothing aimed at it, the person holding Delete removes the
 // machine over HTTP, the instance Owner another over host_delete; the machine's rules go with it, and the one
-// machine.deleted frame reaches the people who saw it (the instance Owner and the person its rule named) and nobody else.
+// machine.deleted frame reaches the people who saw it (the instance Owner and the person its rule named) and nobody else,
+// and names none of them.
 func TestMachineDelete_FreeMachineGoesForEveryoneWhoSawIt(t *testing.T) {
 	t.Parallel()
 	c, db := newPrivacyCast(t)
@@ -68,14 +70,18 @@ func TestMachineDelete_FreeMachineGoesForEveryoneWhoSawIt(t *testing.T) {
 	assert.Zero(t, runners, "its offline runner went with it")
 	assert.NotContains(t, callAPI(t, c.h, http.MethodGet, "/api/machines", c.owner, "").Body.String(), "edge-box")
 
-	var payload string
-	require.NoError(t, db.QueryRow(`SELECT payload FROM outbox WHERE topic = ?`, runner.TopicMachineDeleted).Scan(&payload))
-	var evt runner.MachineDeletedEvent
-	require.NoError(t, json.Unmarshal([]byte(payload), &evt))
-	assert.Equal(t, "edge-box", evt.Name)
+	var stored []byte
+	require.NoError(t, db.QueryRow(`SELECT payload FROM outbox WHERE topic = ?`, runner.TopicMachineDeleted).Scan(&stored))
+	payload, audience := eventbus.SplitAudience(stored)
+	assert.JSONEq(t, `{"machine_id":"m-edge","name":"edge-box","user_ids":[]}`, string(payload))
 	a := liveAudience{access: c.svc.accessSvc}
+	frames := liveFrames(eventbus.Event{Topic: runner.TopicMachineDeleted, Payload: payload, Audience: audience})
+	require.Len(t, frames, 1)
+	sent, err := json.Marshal(frames[0])
+	require.NoError(t, err)
+	assert.JSONEq(t, string(payload), string(sent))
 	for user, sees := range map[string]bool{"u-bob": true, "u-carol": true, "u-alice": false} {
-		assert.Equal(t, sees, a.allows(as(user), runner.TopicMachineDeleted, json.RawMessage(payload)), user)
+		assert.Equal(t, sees, a.allows(as(user), runner.TopicMachineDeleted, frames[0]), user)
 	}
 
 	body := callTool(t, c.h, c.owner, "host_delete", `{"kind":"machine","id":"m-core"}`)
