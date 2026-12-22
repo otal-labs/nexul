@@ -239,7 +239,9 @@ as written. In particular:
 - The socket is `LiveEventsClient` from `@nexul/client-core/liveSocket`, open
   while the app is in front. After it reconnects, or opens only after a failed
   try, every open read refetches, since frames sent while it was down are lost;
-  a return to the foreground is caught up by the focus manager. A 4xx is never
+  a return to the foreground is caught up by the focus manager, and by the
+  server, which first sends a new socket what was published since its ticket
+  (ADR 0136). So the ticket is asked for before the reads. A 4xx is never
   retried.
 - A frame that lands while a query it touches is being read is followed again
   once that read answers (`client-core/liveReplay.ts`, shared with the web), or

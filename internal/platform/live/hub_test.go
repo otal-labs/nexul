@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/coder/websocket"
@@ -158,7 +160,7 @@ func TestHub_Publish_ChecksTheAudienceOncePerPersonNotPerSocket(t *testing.T) {
 		}
 	})
 	for _, user := range []string{"alice", "alice", "alice", "bob"} {
-		hub.add(&client{userID: user})
+		hub.add(t.Context(), &client{userID: user})
 	}
 
 	require.NoError(t, hub.Publish(context.Background(), "chat.agent.stream", map[string]string{"conversation_id": "c-1"}))
@@ -276,4 +278,90 @@ func TestHub_GoneHearsOfAPersonOnlyWhenTheirLastSocketCloses(t *testing.T) {
 		t.Fatal("nobody heard that alice's last socket closed")
 	}
 	assert.Empty(t, gone)
+}
+
+// A socket that opens from a mark is sent what was published since it, once and in order, ahead of the live frames, and
+// only what its person may read as it opens.
+func TestHub_ASocketOpenedFromAMark_GetsTheFramesPublishedSince(t *testing.T) {
+	hub := New(testLogger())
+	hub.SetPassing("passing")
+	var refused atomic.Value
+	refused.Store("")
+	hub.SetAudience(func(topic string, _ any) func(context.Context) bool {
+		return func(ctx context.Context) bool {
+			actor, _ := identity.ActorFromCtx(ctx)
+			return actor.ID == "alice" && topic != refused.Load()
+		}
+	})
+	var mark int64
+	srv := httptest.NewServer(opensockettest.Hold(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := identity.WithActor(r.Context(), identity.Actor{ID: "alice"})
+		if r.URL.Query().Has("marked") {
+			ctx = WithMark(ctx, mark)
+		}
+		hub.ServeHTTP(w, r.WithContext(ctx))
+	})))
+	t.Cleanup(srv.Close)
+	open := func(query string) *websocket.Conn {
+		before := openSockets(hub)
+		conn, _, err := websocket.Dial(t.Context(), "ws"+srv.URL[len("http"):]+query, nil)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
+		require.Eventually(t, func() bool { return openSockets(hub) == before+1 }, 3*time.Second, 5*time.Millisecond)
+		return conn
+	}
+	publish := func(topic string) {
+		require.NoError(t, hub.Publish(t.Context(), topic, map[string]string{"id": topic}))
+	}
+
+	publish("nobody waits")
+	hub.Mark(time.Minute)
+	publish("before the mark")
+	mark = hub.Mark(time.Minute)
+	for _, topic := range []string{"first", "taken away", "passing", "second"} {
+		publish(topic)
+	}
+	refused.Store("taken away")
+	marked, unmarked := open("?marked"), open("")
+	publish("live")
+
+	for _, want := range []string{"first", "second", "live"} {
+		f := readFrame(t, marked)
+		assert.Equal(t, want, f.Topic)
+		assert.Equal(t, map[string]any{"id": want}, f.Payload)
+	}
+	assert.Equal(t, "live", readFrame(t, unmarked).Topic, "a socket with no mark gets nothing from before it opened")
+
+	for range heldFrames + 1 {
+		publish("more than are held")
+	}
+	behind := open("?marked")
+	publish("live")
+	missed := readFrame(t, behind)
+	assert.Equal(t, "missed", missed.Type, "told to read everything again, instead of a part of what it missed")
+	assert.Equal(t, "live", readFrame(t, behind).Topic)
+}
+
+// Frames are held for a socket still opening and for nobody else, and never more than the newest few.
+func TestHub_HoldsFramesOnlyWhileASocketMayOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hub := New(testLogger())
+		hub.SetAudience(everyone)
+		publish := func(n int) {
+			for range n {
+				require.NoError(t, hub.Publish(t.Context(), "t", nil))
+			}
+		}
+		publish(3)
+		assert.Empty(t, hub.held, "nobody waits")
+
+		mark := hub.Mark(time.Second)
+		publish(heldFrames + 5)
+		assert.Len(t, hub.held, heldFrames)
+		assert.Equal(t, mark+heldFrames+5, hub.held[len(hub.held)-1].seq, "the newest are kept")
+
+		time.Sleep(2 * time.Second)
+		publish(1)
+		assert.Empty(t, hub.held, "the ticket ran out")
+	})
 }

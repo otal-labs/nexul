@@ -22,7 +22,8 @@ export type LiveEventsHandler = (frame: ServerFrame) => void;
 
 export interface LiveEventsClientOptions {
   wsFactory?: (url: string) => LiveSocket;
-  // Fired on each open that follows a drop or a failed try, never a first try that works: frames sent meanwhile are lost, so catch up.
+  // Fired on each open that follows a drop or a failed try, never a first try that works, and when the server says frames
+  // are missing: what was sent meanwhile is lost, so catch up.
   onReconnect?: () => void;
   // Fired whenever the socket drops on its own, before the retry: a server restarting can say how far it has got.
   onDrop?: () => void;
@@ -125,6 +126,11 @@ export class LiveEventsClient {
   private handleMessage(raw: string) {
     try {
       const frame = parseFrame(raw);
+      // The server let go of frames this socket needed (live.missed), so it is caught up as after a reconnect.
+      if (frame.type === "missed") {
+        this.onReconnect?.();
+        return;
+      }
       this.handlers.forEach((handler) => handler(frame));
     } catch {
       console.warn("ws dropped malformed frame");

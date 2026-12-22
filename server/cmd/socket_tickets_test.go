@@ -12,6 +12,8 @@ import (
 	"github.com/coder/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/live"
 )
 
 // A client trades its credential for a ticket over the API and opens the live socket with the ticket alone, so the
@@ -59,4 +61,30 @@ func TestSocketTickets_OpenTheLiveSocketOnceWithoutTheCredentialInItsAddress(t *
 	require.NoError(t, err)
 	_ = anon.Body.Close() //nolint:errcheck // a close error says nothing about what the test checks
 	assert.Equal(t, http.StatusUnauthorized, anon.StatusCode, "no ticket without a credential")
+}
+
+// What is published between a ticket and the socket it opens reaches that socket, so a client that reads as it asks for
+// the ticket misses nothing.
+func TestSocketTickets_TheSocketStartsWhereItsTicketWasMinted(t *testing.T) {
+	t.Parallel()
+	hub := live.New(nil)
+	hub.SetAudience(func(string, any) func(context.Context) bool { return func(context.Context) bool { return true } })
+	_, store, svc := newRouter(t)
+	_, pat := signedInOwner(t, store, svc)
+	svc.authSvc.SetLiveMark(hub.Mark)
+	srv := httptest.NewServer(svc.authSvc.RequireWS(hub))
+	t.Cleanup(srv.Close)
+
+	ticket, err := svc.authSvc.MintSocketTicket(pat)
+	require.NoError(t, err)
+	require.NoError(t, hub.Publish(t.Context(), "ticket.updated", map[string]string{"id": "t-1"}))
+	conn, _, err := websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(srv.URL, "http")+"?ticket="+ticket, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, frame, err := conn.Read(ctx)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"topic":"ticket.updated","type":"event","payload":{"id":"t-1"}}`, string(frame))
 }

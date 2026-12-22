@@ -55,3 +55,14 @@ Amended: a topic the server pushes to the socket itself and never publishes to t
 play's newest step, one of `directLiveTopics`) is declared beside the catalog's in `liveQuery.ts`'s `DirectPayloads`,
 its payload typed by hand from the Go frame, so a query follows it the same way and the per-topic catalog test leaves
 it to the tests of the queries that declare it.
+
+Amended 2026-12-22: a return to the front refetches at once while the socket is still opening, so a change made between
+the two reached neither. Refetching again once it opens would close that at 35 requests on every return. Instead the
+server does: the phone asks for a socket's ticket before it reads, the ticket remembers where the live feed stood, and
+the socket it opens is first sent the frames published since (`live.Hub.Mark`). The hub holds frames only while a ticket
+can still open a socket, at most the newest 256, and asks who may read each one as it is sent. A socket that needed an
+older one is sent `live.missed` instead and its client reads everything again, as after a reconnect. A reply being
+written is never held, since its next frame repeats it whole. No request is added, and nothing is sent when nothing
+changed. The web's sockets open with the same tickets. A page load, or the phone's first launch, sends its first reads
+before it asks for the ticket, so a change in that moment can still be missed there. A restart forgets the tickets, and
+the connect that then fails is caught up by a refetch.

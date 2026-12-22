@@ -435,6 +435,9 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	audience, memo := liveAudienceMemo(svc)
 	liveHub.SetAudience(audience)
 	liveHub.SetGone(memo.Forget)
+	// A reply being written goes out whole, over and over, so a socket that opens gets it with the next one.
+	liveHub.SetPassing(agent.TopicAgentStream)
+	svc.authSvc.SetLiveMark(liveHub.Mark)
 	watchOpenSockets(ctx, bus, store, svc, logger)
 	for _, topic := range bridgedLiveTopics {
 		mustSubscribe(ctx, bus, "live.push", topic, " for live push", func(ctx context.Context, ev eventbus.Event) error {

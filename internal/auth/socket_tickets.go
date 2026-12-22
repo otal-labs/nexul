@@ -19,6 +19,8 @@ const (
 type socketTicket struct {
 	credential string
 	expires    time.Time
+	// mark is where the live feed stood when the ticket was minted; nil when nothing says.
+	mark *int64
 }
 
 // socketTickets holds each unspent ticket's credential by the ticket's hash.
@@ -38,6 +40,11 @@ func (s *Service) MintSocketTicket(credential string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	var mark *int64
+	if s.liveMark != nil {
+		at := s.liveMark(SocketTicketTTL)
+		mark = &at
+	}
 	now := s.cfg.Now()
 	t := s.tickets
 	t.mu.Lock()
@@ -50,13 +57,15 @@ func (s *Service) MintSocketTicket(credential string) (string, error) {
 	if len(t.m) >= socketTicketCap {
 		return "", fmt.Errorf("%w: too many connections opening at once, try again in a moment", apperrs.ErrRateLimited)
 	}
-	t.m[hashToken(raw)] = socketTicket{credential: credential, expires: now.Add(SocketTicketTTL)}
+	t.m[hashToken(raw)] = socketTicket{credential: credential, expires: now.Add(SocketTicketTTL), mark: mark}
 	return raw, nil
 }
 
-// redeemSocketTicket spends a ticket and returns the credential it stands for; false for an unknown, spent or
-// expired one alike.
-func (s *Service) redeemSocketTicket(raw string) (string, bool) {
+// SetLiveMark wires where the live feed stands, so a socket is first sent what was published since its ticket.
+func (s *Service) SetLiveMark(mark func(time.Duration) int64) { s.liveMark = mark }
+
+// redeemSocketTicket spends a ticket; false for an unknown, spent or expired one alike.
+func (s *Service) redeemSocketTicket(raw string) (socketTicket, bool) {
 	t := s.tickets
 	key := hashToken(raw)
 	t.mu.Lock()
@@ -64,7 +73,7 @@ func (s *Service) redeemSocketTicket(raw string) (string, bool) {
 	v, ok := t.m[key]
 	delete(t.m, key)
 	if !ok || !s.cfg.Now().Before(v.expires) {
-		return "", false
+		return socketTicket{}, false
 	}
-	return v.credential, true
+	return v, true
 }
