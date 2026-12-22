@@ -1,5 +1,1 @@
-import { ProjectReposScreen } from "@/components/secrets/ProjectReposScreen";
-
-export default function ProjectReposRoute() {
-  return <ProjectReposScreen />;
-}
+export { ProjectReposScreen as default } from "@/components/secrets/ProjectReposScreen";

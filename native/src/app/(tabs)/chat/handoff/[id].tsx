@@ -1,5 +1,1 @@
-import { HandoffScreen } from "@/components/chat/HandoffScreen";
-
-export default function HandoffRoute() {
-  return <HandoffScreen />;
-}
+export { HandoffScreen as default } from "@/components/chat/HandoffScreen";

@@ -1,5 +1,1 @@
-import { DeploysScreen } from "@/components/deploys/DeploysScreen";
-
-export default function DeploysRoute() {
-  return <DeploysScreen />;
-}
+export { DeploysScreen as default } from "@/components/deploys/DeploysScreen";

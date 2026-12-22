@@ -1,5 +1,1 @@
-import { DevicesScreen } from "@/components/settings/DevicesScreen";
-
-export default function DevicesRoute() {
-  return <DevicesScreen />;
-}
+export { DevicesScreen as default } from "@/components/settings/DevicesScreen";

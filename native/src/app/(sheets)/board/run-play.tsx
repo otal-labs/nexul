@@ -1,5 +1,1 @@
-import { RunPlaySheet } from "@/components/plays/RunPlaySheet";
-
-export default function BoardRunPlayRoute() {
-  return <RunPlaySheet />;
-}
+export { RunPlaySheet as default } from "@/components/plays/RunPlaySheet";

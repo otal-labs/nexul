@@ -1,5 +1,1 @@
-import { AutomationScreen } from "@/components/automations/AutomationScreen";
-
-export default function AutomationRoute() {
-  return <AutomationScreen />;
-}
+export { AutomationScreen as default } from "@/components/automations/AutomationScreen";

@@ -1,5 +1,1 @@
-import { ImageViewerScreen } from "@/components/chat/ImageViewerScreen";
-
-export default function ImageRoute() {
-  return <ImageViewerScreen />;
-}
+export { ImageViewerScreen as default } from "@/components/chat/ImageViewerScreen";

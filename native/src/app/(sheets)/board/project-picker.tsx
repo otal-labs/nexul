@@ -1,5 +1,1 @@
-import { ProjectPickerScreen } from "@/components/board/ProjectPickerScreen";
-
-export default function ProjectPickerRoute() {
-  return <ProjectPickerScreen />;
-}
+export { ProjectPickerScreen as default } from "@/components/board/ProjectPickerScreen";

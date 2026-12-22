@@ -1,5 +1,1 @@
-import { ReportDocSheet } from "@/components/docs/ReportDocSheet";
-
-export default function ReportDocRoute() {
-  return <ReportDocSheet />;
-}
+export { ReportDocSheet as default } from "@/components/docs/ReportDocSheet";

@@ -1,5 +1,1 @@
-import { MeetingScreen } from "@/components/calendar/MeetingScreen";
-
-export default function MeetingRoute() {
-  return <MeetingScreen />;
-}
+export { MeetingScreen as default } from "@/components/calendar/MeetingScreen";

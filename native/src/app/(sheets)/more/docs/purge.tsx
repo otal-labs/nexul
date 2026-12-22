@@ -1,5 +1,1 @@
-import { PurgeDocSheet } from "@/components/docs/PurgeDocSheet";
-
-export default function PurgeDocRoute() {
-  return <PurgeDocSheet />;
-}
+export { PurgeDocSheet as default } from "@/components/docs/PurgeDocSheet";

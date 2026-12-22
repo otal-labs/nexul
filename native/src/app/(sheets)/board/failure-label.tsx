@@ -1,5 +1,1 @@
-import { FailureLabelPickerScreen } from "@/components/board/FailureLabelPickerScreen";
-
-export default function FailureLabelRoute() {
-  return <FailureLabelPickerScreen />;
-}
+export { FailureLabelPickerScreen as default } from "@/components/board/FailureLabelPickerScreen";

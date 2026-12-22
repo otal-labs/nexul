@@ -1,5 +1,1 @@
-import { ChatThreadScreen } from "@/components/chat/ChatThreadScreen";
-
-export default function ChatThreadRoute() {
-  return <ChatThreadScreen />;
-}
+export { ChatThreadScreen as default } from "@/components/chat/ChatThreadScreen";

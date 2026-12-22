@@ -1,5 +1,1 @@
-import { CatalogScreen } from "@/components/deploys/CatalogScreen";
-
-export default function CatalogRoute() {
-  return <CatalogScreen />;
-}
+export { CatalogScreen as default } from "@/components/deploys/CatalogScreen";

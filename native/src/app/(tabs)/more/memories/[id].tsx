@@ -1,5 +1,1 @@
-import { MemoryScreen } from "@/components/memory/MemoryScreen";
-
-export default function MemoryRoute() {
-  return <MemoryScreen />;
-}
+export { MemoryScreen as default } from "@/components/memory/MemoryScreen";

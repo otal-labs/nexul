@@ -1,5 +1,1 @@
-import { StackScreen } from "@/components/deploys/StackScreen";
-
-export default function StackRoute() {
-  return <StackScreen />;
-}
+export { StackScreen as default } from "@/components/deploys/StackScreen";

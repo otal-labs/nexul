@@ -1,5 +1,1 @@
-import { ManualCodeScreen } from "@/components/connect/ManualCodeScreen";
-
-export default function ManualRoute() {
-  return <ManualCodeScreen />;
-}
+export { ManualCodeScreen as default } from "@/components/connect/ManualCodeScreen";

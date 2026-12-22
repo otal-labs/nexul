@@ -1,5 +1,1 @@
-import { ComputersScreen } from "@/components/computers/ComputersScreen";
-
-export default function ComputersRoute() {
-  return <ComputersScreen />;
-}
+export { ComputersScreen as default } from "@/components/computers/ComputersScreen";

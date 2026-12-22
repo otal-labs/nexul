@@ -1,5 +1,1 @@
-import { PlaysScreen } from "@/components/plays/PlaysScreen";
-
-export default function PlaysRoute() {
-  return <PlaysScreen />;
-}
+export { PlaysScreen as default } from "@/components/plays/PlaysScreen";

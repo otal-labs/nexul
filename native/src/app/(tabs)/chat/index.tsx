@@ -1,5 +1,1 @@
-import { ChatListScreen } from "@/components/chat/ChatListScreen";
-
-export default function ChatScreen() {
-  return <ChatListScreen />;
-}
+export { ChatListScreen as default } from "@/components/chat/ChatListScreen";

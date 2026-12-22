@@ -9,12 +9,8 @@ export const unstable_settings = { initialRouteName: "index" };
 export default function BoardLayout() {
   return (
     <AreaGate area="tickets">
-      <Stack
-        screenOptions={stackOptions}
-      >
+      <Stack screenOptions={stackOptions}>
         <Stack.Screen name="index" options={{ ...tabRootOptions, title: "Board" }} />
-        <Stack.Screen name="ticket/[id]" options={{ title: "" }} />
-        <Stack.Screen name="run/[id]" options={{ title: "" }} />
         <Stack.Screen name="project/[id]" options={{ title: "Project settings" }} />
         <Stack.Screen name="releases/[projectId]" options={{ title: "Releases" }} />
         <Stack.Screen name="release/[id]" options={{ title: "Release" }} />

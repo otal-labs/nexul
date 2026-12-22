@@ -1,5 +1,1 @@
-import { ViewPickerScreen } from "@/components/board/ViewPickerScreen";
-
-export default function ViewPickerRoute() {
-  return <ViewPickerScreen />;
-}
+export { ViewPickerScreen as default } from "@/components/board/ViewPickerScreen";

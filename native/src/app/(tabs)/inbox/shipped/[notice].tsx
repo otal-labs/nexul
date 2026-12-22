@@ -1,5 +1,1 @@
-import { ShippedDigestScreen } from "@/components/shipped/ShippedDigestScreen";
-
-export default function ShippedDigestRoute() {
-  return <ShippedDigestScreen />;
-}
+export { ShippedDigestScreen as default } from "@/components/shipped/ShippedDigestScreen";

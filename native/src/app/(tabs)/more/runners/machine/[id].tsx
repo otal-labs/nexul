@@ -1,5 +1,1 @@
-import { MachineScreen } from "@/components/runners/MachineScreen";
-
-export default function MachineRoute() {
-  return <MachineScreen />;
-}
+export { MachineScreen as default } from "@/components/runners/MachineScreen";

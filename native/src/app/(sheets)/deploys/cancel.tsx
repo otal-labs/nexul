@@ -1,5 +1,1 @@
-import { CancelDeploySheet } from "@/components/deploys/CancelDeploySheet";
-
-export default function CancelDeployRoute() {
-  return <CancelDeploySheet />;
-}
+export { CancelDeploySheet as default } from "@/components/deploys/CancelDeploySheet";

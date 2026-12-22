@@ -1,5 +1,1 @@
-import { AuditChainScreen } from "@/components/audit/AuditChainScreen";
-
-export default function AuditRoute() {
-  return <AuditChainScreen />;
-}
+export { AuditChainScreen as default } from "@/components/audit/AuditChainScreen";

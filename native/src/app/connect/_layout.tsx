@@ -1,5 +1,1 @@
-import { ConnectStack } from "@/components/connect/ConnectStack";
-
-export default function ConnectLayout() {
-  return <ConnectStack />;
-}
+export { ConnectStack as default } from "@/components/connect/ConnectStack";

@@ -1,5 +1,1 @@
-import { PriorityPickerScreen } from "@/components/board/PriorityPickerScreen";
-
-export default function PriorityPickerRoute() {
-  return <PriorityPickerScreen />;
-}
+export { PriorityPickerScreen as default } from "@/components/board/PriorityPickerScreen";
