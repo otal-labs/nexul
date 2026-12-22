@@ -57,6 +57,11 @@ type Service struct {
 	// job is held while a backup or a restore runs, so two never overlap.
 	job  sync.Mutex
 	jobs sync.WaitGroup
+	// listing is held from reading which bucket is saved until the rows, or the running backup, go by it. Nothing waits
+	// on the network under it.
+	listing sync.Mutex
+	// uploading is the running backup once it has read the settings, under listing.
+	uploading *uploading
 	// nightly is the loop Start launches.
 	nightly sync.WaitGroup
 
@@ -151,43 +156,97 @@ func (s *Service) Page(ctx context.Context, w paging.Window) ([]Backup, int, err
 var ErrSettingsOnOwnDevice = fmt.Errorf("%w: change where backups go in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 
 // Update saves the settings; it needs instance:write. A bucket that changed is listed before anything is stored, so
-// one that cannot be reached is refused with the reason, and the backups it already holds join the list.
+// one that cannot be reached is refused with the reason, and the backups it already holds join the list. A backup still
+// running for the bucket before ends there as failed, so a wrong address or a leaked key is corrected at once; a restore
+// refuses the change.
 func (s *Service) Update(own identity.OwnDevice, p Patch) (View, error) {
 	ctx := own.Context()
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return View{}, err
 	}
+	var at *listed
+	for {
+		next, saved, err := s.save(ctx, p, at)
+		if err != nil {
+			return View{}, err
+		}
+		if saved {
+			return s.view(next), nil
+		}
+		asked := s.cfg.Now()
+		found, err := s.reach(ctx, next)
+		if err != nil {
+			return View{}, err
+		}
+		at = &listed{in: next, found: found, at: asked}
+	}
+}
+
+// listed is what the bucket in names was found to hold when it was asked for at at.
+type listed struct {
+	in    Settings
+	found []Object
+	at    time.Time
+}
+
+// before reports whether l was asked for before b was completed, so it cannot say b's copy is gone. Rows keep whole
+// seconds. A zero at is a listing of another place, where b's copy never was.
+func (l listed) before(b Backup) bool {
+	return !l.at.IsZero() && b.FinishedAt != nil && !b.FinishedAt.Before(l.at.Truncate(time.Second))
+}
+
+// save stores p over the settings as they are now, which another save may have changed while a bucket was being listed.
+// It stores nothing and returns saved false when they name a bucket at does not say the content of.
+func (s *Service) save(ctx context.Context, p Patch, at *listed) (next Settings, saved bool, err error) {
+	s.listing.Lock()
+	defer s.listing.Unlock()
 	cur, err := s.cfg.Repo.Settings(ctx)
 	if err != nil {
-		return View{}, err
+		return next, false, err
 	}
-	next, err := apply(cur, p)
-	if err != nil {
-		return View{}, err
+	if next, err = apply(cur, p); err != nil {
+		return next, false, err
 	}
-	var found []Object
-	moved := next.Configured() && !next.sameBucket(cur)
-	if moved {
-		if found, err = s.reach(ctx, next); err != nil {
-			return View{}, err
-		}
+	moved := !next.sameBucket(cur)
+	if moved && s.restoring() {
+		return next, false, errBusy
 	}
+	if moved && next.Configured() && (at == nil || !next.sameBucket(at.in)) {
+		return next, false, nil
+	}
+	if next, err = s.store(ctx, next); err != nil {
+		return next, false, err
+	}
+	if s.uploading != nil && !s.uploading.to.sameBucket(next) {
+		s.uploading.stop(errMoved)
+	}
+	if !moved || !next.Configured() {
+		return next, true, nil
+	}
+	if !next.samePlace(cur) {
+		at.at = time.Time{}
+	}
+	return next, true, s.reconcile(ctx, *at)
+}
+
+func (s *Service) store(ctx context.Context, next Settings) (Settings, error) {
 	if next.InstanceID == "" {
-		if next.InstanceID, err = NewInstanceID(); err != nil {
-			return View{}, err
+		id, err := NewInstanceID()
+		if err != nil {
+			return next, err
 		}
+		next.InstanceID = id
 	}
 	next.UpdatedBy, next.UpdatedAt = actorID(ctx), s.cfg.Now()
 	evt := s.settingsChanged(SettingsChangedEvent{Enabled: next.Enabled, Bucket: next.Bucket, Keep: next.Kept(), ChangedBy: next.UpdatedBy}, next.UpdatedAt)
-	if err := s.cfg.Repo.SetSettings(ctx, next, evt); err != nil {
-		return View{}, err
-	}
-	if moved {
-		if err := s.reconcile(ctx, found); err != nil {
-			return View{}, err
-		}
-	}
-	return s.view(next), nil
+	return next, s.cfg.Repo.SetSettings(ctx, next, evt)
+}
+
+// restoring reports whether a restore is fetching its copy, or has staged it for the restart that swaps it in.
+func (s *Service) restoring() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.restore != nil && s.restore.State == RestorePreparing
 }
 
 // apply returns cur with p's changes, checked.

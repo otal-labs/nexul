@@ -33,6 +33,11 @@ before the restore. For the same reason the swap keeps every DNS change that was
 its deadline there, the first pass would undo at the provider what someone has kept since. Queued mail and webhook
 deliveries are left as they are and go out again.
 
+**A new bucket never waits for a backup.** The rows are the saved bucket's, so a backup for another one must not write
+them. Saving another bucket, folder or key ends the running backup as failed instead of refusing the save: the reason to
+change them is often a wrong address the upload hangs on, or a key that leaked. A restore refuses the change, since it
+is about to replace the settings too. A transfer of which nothing moves for five minutes ends.
+
 **Restore is staged, then swapped in before the database is opened.** Replacing the file under a running server is
 unsound, so a restore never does. The copy is downloaded, checked (integrity, schema, checksum) and placed beside the
 database with a marker; only then does the server stop, and its service manager starts it again. Before opening the

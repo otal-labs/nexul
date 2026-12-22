@@ -76,8 +76,12 @@ func (s Settings) Kept() int {
 
 // sameBucket reports whether o reaches the same objects as s, so a save that changes neither needs no new check.
 func (s Settings) sameBucket(o Settings) bool {
-	return s.Endpoint == o.Endpoint && s.Region == o.Region && s.Bucket == o.Bucket && s.Prefix == o.Prefix &&
-		s.AccessKeyID == o.AccessKeyID && s.SecretAccessKey == o.SecretAccessKey
+	return s.samePlace(o) && s.Region == o.Region && s.AccessKeyID == o.AccessKeyID && s.SecretAccessKey == o.SecretAccessKey
+}
+
+// samePlace reports whether o names the same folder of the same bucket, whatever the keys to it.
+func (s Settings) samePlace(o Settings) bool {
+	return s.Endpoint == o.Endpoint && s.Bucket == o.Bucket && s.Prefix == o.Prefix
 }
 
 // View is the settings as the Owner and MCP clients read them; the secret key never leaves the server.

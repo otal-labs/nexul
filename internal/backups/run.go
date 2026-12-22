@@ -2,6 +2,7 @@ package backups
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -20,9 +21,20 @@ const (
 	wakeEvery = time.Hour
 	// runTimeout bounds one backup, upload included, so a stalled bucket cannot hold the job forever.
 	runTimeout = 6 * time.Hour
+	// recordTimeout bounds writing down how a backup or a restore ended, which its own time no longer covers.
+	recordTimeout = 30 * time.Second
 	// interrupted is the reason on a backup the server stopped under.
 	interrupted = "the server stopped while this backup was running"
 )
+
+// errMoved ends a backup whose bucket is no longer the one in the settings.
+var errMoved = errors.New("another bucket, folder or key was saved while this backup was running")
+
+// uploading is a running backup: the settings it goes by, and what ends it.
+type uploading struct {
+	to   Settings
+	stop context.CancelCauseFunc
+}
 
 // Start binds the backups a request starts to ctx, and runs the nightly backup until ctx is cancelled; restart is
 // what a staged restore calls to have the server started again. Call it once, before the gateway serves.
@@ -102,13 +114,26 @@ func (s *Service) readBucket(ctx context.Context) {
 		s.cfg.Log.Warn("open the backup bucket", "error", err)
 		return
 	}
+	at := s.cfg.Now()
 	found, err := bucket.List(ctx)
 	if err == nil {
-		err = s.reconcile(ctx, found)
+		err = s.reconcileIfStill(ctx, listed{in: st, found: found, at: at})
 	}
 	if err != nil {
 		s.cfg.Log.Warn("read the backup bucket", "error", err)
 	}
+}
+
+// reconcileIfStill takes in what l's bucket was found to hold, unless the settings have moved to another one
+// meanwhile, whose own listing is what the rows then say.
+func (s *Service) reconcileIfStill(ctx context.Context, l listed) error {
+	s.listing.Lock()
+	defer s.listing.Unlock()
+	now, err := s.cfg.Repo.Settings(ctx)
+	if err != nil || !now.sameBucket(l.in) {
+		return err
+	}
+	return s.reconcile(ctx, l)
 }
 
 // startIfDue starts a backup when backups are on and none has started since the last nightly hour: one a stopped server
@@ -159,61 +184,106 @@ func (s *Service) begin(ctx context.Context, st Settings, origin Origin, by stri
 	s.jobs.Go(func() {
 		defer logging.Recover(s.cfg.Log, "backup run")
 		defer s.job.Unlock()
-		ctx, cancel := context.WithTimeout(s.base, runTimeout)
+		stopped, stop := context.WithCancelCause(s.base)
+		defer stop(nil)
+		ctx, cancel := context.WithTimeout(stopped, runTimeout)
 		defer cancel()
-		s.finish(ctx, b)
+		s.finish(ctx, stop, b)
 	})
 	return b, nil
 }
 
 // finish takes the copy, uploads it, and closes the row; a failure of any step is the row's error.
-func (s *Service) finish(ctx context.Context, b Backup) {
-	bucket, cp, err := s.upload(ctx, b)
+func (s *Service) finish(ctx context.Context, stop context.CancelCauseFunc, b Backup) {
+	cp, err := s.upload(ctx, stop, b)
+	s.listing.Lock()
+	defer s.listing.Unlock()
+	s.uploading = nil
 	now := s.cfg.Now().UTC()
 	b.FinishedAt = &now
+	err = s.whyEnded(ctx, err)
+	topic := TopicCompleted
+	if err == nil {
+		b.Status, b.SizeBytes, b.SHA256, b.SchemaVersion, b.VerifiedAt = StatusCompleted, cp.Size, cp.SHA256, cp.SchemaVersion, &now
+	}
 	if err != nil {
-		b.Status, b.Error = StatusFailed, reason(err)
+		topic, b.Status, b.Error = TopicFailed, StatusFailed, reason(err)
 		s.cfg.Log.Warn("backup failed", "name", b.Name, "error", err)
-		if err := s.cfg.Repo.Update(ctx, b, backupEvent(TopicFailed, b)); err != nil {
-			s.cfg.Log.Error("record the failed backup", "name", b.Name, "error", err)
-		}
-		return
 	}
-	// Retention first: the copy is in the bucket, so it counts, and whoever hears the event then reads the pruned list.
-	if err := s.prune(ctx, bucket); err != nil {
-		s.cfg.Log.Warn("prune old backups", "error", err)
-	}
-	b.Status, b.SizeBytes, b.SHA256, b.SchemaVersion, b.VerifiedAt = StatusCompleted, cp.Size, cp.SHA256, cp.SchemaVersion, &now
-	if err := s.cfg.Repo.Update(ctx, b, backupEvent(TopicCompleted, b)); err != nil {
-		s.cfg.Log.Error("record the completed backup", "name", b.Name, "error", err)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
+	defer cancel()
+	if err := s.cfg.Repo.Update(ctx, b, backupEvent(topic, b)); err != nil {
+		s.cfg.Log.Error("record how the backup ended", "name", b.Name, "status", b.Status, "error", err)
 	}
 }
 
-// upload snapshots the live database, which checks the copy, and puts it in the bucket; a copy that fails its check
-// is never uploaded.
-func (s *Service) upload(ctx context.Context, b Backup) (Bucket, Copy, error) {
-	st, err := s.cfg.Repo.Settings(ctx)
+// whyEnded is err, or what ended ctx under it, which says more than the call that was cut off. A bucket that is no longer
+// the one in the settings ends a backup that got as far as uploading too: its copy is not in the list's bucket.
+func (s *Service) whyEnded(ctx context.Context, err error) error {
+	cause := context.Cause(ctx)
+	if errors.Is(cause, errMoved) {
+		return errMoved
+	}
+	if err == nil {
+		return nil
+	}
+	if s.base.Err() != nil {
+		return errors.New("the server stopped before it ended")
+	}
+	if errors.Is(cause, context.DeadlineExceeded) {
+		return fmt.Errorf("it had not ended after %d hours", runTimeout/time.Hour)
+	}
+	return err
+}
+
+// upload snapshots the live database, which checks the copy, puts it in the bucket and prunes that; a copy that fails its
+// check is never uploaded.
+func (s *Service) upload(ctx context.Context, stop context.CancelCauseFunc, b Backup) (Copy, error) {
+	st, err := s.uploadTo(ctx, stop)
 	if err != nil {
-		return nil, Copy{}, err
+		return Copy{}, err
 	}
 	bucket, err := s.dial(ctx, st)
 	if err != nil {
-		return nil, Copy{}, fmt.Errorf("open the bucket: %w", err)
+		return Copy{}, fmt.Errorf("open the bucket: %w", err)
 	}
 	cp, err := s.cfg.Files.Snapshot(ctx)
 	if err != nil {
-		return nil, Copy{}, fmt.Errorf("copy the database: %w", err)
+		return Copy{}, fmt.Errorf("copy the database: %w", err)
 	}
 	defer s.cfg.Files.Discard(cp.Path)
 	if err := bucket.Put(ctx, b.Name, cp.Path, cp.SHA256); err != nil {
-		return nil, Copy{}, fmt.Errorf("upload the copy: %w", err)
+		return Copy{}, fmt.Errorf("upload the copy: %w", err)
 	}
-	return bucket, cp, nil
+	// Retention first: the copy is in the bucket, so it counts, and whoever hears the event then reads the pruned list.
+	if err := s.prune(ctx, bucket, b); err != nil {
+		s.cfg.Log.Warn("prune old backups", "error", err)
+	}
+	return cp, nil
+}
+
+// uploadTo reads the settings the running backup goes by, and has a save of others end it.
+func (s *Service) uploadTo(ctx context.Context, stop context.CancelCauseFunc) (Settings, error) {
+	s.listing.Lock()
+	defer s.listing.Unlock()
+	st, err := s.cfg.Repo.Settings(ctx)
+	if err != nil {
+		return st, err
+	}
+	s.uploading = &uploading{to: st, stop: stop}
+	return st, nil
+}
+
+// saysWhatIsHeld reports whether finding the row's copy in the bucket adds nothing to it. A running one is its backup's to
+// close, and a completed one with no size is the one a restore closed, which never saw the object.
+func (b Backup) saysWhatIsHeld() bool {
+	return b.Status == StatusRunning || (b.Status == StatusCompleted && b.SizeBytes > 0)
 }
 
 // reconcile makes the rows say what the bucket holds: a copy no row knows joins as found, a row whose copy is there
 // is completed whatever it said, and a completed row whose copy is gone is dropped.
-func (s *Service) reconcile(ctx context.Context, found []Object) error {
+// One that was completed after l was asked for is not in it and stays.
+func (s *Service) reconcile(ctx context.Context, l listed) error {
 	rows, err := s.cfg.Repo.All(ctx)
 	if err != nil {
 		return err
@@ -222,12 +292,11 @@ func (s *Service) reconcile(ctx context.Context, found []Object) error {
 	for _, b := range rows {
 		byName[b.Name] = b
 	}
-	held := make(map[string]bool, len(found))
-	for _, o := range found {
+	held := make(map[string]bool, len(l.found))
+	for _, o := range l.found {
 		held[o.Name] = true
 		b, known := byName[o.Name]
-		// A completed row with no size is the one a restore closed, which never saw the object.
-		if known && b.Status == StatusCompleted && b.SizeBytes > 0 {
+		if known && b.saysWhatIsHeld() {
 			continue
 		}
 		if known {
@@ -248,7 +317,7 @@ func (s *Service) reconcile(ctx context.Context, found []Object) error {
 		}
 	}
 	for _, b := range rows {
-		if b.Status != StatusCompleted || held[b.Name] {
+		if b.Status != StatusCompleted || held[b.Name] || l.before(b) {
 			continue
 		}
 		if err := s.cfg.Repo.Delete(ctx, b.ID); err != nil {
@@ -258,35 +327,22 @@ func (s *Service) reconcile(ctx context.Context, found []Object) error {
 	return nil
 }
 
-// prune is retention: once a copy is uploaded, only the newest Kept of the backups this instance made stay in the
-// bucket, and its rows older than the oldest kept one go with them. A found copy is another instance's, or one made
-// before a restore, and is never deleted here. Its reconcile is what counts the copy just uploaded.
-func (s *Service) prune(ctx context.Context, bucket Bucket) error {
-	st, err := s.cfg.Repo.Settings(ctx)
-	if err != nil {
-		return err
-	}
+// prune is retention: once uploaded's copy is in the bucket, only the newest Kept of the backups this instance made stay
+// there, and its rows older than the oldest kept one go with them. A found copy is another instance's, or one made
+// before a restore, and is never deleted here.
+func (s *Service) prune(ctx context.Context, bucket Bucket, uploaded Backup) error {
+	ctx, cancel := context.WithTimeout(ctx, stalledAfter)
+	defer cancel()
+	at := s.cfg.Now()
 	found, err := bucket.List(ctx)
 	if err != nil {
 		return err
 	}
-	if err := s.reconcile(ctx, found); err != nil {
-		return err
-	}
-	rows, err := s.cfg.Repo.All(ctx)
+	past, err := s.pastKeep(ctx, listed{found: found, at: at}, uploaded)
 	if err != nil {
 		return err
 	}
-	rows = slices.DeleteFunc(rows, func(b Backup) bool { return b.Origin == OriginFound })
-	completed := slices.DeleteFunc(slices.Clone(rows), func(b Backup) bool { return b.Status != StatusCompleted })
-	if len(completed) <= st.Kept() {
-		return nil
-	}
-	oldestKept := completed[st.Kept()-1].StartedAt
-	for _, b := range rows {
-		if !b.StartedAt.Before(oldestKept) {
-			continue
-		}
+	for _, b := range past {
 		if b.Status == StatusCompleted {
 			if err := bucket.Delete(ctx, b.Name); err != nil {
 				return fmt.Errorf("delete %s: %w", b.Name, err)
@@ -297,6 +353,31 @@ func (s *Service) prune(ctx context.Context, bucket Bucket) error {
 		}
 	}
 	return nil
+}
+
+// pastKeep takes in what the bucket was found to hold, and returns the rows retention drops now that uploaded is there
+// too. That one always stays: after the clock was set back it is not the newest by its time. Saving another bucket ends ctx under listing, so this never writes the old one's rows over the new one's.
+func (s *Service) pastKeep(ctx context.Context, l listed, uploaded Backup) ([]Backup, error) {
+	s.listing.Lock()
+	defer s.listing.Unlock()
+	now, err := s.cfg.Repo.Settings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.reconcile(ctx, l); err != nil {
+		return nil, err
+	}
+	rows, err := s.cfg.Repo.All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows = slices.DeleteFunc(rows, func(b Backup) bool { return b.Origin == OriginFound || b.ID == uploaded.ID })
+	others := slices.DeleteFunc(slices.Clone(rows), func(b Backup) bool { return b.Status != StatusCompleted })
+	if len(others) < now.Kept() {
+		return nil, nil
+	}
+	newestDropped := others[now.Kept()-1].StartedAt
+	return slices.DeleteFunc(rows, func(b Backup) bool { return b.StartedAt.After(newestDropped) }), nil
 }
 
 func backupEvent(topic string, b Backup) eventbus.OutboxEvent {

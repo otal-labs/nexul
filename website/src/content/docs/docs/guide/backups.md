@@ -46,6 +46,8 @@ Each backup is one object named `nexul-<instance>-<version>-<time>.db`, an ordin
 
 After each completed backup, the oldest of this instance's own backups beyond **Keep** are deleted from the bucket. Nothing else is ever deleted: not other files in the folder, and not a **Found** backup, which is one this instance does not count as its own: another instance's, every backup from before a restore (a restored instance starts over as a new writer), and those written before the backup settings were removed and saved again. Delete those yourself when you no longer want them.
 
+Saving another bucket, folder or key ends a backup that is running, which is then marked **Failed** with that reason: click **Back up now** to take one to the new place. While a restore runs, the save is refused and works once the restore has finished. An upload or a download of which nothing moves for five minutes ends by itself.
+
 A failed backup puts a notice in every Owner's inbox. It is not tried again until the next night; fix the cause and click **Back up now**.
 
 ## Restore from the web app

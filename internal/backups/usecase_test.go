@@ -11,10 +11,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -433,6 +435,28 @@ func TestRunNow_PastKeep_DeletesTheOldestFromTheBucketAndTheList(t *testing.T) {
 	assert.NotContains(t, names(in.rows(t)), first.Name)
 }
 
+// The backup just taken is the oldest by its time, and still the last one to delete.
+func TestRunNow_TheClockWasSetBack_KeepsTheBackupJustTaken(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	in := newInstance(t, func(c *backups.Config) {
+		c.Now, c.Files = func() time.Time { return now }, smallFiles{Files: c.Files, dir: t.TempDir()}
+	})
+	fake, patch := newBucket(t)
+	patch.Keep = ptr(2)
+	_, err := in.svc.Update(onDevice(t.Context()), patch)
+	require.NoError(t, err)
+	for _, at := range []time.Duration{0, 24 * time.Hour, -30 * 24 * time.Hour, -29 * 24 * time.Hour} {
+		now = time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC).Add(at)
+
+		b := in.backUp(t)
+
+		assert.Equal(t, backups.StatusCompleted, b.Status, b.Error)
+		assert.Contains(t, fake.Keys(), folder+"/"+b.Name)
+		assert.LessOrEqual(t, len(fake.Keys()), 2)
+	}
+}
+
 type failingFiles struct {
 	backups.Files
 	err error
@@ -513,6 +537,397 @@ type blockedFiles struct {
 func (f blockedFiles) Snapshot(ctx context.Context) (backups.Copy, error) {
 	<-f.release
 	return f.Files.Snapshot(ctx)
+}
+
+// hangingBucket is a bucket whose uploads, downloads or listings wait: until the caller gives up when release is nil, else
+// until it closes, and then the upload goes through whatever the caller did meanwhile.
+type hangingBucket struct {
+	backups.Bucket
+	put, get, list bool
+	del            bool
+	release        chan struct{}
+}
+
+func (b hangingBucket) Put(ctx context.Context, name, file, sum string) error {
+	if b.put && b.release == nil {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if b.put {
+		<-b.release
+	}
+	return b.Bucket.Put(context.WithoutCancel(ctx), name, file, sum)
+}
+
+func (b hangingBucket) Get(ctx context.Context, name, file string) (string, error) {
+	if b.get {
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
+	return b.Bucket.Get(ctx, name, file)
+}
+
+func (b hangingBucket) List(ctx context.Context) ([]backups.Object, error) {
+	if b.list {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return b.Bucket.List(ctx)
+}
+
+func (b hangingBucket) Delete(ctx context.Context, name string) error {
+	if b.del {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return b.Bucket.Delete(ctx, name)
+}
+
+// smallFiles stands in for the copy of the database, whose copying and check take seconds under the race detector, for a
+// test about what happens around it.
+type smallFiles struct {
+	backups.Files
+	dir string
+}
+
+func (f smallFiles) Snapshot(context.Context) (backups.Copy, error) {
+	path := filepath.Join(f.dir, "copy.db")
+	return backups.Copy{Path: path, Size: 4, SHA256: "sum"}, os.WriteFile(path, []byte("copy"), 0o600)
+}
+
+// onHeldBuckets runs f on a virtual clock with an instance whose settings name held's bucket "old". f may change held,
+// which has one folder of a bucket as "bucket/folder".
+func onHeldBuckets(t *testing.T, held map[string]backups.Bucket, f func(t *testing.T, in *instance)) {
+	t.Helper()
+	dbPath := filepath.Join(t.TempDir(), "data", "nexul.db")
+	require.NoError(t, os.MkdirAll(filepath.Dir(dbPath), 0o755))
+	migrated.Copy(t, dbPath)
+	synctest.Test(t, func(t *testing.T) {
+		in := openInstance(t, dbPath, func(c *backups.Config) {
+			c.Files = smallFiles{Files: c.Files, dir: filepath.Dir(dbPath)}
+			c.Dial = func(st backups.Settings) (backups.Bucket, error) {
+				if in, ok := held[st.Bucket+"/"+st.Prefix]; ok {
+					return in, nil
+				}
+				return held[st.Bucket], nil
+			}
+		})
+		_, err := in.svc.Update(onDevice(t.Context()), backups.Patch{
+			Endpoint: ptr("https://s3.example.com"), Bucket: ptr("old"), AccessKeyID: ptr("AKIAEXAMPLE"), SecretAccessKey: ptr("s3cret"),
+		})
+		require.NoError(t, err)
+		f(t, in)
+	})
+}
+
+// A wrong address hangs a backup and a leaked key has to go now, so neither waits for the backup. The list is the new
+// bucket's from then on, also when the old one takes the copy after all.
+func TestUpdate_AnotherBucketWhileABackupRuns_EndsTheBackup(t *testing.T) {
+	t.Parallel()
+	const inNew = "nexul-bbbbbbbb-v1.0.0-20260201T020000.db"
+	for _, tt := range []struct {
+		name     string
+		change   backups.Patch
+		uploaded bool
+		want     []string
+	}{
+		{name: "another bucket, the upload hanging", change: backups.Patch{Bucket: ptr("new")}, want: []string{inNew}},
+		{name: "another bucket, the upload going through later", change: backups.Patch{Bucket: ptr("new")}, uploaded: true, want: []string{inNew}},
+		{name: "another key", change: backups.Patch{SecretAccessKey: ptr("rotated")}},
+		{name: "another folder", change: backups.Patch{Prefix: ptr("elsewhere")}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			held := map[string]backups.Bucket{"new": &memBucket{objects: map[string]int64{inNew: 1}}, "old": &memBucket{objects: map[string]int64{}}}
+			onHeldBuckets(t, held, func(t *testing.T, in *instance) {
+				hanging, release := hangingBucket{Bucket: held["old"], put: true}, make(chan struct{})
+				if tt.uploaded {
+					hanging.release = release
+				}
+				held["old"] = hanging
+				b, err := in.svc.RunNow(t.Context())
+				require.NoError(t, err)
+				synctest.Wait()
+				asked := time.Now()
+
+				_, err = in.svc.Update(onDevice(t.Context()), tt.change)
+
+				require.NoError(t, err)
+				assert.Zero(t, time.Since(asked))
+				close(release)
+				in.svc.Wait()
+				rows := in.rows(t)
+				require.Equal(t, append([]string{b.Name}, tt.want...), names(rows))
+				assert.Equal(t, backups.StatusFailed, rows[0].Status)
+				assert.Contains(t, rows[0].Error, "another bucket, folder or key was saved")
+				assert.Contains(t, in.topics(t), backups.TopicFailed)
+				assert.NotContains(t, in.topics(t), backups.TopicCompleted)
+			})
+		})
+	}
+}
+
+// After the upload the bucket is listed and pruned, which writes rows too.
+func TestUpdate_AnotherBucketWhileABackupPrunes_LeavesTheNewBucketsList(t *testing.T) {
+	t.Parallel()
+	const inOld, inNew = "nexul-aaaaaaaa-v1.0.0-20260201T020000.db", "nexul-bbbbbbbb-v1.0.0-20260201T020000.db"
+	for _, during := range []string{"listing", "deleting"} {
+		t.Run(during, func(t *testing.T) {
+			t.Parallel()
+			old := &memBucket{objects: map[string]int64{inOld: 1}}
+			held := map[string]backups.Bucket{"old": old, "new": &memBucket{objects: map[string]int64{inNew: 1}}}
+			onHeldBuckets(t, held, func(t *testing.T, in *instance) {
+				_, err := in.svc.Update(onDevice(t.Context()), backups.Patch{Keep: ptr(1)})
+				require.NoError(t, err)
+				require.Equal(t, backups.StatusCompleted, in.backUp(t).Status)
+				asked, release := make(chan struct{}), make(chan struct{})
+				held["old"] = slowList{Bucket: old, asked: asked, release: release, once: &sync.Once{}}
+				if during == "deleting" {
+					held["old"] = hangingBucket{Bucket: old, del: true}
+				}
+				b, err := in.svc.RunNow(t.Context())
+				require.NoError(t, err)
+				synctest.Wait()
+
+				_, err = in.svc.Update(onDevice(t.Context()), backups.Patch{Bucket: ptr("new")})
+
+				require.NoError(t, err)
+				close(release)
+				in.svc.Wait()
+				rows := in.rows(t)
+				require.Equal(t, []string{b.Name, inNew}, names(rows))
+				assert.Equal(t, backups.StatusFailed, rows[0].Status)
+			})
+		})
+	}
+}
+
+// A save lists the bucket first. A backup that completes meanwhile is in the bucket, though not in that listing, when only
+// the key changes, and never was in the one that is saved when that is another.
+func TestUpdate_ABackupCompletesWhileTheBucketIsListed_StaysOnlyWithItsBucket(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		change backups.Patch
+		stays  bool
+	}{
+		"another key":    {change: backups.Patch{SecretAccessKey: ptr("rotated")}, stays: true},
+		"another bucket": {change: backups.Patch{Bucket: ptr("new")}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			held := map[string]backups.Bucket{"old": &memBucket{objects: map[string]int64{}}, "new": &memBucket{objects: map[string]int64{}}}
+			onHeldBuckets(t, held, func(t *testing.T, in *instance) {
+				old, asked, release := held["old"], make(chan struct{}), make(chan struct{})
+				for bucket, holds := range held {
+					held[bucket] = slowList{Bucket: holds, asked: asked, release: release, once: &sync.Once{}}
+				}
+				saved := make(chan error)
+				go func() {
+					_, err := in.svc.Update(onDevice(t.Context()), tt.change)
+					saved <- err
+				}()
+				<-asked
+				held["old"] = old
+				b := in.backUp(t)
+				require.Equal(t, backups.StatusCompleted, b.Status, b.Error)
+				close(release)
+				require.NoError(t, <-saved)
+
+				rows := in.rows(t)
+
+				if !tt.stays {
+					assert.Empty(t, rows)
+					return
+				}
+				require.Equal(t, []string{b.Name}, names(rows))
+				assert.Equal(t, backups.OriginManual, rows[0].Origin, "retention never deletes a found one")
+			})
+		})
+	}
+}
+
+func TestUpdate_WhatKeepsTheBucketWhileABackupRuns_LeavesItRunning(t *testing.T) {
+	t.Parallel()
+	held := map[string]backups.Bucket{"old": &memBucket{objects: map[string]int64{}}}
+	onHeldBuckets(t, held, func(t *testing.T, in *instance) {
+		release := make(chan struct{})
+		held["old"] = hangingBucket{Bucket: held["old"], put: true, release: release}
+		_, err := in.svc.RunNow(t.Context())
+		require.NoError(t, err)
+		synctest.Wait()
+
+		v, err := in.svc.Update(onDevice(t.Context()), backups.Patch{Keep: ptr(3), Enabled: ptr(true)})
+
+		require.NoError(t, err)
+		assert.Equal(t, 3, v.Keep)
+		close(release)
+		in.svc.Wait()
+		assert.Equal(t, backups.StatusCompleted, in.rows(t)[0].Status, in.rows(t)[0].Error)
+	})
+}
+
+func TestUpdate_AnotherBucketWhileARestoreRuns_IsRefusedUntilItEnds(t *testing.T) {
+	t.Parallel()
+	old := &memBucket{objects: map[string]int64{}}
+	held := map[string]backups.Bucket{"old": old, "new": &memBucket{objects: map[string]int64{}}}
+	onHeldBuckets(t, held, func(t *testing.T, in *instance) {
+		b := in.backUp(t)
+		held["old"] = hangingBucket{Bucket: old, get: true}
+		_, err := in.svc.Restore(t.Context(), b.ID, b.Name)
+		require.NoError(t, err)
+
+		_, err = in.svc.Update(onDevice(t.Context()), backups.Patch{Bucket: ptr("new")})
+
+		require.ErrorIs(t, err, apperrs.ErrConflict)
+		in.svc.Wait() // until the restore's time is up
+		v, err := in.svc.Update(onDevice(t.Context()), backups.Patch{Bucket: ptr("new")})
+		require.NoError(t, err)
+		require.NotNil(t, v.Restore)
+		assert.Contains(t, v.Restore.Error, "had not ended after 6 hours")
+		assert.Len(t, slices.DeleteFunc(in.topics(t), func(topic string) bool { return topic != backups.TopicRestoreChanged }), 2, "that it failed reaches the Owners")
+	})
+}
+
+// Listing a bucket takes up to 20 seconds, in which another tab may save.
+func TestUpdate_SettingsSavedWhileTheBucketIsListed_AreKept(t *testing.T) {
+	t.Parallel()
+	inFolder := map[string]string{"": "nexul-bbbbbbbb-v1.0.0-20260201T020000.db", "elsewhere": "nexul-cccccccc-v1.0.0-20260201T020000.db"}
+	for _, tt := range []struct {
+		name  string
+		other backups.Patch
+		want  string
+	}{
+		{name: "the nightly switched off and another number kept", other: backups.Patch{Enabled: ptr(false), Keep: ptr(3)}},
+		{name: "another folder too, which is then listed", other: backups.Patch{Enabled: ptr(false), Keep: ptr(3), Prefix: ptr("elsewhere")}, want: "elsewhere"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			held := map[string]backups.Bucket{
+				"old": &memBucket{objects: map[string]int64{}}, "new": &memBucket{objects: map[string]int64{inFolder[""]: 1}},
+				"new/elsewhere": &memBucket{objects: map[string]int64{inFolder["elsewhere"]: 1}},
+			}
+			onHeldBuckets(t, held, func(t *testing.T, in *instance) {
+				asked, release := make(chan struct{}), make(chan struct{})
+				_, err := in.svc.Update(onDevice(t.Context()), backups.Patch{Enabled: ptr(true)})
+				require.NoError(t, err)
+				held["new"] = slowList{Bucket: held["new"], asked: asked, release: release, once: &sync.Once{}}
+				saved := make(chan error)
+				go func() {
+					_, err := in.svc.Update(onDevice(t.Context()), backups.Patch{Bucket: ptr("new")})
+					saved <- err
+				}()
+				<-asked
+				_, err = in.svc.Update(onDevice(t.Context()), tt.other)
+				require.NoError(t, err)
+				close(release)
+				require.NoError(t, <-saved)
+
+				v, err := in.svc.View(t.Context())
+
+				require.NoError(t, err)
+				assert.Equal(t, "new", v.Bucket)
+				assert.False(t, v.Enabled)
+				assert.Equal(t, 3, v.Keep)
+				assert.Equal(t, tt.want, v.Prefix)
+				assert.Equal(t, []string{inFolder[tt.want]}, names(in.rows(t)))
+			})
+		})
+	}
+}
+
+// The time a backup may take is up, or the server stops: what ends it must not also keep it from being written down.
+func TestRunNow_CutOff_IsRecordedAsFailed(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name    string
+		stop    bool
+		wantMsg string
+	}{
+		{name: "its time is up", wantMsg: "had not ended after 6 hours"},
+		{name: "the server stops", stop: true, wantMsg: "the server stopped"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			held := map[string]backups.Bucket{"old": hangingBucket{Bucket: &memBucket{objects: map[string]int64{}}, put: true}}
+			onHeldBuckets(t, held, func(t *testing.T, in *instance) {
+				ctx, stop := context.WithCancel(t.Context())
+				defer stop()
+				in.svc.Start(ctx, func() {})
+				_, err := in.svc.RunNow(t.Context())
+				require.NoError(t, err)
+				synctest.Wait()
+				if tt.stop {
+					stop()
+				}
+
+				in.svc.Wait()
+
+				b := in.rows(t)[0]
+				assert.Equal(t, backups.StatusFailed, b.Status)
+				assert.Contains(t, b.Error, tt.wantMsg)
+				assert.Contains(t, in.topics(t), backups.TopicFailed)
+				stop()
+				in.svc.Close()
+			})
+		})
+	}
+}
+
+// The copy is in the bucket by then, so a bucket that stops answering costs only the pruning.
+func TestRunNow_TheBucketHangsAfterTheUpload_IsCompletedInMinutes(t *testing.T) {
+	t.Parallel()
+	old := &memBucket{objects: map[string]int64{}}
+	held := map[string]backups.Bucket{"old": old}
+	onHeldBuckets(t, held, func(t *testing.T, in *instance) {
+		held["old"] = hangingBucket{Bucket: old, list: true}
+		start := time.Now()
+
+		b := in.backUp(t)
+
+		assert.Equal(t, backups.StatusCompleted, b.Status, b.Error)
+		assert.LessOrEqual(t, time.Since(start), 5*time.Minute)
+	})
+}
+
+// slowList answers a listing only once release is closed, with what the bucket held when it was asked.
+type slowList struct {
+	backups.Bucket
+	asked, release chan struct{}
+	once           *sync.Once
+}
+
+func (b slowList) List(ctx context.Context) ([]backups.Object, error) {
+	found, err := b.Bucket.List(ctx)
+	b.once.Do(func() { close(b.asked) })
+	<-b.release
+	return found, err
+}
+
+// A start lists the saved bucket on its own time; settings saved meanwhile must not be answered with the old one's list.
+func TestStart_TheBucketChangesWhileItIsListed_TheListIsTheNewBuckets(t *testing.T) {
+	t.Parallel()
+	const inOld, inNew = "nexul-aaaaaaaa-v1.0.0-20260301T020000.db", "nexul-bbbbbbbb-v1.0.0-20260302T020000.db"
+	held := map[string]backups.Bucket{
+		"old": &memBucket{objects: map[string]int64{inOld: 1}},
+		"new": &memBucket{objects: map[string]int64{inNew: 1}},
+	}
+	onHeldBuckets(t, held, func(t *testing.T, in *instance) {
+		asked, release := make(chan struct{}), make(chan struct{})
+		require.Equal(t, []string{inOld}, names(in.rows(t)))
+		held["old"] = slowList{Bucket: held["old"], asked: asked, release: release, once: &sync.Once{}}
+		ctx, stop := context.WithCancel(t.Context())
+		in.svc.Start(ctx, func() {})
+		<-asked
+
+		_, err := in.svc.Update(onDevice(t.Context()), backups.Patch{Bucket: ptr("new")})
+
+		require.NoError(t, err)
+		close(release)
+		synctest.Wait() // the start has done what it does with the old listing, and waits for the night
+		stop()
+		in.svc.Close()
+		assert.Equal(t, []string{inNew}, names(in.rows(t)))
+	})
 }
 
 func TestUpdate_Refused_SavesNothing(t *testing.T) {
