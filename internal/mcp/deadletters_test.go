@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -90,6 +91,15 @@ func deadLetterFixture() (map[string]mcptool.Tool, *fakeDeadLetters, *fakePublis
 	for _, tool := range deadLetterTools(store, pub, holders{
 		"admin-1":  permissions.SetOf(permissions.InstanceRead, permissions.InstanceWrite),
 		"reader-1": permissions.SetOf(permissions.InstanceRead),
+		"unread-1": permissions.SetOf(permissions.InstanceRead),
+	}, func(ctx context.Context) func(string, json.RawMessage) (json.RawMessage, bool, error) {
+		actor, _ := identity.ActorFromCtx(ctx)
+		return func(_ string, payload json.RawMessage) (json.RawMessage, bool, error) {
+			if actor.ID == "unread-1" {
+				return payload, false, errors.New("disk I/O error")
+			}
+			return payload, actor.ID == "admin-1", nil
+		}
 	}) {
 		tools[tool.Name] = tool
 	}
@@ -127,6 +137,23 @@ func TestDeadLetterList_ShapesPayloadsAsJSON(t *testing.T) {
 	}
 }
 
+// TestDeadLetterList_APayloadTheCallerMayNotReadIsCutToItsIDs: what failed and why stays, and no text or person does.
+func TestDeadLetterList_APayloadTheCallerMayNotReadIsCutToItsIDs(t *testing.T) {
+	tools, store, _ := deadLetterFixture()
+	store.letters = map[string]deadletter.DeadLetter{"dl-dm": {ID: "dl-dm", Topic: "chat.message_created", Error: "boom", Attempts: 5,
+		Payload: []byte(`{"message":{"id":"m-1","conversation_id":"c-1","author_id":"u-alice","body":"private"},"mentioned":["u-bob"],"workspace_id":"ws-1","members_only":true}`)}}
+
+	for user, note := range map[string]string{"reader-1": withheldNote, "unread-1": unreadNote} {
+		out, err := tools["dead_letter_list"].Call(as(user), json.RawMessage(`{}`))
+		require.NoError(t, err)
+		got := out.(mcptool.Page[deadLetterResult]).Items[0]
+		assert.JSONEq(t, `{"message":{"id":"m-1","conversation_id":"c-1"},"workspace_id":"ws-1"}`, string(got.Payload))
+		assert.Equal(t, note, got.Withheld)
+		assert.Equal(t, "chat.message_created", got.Topic)
+		assert.Equal(t, "boom", got.Error)
+	}
+}
+
 func TestDeadLetterList_CountsPastAThousand(t *testing.T) {
 	tools, store, _ := deadLetterFixture()
 	for i := range 1500 {
@@ -156,4 +183,17 @@ func TestDeadLetterReplay(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 	_, err = tools["dead_letter_replay"].Call(as("admin-1"), json.RawMessage(`{}`))
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
+}
+
+// TestWithIDs_AddsWhatTheVersionShownLacks: a version that is no object, null included, stays as it is.
+func TestWithIDs_AddsWhatTheVersionShownLacks(t *testing.T) {
+	payload := json.RawMessage(`{"id":"d-1","title":"private","folder":{"id":"f-1","name":"private"}}`)
+	for seen, want := range map[string]string{
+		`null`:                        `null`,
+		`"text"`:                      `"text"`,
+		`{}`:                          `{"id":"d-1","folder":{"id":"f-1"}}`,
+		`{"folder":{"parent":"p-1"}}`: `{"id":"d-1","folder":{"id":"f-1","parent":"p-1"}}`,
+	} {
+		assert.JSONEq(t, want, string(withIDs(json.RawMessage(seen), payload)), seen)
+	}
 }

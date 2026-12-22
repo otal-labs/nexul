@@ -134,6 +134,7 @@ Only you decide, signed in to the web or phone app as yourself; the token's list
 
 A few things that save an agent a wasted call:
 
+- **A failed event shows only what you may read.** `dead_letter_list` keeps every event's topic, ids and error, and leaves out the rest of one about something that is gone, private to its members, or not yours to open. `withheld` says when something was left out. The error is shown as it was written, so it can name things.
 - **Updates are patches.** Send only the fields to change; the rest keep their values.
 - **Edit a body without resending it.** `doc_update`, `ticket_update`, `play_update`, and `memory_update` take `edits`, a list of `find` and `replace` pairs applied in order to the body (a ticket's description, a play's instructions) as `doc_get`, `ticket_get`, `play_list`, and `memory_get` return it. Each `find` must match exactly once; if any fails, nothing is saved. `edits` does not go with the whole body field or `revert_to_version`, and the result is one saved version.
 - **Lists page.** They take `limit` (50 by default, 100 at most) and `offset` and return `items`, `total`, `has_more`, and `next_offset`. `total` counts everything you can see, searches included, so paging with `next_offset` reaches every match. A row added ahead of your place while you page shifts the later pages by one.
