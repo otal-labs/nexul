@@ -4,9 +4,10 @@ Nexul unifies the software lifecycle, so hosting diff review alongside
 docs, tickets, and deploys is the expected move — it is an explicit non-goal.
 Review happens on the git host; Nexul keeps one record per pull request
 carrying a single aggregate status (`pending`, `approved`,
-`changes_requested`, `merged`, `closed`, latest review wins) so agents can
-find blocked work without calling the provider, and the ticket's development
-panel deep-links out for the actual diff.
+`changes_requested`, `merged`, `closed`; the latest review wins until the
+merge, which is final) so agents can find blocked work without calling the
+provider, and the ticket's development panel deep-links out for the actual
+diff.
 
 A review record hangs off a pull request and nothing else — it carries no
 document link, because the chain already runs docs → tickets → pull requests

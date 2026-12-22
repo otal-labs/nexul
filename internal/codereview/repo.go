@@ -10,7 +10,8 @@ import (
 type Repo interface {
 	Create(ctx context.Context, r *CodeReview) error
 	Get(ctx context.Context, id string) (*CodeReview, error)
-	UpdateStatus(ctx context.Context, id string, status Status, reviewer string, evts ...eventbus.OutboxEvent) error
+	// UpdateStatus moves a review and writes evts in one transaction; moved is false, and nothing is written, once it is merged.
+	UpdateStatus(ctx context.Context, id string, status Status, reviewer string, evts ...eventbus.OutboxEvent) (moved bool, err error)
 	ListByTicket(ctx context.Context, ticketID string) ([]*CodeReview, error)
 	// ListByTickets is ListByTicket for many tickets at once, keyed by ticket id.
 	ListByTickets(ctx context.Context, ticketIDs []string) (map[string][]*CodeReview, error)

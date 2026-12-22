@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -47,8 +48,8 @@ func (r *CodeReviewsRepo) Get(ctx context.Context, id string) (*codereview.CodeR
 	return reviews[0], nil
 }
 
-func (r *CodeReviewsRepo) UpdateStatus(ctx context.Context, id string, status codereview.Status, reviewer string, evts ...eventbus.OutboxEvent) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+func (r *CodeReviewsRepo) UpdateStatus(ctx context.Context, id string, status codereview.Status, reviewer string, evts ...eventbus.OutboxEvent) (moved bool, err error) {
+	err = r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := q.UpdateCodeReviewStatus(ctx, sqlcgen.UpdateCodeReviewStatusParams{
 			Status: string(status), Reviewer: reviewer, ID: id,
@@ -57,8 +58,16 @@ func (r *CodeReviewsRepo) UpdateStatus(ctx context.Context, id string, status co
 			return fmt.Errorf("update review %s status: %w", id, err)
 		}
 		if n == 0 {
-			return fmt.Errorf("update review %s status: %w", id, apperrs.ErrNotFound)
+			_, err := q.GetCodeReview(ctx, id)
+			if errors.Is(err, sql.ErrNoRows) {
+				err = apperrs.ErrNotFound
+			}
+			if err != nil {
+				return fmt.Errorf("update review %s status: %w", id, err)
+			}
+			return nil
 		}
+		moved = true
 		for _, evt := range evts {
 			if err := insertOutboxRow(ctx, tx, evt.ID, evt.Topic, evt.Payload); err != nil {
 				return err
@@ -66,6 +75,7 @@ func (r *CodeReviewsRepo) UpdateStatus(ctx context.Context, id string, status co
 		}
 		return nil
 	})
+	return moved, err
 }
 
 // ListByTicket returns every PR's review linked to the ticket, joined since the association lives in tickets.
