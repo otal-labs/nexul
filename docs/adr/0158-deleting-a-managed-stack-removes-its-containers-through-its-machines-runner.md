@@ -18,6 +18,11 @@ is gone.
 - **A compose project's networks go too.** Compose removes them itself, except one a gateway is still on, and Docker has
   some thirty networks to give: a machine whose branch copies came and went could start no new stack in the end. The
   runner takes the gateways off such a network and removes it. One that a container of another stack is on stays.
+- **The variables go too, the checkout stays.** Compose reads the stack's variables from a `.env` the runner writes in the
+  checkout, under a first line that says so. The runner removes each file with that line, and leaves one the repository ships
+  or a person made. Otherwise the values would stay on the disk for good, and a new stack of the name with no variables would
+  run with them. A stack from a service template keeps its file, in a folder of its own: Nexul made its passwords up, so it
+  may hold the only one that opens the volume that stays.
 - **What an unfinished swap left goes too.** A runner killed during a swap leaves `<slug>-next` or `<slug>-old`, which would
   run on with the stack's environment. The teardown of a run stack removes them when their label says that they are the
   stack's (ADR 0206), so a stack of that name keeps its container.

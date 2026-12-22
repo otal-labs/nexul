@@ -93,7 +93,7 @@ func (e *recordingExecutor) JoinNetworks(context.Context, string, []string, func
 
 func (e *recordingExecutor) SetRoutes(context.Context, string, string, func(runner.Frame)) {}
 
-func (e *recordingExecutor) Teardown(context.Context, string, string, func(runner.Frame)) {}
+func (e *recordingExecutor) Teardown(context.Context, string, string, string, func(runner.Frame)) {}
 
 func (e *recordingExecutor) SleepStack(context.Context, string, string) error { return nil }
 

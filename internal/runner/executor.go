@@ -98,7 +98,7 @@ type Executor interface {
 	// SetRoutes handles a gateway_routes request (gatewayroutes.go).
 	SetRoutes(ctx context.Context, gatewayContainer, routes string, send func(Frame))
 	// Teardown removes a deleted managed stack's containers (teardown.go).
-	Teardown(ctx context.Context, slug, strategy string, send func(Frame))
+	Teardown(ctx context.Context, root, slug, strategy string, send func(Frame))
 	// Upgrade starts `nexul upgrade` on the host for req.Version; send's error return reports a transport failure.
 	Upgrade(ctx context.Context, req Frame, send func(Frame) error) error
 	// Uninstall starts `nexul uninstall <kind> [name]` on the host, outside this runner's own service.
@@ -523,28 +523,71 @@ func (e *ShellExecutor) ensureNetwork(ctx context.Context, network string) {
 	_ = e.cmd(ctx, "", discardLog, "docker", "network", "create", network) //nolint:errcheck // already exists is the normal answer; a real failure surfaces at docker run
 }
 
+// envMark is the first line of a .env that Nexul wrote, which tells it from one the repository ships or a person made.
+const envMark = "# Written by Nexul from the stack's environment\n"
+
 // writeComposeEnv puts the stack's env values in a .env file beside the compose file, which is where compose
-// reads `${VAR}` interpolation from and what an `env_file: .env` entry points at. With no env set, a committed
-// .env stays as the repo shipped it and a missing one is created empty, so `env_file: .env` never fails the
-// start; when values are set, Nexul's win.
+// reads `${VAR}` interpolation from and what an `env_file: .env` entry points at. With no env set, a .env of the
+// repository or of a person stays as it is, and one Nexul wrote, for values taken away since or for a deleted stack of
+// the name, is emptied, as a missing one is made, so `env_file: .env` never fails the start; when values are set, Nexul's win.
 func writeComposeEnv(checkout string, req DeployRequestedEvent) error {
 	dir := filepath.Join(checkout, filepath.Dir(req.ComposePath))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("create compose dir: %w", err)
 	}
+	path := filepath.Join(dir, ".env")
+	var b strings.Builder
 	if len(req.Env) == 0 {
-		if _, err := os.Stat(filepath.Join(dir, ".env")); err == nil {
+		if _, err := os.Stat(path); err == nil && !writtenByNexul(path) {
 			return nil
 		}
+	} else {
+		b.WriteString(envMark)
 	}
-	var b strings.Builder
 	for _, k := range slices.Sorted(maps.Keys(req.Env)) {
 		b.WriteString(k + "=" + req.Env[k] + "\n")
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(b.String()), 0o600); err != nil {
+	// A file that is there keeps its mode, and git gives one the repository ships to everybody on the machine.
+	_ = os.Chmod(path, 0o600) //nolint:errcheck // most often there is none; the write reports a file it cannot have
+	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
 		return fmt.Errorf("write compose env: %w", err)
 	}
 	return nil
+}
+
+func writtenByNexul(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }() //nolint:errcheck // only read
+	first := make([]byte, len(envMark))
+	_, err = io.ReadFull(f, first)
+	return err == nil && string(first) == envMark
+}
+
+// removeEnvFiles removes each .env Nexul wrote in a deleted stack's checkout. A service template's stays, in a folder of its
+// own: its values were made up by Nexul, and the volumes that stay may open with nothing else.
+func (e *ShellExecutor) removeEnvFiles(root, slug string) {
+	checkout, err := e.checkoutPath(DeployRequestedEvent{StackRoot: root, StackSlug: slug})
+	if err != nil {
+		return // a runner that knows no root has checked nothing out
+	}
+	err = filepath.WalkDir(checkout, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == ".git" {
+			return filepath.SkipDir
+		}
+		if d.Type().IsRegular() && d.Name() == ".env" && writtenByNexul(path) {
+			return os.Remove(path)
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		e.log.Warn("variables of a deleted stack not removed", "stack", slug, "error", err)
+	}
 }
 
 // imageTag stays on the runner (no registry address needed); the deploy id makes each build distinct for rollback.

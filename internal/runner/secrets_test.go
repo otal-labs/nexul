@@ -126,7 +126,7 @@ func TestShellExecutor_MixedEnv_SubstitutesReferencesAndLeavesLiterals(t *testin
 		assert.Equal(t, DeployStatusHealthy, rec.last().Status)
 		raw, err := os.ReadFile(filepath.Join(req.StackRoot, "stacks", "api", "repo", ".env"))
 		require.NoError(t, err)
-		assert.Equal(t, "DB_PASSWORD=s3cret-pw\nPLAIN=hello\nSAME=s3cret-pw\nTOKEN=tok-live-9\nURL=postgres://example.com/db\n", string(raw))
+		assert.Equal(t, envMark+"DB_PASSWORD=s3cret-pw\nPLAIN=hello\nSAME=s3cret-pw\nTOKEN=tok-live-9\nURL=postgres://example.com/db\n", string(raw))
 		info, err := os.Stat(filepath.Join(req.StackRoot, "stacks", "api", "repo", ".env"))
 		require.NoError(t, err)
 		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())

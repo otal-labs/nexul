@@ -255,6 +255,7 @@ func (h *Handler) markUnsent(key teardownKey) {
 // sendTeardown gives c the teardown and holds the slug for c. The hold stays when the send fails: the frame may have
 // arrived, and c gets it again when it reconnects.
 func (h *Handler) sendTeardown(ctx context.Context, c *runnerConn, f Frame) bool {
+	f.StackRoot = h.stackRootFor(ctx, c.machine)
 	key, now := teardownKey{c.machine, f.StackSlug}, h.cfg.Now()
 	h.mu.Lock()
 	next := &heldTeardown{conn: c, until: now.Add(teardownHold), asked: 1}
@@ -370,12 +371,16 @@ func (h *Handler) flushTeardowns(ctx context.Context, c *runnerConn) {
 }
 
 // Teardown implements Executor.Teardown: a compose stack's project comes down with its orphans, a run stack's container
-// is force-removed, with what an unfinished swap left beside it. Volumes and the checkout stay.
-func (e *ShellExecutor) Teardown(ctx context.Context, slug, strategy string, send func(Frame)) {
+// is force-removed, with what an unfinished swap left beside it. Volumes and the checkout stay,
+// without the .env a compose stack's variables are in.
+func (e *ShellExecutor) Teardown(ctx context.Context, root, slug, strategy string, send func(Frame)) {
 	result := Frame{Type: FrameStackTeardownResult, StackSlug: slug, Status: BuildStatusSuccess}
 	err := e.teardownStack(ctx, slug, strategy)
 	if e.fingerprints != nil && !e.otherKindRuns(ctx, slug, strategy) {
 		e.dropFingerprints(slug)
+	}
+	if strategy == "compose" {
+		e.removeEnvFiles(root, slug)
 	}
 	if err != nil {
 		e.log.Warn("stack_teardown failed", "slug", slug, "error", err)

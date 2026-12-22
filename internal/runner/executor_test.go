@@ -381,7 +381,7 @@ func TestShellExecutor_Build_RepoDriven_ComposeStrategy(t *testing.T) {
 	// .env` both read it.
 	envFile, err := os.ReadFile(filepath.Join(req.StackRoot, "stacks", "api", "repo", "compose", ".env"))
 	require.NoError(t, err)
-	assert.Equal(t, "A=1\nB=2\n", string(envFile))
+	assert.Equal(t, envMark+"A=1\nB=2\n", string(envFile))
 }
 
 func TestShellExecutor_Build_RepoDriven_ComposePSOutput_ReportsServices(t *testing.T) {
@@ -465,6 +465,24 @@ func TestWriteComposeEnv_NoEnv(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "SHIPPED=1\n", string(b))
 	})
+
+	t.Run("empties the one it wrote for values that are gone", func(t *testing.T) {
+		checkout := t.TempDir()
+		require.NoError(t, writeComposeEnv(checkout, DeployRequestedEvent{Env: map[string]string{"KEY": "value"}}))
+		require.NoError(t, writeComposeEnv(checkout, DeployRequestedEvent{}))
+		b, err := os.ReadFile(filepath.Join(checkout, ".env"))
+		require.NoError(t, err)
+		assert.Empty(t, b, "the next deploy would run with them, or a new stack of the name")
+	})
+}
+
+func TestWriteComposeEnv_ValuesInAnEnvTheRepositoryShipsAreTheRunnersAlone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".env")
+	require.NoError(t, os.WriteFile(path, []byte("KEY=\n"), 0o644)) //nolint:gosec // the mode git checks a file out with
+	require.NoError(t, writeComposeEnv(filepath.Dir(path), DeployRequestedEvent{Env: map[string]string{"KEY": "value"}}))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
 func TestShellExecutor_Build_RepoDriven_CloneAuth(t *testing.T) {

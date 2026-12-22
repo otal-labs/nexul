@@ -3,6 +3,8 @@ package runner
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -165,7 +167,7 @@ func TestHandler_StackDeleted_TheMachinesRunnerGetsOneTeardown(t *testing.T) {
 			require.NoError(t, stackDeleted(t, h, StackDeletedEvent{Machine: "host1", Slug: "edge", Strategy: tc.strategy, Managed: true}))
 
 			got := readTeardownFrame(t, ctx, target)
-			assert.Equal(t, Frame{Type: FrameStackTeardown, StackSlug: "edge", Strategy: tc.strategy}, got)
+			assert.Equal(t, Frame{Type: FrameStackTeardown, StackRoot: defaultStackRoot, StackSlug: "edge", Strategy: tc.strategy}, got)
 			require.NoError(t, stackDeleted(t, h, StackDeletedEvent{Machine: "host2", Slug: "marker", Strategy: tc.strategy, Managed: true}))
 			assert.Equal(t, "marker", readTeardownFrame(t, ctx, other).StackSlug, "a runner on another machine hears only its own machine's teardown")
 			require.NoError(t, wsjson.Write(ctx, target, Frame{Type: FrameStackTeardownResult, StackSlug: "edge", Status: BuildStatusFailed, Error: "no such project"}))
@@ -200,8 +202,8 @@ func TestHandler_StackDeleted_AnOfflineMachineIsTornDownWhenItsRunnerConnects(t 
 	require.NoError(t, err)
 	defer func() { _ = conn.CloseNow() }() //nolint:errcheck // a close error says nothing about what the test checks
 
-	assert.Equal(t, Frame{Type: FrameStackTeardown, StackSlug: "edge", Strategy: "run"}, readTeardownFrame(t, ctx, conn))
-	assert.Equal(t, Frame{Type: FrameStackTeardown, StackSlug: "shop", Strategy: "compose"}, readTeardownFrame(t, ctx, conn), "in the order they were deleted")
+	assert.Equal(t, Frame{Type: FrameStackTeardown, StackRoot: defaultStackRoot, StackSlug: "edge", Strategy: "run"}, readTeardownFrame(t, ctx, conn))
+	assert.Equal(t, Frame{Type: FrameStackTeardown, StackRoot: defaultStackRoot, StackSlug: "shop", Strategy: "compose"}, readTeardownFrame(t, ctx, conn), "in the order they were deleted")
 	require.Len(t, store.waiting("host1"), 2, "kept until answered")
 	for _, slug := range []string{"edge", "shop"} {
 		require.NoError(t, wsjson.Write(ctx, conn, Frame{Type: FrameStackTeardownResult, StackSlug: slug, Status: BuildStatusSuccess}))
@@ -303,7 +305,7 @@ func TestShellExecutor_Teardown_RunsTheStacksOwnCommand(t *testing.T) {
 			}
 			rf := &frameRecorder{}
 
-			newTestExecutor(cmd).Teardown(t.Context(), "edge", tc.strategy, rf.send)
+			newTestExecutor(cmd).Teardown(t.Context(), "", "edge", tc.strategy, rf.send)
 
 			assert.Equal(t, [][]string{tc.want}, calls)
 			last := rf.last()
@@ -312,6 +314,31 @@ func TestShellExecutor_Teardown_RunsTheStacksOwnCommand(t *testing.T) {
 			assert.Equal(t, tc.status, last.Status)
 		})
 	}
+}
+
+func TestShellExecutor_Teardown_TheStacksVariablesGoWithIt(t *testing.T) {
+	root := t.TempDir()
+	stack := filepath.Join(root, "stacks", "edge")
+	written := envMark + "KEY=value\n"
+	for path, text := range map[string]string{
+		"repo/.env": "SHIPPED=1\n", "repo/deploy/.env": written, "repo/old/.env": written, "template/.env": written,
+		"../edge-2/repo/.env": written,
+	} {
+		path = filepath.Join(stack, path)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(text), 0o600))
+	}
+	e := newTestExecutor((&fakeCmd{}).run)
+
+	e.Teardown(t.Context(), root, "edge", "run", func(Frame) {})
+	assert.FileExists(t, filepath.Join(stack, "repo/deploy/.env"), "a compose stack may have the name of a deleted single container now")
+
+	e.Teardown(t.Context(), root, "edge", "compose", func(Frame) {})
+	assert.NoFileExists(t, filepath.Join(stack, "repo/deploy/.env"))
+	assert.NoFileExists(t, filepath.Join(stack, "repo/old/.env"), "from before the compose file moved")
+	assert.FileExists(t, filepath.Join(stack, "repo/.env"), "not Nexul's")
+	assert.FileExists(t, filepath.Join(stack, "template/.env"), "its generated password may be all that opens the volume that stays")
+	assert.FileExists(t, filepath.Join(root, "stacks/edge-2/repo/.env"), "another stack's")
 }
 
 // Docker has some thirty networks to give, and compose leaves one a gateway is on: without this a machine whose branch copies
@@ -343,7 +370,7 @@ func TestShellExecutor_Teardown_TakesTheGatewayOffTheProjectsNetworks(t *testing
 			}
 			rf := &frameRecorder{}
 
-			newTestExecutor(cmd).Teardown(t.Context(), "edge", "compose", rf.send)
+			newTestExecutor(cmd).Teardown(t.Context(), "", "edge", "compose", rf.send)
 
 			assert.Equal(t, tc.want, calls)
 			assert.Equal(t, BuildStatusSuccess, rf.last().Status)
@@ -372,7 +399,7 @@ func TestShellExecutor_Teardown_RemovesWhatASwapLeftByItsLabelAndNothingElse(t *
 		t.Run(name, func(t *testing.T) {
 			docker := &scriptCmd{answers: map[string][]scripted{"docker ps -a": {tc.found}}}
 			rf := &frameRecorder{}
-			newTestExecutor(docker.run).Teardown(t.Context(), "edge", "run", rf.send)
+			newTestExecutor(docker.run).Teardown(t.Context(), "", "edge", "run", rf.send)
 			assert.Equal(t, tc.want, docker.order("docker rm"))
 			assert.Equal(t, tc.status, rf.last().Status)
 		})
@@ -445,7 +472,9 @@ func (e *orderExecutor) Build(_ context.Context, req DeployRequestedEvent, _ fun
 	e.done <- req.ID
 }
 
-func (e *orderExecutor) Teardown(context.Context, string, string, func(Frame)) { e.done <- "teardown" }
+func (e *orderExecutor) Teardown(context.Context, string, string, string, func(Frame)) {
+	e.done <- "teardown"
+}
 
 func TestClient_StackTeardown_WaitsForTheStacksOwnJobAndHoldsUpTheNext(t *testing.T) {
 	exec := &orderExecutor{letGo: map[string]chan struct{}{"d-api": make(chan struct{}), "d-web": make(chan struct{}), "d-next": make(chan struct{})}, done: make(chan string, 4)}
@@ -756,7 +785,7 @@ func TestShellExecutor_Teardown_ANewStackOfTheOtherKindKeepsItsSecretCheckRecord
 				}
 				return nil
 			}
-			NewShellExecutor(docker, ExecutorConfig{Fingerprints: prints}, testLogger()).Teardown(t.Context(), "api", strategy, func(Frame) {})
+			NewShellExecutor(docker, ExecutorConfig{Fingerprints: prints}, testLogger()).Teardown(t.Context(), "", "api", strategy, func(Frame) {})
 			left, err := prints.slugs()
 			require.NoError(t, err)
 			assert.Equal(t, newStackRuns, len(left) == 1, "a %s stack goes, a new stack runs: %v", strategy, newStackRuns)

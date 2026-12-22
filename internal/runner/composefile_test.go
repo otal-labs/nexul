@@ -40,7 +40,7 @@ func TestShellExecutor_Deploy_AComposeFileIsWrittenAndUppedWithNoCheckoutOrImage
 	assert.Empty(t, cmd.argsFor("git"))
 	assert.Contains(t, cmd.argsFor("docker"), []string{"compose", "-p", "shop-db", "-f", "compose.yaml", "up", "-d", "--remove-orphans"})
 	dir := filepath.Join(req.StackRoot, "stacks", "shop-db", "template")
-	for name, want := range map[string]string{"compose.yaml": req.ComposeFile, ".env": "POSTGRES_PASSWORD=s3cret\n"} {
+	for name, want := range map[string]string{"compose.yaml": req.ComposeFile, ".env": envMark + "POSTGRES_PASSWORD=s3cret\n"} {
 		got, err := os.ReadFile(filepath.Join(dir, name))
 		require.NoError(t, err)
 		assert.Equal(t, want, string(got))
