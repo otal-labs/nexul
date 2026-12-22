@@ -1150,6 +1150,17 @@ func TestUnlinkPR_ClearsFinishedOnlyWithoutAMergedPR(t *testing.T) {
 		assert.Nil(t, finishedAt(s, id))
 	})
 
+	t.Run("unlinking the last open pr beside a merged one finishes the ticket", func(t *testing.T) {
+		repo := newFakeRepo()
+		s := newTestService(repo)
+		created, err := s.Create(ctx, "p-1", "ticket", "", "", "")
+		require.NoError(t, err)
+		require.NoError(t, repo.LinkPR(ctx, created.ID, PRRef{Owner: "acme", Repo: "app", Number: 43}, PRStateMerged))
+		require.NoError(t, repo.LinkPR(ctx, created.ID, validPRRef(), PRStateOpen))
+		require.NoError(t, s.UnlinkPR(ctx, created.ID, validPRRef()))
+		assert.NotNil(t, finishedAt(s, created.ID))
+	})
+
 	t.Run("another merged pr keeps finished_at", func(t *testing.T) {
 		s, id := setup()
 		require.NoError(t, s.LinkPR(ctx, id, PRRef{Owner: "acme", Repo: "app", Number: 43}))

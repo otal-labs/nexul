@@ -75,6 +75,7 @@ func (q *Queries) ClaimTicketTesterLogin(ctx context.Context, arg ClaimTicketTes
 
 const clearTicketFinishedAt = `-- name: ClearTicketFinishedAt :execrows
 UPDATE tickets SET finished_at = NULL WHERE id = ? AND finished_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM ticket_pr_links l WHERE l.ticket_id = tickets.id AND l.pr_state = 'merged')
 `
 
 func (q *Queries) ClearTicketFinishedAt(ctx context.Context, id string) (int64, error) {
@@ -1875,6 +1876,8 @@ func (q *Queries) SetLabelColor(ctx context.Context, arg SetLabelColorParams) er
 
 const setTicketFinishedAt = `-- name: SetTicketFinishedAt :execrows
 UPDATE tickets SET finished_at = ? WHERE id = ? AND finished_at IS NULL
+  AND EXISTS (SELECT 1 FROM ticket_pr_links l WHERE l.ticket_id = tickets.id AND l.pr_state = 'merged')
+  AND NOT EXISTS (SELECT 1 FROM ticket_pr_links l WHERE l.ticket_id = tickets.id AND l.pr_state = 'open')
 `
 
 type SetTicketFinishedAtParams struct {
@@ -1882,6 +1885,7 @@ type SetTicketFinishedAtParams struct {
 	ID         string
 }
 
+// The rule is asked again in the write: a pull request unlinked or reopened since the use-case read them decides too.
 func (q *Queries) SetTicketFinishedAt(ctx context.Context, arg SetTicketFinishedAtParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setTicketFinishedAt, arg.FinishedAt, arg.ID)
 	if err != nil {

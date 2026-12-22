@@ -455,7 +455,8 @@ func putBackPRs(ctx context.Context, q *sqlcgen.Queries, src, into string, mv me
 	}
 	for _, pr := range mv.PRs {
 		isPR := func(a sqlcgen.TicketPrLink) bool { return samePR(a, pr) }
-		if !slices.ContainsFunc(prs, isPR) {
+		at := slices.IndexFunc(prs, isPR)
+		if at < 0 {
 			continue
 		}
 		added := mv.hasSay(prKey(pr.PrOwner, pr.PrRepo, pr.PrNumber)) && slices.ContainsFunc(mv.PRsAdded, isPR)
@@ -464,8 +465,10 @@ func putBackPRs(ctx context.Context, q *sqlcgen.Queries, src, into string, mv me
 				return err
 			}
 		}
-		pr.TicketID = src
-		if _, err := q.PutTicketPRLinkRow(ctx, prLinkRow(pr)); err != nil {
+		// As the survivor linked it last: its title, commit and state followed the host while it was there.
+		now := prs[at]
+		now.TicketID, now.LinkedAt = src, pr.LinkedAt
+		if _, err := q.PutTicketPRLinkRow(ctx, prLinkRow(now)); err != nil {
 			return err
 		}
 	}

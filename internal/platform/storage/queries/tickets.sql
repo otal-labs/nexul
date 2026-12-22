@@ -123,10 +123,14 @@ SELECT DISTINCT pr_number FROM ticket_pr_links WHERE pr_owner = ? AND pr_repo = 
 UPDATE ticket_pr_links SET pr_state = ? WHERE pr_owner = ? AND pr_repo = ? AND pr_number = ?;
 
 -- name: SetTicketFinishedAt :execrows
-UPDATE tickets SET finished_at = ? WHERE id = ? AND finished_at IS NULL;
+-- The rule is asked again in the write: a pull request unlinked or reopened since the use-case read them decides too.
+UPDATE tickets SET finished_at = ? WHERE id = ? AND finished_at IS NULL
+  AND EXISTS (SELECT 1 FROM ticket_pr_links l WHERE l.ticket_id = tickets.id AND l.pr_state = 'merged')
+  AND NOT EXISTS (SELECT 1 FROM ticket_pr_links l WHERE l.ticket_id = tickets.id AND l.pr_state = 'open');
 
 -- name: ClearTicketFinishedAt :execrows
-UPDATE tickets SET finished_at = NULL WHERE id = ? AND finished_at IS NOT NULL;
+UPDATE tickets SET finished_at = NULL WHERE id = ? AND finished_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM ticket_pr_links l WHERE l.ticket_id = tickets.id AND l.pr_state = 'merged');
 
 -- name: LinkTicketBranch :exec
 INSERT INTO ticket_branch_links (ticket_id, branch_owner, branch_repo, branch_name, linked_at) VALUES (?, ?, ?, ?, ?)
