@@ -143,6 +143,15 @@ func TestExecuteHandler_PerAddressRejects(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, f.post("198.51.100.7", f.url()+"x", `{"content":"hi"}`).Code)
 }
 
+func TestExecuteHandler_AnIPv6NetworkSharesItsRejects(t *testing.T) {
+	f := newExecuteFixture(t)
+	for i := range rejectsPerMinute {
+		require.Equal(t, http.StatusNotFound, f.post(fmt.Sprintf("[2001:db8:1:2::%x]", i+1), f.url()+"x", `{"content":"hi"}`).Code)
+	}
+	assert.Equal(t, http.StatusTooManyRequests, f.post("[2001:db8:1:2::ffff]", f.url()+"x", `{"content":"hi"}`).Code)
+	assert.Equal(t, http.StatusNotFound, f.post("[2001:db8:1:3::1]", f.url()+"x", `{"content":"hi"}`).Code)
+}
+
 // An address past its rejects keeps being refused, and its flood writes a line a second, not one each.
 func TestExecuteHandler_AFloodPastTheRejectsWritesFewLogLines(t *testing.T) {
 	f := newExecuteFixture(t)

@@ -114,7 +114,7 @@ func (h *BoardHandler) request(w http.ResponseWriter, r *http.Request) {
 func (h *BoardHandler) post(w http.ResponseWriter, r *http.Request) {
 	site := r.PathValue("site")
 	h.write(w, r, BoardPath+site, func() (string, error) {
-		id, err := h.svc.PostFeedbackRequest(r.Context(), site, publicweb.LimitKey(httpx.ClientAddr(r)), r.PostFormValue("title"), r.PostFormValue("body"))
+		id, err := h.svc.PostFeedbackRequest(r.Context(), site, httpx.LimitKey(httpx.ClientAddr(r)), r.PostFormValue("title"), r.PostFormValue("body"))
 		return BoardPath + site + "/r/" + id, err
 	})
 }
@@ -122,14 +122,14 @@ func (h *BoardHandler) post(w http.ResponseWriter, r *http.Request) {
 func (h *BoardHandler) vote(w http.ResponseWriter, r *http.Request) {
 	site, id := r.PathValue("site"), r.PathValue("id")
 	h.write(w, r, BoardPath+site, func() (string, error) {
-		return BoardPath + site + "/r/" + id, h.svc.VoteFeedbackRequest(r.Context(), site, id, publicweb.LimitKey(httpx.ClientAddr(r)))
+		return BoardPath + site + "/r/" + id, h.svc.VoteFeedbackRequest(r.Context(), site, id, httpx.LimitKey(httpx.ClientAddr(r)))
 	})
 }
 
 func (h *BoardHandler) comment(w http.ResponseWriter, r *http.Request) {
 	site, id := r.PathValue("site"), r.PathValue("id")
 	h.write(w, r, BoardPath+site+"/r/"+id, func() (string, error) {
-		return BoardPath + site + "/r/" + id, h.svc.CommentFeedbackRequest(r.Context(), site, id, publicweb.LimitKey(httpx.ClientAddr(r)), r.PostFormValue("body"))
+		return BoardPath + site + "/r/" + id, h.svc.CommentFeedbackRequest(r.Context(), site, id, httpx.LimitKey(httpx.ClientAddr(r)), r.PostFormValue("body"))
 	})
 }
 

@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/hostcred"
+	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -43,7 +44,7 @@ var (
 	errInvalidSetupCode  = apperrs.WithCode("invalid_code", fmt.Errorf("%w: the setup code is wrong or expired", apperrs.ErrInvalid))
 	errSetupDone         = apperrs.WithCode("setup_done", fmt.Errorf("%w: setup is finished, sign in instead", apperrs.ErrConflict))
 	errSetupPassRequired = fmt.Errorf("%w: a setup pass is required", apperrs.ErrUnauthorized)
-	errUnlockThrottled   = fmt.Errorf("%w: too many wrong setup codes, try again in a few minutes", apperrs.ErrRateLimited)
+	errUnlockThrottled   = fmt.Errorf("%w: too many wrong setup codes, try again in 10 minutes", apperrs.ErrRateLimited)
 )
 
 // setupPassRoutes is the only surface a setup pass reaches; anything else with a pass is a 401.
@@ -333,7 +334,7 @@ func newFailureLimiter(maxFailures int, window time.Duration) *failureLimiter {
 func (l *failureLimiter) blocked(addr string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return len(l.recent(l.failures[addr], now)) >= l.max
+	return len(l.recent(l.failures[httpx.LimitKey(addr)], now)) >= l.max
 }
 
 func (l *failureLimiter) fail(addr string, now time.Time) {
@@ -346,7 +347,8 @@ func (l *failureLimiter) fail(addr string, now time.Time) {
 		}
 		delete(l.failures, key)
 	}
-	l.failures[addr] = append(l.failures[addr], now)
+	key := httpx.LimitKey(addr)
+	l.failures[key] = append(l.failures[key], now)
 }
 
 func (l *failureLimiter) recent(times []time.Time, now time.Time) []time.Time {

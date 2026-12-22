@@ -18,6 +18,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
@@ -40,8 +41,9 @@ var (
 type passkeyCeremony struct {
 	session webauthn.SessionData
 	// userID is who a registration is for; empty for a sign-in, which learns it from the passkey.
-	userID  string
-	origin  string
+	userID string
+	origin string
+	// addr is whose requests this one counts among, by httpx.LimitKey.
 	addr    string
 	expires time.Time
 }
@@ -58,6 +60,7 @@ func newPasskeyCeremonies() *passkeyCeremonies {
 
 func (c *passkeyCeremonies) put(now time.Time, cer passkeyCeremony) (string, error) {
 	id := newToken("pkc_")
+	cer.addr = httpx.LimitKey(cer.addr)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	open := 0
@@ -71,7 +74,7 @@ func (c *passkeyCeremonies) put(now time.Time, cer passkeyCeremony) (string, err
 		}
 	}
 	if len(c.m) >= passkeyCeremonyCap || open >= passkeyCeremoniesPerAddress {
-		return "", fmt.Errorf("%w: too many passkey requests at once, try again in a minute", apperrs.ErrRateLimited)
+		return "", fmt.Errorf("%w: too many passkey requests at once, try again in 5 minutes", apperrs.ErrRateLimited)
 	}
 	cer.expires = now.Add(passkeyCeremonyTTL)
 	c.m[id] = cer

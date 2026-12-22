@@ -87,7 +87,7 @@ A visitor picks a day and a time, then gives their name, company, email and a sh
 
 **The visitor's link.** Their confirmation and email carry a link to cancel the call or pick another free time. It needs no account; anyone holding the link can use it.
 
-**Spam.** The form solves a small puzzle in the visitor's browser before it sends, one address books at most 5 calls an hour, and one page takes at most 20 bookings a day.
+**Spam.** The form solves a small puzzle in the visitor's browser before it sends, one address (for IPv6, one /64 network) books at most 5 calls an hour, and one page takes at most 20 bookings a day.
 
 **Bot check.** For a stronger check, add **Turnstile** under **Settings → Connectors**. In Cloudflare, add a Turnstile widget for your instance's hostname, then paste its site key and secret key. Nexul asks Cloudflare whether it knows the secret before saving. From then on, every booking page shows Cloudflare's check above **Book call**, and a booking that didn't pass it is refused. Remove the connector to turn the check off.
 

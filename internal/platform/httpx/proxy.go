@@ -51,6 +51,7 @@ func TrustProxies(trusted []netip.Prefix, next http.Handler) http.Handler {
 
 func forwardedClient(trusted []netip.Prefix, r *http.Request) (netip.Addr, bool) {
 	isTrusted := func(a netip.Addr) bool {
+		a = a.WithZone("") // no range contains an address with a zone, and a link-local peer always has one
 		return slices.ContainsFunc(trusted, func(p netip.Prefix) bool { return p.Contains(a) })
 	}
 	peer, err := netip.ParseAddr(ClientAddr(r))
@@ -59,7 +60,7 @@ func forwardedClient(trusted []netip.Prefix, r *http.Request) (netip.Addr, bool)
 	}
 	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
 	for i := len(hops) - 1; i >= 0; i-- {
-		hop, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
+		hop, err := hopAddr(strings.TrimSpace(hops[i]))
 		if err != nil {
 			return netip.Addr{}, false
 		}
@@ -69,6 +70,14 @@ func forwardedClient(trusted []netip.Prefix, r *http.Request) (netip.Addr, bool)
 		}
 	}
 	return netip.Addr{}, false
+}
+
+// hopAddr reads one entry of the header, which some proxies write with the client's port.
+func hopAddr(s string) (netip.Addr, error) {
+	if ap, err := netip.ParseAddrPort(s); err == nil {
+		return ap.Addr(), nil
+	}
+	return netip.ParseAddr(s)
 }
 
 // ProxyUntrusted reports a request that came through a proxy the server does not trust: it carries a forwarding header

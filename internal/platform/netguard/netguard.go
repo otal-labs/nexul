@@ -53,10 +53,10 @@ var metadata = []netip.Addr{
 // has only an IPv4 address, and the dial reaches that host.
 var nat64 = netip.MustParsePrefix("64:ff9b::/96")
 
-// judged is the one spelling every rule compares, since netip's checks tell apart spellings a dial does not. An address
-// behind NAT64 is the IPv4 address in its last four bytes.
-func judged(ap netip.AddrPort) netip.Addr {
-	ip := ap.Addr().Unmap().WithZone("")
+// Plain is ip in the one spelling every rule compares, since netip's checks tell apart spellings a dial does not: without
+// a zone, and as the IPv4 address it is when written as IPv6 or behind NAT64, where that is its last four bytes.
+func Plain(ip netip.Addr) netip.Addr {
+	ip = ip.Unmap().WithZone("")
 	if nat64.Contains(ip) {
 		raw := ip.As16()
 		return netip.AddrFrom4([4]byte(raw[12:]))
@@ -66,7 +66,7 @@ func judged(ap netip.AddrPort) netip.Addr {
 
 // PublicAddr is false for loopback, private (RFC 1918, ULA), link-local and metadata, multicast, and nonPublic.
 func PublicAddr(ap netip.AddrPort) bool {
-	ip := judged(ap)
+	ip := Plain(ap.Addr())
 	if !ip.IsGlobalUnicast() || ip.IsPrivate() || slices.Contains(metadata, ip) || (ip.Is6() && !globalV6.Contains(ip)) {
 		return false
 	}
@@ -93,7 +93,7 @@ var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 // other addresses, and anything else that is not a routable public address never. It names the rule that refuses an address, "" for none.
 func Outbound(allowPrivate func() bool) func(netip.AddrPort) string {
 	return func(ap netip.AddrPort) string {
-		ip := judged(ap)
+		ip := Plain(ap.Addr())
 		switch {
 		case PublicAddr(ap):
 			return ""
@@ -140,7 +140,7 @@ func OutboundDialer(timeout time.Duration, refuse func(netip.AddrPort) string) *
 			return fmt.Errorf("%w: %s is not an address", ErrRefused, address)
 		}
 		if why := refuse(ap); why != "" {
-			return &Refusal{Addr: judged(ap), Rule: why}
+			return &Refusal{Addr: Plain(ap.Addr()), Rule: why}
 		}
 		return nil
 	}}

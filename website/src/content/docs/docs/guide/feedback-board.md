@@ -27,7 +27,7 @@ Switching the board off stops the address working at once. Switching it on again
 
 A request's state is **Open** until you promote it, then **Planned**, **In progress** or **Shipped** as its ticket moves through the board's stages. The column's own name, the ticket's key, its people and everything else about the ticket stay private.
 
-Nobody signs in, so the board counts visitors by their network address. Each address gets one vote per request, and every write is bounded per day:
+Nobody signs in, so the board counts visitors by their network address (for IPv6, their /64 network). Each address gets one vote per request, and every write is bounded per day:
 
 | What | Per address | Per board |
 | --- | --- | --- |

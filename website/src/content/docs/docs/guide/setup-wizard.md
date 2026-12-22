@@ -62,6 +62,6 @@ Everyone who signs in after you gets the [Welcome wizard](/docs/guide/welcome-wi
 ## If something goes wrong
 
 - **"That code is wrong or has expired"**: the server restarted and wrote a new code, or yours is over a day old. Run `sudo nexul status` for the current one, or `sudo systemctl restart nexul-server` for a fresh one.
-- **"Too many wrong codes from this address"**: wait a few minutes and try again.
+- **"Too many wrong codes from this address"**: wait 10 minutes and try again.
 - **"Setup is already done on this instance"**: someone has signed in. Sign in instead.
 - **The domain check never passes**: for the reverse proxy, check that the DNS record points at this server and that ports 80 and 443 are open. For your own proxy, check it forwards to the web port.

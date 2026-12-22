@@ -254,3 +254,10 @@ func TestWrapUpload_BodiesInFlightAreBoundedByBytes(t *testing.T) {
 	}
 	assert.Contains(t, shareRefused(t, srv, gate, "198.51.100.1", big, held), "503 Service Unavailable", "bodies in flight passed the gate's bytes")
 }
+
+func TestNetworkKey_AnIPv4AddressHasNoneHoweverItIsWritten(t *testing.T) {
+	assert.Equal(t, "2001:db8:1::/56", networkKey("2001:db8:1:2::9"))
+	for _, addr := range []string{"192.0.2.1", "::ffff:192.0.2.1", "64:ff9b::192.0.2.1", "not an address"} {
+		assert.Empty(t, networkKey(addr), addr)
+	}
+}

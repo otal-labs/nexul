@@ -10,6 +10,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -239,7 +240,7 @@ func (s *Service) Book(ctx context.Context, slug, addr string, req BookingReques
 	if err := s.guard.spend(now, req.Challenge, req.Nonce); err != nil {
 		return nil, err
 	}
-	if err := s.guard.take(now, addr); err != nil {
+	if err := s.guard.take(now, httpx.LimitKey(addr)); err != nil {
 		return nil, err
 	}
 	if err := s.bots.Verify(ctx, req.Turnstile); err != nil {

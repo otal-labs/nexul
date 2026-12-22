@@ -21,7 +21,7 @@ export interface ConnectInput {
 }
 
 const exchangeErrorMessage = (error: unknown): string => {
-  if (error instanceof ApiError && error.status === 429) return "Too many wrong codes. Try again in a few minutes.";
+  if (error instanceof ApiError && error.status === 429) return "Too many wrong codes. Try again in 10 minutes.";
   if (error instanceof ApiError && error.status === 400) return "That code is invalid or expired. Get a new one from Devices.";
   return errorMessage(error);
 };
