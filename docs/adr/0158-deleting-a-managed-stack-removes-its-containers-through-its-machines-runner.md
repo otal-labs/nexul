@@ -15,6 +15,11 @@ is gone.
   repository and nothing Nexul created; removing it would delete someone else's workload on the strength of a button
   labelled for Nexul's own. The confirm says so. Attaching a repository makes the stack managed, and deleting it then
   removes its containers.
+- **What an unfinished swap left goes too.** A runner killed during a swap leaves `<slug>-next` or `<slug>-old`, which would
+  run on with the stack's environment. The teardown of a run stack removes them when their label says that they are the
+  stack's (ADR 0206), so a stack of that name keeps its container.
+- **A stopped runner does not answer.** Its Docker commands end with it, so a failure then says nothing about the
+  containers. The teardown stays kept, and is sent again as a runner connects.
 - **An offline runner is caught up on connect.** The frame waits in the `pending_stack_teardowns` table, one row per
   machine and slug, and is sent when a runner on that machine connects, before queued deploys, so a slug reused in the
   meantime is cleared before it is deployed again. The row is saved before the frame goes out and dropped once a

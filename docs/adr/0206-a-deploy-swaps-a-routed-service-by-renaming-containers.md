@@ -32,6 +32,23 @@ report.
 Known limit: before that moment a command has no limit at all. A healthy build may take any time, so a hung one ends only
 when someone cancels it; the deploy's log names the command it is waiting on, and one cancel is enough there.
 
+A runner killed during a swap leaves `<name>-next` or `<name>-old` behind, and another stack may have just that name. So
+the runner puts the label `io.nexul.stack=<slug>` on each container of a run stack, and removes a leftover only when its
+label names the stack, by its id; a compose container already carries its project's label. A deploy or a deletion of `api`
+leaves a stack named `api-next` alone. While a container that does not say it is the stack's has one of the two names, the
+service restarts in place instead of swapping, and the deploy's log names that container.
+
+A runner killed between the two renames leaves nothing under the name the gateway sends to. A run stack's swap is
+finished as the next runner starts: when `<slug>` is missing, a labelled `<slug>-next` and any `<slug>-old` are there, and
+all is the same five seconds later (another runner on the machine may be between its own renames), the new container takes
+the name and a labelled old one is stopped and removed. Putting the old one back was rejected: it may be from a runner
+that set no label, while the new one always has it and was healthy.
+
+Known limits: a leftover without the label, from a runner older than it, stays until a person removes it, since nothing
+certain tells whose it is. A compose swap killed between its renames is not finished until the next deploy: a person may
+have renamed a compose container to `-old` by hand, and nothing on it tells the two apart. The runner looks once, as it
+starts, so when Docker does not answer then, the next deploy does it.
+
 Rewriting the gateway's route to the new container was rejected: a tunnel's ingress lives in Cloudflare and changes in
 seconds, not milliseconds, through the server, and the routes and exposures would then name a container that is gone
 after the next deploy. Giving the new container the old name as a network alias from its start was rejected: Docker's

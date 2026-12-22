@@ -295,6 +295,9 @@ func TestShellExecutor_Teardown_RunsTheStacksOwnCommand(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var calls [][]string
 			cmd := func(_ context.Context, _ string, _ func(string), name string, args ...string) error {
+				if args[0] == "ps" {
+					return nil
+				}
 				calls = append(calls, append([]string{name}, args...))
 				return tc.fail
 			}
@@ -307,6 +310,34 @@ func TestShellExecutor_Teardown_RunsTheStacksOwnCommand(t *testing.T) {
 			assert.Equal(t, FrameStackTeardownResult, last.Type)
 			assert.Equal(t, "edge", last.StackSlug)
 			assert.Equal(t, tc.status, last.Status)
+		})
+	}
+}
+
+// A swap its runner was killed in leaves a second container, which runs on for good once the stack is deleted. One that does
+// not say it is the stack's may be another's.
+func TestShellExecutor_Teardown_RemovesWhatASwapLeftByItsLabelAndNothingElse(t *testing.T) {
+	for name, tc := range map[string]struct {
+		found  scripted
+		want   []string
+		status string
+	}{
+		"the new container of a swap goes, and one without a label stays": {
+			found: scripted{out: "c1 edge edge\nc2 edge-next edge\nc3 edge-old\nc4 web-next web\n"}, want: []string{"docker rm -f c2", "docker rm -f edge"}, status: BuildStatusSuccess,
+		},
+		"the old container of a swap goes, and a stack named edge-next stays": {
+			found: scripted{out: "c1 edge edge\nc2 edge-old edge\nc3 edge-next edge-next\n"}, want: []string{"docker rm -f c2", "docker rm -f edge"}, status: BuildStatusSuccess,
+		},
+		"without a look the stack's own container still goes, and the failure is reported": {
+			found: scripted{err: errors.New("i/o timeout")}, want: []string{"docker rm -f edge"}, status: BuildStatusFailed,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			docker := &scriptCmd{answers: map[string][]scripted{"docker ps -a": {tc.found}}}
+			rf := &frameRecorder{}
+			newTestExecutor(docker.run).Teardown(t.Context(), "edge", "run", rf.send)
+			assert.Equal(t, tc.want, docker.order("docker rm"))
+			assert.Equal(t, tc.status, rf.last().Status)
 		})
 	}
 }

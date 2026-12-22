@@ -30,6 +30,8 @@ type deployStory struct {
 	runners      int
 	commands     []time.Duration
 	hangs        string // the docker command, or its first word, that never answers the first time; "" for none
+	diesAt       string // the docker command every runner is killed at as it starts; "" for none
+	neighbour    string // the container name another stack on the machine has; "" for no such stack
 	doneAnyway   bool
 	healthyAfter time.Duration
 	sick         bool
@@ -67,8 +69,9 @@ func drawDeployStory(t *rapid.T) deployStory {
 		build: rapid.Bool().Draw(t, "a build"), swap: rapid.Bool().Draw(t, "routed"), runners: oneOf(t, "runners", 1, 2),
 		doneAnyway: rapid.Bool().Draw(t, "docker finishes what is killed"), healthyAfter: seconds("healthy after", 0, 20, 90, 90),
 		sick: oneOf(t, "sick", false, false, false, true), token: "ok", lag: seconds("handlers lag", 0, 0, 10, 40),
-		hurried: oneOf(t, "the name is used again at once", true, true, false),
-		then:    oneOf(t, "by a stack of this kind", deploy.StrategyRun, deploy.StrategyCompose),
+		hurried:   oneOf(t, "the name is used again at once", true, true, false),
+		neighbour: oneOf(t, "a neighbour has the name", "", "", "", "api-next", "api-old"),
+		then:      oneOf(t, "by a stack of this kind", deploy.StrategyRun, deploy.StrategyCompose),
 	}
 	// Two minutes are enough for the new stack's deploy to be over before the deletion is handled.
 	s.deletionLag = oneOf(t, "the deletion is handled after", 300*time.Millisecond, 300*time.Millisecond, 2*time.Minute)
@@ -90,7 +93,7 @@ func drawDeployStory(t *rapid.T) deployStory {
 		s.sick, s.swap = false, oneOf(t, "routed", true, true, false)
 		s.hangs, s.impatient = oneOf(t, "hangs", "", "run"), oneOf(t, "impatient", true, true, false)
 		if s.swap {
-			s.hangs = oneOf(t, "hangs", "", "", "run", "rename")
+			s.hangs, s.diesAt = oneOf(t, "hangs", "", "", "run", "rename"), drawDeath(t)
 		}
 		happenings, kinds = []int{0, 0, 0, 2}, []string{"cancel", "line cut"}
 	case "cancels":
@@ -114,6 +117,9 @@ func drawDeployStory(t *rapid.T) deployStory {
 			s.tokenFor = time.Duration(oneOf(t, "for minutes", minutes...)) * time.Minute
 		}
 	}
+	if theme == "deletion" && s.swap {
+		s.diesAt = drawDeath(t)
+	}
 	for i := range oneOf(t, "happenings", happenings...) {
 		s.happens = append(s.happens, deployHap{
 			// No two at once, and none in the same instant as a command's end.
@@ -125,6 +131,11 @@ func drawDeployStory(t *rapid.T) deployStory {
 	}
 	slices.SortStableFunc(s.happens, func(a, b deployHap) int { return int(a.at - b.at) })
 	return s
+}
+
+// drawDeath is the step of a swap its runner is killed at.
+func drawDeath(t *rapid.T) string {
+	return oneOf(t, "the runner dies at", "", "", "", "inspect --format {{json .State}} api-next", "rename api api-old", "rename api-next api", "stop api-old")
 }
 
 // limit is how long after the last happening the deploy may take to end: what its commands need, and whatever this story has
@@ -146,7 +157,7 @@ func (s deployStory) undisturbed() bool {
 	if strings.HasPrefix(s.token, "limited") {
 		patience = 5 * time.Hour
 	}
-	return len(s.happens) == 0 && s.handover == "" && s.hangs == "" && !s.sick && s.token != "refused" && (s.token == "ok" || s.tokenFor <= patience)
+	return len(s.happens) == 0 && s.handover == "" && s.hangs == "" && s.diesAt == "" && !s.sick && s.token != "refused" && (s.token == "ok" || s.tokenFor <= patience)
 }
 
 // wrong says why a deploy the story left alone should not have failed.
@@ -169,6 +180,15 @@ type fate struct {
 
 // happen plays what befalls the deploy.
 func (w *deployWorld) happen(f *fate) {
+	if w.story.diesAt != "" {
+		select {
+		case <-w.docker.begun:
+			for _, r := range w.runners {
+				w.sendAway(r, 20*time.Second)
+			}
+		case <-time.After(10 * time.Minute): // the deploy does not come to it
+		}
+	}
 	for _, h := range w.story.happens {
 		time.Sleep(time.Until(w.asked.Add(h.at)))
 		switch h.what {
@@ -331,6 +351,12 @@ func (w *deployWorld) next(f *fate, stack *deploy.Stack) string {
 	if got := w.docker.serves(container); got != nextImage {
 		return fmt.Sprintf("the next deploy is recorded healthy and %q serves", got)
 	}
+	w.docker.mu.Lock()
+	robbed := w.docker.robbed()
+	w.docker.mu.Unlock()
+	if robbed != "" {
+		return robbed
+	}
 	if left := w.docker.left(container); f.deleted && left != "" {
 		return left
 	}
@@ -352,9 +378,12 @@ func (h *dockerHost) wrong(status deploy.Status, why, image string, f *fate) str
 	if ran && !f.cancelled.IsZero() && h.touched.After(f.cancelled.Add(2*time.Second)) {
 		return "it was cancelled before any runner had it, and ran"
 	}
+	if robbed := h.robbed(); robbed != "" {
+		return robbed
+	}
 	// A teardown that fails is not tried again (ADR 0158).
-	if f.deleted && len(h.up) > 0 && h.hung != teardownOfAPI {
-		return fmt.Sprintf("the stack is deleted and %v runs", h.up)
+	if up := h.ofStack(); f.deleted && len(up) > 0 && h.hung != teardownOfAPI {
+		return fmt.Sprintf("the stack is deleted and %v runs", up)
 	}
 	if f.deleted {
 		return ""
@@ -365,11 +394,12 @@ func (h *dockerHost) wrong(status deploy.Status, why, image string, f *fate) str
 // wrongVersion is wrong for a stack that is still there. Callers hold h.mu.
 func (h *dockerHost) wrongVersion(status deploy.Status, why, image string) string {
 	serving := h.up["api"].image
-	if h.story.swap && serving == "" {
+	// Beside a neighbour that has a name the swap needs it restarts in place, where Docker can hang with nothing up.
+	if h.story.swap && h.story.neighbour == "" && serving == "" {
 		return fmt.Sprintf("nothing has the name its hostname leads to, and %v runs", h.up)
 	}
 	// A second container stays only when its removal is what hangs; the next deploy removes it.
-	alone := len(h.up) == 1 || strings.HasPrefix(h.hung, "rm ")
+	alone := len(h.ofStack()) == 1 || strings.HasPrefix(h.hung, "rm ")
 	if status == deploy.StatusHealthy && (serving != image || !alone) {
 		return fmt.Sprintf("the new version should serve alone, and %v runs", h.up)
 	}
@@ -394,7 +424,10 @@ func tellDeploys(t *testing.T, databases []*deployDatabase, stories ...deploySto
 				machine := fmt.Sprint("m", deployStories.Add(1))
 				w := &deployWorld{
 					t: t, story: s, database: databases[i], machine: machine, address: machine + ".deploys.test", ends: map[string][]string{},
-					docker: &dockerHost{up: map[string]hostContainer{}, ran: map[string]time.Time{}, story: s, calm: true},
+					docker: &dockerHost{up: map[string]hostContainer{}, ran: map[string]time.Time{}, story: s, begun: make(chan struct{}), calm: true},
+				}
+				if s.neighbour != "" {
+					w.docker.up[s.neighbour] = neighbour(s.neighbour)
 				}
 				if why := w.live(); why != "" {
 					wrong[i] = fmt.Sprintf("%s\n%+v\n", why, s)
@@ -449,6 +482,20 @@ func TestDeploy_StoriesThatOnceEndedWrong(t *testing.T) {
 		"a deleted stack's container stays when a compose stack has the name": {
 			runners: 1, commands: quick, hurried: true, then: deploy.StrategyCompose, deletionLag: 2 * time.Minute, happens: deleted(time.Minute),
 		},
+		"a runner killed while the new container boots leaves it to a deleted stack": {
+			runners: 1, commands: quick, swap: true, healthyAfter: 20 * time.Second, diesAt: "inspect --format {{json .State}} api-next", happens: deleted(time.Second),
+		},
+		"a runner killed before it removes the old container leaves it to a deleted stack": {
+			runners: 1, commands: quick, swap: true, diesAt: "stop api-old", happens: deleted(time.Second),
+		},
+		"a runner killed between the two renames leaves nothing under the stack's name": {
+			runners: 1, commands: quick, swap: true, diesAt: "rename api-next api",
+		},
+		"a runner stopped during a teardown answers that it failed, and nobody tries again": {
+			runners: 1, commands: slow, happens: []deployHap{{at: 3 * time.Second, what: "stack deleted"}, {at: 15 * time.Second, what: "runner away", lasts: 20 * time.Second}},
+		},
+		"a deploy removes the neighbour that has the name of its new container": {runners: 1, commands: quick, swap: true, neighbour: "api-next"},
+		"a deploy removes the neighbour that has the name of its old container": {runners: 1, commands: quick, swap: true, neighbour: "api-old"},
 	} {
 		s.token = "ok"
 		if s.then == "" {

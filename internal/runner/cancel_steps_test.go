@@ -87,6 +87,9 @@ func (d *boxes) do(a []string) (string, error) {
 	case "ps":
 		var out []string
 		for n, b := range d.up {
+			if a[1] == "-a" { // every container is of the one stack p, and its name does for its id
+				out = append(out, n+" "+n+" p")
+			}
 			if slices.Contains(a, "label=com.docker.compose.service="+b.service) {
 				out = append(out, n)
 			}

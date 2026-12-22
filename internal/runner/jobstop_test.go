@@ -198,7 +198,7 @@ func TestJobStop_ACommandThatHangsPastTheSwitchEndsTheJob(t *testing.T) {
 		ctx, stop := withJobStop(t.Context())
 		start := time.Now()
 		e := NewShellExecutor(hangingRun(make(chan struct{}, 1)), ExecutorConfig{}, testLogger())
-		err := e.replaceContainer(ctx, DeployRequestedEvent{ID: "d-1", StackSlug: "api"}, newLogStream("d-1", func(Frame) {}))
+		err := e.replaceContainer(ctx, DeployRequestedEvent{ID: "d-1", StackSlug: "api"}, nil, newLogStream("d-1", func(Frame) {}))
 		require.Error(t, err)
 		assert.Equal(t, commandLimit, time.Since(start))
 		out := stop.answer(Frame{Type: FrameDeployResult, ID: "d-1", Status: DeployStatusFailed, Error: err.Error()})

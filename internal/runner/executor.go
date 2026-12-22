@@ -470,12 +470,12 @@ func composeArgs(req DeployRequestedEvent, verb ...string) []string {
 // replaceContainer replaces the slug's previous container with a fresh `docker run`; only the run itself is
 // streamed, since the rm and network probes are expected to fail on a first deploy and say nothing useful.
 // The label names the container and image but never the args: env values ride `-e` and are secrets.
-func (e *ShellExecutor) replaceContainer(ctx context.Context, req DeployRequestedEvent, logs *logStream) error {
+func (e *ShellExecutor) replaceContainer(ctx context.Context, req DeployRequestedEvent, leftovers []string, logs *logStream) error {
 	if err := takeOver(ctx); err != nil {
 		return err
 	}
-	// The -next and -old leftovers of a swap the runner died in would otherwise keep running beside it.
-	_ = e.cmd(ctx, "", discardLog, "docker", "rm", "-f", req.StackSlug, req.StackSlug+"-next", req.StackSlug+"-old") //nolint:errcheck // a missing container is the normal answer
+	// The leftovers of a swap the runner died in would otherwise keep running beside it.
+	_ = e.cmd(ctx, "", discardLog, "docker", append([]string{"rm", "-f", req.StackSlug}, leftovers...)...) //nolint:errcheck // a missing container is the normal answer
 	e.ensureNetwork(ctx, req.Network)
 	label := "docker run --name " + req.StackSlug + " " + req.Image
 	if err := e.runStreamed(ctx, "", logs, label, "docker", runArgsNamed(req, req.StackSlug)...); err != nil {
@@ -685,7 +685,7 @@ func (e *ShellExecutor) output(ctx context.Context, name string, args ...string)
 // stacks carry their own restart policy.
 func runArgsNamed(req DeployRequestedEvent, name string) []string {
 	// host.docker.internal is how a container reaches a service on the host, such as a native Nexul server.
-	args := []string{"run", "-d", "--restart", "unless-stopped", "--name", name, "--add-host", "host.docker.internal:host-gateway"}
+	args := []string{"run", "-d", "--restart", "unless-stopped", "--name", name, "--label", stackLabel + "=" + req.StackSlug, "--add-host", "host.docker.internal:host-gateway"}
 	if req.Network != "" {
 		args = append(args, "--network", req.Network)
 	}

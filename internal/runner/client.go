@@ -473,7 +473,7 @@ func (c *Client) startTeardown(ctx context.Context, conn *websocket.Conn, f Fram
 	c.mu.Unlock()
 	c.work("runner teardown", done, func() {
 		awaitJob(own)
-		c.teardownStack(context.WithoutCancel(ctx), conn, f)
+		c.teardownStack(ctx, conn, f)
 		awaitJob(last)
 	})
 }
@@ -497,9 +497,15 @@ func (c *Client) teardownStack(ctx context.Context, conn *websocket.Conn, f Fram
 	defer c.contained(f, func(msg string) {
 		c.sendFrame(ctx, conn, Frame{Type: FrameStackTeardownResult, StackSlug: f.StackSlug, Status: BuildStatusFailed, Error: msg})
 	})
-	ctx, cancel := context.WithTimeout(ctx, stackTeardownTimeout)
+	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), stackTeardownTimeout)
 	defer cancel()
-	c.cfg.Executor.Teardown(ctx, f.StackSlug, f.Strategy, func(fr Frame) { c.sendFrame(ctx, conn, fr) })
+	c.cfg.Executor.Teardown(work, f.StackSlug, f.Strategy, func(fr Frame) {
+		// A runner that is stopped takes its commands along. Unanswered, the server asks again as it comes back.
+		if ctx.Err() != nil && fr.Status == BuildStatusFailed {
+			return
+		}
+		c.sendFrame(ctx, conn, fr)
+	})
 }
 
 // contained is deferred first in a goroutine the client starts: a panic there is logged and answered with reply
