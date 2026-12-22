@@ -1,5 +1,5 @@
 import { SparklesIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,13 +18,21 @@ interface LineCommentComposerProps {
 export const LineCommentComposer = ({ label, onSubmit, onClose, onDirty }: LineCommentComposerProps) => {
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  // The line's button, read before the text box takes focus from it.
+  const [opener] = useState(() => document.activeElement);
+  const close = () => {
+    const here = form.current?.contains(document.activeElement) || document.activeElement === document.body;
+    if (here && opener instanceof HTMLElement) opener.focus();
+    onClose();
+  };
   const empty = body.trim() === "";
   const post = useOneAtATime(async (toAgent: boolean) => {
     if (empty) return;
     setSending(true);
     try {
       await onSubmit(toAgent ? `@Agent ${body.trim()}` : body.trim());
-      onClose();
+      close();
     } catch {
       setSending(false);
     }
@@ -32,6 +40,7 @@ export const LineCommentComposer = ({ label, onSubmit, onClose, onDirty }: LineC
 
   return (
     <form
+      ref={form}
       className="space-y-1.5"
       onSubmit={(event) => {
         event.preventDefault();
@@ -52,11 +61,11 @@ export const LineCommentComposer = ({ label, onSubmit, onClose, onDirty }: LineC
         }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void post(false);
-          if (event.key === "Escape") onClose();
+          if (event.key === "Escape") close();
         }}
       />
       <div className="flex justify-end gap-1">
-        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+        <Button type="button" variant="ghost" size="sm" onClick={close}>
           Cancel
         </Button>
         <Button type="button" variant="outline" size="sm" disabled={empty || sending} onClick={() => void post(true)}>

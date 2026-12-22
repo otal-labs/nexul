@@ -133,6 +133,19 @@ describe("TicketChangesTab", () => {
     expect(screen.getByLabelText("Your comment on line 2")).toHaveValue("Half a thou");
   });
 
+  it("hands the keyboard back to the line when its comment is put away", async () => {
+    answer({ head_sha: HEAD, files: [file] });
+    const user = userEvent.setup();
+    renderTab();
+    const line = await screen.findByRole("button", { name: "Comment on line 2, removed" });
+    line.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByLabelText("Your comment on line 2")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByLabelText("Your comment on line 2")).not.toBeInTheDocument();
+    expect(line).toHaveFocus();
+  });
+
   it.each([
     ["Comment", "Put it back"],
     ["Send to agent", "@Agent Put it back"],
