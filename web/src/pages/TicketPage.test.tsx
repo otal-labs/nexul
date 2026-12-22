@@ -297,6 +297,18 @@ describe("TicketPage sections", () => {
     expect(screen.queryByRole("tab", { name: "Notes" })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["visual", "Visual", "Couldn't load the pictures."],
+    ["notes", "Notes", "Couldn't load the notes."],
+  ])("keeps the %s tab when its request fails, and says so there", async (path, tab, said) => {
+    mockTicket();
+    const get = vi.mocked(api.get).getMockImplementation();
+    vi.mocked(api.get).mockImplementation((url, ...rest) => (url.endsWith(`/${path}`) ? Promise.reject(new Error("boom")) : get!(url, ...rest)));
+    renderPage(`/tickets/t-1/${path}`);
+    expect(await screen.findByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent(`${said}boom`);
+  });
+
   it("marks the blockers still open in the header strip, never a done one", async () => {
     const linked = (id: string, number: number, done: boolean) => ({ id, project_id: "p-1", prefix: "BE", number, title: `Ticket ${number}`, status: "st-progress", done, finished: false });
     mockTicket({
