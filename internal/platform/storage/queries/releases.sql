@@ -33,7 +33,7 @@ WHERE p.workspace_id = sqlc.arg(workspace_id) AND r.archived = 0 AND instr(lower
 ORDER BY r.updated_at DESC, r.id DESC
 LIMIT sqlc.arg(row_limit);
 
--- name: DeleteTicketReleaseOutsideWorkspace :exec
+-- name: DeleteTicketReleaseOutsideWorkspace :execrows
 -- A ticket moved to another workspace leaves a release of its old one, which would otherwise list it.
 DELETE FROM release_tickets WHERE ticket_id = sqlc.arg(ticket_id) AND release_id NOT IN (
     SELECT r.id FROM releases r JOIN projects p ON p.id = r.project_id

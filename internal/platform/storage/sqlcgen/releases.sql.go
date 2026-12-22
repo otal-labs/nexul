@@ -68,7 +68,7 @@ func (q *Queries) DeleteTicketRelease(ctx context.Context, ticketID string) erro
 	return err
 }
 
-const deleteTicketReleaseOutsideWorkspace = `-- name: DeleteTicketReleaseOutsideWorkspace :exec
+const deleteTicketReleaseOutsideWorkspace = `-- name: DeleteTicketReleaseOutsideWorkspace :execrows
 DELETE FROM release_tickets WHERE ticket_id = ?1 AND release_id NOT IN (
     SELECT r.id FROM releases r JOIN projects p ON p.id = r.project_id
     WHERE p.workspace_id = (SELECT np.workspace_id FROM projects np WHERE np.id = ?2))
@@ -80,9 +80,12 @@ type DeleteTicketReleaseOutsideWorkspaceParams struct {
 }
 
 // A ticket moved to another workspace leaves a release of its old one, which would otherwise list it.
-func (q *Queries) DeleteTicketReleaseOutsideWorkspace(ctx context.Context, arg DeleteTicketReleaseOutsideWorkspaceParams) error {
-	_, err := q.db.ExecContext(ctx, deleteTicketReleaseOutsideWorkspace, arg.TicketID, arg.ProjectID)
-	return err
+func (q *Queries) DeleteTicketReleaseOutsideWorkspace(ctx context.Context, arg DeleteTicketReleaseOutsideWorkspaceParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteTicketReleaseOutsideWorkspace, arg.TicketID, arg.ProjectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const getRelease = `-- name: GetRelease :one

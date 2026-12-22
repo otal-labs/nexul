@@ -140,12 +140,12 @@ FROM tickets WHERE id = ?;
 UPDATE tickets SET priority = ?, doc_id = ?, reporter_kind = ?, reporter_login = ?, reporter_automation_id = ?,
   reporter_automation_name = ?, reporter_source = ?, updated_at = ? WHERE id = ?;
 
--- name: RestoreTicketPriority :exec
+-- name: RestoreTicketPriority :execrows
 -- Only a value nobody changed since the merge goes back.
 UPDATE tickets SET priority = sqlc.arg(old) WHERE id = sqlc.arg(id) AND priority = sqlc.arg(new);
 
--- name: RestoreTicketDoc :exec
-UPDATE tickets SET doc_id = NULL WHERE id = sqlc.arg(id) AND doc_id = sqlc.arg(doc_id);
+-- name: RestoreTicketDoc :execrows
+UPDATE tickets SET doc_id = sqlc.arg(new_doc_id) WHERE id = sqlc.arg(id) AND doc_id = sqlc.arg(doc_id);
 
 -- name: RestoreTicketReporter :exec
 UPDATE tickets SET reporter_kind = ?, reporter_login = ?, reporter_automation_id = ?, reporter_automation_name = ?, reporter_source = ?
@@ -155,23 +155,31 @@ WHERE id = ? AND reporter_kind = 'email';
 UPDATE tickets SET status = sqlc.arg(old), position = sqlc.arg(position), updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id) AND status = sqlc.arg(new);
 
--- name: DeleteTicketPRLinkRow :execrows
+-- name: DeleteTicketPRLinkRow :exec
 DELETE FROM ticket_pr_links WHERE ticket_id = ? AND pr_owner = ? AND pr_repo = ? AND pr_number = ?;
 
--- name: CountTicketPRLink :one
-SELECT COUNT(*) FROM ticket_pr_links WHERE ticket_id = ? AND pr_owner = ? AND pr_repo = ? AND pr_number = ?;
-
--- name: DeleteTicketBranchLinkRow :execrows
+-- name: DeleteTicketBranchLinkRow :exec
 DELETE FROM ticket_branch_links WHERE ticket_id = ? AND branch_owner = ? AND branch_repo = ? AND branch_name = ?;
 
--- name: CountTicketBranchLink :one
-SELECT COUNT(*) FROM ticket_branch_links WHERE ticket_id = ? AND branch_owner = ? AND branch_repo = ? AND branch_name = ?;
+-- name: ListOtherMergesInto :many
+-- The duplicates merged into the survivor after ticket_id (or in the same second) and still there, the earliest first: what
+-- one merged before it brought was there already, or a person has taken it off. Each with what it has of its own that a merge shares out; labels and people, those of its thread, are JSON arrays.
+SELECT m.ticket_id, m.moved, t.priority, t.doc_id, t.reporter_kind = 'email' AS mailed,
+       t.reporter_kind, t.reporter_login, t.reporter_automation_id, t.reporter_automation_name, t.reporter_source,
+       CAST(COALESCE((SELECT r.release_id FROM release_tickets r WHERE r.ticket_id = t.id), '') AS TEXT) AS release_id,
+       CAST((SELECT json_group_array(l.label) FROM ticket_labels l WHERE l.ticket_id = t.id) AS TEXT) AS labels,
+       CAST((SELECT json_group_array(p.user_id) FROM conversation_participants p JOIN conversations c ON c.id = p.conversation_id
+             WHERE c.ticket_id = t.id) AS TEXT) AS people
+FROM ticket_merges m JOIN tickets t ON t.id = m.ticket_id
+WHERE m.into_id = sqlc.arg(into_id) AND m.state = 'merged' AND m.ticket_id != sqlc.arg(ticket_id)
+  AND m.merged_at >= (SELECT l.merged_at FROM ticket_merges l WHERE l.ticket_id = sqlc.arg(ticket_id))
+ORDER BY m.merged_at, m.ticket_id;
 
--- name: OtherMailedMergeInto :one
--- Another mailed duplicate still merged into the survivor, which keeps its mailed mark while it is there.
-SELECT m.ticket_id, m.moved FROM ticket_merges m JOIN tickets t ON t.id = m.ticket_id
-WHERE m.into_id = sqlc.arg(into_id) AND m.state = 'merged' AND m.ticket_id != sqlc.arg(ticket_id) AND t.reporter_kind = 'email'
-ORDER BY m.merged_at, m.ticket_id LIMIT 1;
+-- name: SettleTicketMerges :exec
+-- A person changed what on the survivor, so no merge into it so far has a say in that value any more.
+UPDATE ticket_merges SET moved = json_insert(moved, '$.settled[#]', CAST(sqlc.arg(what) AS TEXT))
+WHERE into_id = sqlc.arg(into_id) AND state = 'merged'
+  AND NOT EXISTS (SELECT 1 FROM json_each(ticket_merges.moved, '$.settled') s WHERE s.value = CAST(sqlc.arg(what) AS TEXT));
 
 -- name: SetTicketMergeMoved :exec
 UPDATE ticket_merges SET moved = ? WHERE ticket_id = ?;
@@ -183,5 +191,5 @@ SELECT COUNT(*) FROM statuses WHERE id = ? AND project_id = ?;
 -- Where an un-merged ticket goes when the column it left is gone: the first backlog column, else the first column.
 SELECT id FROM statuses WHERE project_id = ? ORDER BY kind != 'backlog', position, id LIMIT 1;
 
--- name: DeleteTicketReleaseIf :exec
+-- name: DeleteTicketReleaseIf :execrows
 DELETE FROM release_tickets WHERE ticket_id = ? AND release_id = ?;

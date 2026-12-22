@@ -472,9 +472,14 @@ func (r *ProjectsRepo) MoveTicket(ctx context.Context, ticketID, projectID strin
 		if err := q.MoveTicketThread(ctx, sqlcgen.MoveTicketThreadParams{ProjectID: projectID, TicketID: nullString(ticketID)}); err != nil {
 			return fmt.Errorf("move the thread of ticket %s: %w", ticketID, err)
 		}
-		err = q.DeleteTicketReleaseOutsideWorkspace(ctx, sqlcgen.DeleteTicketReleaseOutsideWorkspaceParams{TicketID: ticketID, ProjectID: projectID})
+		left, err := q.DeleteTicketReleaseOutsideWorkspace(ctx, sqlcgen.DeleteTicketReleaseOutsideWorkspaceParams{TicketID: ticketID, ProjectID: projectID})
 		if err != nil {
 			return fmt.Errorf("take ticket %s out of a release of its old workspace: %w", ticketID, err)
+		}
+		if left > 0 {
+			if err := settle(ctx, q, ticketID, settledRelease); err != nil {
+				return err
+			}
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})

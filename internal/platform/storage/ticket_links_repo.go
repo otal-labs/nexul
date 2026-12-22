@@ -100,15 +100,8 @@ func (r *TicketsRepo) SameWorkspace(ctx context.Context, projectA, projectB stri
 func (r *TicketsRepo) PutLink(ctx context.Context, link tickets.TicketLink, changes []tickets.Change, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		if link.Kind == tickets.LinkFoundIn {
-			if _, err := q.DeleteTicketFoundIn(ctx, link.TicketID); err != nil {
-				return fmt.Errorf("clear found-in on ticket %s: %w", link.TicketID, err)
-			}
-		}
-		if link.Kind == tickets.LinkParent {
-			if _, err := q.DeleteTicketParent(ctx, link.TicketID); err != nil {
-				return fmt.Errorf("clear parent of ticket %s: %w", link.TicketID, err)
-			}
+		if _, err := deleteOnlyLink(ctx, q, link.TicketID, link.Kind); err != nil {
+			return fmt.Errorf("clear %s of ticket %s: %w", link.Kind, link.TicketID, err)
 		}
 		if err := insertTicketLink(ctx, q, link); err != nil {
 			return err
@@ -182,14 +175,11 @@ func (r *TicketsRepo) DeleteLink(ctx context.Context, link tickets.TicketLink, u
 		var n int64
 		var freed []eventbus.OutboxEvent
 		var err error
-		if link.Kind == tickets.LinkFoundIn {
-			n, err = q.DeleteTicketFoundIn(ctx, link.TicketID)
-		}
 		if link.Kind == tickets.LinkBlockedBy {
 			n, freed, err = deleteBlocker(ctx, q, link, unblocked)
 		}
-		if link.Kind == tickets.LinkParent {
-			n, err = q.DeleteTicketParent(ctx, link.TicketID)
+		if link.Kind != tickets.LinkBlockedBy {
+			n, err = deleteOnlyLink(ctx, q, link.TicketID, link.Kind)
 		}
 		if err != nil {
 			return fmt.Errorf("delete %s link on ticket %s: %w", link.Kind, link.TicketID, err)
@@ -206,6 +196,22 @@ func (r *TicketsRepo) DeleteLink(ctx context.Context, link tickets.TicketLink, u
 	return removed, err
 }
 
+// deleteOnlyLink removes the one found_in or parent link a ticket may have, if it is of that kind.
+func deleteOnlyLink(ctx context.Context, q *sqlcgen.Queries, ticketID string, kind tickets.LinkKind) (int64, error) {
+	var gone []sql.NullString
+	var err error
+	if kind == tickets.LinkFoundIn {
+		gone, err = q.DeleteTicketFoundIn(ctx, ticketID)
+	}
+	if kind == tickets.LinkParent {
+		gone, err = q.DeleteTicketParent(ctx, ticketID)
+	}
+	for _, target := range gone {
+		err = errors.Join(err, settleLink(ctx, q, tickets.TicketLink{TicketID: ticketID, Kind: kind, TargetID: target.String}))
+	}
+	return int64(len(gone)), err
+}
+
 // deleteBlocker removes a blocked-by link, with unblocked's events when it was the ticket's last open blocker.
 func deleteBlocker(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketLink, unblocked tickets.UnblockedEvents) (int64, []eventbus.OutboxEvent, error) {
 	freed, err := freedBy(ctx, q, link.TargetID, link.TicketID, unblocked)
@@ -213,7 +219,7 @@ func deleteBlocker(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketL
 		return 0, nil, err
 	}
 	n, err := q.DeleteTicketBlocker(ctx, sqlcgen.DeleteTicketBlockerParams{TicketID: link.TicketID, TargetID: nullString(link.TargetID)})
-	return n, freed, err
+	return n, freed, errors.Join(err, settleLink(ctx, q, link))
 }
 
 // freedByDone builds unblocked's events when moving blocker id into status takes it from an open stage to done.
