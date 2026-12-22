@@ -23,7 +23,18 @@ type Install struct {
 	CreatedAt     time.Time  `json:"created_at"`
 	RevokedAt     *time.Time `json:"revoked_at,omitempty"`
 	// InstallerInactive is whoever installed it disabled or removed, which stops its token and its webhook.
-	InstallerInactive bool `json:"-"`
+	InstallerInactive bool `json:"installer_inactive,omitempty"`
+	// Topics and LastDelivery are read with the list only.
+	Topics       []string      `json:"topics,omitempty"`
+	LastDelivery *LastDelivery `json:"last_delivery,omitempty"`
+}
+
+// LastDelivery is how an install's newest delivery stands: which topic and when, never what it carried.
+type LastDelivery struct {
+	Topic     string         `json:"topic"`
+	Status    DeliveryStatus `json:"status"`
+	CreatedAt time.Time      `json:"created_at"`
+	LastError string         `json:"last_error,omitempty"`
 }
 
 // IntegrationToken is a scoped credential minted at install (ADR 0043); only its hash is stored, the raw value shown once.

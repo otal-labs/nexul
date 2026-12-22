@@ -116,28 +116,50 @@ func (q *Queries) GetIntegrationTokenByHash(ctx context.Context, tokenHash strin
 }
 
 const listIntegrationInstalls = `-- name: ListIntegrationInstalls :many
-SELECT id, name, trust_tier, webhook_url, webhook_secret, scopes, created_by, created_at, revoked_at FROM integration_installs ORDER BY created_at
+SELECT i.id, i.name, i.trust_tier, i.webhook_url, i.webhook_secret, i.scopes, i.created_by, i.created_at, i.revoked_at, EXISTS (SELECT 1 FROM users u WHERE u.id = i.created_by AND u.account_status <> 'active') AS installer_inactive,
+    CAST((SELECT json_group_array(topic) FROM (SELECT s.topic FROM integration_subscriptions s WHERE s.install_id = i.id ORDER BY s.topic)) AS TEXT) AS topics,
+    d.topic AS last_topic, d.status AS last_status, d.created_at AS last_at, d.last_error
+FROM integration_installs i
+LEFT JOIN integration_deliveries d ON d.id = (SELECT x.id FROM integration_deliveries x WHERE x.install_id = i.id ORDER BY x.created_at DESC, x.id DESC LIMIT 1)
+ORDER BY i.created_at
 `
 
-func (q *Queries) ListIntegrationInstalls(ctx context.Context) ([]IntegrationInstall, error) {
+type ListIntegrationInstallsRow struct {
+	IntegrationInstall IntegrationInstall
+	InstallerInactive  bool
+	Topics             string
+	LastTopic          sql.NullString
+	LastStatus         sql.NullString
+	LastAt             sql.NullInt64
+	LastError          sql.NullString
+}
+
+// Each with the topics it hears and its newest delivery, in one statement however many there are.
+func (q *Queries) ListIntegrationInstalls(ctx context.Context) ([]ListIntegrationInstallsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listIntegrationInstalls)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []IntegrationInstall
+	var items []ListIntegrationInstallsRow
 	for rows.Next() {
-		var i IntegrationInstall
+		var i ListIntegrationInstallsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.TrustTier,
-			&i.WebhookUrl,
-			&i.WebhookSecret,
-			&i.Scopes,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.RevokedAt,
+			&i.IntegrationInstall.ID,
+			&i.IntegrationInstall.Name,
+			&i.IntegrationInstall.TrustTier,
+			&i.IntegrationInstall.WebhookUrl,
+			&i.IntegrationInstall.WebhookSecret,
+			&i.IntegrationInstall.Scopes,
+			&i.IntegrationInstall.CreatedBy,
+			&i.IntegrationInstall.CreatedAt,
+			&i.IntegrationInstall.RevokedAt,
+			&i.InstallerInactive,
+			&i.Topics,
+			&i.LastTopic,
+			&i.LastStatus,
+			&i.LastAt,
+			&i.LastError,
 		); err != nil {
 			return nil, err
 		}

@@ -1,0 +1,71 @@
+import { useState } from "react";
+
+import { IntegrationEventsDialog } from "@/components/integration/IntegrationEventsDialog";
+import { RowActionsMenu } from "@/components/settings/RowActionsMenu";
+import { ColorDot, SettingsListRow } from "@/components/settings/SettingsListRow";
+import { statusDotFor, type SettingsStatusTone } from "@/components/settings/SettingsStatus";
+import { useRemoveIntegration } from "@/hooks/IntegrationHooks";
+import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
+import type { Integration, IntegrationDeliveryStatus } from "@/models/Integration";
+import { formatRelativeTime } from "@/utils/TimeUtility";
+
+const DELIVERY: Record<IntegrationDeliveryStatus, { word: string; tone: SettingsStatusTone }> = {
+  pending: { word: "sending since", tone: "info" },
+  delivered: { word: "delivered", tone: "success" },
+  failed: { word: "retrying since", tone: "warning" },
+  dead: { word: "failed", tone: "destructive" },
+};
+
+const lastDelivery = ({ last_delivery: last }: Integration) => (last ? `${DELIVERY[last.status].word} ${formatRelativeTime(last.created_at)}` : "nothing sent yet");
+
+const dot = ({ installer_inactive: stopped, last_delivery: last }: Integration) => {
+  if (stopped) return statusDotFor("muted", true);
+  return statusDotFor(last ? DELIVERY[last.status].tone : "muted");
+};
+
+const meta = ({ webhook_url: url, topics = [], installer_inactive: stopped }: Integration) => {
+  if (stopped) return "Stopped: the account that added it isn't active";
+  if (!url) return "no webhook, token only";
+  return `${new URL(url).host} · ${topics.length} ${topics.length === 1 ? "event" : "events"}`;
+};
+
+export const IntegrationRow = ({ integration }: { integration: Integration }) => {
+  const [eventsOpen, setEventsOpen] = useState(false);
+  const { open: confirm } = useConfirmationDialog();
+  const remove = useRemoveIntegration();
+
+  const onRemove = async () => {
+    const ok = await confirm({
+      title: `Remove ${integration.name}?`,
+      message: "Its token stops working and it hears nothing more, at once. This can't be undone: adding it again makes a new token and secret.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (ok) remove.mutate(integration.id);
+  };
+
+  return (
+    <SettingsListRow
+      lead={<ColorDot className={dot(integration)} />}
+      name={
+        <span className="truncate" title={integration.name}>
+          {integration.name}
+        </span>
+      }
+      meta={meta(integration)}
+      count={lastDelivery(integration)}
+      actions={
+        <>
+          <RowActionsMenu
+            subject={integration.name}
+            actions={[
+              { label: "Events", permission: "integrations:write", verb: "change an integration's events", disabled: !integration.webhook_url, hint: integration.webhook_url ? undefined : "It has no webhook URL", onSelect: () => setEventsOpen(true) },
+              { label: "Remove", destructive: true, permission: "integrations:delete", verb: "remove integrations", onSelect: () => void onRemove() },
+            ]}
+          />
+          <IntegrationEventsDialog integration={integration} open={eventsOpen} onOpenChange={setEventsOpen} />
+        </>
+      }
+    />
+  );
+};

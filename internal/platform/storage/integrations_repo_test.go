@@ -2,6 +2,9 @@ package storage
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -151,6 +154,40 @@ func TestIntegrationSubscriptionsRepo(t *testing.T) {
 		err := subRepo.Remove(ctx, "i1", "ticket.created")
 		require.Error(t, err)
 	})
+}
+
+// The list says of each install what it hears, how its newest delivery stands and whether its installer is gone.
+func TestIntegrationInstallsRepo_List_SaysWhatEachHearsAndItsNewestDelivery(t *testing.T) {
+	store := newTestStore(t)
+	ctx := t.Context()
+	now := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
+	_, err := store.db.ExecContext(ctx, `INSERT INTO users (id, login, account_status, created_at, updated_at) VALUES ('u-gone', 'bob', 'disabled', 1, 1)`)
+	require.NoError(t, err)
+	for i, by := range map[string]string{"i1": "u", "i2": "u-gone"} {
+		require.NoError(t, store.IntegrationInstalls.Create(ctx, &integrations.Install{ID: i, Name: i, TrustTier: integrations.TrustCommunity, CreatedBy: by, CreatedAt: now,
+			Scopes: []integrations.Scope{integrations.ScopeEventsRead}}))
+	}
+	for _, topic := range []string{"ticket.created", "doc.created"} {
+		require.NoError(t, store.IntegrationSubs.Add(ctx, integrations.Subscription{InstallID: "i1", Topic: topic, CreatedAt: now}))
+	}
+	for i, topic := range []string{"ticket.created", "doc.created"} {
+		id := fmt.Sprintf("d%d", i)
+		require.NoError(t, store.IntegrationDeliveries.Create(ctx, &integrations.Delivery{ID: id, InstallID: "i1", Topic: topic, EventID: id, Payload: []byte(`{}`),
+			Status: integrations.DeliveryPending, NextAttemptAt: now, CreatedAt: now.Add(time.Duration(i) * time.Minute)}))
+	}
+	require.NoError(t, store.IntegrationDeliveries.MarkDead(ctx, "d1", "webhook returned 500"))
+
+	got, err := store.IntegrationInstalls.List(ctx)
+
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	slices.SortFunc(got, func(a, b *integrations.Install) int { return strings.Compare(a.ID, b.ID) })
+	assert.Equal(t, []string{"doc.created", "ticket.created"}, got[0].Topics)
+	assert.Equal(t, &integrations.LastDelivery{Topic: "doc.created", Status: integrations.DeliveryDead, CreatedAt: now.Add(time.Minute), LastError: "webhook returned 500"}, got[0].LastDelivery)
+	assert.False(t, got[0].InstallerInactive)
+	assert.Empty(t, got[1].Topics)
+	assert.Nil(t, got[1].LastDelivery)
+	assert.True(t, got[1].InstallerInactive, "its installer's account is disabled")
 }
 
 func TestIntegrationDeliveriesRepo(t *testing.T) {
