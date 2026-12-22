@@ -3579,6 +3579,21 @@
       "compose_path": {
         "type": "string"
       },
+      "compose_file": {
+        "type": "string",
+        "description": "The compose file of a stack made from a service template, deployed with no repository; its values stay in env."
+      },
+      "new_volumes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The Docker volumes a stack made from a service template makes on this machine for the first time; the runner refuses the deploy when another stack left one of that name."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The deploying stack's id, sent with new_volumes."
+      },
       "network": {
         "type": "string"
       },
@@ -11654,6 +11669,10 @@
               "type": "string"
             }
           },
+          "template": {
+            "type": "string",
+            "description": "The bundled service template the stack was made from, such as postgres; empty for any other stack."
+          },
           "build_source": {
             "type": "object",
             "properties": {
@@ -12009,6 +12028,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "template": {
+            "type": "string",
+            "description": "The bundled service template the stack was made from, such as postgres; empty for any other stack."
           },
           "build_source": {
             "type": "object",

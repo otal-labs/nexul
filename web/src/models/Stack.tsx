@@ -73,6 +73,8 @@ export interface Stack {
   env?: Record<string, string>;
   // The server emptied every env and override value for this reader; only the keys are real.
   env_masked?: boolean;
+  // The bundled service template it was made from; gone once a repository is attached.
+  template?: string;
   docker_network?: string;
   ports?: string[];
   mounts?: string[];
@@ -148,14 +150,16 @@ export interface Deploy {
 export const deployCommit = (deploy: Pick<Deploy, "commit" | "ref">): string =>
   deploy.commit || (deploy.ref && /^[0-9a-f]{40}$/.test(deploy.ref) ? deploy.ref : "");
 
-export const isRetryable = (deploy: Pick<Deploy, "status" | "commit" | "ref" | "image">): boolean =>
-  deploy.status === DeployStatus.Failed && !!(deploy.commit || deploy.ref || deploy.image);
+export const isRetryable = (deploy: Pick<Deploy, "status" | "commit" | "ref" | "image">, stack: Pick<Stack, "template">): boolean =>
+  deploy.status === DeployStatus.Failed && !!(deploy.commit || deploy.ref || deploy.image || stack.template);
 
-// What "Deploy now" asks for: a build of the branch when a repository is attached, else the running image of a run stack.
+// What "Deploy now" asks for: a build of the branch when a repository is attached, nothing more for a template's stack,
+// else the running image of a run stack.
 export const deployNowInput = (
-  stack: Pick<Stack, "build_source" | "strategy">,
+  stack: Pick<Stack, "build_source" | "strategy" | "template">,
   image: string | undefined,
-): { ref: string } | { image: string } | undefined => {
+): { ref?: string; image?: string } | undefined => {
+  if (stack.template) return {};
   if (stack.build_source) return stack.build_source.branch ? { ref: stack.build_source.branch } : undefined;
   return stack.strategy === DeployStrategy.Run && image ? { image } : undefined;
 };
@@ -266,4 +270,5 @@ export interface StackDeployRef {
   kind: string;
 }
 
-export type CreateStackResponse = Stack & { deploy?: StackDeployRef };
+// deploy_error is why the first deploy of a stack made from a template did not start; the stack exists all the same.
+export type CreateStackResponse = Stack & { deploy?: StackDeployRef; deploy_error?: string };

@@ -4,6 +4,7 @@ import { useShallow } from "zustand/react/shallow";
 
 import { RepositoryScanError } from "@/components/wizard/RepositoryScanError";
 import { RepositorySearch } from "@/components/wizard/RepositorySearch";
+import { TemplateDoorLink } from "@/components/wizard/TemplateDoorLink";
 import { TestsLocationChoice } from "@/components/wizard/TestsLocationChoice";
 import { WizardFooter } from "@/components/wizard/WizardFooter";
 import { WizardManualDockerfile } from "@/components/wizard/WizardManualDockerfile";
@@ -104,7 +105,7 @@ export const WizardRepositoryStep = ({ onDone, onBack }: WizardRepositoryStepPro
         </section>
         {asksTests && <TestsLocationChoice />}
       </div>
-      <WizardFooter onBack={onBack} />
+      <WizardFooter onBack={onBack} skip={<TemplateDoorLink />} />
     </div>
   );
 };

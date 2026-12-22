@@ -143,11 +143,16 @@ type DeployRequestedEvent struct {
 	Repo     string            `json:"repo,omitempty"`
 	Ref      string            `json:"ref,omitempty"`
 	// ComposePath is the stack's compose file, relative to the checkout.
-	ComposePath string   `json:"compose_path,omitempty"`
-	Network     string   `json:"network,omitempty"`
-	Ports       []string `json:"ports,omitempty"`
-	Mounts      []string `json:"mounts,omitempty"`
-	Command     []string `json:"command,omitempty"`
+	ComposePath string `json:"compose_path,omitempty"`
+	// ComposeFile is a template stack's whole compose file, which the runner writes and ups with no checkout.
+	ComposeFile string `json:"compose_file,omitempty" jsonschema:"The compose file of a stack made from a service template, deployed with no repository; its values stay in env."`
+	// NewVolumes and StackID go with ComposeFile until the stack has come up on its machine: a volume of that name is not its own.
+	NewVolumes []string `json:"new_volumes,omitempty" jsonschema:"The Docker volumes a stack made from a service template makes on this machine for the first time; the runner refuses the deploy when another stack left one of that name."`
+	StackID    string   `json:"stack_id,omitempty" jsonschema:"The deploying stack's id, sent with new_volumes."`
+	Network    string   `json:"network,omitempty"`
+	Ports      []string `json:"ports,omitempty"`
+	Mounts     []string `json:"mounts,omitempty"`
+	Command    []string `json:"command,omitempty"`
 	// Dockerfile is the repo-relative file a run-strategy build builds from the cloned checkout.
 	Dockerfile string `json:"dockerfile,omitempty"`
 	// StackSlug names the compose project / run container and the checkout under StackRoot.
@@ -351,6 +356,9 @@ func (r DeployRequest) toEvent(d *Deploy, stack *Stack, gatewayContainer string,
 		TriggeredBy:      d.TriggeredBy,
 		RequestedAt:      d.CreatedAt,
 		SecretManagers:   secretref.Schemes(stack.Env),
+	}
+	if stack.ComposeFile != "" {
+		ev.ComposeFile = composeFor(stack.ComposeFile, stack.Env)
 	}
 	if bs := stack.BuildSource; bs != nil {
 		ev.Repo = bs.RepoOwner + "/" + bs.RepoName

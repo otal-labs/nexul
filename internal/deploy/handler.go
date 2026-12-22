@@ -38,6 +38,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/stacks", h.createStack)
 	mux.HandleFunc("GET /api/stacks", h.listStacks)
 	mux.HandleFunc("GET /api/stacks/catalog", h.catalog)
+	mux.HandleFunc("GET /api/stacks/templates", h.serviceTemplates)
 	mux.HandleFunc("GET /api/stacks/{id}", h.getStack)
 	mux.HandleFunc("PATCH /api/stacks/{id}", h.updateStack)
 	mux.HandleFunc("DELETE /api/stacks/{id}", h.deleteStack)
@@ -221,6 +222,8 @@ type createStackRequest struct {
 type createStackResponse struct {
 	*Stack
 	Deploy *Deploy `json:"deploy,omitempty"`
+	// DeployError is why the first deploy of a stack made from a template did not start; the stack exists all the same.
+	DeployError string `json:"deploy_error,omitempty"`
 }
 
 func (h *Handler) createStack(w http.ResponseWriter, r *http.Request) {
@@ -231,6 +234,10 @@ func (h *Handler) createStack(w http.ResponseWriter, r *http.Request) {
 	}
 	opts := CreateStackOptions{LinkRepository: req.LinkRepository, Deploy: req.Deploy, Ref: req.Ref, TriggeredBy: triggeredBy(r)}
 	stack, d, err := h.svc.CreateStackWithOptions(r.Context(), req.Stack, req.Declared, opts)
+	if err != nil && stack != nil && stack.Template != "" {
+		httpx.WriteJSON(w, http.StatusCreated, createStackResponse{Stack: stack, DeployError: httpx.Message(err)})
+		return
+	}
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -277,6 +284,11 @@ func (h *Handler) setCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	list, err := h.svc.SetCampaign(r.Context(), r.PathValue("id"), ScorecardRule(r.PathValue("rule")), CampaignChange{PlayID: req.PlayID, Enabled: req.Enabled})
 	httpx.Reply(w, http.StatusOK, list, err)
+}
+
+func (h *Handler) serviceTemplates(w http.ResponseWriter, _ *http.Request) {
+	templates, err := h.svc.ServiceTemplates()
+	httpx.Reply(w, http.StatusOK, templates, err)
 }
 
 // stackResponse wraps a stack with its branch deployments so the SPA renders both from one fetch.

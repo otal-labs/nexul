@@ -145,6 +145,7 @@ func (r *StacksRepo) Update(ctx context.Context, stack *deploy.Stack, evts ...ev
 			ErrorRateEnabled: boolToInt(stack.ErrorRate.Enabled), ErrorRatePercent: stack.ErrorRate.Percent,
 			ErrorRateMinutes: int64(stack.ErrorRate.Minutes), ErrorRateMinRequests: int64(stack.ErrorRate.MinRequests),
 			CrashNoticeConversationID: stack.CrashNoticeConversationID, CrashNoticeBotID: stack.CrashNoticeBotID,
+			Template: stack.Template, ComposeFile: stack.ComposeFile,
 			UpdatedAt: stack.UpdatedAt.Unix(), ID: stack.ID,
 		})
 		if err != nil {
@@ -197,6 +198,7 @@ func insertStack(ctx context.Context, q *sqlcgen.Queries, encKey []byte, stack *
 		ErrorRateEnabled: boolToInt(stack.ErrorRate.Enabled), ErrorRatePercent: stack.ErrorRate.Percent,
 		ErrorRateMinutes: int64(stack.ErrorRate.Minutes), ErrorRateMinRequests: int64(stack.ErrorRate.MinRequests),
 		CrashNoticeConversationID: stack.CrashNoticeConversationID, CrashNoticeBotID: stack.CrashNoticeBotID,
+		Template: stack.Template, ComposeFile: stack.ComposeFile,
 		CreatedAt: stack.CreatedAt.Unix(), UpdatedAt: stack.UpdatedAt.Unix(),
 	})
 	if err != nil {
@@ -221,6 +223,8 @@ func toStack(encKey []byte, row sqlcgen.Stack) (*deploy.Stack, error) {
 		CrashTickets:              row.CrashTickets != 0,
 		CrashNoticeConversationID: row.CrashNoticeConversationID,
 		CrashNoticeBotID:          row.CrashNoticeBotID,
+		Template:                  row.Template,
+		ComposeFile:               row.ComposeFile,
 		ErrorRate: deploy.ErrorRateRule{
 			Enabled: row.ErrorRateEnabled != 0, Percent: row.ErrorRatePercent, Minutes: int(row.ErrorRateMinutes), MinRequests: int(row.ErrorRateMinRequests),
 		}.WithDefaults(),

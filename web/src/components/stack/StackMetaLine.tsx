@@ -44,9 +44,16 @@ export const StackMetaLine = ({ stack, image }: StackMetaLineProps) => {
       <Fact title="Runner" value={stack.machine}>
         <span className="truncate">{stack.machine}</span>
       </Fact>
-      <Fact title="Strategy" value={stack.compose_path ? `${stack.strategy} ${stack.compose_path}` : stack.strategy}>
-        <span className="truncate">{stack.compose_path ? `${stack.strategy} ${fileName(stack.compose_path)}` : stack.strategy}</span>
-      </Fact>
+      {stack.template && (
+        <Fact title="Template" value={stack.template}>
+          <span className="truncate">{stack.template} template</span>
+        </Fact>
+      )}
+      {!stack.template && (
+        <Fact title="Strategy" value={stack.compose_path ? `${stack.strategy} ${stack.compose_path}` : stack.strategy}>
+          <span className="truncate">{stack.compose_path ? `${stack.strategy} ${fileName(stack.compose_path)}` : stack.strategy}</span>
+        </Fact>
+      )}
       {repo && (
         <Fact wide title="Repository" value={branch ? `${repo} ${branch}` : repo}>
           <span className="truncate">{repo}</span>

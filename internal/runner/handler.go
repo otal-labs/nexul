@@ -721,6 +721,10 @@ func (h *Handler) sayWaiting(ctx context.Context, req DeployRequestedEvent, text
 // dispatchOne assigns a pending request to a runner that looked free. The request stays pending when it cannot be
 // prepared, when the runner is not free any more, or when the runner cannot be reached.
 func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequestedEvent, env map[string]string) {
+	if req.ComposeFile != "" && !takesComposeFile(c.version) {
+		h.prepareFailed(ctx, req, apperrs.Fatal(fmt.Errorf("the runner %s is too old to deploy a template; it updates itself, then deploy again", c.name)))
+		return
+	}
 	frame, err := h.buildFrame(ctx, req, env)
 	if err != nil {
 		h.prepareFailed(ctx, req, err)
@@ -744,6 +748,11 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 		h.failDeploy(ctx, req.ID, DeployErrorCancelled)
 	}
 }
+
+// lastWithoutComposeFile is the newest release whose runner drops a deploy with a compose file and no image, unanswered.
+const lastWithoutComposeFile = lastWithout0124
+
+func takesComposeFile(v string) bool { return v != "" && version.Newer(v, lastWithoutComposeFile) }
 
 // claim moves a pending deploy to c under h.mu, so a cancel sees it in one place or the other. Building the frame can
 // take a minute, so both are looked at again here: c may have taken other work or gone away, the deploy been cancelled or

@@ -138,6 +138,28 @@ const RollbackButton = ({ stack, image, deployPending, rollback }: RollbackButto
   );
 };
 
+// A template's stack has one thing to deploy: the compose file it was made with, with the environment as it is now.
+const TemplateDeployButton = ({ stack, deploy }: BuildRefFormProps) => {
+  const answer = useStackActions(stack);
+  const navigate = useNavigate();
+  const wsPath = useWorkspacePath();
+  return (
+    <ActionButton
+      permission="deploys:write"
+      projectId={stack.project_id || undefined}
+      answer={answer("deploys:write")}
+      verb="deploy"
+      type="button"
+      size="sm"
+      icon={RocketIcon}
+      loading={deploy.isPending}
+      onClick={() => deploy.mutate({ stackId: stack.id }, { onSuccess: (created) => void navigate(wsPath(deployPath(created))) })}
+    >
+      Deploy
+    </ActionButton>
+  );
+};
+
 const NO_WAY = "This stack has no repository to build from and nothing running to redeploy.";
 
 // One way to get the next version per stack shape: build from a ref (repo attached), redeploy the running image
@@ -153,6 +175,7 @@ export const StackDeployButton = ({ stack, lastHealthy, image }: StackDeployButt
   const rollbackImage = lastHealthy?.image;
   const nothing = !canBuild && !canRedeploy && !rollbackImage;
 
+  if (stack.template) return <TemplateDeployButton stack={stack} deploy={deploy} />;
   return (
     <>
       {nothing && (

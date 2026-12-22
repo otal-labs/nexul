@@ -240,6 +240,11 @@ type DeployRequestedEvent struct {
 	Dockerfile string `json:"dockerfile,omitempty"`
 	// ComposePath is the compose file's path relative to the checkout; also the compose project's `-f` flag.
 	ComposePath string `json:"compose_path,omitempty"`
+	// ComposeFile is the whole compose file of a stack with no repository; the runner writes it out itself (ADR 0370).
+	ComposeFile string `json:"compose_file,omitempty"`
+	// NewVolumes are volumes the stack with StackID has never had up here, so one that exists is someone else's.
+	NewVolumes []string `json:"new_volumes,omitempty"`
+	StackID    string   `json:"stack_id,omitempty"`
 	// StackSlug names the compose project / run container and the checkout under StackRoot.
 	StackSlug string `json:"stack_slug,omitempty"`
 	// StackRoot is the machine-wide checkout root the persistent checkout lives under.
@@ -325,6 +330,9 @@ func (r DeployRequestedEvent) toFrame(env map[string]string) (Frame, error) {
 			Env:              env,
 			Strategy:         r.Strategy,
 			ComposePath:      r.ComposePath,
+			ComposeFile:      r.ComposeFile,
+			NewVolumes:       r.NewVolumes,
+			StackID:          r.StackID,
 			Network:          r.Network,
 			Ports:            r.Ports,
 			Mounts:           r.Mounts,

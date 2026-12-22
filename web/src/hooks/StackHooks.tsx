@@ -16,6 +16,7 @@ import { api, errorMessage } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
 import { refetchDeployHistory, type DeployFrame } from "@/hooks/DeployHooks";
 import { useFetchGateways } from "@/hooks/DnsHooks";
+import type { ServiceTemplate } from "@/models/ServiceTemplate";
 import type { Container, CreateStackInput, CreateStackResponse, Deploy, Stack, StackRequests, StackWithBranches } from "@/models/Stack";
 import { machineNetworks, type MachineNetwork } from "@/utils/MachineNetworkUtility";
 import { followEach, type LiveFollower } from "@/lib/live";
@@ -55,6 +56,14 @@ export const useFetchCatalog = ({ query, projectId, health, failing }: CatalogFi
     placeholderData: keepPreviousData,
   });
 };
+
+// The templates ship with the server, so one read lasts until the page is loaded again.
+export const useFetchServiceTemplates = () =>
+  useQuery({
+    queryKey: ["getServiceTemplates"],
+    queryFn: async () => (await api.get<ServiceTemplate[]>("/api/stacks/templates")).data,
+    staleTime: Infinity,
+  });
 
 export const useFetchStack = (id: string | undefined) =>
   useQuery({

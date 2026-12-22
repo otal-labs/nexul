@@ -9,6 +9,7 @@ import { FormInput } from "@/components/FormInput";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ActionButton } from "@/components/action/ActionButton";
 import { WizardFooter } from "@/components/wizard/WizardFooter";
+import { TemplateDoorLink } from "@/components/wizard/TemplateDoorLink";
 import { WizardSkipLink } from "@/components/wizard/WizardSkipLink";
 import { CandidateChoice } from "@/components/wizard/CandidateChoice";
 import { declaredFrom } from "@/components/wizard/declaredFrom";
@@ -187,7 +188,15 @@ export const WizardServiceStep = ({ onDone, onBack, onSkip }: WizardServiceStepP
       {candidatePicker}
       <FormInput control={form.control} name="name" label="Name" placeholder="e.g. web" />
       <MachinePicker control={form.control} name="machine" />
-      <WizardFooter onBack={onBack} skip={onSkip && <WizardSkipLink onClick={onSkip} />}>
+      <WizardFooter
+        onBack={onBack}
+        skip={
+          <>
+            <TemplateDoorLink />
+            {onSkip && <WizardSkipLink onClick={onSkip} />}
+          </>
+        }
+      >
         <ActionButton permission={writes} projectId={projectId} verb={envStepFollows ? "create stacks" : "create stacks and deploy"} type="submit" form={formId} loading={createStack.isPending}>
           {envStepFollows ? "Create" : "Create & deploy"}
         </ActionButton>
