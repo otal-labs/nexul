@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // The bounds of a lease and its length when none is asked for (ADR 0260).
@@ -147,22 +148,16 @@ func (s *Service) LapseClaims(ctx context.Context) (time.Duration, error) {
 
 // RunClaimExpiry lapses claims as they fall due: it sleeps until the next deadline and wakes early on a ticket commit,
 // which may have taken or renewed one. It never polls.
-func (s *Service) RunClaimExpiry(ctx context.Context, wake func() <-chan struct{}, logger *slog.Logger) {
+func (s *Service) RunClaimExpiry(ctx context.Context, commits func() <-chan struct{}, logger *slog.Logger) {
 	for {
-		committed := wake()
+		committed := commits()
 		wait, err := s.LapseClaims(ctx)
 		if err != nil {
 			logger.Error("lapse ticket claims", "error", err)
 			wait = time.Minute
 		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if !wake.Sleep(ctx, wait, committed) {
 			return
-		case <-committed:
-		case <-timer.C:
 		}
-		timer.Stop()
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 const (
@@ -67,23 +68,17 @@ func (s *NotificationService) SetShippedDigest(ctx context.Context, userID strin
 
 // RunShippedDigestLoop files each subscriber's weekly digest once their week ends, sleeping until the next one does or a
 // commit turns someone on, until ctx ends.
-func (s *NotificationService) RunShippedDigestLoop(ctx context.Context, wake func() <-chan struct{}, logger *slog.Logger) {
+func (s *NotificationService) RunShippedDigestLoop(ctx context.Context, commits func() <-chan struct{}, logger *slog.Logger) {
 	for {
-		committed := wake()
+		committed := commits()
 		wait, err := s.FileShippedDigests(ctx)
 		if err != nil {
 			logger.Error("file shipped digests", "error", err)
 			wait = shippedRetry
 		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if !wake.Sleep(ctx, max(wait, 0), committed) {
 			return
-		case <-committed:
-		case <-timer.C:
 		}
-		timer.Stop()
 	}
 }
 

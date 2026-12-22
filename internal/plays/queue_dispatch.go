@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 const (
@@ -176,27 +177,10 @@ func (r *Runner) RunQueue(ctx context.Context) {
 			r.log.Error("plays: dispatch the run queue", "error", err)
 			wait = queueRetry
 		}
-		if !r.waitForKick(ctx, wait) {
+		if !wake.Sleep(ctx, wait, r.kick) {
 			return
 		}
 	}
-}
-
-// waitForKick waits out wait (forever when negative) or a kick, and reports false once ctx ends.
-func (r *Runner) waitForKick(ctx context.Context, wait time.Duration) bool {
-	var timeout <-chan time.Time
-	if wait >= 0 {
-		timer := time.NewTimer(wait)
-		defer timer.Stop()
-		timeout = timer.C
-	}
-	select {
-	case <-ctx.Done():
-		return false
-	case <-timeout:
-	case <-r.kick:
-	}
-	return true
 }
 
 // queuePass is one pass's clock and the earliest time an item it held back may go.

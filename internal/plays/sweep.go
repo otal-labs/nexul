@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 const (
@@ -140,14 +141,8 @@ func (r *Runner) RunSchedules(ctx context.Context) {
 			r.log.Error("plays: fire the schedules", "error", err)
 			wait = queueRetry
 		}
-		timer := time.NewTimer(min(wait, scheduleFallback))
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if !wake.Sleep(ctx, min(wait, scheduleFallback), r.scheduleKick) {
 			return
-		case <-timer.C:
-		case <-r.scheduleKick:
-			timer.Stop()
 		}
 	}
 }

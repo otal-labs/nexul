@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // TrialWindow is the default time a person has to confirm a change on trial; the instance setting may lengthen it.
@@ -242,22 +243,16 @@ func (s *Service) ConfirmTrial(own identity.OwnDevice, trialID string) (*Trial, 
 
 // RunTrialLoop reverts each trial at its deadline; it reads the next deadline from the store, so a restart resumes
 // the countdown, and a commit (a new trial or a confirm) wakes it to read again.
-func (s *Service) RunTrialLoop(ctx context.Context, wake func() <-chan struct{}, logger *slog.Logger) {
+func (s *Service) RunTrialLoop(ctx context.Context, commits func() <-chan struct{}, logger *slog.Logger) {
 	for {
-		committed := wake()
+		committed := commits()
 		wait, err := s.RevertDueTrials(ctx)
 		if err != nil {
 			logger.Error("revert dns trials", "error", err)
 		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if !wake.Sleep(ctx, wait, committed) {
 			return
-		case <-committed:
-		case <-timer.C:
 		}
-		timer.Stop()
 	}
 }
 

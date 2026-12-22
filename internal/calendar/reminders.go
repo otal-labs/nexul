@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 const (
@@ -16,23 +18,17 @@ const (
 
 // RunReminderLoop sends each reminder when it falls due, sleeping until the next one or a commit that may plan an
 // earlier one, until ctx ends.
-func (s *Service) RunReminderLoop(ctx context.Context, wake func() <-chan struct{}, logger *slog.Logger) {
+func (s *Service) RunReminderLoop(ctx context.Context, commits func() <-chan struct{}, logger *slog.Logger) {
 	for {
-		committed := wake()
+		committed := commits()
 		wait, err := s.SendReminders(ctx)
 		if err != nil {
 			logger.Error("send calendar reminders", "error", err)
 			wait = reminderRetry
 		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if !wake.Sleep(ctx, wait, committed) {
 			return
-		case <-committed:
-		case <-timer.C:
 		}
-		timer.Stop()
 	}
 }
 
