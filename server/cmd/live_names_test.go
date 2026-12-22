@@ -3,19 +3,33 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/outbox"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
+	"github.com/otal-labs/nexul/internal/platform/live"
+	"github.com/otal-labs/nexul/internal/platform/opensocket/opensockettest"
+	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/tenancy"
 )
@@ -62,6 +76,110 @@ func TestStackDeletedFrame_ReachesWhoeverReadTheStack(t *testing.T) {
 	}
 	assert.Empty(t, sent[uReader], "a rule on the stack kept them out")
 	assert.Empty(t, sent[uOutsider], "someone in another workspace")
+}
+
+// TestStackDeletedFrame_HeldForASocketStillOpening_KeepsItsAudience: a stack's deleted frame held for sockets still opening reaches its former reader
+// and not someone a rule kept out, who gets only the next frame; neither is sent the list.
+func TestStackDeletedFrame_HeldForASocketStillOpening_KeepsItsAudience(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	now := time.Now()
+	require.NoError(t, f.store.Stacks.Create(t.Context(), &deploy.Stack{ID: "stack-shop", ProjectID: pGeneral, Name: "shop", Slug: "shop", Machine: "m1", Strategy: deploy.StrategyRun, CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, f.store.Access.Set(t.Context(), "stack", "stack-shop", uReader, nil, grant("stacks:read")))
+	hub := live.New(nil)
+	audience, _ := liveAudienceMemo(f.svc)
+	hub.SetAudience(audience)
+	mark := hub.Mark(time.Minute)
+
+	require.NoError(t, f.svc.deploySvc.DeleteStack(as(uOwner), "stack-shop"))
+	var stored json.RawMessage
+	require.NoError(t, f.db.QueryRow(`SELECT payload FROM outbox WHERE topic = ?`, deploy.TopicStackDeleted).Scan(&stored))
+	require.Contains(t, string(stored), uOverwrite, "the server's own copy names the readers")
+	payload, people := eventbus.SplitAudience(stored)
+	for _, frame := range liveFrames(eventbus.Event{Topic: deploy.TopicStackDeleted, Payload: payload, Audience: people}) {
+		require.NoError(t, hub.Publish(t.Context(), deploy.TopicStackDeleted, frame))
+	}
+	require.NoError(t, hub.Publish(t.Context(), auth.TopicAccountRestored, nil))
+
+	first := func(user string) string {
+		srv := httptest.NewServer(opensockettest.Hold(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hub.ServeHTTP(w, r.WithContext(live.WithMark(identity.WithActor(r.Context(), identity.Actor{ID: user}), mark)))
+		})))
+		t.Cleanup(srv.Close)
+		ctx, cancel := context.WithTimeout(t.Context(), loopWait)
+		defer cancel()
+		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
+		_, data, err := conn.Read(ctx)
+		require.NoError(t, err)
+		return string(data)
+	}
+	for _, user := range []string{uOwner, uOverwrite} {
+		got := first(user)
+		assert.Contains(t, got, "stack-shop", user)
+		assert.NotContains(t, got, "_audience", user)
+		assert.NotContains(t, got, uOverwrite, user)
+	}
+	for _, user := range []string{uReader, uPlain, uOutsider} {
+		assert.NotContains(t, first(user), "stack-shop", user)
+	}
+}
+
+// TestStackDeleted_ADeadLetterHoldsNoReaderAndItsReplayStillFindsThem: a consumer that fails leaves a dead letter without the list, and its replay
+// still finds the audience, so the readers hear of it and nobody else does.
+func TestStackDeleted_ADeadLetterHoldsNoReaderAndItsReplayStillFindsThem(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	now := time.Now()
+	require.NoError(t, f.store.Stacks.Create(t.Context(), &deploy.Stack{ID: "stack-shop", ProjectID: pGeneral, Name: "shop", Slug: "shop", Machine: "m1", Strategy: deploy.StrategyRun, CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, f.svc.deploySvc.DeleteStack(as(uOwner), "stack-shop"))
+
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	bus := inprocess.New(inprocess.Options{Logger: log, DeadLetterStore: f.store.DeadLetters})
+	t.Cleanup(func() { _ = bus.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
+	seen, fail := make(chan eventbus.Event, 20), make(chan bool, 1)
+	fail <- true
+	require.NoError(t, bus.Subscribe(t.Context(), deploy.TopicStackDeleted, func(_ context.Context, ev eventbus.Event) error {
+		seen <- ev
+		select {
+		case <-fail:
+			fail <- true
+			return errors.New("down")
+		default:
+			return nil
+		}
+	}))
+	relay := outbox.NewRelay(f.store.Outbox, bus, outbox.RelayConfig{Wake: f.store.CommitsTo(storage.OutboxRelayWrites...).Next, Logger: log})
+	go func() { _ = relay.Run(t.Context()) }() //nolint:errcheck // it ends with the test's context
+
+	var id string
+	require.Eventually(t, func() bool {
+		return f.db.QueryRow(`SELECT id FROM dead_letters WHERE topic = ?`, deploy.TopicStackDeleted).Scan(&id) == nil
+	}, loopWait, 20*time.Millisecond)
+	dls, err := f.store.DeadLetters.List(t.Context(), 10, 0)
+	require.NoError(t, err)
+	raw, err := json.Marshal(dls)
+	require.NoError(t, err)
+	assert.Contains(t, string(dls[0].Payload), "stack-shop")
+	assert.NotContains(t, string(dls[0].Payload), "_audience")
+	assert.NotContains(t, string(raw), uOverwrite)
+
+	<-fail
+	for len(seen) > 0 {
+		<-seen
+	}
+	require.Eventually(t, func() bool { return deadletter.Replay(t.Context(), f.store.DeadLetters, bus, id) == nil }, loopWait, 20*time.Millisecond)
+	select {
+	case ev := <-seen:
+		assert.Contains(t, ev.Audience, uOverwrite, "a replay keeps who hears of it")
+		assert.NotContains(t, string(ev.Payload), uOverwrite)
+		sent, err := json.Marshal(ev)
+		require.NoError(t, err)
+		assert.NotContains(t, string(sent), uOverwrite)
+	case <-time.After(loopWait):
+		t.Fatal("no replay")
+	}
 }
 
 // TestStackDeleted_ItsReadersNeverLeaveTheServer: the event names them to pick who hears of it, and nothing that hands
