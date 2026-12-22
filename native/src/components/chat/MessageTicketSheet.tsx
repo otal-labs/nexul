@@ -4,8 +4,7 @@ import { ScrollView, View } from "react-native";
 
 import { messageTicketAudience, messageTicketTitle } from "@nexul/client-core/messageTicket";
 
-import { ActionButton } from "@/components/action/ActionButton";
-import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { Microheader } from "@/components/Microheader";
 import { ProjectPickerRow } from "@/components/ProjectPickerRow";
 import { SheetBody } from "@/components/SheetBody";
@@ -55,9 +54,18 @@ export const MessageTicketSheet = () => {
   }
 
   return (
-    <SheetBody className="gap-4 px-5">
-      <SheetTitle title="Create ticket" className="px-0 pb-0" />
-      <Text className="text-body leading-[22px] text-muted-foreground">{"The message becomes the ticket's body, with who wrote it and a link back here."}</Text>
+    <ConfirmSheet
+      title="Create ticket"
+      message="The message becomes the ticket's body, with who wrote it and a link back here."
+      mutation={file}
+      permission="tickets:write"
+      projectId={project?.id}
+      verb="create tickets"
+      name="Create ticket"
+      busyLabel="Creating…"
+      disabled={!project || title.trim() === "" || file.isPending}
+      onPress={create}
+    >
       <View className="gap-2">
         <Microheader>Title</Microheader>
         <Input accessibilityLabel="Title" value={title} onChangeText={setTyped} />
@@ -71,21 +79,6 @@ export const MessageTicketSheet = () => {
         </ScrollView>
         <Text className="text-xs leading-5 text-muted-foreground">{messageTicketAudience(project?.name)}</Text>
       </View>
-      {file.error && <ErrorDisplay error={file.error} className="px-0" />}
-      <ActionButton
-        permission="tickets:write"
-        projectId={project?.id}
-        verb="create tickets"
-        name="Create ticket"
-        disabled={!project || title.trim() === "" || file.isPending}
-        aria-busy={file.isPending}
-        onPress={create}
-      >
-        <Text>{file.isPending ? "Creating…" : "Create ticket"}</Text>
-      </ActionButton>
-      <Button variant="outline" disabled={file.isPending} onPress={() => router.back()}>
-        <Text>Cancel</Text>
-      </Button>
-    </SheetBody>
+    </ConfirmSheet>
   );
 };

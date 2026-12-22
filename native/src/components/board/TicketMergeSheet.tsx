@@ -4,13 +4,12 @@ import { FlatList, Pressable } from "react-native";
 
 import { mergeConfirmText, unmergeConfirmText, type MergeConfirmText } from "@nexul/client-core/ticketMerge";
 
-import { ActionButton } from "@/components/action/ActionButton";
+import { ConfirmSheet } from "@/components/ConfirmSheet";
 import type { MergeSheetParams } from "@/components/board/TicketMergeSection";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { SheetBody } from "@/components/SheetBody";
 import { SheetTitle } from "@/components/SheetTitle";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { useFetchProject } from "@/hooks/ProjectHooks";
@@ -45,25 +44,18 @@ export const TicketMergeSheet = () => {
   };
 
   return (
-    <SheetBody className="gap-4 px-5">
-      <SheetTitle title={text.title} className="px-0 pb-0" />
-      <Text className="text-body leading-[22px] text-muted-foreground">{text.message}</Text>
-      {mutation.error && <ErrorDisplay error={mutation.error} className="px-0" />}
-      <ActionButton
-        permission="tickets:write"
-        projectId={projectId}
-        verb="merge tickets"
-        name={text.confirmLabel}
-        variant={action === "merge" ? "default" : "outline"}
-        aria-busy={mutation.isPending}
-        onPress={run}
-      >
-        <Text>{mutation.isPending ? "Saving…" : text.confirmLabel}</Text>
-      </ActionButton>
-      <Button variant="outline" disabled={mutation.isPending} onPress={() => router.back()}>
-        <Text>Cancel</Text>
-      </Button>
-    </SheetBody>
+    <ConfirmSheet
+      title={text.title}
+      message={text.message}
+      mutation={mutation}
+      permission="tickets:write"
+      projectId={projectId}
+      verb="merge tickets"
+      name={text.confirmLabel}
+      busyLabel="Saving…"
+      variant={action === "merge" ? "default" : "outline"}
+      onPress={run}
+    />
   );
 };
 
