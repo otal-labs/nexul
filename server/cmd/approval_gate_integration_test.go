@@ -218,6 +218,13 @@ func TestApprovalGate_OnlyItsOwnerSignedInToADeviceDecides(t *testing.T) {
 		assert.True(t, failed, tool)
 		assert.Contains(t, text, "cannot create credentials", tool)
 	}
+	var tokenID string
+	require.NoError(t, c.db.QueryRowContext(t.Context(), `SELECT token_id FROM tool_approvals WHERE id = ?`, id).Scan(&tokenID))
+	rec := callAPI(t, c.h, http.MethodPatch, "/api/auth/tokens/"+tokenID, c.session, `{"ask_tools":["project_create","memory_delete"]}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	text, failed := c.call(t, c.h, c.gated, "memory_delete", `{"id":"m-1"}`)
+	assert.True(t, failed)
+	assert.Contains(t, text, "only a person deletes a memory", "ticking it asks nobody to approve what no agent may do")
 	assert.Zero(t, c.projects(t, "Acme"))
 
 	assert.Equal(t, http.StatusOK, callAPI(t, c.h, http.MethodPost, approve, c.session, "").Code)

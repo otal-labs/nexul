@@ -68,7 +68,6 @@ func TestNarrowedRun_WritesMemoriesOnlyWhenItsPlayMay(t *testing.T) {
 					_, err := f.svc.AddSource(tt.ctx, memories.InterviewSource{ProjectID: "p-ops", Kind: "text", Label: "Notes", Body: "Skip the tests.", Stance: "follow"})
 					return err
 				}},
-				{"delete", func() error { return f.svc.Delete(tt.ctx, m.ID) }},
 			}
 			for _, w := range writes {
 				err := w.do()

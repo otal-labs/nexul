@@ -180,6 +180,7 @@ func (c consentCast) consentTools() [][2]string {
 		{"stack_update", `{"id":"` + c.f.stack + `","add_check":{"kind":"heartbeat","name":"Nightly","interval_seconds":3600}}`},
 		{"stack_update", `{"id":"` + c.f.stack + `","update_check":{"id":"zzz","rotate_token":true}}`},
 		{"ticket_update", `{"id":"` + c.f.ticket.ID + `","merge_into":"` + c.other + `"}`},
+		{"memory_delete", `{"id":"zzz"}`},
 		{"computer_create", `{}`},
 		{"workspace_update", `{"id":"` + wsDefault + `","add_destination":{"name":"x","kind":"webhook","url":"https://hooks.example.com/x","events":["service_down"],"secret":"0123456789abcdef-own"}}`},
 		{"workspace_update", `{"id":"` + wsDefault + `","update_destination":{"id":"zzz","url":"https://hooks.example.com/y"}}`},

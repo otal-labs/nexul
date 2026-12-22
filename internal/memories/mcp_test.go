@@ -77,11 +77,9 @@ func TestMCPTools_Errors(t *testing.T) {
 		{"get a missing version", allowed, testCtx(), "memory_get", `{` + id + `,"version":9}`, apperrs.ErrNotFound},
 		{"update a missing memory", allowed, testCtx(), "memory_update", `{"id":"nope","title":"x"}`, apperrs.ErrNotFound},
 		{"revert to a missing version", allowed, testCtx(), "memory_update", `{` + id + `,"revert_to_version":9}`, apperrs.ErrNotFound},
-		{"delete a missing memory", allowed, testCtx(), "memory_delete", `{"id":"nope"}`, apperrs.ErrNotFound},
 		{"interview of a missing project", allowed, testCtx(), "memory_create", `{"project_id":"nope","kind":"interview"}`, apperrs.ErrNotFound},
 		{"get without read", denied, testCtx(), "memory_get", `{` + id + `}`, apperrs.ErrForbidden},
 		{"update without access", denied, testCtx(), "memory_update", `{` + id + `,"title":"x"}`, apperrs.ErrForbidden},
-		{"delete without delete", denied, testCtx(), "memory_delete", `{` + id + `}`, apperrs.ErrForbidden},
 		{"create without an actor", allowed, context.Background(), "memory_create", `{"project_id":"project-1","title":"x"}`, apperrs.ErrUnauthorized},
 	}
 	for _, tt := range tests {
@@ -220,12 +218,13 @@ func TestMemoryList(t *testing.T) {
 	})
 }
 
-func TestMemoryDelete_ReturnsWhatItDeleted(t *testing.T) {
+func TestMemoryDelete_IsRefusedToEveryAgent(t *testing.T) {
 	s := newTestService(newFakeRepo())
 	m := mustMemory(t, s, "project-1", "Title", "when", "body", false)
-	assert.Equal(t, mcptool.Gone(m.ID), mustCall(t, s, "memory_delete", `{"id":"`+m.ID+`"}`))
-	_, err := s.Get(testCtx(), m.ID)
-	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	_, err := callTool(testCtx(), t, s, "memory_delete", `{"id":"`+m.ID+`"}`)
+	require.ErrorIs(t, err, errDeleteOnOwnDevice)
+	_, err = s.Get(testCtx(), m.ID)
+	require.NoError(t, err)
 }
 
 func TestMemoryGet_InterviewCarriesTheTemplateQuestions(t *testing.T) {

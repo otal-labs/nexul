@@ -278,6 +278,9 @@ func toolHandler(t mcptool.Tool, limits *ratelimit.Keyed, audit func(context.Con
 
 // credentialRefusal is why the request's credential may not call t at all, or "" when it may.
 func credentialRefusal(t mcptool.Tool, actor identity.Actor) string {
+	if t.Hints.PersonOnly != nil {
+		return t.Hints.PersonOnly.Error()
+	}
 	if t.Hints.MintsCredential && actor.Grant != "" {
 		return "A signed-in app cannot create credentials; revoking it must cut it off. Use a personal access token for this."
 	}

@@ -61,8 +61,8 @@ func TestMemoryReview_OverMCPASessionReadsWhatAgentsRead(t *testing.T) {
 
 // TestMemoryReview_EveryCredentialOverMCPWritesADraft goes through the real router: with review on, an Owner's
 // memory_create and memory_update over /mcp wait as drafts whether the call carries her session's bearer, a personal
-// access token or an app's sign-in grant, so no credential makes an agent's write a publish; memory_delete removes
-// the memory for every one of them. Her browser, over the API, publishes the same save at once.
+// access token or an app's sign-in grant, so no credential makes an agent's write a publish, and none of them
+// deletes a memory for good. Her browser, over the API, publishes the same save at once and deletes it.
 func TestMemoryReview_EveryCredentialOverMCPWritesADraft(t *testing.T) {
 	t.Parallel()
 	h, store, svc := newRouter(t)
@@ -95,7 +95,10 @@ func TestMemoryReview_EveryCredentialOverMCPWritesADraft(t *testing.T) {
 		assert.Contains(t, read, "Run migrations first.", "%s: agents still read the published text", who)
 
 		deleted, failed := toolText(t, h, bearer, "memory_delete", `{"id":"`+published.ID+`"}`)
-		require.False(t, failed, "%s: %s", who, deleted)
+		require.True(t, failed, "%s: %s", who, deleted)
+		assert.Contains(t, deleted, "only a person deletes a memory for good", who)
+		require.Equal(t, http.StatusOK, callAPI(t, h, http.MethodGet, "/api/memories/"+published.ID, session, "").Code, who)
+		require.Equal(t, http.StatusNoContent, callAPI(t, h, http.MethodDelete, "/api/memories/"+published.ID, session, "").Code, who)
 		assert.Equal(t, http.StatusNotFound, callAPI(t, h, http.MethodGet, "/api/memories/"+published.ID, session, "").Code, who)
 	}
 }

@@ -407,7 +407,7 @@ DELETE /api/memories/proposals/{id} legacy
 POST /api/memories/proposals/{id}/accept session AcceptProposal takes identity.OwnDevice
 GET /api/memories/review legacy
 PUT /api/memories/review session SetReviewRequired takes identity.OwnDevice
-DELETE /api/memories/{id} tool memory_delete
+DELETE /api/memories/{id} session Delete takes identity.OwnDevice; memory_delete tells an agent so
 GET /api/memories/{id} tool memory_get
 PUT /api/memories/{id} tool memory_update
 POST /api/memories/{id}/clone tool memory_create

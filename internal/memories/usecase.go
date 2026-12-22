@@ -501,8 +501,12 @@ func (s *Service) Revert(ctx context.Context, id string, version int, via string
 	return s.update(ctx, id, restored, saveOpts{via: via, restoredFrom: version})
 }
 
-// Delete removes a memory; requires memories:delete on its project.
-func (s *Service) Delete(ctx context.Context, id string) error {
+var errDeleteOnOwnDevice = fmt.Errorf("%w: only a person deletes a memory for good, from its menu in the web app, signed in as themselves; an agent or a token can't, but memory_update corrects one", apperrs.ErrForbidden)
+
+// Delete removes a memory and its history for good, which a person decides (ADR 0309); requires memories:delete on its
+// project.
+func (s *Service) Delete(own identity.OwnDevice, id string) error {
+	ctx := own.Context()
 	if strings.TrimSpace(id) == "" {
 		return fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}

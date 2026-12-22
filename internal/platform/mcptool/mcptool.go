@@ -26,6 +26,9 @@ type Hints struct {
 	Local bool
 	// MintsCredential: the result hands out a token, link or install command, so a sign-in grant may not call it (ADR 0204).
 	MintsCredential bool
+	// PersonOnly answers every call, whatever credential makes it, before anything else runs: the act is a person's, in
+	// the app, and the tool stays to say so (ADR 0309).
+	PersonOnly error
 }
 
 // Tool is one MCP tool: what tools/list shows and the handler tools/call runs.
