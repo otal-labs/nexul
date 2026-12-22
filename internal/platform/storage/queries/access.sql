@@ -135,16 +135,19 @@ WITH RECURSIVE folder_own AS (
   ) u
   GROUP BY u.resource_id
 )
-SELECT 'folder' AS kind, fs.resource_id, CASE WHEN fs.read_state = 0 THEN 0 ELSE fs.state END AS state FROM folder_states fs JOIN doc_folders f ON f.id = fs.resource_id
-WHERE ((fs.state = 0 OR fs.read_state = 0) AND f.project_id IN (SELECT value FROM json_each(sqlc.arg(readable))))
-   OR (fs.state = 1 AND COALESCE(fs.read_state, 1) = 1 AND f.project_id NOT IN (SELECT value FROM json_each(sqlc.arg(readable))))
+SELECT 'folder' AS kind, t.resource_id, t.state FROM (
+  SELECT fs.resource_id, CASE WHEN fs.read_state = 0 THEN 0 ELSE COALESCE(fs.state, f.project_id IN (SELECT value FROM json_each(sqlc.arg(acting)))) END AS state,
+    f.project_id IN (SELECT value FROM json_each(sqlc.arg(acting))) AND f.project_id NOT IN (SELECT value FROM json_each(sqlc.arg(read_denied))) AS in_project
+  FROM folder_states fs JOIN doc_folders f ON f.id = fs.resource_id
+) t
+WHERE t.state != t.in_project
 UNION ALL
 SELECT 'doc' AS kind, t.resource_id, t.state FROM (
   SELECT ds.resource_id,
     CASE WHEN COALESCE(ds.read_state, fs.read_state) = 0 THEN 0
-      ELSE COALESCE(ds.state, fs.state, d.project_id IN (SELECT value FROM json_each(sqlc.arg(readable)))) END AS state,
+      ELSE COALESCE(ds.state, fs.state, d.project_id IN (SELECT value FROM json_each(sqlc.arg(acting)))) END AS state,
     CASE WHEN fs.read_state = 0 THEN 0
-      ELSE COALESCE(fs.state, d.project_id IN (SELECT value FROM json_each(sqlc.arg(readable)))) END AS folder_state
+      ELSE COALESCE(fs.state, d.project_id IN (SELECT value FROM json_each(sqlc.arg(acting)))) END AS folder_state
   FROM doc_states ds JOIN docs d ON d.id = ds.resource_id
   LEFT JOIN folder_states fs ON fs.resource_id = d.folder_id
 ) t
@@ -153,10 +156,11 @@ ORDER BY kind, resource_id;
 
 -- name: ListStackRuleTurns :many
 SELECT r.stack_id, r.held FROM (
-SELECT u.resource_id AS stack_id, st.project_id IN (SELECT value FROM json_each(sqlc.arg(readable))) AS in_project,
-  CASE WHEN COALESCE(MAX(CASE WHEN u.by_role = 0 THEN u.read_state END), MAX(CASE WHEN u.by_role = 1 THEN u.read_state END)) = 0 THEN 0
+SELECT u.resource_id AS stack_id, st.project_id IN (SELECT value FROM json_each(sqlc.arg(acting))) AND st.project_id NOT IN (SELECT value FROM json_each(sqlc.arg(read_denied))) AS in_project,
+  CASE WHEN COALESCE(MAX(CASE WHEN u.by_role = 0 THEN u.read_state END), MAX(CASE WHEN u.by_role = 1 THEN u.read_state END),
+      CASE WHEN st.project_id IN (SELECT value FROM json_each(sqlc.arg(read_denied))) THEN 0 END) = 0 THEN 0
     ELSE COALESCE(MAX(CASE WHEN u.by_role = 0 THEN u.state END), MAX(CASE WHEN u.by_role = 1 THEN u.state END),
-      st.project_id IN (SELECT value FROM json_each(sqlc.arg(readable)))) END AS held
+      st.project_id IN (SELECT value FROM json_each(sqlc.arg(acting)))) END AS held
 FROM (
   SELECT po.resource_id, 0 AS by_role,
     CASE WHEN instr(po.deny, sqlc.arg(quoted_action)) > 0 THEN 0 WHEN instr(po.allow, sqlc.arg(quoted_action)) > 0 THEN 1 END AS state,
