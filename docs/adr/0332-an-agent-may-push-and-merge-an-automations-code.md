@@ -9,10 +9,10 @@ computer's token gets a 401 from the HTTP API. An agent asked to change an autom
 Decision: the existing tools carry it, plus one new tool.
 
 - **`automation_update` takes the code and the secrets.** `push_version` lands pending, as every push does.
-  `activate_version` merges the pending version or rolls back to an older one; `pending` names the pending version, so
-  one call can push and merge. `set_secrets` and `delete_secrets` change the pool of the automation's workspace.
+  `activate_version` takes a version's id, to merge it or roll back to it. `pending` names the version pushed in the
+  same call, never whatever is pending: another push could have replaced what someone read or approved. `set_secrets` and `delete_secrets` change the pool of the automation's workspace.
 - **`automation_list` reads them.** With an id: its versions without code, one version's source, and its workspace's
-  secret names. A secret's value never comes back, as in the browser.
+  secret names. A secret's value never comes back, as in the browser: an approval's card and a run's trail mask it too.
 - **`conversation_create`** creates a channel or voice channel. No tool could carry it: `conversation_update` takes the
   id of a channel that exists.
 - **Merging is not kept for a person's own device (ADR 0309).** The owner decided it: an agent that writes an automation

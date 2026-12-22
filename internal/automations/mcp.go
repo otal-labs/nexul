@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
 // automationResult is an automation as the model reads it: no token material, no audit fields.
@@ -114,7 +116,7 @@ type automationUpdateIn struct {
 	SetSecrets      map[string]string `json:"set_secrets,omitempty" jsonschema:"Name to value; every automation in its workspace reads them as ctx.secrets.NAME. Never read back."`
 	DeleteSecrets   []string          `json:"delete_secrets,omitempty" jsonschema:"The workspace's secrets to delete, by name."`
 	PushVersion     *pushVersionIn    `json:"push_version,omitempty" jsonschema:"Uploads code as the pending version, replacing one already pending; it runs once activated."`
-	ActivateVersion string            `json:"activate_version,omitempty" jsonschema:"The id of the version to run, which merges it or rolls back to it; pending for the pending one."`
+	ActivateVersion string            `json:"activate_version,omitempty" jsonschema:"The id of the version to run, which merges it or rolls back to it; pending for the one push_version uploads here."`
 	ConfigValues    map[string]any    `json:"config_values,omitempty" jsonschema:"The owner-set config as a JSON object, replacing the current values whole and checked against its config_schema."`
 	Enabled         *bool             `json:"enabled,omitempty" jsonschema:"true delivers its workspace's events to the automation and runs its worker, false stops both and refuses its token until switched on again; other workspaces' copies keep their own switch."`
 	HostID          *string           `json:"host_id,omitempty" jsonschema:"The automations host to run it on, by id from machine_list, which needs Deploy to on its machine; an empty string moves it back to the bundled instance host."`
@@ -218,6 +220,9 @@ func MCPTools(svc MCPServices) []mcptool.Tool {
 	}
 }
 
+// maxVersionBody keeps a version under 10,000 tokens; only a bundle pushed without its source comes near it.
+const maxVersionBody = 32 << 10
+
 // readAutomation returns one automation, or the run, version or versions of it the call names.
 func readAutomation(ctx context.Context, svc MCPServices, in automationListIn) (any, error) {
 	actor := actorIDFromCtx(ctx)
@@ -233,7 +238,13 @@ func readAutomation(ctx context.Context, svc MCPServices, in automationListIn) (
 		if errors.Is(err, apperrs.ErrNotFound) {
 			return nil, fmt.Errorf("%w; automation_list with id and versions lists its versions", err)
 		}
-		return body, err
+		if err != nil {
+			return nil, err
+		}
+		if len(body.Body) > maxVersionBody {
+			body.Body = strings.ToValidUTF8(body.Body[:maxVersionBody], "") + "\n// cut here: the rest shows on the automation's Versions tab"
+		}
+		return body, nil
 	}
 	if in.Versions {
 		history, err := svc.Versions.History(ctx, actor, in.ID)
@@ -257,21 +268,19 @@ func readAutomation(ctx context.Context, svc MCPServices, in automationListIn) (
 	return out, nil
 }
 
-// pendingVersion is what activate_version takes for the pending version, so one call can push and merge.
+// pendingVersion is what activate_version takes for the version push_version uploads in the same call. It never means
+// whatever is pending: another push may have replaced that since someone read or approved it.
 const pendingVersion = "pending"
 
-func activate(ctx context.Context, versions *VersionsService, actor, automationID, versionID string) (*Version, error) {
+func activate(ctx context.Context, versions *VersionsService, actor string, in automationUpdateIn, pushed *Version) (*Version, error) {
+	versionID := in.ActivateVersion
 	if versionID == pendingVersion {
-		_, pending, err := versions.Diff(ctx, actor, automationID)
-		if err != nil {
-			return nil, err
+		if pushed == nil {
+			return nil, fmt.Errorf("%w: pending names the version push_version uploads in the same call; to merge an earlier push, pass its id from automation_list with versions", apperrs.ErrInvalid)
 		}
-		if pending == nil {
-			return nil, fmt.Errorf("%w: no version is pending; push_version uploads one", apperrs.ErrConflict)
-		}
-		versionID = pending.ID
+		versionID = pushed.ID
 	}
-	v, err := versions.Activate(ctx, actor, automationID, versionID)
+	v, err := versions.Activate(ctx, actor, in.ID, versionID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil, fmt.Errorf("%w; automation_list with id and versions lists its versions", err)
 	}
@@ -281,11 +290,12 @@ func activate(ctx context.Context, versions *VersionsService, actor, automationI
 // updateAutomation runs one use-case per given field; each commits on its own, so a failure names what already landed.
 func updateAutomation(ctx context.Context, svc MCPServices, in automationUpdateIn) (*automationResult, error) {
 	actor, s := actorIDFromCtx(ctx), svc.Automations
-	a, err := s.Get(ctx, actor, in.ID)
+	a, err := s.getChecked(ctx, actor, in.ID, permissions.AutomationsWrite)
 	if err != nil {
 		return nil, err
 	}
 	var version *Version
+	var applied []string
 	steps := []struct {
 		field string
 		set   bool
@@ -296,6 +306,7 @@ func updateAutomation(ctx context.Context, svc MCPServices, in automationUpdateI
 				if err := svc.Secrets.Set(ctx, actor, a.WorkspaceID, name, in.SetSecrets[name]); err != nil {
 					return err
 				}
+				applied = append(applied, "set_secrets "+name)
 			}
 			return nil
 		}},
@@ -304,6 +315,7 @@ func updateAutomation(ctx context.Context, svc MCPServices, in automationUpdateI
 				if err := svc.Secrets.Delete(ctx, actor, a.WorkspaceID, name); err != nil {
 					return err
 				}
+				applied = append(applied, "delete_secrets "+name)
 			}
 			return nil
 		}},
@@ -312,7 +324,7 @@ func updateAutomation(ctx context.Context, svc MCPServices, in automationUpdateI
 			return err
 		}},
 		{"activate_version", in.ActivateVersion != "", func() (err error) {
-			version, err = activate(ctx, svc.Versions, actor, in.ID, in.ActivateVersion)
+			version, err = activate(ctx, svc.Versions, actor, in, version)
 			return err
 		}},
 		{"config_values", in.ConfigValues != nil, func() error {
@@ -324,7 +336,6 @@ func updateAutomation(ctx context.Context, svc MCPServices, in automationUpdateI
 		{"host_id", in.HostID != nil, func() error { _, err := s.SetHost(ctx, actor, in.ID, *in.HostID); return err }},
 		{"revoke_token", in.RevokeToken, func() error { _, err := s.RevokeToken(ctx, actor, in.ID); return err }},
 	}
-	var applied []string
 	for _, step := range steps {
 		if !step.set {
 			continue
@@ -335,13 +346,15 @@ func updateAutomation(ctx context.Context, svc MCPServices, in automationUpdateI
 			}
 			return nil, &mcptool.PartialError{Applied: applied, Err: err}
 		}
-		applied = append(applied, step.field)
+		if !strings.HasSuffix(step.field, "_secrets") {
+			applied = append(applied, step.field)
+		}
 	}
 	if len(applied) == 0 {
 		return nil, fmt.Errorf("%w: nothing to change; pass set_secrets, delete_secrets, push_version, activate_version, "+
 			"config_values, enabled, host_id, or revoke_token", apperrs.ErrInvalid)
 	}
-	if a, err = s.Get(ctx, actor, in.ID); err != nil {
+	if a, err = s.getChecked(ctx, actor, in.ID, permissions.AutomationsWrite); err != nil {
 		return nil, &mcptool.PartialError{Applied: applied, Err: err}
 	}
 	out := toAutomationResult(a)

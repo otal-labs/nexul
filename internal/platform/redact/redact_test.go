@@ -355,3 +355,11 @@ func TestSecrets_AKeyBlockEndsBeforeTheNextHeader(t *testing.T) {
 	assert.Equal(t, 2, n, out)
 	assert.Equal(t, Masked+"\n"+Masked, out)
 }
+
+func TestJSON_MasksEveryValueUnderSetSecretsWhateverItsName(t *testing.T) {
+	out, found, err := JSON(map[string]any{"detail": `{"input":{"id":"a","set_secrets":{"BOT_URL":"https://example.com/hunter2"}}}`})
+	require.NoError(t, err)
+	assert.True(t, found)
+	assert.NotContains(t, string(out), "hunter2")
+	assert.Contains(t, string(out), "BOT_URL")
+}

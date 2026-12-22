@@ -191,7 +191,7 @@ tool ticket_get 0 19 longer # answers the project's categories, the review's che
 tool ticket_list 0 5 longer # answers the labels of the tickets listed; reads the project's categories without answering them; reads the workspace's projects to find the ones the caller sees
 tool topology_get 1 6 # reads the exposures, the gateways and the workspace's stacks without answering them; reads the workspace's projects to find the ones the caller sees; a statement per stack for its containers
 tool trail_list 0 2 # reads the workspace's projects to find the ones the caller sees
-tool automation_list:id 0 1 # reads the workspace's automation secrets without answering them
+tool automation_list:id 0 2 longer # answers the names of the workspace's automation secrets, and reads them once more for whether one is a reference
 tool machine_list:id 0 5 longer # reads every machine, runner and automation host to answer one machine
 tool play_list:id 0 3 # answers the play's changes; reads the workspace's projects to find the ones the caller sees
 tool trail_list:id 0 1 longer # answers the memories the run read

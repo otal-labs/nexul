@@ -91,7 +91,7 @@ func TestMCPTools_ErrorPaths(t *testing.T) {
 		{"a viewer cannot save a secret", "viewer", "automation_update", `{"id":"$ID","set_secrets":{"KEY":"v"}}`, apperrs.ErrForbidden},
 		{"a viewer cannot delete a secret", "viewer", "automation_update", `{"id":"$ID","delete_secrets":["KEY"]}`, apperrs.ErrForbidden},
 		{"a push without code", "owner", "automation_update", `{"id":"$ID","push_version":{"code":" "}}`, apperrs.ErrInvalid},
-		{"merging with nothing pending", "owner", "automation_update", `{"id":"$ID","activate_version":"pending"}`, apperrs.ErrConflict},
+		{"pending without a push names nobody's code", "owner", "automation_update", `{"id":"$ID","activate_version":"pending"}`, apperrs.ErrInvalid},
 		{"activating a version it never had", "owner", "automation_update", `{"id":"$ID","activate_version":"v-1"}`, apperrs.ErrNotFound},
 		{"a secret name code cannot reach", "owner", "automation_update", `{"id":"$ID","set_secrets":{"my key":"v"}}`, apperrs.ErrInvalid},
 		{"versions without an automation", "owner", "automation_list", `{"versions":true}`, apperrs.ErrInvalid},
@@ -165,7 +165,7 @@ func TestAutomationUpdate_PushMergeAndRollBackCode(t *testing.T) {
 
 	first := version(`{"id":"$ID","push_version":{"code":"bundle 1","source":"source 1","message":"first"}}`)
 	assert.Equal(t, VersionPending, first.Status, "a push alone runs nothing")
-	assert.Equal(t, first.ID, version(`{"id":"$ID","activate_version":"pending"}`).ID)
+	assert.Equal(t, first.ID, version(`{"id":"$ID","activate_version":"`+first.ID+`"}`).ID)
 
 	second := version(`{"id":"$ID","push_version":{"code":"bundle 2"},"activate_version":"pending"}`)
 	assert.Equal(t, VersionActive, second.Status, "one call pushes and merges")
@@ -208,6 +208,20 @@ func TestAutomationUpdate_AFailedMergeSaysThePushLanded(t *testing.T) {
 	_, err := callTool(t, tools, mcpCtx("owner"), "automation_update", replaceID(`{"id":"$ID","push_version":{"code":"x"},"activate_version":"nope"}`, id))
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 	assert.Contains(t, err.Error(), "already applied: push_version")
+
+	_, err = callTool(t, tools, mcpCtx("owner"), "automation_update", replaceID(`{"id":"$ID","set_secrets":{"A":"v","bad name":"v"}}`, id))
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Contains(t, err.Error(), "already applied: set_secrets A")
+}
+
+func TestAutomationUpdate_NeedsOnlyWrite(t *testing.T) {
+	repo := newFakeRepo()
+	perm := newFakePerm(map[string][]permissions.Action{"writer": {permissions.AutomationsWrite}})
+	svc := newTestService(repo, perm)
+	a, _, err := svc.Create(mcpCtx("writer"), "writer", "ws-1", "x", []string{"tickets:read"})
+	require.NoError(t, err)
+	_, err = callTool(t, toolsOver(svc, repo, perm, nil), mcpCtx("writer"), "automation_update", replaceID(`{"id":"$ID","revoke_token":true}`, a.ID))
+	require.NoError(t, err)
 }
 
 // failingUpdates lets the first okUpdates writes through, then fails every later one.

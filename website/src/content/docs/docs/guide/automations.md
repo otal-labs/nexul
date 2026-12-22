@@ -147,7 +147,7 @@ The [phone app](/docs/guide/phone-app/) lists the workspace's automations under 
 
 Every push is kept as a version with its author, time, and message, and lands pending: a push never changes running code by itself. **Roll back to #N** on an older version makes it active again.
 
-An agent can do the same over [MCP](/docs/guide/mcp-server/) with `automations:write`. `automation_list` with an `id` and `versions` lists the versions, and with a `version` number it returns that version's source. `automation_update` takes `push_version`, which lands pending like any push, and `activate_version`, which merges the pending version or rolls back to an older one. Merged code runs on the automations host, so an agent that may merge can run code there. To be asked first, make the agent's token one with [ask-first tools](/docs/guide/mcp-server/#ask-before-a-risky-call): a push, a merge and a secret change then each wait for your answer.
+An agent can do the same over [MCP](/docs/guide/mcp-server/) with `automations:write`. `automation_list` with an `id` and `versions` lists the versions, and with a `version` number it returns that version's source. `automation_update` takes `push_version`, which lands pending like any push, and `activate_version`, which takes a version's id to merge it or roll back to it (`pending` for the one pushed in the same call). Merged code runs on the automations host, so an agent that may merge can run code there. To be asked first, make the agent's token one with [ask-first tools](/docs/guide/mcp-server/#ask-before-a-risky-call): a push, a merge and a secret change then each wait for your answer.
 
 ## Secrets
 
