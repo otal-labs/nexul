@@ -852,12 +852,12 @@ func audienceOnly(liveAudience, json.RawMessage) liveCheck { return never }
 // liveFrames is what one bus event pushes: the event, for a doc comment also its anchor-hidden copy, and docFrames.
 func liveFrames(ev eventbus.Event) []any {
 	topic, raw := ev.Topic, ev.Payload
-	if ev.Audience != nil {
-		return []any{toPeople{payload: raw, userIDs: ev.Audience}}
-	}
-	// Nobody can be asked any more who could open a deleted project, so its frame goes to the whole workspace without its id.
+	// A deleted project's frame goes to the whole workspace without its id: the Access page lists projects its reader can't open.
 	if topic == workspace.TopicProjectDeleted {
 		return without[workspacePayload](raw)
+	}
+	if ev.Audience != nil {
+		return []any{toPeople{payload: raw, userIDs: ev.Audience}}
 	}
 	if frames, ok := docFrames(topic, raw); ok {
 		return frames
@@ -1037,21 +1037,37 @@ func stackReaders(gate *access.Service, store *storage.Store) func(context.Conte
 		if err != nil {
 			return nil, err
 		}
-		ctx = access.WithMemo(ctx, gate.NewMemo())
-		readers := []string{}
-		for _, id := range candidates {
-			err := requireStackRead(identity.WithActor(ctx, identity.Actor{ID: id}), gate,
-				stackPayload{ID: stack.ID, ProjectID: stack.ProjectID, DerivedFrom: stack.DerivedFrom, Machine: stack.Machine})
-			if err == nil {
-				readers = append(readers, id)
-				continue
-			}
-			if !permissions.Refused(err) {
-				logging.FromCtx(ctx).Warn("a deleted stack's live frame leaves out a person whose access could not be read", "stack_id", stack.ID, "user_id", id, "error", err)
-			}
-		}
-		return readers, nil
+		payload := stackPayload{ID: stack.ID, ProjectID: stack.ProjectID, DerivedFrom: stack.DerivedFrom, Machine: stack.Machine}
+		return whoPasses(ctx, gate, candidates, stack.ID, func(ctx context.Context) error { return requireStackRead(ctx, gate, payload) }), nil
 	}
+}
+
+// projectReaders is stackReaders for a project: the members of its workspace who may open it.
+func projectReaders(gate *access.Service, store *storage.Store) func(context.Context, workspace.Project) ([]string, error) {
+	return func(ctx context.Context, p workspace.Project) ([]string, error) {
+		candidates, err := workspaceMembersStore{members: store.WorkspaceMembers}.ListMemberUserIDs(ctx, p.WorkspaceID)
+		if err != nil {
+			return nil, err
+		}
+		return whoPasses(ctx, gate, candidates, p.ID, func(ctx context.Context) error { return gate.RequireProject(ctx, p.ID, permissions.Member) }), nil
+	}
+}
+
+// whoPasses is the candidates check lets through, each asked as themselves, before the thing called id is deleted.
+func whoPasses(ctx context.Context, gate *access.Service, candidates []string, id string, check func(context.Context) error) []string {
+	ctx = access.WithMemo(ctx, gate.NewMemo())
+	readers := []string{}
+	for _, userID := range candidates {
+		err := check(identity.WithActor(ctx, identity.Actor{ID: userID}))
+		if err == nil {
+			readers = append(readers, userID)
+			continue
+		}
+		if !permissions.Refused(err) {
+			logging.FromCtx(ctx).Warn("a deletion's event leaves out a person whose access could not be read", "id", id, "user_id", userID, "error", err)
+		}
+	}
+	return readers
 }
 
 func stackCandidates(ctx context.Context, store *storage.Store, projectID string) ([]string, error) {

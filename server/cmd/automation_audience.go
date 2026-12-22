@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/otal-labs/nexul/internal/automations"
@@ -25,10 +26,14 @@ type automationAudience struct {
 // and without the text it quotes, is delivered in the one its creator is shown.
 func (a automationAudience) Shown(ctx context.Context, creatorID string, ev automations.LogEvent) ([]byte, bool) {
 	ctx = identity.WithActor(ctx, identity.Actor{ID: creatorID})
+	// What the event is about is gone, and with it the rules on it, so only the people it names could read it.
+	if ev.Audience != nil {
+		return ev.Payload, slices.Contains(ev.Audience, creatorID)
+	}
 	if rule, ok := automationRules[ev.Topic]; ok {
 		return ev.Payload, rule(a, ev.Payload)(ctx)
 	}
-	for _, frame := range liveFrames(eventbus.Event{Topic: ev.Topic, Payload: ev.Payload, Audience: ev.Audience}) {
+	for _, frame := range liveFrames(eventbus.Event{Topic: ev.Topic, Payload: ev.Payload}) {
 		if !a.live.frame(ev.Topic, frame)(ctx) {
 			continue
 		}

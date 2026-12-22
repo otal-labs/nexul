@@ -376,6 +376,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	repoHooks.repos = workspaceSvc
 	workspaceSvc.SetTicketProjects(workspaceTicketProjects{tickets: store.Tickets})
 	workspaceSvc.SetShipped(store.Shipped, accessSvc)
+	workspaceSvc.SetProjectReaders(projectReaders(accessSvc, store))
 	memoriesSvc := memories.NewService(store.Memories, accessSvc, memoriesProjectLookup{projects: store.Projects}, memoriesAttachmentsGate{svc: attachmentsSvc})
 	memoriesSvc.SetDocLookup(memoriesDocLookup{docs: store.Docs, projects: store.Projects})
 	memoriesSvc.SetTicketLookup(memoriesTicketLookup{tickets: ticketsSvc, projects: store.Projects})

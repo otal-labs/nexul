@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +22,7 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
+	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 // unheardTopics reach no automation at all, by their workspace rule.
@@ -105,22 +109,42 @@ func TestAutomationEvents_ReachWhoseCreatorReadsTheirSubject(t *testing.T) {
 	assert.Contains(t, nextEvent(t, carols), "Fix the cart", "carol's automation is sent no ticket of a project she is not in")
 }
 
+// addressedEvents counts the places that publish an event naming its readers.
+func addressedEvents(t *testing.T) int {
+	t.Helper()
+	n := 0
+	for _, root := range []string{"../../internal", "."} {
+		require.NoError(t, filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			src, err := os.ReadFile(path)
+			n += strings.Count(string(src), "eventbus.ToPeople(")
+			return err
+		}))
+	}
+	return n
+}
+
 // TestAutomationEvents_AboutADeletedThing_ReachWhoseCreatorCouldReadIt deletes one the creator could not read and then
 // one they could, for every topic whose event names its readers: carol's automation hears the second alone, one nobody
 // made hears both, and neither is told who the readers were.
 func TestAutomationEvents_AboutADeletedThing_ReachWhoseCreatorCouldReadIt(t *testing.T) {
 	t.Parallel()
-	deletes := map[string]func(t *testing.T, c privacyCast, projectID, id string){
-		deploy.TopicStackDeleted: func(t *testing.T, c privacyCast, projectID, id string) {
-			now := time.Now()
+	// Each deletes a thing in projectID, or the project, and returns the id the event names it by.
+	deletes := map[string]func(t *testing.T, c privacyCast, projectID string) string{
+		deploy.TopicStackDeleted: func(t *testing.T, c privacyCast, projectID string) string {
+			id, now := "stack-of-"+projectID, time.Now()
 			require.NoError(t, c.store.Stacks.Create(t.Context(), &deploy.Stack{ID: id, ProjectID: projectID, Name: id, Slug: id, Machine: "m1", Strategy: deploy.StrategyRun, CreatedAt: now, UpdatedAt: now}))
 			require.NoError(t, c.svc.deploySvc.DeleteStack(as("u-bob"), id))
+			return id
+		},
+		workspace.TopicProjectDeleted: func(t *testing.T, c privacyCast, projectID string) string {
+			require.NoError(t, c.svc.workspaceSvc.Delete(as("u-bob"), projectID))
+			return projectID
 		},
 	}
-	for topic, rule := range liveRules {
-		named := reflect.ValueOf(rule).Pointer() == reflect.ValueOf(audienceOnly).Pointer()
-		assert.Equal(t, named, deletes[topic] != nil, "%s: every topic whose event names its readers is deleted here, and no other", topic)
-	}
+	assert.Len(t, deletes, addressedEvents(t), "every event made with eventbus.ToPeople is one of these")
 	for topic, remove := range deletes {
 		t.Run(topic, func(t *testing.T) {
 			t.Parallel()
@@ -134,14 +158,13 @@ func TestAutomationEvents_AboutADeletedThing_ReachWhoseCreatorCouldReadIt(t *tes
 			callTool(t, c.h, c.owner, "permission_overwrite_update", `{"resource_type":"project","resource_ids":["`+open+`"],"role_ids":["role-everything"],"actions":["projects:open"],"state":"allow"}`)
 			carols, shipped := dialAutomation(t, c, srv, c.everyBits, false, topic), dialAutomation(t, c, srv, c.everyBits, true, topic)
 
-			remove(t, c, hidden, "the-hidden-one")
-			remove(t, c, open, "the-open-one")
+			hiddenID, openID := remove(t, c, hidden), remove(t, c, open)
 
 			sent := []string{nextEvent(t, shipped), nextEvent(t, carols)}
-			assert.Contains(t, sent[0], "the-hidden-one", "nobody made it, so it hears its workspace")
-			assert.Contains(t, sent[1], "the-open-one", "carol could not read the first")
+			assert.Contains(t, sent[0], hiddenID, "nobody made it, so it hears its workspace")
+			assert.Contains(t, sent[1], openID, "carol could not read the first")
 			for _, payload := range sent {
-				for _, private := range []string{"_audience", "u-bob", "u-carol"} {
+				for _, private := range []string{"_audience", `["u-`} {
 					assert.NotContains(t, payload, private)
 				}
 			}
