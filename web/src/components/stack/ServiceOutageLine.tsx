@@ -17,7 +17,7 @@ export const ServiceOutageLine = ({ stackId, outage }: ServiceOutageLineProps) =
   return (
     <p className="flex items-center gap-1.5 text-xs text-foreground">
       <XCircle className="size-3.5 shrink-0 text-destructive" aria-hidden />
-      <Link to={wsPath(`/stacks/${stackId}/episodes/${outage.id}`)} className="min-w-0 wrap-anywhere hover:underline hover:underline-offset-2">
+      <Link to={wsPath(`/stacks/${stackId}/episodes/${outage.id}`)} className="hit-area min-w-0 wrap-anywhere hover:underline hover:underline-offset-2">
         {outageText(outage)}
       </Link>
     </p>
