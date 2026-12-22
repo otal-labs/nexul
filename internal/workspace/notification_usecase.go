@@ -648,20 +648,27 @@ func (s *NotificationService) onOnCallPaged(ctx context.Context, e onCallPagedEv
 	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindOnCallPaged, []string{e.UserID})
 }
 
-// onOnCallOver closes the page in place rather than filing a second notice beside it; one already closed stays as it is.
+// onOnCallOver closes the page in place rather than filing a second notice beside it, for everyone the outage paged: the week
+// may have changed hands while it went on. One already closed stays as it is.
 func (s *NotificationService) onOnCallOver(ctx context.Context, e onCallOverEvent) error {
 	how := " is back on "
 	if e.Removed {
 		how = " was taken out of "
 	}
 	n := notice{subjectType: SubjectStack, subjectID: e.StackID, subjectTitle: "It's over: " + e.Service + how + e.StackName, workspaceID: e.WorkspaceID, projectID: e.ProjectID}
-	if !s.canOpen(ctx, n, e.UserID) {
-		return nil
+	people, err := s.repo.PeopleNotifiedOf(ctx, KindOnCallPaged, n.subjectType, n.subjectID)
+	if err != nil {
+		return err
 	}
-	row := n.row(evtKey(ctx), e.UserID, KindOnCallOver, s.now().UTC())
-	created, push := noticeEvents(n, []*Notification{row})
-	if err := s.repo.CloseNotice(ctx, row, KindOnCallPaged, created, push); err != nil {
-		return fmt.Errorf("close the page of %s: %w", e.UserID, err)
+	for _, userID := range people {
+		if !s.canOpen(ctx, n, userID) {
+			continue
+		}
+		row := n.row(evtKey(ctx), userID, KindOnCallOver, s.now().UTC())
+		created, push := noticeEvents(n, []*Notification{row})
+		if err := s.repo.CloseNotice(ctx, row, KindOnCallPaged, created, push); err != nil {
+			return fmt.Errorf("close the page of %s: %w", userID, err)
+		}
 	}
 	return nil
 }

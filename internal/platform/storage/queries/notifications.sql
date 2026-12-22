@@ -39,6 +39,10 @@ WHERE id = (
   ORDER BY n.created_at DESC, n.id DESC LIMIT 1
 ) AND notifications.subject_title = sqlc.arg(from_title);
 
+-- name: ListPeopleNotifiedOf :many
+-- Everyone with a notice of the kind on the subject.
+SELECT DISTINCT user_id FROM notifications WHERE kind = ? AND subject_type = ? AND subject_id = ? ORDER BY user_id;
+
 -- name: CloseNewestNotification :execrows
 -- Turns the newest notice of from_kind on the subject into one of kind, unread and at the top again, unless it was turned
 -- already.
