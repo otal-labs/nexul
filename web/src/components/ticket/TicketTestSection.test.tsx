@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
 import { MemoryRouter } from "react-router";
@@ -8,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/api/client";
 import { TicketTestSection } from "@/components/ticket/TicketTestSection";
 import type { Ticket } from "@/models/Ticket";
+import { renderWithClient } from "@/test/renderWithClient";
+import { makeTicket } from "@/test/makeTicket";
 import type { TestTarget } from "@nexul/client-core/ticketEvidence";
 
 const access = vi.hoisted(() => ({ areas: ["stacks"] as string[] }));
@@ -31,27 +32,12 @@ vi.mock("@/api/client", () => ({
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
-const ticket: Ticket = {
+const ticket: Ticket = makeTicket({
   id: "t-1",
-  project_id: "p-1",
-  category_id: "",
-  type_id: "tt-feature",
-  title: "Login page",
   body: "## Why\n\nNo login.\n\n## Acceptance criteria\n\nThe form signs you in\n\n## Out of scope\n\nSSO",
   status: "st-qa" as Ticket["status"],
-  position: 0,
-  number: 1,
-  doc_id: "",
-  developer: "",
-  tester: "",
-  developer_id: "",
-  tester_id: "",
-  reporter: { kind: "user", login: "onik97" },
-  due_on: "",
-  created_at: "2026-09-01T00:00:00Z",
-  updated_at: "2026-09-01T00:00:00Z",
   labels: null,
-};
+});
 
 const statuses = [
   { id: "st-build", name: "Build", kind: "progress" },
@@ -69,17 +55,13 @@ const mockApi = (target: TestTarget) => {
   vi.mocked(api.post).mockResolvedValue({ data: ticket });
 };
 
-const renderSection = (overrides: Partial<Ticket> = {}) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <TicketTestSection ticket={{ ...ticket, ...overrides }} />
-        <ContextAwareConfirmation.ConfirmationRoot />
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderSection = (overrides: Partial<Ticket> = {}) =>
+  renderWithClient(
+    <MemoryRouter>
+      <TicketTestSection ticket={{ ...ticket, ...overrides }} />
+      <ContextAwareConfirmation.ConfirmationRoot />
+    </MemoryRouter>,
   );
-};
 
 beforeEach(() => {
   vi.resetAllMocks();

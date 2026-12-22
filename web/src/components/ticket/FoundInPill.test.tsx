@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FormProvider, useForm } from "react-hook-form";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +8,7 @@ import { FormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { FoundInPill } from "@/components/ticket/FoundInPill";
 import { emptyTicketForm, type SaveTicketFormData } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() }, errorMessage: vi.fn() }));
 
@@ -36,11 +36,7 @@ beforeEach(() => {
 
 describe("FoundInPill", () => {
   it("names the picked origin by reading that one ticket, never the workspace's whole list", async () => {
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <Form values={{ project_id: "p-1", origin_id: "t-2" }} />
-      </QueryClientProvider>,
-    );
+    renderWithClient(<Form values={{ project_id: "p-1", origin_id: "t-2" }} />);
 
     expect(await screen.findByText("Found in ACME-2")).toBeInTheDocument();
     const urls = vi.mocked(api.get).mock.calls.map(([url]) => url);
@@ -54,11 +50,7 @@ describe("FoundInPill", () => {
       if (url === "/api/search") return { data: { hits: [{ type: "ticket", id: "t-9", title: "Checkout flow", hint: "GLOBEX-4", in_body: false, updated_at: "" }], more: [] } };
       return { data: [] };
     });
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <Form values={{ project_id: "p-1" }} />
-      </QueryClientProvider>,
-    );
+    renderWithClient(<Form values={{ project_id: "p-1" }} />);
 
     await userEvent.click(screen.getByRole("button", { name: /Found in/ }));
     await userEvent.type(await screen.findByRole("textbox", { name: "Search tickets" }), "chec");

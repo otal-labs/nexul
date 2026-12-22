@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,6 +6,7 @@ import { api } from "@/api/client";
 import { DevelopmentSection } from "@/components/ticket/DevelopmentSection";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asViewer, memberWho } from "@/test/viewer";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
@@ -29,14 +29,7 @@ const links = {
 const serve = (data: unknown) =>
   vi.mocked(api.get).mockImplementation(asViewer(memberWho(perms.canWrite ? ["tickets:write"] : [], false), () => data));
 
-const renderSection = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <DevelopmentSection ticketId="t-1" />
-    </QueryClientProvider>,
-  );
-};
+const renderSection = () => renderWithClient(<DevelopmentSection ticketId="t-1" />);
 
 beforeEach(() => {
   vi.mocked(api.get).mockReset();

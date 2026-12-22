@@ -1,23 +1,16 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { DocTicketsSection } from "@/components/doc/DocTicketsSection";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   errorMessage: vi.fn((error: unknown) => (error as Error)?.message ?? "Something went wrong"),
 }));
 
-const renderSection = (docId = "doc-1") => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <DocTicketsSection docId={docId} />
-    </QueryClientProvider>,
-  );
-};
+const renderSection = (docId = "doc-1") => renderWithClient(<DocTicketsSection docId={docId} />);
 
 const ticket = (id: string, title: string) => ({
   id,

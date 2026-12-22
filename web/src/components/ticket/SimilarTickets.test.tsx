@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { SimilarTickets } from "@/components/ticket/SimilarTickets";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn() },
@@ -40,11 +41,7 @@ describe("SimilarTickets", () => {
   });
 
   it("sends one request for a typed title, not one per key, and links each match in a new tab", async () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <TitleHarness />
-      </QueryClientProvider>,
-    );
+    renderWithClient(<TitleHarness />, new QueryClient());
     const input = screen.getByLabelText("Title");
     for (const typed of ["L", "Lo", "Log", "Logi", "Login", "Login t", "Login ti", "Login times"]) fireEvent.change(input, { target: { value: typed } });
     await act(() => vi.advanceTimersByTimeAsync(300));

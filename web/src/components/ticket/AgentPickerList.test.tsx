@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +7,7 @@ import { AgentPickerList } from "@/components/ticket/AgentPickerList";
 import type { PlayQueueItem } from "@/models/PlayQueue";
 import type { Ticket } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -26,12 +26,7 @@ const renderPicker = (items: Partial<PlayQueueItem>[]) => {
     if (url === "/api/plays/queue") return { data: { items, breakers: [] } };
     return { data: [{ id: "play-fix", label: "Fix with AI", can_run: true }, { id: "play-test", label: "Test with AI", can_run: true }] };
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <AgentPickerList ticket={ticket} onPicked={() => {}} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<AgentPickerList ticket={ticket} onPicked={() => {}} />);
 };
 
 describe("AgentPickerList", () => {

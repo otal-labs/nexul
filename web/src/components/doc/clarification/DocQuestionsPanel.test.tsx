@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +10,7 @@ import { getMyRoleKey } from "@/hooks/WorkspaceHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { Clarification, ClarificationQuestion, ClarificationRound } from "@nexul/client-core/clarification";
 import type { Doc } from "@/models/Doc";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -69,16 +69,15 @@ const serve = (clarification: Clarification) =>
 const renderPanel = (held: string[], shown: Doc = doc) => {
   permissions = held;
   shownDoc = shown;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testClient();
   client.setQueryData([getMeKey], { user: { id: "u-1", name: "Alice" } });
   client.setQueryData([getMyRoleKey, "ws-1"], { role_name: "Member", permissions: held });
   return {
-    ...render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter>
-          <DocQuestionsPanel docId={shown.id} />
-        </MemoryRouter>
-      </QueryClientProvider>,
+    ...renderWithClient(
+      <MemoryRouter>
+        <DocQuestionsPanel docId={shown.id} />
+      </MemoryRouter>,
+      client,
     ),
     client,
   };

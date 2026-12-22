@@ -1,8 +1,7 @@
 import { Editor } from "@tiptap/core";
 import Collaboration from "@tiptap/extension-collaboration";
 import StarterKit from "@tiptap/starter-kit";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +12,7 @@ import { RichTextEditor } from "@/components/doc/RichTextEditor";
 import { RelayCollabProvider } from "@/lib/collab/provider";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { bodyToMarkdown, emptyDocJson, isStructuredBody } from "@/utils/RichtextUtility";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -36,18 +36,15 @@ const renderCollabEditor = (
 ) => {
   const provider = new RelayCollabProvider({ url: "ws://test/collab", doc });
   beforeMount(provider);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <RichTextEditor
-          value={value}
-          onChange={onChange}
-          {...(onHeadingsChange ? { onHeadingsChange } : {})}
-          collab={{ doc, provider, user: { name: "Ann", color: "#3b82f6" }, seed }}
-        />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  return renderWithClient(
+    <MemoryRouter>
+      <RichTextEditor
+        value={value}
+        onChange={onChange}
+        {...(onHeadingsChange ? { onHeadingsChange } : {})}
+        collab={{ doc, provider, user: { name: "Ann", color: "#3b82f6" }, seed }}
+      />
+    </MemoryRouter>,
   );
 };
 
@@ -55,16 +52,12 @@ const renderEditor = (
   value: string,
   onChange: (json: string) => void = () => {},
   onHeadingsChange?: (headings: { id: string; text: string; level: number }[]) => void,
-) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <RichTextEditor value={value} onChange={onChange} {...(onHeadingsChange ? { onHeadingsChange } : {})} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+) =>
+  renderWithClient(
+    <MemoryRouter>
+      <RichTextEditor value={value} onChange={onChange} {...(onHeadingsChange ? { onHeadingsChange } : {})} />
+    </MemoryRouter>,
   );
-};
 
 // jsdom has no native selection extension, so Shift+Arrow never creates a
 // non-empty ProseMirror selection; Mod-a (the keymap's selectAll) does.

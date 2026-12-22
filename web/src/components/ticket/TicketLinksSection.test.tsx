@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
 import { MemoryRouter } from "react-router";
@@ -13,6 +12,8 @@ import type { Ticket } from "@/models/Ticket";
 import type { TicketLinkSet } from "@/models/TicketLink";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { memberWho, withOwner } from "@/test/viewer";
+import { renderWithClient } from "@/test/renderWithClient";
+import { makeTicket } from "@/test/makeTicket";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -44,27 +45,15 @@ const emptySet: TicketLinkSet = {
   children: [],
 };
 
-const ticket: Ticket = {
+const ticket: Ticket = makeTicket({
   id: "t-1",
   project_id: "p-1",
-  category_id: "",
   type_id: "tt-task",
   title: "frontend /books",
-  body: "",
   status: "st-progress" as Ticket["status"],
-  position: 0,
   number: 1,
-  doc_id: "",
-  developer: "",
-  tester: "",
-  developer_id: "",
-  tester_id: "",
-  reporter: { kind: "user", login: "onik97" },
-  due_on: "",
-  created_at: "2026-09-01T00:00:00Z",
-  updated_at: "2026-09-01T00:00:00Z",
   labels: null,
-};
+});
 
 const statuses = [
   { id: "st-progress", name: "Doing", kind: "progress" },
@@ -97,17 +86,13 @@ const mockApi = (set: TicketLinkSet) => {
   }));
 };
 
-const renderSection = (overrides: Partial<Ticket> = {}) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <TicketLinksSection ticket={{ ...ticket, ...overrides }} />
-        <ContextAwareConfirmation.ConfirmationRoot />
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderSection = (overrides: Partial<Ticket> = {}) =>
+  renderWithClient(
+    <MemoryRouter>
+      <TicketLinksSection ticket={{ ...ticket, ...overrides }} />
+      <ContextAwareConfirmation.ConfirmationRoot />
+    </MemoryRouter>,
   );
-};
 
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
@@ -117,7 +102,7 @@ beforeEach(() => {
 describe("TicketLinksSection", () => {
   it("shows an empty row with no links", async () => {
     mockApi(emptySet);
-    renderSection();
+    renderSection({ doc_id: "" });
     expect(await screen.findByText("No links yet.")).toBeInTheDocument();
   });
 

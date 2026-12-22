@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,6 +12,8 @@ import { TicketTestSection } from "@/components/ticket/TicketTestSection";
 import type { Ticket } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asViewer, memberWho } from "@/test/viewer";
+import { renderWithClient } from "@/test/renderWithClient";
+import { makeTicket } from "@/test/makeTicket";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() },
@@ -21,27 +22,20 @@ vi.mock("@/api/client", () => ({
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const ticket: Ticket = {
+const ticket: Ticket = makeTicket({
   id: "t-1",
   project_id: "p-1",
   category_id: "",
   type_id: "tt-task",
   title: "Write migrations",
-  body: "",
   status: "st-testing",
-  position: 0,
-  number: 1,
   doc_id: "doc-1",
   developer: "alice",
   tester: "",
-  developer_id: "",
-  tester_id: "",
   reporter: { kind: "user", login: "bob" },
   due_on: "",
   labels: ["backend"],
-  created_at: "2026-08-02T12:00:00Z",
-  updated_at: "2026-08-02T12:00:00Z",
-};
+});
 
 const data = (url: string): unknown => {
   if (url === "/api/tickets/t-1") return ticket;
@@ -59,18 +53,16 @@ const data = (url: string): unknown => {
 };
 
 const renderRail = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>
-        <TicketPropertiesPanel ticket={ticket} onTransition={vi.fn()} onSetType={vi.fn()} onAddLabel={vi.fn()} onRemoveLabel={vi.fn()}>
-          <DevelopmentSection ticketId="t-1" />
-          <AttachmentsSection owner={{ ticket_id: "t-1" }} />
-          <TicketLinksSection ticket={ticket} />
-          <TicketTestSection ticket={ticket} />
-          <TicketBugsSection ticket={ticket} />
-        </TicketPropertiesPanel>
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <TicketPropertiesPanel ticket={ticket} onTransition={vi.fn()} onSetType={vi.fn()} onAddLabel={vi.fn()} onRemoveLabel={vi.fn()}>
+        <DevelopmentSection ticketId="t-1" />
+        <AttachmentsSection owner={{ ticket_id: "t-1" }} />
+        <TicketLinksSection ticket={ticket} />
+        <TicketTestSection ticket={ticket} />
+        <TicketBugsSection ticket={ticket} />
+      </TicketPropertiesPanel>
+    </MemoryRouter>,
   );
 
 // Every control of the ticket page's rail that writes the ticket, and the value or text a reader still sees where it was.

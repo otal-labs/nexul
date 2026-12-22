@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { TicketPickerList } from "@/components/ticket/TicketPickerList";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() }, errorMessage: vi.fn() }));
 
@@ -15,11 +15,7 @@ const hits = [
 ];
 
 const renderPicker = (onSelect = vi.fn()) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <TicketPickerList projectId="p-1" excludeId="t-1" onSelect={onSelect} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<TicketPickerList projectId="p-1" excludeId="t-1" onSelect={onSelect} />);
 
 const requested = (path: string) => vi.mocked(api.get).mock.calls.filter(([url]) => url === path);
 

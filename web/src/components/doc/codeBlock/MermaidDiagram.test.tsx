@@ -1,10 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
 import { renderMermaid } from "@/lib/mermaid";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -14,13 +14,10 @@ vi.mock("@/api/client", () => ({
 vi.mock("@/lib/mermaid", async (actual) => ({ ...(await actual<typeof import("@/lib/mermaid")>()), renderMermaid: vi.fn() }));
 
 const renderBody = (markdown: string) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <RichTextEditor value={markdown} onChange={() => {}} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <RichTextEditor value={markdown} onChange={() => {}} />
+    </MemoryRouter>,
   );
 };
 

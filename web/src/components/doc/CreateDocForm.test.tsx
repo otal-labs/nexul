@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
 import { MemoryRouter } from "react-router";
@@ -8,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/api/client";
 import { useCreateDocDialog } from "@/hooks/useCreateDocDialog";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -58,13 +58,11 @@ const Opener = ({ folderId, onCreated }: { folderId?: string | undefined; onCrea
 
 const openDialog = async (folderId?: string, onCreated?: (id: string | undefined) => void) => {
   const user = userEvent.setup();
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>
-        <ContextAwareConfirmation.ConfirmationRoot />
-        <Opener folderId={folderId} onCreated={onCreated} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <ContextAwareConfirmation.ConfirmationRoot />
+      <Opener folderId={folderId} onCreated={onCreated} />
+    </MemoryRouter>,
   );
   await user.click(await screen.findByRole("button", { name: "Open" }));
   return { user, dialog: await screen.findByRole("dialog", { name: "New doc" }) };

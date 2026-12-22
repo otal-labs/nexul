@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +8,7 @@ import { getMeKey } from "@/hooks/AuthHooks";
 import { getMyRoleKey } from "@/hooks/WorkspaceHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { Doc } from "@/models/Doc";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -54,14 +54,10 @@ const threeVersions = () => ({
 let history = threeVersions();
 
 const renderDialog = (onClose = vi.fn()) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testClient();
   client.setQueryData([getMeKey], { user: { name: "Alice" }, needs_owner_wizard: false, needs_first_login_wizard: false });
   client.setQueryData([getMyRoleKey, "ws-1"], { role_name: "Member", permissions: ["docs:read", "docs:write"] });
-  render(
-    <QueryClientProvider client={client}>
-      <DocHistoryDialog doc={doc} onClose={onClose} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<DocHistoryDialog doc={doc} onClose={onClose} />, client);
   return onClose;
 };
 

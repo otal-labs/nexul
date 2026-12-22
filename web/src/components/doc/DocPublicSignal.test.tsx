@@ -1,10 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { DocPublicSignal } from "@/components/doc/DocPublicSignal";
 import type { Doc } from "@/models/Doc";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() } }));
 
@@ -12,11 +12,7 @@ const doc = { id: "doc-1", project_id: "p-1", folder_id: "f-1", title: "Runbook"
 const published = { id: "f-1", project_id: "p-1", name: "Help", public: { site: "acme-help", url: "", indexable: false, published_by: "u-1", published_at: "2026-12-01T00:00:00Z" } };
 
 const renderSignal = (d: Doc) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DocPublicSignal doc={d} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<DocPublicSignal doc={d} />);
 
 beforeEach(() => {
   vi.mocked(api.get).mockReset().mockResolvedValue({ data: [published] });

@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +8,7 @@ import { api } from "@/api/client";
 import { DocBodyView } from "@/components/doc/DocBodyView";
 import { publishChips } from "@/components/doc/mention/mentionChipsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -22,16 +22,12 @@ const chips: MentionChipData[] = [
   { type: "doc", id: "d-2", title: "Secret vault", can_open: false },
 ];
 
-const renderBody = (body: string) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <DocBodyView body={body} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderBody = (body: string) =>
+  renderWithClient(
+    <MemoryRouter>
+      <DocBodyView body={body} />
+    </MemoryRouter>,
   );
-};
 
 beforeEach(() => {
   vi.mocked(api.get).mockReset();

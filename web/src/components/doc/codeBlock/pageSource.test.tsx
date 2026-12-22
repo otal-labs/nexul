@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Editor } from "@tiptap/react";
 import { MemoryRouter } from "react-router";
@@ -8,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DocBodyView } from "@/components/doc/DocBodyView";
 import { lowlight } from "@/components/doc/codeBlock/lowlight";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn().mockResolvedValue({ data: { chips: [] } }), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -18,11 +18,7 @@ const source = `<main>\n${'  <p class="lead">Release notes</p>\n'.repeat(200)}</
 const body = `\`\`\`html-page\n${source}\n\`\`\`\n\n\`\`\`js\nconst total = 1;\n\`\`\``;
 
 const show = (node: React.ReactNode) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>{node}</MemoryRouter>
-    </QueryClientProvider>,
-  );
+  renderWithClient(<MemoryRouter>{node}</MemoryRouter>);
 
 const blocks = () => [...document.querySelectorAll(".code-block-view pre code")];
 const coloured = (block: Element | undefined) => block?.querySelectorAll("[class*=hljs-]").length ?? 0;

@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DocAutoPlaysSection } from "@/components/doc/DocAutoPlaysSection";
@@ -7,6 +7,7 @@ import { getChatConversationsKey } from "@/hooks/ChatHooks";
 import { getPlayQueueKey } from "@/hooks/PlayQueueHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { playQueue, queueItem } from "@/test/playQueueItem";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(() => new Promise(() => {})) } }));
 
@@ -17,11 +18,7 @@ const renderSection = (conversations: unknown[]) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData([getPlayQueueKey, "doc", "d-1"], playQueue({ items: [skipped] }));
   client.setQueryData([getChatConversationsKey, "ws-1"], conversations);
-  render(
-    <QueryClientProvider client={client}>
-      <DocAutoPlaysSection workspaceId="ws-1" docId="d-1" />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<DocAutoPlaysSection workspaceId="ws-1" docId="d-1" />, client);
 };
 
 beforeEach(() => {

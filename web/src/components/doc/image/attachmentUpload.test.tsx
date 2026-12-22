@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +7,7 @@ import { DocBodyView } from "@/components/doc/DocBodyView";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
 import { bodyToMarkdown, emptyDocJson, parseBodyToJSON } from "@/utils/RichtextUtility";
 import type { AttachmentOwner } from "@/models/Attachment";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
@@ -19,12 +19,10 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const withImage = `{"type":"doc","content":[{"type":"image","attrs":{"src":"/api/attachments/a-1","alt":"shot.png"}}]}`;
 
 const renderEditor = (onChange: (json: string) => void, attachTo?: AttachmentOwner) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>
-        <RichTextEditor value={emptyDocJson} onChange={onChange} {...(attachTo ? { attachTo } : {})} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <RichTextEditor value={emptyDocJson} onChange={onChange} {...(attachTo ? { attachTo } : {})} />
+    </MemoryRouter>,
   );
 
 const pasteFile = (file: File) => {
@@ -98,12 +96,10 @@ describe("attachment upload in the editor", () => {
 
   it("renders stored images in the read-only body through the authenticated client", async () => {
     vi.mocked(api.get).mockResolvedValue({ data: new Blob(["png"]) });
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter>
-          <DocBodyView body={withImage} />
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter>
+        <DocBodyView body={withImage} />
+      </MemoryRouter>,
     );
 
     const img = await screen.findByAltText("shot.png");
@@ -113,12 +109,10 @@ describe("attachment upload in the editor", () => {
 
   it("shows a placeholder when the bytes cannot be loaded", async () => {
     vi.mocked(api.get).mockRejectedValue(new Error("gone"));
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter>
-          <DocBodyView body={withImage} />
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter>
+        <DocBodyView body={withImage} />
+      </MemoryRouter>,
     );
     expect(await screen.findByRole("img", { name: "shot.png" })).toHaveTextContent("Image unavailable");
   });

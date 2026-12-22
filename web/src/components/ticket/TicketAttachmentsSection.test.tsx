@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,6 +6,7 @@ import { api } from "@/api/client";
 import { TicketAttachmentsSection } from "@/components/ticket/TicketAttachmentsSection";
 import { getMyRoleKey } from "@/hooks/WorkspaceHooks";
 import type { Attachment } from "@/models/Attachment";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -38,14 +38,13 @@ const arrange = (opts: { attachments?: Attachment[]; messages?: unknown[]; threa
   vi.mocked(api.post).mockResolvedValue({ data: { id: "c-1", workspace_id: "ws-1", kind: "thread", ticket_id: "t-1" } });
   globalThis.URL.createObjectURL = vi.fn(() => "blob:shot");
   globalThis.URL.revokeObjectURL = vi.fn();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testClient();
   client.setQueryData([getMyRoleKey, "ws-1"], { role_name: "Member", permissions: ["tickets:write"] });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/tickets/t-1"]}>
-        <TicketAttachmentsSection ticketId="t-1" projectId="p-1" workspaceId="ws-1" />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  return renderWithClient(
+    <MemoryRouter initialEntries={["/tickets/t-1"]}>
+      <TicketAttachmentsSection ticketId="t-1" projectId="p-1" workspaceId="ws-1" />
+    </MemoryRouter>,
+    client,
   );
 };
 

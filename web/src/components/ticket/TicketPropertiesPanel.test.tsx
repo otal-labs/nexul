@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +9,7 @@ import { TicketPropertiesPanel } from "@/components/ticket/TicketPropertiesPanel
 import { TicketStatus, type Ticket } from "@/models/Ticket";
 import { withOwner } from "@/test/viewer";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -53,21 +53,11 @@ const categories = [
 const allLabels = ["backend", "migrations", "urgent"];
 
 const renderPanel = (props: Partial<ComponentProps<typeof TicketPropertiesPanel>> = {}) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const handlers = { onTransition: vi.fn(), onSetType: vi.fn(), onAddLabel: vi.fn(), onRemoveLabel: vi.fn(), ...props };
-  const utils = render(
-    <QueryClientProvider client={client}>
-      <TicketPropertiesPanel ticket={ticket} {...handlers} />
-    </QueryClientProvider>,
-  );
+  const utils = renderWithClient(<TicketPropertiesPanel ticket={ticket} {...handlers} />);
   return {
     ...utils,
-    rerenderWithTicket: (nextTicket: Ticket) =>
-      utils.rerender(
-        <QueryClientProvider client={client}>
-          <TicketPropertiesPanel ticket={nextTicket} {...handlers} />
-        </QueryClientProvider>,
-      ),
+    rerenderWithTicket: (nextTicket: Ticket) => utils.rerender(<TicketPropertiesPanel ticket={nextTicket} {...handlers} />),
   };
 };
 
