@@ -30,7 +30,7 @@ export interface StepDeps {
   report: (report: StepReport) => void;
   // pause waits ms of time the run timeout does not count.
   pause: (ms: number) => Promise<void>;
-  // Fires when the run's connection closes; no step starts after it.
+  // Fires when the run times out or its connection closes; no step starts after it.
   signal?: AbortSignal;
   // Whether the server said it stores step results; without it a step would run again on every redelivery.
   serverStores: boolean;

@@ -79,6 +79,8 @@ async function main(): Promise<void> {
     timeoutMs,
     resolveSecrets: resolvePool,
     onRunState: (running) => parentPort?.postMessage({ type: "run", running }),
+    // Only ending the thread stops a handler that ignores its run's end; the supervisor starts a new one.
+    onStuckRun: () => process.exit(1),
     logger: (level, message, meta) => parentPort?.postMessage({ type: "log", level, message, meta }),
   });
   await client.run();

@@ -151,4 +151,50 @@ describe("threadWorkerFactory (real worker_thread)", () => {
       await server.stop(true);
     }
   });
+
+  test("a handler that goes on after its timeout ends with its thread, reported failed first", async () => {
+    const bundle = `export default {
+      name: "hang", description: "d", configSchema: {}, subscriptions: ["ticket.created"],
+      getHandler: () => () => new Promise(() => {}),
+    };`;
+    const reports: string[] = [];
+    const server = Bun.serve({
+      port: 0,
+      fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("no", { status: 400 })),
+      websocket: {
+        message(ws, data) {
+          const frame = JSON.parse(String(data)) as { type: string; outcome?: string };
+          if (frame.type === "run_finished") reports.push(frame.outcome ?? "");
+          if (frame.type !== "announce") return;
+          ws.send(JSON.stringify({ type: "hello", config_values: {}, secrets: {} }));
+          ws.send(JSON.stringify({ type: "event", run_id: "r1", topic: "ticket.created", payload: {} }));
+        },
+      },
+    });
+    const logSpy = spyOn(console, "log").mockImplementation(() => {});
+
+    try {
+      await new Promise<void>((stale) => {
+        threadWorkerFactory.spawn(
+          {
+            automationId: "hang-1",
+            automationName: "hang",
+            code: bundle,
+            url: `http://127.0.0.1:${server.port}`,
+            token: "dat_hang",
+            timeoutMs: 50,
+            heartbeatTimeoutMs: 60_000,
+            memoryMb: 64,
+            resolvePool: async () => ({}),
+            onRunState: () => {},
+          },
+          stale,
+        );
+      });
+      expect(reports).toEqual(["failure"]);
+    } finally {
+      logSpy.mockRestore();
+      await server.stop(true);
+    }
+  });
 });

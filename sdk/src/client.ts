@@ -9,6 +9,8 @@ import { createStep } from "./step.ts";
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_PAUSED_MS = 6 * 60 * 60 * 1000;
 const MAX_BACKOFF_MS = 30_000;
+// How long a handler told to stop may take to end before the host is asked to restart its thread.
+const MAX_STOP_MS = 5000;
 
 export type LogFn = (level: "info" | "warn" | "error", message: string, meta?: Record<string, unknown>) => void;
 
@@ -24,6 +26,9 @@ export interface DialinOptions {
   onRunState?: (running: boolean) => void;
   // The most one run may spend paused in step sleeps and retry waits, all told; 6 hours by default.
   maxPausedMs?: number;
+  // Called when a handler goes on after its run ended, once the client has stopped, so a host can end its thread;
+  // without it the next event starts beside that handler.
+  onStuckRun?: () => void;
 }
 
 class TimeoutError extends Error {}
@@ -86,24 +91,32 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-// withCapturedConsole redirects console output to `log` for the duration of
-// one handler call, so a handler that reaches for plain console.log (as most
+// captureConsole redirects console output to `log` until the returned function
+// is called, so a handler that reaches for plain console.log (as most
 // will, out of habit) still shows up in the run's captured logs
 // without every automation author having to learn ctx.log first. Safe only
 // because delivery is strictly sequential (ADR 0046): exactly one handler
 // runs at a time, so there's never a second call racing this global swap.
-async function withCapturedConsole<T>(fn: () => Promise<T>, log: (message: string) => void): Promise<T> {
+function captureConsole(log: (message: string) => void): () => void {
   const original = { log: console.log, error: console.error, warn: console.warn, info: console.info };
   const capture = (...args: unknown[]) => log(args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" "));
   console.log = capture;
   console.error = capture;
   console.warn = capture;
   console.info = capture;
-  try {
-    return await fn();
-  } finally {
-    Object.assign(console, original);
-  }
+  return () => void Object.assign(console, original);
+}
+
+// endedWithin says whether work settled within ms.
+function endedWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    const ended = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    work.then(ended, ended);
+  });
 }
 
 function sleep(ms: number): Promise<void> {
@@ -115,13 +128,13 @@ function sleep(ms: number): Promise<void> {
 // config/secrets on hello, then process events one at a time, reporting
 // each run back before the server sends the next (ADR 0046).
 export class DialinClient<S extends ConfigSchema> {
-  private readonly api: ApiClient;
   private readonly log: LogFn;
   private config: ConfigValues<S>;
   private secrets: Record<string, string> = {};
   private secretsReady: Promise<void> = Promise.resolve();
   private ws: WebSocket | undefined;
   private stopped = false;
+  private lastRun: Promise<void> = Promise.resolve();
   // Set by a hello that lists "steps": only such a server stores step results, so only then may a step run.
   private stepsStored = false;
 
@@ -129,7 +142,6 @@ export class DialinClient<S extends ConfigSchema> {
     private readonly automation: Automation<S>,
     private readonly opts: DialinOptions,
   ) {
-    this.api = new ApiClient({ baseUrl: opts.url, token: opts.token });
     this.log = opts.logger ?? ((level, message, meta) => console.error(JSON.stringify({ level, message, ...meta })));
     this.config = defaultConfigValues(automation.configSchema);
   }
@@ -226,16 +238,27 @@ export class DialinClient<S extends ConfigSchema> {
     const topic = frame.topic;
     if (!runId || !topic) return;
     await this.secretsReady;
-    this.opts.onRunState?.(true);
-    try {
-      await this.deliver(runId, topic, frame, ws, signal);
-    } finally {
-      this.opts.onRunState?.(false);
-    }
+    // The server sends the next event as soon as a run is reported, which can be before its handler has stopped.
+    const run = async () => {
+      if (signal.aborted || this.stopped) return;
+      this.opts.onRunState?.(true);
+      try {
+        await this.deliver(runId, topic, frame, ws, signal);
+      } finally {
+        this.opts.onRunState?.(false);
+      }
+    };
+    this.lastRun = this.lastRun.then(run, run);
+    await this.lastRun;
   }
 
-  private async deliver(runId: string, topic: string, frame: Frame, ws: WebSocket, signal: AbortSignal): Promise<void> {
-    // Nothing goes to a closed connection: the server already recorded the run as a crash.
+  private async deliver(runId: string, topic: string, frame: Frame, ws: WebSocket, connection: AbortSignal): Promise<void> {
+    // Fires when the run ends before its handler does: at its timeout, or with its connection.
+    const cut = new AbortController();
+    const signal = cut.signal;
+    const onClose = () => cut.abort(connection.reason);
+    connection.addEventListener("abort", onClose, { once: true });
+    // Nothing is sent for a run the server has already recorded: its connection closed, or it was reported.
     const send = (f: Frame) => {
       if (!signal.aborted) ws.send(JSON.stringify(f));
     };
@@ -253,6 +276,16 @@ export class DialinClient<S extends ConfigSchema> {
     };
     const timeoutMs = this.opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const maxPausedMs = this.opts.maxPausedMs ?? DEFAULT_MAX_PAUSED_MS;
+    const api = new ApiClient({
+      baseUrl: this.opts.url,
+      token: this.opts.token,
+      fetchImpl: async (input, init) => {
+        signal.throwIfAborted();
+        return fetch(input, { ...init, signal });
+      },
+    });
+    const releaseConsole = captureConsole(emitLog);
+    let handling: Promise<boolean> = Promise.resolve(false);
 
     try {
       const payload = frame.payload as EventPayloads[Topic];
@@ -265,8 +298,9 @@ export class DialinClient<S extends ConfigSchema> {
             signal,
             serverStores: this.stepsStored,
           });
-          const ctx = buildCtx(this.api, this.config, this.secrets, emitLog, eventRepository(topic, frame.payload), step);
-          return withCapturedConsole(() => handler(payload, ctx), emitLog);
+          const ctx = buildCtx(api, this.config, this.secrets, emitLog, eventRepository(topic, frame.payload), step);
+          handling = (async () => handler(payload, ctx))();
+          return handling;
         },
         timeoutMs,
         maxPausedMs,
@@ -277,9 +311,22 @@ export class DialinClient<S extends ConfigSchema> {
       if (err instanceof TimeoutError) {
         emitLog(err.message);
         send(runFinishedFrame(runId, "failure"));
+        cut.abort(err);
         return;
       }
       send(runCrashedFrame(runId, err instanceof Error ? err.message : String(err)));
+    } finally {
+      const ended = await endedWithin(handling, Math.min(timeoutMs, MAX_STOP_MS));
+      connection.removeEventListener("abort", onClose);
+      releaseConsole();
+      if (!ended) this.giveUpOn(runId);
     }
+  }
+
+  private giveUpOn(runId: string): void {
+    this.log("warn", "handler went on after its run ended", { run_id: runId });
+    if (!this.opts.onStuckRun) return;
+    this.stop();
+    this.opts.onStuckRun();
   }
 }
