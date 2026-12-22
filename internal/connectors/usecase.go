@@ -191,13 +191,13 @@ func (s *Service) StartOAuth(ctx context.Context, connectorID, userID string) (O
 	if err != nil {
 		return OAuthStart{}, err
 	}
-	s.await(state, connectorID, userID)
-	return OAuthStart{URL: target, State: state}, nil
+	s.await(state, connectorID, userID, signInTTL)
+	return OAuthStart{URL: target, State: state, Life: signInTTL}, nil
 }
 
-func (s *Service) await(state, connectorID, userID string) {
+func (s *Service) await(state, connectorID, userID string, life time.Duration) {
 	now := s.now()
-	s.signIns.add(state, signIn{connectorID: connectorID, userID: userID, expires: now.Add(signInTTL)}, now)
+	s.signIns.add(state, signIn{connectorID: connectorID, userID: userID, started: now, expires: now.Add(life)}, now)
 }
 
 // CompleteOAuth ends the sign-in state names: it exchanges the code and stores the tokens as the connector's credential,
@@ -213,7 +213,7 @@ func (s *Service) CompleteOAuth(ctx context.Context, connectorID, state, code st
 		return nil, err
 	}
 	if strings.TrimSpace(code) == "" {
-		return nil, fmt.Errorf("%w: the provider sent no authorization code — try connecting again", apperrs.ErrInvalid)
+		return nil, errNoCode
 	}
 	if err := s.requireStarter(ctx, in); err != nil {
 		return nil, err
@@ -266,8 +266,8 @@ func (s *Service) toInstall(in signIn, exchangeErr error) (*OAuthStart, error) {
 	q := u.Query()
 	q.Set("state", state)
 	u.RawQuery = q.Encode()
-	s.await(state, in.connectorID, in.userID)
-	return &OAuthStart{URL: u.String(), State: state}, nil
+	s.await(state, in.connectorID, in.userID, installTTL)
+	return &OAuthStart{URL: u.String(), State: state, Life: installTTL}, nil
 }
 
 // Disconnect revokes and deletes the stored credential; the local row is deleted even if provider revocation fails.
