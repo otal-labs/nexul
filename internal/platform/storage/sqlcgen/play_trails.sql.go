@@ -476,7 +476,7 @@ func (q *Queries) ListAnsweredWaitingPlayTrails(ctx context.Context) ([]PlayTrai
 }
 
 const listCutPlayTrails = `-- name: ListCutPlayTrails :many
-SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs FROM play_trails WHERE state IN ('starting', 'running') OR (state = 'waiting' AND last_error <> '')
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs, writes_memories FROM play_trails WHERE state IN ('starting', 'running') OR (state = 'waiting' AND last_error <> '')
 `
 
 func (q *Queries) ListCutPlayTrails(ctx context.Context) ([]PlayTrail, error) {
@@ -523,6 +523,7 @@ func (q *Queries) ListCutPlayTrails(ctx context.Context) ([]PlayTrail, error) {
 			&i.QuestionRemindedAt,
 			&i.TeammatesSteer,
 			&i.Inputs,
+			&i.WritesMemories,
 		); err != nil {
 			return nil, err
 		}
