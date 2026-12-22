@@ -12,6 +12,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/fence"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
 
 // DiffLine is the line of a pull request's diff a message is about, with the head commit its number was read at.
@@ -30,10 +31,7 @@ const (
 	maxLineComments = 500
 )
 
-var (
-	repoName  = regexp.MustCompile(`^[\w.-]{1,100}/[\w.-]{1,100}$`)
-	commitSHA = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
-)
+var commitSHA = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
 // PullRequests is chat's seam onto ticket links and repositories (ADR 0017).
 type PullRequests interface {
@@ -107,7 +105,7 @@ func cleanDiffLine(l DiffLine) (DiffLine, error) {
 		l.Side = SideNew
 	}
 	switch {
-	case !repoName.MatchString(l.Repo) || l.Number < 1:
+	case !repohost.IsFullName(l.Repo) || l.Number < 1:
 		return l, fmt.Errorf("%w: a line comment names its pull request by repo, as owner/name, and number", apperrs.ErrInvalid)
 	case l.Path == "" || utf8.RuneCountInString(l.Path) > maxDiffPath || !utf8.ValidString(l.Path) || strings.ContainsFunc(l.Path, unicode.IsControl):
 		return l, fmt.Errorf("%w: path is a changed file's path, at most %d characters", apperrs.ErrInvalid, maxDiffPath)

@@ -69,7 +69,14 @@ func (t *Translator) Handle(ctx context.Context, ev eventbus.Event) error {
 	if err != nil {
 		return apperrors.Retryable(err)
 	}
-	if asksHost[d.event] || !d.names(at) {
+	waits := asksHost[d.event] || !d.names(at)
+	if !waits && (d.event == "push" || d.event == "delete") {
+		// After a rename a push from before it may still wait, and going out last it would deploy the older commit.
+		if waits, err = t.queue.BranchWaits(ctx, d.key, d.repoID); err != nil {
+			return apperrors.Retryable(err)
+		}
+	}
+	if waits {
 		return t.queue.Add(ctx, gitprovider.HostDelivery{EventID: ev.ID, Host: d.key, RepoID: d.repoID, NextAttempt: t.now()})
 	}
 	return t.record(ctx, nil, at, d)

@@ -19,6 +19,8 @@ type HostDelivery struct {
 // HostQueue keeps those deliveries through a restart, a repository's own in the order they came.
 type HostQueue interface {
 	Add(ctx context.Context, d HostDelivery) error
+	// BranchWaits reports whether a push or a deleted branch of the repository waits: one that came later must not pass it.
+	BranchWaits(ctx context.Context, host string, repoID int64) (bool, error)
 	Next(ctx context.Context) ([]HostDelivery, error)
 	Payload(ctx context.Context, eventID string) ([]byte, error)
 	Postpone(ctx context.Context, d HostDelivery) error

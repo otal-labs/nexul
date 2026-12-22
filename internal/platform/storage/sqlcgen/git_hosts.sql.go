@@ -180,6 +180,26 @@ func (q *Queries) GetGitHostByKey(ctx context.Context, arg GetGitHostByKeyParams
 	return i, err
 }
 
+const gitHostBranchWaits = `-- name: GitHostBranchWaits :one
+SELECT EXISTS (
+    SELECT 1 FROM git_host_deliveries d JOIN outbox o ON o.id = d.event_id
+    WHERE d.host = ? AND d.repo_id = ? AND json_extract(CAST(o.payload AS TEXT), '$.event_type') IN ('push', 'delete')
+)
+`
+
+type GitHostBranchWaitsParams struct {
+	Host   string
+	RepoID int64
+}
+
+// Whether a push or a deleted branch of the repository waits. The delivery's kind is in its event alone.
+func (q *Queries) GitHostBranchWaits(ctx context.Context, arg GitHostBranchWaitsParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, gitHostBranchWaits, arg.Host, arg.RepoID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listGitHostDeliveries = `-- name: ListGitHostDeliveries :many
 SELECT d.event_id, d.host, d.repo_id, d.attempts, CAST(MIN(d.next_attempt_at) AS INTEGER) AS next_attempt_at FROM git_host_deliveries d
 WHERE NOT EXISTS (SELECT 1 FROM git_host_deliveries e WHERE e.host = d.host AND e.repo_id = d.repo_id AND e.seq < d.seq)

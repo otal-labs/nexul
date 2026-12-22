@@ -25,7 +25,7 @@ interface DiffFileCardProps {
 
 const NONE: string[] = [];
 
-const emptyText = (file: DiffFile) => (file.cut ? "Too large to show here. Open the pull request to read it." : "No text changes to show.");
+const emptyText = (file: DiffFile) => (file.cut ? "Not shown here. Open the pull request to read it." : "No text changes to show.");
 
 export const DiffFileCard = memo(({ file, comments, startsOpen, head, canComment, onComment, onDirty }: DiffFileCardProps) => {
   const [open, setOpen] = useState(startsOpen);

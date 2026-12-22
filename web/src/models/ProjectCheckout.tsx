@@ -1,3 +1,5 @@
+import { repoRemote } from "@nexul/client-core/gitHosts";
+
 import type { Checkout, Computer } from "@/models/Pairing";
 import type { RepoRef } from "@/models/Project";
 
@@ -11,7 +13,7 @@ export type ProjectCheckout =
   | { state: "missing" }
   | { state: "unknown" };
 
-// A project's GitHub repository as T3 names a checkout's remote, and as owner/name, the key its checkout is kept under.
+// A project's repository as T3 names a checkout's remote, and as owner/name, the key its checkout is kept under.
 export interface ProjectRemote {
   remote: string;
   repository: string;
@@ -19,9 +21,7 @@ export interface ProjectRemote {
 }
 
 export const projectRemotes = (repos: RepoRef[]): ProjectRemote[] =>
-  repos
-    .filter((r) => r.connector_id === "github")
-    .map((r) => ({ remote: `github.com/${r.full_name.toLowerCase()}`, repository: r.full_name.toLowerCase(), app: r.role === "app" }));
+  repos.map((r) => ({ remote: repoRemote(r.owner, r.name), repository: r.full_name.toLowerCase(), app: r.role === "app" }));
 
 // The repository a run that names none works on: the app's, else the first.
 export const defaultRemote = (remotes: ProjectRemote[]): ProjectRemote | undefined => remotes.find((r) => r.app) ?? remotes[0];

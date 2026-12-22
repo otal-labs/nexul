@@ -10,12 +10,13 @@ const computer = (projects?: { id: string; repository?: string }[]) =>
 const remotes = projectRemotes([
   { owner: "acme", name: "e2e", full_name: "acme/e2e", connector_id: "github", role: "tests" },
   { owner: "acme", name: "App", full_name: "acme/App", connector_id: "github", role: "app" },
-  { owner: "acme", name: "lab", full_name: "acme/lab", connector_id: "gitlab", role: "app" },
+  { owner: "acme@git.example.com:3000", name: "app", full_name: "acme@git.example.com:3000/app", connector_id: "gitea", role: "app" },
 ]);
 const [e2e, app] = remotes;
 const both = [
   { id: "t3-app", repository: "github.com/acme/app" },
   { id: "t3-e2e", repository: "github.com/acme/e2e" },
+  { id: "t3-host", repository: "git.example.com/acme/app" },
   { id: "t3-x" },
 ];
 
@@ -25,7 +26,7 @@ describe("projectCheckout", () => {
     ["the one checkout whose remote is the repository", computer([{ id: "t3-app", repository: "github.com/acme/app" }]), [], "has"],
     ["two checkouts of the repository", computer([{ id: "a", repository: "github.com/acme/app" }, { id: "b", repository: "github.com/acme/app" }]), [], "ambiguous"],
     ["only the tests repository", computer([{ id: "t3-e2e", repository: "github.com/acme/e2e" }]), [], "missing"],
-    ["a remote on another host", computer([{ id: "lab", repository: "gitlab.com/acme/lab" }]), [], "missing"],
+    ["a remote on another host", computer([{ id: "t3-host", repository: "git.example.com/acme/app" }]), [], "missing"],
     ["a picked checkout over the remote", computer([{ id: "a", repository: "github.com/acme/app" }, { id: "b" }]), [{ computer_id: "c-1", repository: "acme/app", harness_project_id: "b" }], "has"],
   ] as const)("%s", (_, c, checkouts, state) => {
     expect(projectCheckout(c, [...checkouts], remotes, app).state).toBe(state);
@@ -47,10 +48,11 @@ describe("projectCheckout", () => {
 });
 
 describe("repoCheckouts", () => {
-  it("gives each GitHub repository its own checkout", () => {
+  it("gives each repository its own checkout, one of the same name on another host too", () => {
     expect(repoCheckouts(computer(both), [], remotes).map((r) => [r.repository, r.checkout.state === "has" && r.checkout.project.id])).toEqual([
       ["acme/e2e", "t3-e2e"],
       ["acme/app", "t3-app"],
+      ["acme@git.example.com:3000/app", "t3-host"],
     ]);
   });
 

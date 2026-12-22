@@ -20,7 +20,7 @@ type PRFile struct {
 	Deletions    int    `json:"deletions"`
 	// Patch is the file's unified diff, empty for a binary file and for one its git host gives no diff of.
 	Patch string `json:"patch"`
-	// Cut marks a patch shortened, or left out, to keep the answer within its bounds.
+	// Cut marks a patch shortened, or left out, to keep the answer within its bounds or because no patch carries the file's name.
 	Cut bool `json:"cut,omitempty"`
 }
 
@@ -28,7 +28,7 @@ type PRFile struct {
 type PRDiff struct {
 	HeadSHA string   `json:"head_sha"`
 	Files   []PRFile `json:"files"`
-	// Cut marks a diff with a shortened patch, or with more files than MaxDiffFiles.
+	// Cut marks a diff with a shortened patch, more files than MaxDiffFiles, or a change under a name the host couldn't list.
 	Cut bool `json:"cut,omitempty"`
 }
 
@@ -84,7 +84,7 @@ func GetPRDiff(ctx context.Context, g Gate, p GitProvider, owner, name string, n
 		whole := len(f.Patch)
 		f.Patch = cutLines(f.Patch, min(bounds.File, left))
 		left -= len(f.Patch)
-		f.Cut = len(f.Patch) < whole
+		f.Cut = f.Cut || len(f.Patch) < whole
 		d.Cut = d.Cut || f.Cut
 		d.Files = append(d.Files, f)
 	}

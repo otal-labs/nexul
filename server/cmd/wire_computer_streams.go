@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/runner"
@@ -117,18 +118,10 @@ type cloneTokens struct {
 }
 
 func (c cloneTokens) token(ctx context.Context, repository string) (string, error) {
-	if c.git == nil {
-		return "", errors.New("no git tokens")
+	if repohost.ConnectorOf(repository) == repohost.Connector {
+		return "", errors.New("a connected git host's token may open more than this repository")
 	}
-	owner, name, _ := strings.Cut(repository, "/")
-	ref, err := c.repos.GetRepoByFullName(ctx, owner, name)
-	if err != nil {
-		return "", err
-	}
-	if err := c.access.RequireProject(ctx, ref.ProjectID, permissions.Member); err != nil {
-		return "", err
-	}
-	credentials, err := c.git.RepoToken(ctx, repository)
+	credentials, err := c.credentials(ctx, repository)
 	if err != nil {
 		return "", err
 	}
@@ -136,6 +129,29 @@ func (c cloneTokens) token(ctx context.Context, repository string) (string, erro
 		return "", errors.New("no token for this repository alone")
 	}
 	return credentials.Token, nil
+}
+
+// credentials are what repository clones with, for a person who may open the project it belongs to.
+func (c cloneTokens) credentials(ctx context.Context, repository string) (runner.CloneCredentials, error) {
+	if c.git == nil {
+		return runner.CloneCredentials{}, errors.New("no git tokens")
+	}
+	owner, name, _ := strings.Cut(repository, "/")
+	ref, err := c.repos.GetRepoByFullName(ctx, owner, name)
+	if err != nil {
+		return runner.CloneCredentials{}, err
+	}
+	if err := c.access.RequireProject(ctx, ref.ProjectID, permissions.Member); err != nil {
+		return runner.CloneCredentials{}, err
+	}
+	return c.git.RepoToken(ctx, repository)
+}
+
+// CloneURL is pairing's seam for where a repository on a connected git host clones from; its token stays here, since the
+// computer clones with its person's own git sign-in.
+func (r *runnerComputers) CloneURL(ctx context.Context, repository string) (string, error) {
+	credentials, err := r.tokens.credentials(ctx, repository)
+	return credentials.URL, err
 }
 
 // RetireComputerRunner is pairing's seam for revoking a removed computer's runner.

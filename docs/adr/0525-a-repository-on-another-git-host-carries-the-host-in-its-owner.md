@@ -45,6 +45,7 @@ Decision:
   another workspace's. A repository's deliveries keep their order. One that fails is tried ten times over some 50 minutes,
   longer than a host takes to restart, and then waits among the failed events; what the host says is gone, three times.
   A push that calls the repository by another name waits here too: under the old name a runner could not clone it.
+  Until it is through, so does every later push and deleted branch, or the older commit would be deployed last.
   An event's pull request is linked to its tickets as open without asking, since GitHub's wait in that consumer as well.
 - **Its deliveries become GitHub's events.** A pull request's keys link it to tickets, a review and a comment go out as
   GitHub's do, and a commit status is a check run on the open pull requests it heads. What GitHub's payload says about
@@ -60,6 +61,12 @@ Decision:
   connection takes a second, read-only token for builds, and falls back to its own. The runner keeps it in a file of its
   own user, not on the command line, sends it to that repository's URL alone, and follows no redirect. A runner older
   than this would clone the owner from github.com and hand it the token, so it is given neither and the deploy says why.
+- **A person's computer clones with its own git sign-in.** ADR 0167's clone hands over a token for one repository, which
+  these hosts can't mint, so T3 Code clones instead and is told the address alone. A checkout is matched by T3 Code's own
+  name for a remote, which leaves out the port.
+- **What stays on GitHub.** The docs mirror pushes with the git command on the server, which dials by itself, past the
+  outbound rule, so it takes no address a person typed. A secret scan needs a push's diff, which these hosts' API does not
+  give. Issue sync, issue import and signing in are out of the ticket's scope. Each says so, and none is offered.
 
 Consequences: people and automations see `acme@git.example.com/widgets` where a repository is named. Moving a host to
 another address is a new host, with its repositories attached again. A Nexul older than this refuses such an owner

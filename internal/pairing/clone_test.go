@@ -97,6 +97,10 @@ func TestCloneProject_LandsBesideTheComputersProjects(t *testing.T) {
 // clonerFunc clones through a runner the way a test says.
 type clonerFunc func(ctx context.Context, computerID, repository, path string) (string, error)
 
+func (f clonerFunc) CloneURL(context.Context, string) (string, error) {
+	return "", apperrs.ErrNotFound
+}
+
 func (f clonerFunc) CloneRepository(ctx context.Context, computerID, repository, path string) (string, error) {
 	return f(ctx, computerID, repository, path)
 }
@@ -327,4 +331,35 @@ func TestCloneProject_ThroughT3_AFailedCloneComesBackAsAnErrorThePersonCanActOn(
 			require.EqualError(t, err, tt.want)
 		})
 	}
+}
+
+// hostCloner knows where a connected host's repository clones from and, as the server does, clones none of it itself.
+type hostCloner struct{ url string }
+
+func (h hostCloner) CloneURL(context.Context, string) (string, error) {
+	if h.url == "" {
+		return "", apperrs.ErrNotFound
+	}
+	return h.url, nil
+}
+
+func (hostCloner) CloneRepository(context.Context, string, string, string) (string, error) {
+	return "", ErrCloneThroughT3
+}
+
+func TestCloneProject_ARepositoryOnAConnectedHostClonesFromItsOwnAddress(t *testing.T) {
+	t.Parallel()
+	const repository = "acme@git.example.com:3000/api"
+	svc, c, calls := newCloneService(t)
+	_, err := svc.CloneProject(t.Context(), "u1", c.ID, repository)
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "a server that can't say where never guesses github.com")
+	svc.cloner = hostCloner{}
+	_, err = svc.CloneProject(t.Context(), "u1", c.ID, repository)
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "someone who may not open the project")
+	assert.Empty(t, *calls)
+
+	svc.cloner = hostCloner{url: "https://git.example.com:3000/acme/api.git"}
+	_, err = svc.CloneProject(t.Context(), "u1", c.ID, repository)
+	require.NoError(t, err)
+	assert.Equal(t, []cloneCall{{"api", "https://git.example.com:3000/acme/api.git", "~/Code/api"}}, *calls)
 }

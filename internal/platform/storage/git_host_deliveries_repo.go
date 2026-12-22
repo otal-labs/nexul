@@ -31,6 +31,15 @@ func (r *GitHostDeliveriesRepo) Add(ctx context.Context, d gitprovider.HostDeliv
 	})
 }
 
+// BranchWaits reports whether a push or a deleted branch of the repository is queued.
+func (r *GitHostDeliveriesRepo) BranchWaits(ctx context.Context, host string, repoID int64) (bool, error) {
+	waits, err := r.q.GitHostBranchWaits(ctx, sqlcgen.GitHostBranchWaitsParams{Host: host, RepoID: repoID})
+	if err != nil {
+		return false, fmt.Errorf("look for a queued push of repository %d on %s: %w", repoID, host, err)
+	}
+	return waits, nil
+}
+
 // Next is one delivery per host with any, due or not.
 func (r *GitHostDeliveriesRepo) Next(ctx context.Context) ([]gitprovider.HostDelivery, error) {
 	rows, err := r.q.ListGitHostDeliveries(ctx)

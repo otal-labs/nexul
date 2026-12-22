@@ -13,9 +13,13 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
 
-var githubRepository = regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$`)
+// isRepository reports whether repository is an owner/name, on GitHub or a connected git host.
+func isRepository(repository string) bool {
+	return repohost.IsFullName(repository)
+}
 
 // gitSignInFailure matches what git says when the computer holds no credentials for the repository.
 var gitSignInFailure = regexp.MustCompile(`(?i)could not read username|authentication failed|terminal prompts disabled|repository not found`)
@@ -28,6 +32,8 @@ var ErrCloneThroughT3 = errors.New("clone through T3 Code")
 
 // RepositoryCloner clones a GitHub repository onto a computer through its runner, so the computer needs no git sign-in.
 type RepositoryCloner interface {
+	// CloneURL is where a project's repository on a connected git host clones from, for a person who may open the project.
+	CloneURL(ctx context.Context, repository string) (string, error)
 	// CloneRepository clones repository ("owner/name") into path on computerID and returns the folder, or ErrCloneThroughT3.
 	CloneRepository(ctx context.Context, computerID, repository, path string) (string, error)
 }
@@ -35,13 +41,17 @@ type RepositoryCloner interface {
 // defaultCloneParent is where a clone or an empty project lands on a computer with no T3 projects to sit beside.
 const defaultCloneParent = "~/Code"
 
-// CloneProject clones a GitHub repository ("owner/name") onto one of the caller's computers as a new T3 project,
+// CloneProject clones a repository ("owner/name") onto one of the caller's computers as a new T3 project,
 // in the folder most of its projects already share.
 func (s *Service) CloneProject(ctx context.Context, userID, computerID, repository string) (harness.Project, error) {
 	repository = strings.TrimSpace(repository)
 	_, name, _ := strings.Cut(repository, "/")
-	if !githubRepository.MatchString(repository) || strings.Trim(name, ".") == "" {
-		return harness.Project{}, fmt.Errorf("%w: repository must be a GitHub owner/name, such as acme/api", apperrs.ErrInvalid)
+	if !isRepository(repository) || strings.Trim(name, ".") == "" {
+		return harness.Project{}, fmt.Errorf("%w: repository must be an owner/name, such as acme/api", apperrs.ErrInvalid)
+	}
+	url, err := s.cloneURL(ctx, repository)
+	if err != nil {
+		return harness.Project{}, err
 	}
 	session, err := s.sessionComputer(ctx, userID, computerID)
 	if err != nil {
@@ -61,18 +71,31 @@ func (s *Service) CloneProject(ctx context.Context, userID, computerID, reposito
 	if !s.mayClone(ctx, client, session) {
 		return harness.Project{}, harness.ErrPairAgainToClone
 	}
-	return s.cloneThroughT3(ctx, client, session, repository, name, path)
+	return s.cloneThroughT3(ctx, client, session, repository, url, name, path)
+}
+
+func (s *Service) cloneURL(ctx context.Context, repository string) (string, error) {
+	if repohost.ConnectorOf(repository) != repohost.Connector {
+		return "https://github.com/" + repository + ".git", nil
+	}
+	if s.cloner == nil {
+		return "", fmt.Errorf("%w: this server can't say where %s clones from", apperrs.ErrInvalid, repository)
+	}
+	return s.cloner.CloneURL(ctx, repository)
 }
 
 // cloneThroughT3 has T3 Code clone with the computer's own git sign-in and waits for the outcome; it finishes even when
 // the person stops waiting, so a slow clone still becomes a project.
-func (s *Service) cloneThroughT3(ctx context.Context, client harness.Client, session Computer, repository, name, path string) (harness.Project, error) {
+func (s *Service) cloneThroughT3(ctx context.Context, client harness.Client, session Computer, repository, url, name, path string) (harness.Project, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cloneTimeout)
 	defer cancel()
-	project, err := client.CloneProject(ctx, session.Session(), name, "https://github.com/"+repository+".git", path)
+	project, err := client.CloneProject(ctx, session.Session(), name, url, path)
 	var failed *harness.CloneFailedError
 	if errors.As(err, &failed) && gitMissing.MatchString(failed.Detail) {
 		return harness.Project{}, &MissingToolError{Tool: "git", ComputerID: session.ID, Computer: session.Name}
+	}
+	if errors.As(err, &failed) && gitSignInFailure.MatchString(failed.Detail) && repohost.ConnectorOf(repository) == repohost.Connector {
+		return harness.Project{}, fmt.Errorf("%w: git on %s has no sign-in for %s, so it couldn't clone %s: clone any repository from there once in its terminal, so git keeps your sign-in, then try again", apperrs.ErrInvalid, session.Name, repohost.Name(strings.Split(repository, "/")[0]), repository)
 	}
 	if errors.As(err, &failed) && gitSignInFailure.MatchString(failed.Detail) {
 		return harness.Project{}, fmt.Errorf("%w: %s has no GitHub sign-in, so it couldn't clone %s: sign in with `gh auth login` on it, or update the Nexul app on it so Nexul can clone with a token", apperrs.ErrInvalid, session.Name, repository)

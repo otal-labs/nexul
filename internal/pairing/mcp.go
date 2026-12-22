@@ -93,7 +93,7 @@ type computerDeleteIn struct {
 
 type computerProjectCreateIn struct {
 	ID         string `json:"id" jsonschema:"The computer's id, from computer_list."`
-	Repository string `json:"repository,omitempty" jsonschema:"The GitHub repository to clone, as owner/name; project_get lists a project's repositories. Give this or name, not both."`
+	Repository string `json:"repository,omitempty" jsonschema:"The repository to clone, as owner/name; project_get lists a project's repositories. Give this or name, not both."`
 	Name       string `json:"name,omitempty" jsonschema:"The folder name of a new empty project, with no slashes. Give this or repository, not both."`
 }
 
