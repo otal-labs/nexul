@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -345,8 +346,8 @@ func (h *Host) enroll(ctx context.Context, server string, o HostOptions, tag str
 	return got, nil
 }
 
-// enrollRefusal explains a code the instance refused; a computer's code run as a runner's, or the other way round, is
-// told in the instance's own words.
+// enrollRefusal explains a code the instance refused. A computer's code run as a runner's, the other way round, and a
+// machine the code's maker does not manage are told in the instance's own words.
 func enrollRefusal(resp *http.Response, data []byte, o HostOptions) error {
 	add := "Add " + o.Kind
 	if o.Kind == kindComputer {
@@ -363,14 +364,17 @@ func enrollRefusal(resp *http.Response, data []byte, o HostOptions) error {
 		Code    string `json:"code"`
 	}
 	_ = json.Unmarshal(data, &refusal) //nolint:errcheck // a body that is not the error envelope leaves both empty
-	crossed := refusal.Code == "computer_code" || refusal.Code == "runner_code"
-	if refusal.Message != "" && (o.Kind == kindComputer || crossed) {
+	inItsWords := slices.Contains([]string{"computer_code", "runner_code", "machine_taken"}, refusal.Code)
+	if refusal.Message != "" && (o.Kind == kindComputer || inItsWords) {
 		return fmt.Errorf("the instance refused the enrollment code: %s", refusal.Message)
 	}
 	if o.Kind == kindComputer {
 		return errors.New("the instance refused the enrollment code: it does not add a computer; make a new one with Add a computer")
 	}
-	return fmt.Errorf("the enrollment code was made for a different name than %q; use the command exactly as the instance showed it", o.Name)
+	if refusal.Code == "name_mismatch" {
+		return fmt.Errorf("the enrollment code was made for a different name than %q; use the command exactly as the instance showed it", o.Name)
+	}
+	return fmt.Errorf("%s is already listed in the instance; remove it there first", o.Name)
 }
 
 func postJSON(ctx context.Context, client *http.Client, url, bearer string, body any) (*http.Response, error) {

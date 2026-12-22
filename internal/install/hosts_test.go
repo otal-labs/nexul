@@ -170,17 +170,21 @@ func TestInstallHost_Failures(t *testing.T) {
 	tests := []struct {
 		name    string
 		status  int
+		body    string
 		wantErr string
 	}{
-		{"an unknown, used or expired code", http.StatusUnauthorized, "unknown, already used or expired"},
-		{"a code made for another name", http.StatusConflict, "made for a different name"},
-		{"any other answer", http.StatusInternalServerError, "500"},
+		{"an unknown, used or expired code", http.StatusUnauthorized, "", "unknown, already used or expired"},
+		{"a code made for another name", http.StatusConflict, `{"message":"conflict: this code enrolls a runner named other","code":"name_mismatch"}`, "made for a different name"},
+		{"a name the instance lists already", http.StatusConflict, `{"message":"enroll runner edge: conflict","code":"conflict"}`, "edge is already listed in the instance; remove it there first"},
+		{"a machine the code's maker does not manage", http.StatusConflict, `{"message":"conflict: the machine box-1 is not one the person who made this code manages","code":"machine_taken"}`, "the machine box-1 is not one"},
+		{"any other answer", http.StatusInternalServerError, "", "500"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			th := newTestHost(t)
 			withVersion(t, "v0.2.1")
 			th.instance.status["/api/runners/enroll"] = tt.status
+			th.instance.body = map[string]string{"/api/runners/enroll": tt.body}
 
 			err := th.InstallHost(t.Context(), HostOptions{Kind: kindRunner, Server: th.web.URL, Name: "edge", Code: "nxe_code"})
 

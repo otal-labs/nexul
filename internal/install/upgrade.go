@@ -664,17 +664,22 @@ func (h *Host) Uninstall(ctx context.Context, purge, yes bool) error {
 // deleteLeftovers deletes the folders of hosts whose install ended before their first record. Every host with one is gone
 // by now.
 func (h *Host) deleteLeftovers() error {
-	left, err := filepath.Glob(credentialPath(filepath.Join(h.Paths.UnitRoot, "*-*")))
-	if err != nil {
+	entries, err := os.ReadDir(h.Paths.UnitRoot)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("look for installs that were cut short: %w", err)
 	}
-	for _, credential := range left {
-		_, name, _ := strings.Cut(filepath.Base(filepath.Dir(credential)), "-")
-		if err := h.deleteLeftover(credential, name); err != nil {
-			return err
+	for _, e := range entries {
+		kind, name, _ := strings.Cut(e.Name(), "-")
+		dir := filepath.Join(h.Paths.UnitRoot, e.Name())
+		// The folder may hold other people's things too, and a link is never one of ours.
+		if !e.IsDir() || name == "" || (kind != kindRunner && kind != kindAutomations) || !fileExists(credentialPath(dir)) {
+			continue
 		}
-		if err := os.RemoveAll(filepath.Dir(credential)); err != nil {
-			return fmt.Errorf("remove %s: %w", filepath.Dir(credential), err)
+		err := h.step(unitName(kind, name), func() (string, error) {
+			return "removed", errors.Join(h.deleteLeftover(credentialPath(dir), name), os.RemoveAll(dir))
+		})
+		if err != nil {
+			return err
 		}
 	}
 	return nil

@@ -427,9 +427,27 @@ func TestUninstall_Purge_DeletesALeftoverCredentialAndSaysSo(t *testing.T) {
 			require.NoError(t, th.Uninstall(t.Context(), purge, true))
 
 			assert.Equal(t, !purge, fileExists(left))
-			assert.Equal(t, purge, strings.Contains(th.out.String(), leftoverNote))
+			assert.Equal(t, purge, strings.Contains(th.out.String(), leftoverNote+"\n  removed\n  Files "))
 			assert.Equal(t, !purge, fileExists(filepath.Dir(left)))
 		})
+	}
+}
+
+func TestUninstall_Purge_LeavesOtherFoldersWithACredential(t *testing.T) {
+	th := newTestHost(t)
+	th.installed(t)
+	others := []string{th.leftCredential(t, "my-files"), th.leftCredential(t, "computer"), th.leftCredential(t, "runner_x")}
+	outside := filepath.Join(th.root, "outside")
+	require.NoError(t, os.MkdirAll(outside, 0o755))
+	require.NoError(t, os.WriteFile(credentialPath(outside), []byte("theirs"), 0o600))
+	if err := os.Symlink(outside, filepath.Join(th.Paths.UnitRoot, "runner-link")); err != nil {
+		t.Skipf("links need a right this account lacks: %v", err)
+	}
+
+	require.NoError(t, th.Uninstall(t.Context(), true, true))
+
+	for _, path := range append(others, credentialPath(outside)) {
+		assert.FileExists(t, path)
 	}
 }
 
