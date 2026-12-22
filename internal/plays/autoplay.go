@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/cron"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/labels"
 )
@@ -397,8 +398,12 @@ func (a *AutoPlay) validateSchedule() error {
 	if a.Schedule == nil {
 		return nil
 	}
-	if _, err := parseCron(a.Schedule.Cron); err != nil {
+	spec, err := cron.Parse(a.Schedule.Cron)
+	if err != nil {
 		return err
+	}
+	if !spec.AtMostHourly() {
+		return fmt.Errorf("%w: schedule %q fires more than once an hour", apperrs.ErrInvalid, a.Schedule.Cron)
 	}
 	if _, err := time.LoadLocation(a.Schedule.Timezone); err != nil {
 		return fmt.Errorf("%w: timezone %q is not an IANA zone such as Europe/London", apperrs.ErrInvalid, a.Schedule.Timezone)

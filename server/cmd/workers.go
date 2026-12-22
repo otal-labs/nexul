@@ -59,6 +59,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	// dns can only join a connected runner's gateway once the WS handler exists (workers start after core services).
 	svc.dnsSvc.SetRunnerJoin(dnsRunnerJoinAdapter{handler: wsHandler})
 	svc.deploySvc.SetLogSource(deployLogSourceAdapter{handler: wsHandler})
+	svc.deploySvc.SetJobs(store.StackJobs, stackJobRunner{handler: wsHandler})
 	releaseClient := release.New(release.Config{
 		TokenSource: func(ctx context.Context) (string, error) {
 			return svc.connectorsSvc.AccessToken(ctx, "github")
@@ -139,6 +140,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 		svc.deploySvc.RunRequestCounts(ctx, store.CommitsTo(storage.RequestCountWrites...).Next, logger)
 	})
 	logging.Loop(ctx, logger, "deploySvc.RunChecks", func(ctx context.Context) { svc.deploySvc.RunChecks(ctx, logger) })
+	logging.Loop(ctx, logger, "deploySvc.RunJobs", func(ctx context.Context) { svc.deploySvc.RunJobs(ctx, logger) })
 	logging.Loop(ctx, logger, "integrationsSvc.RunAuditRetention", func(ctx context.Context) {
 		svc.integrationsSvc.RunAuditRetention(ctx, svc.auditlogSvc.RetentionDays, logger)
 	})

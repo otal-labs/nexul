@@ -9,6 +9,7 @@ import (
 	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/shelljob"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/runner"
 )
@@ -106,6 +107,21 @@ func (a deployLogSourceAdapter) OpenLogs(ctx context.Context, machine, container
 		return nil, err
 	}
 	return runnerLogFeed{feed: feed}, nil
+}
+
+// stackJobRunner adapts the runner WS handler to deploy's JobRunner seam (ADR 0017).
+type stackJobRunner struct {
+	handler *runner.Handler
+}
+
+func (r stackJobRunner) Online(machine string) bool { return r.handler.MachineOnline(machine) }
+
+func (r stackJobRunner) RunInContainer(ctx context.Context, machine, container string, run shelljob.Run, sink shelljob.Sink) error {
+	return r.handler.RunInContainer(ctx, machine, container, runner.ShellRun{ID: run.ID, Script: run.Command, Timeout: run.Timeout}, runner.JobSink(sink))
+}
+
+func (r stackJobRunner) StopRun(ctx context.Context, runID string) error {
+	return r.handler.CancelShell(ctx, runID)
 }
 
 type runnerLogFeed struct {

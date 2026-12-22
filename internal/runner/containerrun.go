@@ -1,0 +1,187 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/version"
+)
+
+const (
+	// MaxContainerRuns is how many commands one runner runs in its containers at a time.
+	MaxContainerRuns = 20
+	// ContainerRunLines is how many of a command's last output lines the runner sends back.
+	ContainerRunLines = 200
+	// containerKillTimeout is how long stopping a command inside its container may take.
+	containerKillTimeout = 10 * time.Second
+	// lastWithoutContainerRun is the newest release whose runner does not answer container_run.
+	lastWithoutContainerRun = "v0.3.123-beta"
+)
+
+// containerRunScript prints the command's process id before it becomes the command: killing `docker exec` leaves what it
+// started running, so stopping a command takes its id inside the container. The id leads a process group of its own.
+const containerRunScript = `echo "$$"; exec sh -c "$0"`
+
+// ---- runner side ----
+
+// startContainerRun runs one container_run in its own goroutine; a dropped connection or a stopping runner stops it, which
+// the runner waits for so that nothing is left behind in the container.
+func (c *Client) startContainerRun(ctx context.Context, conn *websocket.Conn, f Frame) {
+	send := func(fr Frame) { c.sendFrame(ctx, conn, fr) }
+	jobCtx, cancel := context.WithCancel(ctx)
+	c.shellMu.Lock()
+	if len(c.containerRuns) >= MaxContainerRuns {
+		c.shellMu.Unlock()
+		cancel()
+		send(Frame{Type: FrameShellResult, ID: f.ID, Status: ShellStatusRefused, Error: fmt.Sprintf("this runner already runs %d commands in containers", MaxContainerRuns)})
+		return
+	}
+	c.containerRuns[f.ID] = cancel
+	c.shellMu.Unlock()
+	c.streams.Go(func() {
+		defer c.shellFinished(f.ID)
+		defer c.contained(f, func(msg string) {
+			send(Frame{Type: FrameShellResult, ID: f.ID, Status: ShellStatusFailed, Error: msg})
+		})
+		send(c.cfg.Executor.RunInContainer(jobCtx, f, send))
+	})
+}
+
+// RunInContainer runs f's command in a running container, as that container's own user and with its environment, whose
+// values are hidden in what it prints. It sends the last lines once the command ends and returns how it ended.
+func (e *ShellExecutor) RunInContainer(ctx context.Context, f Frame, send func(Frame)) Frame {
+	result := Frame{Type: FrameShellResult, ID: f.ID, Status: ShellStatusFailed}
+	mask, err := e.containerEnvMask(ctx, f.Container)
+	if err != nil {
+		result.Error = fmt.Sprintf("the container %s was not found", f.Container)
+		return result
+	}
+	timeout := time.Duration(f.TimeoutSeconds) * time.Second
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	out := &runTail{mask: mask}
+	stdout := &lineSplitter{emit: out.stdout}
+	stderr := &lineSplitter{emit: func(line string) { out.add(LogStreamStderr, line) }}
+	err = e.streams(runCtx, stdout, stderr, "docker", "exec", f.Container, "sh", "-c", containerRunScript, f.Script)
+	stdout.flush()
+	stderr.flush()
+	pid, lines := out.end()
+	if runCtx.Err() != nil {
+		e.killInContainer(ctx, f.Container, pid)
+	}
+	batch := &containerLogStream{id: f.ID, send: send, frame: FrameShellOutput}
+	for _, line := range lines {
+		batch.addLine(line)
+	}
+	batch.close()
+	if ctx.Err() != nil {
+		result.Status = ShellStatusCancelled
+		return result
+	}
+	if runCtx.Err() != nil {
+		result.Status, result.Error = ShellStatusTimedOut, fmt.Sprintf("stopped after %s", timeout)
+		return result
+	}
+	var exit *exec.ExitError
+	exited := errors.As(err, &exit)
+	if err == nil {
+		result.Status = ShellStatusSucceeded
+		return result
+	}
+	// err names the whole command, which may hold a secret, so none of it leaves this function.
+	if !exited {
+		e.log.Warn("a command in a container could not be run", "container", f.Container, "error", errors.Unwrap(err))
+		result.Error = "the runner could not run Docker"
+		return result
+	}
+	if pid == 0 {
+		result.Error = "the command did not start in the container; its output says why"
+		return result
+	}
+	result.ExitCode = exit.ExitCode()
+	return result
+}
+
+// killInContainer kills the process group pid leads inside container; ctx may already have ended, which is why it is
+// killed at all.
+func (e *ShellExecutor) killInContainer(ctx context.Context, container string, pid int) {
+	if pid == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), containerKillTimeout)
+	defer cancel()
+	if _, err := e.output(ctx, "docker", "exec", container, "sh", "-c", "kill -s KILL -- -"+strconv.Itoa(pid)); err != nil {
+		e.log.Warn("could not stop a command in its container", "container", container, "error", err)
+	}
+}
+
+// runTail keeps a command's process id, its first line, and then its last ContainerRunLines lines.
+type runTail struct {
+	mask *strings.Replacer
+
+	mu      sync.Mutex
+	started bool
+	pid     int
+	lines   []ContainerLogLine
+}
+
+func (t *runTail) stdout(line string) {
+	t.mu.Lock()
+	pid, err := strconv.Atoi(line)
+	named := !t.started && err == nil
+	if named {
+		t.pid = pid
+	}
+	t.started = true
+	t.mu.Unlock()
+	// Docker prints why it could not start the command where the process id would be.
+	if !named {
+		t.add(LogStreamStdout, line)
+	}
+}
+
+func (t *runTail) add(stream, line string) {
+	if len(line) > logLineMaxBytes {
+		line = line[:logLineMaxBytes] + "…"
+	}
+	l := ContainerLogLine{TS: time.Now().UTC().Format(time.RFC3339Nano), Stream: stream, Line: t.mask.Replace(line)}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(t.lines) == ContainerRunLines {
+		t.lines = t.lines[1:]
+	}
+	t.lines = append(t.lines, l)
+}
+
+func (t *runTail) end() (int, []ContainerLogLine) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.pid, t.lines
+}
+
+// ---- server side ----
+
+// RunInContainer sends run to a runner on machine, to run in container; sink gets its last lines and then its end, which a
+// dropped connection also ends. The machine's commands switch is not asked: this reaches only a container the caller
+// may already deploy.
+func (h *Handler) RunInContainer(ctx context.Context, machine, container string, run ShellRun, sink ShellSink) error {
+	c := h.connOnMachine(machine)
+	if c == nil {
+		return apperrs.Retryable(fmt.Errorf("no runner on %s is connected", machine))
+	}
+	if c.version == "" || !version.Newer(c.version, lastWithoutContainerRun) {
+		return fmt.Errorf("%w: the runner on %s is too old to run jobs; it updates itself, then the next run goes through", apperrs.ErrConflict, machine)
+	}
+	return h.subscribeShell(ctx, c, Frame{
+		Type: FrameContainerRun, ID: run.ID, Container: container, Script: run.Script, TimeoutSeconds: int(run.Timeout / time.Second),
+	}, sink)
+}

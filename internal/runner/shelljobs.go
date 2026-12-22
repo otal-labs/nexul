@@ -93,21 +93,22 @@ func (c *Client) startShell(ctx context.Context, conn *websocket.Conn, f Frame) 
 	}()
 }
 
-// stopShell kills one shell job's process tree; an id that already ended is a no-op.
+// stopShell kills one shell job's process tree, or one command in a container; an id that already ended is a no-op.
 func (c *Client) stopShell(id string) {
 	c.shellMu.Lock()
-	cancel := c.shells[id]
+	cancel := c.commandLocked(id)
 	c.shellMu.Unlock()
 	if cancel != nil {
 		cancel()
 	}
 }
 
-// shellFinished forgets a shell job, and applies an update that waited for the last one.
+// shellFinished forgets a shell job or a command in a container, and applies an update that waited for the last one.
 func (c *Client) shellFinished(id string) {
 	c.shellMu.Lock()
-	cancel := c.shells[id]
+	cancel := c.commandLocked(id)
 	delete(c.shells, id)
+	delete(c.containerRuns, id)
 	c.shellMu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -115,11 +116,19 @@ func (c *Client) shellFinished(id string) {
 	c.applyDeferredUpdate()
 }
 
-// shellsRunning reports whether a shell job is running, which defers an update (ADR 0052).
+// commandLocked is the cancel of the shell job or container command id, nil once it ended; the caller holds shellMu.
+func (c *Client) commandLocked(id string) context.CancelFunc {
+	if cancel, ok := c.shells[id]; ok {
+		return cancel
+	}
+	return c.containerRuns[id]
+}
+
+// shellsRunning reports whether a shell job or a command in a container is running, which defers an update (ADR 0052).
 func (c *Client) shellsRunning() bool {
 	c.shellMu.Lock()
 	defer c.shellMu.Unlock()
-	return len(c.shells) > 0
+	return len(c.shells)+len(c.containerRuns) > 0
 }
 
 // runShell runs f's command to its end and returns the shell_result that says how it ended.
@@ -228,13 +237,19 @@ func (h *Handler) sendShell(ctx context.Context, c *runnerConn, run ShellRun, si
 	if c.version == "" || !version.Newer(c.version, lastWithoutShell) {
 		return ErrCannotRunShell
 	}
+	return h.subscribeShell(ctx, c, Frame{
+		Type: FrameShellRun, ID: run.ID, Shell: run.Shell, Script: run.Script, Cwd: run.Cwd, TimeoutSeconds: int(run.Timeout / time.Second),
+	}, sink)
+}
+
+// subscribeShell sends f to c and routes the output and the end of the command it starts to sink.
+func (h *Handler) subscribeShell(ctx context.Context, c *runnerConn, f Frame, sink ShellSink) error {
 	h.shellMu.Lock()
-	h.shellSubs[run.ID] = shellSub{sink: sink, conn: c}
+	h.shellSubs[f.ID] = shellSub{sink: sink, conn: c}
 	h.shellMu.Unlock()
-	f := Frame{Type: FrameShellRun, ID: run.ID, Shell: run.Shell, Script: run.Script, Cwd: run.Cwd, TimeoutSeconds: int(run.Timeout / time.Second)}
 	if err := h.sendFrame(ctx, c, f); err != nil {
-		h.takeShellSub(run.ID)
-		return apperrs.Retryable(fmt.Errorf("send shell_run: %w", err))
+		h.takeShellSub(f.ID)
+		return apperrs.Retryable(fmt.Errorf("send %s: %w", f.Type, err))
 	}
 	return nil
 }
@@ -315,10 +330,14 @@ func (h *Handler) endShellSubs(c *runnerConn) {
 	}
 }
 
-// handleShell starts a shell_run or stops the job a shell_cancel names.
+// handleShell starts a shell_run or a container_run, or stops the one a shell_cancel names.
 func (c *Client) handleShell(ctx context.Context, conn *websocket.Conn, f Frame) {
 	if f.Type == FrameShellCancel {
 		c.stopShell(f.ID)
+		return
+	}
+	if f.Type == FrameContainerRun {
+		c.startContainerRun(ctx, conn, f)
 		return
 	}
 	c.startShell(ctx, conn, f)

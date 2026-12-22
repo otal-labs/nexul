@@ -677,6 +677,7 @@ type fakeExecutor struct {
 	joinNetworks func(ctx context.Context, gatewayContainer string, networks []string, send func(Frame))
 	upgradeFn    func(ctx context.Context, req Frame, send func(Frame) error) error
 	logsFn       func(ctx context.Context, req Frame, send func(Frame))
+	containerRun func(ctx context.Context, req Frame, send func(Frame)) Frame
 	uninstalls   []string
 }
 
@@ -689,6 +690,16 @@ func (f *fakeExecutor) Logs(ctx context.Context, req Frame, send func(Frame)) {
 		return
 	}
 	fn(ctx, req, send)
+}
+
+func (f *fakeExecutor) RunInContainer(ctx context.Context, req Frame, send func(Frame)) Frame {
+	f.mu.Lock()
+	fn := f.containerRun
+	f.mu.Unlock()
+	if fn == nil {
+		return Frame{Type: FrameShellResult, ID: req.ID, Status: ShellStatusSucceeded}
+	}
+	return fn(ctx, req, send)
 }
 
 func (f *fakeExecutor) Uninstall(_ context.Context, kind, name string) error {

@@ -213,6 +213,11 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "deploy.request_counts", deploy.TopicRunnerRequestCounts, "", svc.deploySvc.HandleRequestCounts)
 	// A minute's stats keep each measure's higher value, so a redelivery changes nothing and needs no dedupe receipt.
 	mustSubscribe(ctx, bus, "deploy.service_stats", deploy.TopicRunnerMachineMetrics, "", svc.deploySvc.HandleMachineStats, inprocess.WithoutDedupe())
+	// A runner that connects may be the one a due job waits for.
+	mustSubscribe(ctx, bus, "deploy.jobs_wake", runner.TopicRunnerConnected, "", func(context.Context, eventbus.Event) error {
+		svc.deploySvc.WakeJobs()
+		return nil
+	}, inprocess.WithoutDedupe())
 	// A machine runner's secret check puts a changed-secret notice on the stacks it names.
 	mustSubscribe(ctx, bus, "deploy.secrets_changed", deploy.TopicRunnerSecretsChanged, "", svc.deploySvc.HandleSecretsChanged)
 	// A stack with crash tickets switched on files a ticket per crashed service, then comments on repeats and recoveries.

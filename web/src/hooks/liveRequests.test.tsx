@@ -29,6 +29,7 @@ import { useFetchStackDeployHistory, useFetchStackDeploys } from "@/hooks/StackH
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchTeam } from "@/hooks/TeamHooks";
 import { useFetchTicket, useFetchTicketsByProject } from "@/hooks/TicketHooks";
+import { useFetchStackJobRuns, useFetchStackJobs } from "@/hooks/StackJobHooks";
 import { useFetchLane } from "@/hooks/TicketLaneHooks";
 import { useFetchBlockers, useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";
 import { useFetchTicketRows, useFetchTicketsOnYou } from "@/hooks/TicketRowHooks";
@@ -434,6 +435,21 @@ describe("requests a live frame sends", () => {
       "/api/tickets/lanes?project_id=p-1&lane=needs_you&limit=100",
       "/api/tickets/lanes?workspace_id=ws-1&lane=working&limit=5",
     ]);
+  });
+
+  it("refetches only the frame's stack's jobs and runs when a job's run starts or ends", async () => {
+    const { requestsAfter } = await mountLive(
+      view(() => {
+        useFetchStackJobs("s-1");
+        useFetchStackJobRuns("s-1");
+        useFetchStackJobs("s-2");
+      }),
+      (url) => (url.endsWith("/job-runs") ? { items: [], total: 0, has_more: false } : url.endsWith("/jobs") ? [] : respond(url)),
+    );
+    const place = { workspace_id: "ws-1", project_id: "p-1", stack_id: "s-1" };
+    const reads = ["/api/stacks/s-1/job-runs?limit=25&offset=0", "/api/stacks/s-1/jobs"];
+    expect((await requestsAfter("stack.jobs_changed", place)).sort()).toEqual(reads);
+    expect((await requestsAfter("stack.job_failed", { ...place, run_id: "r-1" })).sort()).toEqual(reads);
   });
 
   it("refetches only its workspace's memory list once an interview run finishes", async () => {

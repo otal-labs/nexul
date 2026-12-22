@@ -1442,6 +1442,9 @@ func (h *Handler) connOnMachine(machine string) *runnerConn {
 	return h.machineConnLocked(machine)
 }
 
+// MachineOnline reports whether a deploy runner on machine is connected.
+func (h *Handler) MachineOnline(machine string) bool { return h.connOnMachine(machine) != nil }
+
 // machineConnLocked is connOnMachine for a caller already holding h.mu.
 func (h *Handler) machineConnLocked(machine string) *runnerConn {
 	for _, c := range h.conns {

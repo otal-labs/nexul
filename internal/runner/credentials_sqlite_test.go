@@ -101,6 +101,10 @@ func (e *recordingExecutor) Upgrade(context.Context, runner.Frame, func(runner.F
 
 func (e *recordingExecutor) Logs(context.Context, runner.Frame, func(runner.Frame)) {}
 
+func (e *recordingExecutor) RunInContainer(context.Context, runner.Frame, func(runner.Frame)) runner.Frame {
+	return runner.Frame{}
+}
+
 func (e *recordingExecutor) Uninstall(_ context.Context, _, name string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()

@@ -1,4 +1,4 @@
-package plays
+package cron
 
 import (
 	"errors"
@@ -11,13 +11,21 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
-func TestParseCron_RefusesWhatCannotFireOrFiresTooOften(t *testing.T) {
+func TestParse_RefusesWhatCannotFire(t *testing.T) {
 	for _, expr := range []string{
 		"", "0 23 * *", "60 23 * * *", "0 24 * * *", "0 23 0 * *", "0 23 * 13 *", "0 23 * * 8", "x 23 * * *",
-		"0 5-1 * * *", "0 */0 * * *", "0 0 30 2 *", "*/30 * * * *", "* 23 * * *",
+		"0 5-1 * * *", "0 */0 * * *", "0 0 30 2 *",
 	} {
-		_, err := parseCron(expr)
+		_, err := Parse(expr)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid), "%q is refused", expr)
+	}
+}
+
+func TestAtMostHourly_IsWhetherAnHourLiesBetweenEveryTwoTimes(t *testing.T) {
+	for expr, want := range map[string]bool{"0 * * * *": true, "0 23 * * *": true, "*/30 * * * *": false, "* 23 * * *": false, "* * * * *": false} {
+		spec, err := Parse(expr)
+		require.NoError(t, err, expr)
+		assert.Equal(t, want, spec.AtMostHourly(), expr)
 	}
 }
 
@@ -61,7 +69,7 @@ func TestCronNext(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			spec, err := parseCron(tt.expr)
+			spec, err := Parse(tt.expr)
 			require.NoError(t, err)
 			next := nextWithin(t, spec, tt.from)
 			assert.True(t, tt.want.Equal(next), "want %s, got %s", tt.want, next)
@@ -71,10 +79,10 @@ func TestCronNext(t *testing.T) {
 
 // nextWithin is spec.next, failing instead of stalling the suite on a step that reads back at or before where it started.
 // It takes the test itself, not rapid's: shrinking a hang would leave one more goroutine spinning for every try.
-func nextWithin(t *testing.T, spec cronSpec, from time.Time) time.Time {
+func nextWithin(t *testing.T, spec Spec, from time.Time) time.Time {
 	t.Helper()
 	got := make(chan time.Time, 1)
-	go func() { got <- spec.next(from) }()
+	go func() { got <- spec.Next(from) }()
 	select {
 	case next := <-got:
 		return next

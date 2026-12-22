@@ -1,4 +1,4 @@
-package plays
+package cron
 
 import (
 	"fmt"
@@ -11,7 +11,7 @@ import (
 
 // walkNext is next read off the clock on the wall: the first minute after from and before end whose fields the spec
 // allows and that the wall has not shown before, or showed at least an hour ago when the spec takes every hour.
-func walkNext(spec cronSpec, from, end time.Time) time.Time {
+func walkNext(spec Spec, from, end time.Time) time.Time {
 	shows := func(t time.Time) string { return t.Format("2006-01-02 15:04") }
 	shownBefore := func(t time.Time) bool {
 		for ago := time.Minute; ago <= 3*time.Hour; ago += time.Minute {
@@ -44,7 +44,7 @@ func TestCronNext_IsTheFirstMinuteAfterFromThatTheFieldsAllow(t *testing.T) {
 			field(rt, "month", "*", "3", "2", "1-3", "feb,dec"),
 			field(rt, "dow", "*", "1", "0", "5", "mon-fri", "7"),
 		)
-		spec, err := parseCron(expr)
+		spec, err := Parse(expr)
 		if err != nil {
 			return
 		}
@@ -98,7 +98,7 @@ func TestCronNext_AroundEveryClockChange_IsTheFirstMinuteTheFieldsAllow(t *testi
 			last := change.Add(-time.Minute).Hour()
 			expr := strings.NewReplacer("L", fmt.Sprint(last), "N", fmt.Sprint((last+1)%24), "F", fmt.Sprint(change.Hour()),
 				"D", fmt.Sprint(change.Day()), "W", fmt.Sprint(int(change.Weekday()))).Replace(minute + " " + hour + " " + days)
-			spec, err := parseCron(expr)
+			spec, err := Parse(expr)
 			if err != nil {
 				rt.Fatal(err)
 			}

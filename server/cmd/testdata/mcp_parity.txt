@@ -592,6 +592,12 @@ GET /api/stacks/{id}/checks tool stack_get
 POST /api/stacks/{id}/checks tool stack_update
 DELETE /api/stacks/{id}/checks/{check_id} tool stack_update
 PATCH /api/stacks/{id}/checks/{check_id} tool stack_update
+GET /api/stacks/{id}/jobs tool stack_get
+POST /api/stacks/{id}/jobs tool stack_update
+DELETE /api/stacks/{id}/jobs/{job_id} tool stack_update
+PATCH /api/stacks/{id}/jobs/{job_id} tool stack_update
+GET /api/stacks/{id}/job-runs tool stack_get
+GET /api/stacks/{id}/job-runs/{run_id} tool stack_get
 GET /api/stacks/{id}/deploys tool deploy_list
 GET /api/stacks/{id}/episodes/{episode_id} tool stack_get
 DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement session UnacknowledgeEpisode takes identity.OwnDevice

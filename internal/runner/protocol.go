@@ -106,6 +106,9 @@ const (
 	FrameShellCancel FrameType = "shell_cancel"
 	FrameShellOutput FrameType = "shell_output"
 	FrameShellResult FrameType = "shell_result"
+	// FrameContainerRun (server -> runner) runs script inside container on a machine's runner, for a stack's job (ADR 0361). A
+	// shell_cancel stops it; its last lines come back as shell_output and its end as shell_result.
+	FrameContainerRun FrameType = "container_run"
 	// FrameTerminalOpen (server -> runner) opens a terminal: the runner starts its default shell on a pseudo-terminal and opens
 	// stream id to carry it (ADR 0212), or answers harness_dial_refused.
 	FrameTerminalOpen FrameType = "terminal_open"
@@ -393,6 +396,7 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameSecretsChanged:      (*Frame).validateSecretsChanged,
 	FrameShellRun:            (*Frame).validateShellRun,
 	FrameShellCancel:         (*Frame).validateID,
+	FrameContainerRun:        (*Frame).validateContainerRun,
 	FrameShellOutput:         (*Frame).validateLogsChunk,
 	FrameShellResult:         (*Frame).validateShellResult,
 	FrameTerminalOpen:        (*Frame).validateTerminalOpen,
@@ -767,6 +771,13 @@ func (f *Frame) validateShellRun() error {
 		return fmt.Errorf("%w: shell_run timeout must be 1 to %d seconds", apperrs.ErrInvalid, MaxShellTimeoutSeconds)
 	}
 	return nil
+}
+
+func (f *Frame) validateContainerRun() error {
+	if f.Container == "" || strings.HasPrefix(f.Container, "-") {
+		return fmt.Errorf("%w: container_run requires a container", apperrs.ErrInvalid)
+	}
+	return f.validateShellRun()
 }
 
 func (f *Frame) validateShellResult() error {

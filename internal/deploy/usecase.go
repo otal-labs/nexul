@@ -94,6 +94,11 @@ type Service struct {
 	probe        Prober
 	instanceURL  func(context.Context) (string, error)
 	checkWake    chan struct{}
+	jobs         JobRepo
+	jobRunner    JobRunner
+	jobWake      chan struct{}
+	// jobsFrom is when this process began to run jobs: one due earlier was missed by no fault of its runner.
+	jobsFrom time.Time
 	// outageMu serializes outage changes with the recovery timers; recoveries are the steady-state waits in flight.
 	outageMu   sync.Mutex
 	recoveries map[string]*recovery
@@ -798,10 +803,17 @@ func (s *Service) DeleteStack(ctx context.Context, id string) error {
 		}
 		payload = eventbus.ToPeople(payload, readers)
 	}
+	var jobRuns []string
+	if s.jobs != nil {
+		if jobRuns, err = s.jobs.RunningOf(ctx, id); err != nil {
+			return err
+		}
+	}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicStackDeleted, Payload: payload}
 	if err := s.stacks.Delete(ctx, id, evt); err != nil {
 		return fmt.Errorf("delete stack %s: %w", id, err)
 	}
+	s.stopJobRuns(ctx, jobRuns)
 	if err := s.services.DeleteByStack(ctx, id); err != nil {
 		return fmt.Errorf("delete services for stack %s: %w", id, err)
 	}

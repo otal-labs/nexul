@@ -1,4 +1,6 @@
-package plays
+// Package cron reads five-field cron expressions and finds their next time in a zone (ADR 0179), for the schedules of auto
+// plays and of a stack's jobs.
+package cron
 
 import (
 	"fmt"
@@ -9,20 +11,20 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
-// cronSpec is a parsed five-field cron expression: each field the set of values it allows.
-type cronSpec struct {
+// Spec is a parsed five-field cron expression: each field the set of values it allows.
+type Spec struct {
 	minute, hour, dom, month, dow uint64
 	// domAny and dowAny are true for a "*" field: standard cron ORs the two day fields only when both are restricted.
 	domAny, dowAny bool
 }
 
-type cronField struct {
+type field struct {
 	name     string
 	min, max int
 	names    []string
 }
 
-var cronFields = [5]cronField{
+var fields = [5]field{
 	{name: "minute", min: 0, max: 59},
 	{name: "hour", min: 0, max: 23},
 	{name: "day of month", min: 1, max: 31},
@@ -33,50 +35,50 @@ var cronFields = [5]cronField{
 // everyHour is the hour field of a schedule for every hour of the day.
 const everyHour = 1<<24 - 1
 
-// minScheduleGap is the shortest a schedule may leave between two sweeps.
-const minScheduleGap = time.Hour
-
-// parseCron reads "minute hour day-of-month month day-of-week", each field *, a value, a range, a step, or a list.
-func parseCron(expr string) (cronSpec, error) {
+// Parse reads "minute hour day-of-month month day-of-week", each field *, a value, a range, a step, or a list.
+func Parse(expr string) (Spec, error) {
 	parts := strings.Fields(expr)
 	if len(parts) != 5 {
-		return cronSpec{}, fmt.Errorf("%w: a schedule has five fields, minute hour day-of-month month day-of-week, such as 0 23 * * *", apperrs.ErrInvalid)
+		return Spec{}, fmt.Errorf("%w: a schedule has five fields, minute hour day-of-month month day-of-week, such as 0 23 * * *", apperrs.ErrInvalid)
 	}
 	var sets [5]uint64
 	for i, part := range parts {
-		set, err := cronFields[i].parse(part)
+		set, err := fields[i].parse(part)
 		if err != nil {
-			return cronSpec{}, err
+			return Spec{}, err
 		}
 		sets[i] = set
 	}
 	if sets[4]&(1<<7) != 0 {
 		sets[4] = sets[4]&^(1<<7) | 1
 	}
-	spec := cronSpec{minute: sets[0], hour: sets[1], dom: sets[2], month: sets[3], dow: sets[4], domAny: parts[2] == "*", dowAny: parts[4] == "*"}
-	first := spec.next(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	if first.IsZero() {
-		return cronSpec{}, fmt.Errorf("%w: schedule %q never fires", apperrs.ErrInvalid, expr)
+	spec := Spec{minute: sets[0], hour: sets[1], dom: sets[2], month: sets[3], dow: sets[4], domAny: parts[2] == "*", dowAny: parts[4] == "*"}
+	if spec.Next(anyDay).IsZero() {
+		return Spec{}, fmt.Errorf("%w: schedule %q never fires", apperrs.ErrInvalid, expr)
 	}
-	return spec, spec.checkGap(expr, first)
+	return spec, nil
 }
 
-// checkGap refuses a schedule that fires more than once an hour, over a year of its sweeps.
-func (c cronSpec) checkGap(expr string, from time.Time) error {
+// anyDay is where a spec's own times are walked from, whatever day it is read on.
+var anyDay = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// AtMostHourly reports whether the spec leaves an hour or more between its times, over a year of them.
+func (c Spec) AtMostHourly() bool {
+	from := c.Next(anyDay)
 	for range 400 {
-		next := c.next(from)
+		next := c.Next(from)
 		if next.IsZero() {
-			return nil
+			return true
 		}
-		if next.Sub(from) < minScheduleGap {
-			return fmt.Errorf("%w: schedule %q fires more than once an hour", apperrs.ErrInvalid, expr)
+		if next.Sub(from) < time.Hour {
+			return false
 		}
 		from = next
 	}
-	return nil
+	return true
 }
 
-func (f cronField) parse(part string) (uint64, error) {
+func (f field) parse(part string) (uint64, error) {
 	var set uint64
 	for item := range strings.SplitSeq(part, ",") {
 		bits, err := f.parseItem(item)
@@ -88,7 +90,7 @@ func (f cronField) parse(part string) (uint64, error) {
 	return set, nil
 }
 
-func (f cronField) parseItem(item string) (uint64, error) {
+func (f field) parseItem(item string) (uint64, error) {
 	span, step := item, 1
 	if before, after, ok := strings.Cut(item, "/"); ok {
 		n, err := strconv.Atoi(after)
@@ -109,7 +111,7 @@ func (f cronField) parseItem(item string) (uint64, error) {
 }
 
 // parseSpan reads *, a value, or a range; a stepped single value runs to the field's end, as "5/15" does in cron.
-func (f cronField) parseSpan(span string, stepped bool) (int, int, error) {
+func (f field) parseSpan(span string, stepped bool) (int, int, error) {
 	if span == "*" {
 		return f.min, f.max, nil
 	}
@@ -137,7 +139,7 @@ func (f cronField) parseSpan(span string, stepped bool) (int, int, error) {
 	return v, v, nil
 }
 
-func (f cronField) value(s string) (int, error) {
+func (f field) value(s string) (int, error) {
 	for i, name := range f.names {
 		if strings.EqualFold(s, name) {
 			return i + f.min, nil
@@ -150,7 +152,7 @@ func (f cronField) value(s string) (int, error) {
 	return v, nil
 }
 
-func (c cronSpec) dayMatches(t time.Time) bool {
+func (c Spec) dayMatches(t time.Time) bool {
 	dom, dow := c.dom&(1<<t.Day()) != 0, c.dow&(1<<int(t.Weekday())) != 0
 	if c.domAny || c.dowAny {
 		return dom && dow
@@ -158,9 +160,9 @@ func (c cronSpec) dayMatches(t time.Time) bool {
 	return dom || dow
 }
 
-// next is the first time after from that the spec allows, read in from's location; zero when none in five years. A time
+// Next is the first time after from that the spec allows, read in from's location; zero when none in five years. A time
 // clocks going back show twice counts the first time only (ADR 0179).
-func (c cronSpec) next(from time.Time) time.Time {
+func (c Spec) Next(from time.Time) time.Time {
 	loc := from.Location()
 	t := from.Truncate(time.Minute).Add(time.Minute)
 	limit := t.AddDate(5, 0, 0)
@@ -187,9 +189,9 @@ func (c cronSpec) next(from time.Time) time.Time {
 }
 
 // ranBefore is t showing a time its day already had, unless the schedule is for every hour and an hour has passed since.
-func (c cronSpec) ranBefore(t time.Time) bool {
+func (c Spec) ranBefore(t time.Time) bool {
 	ago := repeats(t)
-	return ago > 0 && (c.hour != everyHour || ago < minScheduleGap)
+	return ago > 0 && (c.hour != everyHour || ago < time.Hour)
 }
 
 // repeats is how long before t its zone's clocks showed the same date and time, zero when they had not.
