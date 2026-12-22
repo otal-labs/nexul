@@ -43,5 +43,12 @@ with its roles, its last sign-in and its live tokens, stale first.
   every workspace, which an Administrator of one workspace may not read. Each row links to the page that already
   removes its kind; nothing new removes anything.
 
+- **What a closed account stops.** A credential that acts for a person works only while the account that made it is
+  active: sessions, personal tokens, calendar feeds, bots and mail replies, and also integration and automation tokens,
+  a project's CI report token, invitations and enrollment codes. Each is checked in the one query that looks the
+  credential up, so no caller can skip it, and none is revoked, so it works again once the account is active. Public
+  pages (share links, published folders, status pages) act for nobody and stay. A guard test lists every credential
+  column and fails on a new one until someone says which it is.
+
 This is the first part of the doc's first version. It isn't a scheduled play that writes a review doc. Not covered
 yet: a stored sign-off with reviewer and date, a monthly reminder to Owners, and export.

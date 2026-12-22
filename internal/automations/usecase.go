@@ -66,8 +66,15 @@ var errSwitchedOff = apperrs.WithCode("automation_switched_off", fmt.Errorf("%w:
 // errWorkspaceArchived refuses the token of an automation in an archived workspace, which runs nothing until a restore.
 var errWorkspaceArchived = apperrs.WithCode("automation_workspace_archived", fmt.Errorf("%w: the automation's workspace is archived", apperrs.ErrUnauthorized))
 
-// refusalWhyNotRunning is why an automation that does not run is refused: switched off, else its workspace is archived.
+// errCreatorInactive refuses the token of an automation whose creator's account is disabled or removed, until it is active again.
+var errCreatorInactive = apperrs.WithCode("automation_creator_inactive", fmt.Errorf("%w: the account that made the automation is not active", apperrs.ErrUnauthorized))
+
+// refusalWhyNotRunning is why an automation that does not run is refused: its creator's account is closed, it is
+// switched off, or its workspace is archived.
 func refusalWhyNotRunning(a *Automation) error {
+	if a.CreatorInactive {
+		return errCreatorInactive
+	}
 	if !a.Enabled {
 		return errSwitchedOff
 	}
@@ -86,7 +93,8 @@ func (s *Service) AuthenticateToken(ctx context.Context, raw string) (*Automatio
 	return a, nil
 }
 
-// AuthenticateDialin is AuthenticateToken for the dial-in (ADR 0046): a switched-off automation's own token may still announce its code.
+// AuthenticateDialin is AuthenticateToken for the dial-in (ADR 0046): a switched-off automation's own token
+// may still announce its code, but none does while its creator's account is closed.
 func (s *Service) AuthenticateDialin(ctx context.Context, raw string) (*Automation, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, fmt.Errorf("%w: token is required", apperrs.ErrUnauthorized)
@@ -106,6 +114,9 @@ func (s *Service) AuthenticateDialin(ctx context.Context, raw string) (*Automati
 	}
 	if a.TokenRevokedAt != nil {
 		return nil, fmt.Errorf("%w: automation token revoked", apperrs.ErrUnauthorized)
+	}
+	if a.CreatorInactive {
+		return nil, errCreatorInactive
 	}
 	return a, nil
 }

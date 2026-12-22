@@ -35,7 +35,9 @@ INSERT INTO automation_host_enrollment_codes (code_hash, name, machine, created_
 SELECT * FROM automation_host_enrollment_codes WHERE code_hash = ? AND expires_at > ?;
 
 -- name: ConsumeAutomationHostEnrollmentCode :execrows
-DELETE FROM automation_host_enrollment_codes WHERE code_hash = ? AND expires_at > ?;
+-- A code enrolls only while the account that made it is active.
+DELETE FROM automation_host_enrollment_codes WHERE code_hash = ? AND expires_at > ?
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = enrolled_by AND u.account_status <> 'active');
 
 -- name: CreateAutomationHostCredential :exec
 INSERT INTO automation_host_credentials (credential_hash, host_id, host_name, created_at) VALUES (?, ?, ?, ?);

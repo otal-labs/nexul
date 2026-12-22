@@ -12,6 +12,7 @@ import (
 
 const consumeAutomationHostEnrollmentCode = `-- name: ConsumeAutomationHostEnrollmentCode :execrows
 DELETE FROM automation_host_enrollment_codes WHERE code_hash = ? AND expires_at > ?
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = enrolled_by AND u.account_status <> 'active')
 `
 
 type ConsumeAutomationHostEnrollmentCodeParams struct {
@@ -19,6 +20,7 @@ type ConsumeAutomationHostEnrollmentCodeParams struct {
 	ExpiresAt int64
 }
 
+// A code enrolls only while the account that made it is active.
 func (q *Queries) ConsumeAutomationHostEnrollmentCode(ctx context.Context, arg ConsumeAutomationHostEnrollmentCodeParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, consumeAutomationHostEnrollmentCode, arg.CodeHash, arg.ExpiresAt)
 	if err != nil {

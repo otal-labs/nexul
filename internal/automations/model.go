@@ -44,6 +44,9 @@ type Automation struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	// WorkspaceArchived is read with the automation: an archived workspace's automations run nothing until it is restored.
 	WorkspaceArchived bool `json:"-"`
+	// CreatorInactive is read with the automation: its token acts as its creator, so it runs nothing while that account is
+	// disabled or removed.
+	CreatorInactive bool `json:"-"`
 	// WorkspaceSlug is read by List only, for the host's assignments.
 	WorkspaceSlug string `json:"-"`
 	// PoolHasReferences is read by Get only: whether the workspace's pool holds a secret reference, which only a host
@@ -79,9 +82,10 @@ type RunCounts struct {
 // healthWindow is how far back Runs7d counts.
 const healthWindow = 7 * 24 * time.Hour
 
-// Runs reports whether the automation is delivered events, given a worker and secrets: switched on in a live workspace.
+// Runs reports whether the automation is delivered events, given a worker and secrets: switched on in a live workspace by
+// someone whose account is active.
 func (a *Automation) Runs() bool {
-	return a.Enabled && !a.WorkspaceArchived
+	return a.Enabled && !a.WorkspaceArchived && !a.CreatorInactive
 }
 
 // Validate checks the fields every automation must carry regardless of how it was constructed.

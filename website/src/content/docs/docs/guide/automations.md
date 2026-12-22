@@ -168,3 +168,5 @@ Move an automation by picking another host in **Runs on** on its page. The list 
 Switch an automation off and it receives nothing until you switch it on again. Events in between are skipped, not replayed. A host that loses its connection is different: it picks up where it left off when it reconnects, and an event it was in the middle of is delivered again from the start, past any [durable steps](#durable-steps) that finished.
 
 Its token stops working too: every API call with it is refused with `automation is switched off`, and its host stops running it. Switch it back on and the same token works again; there's nothing to mint.
+
+An automation acts as the person who made it, so disabling or removing their account stops it as well, and its token is refused with `the account that made the automation is not active`. Once the account is active again it goes on with the next event; what happened in between is skipped. To keep one running after someone leaves, make it again from another account.

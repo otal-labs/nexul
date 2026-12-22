@@ -201,6 +201,28 @@ func (q *Queries) EndInvitation(ctx context.Context, arg EndInvitationParams) (i
 	return result.RowsAffected()
 }
 
+const getAdmittingInvitationByID = `-- name: GetAdmittingInvitationByID :one
+SELECT i.id, i.token_hash, i.invited_by, i.created_at, i.expires_at, i.redeemed_at, i.redeemed_by
+FROM invitations i
+WHERE i.id = ? AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = i.invited_by AND u.account_status <> 'active')
+`
+
+// The invitation a sign-in is accepting; like its link, it admits nobody while its creator's account is closed.
+func (q *Queries) GetAdmittingInvitationByID(ctx context.Context, id string) (Invitation, error) {
+	row := q.db.QueryRowContext(ctx, getAdmittingInvitationByID, id)
+	var i Invitation
+	err := row.Scan(
+		&i.ID,
+		&i.TokenHash,
+		&i.InvitedBy,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.RedeemedAt,
+		&i.RedeemedBy,
+	)
+	return i, err
+}
+
 const getInvitationByID = `-- name: GetInvitationByID :one
 SELECT id, token_hash, invited_by, created_at, expires_at, redeemed_at, redeemed_by
 FROM invitations
@@ -223,11 +245,12 @@ func (q *Queries) GetInvitationByID(ctx context.Context, id string) (Invitation,
 }
 
 const getInvitationByTokenHash = `-- name: GetInvitationByTokenHash :one
-SELECT id, token_hash, invited_by, created_at, expires_at, redeemed_at, redeemed_by
-FROM invitations
-WHERE token_hash = ?
+SELECT i.id, i.token_hash, i.invited_by, i.created_at, i.expires_at, i.redeemed_at, i.redeemed_by
+FROM invitations i
+WHERE i.token_hash = ? AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = i.invited_by AND u.account_status <> 'active')
 `
 
+// A link admits nobody while its creator's account is closed, and works again once it is active.
 func (q *Queries) GetInvitationByTokenHash(ctx context.Context, tokenHash string) (Invitation, error) {
 	row := q.db.QueryRowContext(ctx, getInvitationByTokenHash, tokenHash)
 	var i Invitation

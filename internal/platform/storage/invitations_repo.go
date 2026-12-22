@@ -114,7 +114,7 @@ func (r *InvitationsRepo) GetByAcceptanceHash(ctx context.Context, acceptanceHas
 	if handoff.ExpiresAt <= now.Unix() || handoff.CompletedAt.Valid {
 		return nil, invalidInvitation()
 	}
-	row, err := r.q.GetInvitationByID(ctx, handoff.InvitationID)
+	row, err := r.q.GetAdmittingInvitationByID(ctx, handoff.InvitationID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, invalidInvitation()
 	}
@@ -316,7 +316,7 @@ func (r *InvitationsRepo) Redeem(ctx context.Context, acceptanceHash string, ide
 			admission = &tenancy.InvitationAdmission{UserID: user.ID, Created: false}
 			return nil
 		}
-		invitationRow, err := q.GetInvitationByID(ctx, handoff.InvitationID)
+		invitationRow, err := q.GetAdmittingInvitationByID(ctx, handoff.InvitationID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return invalidInvitation()
 		}

@@ -88,9 +88,11 @@ func (q *Queries) GetIntegrationInstall(ctx context.Context, id string) (Integra
 }
 
 const getIntegrationTokenByHash = `-- name: GetIntegrationTokenByHash :one
-SELECT id, install_id, token_hash, prefix, created_at, last_used_at, revoked_at FROM integration_tokens WHERE token_hash = ?
+SELECT id, install_id, token_hash, prefix, created_at, last_used_at, revoked_at FROM integration_tokens WHERE token_hash = ? AND NOT EXISTS (
+  SELECT 1 FROM integration_installs i JOIN users u ON u.id = i.created_by AND u.account_status <> 'active' WHERE i.id = install_id)
 `
 
+// A token acts as whoever installed it, so it answers only while that account is active.
 func (q *Queries) GetIntegrationTokenByHash(ctx context.Context, tokenHash string) (IntegrationToken, error) {
 	row := q.db.QueryRowContext(ctx, getIntegrationTokenByHash, tokenHash)
 	var i IntegrationToken

@@ -3,15 +3,18 @@ INSERT INTO automations (id, workspace_id, name, description, kind, enabled, sub
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetAutomation :one
-SELECT sqlc.embed(a), EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived
+SELECT sqlc.embed(a), EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived,
+  EXISTS (SELECT 1 FROM users u WHERE u.id = a.created_by AND u.account_status <> 'active') AS creator_inactive
 FROM automations a WHERE a.id = ?;
 
 -- name: GetAutomationByTokenHash :one
-SELECT sqlc.embed(a), EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived
+SELECT sqlc.embed(a), EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived,
+  EXISTS (SELECT 1 FROM users u WHERE u.id = a.created_by AND u.account_status <> 'active') AS creator_inactive
 FROM automations a WHERE a.token_hash = ?;
 
 -- name: ListAutomations :many
 SELECT sqlc.embed(a), EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived,
+  EXISTS (SELECT 1 FROM users u WHERE u.id = a.created_by AND u.account_status <> 'active') AS creator_inactive,
   CAST(COALESCE((SELECT w.slug FROM workspaces w WHERE w.id = a.workspace_id), '') AS TEXT) AS workspace_slug
 FROM automations a ORDER BY a.created_at;
 

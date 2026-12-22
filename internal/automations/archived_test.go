@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -87,4 +88,38 @@ func TestArchivedWorkspace_HostIsAssignedNothingUntilRestored(t *testing.T) {
 	assert.Len(t, f.assignments(t, credential), 1)
 	_, err = f.svc.AuthenticateToken(t.Context(), token)
 	assert.NoError(t, err)
+}
+
+// An automation acts as whoever made it: disabling them ends its connection and refuses its token, and reactivating them
+// resumes delivery from then on.
+func TestCreatorsAccountClosed_AutomationStopsUntilItIsActive(t *testing.T) {
+	setup := newDialinSetup(t)
+	store := storage.New(setup.db, []byte("0123456789abcdef0123456789abcdef"))
+	_, _, err := store.Users.UpsertUser(t.Context(), &auth.Identity{UserID: "u-alice", Provider: auth.ProviderGitHub, ProviderUserID: "1", Login: "alice"})
+	require.NoError(t, err)
+	created, token, err := setup.svc.Create(t.Context(), "u-alice", archivedWorkspace, "x", []string{"tickets:read"})
+	require.NoError(t, err)
+	_, err = setup.svc.SetEnabled(t.Context(), "u-alice", created.ID, true)
+	require.NoError(t, err)
+	announce := automations.Frame{Subscriptions: []string{"ticket.created"}}
+	accountEvent := func(topic string) eventbus.Event {
+		return eventbus.Event{ID: topic, Topic: topic, Payload: []byte(`{"account_id":"u-alice"}`)}
+	}
+
+	conn := dialAnnounce(t, setup.wsURL(token), announce)
+	require.NoError(t, store.Users.SetAccountStatus(t.Context(), "u-alice", auth.AccountDisabled))
+	require.NoError(t, setup.svc.HandleAccountClosed(t.Context(), accountEvent("account.disabled")))
+	var ev automations.Frame
+	require.Error(t, wsjson.Read(t.Context(), conn, &ev), "the connection that was handed secrets drops")
+	_, err = setup.svc.AuthenticateDialin(t.Context(), token)
+	require.ErrorIs(t, err, apperrs.ErrUnauthorized, "nor may it connect to announce its code")
+	now := time.Now()
+	setup.seedEvent(t, "ev-closed", "ticket.created", `{}`, now)
+
+	require.NoError(t, store.Users.SetAccountStatus(t.Context(), "u-alice", auth.AccountActive))
+	require.NoError(t, setup.svc.HandleAccountReopened(t.Context(), accountEvent("account.reactivated")))
+	conn = dialAnnounce(t, setup.wsURL(token), announce)
+	setup.seedEvent(t, "ev-active", "ticket.created", `{}`, now.Add(time.Second))
+	require.NoError(t, wsjson.Read(t.Context(), conn, &ev))
+	assert.Equal(t, "ev-active", ev.EventID, "delivery resumes, and nothing from the closed time is replayed")
 }
