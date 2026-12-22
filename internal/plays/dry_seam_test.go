@@ -27,7 +27,7 @@ func TestDrySeam_EveryWriteStopsAtTheDryPort(t *testing.T) {
 		{dryQueue{QueueRepo: unreachableQueue{}, rec: rec}, reflect.TypeFor[QueueRepo](), []string{
 			"GetQueueItem", "ListQueueByTarget", "QueuePlaysOnTarget", "PageQueueByTarget", "ListQueuedByTargets", "ListQueuedByPlay", "ListQueuedByWorkspace", "QueuedPeople", "ListDue",
 			"NextNotBefore", "QueuedSince", "GetSweep", "ListOpenSweeps", "ListQueueBySweep", "SweepBusy", "BusyTargets",
-			"SweepWorkingOn", "LockHeld", "NextStartBy", "RunCaps", "CountStarted", "CountStartedOnTarget",
+			"SweepWorkingOn", "LockHeld", "LockOfTrail", "NextStartBy", "RunCaps", "CountStarted", "CountStartedOnTarget",
 			"LastStartedOutcomes", "GetBreaker", "GetBreakerByID", "ListTrippedBreakers",
 		}},
 		{dryTrails{rec: rec}, reflect.TypeFor[TrailRepo](), []string{

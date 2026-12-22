@@ -26,8 +26,26 @@ const truncateSummaryError = (text: string): string => {
   return `${firstLine.slice(0, SUMMARY_ERROR_MAX_LENGTH)}…`;
 };
 
+// An answered run still waiting: another run uses what the two share, and it goes on once that is free (ADR 0179).
+export const waitsItsTurn = (state: TrailState, question: { answer?: unknown } | null | undefined): boolean =>
+  state === "waiting" && question?.answer !== undefined;
+
+export const WAITS_ITS_TURN = "Answered, waiting its turn";
+
+// What a run on a target is doing, after its play's name.
+export const runDoing = (state: TrailState, question: { answer?: unknown } | null | undefined, targetType: string): string => {
+  if (waitsItsTurn(state, question)) return "is answered and waits its turn";
+  return state === "waiting" ? "is waiting for an answer" : `is working on this ${targetType}`;
+};
+
 // One line for a trail row: the latest step while it runs, the reason once it ended badly.
-export const trailSummary = (state: TrailState, lastError: string, activity: AgentStep | null | undefined): string => {
+export const trailSummary = (
+  state: TrailState,
+  lastError: string,
+  activity: AgentStep | null | undefined,
+  question?: { answer?: unknown } | null,
+): string => {
+  if (waitsItsTurn(state, question)) return WAITS_ITS_TURN;
   if (state === "running" && activity && activity.kind !== "user_message") return stepLabel(activity);
   if ((state === "failed" || state === "interrupted") && lastError !== "") {
     return `${STATE_LABELS[state]} · ${truncateSummaryError(lastError)}`;

@@ -39,6 +39,9 @@ describe("trailSummary", () => {
     expect(trailSummary("failed", "Harness offline", call)).toBe("Failed · Harness offline");
     expect(trailSummary("interrupted", "", undefined)).toBe("Interrupted");
     expect(trailSummary("done", "", call)).toBe("Done");
+    expect(trailSummary("waiting", "", call, {})).toBe("Waiting for your answer");
+    expect(trailSummary("waiting", "", call, { answer: { answers: {} } })).toBe("Answered, waiting its turn");
+    expect(trailSummary("running", "", null, { answer: { answers: {} } })).toBe("Running…");
   });
 
   it("does not name a message the starter wrote in T3 as the Agent's latest step", () => {

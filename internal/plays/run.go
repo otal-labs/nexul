@@ -355,6 +355,8 @@ type Runner struct {
 	resumes startLocks
 	// shutdown is RunnerConfig.Shutdown.
 	shutdown <-chan struct{}
+	// lockStarts holds a one-at-a-time lock from the check that nothing holds it to the run being marked as holding it.
+	lockStarts startLocks
 
 	mu   sync.Mutex
 	runs map[string]*trailObserver // trail id -> the live run, so it can be stopped

@@ -651,3 +651,66 @@ func TestFollowThread_QuestionStillOnALiveTurn_LeavesItToThatTurn(t *testing.T) 
 
 	assert.False(t, ok, "the live turn hears the answer itself")
 }
+
+// lockedQueue is a queue whose runs share one resource, held by another run while held is set.
+type lockedQueue struct {
+	QueueRepo
+	held atomic.Bool
+}
+
+func (q *lockedQueue) LockOfTrail(context.Context, string) (string, string, error) {
+	return "item-1", "resource:ws-1:test-vm", nil
+}
+
+func (q *lockedQueue) LockHeld(context.Context, string, string) (bool, error) {
+	return q.held.Load(), nil
+}
+
+// The harness's turn is still open under the question, and must not hear the answer while another run uses the resource.
+func TestAnswer_LiveTurnWhoseResourceIsTaken_HearsTheAnswerOnceItIsFree(t *testing.T) {
+	f := heldFixture(t)
+	q := &lockedQueue{}
+	trail, obs := driveTurn(t, f, ticketRun())
+	f.runner.queue = q
+	obs.OnStarted("sess-1")
+	obs.OnQuestion(askedQuestion())
+	q.held.Store(true)
+
+	got, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
+
+	require.NoError(t, err)
+	assert.Equal(t, TrailWaiting, got.State)
+	assert.Empty(t, f.turns.answered)
+	assert.Contains(t, f.threads.noteBodies(), "The run goes on with this answer once test-vm is free.")
+	posts := len(f.threads.snapshot())
+
+	pass := &queuePass{now: fixedNow}
+	require.NoError(t, f.runner.resumeAnswered(t.Context(), pass))
+	assert.Empty(t, f.turns.answered, "still taken")
+	q.held.Store(false)
+	require.NoError(t, f.runner.resumeAnswered(t.Context(), pass))
+	assert.Equal(t, []harness.QuestionAnswer{yesAnswer()}, f.turns.answered)
+	assert.Equal(t, TrailRunning, f.trails.all()[0].State)
+	assert.Len(t, f.threads.snapshot(), posts, "the answer is posted once")
+	require.NoError(t, f.runner.resumeAnswered(t.Context(), pass))
+	assert.Len(t, f.turns.answered, 1)
+}
+
+func TestObserver_AnsweredInTheHarnessWhileAnAnswerIsKept_GoesOn(t *testing.T) {
+	f := heldFixture(t)
+	q := &lockedQueue{}
+	trail, obs := driveTurn(t, f, ticketRun())
+	f.runner.queue = q
+	obs.OnStarted("sess-1")
+	obs.OnQuestion(askedQuestion())
+	q.held.Store(true)
+	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
+	require.NoError(t, err)
+	given := harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Selected: []string{"No"}}}}
+
+	obs.OnAnswered(harness.AnsweredQuestion{RequestID: "req-1", Answer: given})
+
+	got := f.trails.all()[0]
+	assert.Equal(t, TrailRunning, got.State, "the harness is at work")
+	assert.Equal(t, given, *got.Question.Answer, "on the answer it was given")
+}

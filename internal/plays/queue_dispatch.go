@@ -214,6 +214,9 @@ func (p *queuePass) wakeAt(t time.Time) {
 // dispatch makes one pass over every person with a due item and returns how long to sleep, -1 for until kicked.
 func (r *Runner) dispatch(ctx context.Context) (time.Duration, error) {
 	pass := &queuePass{now: r.now().UTC()}
+	if err := r.resumeAnswered(ctx, pass); err != nil {
+		return 0, err
+	}
 	people, err := r.queue.QueuedPeople(ctx, pass.now)
 	if err != nil {
 		return 0, fmt.Errorf("list people with queued runs: %w", err)
@@ -274,9 +277,11 @@ func (r *Runner) dispatchItem(ctx context.Context, pass *queuePass, it *QueueIte
 		r.hold(ctx, it, ReasonTicketBusy)
 		return
 	}
-	if held, err := r.lockHeld(ctx, it); err != nil || held {
+	free, held, err := r.lockHeld(ctx, it)
+	if err != nil || held {
 		return
 	}
+	defer free()
 	play, tgt, v, err := r.recheck(ctx, it, trails)
 	if err != nil {
 		r.log.Error("plays: check a queued run again", "item", it.ID, "error", err)
@@ -304,7 +309,7 @@ func (r *Runner) dispatchItem(ctx context.Context, pass *queuePass, it *QueueIte
 		r.logDecide(ctx, it, QueueQueued, QueueDidntRun, caps.refused)
 		return
 	}
-	r.startQueued(ctx, it, play, tgt, pass.now, caps)
+	r.startQueued(ctx, it, play, tgt, pass.now, caps, free)
 }
 
 // moveTo puts it on its auto play's new person, as HandleAutoPlayPersonChanged would, and passes again for them.
@@ -331,8 +336,8 @@ func (r *Runner) logDecide(ctx context.Context, it *QueueItem, from, to QueueSta
 }
 
 // startQueued launches it on its person's first ready computer under a trail id written onto the row first, so a crash
-// mid-start leaves no second run behind.
-func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt target, now time.Time, caps capCheck) {
+// mid-start leaves no second run behind. marked is called once the row says the run is starting.
+func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt target, now time.Time, caps capCheck, marked func()) {
 	held := *it
 	it.TrailID = ids.New()
 	if err := r.move(ctx, it, QueueQueued, QueueDispatching, "", false); err != nil {
@@ -342,6 +347,7 @@ func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt
 		}
 		return
 	}
+	marked()
 	// A run its event's call queued under ask-first tools is held to them, whoever's computer takes it (ADR 0236).
 	runCtx, cancel := context.WithTimeout(eventbus.WithHeldTo(identity.WithActor(ctx, identity.Actor{ID: it.PersonID}), it.HeldTo), dispatchTimeout)
 	defer cancel()
@@ -572,18 +578,35 @@ func momentGone(a *AutoPlay, f Facts) string {
 	return ""
 }
 
-// lockHeld holds it while another run holding its lock goes; true when it waits, and an error only after logging it.
-func (r *Runner) lockHeld(ctx context.Context, it *QueueItem) (bool, error) {
-	if it.LockKey == "" {
-		return false, nil
-	}
-	held, err := r.queue.LockHeld(ctx, it.LockKey, it.ID)
+// lockHeld holds it while another run holding its lock goes; held when it waits, and an error only after logging it. Until
+// free is called no answered run takes the lock.
+func (r *Runner) lockHeld(ctx context.Context, it *QueueItem) (free func(), held bool, err error) {
+	free, held, err = r.checkLock(ctx, it.ID, it.LockKey)
 	if err != nil {
 		r.log.Error("plays: check a queued run's lock", "item", it.ID, "error", err)
-		return true, err
+		return nil, true, err
 	}
 	if held {
+		free()
 		r.hold(ctx, it, ReasonOneAtATime)
 	}
-	return held, nil
+	return free, held, nil
+}
+
+// checkLock says whether a run other than itemID's holds lockKey. Until free is called nobody else's check of it passes,
+// so the caller marks its run as going first.
+func (r *Runner) checkLock(ctx context.Context, itemID, lockKey string) (free func(), held bool, err error) {
+	if lockKey == "" {
+		return func() {}, false, nil
+	}
+	free, err = r.lockStarts.acquire(ctx, lockKey)
+	if err != nil {
+		return nil, false, err
+	}
+	held, err = r.queue.LockHeld(ctx, lockKey, itemID)
+	if err != nil {
+		free()
+		return nil, false, err
+	}
+	return free, held, nil
 }

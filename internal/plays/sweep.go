@@ -106,6 +106,8 @@ type SweepRepo interface {
 	SweepWorkingOn(ctx context.Context, targetType TargetType, targetID string) (bool, error)
 	// LockHeld reports whether an item other than exceptID holding lockKey is starting or working.
 	LockHeld(ctx context.Context, lockKey, exceptID string) (bool, error)
+	// LockOfTrail is the queue item a run came from and the lock it holds while it goes; "" when it holds none.
+	LockOfTrail(ctx context.Context, trailID string) (itemID, lockKey string, err error)
 	// NextStartBy is the earliest start_by of a queued item after after; false when there is none.
 	NextStartBy(ctx context.Context, after time.Time) (time.Time, bool, error)
 }

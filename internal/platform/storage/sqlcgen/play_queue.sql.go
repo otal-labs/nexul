@@ -861,6 +861,23 @@ func (q *Queries) PlayQueueLockHeld(ctx context.Context, arg PlayQueueLockHeldPa
 	return exists, err
 }
 
+const playQueueLockOfTrail = `-- name: PlayQueueLockOfTrail :one
+SELECT id, lock_key FROM play_queue WHERE trail_id = ?1 AND trail_id <> '' AND status = 'started' AND lock_key != '' LIMIT 1
+`
+
+type PlayQueueLockOfTrailRow struct {
+	ID      string
+	LockKey string
+}
+
+// The lock a run was queued under, which it asks for again after a question.
+func (q *Queries) PlayQueueLockOfTrail(ctx context.Context, trailID string) (PlayQueueLockOfTrailRow, error) {
+	row := q.db.QueryRowContext(ctx, playQueueLockOfTrail, trailID)
+	var i PlayQueueLockOfTrailRow
+	err := row.Scan(&i.ID, &i.LockKey)
+	return i, err
+}
+
 const playQueueQueuedSince = `-- name: PlayQueueQueuedSince :one
 SELECT EXISTS (
     SELECT 1 FROM play_queue

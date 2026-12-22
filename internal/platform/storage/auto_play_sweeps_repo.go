@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -133,6 +134,17 @@ func (r *PlayQueueRepo) LockHeld(ctx context.Context, lockKey, exceptID string) 
 		return false, fmt.Errorf("check lock %s: %w", lockKey, err)
 	}
 	return held, nil
+}
+
+func (r *PlayQueueRepo) LockOfTrail(ctx context.Context, trailID string) (itemID, lockKey string, err error) {
+	row, err := r.q.PlayQueueLockOfTrail(ctx, trailID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("read the lock of run %s: %w", trailID, err)
+	}
+	return row.ID, row.LockKey, nil
 }
 
 func (r *PlayQueueRepo) NextStartBy(ctx context.Context, after time.Time) (time.Time, bool, error) {

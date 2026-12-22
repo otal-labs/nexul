@@ -80,6 +80,10 @@ func (o *trailObserver) end(result harness.TurnResult, replyMessageID, note stri
 	if o.r.shuttingDown() && result.State == harness.TurnError && !result.SessionGone {
 		return
 	}
+	if o.keepsAnswer(result) {
+		o.waitAgain()
+		return
+	}
 	if o.trail.State == TrailStarting && result.SessionGone {
 		o.trail.HarnessSessionID = o.priorThread
 		reason := restartedUnstarted
@@ -185,7 +189,8 @@ func (o *trailObserver) OnAnswered(a harness.AnsweredQuestion) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	q := o.trail.Question
-	if o.done.Load() || q == nil || q.RequestID != a.RequestID || q.Answer != nil {
+	// An answer kept for its turn has not reached the harness, so one given there is the first it hears.
+	if o.done.Load() || q == nil || q.RequestID != a.RequestID || (q.Answer != nil && o.trail.State != TrailWaiting) {
 		return
 	}
 	q.Answer = &a.Answer
@@ -201,6 +206,9 @@ func (o *trailObserver) answer(ctx context.Context, answer harness.QuestionAnswe
 	defer o.mu.Unlock()
 	if o.done.Load() || o.trail.Question == nil {
 		return errTurnGone
+	}
+	if o.stopReason != "" {
+		return fmt.Errorf("%w: the run is being stopped", apperrs.ErrConflict)
 	}
 	err := o.r.turns.Answer(ctx, o.trail.ConversationID, o.trail.Question.RequestID, answer)
 	if errors.Is(err, apperrs.ErrNotFound) {

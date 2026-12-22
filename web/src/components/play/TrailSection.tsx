@@ -9,7 +9,7 @@ import { TrailDetail } from "@/components/play/TrailDetail";
 import { formatUpdatedAgo } from "@/components/doc/docTime";
 import { SetupRefusalLink } from "@/components/pairing/SetupRefusalLink";
 import { TrailStateIcon } from "@/components/play/TrailStateIcon";
-import { useFetchTrails, useLiveTrailActivity, useLiveTrailState } from "@/hooks/TrailHooks";
+import { useFetchTrails, useLiveTrailActivity, useLiveTrailQuestion, useLiveTrailState } from "@/hooks/TrailHooks";
 import { usePersonLookup } from "@/hooks/PeopleHooks";
 import type { PlayType } from "@/models/Play";
 import { SETUP_REQUIRED_REASON } from "@/models/Pairing";
@@ -28,10 +28,11 @@ interface TrailRowProps {
 const TrailRow = ({ workspaceId, trail, onOpen, layout = "inline" }: TrailRowProps) => {
   const state = useLiveTrailState(trail);
   const activity = useLiveTrailActivity(trail);
+  const question = useLiveTrailQuestion(trail);
   const lookup = usePersonLookup(workspaceId);
   const lastStep = trail.activity[trail.activity.length - 1];
   const stacked = layout === "stacked";
-  const summary = trailSummary(state, trail.last_error, activity ?? lastStep);
+  const summary = trailSummary(state, trail.last_error, activity ?? lastStep, question);
 
   return (
     <li>
