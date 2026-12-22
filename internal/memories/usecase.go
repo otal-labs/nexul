@@ -653,7 +653,7 @@ func (s *Service) Discard(own identity.OwnDevice, id string, via string) (*Memor
 	}
 	p := m.Published
 	// The drafts it drops leave no version behind: nobody reviewed them, so nobody reads them, by number or in the history.
-	return s.update(ctx, m.ID, p.Title, p.WhenToUse, p.Body, p.AlwaysIncluded, nil, via, 0, 0, true)
+	return s.update(ctx, m.ID, p.Title, p.WhenToUse, p.Body, p.AlwaysIncluded, &p.Footer, via, 0, 0, true)
 }
 
 // holdForReview sets how a save of m reaches agents. Whatever the switch says now, a draft that waits keeps waiting for
