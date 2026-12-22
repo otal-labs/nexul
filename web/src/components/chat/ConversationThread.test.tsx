@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +7,7 @@ import { api } from "@/api/client";
 import { ConversationThread } from "@/components/chat/ConversationThread";
 import { useSidebarStore } from "@/stores/sidebarStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -28,19 +28,15 @@ const responses: Record<string, unknown> = {
   "/api/permissions/explain": { effective: [] },
 };
 
-const renderThread = (conversation: Record<string, unknown>) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <ConversationThread
-          workspaceId="ws-1"
-          conversation={{ id: "c-1", workspace_id: "ws-1", created_by: "u1", created_at: "", updated_at: "", ...conversation } as never}
-        />
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderThread = (conversation: Record<string, unknown>) =>
+  renderWithClient(
+    <MemoryRouter>
+      <ConversationThread
+        workspaceId="ws-1"
+        conversation={{ id: "c-1", workspace_id: "ws-1", created_by: "u1", created_at: "", updated_at: "", ...conversation } as never}
+      />
+    </MemoryRouter>,
   );
-};
 
 beforeEach(() => {
   useSidebarStore.setState({ collapsed: false });

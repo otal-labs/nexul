@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +8,7 @@ import { RowActions } from "@/components/listpane/RowActions";
 import { useDocRowActions } from "@/hooks/useDocRowActions";
 import type { DocListItem } from "@/models/Doc";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -37,13 +37,10 @@ const renderRow = (item: DocListItem, permissions: string[]) => {
     if (url === "/api/permissions/explain") return { data: { effective: [] } };
     return { data: [] };
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <Row item={item} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <Row item={item} />
+    </MemoryRouter>,
   );
 };
 

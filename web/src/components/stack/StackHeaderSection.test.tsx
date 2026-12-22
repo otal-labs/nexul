@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StackHeaderSection } from "@/components/stack/StackHeaderSection";
 import type { Stack } from "@/models/Stack";
 import { resetViewer, viewer } from "@/test/viewerActions";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", async () => {
   const { withOwner } = await import("@/test/viewer");
@@ -28,12 +28,10 @@ const stack: Stack = {
 };
 
 const renderHeader = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>
-        <StackHeaderSection stack={stack} lastHealthy={undefined} image={undefined} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <StackHeaderSection stack={stack} lastHealthy={undefined} image={undefined} />
+    </MemoryRouter>,
   );
 
 describe("StackHeaderSection Attach repository", () => {

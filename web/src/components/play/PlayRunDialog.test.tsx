@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
@@ -11,6 +11,7 @@ import type { Play } from "@/models/Play";
 import type { LatestChoices } from "@/models/Trail";
 import { pickOption } from "@/test/pickOption";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -85,7 +86,7 @@ const mockApi = (permissions: string[], memoriesOverride: unknown[] = memories) 
   });
 
 const renderDialog = (open = true, deployId?: string, shown: Play = play) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testClient();
   const onClose = vi.fn();
   const ui = (isOpen: boolean) => (
     <QueryClientProvider client={client}>
@@ -177,18 +178,15 @@ describe("PlayRunDialog", () => {
 
   it("normalises a description ending in a period instead of doubling the full stop", async () => {
     mockApi(["plays:run", "tickets:write", "memories:read"]);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <PlayRunDialog
-          play={{ ...play, description: "Reads the ticket and opens a pull request." }}
-          projectId="p-1"
-          targetType="ticket"
-          targetId="t-1"
-          open
-          onClose={vi.fn()}
-        />
-      </QueryClientProvider>,
+    renderWithClient(
+      <PlayRunDialog
+        play={{ ...play, description: "Reads the ticket and opens a pull request." }}
+        projectId="p-1"
+        targetType="ticket"
+        targetId="t-1"
+        open
+        onClose={vi.fn()}
+      />,
     );
     expect(await screen.findByText("Reads the ticket and opens a pull request. Runs on your paired harness as you.")).toBeInTheDocument();
   });
@@ -265,7 +263,7 @@ describe("PlayRunDialog", () => {
         },
       },
     });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = testClient();
     render(
       <MemoryRouter>
         <QueryClientProvider client={client}>
@@ -468,7 +466,7 @@ describe("PlayRunDialog", () => {
     });
     vi.mocked(api.post).mockResolvedValue({ data: { id: "tr-9", target_type: "ticket", target_id: "t-1", play_label: "Fix with AI" } });
     const user = userEvent.setup();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = testClient();
     render(
       <QueryClientProvider client={client}>
         <PlayRunDialog play={play} projectId="p-1" targetType="ticket" targetId="t-1" open onClose={vi.fn()} />
@@ -506,12 +504,7 @@ describe("PlayRunDialog", () => {
       vi.mocked(api.get).mockImplementation(async (...args: Parameters<typeof api.get>) =>
         args[0] === "/api/docs/d-1/clarification" ? { data } : fallback(...args),
       );
-      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      render(
-        <QueryClientProvider client={client}>
-          <PlayRunDialog play={clarify} projectId="p-1" targetType="doc" targetId="d-1" open onClose={vi.fn()} />
-        </QueryClientProvider>,
-      );
+      renderWithClient(<PlayRunDialog play={clarify} projectId="p-1" targetType="doc" targetId="d-1" open onClose={vi.fn()} />);
     };
 
     it("signals the newest round's unanswered questions and still offers the run", async () => {

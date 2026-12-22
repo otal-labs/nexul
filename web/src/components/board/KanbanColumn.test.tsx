@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,6 +9,7 @@ import type { BoardStatus } from "@/models/Status";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asViewer, memberWho } from "@/test/viewer";
 import type { Ticket, TicketStatus } from "@/models/Ticket";
+import { renderWithClient } from "@/test/renderWithClient";
 
 // TicketCard (T10) fetches ticket types and label colors via TanStack Query, so every render
 // needs a QueryClient ancestor; empty-array responses suffice since this file doesn't assert on badge colors (see TicketCard.test.tsx).
@@ -57,25 +57,21 @@ const ticket = (id: string, title: string, status: string, position = 0): Ticket
   labels: [],
 });
 
-const renderColumn = (props: Partial<Parameters<typeof KanbanColumn>[0]> = {}) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <BoardCardProvider projectId="p-1">
-        <KanbanColumn
-          droppableId="column-Sprint 1-open"
-          laneLabel="Sprint 1"
-          categoryId="c-1"
-          column={column}
-          collapsed={false}
-          tickets={[ticket("t-1", "Fix login", "open")]}
-          folded={false}
-          {...props}
-        />
-      </BoardCardProvider>
-    </QueryClientProvider>,
+const renderColumn = (props: Partial<Parameters<typeof KanbanColumn>[0]> = {}) =>
+  renderWithClient(
+    <BoardCardProvider projectId="p-1">
+      <KanbanColumn
+        droppableId="column-Sprint 1-open"
+        laneLabel="Sprint 1"
+        categoryId="c-1"
+        column={column}
+        collapsed={false}
+        tickets={[ticket("t-1", "Fix login", "open")]}
+        folded={false}
+        {...props}
+      />
+    </BoardCardProvider>,
   );
-};
 
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });

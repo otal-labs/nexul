@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,6 +7,7 @@ import { AutomationHostPicker } from "@/components/automation/AutomationHostPick
 import { AutomationKind } from "@/enums/Automation";
 import type { Automation } from "@/models/Automation";
 import { pickOption } from "@/test/pickOption";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
 const card = (name: string, actions: string[]) => ({
@@ -43,11 +44,7 @@ const automation = (hostId: string | null): Automation => ({
 });
 
 const renderPicker = (hostId: string | null) =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <AutomationHostPicker automation={automation(hostId)} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<AutomationHostPicker automation={automation(hostId)} />, new QueryClient());
 
 describe("AutomationHostPicker", () => {
   beforeEach(() => {

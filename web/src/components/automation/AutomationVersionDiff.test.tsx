@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AutomationVersionDiff } from "@/components/automation/AutomationVersionDiff";
 import { AutomationVersionStatus } from "@/enums/Automation";
 import type { AutomationVersion } from "@/models/AutomationVersion";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
@@ -32,14 +32,8 @@ const bodies: Record<string, string> = {
   "/api/automations/a1/versions/2": "const a = 1;\nreturn false;",
 };
 
-const renderDiff = (active: AutomationVersion | null) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <AutomationVersionDiff automationId="a1" pending={version(2, AutomationVersionStatus.Pending)} active={active} />
-    </QueryClientProvider>,
-  );
-};
+const renderDiff = (active: AutomationVersion | null) =>
+  renderWithClient(<AutomationVersionDiff automationId="a1" pending={version(2, AutomationVersionStatus.Pending)} active={active} />);
 
 describe("AutomationVersionDiff", () => {
   beforeEach(() => {
@@ -64,11 +58,8 @@ describe("AutomationVersionDiff", () => {
   });
 
   it("shows the whole pending file when only it kept a source, rather than diff a source against a bundle", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <AutomationVersionDiff automationId="a1" pending={{ ...version(2, AutomationVersionStatus.Pending), source: "return false;" }} active={version(1, AutomationVersionStatus.Active)} />
-      </QueryClientProvider>,
+    renderWithClient(
+      <AutomationVersionDiff automationId="a1" pending={{ ...version(2, AutomationVersionStatus.Pending), source: "return false;" }} active={version(1, AutomationVersionStatus.Active)} />,
     );
 
     expect(await screen.findByText("return false;")).toBeInTheDocument();

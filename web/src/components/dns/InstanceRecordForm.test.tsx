@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { InstanceRecordForm } from "@/components/dns/InstanceRecordForm";
 import { pickOption } from "@/test/pickOption";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -34,13 +34,10 @@ const mockGets = (zoneList = zones, instanceUrl = settings.instance_url) =>
   });
 
 const renderForm = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <InstanceRecordForm onDone={mocks.onDone} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <InstanceRecordForm onDone={mocks.onDone} />
+    </MemoryRouter>,
   );
 };
 

@@ -1,10 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RequestsSection } from "@/components/stack/RequestsSection";
 import type { Stack, StackRequests } from "@/models/Stack";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/api/client", () => ({ api: { get: mocks.get }, errorMessage: () => "boom" }));
@@ -32,12 +32,10 @@ const stack: Stack = {
 };
 
 const renderSection = (value: Stack = stack) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>
-        <RequestsSection stack={value} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <RequestsSection stack={value} />
+    </MemoryRouter>,
   );
 
 describe("RequestsSection", () => {

@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +7,7 @@ import { api } from "@/api/client";
 import { TrailContinueForm } from "@/components/play/TrailContinueForm";
 import type { Trail } from "@/models/Trail";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(), post: vi.fn() }, errorMessage: vi.fn(() => "Refused") }));
 const viewer = vi.hoisted(() => ({ id: "u-alice" }));
@@ -40,14 +40,7 @@ const ended: Trail = {
   activity: [],
 };
 
-const renderForm = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <TrailContinueForm trail={ended} />
-    </QueryClientProvider>,
-  );
-};
+const renderForm = () => renderWithClient(<TrailContinueForm trail={ended} />);
 
 const trail = (id: string) => ({ data: { id, target_type: "ticket", target_id: "t-1" } });
 

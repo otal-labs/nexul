@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useForm } from "react-hook-form";
 import { MemoryRouter } from "react-router";
@@ -9,6 +8,7 @@ import { api } from "@/api/client";
 import { MachinePicker } from "@/components/MachinePicker";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asViewer, memberWho } from "@/test/viewer";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn() },
@@ -20,16 +20,12 @@ const Harness = () => {
   return <MachinePicker control={form.control} name="target" />;
 };
 
-const renderPicker = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <Harness />
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderPicker = () =>
+  renderWithClient(
+    <MemoryRouter>
+      <Harness />
+    </MemoryRouter>,
   );
-};
 
 describe("MachinePicker", () => {
   beforeEach(() => {

@@ -1,10 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConfigurationPage } from "@/pages/ConfigurationPage";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -26,17 +26,14 @@ const LocationProbe = () => {
 
 const renderPage = (route: string, anywhere = everythingAnywhere, permissions: string[] = []) => {
   mocks.get.mockImplementation(routeGet(anywhere, permissions));
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[route]}>
-        <Routes>
-          <Route path="/acme/configuration/:section?" element={<ConfigurationPage />} />
-          <Route path="/settings/:section?" element={<p>Settings page</p>} />
-        </Routes>
-        <LocationProbe />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  return renderWithClient(
+    <MemoryRouter initialEntries={[route]}>
+      <Routes>
+        <Route path="/acme/configuration/:section?" element={<ConfigurationPage />} />
+        <Route path="/settings/:section?" element={<p>Settings page</p>} />
+      </Routes>
+      <LocationProbe />
+    </MemoryRouter>,
   );
 };
 

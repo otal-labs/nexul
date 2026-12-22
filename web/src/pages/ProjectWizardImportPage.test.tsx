@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectWizardImportPage } from "@/pages/ProjectWizardImportPage";
 import { pickOption } from "@/test/pickOption";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const access = vi.hoisted(() => ({ areas: ["topology"] as string[], addMachines: false }));
 vi.mock("@/hooks/AccessHooks", () => ({
@@ -39,16 +39,12 @@ const report = {
 
 const LocationProbe = () => <p data-testid="location">{useLocation().pathname}</p>;
 
-const renderPage = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <ProjectWizardImportPage />
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderPage = () =>
+  renderWithClient(
+    <MemoryRouter>
+      <ProjectWizardImportPage />
+    </MemoryRouter>,
   );
-};
 
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
@@ -194,15 +190,13 @@ describe("ProjectWizardImportPage", () => {
     { who: "someone who can't", addMachines: false, lands: "/acme" },
   ])("leaves through Exit to Runners only for $who", async ({ addMachines, lands }) => {
     access.addMachines = addMachines;
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={["/acme/wizard/project/import"]}>
-          <Routes>
-            <Route path="/acme/wizard/project/import" element={<ProjectWizardImportPage />} />
-            <Route path="*" element={<LocationProbe />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter initialEntries={["/acme/wizard/project/import"]}>
+        <Routes>
+          <Route path="/acme/wizard/project/import" element={<ProjectWizardImportPage />} />
+          <Route path="*" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>,
     );
     const user = userEvent.setup();
 
@@ -221,12 +215,10 @@ describe("ProjectWizardImportPage", () => {
   });
 
   it("preselects the machine from ?machine=", async () => {
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={["/acme/wizard/project/import?machine=m-1"]}>
-          <ProjectWizardImportPage />
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter initialEntries={["/acme/wizard/project/import?machine=m-1"]}>
+        <ProjectWizardImportPage />
+      </MemoryRouter>,
     );
     expect(await screen.findByRole("combobox", { name: "Machine" })).toHaveTextContent("prod");
   });

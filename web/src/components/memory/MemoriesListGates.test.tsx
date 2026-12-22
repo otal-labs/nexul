@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +9,7 @@ import type { Project } from "@/models/Project";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { expectWriteControls } from "@/test/gates";
 import { asReader, settle } from "@/test/viewer";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/api/client", () => ({ api: { get: mocks.get }, errorMessage: () => "error" }));
@@ -37,12 +37,10 @@ const memory: Memory = {
 
 const renderPane = (showLocked: boolean) => {
   mocks.get.mockImplementation(asReader({ showLocked, permissions: ["memories:read"] }));
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>
-        <MemoriesListPane memories={[memory]} project={{ id: "p-1", name: "Web", prefix: "WEB" } as Project} selectedId={undefined} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <MemoriesListPane memories={[memory]} project={{ id: "p-1", name: "Web", prefix: "WEB" } as Project} selectedId={undefined} />
+    </MemoryRouter>,
   );
 };
 

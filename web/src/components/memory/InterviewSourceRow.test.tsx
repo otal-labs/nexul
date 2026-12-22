@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { InterviewSourceRow } from "@/components/memory/InterviewSourceRow";
 import type { InterviewSource } from "@/models/InterviewSource";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ patch: vi.fn(), delete: vi.fn() }));
 vi.mock("@/api/client", () => ({ api: mocks, errorMessage: (e: Error) => e.message }));
@@ -16,12 +17,11 @@ const source = (over: Partial<InterviewSource>): InterviewSource => ({
 });
 
 const renderRow = (s: InterviewSource) =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ul>
-        <InterviewSourceRow source={s} change={null} cites={0} readOnly={false} />
-      </ul>
-    </QueryClientProvider>,
+  renderWithClient(
+    <ul>
+      <InterviewSourceRow source={s} change={null} cites={0} readOnly={false} />
+    </ul>,
+    new QueryClient(),
   );
 
 beforeEach(() => {

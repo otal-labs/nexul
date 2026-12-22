@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +7,7 @@ import { AutomationKind, AutomationRunOutcome } from "@/enums/Automation";
 import type { Automation } from "@/models/Automation";
 import type { AutomationRun } from "@nexul/client-core/automationRun";
 import { formatClockTime } from "@/utils/TimeUtility";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -53,14 +53,7 @@ const serve = (runs: AutomationRun[], failures: AutomationRun[] = []) =>
     return { data: runs.find((r) => url.endsWith(`/${r.id}`)) };
   });
 
-const renderFeed = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <AutomationRunsFeed automation={automation} />
-    </QueryClientProvider>,
-  );
-};
+const renderFeed = () => renderWithClient(<AutomationRunsFeed automation={automation} />);
 
 describe("AutomationRunsFeed", () => {
   beforeEach(() => {

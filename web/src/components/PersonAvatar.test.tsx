@@ -1,16 +1,17 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { ProfileAvatarPreview } from "@/components/auth/ProfileAvatarPreview";
 import { PersonAvatar } from "@/components/PersonAvatar";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(async () => ({ data: new Blob() })) } }));
 
 const requested = async (ui: React.ReactElement) => {
   vi.mocked(api.get).mockClear();
-  render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
+  renderWithClient(ui, new QueryClient());
   await waitFor(() => expect(api.get).toHaveBeenCalledOnce());
   return vi.mocked(api.get).mock.calls[0]?.[0];
 };

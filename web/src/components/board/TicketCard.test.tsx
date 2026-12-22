@@ -1,4 +1,3 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +8,7 @@ import { TicketCard } from "@/components/board/TicketCard";
 import type { Ticket, TicketStatus } from "@/models/Ticket";
 import { useAgentStreamStore } from "@/stores/agentStreamStore";
 import { usePlayRunStore } from "@/stores/playRunStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 // T10/F6: TicketCard sources badge colors from the backend (ticket type color, label color side
 // table) via TanStack Query, falling back to a hash when unset, and fetches its own project (for the
@@ -47,14 +47,7 @@ const ticket = (id: string, title: string, status: string, developer = "onik97",
   labels: [],
 });
 
-const renderCard = (ui: Parameters<typeof render>[0]) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <BoardCardProvider projectId="p-1">{ui}</BoardCardProvider>
-    </QueryClientProvider>,
-  );
-};
+const renderCard = (ui: Parameters<typeof render>[0]) => renderWithClient(<BoardCardProvider projectId="p-1">{ui}</BoardCardProvider>);
 
 // Overrides just the ticket-types response for this project; every other endpoint keeps the beforeEach default.
 const mockTicketType = (name: string, color = "") => {

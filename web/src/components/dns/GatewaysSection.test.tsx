@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GatewaysSection } from "@/components/dns/GatewaysSection";
 import { pickOption } from "@/test/pickOption";
 import { resetViewer, viewer } from "@/test/viewerActions";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -43,16 +43,12 @@ const gateway = {
   updated_at: "2026-01-01T00:00:00Z",
 };
 
-const renderSection = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <GatewaysSection />
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderSection = () =>
+  renderWithClient(
+    <MemoryRouter>
+      <GatewaysSection />
+    </MemoryRouter>,
   );
-};
 
 describe("GatewaysSection", () => {
   beforeEach(() => {

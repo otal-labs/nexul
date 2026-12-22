@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/api/client";
 import { DocThreadButton } from "@/components/chat/DocThreadButton";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -29,19 +29,15 @@ const servePermissions = (permissions: string[]) =>
     Promise.resolve({ data: url.includes("/explain") ? { effective: [] } : { role_name: "member", permissions } }),
   );
 
-const renderButton = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/"]}>
-        <Routes>
-          <Route path="/" element={<DocThreadButton workspaceId="ws-1" docId="doc-1" projectId="p-1" />} />
-          <Route path="/acme/chat/:conversationId" element={<div>chat-page</div>} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderButton = () =>
+  renderWithClient(
+    <MemoryRouter initialEntries={["/"]}>
+      <Routes>
+        <Route path="/" element={<DocThreadButton workspaceId="ws-1" docId="doc-1" projectId="p-1" />} />
+        <Route path="/acme/chat/:conversationId" element={<div>chat-page</div>} />
+      </Routes>
+    </MemoryRouter>,
   );
-};
 
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });

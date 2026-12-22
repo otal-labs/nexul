@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { YourSettingsPage } from "@/pages/YourSettingsPage";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { unsetSaml } from "@/test/samlSettings";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), toastSuccess: vi.fn() }));
 
@@ -57,17 +57,14 @@ const LocationProbe = () => {
 
 const renderPage = (route: string, anywhere = ownerBits, permissions: string[] = []) => {
   mocks.get.mockImplementation(routeGet(anywhere, permissions));
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[route]}>
-        <Routes>
-          <Route path="/settings/:section?/:tab?" element={<YourSettingsPage />} />
-          <Route path="/acme/configuration/:section?" element={<p>Configuration page</p>} />
-        </Routes>
-        <LocationProbe />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  return renderWithClient(
+    <MemoryRouter initialEntries={[route]}>
+      <Routes>
+        <Route path="/settings/:section?/:tab?" element={<YourSettingsPage />} />
+        <Route path="/acme/configuration/:section?" element={<p>Configuration page</p>} />
+      </Routes>
+      <LocationProbe />
+    </MemoryRouter>,
   );
 };
 
@@ -145,15 +142,12 @@ describe("Settings page instance sections", () => {
     mocks.get.mockImplementation((url: string) =>
       url === "/api/auth/settings" ? Promise.reject(new Error("boom")) : routeGet(ownerBits)(url),
     );
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/settings/instance"]}>
-          <Routes>
-            <Route path="/settings/:section?/:tab?" element={<YourSettingsPage />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter initialEntries={["/settings/instance"]}>
+        <Routes>
+          <Route path="/settings/:section?/:tab?" element={<YourSettingsPage />} />
+        </Routes>
+      </MemoryRouter>,
     );
 
     expect(await screen.findByText("Settings failed")).toBeInTheDocument();

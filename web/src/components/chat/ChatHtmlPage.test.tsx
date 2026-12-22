@@ -1,20 +1,20 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
 import { MessageBody } from "@/components/chat/MessageBody";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const body = "Sales by month:\n```html-page\n<h1>Q3</h1>\n```";
 
 const renderBody = (pages: boolean) =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter>
-        <MessageBody body={body} mentionHandles={[]} pageAuthor={pages ? "alice" : undefined} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <MessageBody body={body} mentionHandles={[]} pageAuthor={pages ? "alice" : undefined} />
+    </MemoryRouter>,
+    new QueryClient(),
   );
 
 describe("ChatHtmlPage", () => {

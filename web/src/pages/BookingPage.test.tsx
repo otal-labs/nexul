@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BookingManagePage } from "@/pages/BookingManagePage";
 import { BookingPage } from "@/pages/BookingPage";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/api/client", () => ({
@@ -27,15 +27,13 @@ const page = {
 const notFound = Object.assign(new Error("not found"), { response: { status: 404, data: { message: "not found" } } });
 
 const renderAt = (path: string) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/book/:slug" element={<BookingPage />} />
-          <Route path="/book/:slug/manage/:id" element={<BookingManagePage />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/book/:slug" element={<BookingPage />} />
+        <Route path="/book/:slug/manage/:id" element={<BookingManagePage />} />
+      </Routes>
+    </MemoryRouter>,
   );
 
 describe("BookingPage", () => {

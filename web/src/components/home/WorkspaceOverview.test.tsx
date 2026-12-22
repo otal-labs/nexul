@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,6 +6,7 @@ import { WorkspaceOverview } from "@/components/home/WorkspaceOverview";
 import type { DocListItem } from "@/models/Doc";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asReader, settle } from "@/test/viewer";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/api/client", () => ({ api: { get: mocks.get }, errorMessage: () => "error" }));
@@ -40,12 +40,10 @@ const serving = (list: DocListItem[] | Error, shipped: unknown = nothingShipped)
 
 const renderHome = (permissions: string[], list: DocListItem[] | Error = docs, shipped?: unknown) => {
   mocks.get.mockImplementation(asReader({ permissions }, serving(list, shipped)));
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>
-        <WorkspaceOverview />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <WorkspaceOverview />
+    </MemoryRouter>,
   );
 };
 

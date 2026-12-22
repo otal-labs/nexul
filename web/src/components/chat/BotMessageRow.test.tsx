@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +9,7 @@ import { unknownPerson } from "@nexul/client-core/person";
 import { api } from "@/api/client";
 import { MessageRow } from "@/components/chat/MessageRow";
 import type { Message } from "@/models/Chat";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn() },
@@ -31,16 +31,12 @@ const botMessage = (overrides: Partial<Message>): Message => ({
 
 const noop = async () => {};
 
-const renderBot = (message: Message, continuation = false) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <MessageRow message={message} author={unknownPerson(message.author_id)} isOwn={false} continuation={continuation} onEdit={noop} onDelete={noop} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderBot = (message: Message, continuation = false) =>
+  renderWithClient(
+    <MemoryRouter>
+      <MessageRow message={message} author={unknownPerson(message.author_id)} isOwn={false} continuation={continuation} onEdit={noop} onDelete={noop} />
+    </MemoryRouter>,
   );
-};
 
 const unbreakable = "9f2c7a4e1b8d3f6a0c5e7b9d2f4a6c8e".repeat(8);
 

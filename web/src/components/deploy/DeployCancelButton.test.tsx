@@ -1,10 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DeployCancelButton } from "@/components/deploy/DeployCancelButton";
 import { resetViewer, viewer } from "@/test/viewerActions";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
@@ -18,11 +18,7 @@ vi.mock("@/hooks/useActionState", async () => (await import("@/test/viewerAction
 const deploy = { id: "d-1", stack_id: "stack-1" };
 
 const renderButton = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DeployCancelButton deploy={deploy} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<DeployCancelButton deploy={deploy} />);
 
 describe("DeployCancelButton", () => {
   beforeEach(() => {

@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { MemoryVersionsFeed } from "@/components/memory/MemoryVersionsFeed";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asOwner } from "@/test/viewer";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -41,14 +41,7 @@ const serve = (count: number) => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
 };
 
-const renderFeed = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryVersionsFeed memoryId="mem-1" />
-    </QueryClientProvider>,
-  );
-};
+const renderFeed = () => renderWithClient(<MemoryVersionsFeed memoryId="mem-1" />);
 
 describe("MemoryVersionsFeed", () => {
   it("lists the kept versions newest first from the history route and marks the current one", async () => {

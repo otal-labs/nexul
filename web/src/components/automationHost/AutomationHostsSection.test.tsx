@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { AutomationHostsSection } from "@/components/automationHost/AutomationHostsSection";
 import { resetViewer } from "@/test/viewerActions";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/client")>()),
@@ -48,11 +49,7 @@ describe("AutomationHostsSection", () => {
   });
 
   it("lists each workspace token a host reported under the workspace's current name, with its manager and how it fared, and none for a host with no token", async () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <AutomationHostsSection />
-      </QueryClientProvider>,
-    );
+    renderWithClient(<AutomationHostsSection />, new QueryClient());
 
     const managers = within(await screen.findByRole("list", { name: "Secrets managers" }));
     await managers.findByText("Acme renamed");

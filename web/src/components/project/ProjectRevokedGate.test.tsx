@@ -1,10 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProjectRevokedGate } from "@/components/project/ProjectRevokedGate";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/api/client", () => ({ api: mocks, errorMessage: () => "" }));
@@ -12,15 +12,14 @@ vi.mock("@/api/client", () => ({ api: mocks, errorMessage: () => "" }));
 const web = { id: "p-web", name: "Web", prefix: "WEB" };
 
 const renderGate = (path: string) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <ProjectRevokedGate>
-          <p>Page body</p>
-        </ProjectRevokedGate>
-      </MemoryRouter>
-    </QueryClientProvider>,
+  const client = testClient();
+  renderWithClient(
+    <MemoryRouter initialEntries={[path]}>
+      <ProjectRevokedGate>
+        <p>Page body</p>
+      </ProjectRevokedGate>
+    </MemoryRouter>,
+    client,
   );
   return client;
 };

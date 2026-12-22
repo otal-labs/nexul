@@ -1,9 +1,9 @@
-import { render } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pollServerStart, shouldPromptReload, useServerVersion } from "@/hooks/VersionHooks";
 import { useServerUpdateStore } from "@/stores/serverUpdateStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -27,11 +27,7 @@ describe("useServerVersion", () => {
   });
 
   it("does not fetch when disabled", () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <Harness enabled={false} />
-      </QueryClientProvider>,
-    );
+    renderWithClient(<Harness enabled={false} />, new QueryClient());
     expect(mocks.get).not.toHaveBeenCalled();
   });
 });
@@ -67,11 +63,7 @@ describe("notifyIfServerUpdated", () => {
       return null;
     };
     mocks.get.mockResolvedValueOnce({ data: version });
-    render(
-      <QueryClientProvider client={client}>
-        <FreshHarness />
-      </QueryClientProvider>,
-    );
+    renderWithClient(<FreshHarness />, client);
     await vi.waitFor(() => expect(client.getQueryData([getServerVersionKey])).toEqual(version));
 
     mocks.get.mockResolvedValueOnce({ data: upgraded });

@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +8,7 @@ import { ResourcesSection } from "@/components/stack/ResourcesSection";
 import { stackFollower } from "@/hooks/StackHooks";
 import type { Stack } from "@/models/Stack";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -27,11 +27,7 @@ const stats = (overrides: Partial<StackStats> = {}): StackStats => ({
 });
 
 const renderSection = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ResourcesSection stack={{ id: "s-1" } as Stack} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<ResourcesSection stack={{ id: "s-1" } as Stack} />);
 
 describe("ResourcesSection", () => {
   beforeEach(() => vi.clearAllMocks());

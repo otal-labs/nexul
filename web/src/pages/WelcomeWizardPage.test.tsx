@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +12,7 @@ import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { MeResponse } from "@/models/User";
 import { followFrame } from "@/test/followFrame";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -51,19 +51,18 @@ beforeEach(() => {
 });
 
 const renderWizard = (path = "/wizard/welcome") => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testClient();
   client.setQueryData([getMeKey], me);
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/wizard/welcome" element={<WelcomeWizardPage />} />
-          <Route path="/" element={<div>home-page</div>} />
-          <Route path="/northwind" element={<div>workspace-home</div>} />
-          <Route path="/northwind/wizard/project/project" element={<div>project-wizard</div>} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/wizard/welcome" element={<WelcomeWizardPage />} />
+        <Route path="/" element={<div>home-page</div>} />
+        <Route path="/northwind" element={<div>workspace-home</div>} />
+        <Route path="/northwind/wizard/project/project" element={<div>project-wizard</div>} />
+      </Routes>
+    </MemoryRouter>,
+    client,
   );
   return client;
 };

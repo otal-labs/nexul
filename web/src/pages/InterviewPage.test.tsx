@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +12,7 @@ import type { Trail } from "@/models/Trail";
 import { InterviewPage } from "@/pages/InterviewPage";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { emptyDocJson } from "@/utils/emptyDocJson";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -55,15 +55,14 @@ const interview: Memory = {
   published_version: 1,
 };
 
-const renderPage = (entry = "/acme/projects/BE/interview", client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) =>
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[entry]}>
-        <Routes>
-          <Route path="/acme/projects/:projectId/interview/:tab?" element={<InterviewPage />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderPage = (entry = "/acme/projects/BE/interview", client = testClient()) =>
+  renderWithClient(
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/acme/projects/:projectId/interview/:tab?" element={<InterviewPage />} />
+      </Routes>
+    </MemoryRouter>,
+    client,
   );
 
 const interviewPlay: ListedPlay = {
@@ -372,7 +371,7 @@ describe("InterviewPage", () => {
   });
 
   it("marks the memory out of date once an answer changes, and clears it once a run regenerates it", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = testClient();
     let trails = [waitingTrail({ id: "tr-0", state: "done", question: null, ended_at: "2026-10-03T10:00:00Z" })];
     let answers = [stored(0, organised.text, { answered_at: "2026-10-03T09:00:00Z" }), stored(0, testing.text, { answered_at: "2026-10-03T09:00:00Z" })];
     vi.mocked(api.get).mockImplementation(async (url: string) => {

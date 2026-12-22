@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import type { Conversation } from "@nexul/client-core/chat";
 import { MessageBody } from "@/components/chat/MessageBody";
 import { getChatConversationsKey } from "@/hooks/ChatHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const channel: Conversation = {
   id: "c-ops",
@@ -23,15 +24,14 @@ const channel: Conversation = {
 const renderBody = (body: string, seed?: (client: QueryClient) => void) => {
   const client = new QueryClient();
   seed?.(client);
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/acme/chat/c-general"]}>
-        <Routes>
-          <Route path="/acme/chat/c-general" element={<MessageBody body={body} mentionHandles={["lena"]} />} />
-          <Route path="/acme/chat/c-ops" element={<p>ops channel page</p>} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+  return renderWithClient(
+    <MemoryRouter initialEntries={["/acme/chat/c-general"]}>
+      <Routes>
+        <Route path="/acme/chat/c-general" element={<MessageBody body={body} mentionHandles={["lena"]} />} />
+        <Route path="/acme/chat/c-ops" element={<p>ops channel page</p>} />
+      </Routes>
+    </MemoryRouter>,
+    client,
   );
 };
 

@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +7,7 @@ import { ProjectWizardPage } from "@/pages/ProjectWizardPage";
 import { useProjectWizardStore } from "@/stores/projectWizardStore";
 import { pickOption } from "@/test/pickOption";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const access = vi.hoisted(() => ({ areas: ["tickets"] as string[] }));
 vi.mock("@/hooks/AccessHooks", () => ({
@@ -82,21 +82,18 @@ const stackMachines = [{ id: "m-1", name: "prod", stack_root: "/data/nexul", fir
 
 const renderPage = (path: string | string[]) => {
   const entries = Array.isArray(path) ? path : [path];
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <RouterProvider
-        router={createMemoryRouter(
-          [
-            { path: "/acme/wizard/project/:step", element: <ProjectWizardPage /> },
-            { path: "/acme", element: <p>home</p> },
-            { path: "/acme/board", element: <p>board</p> },
-            { path: "/acme/board/:token", element: <p>project board</p> },
-          ],
-          { initialEntries: entries, initialIndex: entries.length - 1 },
-        )}
-      />
-    </QueryClientProvider>,
+  return renderWithClient(
+    <RouterProvider
+      router={createMemoryRouter(
+        [
+          { path: "/acme/wizard/project/:step", element: <ProjectWizardPage /> },
+          { path: "/acme", element: <p>home</p> },
+          { path: "/acme/board", element: <p>board</p> },
+          { path: "/acme/board/:token", element: <p>project board</p> },
+        ],
+        { initialEntries: entries, initialIndex: entries.length - 1 },
+      )}
+    />,
   );
 };
 

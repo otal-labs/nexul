@@ -1,4 +1,4 @@
-import { act, render, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { hashKey, matchQuery, QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +19,7 @@ import type { Live, LiveFollower } from "@/lib/live";
 import { useAgentStreamStore } from "@/stores/agentStreamStore";
 import { useDeviceArrivalStore } from "@/stores/deviceArrivalStore";
 import { usePlayRunStore } from "@/stores/playRunStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() }, errorMessage: vi.fn() }));
 vi.mock("@/hooks/VersionHooks", async (original) => ({ ...(await original<object>()), notifyIfServerUpdated: vi.fn(), pollServerStart: vi.fn() }));
@@ -266,7 +267,7 @@ const openApp = () => {
     useLiveEvents("ws://live/ws/events", { wsFactory });
     return null;
   };
-  render(<QueryClientProvider client={client}><MemoryRouter><Socket /></MemoryRouter></QueryClientProvider>);
+  renderWithClient(<MemoryRouter><Socket /></MemoryRouter>, client);
   const sent = new Map<string, number>();
   const read = (queryKey: unknown[], ms: number, data: unknown = []) => {
     const queryFn = () => {

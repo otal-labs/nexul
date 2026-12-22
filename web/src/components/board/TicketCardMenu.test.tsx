@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,6 +11,7 @@ import { TicketCard } from "@/components/board/TicketCard";
 import { useFetchTicketsByProject } from "@/hooks/TicketHooks";
 import type { Ticket, TicketStatus } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -69,12 +70,11 @@ const renderBoard = (overrides: Partial<Ticket> = {}) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(["getTicketsByProject", "p-1"], [{ ...ticket, ...overrides }]);
   client.setQueryData(["getProject", "p-1"], { id: "p-1", prefix: "WEB" });
-  render(
-    <QueryClientProvider client={client}>
-      <BoardCardProvider projectId="p-1">
-        <BoardCard />
-      </BoardCardProvider>
-    </QueryClientProvider>,
+  renderWithClient(
+    <BoardCardProvider projectId="p-1">
+      <BoardCard />
+    </BoardCardProvider>,
+    client,
   );
 };
 

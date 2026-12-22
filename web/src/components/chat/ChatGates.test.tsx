@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +11,7 @@ import { ChatSidebarSection } from "@/components/sidebar/ChatSidebarSection";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { expectWriteControls, type WriteControl } from "@/test/gates";
 import { asReader, settle } from "@/test/viewer";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/api/client", () => ({ api: { get: mocks.get }, errorMessage: () => "error" }));
@@ -55,22 +55,16 @@ describe.each([
 ])("chat for $who", ({ showLocked }) => {
   it.each(surfaces)("$name", async ({ ui, controls }) => {
     mocks.get.mockImplementation(asReader({ showLocked, permissions: ["channels:read", "botwebhook:read"] }, rest));
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter>{ui}</MemoryRouter>
-      </QueryClientProvider>,
-    );
+    renderWithClient(<MemoryRouter>{ui}</MemoryRouter>);
     await expectWriteControls(controls, showLocked);
   });
 
   it("a channel row's Rename and Delete", async () => {
     mocks.get.mockImplementation(asReader({ showLocked, permissions: ["channels:read"] }, rest));
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter>
-          <ChatSidebarSection collapsed={false} />
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter>
+        <ChatSidebarSection collapsed={false} />
+      </MemoryRouter>,
     );
     await settle();
     await userEvent.setup().pointer({ keys: "[MouseRight]", target: await screen.findByText("eng") });

@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +8,7 @@ import { getMeKey } from "@/hooks/AuthHooks";
 import { getMyRoleKey } from "@/hooks/WorkspaceHooks";
 import type { Trail } from "@/models/Trail";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -46,14 +46,10 @@ const keptVersions = (...numbers: number[]) =>
   numbers.map((version, i) => ({ version, created_at: `2026-10-2${8 - i}T10:00:00Z`, name: "", editor_ids: [], via: "", current: i === 0 }));
 
 const renderFacts = (run: Trail) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testClient();
   client.setQueryData([getMeKey], { user: { name: "Alice" }, needs_owner_wizard: false, needs_first_login_wizard: false });
   client.setQueryData([getMyRoleKey, "ws-1"], { role_name: "Member", permissions: ["plays:read", "plays:write"] });
-  render(
-    <QueryClientProvider client={client}>
-      <TrailFacts trail={run} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<TrailFacts trail={run} />, client);
 };
 
 const answer = (versions: object[]) => async (url: string) => {

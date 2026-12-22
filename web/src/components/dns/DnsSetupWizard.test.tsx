@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DnsSetupWizard } from "@/components/dns/DnsSetupWizard";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { pickOption } from "@/test/pickOption";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -34,16 +34,12 @@ const mockLists = () =>
     return { data: [] };
   });
 
-const renderWizard = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <DnsSetupWizard />
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderWizard = () =>
+  renderWithClient(
+    <MemoryRouter>
+      <DnsSetupWizard />
+    </MemoryRouter>,
   );
-};
 
 const rung = (label: string) => within(screen.getByRole("navigation", { name: "DNS setup steps" })).getByText(label).closest("li")!;
 

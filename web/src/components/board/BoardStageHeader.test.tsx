@@ -1,6 +1,5 @@
 import { DndContext } from "@dnd-kit/core";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,6 +9,7 @@ import type { BoardStatus } from "@/models/Status";
 import { useBoardStore } from "@/stores/boardStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asViewer, memberWho } from "@/test/viewer";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", async () => {
   const { asOwner } = await import("@/test/viewer");
@@ -28,16 +28,12 @@ const column: BoardStatus = {
 
 const done: BoardStatus = { ...column, id: "done", name: "Done", position: 1, kind: "done" };
 
-const renderHeader = (props: Partial<Parameters<typeof BoardStageHeader>[0]> = {}) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <DndContext>
-        <BoardStageHeader columns={[column]} counts={{ open: 2 }} onAddTicket={() => {}} {...props} />
-      </DndContext>
-    </QueryClientProvider>,
+const renderHeader = (props: Partial<Parameters<typeof BoardStageHeader>[0]> = {}) =>
+  renderWithClient(
+    <DndContext>
+      <BoardStageHeader columns={[column]} counts={{ open: 2 }} onAddTicket={() => {}} {...props} />
+    </DndContext>,
   );
-};
 
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });

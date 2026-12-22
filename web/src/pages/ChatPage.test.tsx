@@ -1,5 +1,5 @@
-import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { notifyManager, QueryClient } from "@tanstack/react-query";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +8,7 @@ import { getChatConversationsKey, upsertCachedMessage } from "@/hooks/ChatHooks"
 import type { Message } from "@/models/Chat";
 import { ChatPage } from "@/pages/ChatPage";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -42,16 +43,15 @@ let explanation: { effective: { action: string; allowed: boolean; source: { kind
 
 const renderPage = (path = "/acme/chat", staleTime = 0) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
-  const view = render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <Link to="/acme/chat/tt-2">Next thread</Link>
-        <Routes>
-          <Route path="/acme/chat" element={<ChatPage />} />
-          <Route path="/acme/chat/:conversationId" element={<ChatPage />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+  const view = renderWithClient(
+    <MemoryRouter initialEntries={[path]}>
+      <Link to="/acme/chat/tt-2">Next thread</Link>
+      <Routes>
+        <Route path="/acme/chat" element={<ChatPage />} />
+        <Route path="/acme/chat/:conversationId" element={<ChatPage />} />
+      </Routes>
+    </MemoryRouter>,
+    client,
   );
   return { ...view, client };
 };

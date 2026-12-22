@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +7,7 @@ import { getWelcomeKey } from "@/hooks/WelcomeHooks";
 import { OwnerWizardPage } from "@/pages/OwnerWizardPage";
 import type { ConnectorStatus } from "@/models/Connectors";
 import { useOwnerWizardStore } from "@/stores/ownerWizardStore";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({
   useFetchSettings: vi.fn(),
@@ -80,21 +80,19 @@ vi.mock("@/hooks/WorkspaceHooks", () => ({
   useRenameWorkspace: () => ({ mutateAsync: mocks.renameWorkspaceMutateAsync }),
 }));
 
-const renderPage = (client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => {
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/wizard/onboarding/owner"]}>
-        <Routes>
-          <Route path="/wizard/onboarding/owner" element={<OwnerWizardPage />} />
-          <Route path="/login" element={<div>Login page</div>} />
-          <Route path="/wizard/onboarding/dns" element={<div>DNS page</div>} />
-          <Route path="/" element={<div>Home page</div>} />
-          <Route path="/wizard/welcome" element={<div>Welcome wizard</div>} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderPage = (client = testClient()) =>
+  renderWithClient(
+    <MemoryRouter initialEntries={["/wizard/onboarding/owner"]}>
+      <Routes>
+        <Route path="/wizard/onboarding/owner" element={<OwnerWizardPage />} />
+        <Route path="/login" element={<div>Login page</div>} />
+        <Route path="/wizard/onboarding/dns" element={<div>DNS page</div>} />
+        <Route path="/" element={<div>Home page</div>} />
+        <Route path="/wizard/welcome" element={<div>Welcome wizard</div>} />
+      </Routes>
+    </MemoryRouter>,
+    client,
   );
-};
 
 // The hand-over waits out the confirmation screen; these tests step past it instead of sleeping.
 const CONFIRM_DELAY_MS = 1600;
@@ -229,7 +227,7 @@ describe("OwnerWizardPage", () => {
   });
 
   it("hands over without reusing welcome progress read before the person became Owner", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = testClient();
     client.setQueryData([getWelcomeKey], { first_run_done: false, in_a_project: false, steps: [], dot: false });
     const user = userWithFakeClock();
     renderPage(client);

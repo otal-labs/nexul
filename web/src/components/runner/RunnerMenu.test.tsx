@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RunnerMenu } from "@/components/runner/RunnerMenu";
 import { resetViewer, viewer } from "@/test/viewerActions";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ delete: vi.fn(), confirm: vi.fn() }));
 
@@ -24,11 +25,7 @@ const runner = {
 const manageable = { actions: ["machines:see", "machines:write"] };
 
 const renderButton = (connected: boolean, machine: { actions: string[] } = manageable) =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <RunnerMenu runner={{ ...runner, connected }} machine={machine} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<RunnerMenu runner={{ ...runner, connected }} machine={machine} />, new QueryClient());
 
 const remove = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(screen.getByRole("button", { name: "More actions for alpha" }));

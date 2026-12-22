@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { screen } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 
@@ -7,6 +7,7 @@ import { topologyFollower, useFetchTopology } from "@/hooks/TopologyHooks";
 import { useFlowStore } from "@/stores/flowStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { followFrame } from "@/test/followFrame";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -45,12 +46,11 @@ describe("useFetchTopology", () => {
 
   it("fetches the canvas and applies it to the flow store", async () => {
     mocks.get.mockResolvedValue({ data: canvas });
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <Harness />
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter>
+        <Harness />
+      </MemoryRouter>,
+      new QueryClient(),
     );
     expect(mocks.get).toHaveBeenCalledWith("/api/topology", { params: { workspace: "ws-1" } });
     await screen.findByText("loaded");
@@ -70,12 +70,11 @@ describe("useFetchTopology across workspaces", () => {
 
   it("stays pending until the store holds the selected workspace's canvas, never the previous one's", async () => {
     mocks.get.mockResolvedValue({ data: { schema_version: 2, nodes: [], edges: [] } });
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <Harness />
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter>
+        <Harness />
+      </MemoryRouter>,
+      new QueryClient(),
     );
     expect(screen.getByTestId("status").textContent).toBe("loading");
     expect(mocks.get).toHaveBeenCalledWith("/api/topology", { params: { workspace: "ws-2" } });

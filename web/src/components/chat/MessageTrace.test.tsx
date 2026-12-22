@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { MessageBody } from "@/components/chat/MessageBody";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn() },
@@ -12,11 +13,7 @@ vi.mock("@/api/client", () => ({
 }));
 
 const renderBody = (body: string) =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MessageBody body={body} mentionHandles={[]} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<MessageBody body={body} mentionHandles={[]} />, new QueryClient());
 
 describe("a trace zip in a message", () => {
   it("reads its steps only when opened, and shows the error a step ended in", async () => {

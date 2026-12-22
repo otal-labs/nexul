@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
@@ -12,6 +12,7 @@ import { api } from "@/api/client";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { at, calendarReads, meetingOf, VIEWER } from "@/test/calendarApi";
 import { settle } from "@/test/viewer";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(), patch: vi.fn(), put: vi.fn() }, errorMessage: (e: Error) => e.message }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -35,7 +36,7 @@ const renderDialog = (holds: string[], open: Meeting, slot = "") => {
   );
   const query = slot ? `&slot=${encodeURIComponent(slot)}` : "";
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={testClient()}>
       <ContextAwareConfirmation.ConfirmationRoot />
       <MemoryRouter initialEntries={[`/acme/calendar?meeting=${open.id}${query}`]}>
         <MeetingDialog />
@@ -249,12 +250,10 @@ describe("editing", () => {
     vi.mocked(api.get).mockImplementation(
       calendarReads([], { range: { meetings: [], occurrences: [] }, due: [], meetings: [noted] }) as never,
     );
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={[`/acme/calendar?meeting=${noted.id}`]}>
-          <MeetingDialog />
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter initialEntries={[`/acme/calendar?meeting=${noted.id}`]}>
+        <MeetingDialog />
+      </MemoryRouter>,
     );
     const theirs = { ...noted, call_notes: "Bob owns the release", call_notes_at: "2026-11-04T10:41:00Z" };
     vi.mocked(api.put)

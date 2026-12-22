@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
@@ -7,6 +6,7 @@ import { PlayQueueNowLine } from "@/components/autoplay/PlayQueueNowLine";
 import type { Play } from "@/models/Play";
 import type { PlayQueueItem } from "@/models/PlayQueue";
 import { queueItem } from "@/test/playQueueItem";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() } }));
 
@@ -23,11 +23,7 @@ const renderLine = (queued: PlayQueueItem[]) => {
     if (url === "/api/plays/queued") return { data: queued };
     return { data: { people } };
   });
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <PlayQueueNowLine play={play} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<PlayQueueNowLine play={play} />);
 };
 
 beforeEach(() => vi.resetAllMocks());

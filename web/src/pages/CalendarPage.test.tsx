@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +8,7 @@ import { CalendarPage } from "@/pages/CalendarPage";
 import { useCalendarStore } from "@/stores/calendarStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { at, calendarReads, dueTicket, meetingOf, occurrenceOf, type CalendarData } from "@/test/calendarApi";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() }, errorMessage: vi.fn() }));
 
@@ -25,13 +25,11 @@ const Where = () => <output aria-label="where">{useLocation().search}</output>;
 
 const renderPage = (holds: string[] = ["calendar:write"], calendar = data) => {
   vi.mocked(api.get).mockImplementation(calendarReads(holds, calendar) as never);
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={["/acme/calendar"]}>
-        <CalendarPage />
-        <Where />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter initialEntries={["/acme/calendar"]}>
+      <CalendarPage />
+      <Where />
+    </MemoryRouter>,
   );
 };
 

@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +8,7 @@ import { QueuedRunRow } from "@/components/play/AutoPlaySignals";
 import type { ProjectLink } from "@/models/Pairing";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { queueItem } from "@/test/playQueueItem";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), put: vi.fn(), post: vi.fn() },
@@ -46,14 +46,12 @@ const held = (why: "ambiguous_checkout" | "no_checkout") =>
   queueItem({ reason: "no_computer_ready", waiting_on: [{ computer_id: "c-desk", name: "Workstation", why, text: "Workstation can't take it" }] });
 
 const renderRow = (item = held("ambiguous_checkout")) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>
-        <ul>
-          <QueuedRunRow item={item} onLeave={() => undefined} />
-        </ul>
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <ul>
+        <QueuedRunRow item={item} onLeave={() => undefined} />
+      </ul>
+    </MemoryRouter>,
   );
 
 const pickTheCopy = async () => {

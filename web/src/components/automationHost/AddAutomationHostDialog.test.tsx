@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AddAutomationHostDialog } from "@/components/automationHost/AddAutomationHostDialog";
 import { resetViewer, viewer } from "@/test/viewerActions";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }));
 
@@ -26,11 +27,7 @@ const enrollment = {
 };
 
 const renderDialog = () =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <AddAutomationHostDialog />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<AddAutomationHostDialog />, new QueryClient());
 
 describe("AddAutomationHostDialog", () => {
   beforeEach(() => {

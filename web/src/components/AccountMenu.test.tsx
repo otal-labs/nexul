@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +8,7 @@ import { AccountMenu } from "@/components/AccountMenu";
 import { startOver } from "@/lib/startOver";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/lib/startOver", () => ({ startOver: vi.fn() }));
 vi.mock("@/api/client", () => ({
@@ -39,16 +39,12 @@ let roleResponse: { role_name: string; roles: ReturnType<typeof held>; permissio
   permissions: ["projects:write"],
 };
 
-const renderMenu = (collapsed = false) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <AccountMenu collapsed={collapsed} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderMenu = (collapsed = false) =>
+  renderWithClient(
+    <MemoryRouter>
+      <AccountMenu collapsed={collapsed} />
+    </MemoryRouter>,
   );
-};
 
 describe("AccountMenu", () => {
   beforeEach(() => {
@@ -90,14 +86,12 @@ describe("AccountMenu", () => {
     useSessionStore.setState({ logout });
     vi.mocked(api.delete).mockResolvedValue({ data: undefined });
     const user = userEvent.setup();
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={["/docs/d-1"]}>
-          <Routes>
-            <Route path="/docs/:docId" element={<AccountMenu collapsed={false} />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter initialEntries={["/docs/d-1"]}>
+        <Routes>
+          <Route path="/docs/:docId" element={<AccountMenu collapsed={false} />} />
+        </Routes>
+      </MemoryRouter>,
     );
     await user.click(await screen.findByText("Onik"));
     await user.click(screen.getByRole("button", { name: "Sign out" }));
@@ -112,14 +106,12 @@ describe("AccountMenu", () => {
     useSessionStore.setState({ logout });
     vi.mocked(api.delete).mockRejectedValue(new Error("offline"));
     const user = userEvent.setup();
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={["/docs/d-1"]}>
-          <Routes>
-            <Route path="/docs/:docId" element={<AccountMenu collapsed={false} />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter initialEntries={["/docs/d-1"]}>
+        <Routes>
+          <Route path="/docs/:docId" element={<AccountMenu collapsed={false} />} />
+        </Routes>
+      </MemoryRouter>,
     );
     await user.click(await screen.findByText("Onik"));
     await user.click(screen.getByRole("button", { name: "Sign out" }));

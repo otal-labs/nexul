@@ -1,9 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { InterviewSourceAddForm } from "@/components/memory/InterviewSourceAddForm";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/api/client", () => ({ api: mocks, errorMessage: (e: Error) => e.message }));
@@ -11,11 +11,7 @@ vi.mock("@/api/client", () => ({ api: mocks, errorMessage: (e: Error) => e.messa
 const onClose = vi.fn();
 
 const renderForm = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <InterviewSourceAddForm projectId="p-1" onClose={onClose} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<InterviewSourceAddForm projectId="p-1" onClose={onClose} />);
 
 const stanceOn = (name: "Follow" | "Question") => screen.getByRole("radio", { name }).getAttribute("data-state") === "on";
 

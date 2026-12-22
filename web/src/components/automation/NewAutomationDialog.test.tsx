@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NewAutomationDialog } from "@/components/automation/NewAutomationDialog";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { commandLine } from "@/test/commandLine";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }));
 
@@ -17,14 +17,7 @@ vi.mock("@/api/client", () => ({
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const renderPanel = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <NewAutomationDialog />
-    </QueryClientProvider>,
-  );
-};
+const renderPanel = () => renderWithClient(<NewAutomationDialog />);
 
 describe("NewAutomationDialog", () => {
   beforeEach(() => {
