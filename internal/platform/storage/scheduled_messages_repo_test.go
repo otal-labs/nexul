@@ -57,13 +57,57 @@ func TestChatRepo_SendScheduledMessage_AnEditMeanwhilePostsNothing(t *testing.T)
 	m := seedScheduledMessage(t, s, chat.RepeatNone)
 	edited := *m
 	edited.Body = "Heads up: moved to Friday"
-	require.NoError(t, s.Chat.UpdateScheduledMessage(t.Context(), &edited))
+	require.NoError(t, s.Chat.UpdateScheduledMessage(t.Context(), &edited, m))
 
 	err := s.Chat.SendScheduledMessage(t.Context(), m, sentMessage("msg-1"), time.Time{})
 
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 	_, err = s.Chat.GetMessage(t.Context(), "msg-1")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
+}
+
+// TestChatRepo_UpdateScheduledMessage_ASendMeanwhileRefusesTheEdit: the edit would write back the send time that went out.
+func TestChatRepo_UpdateScheduledMessage_ASendMeanwhileRefusesTheEdit(t *testing.T) {
+	t.Parallel()
+	for repeats, want := range map[chat.Repeat]error{chat.RepeatDaily: apperrs.ErrConflict, chat.RepeatNone: apperrs.ErrNotFound} {
+		t.Run(string(repeats), func(t *testing.T) {
+			t.Parallel()
+			s := newTestStore(t)
+			m := seedScheduledMessage(t, s, repeats)
+			next, _ := m.NextAfter(chatFixedNow)
+			require.NoError(t, s.Chat.SendScheduledMessage(t.Context(), m, sentMessage("msg-1"), next))
+			edited := *m
+			edited.Body = "Heads up: room 2"
+
+			require.ErrorIs(t, s.Chat.UpdateScheduledMessage(t.Context(), &edited, m), want)
+
+			due, err := s.Chat.ScheduledMessagesDue(t.Context(), chatFixedNow, 10)
+			require.NoError(t, err)
+			assert.Empty(t, due, "a send time posts once")
+		})
+	}
+}
+
+// TestChatRepo_UpdateScheduledMessage_AMissedOneTakesANewTime: it is stored with no send time, unlike what a read shows.
+func TestChatRepo_UpdateScheduledMessage_AMissedOneTakesANewTime(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	m := seedScheduledMessage(t, s, chat.RepeatNone)
+	missed := *m
+	missed.Missed = true
+	require.NoError(t, s.Chat.UpdateScheduledMessage(t.Context(), &missed, m))
+	read, err := s.Chat.GetScheduledMessage(t.Context(), m.ID)
+	require.NoError(t, err)
+	require.True(t, read.Missed)
+
+	edited := *read
+	edited.StartsAt, edited.SendAt, edited.Missed = chatFixedNow.Add(time.Hour), chatFixedNow.Add(time.Hour), false
+	require.NoError(t, s.Chat.UpdateScheduledMessage(t.Context(), &edited, read))
+
+	got, err := s.Chat.GetScheduledMessage(t.Context(), m.ID)
+	require.NoError(t, err)
+	assert.False(t, got.Missed)
+	assert.True(t, edited.SendAt.Equal(got.SendAt))
 }
 
 func TestChatRepo_ScheduledMessages_GoWithTheirConversation(t *testing.T) {

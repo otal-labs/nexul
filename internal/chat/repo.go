@@ -150,8 +150,9 @@ type Repo interface {
 
 	CreateScheduledMessage(ctx context.Context, m *ScheduledMessage, evts ...eventbus.OutboxEvent) error
 	GetScheduledMessage(ctx context.Context, id string) (*ScheduledMessage, error)
-	// UpdateScheduledMessage saves m's body, times, repeat and timezone; ErrNotFound once it is gone.
-	UpdateScheduledMessage(ctx context.Context, m *ScheduledMessage, evts ...eventbus.OutboxEvent) error
+	// UpdateScheduledMessage saves m's body, times, repeat and timezone over read, the message as it was read; ErrConflict
+	// once it was sent or changed since, ErrNotFound once it is gone.
+	UpdateScheduledMessage(ctx context.Context, m, read *ScheduledMessage, evts ...eventbus.OutboxEvent) error
 	DeleteScheduledMessage(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
 	// PageScheduledMessages returns one window of authorID's scheduled messages in a conversation, soonest first, and
 	// how many there are.
