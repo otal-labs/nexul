@@ -159,7 +159,7 @@ func (s *Service) mergedInto(ctx context.Context, id string) (string, error) {
 }
 
 // refuseMerged keeps a merged duplicate closed: a move, a test result or a claim on it would read as open work while its
-// thread and links sit on the survivor (ADR 0265).
+// thread and links sit on the survivor (ADR 0265). Its links and project are refused inside their own writes.
 func (s *Service) refuseMerged(ctx context.Context, t *Ticket) error {
 	if s.merges == nil {
 		return nil

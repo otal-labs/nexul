@@ -116,6 +116,9 @@ func (r *TicketsRepo) PutLink(ctx context.Context, link tickets.TicketLink, chan
 // insertTicketLink writes one link; a parent link is refused as a conflict when either end would nest a second level, or
 // when its parent already holds MaxChildren, counted inside the write so parallel calls cannot pass the cap together.
 func insertTicketLink(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketLink) error {
+	if err := linksUnmerged(ctx, q, link); err != nil {
+		return err
+	}
 	if link.Kind == tickets.LinkParent && link.MaxChildren > 0 {
 		held, err := q.CountTicketChildren(ctx, nullString(link.TargetID))
 		if err != nil {
@@ -154,6 +157,19 @@ func insertTicketLink(ctx context.Context, q *sqlcgen.Queries, link tickets.Tick
 	return nil
 }
 
+// linksUnmerged refuses a link of a merged duplicate: un-merge points its links back without the cycle, nesting and project
+// rules a new link is held to, so none may be added meanwhile. A bug may still be found in one, which breaks no rule.
+func linksUnmerged(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketLink) error {
+	ends := []string{link.TicketID}
+	if link.Kind != tickets.LinkFoundIn {
+		ends = append(ends, link.TargetID)
+	}
+	if err := notMerged(ctx, q, ends...); err != nil {
+		return fmt.Errorf("%w; un-merge it first to change its links", err)
+	}
+	return nil
+}
+
 // closesBlockerCycle reports whether link is a blocked_by link whose blocker already waits on its ticket, read inside the
 // write so two opposite links added at one instant cannot both land.
 func closesBlockerCycle(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketLink) (bool, error) {
@@ -172,6 +188,9 @@ func (r *TicketsRepo) DeleteLink(ctx context.Context, link tickets.TicketLink, u
 	var removed bool
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
+		if err := notMerged(ctx, q, link.TicketID); err != nil {
+			return fmt.Errorf("%w; un-merge it first to change its links", err)
+		}
 		var n int64
 		var freed []eventbus.OutboxEvent
 		var err error

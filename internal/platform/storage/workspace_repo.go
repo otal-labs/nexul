@@ -458,6 +458,10 @@ func (r *ProjectsRepo) MoveTicket(ctx context.Context, ticketID, projectID strin
 			return fmt.Errorf("move ticket %s to project %s: %w", ticketID, projectID, classifyWriteErr(err))
 		}
 		if rehomed > 0 {
+			// Un-merge puts its sub-tickets and column back, which only its own project has.
+			if err := notMerged(ctx, q, ticketID); err != nil {
+				return fmt.Errorf("move ticket %s to project %s: %w; un-merge it first to move it", ticketID, projectID, err)
+			}
 			if err := appendToCell(ctx, tx, q, ticketID); err != nil {
 				return fmt.Errorf("move ticket %s to project %s: %w", ticketID, projectID, err)
 			}
