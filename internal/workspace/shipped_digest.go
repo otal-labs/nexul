@@ -113,14 +113,18 @@ func (s *NotificationService) FileShippedDigests(ctx context.Context) (time.Dura
 	return next.Sub(now), nil
 }
 
+// zoneShift is more than a move between any two timezones shifts the end of a week.
+const zoneShift = 48 * time.Hour
+
 // shippedWeek is the week ending at end still to file after sentThrough. A timezone moved a few hours west ends the
-// same week a little later, which is not a new week; a week partly filed starts where the last one ended.
+// same week a little later, which is not a new week; the next one then starts where the last ended, as one partly filed
+// does, so the hours in between are in it. Someone behind by more than that gets the latest week alone.
 func shippedWeek(end, sentThrough time.Time) (ShippedWindow, bool) {
-	if end.Sub(sentThrough) <= 48*time.Hour {
+	if end.Sub(sentThrough) <= zoneShift {
 		return ShippedWindow{}, false
 	}
 	since := end.AddDate(0, 0, -7)
-	if sentThrough.After(since) {
+	if sentThrough.After(since.Add(-zoneShift)) {
 		since = sentThrough
 	}
 	return ShippedWindow{Since: since.UTC(), Until: end.UTC()}, true
