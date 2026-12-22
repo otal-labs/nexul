@@ -2049,6 +2049,23 @@ type Role struct {
 	Description       string
 }
 
+type RunHold struct {
+	ComputerID string
+	SessionID  string
+	HeldAt     int64
+	Ended      int64
+}
+
+type RunRule struct {
+	ID          string
+	WorkspaceID string
+	ProjectID   sql.NullString
+	Kind        string
+	Pattern     string
+	CreatedBy   string
+	CreatedAt   int64
+}
+
 type Runner struct {
 	ID          string
 	Name        string

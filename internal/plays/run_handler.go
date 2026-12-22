@@ -14,6 +14,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/toolrules"
 )
 
 // RunHandler adapts the run pipeline to the HTTP/JSON gateway (ADR 0019); mounted under /api/plays.
@@ -90,6 +91,10 @@ func (h *RunHandler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/plays/dry-run", h.dryRun)
 	mux.HandleFunc("GET /api/plays/caps", h.caps)
 	mux.HandleFunc("PATCH /api/plays/caps", h.setCaps)
+	mux.HandleFunc("GET /api/plays/rules", h.listRules)
+	mux.HandleFunc("POST /api/plays/rules", h.addRule)
+	mux.HandleFunc("POST /api/plays/rules/try", h.tryRules)
+	mux.HandleFunc("DELETE /api/plays/rules/{ruleID}", h.removeRule)
 	mux.HandleFunc("GET /api/plays/sweeps", h.lastSweeps)
 	mux.HandleFunc("GET /api/plays/sweeps/{sweepID}", h.sweep)
 	return mux
@@ -173,6 +178,46 @@ func (h *RunHandler) resetBreaker(w http.ResponseWriter, r *http.Request) {
 func (h *RunHandler) caps(w http.ResponseWriter, r *http.Request) {
 	caps, err := h.runner.GetRunCaps(r.Context(), r.URL.Query().Get("workspace_id"))
 	httpx.Reply(w, http.StatusOK, caps, err)
+}
+
+func (h *RunHandler) listRules(w http.ResponseWriter, r *http.Request) {
+	rules, err := h.runner.ListRunRules(r.Context(), r.URL.Query().Get("workspace_id"))
+	httpx.Reply(w, http.StatusOK, rules, err)
+}
+
+type ruleRequest struct {
+	WorkspaceID string         `json:"workspace_id"`
+	ProjectID   string         `json:"project_id"`
+	Kind        toolrules.Kind `json:"kind"`
+	Pattern     string         `json:"pattern"`
+}
+
+func (h *RunHandler) addRule(w http.ResponseWriter, r *http.Request) {
+	var req ruleRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	rule, err := h.runner.AddRunRule(r.Context(), req.WorkspaceID, req.ProjectID, toolrules.Rule{Kind: req.Kind, Pattern: req.Pattern})
+	httpx.Reply(w, http.StatusCreated, rule, err)
+}
+
+func (h *RunHandler) removeRule(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, errRemoveOnDevice)
+	if !ok {
+		return
+	}
+	httpx.NoContent(w, h.runner.RemoveRunRule(own, r.PathValue("ruleID")))
+}
+
+func (h *RunHandler) tryRules(w http.ResponseWriter, r *http.Request) {
+	var try RuleTry
+	if err := httpx.DecodeJSON(r, &try); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	tried, err := h.runner.TryRunRules(r.Context(), try)
+	httpx.Reply(w, http.StatusOK, tried, err)
 }
 
 type capsRequest struct {

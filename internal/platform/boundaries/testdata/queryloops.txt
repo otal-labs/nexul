@@ -17,7 +17,7 @@ internal/imports/source_github.go:GitHubSource.Import 2 # GitHub's API, not the 
 internal/imports/source_github.go:GitHubSource.Scan 1 # GitHub's API, not the database: issues come a page at a time
 internal/issuesync/push.go:Service.findIssue 1 # GitHub's API, not the database: issues come a page at a time
 internal/issuesync/sweep.go:Service.sweep 1 # GitHub's API, not the database: issues come a page at a time
-internal/mcp/composite/workspaces.go:workspaceWithRoles 3 # reads only for the one workspace the call names; the loop finds it
+internal/pairing/run_rules.go:Service.sessionNow 1 # asks T3 Code, not the database, at most four times
 internal/platform/storage/invitations_repo.go:invitationGrantActions 1 # the roles one invitation grants in one workspace
 internal/platform/storage/invitations_repo.go:readInvitation 2 # the roles and workspaces one invitation grants
 internal/platform/storage/ticket_merges_repo.go:notMerged 1 # the two tickets of one merge

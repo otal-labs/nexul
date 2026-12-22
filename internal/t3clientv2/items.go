@@ -61,7 +61,7 @@ type userQuestion struct {
 
 const (
 	summaryRunes = 160
-	failedSuffix = " · failed"
+	failedSuffix = harness.FailedSuffix
 	// questionTool is Claude's tool for asking; its row is a question step, while user_input_request carries the question.
 	questionTool = "AskUserQuestion"
 )

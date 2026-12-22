@@ -94,6 +94,7 @@ GET /api/plays/pipeline-runs 0 3 # reads the ticket's labels, pull requests and 
 GET /api/plays/pipelines 0 3 # answers the workspace's pipelines, 100 at most; reads the workspace's plays to name their steps
 GET /api/plays/queue 0 3 # reads the ticket's labels and the ticket's pull requests without answering them
 GET /api/plays/queued 0 2 # reads the workspace's projects to find the ones the caller sees
+GET /api/plays/rules 0 1 # answers the workspace's rules for agents, 100 at most
 GET /api/plays/runs 0 1 # answers every run on the ticket
 GET /api/plays/runs/{trailID} 0 1 # answers the memories the run read
 GET /api/plays/sweeps/{sweepID} 1 1 # answers the sweep's items; a statement per item for its ticket
@@ -217,4 +218,4 @@ tool machine_list:id 0 5 longer # reads every machine, runner and automation hos
 tool pipeline_list:ticket 0 3 # reads the ticket's labels, pull requests and open blockers without answering them
 tool play_list:id 0 5 longer # answers the play's changes and the outside MCP servers it lists, 50 at most; reads the workspace's projects to find the ones the caller sees
 tool trail_list:id 0 1 longer # answers the memories the run read
-tool workspace_list:id 0 10 longer # answers the workspace's members and roles; reads every account and its sign-ins to name the members
+tool workspace_list:id 0 11 longer # answers the workspace's members, roles and rules for agents; reads every account and its sign-ins to name the members

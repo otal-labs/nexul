@@ -1160,6 +1160,7 @@ func (r *Runner) start(ctx context.Context, o *trailObserver, req agent.TurnRequ
 	req.Observer = o
 	// Every turn of a run, its first and each answer or follow, is held to the toolset it started with.
 	req.Toolset = trail.Toolset
+	req.SaidChecked = saysChecked(trail)
 	done := make(chan struct{})
 	logging.Go(r.log, "play run watch", func() {
 		defer close(done)
@@ -1168,6 +1169,16 @@ func (r *Runner) start(ctx context.Context, o *trailObserver, req agent.TurnRequ
 		r.turns.RunTurn(runCtx, req)
 	})
 	return done
+}
+
+// saysChecked is whether the last of the trail's lines about its rules says its calls are checked (ADR 0510).
+func saysChecked(t *Trail) bool {
+	for _, a := range slices.Backward(t.Activity) {
+		if strings.HasPrefix(a.CallID, agent.RulesOnPrefix) || strings.HasPrefix(a.CallID, agent.RulesOffPrefix) {
+			return strings.HasPrefix(a.CallID, agent.RulesOnPrefix)
+		}
+	}
+	return false
 }
 
 // followedAgainNote is the trail's and the thread's line for a run reopened by news on its thread (ADR 0127).

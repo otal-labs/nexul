@@ -144,11 +144,12 @@ type CaseRunRepo interface {
 
 // CaseTurn is one agent run of a case: whose, where, from which commit, and what it is asked.
 type CaseTurn struct {
-	PersonID string
-	Choice   HarnessChoice
-	From     string
-	Title    string
-	Prompt   string
+	PersonID  string
+	ProjectID string
+	Choice    HarnessChoice
+	From      string
+	Title     string
+	Prompt    string
 }
 
 // CaseAgentTurn is what it takes to find an agent again: whose computer it is on and the turn it works through.

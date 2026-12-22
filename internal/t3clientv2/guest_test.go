@@ -31,7 +31,7 @@ func TestGuestInstance_CopiesTheOwnersProviderButNeverItsSecrets(t *testing.T) {
 		Config: map[string]any{"homePath": "/home/alice/.codex-work", "launchArgs": "--search"},
 	}}
 
-	inst, err := guestInstance(own, "codex_work", "https://nexul.example.com/mcp", "nxp_guest", "Alice on Bob's PC")
+	inst, err := guestInstance(own, "codex_work", "https://nexul.example.com/mcp", "nxp_guest", "Alice on Bob's PC", harness.Hook{})
 	require.NoError(t, err)
 
 	assert.Equal(t, "codex", inst.Driver)
@@ -42,12 +42,12 @@ func TestGuestInstance_CopiesTheOwnersProviderButNeverItsSecrets(t *testing.T) {
 	assert.Equal(t, "nxp_guest", inst.Environment[1].Value, "the token rides in the environment")
 	assert.NotContains(t, inst.Config["launchArgs"], "nxp_guest", "never in the arguments")
 
-	builtIn, err := guestInstance(nil, "claudeAgent", "https://nexul.example.com/mcp", "nxp_guest", "x")
+	builtIn, err := guestInstance(nil, "claudeAgent", "https://nexul.example.com/mcp", "nxp_guest", "x", harness.Hook{})
 	require.NoError(t, err)
 	assert.Equal(t, "claudeAgent", builtIn.Driver, "a driver with no settings of its own is its built-in instance")
 
 	own["codex_work"] = providerInstance{Driver: "codex", Environment: []envVar{{Name: "OPENAI_API_KEY", Sensitive: true, ValueRedacted: true}}}
-	_, err = guestInstance(own, "codex_work", "https://nexul.example.com/mcp", "nxp_guest", "x")
+	_, err = guestInstance(own, "codex_work", "https://nexul.example.com/mcp", "nxp_guest", "x", harness.Hook{})
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 }
 
@@ -56,7 +56,7 @@ func TestOpenGuest_AddsTheInstanceAndCloseGuestRemovesIt(t *testing.T) {
 	f.SessionPermissions = []string{"orchestration:operate", "providers:manage"}
 	s := f.Session()
 
-	id, err := h.OpenGuest(t.Context(), s, "claudeAgent", "https://nexul.example.com/mcp", "nxp_guest", "Alice on Bob's PC")
+	id, err := h.OpenGuest(t.Context(), s, "claudeAgent", "https://nexul.example.com/mcp", "nxp_guest", "Alice on Bob's PC", harness.Hook{})
 	require.NoError(t, err)
 
 	created := <-f.SettingsUpdates
@@ -77,7 +77,7 @@ func TestOpenGuest_ASessionWithoutProvidersManageIsToldToPairAgain(t *testing.T)
 	f, h := newFake(t, protocol)
 	f.SessionPermissions = []string{"orchestration:operate"}
 
-	_, err := h.OpenGuest(t.Context(), f.Session(), "claudeAgent", "https://nexul.example.com/mcp", "t", "x")
+	_, err := h.OpenGuest(t.Context(), f.Session(), "claudeAgent", "https://nexul.example.com/mcp", "t", "x", harness.Hook{})
 
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 	assert.Contains(t, err.Error(), "pair the computer again")

@@ -66,6 +66,9 @@ func (c *Client) answerForComputer(ctx context.Context, conn *websocket.Conn, f 
 		c.answerGitIdentity(ctx, conn, f)
 	case FrameShellRun, FrameShellCancel, FrameContainerRun:
 		c.handleShell(ctx, conn, f)
+	case FrameRunRules:
+		// Inline, not a goroutine: a release sent right after a hold must land after it.
+		c.answerRunRules(ctx, conn, f)
 	default:
 		c.answerPairToken(ctx, conn, f.ID)
 	}

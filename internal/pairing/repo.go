@@ -72,6 +72,13 @@ type Repo interface {
 	// SetComputerSkipWhenSpent switches whether a computer is passed over while its provider has no usage left.
 	SetComputerSkipWhenSpent(ctx context.Context, userID, computerID string, on bool, at time.Time) error
 	SetComputerLabels(ctx context.Context, userID, computerID string, labels []string, at time.Time) error
+	// AddRunHold records that a session on computerID is held to rules, EndRunHold that its rules should be gone, and
+	// DeleteRunHold that they are (ADR 0510). HasRunHold leaves out an ended one.
+	AddRunHold(ctx context.Context, computerID, session string, at time.Time) error
+	EndRunHold(ctx context.Context, computerID, session string) error
+	DeleteRunHold(ctx context.Context, computerID, session string) error
+	HasRunHold(ctx context.Context, computerID, session string) (bool, error)
+	ListRunHolds(ctx context.Context, computerID string) ([]RunHold, error)
 	// ListSharedRuns returns the newest limit play runs people other than ownerID ran on computerID.
 	ListSharedRuns(ctx context.Context, computerID, ownerID string, limit int) ([]SharedRun, error)
 	// SharedWithAnyone returns which of computerIDs their owners let anyone else use.

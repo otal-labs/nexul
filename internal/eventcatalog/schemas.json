@@ -10356,6 +10356,40 @@
       "head_sha"
     ]
   },
+  "play.rules_changed": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string",
+        "description": "Empty for a rule of the whole workspace."
+      },
+      "rule_id": {
+        "type": "string"
+      },
+      "action": {
+        "type": "string",
+        "enum": [
+          "added",
+          "removed"
+        ]
+      },
+      "actor_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A rule for agents was added to a workspace or taken off it (ADR 0510).",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "rule_id",
+      "action",
+      "actor_id"
+    ]
+  },
   "play.run_finished": {
     "type": "object",
     "properties": {

@@ -22,6 +22,8 @@ import (
 
 // fakeRepo is an in-memory pairing.Repo for use-case tests.
 type fakeRepo struct {
+	runHoldMu   sync.Mutex
+	runHolds    map[[2]string]RunHold
 	mu          sync.Mutex
 	orderShares map[string][]OrderShare
 	// sessionStarters is who started the play run each harness session belongs to.
@@ -727,6 +729,51 @@ func pairAt(svc *Service, ctx context.Context, userID string, kind harness.Kind,
 		return nil, err
 	}
 	return svc.pair(ctx, c, serverURL, secret)
+}
+
+func (f *fakeRepo) AddRunHold(_ context.Context, computerID, session string, at time.Time) error {
+	f.runHoldMu.Lock()
+	defer f.runHoldMu.Unlock()
+	if f.runHolds == nil {
+		f.runHolds = map[[2]string]RunHold{}
+	}
+	f.runHolds[[2]string{computerID, session}] = RunHold{Session: session, HeldAt: at}
+	return nil
+}
+
+func (f *fakeRepo) EndRunHold(_ context.Context, computerID, session string) error {
+	f.runHoldMu.Lock()
+	defer f.runHoldMu.Unlock()
+	h := f.runHolds[[2]string{computerID, session}]
+	h.Ended = true
+	f.runHolds[[2]string{computerID, session}] = h
+	return nil
+}
+
+func (f *fakeRepo) DeleteRunHold(_ context.Context, computerID, session string) error {
+	f.runHoldMu.Lock()
+	defer f.runHoldMu.Unlock()
+	delete(f.runHolds, [2]string{computerID, session})
+	return nil
+}
+
+func (f *fakeRepo) HasRunHold(_ context.Context, computerID, session string) (bool, error) {
+	f.runHoldMu.Lock()
+	defer f.runHoldMu.Unlock()
+	h, ok := f.runHolds[[2]string{computerID, session}]
+	return ok && !h.Ended, nil
+}
+
+func (f *fakeRepo) ListRunHolds(_ context.Context, computerID string) ([]RunHold, error) {
+	f.runHoldMu.Lock()
+	defer f.runHoldMu.Unlock()
+	var out []RunHold
+	for key, h := range f.runHolds {
+		if key[0] == computerID {
+			out = append(out, h)
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeRepo) ListSharedRuns(context.Context, string, string, int) ([]SharedRun, error) {

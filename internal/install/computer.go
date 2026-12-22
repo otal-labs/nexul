@@ -798,12 +798,12 @@ func (h *Host) removeComputer(ctx context.Context, p person) error {
 		return err
 	}
 	if h.GOOS == "windows" {
-		return h.removeFolderAfterExit()
+		return errors.Join(h.removeFolderAfterExit(), os.RemoveAll(runRulesDir(p)))
 	}
 	if err := h.dropUserUnit(ctx, p); err != nil {
 		return err
 	}
-	files := []string{"rm", "-rf", h.unitDir(computerUnit), filepath.Join(h.Paths.BinDir, "nexul")}
+	files := []string{"rm", "-rf", h.unitDir(computerUnit), filepath.Join(h.Paths.BinDir, "nexul"), runRulesDir(p)}
 	if h.GOOS == "darwin" {
 		files = append(files, launchd{h}.logPath(Unit{Name: computerUnit}))
 	}
@@ -813,6 +813,10 @@ func (h *Host) removeComputer(ctx context.Context, p person) error {
 	}
 	return h.removeCleanup(ctx)
 }
+
+// runRulesDir is where the runner keeps the rules of the runs going on (ADR 0510). Left behind, those of a run that was going
+// as the app went would hold its thread to a check nobody answers any more.
+func runRulesDir(p person) string { return filepath.Join(p.home, ".nexul", "run-rules") }
 
 // removeFolderAfterExit deletes the install's folder, the running nexul command in it included, from a PowerShell that
 // outlives this process, since Windows keeps a running program's file, then takes the folder off the person's Path.

@@ -741,6 +741,11 @@ func (t *turn) send(ctx context.Context, method string, payload any) error {
 	if opening == nil {
 		opening = func(string) {}
 	}
+	if t.target.Hold != nil {
+		if err := t.target.Hold(ctx, t.threadID); err != nil {
+			return err
+		}
+	}
 	opening(t.threadID)
 	t.sent = true
 	_, err := t.conn.Call(ctx, method, payload)

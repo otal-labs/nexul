@@ -35,6 +35,14 @@ type Client struct {
 	// OpenGuestFn makes a run's own provider instance; unset, the computer cannot, as an older orchestrator.
 	OpenGuestFn  func(ctx context.Context, s harness.Session, base, mcpURL, token, label string) (string, error)
 	CloseGuestFn func(ctx context.Context, s harness.Session, instanceID string) error
+	// OpenRuledFn makes the instance for runs held to rules; unset, the computer cannot, as an older orchestrator.
+	OpenRuledFn func(ctx context.Context, s harness.Session, base string, hook harness.Hook, idle bool) (string, error)
+	// RetireRuledFn takes the hook out of it; unset, there is none.
+	RetireRuledFn func(ctx context.Context, s harness.Session) error
+	// ListSessionsFn reads how each session stands; unset, none is going.
+	ListSessionsFn func(ctx context.Context, s harness.Session) ([]harness.SessionUpdate, error)
+	// GuestHook is the hook the last OpenGuest was given.
+	GuestHook harness.Hook
 	// GoneFolders are the ids of projects whose folder was deleted: ListProjects leaves them out, as T3's list does.
 	GoneFolders map[string]bool
 }
@@ -50,11 +58,36 @@ func Registry(c *Client) harness.Registry {
 func (c *Client) Kind() harness.Kind { return c.KindValue }
 
 // OpenGuest makes a run's own instance through OpenGuestFn; unset, it refuses as a computer that cannot.
-func (c *Client) OpenGuest(ctx context.Context, s harness.Session, base, mcpURL, token, label string) (string, error) {
+func (c *Client) OpenGuest(ctx context.Context, s harness.Session, base, mcpURL, token, label string, hook harness.Hook) (string, error) {
+	c.GuestHook = hook
 	if c.OpenGuestFn == nil {
 		return "", fmt.Errorf("%w: this computer makes no instances of a run's own", apperrs.ErrConflict)
 	}
 	return c.OpenGuestFn(ctx, s, base, mcpURL, token, label)
+}
+
+// OpenRuled makes the instance for runs held to rules through OpenRuledFn; unset, it refuses as a computer that cannot.
+func (c *Client) OpenRuled(ctx context.Context, s harness.Session, base string, hook harness.Hook, idle bool) (string, error) {
+	if c.OpenRuledFn == nil {
+		return "", fmt.Errorf("%w: this computer holds no run to rules", apperrs.ErrConflict)
+	}
+	return c.OpenRuledFn(ctx, s, base, hook, idle)
+}
+
+// ListSessions is ListSessionsFn's answer, none going when unset.
+func (c *Client) ListSessions(ctx context.Context, s harness.Session) ([]harness.SessionUpdate, error) {
+	if c.ListSessionsFn == nil {
+		return nil, nil
+	}
+	return c.ListSessionsFn(ctx, s)
+}
+
+// RetireRuled runs RetireRuledFn when set.
+func (c *Client) RetireRuled(ctx context.Context, s harness.Session) error {
+	if c.RetireRuledFn == nil {
+		return nil
+	}
+	return c.RetireRuledFn(ctx, s)
 }
 
 // CloseGuest removes an instance OpenGuest made, through CloseGuestFn when set.

@@ -162,6 +162,10 @@ type TargetResolver interface {
 	// OpenGuestRun points target at an instance of its own when userID runs on someone else's computer or toolset is
 	// narrowed, and returns what removes it once the turn ends (ADR 0210, ADR 0228).
 	OpenGuestRun(ctx context.Context, userID string, computer pairing.Computer, client harness.Client, target *harness.Target, toolset mcptool.Toolset) (func(context.Context), error)
+	// HoldRun readies target for a turn held to the workspace's and project's rules, nil when there are none; it comes before
+	// OpenGuestRun, which opens the instance that asks. ResumeHold takes up the hold on a session followed again (ADR 0510).
+	HoldRun(ctx context.Context, workspaceID, projectID string, computer pairing.Computer, target *harness.Target, answering bool) (*pairing.HeldRun, error)
+	ResumeHold(ctx context.Context, computer pairing.Computer, session string) (*pairing.HeldRun, error)
 }
 
 // TargetOverride pins a turn's computer, provider, and model, chosen for one run instead of derived from
@@ -505,6 +509,8 @@ type TurnRequest struct {
 	NewThread bool
 	// Toolset narrows the MCP tools a play run's turn is served; empty or full serves them all (ADR 0228).
 	Toolset mcptool.Toolset
+	// SaidChecked is that the run's record last said its tool calls are checked against rules, so a turn that isn't says so.
+	SaidChecked bool
 	// SteerOnly makes the turn a steer of the turn under way on the conversation: it is asked right before the steer,
 	// and the turn is stopped rather than ever run on its own (ADR 0273).
 	SteerOnly func() bool
@@ -602,12 +608,12 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		failed(reason)
 		return
 	}
-	closeGuest, err := s.openSharedRun(ctx, setupCtx, req, target.Computer, client, &turn.target)
+	closeComputer, err := s.openOnComputer(ctx, setupCtx, req, conv, projectID, target.Computer, turn, obs)
 	if err != nil {
 		failed(err.Error())
 		return
 	}
-	defer closeGuest(ctx)
+	defer closeComputer()
 	turn.computerID, turn.ownerID, turn.viaUserID = target.Computer.ID, target.Computer.UserID, viaUserID
 	s.setActive(conversationID, turn)
 	defer s.endTurn(ctx, conv, turn)
@@ -615,6 +621,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 	result, err := s.openTurn(setupCtx, turn, threadTitle(conv, thread), prompts, req.Watch)
 	disarm()
 	if err != nil {
+		turn.agentDone = neverWent(req, turn, err)
 		s.takeBack(ctx, conv, viaUserID, turn, err, ownSession)
 		if setupCtx.Err() != nil && ctx.Err() == nil {
 			err = context.Cause(setupCtx)
@@ -637,7 +644,9 @@ func (s *Service) readTurn(ctx context.Context, conversationID, viaUserID string
 	obs.OnStarted(turn.target.SessionID)
 
 	finalText, handoffs, term := s.drainTurn(ctx, turn, conversationID, viaUserID, updates, obs, window)
-
+	s.lastRefusals(ctx, turn, obs)
+	// Only an end heard from the harness carries a marker.
+	turn.agentDone = turn.agentDone || term != nil && term.Marker != "" && !term.LeftRunning
 	s.setQueued(ctx, conversationID, turn, false)
 	s.finishTurn(ctx, conversationID, viaUserID, finalText, handoffs, term, obs, turn)
 	if !req.Aside {

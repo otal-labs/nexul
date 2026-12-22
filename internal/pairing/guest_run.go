@@ -62,12 +62,13 @@ const playRunInstanceLabel = "Nexul play run"
 
 // OpenGuestRun readies a turn userID starts on a computer someone else owns, or one held to a narrowed toolset or using outside MCP servers: it runs
 // on a provider instance of its own there, whose Nexul MCP token is one minted for userID for this run, never the
-// owner's. The returned close removes both, and a full turn on one's own computer is left as it is (ADR 0210, ADR 0228).
+// owner's. The returned close removes both. A full turn on one's own computer is left as it is, unless HoldRun gave it a
+// hook (ADR 0210, ADR 0228, ADR 0510).
 func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Computer, client harness.Client, target *harness.Target, toolset mcptool.Toolset) (func(context.Context), error) {
 	noop := func(context.Context) {}
 	own := computer.UserID == userID
 	if OwnTokenRun(ctx, own, toolset) {
-		return noop, nil
+		return noop, s.openRuled(ctx, computer, client, target)
 	}
 	if !own {
 		if _, err := s.computerWith(ctx, userID, computer.ID, permissions.ComputersAgents); err != nil {
@@ -93,7 +94,7 @@ func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Comp
 	if own {
 		label = playRunInstanceLabel
 	}
-	instance, err := guests.OpenGuest(ctx, target.Session, target.Provider, mcpURL, token, label)
+	instance, err := guests.OpenGuest(ctx, target.Session, target.Provider, mcpURL, token, label, target.Hook)
 	if err != nil {
 		return nil, wayOut(ctx, own, errors.Join(err, s.runTokens.RevokeRunToken(context.WithoutCancel(ctx), userID, tokenID)))
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/toolrules"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/tenancy"
@@ -360,6 +361,18 @@ type fakeCaps struct{}
 
 func (fakeCaps) GetRunCaps(context.Context, string) (plays.RunCaps, error) {
 	return plays.RunCaps{}, apperrs.ErrForbidden
+}
+
+func (fakeCaps) ListRunRules(context.Context, string) ([]plays.RunRule, error) {
+	return nil, apperrs.ErrForbidden
+}
+
+func (fakeCaps) TryRunRules(context.Context, plays.RuleTry) (plays.RuleTried, error) {
+	return plays.RuleTried{}, apperrs.ErrForbidden
+}
+
+func (fakeCaps) AddRunRule(_ context.Context, workspaceID, projectID string, rule toolrules.Rule) (plays.RunRule, error) {
+	return plays.RunRule{Rule: rule, WorkspaceID: workspaceID, ProjectID: projectID}, nil
 }
 
 func (fakeCaps) SetRunCaps(context.Context, string, plays.RunCapsPatch) (plays.RunCaps, error) {

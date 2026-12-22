@@ -305,6 +305,7 @@ The page says why once, above or beside its play buttons, and each button repeat
 | None of your computers has this project yet. | Pick a computer and its T3 project in the run dialog, or **Add** it to a computer from the project under **Where runs go** in Computers. |
 | None of your computers can take a run right now. | Fix one of the reasons it lists for each computer, below. When one lacks the project, the link opens Computers, where the project under **Where runs go** fixes it. |
 | @Agent can't use a provider on a computer until its setup is done. | Run setup for that computer. |
+| This workspace has rules for agents, and the computer or the agent can't be held to them. | The message says which. See [what changes for a run](/docs/guide/rules-for-agents/#what-changes-for-a-run). |
 | T3 Code on your computer is offline. | Check the computer is **Online** and T3 Code is running on it. |
 
 A run that none of your computers can take says why for each one:

@@ -5,6 +5,7 @@ import { useFetchImports } from "@/hooks/ImportHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useFetchInterviewTemplate } from "@/hooks/MemoryHooks";
 import { useFetchDestinations } from "@/hooks/NotificationDestinationHooks";
+import { useFetchRunRules } from "@/hooks/RunRuleHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -28,6 +29,11 @@ const MentionsMeta = () => {
   const workspace = useSelectedWorkspace();
   const fields = workspace?.mention_chip_template.match(/\{ticket\.\w+\}/g)?.length ?? 0;
   return <span className="tabular-nums">{workspace && count(fields, "field")}</span>;
+};
+
+const RulesMeta = () => {
+  const { data: rules } = useFetchRunRules();
+  return <span className="tabular-nums">{rules && count(rules.length, "rule")}</span>;
 };
 
 const NotificationsMeta = () => {
@@ -58,6 +64,7 @@ export const ConfigurationHeaderMeta = ({ section }: ConfigurationHeaderMetaProp
     {section === "interview" && <InterviewMeta />}
     {section === "mentions" && <MentionsMeta />}
     {section === "import" && <ImportMeta />}
+    {section === "rules" && <RulesMeta />}
     {section === "notifications" && <NotificationsMeta />}
     {section === "export" && <ExportMeta />}
   </span>

@@ -56,6 +56,7 @@ func (s *Service) DeleteComputer(ctx context.Context, userID, id string) error {
 	if err != nil {
 		return err
 	}
+	s.leaveNoRules(ctx, userID, *computer)
 	// The runner goes first: a failed retire keeps the row, so removing the computer again retries it.
 	if s.runners != nil {
 		if err := s.runners.RetireComputerRunner(ctx, computer.ID); err != nil {

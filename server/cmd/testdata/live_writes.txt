@@ -339,6 +339,9 @@ DELETE /api/plays/pipelines/{pipelineID} live pipeline.changed
 PUT /api/plays/pipelines/{pipelineID} live pipeline.changed
 POST /api/plays/queue live play.queued
 POST /api/plays/queue/{itemID}/cancel live play.queue_updated
+POST /api/plays/rules live play.rules_changed
+POST /api/plays/rules/try silent a check: it answers which rule would refuse and saves nothing
+DELETE /api/plays/rules/{ruleID} live play.rules_changed
 PATCH /api/plays/runs/{trailID} live play.run
 POST /api/plays/runs/{trailID}/answer live play.run
 POST /api/plays/runs/{trailID}/case live play.case_changed

@@ -28,7 +28,9 @@ const caseReadyLimit = 30 * time.Second
 // CaseTurn is one agent run of a play's saved case (ADR 0410): Target names one of UserID's own computers.
 type CaseTurn struct {
 	UserID string
-	Target ResolvedTarget
+	// ProjectID is the case's project, whose rules hold the run.
+	ProjectID string
+	Target    ResolvedTarget
 	// From is the commit the run's worktree starts from.
 	From   string
 	Title  string
@@ -146,16 +148,23 @@ func (s *Service) RunCase(ctx context.Context, t CaseTurn, opening func(sessionI
 			callOff(err)
 		}
 	}
+	held, err := s.HoldRun(ctx, "", t.ProjectID, resolved.Computer, &target, false)
+	if err != nil {
+		return "", err
+	}
+	agentDone := true
+	defer func() { held.End(ctx, agentDone) }()
 	closeRun, err := s.OpenGuestRun(ctx, t.UserID, resolved.Computer, client, &target, mcptool.ToolsetReadOnly)
 	if err != nil {
 		return "", err
 	}
 	defer closeRun(context.WithoutCancel(ctx))
-	if err := s.followCase(ctx, client, &target, t); err != nil {
+	if err := s.followCase(ctx, client, &target, t, held); err != nil {
 		if target.SessionID == "" {
 			return "", err
 		}
 		if endErr := s.EndCase(ctx, t.UserID, t.Target.Computer.ID, target.SessionID, turnID, opened); endErr != nil {
+			agentDone = false
 			err = errors.Join(ErrCaseAgentGoing, endErr, err)
 		}
 		return "", err
@@ -180,7 +189,7 @@ func caseFolder(ctx context.Context, client harness.Client, teller harness.Folde
 }
 
 // followCase starts the turn and reads it to its end; an error may leave the agent going.
-func (s *Service) followCase(ctx context.Context, client harness.Client, target *harness.Target, t CaseTurn) error {
+func (s *Service) followCase(ctx context.Context, client harness.Client, target *harness.Target, t CaseTurn, held *HeldRun) error {
 	started, err := client.StartTurn(ctx, *target, t.Title, harness.TurnPrompts{Full: t.Prompt, Incremental: t.Prompt})
 	if err != nil {
 		return errors.Join(context.Cause(ctx), err)
@@ -194,6 +203,11 @@ func (s *Service) followCase(ctx context.Context, client harness.Client, target 
 			}
 			if u.Question != nil || u.Secret != nil {
 				return fmt.Errorf("%w: the agent stopped to ask a question, and nobody answers a case's run", apperrs.ErrConflict)
+			}
+			if u.Activity != nil {
+				if _, err := held.Check(ctx, *u.Activity); err != nil {
+					return fmt.Errorf("%w: %w", apperrs.ErrConflict, err)
+				}
 			}
 			if u.Terminal == nil {
 				continue

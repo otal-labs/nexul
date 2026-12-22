@@ -90,6 +90,7 @@ const settingsSectionsFor = (anywhere: string[] | undefined, permissions: string
     showGeneral: hasPermission(permissions, "workspaces:write"),
     showInterviewTemplate: hasPermission(permissions, "memories:read") || hasPermission(permissions, "memories:template"),
     showMentionLayout: hasPermission(permissions, "workspaces:write"),
+    showRules: hasPermission(permissions, "plays:read"),
     showNotifications: hasPermission(permissions, "destinations:read"),
     showImport: owner,
     showExport: hasPermission(permissions, "workspaces:export"),

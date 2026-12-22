@@ -288,6 +288,7 @@ var liveRules = map[string]liveRule{
 	plays.TopicSweepStarted:              sweepFrame,
 	plays.TopicSweepFinished:             sweepFrame,
 	plays.TopicCapsUpdated:               autoPlayFrame,
+	plays.TopicRulesChanged:              runRulesFrame,
 	plays.TopicCapCrossed:                autoPlayFrame,
 	plays.TopicBreakerTripped:            playRunFrame,
 	plays.TopicBreakerReset:              playRunFrame,
@@ -1038,6 +1039,13 @@ var pipelineFrame = perPerson(func(ctx context.Context, a liveAudience, p plays.
 // automationFrame reaches whoever reads the workspace's automations.
 var automationFrame = perPerson(func(ctx context.Context, a liveAudience, p automations.ChangedEvent) bool {
 	return p.WorkspaceID != "" && a.access.Require(ctx, p.WorkspaceID, permissions.AutomationsRead) == nil
+})
+
+// runRulesFrame reaches whoever reads the workspace's plays, whose runs its rules hold, and of a project's rule only the
+// people in it, who are the ones the list shows it to.
+var runRulesFrame = perPerson(func(ctx context.Context, a liveAudience, p plays.RulesChangedEvent) bool {
+	return p.WorkspaceID != "" && a.access.Require(ctx, p.WorkspaceID, permissions.PlaysRead) == nil &&
+		(p.ProjectID == "" || a.access.RequireProject(ctx, p.ProjectID, permissions.Member) == nil)
 })
 
 // pipelineRunFrame reaches whoever reads the ticket the pipeline is on.

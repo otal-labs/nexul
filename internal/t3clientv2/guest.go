@@ -31,6 +31,7 @@ type providerInstance struct {
 	AccentColor string         `json:"accentColor,omitempty"`
 	Environment []envVar       `json:"environment,omitempty"`
 	Enabled     *bool          `json:"enabled,omitempty"`
+	UsageAccess string         `json:"usageAccess,omitempty"`
 	Config      map[string]any `json:"config,omitempty"`
 }
 
@@ -53,7 +54,7 @@ type updateSettings struct {
 }
 
 // OpenGuest implements harness.GuestInstances: a copy of base's instance whose Nexul MCP server is reached with token.
-func (h *Harness) OpenGuest(ctx context.Context, s harness.Session, base, mcpURL, token, label string) (id string, err error) {
+func (h *Harness) OpenGuest(ctx context.Context, s harness.Session, base, mcpURL, token, label string, hook harness.Hook) (id string, err error) {
 	ok, err := t3rpc.CanManageProviders(ctx, h.Options.HTTPClient, s.ServerURL, s.BearerToken)
 	if err != nil {
 		return "", err
@@ -72,7 +73,7 @@ func (h *Harness) OpenGuest(ctx context.Context, s harness.Session, base, mcpURL
 	if err != nil {
 		return "", err
 	}
-	inst, err := guestInstance(instances, base, mcpURL, token, label)
+	inst, err := guestInstance(instances, base, mcpURL, token, label, hook)
 	if err != nil {
 		return "", err
 	}
@@ -143,7 +144,7 @@ func (h *Harness) awaitInstance(ctx context.Context, s harness.Session, id strin
 	ctx, cancel := context.WithTimeout(ctx, guestReadyWait)
 	defer cancel()
 	for {
-		providers, err := h.ListProviders(ctx, s)
+		providers, err := h.everyProvider(ctx, s)
 		if err != nil {
 			return err
 		}
@@ -160,7 +161,7 @@ func (h *Harness) awaitInstance(ctx context.Context, s harness.Session, id strin
 
 // guestInstance copies base's instance, or the built-in one T3 makes for a driver with no settings of its own, and
 // points its Nexul MCP server at mcpURL with the token from the instance's own environment.
-func guestInstance(instances map[string]providerInstance, base, mcpURL, token, label string) (providerInstance, error) {
+func guestInstance(instances map[string]providerInstance, base, mcpURL, token, label string, hook harness.Hook) (providerInstance, error) {
 	inst, ok := instances[base]
 	if !ok {
 		inst = providerInstance{Driver: base}
@@ -168,6 +169,13 @@ func guestInstance(instances map[string]providerInstance, base, mcpURL, token, l
 	args, err := guestArgs(inst.Driver, mcpURL)
 	if err != nil {
 		return providerInstance{}, err
+	}
+	if hook != (harness.Hook{}) {
+		ruled, err := ruledArgs(inst, hook)
+		if err != nil {
+			return providerInstance{}, err
+		}
+		args += " " + ruled
 	}
 	env := make([]envVar, 0, len(inst.Environment)+1)
 	for _, v := range inst.Environment {

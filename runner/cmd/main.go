@@ -20,6 +20,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == runner.HookCommand {
+		answerHook(os.Args[2])
+		return
+	}
 	cfg, err := runner.LoadRunnerConfig()
 	if err != nil {
 		fail(err)
@@ -139,4 +143,12 @@ func newLogger(cfg *runner.RunnerConfig) (*slog.Logger, *runner.RunnerLog, *logg
 func fail(err error) {
 	_, _ = fmt.Fprintln(os.Stderr, "runner:", err) // best-effort diagnostic; exit code carries the real result
 	os.Exit(1)
+}
+
+// answerHook answers one tool call of an agent and exits; code 2 is the one Claude Code stops a call for (ADR 0510).
+func answerHook(dir string) {
+	if err := runner.AnswerHook(dir, os.Getenv("T3CODE_THREAD_ID"), os.Stdin, os.Stdout); err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "Nexul:", err) // the agent reads it; the exit code carries the refusal
+		os.Exit(2)
+	}
 }

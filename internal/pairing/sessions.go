@@ -84,6 +84,7 @@ func (s *Service) held(computerID string) *heldSessions {
 // when one of them changed.
 func (s *Service) NoteSession(userID, computerID string, u harness.SessionUpdate) {
 	u.RowOnly = false
+	s.noteHeldSession(computerID, u)
 	s.liveMu.Lock()
 	h := s.held(computerID)
 	was, listed := h.rows[u.SessionID]

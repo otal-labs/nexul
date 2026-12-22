@@ -36,6 +36,9 @@ func (s *Service) drainTurn(ctx context.Context, turn *activeTurn, conversationI
 			s.setQueued(ctx, conversationID, turn, *u.Queued)
 		case u.Activity != nil:
 			s.onActivity(ctx, conversationID, viaUserID, *u.Activity, &frame, publish, &seg, obs)
+			if end := s.checkRules(ctx, turn, *u.Activity, obs); end != nil {
+				return finalText, handoffs, end
+			}
 		case u.Question != nil, u.Secret != nil:
 			s.postRequest(ctx, turn, conversationID, viaUserID, u, obs)
 		case u.Answered != nil:

@@ -94,6 +94,12 @@ func (t *turn) deliver(ctx context.Context, w *watch, a harness.PendingAnswer) (
 	if messageID == "" {
 		return false, nil
 	}
+	// An answer sets a run T3 already has going again, with no message of its own.
+	if t.target.Hold != nil {
+		if err := t.target.Hold(ctx, t.threadID); err != nil {
+			return false, err
+		}
+	}
 	_, err := t.conn.Call(ctx, dispatchCommand, requestRespond{Type: "runtime-request.respond", CommandID: ids.New(),
 		ThreadID: t.threadID, RequestID: a.RequestID, Answers: encodeAnswers(a.Answer, capability == "message")})
 	// The request can change after the snapshot; only then does T3's refusal decide.
