@@ -256,6 +256,11 @@ SELECT MIN(id) FROM sessions WHERE push_token IS NOT NULL AND expires_at > CAST(
 SELECT rowid FROM permission_overwrites
 WHERE NOT ((target = 'person' AND user_id IS NOT NULL AND role_id IS NULL) OR (target = 'role' AND role_id IS NOT NULL AND user_id IS NULL));
 
+-- name: permission_overwrites_one_state_each
+-- why: An action both allowed and denied by one rule is read as either, so a list and the check it stands for disagree.
+SELECT o.rowid FROM permission_overwrites o
+WHERE EXISTS (SELECT 1 FROM json_each(o.allow) a JOIN json_each(o.deny) d ON d.value = a.value);
+
 -- name: permission_overwrites_resource_exists
 -- why: A rule on a deleted thing applies to whatever reuses nothing, but it hides a deny that a restore would need.
 SELECT rowid FROM permission_overwrites o WHERE CASE o.resource_type
