@@ -639,6 +639,11 @@ func (h *Host) Uninstall(ctx context.Context, purge, yes bool) error {
 			return err
 		}
 	}
+	if purge {
+		if err := h.deleteLeftovers(); err != nil {
+			return err
+		}
+	}
 	dir := ""
 	if prev != nil {
 		dir = prev.Dir
@@ -653,6 +658,25 @@ func (h *Host) Uninstall(ctx context.Context, purge, yes bool) error {
 		}
 	}
 	h.printf("\nNexul is uninstalled.\n")
+	return nil
+}
+
+// deleteLeftovers deletes the folders of hosts whose install ended before their first record. Every host with one is gone
+// by now.
+func (h *Host) deleteLeftovers() error {
+	left, err := filepath.Glob(credentialPath(filepath.Join(h.Paths.UnitRoot, "*-*")))
+	if err != nil {
+		return fmt.Errorf("look for installs that were cut short: %w", err)
+	}
+	for _, credential := range left {
+		_, name, _ := strings.Cut(filepath.Base(filepath.Dir(credential)), "-")
+		if err := h.deleteLeftover(credential, name); err != nil {
+			return err
+		}
+		if err := os.RemoveAll(filepath.Dir(credential)); err != nil {
+			return fmt.Errorf("remove %s: %w", filepath.Dir(credential), err)
+		}
+	}
 	return nil
 }
 
