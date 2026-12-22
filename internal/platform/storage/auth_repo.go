@@ -392,6 +392,20 @@ func (r *UsersRepo) SetProfileOverride(ctx context.Context, id string, displayNa
 	})
 }
 
+// SetDisplayName sets the manual name alone, so the picture an upload stores at the same moment stays.
+func (r *UsersRepo) SetDisplayName(ctx context.Context, id string, displayName *string, events ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).SetDisplayName(ctx, sqlcgen.SetDisplayNameParams{DisplayName: nullStringPtr(displayName), UpdatedAt: time.Now().Unix(), ID: id})
+		if err != nil {
+			return fmt.Errorf("set display name of %s: %w", id, err)
+		}
+		if n == 0 {
+			return fmt.Errorf("set display name of %s: %w", id, apperrs.ErrNotFound)
+		}
+		return enqueueAccountEvents(ctx, tx, id, events)
+	})
+}
+
 // SetTimezone records the IANA timezone the person's app reported.
 func (r *UsersRepo) SetTimezone(ctx context.Context, id, timezone string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
