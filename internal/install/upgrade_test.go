@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -458,7 +459,7 @@ func TestUpgrade_NewServerNeverAnswers_GoesBackToTheReleaseBefore(t *testing.T) 
 	th.set(u.Exec+" rollback", "put back the database from before the upgrade", nil)
 	th.instance.answer("/", http.StatusBadGateway, "")
 	th.instance.answer("/readyz", http.StatusBadGateway, "")
-	th.HealthTimeout = 50 * time.Millisecond
+	th.answerInMemory()
 	th.exec.onRun = func(line string) {
 		if strings.HasPrefix(line, u.Exec+" rollback") {
 			th.instance.answer("/", http.StatusOK, "") // the release from before answers on the database from before
@@ -466,7 +467,8 @@ func TestUpgrade_NewServerNeverAnswers_GoesBackToTheReleaseBefore(t *testing.T) 
 		}
 	}
 
-	err := th.Upgrade(t.Context(), "v0.2.1")
+	var err error
+	synctest.Test(t, func(t *testing.T) { err = th.Upgrade(t.Context(), "v0.2.1") })
 
 	require.ErrorContains(t, err, "did not answer")
 	require.ErrorContains(t, err, "Rolled back: v0.2.0 is running again (put back the database from before the upgrade)")
@@ -489,14 +491,15 @@ func TestUpgrade_NewServerServesPagesButNeverReady_GoesBackToTheReleaseBefore(t 
 	th.set(u.Exec+".next rehearse", "3 migrations ran on a copy in 0.4s", nil)
 	th.set(u.Exec+" rollback", "put back the database from before the upgrade", nil)
 	th.instance.answer("/readyz", http.StatusServiceUnavailable, `{"ready":false,"reason":"the database schema is behind this release"}`)
-	th.HealthTimeout = 50 * time.Millisecond
+	th.answerInMemory()
 	th.exec.onRun = func(line string) {
 		if strings.HasPrefix(line, u.Exec+" rollback") {
 			th.instance.answer("/readyz", http.StatusOK, "<!doctype html>") // the release from before serves its page there
 		}
 	}
 
-	err := th.Upgrade(t.Context(), "v0.2.1")
+	var err error
+	synctest.Test(t, func(t *testing.T) { err = th.Upgrade(t.Context(), "v0.2.1") })
 
 	require.ErrorContains(t, err, "(not ready: the database schema is behind this release)")
 	require.ErrorContains(t, err, "Rolled back: v0.2.0 is running again (put back the database from before the upgrade)")
