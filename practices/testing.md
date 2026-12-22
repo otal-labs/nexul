@@ -320,7 +320,7 @@ skipped and lint errors do not.
 | The web shell loads no page, editor, canvas, voice or shader | `web/src/pageChunks.test.tsx` |
 | A gated page's chunk loads only for a viewer who may open it | the gated page chunks cases in `web/src/RouterPermissions.test.tsx` |
 | Every writing route names the live frame it sends, says why none is needed, or is a counted gap that no new route may add | `TestLiveWrites_EveryWritingRouteNamesAFrameOrSaysWhyNot` over `server/cmd/testdata/live_writes.txt`, and `make live-writes` |
-| An open board and thread end like a fresh read, whatever order live frames and answers arrive in | `web/src/hooks/liveFrames.property.test.tsx` |
+| An open board, ticket and thread end like a fresh read, whatever order live frames, answers and the viewer's own moves arrive in | `web/src/hooks/liveFrames.property.test.tsx`, `native/src/hooks/liveFrames.test.tsx` (one server for both: `client-core/testing/liveWorld.ts`) |
 | Requests one live frame or one phone session sends | `web/src/hooks/liveRequests.test.tsx`, `native/src/hooks/requestCounts.test.tsx` |
 | `client-core/` lint, tests and coverage | the web job: `bun run lint` covers the folder, and vitest runs its tests and counts its code toward the 80% gate; each app's typecheck compiles what it imports |
 | A phone query cached until pushed names a topic, and its topics and payload fields exist in the catalog | `bun run typecheck` in `native/`, through the `@ts-expect-error` cases in `native/src/lib/liveQuery.test.ts` |

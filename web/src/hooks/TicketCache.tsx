@@ -76,12 +76,14 @@ export const ticketChanged = (
     const rows = rowViewsHolding(client, ticket).map((key) => refetch(client, key));
     return settle([refetch(client, [getTicketKey, ticket]), ...holders.map(({ key }) => refetch(client, key)), ...rows, ...refetchMentions(client, ticket, undefined, false)]);
   }
-  // A frame can trail a newer copy the viewer's own save already wrote.
-  if (previous && Date.parse(ticket.updated_at) < Date.parse(previous.updated_at)) return settle(refetchMentions(client, ticket.id, previous, stageMoved));
+  // Either a frame or a save's answer can be the older of the two, and the views can be of different ages: ask each.
+  const isNewer = (held: Ticket | undefined) => !!held && Date.parse(ticket.updated_at) < Date.parse(held.updated_at);
+  const held = cachedTicket(client, ticket.id);
+  if (isNewer(held)) return settle(refetchMentions(client, ticket.id, held, stageMoved));
   client.setQueryData<Ticket>([getTicketKey, ticket.id], (old) => old && ticket);
   const work = rowViewsChanged(client, ticket);
   for (const { view, key, list } of cachedLists(client)) {
-    if (!list) continue;
+    if (!list || isNewer(list.find((t) => t.id === ticket.id))) continue;
     const belongs = view.holds(ticket, key[1]);
     const present = list.some((t) => t.id === ticket.id);
     if (present && belongs) client.setQueryData<Ticket[]>(key, list.map((t) => (t.id === ticket.id ? ticket : t)));
@@ -146,7 +148,8 @@ export interface TicketEdit {
   askAgain: () => void;
 }
 
-// An edit shows in every view holding the ticket before the server answers; undo puts back only the fields it changed.
+// An edit shows in every view holding the ticket before the server answers. undo also asks for the ticket again, since
+// somebody else, or another edit still out, may have changed the same fields meanwhile.
 export const ticketEdited = async (client: QueryClient, id: string, edit: (before: Ticket | undefined) => Partial<Ticket>): Promise<TicketEdit> => {
   const holders = cachedLists(client).filter(({ list }) => list?.some((t) => t.id === id));
   const askAgain = await pauseReads(client, ...[[getTicketKey, id], ...holders.map(({ key }) => key)].map((queryKey) => ({ queryKey, exact: true })));
@@ -154,7 +157,11 @@ export const ticketEdited = async (client: QueryClient, id: string, edit: (befor
   const fields = edit(before);
   const undone = Object.fromEntries(Object.keys(fields).map((field) => [field, before?.[field as keyof Ticket]])) as Partial<Ticket>;
   patchViews(client, id, fields);
-  return { before, undo: () => patchViews(client, id, undone), askAgain };
+  const undo = () => {
+    patchViews(client, id, undone);
+    void ticketChanged(client, id);
+  };
+  return { before, undo, askAgain };
 };
 
 // A category move appends the ticket to its column in the new category, as the server does; a ticket whose project
