@@ -134,6 +134,15 @@ func (r *TicketTypesRepo) TypeName(ctx context.Context, typeID string) (string, 
 	return t.Name, nil
 }
 
+// TypeProject returns the project a type belongs to, which tickets checks before reading anything else of the type.
+func (r *TicketTypesRepo) TypeProject(ctx context.Context, typeID string) (string, error) {
+	t, err := r.Get(ctx, typeID)
+	if err != nil {
+		return "", err
+	}
+	return t.ProjectID, nil
+}
+
 // FirstType returns the project's first ticket type in display order, the one a ticket filed without a type gets.
 func (r *TicketTypesRepo) FirstType(ctx context.Context, projectID string) (string, error) {
 	rows, err := r.q.ListTicketTypesByProject(ctx, projectID)

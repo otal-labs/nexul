@@ -70,7 +70,7 @@ FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON
 WHERE tickets.project_id = ? ORDER BY tickets.created_at;
 
 -- name: GetTicketStatusAndCategory :one
-SELECT status, category_id FROM tickets WHERE id = ?;
+SELECT status, category_id, project_id FROM tickets WHERE id = ?;
 
 -- name: UpdateTicketStatus :execrows
 UPDATE tickets SET status = ?, position = ?, updated_at = ? WHERE id = ?;
@@ -137,6 +137,12 @@ DELETE FROM ticket_branch_links WHERE ticket_id = ? AND branch_owner = ? AND bra
 
 -- name: ListTicketBranchLinks :many
 SELECT branch_owner, branch_repo, branch_name FROM ticket_branch_links WHERE ticket_id = ? ORDER BY linked_at;
+
+-- name: CategoryInProject :one
+SELECT COUNT(*) FROM categories WHERE id = ? AND project_id = ?;
+
+-- name: TicketTypeInProject :one
+SELECT COUNT(*) FROM ticket_types WHERE id = ? AND project_id = ?;
 
 -- name: UpdateTicketType :execrows
 UPDATE tickets SET type_id = ?, updated_at = ? WHERE id = ?;

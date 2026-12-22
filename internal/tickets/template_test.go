@@ -35,6 +35,12 @@ func (f fakeTypeTemplates) TypeName(_ context.Context, typeID string) (string, e
 	return name, nil
 }
 
+// TypeProject puts every type the fake names in p-1.
+func (f fakeTypeTemplates) TypeProject(ctx context.Context, typeID string) (string, error) {
+	_, err := f.TypeName(ctx, typeID)
+	return "p-1", err
+}
+
 func (f fakeTypeTemplates) BodyTemplate(_ context.Context, typeID string) (string, error) {
 	if f.err != nil {
 		return "", f.err
