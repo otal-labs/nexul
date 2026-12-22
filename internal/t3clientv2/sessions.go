@@ -162,10 +162,10 @@ func readShell(ctx context.Context, stream *t3rpc.Stream, log *slog.Logger, onUp
 }
 
 // line is what the thread at the root of a line says about whose every thread of it is.
-type line struct{ ownToken, byAgent bool }
+type line struct{ ownToken, byAgent, byPerson bool }
 
 func (t shellThread) line() line {
-	return line{ownToken: strings.HasPrefix(t.ProviderInstanceID, guestInstancePrefix), byAgent: t.CreatedBy == "agent"}
+	return line{ownToken: strings.HasPrefix(t.ProviderInstanceID, guestInstancePrefix), byAgent: t.CreatedBy == "agent", byPerson: t.CreatedBy == "user"}
 }
 
 // lines are the threads a stream named so far, by id. They stay once their thread is gone: a child outlives its root.
@@ -191,7 +191,9 @@ func (l lines) updates(item shellItem) []harness.SessionUpdate {
 			continue
 		}
 		row := &out[i].Row
-		row.RootID, row.OwnToken, row.ByAgent = threads[at].Lineage.RootThreadID, root.ownToken || l[out[i].SessionID].ownToken, root.byAgent
+		own := l[out[i].SessionID]
+		row.RootID, row.OwnToken, row.ByAgent = threads[at].Lineage.RootThreadID, root.ownToken || own.ownToken, root.byAgent
+		row.ByPerson = root.byPerson && own.byPerson
 	}
 	return out
 }

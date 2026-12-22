@@ -56,9 +56,13 @@ type Repo interface {
 	SetComputerAutoPlaysOff(ctx context.Context, userID, computerID string, off bool, at time.Time) error
 	// SetComputerShowSessions switches whether the sessions on a computer are shown to teammates.
 	SetComputerShowSessions(ctx context.Context, userID, computerID string, on bool, at time.Time) error
-	// ListShowingComputers returns those of computerIDs whose owner shows their sessions, with the owner in Shared.
+	// ListShowingComputers returns those of computerIDs whose owner shows their sessions and has an active account, with the
+	// owner in Shared.
 	ListShowingComputers(ctx context.Context, computerIDs []string) ([]Computer, error)
-	// SessionTargets are what the runs and conversations on sessionIDs work on; a session Nexul did not start has none.
+	// ComputerCheckouts are the T3 projects their owners picked on computerIDs, for whichever project.
+	ComputerCheckouts(ctx context.Context, ownerIDs, computerIDs []string) ([]PickedFolder, error)
+	// SessionTargets are what the runs and conversations on record for sessionIDs work on. A session with none may still be
+	// Nexul's: an ask records none, and a conversation keeps only its newest.
 	SessionTargets(ctx context.Context, sessionIDs []string) ([]SessionTarget, error)
 	// ProjectsOfRepositories is the project each GitHub repository, as owner/name in lowercase, is attached to.
 	ProjectsOfRepositories(ctx context.Context, repositories []string) (map[string]string, error)

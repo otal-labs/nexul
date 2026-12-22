@@ -2,6 +2,8 @@ package pairing
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -57,6 +60,7 @@ func (f *teamFixture) note(id string, row harness.SessionRow) {
 	if row.Title == "" {
 		row.Title = id
 	}
+	row.ByPerson = !row.ByAgent
 	f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: id, Working: true, Row: row})
 }
 
@@ -115,37 +119,96 @@ func TestTeamSessions_NeedEveryProjectTheFolderBelongsTo(t *testing.T) {
 	assert.Empty(t, f.seenBy(t, "u3"))
 }
 
-func TestTeamSessions_OneNexulStartedIsShownOnlyForATicketItsReaderReads(t *testing.T) {
+func TestTeamSessions_OneNexulOpenedIsShownOnlyForATicketItsReaderReads(t *testing.T) {
 	t.Parallel()
 	f := newTeamFixture(t)
 	f.gate["no-tickets"] = []string{"no-tickets:proj-1"}
 	f.gate["u3"] = []string{"proj-1", "proj-2"}
+	ticket, moved, doc := ids.New(), ids.New(), ids.New()
 	f.repo.targets = []SessionTarget{
-		{SessionID: "ticket", TicketProjectID: "proj-1"}, {SessionID: "moved ticket", TicketProjectID: "proj-2"}, {SessionID: "private doc"},
+		{SessionID: ticket, StarterID: "u1", ComputerID: "laptop", TicketProjectID: "proj-1"}, {SessionID: moved, TicketProjectID: "proj-2"}, {SessionID: doc},
 	}
-	f.note("ticket", harness.SessionRow{ProjectID: "t3-app-laptop"})
-	f.note("moved ticket", harness.SessionRow{ProjectID: "t3-app-laptop"})
-	f.note("private doc", harness.SessionRow{ProjectID: "t3-app-laptop"})
-	f.note("forked from the doc's", harness.SessionRow{ProjectID: "t3-app-laptop", RootID: "private doc"})
-	f.note("typed in T3", harness.SessionRow{ProjectID: "t3-app-laptop"})
+	app := func(title, rootID string) harness.SessionRow {
+		return harness.SessionRow{ProjectID: "t3-app-laptop", Title: title, RootID: rootID}
+	}
+	f.note(ticket, app("ticket", ""))
+	f.note(moved, app("ticket of proj-2", ""))
+	f.note(doc, app("private doc", ""))
+	f.note("a fork typed in T3", app("fork of the private doc", doc))
+	f.note("fork of the ticket's", app("fork of the ticket", ticket))
+	f.note("typed", app("typed in T3", ""))
 
-	assert.Equal(t, []string{"ticket", "typed in T3"}, f.seenBy(t, "u2"))
-	assert.Equal(t, []string{"moved ticket", "ticket", "typed in T3"}, f.seenBy(t, "u3"))
+	assert.Equal(t, []string{"fork of the ticket", "ticket", "typed in T3"}, f.seenBy(t, "u2"))
+	assert.Equal(t, []string{"fork of the ticket", "ticket", "ticket of proj-2", "typed in T3"}, f.seenBy(t, "u3"))
 	assert.Equal(t, []string{"typed in T3"}, f.seenBy(t, "no-tickets"))
 }
 
-func TestTeamSessions_LeaveOutWhatTheOwnersOwnListDoes(t *testing.T) {
+// TestTeamSessions_OneNexulOpenedAndKeepsNoRecordOfIsNobodys: what Nexul has on record of a session can go or never have
+// been there, and none of these ways may make a private title read as one its owner typed in T3 Code.
+func TestTeamSessions_OneNexulOpenedAndKeepsNoRecordOfIsNobodys(t *testing.T) {
+	t.Parallel()
+	row := harness.SessionRow{ProjectID: "t3-app-laptop", Title: "Layoff plan"}
+	doc := ids.New()
+	for name, open := range map[string]func(f *teamFixture){
+		"an agreed ask, which no conversation keeps": func(f *teamFixture) { f.note(ids.New(), row) },
+		"one from before the upgrade":                func(f *teamFixture) { f.note("019a0000-0000-7000-8000-000000000001", row) },
+		"a setup session": func(f *teamFixture) {
+			f.note(ids.New(), harness.SessionRow{ProjectID: "t3-app-laptop", Title: "Nexul setup: Claude"})
+		},
+		"a thread an agent opened, on a computer that isn't lent": func(f *teamFixture) {
+			opened := row
+			opened.ByAgent = true
+			f.note("mcp:thread", opened)
+		},
+		"a thread T3 Code doesn't say a person opened": func(f *teamFixture) {
+			opened := row
+			opened.RootID = "system"
+			f.svc.NoteSession("u1", "laptop", harness.SessionUpdate{SessionID: "system", Working: true, Row: opened})
+		},
+		"one whose conversation moved to another thread": func(f *teamFixture) {
+			f.repo.targets = []SessionTarget{{SessionID: doc}}
+			f.note(doc, row)
+			f.repo.targets = []SessionTarget{{SessionID: ids.New()}}
+		},
+		"one whose conversation was deleted": func(f *teamFixture) {
+			f.repo.targets = []SessionTarget{{SessionID: doc}}
+			f.note(doc, row)
+			f.repo.targets = nil
+		},
+		"one of a deleted ticket": func(f *teamFixture) {
+			f.repo.targets = []SessionTarget{{SessionID: doc, StarterID: "u1", ComputerID: "laptop"}}
+			f.note(doc, row)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newTeamFixture(t)
+			open(f)
+			assert.Empty(t, f.seenBy(t, "u2"))
+			assert.Empty(t, f.bus.team, "and no frame says there is one")
+		})
+	}
+}
+
+func TestTeamSessions_LeaveOutWhatIsNotTheOwners(t *testing.T) {
 	t.Parallel()
 	f := newTeamFixture(t)
-	f.repo.sharedWithAnyone = true
-	f.repo.sessionStarters = map[string]string{"theirs": "u3"}
-	f.repo.targets = []SessionTarget{{SessionID: "theirs", TicketProjectID: "proj-1"}}
-	f.note("theirs", harness.SessionRow{ProjectID: "t3-app-laptop", OwnToken: true})
-	f.note("some agent's", harness.SessionRow{ProjectID: "t3-app-laptop", ByAgent: true})
+	theirs, elsewhere, mine := ids.New(), ids.New(), ids.New()
+	f.repo.targets = []SessionTarget{
+		{SessionID: theirs, StarterID: "u3", ComputerID: "laptop", TicketProjectID: "proj-1"}, {SessionID: elsewhere, StarterID: "u1", ComputerID: "desk", TicketProjectID: "proj-1"},
+		{SessionID: mine, StarterID: "u1", ComputerID: "laptop", TicketProjectID: "proj-1"},
+	}
+	lent := func(title string) harness.SessionRow {
+		return harness.SessionRow{ProjectID: "t3-app-laptop", Title: title, OwnToken: true}
+	}
+	f.note(theirs, lent("theirs"))
+	f.note(elsewhere, lent("elsewhere"))
+	f.note("not recorded yet", lent("not recorded yet"))
+	f.note(mine, lent("mine"))
 	f.note("subagent", harness.SessionRow{ProjectID: "t3-app-laptop", Subagent: true})
 	f.note("own", harness.SessionRow{ProjectID: "t3-app-laptop"})
 
-	assert.Equal(t, []string{"own"}, f.seenBy(t, "u2"))
+	assert.Equal(t, []string{"mine", "own"}, f.seenBy(t, "u2"))
 }
 
 func TestTeamSessions_AreNobodysWhileHiddenOrTheirOwnerIsDisabled(t *testing.T) {
@@ -154,9 +217,9 @@ func TestTeamSessions_AreNobodysWhileHiddenOrTheirOwnerIsDisabled(t *testing.T) 
 	f.note("app", harness.SessionRow{ProjectID: "t3-app-laptop"})
 	require.Equal(t, []string{"app"}, f.seenBy(t, "u2"))
 
-	f.svc.active = func(context.Context, string) (bool, error) { return false, nil }
+	f.repo.disabled = map[string]bool{"u1": true}
 	assert.Empty(t, f.seenBy(t, "u2"))
-	f.svc.active = nil
+	f.repo.disabled = nil
 	f.show(t, false)
 	assert.Empty(t, f.seenBy(t, "u2"))
 }
@@ -192,7 +255,7 @@ func TestShowSessions_IsItsOwnersAlone(t *testing.T) {
 func TestTeamSessionsFrame_GoesOnlyWhenWhatATeammateReadsChanged(t *testing.T) {
 	t.Parallel()
 	f := newTeamFixture(t)
-	f.repo.targets = []SessionTarget{{SessionID: "private doc"}, {SessionID: "ticket", TicketProjectID: "proj-1"}}
+	f.repo.targets = []SessionTarget{{SessionID: "ticket", TicketProjectID: "proj-1"}}
 	taken := func() []TeamSessionsChangedEvent {
 		f.bus.mu.Lock()
 		defer f.bus.mu.Unlock()
@@ -203,7 +266,7 @@ func TestTeamSessionsFrame_GoesOnlyWhenWhatATeammateReadsChanged(t *testing.T) {
 	proj1 := []TeamSessionsChangedEvent{{ProjectIDs: []string{"proj-1"}, MembersOnly: true}}
 	app := harness.SessionRow{ProjectID: "t3-app-laptop"}
 	f.note("no project", harness.SessionRow{ProjectID: "t3-other-laptop"})
-	f.note("private doc", app)
+	f.note(ids.New(), app)
 	require.Empty(t, taken(), "nobody reads these")
 
 	f.note("app", app)
@@ -230,4 +293,18 @@ func TestTeamSessionsFrame_GoesOnlyWhenWhatATeammateReadsChanged(t *testing.T) {
 	f.repo.showingErr = errBoom
 	f.svc.announceShown(t.Context(), "laptop")
 	assert.Equal(t, proj1, taken(), "what can't be read is taken off, never left on")
+}
+
+func TestListLiveSessions_AFailedTeamReadKeepsTheCallersOwn(t *testing.T) {
+	t.Parallel()
+	f := newTeamFixture(t)
+	f.note("own", harness.SessionRow{ProjectID: "t3-app-laptop"})
+	f.repo.showingErr = errBoom
+	req := httptest.NewRequest(http.MethodGet, "/api/pairing/sessions", nil)
+	rec := httptest.NewRecorder()
+	NewHandler(f.svc).Routes().ServeHTTP(rec, req.WithContext(identity.WithUserID(identity.WithActor(req.Context(), identity.Actor{ID: "u1"}), "u1")))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"title":"own"`)
+	assert.Contains(t, rec.Body.String(), `"team_unread":true`)
 }

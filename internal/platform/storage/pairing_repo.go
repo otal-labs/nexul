@@ -314,10 +314,22 @@ func (r *PairingRepo) SessionTargets(ctx context.Context, sessionIDs []string) (
 	}
 	out := make([]pairing.SessionTarget, 0, len(runs)+len(conversations))
 	for _, row := range runs {
-		out = append(out, pairing.SessionTarget(row))
+		out = append(out, pairing.SessionTarget{SessionID: row.SessionID, StarterID: row.StarterID, ComputerID: row.ComputerID, TicketProjectID: row.TicketProjectID})
 	}
 	for _, row := range conversations {
-		out = append(out, pairing.SessionTarget(row))
+		out = append(out, pairing.SessionTarget{SessionID: row.SessionID, TicketProjectID: row.TicketProjectID})
+	}
+	return out, nil
+}
+
+func (r *PairingRepo) ComputerCheckouts(ctx context.Context, ownerIDs, computerIDs []string) ([]pairing.PickedFolder, error) {
+	rows, err := r.q.ListPairingComputerCheckouts(ctx, sqlcgen.ListPairingComputerCheckoutsParams{UserIds: idsJSON(ownerIDs), ComputerIds: idsJSON(computerIDs)})
+	if err != nil {
+		return nil, fmt.Errorf("list the checkouts on computers: %w", err)
+	}
+	out := make([]pairing.PickedFolder, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, pairing.PickedFolder{ComputerID: row.ComputerID, FolderID: row.HarnessProjectID, ProjectID: row.ProjectID})
 	}
 	return out, nil
 }

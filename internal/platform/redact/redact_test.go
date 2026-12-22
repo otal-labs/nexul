@@ -363,3 +363,26 @@ func TestJSON_MasksEveryValueUnderSetSecretsWhateverItsName(t *testing.T) {
 	assert.NotContains(t, string(out), "hunter2")
 	assert.Contains(t, string(out), "BOT_URL")
 }
+
+// TestCutTokens_HidesACredentialCutAnywhereAfterItsStart: T3 Code cuts a title in the middle of whatever was typed.
+func TestCutTokens_HidesACredentialCutAnywhereAfterItsStart(t *testing.T) {
+	t.Parallel()
+	for start, whole := range map[string]string{
+		"gh" + "p_": fakeGitHub, "AK" + "IA": fakeAWS, "sk" + "_live_": fakeStripe, "sk" + "-proj-": fakeAI, "eyJ": fakeJWT, "-----BEGIN ": fakePEM,
+		"ses_": "ses_" + strings.Repeat("aB3", 15), "nxsp_": "nxsp_" + strings.Repeat("aB3", 15), "glpat-": "glpat-" + strings.Repeat("aB3", 7),
+		"xoxb-": "xoxb-" + strings.Repeat("12a", 5), "AIza": "AIza" + strings.Repeat("aB3-_", 7), "github_pat_": "github_pat_" + strings.Repeat("aB3", 8),
+		"NPM_TOKEN=": "NPM_TOKEN=q7w8e9r0t1", "postgres://acme:": "postgres://acme:hunter2pass@db.example.com",
+	} {
+		for end := len(start) + 1; end <= len(whole); end++ {
+			for _, tail := range []string{"", "...", "…"} {
+				got := CutTokens("Clone it with " + whole[:end] + tail)
+				left := strings.NewReplacer("Clone it with ", "", Masked, "", Placeholder, "").Replace(got)
+				assert.NotEqual(t, left, got[len("Clone it with "):], "%s cut at %d: nothing masked", start, end)
+				assert.NotContains(t, left, whole[len(start):end], "%s cut at %d", start, end)
+			}
+		}
+	}
+	for _, title := range []string{"Fix the bearer token", "Answer on http://localhost:8080", "Fix the hotkey: ctrl", "Rename the token", "Fix login..."} {
+		assert.Equal(t, title, CutTokens(title))
+	}
+}

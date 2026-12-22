@@ -12,6 +12,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/opensocket"
 )
 
@@ -98,7 +99,9 @@ func (h *Handler) listLiveSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	team, err := h.svc.TeamSessions(r.Context())
 	if err != nil {
-		httpx.WriteError(w, err)
+		// The caller's own sessions are read, so a failure on the team's side only says so.
+		logging.FromCtx(r.Context()).Error("read the team's sessions", "error", err)
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"computers": sessions, "team": []TeamSession{}, "team_unread": true})
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"computers": sessions, "team": team})

@@ -253,15 +253,16 @@ Only you see your sessions, unless you [show them to your team](#show-your-sessi
 
 **Show my sessions to my team**, in a computer's settings, lets teammates see what is going on there, so two people don't start on the same thing. It is off for every computer until you switch it on, and only you can, signed in to Nexul as yourself: no role, token or agent switches it, and nobody, an Owner included, sees your sessions while it is off.
 
-A teammate reads your name, the computer's name, the session's title, its project and whether it is working, waiting for you or has background work left. The title is the one T3 Code shows, which it often makes from your first message, so this also covers a session you start in T3 Code yourself. It is cut to 120 characters, and tokens Nexul recognizes in it are masked. Branches, folders and messages are never shown, and nobody can start, answer or stop your session from the list.
+A teammate reads your name, the computer's name, the session's title, its project and whether it is working, waiting for you or has background work left. The title is the one T3 Code shows. For a session you start in T3 Code that is usually the first message you typed, so switch this on only where your team may read those. It is cut to 120 characters, and tokens Nexul recognizes in it are masked; a password or a customer's name is not. Branches, folders and messages are never shown, and nobody can start, answer or stop your session from the list.
 
 A session is shown only to people who can open its project:
 
 - Its project is the one you picked its T3 project for, or the one whose repository it is a clone of. A session in a folder of no Nexul project is never shown.
 - When its folder belongs to two projects, only people who can open both see it.
 - A run on a ticket also needs its reader to be able to read tickets in that project.
-- A run on a doc or a stack, an interview and an `@Agent` chat outside a ticket are never shown, since those have readers of their own.
-- What your own list leaves out on a computer you share stays out here too, so nobody reads somebody else's run as yours.
+- Of what Nexul starts, only work on a ticket is shown. A run on a doc or a stack, an interview, a chat, an answer to somebody's ask and a computer's setup never are, since those have readers of their own.
+- A thread an agent opened by itself is never shown, since its title may come from anything that agent read.
+- Somebody else's run on a computer you share is never shown as yours.
 
 **Live sessions** lists what teammates show under **Your team**, also for someone with no computer. A row goes within seconds when the session ends, its owner switches the setting off or their account is disabled, or you lose the project. Nexul hears a computer only while its owner has Nexul open, so an empty list doesn't mean nobody is working. Your agents read the same rows with `computer_list` and `team_sessions`; automations and integrations read none.
 

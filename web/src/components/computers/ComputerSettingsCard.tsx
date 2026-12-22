@@ -75,7 +75,7 @@ export const ComputerSettingsCard = ({ computer, setup }: ComputerSettingsCardPr
       />
       <SwitchRow
         label="Show my sessions to my team"
-        description="Teammates who can open a session's project see its title and state, also for one you start in T3 Code"
+        description="Teammates who can open a session's project see its state and title, often the first message you typed in T3 Code"
         checked={computer.show_sessions ?? false}
         disabled={showing.isPending}
         onChange={(on) => showing.mutate(on)}

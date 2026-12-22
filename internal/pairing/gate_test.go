@@ -345,7 +345,6 @@ var storedProjectReads = map[string]struct {
 	"pairing toComputerResult Computer.ChatProjectID":     {1, "shows it to an agent, which picks again from the live list"},
 	"pairing pickedOn Checkout.HarnessProjectID":          {2, "read only by checkoutOn, which returns it only while listedOn"},
 	"pairing ownLinkComputers Checkout.HarnessProjectID":  {1, "validates a pick as it is saved"},
-	"pairing folderProjects Checkout.HarnessProjectID":    {1, "only names the projects of a session T3 Code reports in that folder"},
 	"pairing pickedCheckouts Checkout.HarnessProjectID":   {1, "shows the picks to an agent"},
 	"plays runAgain Trail.HarnessProjectID":               {2, "starts again there only while goneFrom says the computer lists it"},
 	"plays goneFrom Trail.HarnessProjectID":               {1, "asks the computer, own or shared, whether it lists the project"},

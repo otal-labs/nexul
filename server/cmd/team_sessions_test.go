@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/pairing"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil"
 )
 
 // TestTeamSessions_OnlyTheOwnersSwitchShowsThem: alice's sessions reach the workspace Owner and a role holding every bit
@@ -38,7 +40,7 @@ VALUES ('project', 'p-shop', 'person', 'u-alice', '["projects:open"]', '[]', 1, 
 	toOwner, toCarol := teamFrames(t, srv, sessionOf(t, c, "u-bob")), teamFrames(t, srv, sessionOf(t, c, "u-carol"))
 	c.svc.pairingSvc.PublishPresence("u-alice", id, "connected")
 	for title, folder := range map[string]string{"Fix login": "t3-shop", "Buy a rival": "t3-secret"} {
-		c.svc.pairingSvc.NoteSession("u-alice", id, harness.SessionUpdate{SessionID: title, Working: true, Row: harness.SessionRow{RootID: title, Title: title, ProjectID: folder}})
+		c.svc.pairingSvc.NoteSession("u-alice", id, harness.SessionUpdate{SessionID: title, Working: true, Row: harness.SessionRow{RootID: title, ByPerson: true, Title: title, ProjectID: folder}})
 	}
 	reads := func(token string) (string, string) {
 		rec := callAPI(t, c.h, http.MethodGet, "/api/pairing/sessions", token, "")
@@ -118,4 +120,43 @@ func teamFrames(t *testing.T, srv *httptest.Server, session string) <-chan strin
 		}
 	}()
 	return out
+}
+
+// TestTeamSessions_MoreComputersCostNoMoreStatements: a page of the team's sessions reads their links, targets, repositories
+// and names once for all, and per owner only what that owner may open.
+func TestTeamSessions_MoreComputersCostNoMoreStatements(t *testing.T) {
+	t.Parallel()
+	counted, st := countedDB(t)
+	c, db := privacyCastOver(t, counted)
+	_, err := db.ExecContext(t.Context(), `
+INSERT INTO projects (id, name, workspace_id, position, created_at, updated_at) VALUES ('p-shop', 'Shop', 'workspace-default', 8, 1, 1);
+INSERT INTO project_repos (project_id, owner, name, added_at) VALUES ('p-shop', 'acme', 'shop', 1);
+INSERT INTO permission_overwrites (resource_type, resource_id, target, user_id, allow, deny, created_at, updated_at)
+VALUES ('project', 'p-shop', 'person', 'u-alice', '["projects:open"]', '[]', 1, 1), ('project', 'p-shop', 'person', 'u-carol', '["projects:open"]', '[]', 1, 1)`)
+	require.NoError(t, err)
+	st.CountOnly()
+	show := func(owner, id string) {
+		_, err := db.ExecContext(t.Context(), `INSERT INTO pairing_computers (id, user_id, name, server_url, bearer_token, token_expires_at, harness_version, kind, show_sessions, facts_at, facts, created_at, updated_at)
+VALUES (?, ?, ?, '', '', 0, '', 't3code-v2', 1, 1, '{"projects":[{"id":"t3-shop","repository":"github.com/acme/shop"}]}', 1, 1)`, id, owner, id)
+		require.NoError(t, err)
+		c.svc.pairingSvc.PublishPresence(owner, id, "connected")
+		c.svc.pairingSvc.NoteSession(owner, id, harness.SessionUpdate{SessionID: "s-" + id, Working: true, Row: harness.SessionRow{RootID: "s-" + id, ByPerson: true, Title: id, ProjectID: "t3-shop"}})
+	}
+	cost := func(listed int) int64 {
+		ctx := testutil.Counted(as("u-bob"))
+		st.Reset()
+		team, err := c.svc.pairingSvc.TeamSessions(ctx)
+		require.NoError(t, err)
+		require.Len(t, team, listed)
+		return st.Count()
+	}
+	show("u-alice", "c-0")
+	one := cost(1)
+	for i := range 11 {
+		show("u-alice", fmt.Sprintf("c-%d", i+1))
+	}
+	assert.Equal(t, one, cost(12), "twelve computers of one person")
+	show("u-carol", "c-carol")
+	assert.LessOrEqual(t, cost(13)-one, int64(4), "another person's access")
+	assert.LessOrEqual(t, one, int64(14))
 }

@@ -60,12 +60,14 @@ const ComputerSessionsSection = ({ computer }: ComputerSessionsSectionProps) => 
 
 interface TeamSectionProps {
   sessions: TeamSession[];
+  unread: boolean;
 }
 
-const TeamSection = ({ sessions }: TeamSectionProps) => (
+const TeamSection = ({ sessions, unread }: TeamSectionProps) => (
   <section aria-label="Your team" className="space-y-2">
     <h4 className="text-sm font-medium">Your team</h4>
-    {sessions.length === 0 && <p className="text-xs text-muted-foreground">Nobody shows a session you can see</p>}
+    {unread && <p className="text-xs text-muted-foreground">Couldn't load your team's sessions</p>}
+    {!unread && sessions.length === 0 && <p className="text-xs text-muted-foreground">Nobody shows a session you can see</p>}
     {sessions.length > 0 && (
       <ul className="divide-y divide-border rounded-lg border border-border">
         {sessions.map((session, i) => (
@@ -107,7 +109,7 @@ export const LiveSessionsPane = () => {
           {computers.map((computer) => (
             <ComputerSessionsSection key={computer.computer_id} computer={computer} />
           ))}
-          <TeamSection sessions={team} />
+          <TeamSection sessions={team} unread={data.team_unread ?? false} />
         </div>
       )}
     </div>

@@ -241,15 +241,15 @@ UPDATE pairing_computers SET labels = ?, updated_at = ? WHERE id = ? AND user_id
 UPDATE pairing_computers SET show_sessions = ?, updated_at = ? WHERE id = ? AND user_id = ?;
 
 -- name: ListPairingShowingComputers :many
--- The computers among these whose owner shows their sessions to teammates, with the owner's name.
+-- The computers among these whose owner shows their sessions to teammates and may still act, with the owner's name.
 SELECT sqlc.embed(c), CAST(coalesce(nullif(o.display_name, ''), nullif(o.name, ''), o.login) AS TEXT) AS owner_name
 FROM pairing_computers c JOIN users o ON o.id = c.user_id
-WHERE c.show_sessions = 1 AND c.id IN (SELECT value FROM json_each(sqlc.arg(computer_ids)));
+WHERE c.show_sessions = 1 AND o.account_status = 'active' AND c.id IN (SELECT value FROM json_each(sqlc.arg(computer_ids)));
 
 -- name: ListPairingRunTargets :many
--- Served by idx_play_trails_session: each session's runs and the project of the ticket each is on, '' for a run on
--- anything else or on a ticket that is gone.
-SELECT DISTINCT r.harness_session_id AS session_id, CAST(coalesce(t.project_id, '') AS TEXT) AS ticket_project_id
+-- Served by idx_play_trails_session: each session's runs, who started them where, and the project of the ticket each is on,
+-- empty for a run on anything else or on a ticket that is gone.
+SELECT DISTINCT r.harness_session_id AS session_id, r.starter_id, r.computer_id, CAST(coalesce(t.project_id, '') AS TEXT) AS ticket_project_id
 FROM play_trails r LEFT JOIN tickets t ON r.target_type = 'ticket' AND t.id = r.target_id
 WHERE r.harness_session_id != '' AND r.harness_session_id IN (sqlc.slice('session_ids'));
 
@@ -258,6 +258,12 @@ WHERE r.harness_session_id != '' AND r.harness_session_id IN (sqlc.slice('sessio
 SELECT DISTINCT c.agent_thread_id AS session_id, CAST(coalesce(t.project_id, '') AS TEXT) AS ticket_project_id
 FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id
 WHERE c.agent_thread_id != '' AND c.agent_thread_id IN (sqlc.slice('session_ids'));
+
+-- name: ListPairingComputerCheckouts :many
+-- Served by the primary key, whose first column is the computer's owner.
+SELECT * FROM pairing_project_checkouts
+WHERE user_id IN (SELECT value FROM json_each(sqlc.arg(user_ids))) AND computer_id IN (SELECT value FROM json_each(sqlc.arg(computer_ids)))
+ORDER BY project_id, repository;
 
 -- name: ListPairingRepositoryProjects :many
 SELECT project_id, CAST(lower(owner || '/' || name) AS TEXT) AS repository FROM project_repos

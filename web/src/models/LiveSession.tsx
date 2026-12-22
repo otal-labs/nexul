@@ -35,6 +35,8 @@ export interface TeamSession {
 export interface LiveSessions {
   computers: ComputerSessions[];
   team: TeamSession[];
+  // The team's sessions couldn't be read; the reader's own still are.
+  team_unread?: boolean;
 }
 
 export const SESSION_STATE: Record<SessionState, { tone: SettingsStatusTone; text: string }> = {

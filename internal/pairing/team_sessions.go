@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -12,8 +13,10 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // teamTitleRunes cuts the title a teammate reads: T3 Code makes it from a first message of any length.
@@ -29,15 +32,26 @@ type TeamSession struct {
 	State    SessionState `json:"state"`
 }
 
-// SessionTarget is what a session Nexul started works on: a ticket's project, "" for a chat, a doc or anything else.
+// SessionTarget is what a run or a conversation on a session works on: a ticket's project, "" for anything else.
 type SessionTarget struct {
-	SessionID       string
+	SessionID string
+	// StarterID and ComputerID are a run's, empty for a conversation's.
+	StarterID       string
+	ComputerID      string
 	TicketProjectID string
+}
+
+// PickedFolder is a T3 project on a computer its owner picked for one of their projects.
+type PickedFolder struct {
+	ComputerID string
+	FolderID   string
+	ProjectID  string
 }
 
 // shownSession is a session on show, with what a reader must open to be told of it.
 type shownSession struct {
-	id string
+	id      string
+	ownerID string
 	TeamSession
 	projectIDs []string
 	// ticketProjectID is the project whose ticket it is about, which its reader must read tickets in; "" for none.
@@ -78,19 +92,25 @@ func (s *Service) TeamSessions(ctx context.Context) ([]TeamSession, error) {
 	if err != nil {
 		return nil, err
 	}
+	var read []shownSession
+	opens := s.askedOnce(ctx)
 	for _, one := range shown {
 		if one.ownerID == reader.ID {
 			continue
 		}
-		for _, session := range one.sessions {
-			reads, err := s.reads(ctx, session)
-			if err != nil {
-				return nil, err
-			}
-			if reads {
-				out = append(out, session.TeamSession)
-			}
+		reads, err := readsSession(opens, one)
+		if err != nil {
+			return nil, err
 		}
+		if reads {
+			read = append(read, one)
+		}
+	}
+	if err := s.nameProjects(ctx, read); err != nil {
+		return nil, err
+	}
+	for _, one := range read {
+		out = append(out, one.TeamSession)
 	}
 	slices.SortFunc(out, func(a, b TeamSession) int {
 		return cmp.Or(cmp.Compare(a.Person, b.Person), cmp.Compare(a.Computer, b.Computer), cmp.Compare(a.Title, b.Title))
@@ -98,25 +118,39 @@ func (s *Service) TeamSessions(ctx context.Context) ([]TeamSession, error) {
 	return out, nil
 }
 
-// reads is whether the caller on ctx may read session; teamSessionsFrame in server/cmd holds its frame to the same.
-func (s *Service) reads(ctx context.Context, session shownSession) (bool, error) {
+// readsSession is whether the person opens answers for may read session; teamSessionsFrame in server/cmd holds its frame to
+// the same.
+func readsSession(opens func(string, permissions.Action) (bool, error), session shownSession) (bool, error) {
 	for _, projectID := range session.projectIDs {
-		if open, err := s.opens(ctx, projectID, permissions.Member); err != nil || !open {
+		if open, err := opens(projectID, permissions.Member); err != nil || !open {
 			return false, err
 		}
 	}
 	if session.ticketProjectID == "" {
 		return true, nil
 	}
-	return s.opens(ctx, session.ticketProjectID, permissions.TicketsRead)
+	return opens(session.ticketProjectID, permissions.TicketsRead)
 }
 
-func (s *Service) opens(ctx context.Context, projectID string, action permissions.Action) (bool, error) {
-	err := s.projects.RequireProject(ctx, projectID, action)
-	if errors.Is(err, apperrs.ErrNotFound) || errors.Is(err, apperrs.ErrForbidden) {
-		return false, nil
+// askedOnce answers whether the person on ctx may act in a project, asking once per project and action.
+func (s *Service) askedOnce(ctx context.Context) func(projectID string, action permissions.Action) (bool, error) {
+	type question struct {
+		projectID string
+		action    permissions.Action
 	}
-	return err == nil, err
+	answers := map[question]bool{}
+	return func(projectID string, action permissions.Action) (bool, error) {
+		q := question{projectID, action}
+		if open, known := answers[q]; known {
+			return open, nil
+		}
+		err := s.projects.RequireProject(ctx, projectID, action)
+		if err != nil && !errors.Is(err, apperrs.ErrNotFound) && !errors.Is(err, apperrs.ErrForbidden) {
+			return false, err
+		}
+		answers[q] = err == nil
+		return err == nil, nil
+	}
 }
 
 func (s *Service) connectedComputers() []string {
@@ -131,14 +165,9 @@ func (s *Service) connectedComputers() []string {
 	return out
 }
 
-// shownComputer is a computer whose owner shows its sessions, with those on show.
-type shownComputer struct {
-	ownerID  string
-	sessions []shownSession
-}
-
-// shownOn is what is on show on the computers among computerIDs whose owner switched it on and may still act.
-func (s *Service) shownOn(ctx context.Context, computerIDs ...string) ([]shownComputer, error) {
+// shownOn is what is on show on the computers among computerIDs whose owner switched it on, in as many reads for many
+// computers as for one but for what their owners may open.
+func (s *Service) shownOn(ctx context.Context, computerIDs ...string) ([]shownSession, error) {
 	if len(computerIDs) == 0 || s.projects == nil {
 		return nil, nil
 	}
@@ -146,69 +175,61 @@ func (s *Service) shownOn(ctx context.Context, computerIDs ...string) ([]shownCo
 	if err != nil {
 		return nil, fmt.Errorf("list the computers showing their sessions: %w", err)
 	}
-	shared, err := s.sharedOnes(ctx, computers...)
-	if err != nil {
-		return nil, err
-	}
-	var out []shownComputer
+	held := map[string][]harness.SessionUpdate{}
+	var sessionIDs []string
 	for _, c := range computers {
-		if s.active != nil {
-			active, err := s.active(ctx, c.UserID)
-			if err != nil {
-				return nil, fmt.Errorf("read whether %s's owner is active: %w", c.ID, err)
-			}
-			if !active {
-				continue
-			}
+		rows, _ := s.heldRows(c.ID)
+		// What an agent opened by itself may be titled after anything that agent read, and nothing says whose agent it was.
+		rows = slices.DeleteFunc(rows, func(u harness.SessionUpdate) bool { return !u.Row.ByPerson })
+		held[c.ID] = rows
+		for _, u := range rows {
+			sessionIDs = append(sessionIDs, u.SessionID, u.Row.RootID)
 		}
-		sessions, err := s.shownSessions(ctx, c, slices.Contains(shared, c.ID))
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, shownComputer{ownerID: c.UserID, sessions: sessions})
 	}
-	return out, nil
-}
-
-// shownSessions are c's sessions as its owner's own list holds them, less those a teammate never reads: one in a folder of
-// no project, and one Nexul started on anything but a ticket, whose chat or doc has readers of its own.
-func (s *Service) shownSessions(ctx context.Context, c Computer, shared bool) ([]shownSession, error) {
-	held, _ := s.heldRows(c.ID)
-	rows, err := s.ownRows(ctx, c, shared, held)
-	if err != nil || len(rows) == 0 {
-		return nil, err
+	if len(sessionIDs) == 0 {
+		return nil, nil
 	}
-	folders, err := s.folderProjects(ctx, c)
+	slices.Sort(sessionIDs)
+	targets, err := s.repo.SessionTargets(ctx, slices.Compact(sessionIDs))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read what the sessions work on: %w", err)
 	}
-	targets, err := s.sessionTargets(ctx, rows)
+	folders, err := s.folderProjects(ctx, computers)
 	if err != nil {
 		return nil, err
 	}
 	var out []shownSession
-	for _, u := range rows {
-		one := shownSession{id: u.SessionID, projectIDs: slices.Clone(folders[u.Row.ProjectID])}
-		if len(one.projectIDs) == 0 {
-			continue
+	for _, c := range computers {
+		for _, u := range held[c.ID] {
+			if one, ok := shownSessionOf(c, u, folders[folderOn{c.ID, u.Row.ProjectID}], targets); ok {
+				out = append(out, one)
+			}
 		}
-		var private bool
-		if one.ticketProjectID, private = ticketOf(u, targets); private {
-			continue
-		}
-		if one.ticketProjectID != "" && !slices.Contains(one.projectIDs, one.ticketProjectID) {
-			one.projectIDs = append(one.projectIDs, one.ticketProjectID)
-		}
-		slices.Sort(one.projectIDs)
-		one.TeamSession = TeamSession{Person: c.Shared.OwnerName, Computer: c.Name, Title: harness.Preview(u.Row.Title, teamTitleRunes), State: stateOf(u)}
-		out = append(out, one)
 	}
-	return out, s.nameProjects(ctx, out)
+	return out, nil
 }
 
-// ticketOf is the project whose ticket u is about, "" for a session Nexul didn't start; private is one it started on
-// anything else, or on tickets of two projects, which can't be told apart.
-func ticketOf(u harness.SessionUpdate, targets []SessionTarget) (projectID string, private bool) {
+// shownSessionOf is u as c's owner shows it; ok is false for one in a folder of no project, or one not to be shown.
+func shownSessionOf(c Computer, u harness.SessionUpdate, projectIDs []string, targets []SessionTarget) (one shownSession, ok bool) {
+	ticketProjectID, private := ticketOf(c, u, targets)
+	if private || len(projectIDs) == 0 {
+		return shownSession{}, false
+	}
+	projectIDs = slices.Clone(projectIDs)
+	if ticketProjectID != "" && !slices.Contains(projectIDs, ticketProjectID) {
+		projectIDs = append(projectIDs, ticketProjectID)
+	}
+	slices.Sort(projectIDs)
+	return shownSession{
+		id: u.SessionID, ownerID: c.UserID, projectIDs: projectIDs, ticketProjectID: ticketProjectID,
+		TeamSession: TeamSession{Person: c.Shared.OwnerName, Computer: c.Name, Title: harness.Preview(redact.CutTokens(u.Row.Title), teamTitleRunes), State: stateOf(u)},
+	}, true
+}
+
+// ticketOf is the project whose ticket u is about, "" for a session its owner opened in T3 Code. private is one to leave
+// out: Nexul opened it and no ticket is on record for it, whatever record it lacks, or its run is somebody else's.
+func ticketOf(c Computer, u harness.SessionUpdate, targets []SessionTarget) (projectID string, private bool) {
+	ownRun := false
 	for _, t := range targets {
 		if t.SessionID != u.SessionID && t.SessionID != u.Row.RootID {
 			continue
@@ -216,102 +237,91 @@ func ticketOf(u harness.SessionUpdate, targets []SessionTarget) (projectID strin
 		if t.TicketProjectID == "" || projectID != "" && projectID != t.TicketProjectID {
 			return "", true
 		}
-		projectID = t.TicketProjectID
+		if t.StarterID != "" && (t.StarterID != c.UserID || t.ComputerID != c.ID) {
+			return "", true
+		}
+		projectID, ownRun = t.TicketProjectID, ownRun || t.StarterID != ""
 	}
-	return projectID, false
+	// Nexul names every thread it opens itself, so the id says so for good, with no record to lose; T3 Code never mints such one.
+	byNexul := ids.Minted(u.SessionID) || ids.Minted(u.Row.RootID)
+	return projectID, u.Row.OwnToken && !ownRun || byNexul && projectID == ""
 }
 
-func (s *Service) sessionTargets(ctx context.Context, rows []harness.SessionUpdate) ([]SessionTarget, error) {
-	asked := make([]string, 0, 2*len(rows))
-	for _, u := range rows {
-		asked = append(asked, u.SessionID, u.Row.RootID)
-	}
-	slices.Sort(asked)
-	targets, err := s.repo.SessionTargets(ctx, slices.Compact(asked))
-	if err != nil {
-		return nil, fmt.Errorf("read what the sessions work on: %w", err)
-	}
-	return targets, nil
-}
+// folderOn is a T3 project on a computer.
+type folderOn struct{ computerID, folderID string }
 
-// folderProjects are, per T3 project on c, the Nexul projects its folder belongs to: each its owner picked it for, and the
-// one whose repository it is a clone of. One picked for a project its owner can no longer open belongs to none.
-func (s *Service) folderProjects(ctx context.Context, c Computer) (map[string][]string, error) {
-	asOwner := identity.WithActor(ctx, identity.Actor{ID: c.UserID})
-	links, err := s.repo.ListProjectLinks(ctx, c.UserID)
-	if err != nil {
-		return nil, fmt.Errorf("list project links: %w", err)
-	}
-	out := map[string][]string{}
-	var closed []string
-	for _, link := range links {
-		for _, pick := range link.Checkouts {
-			folder := pick.HarnessProjectID
-			if pick.ComputerID != c.ID || folder == "" || slices.Contains(out[folder], link.ProjectID) {
-				continue
-			}
-			open, err := s.opens(asOwner, link.ProjectID, permissions.Member)
-			if err != nil {
-				return nil, err
-			}
-			if !open {
-				closed = append(closed, folder)
-				continue
-			}
-			out[folder] = append(out[folder], link.ProjectID)
+// folderProjects are, per T3 project on computers, the Nexul projects its folder belongs to: each its owner picked it for,
+// and the one whose repository it is a clone of. One picked for a project its owner can no longer open belongs to none.
+func (s *Service) folderProjects(ctx context.Context, computers []Computer) (map[folderOn][]string, error) {
+	owners, computerIDs := map[string]string{}, make([]string, 0, len(computers))
+	opens := map[string]func(string, permissions.Action) (bool, error){}
+	var ownerIDs []string
+	for _, c := range computers {
+		owners[c.ID] = c.UserID
+		computerIDs, ownerIDs = append(computerIDs, c.ID), append(ownerIDs, c.UserID)
+		if opens[c.UserID] == nil {
+			opens[c.UserID] = s.askedOnce(identity.WithActor(ctx, identity.Actor{ID: c.UserID}))
 		}
 	}
-	if err := s.addClones(asOwner, c, out); err != nil {
+	picks, err := s.repo.ComputerCheckouts(ctx, ownerIDs, computerIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list the checkouts: %w", err)
+	}
+	clones, err := s.clones(ctx, computers)
+	if err != nil {
 		return nil, err
 	}
-	for _, id := range closed {
-		delete(out, id)
+	out, closed := map[folderOn][]string{}, []folderOn{}
+	for i, f := range slices.Concat(picks, clones) {
+		on := folderOn{f.ComputerID, f.FolderID}
+		open, err := opens[owners[f.ComputerID]](f.ProjectID, permissions.Member)
+		if err != nil {
+			return nil, err
+		}
+		if !open && i < len(picks) {
+			closed = append(closed, on)
+		}
+		if open && !slices.Contains(out[on], f.ProjectID) {
+			out[on] = append(out[on], f.ProjectID)
+		}
+	}
+	for _, on := range closed {
+		delete(out, on)
 	}
 	return out, nil
 }
 
-// addClones adds to out the project of the repository each T3 project on c is a clone of, when its owner can open it.
-func (s *Service) addClones(asOwner context.Context, c Computer, out map[string][]string) error {
-	if c.Facts == nil {
-		return nil
-	}
-	clones := map[string][]string{}
-	for _, p := range c.Facts.Projects {
-		if repository, ok := strings.CutPrefix(strings.ToLower(p.Repository), "github.com/"); ok {
-			clones[repository] = append(clones[repository], p.ID)
-		}
-	}
-	projects, err := s.repo.ProjectsOfRepositories(asOwner, sortedKeys(clones))
-	if err != nil {
-		return fmt.Errorf("read whose repositories are on computer %s: %w", c.ID, err)
-	}
-	for repository, projectID := range projects {
-		open, err := s.opens(asOwner, projectID, permissions.Member)
-		if err != nil {
-			return err
-		}
-		if !open {
+// clones are the T3 projects on computers that are a clone of a project's repository, each with that project.
+func (s *Service) clones(ctx context.Context, computers []Computer) ([]PickedFolder, error) {
+	of := map[string][]PickedFolder{}
+	for _, c := range computers {
+		if c.Facts == nil {
 			continue
 		}
-		for _, id := range clones[repository] {
-			if !slices.Contains(out[id], projectID) {
-				out[id] = append(out[id], projectID)
+		for _, p := range c.Facts.Projects {
+			if repository, ok := strings.CutPrefix(strings.ToLower(p.Repository), "github.com/"); ok {
+				of[repository] = append(of[repository], PickedFolder{ComputerID: c.ID, FolderID: p.ID})
 			}
 		}
 	}
-	return nil
-}
-
-func sortedKeys(m map[string][]string) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
+	projects, err := s.repo.ProjectsOfRepositories(ctx, slices.Sorted(maps.Keys(of)))
+	if err != nil {
+		return nil, fmt.Errorf("read whose repositories are on the computers: %w", err)
 	}
-	slices.Sort(out)
-	return out
+	var out []PickedFolder
+	for repository, projectID := range projects {
+		for _, f := range of[repository] {
+			f.ProjectID = projectID
+			out = append(out, f)
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) nameProjects(ctx context.Context, sessions []shownSession) error {
+	if len(sessions) == 0 {
+		return nil
+	}
 	var projectIDs []string
 	for _, one := range sessions {
 		projectIDs = append(projectIDs, one.projectIDs...)
@@ -360,13 +370,9 @@ func (s *Service) shownChanges(ctx context.Context, computerID string) []TeamSes
 	// ponytail: one lock for every computer, held over a few reads; one per computer if switching on becomes common.
 	s.shownMu.Lock()
 	defer s.shownMu.Unlock()
-	var now []shownSession
-	computers, err := s.shownOn(ctx, computerID)
+	now, err := s.shownOn(ctx, computerID)
 	if err != nil {
 		logging.FromCtx(ctx).Warn("read the sessions on show", "computer_id", computerID, "error", err)
-	}
-	for _, c := range computers {
-		now = append(now, c.sessions...)
 	}
 	was := s.shown[computerID]
 	s.shown[computerID] = now

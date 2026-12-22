@@ -262,8 +262,8 @@ INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, create
 
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []pairing.SessionTarget{
-		{SessionID: "on a ticket", TicketProjectID: "proj-1"}, {SessionID: "ticket run", TicketProjectID: "proj-1"},
-		{SessionID: "in a DM"}, {SessionID: "gone ticket run"}, {SessionID: "doc run"},
+		{SessionID: "on a ticket", TicketProjectID: "proj-1"}, {SessionID: "ticket run", StarterID: "u1", ComputerID: "c1", TicketProjectID: "proj-1"},
+		{SessionID: "in a DM"}, {SessionID: "gone ticket run", StarterID: "u1", ComputerID: "c1"}, {SessionID: "doc run", StarterID: "u1", ComputerID: "c1"},
 	}, got)
 	projects, err := s.Pairing.ProjectsOfRepositories(ctx, []string{"acme/app", "acme/other"})
 	require.NoError(t, err)
@@ -288,6 +288,12 @@ func TestPairingRepo_ListShowingComputers_AreOnlyThoseSwitchedOn(t *testing.T) {
 	require.Len(t, on, 1)
 	assert.Equal(t, "u1", on[0].Shared.OwnerID)
 	assert.NotEmpty(t, on[0].Shared.OwnerName)
+
+	_, err = s.db.ExecContext(ctx, `UPDATE users SET account_status = 'disabled' WHERE id = 'u1'`)
+	require.NoError(t, err)
+	none, err = s.Pairing.ListShowingComputers(ctx, []string{"c1"})
+	require.NoError(t, err)
+	assert.Empty(t, none, "its owner's account is disabled")
 }
 
 func TestPairingRepo_ListComputers_Empty(t *testing.T) {

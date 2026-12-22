@@ -32,13 +32,15 @@ type fakeRepo struct {
 	targets            []SessionTarget
 	repositoryProjects map[string]string
 	showingErr         error
-	computers          map[string]Computer
-	defaults           map[string]Defaults
-	projectLinks       map[string]ProjectLink
-	setups             map[string][]ProviderSetup
-	turns              map[string]SetupTurn
-	outbox             []eventbus.OutboxEvent
-	toMove             []Computer
+	// disabled are the people whose account is.
+	disabled     map[string]bool
+	computers    map[string]Computer
+	defaults     map[string]Defaults
+	projectLinks map[string]ProjectLink
+	setups       map[string][]ProviderSetup
+	turns        map[string]SetupTurn
+	outbox       []eventbus.OutboxEvent
+	toMove       []Computer
 	// sharedWith is, per person, the computers others share with them, as the list query returns them.
 	sharedWith  map[string][]Computer
 	moveNotices map[string]time.Time
@@ -221,7 +223,7 @@ func (f *fakeRepo) ListShowingComputers(_ context.Context, computerIDs []string)
 	}
 	var out []Computer
 	for _, id := range computerIDs {
-		if c, ok := f.computers[id]; ok && c.ShowSessions {
+		if c, ok := f.computers[id]; ok && c.ShowSessions && !f.disabled[c.UserID] {
 			c.Shared = &SharedComputer{OwnerID: c.UserID, OwnerName: "name of " + c.UserID}
 			out = append(out, c)
 		}
@@ -231,6 +233,20 @@ func (f *fakeRepo) ListShowingComputers(_ context.Context, computerIDs []string)
 
 func (f *fakeRepo) SessionTargets(_ context.Context, sessionIDs []string) ([]SessionTarget, error) {
 	return slices.DeleteFunc(slices.Clone(f.targets), func(t SessionTarget) bool { return !slices.Contains(sessionIDs, t.SessionID) }), nil
+}
+
+func (f *fakeRepo) ComputerCheckouts(_ context.Context, ownerIDs, computerIDs []string) ([]PickedFolder, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []PickedFolder
+	for _, link := range f.projectLinks {
+		for _, c := range link.Checkouts {
+			if slices.Contains(ownerIDs, link.UserID) && slices.Contains(computerIDs, c.ComputerID) {
+				out = append(out, PickedFolder{ComputerID: c.ComputerID, FolderID: c.HarnessProjectID, ProjectID: link.ProjectID})
+			}
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeRepo) ProjectsOfRepositories(_ context.Context, repositories []string) (map[string]string, error) {

@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient }
 import type { AxiosError } from "axios";
 import { toast } from "sonner";
 
+import { burstQuietMs, createAfterBurst } from "@nexul/client-core/afterBurst";
 import { orderComputers } from "@nexul/client-core/computerOrder";
 import { requires } from "@nexul/client-core/requires";
 
@@ -387,13 +388,15 @@ interface PresencePayload extends ComputerPayload {
 const refetchComputers = (client: QueryClient, readiness: boolean) =>
   Promise.all([client.invalidateQueries({ queryKey: [getComputersKey] }), readiness && client.invalidateQueries({ queryKey: [getHarnessResolveKey] })]);
 
+const afterTeamFrames = createAfterBurst(burstQuietMs);
+
 export const pairingFollower: LiveFollower = {
   // A computer row goes from pairing to paired, goes away, loses the tunnel it was paired through, or shows its T3 Code's new version.
   ...followEach(["computer.paired", "computer.removed", "computer.harness_switched", "computer.tunnel_removed"], (_p: unknown, { client }) => refetchComputers(client, true)),
   // A computer row and readiness follow its personal runner enrolling, connecting and going away.
   "runner.personal_changed": (_p: unknown, { client }) => refetchComputers(client, true),
-  // A computer row follows a failed pairing's reason, and a computer someone shares with the viewer, or stops sharing.
-  ...followEach(["computer.pair_failed", "computer.grant_changed"], (_p: unknown, { client }) => refetchComputers(client, false)),
+  // A computer row follows a failed pairing's reason.
+  "computer.pair_failed": (_p: unknown, { client }) => refetchComputers(client, false),
   // A computer row, its readiness and its pickers follow its facts, T3 Code answering among them.
   "computer.facts_changed": ({ computer_id }: ComputerPayload, { client }) =>
     Promise.all([
@@ -414,10 +417,14 @@ export const pairingFollower: LiveFollower = {
     if (shown !== undefined) patchShown(client, computer_id, shown);
     return client.invalidateQueries({ queryKey: [getLiveSessionsKey] });
   },
-  // Teammates' sessions follow what they show, and whatever may open or close a project or an account.
+  // Several sessions of several teammates may change at once, so a burst is one read.
+  "computer.team_sessions_changed": (_p: unknown, { client }) => afterTeamFrames("team", () => client.invalidateQueries({ queryKey: [getLiveSessionsKey] })),
+  // On a lent computer the owner's own list leaves out what an agent opened by itself.
+  "computer.grant_changed": (_p: unknown, { client }) => Promise.all([refetchComputers(client, false), client.invalidateQueries({ queryKey: [getLiveSessionsKey] })]),
+  // Teammates' sessions also follow whatever may open or close a project or an account.
   ...followEach(
     [
-      "computer.team_sessions_changed", "access.grant.changed", "role.updated", "workspace.member.added", "workspace.member.removed", "workspace.member.updated",
+      "access.grant.changed", "role.updated", "workspace.member.added", "workspace.member.removed", "workspace.member.updated",
       "workspace.archived", "workspace.restored", "project.deleted", "project.updated", "ticket.project_changed", "account.disabled", "account.reactivated", "account.removed",
     ],
     (_p: unknown, { client }) => client.invalidateQueries({ queryKey: [getLiveSessionsKey] }),

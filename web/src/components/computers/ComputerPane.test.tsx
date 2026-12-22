@@ -23,6 +23,7 @@ let presence: Record<string, string> = {};
 let computers: unknown[] = [];
 let sessions: unknown[] = [];
 let team: unknown[] = [];
+let teamUnread = false;
 let extra: (url: string) => unknown = () => undefined;
 
 // Every read the page makes, with the computers as the list and the open pane both see them.
@@ -31,7 +32,7 @@ const rest = (url: string) => {
   if (own !== undefined) return own;
   if (url === "/api/pairing/computers") return { computers };
   if (url === "/api/pairing/presence") return { computers: presence };
-  if (url === "/api/pairing/sessions") return { computers: sessions, team };
+  if (url === "/api/pairing/sessions") return { computers: sessions, team, team_unread: teamUnread };
   if (url === "/api/runners/enrollments") return [];
   if (url === "/api/pairing/defaults") return {};
   if (url === "/api/pairing/projects") return { links: [] };
@@ -69,6 +70,7 @@ describe("the computers on the Agent page", () => {
     computers = [];
     sessions = [];
     team = [];
+    teamUnread = false;
     extra = () => undefined;
   });
 
@@ -101,8 +103,16 @@ describe("the computers on the Agent page", () => {
     expect(screen.getByRole("link", { name: /Live sessions/ })).toHaveTextContent("1 from your team");
 
     team = [];
-    await act(() => followFrame(pairingFollower, "computer.team_sessions_changed", { project_ids: ["p1"], members_only: true }, client));
+    const before = mocks.get.mock.calls.length;
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await followFrame(pairingFollower, "computer.team_sessions_changed", { project_ids: ["p1"], members_only: true }, client);
+    });
     await waitFor(() => expect(screen.getByRole("region", { name: "Your team" })).toHaveTextContent("Nobody shows a session you can see"));
+    expect(mocks.get.mock.calls.length - before, "a burst of frames is one read").toBe(1);
+
+    teamUnread = true;
+    await act(() => followFrame(pairingFollower, "computer.grant_changed", { computer_id: "c1", owner_id: "u1" }, client));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Your team" })).toHaveTextContent("Couldn't load your team's sessions"));
   });
 
   it("lists a computer someone shares with you under yours, by its owner's name and online state only", async () => {
