@@ -8,6 +8,7 @@ import type { ActivityEntry, Trail, TrailQuestion } from "@/models/Trail";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import { loadRichtext } from "@/hooks/useRichtext";
 import { renderWithClient, testClient } from "@/test/renderWithClient";
+import { makeTrail } from "@/test/makeTrail";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -33,29 +34,16 @@ const fixing: ActivityEntry = { kind: "text", summary: "Fixing the nil check.", 
 const edit: ActivityEntry = { kind: "tool_result", call_id: "c-4", tool: "Edit", summary: "/src/handler.go", detail: '{"input":{"file_path":"/src/handler.go"}}', at: at(7) };
 const reply: ActivityEntry = { kind: "text", summary: "Opened the PR.", detail: "Opened the PR: https://github.com/otal-labs/nexul/pull/51\n\nAll `go test` green.", at: at(50) };
 
-const trail = (overrides: Partial<Trail>): Trail => ({
-  id: "tr-1",
-  workspace_id: "ws-1",
-  play_id: "play-1",
+const trail = (overrides: Partial<Trail>): Trail => makeTrail({
   play_label: "Fix with AI",
   target_type: "ticket",
-  target_id: "t-1",
-  project_id: "p-1",
   conversation_id: "c-1",
-  starter_id: "u-1",
   via: "web",
-  selected_memory_ids: [],
   custom_instructions: "Touch only the docs.",
-  harness_session_id: "sess-1",
   state: "done",
   started_at: "2026-09-18T10:00:00Z",
   ended_at: "2026-09-18T10:00:50Z",
-  last_error: "",
-  failure_reason: "",
   reply_message_id: "reply-1",
-  computer_id: "",
-  provider: "",
-  model: "",
   activity: [thinking, read, failedTest, asked, fixing, edit, reply],
   question: { ...question, answer: { answers: { q1: { selected: ["Yes"] } } } },
   ...overrides,

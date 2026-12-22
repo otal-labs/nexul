@@ -10,6 +10,7 @@ import { useFetchTicketsByProject } from "@/hooks/TicketHooks";
 import type { Ticket, TicketStatus } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { renderWithClient } from "@/test/renderWithClient";
+import { makeTicket } from "@/test/makeTicket";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -32,26 +33,16 @@ const people = [
   { user_id: "u-lena", login: "lena", display_name: "Lena", avatar_url: "" },
 ];
 
-const ticket = (overrides: Partial<Ticket> = {}): Ticket => ({
+const ticket = (overrides: Partial<Ticket> = {}): Ticket => makeTicket({
   id: "t-1",
   project_id: "p-1",
   category_id: "c-1",
-  type_id: "",
   title: "Fix login",
-  body: "",
   status: "open" as TicketStatus,
-  position: 0,
   number: 142,
-  doc_id: "",
   developer: "alice",
   developer_id: "u-alice",
-  tester: "",
-  tester_id: "",
   reporter: { kind: "user", login: "alice" },
-  due_on: "",
-  created_at: "2026-08-02T12:00:00Z",
-  updated_at: "2026-08-02T12:00:00Z",
-  labels: [],
   ...overrides,
 });
 
@@ -108,7 +99,7 @@ describe("CardPerson", () => {
   it("reassigns the tester while the ticket sits in a testing column", async () => {
     const user = userEvent.setup();
     vi.mocked(api.patch).mockResolvedValue({ data: ticket({ status: "qa" as TicketStatus, tester: "lena", tester_id: "u-lena" }) });
-    renderBoard(ticket({ status: "qa" as TicketStatus }));
+    renderBoard(ticket({ status: "qa" as TicketStatus, tester: "" }));
 
     await user.click(await screen.findByRole("button", { name: "Tester: no one" }));
     await user.click(await screen.findByRole("button", { name: /Lena/ }));

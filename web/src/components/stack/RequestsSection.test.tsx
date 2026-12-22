@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RequestsSection } from "@/components/stack/RequestsSection";
 import type { Stack, StackRequests } from "@/models/Stack";
 import { renderWithClient } from "@/test/renderWithClient";
+import { makeStack } from "@/test/makeStack";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/api/client", () => ({ api: { get: mocks.get }, errorMessage: () => "boom" }));
@@ -18,18 +19,7 @@ const hour = (requests: (number | null)[], errors?: (number | null)[]): StackReq
   errors_5xx: errors ?? requests.map((r) => (r === null ? null : 0)),
 });
 
-const stack: Stack = {
-  id: "stack-1",
-  project_id: "proj-1",
-  name: "api",
-  slug: "api",
-  machine: "box",
-  strategy: "compose",
-  managed: true,
-  error_rate: { enabled: true, percent: 5, minutes: 5, min_requests: 20 },
-  created_at: "2026-10-01T09:00:00Z",
-  updated_at: "2026-10-01T09:00:00Z",
-};
+const stack: Stack = makeStack({ id: "stack-1", name: "api", slug: "api", error_rate: { enabled: true, percent: 5, minutes: 5, min_requests: 20 } });
 
 const renderSection = (value: Stack = stack) =>
   renderWithClient(

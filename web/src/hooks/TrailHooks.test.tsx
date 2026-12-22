@@ -19,6 +19,7 @@ import {
 import type { Trail } from "@/models/Trail";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
+import { makeTrail } from "@/test/makeTrail";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -27,30 +28,16 @@ vi.mock("@/api/client", () => ({
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const trail = (overrides: Partial<Trail> = {}): Trail => ({
+const trail = (overrides: Partial<Trail> = {}): Trail => makeTrail({
   id: "tr-1",
   workspace_id: "ws-1",
   play_id: "play-1",
-  play_label: "Fix with AI",
   target_type: "ticket",
   target_id: "t-1",
   project_id: "p-1",
   conversation_id: "c-1",
-  starter_id: "u-1",
-  via: "web",
-  selected_memory_ids: [],
-  custom_instructions: "",
-  computer_id: "",
-  provider: "",
-  model: "",
-  harness_session_id: "",
   state: "done",
-  started_at: "2026-09-17T10:00:00Z",
   ended_at: "2026-09-17T10:05:00Z",
-  last_error: "",
-  failure_reason: "",
-  reply_message_id: "",
-  activity: [],
   ...overrides,
 });
 

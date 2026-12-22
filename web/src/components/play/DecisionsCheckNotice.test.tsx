@@ -9,6 +9,7 @@ import type { Trail } from "@/models/Trail";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { renderWithClient } from "@/test/renderWithClient";
+import { makeTrail } from "@/test/makeTrail";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -19,7 +20,7 @@ vi.mock("@/hooks/useActionState", async () => (await import("@/test/liveActions"
 
 const CHECK_ID = "play-check";
 
-const trail = (overrides: Partial<Trail>): Trail => ({
+const trail = (overrides: Partial<Trail>): Trail => makeTrail({
   id: "tr-1",
   workspace_id: "ws-1",
   play_id: CHECK_ID,
@@ -27,22 +28,10 @@ const trail = (overrides: Partial<Trail>): Trail => ({
   target_type: "ticket",
   target_id: "t-1",
   project_id: "p-1",
-  conversation_id: "",
-  starter_id: "",
-  via: "web",
-  selected_memory_ids: [],
-  custom_instructions: "",
-  computer_id: "",
-  provider: "",
-  model: "",
-  harness_session_id: "",
   state: "failed",
   started_at: "2026-09-24T10:00:00Z",
   ended_at: "2026-09-24T10:00:00Z",
   last_error: "the provider is not confirmed on this computer",
-  failure_reason: "",
-  reply_message_id: "",
-  activity: [],
   ...overrides,
 });
 

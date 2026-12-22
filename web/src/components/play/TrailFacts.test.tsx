@@ -10,36 +10,21 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Computer } from "@/models/Pairing";
 import type { Trail } from "@/models/Trail";
 import { useViewAsStore } from "@/stores/viewAsStore";
+import { makeTrail } from "@/test/makeTrail";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
   errorMessage: vi.fn(),
 }));
 
-const trail = (overrides: Partial<Trail>): Trail => ({
-  id: "tr-1",
+const trail = (overrides: Partial<Trail>): Trail => makeTrail({
   workspace_id: "ws-1",
-  play_id: "play-1",
-  play_label: "Fix with AI",
-  target_type: "ticket",
-  target_id: "t-1",
-  project_id: "p-1",
   conversation_id: "c-1",
   starter_id: "u-1",
-  via: "web",
-  selected_memory_ids: [],
-  custom_instructions: "",
   computer_id: "pc-1",
-  provider: "",
-  model: "",
-  harness_session_id: "",
   state: "done",
   started_at: "2026-10-29T10:00:00Z",
   ended_at: "2026-10-29T10:05:00Z",
-  last_error: "",
-  failure_reason: "",
-  reply_message_id: "",
-  activity: [],
   ...overrides,
 });
 
@@ -151,7 +136,7 @@ describe("TrailFacts", () => {
 
   it("asks for no memories when none were picked", () => {
     answerComputers([]);
-    renderInDialog(trail({}));
+    renderInDialog(trail({ selected_memory_ids: [] }));
 
     expect(screen.getByText("None picked")).toBeInTheDocument();
     expect(api.get).not.toHaveBeenCalledWith("/api/memories", expect.anything());

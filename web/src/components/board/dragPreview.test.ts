@@ -4,27 +4,14 @@ import { describe, expect, it } from "vitest";
 import { animateNearSlot, applyDragPreview, applyDropResult, resolveDragCell, sameDragCell } from "@/components/board/dragPreview";
 import type { Swimlane } from "@/components/board/KanbanBoard";
 import type { Ticket } from "@/models/Ticket";
+import { makeTicket } from "@/test/makeTicket";
 
-const ticket = (id: string, status: string, categoryId: string, position: number): Ticket => ({
+const ticket = (id: string, status: string, categoryId: string, position: number): Ticket => makeTicket({
   id,
-  project_id: "p-1",
   category_id: categoryId,
-  type_id: "ticket-type-task",
   title: id,
-  body: "",
   status: status as Ticket["status"],
   position,
-  number: 1,
-  doc_id: "",
-  developer: "",
-  tester: "",
-  developer_id: "",
-  tester_id: "",
-  reporter: { kind: "user", login: "onik97" },
-  due_on: "",
-  created_at: "",
-  updated_at: "",
-  labels: [],
 });
 
 const lane = (key: string, categoryId: string | null, tickets: Ticket[]): Swimlane => ({

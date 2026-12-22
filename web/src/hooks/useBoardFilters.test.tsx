@@ -7,32 +7,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/api/client";
 import { useBoardFilters } from "@/hooks/useBoardFilters";
 import type { Ticket, TicketStatus } from "@/models/Ticket";
+import { makeTicket } from "@/test/makeTicket";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn() },
   errorMessage: vi.fn(),
 }));
 
-const ticket = (id: string, projectId: string, overrides: Partial<Ticket> = {}): Ticket => ({
+const ticket = (id: string, projectId: string, overrides: Partial<Ticket> = {}): Ticket => makeTicket({
   id,
   project_id: projectId,
-  category_id: "",
-  type_id: "ticket-type-task",
   title: "t",
-  body: "",
   status: "open",
-  position: 0,
-  number: 1,
-  doc_id: "",
-  developer: "",
-  tester: "",
-  developer_id: "",
-  tester_id: "",
   reporter: { kind: "user", login: "onik97" },
-  due_on: "",
-  created_at: "",
-  updated_at: "",
-  labels: [],
   ...overrides,
 });
 

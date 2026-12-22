@@ -10,6 +10,7 @@ import type { Trail } from "@/models/Trail";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { renderWithClient } from "@/test/renderWithClient";
+import { makeTrail } from "@/test/makeTrail";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -36,7 +37,7 @@ const docPlay: ListedPlay = {
   can_run: true,
 };
 
-const runningTrail = (starterId: string): Trail => ({
+const runningTrail = (starterId: string): Trail => makeTrail({
   id: "tr-1",
   workspace_id: "ws-1",
   play_id: "play-doc",
@@ -46,20 +47,7 @@ const runningTrail = (starterId: string): Trail => ({
   project_id: "p-1",
   conversation_id: "c-1",
   starter_id: starterId,
-  via: "web",
-  selected_memory_ids: [],
-  custom_instructions: "",
-  computer_id: "",
-  provider: "",
-  model: "",
-  harness_session_id: "",
   state: "running",
-  started_at: "2026-09-17T10:00:00Z",
-  ended_at: null,
-  last_error: "",
-  failure_reason: "",
-  reply_message_id: "",
-  activity: [],
 });
 
 interface Scenario {

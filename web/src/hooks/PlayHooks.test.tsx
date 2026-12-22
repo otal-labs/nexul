@@ -18,28 +18,9 @@ import type { SavePlayFormData } from "@/models/Play";
 import type { Ticket, TicketStatus } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
+import { makeTicket } from "@/test/makeTicket";
 
-const ticketAt = (status: string): Ticket => ({
-  id: "t-1",
-  project_id: "p-1",
-  category_id: "",
-  type_id: "",
-  title: "Fix login",
-  body: "",
-  status: status as TicketStatus,
-  position: 0,
-  number: 1,
-  doc_id: "",
-  developer: "",
-  tester: "",
-  developer_id: "",
-  tester_id: "",
-  reporter: { kind: "user", login: "onik97" },
-  due_on: "",
-  labels: [],
-  created_at: "",
-  updated_at: "",
-});
+const ticketAt = (status: string): Ticket => makeTicket({ project_id: "p-1", title: "Fix login", status: status as TicketStatus });
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
