@@ -216,13 +216,29 @@ func TestClient_RouteTunnelHostname_SecondHostnameSurvivesFirst(t *testing.T) {
 	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "http://app:80"}))
 	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "api.example.com", Service: "http://api:8080"}))
 
-	ingress, err := c.tunnelIngress(context.Background(), "acct-1", "t1")
+	ingress, err := c.tunnelIngress(context.Background(), "t1")
 	require.NoError(t, err)
 	require.Len(t, ingress, 2, "both hostnames survive")
 	assert.Equal(t, "app.example.com", ingress[0].Hostname)
 	assert.Equal(t, "http://app:80", ingress[0].Service)
 	assert.Equal(t, "api.example.com", ingress[1].Hostname)
 	assert.Equal(t, "http://api:8080", ingress[1].Service)
+}
+
+func TestClient_EveryIngressWrittenBackEndsWithTheOneCatchAllCloudflareRequires(t *testing.T) {
+	api := &tunnelAPI{}
+	c, srv := newTunnelClient(t, api)
+	defer srv.Close()
+	catchAll := map[string]any{"service": "http_status:404"}
+
+	require.NoError(t, c.RouteTunnelHostname(t.Context(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "http://app:80"}))
+	require.NoError(t, c.RouteTunnelHostname(t.Context(), "t1", dns.TunnelRoute{Hostname: "api.example.com", Service: "http://api:8080"}))
+	require.Len(t, api.ingress, 3)
+	assert.Equal(t, catchAll, api.ingress[2])
+
+	require.NoError(t, c.RemoveTunnelHostname(t.Context(), "t1", "app.example.com"))
+	require.NoError(t, c.RemoveTunnelHostname(t.Context(), "t1", "api.example.com"))
+	assert.Equal(t, []map[string]any{catchAll}, api.ingress)
 }
 
 // TestClient_RouteTunnelHostname_UpsertsExistingHostname confirms re-routing
@@ -235,7 +251,7 @@ func TestClient_RouteTunnelHostname_UpsertsExistingHostname(t *testing.T) {
 	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "http://app:80"}))
 	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "app.example.com", Service: "http://app:8081"}))
 
-	ingress, err := c.tunnelIngress(context.Background(), "acct-1", "t1")
+	ingress, err := c.tunnelIngress(context.Background(), "t1")
 	require.NoError(t, err)
 	require.Len(t, ingress, 1)
 	assert.Equal(t, "http://app:8081", ingress[0].Service)
@@ -270,7 +286,7 @@ func TestClient_RemoveTunnelHostname_KeepsOtherRules(t *testing.T) {
 	require.NoError(t, c.RouteTunnelHostname(context.Background(), "t1", dns.TunnelRoute{Hostname: "api.example.com", Service: "http://api:8080"}))
 	require.NoError(t, c.RemoveTunnelHostname(context.Background(), "t1", "app.example.com"))
 
-	ingress, err := c.tunnelIngress(context.Background(), "acct-1", "t1")
+	ingress, err := c.tunnelIngress(context.Background(), "t1")
 	require.NoError(t, err)
 	require.Len(t, ingress, 1)
 	assert.Equal(t, "api.example.com", ingress[0].Hostname)

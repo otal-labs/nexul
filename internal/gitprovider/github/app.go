@@ -136,31 +136,23 @@ func (a *App) mint(ctx context.Context, id int64, opts *githubapi.InstallationTo
 // CloneToken mints a token that reads only owner/name's contents, what a runner clones with; it is never cached, so
 // no other repository or permission of the installation ever reaches a runner.
 func (a *App) CloneToken(ctx context.Context, owner, name string) (string, error) {
-	inst, err := a.installationFor(ctx, owner, name)
-	if err != nil {
-		return "", err
-	}
-	tok, err := a.mint(ctx, inst.id, &githubapi.InstallationTokenOptions{
-		Repositories: []string{name},
-		Permissions:  &githubapi.InstallationPermissions{Contents: githubapi.Ptr("read")},
-	})
-	if err != nil {
-		a.forget(owner)
-		return "", err
-	}
-	return tok.GetToken(), nil
+	return a.contentsToken(ctx, owner, name, "read")
 }
 
 // PushToken mints a token that writes only owner/name's contents, what the docs mirror pushes its branch with; it is
 // never cached.
 func (a *App) PushToken(ctx context.Context, owner, name string) (string, error) {
+	return a.contentsToken(ctx, owner, name, "write")
+}
+
+func (a *App) contentsToken(ctx context.Context, owner, name, access string) (string, error) {
 	inst, err := a.installationFor(ctx, owner, name)
 	if err != nil {
 		return "", err
 	}
 	tok, err := a.mint(ctx, inst.id, &githubapi.InstallationTokenOptions{
 		Repositories: []string{name},
-		Permissions:  &githubapi.InstallationPermissions{Contents: githubapi.Ptr("write")},
+		Permissions:  &githubapi.InstallationPermissions{Contents: &access},
 	})
 	if err != nil {
 		a.forget(owner)

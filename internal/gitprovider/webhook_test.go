@@ -2,6 +2,7 @@ package gitprovider
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -19,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
@@ -528,6 +530,55 @@ func TestWebhookHandler_EventsWithoutADomainEvent_PublishOnlyTheEnvelope(t *test
 			assert.Equal(t, http.StatusOK, rec.Code)
 			require.Len(t, bus.published, 1)
 			assert.Equal(t, TopicProviderEvent, bus.published[0].Topic)
+		})
+	}
+}
+
+func TestWebhookHandler_APayloadOfTheWrongShapeIsRefusedForEveryTypeItReads(t *testing.T) {
+	wrongShape := []byte(`{"sender":"alice","commits":"none"}`)
+	for _, event := range []string{"pull_request", "pull_request_review", "issues", "issue_comment", "pull_request_review_comment", "push", "check_run"} {
+		for _, body := range [][]byte{wrongShape, []byte("null")} {
+			t.Run(event+" "+string(body), func(t *testing.T) {
+				bus := newFakeBus()
+				rec := serveWebhook(t, NewWebhookHandler("shhh", bus), signedWebhookRequest(t, "shhh", event, body))
+
+				assert.Equal(t, http.StatusBadRequest, rec.Code)
+				require.Len(t, bus.published, 1, "only the envelope went out")
+			})
+		}
+	}
+	for _, event := range []string{"release", "a_type_github_adds_later"} {
+		t.Run(event, func(t *testing.T) {
+			rec := serveWebhook(t, NewWebhookHandler("shhh", newFakeBus()), signedWebhookRequest(t, "shhh", event, wrongShape))
+			assert.Equal(t, http.StatusOK, rec.Code, "a type it does not read is never parsed")
+		})
+	}
+}
+
+func TestWebhookHandler_AnEventThatCannotBeRecorded_Returns500(t *testing.T) {
+	deliveries := []struct {
+		topic   string
+		event   string
+		payload []byte
+	}{
+		{TopicPROpened, "pull_request", prEventPayload("opened", false)},
+		{TopicPRMerged, "pull_request", prEventPayload("closed", true)},
+		{TopicPRClosed, "pull_request", prEventPayload("closed", false)},
+		{TopicPRReviewSubmitted, "pull_request_review", reviewEventPayload("submitted", "approved", "alice")},
+		{TopicIssue, "issues", issuesPayload("opened", false)},
+		{TopicIssueComment, "issue_comment", issueCommentPayloadWithAction("created", false, "hm", "bob")},
+		{TopicPush, "push", pushEventPayload("refs/heads/main", "before123", "after456", false)},
+		{TopicBranchDeleted, "push", pushEventPayload("refs/heads/old", "before123", "after456", true)},
+		{TopicCheckRun, "check_run", checkRunPayload("completed")},
+	}
+	for _, d := range deliveries {
+		t.Run(d.topic, func(t *testing.T) {
+			bus := newFakeBus()
+			bus.handlers[d.topic] = []eventbus.Handler{func(context.Context, eventbus.Event) error { return errors.New("database is locked") }}
+			rec := serveWebhook(t, NewWebhookHandler("shhh", bus), signedWebhookRequest(t, "shhh", d.event, d.payload))
+
+			assert.Equal(t, d.topic, bus.lastPublished().Topic)
+			assert.Equal(t, http.StatusInternalServerError, rec.Code, "the host has to mark the delivery as failed")
 		})
 	}
 }
