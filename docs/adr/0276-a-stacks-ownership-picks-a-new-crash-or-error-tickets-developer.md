@@ -21,8 +21,7 @@ tickets is filed. It is one use-case behind `GET`/`PUT /api/stacks/{id}/ownershi
 - **Answers to the doc's questions.** Owners attach to stacks, and to services through service rules. A GitHub handle
   maps through the member's linked GitHub sign-in (`user_identities`), never by comparing logins across systems: a
   look-alike Nexul login chose whose agent ran in another feature. A manual rule beats CODEOWNERS, which beats the
-  owner: the team's own rule is the deliberate one. A role as owner is not built: a ticket has one developer, and picking
-  a person from a role needs a rota, which on-call rotations will bring.
+  owner: the team's own rule is the deliberate one. A role as owner came later, with a weekly rota (ADR 0355).
 
 ## Trust
 

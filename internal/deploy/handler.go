@@ -438,14 +438,22 @@ func (h *Handler) ownership(w http.ResponseWriter, r *http.Request) {
 	httpx.Reply(w, http.StatusOK, v, err)
 }
 
-// updateOwnership replaces the whole ownership: owner, rules and the CODEOWNERS switch.
+// updateOwnership replaces the whole ownership: owner, rules and the CODEOWNERS switch. A client from before roles
+// sends no owner_role, which keeps the stack's unless it names a person.
 func (h *Handler) updateOwnership(w http.ResponseWriter, r *http.Request) {
-	var req Ownership
+	var req struct {
+		Ownership
+		OwnerRole *string `json:"owner_role"`
+	}
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	v, err := h.svc.UpdateOwnership(r.Context(), r.PathValue("id"), req)
+	in := ownershipIn{Owner: &req.Owner, OwnerRole: req.OwnerRole, Rules: req.Rules, CodeOwners: &req.CodeOwners}
+	if in.Rules == nil {
+		in.Rules = []OwnerRule{}
+	}
+	v, err := ownershipAfter(r.Context(), h.svc, r.PathValue("id"), &in)
 	httpx.Reply(w, http.StatusOK, v, err)
 }
 

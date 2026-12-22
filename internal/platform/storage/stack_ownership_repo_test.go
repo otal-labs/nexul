@@ -22,21 +22,21 @@ func TestStackOwnershipRepo_StoresPeopleByIDAndReplacesTheWholeOwnership(t *test
 	require.NoError(t, err)
 	assert.Zero(t, got, "a stack with none files tickets as before")
 
-	set := deploy.Ownership{Owner: "alice", OwnerID: "u-a", CodeOwners: true, Rules: []deploy.OwnerRule{{Service: "web", Owner: "bob", OwnerID: "u-b"}, {Path: "src/", OwnerID: "u-a"}}}
+	set := deploy.Ownership{Owner: "alice", OwnerID: "u-a", CodeOwners: true, Rules: []deploy.OwnerRule{{Service: "web", Owner: "bob", OwnerID: "u-b"}, {Path: "src/", OwnerID: "u-a"}, {Team: "@acme/web", Role: "r-1"}}}
 	evt := eventbus.OutboxEvent{ID: "e-1", Topic: deploy.TopicOwnershipChanged, Payload: deploy.OwnershipChangedEvent{StackID: "stack-1"}}
 	require.NoError(t, s.StackOwnership.SetOwnership(ctx, "stack-1", set, time.Unix(100, 0), evt))
 	got, err = s.StackOwnership.Ownership(ctx, "stack-1")
 	require.NoError(t, err)
-	assert.Equal(t, deploy.Ownership{OwnerID: "u-a", CodeOwners: true, Rules: []deploy.OwnerRule{{Service: "web", OwnerID: "u-b"}, {Path: "src/", OwnerID: "u-a"}}}, got,
+	assert.Equal(t, deploy.Ownership{OwnerID: "u-a", CodeOwners: true, Rules: []deploy.OwnerRule{{Service: "web", OwnerID: "u-b"}, {Path: "src/", OwnerID: "u-a"}, {Team: "@acme/web", Role: "r-1"}}}, got,
 		"logins are never stored, so a login change follows the person")
 	var n int
 	require.NoError(t, s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox WHERE topic = ?`, deploy.TopicOwnershipChanged).Scan(&n))
 	assert.Equal(t, 1, n, "the change and its event commit together")
 
-	require.NoError(t, s.StackOwnership.SetOwnership(ctx, "stack-1", deploy.Ownership{}, time.Unix(200, 0)))
+	require.NoError(t, s.StackOwnership.SetOwnership(ctx, "stack-1", deploy.Ownership{OwnerRole: "r-1"}, time.Unix(200, 0)))
 	got, err = s.StackOwnership.Ownership(ctx, "stack-1")
 	require.NoError(t, err)
-	assert.Equal(t, deploy.Ownership{Rules: []deploy.OwnerRule{}}, got)
+	assert.Equal(t, deploy.Ownership{OwnerRole: "r-1", Rules: []deploy.OwnerRule{}}, got)
 
 	require.Error(t, s.StackOwnership.SetOwnership(ctx, "gone", set, time.Unix(300, 0)), "only a stack that exists has ownership")
 }

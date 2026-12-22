@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +39,16 @@ type fakePeople struct {
 	logins  map[string]string
 	members map[string]bool
 	github  map[string]string
+	// rotas are the workspace's roles by id: a name, then the logins on its rota in order.
+	rotas map[string][]string
+}
+
+func (f *fakePeople) Rota(_ context.Context, _, roleID string) (string, []string, error) {
+	r := f.rotas[roleID]
+	if len(r) == 0 {
+		return "", nil, nil
+	}
+	return r[0], r[1:], nil
 }
 
 func (f *fakePeople) Member(_ context.Context, projectID, login string) (string, string, bool, error) {
@@ -108,6 +120,7 @@ func newOwnershipFixture(t *testing.T, mutate ...func(*Stack)) ownershipFixture 
 			logins:  map[string]string{"u-alice": "alice", "u-bob": "bob", "u-carol": "carol", "u-dave": "dave"},
 			members: map[string]bool{"alice": true, "bob": true, "carol": true},
 			github:  map[string]string{"alice-gh": "u-alice", "dave-gh": "u-dave"},
+			rotas:   map[string][]string{"r-web": {"Web team", "alice", "bob"}, "r-empty": {"Night shift"}},
 		},
 		file: &fakeCodeOwnersFile{},
 	}
@@ -139,6 +152,11 @@ func TestUpdateOwnership_Refuses(t *testing.T) {
 		{"a rule with both", nil, Ownership{Rules: []OwnerRule{{Service: "web", Path: "src/", Owner: "alice"}}}},
 		{"a path GitHub's syntax has no form for", nil, Ownership{Rules: []OwnerRule{{Path: "!src/", Owner: "alice"}}}},
 		{"a rule without an owner", nil, Ownership{Rules: []OwnerRule{{Service: "web"}}}},
+		{"an owner that is a person and a role", nil, Ownership{Owner: "alice", OwnerRole: "r-web"}},
+		{"a role the workspace doesn't have", nil, Ownership{OwnerRole: "r-elsewhere"}},
+		{"a rule for a role the workspace doesn't have", nil, Ownership{Rules: []OwnerRule{{Service: "web", Role: "r-elsewhere"}}}},
+		{"a rule for a team and a service", nil, Ownership{Rules: []OwnerRule{{Service: "web", Team: "@acme/web", Owner: "alice"}}}},
+		{"a rule for a GitHub user, who maps through a linked account only", nil, Ownership{Rules: []OwnerRule{{Team: "@carol", Owner: "carol"}}}},
 		{"too many rules", nil, Ownership{Rules: rules}},
 		{"CODEOWNERS on a stack with no repository", func(s *Stack) { s.BuildSource = nil }, Ownership{CodeOwners: true}},
 	}
@@ -220,6 +238,71 @@ func TestCrashTickets_GoToTheStacksOwnership(t *testing.T) {
 			assert.Contains(t, got.body, "it grants no access")
 		})
 	}
+}
+
+func TestCrashTickets_ARolesRotaPicksOnePersonAWeek(t *testing.T) {
+	sunday := time.Date(2026, 12, 20, 23, 59, 0, 0, time.UTC)
+	file := func(t *testing.T, f ownershipFixture, at time.Time, outage string) filedTicket {
+		t.Helper()
+		f.s.now = func() time.Time { return at }
+		f.desk.closed["t1"], f.desk.closed["t2"] = true, true
+		n := len(f.desk.filed)
+		require.NoError(t, f.s.HandleContainerStopped(t.Context(), outageEvent(t, TopicContainerStopped, func(p *OutageEvent) { p.OutageID = outage })))
+		require.Len(t, f.desk.filed, n+1)
+		return f.desk.filed[n]
+	}
+
+	t.Run("the turn passes on Monday at 00:00 UTC and comes round again", func(t *testing.T) {
+		f := newOwnershipFixture(t)
+		f.own(t, Ownership{OwnerRole: "r-web"})
+		first := file(t, f, sunday, "o-1")
+		second := file(t, f, sunday.Add(time.Minute), "o-2")
+		third := file(t, f, sunday.Add(7*24*time.Hour+time.Minute), "o-3")
+		assert.ElementsMatch(t, []string{"alice", "bob"}, []string{first.developer, second.developer})
+		assert.Equal(t, first.developer, third.developer)
+		assert.Contains(t, first.body, "the stack's owner, the role `Web team`, whose weekly rota is on "+first.developer+" now.")
+	})
+
+	t.Run("nobody on the rota files it unassigned and says why", func(t *testing.T) {
+		f := newOwnershipFixture(t)
+		f.own(t, Ownership{OwnerRole: "r-empty"})
+		got := file(t, f, sunday, "o-1")
+		assert.Empty(t, got.developer)
+		assert.Contains(t, got.body, "No developer, though this stack has an ownership: the stack's owner is the role `Night shift`, whose weekly rota has nobody who can open this project.")
+	})
+
+	t.Run("a rule's empty rota passes to the owner, and a deleted role too", func(t *testing.T) {
+		f := newOwnershipFixture(t)
+		f.own(t, Ownership{Owner: "carol", Rules: []OwnerRule{{Service: "web", Role: "r-empty"}}})
+		got := file(t, f, sunday, "o-1")
+		assert.Equal(t, "carol", got.developer)
+		assert.Contains(t, got.body, "Passed over: the rule for service `web` is the role `Night shift`, whose weekly rota has nobody")
+
+		delete(f.people.rotas, "r-empty")
+		got = file(t, f, sunday, "o-2")
+		assert.Equal(t, "carol", got.developer)
+		assert.Contains(t, got.body, "names a role that no longer exists")
+	})
+}
+
+func TestAssigneeFor_ACodeOwnersTeamGoesToItsRulesRota(t *testing.T) {
+	f := newOwnershipFixture(t)
+	f.file.text, f.file.found = "* @acme/web\n/docs/ @acme/writers\n", true
+	f.own(t, Ownership{CodeOwners: true, Rules: []OwnerRule{{Team: "@Acme/Web", Role: "r-web"}}})
+
+	a, err := f.s.AssigneeFor(t.Context(), "svc-1", "", "src/api/x.py")
+	require.NoError(t, err)
+	assert.Contains(t, []string{"alice", "bob"}, a.Login)
+	assert.Contains(t, a.Reason, "through the rule for team `@Acme/Web`, the role `Web team`, whose weekly rota is on "+a.Login+" now, quoted below")
+
+	a, err = f.s.AssigneeFor(t.Context(), "svc-1", "", "docs/x.md")
+	require.NoError(t, err)
+	assert.Empty(t, a.Login, "a team no rule names maps to nobody")
+
+	v, err := f.s.Ownership(t.Context(), "svc-1")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"@acme/web": "role Web team"}, v.File.Mapped)
+	assert.Equal(t, []string{"@acme/writers"}, v.File.Unmapped)
 }
 
 func TestCrashTickets_AServiceNameCannotBreakOutOfItsReason(t *testing.T) {
@@ -403,4 +486,22 @@ func TestStackUpdate_OwnershipPatchKeepsWhatItDoesNotName(t *testing.T) {
 
 	_, err = call(t, f.s, "stack_update", `{"id":"svc-1","ownership":{"owner":"dave"}}`)
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
+}
+
+func TestOwnershipHandler_AClientFromBeforeRolesKeepsTheStacksRole(t *testing.T) {
+	f := newOwnershipFixture(t)
+	f.own(t, Ownership{OwnerRole: "r-web"})
+	put := func(body string) Ownership {
+		rec := httptest.NewRecorder()
+		NewHandler(f.s).Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/stacks/svc-1/ownership", strings.NewReader(body)))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return f.repo.rows["svc-1"]
+	}
+
+	assert.Equal(t, "r-web", put(`{"owner":"","rules":[],"codeowners":true}`).OwnerRole)
+	assert.Empty(t, put(`{"owner":"","owner_role":"","rules":[],"codeowners":true}`).OwnerRole)
+	f.own(t, Ownership{OwnerRole: "r-web"})
+	named := put(`{"owner":"alice","rules":[],"codeowners":true}`)
+	assert.Equal(t, "u-alice", named.OwnerID)
+	assert.Empty(t, named.OwnerRole, "naming a person replaces the role")
 }

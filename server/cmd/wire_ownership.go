@@ -25,6 +25,7 @@ type ownershipPeople struct {
 	repo     *storage.StackOwnershipRepo
 	projects *storage.ProjectsRepo
 	members  *storage.WorkspaceMembersRepo
+	roles    *storage.RolesRepo
 }
 
 func (p ownershipPeople) Member(ctx context.Context, projectID, login string) (string, string, bool, error) {
@@ -62,6 +63,40 @@ func (p ownershipPeople) ProjectMembers(ctx context.Context, projectID string) (
 		out[id] = true
 	}
 	return out, nil
+}
+
+// Rota reads a role's holders who may open the project; a role of another workspace reads as none.
+func (p ownershipPeople) Rota(ctx context.Context, projectID, roleID string) (string, []string, error) {
+	role, err := p.roles.Get(ctx, roleID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return "", nil, nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	project, err := p.projects.Get(ctx, projectID)
+	if err != nil || project.WorkspaceID != role.WorkspaceID {
+		return "", nil, err
+	}
+	holders, err := p.roles.Holders(ctx, roleID)
+	if err != nil {
+		return "", nil, err
+	}
+	members, err := p.ProjectMembers(ctx, projectID)
+	if err != nil {
+		return "", nil, err
+	}
+	logins, err := p.repo.Logins(ctx, holders)
+	if err != nil {
+		return "", nil, err
+	}
+	var people []string
+	for _, id := range holders {
+		if login := logins[id]; members[id] && login != "" {
+			people = append(people, login)
+		}
+	}
+	return role.Name, people, nil
 }
 
 // codeOwnersReader reads CODEOWNERS where GitHub looks for it, through the repository's own git provider connection.

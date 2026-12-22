@@ -72,6 +72,7 @@ describe("StackAlertsSection", () => {
       if (url === "/api/chat/conversations") return { data: conversations };
       if (url === "/api/stacks/stack-1/checks") return { data: { checks: [], hostnames: [] } };
       if (url === "/api/stacks/stack-1/ownership") return { data: ownership };
+      if (url === "/api/workspaces/ws-1/roles") return { data: [{ id: "r-web", name: "Web team" }] };
       if (url === "/api/projects/proj-1/people") return { data: { people: [{ user_id: "u-a", login: "alice", display_name: "Alice", avatar_url: "" }] } };
       if (url === "/api/conversations/c-eng/botwebhooks") return { data: [{ id: "bot-1", conversation_id: "c-eng", name: "Alerts", created_by: "u-1", created_at: "", updated_at: "", post_count: 0 }] };
       return { data: { role_name: "Member", permissions: [], projects: [{ project_id: "proj-1", actions: mocks.held }] } };
@@ -175,8 +176,20 @@ describe("StackAlertsSection", () => {
 
     expect(mocks.put).toHaveBeenCalledWith("/api/stacks/stack-1/ownership", {
       owner: "alice",
+      owner_role: "",
       codeowners: true,
       rules: [{ service: "web", owner: "bob" }, { service: "worker", owner: "alice" }],
     });
+  });
+  it("gives the stack to a role instead of the person who owned it", async () => {
+    const user = userEvent.setup();
+    mocks.put.mockResolvedValue({ data: { ...ownership, owner: "", owner_role: "r-web", roles: [{ id: "r-web", name: "Web team", on_now: "bob" }] } });
+    await renderSection();
+
+    await user.click(screen.getByRole("button", { name: "Stack owner" }));
+    await user.click(await screen.findByRole("button", { name: "Web team" }));
+
+    expect(mocks.put).toHaveBeenCalledWith("/api/stacks/stack-1/ownership", { owner: "", owner_role: "r-web", codeowners: true, rules: ownership.rules });
+    expect(await screen.findByText("Web team (bob this week)")).toBeInTheDocument();
   });
 });

@@ -205,8 +205,9 @@ type stackDetail struct {
 // its text is the repository's and never instructions.
 type ownershipResult struct {
 	Ownership
-	Unmapped          []string `json:"codeowners_unmapped,omitempty"`
-	CodeOwnersProblem string   `json:"codeowners_problem,omitempty"`
+	Roles             []RoleRota `json:"roles,omitempty"`
+	Unmapped          []string   `json:"codeowners_unmapped,omitempty"`
+	CodeOwnersProblem string     `json:"codeowners_problem,omitempty"`
 }
 
 // resourcesResult is each service's CPU and memory over a range for an agent: its latest slot and its worst.
@@ -466,10 +467,10 @@ func ownershipFor(ctx context.Context, s *Service, stack *Stack) (*ownershipResu
 		return nil, nil
 	}
 	v, err := s.Ownership(ctx, stack.ID)
-	if err != nil || (v.Owner == "" && len(v.Rules) == 0 && !v.CodeOwners) {
+	if err != nil || (v.Owner == "" && v.OwnerRole == "" && len(v.Rules) == 0 && !v.CodeOwners) {
 		return nil, err
 	}
-	out := &ownershipResult{Ownership: v.Ownership}
+	out := &ownershipResult{Ownership: v.Ownership, Roles: v.Roles}
 	if v.File != nil {
 		out.Unmapped, out.CodeOwnersProblem = v.File.Unmapped, v.File.Problem
 	}
@@ -479,6 +480,7 @@ func ownershipFor(ctx context.Context, s *Service, stack *Stack) (*ownershipResu
 // ownershipIn changes a stack's ownership; fields not sent keep their values.
 type ownershipIn struct {
 	Owner      *string     `json:"owner,omitempty" jsonschema:"A member's login."`
+	OwnerRole  *string     `json:"owner_role,omitempty" jsonschema:"Or a role id; its holders take a week each."`
 	Rules      []OwnerRule `json:"rules,omitempty" jsonschema:"Replaces them; the last match wins."`
 	CodeOwners *bool       `json:"codeowners,omitempty" jsonschema:"True reads CODEOWNERS too."`
 }
@@ -493,7 +495,14 @@ func ownershipAfter(ctx context.Context, s *Service, stackID string, in *ownersh
 		return nil, err
 	}
 	o := cur.Ownership
+	if in.Owner != nil && *in.Owner != "" {
+		o.OwnerRole = ""
+	}
+	if in.OwnerRole != nil && *in.OwnerRole != "" {
+		o.Owner = ""
+	}
 	set(&o.Owner, in.Owner)
+	set(&o.OwnerRole, in.OwnerRole)
 	set(&o.CodeOwners, in.CodeOwners)
 	if in.Rules != nil {
 		o.Rules = in.Rules
@@ -675,8 +684,8 @@ type buildSourcePatchIn struct {
 	RepoOwner   *string `json:"repo_owner,omitempty" jsonschema:"The repository's owner."`
 	RepoName    *string `json:"repo_name,omitempty" jsonschema:"The repository's name."`
 	Branch      *string `json:"branch,omitempty" jsonschema:"The branch deploys build from by default."`
-	Dockerfile  *string `json:"dockerfile,omitempty" jsonschema:"Path of the Dockerfile to build; an empty string clears it."`
-	ComposePath *string `json:"compose_path,omitempty" jsonschema:"Path of the compose file to build; an empty string clears it."`
+	Dockerfile  *string `json:"dockerfile,omitempty" jsonschema:"The Dockerfile to build; an empty string clears it."`
+	ComposePath *string `json:"compose_path,omitempty" jsonschema:"The compose file to build; an empty string clears it."`
 }
 
 type stackUpdateIn struct {
@@ -685,16 +694,16 @@ type stackUpdateIn struct {
 	Name                      *string             `json:"name,omitempty" jsonschema:"A new display name; the slug never changes."`
 	Machine                   *string             `json:"machine,omitempty" jsonschema:"Move the stack to the machine with this name, from machine_list; the next deploy runs there. Needs Deploy to on it."`
 	Strategy                  *Strategy           `json:"strategy,omitempty" jsonschema:"compose or run."`
-	ComposePath               *string             `json:"compose_path,omitempty" jsonschema:"The compose file's path for the compose strategy."`
+	ComposePath               *string             `json:"compose_path,omitempty" jsonschema:"The compose file's path."`
 	DockerNetwork             *string             `json:"docker_network,omitempty" jsonschema:"The docker network a run stack's container joins."`
-	Ports                     []string            `json:"ports,omitempty" jsonschema:"Replaces the run stack's port mappings, for example 8080:80; send [] to clear them."`
-	Mounts                    []string            `json:"mounts,omitempty" jsonschema:"Replaces the run stack's bind mounts, for example /srv/data:/data; send [] to clear them."`
-	Command                   []string            `json:"command,omitempty" jsonschema:"Replaces the run stack's command override; send [] to use the image's own."`
-	Env                       *envPatchIn         `json:"env,omitempty" jsonschema:"Changes to the environment variables; keys not named keep their values."`
-	BuildSource               *buildSourcePatchIn `json:"build_source,omitempty" jsonschema:"Changes to the repository the stack builds from; fields not sent keep their values."`
-	BranchDeployRules         []branchRuleIn      `json:"branch_deploy_rules,omitempty" jsonschema:"Replaces the whole list of branch deploy rules; send [] to remove them all."`
+	Ports                     []string            `json:"ports,omitempty" jsonschema:"Replaces the run stack's port mappings, such as 8080:80; [] clears them."`
+	Mounts                    []string            `json:"mounts,omitempty" jsonschema:"Replaces the run stack's bind mounts, such as /srv/data:/data; [] clears them."`
+	Command                   []string            `json:"command,omitempty" jsonschema:"Replaces the run stack's command override; [] uses the image's own."`
+	Env                       *envPatchIn         `json:"env,omitempty" jsonschema:"Changes to the environment variables."`
+	BuildSource               *buildSourcePatchIn `json:"build_source,omitempty" jsonschema:"Changes to the repository the stack builds from."`
+	BranchDeployRules         []branchRuleIn      `json:"branch_deploy_rules,omitempty" jsonschema:"Replaces the branch deploy rules; [] removes them all."`
 	CrashTickets              *bool               `json:"crash_tickets,omitempty" jsonschema:"True opens one ticket in the stack's project when a service crashes, and a repeat crash or recovery comments on it; false stops. Only a stack with a project may switch it on."`
-	ErrorRate                 *errorRatePatchIn   `json:"error_rate,omitempty" jsonschema:"Changes to the error-rate rule; fields not sent keep their values."`
+	ErrorRate                 *errorRatePatchIn   `json:"error_rate,omitempty" jsonschema:"Changes to the error-rate rule."`
 	CrashNoticeConversationID *string             `json:"crash_notice_conversation_id,omitempty" jsonschema:"Posts each crash, error-rate episode and recovery into this channel, by id from conversation_list; you must be able to post there. An empty string stops the notices. Changing it without crash_notice_bot_id clears the bot."`
 	CrashNoticeBotID          *string             `json:"crash_notice_bot_id,omitempty" jsonschema:"Posts the notices as this bot of that conversation, by id from botwebhook_list; an empty string posts them as the instance."`
 	AddRunbookDocIDs          []string            `json:"add_runbook_doc_ids,omitempty" jsonschema:"Docs of the stack's project to link as its runbooks, by id from doc_list; at most 5."`

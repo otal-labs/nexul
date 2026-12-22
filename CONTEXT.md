@@ -1115,7 +1115,7 @@ _Avoid_: Incident ticket, alert ticket
 **Ownership**:
 Who a stack's new crash, error-rate, check and error tracking tickets go to as developer: the last matching rule for the
 crashed service or the error's path, then the repository's CODEOWNERS mapped through members' linked GitHub accounts,
-then the stack's owner (ADR 0276). It picks who is asked first and grants nothing.
+then the stack's owner (ADR 0276). An owner is a member, or a role whose holders take a week each (ADR 0355). It picks who is asked first and grants nothing.
 _Avoid_: Assignment rule, on-call, code owner (for the person)
 
 **Runbook**:

@@ -12,6 +12,8 @@ import (
 	"github.com/otal-labs/nexul/internal/crashintake"
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/roles"
+	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -51,6 +53,15 @@ func TestOwnership_CrashAndErrorTicketsTakeTheirDeveloperAndStartNoDeveloperSetM
 	assert.Equal(t, uOwner, errTicket.Developer)
 	assert.Contains(t, errTicket.Body, "from this stack's ownership: the rule for path `*.py`, matched against the file this error's report names.")
 	assert.Equal(t, tickets.ActorKindAutomation, errTicket.Reporter.Kind)
+
+	require.NoError(t, f.store.Workspaces.Create(t.Context(), &tenancy.Workspace{ID: "ws-elsewhere", Name: "Elsewhere", Slug: "elsewhere"}))
+	require.NoError(t, f.store.Roles.Create(t.Context(), &roles.Role{ID: "role-elsewhere", WorkspaceID: "ws-elsewhere", Name: "Elsewhere"}))
+	_, err = d.UpdateOwnership(as(uOwner), f.stack, deploy.Ownership{OwnerRole: "role-elsewhere"})
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "another workspace's role can't own this stack, nor is it named")
+	assert.NotContains(t, err.Error(), "Elsewhere")
+	v, err := d.UpdateOwnership(as(uOwner), f.stack, deploy.Ownership{OwnerRole: "role-writer"})
+	require.NoError(t, err)
+	assert.Equal(t, []deploy.RoleRota{{ID: "role-writer", Name: "Writer", OnNow: uWriter}}, v.Roles, "its one holder has every turn")
 
 	assert.Zero(t, outboxCount(t, f.db, tickets.TopicDeveloperChanged), "the developer comes with ticket.created, never as a later change")
 }

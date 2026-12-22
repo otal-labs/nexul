@@ -2103,11 +2103,12 @@ type StackCrashTicket struct {
 }
 
 type StackOwnership struct {
-	StackID    string
-	OwnerID    string
-	Rules      string
-	Codeowners int64
-	UpdatedAt  int64
+	StackID     string
+	OwnerID     string
+	Rules       string
+	Codeowners  int64
+	UpdatedAt   int64
+	OwnerRoleID string
 }
 
 type StackRequestMinute struct {

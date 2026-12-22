@@ -1,6 +1,6 @@
-import { FolderIcon, ServerIcon, UserCheckIcon, XIcon } from "lucide-react";
+import { FolderIcon, ServerIcon, UserCheckIcon, UsersIcon, XIcon } from "lucide-react";
 
-import { ruleOwnerLabel, type Ownership } from "@nexul/client-core/stackOwnership";
+import { roleRotaLabel, ruleOwnerLabel, type OwnerRule, type Ownership } from "@nexul/client-core/stackOwnership";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ActionSwitch } from "@/components/action/ActionSwitch";
@@ -18,6 +18,12 @@ interface StackOwnershipCardProps {
   stack: StackWithBranches;
 }
 
+const ruleKind = (rule: OwnerRule) => {
+  if (rule.service) return { Icon: ServerIcon, name: "Service", match: rule.service };
+  if (rule.team) return { Icon: UsersIcon, name: "Team", match: rule.team };
+  return { Icon: FolderIcon, name: "Path", match: rule.path ?? "" };
+};
+
 // Every change saves at once, like the alert switches beside it; the server checks each person may open the project.
 export const StackOwnershipCard = ({ stack }: StackOwnershipCardProps) => {
   const projectId = stack.project_id;
@@ -28,7 +34,7 @@ export const StackOwnershipCard = ({ stack }: StackOwnershipCardProps) => {
   const repository = stack.build_source?.repo_owner && stack.build_source.repo_name ? `${stack.build_source.repo_owner}/${stack.build_source.repo_name}` : "";
   const disabled = !view || update.isPending;
 
-  const save = (change: Partial<Ownership>) => view && update.mutate({ owner: view.owner, rules: view.rules, codeowners: view.codeowners, ...change });
+  const save = (change: Partial<Ownership>) => view && update.mutate({ owner: view.owner, owner_role: view.owner_role ?? "", rules: view.rules, codeowners: view.codeowners, ...change });
 
   return (
     <SettingsCard
@@ -45,8 +51,8 @@ export const StackOwnershipCard = ({ stack }: StackOwnershipCardProps) => {
       {projectId && (
         <>
           <SettingsRows>
-            <SettingsRow label="Owner" description="When no rule and no CODEOWNERS line names anyone" htmlFor="stack-owner">
-              <StackOwnerPicker id="stack-owner" projectId={projectId} value={view?.owner ?? ""} onChange={(owner) => save({ owner })} disabled={disabled} aria-label="Stack owner" />
+            <SettingsRow label="Owner" description={view?.owner_role ? roleRotaLabel(view.roles, view.owner_role) : "When no rule and no CODEOWNERS line names anyone"} htmlFor="stack-owner">
+              <StackOwnerPicker id="stack-owner" projectId={projectId} value={{ owner: view?.owner ?? "", role: view?.owner_role ?? "" }} onChange={({ owner, role }) => save({ owner, owner_role: role })} disabled={disabled} aria-label="Stack owner" />
             </SettingsRow>
             <SettingsRow label="CODEOWNERS" description={repository ? `Read ${repository}'s CODEOWNERS for an error's file` : "Needs a repository to build from"}>
               <ActionSwitch
@@ -69,16 +75,15 @@ export const StackOwnershipCard = ({ stack }: StackOwnershipCardProps) => {
             {!!view?.rules.length && (
               <ul className={settingsListClass} aria-label="Owner rules">
                 {view.rules.map((rule, i) => {
-                  const Icon = rule.service ? ServerIcon : FolderIcon;
-                  const match = rule.service ?? rule.path ?? "";
+                  const { Icon, name, match } = ruleKind(rule);
                   return (
-                    <li key={`${match}-${rule.owner}-${i}`} className="flex min-w-0 items-center gap-3 py-1.5">
+                    <li key={`${match}-${rule.owner ?? rule.role}-${i}`} className="flex min-w-0 items-center gap-3 py-1.5">
                       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 flex-1 truncate text-sm">
-                        <span className="text-muted-foreground">{rule.service ? "Service " : "Path "}</span>
+                        <span className="text-muted-foreground">{name} </span>
                         <span className="font-mono">{match}</span>
                         <span className="text-muted-foreground"> → </span>
-                        {ruleOwnerLabel(rule)}
+                        {ruleOwnerLabel(rule, view.roles)}
                       </span>
                       <ActionButton
                         {...gate}
