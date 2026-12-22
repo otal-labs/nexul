@@ -21,6 +21,7 @@ export const AccessReviewFeed = () => {
   const { data, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useFetchAccessReview(staleDays);
   const people = data?.pages.flatMap((page) => page.items) ?? [];
   const owner = useIsInstanceOwner();
+  const unseen = people.some((person) => !person.signed_in_at);
 
   const choose = (next: string) =>
     next &&
@@ -54,6 +55,11 @@ export const AccessReviewFeed = () => {
             <AccessReviewRow key={person.id} person={person} />
           ))}
         </ul>
+      )}
+      {unseen && (
+        <p className="text-xs text-muted-foreground">
+          No sign-in recorded: they never signed in, or signed out before sign-in times were kept.
+        </p>
       )}
       {hasNextPage && (
         <Button type="button" variant="ghost" size="sm" loading={isFetchingNextPage} onClick={() => void fetchNextPage()}>

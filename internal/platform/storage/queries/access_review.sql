@@ -1,12 +1,12 @@
 -- name: ListAccessReviewPeople :many
--- Stale first: an active account with no live sign-in and no token used since the cutoff (one never seen counts from
--- its creation), or holding a live token unused since then. A token is live until revoked or expired, an MCP
+-- Stale first: an active account with no sign-in, live or ended, and no token used since the cutoff (one never seen
+-- counts from its creation), or holding a live token unused since then. A token is live until revoked or expired, an MCP
 -- client's grant while its refresh token can still mint (grant_after); a run's own token is revoked when its run ends.
 SELECT u.id, u.login, u.name, COALESCE(u.display_name, '') AS display_name, u.avatar_url,
     CAST(COALESCE(octet_length(u.avatar_override_url), -1) AS INTEGER) AS picture_bytes, u.account_status, u.created_at, u.updated_at,
-    CAST(COALESCE((SELECT MAX(ss.last_active_at) FROM sessions ss WHERE ss.user_id = u.id), 0) AS INTEGER) AS signed_in_at,
+    CAST(MAX(COALESCE((SELECT MAX(ss.last_active_at) FROM sessions ss WHERE ss.user_id = u.id), 0), COALESCE(u.last_signed_in_at, 0)) AS INTEGER) AS signed_in_at,
     CAST(u.account_status = 'active' AND ((
-        COALESCE((SELECT MAX(ss.last_active_at) FROM sessions ss WHERE ss.user_id = u.id), u.created_at) < sqlc.arg(cutoff)
+        COALESCE(NULLIF(MAX(COALESCE((SELECT MAX(ss.last_active_at) FROM sessions ss WHERE ss.user_id = u.id), 0), COALESCE(u.last_signed_in_at, 0)), 0), u.created_at) < sqlc.arg(cutoff)
         AND NOT EXISTS (SELECT 1 FROM personal_access_tokens p WHERE p.user_id = u.id AND p.revoked_at IS NULL
             AND p.run_trail_id = '' AND p.last_used_at >= sqlc.arg(cutoff)
             AND (p.expires_at IS NULL OR p.expires_at > sqlc.arg(now) OR (p.refresh_hash IS NOT NULL AND p.expires_at > sqlc.arg(grant_after)))))

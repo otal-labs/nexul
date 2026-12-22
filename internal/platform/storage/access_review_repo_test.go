@@ -123,6 +123,38 @@ func TestUsersRepo_AccessReview_PutsTheStaleFirstAndShowsOnlyLiveTokens(t *testi
 	assert.Equal(t, "alice", second[0].ID, "the page is cut in SQL, in the same order")
 }
 
+func TestUsersRepo_AccessReview_KeepsTheLastSignInOnceEverySessionEnded(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	reviewPerson(t, s, "alice", "active", 300, 40)
+	require.NoError(t, s.Sessions.CreateSession(ctx, newSessionRecord("alice-now", "alice", "h-now", time.Unix(daysAgo(1), 0).UTC())))
+	require.NoError(t, s.Sessions.DeleteSession(ctx, "alice-now", "alice"))
+	require.NoError(t, s.Sessions.DeleteSession(ctx, "ses-alice", "alice"), "the older session ends last")
+	reviewPerson(t, s, "bob", "active", 300, 40)
+	require.NoError(t, s.Sessions.DeleteOtherSessions(ctx, "bob", ""))
+	reviewPerson(t, s, "carol", "active", 300, -1)
+	reviewPerson(t, s, "dave", "active", 3, -1)
+
+	cutoff, grantAfter := reviewWindow()
+	people, _, err := s.Users.AccessReview(ctx, reviewNow, cutoff, grantAfter, paging.Window{Limit: 50})
+	require.NoError(t, err)
+	require.Len(t, people, 4)
+	byID := map[string]auth.AccessReviewPerson{}
+	for _, p := range people {
+		byID[p.ID] = p
+	}
+	require.NotNil(t, byID["alice"].SignedInAt)
+	assert.Equal(t, daysAgo(1), byID["alice"].SignedInAt.Unix(), "the newest activity, whichever session ended last")
+	assert.False(t, byID["alice"].Stale, "signed in yesterday, then signed out everywhere")
+	require.NotNil(t, byID["bob"].SignedInAt)
+	assert.Equal(t, daysAgo(40), byID["bob"].SignedInAt.Unix())
+	assert.True(t, byID["bob"].Stale, "signed out, and last signed in before the window")
+	assert.Nil(t, byID["carol"].SignedInAt)
+	assert.True(t, byID["carol"].Stale, "never signed in counts from when the account was made")
+	assert.False(t, byID["dave"].Stale, "made 3 days ago")
+}
+
 func TestUsersRepo_AccessReview_ReadsAPageInTheSameStatementsAtAnySize(t *testing.T) {
 	t.Parallel()
 	read := func(n int) int64 {

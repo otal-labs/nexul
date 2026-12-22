@@ -2355,6 +2355,7 @@ type User struct {
 	CreatedAt         int64
 	UpdatedAt         int64
 	Timezone          string
+	LastSignedInAt    sql.NullInt64
 }
 
 type UserIdentity struct {
