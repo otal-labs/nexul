@@ -17,8 +17,9 @@ Each read or lock section that the Go code acts on later is a separate step.
   Every other step can come between the pick and the claim, as during a slow token read. The read can fail for now,
   and the deploy is tried again, or for good, and the deploy fails.
 - A person pressing Cancel: the use-case reads the deploy, then writes `deploy.cancel_requested`. The cancel
-  subscriber's `Cancel`: one lock section that drops the queued deploy, takes the job off its connection or finds
-  nothing, then the cancel frame, then a failed status.
+  subscriber's `Cancel`: one lock section that drops the queued deploy, marks the job as asked to stop or finds
+  nothing. A queued deploy fails there. For a running one the cancel frame goes out, and the runner's result ends it:
+  failed when the runner stopped it, or as it ends when the old version was already down.
 - One runner and its websocket: frames arrive in the order they were written; a cancel for a job it is not running
   is ignored; its job ends with the connection; its result is read by `readLoop`, which clears the job and publishes
   `deploy.status_changed`. One disconnect and reconnect, a send on the old connection fails.
@@ -37,11 +38,12 @@ Each read or lock section that the Go code acts on later is a separate step.
 | `FailedNeverLeftRunning`: a deploy already reported failed is never left running without a cancel on its way | broken | holds |
 | `EndedNeverQueued`: a deploy that has ended no longer waits for a runner | broken | holds |
 | `OneEnd`: nothing about a deploy is published after the end that landed | broken | holds |
+| `LiveNeverFailed`: a deploy the runner brought up is never recorded as failed, unless a lost connection or a crash took its result | broken | holds |
 | `StoppedNeverHealthy`: a deploy its runner stopped on a cancel never ends healthy | holds | holds |
 | `TerminalStays` (a property): healthy or failed never changes | holds | holds |
 | One active deploy per stack | not modelled | the partial unique index `idx_deploys_one_active`, guarded by `TestIntegration_OneActivePerStack` |
 
-The model is small: 1,848 distinct states before the fixes, 7,352 after, where every rule and the deadlock check
+The model is small: 1,848 distinct states before the fixes, 7,437 after, where every rule and the deadlock check
 hold. `current/` holds the bug paths and their chart. `fixed/` holds the report.
 
 ## The bugs and their fixes
@@ -65,6 +67,9 @@ hold. `current/` holds the bug paths and their chart. `fixed/` holds the report.
 - **A cancelled deploy returns to the queue** (`EndedNeverQueued`). A cancel during the token read found nothing, and
   the failed read then put the ended deploy back. Fix: a deploy stays in the queue until `claim` moves it to a runner
   that is still free, so a cancel finds it there and nothing puts it back.
+- **A cancelled version serves** (`LiveNeverFailed`). The server reported a cancelled deploy failed at once, while its
+  runner was past the point of stopping and brought the new version up. Fix: the deploy stays the runner's job until the
+  runner answers. An older runner does not answer, so its cancelled deploy still ends at once; the model has only new ones.
 - **A deploy ends twice** (`OneEnd`). A cancel just after the result published a second, failed end, which automations
   hear. Fix: the handler publishes the first end only.
 
@@ -87,7 +92,9 @@ Reading the boot order for the restart fix found a fifth path, outside the model
   job the server no longer tracks.
 - A status event that fails to save and is dead-lettered (the outbox model covers dead letters).
 - A deploy left pending on a runner that stays connected but never reports: the heartbeat watchdog ends the
-  connection, which the disconnect step covers; a runner that keeps beating while its job hangs is not modelled.
+  connection, which the disconnect step covers; a runner that keeps beating while its job hangs is not modelled. The runner
+  bounds each command once the old version is down, and a second cancel ends the job; both are the failed result of
+  `RunnerFinishes`.
 - Retry and rollback, which start a new deploy through the same path.
 
 ## Rerun

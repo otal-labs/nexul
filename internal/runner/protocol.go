@@ -120,6 +120,8 @@ const (
 	DeployStatusFailed  = "failed"
 	// DeployErrorCancelled is the error of a deploy a cancel ended; the deploy domain knows it by this text.
 	DeployErrorCancelled = "cancelled"
+	// cancelAnswered is the connect query's cancel value of a runner that sends a deploy_result for a cancelled deploy too.
+	cancelAnswered = "answered"
 
 	DeployPhasePulling  = "pulling"
 	DeployPhaseStarting = "starting"

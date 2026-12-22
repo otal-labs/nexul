@@ -158,7 +158,9 @@ type runnerConn struct {
 	// managers is the secrets managers' states it reported on connect; none for a personal runner.
 	managers []ManagerState
 	// shell is ShellOn or ShellOff as the runner's own switch reported it on connect; empty from a runner older than it.
-	shell         string
+	shell string
+	// answersCancel is a runner that reports how a cancelled deploy ended, so the deploy stays its job until it does.
+	answersCancel bool
 	record        *Runner
 	ws            *websocket.Conn
 	ctx           context.Context
@@ -171,6 +173,8 @@ type runnerConn struct {
 	jobMu         sync.Mutex
 	job           *DeployRequestedEvent
 	jobStartedAt  time.Time
+	// cancelAsked is a cancel sent for job and not answered yet.
+	cancelAsked bool
 	// wake holds one waiting call to look for a deploy, answered by the connection's own dispatch goroutine.
 	wake chan struct{}
 	// order is where this connection stands among all of them.
@@ -272,7 +276,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	conn.SetReadLimit(h.cfg.ReadLimit)
 	q := r.URL.Query()
-	c := &runnerConn{id: rn.ID, name: rn.Name, machine: machine, machineID: rn.MachineID, personal: rn.Personal(), version: q.Get("version"), record: rn, ws: conn}
+	c := &runnerConn{id: rn.ID, name: rn.Name, machine: machine, machineID: rn.MachineID, personal: rn.Personal(), version: q.Get("version"), answersCancel: q.Get("cancel") == cancelAnswered, record: rn, ws: conn}
 	h.handleConn(r.Context(), c, connectInfo{version: q.Get("version"), os: q.Get("os"), arch: q.Get("arch"), managers: parseManagers(q.Get("managers")), shell: parseShell(q.Get("shell"))})
 }
 
@@ -646,10 +650,13 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 	}
 	// A cancel may take the job before its frame goes out, and the runner may get its next one first: a frame sent after
 	// that would replace the wrong job.
-	err = h.sendFrameIf(ctx, c, frame, func() bool { job := c.jobSnapshot(); return job != nil && job.ID == req.ID })
+	sent, err := h.sendFrameIf(ctx, c, frame, func() bool { return c.wants(req.ID) })
 	if err != nil {
 		h.log.Warn("assign frame send failed", "runner_id", c.id, "id", req.ID, "error", err)
-		h.takeBack(c, req)
+		sent = h.takeBack(c, req)
+	}
+	if !sent && c.clearJob(req.ID) {
+		h.failDeploy(ctx, req.ID, DeployErrorCancelled)
 	}
 }
 
@@ -670,13 +677,17 @@ func (h *Handler) claim(c *runnerConn, req DeployRequestedEvent) bool {
 }
 
 // takeBack puts a deploy its runner never got at the front of the queue, unless a cancel or the connection's end already
-// settled it.
-func (h *Handler) takeBack(c *runnerConn, req DeployRequestedEvent) {
+// settled it. It reports false for one whose cancel still waits for an answer the runner will never give.
+func (h *Handler) takeBack(c *runnerConn, req DeployRequestedEvent) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if !c.wants(req.ID) {
+		return false
+	}
 	if c.clearJob(req.ID) {
 		h.pending = append([]DeployRequestedEvent{req}, h.pending...)
 	}
+	return true
 }
 
 // free reports whether c is still its runner's connection and has no work. Callers hold h.mu.
@@ -852,6 +863,21 @@ func (h *Handler) prepared(c *runnerConn, req DeployRequestedEvent) {
 	}
 }
 
+// endJobOf fails the deploy a lost connection's runner had. What runs after an unanswered cancel nobody can say.
+func (h *Handler) endJobOf(ctx context.Context, c *runnerConn) {
+	job := c.jobSnapshot()
+	if job == nil {
+		return
+	}
+	reason := "runner disconnected"
+	if !c.wants(job.ID) {
+		reason = "cancelled, and the runner disconnected before it answered"
+	}
+	if c.clearJob(job.ID) {
+		h.failDeploy(ctx, job.ID, reason)
+	}
+}
+
 // readLoop drains inbound frames until close; a dropped mid-job runner fails the job, never requeues it.
 func (h *Handler) readLoop(ctx context.Context, c *runnerConn) {
 	defer func() {
@@ -864,9 +890,7 @@ func (h *Handler) readLoop(ctx context.Context, c *runnerConn) {
 		current := h.removeConn(c)
 		h.endLogSubs(c)
 		h.endShellSubs(c)
-		if job := c.jobSnapshot(); job != nil && c.clearJob(job.ID) {
-			h.failDeploy(ctx, job.ID, "runner disconnected")
-		}
+		h.endJobOf(ctx, c)
 		if id := c.upgradeSnapshot(); id != "" {
 			h.failPendingUpgrade(ctx, id, "runner disconnected")
 		}
@@ -1272,7 +1296,7 @@ func (h *Handler) cancel(ctx context.Context, id string) *runnerConn {
 	}
 	queued := h.unqueue(id)
 	c := h.runningOn(id)
-	if c != nil {
+	if c != nil && !c.askCancel(id) {
 		c.clearJob(id)
 	}
 	if !queued && c == nil {
@@ -1286,6 +1310,10 @@ func (h *Handler) cancel(ctx context.Context, id string) *runnerConn {
 	}
 	if err := h.sendFrame(ctx, c, Frame{Type: FrameCancel, ID: id}); err != nil {
 		h.log.Warn("cancel frame send failed", "runner_id", c.id, "id", id, "error", err)
+	}
+	// Only the runner knows whether the new version has taken over by now, and its result says so.
+	if c.answersCancel {
+		return c
 	}
 	h.failDeploy(ctx, id, DeployErrorCancelled)
 	h.wake(c)
@@ -1369,19 +1397,20 @@ func (h *Handler) sendOff(ctx context.Context, c *runnerConn) {
 
 // sendFrame writes one frame; safe for concurrent callers (writeMu serializes frames).
 func (h *Handler) sendFrame(ctx context.Context, c *runnerConn, f Frame) error {
-	return h.sendFrameIf(ctx, c, f, func() bool { return true })
+	_, err := h.sendFrameIf(ctx, c, f, func() bool { return true })
+	return err
 }
 
 // sendFrameIf is sendFrame for a frame that may be outdated by its turn to be written: it is dropped unless still holds.
-func (h *Handler) sendFrameIf(ctx context.Context, c *runnerConn, f Frame, still func() bool) error {
+func (h *Handler) sendFrameIf(ctx context.Context, c *runnerConn, f Frame, still func() bool) (sent bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, h.cfg.WriteTimeout)
 	defer cancel()
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	if !still() {
-		return nil
+		return false, nil
 	}
-	return wsjson.Write(ctx, c.ws, f)
+	return true, wsjson.Write(ctx, c.ws, f)
 }
 
 func (h *Handler) publish(ctx context.Context, topic string, payload any) {
@@ -1412,7 +1441,7 @@ func (c *runnerConn) lastBeat() time.Time {
 // setJob records the job this runner is executing and when it took it, or clears it with nil.
 func (c *runnerConn) setJob(job *DeployRequestedEvent, startedAt time.Time) {
 	c.jobMu.Lock()
-	c.job, c.jobStartedAt = job, startedAt
+	c.job, c.jobStartedAt, c.cancelAsked = job, startedAt, false
 	c.jobMu.Unlock()
 }
 
@@ -1431,6 +1460,24 @@ func (c *runnerConn) jobSnapshot() *DeployRequestedEvent {
 	c.jobMu.Lock()
 	defer c.jobMu.Unlock()
 	return c.job
+}
+
+// askCancel notes a cancel of job id on a runner that answers it, and reports whether it does.
+func (c *runnerConn) askCancel(id string) bool {
+	c.jobMu.Lock()
+	defer c.jobMu.Unlock()
+	if !c.answersCancel || c.job == nil || c.job.ID != id {
+		return false
+	}
+	c.cancelAsked = true
+	return true
+}
+
+// wants reports whether id is the runner's job and nobody asked to cancel it.
+func (c *runnerConn) wants(id string) bool {
+	c.jobMu.Lock()
+	defer c.jobMu.Unlock()
+	return c.job != nil && c.job.ID == id && !c.cancelAsked
 }
 
 // idle reports whether the runner runs neither a deploy nor an upgrade.

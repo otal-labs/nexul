@@ -46,6 +46,8 @@ A stack adopted by [importing what's already running](/docs/guide/runners/#impor
 
 A deploy also starts on every push to a branch that matches one of the stack's branch deploy rules (see below).
 
+**Cancel deploy** stops a deploy while the old version is still up, and the deploy ends as failed, cancelled. Once the old version has gone down for the new one, a cancel comes too late: the deploy finishes, shows whether the new version came up, and its log says that the cancel came too late. Cancel a second time to end it anyway, for example when Docker hangs: the deploy ends as failed, and which version serves is unknown until the machine's next report. A deploy whose Docker command gives no answer for three hours at that point ends the same way by itself.
+
 ### Deploys without downtime
 
 A service a hostname routes to through a gateway is swapped, not restarted. The runner starts the new container next to the old one, waits for its healthcheck to pass, gives it the old container's name, which is the name the gateway sends traffic to, and then stops the old one. The deploy's log names each step: `start new`, `wait healthy`, `swap` and `stop old`. Connections already open to the old container finish there; during the rename itself, a few tens of milliseconds, a new connection can fail once.

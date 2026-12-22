@@ -99,8 +99,8 @@ type deployCancelIn struct {
 
 func deployCancelTool(s *Service) mcptool.Tool {
 	return mcptool.New("deploy_cancel", "Cancel deploy",
-		"Asks the runner to stop a pending or running deploy; it then lands failed with reason cancelled. Poll "+
-			"deploy_list with its id to see it land. A finished deploy cannot be cancelled.",
+		"Asks the runner to stop a deploy, which lands failed, cancelled. Once the old version is down it "+
+			"goes on unless cancelled again. Poll deploy_list with its id.",
 		mcptool.Hints{},
 		func(ctx context.Context, in deployCancelIn) (any, error) {
 			if err := s.Cancel(ctx, in.ID); err != nil {

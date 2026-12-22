@@ -143,6 +143,7 @@ func NewShellExecutor(cmd CommandRunner, cfg ExecutorConfig, log *slog.Logger) *
 	if cmd == nil {
 		cmd = ShellCommandRunner
 	}
+	cmd = bounded(cmd)
 	streams := cfg.Streams
 	if streams == nil {
 		streams = ShellStreamRunner
@@ -179,19 +180,19 @@ func (e *ShellExecutor) repoBuildAndDeploy(ctx context.Context, req DeployReques
 	defer logs.close()
 	e, req, send, err := e.withSecrets(ctx, req, send, logs)
 	if err != nil {
-		e.failBuild(ctx, req, send, err)
+		e.failBuild(req, send, err)
 		return
 	}
 	checkout, err := e.checkoutPath(req)
 	if err != nil {
-		e.failBuild(ctx, req, send, err)
+		e.failBuild(req, send, err)
 		return
 	}
 
 	tag := e.imageTag(req)
 	steps, err := e.buildSteps(req, checkout, tag)
 	if err != nil {
-		e.failBuild(ctx, req, send, err)
+		e.failBuild(req, send, err)
 		return
 	}
 	for i, st := range steps {
@@ -213,9 +214,6 @@ func (e *ShellExecutor) repoBuildAndDeploy(ctx context.Context, req DeployReques
 			e.log.Warn("build step failed", "id", req.ID, "step", st.label, "error", stepErr)
 			send(Frame{Type: FrameBuildProgress, ID: req.ID, Step: i + 1, Total: len(steps), Log: log})
 			send(Frame{Type: FrameBuildResult, ID: req.ID, Status: BuildStatusFailed, Error: stepErr.Error()})
-			if ctx.Err() != nil {
-				return
-			}
 			send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusFailed, Error: stepErr.Error()})
 			return
 		}
@@ -436,10 +434,6 @@ func (e *ShellExecutor) deployBuilt(ctx context.Context, req DeployRequestedEven
 	send(Frame{Type: FrameDeployProgress, ID: req.ID, Phase: DeployPhaseStarting})
 	if err := e.startBuilt(ctx, req, checkout, logs); err != nil {
 		e.log.Warn("deploy start failed", "id", req.ID, "error", err)
-		if ctx.Err() != nil {
-			// A cancel frame already reports terminal state; reporting again would double-transition it.
-			return
-		}
 		send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusFailed, Error: err.Error()})
 		return
 	}
@@ -477,6 +471,9 @@ func composeArgs(req DeployRequestedEvent, verb ...string) []string {
 // streamed, since the rm and network probes are expected to fail on a first deploy and say nothing useful.
 // The label names the container and image but never the args: env values ride `-e` and are secrets.
 func (e *ShellExecutor) replaceContainer(ctx context.Context, req DeployRequestedEvent, logs *logStream) error {
+	if err := takeOver(ctx); err != nil {
+		return err
+	}
 	// The -next and -old leftovers of a swap the runner died in would otherwise keep running beside it.
 	_ = e.cmd(ctx, "", discardLog, "docker", "rm", "-f", req.StackSlug, req.StackSlug+"-next", req.StackSlug+"-old") //nolint:errcheck // a missing container is the normal answer
 	e.ensureNetwork(ctx, req.Network)
@@ -550,11 +547,9 @@ func sanitizeImageName(name string) string {
 	return b.String()
 }
 
-func (e *ShellExecutor) failBuild(ctx context.Context, req DeployRequestedEvent, send func(Frame), err error) {
+func (e *ShellExecutor) failBuild(req DeployRequestedEvent, send func(Frame), err error) {
 	send(Frame{Type: FrameBuildResult, ID: req.ID, Status: BuildStatusFailed, Error: err.Error()})
-	if ctx.Err() == nil {
-		send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusFailed, Error: err.Error()})
-	}
+	send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusFailed, Error: err.Error()})
 }
 
 // buildStep is one ordered command in a build phase, labelled for progress frames and the deploy log.

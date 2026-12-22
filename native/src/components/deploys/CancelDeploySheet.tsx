@@ -15,7 +15,7 @@ export const CancelDeploySheet = () => {
   return (
     <ConfirmSheet
       title={stack ? `Cancel the deploy of ${stack.name}?` : "Cancel this deploy?"}
-      message="The runner stops this deploy where it is. Start a new deploy from the stack when you want to try again."
+      message="The runner stops the deploy and the old version stays up. If the old version is already down, the deploy goes on, and a second cancel ends it anyway."
       mutation={cancel}
       permission="deploys:write"
       projectId={stack?.project_id || undefined}

@@ -324,7 +324,7 @@ func TestClient_handleUpdate(t *testing.T) {
 		_, cancel := context.WithCancel(context.Background())
 		c.mu.Lock()
 		c.jobID = "d1"
-		c.jobCancel = cancel
+		c.job = &jobStop{end: cancel}
 		c.mu.Unlock()
 		t.Cleanup(cancel)
 
@@ -335,7 +335,7 @@ func TestClient_handleUpdate(t *testing.T) {
 		defer c.mu.Unlock()
 		require.NotNil(t, c.pendingUpdate)
 		assert.Equal(t, frame, *c.pendingUpdate)
-		assert.NotNil(t, c.jobCancel, "handleUpdate must not touch the running job's state")
+		assert.NotNil(t, c.job, "handleUpdate must not touch the running job's state")
 	})
 
 	t.Run("applied immediately when idle", func(t *testing.T) {
@@ -381,7 +381,7 @@ func TestClient_jobFinished(t *testing.T) {
 		frame := Frame{Type: FrameUpdate, Version: "v0.2.0", URL: srv.URL, Sha256: sha}
 		c.mu.Lock()
 		c.jobID = "d1"
-		c.jobCancel = cancel
+		c.job = &jobStop{end: cancel}
 		c.pendingUpdate = &frame
 		c.mu.Unlock()
 
@@ -389,7 +389,7 @@ func TestClient_jobFinished(t *testing.T) {
 		c.applyDeferredUpdate()
 
 		c.mu.Lock()
-		assert.Nil(t, c.jobCancel)
+		assert.Nil(t, c.job)
 		assert.Empty(t, c.jobID)
 		assert.Nil(t, c.pendingUpdate)
 		c.mu.Unlock()
@@ -402,14 +402,14 @@ func TestClient_jobFinished(t *testing.T) {
 		t.Cleanup(cancel)
 		c.mu.Lock()
 		c.jobID = "current"
-		c.jobCancel = cancel
+		c.job = &jobStop{end: cancel}
 		c.mu.Unlock()
 
 		c.jobFinished("stale")
 
 		c.mu.Lock()
 		assert.Equal(t, "current", c.jobID)
-		assert.NotNil(t, c.jobCancel)
+		assert.NotNil(t, c.job)
 		c.mu.Unlock()
 	})
 }

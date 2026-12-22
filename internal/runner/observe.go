@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 )
 
 // containerRef names one container a stack started, before it's inspected: the compose service label (or the
@@ -43,10 +44,16 @@ type inspectResult struct {
 	} `json:"NetworkSettings"`
 }
 
+// observeTimeout bounds a report, which a cancel no longer ends.
+const observeTimeout = 2 * time.Minute
+
 // observe builds the deploy_result services report (spec §4 step 3): every container the stack's strategy
 // started, each inspected for its live status, networks and ports. An inspect failure is logged and
 // that container is skipped — the deploy already succeeded, a thin report beats failing a healthy deploy.
 func (e *ShellExecutor) observe(ctx context.Context, req DeployRequestedEvent) []ObservedService {
+	// A job ended after its new version had taken over is still healthy, and its page must show what runs.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), observeTimeout)
+	defer cancel()
 	refs := e.containerRefs(ctx, req)
 	services := make([]ObservedService, 0, len(refs))
 	for _, ref := range refs {

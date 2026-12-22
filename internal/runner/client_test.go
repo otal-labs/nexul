@@ -354,7 +354,7 @@ func TestClient_ExecutesAssignedUpgrade(t *testing.T) {
 	require.Eventually(t, func() bool {
 		client.mu.Lock()
 		defer client.mu.Unlock()
-		return client.jobID == "" && client.jobCancel == nil
+		return client.jobID == "" && client.job == nil
 	}, time.Second, 5*time.Millisecond, "jobFinished must clear the job slot once upgrade_result is sent")
 
 	cancel()

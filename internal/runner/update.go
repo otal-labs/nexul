@@ -28,13 +28,13 @@ func (c *Client) handleUpdate(frame Frame) {
 	c.applyDeferredUpdate()
 }
 
-// jobFinished marks the runner idle once id's job sent its result frame. Guarded on id still matching the current job so a
+// jobFinished marks the runner idle once id's job sent its result frame or returned. Guarded on id still matching the current job so a
 // stale send from a job startJob already superseded can't clear the new job's state (mirrors cancelJob's own id guard).
 func (c *Client) jobFinished(id string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.jobID == id {
-		c.jobCancel = nil
+		c.job = nil
 		c.jobID = ""
 	}
 }
@@ -42,11 +42,11 @@ func (c *Client) jobFinished(id string) {
 // jobRunning reports whether a job or a teardown runs, a cancelled job that has not returned included. Callers hold c.mu.
 func (c *Client) jobRunning() bool {
 	if c.jobDone == nil {
-		return c.jobCancel != nil
+		return c.job != nil
 	}
 	select {
 	case <-c.jobDone:
-		return c.jobCancel != nil
+		return c.job != nil
 	default:
 		return true
 	}
