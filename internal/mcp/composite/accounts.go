@@ -166,10 +166,14 @@ func accountUpdateTool(a AccountStatusSetter, t Team, m SignInMover) mcptool.Too
 				return nil, fmt.Errorf("%w: send status, workspaces, remove_workspace_ids, sso_from, or expect_sign_in", apperrs.ErrInvalid)
 			}
 			actor := accountActor(ctx)
-			var left ownersLeft
-			if in.Status == auth.AccountDisabled {
-				left = leavesWithoutOwner(ctx, t, actor, in.ID)
+			var shutOut []string
+			if in.SSOFrom != "" {
+				shutOut = append(shutOut, in.SSOFrom)
 			}
+			if in.Status == auth.AccountDisabled {
+				shutOut = append(shutOut, in.ID)
+			}
+			left := leavesWithoutOwner(ctx, t, actor, shutOut...)
 			applied, err := runSteps(ctx, accountUpdateSteps(a, t, m, actor, in))
 			if err != nil {
 				return nil, err
@@ -196,15 +200,21 @@ func accountDeleteTool(a AccountStatusSetter, t Team) mcptool.Tool {
 }
 
 // leavesWithoutOwner is read before the change takes the ownership; a failed read never stops shutting an account out.
-func leavesWithoutOwner(ctx context.Context, t Team, actor, id string) ownersLeft {
-	left, err := t.LeavesWithoutOwner(ctx, actor, id)
-	if err != nil {
-		return ownersLeft{WithoutOwnerUnchecked: true}
+func leavesWithoutOwner(ctx context.Context, t Team, actor string, accountIDs ...string) ownersLeft {
+	var out ownersLeft
+	all := tenancy.WithoutOwner{Workspaces: []tenancy.NamedWorkspace{}}
+	for _, id := range accountIDs {
+		left, err := t.LeavesWithoutOwner(ctx, actor, id)
+		if err != nil {
+			out.WithoutOwnerUnchecked = true
+			continue
+		}
+		all.Workspaces, all.Others = append(all.Workspaces, left.Workspaces...), all.Others+left.Others
 	}
-	if len(left.Workspaces)+left.Others == 0 {
-		return ownersLeft{}
+	if len(all.Workspaces)+all.Others > 0 {
+		out.WithoutOwner = &all
 	}
-	return ownersLeft{WithoutOwner: left}
+	return out
 }
 
 func accountUpdateSteps(a AccountStatusSetter, t Team, m SignInMover, actor string, in accountUpdateIn) []step {

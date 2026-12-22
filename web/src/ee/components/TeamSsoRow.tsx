@@ -1,12 +1,14 @@
 import { ArrowRightLeft } from "lucide-react";
 
+import { ownerNote } from "@nexul/client-core/accessReview";
+
 import { Microheader } from "@/components/Microheader";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useMoveSsoSignIn, usePublicSso } from "@/ee/hooks/SsoHooks";
 import { useHasInstancePermission } from "@/hooks/AccessHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
-import { useFetchTeam } from "@/hooks/TeamHooks";
+import { useFetchTeam, useReadWithoutOwner } from "@/hooks/TeamHooks";
 import type { TeamPerson } from "@/models/Team";
 import { loginHandle } from "@/models/User";
 import { personName } from "@/utils/TeamUtility";
@@ -24,6 +26,7 @@ export const TeamSsoRow = ({ person }: { person: TeamPerson }) => {
   const { data: team } = useFetchTeam();
   const canMove = useHasInstancePermission("sign_ins:move");
   const move = useMoveSsoSignIn();
+  const withoutOwner = useReadWithoutOwner();
   const { open: confirm } = useConfirmationDialog();
   if (!sso?.active) return null;
   const linked = providersOf(person).includes(sso.protocol);
@@ -32,9 +35,10 @@ export const TeamSsoRow = ({ person }: { person: TeamPerson }) => {
   const name = personName(person);
 
   const moveFrom = async (duplicate: TeamPerson) => {
+    const left = await withoutOwner.mutateAsync(duplicate.id).catch(() => undefined);
     const ok = await confirm({
       title: `Move ${loginHandle(duplicate.login)} to ${name}?`,
-      message: `Signing in through ${sso.name} as ${duplicate.login} opens ${name}'s account from now on. The other account is disabled and signed out, and what it made stays.`,
+      message: `Signing in through ${sso.name} as ${duplicate.login} opens ${name}'s account from now on. The other account is disabled and signed out, and what it made stays.${ownerNote(left)}`,
       confirmLabel: "Move sign-in",
     });
     if (ok) move.mutate({ from: duplicate.id, to: person.id });
@@ -47,7 +51,7 @@ export const TeamSsoRow = ({ person }: { person: TeamPerson }) => {
       {!linked && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="sm" loading={move.isPending}>
+            <Button type="button" variant="outline" size="sm" loading={move.isPending || withoutOwner.isPending}>
               <ArrowRightLeft aria-hidden />
               Move from another account
             </Button>

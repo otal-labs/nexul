@@ -615,7 +615,8 @@ func (s *Service) UpdateMemberRoles(ctx context.Context, actorID, workspaceID, u
 	return nil
 }
 
-// LeavesWithoutOwner is the live workspaces userID is the one active Owner of, for whoever may disable or remove accounts.
+// LeavesWithoutOwner is the live workspaces userID is the one active Owner of, for whoever may disable or remove
+// accounts, or move a sign-in, which disables the account it leaves.
 // It names those actorID is in, every one for a holder of accounts:read, and counts the rest.
 func (s *Service) LeavesWithoutOwner(ctx context.Context, actorID, userID string) (*WithoutOwner, error) {
 	holds := func(action permissions.Action) (bool, error) {
@@ -625,16 +626,16 @@ func (s *Service) LeavesWithoutOwner(ctx context.Context, actorID, userID string
 		}
 		return ok, nil
 	}
-	disables, err := holds(permissions.AccountsWrite)
-	if err != nil {
-		return nil, err
+	shutsOut := false
+	for _, action := range []permissions.Action{permissions.AccountsWrite, permissions.AccountsDelete, permissions.SignInsMove} {
+		held, err := holds(action)
+		if err != nil {
+			return nil, err
+		}
+		shutsOut = shutsOut || held
 	}
-	removes, err := holds(permissions.AccountsDelete)
-	if err != nil {
-		return nil, err
-	}
-	if !disables && !removes {
-		return nil, fmt.Errorf("%w: accounts:write or accounts:delete required", apperrs.ErrForbidden)
+	if !shutsOut {
+		return nil, fmt.Errorf("%w: accounts:write, accounts:delete or sign_ins:move required", apperrs.ErrForbidden)
 	}
 	everyone, err := holds(permissions.AccountsRead)
 	if err != nil {
