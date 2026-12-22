@@ -35,6 +35,7 @@ var wholeLists = map[string]string{
 	"mention_search":            "bounded by N: mentionSearchScan hits, or the refs the caller sent",
 	"permission_overwrite_list": "bounded by the team: one resource's rules, at most one per person and one per role (TestRows_PermissionOverwriteListReadsOnlyItsRulesPeople)",
 	"play_list":                 "configuration rows: a workspace's plays",
+	"stack_list":                "bounded by N: with templates, the service templates bundled in the binary; its stacks page in SQL",
 	"pipeline_list":             "configuration rows: a workspace's pipelines, 100 at most",
 	"project_list":              "configuration rows: a workspace's projects",
 	"pull_request_list":         "external API: the git provider's newest prScan pull requests",
