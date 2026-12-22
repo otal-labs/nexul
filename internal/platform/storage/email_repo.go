@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/deploy"
@@ -12,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
@@ -265,23 +267,26 @@ func (r *EmailRepo) SetProjectToken(ctx context.Context, projectID, token, by st
 	})
 }
 
-// takeStaleClaim ends a claim a crash cut off: it names the ticket that was written before the crash and returns its id,
-// or drops the claim so the mail is filed anew.
-func takeStaleClaim(ctx context.Context, q *sqlcgen.Queries, c email.Claim, receivedAt int64) (string, error) {
-	ticketID, err := q.FindTicketOfCutOffMail(ctx, sqlcgen.FindTicketOfCutOffMailParams{Sender: c.Sender, Title: c.Title, ReceivedAt: receivedAt})
-	if errors.Is(err, sql.ErrNoRows) {
-		if err := q.DeleteEmailInboundClaim(ctx, c.MessageID); err != nil {
-			return "", fmt.Errorf("take a stale claim: %w", err)
-		}
-		return "", nil
-	}
+// settleClaim ends a claim whose filing did not say how it went: it names the ticket the mail would have made when that was
+// written after all, and otherwise keeps the claim as one try, so the mail is filed anew and the caps still count it.
+func settleClaim(ctx context.Context, q *sqlcgen.Queries, c email.Claim) (string, error) {
+	written, err := q.MailedTicketExists(ctx, c.TicketID)
 	if err != nil {
 		return "", fmt.Errorf("find the ticket of a cut off mail: %w", err)
 	}
-	if err := q.SetEmailInboundTicket(ctx, sqlcgen.SetEmailInboundTicketParams{TicketID: ticketID, MessageID: c.MessageID}); err != nil {
-		return "", fmt.Errorf("record filed mail: %w", err)
+	if written {
+		if err := q.SetEmailInboundTicket(ctx, sqlcgen.SetEmailInboundTicketParams{TicketID: c.TicketID, MessageID: c.MessageID}); err != nil {
+			return "", fmt.Errorf("record filed mail: %w", err)
+		}
+		return c.TicketID, nil
 	}
-	return ticketID, nil
+	if err := q.KeepEmailInboundTry(ctx, sqlcgen.KeepEmailInboundTryParams{TryID: ids.New(), MessageID: c.MessageID}); err != nil {
+		return "", fmt.Errorf("release received mail: %w", err)
+	}
+	if err := q.DeleteEmailInboundTries(ctx, c.At.Add(-email.TryWindow).Unix()); err != nil {
+		return "", fmt.Errorf("clear old tries: %w", err)
+	}
+	return "", nil
 }
 
 // Claim records a mail for its project in one transaction: ErrConflict with the ticket it filed when its Message-ID
@@ -301,16 +306,16 @@ func (r *EmailRepo) Claim(ctx context.Context, c email.Claim, caps email.Caps) (
 			return fmt.Errorf("%w: this mail was received before", apperrs.ErrConflict)
 		}
 		if err == nil {
-			filed, err = takeStaleClaim(ctx, q, c, prior.ReceivedAt)
+			filed, err = settleClaim(ctx, q, c)
 			if adopted = filed != ""; err != nil || adopted {
 				return err
 			}
 		}
-		n, err := q.CountEmailInboundRecent(ctx, sqlcgen.CountEmailInboundRecentParams{Sender: c.Sender, ProjectID: c.ProjectID, Since: caps.Since.Unix()})
+		err = underCaps(caps, email.CapProject, func(triesSince int64) (int64, int64, int64, error) {
+			n, err := q.CountEmailInboundRecent(ctx, sqlcgen.CountEmailInboundRecentParams{Sender: c.Sender, ProjectID: c.ProjectID, Since: caps.Since.Unix(), TriesSince: triesSince})
+			return n.FromSender, n.ToProject, n.Total, err
+		})
 		if err != nil {
-			return fmt.Errorf("count recent mail: %w", err)
-		}
-		if err := overCap(n.FromSender, n.ToProject, n.Total, caps, email.CapProject); err != nil {
 			return err
 		}
 		err = q.InsertEmailInbound(ctx, sqlcgen.InsertEmailInboundParams{MessageID: c.MessageID, ProjectID: c.ProjectID, Sender: c.Sender, ReceivedAt: c.At.Unix()})
@@ -323,6 +328,25 @@ func (r *EmailRepo) Claim(ctx context.Context, c email.Claim, caps email.Caps) (
 		return filed, fmt.Errorf("%w: this mail was filed before a crash", apperrs.ErrConflict)
 	}
 	return filed, err
+}
+
+// underCaps holds a mail to the caps: by what was filed it is a CapError, and by the last minutes' tries that filed nothing
+// too it is ErrTriesSpent, since that mail was not refused and is wanted later.
+func underCaps(caps email.Caps, target email.Cap, count func(triesSince int64) (fromSender, toTarget, total int64, err error)) error {
+	for _, triesSince := range []int64{math.MaxInt64, caps.TriesSince.Unix()} {
+		fromSender, toTarget, total, err := count(triesSince)
+		if err != nil {
+			return fmt.Errorf("count recent mail: %w", err)
+		}
+		err = overCap(fromSender, toTarget, total, caps, target)
+		if err != nil && triesSince != math.MaxInt64 {
+			return email.ErrTriesSpent
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // overCap names the first cap the last hour's mail reached; target is the project's or the channel's cap.
@@ -385,7 +409,17 @@ func (r *EmailRepo) Filed(ctx context.Context, messageID, ticketID string) error
 	})
 }
 
-// Release drops a claim that filed nothing, so the relay's retry can file it.
+// Failed ends the claim of a mail whose filing failed: it returns the ticket when that was written after all, and
+// otherwise lets the relay's retry file it, counted as one try.
+func (r *EmailRepo) Failed(ctx context.Context, c email.Claim) (ticketID string, err error) {
+	err = r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		ticketID, err = settleClaim(ctx, r.q.WithTx(tx), c)
+		return err
+	})
+	return ticketID, err
+}
+
+// Release drops the claim of a mail that was refused, which files nothing and is no try.
 func (r *EmailRepo) Release(ctx context.Context, messageID string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if err := r.q.WithTx(tx).DeleteEmailInboundClaim(ctx, messageID); err != nil {

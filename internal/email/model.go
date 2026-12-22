@@ -103,15 +103,17 @@ type Claim struct {
 	MessageID string
 	ProjectID string
 	Sender    string
-	// Title is the ticket's, which finds one a crash cut off from its claim.
-	Title string
-	At    time.Time
+	// TicketID is the id the mail's ticket gets, which finds one that was written before a crash or an error; "" for a reply.
+	TicketID string
+	At       time.Time
 }
 
 // Caps bound how much mail files tickets, counted from Since; a claim older than StaleBefore that filed nothing is taken
 // again.
 type Caps struct {
-	Since       time.Time
+	Since time.Time
+	// TriesSince is from when a try that filed nothing counts too.
+	TriesSince  time.Time
 	StaleBefore time.Time
 	PerSender   int
 	PerProject  int
@@ -149,6 +151,8 @@ func (e CapError) Error() string {
 
 // Filing is the ticket a mail becomes; the desk adds the email label and the reporter that names Sender.
 type Filing struct {
+	// TicketID is the id the ticket is given.
+	TicketID    string
 	ProjectID   string
 	Title       string
 	Body        string

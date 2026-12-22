@@ -9,6 +9,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -27,15 +28,15 @@ func (r *EmailRepo) ClaimChannel(ctx context.Context, c email.ChannelClaim, caps
 			return fmt.Errorf("%w: this mail was received before", apperrs.ErrConflict)
 		}
 		if err == nil {
-			if err := q.DeleteEmailChannelClaim(ctx, sqlcgen.DeleteEmailChannelClaimParams{MessageID: c.MessageID, BotID: c.BotID}); err != nil {
-				return fmt.Errorf("take a stale claim: %w", err)
+			if err := keepChannelTry(ctx, q, c); err != nil {
+				return err
 			}
 		}
-		n, err := q.CountEmailChannelRecent(ctx, sqlcgen.CountEmailChannelRecentParams{Sender: c.Sender, BotID: c.BotID, Since: caps.Since.Unix()})
+		err = underCaps(caps, email.CapChannel, func(triesSince int64) (int64, int64, int64, error) {
+			n, err := q.CountEmailChannelRecent(ctx, sqlcgen.CountEmailChannelRecentParams{Sender: c.Sender, BotID: c.BotID, Since: caps.Since.Unix(), TriesSince: triesSince})
+			return n.FromSender, n.ToChannel, n.Total, err
+		})
 		if err != nil {
-			return fmt.Errorf("count recent mail: %w", err)
-		}
-		if err := overCap(n.FromSender, n.ToChannel, n.Total, caps, email.CapChannel); err != nil {
 			return err
 		}
 		err = q.InsertEmailChannelInbound(ctx, sqlcgen.InsertEmailChannelInboundParams{MessageID: c.MessageID, BotID: c.BotID, Sender: c.Sender, ReceivedAt: c.At.Unix()})
@@ -57,7 +58,23 @@ func (r *EmailRepo) PostedChannel(ctx context.Context, messageID, botID, postedI
 	})
 }
 
-// ReleaseChannel drops a claim that posted nothing, so the relay's retry can post it.
+// keepChannelTry frees the mail of a claim that posted nothing and keeps the claim as one try, which the caps count.
+func keepChannelTry(ctx context.Context, q *sqlcgen.Queries, c email.ChannelClaim) error {
+	if err := q.KeepEmailChannelTry(ctx, sqlcgen.KeepEmailChannelTryParams{TryID: ids.New(), MessageID: c.MessageID, BotID: c.BotID}); err != nil {
+		return fmt.Errorf("release received mail: %w", err)
+	}
+	if err := q.DeleteEmailChannelTries(ctx, c.At.Add(-email.TryWindow).Unix()); err != nil {
+		return fmt.Errorf("clear old tries: %w", err)
+	}
+	return nil
+}
+
+// FailedChannel lets the relay's retry post a mail whose post failed, counted as one try.
+func (r *EmailRepo) FailedChannel(ctx context.Context, c email.ChannelClaim) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error { return keepChannelTry(ctx, r.q.WithTx(tx), c) })
+}
+
+// ReleaseChannel drops the claim of a mail that was refused, which posts nothing and is no try.
 func (r *EmailRepo) ReleaseChannel(ctx context.Context, messageID, botID string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if err := r.q.WithTx(tx).DeleteEmailChannelClaim(ctx, sqlcgen.DeleteEmailChannelClaimParams{MessageID: messageID, BotID: botID}); err != nil {

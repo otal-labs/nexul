@@ -227,6 +227,8 @@ func (s *Service) SetTicketTypes(t TicketTypes) { s.types = t }
 
 // CreateOptions carries a new ticket's optional metadata; a bug needs OriginID (where it was found) or OriginUnknown.
 type CreateOptions struct {
+	// ID is the ticket's when whoever files it must find it again after a crash, a new one when empty.
+	ID            string
 	CategoryID    string
 	TypeID        string
 	Tester        string
@@ -315,7 +317,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, body, docID, dev
 	}
 	now := s.now().UTC()
 	t := &Ticket{
-		ID:          ids.New(),
+		ID:          cmp.Or(opt.ID, ids.New()),
 		ProjectID:   projectID,
 		CategoryID:  strings.TrimSpace(opt.CategoryID),
 		TypeID:      opt.TypeID,

@@ -34,7 +34,7 @@ type mailDesk struct {
 }
 
 func (d mailDesk) FileMail(ctx context.Context, f email.Filing) (string, error) {
-	t, err := d.desk.fileInBacklog(ctx, f.ProjectID, f.Title, f.Body, "", tickets.Reporter{Kind: tickets.ReporterKindEmail, Source: f.Sender}, false)
+	t, err := d.desk.fileInBacklog(ctx, f.TicketID, f.ProjectID, f.Title, f.Body, "", tickets.Reporter{Kind: tickets.ReporterKindEmail, Source: f.Sender}, false)
 	if err != nil {
 		return "", err
 	}
@@ -104,7 +104,7 @@ type intakeDesk struct {
 }
 
 func (d intakeDesk) FileIntake(ctx context.Context, projectID string, sub tickets.IntakeSubmission) (string, error) {
-	t, err := d.desk.fileInBacklog(ctx, projectID, sub.Title, sub.Description, "", tickets.Reporter{Kind: tickets.ReporterKindForm, Source: sub.Email}, false, sub.Cap)
+	t, err := d.desk.fileInBacklog(ctx, "", projectID, sub.Title, sub.Description, "", tickets.Reporter{Kind: tickets.ReporterKindForm, Source: sub.Email}, false, sub.Cap)
 	if err != nil {
 		return "", err
 	}

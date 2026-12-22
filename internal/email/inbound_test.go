@@ -135,7 +135,9 @@ func TestReceive_FilesEachMailOnceUnderTheSenderCap(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, email.Receipt{Outcome: email.OutcomeDuplicate, TicketID: "ticket-1"}, again)
 
-	for i := 1; i < email.PerSenderHour; i++ {
+	f.now = f.now.Add(61 * time.Minute)
+	d.filed = nil
+	for i := 1; i <= email.PerSenderHour; i++ {
 		got, err := f.svc.Receive(ctx, signed(addr, mailFrom("Alice@Example.com", fmt.Sprintf("m%d@example.com", i), "more"), f.now, secret))
 		require.NoError(t, err)
 		require.Equal(t, email.OutcomeFiled, got.Outcome)
@@ -304,28 +306,104 @@ func TestReceive_TakesAgainAMailWhoseFilingCrashed(t *testing.T) {
 	assert.Len(t, d.filed, 1)
 }
 
-// The server stopped after the ticket was written and before the mail's record named it: the mail posted again is that
-// ticket, never a second one. Another mail's ticket from the same sender is not it.
-func TestReceive_AMailWhoseTicketACrashLeftUnrecorded_IsThatTicket(t *testing.T) {
+// written puts the ticket of f in the database, as the real desk does.
+func (f *fixture) written(t *testing.T, id string) {
+	t.Helper()
+	_, err := f.db.Exec(`INSERT INTO tickets (id, project_id, title, body, status, position, reporter_kind, reporter_source, created_at, updated_at)
+		VALUES (?, 'project-general', 'Printer on fire', '', 'open', (SELECT COUNT(*) FROM tickets), 'email', 'alice@example.com', ?, ?)`, id, f.now.Unix(), f.now.Unix())
+	require.NoError(t, err)
+}
+
+// hookDesk files a mail as file says.
+type hookDesk struct {
+	*desk
+	file func(email.Filing) (string, error)
+}
+
+func (d *hookDesk) FileMail(_ context.Context, f email.Filing) (string, error) { return d.file(f) }
+
+// The ticket is written and what follows fails: the server stops before the mail's record names it, or the desk answers
+// an error. The mail is that ticket, never a second one.
+func TestReceive_AMailWhoseTicketWasWrittenBeforeAFailure_IsThatTicket(t *testing.T) {
+	t.Run("the server stops", func(t *testing.T) {
+		f, d, addr := inbound(t)
+		var id string
+		f.svc.SetDesk(&hookDesk{desk: d, file: func(m email.Filing) (string, error) {
+			id = m.TicketID
+			f.written(t, id)
+			panic("killed")
+		}})
+		assert.Panics(t, func() { f.post(t, addr, "alice@example.com", "m1@example.com") })
+		f.now = f.now.Add(email.StaleClaim + time.Second)
+
+		got := f.post(t, addr, "alice@example.com", "m1@example.com")
+
+		assert.Equal(t, email.Receipt{Outcome: email.OutcomeDuplicate, TicketID: id}, got)
+	})
+	t.Run("an error after the write", func(t *testing.T) {
+		f, d, addr := inbound(t)
+		var id string
+		f.svc.SetDesk(&hookDesk{desk: d, file: func(m email.Filing) (string, error) {
+			id = m.TicketID
+			f.written(t, id)
+			return "", errors.New("get ticket: disk I/O error")
+		}})
+
+		got := f.post(t, addr, "alice@example.com", "m1@example.com")
+		assert.Equal(t, email.Receipt{Outcome: email.OutcomeFiled, TicketID: id}, got)
+		got = f.post(t, addr, "alice@example.com", "m1@example.com")
+		assert.Equal(t, email.Receipt{Outcome: email.OutcomeDuplicate, TicketID: id}, got)
+	})
+}
+
+// A mail was cut off before its ticket was written, and another of the same sender and subject, an alert that repeats, is
+// being filed when the first comes again: each gets its own ticket.
+func TestReceive_ACutOffMail_NeverTakesAnotherMailsTicket(t *testing.T) {
 	f, d, addr := inbound(t)
-	store := storage.New(f.db, []byte("0123456789abcdef0123456789abcdef"))
-	caps := email.Caps{Since: f.now.Add(-time.Hour), StaleBefore: f.now.Add(-email.StaleClaim), PerSender: 10, PerProject: 60, PerInstance: 200}
-	for _, id := range []string{"crash@example.com", "other@example.com"} {
-		_, err := store.Email.Claim(t.Context(), email.Claim{MessageID: id, ProjectID: "project-general", Sender: "alice@example.com", Title: "Printer on fire", At: f.now}, caps)
-		require.NoError(t, err)
+	filing := func(m email.Filing) (string, error) {
+		f.written(t, m.TicketID)
+		return m.TicketID, nil
 	}
-	require.NoError(t, store.Email.Filed(t.Context(), "other@example.com", "t-other"))
-	for position, id := range []string{"t-other", "t-crash"} {
-		_, err := f.db.Exec(`INSERT INTO tickets (id, project_id, title, body, status, position, reporter_kind, reporter_source, created_at, updated_at)
-			VALUES (?, 'project-general', 'Printer on fire', '', 'open', ?, 'email', 'alice@example.com', ?, ?)`, id, position, f.now.Unix(), f.now.Unix())
-		require.NoError(t, err)
-	}
-
+	f.svc.SetDesk(&hookDesk{desk: d, file: func(email.Filing) (string, error) { panic("killed") }})
+	assert.Panics(t, func() { f.post(t, addr, "alice@example.com", "a@example.com") })
 	f.now = f.now.Add(email.StaleClaim + time.Second)
-	got := f.post(t, addr, "alice@example.com", "crash@example.com")
+	var a email.Receipt
+	f.svc.SetDesk(&hookDesk{desk: d, file: func(m email.Filing) (string, error) {
+		id, err := filing(m)
+		f.svc.SetDesk(&hookDesk{desk: d, file: filing})
+		a = f.post(t, addr, "alice@example.com", "a@example.com")
+		return id, err
+	}})
 
-	assert.Equal(t, email.Receipt{Outcome: email.OutcomeDuplicate, TicketID: "t-crash"}, got)
-	assert.Empty(t, d.filed)
+	b := f.post(t, addr, "alice@example.com", "b@example.com")
+
+	assert.Equal(t, []email.Outcome{email.OutcomeFiled, email.OutcomeFiled}, []email.Outcome{a.Outcome, b.Outcome})
+	assert.NotEqual(t, a.TicketID, b.TicketID)
+}
+
+// While filing fails, a sender gets as many tries in five minutes as the cap lets through tickets. Past that a mail is asked
+// for again, not dropped, since nothing was wrong with it.
+func TestReceive_WhileFilingFails_TriesCountTowardsTheCap(t *testing.T) {
+	f, d, addr := inbound(t)
+	tries := 0
+	f.svc.SetDesk(&hookDesk{desk: d, file: func(email.Filing) (string, error) {
+		tries++
+		return "", errors.New("database is locked")
+	}})
+	post := func(i int) (email.Receipt, error) {
+		return f.svc.Receive(t.Context(), signed(addr, mailFrom("alice@example.com", fmt.Sprintf("m%d@example.com", i), "hi"), f.now, secret))
+	}
+	for i := range 2 * email.PerSenderHour {
+		_, err := post(i / 2)
+		require.ErrorIs(t, err, apperrs.ErrRetryable)
+	}
+	assert.Equal(t, email.PerSenderHour, tries)
+
+	f.svc.SetDesk(d)
+	f.now = f.now.Add(email.TryWindow + time.Second)
+	got, err := post(0)
+	require.NoError(t, err)
+	assert.Equal(t, email.OutcomeFiled, got.Outcome, "five minutes later the mail is let in")
 }
 
 // slowDesk files a mail only once release closes, so a test can act while the ticket is being written.

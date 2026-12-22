@@ -54,6 +54,12 @@ func TestInboundEmail_AHostileMailFilesOneQuietTicket(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, email.Receipt{Outcome: email.OutcomeDuplicate, TicketID: got.TicketID}, again)
 
+	_, err = f.db.Exec(`UPDATE email_inbound SET ticket_id = '', received_at = received_at - 600`)
+	require.NoError(t, err, "as when the server stops between the ticket and the mail's record")
+	again, err = f.svc.emailSvc.Receive(context.Background(), delivery())
+	require.NoError(t, err)
+	assert.Equal(t, email.Receipt{Outcome: email.OutcomeDuplicate, TicketID: got.TicketID}, again, "the mail is still its own ticket")
+
 	tk, err := f.svc.ticketsSvc.Get(owner, got.TicketID)
 	require.NoError(t, err)
 	assert.Equal(t, tickets.Reporter{Kind: tickets.ReporterKindEmail, Source: "u-owner@example.com"}, tk.Reporter)

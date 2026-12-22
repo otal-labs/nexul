@@ -66,13 +66,17 @@ func (s *Service) post(ctx context.Context, in Inbound, token string, raw []byte
 // postClaimed claims a mail the channel takes, within its caps and once per Message-ID, and posts it as the channel's bot.
 func (s *Service) postClaimed(ctx context.Context, ch Channel, m mail.Inbound) (Receipt, error) {
 	now := s.cfg.Now().UTC()
-	posted, err := s.cfg.Repo.ClaimChannel(ctx, ChannelClaim{MessageID: m.MessageID, BotID: ch.BotID, Sender: m.From, At: now}, channelCaps(now))
+	claim := ChannelClaim{MessageID: m.MessageID, BotID: ch.BotID, Sender: m.From, At: now}
+	posted, err := s.cfg.Repo.ClaimChannel(ctx, claim, channelCaps(now))
 	var capped CapError
 	if errors.As(err, &capped) {
 		return s.channelDropped(ctx, ch.BotID, capped.Error())
 	}
 	if errors.Is(err, apperrs.ErrConflict) {
 		return s.receivedBefore(ctx, Receipt{Outcome: OutcomeDuplicate, MessageID: posted})
+	}
+	if errors.Is(err, ErrTriesSpent) {
+		return Receipt{}, s.sendAgain(ctx, err)
 	}
 	if err != nil {
 		return Receipt{}, err
@@ -85,7 +89,7 @@ func (s *Service) postClaimed(ctx context.Context, ch Channel, m mail.Inbound) (
 		return s.channelDropped(ctx, ch.BotID, "the person who made the address may no longer post in its channel")
 	}
 	if id == "" {
-		return Receipt{}, s.sendAgain(ctx, errors.Join(err, s.cfg.Repo.ReleaseChannel(ctx, m.MessageID, ch.BotID)))
+		return Receipt{}, s.sendAgain(ctx, errors.Join(err, s.cfg.Repo.FailedChannel(ctx, claim)))
 	}
 	if err != nil {
 		s.cfg.Logger.WarnContext(ctx, "mail posted without all its files", "bot_id", ch.BotID, "message_id", id, "error", err)
@@ -129,7 +133,7 @@ func allowed(senders []string, from string) bool {
 }
 
 func channelCaps(now time.Time) Caps {
-	return Caps{Since: now.Add(-time.Hour), StaleBefore: now.Add(-StaleClaim), PerSender: PerSenderHour, PerProject: PerChannelHour, PerInstance: ChannelsHour}
+	return Caps{Since: now.Add(-time.Hour), TriesSince: now.Add(-TryWindow), StaleBefore: now.Add(-StaleClaim), PerSender: PerSenderHour, PerProject: PerChannelHour, PerInstance: ChannelsHour}
 }
 
 // channelDropped logs why a mail posted nothing, without its sender or text, and counts it on the bot's address, where
