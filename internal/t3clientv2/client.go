@@ -148,6 +148,22 @@ type settleCommand struct {
 	ThreadID  string `json:"threadId"`
 }
 
+// SessionFolder implements harness.FolderTeller: the worktree T3 bound the thread to.
+func (h *Harness) SessionFolder(ctx context.Context, target harness.Target) (folder string, err error) {
+	c, err := h.connect(ctx, target.Session)
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		err = errors.Join(err, c.Close())
+	}()
+	p, err := readProjection(ctx, c, target.SessionID)
+	if err != nil || p.Thread.WorktreePath == nil {
+		return "", err
+	}
+	return *p.Thread.WorktreePath, nil
+}
+
 // Settle implements harness.Client; handed-off child threads are hidden by T3 itself, so only target's thread settles.
 func (h *Harness) Settle(ctx context.Context, target harness.Target) (err error) {
 	if target.SessionID == "" {

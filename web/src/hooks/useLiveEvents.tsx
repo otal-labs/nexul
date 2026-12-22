@@ -85,6 +85,7 @@ import { topologyFollower } from "@/hooks/TopologyHooks";
 import { attemptFollower } from "@/hooks/AttemptHooks";
 import { goalRunFollower } from "@/hooks/GoalRunHooks";
 import { pipelineFollower } from "@/hooks/PipelineHooks";
+import { playCaseFollower } from "@/hooks/PlayCaseHooks";
 import { playQueueFollower } from "@/hooks/PlayQueueHooks";
 import { runCapsFollower } from "@/hooks/RunCapsHooks";
 import { trailFollower } from "@/hooks/TrailHooks";
@@ -209,6 +210,7 @@ const followers: LiveFollower[] = [
   goalRunFollower,
   pipelineFollower,
   attemptFollower,
+  playCaseFollower,
   runCapsFollower,
   voiceFollower,
   welcomeFollower,

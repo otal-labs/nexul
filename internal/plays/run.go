@@ -344,23 +344,29 @@ type Runner struct {
 	pipelines PipelineRepo
 	roles     RoleReader
 	attempts  AttemptRepo
-	projects  ProjectLookup
-	harness   HarnessResolver
-	memories  MemoryReader
-	threads   Threads
-	turns     TurnRunner
-	live      LivePublisher
-	users     UserReader
-	links     LinkReader
-	answers   InterviewAnswers
-	checkouts Checkouts
-	queue     QueueRepo
-	facts     FactReader
-	pulls     PullRequestReader
-	stacks    StackReader
-	log       *slog.Logger
-	now       func() time.Time
-	silence   time.Duration
+	cases     CaseRepo
+	caseAgent CaseAgent
+	// caseStops holds the caseStop of each case run going, by its id.
+	caseStops sync.Map
+	// caseEnding holds the runs whose left agent is being stopped now.
+	caseEnding sync.Map
+	projects   ProjectLookup
+	harness    HarnessResolver
+	memories   MemoryReader
+	threads    Threads
+	turns      TurnRunner
+	live       LivePublisher
+	users      UserReader
+	links      LinkReader
+	answers    InterviewAnswers
+	checkouts  Checkouts
+	queue      QueueRepo
+	facts      FactReader
+	pulls      PullRequestReader
+	stacks     StackReader
+	log        *slog.Logger
+	now        func() time.Time
+	silence    time.Duration
 	// kick wakes the queue's dispatcher; one buffered kick is enough, since a pass reads everything due.
 	kick chan struct{}
 	// scheduleKick wakes the scheduler to read the schedules again.

@@ -22,6 +22,7 @@ internal/platform/storage/invitations_repo.go:invitationGrantActions 1 # the rol
 internal/platform/storage/invitations_repo.go:readInvitation 2 # the roles and workspaces one invitation grants
 internal/platform/storage/ticket_merges_repo.go:notMerged 1 # the two tickets of one merge
 internal/platform/storage/tickets_repo.go:TicketsRepo.ListByKey 1 # the tickets sharing one key across projects with the same prefix, a few
+internal/plays/case_runs.go:Runner.versionTexts 1 # one or two versions, which the call refuses more of
 internal/repository/parse_env.go:scanEnvKeys 1 # the git host's API, not the database: one file per .env example found
 internal/tenancy/usecase.go:Service.freeSlug 1 # one read per taken slug candidate until a free one
 internal/tickets/consumers.go:Service.handlePRState 1 # the tickets one pull request links

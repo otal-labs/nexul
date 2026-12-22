@@ -89,7 +89,7 @@ func TestIntegration_PlayLocation_SettingsChangedBeforeRunTurn_UsesConfirmedTarg
 	}
 }
 
-func newPlayLocationFixture(t *testing.T, client *harnesstest.Client, session harness.Session) (permFixture, *pairing.Service, *plays.Runner, *pausedPlayTurn) {
+func newPlayLocationFixture(t *testing.T, client *harnesstest.Client, session harness.Session, shells ...pairing.Shells) (permFixture, *pairing.Service, *plays.Runner, *pausedPlayTurn) {
 	t.Helper()
 	f := newPermFixture(t)
 	ctx := as(uOwner)
@@ -103,7 +103,8 @@ func newPlayLocationFixture(t *testing.T, client *harnesstest.Client, session ha
 	require.NoError(t, f.store.Pairing.CreateComputer(ctx, pairing.Computer{ID: "computer", UserID: uOwner, Name: "Laptop", Kind: client.KindValue, ServerURL: session.ServerURL, BearerToken: sealed, TokenExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now}))
 	require.NoError(t, f.store.Pairing.SetSetupConfirmedAt(ctx, uOwner, "computer", &now, eventbus.OutboxEvent{ID: "setup-overall", Topic: "test.setup", Payload: map[string]string{"computer_id": "computer"}}))
 	require.NoError(t, f.store.Pairing.SaveProviderSetup(ctx, "computer", pairing.ProviderSetup{Provider: "provider", ConfirmedAt: &now}, now, eventbus.OutboxEvent{ID: "setup-provider", Topic: "test.setup", Payload: map[string]string{"computer_id": "computer"}}))
-	svc := pairing.NewService(pairing.Config{Repo: f.store.Pairing, Harnesses: registry, EncryptionKey: switchTestKey, Projects: f.svc.accessSvc,
+	shells = append(shells, nil)
+	svc := pairing.NewService(pairing.Config{Shells: shells[0], Repo: f.store.Pairing, Harnesses: registry, EncryptionKey: switchTestKey, Projects: f.svc.accessSvc,
 		Instance: dnsSettingsAdapter{f.store.Settings}, RunTokens: pairingMCPTokens{auth: f.svc.authSvc}})
 	_, err = svc.SetDefaults(ctx, uOwner, pairing.Defaults{Provider: "provider", StartIn: pairing.StartInFolder})
 	require.NoError(t, err)

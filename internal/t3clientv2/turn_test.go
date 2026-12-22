@@ -631,6 +631,20 @@ func TestStartTurn_Worktree_LaunchesOnTheFoldersBranchWithThePromptAndWatchesIts
 	assert.Equal(t, []harness.Update{snapshotOf(codexMessage, "Done.", false), ended(harness.TurnDone, "")}, drainUpdates(t, s.result.Updates))
 }
 
+func TestStartTurn_WorktreeFromACommit_LaunchesOnItWithoutAskingForTheBranch(t *testing.T) {
+	t.Parallel()
+	f, h := newFake(t, 2)
+	target := worktreeTarget(f)
+	target.BaseRef = "0123abc"
+	done := beginAs(t, h, target, testPrompts)
+	launch := t3rpctest.WaitFor(t, f.Launched, "launchThread")
+	strategy, _ := launch["workspaceStrategy"].(map[string]any)
+	assert.Equal(t, "0123abc", strategy["baseRef"])
+	f.Write(t3rpctest.Chunk(t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread"), snapshotWith(t, nil)))
+	s := <-done
+	require.NoError(t, s.err)
+}
+
 func TestWorktreeBranch_SlugsTheTitleIntoAValidRefName(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

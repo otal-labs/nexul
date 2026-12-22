@@ -99,6 +99,7 @@ var credentialColumns = map[string]string{
 	"license_key.key":                       notACredential,
 	"memory_proposals.ticket_key":           notACredential,
 	"notification_deliveries.event_key":     notACredential,
+	"play_cases.ticket_key":                 notACredential,
 	"play_queue.lock_key":                   notACredential,
 	"plays.builtin_key":                     notACredential,
 	"tool_approvals.arguments_hash":         notACredential,

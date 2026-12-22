@@ -562,6 +562,9 @@ func (r *Runner) noteAway(trail *Trail) {
 // ComputerBack implements agent.ThreadFollower: the runs given up on because computerID was away are followed again by their
 // own ids. News would bring only the newest of them back, and not past another turn on its thread.
 func (r *Runner) ComputerBack(ctx context.Context, computerID string) {
+	if err := r.endLeftCases(ctx, computerID); err != nil {
+		r.log.Warn("plays: look for the case agents left on a computer", "computer", computerID, "error", err)
+	}
 	r.mu.Lock()
 	given := r.away[computerID]
 	delete(r.away, computerID)

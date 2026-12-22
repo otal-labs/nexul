@@ -9468,6 +9468,31 @@
       "kept_trail_id"
     ]
   },
+  "play.case_changed": {
+    "type": "object",
+    "properties": {
+      "case_id": {
+        "type": "string"
+      },
+      "play_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A play's case was saved, archived or restored, or a run of it moved on: it started, its check began, or it ended with a result.",
+    "required": [
+      "case_id",
+      "play_id",
+      "project_id",
+      "workspace_id"
+    ]
+  },
   "play.created": {
     "type": "object",
     "properties": {

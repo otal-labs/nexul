@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ActionButton } from "@/components/action/ActionButton";
 import { ComposerSection, InlineSelect } from "@/components/autoplay/ComposerControls";
 import { EditorFooter, UnfoldedEditor } from "@/components/agent/UnfoldedEditor";
+import { PlayCasesSection } from "@/components/agent/PlayCasesSection";
 import { PlayRunStatsSection } from "@/components/agent/PlayRunStatsSection";
 import { PlayInputsField } from "@/components/play/PlayInputsField";
 import { PlayMemoriesSwitch } from "@/components/play/PlayMemoriesSwitch";
@@ -128,6 +129,7 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
       <ComposerSection title="Instructions">
         <Textarea aria-label="Instructions" rows={8} placeholder="What the Agent should do on this run" className="technical max-h-52 overflow-y-auto" {...register("instructions")} />
       </ComposerSection>
+      {play.type === "ticket" && <PlayCasesSection play={play} />}
       <ComposerSection title="Inputs">
         <PlayInputsField control={control} register={register} disabled={!!formState.disabled} />
       </ComposerSection>

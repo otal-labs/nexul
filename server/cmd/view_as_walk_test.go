@@ -66,6 +66,8 @@ func newPlantedView(t *testing.T) plantedView {
 		{"user_passkeys", map[string]any{"id": "pk-1", "user_id": uReader, "name": "PRIVATE key", "credential": "{}"}},
 		{"tool_approvals", map[string]any{"id": "approval-1", "token_id": "pat-1", "user_id": uReader, "tool": "doc_delete", "arguments": `{"id":"PRIVATE"}`, "status": "pending", "expires_at": now + 9999}},
 		{"notifications", map[string]any{"id": "notice-1", "user_id": uReader, "kind": "ticket_mentioned", "subject_type": "ticket", "subject_id": v.f.ticket.ID, "subject_title": "PRIVATE notice", "workspace_id": wsDefault}},
+		{"play_cases", map[string]any{"id": "case-1", "play_id": v.play, "project_id": pGeneral, "ticket_id": v.f.ticket.ID, "title": "Login", "check_command": "npm test", "created_by": uOwner}},
+		{"play_case_runs", map[string]any{"id": "case-run-1", "case_id": "case-1", "version": 1, "person_id": uReader, "computer": "Laptop", "state": "failed", "exit_code": 1, "output": "PRIVATE output", "ended_at": now}},
 		{"project_exports", map[string]any{"id": "export-own", "workspace_id": wsDefault, "project_id": pGeneral, "state": "completed", "created_by": uReader, "expires_at": now + 9999}},
 	} {
 		seedRow(t, v.f.db, row.table, row.values)
@@ -142,6 +144,7 @@ func TestViewAs_WhatOnlyItsOwnerIsToldIsNotShown(t *testing.T) {
 		"their meetings":                     "/api/meetings/meeting-1",
 		"a memory they have not published":   "/api/memories/memory-draft",
 		"their computers":                    "/api/pairing/computers",
+		"what a case's check printed there":  "/api/plays/cases/case-1",
 		"a command they ran on one":          "/api/pairing/commands/job-own",
 		"their tokens":                       "/api/auth/tokens",
 		"what waits on their approval":       "/api/auth/approvals",
@@ -232,7 +235,7 @@ func (v plantedView) walkPath(t *testing.T, path string) string {
 	query := "?workspace_id=" + wsDefault + "&workspace=" + wsDefault + "&project_id=" + pGeneral + "&refresh=1&q=PRIVATE&target_type=ticket&target_id=" + v.f.ticket.ID +
 		"&ticket_id=" + v.f.ticket.ID + "&doc_id=" + v.f.doc + "&type=ticket&resource_type=project&resource_id=" + pGeneral + "&user_id=" + uReader + "&play=" + v.play
 	extra := map[string]string{
-		"/api/plays/runs": "&play_id=" + v.play, "/api/plays/queued": "&play_id=" + v.play,
+		"/api/plays/runs": "&play_id=" + v.play, "/api/plays/queued": "&play_id=" + v.play, "/api/plays/cases": "&play_id=" + v.play,
 		"/api/tickets/due": "&from=2026-12-01&to=2026-12-31", "/api/tickets/lanes": "&lane=needs_you", "/api/repos/{owner}/{repo}/change-context": "&pr=7",
 		"/api/workspaces/{workspaceID}/meetings": "&from=2026-12-01T00:00:00Z&to=2026-12-31T00:00:00Z", "/api/projects/{id}/ci-tests": "&repository=acme/app&branch=main&suite=unit&name=TestA",
 		"/api/workspaces/{workspaceID}/on-call": "&from=" + time.Now().UTC().Format(time.RFC3339) + "&to=" + time.Now().UTC().AddDate(0, 0, 21).Format(time.RFC3339),
@@ -245,7 +248,7 @@ func (v plantedView) walkPath(t *testing.T, path string) string {
 		"/api/chat/docs/{docID}": v.f.doc, "/api/chat/tickets/{ticketID}": v.f.ticket.ID, "/api/releases/{id}": "release-1", "/api/memories/{id}": "memory-1", "/api/attachments/{id}": "file-1", "/api/visual/pictures/{id}": "picture-1",
 		"/api/automations/{id}": "automation-1", "/api/categories/{id}": "category-1", "/api/dns/exposures/{exposureID}": "exposure-1", "/api/dns/gateways/{gatewayID}": "gateway-1",
 		"/api/dns/tunnels/{tunnelID}": "tunnel-1", "/api/integrations/{id}": "install-1", "/api/runners/commands/{jobID}": "job-1",
-		"/api/machines/{id}": machineM1, "/api/meetings/{id}": "meeting-1", "/api/exports/{id}": "export-1", "/api/dns/service-hostnames/{service}": "web", "/api/plays/sweeps/{sweepID}": "sweep-1", "/api/botwebhooks/{id}": bot, "/api/booking-pages/{slug}": "reader-page", "/api/templates/{kind}": "ticket_body",
+		"/api/machines/{id}": machineM1, "/api/meetings/{id}": "meeting-1", "/api/exports/{id}": "export-1", "/api/dns/service-hostnames/{service}": "web", "/api/plays/sweeps/{sweepID}": "sweep-1", "/api/plays/cases/{caseID}": "case-1", "/api/botwebhooks/{id}": bot, "/api/booking-pages/{slug}": "reader-page", "/api/templates/{kind}": "ticket_body",
 		"/api/statuses/{id}": "statuses", "/api/ticket-types/{id}": "ticket_types", "/api/plays/goals/{goalID}": first(`SELECT goal_id FROM goal_runs LIMIT 1`),
 	}
 	for prefix, id := range ids {

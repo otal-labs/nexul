@@ -146,6 +146,9 @@ pipelines person # someone makes each one and can delete it
 pipeline_runs person # a person starts each one; it goes with its ticket
 play_attempts kept # what a press of several attempts started and which was kept, for the ticket
 play_breakers one-per # one per play and target
+play_case_runs person # someone starts each one; a case keeps its newest 20
+play_case_turns deleted:DeleteCaseTurn # one per agent of a case that may be going, gone once it is over
+play_cases person # someone saves each one, 50 live a play, and can archive or delete it; an archived one goes after a year
 play_changes deleted:PrunePlayChanges # each save keeps the newest
 play_instruction_versions deleted:PrunePlayInstructionVersions # each save keeps the newest
 play_queue kept # what was queued, skipped or refused, for the ticket and the play's page

@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import {
   MessageScroller,
   MessageScrollerContent,
@@ -8,13 +10,16 @@ import {
 import { isTrailActive } from "@nexul/client-core/trail";
 
 import { microheaderClass } from "@/components/Microheader";
+import { ActionButton } from "@/components/action/ActionButton";
 import { SetupRefusalLink } from "@/components/pairing/SetupRefusalLink";
+import { SaveCaseDialog } from "@/components/play/SaveCaseDialog";
 import { TrailContinueForm } from "@/components/play/TrailContinueForm";
 import { TrailFacts } from "@/components/play/TrailFacts";
 import { TrailSteerForm } from "@/components/play/TrailSteerForm";
 import { TrailTranscript } from "@/components/play/TrailTranscript";
 import { TranscriptScrollButton } from "@/components/TranscriptScrollButton";
 import { useLiveTrailQuestion, useLiveTrailState, useLiveTrailSteps } from "@/hooks/TrailHooks";
+import { useEntityActions } from "@/hooks/useEntityActions";
 import { SETUP_REQUIRED_REASON } from "@/models/Pairing";
 import { type Trail } from "@/models/Trail";
 
@@ -29,6 +34,8 @@ export const TrailDetailBody = ({ trail }: TrailDetailBodyProps) => {
   const state = useLiveTrailState(trail);
   const question = useLiveTrailQuestion(trail);
   const steps = useLiveTrailSteps(trail);
+  const answer = useEntityActions("play", trail.play_id);
+  const [saving, setSaving] = useState(false);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -41,6 +48,12 @@ export const TrailDetailBody = ({ trail }: TrailDetailBodyProps) => {
             {trail.failure_reason === SETUP_REQUIRED_REASON && <SetupRefusalLink computerId={trail.computer_id} />}
           </section>
         )}
+        {trail.target_type === "ticket" && !isTrailActive(state) && (
+          <ActionButton permission="plays:write" answer={answer("plays:write")} verb="save a run as a case" type="button" variant="outline" size="sm" onClick={() => setSaving(true)}>
+            Save as a case
+          </ActionButton>
+        )}
+        {saving && <SaveCaseDialog trailId={trail.id} onClose={() => setSaving(false)} />}
       </div>
 
       <section aria-label="Transcript" className="flex min-h-0 flex-1 flex-col border-t border-border">
