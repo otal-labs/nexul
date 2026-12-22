@@ -118,7 +118,7 @@ func (s *Service) RenameStatus(ctx context.Context, id, name string, kind Status
 }
 
 // ReorderStatuses sets a project's status column order (projects:write); every status must appear exactly once.
-func (s *Service) ReorderStatuses(ctx context.Context, projectID string, ids []string) error {
+func (s *Service) ReorderStatuses(ctx context.Context, projectID string, order []string) error {
 	if err := s.requireOn(ctx, projectID, permissions.ProjectsWrite); err != nil {
 		return err
 	}
@@ -134,10 +134,12 @@ func (s *Service) ReorderStatuses(ctx context.Context, projectID string, ids []s
 	for i, st := range statuses {
 		existingIDs[i] = st.ID
 	}
-	if ids, err = cleanReorderIDs(ids, existingIDs, "status"); err != nil {
+	if order, err = cleanReorderIDs(order, existingIDs, "status"); err != nil {
 		return err
 	}
-	return s.statuses.Reorder(ctx, projectID, ids)
+	return s.statuses.Reorder(ctx, projectID, order, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicStatusReordered, Payload: StatusReorderedEvent{
+		ProjectID: projectID, StatusIDs: order, ActorID: actorID(ctx),
+	}})
 }
 
 // DeleteStatus removes a status column (projects:delete); refused while tickets still use it, so none is left orphaned.
@@ -159,7 +161,7 @@ func (s *Service) DeleteStatus(ctx context.Context, id string) error {
 	if count > 0 {
 		return fmt.Errorf("%w: status %s holds %d ticket(s); move them to another column first", apperrs.ErrConflict, id, count)
 	}
-	if err := s.statuses.Delete(ctx, id, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicStatusDeleted, Payload: StatusEvent{Status: Status{ID: id}}}); err != nil {
+	if err := s.statuses.Delete(ctx, id, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicStatusDeleted, Payload: StatusEvent{Status: Status{ID: id, ProjectID: current.ProjectID}}}); err != nil {
 		return fmt.Errorf("delete status %s: %w", id, err)
 	}
 	return nil

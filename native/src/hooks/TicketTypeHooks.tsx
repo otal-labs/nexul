@@ -17,7 +17,12 @@ const ticketTypesQuery = defineQuery({
   key: getProjectTicketTypesKey,
   fetch: (projectId: string | undefined) =>
     api.get<TicketType[]>(`/api/ticket-types?project_id=${encodeURIComponent(projectId ?? "")}`),
-  refreshes: {},
+  refreshes: {
+    "ticket_type.created": { key: (p) => p.ticket_type.project_id },
+    "ticket_type.updated": { key: (p) => p.ticket_type.project_id },
+    "ticket_type.deleted": { key: (p) => p.ticket_type.project_id },
+    "ticket_type.reordered": { key: (p) => p.project_id },
+  },
 });
 
 export const useFetchProjectTicketTypes = (projectId: string | undefined) =>

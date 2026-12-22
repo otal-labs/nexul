@@ -424,7 +424,7 @@ func (r ticketRepo) SetPosition(_ context.Context, id string, position int, _ ti
 	return r.edit(id, func(t *tickets.Ticket) { t.Position = position })
 }
 
-func (r ticketRepo) UpdateType(_ context.Context, id, typeID string, _ []tickets.Change) error {
+func (r ticketRepo) UpdateType(_ context.Context, id, typeID string, _ []tickets.Change, _ ...eventbus.OutboxEvent) error {
 	return r.edit(id, func(t *tickets.Ticket) { t.TypeID = typeID })
 }
 
@@ -843,7 +843,7 @@ func (r statusRepo) Delete(_ context.Context, id string, _ ...eventbus.OutboxEve
 	return r.w.statuses.remove(id)
 }
 
-func (r statusRepo) Reorder(_ context.Context, _ string, ids []string) error {
+func (r statusRepo) Reorder(_ context.Context, _ string, ids []string, _ ...eventbus.OutboxEvent) error {
 	return r.w.statuses.reorder(ids)
 }
 
@@ -912,7 +912,7 @@ func (r typeRepo) Delete(_ context.Context, id string, _ ...eventbus.OutboxEvent
 	return r.w.types.remove(id)
 }
 
-func (r typeRepo) Reorder(_ context.Context, _ string, ids []string) error {
+func (r typeRepo) Reorder(_ context.Context, _ string, ids []string, _ ...eventbus.OutboxEvent) error {
 	return r.w.types.reorder(ids)
 }
 

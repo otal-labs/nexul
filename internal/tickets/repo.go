@@ -114,7 +114,7 @@ type Repo interface {
 	// UpdateStatus appends the ticket to the end of the new status's manual order, not its old position.
 	UpdateStatus(ctx context.Context, id string, status Status, unblocked UnblockedEvents, changes []Change, evts ...eventbus.OutboxEvent) error
 	// UpdateType changes a ticket's type id in place; the ticket keeps its identity.
-	UpdateType(ctx context.Context, id, typeID string, changes []Change) error
+	UpdateType(ctx context.Context, id, typeID string, changes []Change, evts ...eventbus.OutboxEvent) error
 	// UpdatePerson sets the ticket's developer or tester, enqueueing evts in the same transaction; nobody clears it.
 	UpdatePerson(ctx context.Context, id string, role Role, p Person, changes []Change, evts ...eventbus.OutboxEvent) error
 	// UpdateDueOn sets the ticket's due date, enqueueing evts in the same transaction; empty clears it.

@@ -15,6 +15,7 @@ const statusesQuery = defineQuery({
     "status.created": { key: (p) => p.status.project_id },
     "status.updated": { key: (p) => p.status.project_id },
     "status.deleted": { key: (p) => p.status.project_id },
+    "status.reordered": { key: (p) => p.project_id },
   },
 });
 

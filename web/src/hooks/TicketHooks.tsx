@@ -356,6 +356,10 @@ export const ticketFollower: LiveFollower = {
   // A drag sends a frame per card it moved, and one card can push others down, so the board is read once when they stop.
   "ticket.position_changed": ({ project_id }: PositionPayload, { client }) => afterDrag(project_id, () => void ticketsReordered(client, project_id)),
   "ticket.deleted": ({ id }: { id: string }, { client }) => ticketRemoved(client, id),
+  // A deleted lane's cards move to the uncategorized one, at its end.
+  "category.deleted": ({ category }: { category: { project_id: string } }, { client }) => ticketsReordered(client, category.project_id),
+  // The rows on the viewer sort by column, so a new order of columns reorders them.
+  "status.reordered": ({ project_id }: { project_id: string }, { client }) => ticketStagesMoved(client, project_id),
   // A column changing stage or going may add, drop or reorder the project's tickets on the viewer.
   "status.updated": ({ status, previous_kind }: StatusFrame, { client }) => previous_kind !== status.kind && ticketStagesMoved(client, status.project_id),
   "status.deleted": ({ status }: StatusFrame, { client }) => Promise.all([statusRemoved(client, status.id), ticketStagesMoved(client, status.project_id)]),

@@ -135,6 +135,8 @@ export const statusFollower: LiveFollower = {
     if (previous_kind === status.kind) return;
     return stageMoved(client, status.id);
   },
+  "status.reordered": ({ project_id }: { project_id: string }, { client }) =>
+    client.invalidateQueries({ queryKey: [getProjectStatusesKey, project_id], exact: true }),
   "status.deleted": ({ status }: StatusPayload, { client }) => {
     dropRow(client, [getProjectStatusesKey, status.project_id], status.id);
     return stageMoved(client, status.id);

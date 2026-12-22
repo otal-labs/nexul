@@ -12,13 +12,14 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
 var _ tickets.ViewRepo = (*TicketsRepo)(nil)
 
-func (r *TicketsRepo) CreateView(ctx context.Context, v *tickets.View) error {
+func (r *TicketsRepo) CreateView(ctx context.Context, v *tickets.View, evts ...eventbus.OutboxEvent) error {
 	filter, err := json.Marshal(v.Filter)
 	if err != nil {
 		return fmt.Errorf("encode view filter: %w", err)
@@ -31,7 +32,7 @@ func (r *TicketsRepo) CreateView(ctx context.Context, v *tickets.View) error {
 		if err != nil {
 			return fmt.Errorf("insert view %s: %w", v.ID, classifyWriteErr(err))
 		}
-		return nil
+		return enqueueTicketsOutbox(ctx, tx, evts)
 	})
 }
 
@@ -63,7 +64,7 @@ func (r *TicketsRepo) ListViews(ctx context.Context, projectID, ownerID string) 
 	return out, nil
 }
 
-func (r *TicketsRepo) UpdateView(ctx context.Context, v *tickets.View) error {
+func (r *TicketsRepo) UpdateView(ctx context.Context, v *tickets.View, evts ...eventbus.OutboxEvent) error {
 	filter, err := json.Marshal(v.Filter)
 	if err != nil {
 		return fmt.Errorf("encode view filter: %w", err)
@@ -78,11 +79,11 @@ func (r *TicketsRepo) UpdateView(ctx context.Context, v *tickets.View) error {
 		if n == 0 {
 			return fmt.Errorf("update view %s: %w", v.ID, apperrs.ErrNotFound)
 		}
-		return nil
+		return enqueueTicketsOutbox(ctx, tx, evts)
 	})
 }
 
-func (r *TicketsRepo) DeleteView(ctx context.Context, id string) error {
+func (r *TicketsRepo) DeleteView(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteTicketView(ctx, id)
 		if err != nil {
@@ -91,7 +92,7 @@ func (r *TicketsRepo) DeleteView(ctx context.Context, id string) error {
 		if n == 0 {
 			return fmt.Errorf("delete view %s: %w", id, apperrs.ErrNotFound)
 		}
-		return nil
+		return enqueueTicketsOutbox(ctx, tx, evts)
 	})
 }
 

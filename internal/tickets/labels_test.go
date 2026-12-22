@@ -68,6 +68,20 @@ func TestLabels_PublishWhatChanged(t *testing.T) {
 	assert.Empty(t, removed.Ticket.Labels)
 }
 
+func TestSetType_PublishesTheTicketAndTheSameTypeNothing(t *testing.T) {
+	repo := newFakeRepo()
+	s := newTestService(repo)
+	created, err := s.Create(t.Context(), "p-1", "ticket", "", "", "")
+	require.NoError(t, err)
+	for range 2 {
+		_, err = s.SetType(t.Context(), created.ID, "type-bug")
+		require.NoError(t, err)
+	}
+	evts := repo.eventsFor(TopicUpdated)
+	require.Len(t, evts, 1)
+	assert.Equal(t, "type-bug", evts[0].Payload.(UpdatedEvent).Ticket.TypeID)
+}
+
 func TestListAllLabels(t *testing.T) {
 	s := newTestService(newFakeRepo())
 	for project, label := range map[string]string{"p-1": "bug", "p-2": "chore"} {

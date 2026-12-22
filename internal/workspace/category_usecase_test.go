@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -304,6 +305,34 @@ func TestDeleteStatus(t *testing.T) {
 		_, ok := statusRepo(s).statuses["s-1"]
 		assert.False(t, ok)
 	})
+}
+
+// A board finds what a frame changed by its project, so a frame without one reaches no open board.
+func TestBoardEdits_NameTheirProjectAndTheNewOrder(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := newOwnerRepo(t, true)
+	for _, id := range []string{"a", "b"} {
+		catRepo(s).cats[id] = &Category{ID: id, ProjectID: "p-1"}
+		typeRepo(s).types[id] = &TicketType{ID: id, ProjectID: "p-1"}
+		statusRepo(s).statuses[id] = &Status{ID: id, ProjectID: "p-1"}
+	}
+	require.NoError(t, s.ReorderStatuses(ctx, "p-1", []string{"b", "a"}))
+	require.NoError(t, s.ReorderTicketTypes(ctx, "p-1", []string{"b", "a"}))
+	require.NoError(t, s.DeleteCategory(ctx, "a"))
+	require.NoError(t, s.DeleteTicketType(ctx, "a"))
+	require.NoError(t, s.DeleteStatus(ctx, "a"))
+
+	got := map[string]any{}
+	for _, evt := range slices.Concat(catRepo(s).events, typeRepo(s).events, statusRepo(s).events) {
+		got[evt.Topic] = evt.Payload
+	}
+	assert.Equal(t, map[string]any{
+		TopicStatusReordered:     StatusReorderedEvent{ProjectID: "p-1", StatusIDs: []string{"b", "a"}},
+		TopicTicketTypeReordered: TicketTypeReorderedEvent{ProjectID: "p-1", TicketTypeIDs: []string{"b", "a"}},
+		TopicCategoryDeleted:     CategoryEvent{Category: Category{ID: "a", ProjectID: "p-1"}},
+		TopicTicketTypeDeleted:   TicketTypeEvent{TicketType: TicketType{ID: "a", ProjectID: "p-1"}},
+		TopicStatusDeleted:       StatusEvent{Status: Status{ID: "a", ProjectID: "p-1"}},
+	}, got)
 }
 
 func TestCategoryTypeAndStatusUsecases_Refusals(t *testing.T) {

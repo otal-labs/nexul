@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -72,12 +73,12 @@ type ViewPatch struct {
 
 // ViewRepo persists saved views.
 type ViewRepo interface {
-	CreateView(ctx context.Context, v *View) error
+	CreateView(ctx context.Context, v *View, evts ...eventbus.OutboxEvent) error
 	GetView(ctx context.Context, id string) (*View, error)
 	// ListViews returns ownerID's views of a project and the ones shared there, the owner's first, then by name.
 	ListViews(ctx context.Context, projectID, ownerID string) ([]*View, error)
-	UpdateView(ctx context.Context, v *View) error
-	DeleteView(ctx context.Context, id string) error
+	UpdateView(ctx context.Context, v *View, evts ...eventbus.OutboxEvent) error
+	DeleteView(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
 }
 
 // SetViews wires saved views; unset, every view call fails as not found.
@@ -163,7 +164,7 @@ func (s *Service) CreateView(ctx context.Context, projectID, name string, shared
 	}
 	now := s.now().UTC()
 	v := &View{ID: ids.New(), ProjectID: projectID, OwnerID: me, Name: name, Shared: shared, Filter: f, Mine: true, CanEdit: true, CreatedAt: now, UpdatedAt: now}
-	if err := s.views.CreateView(ctx, v); err != nil {
+	if err := s.views.CreateView(ctx, v, viewChanged(v, v.Shared, false)); err != nil {
 		return nil, fmt.Errorf("create view: %w", err)
 	}
 	saved, err := s.views.GetView(ctx, v.ID)
@@ -219,12 +220,17 @@ func (s *Service) editable(ctx context.Context, id string) (*View, error) {
 	return v, nil
 }
 
+func viewChanged(v *View, shared, deleted bool) eventbus.OutboxEvent {
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicViewChanged, Payload: ViewChangedEvent{ViewID: v.ID, ProjectID: v.ProjectID, OwnerID: v.OwnerID, Shared: shared, Deleted: deleted}}
+}
+
 // UpdateView renames, shares or unshares a view, or replaces its filter; sharing it needs tickets:write in its project.
 func (s *Service) UpdateView(ctx context.Context, id string, p ViewPatch) (*View, error) {
 	v, err := s.editable(ctx, id)
 	if err != nil {
 		return nil, err
 	}
+	wasShared := v.Shared
 	if p.Name != nil {
 		if v.Name, err = viewName(*p.Name); err != nil {
 			return nil, err
@@ -244,7 +250,7 @@ func (s *Service) UpdateView(ctx context.Context, id string, p ViewPatch) (*View
 		}
 	}
 	v.UpdatedAt = s.now().UTC()
-	if err := s.views.UpdateView(ctx, v); err != nil {
+	if err := s.views.UpdateView(ctx, v, viewChanged(v, wasShared || v.Shared, false)); err != nil {
 		return nil, fmt.Errorf("update view %s: %w", id, err)
 	}
 	return v, nil
@@ -256,7 +262,7 @@ func (s *Service) DeleteView(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.views.DeleteView(ctx, v.ID); err != nil {
+	if err := s.views.DeleteView(ctx, v.ID, viewChanged(v, v.Shared, true)); err != nil {
 		return fmt.Errorf("delete view %s: %w", id, err)
 	}
 	return nil

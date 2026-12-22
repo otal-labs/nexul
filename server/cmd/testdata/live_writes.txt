@@ -375,7 +375,7 @@ PUT /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
 DELETE /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch
 PUT /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch
 POST /api/statuses live status.created
-POST /api/statuses/reorder gap the board keeps the old order of columns or types
+POST /api/statuses/reorder live status.reordered
 DELETE /api/statuses/{id} live status.deleted
 PATCH /api/statuses/{id} live status.updated
 POST /api/templates/clone live instance_template.updated
@@ -384,14 +384,14 @@ POST /api/templates/reset live instance_template.updated
 DELETE /api/templates/{kind} live instance_template.updated
 PUT /api/templates/{kind} live instance_template.updated
 POST /api/ticket-types live ticket_type.created
-POST /api/ticket-types/reorder gap the board keeps the old order of columns or types
+POST /api/ticket-types/reorder live ticket_type.reordered
 DELETE /api/ticket-types/{id} live ticket_type.deleted
 PATCH /api/ticket-types/{id} live ticket_type.updated
 PUT /api/ticket-types/{id}/done-checklist live ticket_type.updated
 PUT /api/ticket-types/{id}/template live ticket_type.updated
-POST /api/ticket-views gap the board's saved views stay old
-DELETE /api/ticket-views/{id} gap the board's saved views stay old
-PATCH /api/ticket-views/{id} gap the board's saved views stay old
+POST /api/ticket-views live ticket_view.changed
+DELETE /api/ticket-views/{id} live ticket_view.changed
+PATCH /api/ticket-views/{id} live ticket_view.changed
 POST /api/tickets live ticket.created
 POST /api/tickets/dev-status silent a read sent as POST: its input is too long for a query
 POST /api/tickets/doc-feedback live ticket.created chat.message.created
@@ -430,7 +430,7 @@ POST /api/tickets/{id}/test/fail live ticket.status_changed
 POST /api/tickets/{id}/test/pass live ticket.status_changed
 PATCH /api/tickets/{id}/tester live ticket.tester_changed
 PUT /api/tickets/{id}/tests/{resultID}/classification live ticket.evidence_changed
-PATCH /api/tickets/{id}/type gap the ticket keeps its old type on an open board
+PATCH /api/tickets/{id}/type live ticket.updated
 POST /api/tickets/{id}/versions/{version}/restore live ticket.updated
 PUT /api/topology silent the canvas consumer pushes the topology frame after it
 POST /api/topology/edges silent the canvas consumer pushes the topology frame after it

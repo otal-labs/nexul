@@ -65,6 +65,8 @@ const ticketsByProjectQuery = defineQuery({
   fetch: (projectId: string | undefined) => api.get<Ticket[]>(`/api/tickets?project_id=${encodeURIComponent(projectId ?? "")}&without=body`),
   refreshes: {
     "ticket.created": { key: (p) => p.ticket.project_id },
+    // A deleted lane's cards move to the uncategorized one, at its end.
+    "category.deleted": { key: (p) => p.category.project_id },
     "ticket.updated": intoLists,
     "ticket.status_changed": intoLists,
     "ticket.developer_changed": intoLists,
