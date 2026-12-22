@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -268,5 +269,13 @@ func TestStackTickets_FiledAgainAfterACrashAreTheSameTicket(t *testing.T) {
 
 	_, err = f.db.Exec(`UPDATE tickets SET status = 'done' WHERE project_id = ?`, pGeneral)
 	require.NoError(t, err)
-	assert.Len(t, deliver(), 4, "both are done, so the next failure and the next crash get new ones")
+	next := deliver()
+	require.Len(t, next, 4, "both are done, so the next failure and the next crash get new ones")
+
+	_, err = f.db.Exec(`DELETE FROM scorecard_campaign_tickets; DELETE FROM tickets WHERE project_id = ? AND status != 'done' AND id != ?`, pGeneral, f.ticket.ID)
+	require.NoError(t, err)
+	again := deliver()
+	require.Len(t, again, 4, "the newer two were deleted, so nothing is on record, and the older ones are done")
+	open := slices.DeleteFunc(again, func(tk *tickets.Ticket) bool { return tk.Status == "done" })
+	assert.Len(t, open, 2, "a live crash and a failing rule each have an open ticket")
 }
