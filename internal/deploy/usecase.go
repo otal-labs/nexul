@@ -42,8 +42,8 @@ type GatewayLookup interface {
 // ExposureManager is the dns seam for exposing/unexposing a hostname; EnsureExposure must be idempotent, not additive.
 type ExposureManager interface {
 	EnsureExposure(ctx context.Context, hostname string, stack *Stack, port int, dockerNetwork string) error
-	// RemoveExposures releases every hostname routed to a stack; it can hold several.
-	RemoveExposures(ctx context.Context, stackID string) error
+	// RemoveExposures releases every hostname routed to a stack, whose containers these are; it can hold several.
+	RemoveExposures(ctx context.Context, stack *Stack, containers []*Container) error
 }
 
 // GatewayJoin is the dns seam resolving the gateway already serving a stack's own network, so a deploy's
@@ -743,7 +743,7 @@ func (s *Service) DeleteStack(ctx context.Context, id string) error {
 		serviceIDs[i] = svc.ID
 	}
 	if s.exposures != nil {
-		if err := s.exposures.RemoveExposures(ctx, stack.ID); err != nil {
+		if err := s.exposures.RemoveExposures(ctx, stack, services); err != nil {
 			return fmt.Errorf("remove exposures for stack %s: %w", stack.Name, err)
 		}
 	}

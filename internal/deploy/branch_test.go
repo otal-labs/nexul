@@ -69,12 +69,12 @@ func (f *fakeExposureManager) EnsureExposure(_ context.Context, hostname string,
 	return nil
 }
 
-func (f *fakeExposureManager) RemoveExposures(_ context.Context, stackID string) error {
+func (f *fakeExposureManager) RemoveExposures(_ context.Context, stack *Stack, _ []*Container) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.removeCalls++
-	f.removes = append(f.removes, stackID)
-	delete(f.exposures, stackID)
+	f.removes = append(f.removes, stack.ID)
+	delete(f.exposures, stack.ID)
 	return nil
 }
 
