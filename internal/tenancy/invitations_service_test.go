@@ -93,6 +93,10 @@ func (f *invitationRepoFake) History(_ context.Context, _ string, since, _ time.
 	return f.accepted, f.ended, f.historyErr
 }
 
+func (f *invitationRepoFake) GrantWorkspaces(context.Context, string) ([]string, error) {
+	return nil, nil
+}
+
 func (f *invitationRepoFake) Revoke(_ context.Context, _ string, _ string, _ time.Time, events ...eventbus.OutboxEvent) error {
 	if f.revokeErr != nil {
 		return f.revokeErr

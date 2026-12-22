@@ -62,6 +62,8 @@ type InvitationRepo interface {
 	List(ctx context.Context, actorID string, now time.Time) ([]*Invitation, error)
 	// History is the links actorID may manage that were accepted, or expired or ended early, since since, newest first.
 	History(ctx context.Context, actorID string, since, now time.Time) (accepted, ended []*Invitation, err error)
+	// GrantWorkspaces is the workspaces an invitation lets someone into, each once.
+	GrantWorkspaces(ctx context.Context, invitationID string) ([]string, error)
 	Revoke(ctx context.Context, actorID, invitationID string, now time.Time, events ...eventbus.OutboxEvent) error
 	Redeem(ctx context.Context, acceptanceHash string, identity InvitationIdentity, now time.Time, events ...eventbus.OutboxEvent) (*InvitationAdmission, error)
 	// ProjectsListingRoles is the projects whose rules let any of roleIDs in, each once, in their list order.

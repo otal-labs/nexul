@@ -160,12 +160,12 @@ describe("the pairing follower", () => {
     }
   });
 
-  it("refetches the computer rows and readiness when a computer finishes pairing", async () => {
+  it.each(["computer.paired", "computer.removed"])("refetches the computer rows and readiness on %s", async (topic) => {
     const client = seeded([
       [["getComputers"], []],
       [["getHarnessResolve", null], {}],
     ]);
-    await followFrame(pairingFollower, "computer.paired", { computer_id: "c1", user_id: "u1" }, client);
+    await followFrame(pairingFollower, topic, { computer_id: "c1", user_id: "u1" }, client);
     expect([isStale(client, ["getComputers"]), isStale(client, ["getHarnessResolve", null])]).toEqual([true, true]);
   });
 

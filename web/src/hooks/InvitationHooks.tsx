@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { followEach, type LiveFollower } from "@/lib/live";
 import { getInvitationPreviewKey, invitationRefusal } from "@/models/Invitation";
 import type {
   ActiveInvitation,
@@ -26,6 +27,12 @@ export const useFetchInvitations = () =>
       return Array.isArray(data) ? { invitations: data, accepted: [], ended: [] } : data;
     },
   });
+
+// The frame names only the invitation's id, and an accepted or ended one moves between the three lists.
+export const invitationFollower: LiveFollower = followEach(
+  ["invitation.created", "invitation.revoked", "invitation.redeemed", "invitation.deleted"],
+  (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getInvitationsKey], exact: true }),
+);
 
 export const useCreateInvitation = () => {
   const client = useQueryClient();
