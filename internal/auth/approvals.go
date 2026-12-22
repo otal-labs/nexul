@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // ApprovalStatus is where an approval stands; a pending or approved one past its expiry reads as expired.
@@ -133,7 +134,7 @@ func (s *Service) Gate(ctx context.Context, tool string, mintsCredential bool, a
 		return deniedError(tool, reason)
 	}
 	asked := Approval{
-		ID: ids.New(), TokenID: pat.ID, TokenName: pat.Name, UserID: pat.UserID, Tool: tool, Arguments: canonical,
+		ID: ids.New(), TokenID: pat.ID, TokenName: pat.Name, UserID: pat.UserID, Tool: tool, Arguments: shownArguments(canonical),
 		ArgumentsHash: hash, Status: ApprovalPending, CreatedAt: now, ExpiresAt: now.Add(approvalWait),
 	}
 	open, result, err := s.cfg.Approvals.Ask(ctx, asked, now, maxWaitingApprovals, func(first bool) eventbus.OutboxEvent {
@@ -203,6 +204,29 @@ func deniedError(tool, reason string) error {
 func waiting(a *Approval) error {
 	return fmt.Errorf("%w: %s did not run; it waits for approval %s from the token's owner in Nexul until %s. Call it again with the same arguments to keep waiting",
 		apperrs.ErrConflict, a.Tool, a.ID, a.ExpiresAt.UTC().Format(time.RFC3339))
+}
+
+// shownArguments is what an approval keeps and its card shows: the arguments as sent, but the values under set_secrets
+// masked, since those are written once and never read back. The hash still covers them.
+func shownArguments(canonical json.RawMessage) json.RawMessage {
+	var args map[string]json.RawMessage
+	if json.Unmarshal(canonical, &args) != nil || args[redact.SetSecretsField] == nil {
+		return canonical
+	}
+	var values map[string]json.RawMessage
+	if json.Unmarshal(args[redact.SetSecretsField], &values) != nil {
+		return canonical
+	}
+	masked := map[string]string{}
+	for name := range values {
+		masked[name] = redact.Masked
+	}
+	args[redact.SetSecretsField], _ = json.Marshal(masked) //nolint:errcheck // marshalling strings cannot fail
+	out, err := json.Marshal(args)
+	if err != nil {
+		return canonical
+	}
+	return out
 }
 
 // canonicalArguments is the call's arguments with keys sorted and whitespace dropped, and their hash, so the same call

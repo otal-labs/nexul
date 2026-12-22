@@ -147,9 +147,11 @@ The [phone app](/docs/guide/phone-app/) lists the workspace's automations under 
 
 Every push is kept as a version with its author, time, and message, and lands pending: a push never changes running code by itself. **Roll back to #N** on an older version makes it active again.
 
+An agent can do the same over [MCP](/docs/guide/mcp-server/) with `automations:write`. `automation_list` with an `id` and `versions` lists the versions, and with a `version` number it returns that version's source. `automation_update` takes `push_version`, which lands pending like any push, and `activate_version`, which takes a version's id to merge it or roll back to it (`pending` for the one pushed in the same call). Merged code runs on the automations host, so an agent that may merge can run code there. To be asked first, make the agent's token one with [ask-first tools](/docs/guide/mcp-server/#ask-before-a-risky-call): a push, a merge and a secret change then each wait for your answer.
+
 ## Secrets
 
-Set secrets on the **Secrets** tab of the Automations page. Every automation in the workspace reads them as `ctx.secrets.NAME`. Nexul hands them to no other workspace's automations, but automations on one host are not walled off from each other: see [What automations on one host share](#what-automations-on-one-host-share). Once saved, a value can be replaced (**Replace** on its row) or deleted but never read back. A value can be a 1Password reference instead of a secret: see [External secrets](/docs/guide/external-secrets/).
+Set secrets on the **Secrets** tab of the Automations page. Every automation in the workspace reads them as `ctx.secrets.NAME`. Nexul hands them to no other workspace's automations, but automations on one host are not walled off from each other: see [What automations on one host share](#what-automations-on-one-host-share). Once saved, a value can be replaced (**Replace** on its row) or deleted but never read back. An agent saves and deletes them with `automation_update` (`set_secrets`, `delete_secrets`) and sees only their names. A value can be a 1Password reference instead of a secret: see [External secrets](/docs/guide/external-secrets/).
 
 ## Where automations run
 

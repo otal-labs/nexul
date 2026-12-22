@@ -86,27 +86,27 @@ POST /api/automation-hosts/self/managers legacy
 POST /api/automation-hosts/self/remove legacy
 GET /api/automation-hosts/self/workspace legacy
 DELETE /api/automation-hosts/{id} legacy
-GET /api/automation-secrets legacy
-DELETE /api/automation-secrets/{name} legacy
-PUT /api/automation-secrets/{name} legacy
+GET /api/automation-secrets tool automation_list
+DELETE /api/automation-secrets/{name} tool automation_update
+PUT /api/automation-secrets/{name} tool automation_update
 GET /api/automations tool automation_list
 POST /api/automations tool automation_create
 DELETE /api/automations/{id} tool automation_delete
 GET /api/automations/{id} tool automation_list
 PATCH /api/automations/{id}/config tool automation_update
 PATCH /api/automations/{id}/enabled tool automation_update
-GET /api/automations/{id}/history legacy
+GET /api/automations/{id}/history tool automation_list
 PATCH /api/automations/{id}/host tool automation_update
 GET /api/automations/{id}/runs legacy
 GET /api/automations/{id}/runs/{runID} tool automation_list
 DELETE /api/automations/{id}/token tool automation_update
 POST /api/automations/{id}/token tool automation_token_create
-GET /api/automations/{id}/versions legacy
-POST /api/automations/{id}/versions legacy
-GET /api/automations/{id}/versions/diff legacy
-GET /api/automations/{id}/versions/{versionID} legacy
-POST /api/automations/{id}/versions/{versionID}/merge legacy
-POST /api/automations/{id}/versions/{versionID}/rollback legacy
+GET /api/automations/{id}/versions tool automation_list
+POST /api/automations/{id}/versions tool automation_update
+GET /api/automations/{id}/versions/diff tool automation_list
+GET /api/automations/{id}/versions/{versionID} tool automation_list
+POST /api/automations/{id}/versions/{versionID}/merge tool automation_update
+POST /api/automations/{id}/versions/{versionID}/rollback tool automation_update
 GET /api/booking-page tool booking_page_get
 PATCH /api/booking-page tool booking_page_update
 GET /api/booking-pages/{slug} legacy
@@ -134,7 +134,7 @@ DELETE /api/categories/{id} tool project_update
 GET /api/categories/{id} legacy
 PATCH /api/categories/{id} tool project_update
 POST /api/categories/{id}/tickets/{ticketID} tool ticket_update
-POST /api/chat/channels legacy
+POST /api/chat/channels tool conversation_create
 GET /api/chat/conversations tool conversation_list
 DELETE /api/chat/conversations/{id} tool conversation_delete
 PATCH /api/chat/conversations/{id} tool conversation_update
@@ -164,7 +164,7 @@ GET /api/chat/tickets/thread-status legacy
 GET /api/chat/tickets/{ticketID}/notes legacy
 POST /api/chat/tickets/{ticketID}/thread tool message_post
 GET /api/chat/unread legacy
-POST /api/chat/voice-channels legacy
+POST /api/chat/voice-channels tool conversation_create
 POST /api/ci-reports legacy
 GET /api/connectors legacy
 GET /api/connectors/managers legacy

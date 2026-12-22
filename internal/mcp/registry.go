@@ -82,22 +82,25 @@ type RegistryOptions struct {
 	DNS            *dns.Service
 	Automations    *automations.Service
 	AutomationRuns *automations.RunsService
-	Access         *access.Service
-	Auth           *auth.Service
-	Invitations    *tenancy.InvitationService
-	Workspaces     *tenancy.Service
-	Roles          *roles.Service
-	Mentions       *mentions.Service
-	Chat           *chat.Service
-	Botwebhooks    *botwebhook.Service
-	Errors         *crashintake.Service
-	Imports        *imports.Service
-	Exports        *exports.Service
-	Calendar       *calendar.Service
-	Plays          *plays.Service
-	PlayRuns       *plays.Runner
-	Pairing        *pairing.Service
-	DeadLetter     DeadLetterStore
+	// AutomationVersions and AutomationSecrets back the code and secret fields of automation_list and automation_update.
+	AutomationVersions *automations.VersionsService
+	AutomationSecrets  *automations.SecretsService
+	Access             *access.Service
+	Auth               *auth.Service
+	Invitations        *tenancy.InvitationService
+	Workspaces         *tenancy.Service
+	Roles              *roles.Service
+	Mentions           *mentions.Service
+	Chat               *chat.Service
+	Botwebhooks        *botwebhook.Service
+	Errors             *crashintake.Service
+	Imports            *imports.Service
+	Exports            *exports.Service
+	Calendar           *calendar.Service
+	Plays              *plays.Service
+	PlayRuns           *plays.Runner
+	Pairing            *pairing.Service
+	DeadLetter         DeadLetterStore
 	// DeadLetterReads decides whose payloads dead_letter_list shows; nil shows none.
 	DeadLetterReads eventbus.PayloadReader
 	Publisher       deadletter.Publisher
@@ -175,7 +178,9 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		gitprovider.MCPTools(opts.Git, opts.ChangeContext, opts.GitGate),
 		repository.MCPTools(opts.Repository),
 		dns.MCPTools(opts.DNS),
-		automations.MCPTools(opts.Automations, opts.AutomationRuns),
+		automations.MCPTools(automations.MCPServices{
+			Automations: opts.Automations, Runs: opts.AutomationRuns, Versions: opts.AutomationVersions, Secrets: opts.AutomationSecrets,
+		}),
 		access.MCPTools(opts.Access),
 		auth.MCPTools(opts.Auth),
 		composite.AccountTools(opts.Auth, opts.Workspaces, opts.SSO),

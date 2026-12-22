@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestAsksBefore_ATickedToolGatesEveryCallDoingItsWork walks the calls that do another tool's work through an argument,
@@ -81,6 +82,9 @@ func TestAsksBefore_ATickedToolGatesEveryCallDoingItsWork(t *testing.T) {
 		{"an account set back to active gets access back", "ticket_delete", "account_update", `{"id":"u","status":"active"}`, true},
 		{"switching an automation on runs its code", "ticket_delete", "automation_update", `{"id":"a","enabled":true}`, true},
 		{"new config values run with its code", "ticket_delete", "automation_update", `{"id":"a","config_values":{"k":"v"}}`, true},
+		{"pushed automation code is what a person merges next", "ticket_delete", "automation_update", `{"id":"a","push_version":{"code":"x"}}`, true},
+		{"merging an automation's code runs it", "ticket_delete", "automation_update", `{"id":"a","activate_version":"pending"}`, true},
+		{"an automation's secret changes what its code does", "ticket_delete", "automation_update", `{"id":"a","set_secrets":{"K":"v"}}`, true},
 		{"switching an automation off is safe", "ticket_delete", "automation_update", `{"id":"a","enabled":false}`, false},
 		{"revoking an automation's token is safe", "ticket_delete", "automation_update", `{"id":"a","revoke_token":true}`, false},
 		{"making a conversation private is safe", "ticket_delete", "conversation_update", `{"id":"c","private":true}`, false},
@@ -128,4 +132,21 @@ func TestRefusedFor_AGatedTokenCannotHandOutASignInOrSendOutside(t *testing.T) {
 			assert.Equal(t, tt.want, refusedFor(tt.tool, json.RawMessage(tt.args)))
 		})
 	}
+}
+
+// The hash is taken over the real values, so an approval still lets only the exact call through.
+func TestShownArguments_MasksTheValuesOfSetSecretsOnly(t *testing.T) {
+	canonical, hash, err := canonicalArguments(json.RawMessage(`{"set_secrets":{"BOT_URL":"https://example.com/hunter2"},"id":"a","push_version":{"code":"run()"}}`))
+	require.NoError(t, err)
+	shown := string(shownArguments(canonical))
+	assert.NotContains(t, shown, "hunter2")
+	assert.Contains(t, shown, "BOT_URL")
+	assert.Contains(t, shown, "run()", "the person approving still reads the code")
+
+	_, other, err := canonicalArguments(json.RawMessage(`{"set_secrets":{"BOT_URL":"https://example.com/other"},"id":"a","push_version":{"code":"run()"}}`))
+	require.NoError(t, err)
+	assert.NotEqual(t, hash, other)
+
+	plain := json.RawMessage(`{"id":"a"}`)
+	assert.Equal(t, plain, shownArguments(plain))
 }

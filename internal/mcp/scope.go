@@ -25,7 +25,7 @@ var inProject = map[string]bool{
 	"repository_list": false, "repository_scan": false, "import_run": false,
 	// Workspace-wide: people, chat, the inbox, meetings, plays and their runs, automations, bots, templates.
 	"workspace_list": false, "workspace_update": false, "mention_search": false,
-	"conversation_list": false, "conversation_update": false, "conversation_delete": false,
+	"conversation_list": false, "conversation_create": false, "conversation_update": false, "conversation_delete": false,
 	"notification_list": false, "notification_update": false,
 	"meeting_list": false, "meeting_create": false, "meeting_update": false, "booking_page_get": false, "booking_page_update": false,
 	"play_list": false, "play_create": false, "play_update": false, "play_delete": false, "play_run": false,

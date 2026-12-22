@@ -41,6 +41,7 @@ var wholeLists = map[string]string{
 	"stack_list":                "NEXUL-405: the base stack list reads every stack in scope and pages in memory",
 	"workspace_list":            "bounded by the team: the workspaces the caller belongs to",
 
+	"internal/automations/mcp.go:readAutomation":                      "bounded by N: one automation's versions, without code, that someone pushed and made active",
 	"internal/deploy/mcp.go:scoredSummaries":                          "NEXUL-405: the catalog filters failing in Go over every stack in scope",
 	"internal/mcp/composite/workspaces.go:workspaceWithRoles":         "bounded by N: the one workspace asked for by id",
 	"internal/mcp/composite/workspaces_archive.go:archivedWorkspaces": "bounded by the team: the workspaces an Owner archived by hand",

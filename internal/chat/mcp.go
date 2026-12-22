@@ -77,6 +77,14 @@ type noteFileResult struct {
 	Markdown string `json:"markdown"`
 }
 
+type conversationCreateIn struct {
+	WorkspaceID string   `json:"workspace_id" jsonschema:"The workspace it belongs to, from workspace_list."`
+	Name        string   `json:"name" jsonschema:"The channel's name, without the leading #."`
+	Voice       bool     `json:"voice,omitempty" jsonschema:"true makes a voice channel."`
+	Private     bool     `json:"private,omitempty" jsonschema:"true shows it only to you and member_ids."`
+	MemberIDs   []string `json:"member_ids,omitempty" jsonschema:"With private true: the user ids of the other members, from mention_search."`
+}
+
 type conversationUpdateIn struct {
 	ID              string   `json:"id" jsonschema:"The channel id, from conversation_list."`
 	Name            string   `json:"name,omitempty" jsonschema:"The new name, without the leading #."`
@@ -144,7 +152,7 @@ type handoffSummary struct {
 
 // MCPTools returns the chat tools; each acts as the caller the identity context carries.
 func MCPTools(s *Service) []mcptool.Tool {
-	return []mcptool.Tool{conversationListTool(s), conversationUpdateTool(s), conversationDeleteTool(s), messageListTool(s), messagePostTool(s)}
+	return []mcptool.Tool{conversationListTool(s), conversationCreateTool(s), conversationUpdateTool(s), conversationDeleteTool(s), messageListTool(s), messagePostTool(s)}
 }
 
 func conversationListTool(s *Service) mcptool.Tool {
@@ -169,6 +177,37 @@ func conversationListTool(s *Service) mcptool.Tool {
 				out = append(out, toConversationResult(c))
 			}
 			return mcptool.PageOf(out, total, in.Window()), nil
+		})
+}
+
+func conversationCreateTool(s *Service) mcptool.Tool {
+	return mcptool.New("conversation_create", "Create channel",
+		"Creates a channel or voice channel in a workspace, public to its people or private to you and member_ids. "+
+			"A doc's, ticket's, or project interview's thread needs no create: message_post starts it. "+
+			"Returns the channel with its id, which botwebhook_create and message_post take.",
+		mcptool.Hints{Additive: true, Local: true},
+		func(ctx context.Context, in conversationCreateIn) (any, error) {
+			caller, err := callerID(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if len(in.MemberIDs) > 0 && !in.Private {
+				return nil, fmt.Errorf("%w: member_ids names who else is in a private channel; everyone in the workspace sees a public one", apperrs.ErrInvalid)
+			}
+			kind, public := KindChannel, s.CreateChannel
+			if in.Voice {
+				kind, public = KindVoiceChannel, s.CreateVoiceChannel
+			}
+			var c *Conversation
+			if in.Private {
+				c, err = s.CreatePrivateChannel(ctx, in.WorkspaceID, caller, in.Name, kind, in.MemberIDs)
+			} else {
+				c, err = public(ctx, in.WorkspaceID, caller, in.Name)
+			}
+			if err != nil {
+				return nil, err
+			}
+			return toConversationResult(c), nil
 		})
 }
 

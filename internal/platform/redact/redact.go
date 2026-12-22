@@ -392,6 +392,20 @@ func decodeJSON(s string) (any, bool) {
 	return tree, dec.Decode(&tree) == nil
 }
 
+// SetSecretsField is the MCP argument that maps secret names to their values, whatever the names look like.
+const SetSecretsField = "set_secrets"
+
+func maskValues(values map[string]any) int {
+	n := 0
+	for name, v := range values {
+		if v != Masked {
+			values[name] = Masked
+			n++
+		}
+	}
+	return n
+}
+
 // maskTree masks every string in a decoded JSON value in place, and whole the value of a field named as a secret;
 // object keys are names, never secrets.
 func maskTree(v any) (any, int) {
@@ -407,6 +421,10 @@ func maskTree(v any) (any, int) {
 		}
 	case map[string]any:
 		for k := range t {
+			if values, ok := t[k].(map[string]any); ok && k == SetSecretsField {
+				n += maskValues(values)
+				continue
+			}
 			if str, ok := t[k].(string); ok && str != Masked && secretName(k) && !unset(str) {
 				t[k] = Masked
 				n++

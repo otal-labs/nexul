@@ -18,7 +18,7 @@ var updateMCPParity = flag.Bool("update-mcp-parity", false, "add a row for every
 const mcpParityFile = "testdata/mcp_parity.txt"
 
 // legacyRows is how many routes predate the ledger unanswered; it only goes down, as each is classified.
-const legacyRows = 372
+const legacyRows = 360
 
 // mcpParityChoices is what every failure below tells the builder of a new route.
 const mcpParityChoices = "give it one of: `tool <name>` (the MCP tool that does the same, extending an existing tool before adding one), " +
