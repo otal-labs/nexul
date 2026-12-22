@@ -199,13 +199,17 @@ func (s *Service) SignOutOtherSessions(ctx context.Context, userID, keepID strin
 	return s.cfg.Sessions.DeleteOtherSessions(ctx, userID, keepID, evts...)
 }
 
-// SetPushToken stores or clears (empty token) the calling session's Expo push token; the row is the phone's registration.
-func (s *Service) SetPushToken(ctx context.Context, userID, sessionID, token string) error {
+// SetPushToken stores or clears (empty token) the calling phone's Expo push token; the row is the phone's registration.
+func (s *Service) SetPushToken(ctx context.Context, ses *Session, token string) error {
+	// Registering takes the token off every other session, so a browser that could do it would silence the phone.
+	if ses.Client != ClientPhone {
+		return fmt.Errorf("%w: only a phone registers for push notifications", apperrs.ErrForbidden)
+	}
 	token = strings.TrimSpace(token)
 	if len(token) > maxPushTokenLen {
 		return fmt.Errorf("%w: push token is too long", apperrs.ErrInvalid)
 	}
-	if err := s.cfg.Sessions.SetSessionPushToken(ctx, sessionID, userID, token); err != nil {
+	if err := s.cfg.Sessions.SetSessionPushToken(ctx, ses.ID, ses.UserID, token); err != nil {
 		return fmt.Errorf("set push token: %w", err)
 	}
 	return nil

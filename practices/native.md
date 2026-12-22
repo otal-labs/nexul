@@ -185,10 +185,9 @@ as written. In particular:
 - Push notifications live in `src/push/`. The root layout requests
   permission and registers the Expo push token (needs `extra.eas.projectId`,
   set from `NEXUL_EAS_PROJECT_ID`) once per sign-in; sign-out
-  signs the phone out at once, connection or not, then clears it on the server
-  before the session itself is deleted (`useSignOut` in `SessionHooks.tsx`),
-  not from the session store. A token belongs to one session: registering it
-  takes it off any other. A missing project id or a
+  signs the phone out at once, connection or not, then deletes the session on the
+  server, which drops its token too (`useSignOut` in `SessionHooks.tsx`). A token
+  belongs to one session: a phone's registering it takes it off any other. A missing project id or a
   denied permission skips registration and logs once, never nags. Tapping a
   notification opens the Inbox and pushes to the item its `notification_id`
   names, the same route the Inbox itself resolves; it never marks anything

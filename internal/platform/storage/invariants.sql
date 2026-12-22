@@ -244,7 +244,7 @@ SELECT u.id FROM users u WHERE u.account_status = 'removed' AND (
 
 -- name: sessions_push_token_single
 -- why: A phone gets the notices of the account signed in on it, not of an earlier one whose session never ended.
-SELECT MIN(id) FROM sessions WHERE push_token IS NOT NULL GROUP BY push_token HAVING COUNT(*) > 1;
+SELECT MIN(id) FROM sessions WHERE push_token IS NOT NULL AND expires_at > CAST(strftime('%s', 'now') AS INTEGER) GROUP BY push_token HAVING COUNT(*) > 1;
 
 -- name: permission_overwrites_target_whole
 -- why: A rule targets either a person or a role, never both or neither.

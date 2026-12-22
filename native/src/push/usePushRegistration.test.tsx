@@ -18,7 +18,6 @@ jest.mock("@/push/questionPushTask", () => ({ registerQuestionPushTask: jest.fn(
 
 jest.mock("@/push/pushToken", () => ({
   registerPushToken: jest.fn(async () => undefined),
-  clearPushToken: jest.fn(async () => undefined),
 }));
 
 describe("usePushRegistration", () => {

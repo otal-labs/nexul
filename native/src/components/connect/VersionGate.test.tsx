@@ -9,7 +9,6 @@ import { useSessionStore } from "@/stores/sessionStore";
 
 jest.mock("@/api/client", () => ({ api: { delete: jest.fn() } }));
 jest.mock("@/api/connect", () => ({ fetchAbout: jest.fn() }));
-jest.mock("@/push/pushToken", () => ({ clearPushToken: jest.fn(async () => undefined) }));
 
 jest.mock("expo-secure-store", () => {
   const secrets = new Map<string, string>();

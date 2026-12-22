@@ -4,6 +4,7 @@ import * as Notifications from "expo-notifications";
 import { requires } from "@nexul/client-core/requires";
 
 import { requestJSON } from "@/api/client";
+import { readSessionToken } from "@/stores/sessionStore";
 
 const CHANNEL_ID = "default";
 
@@ -40,17 +41,10 @@ export const registerPushToken = async (host: string, token: string): Promise<vo
       return;
     }
     const expoPushToken = await Notifications.getExpoPushTokenAsync({ projectId });
+    // Asking for permission can outlast the session; a late write would take the phone's token back from the next account.
+    if (readSessionToken() !== token) return;
     await putPushToken(host, token, expoPushToken.data);
   } catch (error) {
     console.warn("push: failed to register token", error);
-  }
-};
-
-// Best-effort: called while the session is still valid, before it is deleted.
-export const clearPushToken = async (host: string, token: string): Promise<void> => {
-  try {
-    await putPushToken(host, token, "");
-  } catch (error) {
-    console.warn("push: failed to clear token", error);
   }
 };

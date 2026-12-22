@@ -1,6 +1,7 @@
 import * as Notifications from "expo-notifications";
 
-import { clearPushToken, registerPushToken } from "@/push/pushToken";
+import { registerPushToken } from "@/push/pushToken";
+import { useSessionStore } from "@/stores/sessionStore";
 
 jest.mock("expo-constants", () => {
   const mockConstants = { expoConfig: { extra: { eas: { projectId: "proj_1" } } } };
@@ -14,6 +15,8 @@ jest.mock("expo-notifications", () => ({
   requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
   getExpoPushTokenAsync: jest.fn(async () => ({ data: "ExponentPushToken[abc]" })),
 }));
+
+jest.mock("expo-secure-store", () => ({ getItem: () => null, setItem: () => undefined }));
 
 const mockConstants = (
   jest.requireMock("expo-constants") as {
@@ -29,6 +32,7 @@ const respond = (status: number, body: unknown) =>
 
 describe("pushToken", () => {
   beforeEach(() => {
+    useSessionStore.getState().signIn("https://nexul.example.com", "ses_abc");
     mockFetch.mockReset();
     mockConstants.expoConfig.extra.eas.projectId = "proj_1";
     jest.mocked(Notifications.getPermissionsAsync).mockResolvedValue({ granted: true } as never);
@@ -71,22 +75,15 @@ describe("pushToken", () => {
     await expect(registerPushToken("https://nexul.example.com", "ses_abc")).resolves.toBeUndefined();
   });
 
-  test("clearPushToken PUTs an empty token", async () => {
-    respond(204, null);
+  test("a registration still waiting when its account signs out never takes the phone's token back", async () => {
+    let finish: (token: { data: string }) => void = () => undefined;
+    jest.mocked(Notifications.getExpoPushTokenAsync).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)) as never);
+    const slow = registerPushToken("https://nexul.example.com", "ses_abc");
+    useSessionStore.getState().signOut();
+    useSessionStore.getState().signIn("https://nexul.example.com", "ses_new");
+    finish({ data: "ExponentPushToken[abc]" });
+    await slow;
 
-    await clearPushToken("https://nexul.example.com", "ses_abc");
-
-    expect(mockFetch).toHaveBeenCalledWith("https://nexul.example.com/api/auth/sessions/current/push-token", {
-      method: "PUT",
-      headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: "Bearer ses_abc" },
-      body: JSON.stringify({ push_token: "" }),
-      signal: expect.any(AbortSignal),
-    });
-  });
-
-  test("clearPushToken never throws when the PUT fails", async () => {
-    mockFetch.mockRejectedValue(new Error("network down"));
-
-    await expect(clearPushToken("https://nexul.example.com", "ses_abc")).resolves.toBeUndefined();
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 });

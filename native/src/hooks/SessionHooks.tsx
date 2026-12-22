@@ -5,7 +5,6 @@ import { requires } from "@nexul/client-core/requires";
 import { api, requestJSON } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
 import type { Session } from "@/models/User";
-import { clearPushToken } from "@/push/pushToken";
 import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
 
 export const getSessionsKey = "getSessions";
@@ -34,7 +33,7 @@ export const useSignOutOtherSessions = () => {
   });
 };
 
-// Signs this phone out first, so no connection can hold it up, then ends the session on the server with the token it kept.
+// Signs this phone out first, so no connection can hold it up, then ends the session on the server, push token included.
 export const useSignOut = () =>
   useMutation({
     networkMode: "always",
@@ -43,7 +42,6 @@ export const useSignOut = () =>
       const token = readSessionToken();
       signOut();
       if (!host || !token) return;
-      await clearPushToken(host, token);
       await requestJSON(`${host}/api/auth/sessions/current`, { method: "DELETE", token });
     }),
   });
