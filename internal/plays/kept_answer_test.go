@@ -245,3 +245,47 @@ func TestGoOn_ItsComputerWasRemoved_SaysItCanOnlyBeStopped(t *testing.T) {
 	assert.Equal(t, "a computer that was removed", f.trails.all()[0].Question.WaitsFor)
 	assertStillKept(t, f)
 }
+
+// Every released phone app answers without naming the question; its button for the last one names an item or an option the
+// open one doesn't have.
+func TestAnswer_AppThatNamesNoQuestion_ButtonOfTheQuestionBefore_IsRefused(t *testing.T) {
+	yes := []harness.QuestionOption{{Label: "Yes"}, {Label: "No"}}
+	for name, tt := range map[string]struct {
+		item harness.QuestionItem
+		want error
+	}{
+		"another question":     {harness.QuestionItem{ID: "Delete the old database?", Options: yes}, apperrs.ErrConflict},
+		"other options":        {harness.QuestionItem{ID: "q1", Options: []harness.QuestionOption{{Label: "Yes", Value: "delete"}}}, apperrs.ErrConflict},
+		"the question it knew": {harness.QuestionItem{ID: "q1", Options: yes}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := heldFixture(t)
+			trail, obs := driveTurn(t, f, ticketRun())
+			obs.OnStarted("th-1")
+			obs.OnQuestion(harness.Question{RequestID: "req-2", Questions: []harness.QuestionItem{tt.item}})
+			_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, "", yesAnswer())
+			require.ErrorIs(t, err, tt.want)
+			assert.Equal(t, tt.want == nil, len(f.turns.answered) == 1)
+		})
+	}
+}
+
+// The harness has closed the question, and the turn the answer was to go on in never starts: the old one is still heard.
+func TestAnswer_FreshTurnNeverStarts_TheOldOneIsStillHeard(t *testing.T) {
+	f := heldFixture(t)
+	trail, obs := driveTurn(t, f, ticketRun())
+	obs.OnStarted("th-1")
+	obs.OnQuestion(askedQuestion())
+	f.turns.answerErr = apperrs.ErrNotFound
+	read, err := f.trails.GetTrail(t.Context(), trail.ID)
+	require.NoError(t, err)
+	gone, cancel := context.WithCancel(ctxAs(starter))
+	cancel()
+	_, err = f.runner.goOnWith(gone, read, "Answered: Yes", yesAnswer())
+	require.ErrorIs(t, err, context.Canceled)
+
+	next := askedQuestion()
+	next.RequestID = "req-2"
+	obs.OnQuestion(next)
+	assert.Equal(t, "req-2", f.trails.all()[0].Question.RequestID)
+}

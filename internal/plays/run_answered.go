@@ -81,6 +81,15 @@ func (r *Runner) keepParkedAnswer(ctx context.Context, read *Trail, answer harne
 	return r.storeAnswer(ctx, trail, answer)
 }
 
+// takes is whether the answer is one to this question: by the id the page showed, or, from an app that sends none, by what
+// it names and picked.
+func (q *TrailQuestion) takes(requestID string, answer harness.QuestionAnswer) bool {
+	if requestID != "" {
+		return requestID == q.RequestID
+	}
+	return answer.Fits(&q.Question)
+}
+
 // stillAsking reads the run again under its lock, and fails when it no longer waits on the question it was read with.
 func (r *Runner) stillAsking(ctx context.Context, read *Trail) (*Trail, error) {
 	trail, err := r.trails.GetTrail(ctx, read.ID)

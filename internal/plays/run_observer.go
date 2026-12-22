@@ -225,9 +225,6 @@ func (o *trailObserver) answer(ctx context.Context, requestID string, answer har
 	}
 	err := o.r.turns.Answer(ctx, o.trail.ConversationID, o.trail.Question.RequestID, answer)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		// The answer goes on in a turn of its own, and what this one still hears would be saved over it.
-		o.done.Store(true)
-		o.timer.Stop()
 		return errTurnGone
 	}
 	// Answered already, in the harness or by a racing submit: the turn has its answer, so the run carries on.
@@ -238,6 +235,19 @@ func (o *trailObserver) answer(ctx context.Context, requestID string, answer har
 	o.trail.State = TrailRunning
 	o.awaitLifeAfterAnswer()
 	o.r.save(o.ctx, o.trail)
+	return nil
+}
+
+// handOver lets the run go on in a turn of its own once claim has it: what this turn still hears would be saved over the
+// answer. Without the claim it hears on.
+func (o *trailObserver) handOver(claim func() error) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if err := claim(); err != nil {
+		return err
+	}
+	o.done.Store(true)
+	o.timer.Stop()
 	return nil
 }
 

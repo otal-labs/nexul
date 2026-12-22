@@ -466,7 +466,7 @@ var errAnswerOnDevice = fmt.Errorf("%w: answer in Nexul's web or phone app, sign
 // Answer resolves a waiting run's question: the answer is posted as the caller's message and handed to the live
 // turn; a turn the harness already closed under the question resumes as a fresh turn on the same session, under
 // the same trail. The starter or a plays:write holder may answer, signed in to a device as themselves. requestID is the
-// question the page showed, "" from one that doesn't say; only that question gets the answer.
+// question the page showed, "" from an app that doesn't say; only that question gets the answer.
 func (r *Runner) Answer(own identity.OwnDevice, trailID, requestID string, answer harness.QuestionAnswer) (*Trail, error) {
 	ctx := own.Context()
 	trailID = strings.TrimSpace(trailID)
@@ -487,7 +487,7 @@ func (r *Runner) Answer(own identity.OwnDevice, trailID, requestID string, answe
 	if trail.State != TrailWaiting || trail.Question == nil {
 		return nil, errNotWaiting
 	}
-	if requestID != "" && requestID != trail.Question.RequestID {
+	if !trail.Question.takes(requestID, answer) {
 		return nil, errAsksOther
 	}
 	if trail.Question.Answer != nil {
@@ -546,7 +546,15 @@ func (r *Runner) resumeParked(ctx context.Context, trail *Trail, body string, an
 	}
 	defer release()
 	// A Stop, another answer or its next question may have moved the run since it was read; only the one that claims it goes on.
-	if trail, err = r.claimAnswered(ctx, trail); err != nil {
+	claim := func() error { trail, err = r.claimAnswered(ctx, trail); return err }
+	o := r.run(trailID)
+	if o != nil {
+		err = o.handOver(claim)
+	}
+	if o == nil {
+		err = claim()
+	}
+	if err != nil {
 		return nil, err
 	}
 	ctx = context.WithoutCancel(ctx) // the run is going again, whatever becomes of the request
