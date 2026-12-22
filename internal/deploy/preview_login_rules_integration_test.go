@@ -367,3 +367,29 @@ func TestPreviewLogin_ARefusedSwitchOpensOnlyWhatItClosed(t *testing.T) {
 	require.ErrorIs(t, r.save(t.Context(), t, loginRule("feature/*", true)), apperrs.ErrConflict)
 	assert.True(t, r.closed(t, "copy-1"), "someone else closed it")
 }
+
+// TestPreviewLogin_ASaveNamesATunnelThatStillServesAClosedCopy: Cloudflare can refuse to take back a hostname that was added during
+// the switch, and the copy then only looks closed.
+func TestPreviewLogin_ASaveNamesATunnelThatStillServesAClosedCopy(t *testing.T) {
+	r := newRuleRig(t)
+	require.NoError(t, r.save(t.Context(), t, loginRule("feature/*", true)))
+	r.svc.SetExposureManager(lateTunnel{closed: func() bool { return true }})
+	wider := loginRule("feature/*", true)
+	wider.ExposeAll = true
+	err := r.save(t.Context(), t, wider)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	require.ErrorContains(t, err, "x.example.com")
+	base, err := r.store.Stacks.GetByID(t.Context(), "svc-1")
+	require.NoError(t, err)
+	assert.True(t, base.BranchDeployRules[0].ExposeAll, "what was saved is not held back for it")
+	assert.True(t, r.closed(t, "copy-1"))
+}
+
+func TestPreviewLogin_APushTellsTheGatewayOnce(t *testing.T) {
+	r := newRuleRig(t)
+	require.NoError(t, r.save(t.Context(), t, loginRule("feature/*", true)))
+	r.push(t, "feature/y")
+	r.synced = nil
+	r.push(t, "feature/y")
+	assert.Equal(t, []string{copyMachine}, r.synced)
+}

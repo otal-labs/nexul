@@ -203,6 +203,28 @@ func (s *Service) RouteTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	return s.routeTunnelHostname(ctx, in)
 }
 
+// reserveTunnelHostname saves the tunnel's hostname before it routes it: a sign-in being switched on for the copy it names either sees
+// the row, or is seen here, and then nothing has to be taken back at the provider.
+func (s *Service) reserveTunnelHostname(ctx context.Context, p TunnelProvider, in RouteTunnelInput) (*Tunnel, error) {
+	t, err := s.repo.GetTunnel(ctx, in.TunnelID)
+	if err != nil {
+		return nil, fmt.Errorf("get tunnel %s: %w", in.TunnelID, err)
+	}
+	was := *t
+	t.Hostname, t.Service = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Hostname), ".")), in.Service
+	if err := s.repo.SaveTunnel(ctx, *t); err != nil {
+		return nil, fmt.Errorf("save tunnel route %s: %w", t.ID, err)
+	}
+	err = s.checkTunnelRoute(ctx, in)
+	if err == nil {
+		err = s.classify(p.RouteTunnelHostname(ctx, in.TunnelID, TunnelRoute{Hostname: in.Hostname, Service: in.Service}))
+	}
+	if err != nil {
+		return nil, errors.Join(err, s.repo.SaveTunnel(context.WithoutCancel(ctx), was))
+	}
+	return t, nil
+}
+
 // checkTunnelRoute refuses a route that is not valid, or that names the container of a branch copy that asks for a sign-in.
 func (s *Service) checkTunnelRoute(ctx context.Context, in RouteTunnelInput) error {
 	if err := in.Validate(); err != nil {
@@ -235,8 +257,9 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	if err != nil {
 		return nil, err
 	}
-	if err := p.RouteTunnelHostname(ctx, in.TunnelID, TunnelRoute{Hostname: in.Hostname, Service: in.Service}); err != nil {
-		return nil, s.classify(err)
+	t, err := s.reserveTunnelHostname(ctx, p, in)
+	if err != nil {
+		return nil, err
 	}
 	dnsp, err := s.providerFor(ctx)
 	if err != nil {
@@ -245,10 +268,6 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	name, err := recordNameFor(in.Hostname, in.Zone)
 	if err != nil {
 		return nil, err
-	}
-	t, err := s.repo.GetTunnel(ctx, in.TunnelID)
-	if err != nil {
-		return nil, fmt.Errorf("get tunnel %s: %w", in.TunnelID, err)
 	}
 	// A CNAME to *.cfargotunnel.com only resolves through Cloudflare's proxy; DNS-only leaves the hostname dead.
 	input := RecordInput{Type: RecordCNAME, Name: name, Content: in.TunnelID + ".cfargotunnel.com", TTL: 1, Proxied: true}
@@ -263,11 +282,9 @@ func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	if err != nil {
 		return nil, s.classify(err)
 	}
-	t.Hostname = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Hostname), "."))
 	t.ZoneID = in.ZoneID
 	t.Zone = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Zone), "."))
 	t.RecordID = rec.ID
-	t.Service = in.Service
 	t.UpdatedAt = s.now().UTC()
 	evt := s.tunnelEvent(TunnelChangedEvent{
 		TunnelID: t.ID, Name: t.Name, Action: "routed", Hostname: t.Hostname, Service: t.Service,

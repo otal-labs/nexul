@@ -252,17 +252,41 @@ func (s *Service) closeIfAsked(ctx context.Context, baseID string, c *Stack) err
 // opened, and of stack itself when it is such a copy, on the machine it is leaving too.
 func (s *Service) tellClosedCopies(ctx context.Context, existing, stack *Stack, opened []*Stack) error {
 	if stack.DerivedFrom != "" {
-		if !stack.RequireLogin {
+		// Nothing else of a copy's own changes its routes, and a push that refreshes one tells its gateway itself.
+		if !stack.RequireLogin || stack.Machine == existing.Machine {
 			return nil
 		}
 		return s.syncCopyRoutes(ctx, []*Stack{existing, stack})
 	}
-	copies, err := s.stacks.ListByDerivedFrom(ctx, stack.ID)
+	copies, err := s.closedCopiesOf(ctx, stack)
 	if err != nil {
-		return fmt.Errorf("list branch copies of %s: %w", stack.Name, err)
+		return err
 	}
-	copies = slices.DeleteFunc(copies, func(c *Stack) bool { return !c.RequireLogin })
 	return s.syncCopyRoutes(ctx, slices.Concat(copies, opened))
+}
+
+func (s *Service) closedCopiesOf(ctx context.Context, base *Stack) ([]*Stack, error) {
+	copies, err := s.stacks.ListByDerivedFrom(ctx, base.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list branch copies of %s: %w", base.Name, err)
+	}
+	return slices.DeleteFunc(copies, func(c *Stack) bool { return !c.RequireLogin }), nil
+}
+
+// nameOpenTunnels is the error that names the hostnames a tunnel still sends to a closed copy of base, as when the provider refused
+// to take back one that was added while the copy closed.
+func (s *Service) nameOpenTunnels(ctx context.Context, base *Stack) error {
+	if base.DerivedFrom != "" {
+		return nil
+	}
+	copies, err := s.closedCopiesOf(ctx, base)
+	if err != nil || len(copies) == 0 {
+		return err
+	}
+	if err := s.refuseTunnels(ctx, copies); err != nil {
+		return fmt.Errorf("saved, but %w", err)
+	}
+	return nil
 }
 
 // syncCopyRoutes tells the gateways of every machine that one of copies runs on, which need not be their base's, or that has a
