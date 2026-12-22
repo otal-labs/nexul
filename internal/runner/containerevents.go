@@ -35,7 +35,8 @@ var containerEventsArgs = []string{
 
 // inspectTemplate projects only what a snapshot needs, so no container environment is ever read.
 const inspectTemplate = `{"name":{{json .Name}},"labels":{{json .Config.Labels}},"state":{{json .State.Status}},` +
-	`"exit_code":{{.State.ExitCode}},"oom":{{.State.OOMKilled}},"finished_at":{{json .State.FinishedAt}}}`
+	`"exit_code":{{.State.ExitCode}},"oom":{{.State.OOMKilled}},"finished_at":{{json .State.FinishedAt}},` +
+	`"policy":{{json .HostConfig.RestartPolicy.Name}},"error":{{json .State.Error}}}`
 
 // ContainerWatch is how a machine runner reads its host's containers: Stream runs `docker events`, Output any other
 // docker command, Fetch a gateway's metrics page. A client without one watches nothing, and without Fetch counts no requests.
@@ -185,6 +186,15 @@ type inspectedContainer struct {
 	ExitCode   int               `json:"exit_code"`
 	OOM        bool              `json:"oom"`
 	FinishedAt string            `json:"finished_at"`
+	Policy     string            `json:"policy"`
+	// Error is why Docker could not start it.
+	Error string `json:"error"`
+}
+
+// stoppedByHand reports whether someone stopped the container: Docker starts one it keeps up again after any crash, so one
+// that stays exited was asked to, whatever code its process left with.
+func (in inspectedContainer) stoppedByHand() bool {
+	return in.State == "exited" && in.Error == "" && oneOf(in.Policy, "always", "unless-stopped")
 }
 
 func (c *Client) containerState(line string) (ContainerState, bool) {
@@ -205,7 +215,7 @@ func (c *Client) containerState(line string) (ContainerState, bool) {
 		st.State = ContainerStateRunning
 		return st, true
 	}
-	if !oneOf(in.State, "exited", "dead", "restarting") || (in.ExitCode == 0 && !in.OOM) {
+	if !oneOf(in.State, "exited", "dead", "restarting") || (in.ExitCode == 0 && !in.OOM) || in.stoppedByHand() {
 		return ContainerState{}, false
 	}
 	st.State, st.ExitCode, st.OOM = ContainerStateExited, in.ExitCode, in.OOM
