@@ -36,10 +36,6 @@ func (g invitationAuthGate) GetInvitationByAcceptance(ctx context.Context, accep
 }
 
 func (g invitationAuthGate) RedeemInvitation(ctx context.Context, acceptanceHash string, identity auth.InvitationIdentity, _ time.Time, _ ...eventbus.OutboxEvent) (auth.InvitationAdmission, error) {
-	invitation, err := g.svc.AcceptanceFromHash(ctx, acceptanceHash)
-	if err != nil {
-		return auth.InvitationAdmission{}, err
-	}
 	admission, err := g.svc.Redeem(ctx, acceptanceHash, tenancy.InvitationIdentity{
 		ID: identity.ID, Provider: string(identity.Provider), ProviderUserID: identity.ProviderUserID,
 		Login: identity.Login, Name: identity.Name, AvatarURL: identity.AvatarURL,
@@ -47,11 +43,7 @@ func (g invitationAuthGate) RedeemInvitation(ctx context.Context, acceptanceHash
 	if err != nil {
 		return auth.InvitationAdmission{}, err
 	}
-	workspaceIDs := make([]string, 0, len(invitation.Grants))
-	for _, grant := range invitation.Grants {
-		workspaceIDs = append(workspaceIDs, grant.WorkspaceID)
-	}
-	return auth.InvitationAdmission{UserID: admission.UserID, Created: admission.Created, WorkspaceIDs: workspaceIDs}, nil
+	return auth.InvitationAdmission{UserID: admission.UserID, Created: admission.Created, WorkspaceIDs: admission.WorkspaceIDs}, nil
 }
 
 // mapInvitationAcceptance shapes an invitation for auth; projects holds each workspace's projects, nil before sign-in.

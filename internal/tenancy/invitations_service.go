@@ -250,7 +250,7 @@ func (s *InvitationService) Send(ctx context.Context, actorID, invitationID, raw
 		return invalidInvitation()
 	}
 	now := s.now().UTC()
-	invitation, err := s.repo.GetByTokenHash(ctx, tokenHash, now)
+	invitation, err := s.byToken(ctx, tokenHash)
 	if err != nil {
 		return invalidInvitationIfNeeded(err)
 	}
@@ -325,7 +325,7 @@ func (s *InvitationService) Preview(ctx context.Context, rawToken string) (*Invi
 }
 
 func (s *InvitationService) previewHash(ctx context.Context, tokenHash string) (*InvitationPreview, error) {
-	invitation, err := s.repo.GetByTokenHash(ctx, tokenHash, s.now().UTC())
+	invitation, err := s.byToken(ctx, tokenHash)
 	if err != nil {
 		return nil, invalidInvitationIfNeeded(err)
 	}
@@ -337,23 +337,50 @@ func (s *InvitationService) AcceptanceFromToken(ctx context.Context, rawToken st
 	if err != nil {
 		return nil, invalidInvitation()
 	}
-	return s.repo.GetByTokenHash(ctx, tokenHash, s.now().UTC())
+	return s.byToken(ctx, tokenHash)
 }
 
 func (s *InvitationService) AcceptanceFromHash(ctx context.Context, acceptanceHash string) (*Invitation, error) {
 	if !validCredentialHash(acceptanceHash) {
 		return nil, invalidInvitation()
 	}
-	return s.repo.GetByAcceptanceHash(ctx, acceptanceHash, s.now().UTC())
+	invitation, err := s.repo.GetByAcceptanceHash(ctx, acceptanceHash, s.now().UTC())
+	return s.stillGivable(ctx, invitation, err)
 }
 
-func (s *InvitationService) Redeem(ctx context.Context, acceptanceHash string, identity InvitationIdentity) (*InvitationAdmission, error) {
-	if !validCredentialHash(acceptanceHash) {
+func (s *InvitationService) byToken(ctx context.Context, tokenHash string) (*Invitation, error) {
+	invitation, err := s.repo.GetByTokenHash(ctx, tokenHash, s.now().UTC())
+	return s.stillGivable(ctx, invitation, err)
+}
+
+// stillGivable refuses a link carrying an instance-area action its creator holds no more, the check Create makes. The
+// link is not ended, since a permission read that fails also answers not held; it works again if they hold it again.
+func (s *InvitationService) stillGivable(ctx context.Context, invitation *Invitation, err error) (*Invitation, error) {
+	if err != nil {
+		return nil, err
+	}
+	err = s.requireHeldInstanceAreas(ctx, invitation.InvitedBy, invitation.Grants)
+	if errors.Is(err, apperrs.ErrForbidden) {
 		return nil, invalidInvitation()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return invitation, nil
+}
+
+// Redeem admits identity on the invitation they are accepting, checked once more for what its creator may give now.
+func (s *InvitationService) Redeem(ctx context.Context, acceptanceHash string, identity InvitationIdentity) (*InvitationAdmission, error) {
+	invitation, err := s.AcceptanceFromHash(ctx, acceptanceHash)
+	if err != nil {
+		return nil, invalidInvitationIfNeeded(err)
 	}
 	admission, err := s.repo.Redeem(ctx, acceptanceHash, identity, s.now().UTC())
 	if err != nil {
 		return nil, invalidInvitationIfNeeded(err)
+	}
+	for _, grant := range invitation.Grants {
+		admission.WorkspaceIDs = append(admission.WorkspaceIDs, grant.WorkspaceID)
 	}
 	return admission, nil
 }

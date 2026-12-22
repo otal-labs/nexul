@@ -154,8 +154,9 @@ type InvitationIdentity struct {
 }
 
 type InvitationAdmission struct {
-	UserID  string
-	Created bool
+	UserID       string
+	Created      bool
+	WorkspaceIDs []string
 }
 
 // MemberView adds login for the roster, since Member alone only carries the UserID.
