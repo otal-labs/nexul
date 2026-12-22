@@ -27,7 +27,7 @@ export const TicketSubTicketsSection = ({ ticket }: { ticket: Ticket }) => {
             hostProjectId={t.project_id}
             onRemove={() => removeParent.mutate({ id: t.id })}
             blocked={mergedAway(t)}
-            footer={goal?.approval && <GoalPieceRun goalId={ticket.id} goal={goal} piece={goal.pieces.find((p) => p.ticket_id === t.id)} siblings={children} />}
+            footer={goal?.approval && <GoalPieceRun goalId={ticket.id} projectId={ticket.project_id} goal={goal} piece={goal.pieces.find((p) => p.ticket_id === t.id)} siblings={children} />}
           />
         ))}
       </LinkRows>

@@ -8,11 +8,14 @@ import { TrailStateIcon } from "@/components/play/TrailStateIcon";
 import { Button } from "@/components/ui/button";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useAgreeToPiece, useWithdrawPiece } from "@/hooks/GoalRunHooks";
+import { useFetchAssignablePlays } from "@/hooks/PlayHooks";
 import { usePersonNamer } from "@/hooks/usePersonNamer";
 import type { GoalPiece, GoalPieceState, GoalRuns } from "@/models/GoalRuns";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 interface GoalPieceRunProps {
   goalId: string;
+  projectId: string;
   goal: GoalRuns;
   piece: GoalPiece | undefined;
   siblings: LinkedTicket[];
@@ -33,11 +36,13 @@ const waitingLine = (piece: GoalPiece, paused: string, agreed: string): string =
 };
 
 // One piece's run under its row: its state, who runs it next, and the viewer's own yes or no to running it.
-export const GoalPieceRun = ({ goalId, goal, piece, siblings }: GoalPieceRunProps) => {
+export const GoalPieceRun = ({ goalId, projectId, goal, piece, siblings }: GoalPieceRunProps) => {
   const { data: me } = useFetchMe();
   const nameOf = usePersonNamer();
   const agree = useAgreeToPiece(goalId);
   const withdraw = useWithdrawPiece(goalId);
+  const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
+  const { data: plays } = useFetchAssignablePlays(workspaceId, projectId);
   const [open, setOpen] = useState(false);
   if (!piece || !goal.approval || piece.ticket_done) return null;
 
@@ -45,7 +50,9 @@ export const GoalPieceRun = ({ goalId, goal, piece, siblings }: GoalPieceRunProp
   const going = piece.state === "running" || piece.state === "waiting";
   const paused = siblings.filter((t) => piece.paused_by?.includes(t.id)).map(linkedTicketKey).join(", ");
   const line = waitingLine(piece, paused, piece.agreed_by && nameOf(piece.agreed_by));
-  const canAgree = !going && piece.state !== "queued" && piece.agreed_by === "" && (piece.developer === "" || piece.developer === mine);
+  // The list holds only the plays the viewer may run here.
+  const mayRun = !!plays?.some((play) => play.id === goal.approval?.play_id);
+  const canAgree = mayRun && !going && piece.state !== "queued" && piece.agreed_by === "" && (piece.developer === "" || piece.developer === mine);
   const canWithdraw = !going && piece.agreed_by !== "" && piece.agreed_by === mine;
   const run = piece.state !== "" && piece.state !== "queued" ? piece.state : undefined;
 
