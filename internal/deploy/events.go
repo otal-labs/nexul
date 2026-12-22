@@ -337,7 +337,7 @@ type OnCallOverEvent struct {
 	UserID      string    `json:"user_id" jsonschema:"Who was paged last."`
 	Service     string    `json:"service" jsonschema:"The service that came back last."`
 	Removed     bool      `json:"removed,omitempty" jsonschema:"True when a deploy took that service out of the stack instead."`
-	Since       time.Time `json:"since" jsonschema:"When the outage that ended began; everyone paged since hears it is over."`
+	Since       time.Time `json:"since" jsonschema:"Since when something on the stack that paged was down without a break; everyone paged since hears it is over."`
 }
 
 // OnCallAssignedEvent is the stack.on_call_assigned payload.

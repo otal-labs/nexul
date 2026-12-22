@@ -197,3 +197,27 @@ func (q *Queries) SetOnCallRotation(ctx context.Context, arg SetOnCallRotationPa
 	)
 	return err
 }
+
+const startOfPagedStretch = `-- name: StartOfPagedStretch :one
+WITH RECURSIVE stretch(began) AS (
+    SELECT CAST(?1 AS INTEGER)
+    UNION
+    SELECT b.started_at FROM service_outages b JOIN stretch ON b.started_at < stretch.began
+    WHERE b.stack_id = ?2 AND b.page_count > 0 AND (b.ended_at IS NULL OR b.ended_at >= stretch.began - 1800)
+)
+SELECT CAST(MIN(began) AS INTEGER) FROM stretch
+`
+
+type StartOfPagedStretchParams struct {
+	StartedAt int64
+	StackID   string
+}
+
+// When something that paged on the stack went down and stayed so, one service or another, until the outage that began at
+// started_at. One down again within half an hour goes on with the pages it had sent, so it is the same stretch (ADR 0390).
+func (q *Queries) StartOfPagedStretch(ctx context.Context, arg StartOfPagedStretchParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, startOfPagedStretch, arg.StartedAt, arg.StackID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}

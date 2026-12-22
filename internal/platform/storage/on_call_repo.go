@@ -93,6 +93,14 @@ func (r *OnCallRepo) MarkPaged(ctx context.Context, outages []deploy.PageableOut
 	})
 }
 
+func (r *OnCallRepo) StretchStart(ctx context.Context, stackID string, from time.Time) (time.Time, error) {
+	began, err := r.q.StartOfPagedStretch(ctx, sqlcgen.StartOfPagedStretchParams{StartedAt: from.Unix(), StackID: stackID})
+	if err != nil {
+		return time.Time{}, fmt.Errorf("read since when stack %s has been paging: %w", stackID, err)
+	}
+	return time.Unix(began, 0).UTC(), nil
+}
+
 func (r *OnCallRepo) Announce(ctx context.Context, evt eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
