@@ -311,6 +311,7 @@ skipped and lint errors do not.
 | An event payload's empty list is `[]`, never `null` | the contract test above, and `TestInsertOutboxRow_WritesAnEmptyListAsAnArray` |
 | A memoised access check answers what an unmemoised one does, and a commit clears it | `TestIntegration_PermissionSuitesAnswerTheSameWithAMemoPerCall`, `TestIntegration_PermissionSuitesAnswerTheSameWithOneMemo` and `TestIntegration_LiveAudienceMemo_FollowsEveryChange` in `server/cmd/access_memo_test.go` |
 | A list path's access reads stay the same at any length | the `TestStatements_*` guards in `server/cmd/access_memo_test.go` |
+| No GET route or read-only tool runs more statements or reads more rows as every table grows, beyond what is listed with why | `TestReads_CostTheSameWhateverTheInstanceHolds` over `server/cmd/testdata/read_cost.txt` |
 | A joiner's collab replay rebuilds every increment, and a snapshot leaves no row it covers, in any order of updates, snapshots and resets | `TestCollabRepo_AReplayRebuildsEveryIncrementWhateverTheOrderOfCommits` in `internal/platform/storage/collab_model_test.go` |
 | A background loop wakes on a write to every table its pass reads, and on no other | `TestLoopWrites_CoverEveryTableTheLoopsPassReads` and `TestStore_CommitsTo_AMachineTouchWakesNoLoopButTheMemo` in `internal/platform/storage` |
 | A paged list tool shows each viewer what the row-by-row check showed, and reads about one page of rows | `TestListTools_ShowWhatTheRowByRowCheckShowed` and the `TestRows_*` guards in `server/cmd/list_paging_test.go` |
