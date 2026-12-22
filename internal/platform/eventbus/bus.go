@@ -39,6 +39,8 @@ type Event struct {
 	Narrowed bool `json:"narrowed,omitempty"`
 	// Audience are the only people the event's live frame may reach, for a payload made with ToPeople; never sent anywhere.
 	Audience []string `json:"-"`
+	// Logged marks an event delivered from its row in the event log, not published straight on the bus.
+	Logged bool `json:"-"`
 }
 
 type heldToKey struct{}

@@ -7,9 +7,10 @@ import (
 	"time"
 )
 
-// HeldNote ends the error of an event that carried a hold (eventbus.HeldTo or Narrowed). The hold itself is only in the
-// event's outbox row, so Replay refuses such an event when it has none.
-const HeldNote = " (set off by a call or run held to fewer tools)"
+// UnloggedNote ends the error of an event that was published straight on the bus with no hold on it (eventbus.HeldTo or
+// Narrowed), the only one Replay takes without an outbox row. Any other event's row says what it was held to, so without
+// this note a missing row is a lost one, whatever became of it.
+const UnloggedNote = " (published without the event log)"
 
 // DeadLetter is a persisted failed event, listed and replayed by the dead_letter_list and dead_letter_replay MCP tools.
 type DeadLetter struct {

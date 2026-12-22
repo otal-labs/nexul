@@ -82,7 +82,7 @@ func (h holders) RequireAnywhere(ctx context.Context, action permissions.Action)
 func deadLetterFixture() (map[string]mcptool.Tool, *fakeDeadLetters, *fakePublisher) {
 	now := time.Now()
 	store := &fakeDeadLetters{letters: map[string]deadletter.DeadLetter{
-		"dl-json": {ID: "dl-json", Topic: "doc.created", Payload: []byte(`{"doc":{"id":"d-1"}}`), Error: "boom", Attempts: 3, CreatedAt: now.Add(-time.Hour)},
+		"dl-json": {ID: "dl-json", Topic: "doc.created", Payload: []byte(`{"doc":{"id":"d-1"}}`), Error: "boom" + deadletter.UnloggedNote, Attempts: 3, CreatedAt: now.Add(-time.Hour)},
 		"dl-text": {ID: "dl-text", Topic: "ticket.created", Payload: []byte("not json"), Error: "bad", Attempts: 1, CreatedAt: now},
 	}}
 	pub := &fakePublisher{}

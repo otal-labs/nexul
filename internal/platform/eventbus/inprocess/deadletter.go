@@ -29,8 +29,8 @@ func NewDeadLetter(store deadletter.Storer, log *slog.Logger) eventbus.Middlewar
 				attempts = exhausted.Attempts
 			}
 			note := ""
-			if len(ev.HeldTo) > 0 || ev.Narrowed {
-				note = deadletter.HeldNote
+			if !ev.Logged && len(ev.HeldTo) == 0 && !ev.Narrowed {
+				note = deadletter.UnloggedNote
 			}
 			dl := deadletter.DeadLetter{
 				ID:        ev.ID,

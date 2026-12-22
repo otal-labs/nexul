@@ -38,7 +38,7 @@ func TestDeadLetter_PersistsOnExhaustion(t *testing.T) {
 	require.NoError(t, gerr)
 	assert.Equal(t, 4, dl.Attempts)
 	assert.Equal(t, "t.created", dl.Topic)
-	assert.Equal(t, exhausted.Error(), dl.Error)
+	assert.Equal(t, exhausted.Error()+deadletter.UnloggedNote, dl.Error)
 	assert.JSONEq(t, `{"n":1}`, string(dl.Payload))
 }
 

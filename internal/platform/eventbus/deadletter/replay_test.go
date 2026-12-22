@@ -61,7 +61,7 @@ func (r *recordingPublisher) calls() int {
 func TestReplay_PublishesPayloadAndDeletes(t *testing.T) {
 	a := testutil.NewStore(t).DeadLetters
 	ctx := context.Background()
-	require.NoError(t, a.Put(ctx, deadletter.DeadLetter{ID: "dl-1", Topic: "order.created", Payload: []byte(`{"n":1}`), Error: "e", Attempts: 2}))
+	require.NoError(t, a.Put(ctx, deadletter.DeadLetter{ID: "dl-1", Topic: "order.created", Payload: []byte(`{"n":1}`), Error: "e" + deadletter.UnloggedNote, Attempts: 2}))
 
 	pub := &recordingPublisher{}
 	require.NoError(t, deadletter.Replay(ctx, a, pub, "dl-1"))
@@ -86,7 +86,7 @@ func TestReplay_MissingDeadLetter_ReturnsNotFound(t *testing.T) {
 func TestReplay_PublishFailure_KeepsDeadLetter(t *testing.T) {
 	a := testutil.NewStore(t).DeadLetters
 	ctx := context.Background()
-	require.NoError(t, a.Put(ctx, deadletter.DeadLetter{ID: "dl-1", Topic: "t", Payload: []byte(`{}`), Error: "e", Attempts: 1}))
+	require.NoError(t, a.Put(ctx, deadletter.DeadLetter{ID: "dl-1", Topic: "t", Payload: []byte(`{}`), Error: "e" + deadletter.UnloggedNote, Attempts: 1}))
 
 	pub := &recordingPublisher{failOnPublish: true}
 	err := deadletter.Replay(ctx, a, pub, "dl-1")
@@ -97,27 +97,31 @@ func TestReplay_PublishFailure_KeepsDeadLetter(t *testing.T) {
 	assert.Equal(t, "dl-1", dl.ID)
 }
 
-// An event with no outbox row is published straight on the bus, with no hold on it. One that had a hold, or is old enough
-// to have had a row that was purged, would set off work its hold kept back, so it is refused and stays.
-func TestReplay_AnEventWhoseHoldIsLost_IsRefused(t *testing.T) {
+// An event published straight on the bus is replayed there. One that had a row, was held to fewer tools, or is so old that
+// its receipts are gone would do more than it did the first time, so without a row it is refused and stays.
+func TestReplay_AnEventWhoseRowIsLost_IsRefused(t *testing.T) {
 	tests := []struct {
 		name    string
 		id      string
 		ctx     func(context.Context) context.Context
+		logged  bool
 		age     time.Duration
 		refused bool
 	}{
-		{"never held", ids.New(), func(ctx context.Context) context.Context { return ctx }, 0, false},
-		{"held to ask-first tools", ids.New(), func(ctx context.Context) context.Context { return eventbus.WithHeldTo(ctx, []string{"stack_deploy"}) }, 0, true},
-		{"set off by a narrowed run", ids.New(), func(ctx context.Context) context.Context { return eventbus.WithNarrowed(ctx, true) }, 0, true},
-		{"older than the log keeps rows", ids.New(), func(ctx context.Context) context.Context { return ctx }, eventbus.LogRetention + time.Hour, true},
-		{"an old event replayed and failed again", idAt(t, time.Now().Add(-eventbus.LogRetention-time.Hour)), func(ctx context.Context) context.Context { return ctx }, 0, true},
+		{"never held", ids.New(), func(ctx context.Context) context.Context { return ctx }, false, 0, false},
+		{"held to ask-first tools", ids.New(), func(ctx context.Context) context.Context { return eventbus.WithHeldTo(ctx, []string{"stack_deploy"}) }, false, 0, true},
+		{"set off by a narrowed run", ids.New(), func(ctx context.Context) context.Context { return eventbus.WithNarrowed(ctx, true) }, false, 0, true},
+		{"older than the log keeps rows", ids.New(), func(ctx context.Context) context.Context { return ctx }, false, eventbus.LogRetention + time.Hour, true},
+		{"an old event replayed and failed again", idAt(t, time.Now().Add(-eventbus.LogRetention-time.Hour)), func(ctx context.Context) context.Context { return ctx }, false, 0, true},
+		{"young, from a row that is gone", ids.New(), func(ctx context.Context) context.Context { return ctx }, true, 0, true},
+		{"from a row that is gone, under an id made from a key", ids.From("a key"), func(ctx context.Context) context.Context { return ctx }, true, 0, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			db := migrated.DB(t)
 			store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
-			bus := inprocess.New(inprocess.Options{Logger: testutil.DiscardLogger(), DedupeStore: store.ProcessedEvents, DeadLetterStore: store.DeadLetters})
+			letters := &watchedDeadLetters{DeadLettersRepo: store.DeadLetters, put: make(chan struct{}, 1)}
+			bus := inprocess.New(inprocess.Options{Logger: testutil.DiscardLogger(), DedupeStore: store.ProcessedEvents, DeadLetterStore: letters})
 			runs := make(chan struct{}, 2)
 			require.NoError(t, bus.SubscribeWithConsumer(t.Context(), "starts-work", "voice.huddle_ended", func(context.Context, eventbus.Event) error {
 				runs <- struct{}{}
@@ -126,9 +130,14 @@ func TestReplay_AnEventWhoseHoldIsLost_IsRefused(t *testing.T) {
 				}
 				return nil
 			}))
-			settled := make(chan error, 1)
-			require.NoError(t, bus.PublishTracked(tt.ctx(t.Context()), tt.id, "voice.huddle_ended", struct{}{}, func(err error) { settled <- err }))
-			require.NoError(t, <-settled)
+			publish := bus.PublishWithID
+			if tt.logged {
+				publish = func(ctx context.Context, id, topic string, payload any) error {
+					return bus.PublishTracked(ctx, id, topic, payload, func(error) {})
+				}
+			}
+			require.NoError(t, publish(tt.ctx(t.Context()), tt.id, "voice.huddle_ended", struct{}{}))
+			<-letters.put
 			_, err := db.Exec(`UPDATE dead_letters SET created_at = ?`, time.Now().Add(-tt.age).Unix())
 			require.NoError(t, err)
 
@@ -164,11 +173,16 @@ func idAt(t *testing.T, at time.Time) string {
 type watchedDeadLetters struct {
 	*storage.DeadLettersRepo
 	puts atomic.Int32
+	put  chan struct{}
 }
 
 func (w *watchedDeadLetters) Put(ctx context.Context, dl deadletter.DeadLetter) error {
-	defer w.puts.Add(1)
-	return w.DeadLettersRepo.Put(ctx, dl)
+	err := w.DeadLettersRepo.Put(ctx, dl)
+	w.puts.Add(1)
+	if w.put != nil {
+		w.put <- struct{}{}
+	}
+	return err
 }
 
 func TestReplay_AnEventThatFailsAgainKeepsItsDeadLetter(t *testing.T) {
