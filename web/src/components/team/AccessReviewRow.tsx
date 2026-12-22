@@ -61,7 +61,7 @@ export const AccessReviewRow = ({ person }: { person: AccessReviewPerson }) => {
             </span>
             <span className="tabular-nums">
               {person.signed_in_at && `Signed in ${formatRelativeTime(person.signed_in_at)}`}
-              {!person.signed_in_at && "No live sign-in"}
+              {!person.signed_in_at && "No sign-in recorded"}
             </span>
           </span>
         </span>

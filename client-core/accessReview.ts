@@ -30,7 +30,7 @@ export interface AccessReviewPerson {
   avatar_url: string;
   status: ReviewAccountStatus;
   created_at: string;
-  // The latest activity of a session still signed in; null once signed out everywhere, or never signed in.
+  // The latest session activity, kept past sign-out; null when never signed in, or signed out before it was kept.
   signed_in_at: string | null;
   stale: boolean;
   roles: AccessReviewRole[];

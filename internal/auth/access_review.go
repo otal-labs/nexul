@@ -61,7 +61,8 @@ type AccessReviewPerson struct {
 	AvatarURL   string        `json:"avatar_url"`
 	Status      AccountStatus `json:"status"`
 	CreatedAt   time.Time     `json:"created_at"`
-	// SignedInAt is the latest session activity, to the hour; nil when signed out everywhere or never signed in.
+	// SignedInAt is the latest session activity, to the hour, kept past sign-out; nil when never signed in, or signed out
+	// everywhere before it was kept.
 	SignedInAt *time.Time          `json:"signed_in_at"`
 	Stale      bool                `json:"stale"`
 	Roles      []AccessReviewRole  `json:"roles"`

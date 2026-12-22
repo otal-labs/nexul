@@ -3,6 +3,8 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { AccessReviewPerson } from "@nexul/client-core/accessReview";
+
 import { AccessReviewFeed } from "@/components/team/AccessReviewFeed";
 import type { AccessReviewCredential } from "@/models/AccessReview";
 
@@ -27,10 +29,24 @@ const credential = (over: Partial<AccessReviewCredential>): AccessReviewCredenti
 
 const page = (items: unknown[]) => ({ items, total: items.length, stale_days: 30, has_more: false, next_offset: items.length });
 
-const serve = (owner: boolean) =>
+const person = (over: Partial<AccessReviewPerson>): AccessReviewPerson => ({
+  id: "u-bob",
+  login: "bob",
+  name: "Bob",
+  avatar_url: "",
+  status: "active",
+  created_at: "2026-11-01T00:00:00Z",
+  signed_in_at: "2026-12-01T00:00:00Z",
+  stale: false,
+  roles: [],
+  tokens: [],
+  ...over,
+});
+
+const serve = (owner: boolean, people: AccessReviewPerson[] = []) =>
   mocks.get.mockImplementation(async (url: string) => {
     if (url === "/api/auth/me") return { data: { user: { id: "u-1" }, instance_permissions: ["accounts:read"], instance_owner: owner } };
-    if (url === "/api/auth/access-review") return { data: page([]) };
+    if (url === "/api/auth/access-review") return { data: page(people) };
     if (url === "/api/auth/access-review/credentials")
       return {
         data: page([
@@ -68,6 +84,19 @@ describe("AccessReviewFeed", () => {
     expect(screen.getByText("Alice's calendar")).toBeTruthy();
     expect(screen.getByText("Its owner turns it off")).toBeTruthy();
     expect(screen.getAllByText("Use not recorded")).toHaveLength(2);
+  });
+
+  it("says what no recorded sign-in means only while someone listed has none", async () => {
+    serve(false, [person({})]);
+    const { unmount } = renderFeed();
+    await screen.findByText("Bob");
+    expect(screen.queryByText(/No sign-in recorded/)).toBeNull();
+    unmount();
+
+    serve(false, [person({ signed_in_at: null })]);
+    renderFeed();
+    expect(await screen.findByText(/never signed in, or signed out before/)).toBeTruthy();
+    expect(screen.getByText("No sign-in recorded")).toBeTruthy();
   });
 
   it("never asks for them for a reviewer who is not the Owner", async () => {

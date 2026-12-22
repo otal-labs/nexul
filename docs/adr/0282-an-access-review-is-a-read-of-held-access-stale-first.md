@@ -10,12 +10,14 @@ together and puts the ones nobody uses on top.
 Decision: **Settings → Team → Review** and `GET /api/auth/access-review` page every account that isn't removed,
 with its roles, its last sign-in and its live tokens, stale first.
 
-- **Stale** is an active account with no live sign-in and no token used for N days (one never seen counts from when
+- **Stale** is an active account with no sign-in and no token used for N days (one never seen counts from when
   it was made), or one holding a live token unused for N days (a never-used token counts from when it was made). An
   account used only through a token is not stale while that token is in use. N is 30 by default, the span of a monthly
   review; the page offers 30, 60 and 90, and the route takes 1 to 365. A disabled account can't sign in, so it is
-  never stale. Signing out deletes a person's sessions, so someone who signed out everywhere shows **No live sign-in**
-  and can turn stale; keeping the last sign-in past sign-out is a follow-up.
+  never stale. Signing out deletes a person's sessions, so a trigger keeps the last activity of each session that ends on
+  the account (NEXUL-361): whichever path ends it, a person who signed out yesterday is not stale. Nothing older was
+  kept, so an account signed out before that shows **No sign-in recorded** and counts from when it was made, as one that
+  never signed in does.
 - **A token is live** until it is revoked or expires. An MCP client's sign-in keeps an access token for an hour but its
   refresh token mints new ones for 30 days of idleness, so its grant counts as live while that refresh token would
   still be accepted: an idle app sign-in is exactly what a review must show.
