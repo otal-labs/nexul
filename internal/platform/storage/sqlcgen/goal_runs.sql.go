@@ -24,6 +24,49 @@ func (q *Queries) DeleteGoalOptIn(ctx context.Context, arg DeleteGoalOptInParams
 	return err
 }
 
+const deleteGoalPieceOf = `-- name: DeleteGoalPieceOf :exec
+DELETE FROM goal_run_pieces WHERE ticket_id = ? AND person_id = ?
+`
+
+type DeleteGoalPieceOfParams struct {
+	TicketID string
+	PersonID string
+}
+
+func (q *Queries) DeleteGoalPieceOf(ctx context.Context, arg DeleteGoalPieceOfParams) error {
+	_, err := q.db.ExecContext(ctx, deleteGoalPieceOf, arg.TicketID, arg.PersonID)
+	return err
+}
+
+const deleteGoalPiecesOfOtherPlays = `-- name: DeleteGoalPiecesOfOtherPlays :exec
+DELETE FROM goal_run_pieces WHERE goal_id = ? AND play_id != ?
+`
+
+type DeleteGoalPiecesOfOtherPlaysParams struct {
+	GoalID string
+	PlayID string
+}
+
+// A yes was to the play the approval named then; naming it again later does not bring the yes back.
+func (q *Queries) DeleteGoalPiecesOfOtherPlays(ctx context.Context, arg DeleteGoalPiecesOfOtherPlaysParams) error {
+	_, err := q.db.ExecContext(ctx, deleteGoalPiecesOfOtherPlays, arg.GoalID, arg.PlayID)
+	return err
+}
+
+const deleteGoalRefusal = `-- name: DeleteGoalRefusal :exec
+DELETE FROM goal_run_refusals WHERE ticket_id = ? AND person_id = ?
+`
+
+type DeleteGoalRefusalParams struct {
+	TicketID string
+	PersonID string
+}
+
+func (q *Queries) DeleteGoalRefusal(ctx context.Context, arg DeleteGoalRefusalParams) error {
+	_, err := q.db.ExecContext(ctx, deleteGoalRefusal, arg.TicketID, arg.PersonID)
+	return err
+}
+
 const deleteGoalRun = `-- name: DeleteGoalRun :execrows
 DELETE FROM goal_runs WHERE goal_id = ?
 `
@@ -54,7 +97,7 @@ func (q *Queries) GetGoalRun(ctx context.Context, goalID string) (GoalRun, error
 }
 
 const getQueuedGoalPiece = `-- name: GetQueuedGoalPiece :one
-SELECT g.max_parallel, gp.standing, t.developer,
+SELECT g.max_parallel, gp.standing,
     CAST(COALESCE(s.kind, '') = 'done' OR t.finished_at IS NOT NULL AS INTEGER) AS done,
     EXISTS (SELECT 1 FROM ticket_links bl JOIN tickets b ON b.id = bl.target_id LEFT JOIN statuses bs ON bs.id = b.status
       WHERE bl.ticket_id = t.id AND bl.kind = 'blocked_by' AND COALESCE(bs.kind, '') != 'done' AND b.finished_at IS NULL) AS blocked,
@@ -64,8 +107,11 @@ FROM goal_run_pieces gp
 JOIN goal_runs g ON g.goal_id = gp.goal_id AND g.play_id = gp.play_id
 JOIN tickets t ON t.id = gp.ticket_id
 JOIN ticket_links l ON l.ticket_id = t.id AND l.kind = 'parent' AND l.target_id = g.goal_id
+JOIN users u ON u.id = gp.person_id AND u.account_status = 'active'
 LEFT JOIN statuses s ON s.id = t.status
-WHERE gp.item_id = ?1 AND gp.ticket_id = ?2 AND gp.withdrawn = 0
+WHERE gp.item_id = ?1 AND gp.ticket_id = ?2
+  AND (gp.standing = 0 OR EXISTS (SELECT 1 FROM goal_run_opt_ins o WHERE o.user_id = gp.person_id AND o.play_id = gp.play_id))
+  AND NOT EXISTS (SELECT 1 FROM play_trails ran WHERE ran.target_type = 'ticket' AND ran.target_id = t.id AND ran.started_at >= gp.agreed_at)
 `
 
 type GetQueuedGoalPieceParams struct {
@@ -76,20 +122,19 @@ type GetQueuedGoalPieceParams struct {
 type GetQueuedGoalPieceRow struct {
 	MaxParallel int64
 	Standing    int64
-	Developer   string
 	Done        int64
 	Blocked     bool
 	Going       int64
 }
 
-// What the front of the queue asks of a piece's run: whether it may still start, and how many runs go on the goal's pieces.
+// What the front of the queue asks of a piece's run: no row once its approval, the yes it was queued on, or its person's
+// account is gone, or another run started on the piece since; else whether it must wait.
 func (q *Queries) GetQueuedGoalPiece(ctx context.Context, arg GetQueuedGoalPieceParams) (GetQueuedGoalPieceRow, error) {
 	row := q.db.QueryRowContext(ctx, getQueuedGoalPiece, arg.ItemID, arg.TicketID)
 	var i GetQueuedGoalPieceRow
 	err := row.Scan(
 		&i.MaxParallel,
 		&i.Standing,
-		&i.Developer,
 		&i.Done,
 		&i.Blocked,
 		&i.Going,
@@ -128,21 +173,40 @@ func (q *Queries) InsertGoalOptIn(ctx context.Context, arg InsertGoalOptInParams
 	return err
 }
 
+const insertGoalRefusal = `-- name: InsertGoalRefusal :exec
+INSERT INTO goal_run_refusals (ticket_id, goal_id, person_id)
+SELECT ?1, g.goal_id, ?2 FROM goal_runs g WHERE g.goal_id = ?3
+ON CONFLICT DO NOTHING
+`
+
+type InsertGoalRefusalParams struct {
+	TicketID string
+	PersonID string
+	GoalID   string
+}
+
+func (q *Queries) InsertGoalRefusal(ctx context.Context, arg InsertGoalRefusalParams) error {
+	_, err := q.db.ExecContext(ctx, insertGoalRefusal, arg.TicketID, arg.PersonID, arg.GoalID)
+	return err
+}
+
 const listDueGoalPieces = `-- name: ListDueGoalPieces :many
-SELECT t.id AS ticket_id, t.project_id, g.goal_id, g.play_id, pl.workspace_id, pl.label AS play_label,
-    CAST(CASE WHEN gp.person_id = t.developer OR (gp.person_id IS NOT NULL AND t.developer = '') THEN gp.person_id ELSE t.developer END AS TEXT) AS person_id,
-    CAST(CASE WHEN gp.person_id = t.developer OR (gp.person_id IS NOT NULL AND t.developer = '') THEN 0 ELSE 1 END AS INTEGER) AS standing
+SELECT t.id AS ticket_id, t.project_id, g.goal_id, g.play_id, pl.workspace_id, pl.label AS play_label, u.id AS person_id,
+    CAST(gp.ticket_id IS NULL AS INTEGER) AS standing, CAST(COALESCE(gp.on_piece, 0) AS INTEGER) AS on_piece
 FROM goal_runs g
 JOIN plays pl ON pl.id = g.play_id
 JOIN ticket_links l ON l.target_id = g.goal_id AND l.kind = 'parent'
 JOIN tickets t ON t.id = l.ticket_id
 LEFT JOIN statuses s ON s.id = t.status
-LEFT JOIN goal_run_pieces gp ON gp.ticket_id = t.id AND gp.goal_id = g.goal_id AND gp.play_id = g.play_id
+LEFT JOIN goal_run_pieces gp ON gp.ticket_id = t.id
+JOIN users u ON u.id = COALESCE(gp.person_id, t.developer) AND u.account_status = 'active'
 WHERE (?1 = '' OR t.id = ?1)
   AND COALESCE(s.kind, '') != 'done' AND t.finished_at IS NULL AND t.claim_id = ''
-  AND ((gp.withdrawn = 0 AND gp.item_id = '' AND (t.developer = '' OR t.developer = gp.person_id))
-    OR ((gp.ticket_id IS NULL OR (gp.item_id = '' AND gp.person_id != t.developer))
+  AND ((gp.item_id = '' AND gp.goal_id = g.goal_id AND gp.play_id = g.play_id
+      AND NOT EXISTS (SELECT 1 FROM play_trails ran WHERE ran.target_type = 'ticket' AND ran.target_id = t.id AND ran.started_at >= gp.agreed_at))
+    OR (gp.ticket_id IS NULL
       AND EXISTS (SELECT 1 FROM goal_run_opt_ins o WHERE o.user_id = t.developer AND o.play_id = g.play_id)
+      AND NOT EXISTS (SELECT 1 FROM goal_run_refusals r WHERE r.ticket_id = t.id AND r.person_id = t.developer)
       AND NOT EXISTS (SELECT 1 FROM play_trails ran WHERE ran.target_type = 'ticket' AND ran.target_id = t.id)))
   AND NOT EXISTS (SELECT 1 FROM ticket_links bl JOIN tickets b ON b.id = bl.target_id LEFT JOIN statuses bs ON bs.id = b.status
     WHERE bl.ticket_id = t.id AND bl.kind = 'blocked_by' AND COALESCE(bs.kind, '') != 'done' AND b.finished_at IS NULL)
@@ -160,11 +224,13 @@ type ListDueGoalPiecesRow struct {
 	PlayLabel   string
 	PersonID    string
 	Standing    int64
+	OnPiece     int64
 }
 
-// The pieces of approved goals whose run may be queued now, each on the one person who agreed to it: an agreement not yet
-// spent, by the piece's developer or, while it has none, by whoever gave it; else the developer's standing opt-in, on a
-// piece nothing has run on. Never one done, blocked, claimed, or with a run waiting or going. ticket_id narrows it to one.
+// The pieces of approved goals whose run may be queued now, each on the one person whose yes stands: one given for the
+// piece and not spent, or, where none was, its developer's standing opt-in on a piece nothing has run on. A run started
+// since a yes was given spends it, whoever started it; a closed account's never counts. ListGoalPieces shows the same.
+// Never a piece done, blocked, claimed, or with a run waiting or going. ticket_id narrows it to one.
 func (q *Queries) ListDueGoalPieces(ctx context.Context, ticketID interface{}) ([]ListDueGoalPiecesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listDueGoalPieces, ticketID)
 	if err != nil {
@@ -183,6 +249,7 @@ func (q *Queries) ListDueGoalPieces(ctx context.Context, ticketID interface{}) (
 			&i.PlayLabel,
 			&i.PersonID,
 			&i.Standing,
+			&i.OnPiece,
 		); err != nil {
 			return nil, err
 		}
@@ -199,16 +266,25 @@ func (q *Queries) ListDueGoalPieces(ctx context.Context, ticketID interface{}) (
 
 const listGoalPieces = `-- name: ListGoalPieces :many
 SELECT t.id AS ticket_id, t.developer, CAST(COALESCE(s.kind, '') = 'done' OR t.finished_at IS NOT NULL AS INTEGER) AS done,
-    COALESCE(gp.person_id, '') AS person_id, COALESCE(gp.play_id, '') AS agreed_play_id, COALESCE(gp.withdrawn, 0) AS withdrawn, COALESCE(gp.item_id, '') AS item_id,
-    CAST(EXISTS (SELECT 1 FROM goal_run_opt_ins o JOIN goal_runs g ON g.play_id = o.play_id WHERE g.goal_id = ?1 AND o.user_id = t.developer) AS INTEGER) AS developer_opted_in,
+    COALESCE(gp.person_id, '') AS giver_id, COALESCE(gp.item_id, '') AS item_id,
+    CAST(COALESCE(CASE
+      WHEN gp.item_id = '' AND gp.goal_id = g.goal_id AND gp.play_id = g.play_id
+        AND NOT EXISTS (SELECT 1 FROM play_trails ran WHERE ran.target_type = 'ticket' AND ran.target_id = t.id AND ran.started_at >= gp.agreed_at) THEN u.id
+      WHEN gp.ticket_id IS NULL
+        AND EXISTS (SELECT 1 FROM goal_run_opt_ins o WHERE o.user_id = t.developer AND o.play_id = g.play_id)
+        AND NOT EXISTS (SELECT 1 FROM goal_run_refusals r WHERE r.ticket_id = t.id AND r.person_id = t.developer)
+        AND NOT EXISTS (SELECT 1 FROM play_trails ran WHERE ran.target_type = 'ticket' AND ran.target_id = t.id) THEN u.id
+    END, '') AS TEXT) AS agreed_by,
     COALESCE(tr.id, '') AS trail_id, COALESCE(tr.play_id, '') AS trail_play_id, COALESCE(tr.state, '') AS trail_state, COALESCE(tr.starter_id, '') AS trail_starter_id,
     COALESCE(q.id, '') AS queue_item_id, COALESCE(q.play_id, '') AS queue_play_id, COALESCE(q.person_id, '') AS queue_person_id, COALESCE(q.reason, '') AS queue_reason,
     CAST(COALESCE((SELECT json_group_array(b.id) FROM ticket_links bl JOIN tickets b ON b.id = bl.target_id LEFT JOIN statuses bs ON bs.id = b.status
       WHERE bl.ticket_id = t.id AND bl.kind = 'blocked_by' AND COALESCE(bs.kind, '') != 'done' AND b.finished_at IS NULL), '[]') AS TEXT) AS blocked_by
 FROM ticket_links l
 JOIN tickets t ON t.id = l.ticket_id
+LEFT JOIN goal_runs g ON g.goal_id = l.target_id
 LEFT JOIN statuses s ON s.id = t.status
-LEFT JOIN goal_run_pieces gp ON gp.ticket_id = t.id AND gp.goal_id = ?1
+LEFT JOIN goal_run_pieces gp ON gp.ticket_id = t.id
+LEFT JOIN users u ON u.id = COALESCE(gp.person_id, t.developer) AND u.account_status = 'active'
 LEFT JOIN play_trails tr ON tr.id = (SELECT x.id FROM play_trails x WHERE x.target_type = 'ticket' AND x.target_id = t.id ORDER BY x.started_at DESC, x.id DESC LIMIT 1)
 LEFT JOIN play_queue q ON q.id = (SELECT y.id FROM play_queue y WHERE y.target_type = 'ticket' AND y.target_id = t.id AND y.status IN ('queued', 'dispatching') ORDER BY y.queued_at, y.id LIMIT 1)
 WHERE l.target_id = ?1 AND l.kind = 'parent'
@@ -216,27 +292,26 @@ ORDER BY t.number, t.id
 `
 
 type ListGoalPiecesRow struct {
-	TicketID         string
-	Developer        string
-	Done             int64
-	PersonID         string
-	AgreedPlayID     string
-	Withdrawn        int64
-	ItemID           string
-	DeveloperOptedIn int64
-	TrailID          string
-	TrailPlayID      string
-	TrailState       string
-	TrailStarterID   string
-	QueueItemID      string
-	QueuePlayID      string
-	QueuePersonID    string
-	QueueReason      string
-	BlockedBy        string
+	TicketID       string
+	Developer      string
+	Done           int64
+	GiverID        string
+	ItemID         string
+	AgreedBy       string
+	TrailID        string
+	TrailPlayID    string
+	TrailState     string
+	TrailStarterID string
+	QueueItemID    string
+	QueuePlayID    string
+	QueuePersonID  string
+	QueueReason    string
+	BlockedBy      string
 }
 
-// Every piece of a goal with who agreed to it, its newest run and its waiting one, in one statement however many there are.
-func (q *Queries) ListGoalPieces(ctx context.Context, goalID string) ([]ListGoalPiecesRow, error) {
+// Every piece of a goal with whose yes stands, as ListDueGoalPieces reads it, its newest run and its waiting one, in one
+// statement however many there are.
+func (q *Queries) ListGoalPieces(ctx context.Context, goalID sql.NullString) ([]ListGoalPiecesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listGoalPieces, goalID)
 	if err != nil {
 		return nil, err
@@ -249,11 +324,9 @@ func (q *Queries) ListGoalPieces(ctx context.Context, goalID string) ([]ListGoal
 			&i.TicketID,
 			&i.Developer,
 			&i.Done,
-			&i.PersonID,
-			&i.AgreedPlayID,
-			&i.Withdrawn,
+			&i.GiverID,
 			&i.ItemID,
-			&i.DeveloperOptedIn,
+			&i.AgreedBy,
 			&i.TrailID,
 			&i.TrailPlayID,
 			&i.TrailState,
@@ -385,6 +458,77 @@ func (q *Queries) ListQueuedOfGoal(ctx context.Context, goalID string) ([]PlayQu
 	return items, nil
 }
 
+const listQueuedOfOptIn = `-- name: ListQueuedOfOptIn :many
+SELECT q.id, q.workspace_id, q.project_id, q.target_type, q.target_id, q.play_id, q.play_label, q.auto_play_id, q.person_id, q.run_on, q.moment, q.via, q.priority, q.status, q.reason, q.trail_id, q.queued_at, q.decided_at, q.not_before, q.automation_id, q.harness_project_id, q.service, q.outage_id, q.waiting_on, q.sweep_id, q.sweep_position, q.start_by, q.lock_key, q.repository, q.pull_request, q.head_sha, q.wake, q.held_to, q.deploy_id, q.own_device, q.goal_id FROM goal_run_pieces gp JOIN play_queue q ON q.id = gp.item_id
+WHERE gp.person_id = ? AND gp.play_id = ? AND gp.standing = 1 AND q.status = 'queued'
+`
+
+type ListQueuedOfOptInParams struct {
+	PersonID string
+	PlayID   string
+}
+
+// The runs a standing yes queued that have not started.
+func (q *Queries) ListQueuedOfOptIn(ctx context.Context, arg ListQueuedOfOptInParams) ([]PlayQueue, error) {
+	rows, err := q.db.QueryContext(ctx, listQueuedOfOptIn, arg.PersonID, arg.PlayID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlayQueue
+	for rows.Next() {
+		var i PlayQueue
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.ProjectID,
+			&i.TargetType,
+			&i.TargetID,
+			&i.PlayID,
+			&i.PlayLabel,
+			&i.AutoPlayID,
+			&i.PersonID,
+			&i.RunOn,
+			&i.Moment,
+			&i.Via,
+			&i.Priority,
+			&i.Status,
+			&i.Reason,
+			&i.TrailID,
+			&i.QueuedAt,
+			&i.DecidedAt,
+			&i.NotBefore,
+			&i.AutomationID,
+			&i.HarnessProjectID,
+			&i.Service,
+			&i.OutageID,
+			&i.WaitingOn,
+			&i.SweepID,
+			&i.SweepPosition,
+			&i.StartBy,
+			&i.LockKey,
+			&i.Repository,
+			&i.PullRequest,
+			&i.HeadSha,
+			&i.Wake,
+			&i.HeldTo,
+			&i.DeployID,
+			&i.OwnDevice,
+			&i.GoalID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markQueueItemOfGoal = `-- name: MarkQueueItemOfGoal :exec
 UPDATE play_queue SET goal_id = ? WHERE id = ?
 `
@@ -399,21 +543,35 @@ func (q *Queries) MarkQueueItemOfGoal(ctx context.Context, arg MarkQueueItemOfGo
 	return err
 }
 
+const spendGoalPiece = `-- name: SpendGoalPiece :exec
+UPDATE goal_run_pieces SET item_id = ? WHERE ticket_id = ?
+`
+
+type SpendGoalPieceParams struct {
+	ItemID   string
+	TicketID string
+}
+
+func (q *Queries) SpendGoalPiece(ctx context.Context, arg SpendGoalPieceParams) error {
+	_, err := q.db.ExecContext(ctx, spendGoalPiece, arg.ItemID, arg.TicketID)
+	return err
+}
+
 const upsertGoalPiece = `-- name: UpsertGoalPiece :exec
-INSERT INTO goal_run_pieces (ticket_id, goal_id, play_id, person_id, standing, withdrawn, item_id, agreed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO goal_run_pieces (ticket_id, goal_id, play_id, person_id, standing, on_piece, item_id, agreed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (ticket_id) DO UPDATE SET goal_id = excluded.goal_id, play_id = excluded.play_id, person_id = excluded.person_id,
-    standing = excluded.standing, withdrawn = excluded.withdrawn, item_id = excluded.item_id, agreed_at = excluded.agreed_at
+    standing = excluded.standing, on_piece = excluded.on_piece, item_id = excluded.item_id, agreed_at = excluded.agreed_at
 `
 
 type UpsertGoalPieceParams struct {
-	TicketID  string
-	GoalID    string
-	PlayID    string
-	PersonID  string
-	Standing  int64
-	Withdrawn int64
-	ItemID    string
-	AgreedAt  int64
+	TicketID string
+	GoalID   string
+	PlayID   string
+	PersonID string
+	Standing int64
+	OnPiece  int64
+	ItemID   string
+	AgreedAt int64
 }
 
 func (q *Queries) UpsertGoalPiece(ctx context.Context, arg UpsertGoalPieceParams) error {
@@ -423,7 +581,7 @@ func (q *Queries) UpsertGoalPiece(ctx context.Context, arg UpsertGoalPieceParams
 		arg.PlayID,
 		arg.PersonID,
 		arg.Standing,
-		arg.Withdrawn,
+		arg.OnPiece,
 		arg.ItemID,
 		arg.AgreedAt,
 	)

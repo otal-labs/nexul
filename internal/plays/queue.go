@@ -226,6 +226,12 @@ func (r *Runner) CancelQueued(ctx context.Context, id string) (*QueueItem, error
 	if it.Status != QueueQueued {
 		return nil, fmt.Errorf("%w: the run is %s, not queued", apperrs.ErrConflict, it.Status)
 	}
+	// Before the cancel: a run cancelled with its yes still standing would be queued again.
+	if it.GoalID != "" && r.goals != nil {
+		if err := r.goals.Refuse(ctx, it.GoalID, it.TargetID, it.PersonID); err != nil {
+			return nil, err
+		}
+	}
 	if err := r.decide(ctx, it, QueueQueued, QueueCancelled, "cancelled by "+r.login(ctx, actor)); err != nil {
 		return nil, err
 	}

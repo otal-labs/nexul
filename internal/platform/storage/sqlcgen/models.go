@@ -974,14 +974,20 @@ type GoalRunOptIn struct {
 }
 
 type GoalRunPiece struct {
-	TicketID  string
-	GoalID    string
-	PlayID    string
-	PersonID  string
-	Standing  int64
-	Withdrawn int64
-	ItemID    string
-	AgreedAt  int64
+	TicketID string
+	GoalID   string
+	PlayID   string
+	PersonID string
+	Standing int64
+	OnPiece  int64
+	ItemID   string
+	AgreedAt int64
+}
+
+type GoalRunRefusal struct {
+	TicketID string
+	GoalID   string
+	PersonID string
 }
 
 type Import struct {

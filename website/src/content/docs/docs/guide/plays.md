@@ -349,13 +349,15 @@ Once you have read the plan, **Run the sub-tickets** under the goal's **Sub-tick
 
 - its developer presses **Run on my computer** on it. A piece with a developer takes only that person's yes; one with none takes anyone's who may run the play;
 - or its developer turned on **Always run … on my computer for sub-tickets I develop**. It is off until you turn it on yourself, covers the one play it names, in any goal approved with that play, and only pieces nothing has run on yet. A computer you switched off for auto plays doesn't take these runs;
-- **Run mine and the unassigned ones on my computer**, in the approval, is your own yes to the pieces that are yours to run.
+- **Run mine and the unassigned ones on my computer**, in the approval, is your own yes to the pieces that are yours to run. It leaves out a piece someone outside your team wrote: read that one and press **Run on my computer** on it.
 
-A yes starts one run. It never lands on a computer someone shared with you, and it counts as an automatic run for the workspace's [limits](#limits-on-automatic-runs).
+A yes is to the play, not to its wording: whoever may edit the play changes what your yes runs, and a standing yes keeps running it as edited. The play's **History** shows who changed what.
+
+A yes starts one run, and any run on the piece uses it up, one started by hand included. It never lands on a computer someone shared with you, and it counts as an automatic run for the workspace's [limits](#limits-on-automatic-runs).
 
 Each piece shows its run: queued and why it waits, running, waiting on an answer, failed, or finished, and opens it when pressed. A finished run is not a finished piece: what a piece blocks starts once its pull request merges or it reaches a done column. When a run fails or stands on a question, the pieces it blocks say **Paused by** it and stay put; **Run again on my computer** tries it again.
 
-To take it back, press **Don't run it** on a piece, turn the switch off, or press **Withdraw** on the goal, which cancels every run still queued for it. A run already going goes on until its starter stops it. Agents see all of this with `trail_list`, the goal's `target_id` and `queue` true, and can cancel a queued run with `trail_update`; approving and agreeing are a person's, in the web app.
+To take it back, press **Don't run it** on a piece, turn the switch off, or press **Withdraw** on the goal; each drops the runs it still has queued. A yes also ends when the piece gets another developer, when it leaves the goal, or when the goal's play changes, and it doesn't come back if that is undone. A run already going goes on until its starter stops it. Agents see all of this with `trail_list`, the goal's `target_id` and `queue` true, and can cancel a queued run with `trail_update`; approving and agreeing are a person's, in the web app.
 
 ## Heal a failing test
 

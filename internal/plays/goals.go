@@ -75,12 +75,12 @@ type GoalRuns struct {
 	Pieces  []GoalPiece `json:"pieces"`
 }
 
-// GoalPieceRow is a piece as the store reads it: who agreed, its newest run, its waiting one, and what blocks it.
+// GoalPieceRow is a piece as the store reads it: whose yes stands (AgreedBy), who gave one for it and the run that yes
+// was spent on, its newest run, its waiting one, and what blocks it.
 type GoalPieceRow struct {
 	TicketID, Developer              string
-	Done, DeveloperOptedIn           bool
-	PersonID, AgreedPlayID, ItemID   string
-	Withdrawn                        bool
+	Done                             bool
+	AgreedBy, GiverID, ItemID        string
 	TrailID, TrailPlayID, StarterID  string
 	TrailState                       TrailState
 	QueueItemID, QueuePlayID, Reason string
@@ -93,19 +93,20 @@ type DueGoalPiece struct {
 	TicketID, ProjectID, GoalID, PlayID, PlayLabel, WorkspaceID, PersonID string
 	// Standing is a run from the person's standing opt-in, which no press stands behind.
 	Standing bool
+	// OnPiece is a yes given on the piece itself, after reading it, not in an approval's bulk tick.
+	OnPiece bool
 }
 
 // GoalAgreement is one person's yes to running one piece with one play.
 type GoalAgreement struct {
 	TicketID, GoalID, PlayID, PersonID string
-	Withdrawn                          bool
+	OnPiece                            bool
 	At                                 time.Time
 }
 
 // QueuedGoalPiece is what the front of the queue asks of a piece's run.
 type QueuedGoalPiece struct {
 	MaxParallel, Going      int
-	Developer               string
 	Standing, Done, Blocked bool
 }
 
@@ -114,19 +115,25 @@ type GoalRepo interface {
 	// Approval is the goal's approval, ErrNotFound while it has none.
 	Approval(ctx context.Context, goalID string) (*GoalApproval, error)
 	Pieces(ctx context.Context, goalID string) ([]GoalPieceRow, error)
-	// Approve saves the approval and agreements together.
-	Approve(ctx context.Context, a *GoalApproval, agreed []GoalAgreement, evts ...eventbus.OutboxEvent) error
+	// Approve saves the approval, ends every yes to another play, and saves what agreed answers for the pieces as they
+	// stand inside the write.
+	Approve(ctx context.Context, a *GoalApproval, agreed func([]GoalPieceRow) []GoalAgreement, evts ...eventbus.OutboxEvent) error
 	// Withdraw deletes the approval with every agreement under it and returns the runs still queued for the goal.
 	Withdraw(ctx context.Context, goalID string, evts ...eventbus.OutboxEvent) ([]*QueueItem, error)
-	Agree(ctx context.Context, a GoalAgreement, evts ...eventbus.OutboxEvent) error
+	// Agree saves the yes when check passes on the piece as it stands inside the write, under an approval of the same play;
+	// ErrConflict when that is gone.
+	Agree(ctx context.Context, a GoalAgreement, check func(GoalPieceRow) error, evts ...eventbus.OutboxEvent) error
+	// Refuse ends personID's yes to the piece and keeps their standing one off it.
+	Refuse(ctx context.Context, goalID, ticketID, personID string, evts ...eventbus.OutboxEvent) error
 	OptedIn(ctx context.Context, userID, playID string) (bool, error)
-	SetOptIn(ctx context.Context, userID, playID string, on bool, at time.Time, evts ...eventbus.OutboxEvent) error
+	// SetOptIn returns, when switching off, the runs the standing yes queued that have not started, whose yes ends with it.
+	SetOptIn(ctx context.Context, userID, playID string, on bool, at time.Time, evts ...eventbus.OutboxEvent) ([]*QueueItem, error)
 	// GoalsOfDeveloper are the goals approved with playID that have a piece userID is the developer of.
 	GoalsOfDeveloper(ctx context.Context, userID, playID string) ([]GoalChangedEvent, error)
 	Due(ctx context.Context) ([]DueGoalPiece, error)
 	// Enqueue queues it for d and spends d's agreement on it, unless d stopped being due meanwhile; false then.
 	Enqueue(ctx context.Context, it *QueueItem, d DueGoalPiece, evts ...eventbus.OutboxEvent) (bool, error)
-	// Queued reads the piece behind a queued run, ErrNotFound once its approval or agreement is gone.
+	// Queued reads the piece behind a queued run, ErrNotFound once no approval, or no yes, stands behind it.
 	Queued(ctx context.Context, itemID, ticketID string) (*QueuedGoalPiece, error)
 }
 
@@ -181,7 +188,7 @@ func (r *Runner) GoalRuns(ctx context.Context, goalID string) (*GoalRuns, error)
 	}
 	slices.Sort(playIDs)
 	sees := r.perm.PlaysWith(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, slices.Compact(playIDs))
-	out.Pieces = goalPieces(rows, out.Approval, func(playID, starterID string) bool {
+	out.Pieces = goalPieces(rows, func(playID, starterID string) bool {
 		return sees[playID] || starterID != "" && starterID == actorID(ctx)
 	})
 	if out.Approval != nil {
@@ -192,11 +199,11 @@ func (r *Runner) GoalRuns(ctx context.Context, goalID string) (*GoalRuns, error)
 	return out, nil
 }
 
-func goalPieces(rows []GoalPieceRow, a *GoalApproval, sees func(playID, starterID string) bool) []GoalPiece {
+func goalPieces(rows []GoalPieceRow, sees func(playID, starterID string) bool) []GoalPiece {
 	out := make([]GoalPiece, 0, len(rows))
 	stuck := map[string]bool{}
 	for _, row := range rows {
-		p := GoalPiece{TicketID: row.TicketID, Developer: row.Developer, Blocked: len(row.BlockedBy) > 0, TicketDone: row.Done, AgreedBy: row.agreedBy(a)}
+		p := GoalPiece{TicketID: row.TicketID, Developer: row.Developer, Blocked: len(row.BlockedBy) > 0, TicketDone: row.Done, AgreedBy: row.AgreedBy}
 		if row.TrailID != "" && sees(row.TrailPlayID, row.StarterID) {
 			p.State, p.TrailID = pieceState(row.TrailState), row.TrailID
 		}
@@ -214,30 +221,6 @@ func goalPieces(rows []GoalPieceRow, a *GoalApproval, sees func(playID, starterI
 		}
 	}
 	return out
-}
-
-// agreedBy is whose yes the piece's next run would start on, as ListDueGoalPieces reads it.
-func (p GoalPieceRow) agreedBy(a *GoalApproval) string {
-	if a == nil {
-		return ""
-	}
-	standing := ""
-	if p.DeveloperOptedIn && p.TrailID == "" {
-		standing = p.Developer
-	}
-	if p.PersonID == "" || p.AgreedPlayID != a.PlayID {
-		return standing
-	}
-	if p.ItemID != "" {
-		return ""
-	}
-	if p.Developer != "" && p.PersonID != p.Developer {
-		return standing
-	}
-	if p.Withdrawn {
-		return ""
-	}
-	return p.PersonID
 }
 
 func pieceState(s TrailState) GoalPieceState {
@@ -290,9 +273,11 @@ func (r *Runner) ApproveGoal(own identity.OwnDevice, goalID string, in GoalAppro
 		return nil, fmt.Errorf("%w: this ticket has no sub-tickets to run; split it first", apperrs.ErrInvalid)
 	}
 	a := &GoalApproval{GoalID: goalID, PlayID: in.PlayID, MaxParallel: in.MaxParallel, ApprovedBy: actorID(ctx), ApprovedAt: r.now().UTC()}
-	var agreed []GoalAgreement
+	agreed := func([]GoalPieceRow) []GoalAgreement { return nil }
 	if in.Mine {
-		agreed = agreedByApprover(a, rows)
+		if agreed, err = r.agreedByApprover(ctx, a, rows); err != nil {
+			return nil, err
+		}
 	}
 	if err := r.goals.Approve(ctx, a, agreed, goalEvent(goalID, tgt.projectID, workspaceID)); err != nil {
 		return nil, err
@@ -301,15 +286,26 @@ func (r *Runner) ApproveGoal(own identity.OwnDevice, goalID string, in GoalAppro
 	return r.GoalRuns(ctx, goalID)
 }
 
-// agreedByApprover is the approver's own yes to every open piece that is theirs to run, never anyone else's.
-func agreedByApprover(a *GoalApproval, rows []GoalPieceRow) []GoalAgreement {
-	var out []GoalAgreement
+// agreedByApprover is the approver's own yes to every open piece that is theirs to run, never anyone else's. It leaves out
+// a piece a stranger wrote, which takes a yes on the piece itself.
+func (r *Runner) agreedByApprover(ctx context.Context, a *GoalApproval, rows []GoalPieceRow) (func([]GoalPieceRow) []GoalAgreement, error) {
+	ours := map[string]bool{}
 	for _, p := range rows {
-		if !p.Done && p.QueueItemID == "" && !p.TrailState.Active() && p.freeFor(a, a.ApprovedBy) == nil {
-			out = append(out, GoalAgreement{TicketID: p.TicketID, GoalID: a.GoalID, PlayID: a.PlayID, PersonID: a.ApprovedBy, At: a.ApprovedAt})
+		f, err := r.facts.Facts(ctx, TargetTicket, p.TicketID)
+		if err != nil {
+			return nil, fmt.Errorf("get ticket %s: %w", p.TicketID, err)
 		}
+		ours[p.TicketID] = !f.Stranger
 	}
-	return out
+	return func(now []GoalPieceRow) []GoalAgreement {
+		var out []GoalAgreement
+		for _, p := range now {
+			if ours[p.TicketID] && p.freeFor(a.ApprovedBy) == nil {
+				out = append(out, GoalAgreement{TicketID: p.TicketID, GoalID: a.GoalID, PlayID: a.PlayID, PersonID: a.ApprovedBy, At: a.ApprovedAt})
+			}
+		}
+		return out
+	}, nil
 }
 
 // WithdrawGoal takes a goal's approval back with every agreement under it, and cancels the runs still queued for its
@@ -349,28 +345,26 @@ func (r *Runner) AgreeToPiece(own identity.OwnDevice, goalID, ticketID string) (
 	if _, err := r.goalPlay(ctx, a.PlayID, tgt.projectID); err != nil {
 		return nil, err
 	}
-	if p.Done {
-		return nil, fmt.Errorf("%w: this piece is done", apperrs.ErrConflict)
-	}
-	if p.QueueItemID != "" || p.TrailState.Active() {
-		return nil, fmt.Errorf("%w: a run is already queued or going on this piece", apperrs.ErrConflict)
-	}
-	if err := p.freeFor(a, actorID(ctx)); err != nil {
-		return nil, err
-	}
-	if err := r.goals.Agree(ctx, GoalAgreement{TicketID: p.TicketID, GoalID: a.GoalID, PlayID: a.PlayID, PersonID: actorID(ctx), At: r.now().UTC()}, evt); err != nil {
+	yes := GoalAgreement{TicketID: p.TicketID, GoalID: a.GoalID, PlayID: a.PlayID, PersonID: actorID(ctx), OnPiece: true, At: r.now().UTC()}
+	if err := r.goals.Agree(ctx, yes, func(p GoalPieceRow) error { return p.freeFor(yes.PersonID) }, evt); err != nil {
 		return nil, err
 	}
 	r.Kick()
 	return r.GoalRuns(ctx, a.GoalID)
 }
 
-// freeFor refuses a piece that is another person's to run.
-func (p GoalPieceRow) freeFor(a *GoalApproval, personID string) error {
+// freeFor refuses a piece that needs no run or is another person's to run.
+func (p GoalPieceRow) freeFor(personID string) error {
+	if p.Done {
+		return fmt.Errorf("%w: this piece is done", apperrs.ErrConflict)
+	}
+	if p.QueueItemID != "" || p.TrailState.Active() {
+		return fmt.Errorf("%w: a run is already queued or going on this piece", apperrs.ErrConflict)
+	}
 	if p.Developer != "" && p.Developer != personID {
 		return fmt.Errorf("%w: only this piece's developer agrees to run it", apperrs.ErrForbidden)
 	}
-	if by := p.agreedBy(a); by != "" && by != personID {
+	if p.AgreedBy != "" && p.AgreedBy != personID {
 		return fmt.Errorf("%w: someone else already agreed to run this piece", apperrs.ErrConflict)
 	}
 	return nil
@@ -383,16 +377,16 @@ func (r *Runner) WithdrawPiece(ctx context.Context, goalID, ticketID string) (*G
 		return nil, err
 	}
 	person := actorID(ctx)
-	if p.QueueItemID != "" && p.QueueItemID == p.ItemID && p.PersonID == person {
+	if p.QueueItemID != "" && p.QueueItemID == p.ItemID && p.GiverID == person {
 		if _, err := r.CancelQueued(ctx, p.QueueItemID); err != nil {
 			return nil, err
 		}
 		return r.GoalRuns(ctx, a.GoalID)
 	}
-	if person == "" || p.agreedBy(a) != person {
+	if person == "" || p.AgreedBy != person && p.GiverID != person {
 		return nil, fmt.Errorf("%w: you have not agreed to run this piece", apperrs.ErrConflict)
 	}
-	if err := r.goals.Agree(ctx, GoalAgreement{TicketID: p.TicketID, GoalID: a.GoalID, PlayID: a.PlayID, PersonID: person, Withdrawn: true, At: r.now().UTC()}, evt); err != nil {
+	if err := r.goals.Refuse(ctx, a.GoalID, p.TicketID, person, evt); err != nil {
 		return nil, err
 	}
 	return r.GoalRuns(ctx, a.GoalID)
@@ -420,8 +414,12 @@ func (r *Runner) SetGoalOptIn(own identity.OwnDevice, playID string, on bool) er
 	for _, g := range goals {
 		evts = append(evts, goalEvent(g.GoalID, g.ProjectID, g.WorkspaceID))
 	}
-	if err := r.goals.SetOptIn(ctx, actorID(ctx), play.ID, on, r.now().UTC(), evts...); err != nil {
+	queued, err := r.goals.SetOptIn(ctx, actorID(ctx), play.ID, on, r.now().UTC(), evts...)
+	if err != nil {
 		return err
+	}
+	for _, it := range queued {
+		r.logDecide(ctx, it, QueueQueued, QueueCancelled, "its person switched off always running this play")
 	}
 	r.Kick()
 	return nil
@@ -494,17 +492,18 @@ func (r *Runner) queueGoalPieces(ctx context.Context) error {
 			ID: ids.New(), WorkspaceID: d.WorkspaceID, ProjectID: d.ProjectID, TargetType: TargetTicket, TargetID: d.TicketID, GoalID: d.GoalID,
 			PlayID: d.PlayID, PlayLabel: d.PlayLabel, PersonID: d.PersonID, RunOn: RunOnCauser, Moment: MomentTicketAssigned,
 			Priority: LevelNormal, Status: QueueQueued, Via: ViaWeb, QueuedAt: now, NotBefore: now,
-			// A yes given on the person's own device is their press made ahead of time; a standing one is not (ADR 0281).
-			OwnDevice: !d.Standing,
+			// A yes given on the piece is its person's press made ahead of time, so it may start on a stranger's ticket; a
+			// standing one or an approval's bulk tick is not (ADR 0281).
+			OwnDevice: d.OnPiece,
 		}
 		if _, err := r.goals.Enqueue(ctx, it, d, r.queueEvent(TopicQueued, it)); err != nil {
-			return fmt.Errorf("queue the run of goal piece %s: %w", d.TicketID, err)
+			r.log.Error("plays: queue the run of a goal piece", "ticket", d.TicketID, "goal", d.GoalID, "error", err)
 		}
 	}
 	return nil
 }
 
-// goalHeld checks a piece's run at the front of the queue: it is decided once its approval or agreement is gone or the
+// goalHeld checks a piece's run at the front of the queue: it is decided once no approval or no yes stands behind it or the
 // piece is done, and held while something blocks the piece again or the goal has as many runs going as it may.
 func (r *Runner) goalHeld(ctx context.Context, it *QueueItem) (standing, stop bool) {
 	if it.GoalID == "" {
@@ -512,7 +511,7 @@ func (r *Runner) goalHeld(ctx context.Context, it *QueueItem) (standing, stop bo
 	}
 	p, err := r.goals.Queued(ctx, it.ID, it.TargetID)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		r.logDecide(ctx, it, QueueQueued, QueueSkipped, "the goal's approval or the agreement to run this piece was withdrawn")
+		r.logDecide(ctx, it, QueueQueued, QueueSkipped, "no approval of the goal, or no yes to running this piece, stands behind it any more")
 		return false, true
 	}
 	if err != nil {
@@ -521,10 +520,6 @@ func (r *Runner) goalHeld(ctx context.Context, it *QueueItem) (standing, stop bo
 	}
 	if p.Done {
 		r.logDecide(ctx, it, QueueQueued, QueueSkipped, "the piece is done")
-		return false, true
-	}
-	if p.Developer != "" && p.Developer != it.PersonID {
-		r.logDecide(ctx, it, QueueQueued, QueueSkipped, "the developer changed")
 		return false, true
 	}
 	if p.Blocked {
