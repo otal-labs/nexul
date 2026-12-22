@@ -471,7 +471,7 @@ func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, wor
 		}
 		inScope, err := h.inScope(ctx, workspaceID, ev)
 		if err != nil {
-			h.log.Warn("resolve event workspace failed", "automation_id", c.id, "event_id", ev.ID, "error", err)
+			h.log.Error("an automation waits at an event whose workspace cannot be read", "automation_id", c.id, "topic", ev.Topic, "event_id", ev.ID, "error", err)
 			return false, true
 		}
 		if !inScope {

@@ -625,10 +625,15 @@ var ticketViewFrame = perPerson(func(ctx context.Context, a liveAudience, p stru
 
 // boardFrame reads a project's columns, types, or categories, which every member who may open it sees.
 func boardFrame(key string) liveRule {
-	return perPerson(func(ctx context.Context, a liveAudience, p map[string]projectPayload) bool {
-		projectID := p[key].ProjectID
-		return projectID != "" && a.access.RequireProject(ctx, projectID, permissions.Member) == nil
-	})
+	return func(a liveAudience, raw json.RawMessage) liveCheck {
+		var p projectPayload
+		if decodeKey(raw, key, &p) != nil {
+			return never
+		}
+		return func(ctx context.Context) bool {
+			return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.Member) == nil
+		}
+	}
 }
 
 // releaseFrame reaches whoever may read the release's project's tickets, as GET /api/releases/{id} does, and when it

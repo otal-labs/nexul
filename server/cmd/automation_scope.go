@@ -159,6 +159,16 @@ func decodeScope(raw json.RawMessage, v any) error {
 	return nil
 }
 
+// decodeKey reads into v the object a payload holds under key and nothing beside it, so what else an event carries, a
+// mention list or a column's name, is never read as one more object. A payload without the key leaves v as it was.
+func decodeKey(raw json.RawMessage, key string, v any) error {
+	var fields map[string]json.RawMessage
+	if err := decodeScope(raw, &fields); err != nil || fields[key] == nil {
+		return err
+	}
+	return decodeScope(fields[key], v)
+}
+
 // one turns a single lookup into a rule result: a gone entity, or an empty id, belongs to no workspace.
 func one(id string, err error) ([]string, bool, error) {
 	if err != nil || id == "" {
@@ -193,13 +203,11 @@ func workspaceScope(_ context.Context, _ *storage.EventWorkspacesRepo, raw json.
 
 func nestedWorkspaceScope(key string) scopeRule {
 	return func(_ context.Context, _ *storage.EventWorkspacesRepo, raw json.RawMessage) ([]string, bool, error) {
-		var p map[string]struct {
-			WorkspaceID string `json:"workspace_id"`
-		}
-		if err := decodeScope(raw, &p); err != nil {
+		var p workspacePayload
+		if err := decodeKey(raw, key, &p); err != nil {
 			return nil, false, err
 		}
-		return one(p[key].WorkspaceID, nil)
+		return one(p.WorkspaceID, nil)
 	}
 }
 
@@ -215,29 +223,25 @@ func projectScope(ctx context.Context, l *storage.EventWorkspacesRepo, raw json.
 
 func nestedProjectScope(key string) scopeRule {
 	return func(ctx context.Context, l *storage.EventWorkspacesRepo, raw json.RawMessage) ([]string, bool, error) {
-		var p map[string]struct {
-			ProjectID string `json:"project_id"`
-		}
-		if err := decodeScope(raw, &p); err != nil || p[key].ProjectID == "" {
+		var p projectPayload
+		if err := decodeKey(raw, key, &p); err != nil || p.ProjectID == "" {
 			return nil, false, err
 		}
-		return one(l.OfProject(ctx, p[key].ProjectID))
+		return one(l.OfProject(ctx, p.ProjectID))
 	}
 }
 
 // boardScope reads a column, type, or category's project; a delete carries only the id, so it reaches every workspace.
 func boardScope(key string) scopeRule {
 	return func(ctx context.Context, l *storage.EventWorkspacesRepo, raw json.RawMessage) ([]string, bool, error) {
-		var p map[string]struct {
-			ProjectID string `json:"project_id"`
-		}
-		if err := decodeScope(raw, &p); err != nil {
+		var p projectPayload
+		if err := decodeKey(raw, key, &p); err != nil {
 			return nil, false, err
 		}
-		if p[key].ProjectID == "" {
+		if p.ProjectID == "" {
 			return nil, true, nil
 		}
-		return one(l.OfProject(ctx, p[key].ProjectID))
+		return one(l.OfProject(ctx, p.ProjectID))
 	}
 }
 
