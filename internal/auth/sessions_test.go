@@ -196,10 +196,10 @@ func TestSetPushToken_StoresAndClears(t *testing.T) {
 	_, ses, err := s.AuthenticateSession(context.Background(), phone, "")
 	require.NoError(t, err)
 
-	require.NoError(t, s.SetPushToken(context.Background(), u, ses.ID, " ExponentPushToken[abc] "))
+	require.NoError(t, s.SetPushToken(context.Background(), ses, " ExponentPushToken[abc] "))
 	assert.Equal(t, "ExponentPushToken[abc]", sessions.pushTokens[ses.ID], "whitespace is trimmed")
-	require.NoError(t, s.SetPushToken(context.Background(), u, ses.ID, ""))
+	require.NoError(t, s.SetPushToken(context.Background(), ses, ""))
 	assert.Equal(t, "", sessions.pushTokens[ses.ID], "an empty token clears the registration")
-	require.ErrorIs(t, s.SetPushToken(context.Background(), "someone-else", ses.ID, "tok"), apperrs.ErrNotFound)
-	require.ErrorIs(t, s.SetPushToken(context.Background(), u, ses.ID, strings.Repeat("x", maxPushTokenLen+1)), apperrs.ErrInvalid)
+	require.ErrorIs(t, s.SetPushToken(context.Background(), &Session{ID: ses.ID, UserID: "someone-else", Client: ClientPhone}, "tok"), apperrs.ErrNotFound)
+	require.ErrorIs(t, s.SetPushToken(context.Background(), ses, strings.Repeat("x", maxPushTokenLen+1)), apperrs.ErrInvalid)
 }

@@ -11,6 +11,20 @@ import (
 	"strings"
 )
 
+const clearPushTokenElsewhere = `-- name: ClearPushTokenElsewhere :exec
+UPDATE sessions SET push_token = NULL WHERE push_token = ? AND id <> ?
+`
+
+type ClearPushTokenElsewhereParams struct {
+	PushToken sql.NullString
+	ID        string
+}
+
+func (q *Queries) ClearPushTokenElsewhere(ctx context.Context, arg ClearPushTokenElsewhereParams) error {
+	_, err := q.db.ExecContext(ctx, clearPushTokenElsewhere, arg.PushToken, arg.ID)
+	return err
+}
+
 const createSession = `-- name: CreateSession :exec
 INSERT INTO sessions (id, user_id, token_hash, client, platform, label, ip, created_at, last_active_at, expires_at, sso)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

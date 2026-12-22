@@ -102,3 +102,30 @@ func TestCheckInvariants_MemoryHeadIsItsNewestVersionsContent(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, 1, "a body no version holds is caught")
 }
+
+// An expired session stays until its user signs in again and is sent nothing, so only a pair of live ones is a violation.
+func TestCheckInvariants_OnePushTokenOnTwoSessions(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("alice", "42", "alice"))
+	require.NoError(t, err)
+	now := time.Now()
+	for _, id := range []string{"old", "new"} {
+		require.NoError(t, s.Sessions.CreateSession(ctx, newSessionRecord(id, "alice", "h-"+id, now)))
+	}
+	_, err = s.db.Exec(`UPDATE sessions SET push_token = 'tok', expires_at = CASE id WHEN 'old' THEN ? ELSE ? END`, now.Add(-time.Hour).Unix(), now.Add(time.Hour).Unix())
+	require.NoError(t, err)
+	got, err := CheckInvariants(ctx, s.db, true)
+	require.NoError(t, err)
+	require.Empty(t, got, "the older session expired")
+
+	_, err = s.db.Exec(`UPDATE sessions SET expires_at = ?`, now.Add(time.Hour).Unix())
+	require.NoError(t, err)
+	got, err = CheckInvariants(ctx, s.db, true)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, "sessions_push_token_single", got[0].Name)
+	_, err = s.db.Exec(`UPDATE sessions SET push_token = NULL`)
+	require.NoError(t, err)
+}

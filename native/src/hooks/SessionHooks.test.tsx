@@ -1,26 +1,19 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook } from "@testing-library/react-native";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
-import { api } from "@/api/client";
+import { requestJSON } from "@/api/client";
 import { useSignOut } from "@/hooks/SessionHooks";
-import { clearPushToken } from "@/push/pushToken";
-import { useSessionStore } from "@/stores/sessionStore";
+import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
 
-jest.mock("@/api/client", () => ({
-  api: { get: jest.fn(), delete: jest.fn() },
-}));
-
-jest.mock("@/push/pushToken", () => ({
-  registerPushToken: jest.fn(async () => undefined),
-  clearPushToken: jest.fn(async () => undefined),
-}));
+jest.mock("@/api/client", () => ({ api: {}, requestJSON: jest.fn() }));
 
 jest.mock("expo-secure-store", () => {
   const secrets = new Map<string, string>();
   return {
+    secrets,
     getItem: (key: string) => secrets.get(key) ?? null,
-    setItem: (key: string, value: string) => void secrets.set(key, value),
+    setItem: jest.fn((key: string, value: string) => void secrets.set(key, value)),
     deleteItemAsync: async (key: string) => void secrets.delete(key),
   };
 });
@@ -31,47 +24,56 @@ jest.mock("expo-network", () => ({
   getNetworkStateAsync: () => Promise.resolve({ isConnected: true }),
 }));
 
+const mockSecureStore = jest.requireMock("expo-secure-store") as { secrets: Map<string, string>; setItem: jest.Mock };
+
 const wrapper = ({ children }: { children: ReactNode }) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 };
 
 beforeEach(() => {
-  jest.mocked(api.get).mockReset();
-  jest.mocked(api.delete).mockReset();
-  jest.mocked(clearPushToken).mockClear();
+  jest.mocked(requestJSON).mockReset();
   useSessionStore.getState().signIn("https://nexul.example.com", "ses_abc");
 });
 
+afterEach(() => onlineManager.setOnline(true));
+
 describe("useSignOut", () => {
-  test("clears the local session even when the server delete fails", async () => {
-    jest.mocked(api.delete).mockRejectedValue(new Error("offline"));
+  test.each([
+    ["there is no connection", false, () => Promise.reject(new TypeError("Network request failed"))],
+    ["the server refuses", true, () => Promise.reject(new Error("500"))],
+    ["the server never answers", true, () => new Promise<never>(() => undefined)],
+  ])("signs the phone out when %s", async (_, online, answer) => {
+    onlineManager.setOnline(online);
+    jest.mocked(requestJSON).mockImplementation(answer);
     const { result } = await renderHook(() => useSignOut(), { wrapper });
 
-    await expect(result.current.mutateAsync()).rejects.toThrow("offline");
+    await act(async () => result.current.mutate());
 
-    expect(api.delete).toHaveBeenCalledWith("/api/auth/sessions/current");
-    expect(useSessionStore.getState().signedIn).toBe(false);
+    expect(useSessionStore.getState()).toMatchObject({ host: null, signedIn: false });
+    expect(readSessionToken()).toBeNull();
   });
 
-  test("clears the local session on a successful sign-out", async () => {
-    jest.mocked(api.delete).mockResolvedValue(undefined);
+  test("ends the session on the server it was signed in to", async () => {
+    jest.mocked(requestJSON).mockResolvedValue(null);
     const { result } = await renderHook(() => useSignOut(), { wrapper });
 
-    await result.current.mutateAsync();
+    await act(async () => result.current.mutateAsync());
 
-    expect(useSessionStore.getState().signedIn).toBe(false);
+    expect(requestJSON).toHaveBeenCalledWith("https://nexul.example.com/api/auth/sessions/current", { method: "DELETE", token: "ses_abc" });
   });
 
-  test("clears the push token while the session can still authenticate, before deleting it", async () => {
-    jest.mocked(api.delete).mockResolvedValue(undefined);
+  test("a keystore that refuses to write still leaves no token and still ends the session on the server", async () => {
+    jest.mocked(requestJSON).mockResolvedValue(null);
     const { result } = await renderHook(() => useSignOut(), { wrapper });
+    const refuse = () => {
+      throw new Error("keystore");
+    };
+    mockSecureStore.setItem.mockImplementationOnce(refuse).mockImplementationOnce(refuse);
 
-    await result.current.mutateAsync();
+    await act(async () => result.current.mutateAsync());
 
-    expect(clearPushToken).toHaveBeenCalledWith("https://nexul.example.com", "ses_abc");
-    const clearOrder = jest.mocked(clearPushToken).mock.invocationCallOrder[0] ?? Infinity;
-    const deleteOrder = jest.mocked(api.delete).mock.invocationCallOrder[0] ?? Infinity;
-    expect(clearOrder).toBeLessThan(deleteOrder);
+    expect([...mockSecureStore.secrets.keys()]).toEqual([]);
+    expect(requestJSON).toHaveBeenCalledTimes(1);
   });
 });

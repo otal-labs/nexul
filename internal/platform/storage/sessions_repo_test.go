@@ -150,3 +150,28 @@ func TestSessionsRepo_PushTokens(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, targets, "signing out removes the row and its token with it")
 }
+
+// One phone keeps one Expo token, so an earlier account whose sign-out never arrived must stop owning it.
+func TestSessionsRepo_PushToken_MovesToThePhonesLatestAccount(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	for id, gh := range map[string]string{"alice": "42", "bob": "43"} {
+		_, _, err := s.Users.UpsertUser(ctx, newTestUser(id, gh, id))
+		require.NoError(t, err)
+		ses := newSessionRecord("phone-"+id, id, "h-"+id, time.Now().UTC())
+		ses.Client = auth.ClientPhone
+		require.NoError(t, s.Sessions.CreateSession(ctx, ses))
+	}
+	require.NoError(t, s.Sessions.SetSessionPushToken(ctx, "phone-alice", "alice", "tok-phone"))
+
+	require.ErrorIs(t, s.Sessions.SetSessionPushToken(ctx, "phone-alice", "bob", "tok-phone"), apperrs.ErrNotFound)
+	targets, err := s.Sessions.ListPushTargets(ctx, []string{"alice", "bob"})
+	require.NoError(t, err)
+	assert.Equal(t, []push.Target{{SessionID: "phone-alice", UserID: "alice", Token: "tok-phone"}}, targets, "a refused write takes nothing away")
+
+	require.NoError(t, s.Sessions.SetSessionPushToken(ctx, "phone-bob", "bob", "tok-phone"))
+	targets, err = s.Sessions.ListPushTargets(ctx, []string{"alice", "bob"})
+	require.NoError(t, err)
+	assert.Equal(t, []push.Target{{SessionID: "phone-bob", UserID: "bob", Token: "tok-phone"}}, targets)
+}

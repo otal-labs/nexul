@@ -823,7 +823,7 @@ func (h *Handler) setPushToken(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.SetPushToken(r.Context(), currentUserID(r), ses.ID, req.PushToken); err != nil {
+	if err := h.svc.SetPushToken(r.Context(), ses, req.PushToken); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}

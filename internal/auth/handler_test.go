@@ -1019,6 +1019,7 @@ func TestHandler_Sessions(t *testing.T) {
 
 	t.Run("a phone registers its push token on its own session", func(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, doRequest(h, http.MethodPut, "/api/auth/sessions/current/push-token", "Bearer "+patRaw, `{"push_token":"tok"}`).Code)
+		assert.Equal(t, http.StatusForbidden, doRequest(h, http.MethodPut, "/api/auth/sessions/current/push-token", "Bearer "+laptop, `{"push_token":"tok"}`).Code, "a browser never takes a phone's token")
 		assert.Equal(t, http.StatusBadRequest, doRequest(h, http.MethodPut, "/api/auth/sessions/current/push-token", "Bearer "+phone, `{`).Code)
 		assert.Equal(t, http.StatusNoContent, doRequest(h, http.MethodPut, "/api/auth/sessions/current/push-token", "Bearer "+phone, `{"push_token":"ExponentPushToken[abc]"}`).Code)
 		assert.Equal(t, http.StatusNoContent, doRequest(h, http.MethodPut, "/api/auth/sessions/current/push-token", "Bearer "+phone, `{"push_token":""}`).Code)

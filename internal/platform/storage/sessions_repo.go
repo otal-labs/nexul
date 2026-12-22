@@ -104,7 +104,7 @@ func (r *SessionsRepo) DeleteExpiredSessions(ctx context.Context, userID string,
 	})
 }
 
-// SetSessionPushToken stores the token, or NULL for an empty one; user-scoped like every session write.
+// SetSessionPushToken stores the token, or NULL for an empty one, and takes it off every other session: one phone, one account.
 func (r *SessionsRepo) SetSessionPushToken(ctx context.Context, id, userID, token string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetSessionPushToken(ctx, sqlcgen.SetSessionPushTokenParams{
@@ -115,6 +115,15 @@ func (r *SessionsRepo) SetSessionPushToken(ctx context.Context, id, userID, toke
 		}
 		if n == 0 {
 			return fmt.Errorf("set push token on session %s: %w", id, apperrs.ErrNotFound)
+		}
+		if token == "" {
+			return nil
+		}
+		err = r.q.WithTx(tx).ClearPushTokenElsewhere(ctx, sqlcgen.ClearPushTokenElsewhereParams{
+			PushToken: sql.NullString{String: token, Valid: true}, ID: id,
+		})
+		if err != nil {
+			return fmt.Errorf("take the push token of session %s off other sessions: %w", id, err)
 		}
 		return nil
 	})
