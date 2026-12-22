@@ -29,7 +29,7 @@ const setAutomationCursor = `-- name: SetAutomationCursor :exec
 INSERT INTO automation_cursors (automation_id, last_created_at, last_event_id, updated_at)
 VALUES (?, ?, ?, ?)
 ON CONFLICT(automation_id) DO UPDATE SET last_created_at = excluded.last_created_at, last_event_id = excluded.last_event_id, updated_at = excluded.updated_at
-WHERE (excluded.last_created_at, excluded.last_event_id) > (automation_cursors.last_created_at, automation_cursors.last_event_id)
+WHERE COALESCE((SELECT o.rowid FROM outbox AS o WHERE o.id = excluded.last_event_id), 0) > COALESCE((SELECT o.rowid FROM outbox AS o WHERE o.id = automation_cursors.last_event_id), 0)
 `
 
 type SetAutomationCursorParams struct {
@@ -39,7 +39,7 @@ type SetAutomationCursorParams struct {
 	UpdatedAt     int64
 }
 
-// Only ever advances: a run report that lands after a skip must not rewind past it.
+// Only ever advances in commit order (rowid): a run report that lands after a skip must not rewind past it.
 func (q *Queries) SetAutomationCursor(ctx context.Context, arg SetAutomationCursorParams) error {
 	_, err := q.db.ExecContext(ctx, setAutomationCursor,
 		arg.AutomationID,

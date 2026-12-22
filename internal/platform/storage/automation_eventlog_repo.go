@@ -13,7 +13,7 @@ import (
 
 var _ automations.EventLogReader = (*AutomationEventLogRepo)(nil)
 
-// AutomationEventLogRepo lets automations replay the outbox, filtered by topic and ordered past a durable cursor.
+// AutomationEventLogRepo lets automations replay the outbox, filtered by topic and in commit order past a durable cursor.
 type AutomationEventLogRepo struct {
 	db *sql.DB
 	q  *sqlcgen.Queries
@@ -56,9 +56,9 @@ func (r *AutomationEventLogRepo) Latest(ctx context.Context) (automations.Cursor
 	return automations.Cursor{CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), ID: row.ID}, true, nil
 }
 
-// Settled returns the newest position no later commit can land below, or ok=false when there is none yet.
-func (r *AutomationEventLogRepo) Settled(ctx context.Context) (automations.Cursor, bool, error) {
-	row, err := r.q.LatestSettledOutboxPosition(ctx)
+// Settled returns the last position before the newest second when it is past cursor, else ok=false.
+func (r *AutomationEventLogRepo) Settled(ctx context.Context, cursor automations.Cursor) (automations.Cursor, bool, error) {
+	row, err := r.q.SettledOutboxPositionAfter(ctx, sqlcgen.SettledOutboxPositionAfterParams{CursorID: cursor.ID, CursorCreatedAt: secondsOrZero(cursor.CreatedAt)})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return automations.Cursor{}, false, nil

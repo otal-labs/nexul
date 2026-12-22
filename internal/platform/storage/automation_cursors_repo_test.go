@@ -26,6 +26,8 @@ func TestAutomationCursorsRepo_Set_Overwrites(t *testing.T) {
 	require.NoError(t, s.AutomationCursors.Set(context.Background(), "a1", first))
 
 	second := automations.Cursor{CreatedAt: first.CreatedAt.Add(time.Minute), ID: "ev-2"}
+	insertOutboxTestRowAt(t, s, first.ID, "ticket.created", []byte(`{}`), first.CreatedAt)
+	insertOutboxTestRowAt(t, s, second.ID, "ticket.created", []byte(`{}`), second.CreatedAt)
 	require.NoError(t, s.AutomationCursors.Set(context.Background(), "a1", second))
 
 	got, ok, err := s.AutomationCursors.Get(context.Background(), "a1")
@@ -39,9 +41,11 @@ func TestAutomationCursorsRepo_Set_NeverMovesBack(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	at := time.Now().Truncate(time.Second).UTC()
+	// "ev-9" committed first, though its id and its time both say later.
+	insertOutboxTestRowAt(t, s, "ev-9", "ticket.created", []byte(`{}`), at.Add(time.Minute))
+	insertOutboxTestRowAt(t, s, "ev-2", "ticket.created", []byte(`{}`), at)
 	require.NoError(t, s.AutomationCursors.Set(context.Background(), "a1", automations.Cursor{CreatedAt: at, ID: "ev-2"}))
-	require.NoError(t, s.AutomationCursors.Set(context.Background(), "a1", automations.Cursor{CreatedAt: at, ID: "ev-1"}))
-	require.NoError(t, s.AutomationCursors.Set(context.Background(), "a1", automations.Cursor{CreatedAt: at.Add(-time.Minute), ID: "ev-9"}))
+	require.NoError(t, s.AutomationCursors.Set(context.Background(), "a1", automations.Cursor{CreatedAt: at.Add(time.Minute), ID: "ev-9"}))
 
 	got, ok, err := s.AutomationCursors.Get(context.Background(), "a1")
 	require.NoError(t, err)

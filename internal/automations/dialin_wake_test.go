@@ -49,7 +49,7 @@ func (c countingLog) Latest(context.Context) (Cursor, bool, error) {
 	return Cursor{}, false, nil
 }
 
-func (c countingLog) Settled(context.Context) (Cursor, bool, error) {
+func (c countingLog) Settled(context.Context, Cursor) (Cursor, bool, error) {
 	c.add()
 	return Cursor{}, false, nil
 }
@@ -136,8 +136,10 @@ func (l pagedLog) After(_ context.Context, _ []string, c Cursor, limit int) ([]L
 	return out, nil
 }
 
-func (pagedLog) Latest(context.Context) (Cursor, bool, error)  { return Cursor{}, false, nil }
-func (pagedLog) Settled(context.Context) (Cursor, bool, error) { return Cursor{}, false, nil }
+func (pagedLog) Latest(context.Context) (Cursor, bool, error) { return Cursor{}, false, nil }
+func (pagedLog) Settled(context.Context, Cursor) (Cursor, bool, error) {
+	return Cursor{}, false, nil
+}
 
 type memCursors struct {
 	mu sync.Mutex

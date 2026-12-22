@@ -10,7 +10,7 @@ import (
 )
 
 const latestOutboxPosition = `-- name: LatestOutboxPosition :one
-SELECT id, created_at FROM outbox ORDER BY created_at DESC, id DESC LIMIT 1
+SELECT id, created_at FROM outbox ORDER BY rowid DESC LIMIT 1
 `
 
 type LatestOutboxPositionRow struct {
@@ -25,35 +25,17 @@ func (q *Queries) LatestOutboxPosition(ctx context.Context) (LatestOutboxPositio
 	return i, err
 }
 
-const latestSettledOutboxPosition = `-- name: LatestSettledOutboxPosition :one
-SELECT id, created_at FROM outbox
-WHERE created_at < (SELECT MAX(created_at) FROM outbox)
-ORDER BY created_at DESC, id DESC LIMIT 1
-`
-
-type LatestSettledOutboxPositionRow struct {
-	ID        string
-	CreatedAt int64
-}
-
-// Rows older than the newest row's second are final: a later commit starts after that row's insert, so it cannot land below it.
-func (q *Queries) LatestSettledOutboxPosition(ctx context.Context) (LatestSettledOutboxPositionRow, error) {
-	row := q.db.QueryRowContext(ctx, latestSettledOutboxPosition)
-	var i LatestSettledOutboxPositionRow
-	err := row.Scan(&i.ID, &i.CreatedAt)
-	return i, err
-}
-
 const listOutboxAfterCursor = `-- name: ListOutboxAfterCursor :many
 SELECT id, topic, payload, created_at FROM outbox
-WHERE topic IN (SELECT value FROM json_each(?1)) AND (created_at > ?2 OR (created_at = ?2 AND id > ?3))
-ORDER BY created_at, id LIMIT ?4
+WHERE topic IN (SELECT value FROM json_each(?1))
+  AND rowid > COALESCE((SELECT c.rowid FROM outbox AS c WHERE c.id = ?2), (SELECT MAX(c.rowid) FROM outbox AS c WHERE c.created_at <= ?3), 0)
+ORDER BY rowid LIMIT ?4
 `
 
 type ListOutboxAfterCursorParams struct {
 	Topics          interface{}
-	CursorCreatedAt int64
 	CursorID        string
+	CursorCreatedAt int64
 	Limit           int64
 }
 
@@ -64,11 +46,13 @@ type ListOutboxAfterCursorRow struct {
 	CreatedAt int64
 }
 
+// rowid is the order rows committed in. An id is minted before its write waits its turn, and the clock can step back, so neither
+// orders the log. A cursor whose event is gone stands after the last row of its second.
 func (q *Queries) ListOutboxAfterCursor(ctx context.Context, arg ListOutboxAfterCursorParams) ([]ListOutboxAfterCursorRow, error) {
 	rows, err := q.db.QueryContext(ctx, listOutboxAfterCursor,
 		arg.Topics,
-		arg.CursorCreatedAt,
 		arg.CursorID,
+		arg.CursorCreatedAt,
 		arg.Limit,
 	)
 	if err != nil {
@@ -95,4 +79,29 @@ func (q *Queries) ListOutboxAfterCursor(ctx context.Context, arg ListOutboxAfter
 		return nil, err
 	}
 	return items, nil
+}
+
+const settledOutboxPositionAfter = `-- name: SettledOutboxPositionAfter :one
+SELECT id, created_at FROM outbox
+WHERE created_at < (SELECT MAX(created_at) FROM outbox)
+  AND rowid > COALESCE((SELECT c.rowid FROM outbox AS c WHERE c.id = ?1), (SELECT MAX(c.rowid) FROM outbox AS c WHERE c.created_at <= ?2), 0)
+ORDER BY rowid DESC LIMIT 1
+`
+
+type SettledOutboxPositionAfterParams struct {
+	CursorID        string
+	CursorCreatedAt int64
+}
+
+type SettledOutboxPositionAfterRow struct {
+	ID        string
+	CreatedAt int64
+}
+
+// Stops short of the newest second, so an automation with nothing to read moves its cursor at most once a second.
+func (q *Queries) SettledOutboxPositionAfter(ctx context.Context, arg SettledOutboxPositionAfterParams) (SettledOutboxPositionAfterRow, error) {
+	row := q.db.QueryRowContext(ctx, settledOutboxPositionAfter, arg.CursorID, arg.CursorCreatedAt)
+	var i SettledOutboxPositionAfterRow
+	err := row.Scan(&i.ID, &i.CreatedAt)
+	return i, err
 }
