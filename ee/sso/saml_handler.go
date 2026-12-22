@@ -13,11 +13,7 @@ const maxSAMLBody = maxMetadata + 64<<10
 
 func (h *Handler) getSAML(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.SAMLView(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 func decodeSAMLPatch(w http.ResponseWriter, r *http.Request) (SAMLPatch, error) {
@@ -33,11 +29,7 @@ func (h *Handler) updateSAML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.svc.UpdateSAML(r.Context(), p)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 func (h *Handler) verifySAML(w http.ResponseWriter, r *http.Request) {
@@ -60,11 +52,7 @@ func (h *Handler) verifySAML(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) removeSAML(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.RemoveSAML(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 func (h *Handler) rotateSAML(w http.ResponseWriter, r *http.Request) {

@@ -92,11 +92,7 @@ func (h *Handler) deploy(w http.ResponseWriter, r *http.Request) {
 		req.TriggeredBy = triggeredBy(r)
 	}
 	d, err := h.svc.Deploy(r.Context(), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, d)
+	httpx.Reply(w, http.StatusCreated, d, err)
 }
 
 // stackOrServiceID reads the "stack_id" query param, falling back to the deprecated "service_id" alias.
@@ -170,11 +166,7 @@ func (h *Handler) page(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	d, err := h.svc.Get(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, d)
+	httpx.Reply(w, http.StatusOK, d, err)
 }
 
 // log serves the whole log, or with ?after=<seq> only the lines a live client has not fetched yet.
@@ -189,11 +181,7 @@ func (h *Handler) log(w http.ResponseWriter, r *http.Request) {
 		after = n
 	}
 	lines, err := h.svc.Log(r.Context(), r.PathValue("id"), after)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, lines)
+	httpx.Reply(w, http.StatusOK, lines, err)
 }
 
 func (h *Handler) cancel(w http.ResponseWriter, r *http.Request) {
@@ -206,11 +194,7 @@ func (h *Handler) cancel(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) retry(w http.ResponseWriter, r *http.Request) {
 	d, err := h.svc.Retry(r.Context(), r.PathValue("id"), triggeredBy(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, d)
+	httpx.Reply(w, http.StatusCreated, d, err)
 }
 
 // createStackRequest is the stack-creation wire shape: a Stack plus the candidate's declared services.
@@ -248,22 +232,14 @@ func (h *Handler) createStack(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) listStacks(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	stacks, err := h.svc.ListScopedStacks(r.Context(), q.Get("project_id"), q.Get("workspace_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, stacks)
+	httpx.Reply(w, http.StatusOK, stacks, err)
 }
 
 // catalog is the service catalog: every base stack the viewer reads, with its owner, state and scorecard.
 func (h *Handler) catalog(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	entries, err := h.svc.Catalog(r.Context(), q.Get("project_id"), q.Get("workspace_id"), ScorecardRule(q.Get("failing")))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, entries)
+	httpx.Reply(w, http.StatusOK, entries, err)
 }
 
 // stackResponse wraps a stack with its branch deployments so the SPA renders both from one fetch.
@@ -335,11 +311,7 @@ func (h *Handler) requests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	window, err := h.svc.RequestWindow(r.Context(), stack)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, window)
+	httpx.Reply(w, http.StatusOK, window, err)
 }
 
 // stats is the stack's services' CPU and memory over the last hours, 24 when the query leaves it out.
@@ -359,20 +331,12 @@ func (h *Handler) stats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stats, err := h.svc.StackStatsOf(r.Context(), stack, hours)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, stats)
+	httpx.Reply(w, http.StatusOK, stats, err)
 }
 
 func (h *Handler) episode(w http.ResponseWriter, r *http.Request) {
 	timeline, err := h.svc.EpisodeTimeline(r.Context(), r.PathValue("id"), r.PathValue("episode_id"), r.URL.Query().Get("before"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, timeline)
+	httpx.Reply(w, http.StatusOK, timeline, err)
 }
 
 func (h *Handler) acknowledge(w http.ResponseWriter, r *http.Request) {
@@ -415,11 +379,7 @@ func (h *Handler) writeRetrospective(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeTimeline(w http.ResponseWriter, timeline *EpisodeTimeline, err error) {
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, timeline)
+	httpx.Reply(w, http.StatusOK, timeline, err)
 }
 
 func (h *Handler) updateStack(w http.ResponseWriter, r *http.Request) {
@@ -430,11 +390,7 @@ func (h *Handler) updateStack(w http.ResponseWriter, r *http.Request) {
 	}
 	req.ID = r.PathValue("id")
 	stack, err := h.svc.UpdateStack(r.Context(), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, stack)
+	httpx.Reply(w, http.StatusOK, stack, err)
 }
 
 func (h *Handler) deleteStack(w http.ResponseWriter, r *http.Request) {
@@ -447,11 +403,7 @@ func (h *Handler) deleteStack(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) rollback(w http.ResponseWriter, r *http.Request) {
 	d, err := h.svc.Rollback(r.Context(), r.PathValue("id"), triggeredBy(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, d)
+	httpx.Reply(w, http.StatusCreated, d, err)
 }
 
 func (h *Handler) watch(w http.ResponseWriter, r *http.Request) {
@@ -483,11 +435,7 @@ func (h *Handler) removeRunbook(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ownership(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.Ownership(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 // updateOwnership replaces the whole ownership: owner, rules and the CODEOWNERS switch.
@@ -498,11 +446,7 @@ func (h *Handler) updateOwnership(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.svc.UpdateOwnership(r.Context(), r.PathValue("id"), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 func writeRunbooks(w http.ResponseWriter, runbooks []Runbook, err error) {
@@ -528,11 +472,7 @@ func (h *Handler) listStackDeploys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ds, err := h.svc.ListByStackID(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ds)
+	httpx.Reply(w, http.StatusOK, ds, err)
 }
 
 func (h *Handler) importMachine(w http.ResponseWriter, r *http.Request) {
@@ -542,27 +482,15 @@ func (h *Handler) importMachine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := h.svc.Import(r.Context(), r.PathValue("id"), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, result)
+	httpx.Reply(w, http.StatusOK, result, err)
 }
 
 func (h *Handler) deployableMachines(w http.ResponseWriter, r *http.Request) {
 	machines, err := h.svc.DeployTargets(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, machines)
+	httpx.Reply(w, http.StatusOK, machines, err)
 }
 
 func (h *Handler) listServices(w http.ResponseWriter, r *http.Request) {
 	svcs, err := h.svc.ListServices(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, svcs)
+	httpx.Reply(w, http.StatusOK, svcs, err)
 }

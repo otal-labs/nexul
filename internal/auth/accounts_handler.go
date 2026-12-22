@@ -155,49 +155,29 @@ func (h *Handler) updateAccountStatus(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.UpdateAccountStatus(ctx, currentUserID(r), r.PathValue("id"), req.Status); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.UpdateAccountStatus(ctx, currentUserID(r), r.PathValue("id"), req.Status))
 }
 
 func (h *Handler) disableAccount(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	if err := h.svc.DisableAccount(ctx, currentUserID(r), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DisableAccount(ctx, currentUserID(r), r.PathValue("id")))
 }
 
 func (h *Handler) reactivateAccount(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	if err := h.svc.ReactivateAccount(ctx, currentUserID(r), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.ReactivateAccount(ctx, currentUserID(r), r.PathValue("id")))
 }
 
 func (h *Handler) removeAccount(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	if err := h.svc.RemoveAccount(ctx, currentUserID(r), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RemoveAccount(ctx, currentUserID(r), r.PathValue("id")))
 }
 
 func (h *Handler) restoreAccount(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	if err := h.svc.RestoreAccount(ctx, currentUserID(r), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RestoreAccount(ctx, currentUserID(r), r.PathValue("id")))
 }

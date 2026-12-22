@@ -54,11 +54,7 @@ func (h *Handler) PublicRoutes() http.Handler {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.List(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 // managers answers who may read any connector with the secrets managers the server holds a token for, each with its
@@ -171,11 +167,7 @@ func (h *Handler) verifyManual(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"detail": detail})
 		return
 	}
-	if err := h.svc.VerifyManualCredentials(r.Context(), r.PathValue("id"), fields); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.VerifyManualCredentials(r.Context(), r.PathValue("id"), fields))
 }
 
 func (h *Handler) saveManual(w http.ResponseWriter, r *http.Request) {
@@ -191,11 +183,7 @@ func (h *Handler) saveManual(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := h.svc.SaveManualCredentials(r.Context(), connectorID, userID, fields)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *Handler) disconnect(w http.ResponseWriter, r *http.Request) {
@@ -209,11 +197,7 @@ func (h *Handler) disconnect(w http.ResponseWriter, r *http.Request) {
 // appConfig reads connectorID's app registration without its secret.
 func (h *Handler) appConfig(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.AppConfigStatus(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 // setAppConfig stores connectorID's app-level OAuth registration (CN3a); the use-case enforces connectors:write.
@@ -231,11 +215,7 @@ func (h *Handler) setAppConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := h.svc.SetAppConfig(r.Context(), userID, connectorID, body.ClientID, body.ClientSecret, body.BaseURL, body.AppSlug)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 type privateKeyRequest struct {
@@ -257,11 +237,7 @@ func (h *Handler) verifyPrivateKey(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.VerifyPrivateKey(r.Context(), identity.UserID(r.Context()), r.PathValue("id"), key); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.VerifyPrivateKey(r.Context(), identity.UserID(r.Context()), r.PathValue("id"), key))
 }
 
 // setPrivateKey stores the App's private key once GitHub accepts it; the response says only that one is set.
@@ -272,20 +248,12 @@ func (h *Handler) setPrivateKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := h.svc.SetPrivateKey(r.Context(), identity.UserID(r.Context()), r.PathValue("id"), key)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *Handler) removePrivateKey(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.RemovePrivateKey(r.Context(), identity.UserID(r.Context()), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func newNonce() (string, error) {

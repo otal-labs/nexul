@@ -162,11 +162,7 @@ func oauthRequestFromQuery(r *http.Request) OAuthRequest {
 // oauthConsent tells the consent page who is asking; it is a GET so the page can show it before anyone decides.
 func (h *Handler) oauthConsent(w http.ResponseWriter, r *http.Request) {
 	consent, err := h.svc.OAuthConsent(r.Context(), oauthRequestFromQuery(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, consent)
+	httpx.Reply(w, http.StatusOK, consent, err)
 }
 
 type decideOAuthRequest struct {

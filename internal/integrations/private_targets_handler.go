@@ -26,11 +26,7 @@ func (h *PrivateTargetsHandler) Routes() http.Handler {
 
 func (h *PrivateTargetsHandler) get(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.View(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *PrivateTargetsHandler) set(w http.ResponseWriter, r *http.Request) {
@@ -44,9 +40,5 @@ func (h *PrivateTargetsHandler) set(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := h.svc.Set(own, req.Enabled)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }

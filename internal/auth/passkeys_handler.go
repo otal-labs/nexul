@@ -96,11 +96,7 @@ func (h *Handler) addPasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	passkey, err := h.svc.FinishPasskeyRegistration(WithDevice(ctx, DeviceFromRequest(r)), currentUserID(r), h.spaOrigin(r), req.Ceremony, req.Credential)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, passkey)
+	httpx.Reply(w, http.StatusCreated, passkey, err)
 }
 
 func (h *Handler) renamePasskey(w http.ResponseWriter, r *http.Request) {
@@ -115,11 +111,7 @@ func (h *Handler) renamePasskey(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.RenamePasskey(r.Context(), currentUserID(r), r.PathValue("id"), req.Name); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RenamePasskey(r.Context(), currentUserID(r), r.PathValue("id"), req.Name))
 }
 
 func (h *Handler) deletePasskey(w http.ResponseWriter, r *http.Request) {
@@ -127,9 +119,5 @@ func (h *Handler) deletePasskey(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.DeletePasskey(r.Context(), currentUserID(r), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DeletePasskey(r.Context(), currentUserID(r), r.PathValue("id")))
 }

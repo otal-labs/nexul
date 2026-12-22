@@ -445,11 +445,7 @@ func (h *Handler) callbackPOST(w http.ResponseWriter, r *http.Request) {
 // me returns the current user and the onboarding wizard (if any) that applies.
 func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.Me(r.Context(), currentUserID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 type profileOverrideRequest struct {
@@ -465,11 +461,7 @@ func (h *Handler) updateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, err := h.svc.UpdateProfileOverride(r.Context(), currentUserID(r), req.DisplayName, req.AvatarOverrideURL)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, user)
+	httpx.Reply(w, http.StatusOK, user, err)
 }
 
 type timezoneRequest struct {
@@ -483,11 +475,7 @@ func (h *Handler) setTimezone(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.SetTimezone(r.Context(), currentUserID(r), req.Timezone); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.SetTimezone(r.Context(), currentUserID(r), req.Timezone))
 }
 
 type ownerWizardRequest struct {
@@ -505,11 +493,7 @@ func (h *Handler) completeOwnerWizard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := h.svc.Me(r.Context(), currentUserID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *Handler) completeFirstLogin(w http.ResponseWriter, r *http.Request) {
@@ -518,11 +502,7 @@ func (h *Handler) completeFirstLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := h.svc.Me(r.Context(), currentUserID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request) {
@@ -597,11 +577,7 @@ func (h *Handler) updateProviderOAuth(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) connectionToken(w http.ResponseWriter, r *http.Request) {
 	ct, err := h.svc.GenerateConnectionToken(r.Context(), currentUserID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ct)
+	httpx.Reply(w, http.StatusOK, ct, err)
 }
 
 type mintPATRequest struct {
@@ -693,11 +669,7 @@ func (h *Handler) listApprovals(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) getApproval(w http.ResponseWriter, r *http.Request) {
 	a, err := h.svc.GetApproval(r.Context(), currentUserID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, a)
+	httpx.Reply(w, http.StatusOK, a, err)
 }
 
 // denyWaiting denies every call of the token still waiting on an approval.
@@ -788,11 +760,7 @@ func (h *Handler) signOutSession(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.SignOutSession(r.Context(), currentUserID(r), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.SignOutSession(r.Context(), currentUserID(r), r.PathValue("id")))
 }
 
 func (h *Handler) signOutCurrentSession(w http.ResponseWriter, r *http.Request) {
@@ -801,11 +769,7 @@ func (h *Handler) signOutCurrentSession(w http.ResponseWriter, r *http.Request) 
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.SignOutSession(r.Context(), currentUserID(r), ses.ID); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.SignOutSession(r.Context(), currentUserID(r), ses.ID))
 }
 
 type pushTokenRequest struct {
@@ -824,11 +788,7 @@ func (h *Handler) setPushToken(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.SetPushToken(r.Context(), ses, req.PushToken); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.SetPushToken(r.Context(), ses, req.PushToken))
 }
 
 func (h *Handler) signOutOtherSessions(w http.ResponseWriter, r *http.Request) {
@@ -837,11 +797,7 @@ func (h *Handler) signOutOtherSessions(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.SignOutOtherSessions(r.Context(), currentUserID(r), ses.ID); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.SignOutOtherSessions(r.Context(), currentUserID(r), ses.ID))
 }
 
 func (h *Handler) listIdentities(w http.ResponseWriter, r *http.Request) {
@@ -888,11 +844,7 @@ func (h *Handler) startIdentityLink(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) githubLink(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.GitHubLinkStatus(r.Context(), currentUserID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 // disconnectGitHub needs a signed-in device, like unlinking a sign-in: an agent's token never cuts its person off.
@@ -901,11 +853,7 @@ func (h *Handler) disconnectGitHub(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.DisconnectGitHub(r.Context(), currentUserID(r)); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DisconnectGitHub(r.Context(), currentUserID(r)))
 }
 
 func (h *Handler) unlinkIdentity(w http.ResponseWriter, r *http.Request) {
@@ -913,11 +861,7 @@ func (h *Handler) unlinkIdentity(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.UnlinkIdentity(r.Context(), currentUserID(r), Provider(r.PathValue("provider"))); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.UnlinkIdentity(r.Context(), currentUserID(r), Provider(r.PathValue("provider"))))
 }
 
 // issueConnectCode needs a signed-in device, so no agent holding a personal access token can sign a phone in.
@@ -944,11 +888,7 @@ func (h *Handler) issueConnectCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code, err := h.svc.IssueConnectCode(r.Context(), currentUserID(r), h.apiOrigin(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, code)
+	httpx.Reply(w, http.StatusOK, code, err)
 }
 
 // apiOrigin is the address a phone dials: the instance URL, else the host this request reached; never the SPA origin.

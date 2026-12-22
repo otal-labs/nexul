@@ -34,11 +34,7 @@ type setRequest struct {
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.Status(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
@@ -52,20 +48,12 @@ func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteFieldError(w, err, "key")
 		return
 	}
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.Remove(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 type autoRefreshRequest struct {
@@ -79,9 +67,5 @@ func (h *Handler) setAutoRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := h.svc.SetAutoRefresh(r.Context(), req.Enabled)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }

@@ -44,11 +44,7 @@ func (h *Handler) listPRs(w http.ResponseWriter, r *http.Request) {
 	prs, err := ListPRs(r.Context(), h.g, h.p, r.PathValue("owner"), r.PathValue("repo"), PROpts{
 		State: cmp.Or(r.URL.Query().Get("state"), "open"),
 	})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, prs)
+	httpx.Reply(w, http.StatusOK, prs, err)
 }
 
 func (h *Handler) getPR(w http.ResponseWriter, r *http.Request) {
@@ -58,20 +54,12 @@ func (h *Handler) getPR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pr, err := GetPR(r.Context(), h.g, h.p, r.PathValue("owner"), r.PathValue("repo"), number)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, pr)
+	httpx.Reply(w, http.StatusOK, pr, err)
 }
 
 func (h *Handler) getRepo(w http.ResponseWriter, r *http.Request) {
 	repo, err := GetRepo(r.Context(), h.g, h.p, r.PathValue("owner"), r.PathValue("repo"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, repo)
+	httpx.Reply(w, http.StatusOK, repo, err)
 }
 
 // changeContext takes ?pr=<number> or ?commit=<sha>.
@@ -86,9 +74,5 @@ func (h *Handler) changeContext(w http.ResponseWriter, r *http.Request) {
 		ref.Number = number
 	}
 	out, err := GetChangeContext(r.Context(), h.g, h.p, h.cc, ref)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }

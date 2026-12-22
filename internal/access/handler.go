@@ -73,11 +73,7 @@ func (h *Handler) GridRoutes() http.Handler {
 
 func (h *Handler) grid(w http.ResponseWriter, r *http.Request) {
 	g, err := h.svc.Grid(r.Context(), actorID(r), r.PathValue("workspaceID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, g)
+	httpx.Reply(w, http.StatusOK, g, err)
 }
 
 func (h *Handler) saveGrid(w http.ResponseWriter, r *http.Request) {
@@ -86,11 +82,7 @@ func (h *Handler) saveGrid(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.SaveGrid(r.Context(), actorID(r), r.PathValue("workspaceID"), req); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.SaveGrid(r.Context(), actorID(r), r.PathValue("workspaceID"), req))
 }
 
 // catalog is the full grid in display order, which roles, tokens, and rules pick from, and the instance areas rules
@@ -117,11 +109,7 @@ func (h *Handler) explain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.Explain(r.Context(), actorID(r), q.Get("resource_type"), q.Get("resource_id"), q.Get("user_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *Handler) listUsers(w http.ResponseWriter, r *http.Request) {
@@ -169,11 +157,7 @@ func (h *Handler) setGrants(w http.ResponseWriter, r *http.Request) {
 	}
 	to := Targets{UserIDs: req.UserIDs, RoleIDs: req.RoleIDs}
 	changes, err := h.svc.ApplyRules(r.Context(), actorID(r), resourceType, resourceIDs, to, actions, req.state(resourceType))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, changes)
+	httpx.Reply(w, http.StatusOK, changes, err)
 }
 
 func parseActions(raw []string) ([]permissions.Action, error) {

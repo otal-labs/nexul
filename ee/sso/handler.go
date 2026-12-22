@@ -94,20 +94,12 @@ func (h *Handler) move(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.MoveSignIn(r.Context(), b.FromAccountID, b.ToAccountID); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.MoveSignIn(r.Context(), b.FromAccountID, b.ToAccountID))
 }
 
 func (h *Handler) moves(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.SignInMoves(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 type moveResultJSON struct {
@@ -152,19 +144,11 @@ func (h *Handler) expect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	link, err := h.svc.ExpectSignIn(r.Context(), r.PathValue("account_id"), b.Email)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, link)
+	httpx.Reply(w, http.StatusOK, link, err)
 }
 
 func (h *Handler) unexpect(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.RemoveExpected(r.Context(), r.PathValue("account_id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RemoveExpected(r.Context(), r.PathValue("account_id")))
 }
 
 func (h *Handler) public(w http.ResponseWriter, r *http.Request) {
@@ -173,11 +157,7 @@ func (h *Handler) public(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.View(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -187,11 +167,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.svc.Update(r.Context(), p)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 // verify runs one named check of a form's values, as the connectors' verify does, and stores nothing.
@@ -215,11 +191,7 @@ func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.Remove(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 // start sends the browser to the provider with a state kept in a cookie the callback checks.

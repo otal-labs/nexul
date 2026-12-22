@@ -93,19 +93,11 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	install, err := h.svc.GetInstall(r.Context(), ActorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, install)
+	httpx.Reply(w, http.StatusOK, install, err)
 }
 
 func (h *Handler) revoke(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.RevokeInstall(r.Context(), ActorID(r), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RevokeInstall(r.Context(), ActorID(r), r.PathValue("id")))
 }
 
 func (h *Handler) subscribe(w http.ResponseWriter, r *http.Request) {
@@ -135,11 +127,7 @@ func (h *Handler) listSubscriptions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) unsubscribe(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Unsubscribe(r.Context(), ActorID(r), r.PathValue("id"), r.PathValue("topic")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Unsubscribe(r.Context(), ActorID(r), r.PathValue("id"), r.PathValue("topic")))
 }
 
 func (h *Handler) listDeliveries(w http.ResponseWriter, r *http.Request) {
@@ -177,11 +165,7 @@ func (h *Handler) audit(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) verifyAudit(w http.ResponseWriter, r *http.Request) {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64) //nolint:errcheck // not a number reads as 0, the chain's start
 	rep, err := h.svc.VerifyAuditChain(r.Context(), ActorID(r), max(after, 0))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, rep)
+	httpx.Reply(w, http.StatusOK, rep, err)
 }
 
 func (h *Handler) auditProof(w http.ResponseWriter, r *http.Request) {
