@@ -1,4 +1,4 @@
-import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "sonner";
 
@@ -19,7 +19,7 @@ import { useFetchGateways } from "@/hooks/DnsHooks";
 import type { ServiceTemplate } from "@/models/ServiceTemplate";
 import type { Container, CreateStackInput, CreateStackResponse, Deploy, Stack, StackRequests, StackSleep, StackWithBranches } from "@/models/Stack";
 import { machineNetworks, type MachineNetwork } from "@/utils/MachineNetworkUtility";
-import { followEach, type LiveFollower } from "@/lib/live";
+import { followEach, refetchHolding, type LiveFollower } from "@/lib/live";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 export const getStacksKey = "getStacks";
@@ -295,23 +295,47 @@ export const useCreateStack = () =>
     done: "Stack created",
   });
 
+const catalogKey = [getStacksKey, "catalog"];
+
+// The catalog row a deploy's frame would change: a log batch leaves the newest deploy's status as the row has it.
+const catalogDeployMoved = (client: QueryClient, { stack_id, status }: DeployFrame) =>
+  refetchHolding(client, catalogKey, ({ pages }: InfiniteData<CatalogPage>) =>
+    pages.some(({ items }) => items.some((row) => row.id === stack_id && row.last_deploy?.status !== status)));
+
+const runbookMoved = (client: QueryClient, docId: string) =>
+  refetchHolding(client, [getStackKey], (stack: Partial<StackWithBranches>) => stack.runbooks?.some((r) => r.doc_id === docId) ?? false);
+
 export const stackFollower: LiveFollower = {
-  "deploy.updated": (frame: DeployFrame, { client }) => refetchDeployHistory(client, getStackDeploysKey, frame),
+  "deploy.updated": (frame: DeployFrame, { client }) =>
+    Promise.all([refetchDeployHistory(client, getStackDeploysKey, frame), catalogDeployMoved(client, frame)]),
+  "service.created": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStacksKey] }),
+  // An open page of a deleted stack finds out by reading it.
+  "service.deleted": ({ id }: { id: string }, { client }) =>
+    Promise.all([client.invalidateQueries({ queryKey: [getStacksKey] }), client.invalidateQueries({ queryKey: [getStackKey, id], exact: true })]),
+  // A runbook shows its doc's title and opening text, and leaves the stack with an archived or deleted doc.
+  ...followEach(["doc.updated", "doc.moved"], ({ doc }: { doc: { id: string } }, { client }) => runbookMoved(client, doc.id)),
+  ...followEach(["doc.trashed", "doc.deleted"], ({ id }: { id: string }, { client }) => runbookMoved(client, id)),
   // A new minute of a machine's stacks: each named stack's open charts refetch, whichever range they show.
   "stack.stats_sampled": ({ stack_ids }: { stack_ids: string[] }, { client }) =>
     Promise.all(stack_ids.map((id) => client.invalidateQueries({ queryKey: [getStackStatsKey, id] }))),
   // The frame carries the keys and no values, so the stack's own read refetches to show a change made elsewhere.
-  "service.updated": ({ stack }: { stack: { id: string } }, { client }) => client.invalidateQueries({ queryKey: [getStackKey, stack.id] }),
+  "service.updated": ({ stack }: { stack: { id: string } }, { client }) =>
+    Promise.all([client.invalidateQueries({ queryKey: [getStacksKey] }), client.invalidateQueries({ queryKey: [getStackKey, stack.id] })]),
   // Somebody stopped a service by hand, or started it again: only the stack's services say so.
   "service.status_changed": ({ stack_id }: { stack_id: string }, { client }) => client.invalidateQueries({ queryKey: [getStackServicesKey, stack_id] }),
   // The stack's own read carries its open outages; the frame names the stack and the service, not the list.
   // The same read carries the open error-rate episode, so a crossing and a recovery refetch it too, and the names of
   // the secrets whose value changed since the last deploy, and the runbooks the viewer may open.
-  ...followEach(["service.container_stopped", "service.secrets_changed", "service.container_recovered", "stack.error_rate_crossed", "stack.error_rate_recovered", "stack.runbooks_changed", "stack.ownership_changed"], ({ stack_id }: { stack_id: string }, { client }) =>
+  ...followEach(["service.secrets_changed", "stack.error_rate_crossed", "stack.error_rate_recovered"], ({ stack_id }: { stack_id: string }, { client }) =>
     client.invalidateQueries({ queryKey: [getStackKey, stack_id] }),
   ),
   // The stack's own read says whether its machine's runner is connected.
   ...followEach(["runner.connected", "runner.disconnected"], (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStackKey] })),
+  // These a catalog row shows or is scored on too.
+  ...followEach(["service.container_stopped", "service.container_recovered", "stack.runbooks_changed", "stack.ownership_changed"], ({ stack_id }: { stack_id: string }, { client }) =>
+    Promise.all([client.invalidateQueries({ queryKey: [getStackKey, stack_id] }), client.invalidateQueries({ queryKey: catalogKey })]),
+  ),
+  "stack.checks_changed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: catalogKey }),
   // A copy falling asleep or waking shows on its own page and in its base stack's list.
   ...followEach(["stack.slept", "stack.woke", "stack.wake_failed"], ({ stack_id, base_stack_id }: { stack_id: string; base_stack_id: string }, { client }) =>
     Promise.all([client.invalidateQueries({ queryKey: [getStackKey, stack_id] }), client.invalidateQueries({ queryKey: [getStackKey, base_stack_id] })]),
