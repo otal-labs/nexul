@@ -240,11 +240,12 @@ func (s *Service) UpdateView(ctx context.Context, id string, p ViewPatch) (*View
 		}
 		p.Name = &name
 	}
-	shares := p.Shared != nil && *p.Shared
-	if shares && !read.Shared {
-		if err := s.require(ctx, read.ProjectID, permissions.TicketsWrite); err != nil {
-			return nil, err
-		}
+	var mayShare error
+	if p.Shared != nil && *p.Shared {
+		mayShare = s.require(ctx, read.ProjectID, permissions.TicketsWrite)
+	}
+	if mayShare != nil && !read.Shared {
+		return nil, mayShare
 	}
 	if p.Filter != nil {
 		filter, err := cleanViewFilter(*p.Filter)
@@ -255,8 +256,11 @@ func (s *Service) UpdateView(ctx context.Context, id string, p ViewPatch) (*View
 	}
 	v, err := s.views.UpdateView(ctx, id, func(v *View) ([]eventbus.OutboxEvent, error) {
 		wasShared := v.Shared
-		if shares && read.Shared && !wasShared {
-			return nil, fmt.Errorf("%w: it was just unshared; read it again before sharing it", apperrs.ErrConflict)
+		if !read.Mine && !wasShared {
+			return nil, apperrs.ErrNotFound
+		}
+		if mayShare != nil && !wasShared {
+			return nil, mayShare
 		}
 		if p.Name != nil {
 			v.Name = *p.Name

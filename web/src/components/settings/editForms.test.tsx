@@ -68,7 +68,7 @@ const forms: EditForm[] = [
       type("Cycle end", "2026-12-08");
     },
     save: pressSave,
-    sent: { name: "Theirs", color: "", starts_on: "2026-12-01", ends_on: "2026-12-08" },
+    sent: { starts_on: "2026-12-01", ends_on: "2026-12-08" },
   },
   {
     name: "a play's instructions",

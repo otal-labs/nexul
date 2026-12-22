@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -178,7 +179,7 @@ func meetingUpdateTool(s *Service) mcptool.Tool {
 			}
 			m, err := s.Update(ctx, in.ID, c)
 			if err != nil {
-				return nil, err
+				return nil, slotHint(err)
 			}
 			return s.result(ctx, m)
 		})
@@ -195,6 +196,14 @@ func (s *Service) replyOnly(ctx context.Context, in meetingUpdateIn) (any, error
 	return s.result(ctx, m)
 }
 
+// slotHint tells an agent, beside the refusal a person reads, where a meeting's dates are listed.
+func slotHint(err error) error {
+	if errors.Is(err, errNotItsDate) {
+		return fmt.Errorf("%w (slot is not an occurrence of this meeting; meeting_list with from and to lists its occurrences)", err)
+	}
+	return err
+}
+
 func (s *Service) callNotesOnly(ctx context.Context, in meetingUpdateIn) (any, error) {
 	if in.meetingFields != (meetingFields{}) || in.Cancelled != nil || in.Scope != "" || len(in.AddInviteeIDs)+len(in.RemoveInviteeIDs) > 0 {
 		return nil, fmt.Errorf("%w: call notes take only slot; send other changes in their own call", apperrs.ErrInvalid)
@@ -209,7 +218,7 @@ func (s *Service) callNotesOnly(ctx context.Context, in meetingUpdateIn) (any, e
 	}
 	m, err := s.SaveCallNotes(ctx, in.ID, slot, base, in.CallNotes, in.CallNoteLinks)
 	if err != nil {
-		return nil, err
+		return nil, slotHint(err)
 	}
 	return s.result(ctx, m)
 }

@@ -69,18 +69,17 @@ func (s *Service) ListCategoriesByProject(ctx context.Context, projectID string)
 	return boardRowsIn(ctx, s, projectID, "categories", s.cats.ListByProject)
 }
 
-// UpdateCategory sets a category's name and color and, given days, sets or clears its cycle days (projects:write), in one
-// write and one event: an overlap with another of the project's cycles refuses all of it. Its identity never changes.
-func (s *Service) UpdateCategory(ctx context.Context, id, name string, color colors.Color, days *CycleDays) (*Category, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
+// UpdateCategory changes a category's name, color and cycle days (projects:write), each only when given, in one write and
+// one event: an overlap with another of the project's cycles refuses all of it. Its identity never changes.
+func (s *Service) UpdateCategory(ctx context.Context, id string, name *string, color *colors.Color, days *CycleDays) (*Category, error) {
+	if name == nil && color == nil && days == nil {
 		return nil, fmt.Errorf("%w: category name is required", apperrs.ErrInvalid)
 	}
-	color = colors.Color(strings.TrimSpace(string(color)))
-	if color != "" && !colors.Valid(color) {
-		return nil, fmt.Errorf("%w: category color must be a suggested hue or a #rrggbb hex", apperrs.ErrInvalid)
+	rename, err := nameAndColor("category", name, color)
+	if err != nil {
+		return nil, err
 	}
-	days, err := cleanCycleDays(days)
+	days, err = cleanCycleDays(days)
 	if err != nil {
 		return nil, err
 	}
@@ -92,10 +91,11 @@ func (s *Service) UpdateCategory(ctx context.Context, id, name string, color col
 		return nil, err
 	}
 	updated, err := s.cats.Update(ctx, id, func(c *Category) ([]eventbus.OutboxEvent, error) {
-		c.Name, c.Color, c.UpdatedAt = name, color, s.now().UTC()
+		rename(&c.Name, &c.Color)
 		if days != nil {
 			c.StartsOn, c.EndsOn = days.StartsOn, days.EndsOn
 		}
+		c.UpdatedAt = s.now().UTC()
 		return []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicCategoryUpdated, Payload: CategoryEvent{Category: *c}}}, nil
 	})
 	if err != nil {

@@ -259,13 +259,12 @@ func (s *Service) ProjectAccess(ctx context.Context, projectID string) ([]Projec
 	return []ProjectAccessEntry{}, nil
 }
 
-// Rename updates a project's name and/or icon (projects:write); icon nil keeps current, "" clears it.
-func (s *Service) Rename(ctx context.Context, id, name string, icon *ProjectIcon) (*Project, error) {
+// Rename updates a project's name and/or icon (projects:write); nil keeps the stored one, and "" clears the icon.
+func (s *Service) Rename(ctx context.Context, id string, name *string, icon *ProjectIcon) (*Project, error) {
 	if err := s.requireOn(ctx, id, permissions.ProjectsWrite); err != nil {
 		return nil, err
 	}
-	name = strings.TrimSpace(name)
-	if name == "" {
+	if name == nil && icon == nil || name != nil && strings.TrimSpace(*name) == "" {
 		return nil, fmt.Errorf("%w: project name is required", apperrs.ErrInvalid)
 	}
 	if icon != nil {
@@ -277,7 +276,10 @@ func (s *Service) Rename(ctx context.Context, id, name string, icon *ProjectIcon
 	}
 	updated, err := s.repo.Update(ctx, id, func(p *Project) ([]eventbus.OutboxEvent, error) {
 		before := *p
-		p.Name, p.UpdatedAt = name, s.now().UTC()
+		p.UpdatedAt = s.now().UTC()
+		if name != nil {
+			p.Name = strings.TrimSpace(*name)
+		}
 		if icon != nil {
 			p.Icon = *icon
 		}
@@ -328,6 +330,9 @@ func (s *Service) SetPrefix(ctx context.Context, id, prefix string) (*Project, e
 		}
 	}
 	updated, err := s.repo.Update(ctx, id, func(p *Project) ([]eventbus.OutboxEvent, error) {
+		if p.Prefix == prefix {
+			return nil, nil
+		}
 		if p.Prefix != "" {
 			return nil, fmt.Errorf("%w: it already has a prefix", apperrs.ErrConflict)
 		}

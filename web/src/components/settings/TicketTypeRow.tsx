@@ -94,11 +94,10 @@ export const TicketTypeRow = ({ type, projectId }: TicketTypeRowProps) => {
     setEditing(true);
   };
 
-  // Full-replacement PATCH — resend the untouched field so it isn't silently cleared.
   const commitRename = () => {
     const name = rename.text.trim();
     if (name && name !== type.name) {
-      void renameTicketType.mutateAsync({ id: type.id, name, color: type.color });
+      void renameTicketType.mutateAsync({ id: type.id, name });
     }
     setEditing(false);
   };
@@ -110,7 +109,7 @@ export const TicketTypeRow = ({ type, projectId }: TicketTypeRowProps) => {
       projectId={projectId}
       label={`Color for ${type.name}`}
       value={type.color}
-      onChange={(color) => void renameTicketType.mutateAsync({ id: type.id, name: type.name, color })}
+      onChange={(color) => void renameTicketType.mutateAsync({ id: type.id, color })}
     />
   );
   const edited = instance !== undefined && type.body_template !== instance.body;

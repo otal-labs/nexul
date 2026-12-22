@@ -249,7 +249,7 @@ func (s *Service) Update(ctx context.Context, id string, c Change) (*Meeting, er
 		return nil, fmt.Errorf("read changed occurrences of meeting %s: %w", m.ID, err)
 	}
 	if !m.HasSlot(slot, slotSet(replacements)) {
-		return nil, notAnOccurrence(m.ID, slot)
+		return nil, errNotItsDate
 	}
 	switch c.Scope {
 	case ScopeThis:
@@ -263,9 +263,8 @@ func (s *Service) Update(ctx context.Context, id string, c Change) (*Meeting, er
 	return nil, fmt.Errorf("%w: a change to one occurrence has scope this or following", apperrs.ErrInvalid)
 }
 
-func notAnOccurrence(meetingID string, slot time.Time) error {
-	return fmt.Errorf("%w: %s is not an occurrence of meeting %s; meeting_list lists its occurrences", apperrs.ErrInvalid, slot.Format(time.RFC3339), meetingID)
-}
+// errNotItsDate refuses a date the meeting does not take place on, or no longer does.
+var errNotItsDate = fmt.Errorf("%w: this meeting doesn't take place then; reload it and pick one of its dates", apperrs.ErrInvalid)
 
 // requireChange lets the organiser change their meeting with calendar:write, and anyone holding calendar:delete.
 func (s *Service) requireChange(ctx context.Context, m *Meeting) error {
@@ -374,8 +373,8 @@ func (s *Service) changeOne(ctx context.Context, m *Meeting, slot time.Time, c C
 		InvitedIDs: newlyInvited(before, one),
 	}
 	plan := func(series *Meeting, replacements []*Meeting) error {
-		if !series.HasSlot(slot, nil) {
-			return notAnOccurrence(series.ID, slot)
+		if !series.Repeating() || !series.HasSlot(slot, nil) {
+			return errNotItsDate
 		}
 		series.planReminder(now, slotSet(replacements))
 		return nil

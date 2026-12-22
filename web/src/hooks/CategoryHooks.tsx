@@ -35,16 +35,16 @@ export const useCreateCategory = () =>
     done: "Category created",
   });
 
+// Only what changed: the server keeps what is absent, so a save never puts back what someone else changed since.
 interface RenameCategoryInput {
   id: string;
-  name: string;
+  name?: string;
   color?: string;
-  // Sent only to change a cycle's days; "" on both clears them, absent keeps them.
+  // "" on both clears a cycle's days.
   starts_on?: string;
   ends_on?: string;
 }
 
-// Full-replacement PATCH: omitting color silently clears it, so a future color-picker caller must resend it.
 export const useRenameCategory = () =>
   useChange({
     mutationFn: requires("projects:write", async ({ id, ...body }: RenameCategoryInput) =>

@@ -151,6 +151,33 @@ func TestProjectUpdate_AnOmittedFieldKeepsItsValue(t *testing.T) {
 	assert.Equal(t, ticketTypeResult{ID: "tt-task", Name: "chore", Color: colors.Cyan, BodyTemplate: "## What needs doing\n"}, d.TicketTypes[0])
 }
 
+// Someone renames the thing after the tool read it: the tool names only another part, so the new name stays.
+func TestProjectUpdate_AnOmittedFieldKeepsWhatWasSavedMeanwhile(t *testing.T) {
+	f := newFixture(t)
+	f.w.between = func() {
+		p, err := f.w.projects.get("p-1")
+		require.NoError(t, err)
+		c, err := f.w.categories.get("c-1")
+		require.NoError(t, err)
+		tt, err := f.w.types.get("tt-task")
+		require.NoError(t, err)
+		p.Name, c.Name, tt.Name = "New", "New", "New"
+		require.NoError(t, f.w.projects.put(p))
+		require.NoError(t, f.w.categories.put(c))
+		require.NoError(t, f.w.types.put(tt))
+	}
+	_, err := call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1","icon":"rocket","categories":{"update":[{"id":"c-1","color":"#123456"}]},"ticket_types":{"update":[{"id":"tt-task","color":"#123456"}]}}`)
+	require.NoError(t, err)
+	p, err := f.w.projects.get("p-1")
+	require.NoError(t, err)
+	c, err := f.w.categories.get("c-1")
+	require.NoError(t, err)
+	tt, err := f.w.types.get("tt-task")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"New", "New", "New"}, []string{p.Name, c.Name, tt.Name})
+	assert.Equal(t, "#123456", string(c.Color))
+}
+
 func TestProjectUpdate_SetsAndClearsATypesDefinitionOfDone(t *testing.T) {
 	f := newFixture(t)
 	got, err := call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1",

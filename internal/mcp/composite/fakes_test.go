@@ -101,9 +101,17 @@ type world struct {
 	moves      []eventbus.OutboxEvent
 	versions   map[string][]tickets.DescriptionVersion // newest last, as the store keeps a ticket's description versions
 	changes    map[string][]tickets.Change
+	between    func()
 }
 
 var errBoom = errors.New("storage is down")
+
+// meanwhile runs what someone else does between a tool's read and its write.
+func (w *world) meanwhile() {
+	if w.between != nil {
+		w.between()
+	}
+}
 
 // check fails the fake method named by fail, so a test can reach each storage error path.
 func (w *world) check(method string) error {
@@ -734,6 +742,7 @@ func (r projectRepo) List(_ context.Context, workspaceID string) ([]*workspace.P
 }
 
 func (r projectRepo) Update(_ context.Context, id string, change workspace.ChangeOf[workspace.Project]) (*workspace.Project, error) {
+	r.w.meanwhile()
 	row, err := r.w.projects.get(id)
 	if err != nil {
 		return nil, err
@@ -879,6 +888,7 @@ func (r categoryRepo) ListByProject(_ context.Context, projectID string) ([]*wor
 }
 
 func (r categoryRepo) Update(_ context.Context, id string, change workspace.ChangeOf[workspace.Category]) (*workspace.Category, error) {
+	r.w.meanwhile()
 	row, err := r.w.categories.get(id)
 	if err != nil {
 		return nil, err
@@ -919,6 +929,7 @@ func (r typeRepo) ListByProject(_ context.Context, projectID string) ([]*workspa
 }
 
 func (r typeRepo) Update(_ context.Context, id string, change workspace.ChangeOf[workspace.TicketType]) (*workspace.TicketType, error) {
+	r.w.meanwhile()
 	row, err := r.w.types.get(id)
 	if err != nil {
 		return nil, err

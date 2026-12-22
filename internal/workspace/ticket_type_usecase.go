@@ -51,18 +51,17 @@ func (s *Service) ListTicketTypesByProject(ctx context.Context, projectID string
 	return boardRowsIn(ctx, s, projectID, "ticket types", s.types.ListByProject)
 }
 
-// RenameTicketType updates a ticket type's name and/or color (projects:write); its identity never changes.
-func (s *Service) RenameTicketType(ctx context.Context, id, name string, color colors.Color) (*TicketType, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
+// RenameTicketType changes a ticket type's name and color (projects:write), each only when given; its identity never changes.
+func (s *Service) RenameTicketType(ctx context.Context, id string, name *string, color *colors.Color) (*TicketType, error) {
+	if name == nil && color == nil {
 		return nil, fmt.Errorf("%w: ticket type name is required", apperrs.ErrInvalid)
 	}
-	color = colors.Color(strings.TrimSpace(string(color)))
-	if color != "" && !colors.Valid(color) {
-		return nil, fmt.Errorf("%w: ticket type color must be a suggested hue or a #rrggbb hex", apperrs.ErrInvalid)
+	rename, err := nameAndColor("ticket type", name, color)
+	if err != nil {
+		return nil, err
 	}
 	return s.changeTicketType(ctx, id, "rename ticket type", func(t *TicketType) error {
-		t.Name, t.Color = name, color
+		rename(&t.Name, &t.Color)
 		return nil
 	})
 }

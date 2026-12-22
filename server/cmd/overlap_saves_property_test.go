@@ -6,9 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
 	"github.com/otal-labs/nexul/internal/calendar"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -32,7 +34,7 @@ func maybeUnprefixed(t *rapid.T) overlapStart {
 func renameProject(t *rapid.T) overlapWrite {
 	name, icon := drawName(t), rapid.SampledFrom([]*workspace.ProjectIcon{nil, ptr(workspace.ProjectIconRocket)}).Draw(t, "icon")
 	return plain(fmt.Sprintf("rename the project %s, icon too %v", name, icon != nil), func(ctx context.Context, w *overlapWorld) error {
-		_, err := w.svc.workspaceSvc.Rename(ctx, w.project, name, icon)
+		_, err := w.svc.workspaceSvc.Rename(ctx, w.project, &name, icon)
 		return err
 	})
 }
@@ -55,7 +57,7 @@ func setPrefix(*rapid.T) overlapWrite {
 func renameLane(t *rapid.T) overlapWrite {
 	name := drawName(t)
 	return plain("rename the first lane "+name, func(ctx context.Context, w *overlapWorld) error {
-		_, err := w.svc.workspaceSvc.UpdateCategory(ctx, w.lanes[0], name, "", nil)
+		_, err := w.svc.workspaceSvc.UpdateCategory(ctx, w.lanes[0], &name, nil, nil)
 		return err
 	})
 }
@@ -63,7 +65,7 @@ func renameLane(t *rapid.T) overlapWrite {
 func dateLane(t *rapid.T) overlapWrite {
 	from := rapid.IntRange(1, 9).Draw(t, "from")
 	return plain(fmt.Sprintf("the first lane runs from the %d", from), func(ctx context.Context, w *overlapWorld) error {
-		_, err := w.svc.workspaceSvc.UpdateCategory(ctx, w.lanes[0], "lane 1", "", &workspace.CycleDays{StartsOn: fmt.Sprintf("2000-03-%02d", from), EndsOn: "2000-03-20"})
+		_, err := w.svc.workspaceSvc.UpdateCategory(ctx, w.lanes[0], nil, nil, &workspace.CycleDays{StartsOn: fmt.Sprintf("2000-03-%02d", from), EndsOn: "2000-03-20"})
 		return err
 	})
 }
@@ -81,7 +83,7 @@ func onType(name string, change func(ctx context.Context, w *overlapWorld, id st
 func renameType(t *rapid.T) overlapWrite {
 	name := drawName(t)
 	return onType("rename the first type "+name, func(ctx context.Context, w *overlapWorld, id string) error {
-		_, err := w.svc.workspaceSvc.RenameTicketType(ctx, id, name, "")
+		_, err := w.svc.workspaceSvc.RenameTicketType(ctx, id, &name, nil)
 		return err
 	})
 }
@@ -158,5 +160,70 @@ func TestOverlap_SavesOfOneThing_KeepEachOthersPart(t *testing.T) {
 	overlapping(t, func(o *overlapRun) {
 		o.dumps = overlapSaved
 		o.endAsSomeOrder(t, overlapSaves)
+	})
+}
+
+// racing starts two saves while none can commit, the first in line first, and returns their errors.
+func racing(o *overlapRun, first, second func() error) (error, error) {
+	release := o.holdWrites()
+	a, b := make(chan error, 1), make(chan error, 1)
+	go func() { a <- first() }()
+	o.rest()
+	go func() { b <- second() }()
+	o.rest()
+	release()
+	return <-a, <-b
+}
+
+// The property can't tell these: a rename that landed first ends in the same view.
+func TestUpdateView_MadePrivateMeanwhile_IsNotFoundForAnAdmin(t *testing.T) {
+	t.Parallel()
+	overlapping(t, func(o *overlapRun) {
+		w := o.world(overlapStart{})
+		o.rest()
+		private := tickets.ViewPatch{Shared: ptr(false), Filter: &tickets.ViewFilter{Search: "secret"}}
+		unshared, renamed := racing(o,
+			func() error { return onView("", 1, private).run(w.as(w.actors[1]), w, w.actors[1]) },
+			func() error {
+				return onView("", 0, tickets.ViewPatch{Name: ptr("Theirs")}).run(w.as(w.actors[0]), w, w.actors[0])
+			})
+		require.NoError(t, unshared)
+		require.ErrorIs(t, renamed, apperrs.ErrNotFound)
+	})
+}
+
+// As when a wizard's last step is pressed twice.
+func TestSetPrefix_TheSameTwiceAtOnce_BothLand(t *testing.T) {
+	t.Parallel()
+	overlapping(t, func(o *overlapRun) {
+		w := o.world(overlapStart{unprefixed: true})
+		o.rest()
+		set := func() error {
+			_, err := w.svc.workspaceSvc.SetPrefix(w.as(w.actors[0]), w.project, "SAME")
+			return err
+		}
+		first, second := racing(o, set, set)
+		require.NoError(t, first)
+		require.NoError(t, second)
+	})
+}
+
+func TestUpdateMeeting_AWeekOfASeriesThatStoppedRepeatingMeanwhile_IsRefused(t *testing.T) {
+	t.Parallel()
+	overlapping(t, func(o *overlapRun) {
+		w := o.world(overlapStart{})
+		o.rest()
+		ctx, slot := w.as(w.actors[0]), overlapStandup
+		stopped, changed := racing(o,
+			func() error {
+				_, err := w.svc.calendarSvc.Update(ctx, w.series, calendar.Change{Details: calendar.Details{Repeats: ptr(calendar.RepeatNone)}})
+				return err
+			},
+			func() error {
+				_, err := w.svc.calendarSvc.Update(ctx, w.series, calendar.Change{Details: calendar.Details{Title: ptr("Alone")}, Slot: &slot, Scope: calendar.ScopeThis})
+				return err
+			})
+		require.NoError(t, stopped)
+		require.ErrorIs(t, changed, apperrs.ErrInvalid)
 	})
 }

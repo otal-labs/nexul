@@ -81,7 +81,7 @@ func TestRenameCategory(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1"}
 		catRepo(s).cats["c-1"] = &Category{ID: "c-1", ProjectID: "p-1", Name: "Sprint 1"}
-		c, err := s.UpdateCategory(context.Background(), "c-1", "Sprint 2", "", nil)
+		c, err := s.UpdateCategory(context.Background(), "c-1", ptrTo("Sprint 2"), ptrTo(colors.Color("")), nil)
 		require.NoError(t, err)
 		assert.Equal(t, "Sprint 2", c.Name)
 		assert.Equal(t, "c-1", c.ID)
@@ -89,11 +89,11 @@ func TestRenameCategory(t *testing.T) {
 	t.Run("sets and clears color", func(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, true)
 		catRepo(s).cats["c-1"] = &Category{ID: "c-1", Name: "Sprint 1", Color: colors.Cyan}
-		c, err := s.UpdateCategory(context.Background(), "c-1", "Sprint 2", colors.Emerald, nil)
+		c, err := s.UpdateCategory(context.Background(), "c-1", ptrTo("Sprint 2"), ptrTo(colors.Emerald), nil)
 		require.NoError(t, err)
 		assert.Equal(t, colors.Emerald, c.Color)
 
-		c, err = s.UpdateCategory(context.Background(), "c-1", "Sprint 3", "", nil)
+		c, err = s.UpdateCategory(context.Background(), "c-1", ptrTo("Sprint 3"), ptrTo(colors.Color("")), nil)
 		require.NoError(t, err)
 		assert.Equal(t, colors.Color(""), c.Color)
 	})
@@ -175,7 +175,7 @@ func TestRenameTicketType(t *testing.T) {
 	t.Run("renames and keeps identity", func(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, true)
 		typeRepo(s).types["t-1"] = &TicketType{ID: "t-1", Name: "bug"}
-		tt, err := s.RenameTicketType(context.Background(), "t-1", "defect", "")
+		tt, err := s.RenameTicketType(context.Background(), "t-1", ptrTo("defect"), ptrTo(colors.Color("")))
 		require.NoError(t, err)
 		assert.Equal(t, "defect", tt.Name)
 		assert.Equal(t, "t-1", tt.ID)
@@ -183,11 +183,11 @@ func TestRenameTicketType(t *testing.T) {
 	t.Run("sets and clears color", func(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, true)
 		typeRepo(s).types["t-1"] = &TicketType{ID: "t-1", Name: "bug", Color: colors.Cyan}
-		tt, err := s.RenameTicketType(context.Background(), "t-1", "bug", colors.Emerald)
+		tt, err := s.RenameTicketType(context.Background(), "t-1", ptrTo("bug"), ptrTo(colors.Emerald))
 		require.NoError(t, err)
 		assert.Equal(t, colors.Emerald, tt.Color)
 
-		tt, err = s.RenameTicketType(context.Background(), "t-1", "bug", "")
+		tt, err = s.RenameTicketType(context.Background(), "t-1", ptrTo("bug"), ptrTo(colors.Color("")))
 		require.NoError(t, err)
 		assert.Equal(t, colors.Color(""), tt.Color)
 	})
@@ -206,7 +206,7 @@ func TestSetTicketTypeTemplate(t *testing.T) {
 	t.Run("rename keeps the template", func(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, true)
 		typeRepo(s).types["t-1"] = &TicketType{ID: "t-1", Name: "bug", BodyTemplate: "## Steps"}
-		tt, err := s.RenameTicketType(context.Background(), "t-1", "defect", "")
+		tt, err := s.RenameTicketType(context.Background(), "t-1", ptrTo("defect"), ptrTo(colors.Color("")))
 		require.NoError(t, err)
 		assert.Equal(t, "## Steps", tt.BodyTemplate)
 	})
@@ -370,11 +370,20 @@ func TestCategoryTypeAndStatusUsecases_Refusals(t *testing.T) {
 		{"get a category without an id", true, nil, func(s *Service) error { _, err := s.GetCategory(ctx, " "); return err }, apperrs.ErrInvalid},
 		{"get a missing category", true, nil, func(s *Service) error { _, err := s.GetCategory(ctx, "nope"); return err }, apperrs.ErrNotFound},
 		{"list categories without a project", true, nil, func(s *Service) error { _, err := s.ListCategoriesByProject(ctx, "  "); return err }, apperrs.ErrInvalid},
-		{"rename a category without a name", true, nil, func(s *Service) error { _, err := s.UpdateCategory(ctx, "c-1", "  ", "", nil); return err }, apperrs.ErrInvalid},
-		{"rename a missing category", true, nil, func(s *Service) error { _, err := s.UpdateCategory(ctx, "nope", "Sprint 2", "", nil); return err }, apperrs.ErrNotFound},
-		{"rename a category as a non-owner", false, seedCats, func(s *Service) error { _, err := s.UpdateCategory(ctx, "c-1", "Sprint 2", "", nil); return err }, apperrs.ErrForbidden},
+		{"rename a category without a name", true, nil, func(s *Service) error {
+			_, err := s.UpdateCategory(ctx, "c-1", ptrTo("  "), ptrTo(colors.Color("")), nil)
+			return err
+		}, apperrs.ErrInvalid},
+		{"rename a missing category", true, nil, func(s *Service) error {
+			_, err := s.UpdateCategory(ctx, "nope", ptrTo("Sprint 2"), ptrTo(colors.Color("")), nil)
+			return err
+		}, apperrs.ErrNotFound},
+		{"rename a category as a non-owner", false, seedCats, func(s *Service) error {
+			_, err := s.UpdateCategory(ctx, "c-1", ptrTo("Sprint 2"), ptrTo(colors.Color("")), nil)
+			return err
+		}, apperrs.ErrForbidden},
 		{"rename a category with a bogus color", true, nil, func(s *Service) error {
-			_, err := s.UpdateCategory(ctx, "c-1", "Sprint 2", bogusColor, nil)
+			_, err := s.UpdateCategory(ctx, "c-1", ptrTo("Sprint 2"), ptrTo(bogusColor), nil)
 			return err
 		}, apperrs.ErrInvalid},
 		{"reorder categories without a project", true, nil, func(s *Service) error { return s.ReorderCategories(ctx, " ", []string{"c-1"}) }, apperrs.ErrInvalid},
@@ -397,9 +406,18 @@ func TestCategoryTypeAndStatusUsecases_Refusals(t *testing.T) {
 		{"get a ticket type without an id", true, nil, func(s *Service) error { _, err := s.GetTicketType(ctx, " "); return err }, apperrs.ErrInvalid},
 		{"get a missing ticket type", true, nil, func(s *Service) error { _, err := s.GetTicketType(ctx, "nope"); return err }, apperrs.ErrNotFound},
 		{"list ticket types without a project", true, nil, func(s *Service) error { _, err := s.ListTicketTypesByProject(ctx, "  "); return err }, apperrs.ErrInvalid},
-		{"rename a ticket type without a name", true, nil, func(s *Service) error { _, err := s.RenameTicketType(ctx, "t-1", "  ", ""); return err }, apperrs.ErrInvalid},
-		{"rename a missing ticket type", true, nil, func(s *Service) error { _, err := s.RenameTicketType(ctx, "nope", "bug", ""); return err }, apperrs.ErrNotFound},
-		{"rename a ticket type with a bogus color", true, seedTypes, func(s *Service) error { _, err := s.RenameTicketType(ctx, "t-1", "bug", bogusColor); return err }, apperrs.ErrInvalid},
+		{"rename a ticket type without a name", true, nil, func(s *Service) error {
+			_, err := s.RenameTicketType(ctx, "t-1", ptrTo("  "), ptrTo(colors.Color("")))
+			return err
+		}, apperrs.ErrInvalid},
+		{"rename a missing ticket type", true, nil, func(s *Service) error {
+			_, err := s.RenameTicketType(ctx, "nope", ptrTo("bug"), ptrTo(colors.Color("")))
+			return err
+		}, apperrs.ErrNotFound},
+		{"rename a ticket type with a bogus color", true, seedTypes, func(s *Service) error {
+			_, err := s.RenameTicketType(ctx, "t-1", ptrTo("bug"), ptrTo(bogusColor))
+			return err
+		}, apperrs.ErrInvalid},
 		{"set a template as a non-owner", false, seedTypes, func(s *Service) error { _, err := s.SetTicketTypeTemplate(ctx, "t-1", "## Why"); return err }, apperrs.ErrForbidden},
 		{"set a template on a missing type", true, nil, func(s *Service) error { _, err := s.SetTicketTypeTemplate(ctx, "nope", "## Why"); return err }, apperrs.ErrNotFound},
 		{"set a definition of done as a non-owner", false, seedTypes, func(s *Service) error {
@@ -505,7 +523,7 @@ func TestUpdateCategory_CycleDays(t *testing.T) {
 		t.Run(tc.name+" saves nothing", func(t *testing.T) {
 			s, _, _ := newOwnerRepo(t, true)
 			catRepo(s).cats["c-2"] = &Category{ID: "c-2", ProjectID: "p-1", Name: "Sprint 2"}
-			_, err := s.UpdateCategory(context.Background(), "c-2", tc.title, "", &CycleDays{StartsOn: tc.starts, EndsOn: tc.ends})
+			_, err := s.UpdateCategory(context.Background(), "c-2", ptrTo(tc.title), ptrTo(colors.Color("")), &CycleDays{StartsOn: tc.starts, EndsOn: tc.ends})
 			require.ErrorIs(t, err, tc.want)
 			assert.Empty(t, catRepo(s).cats["c-2"].StartsOn)
 		})
@@ -513,24 +531,24 @@ func TestUpdateCategory_CycleDays(t *testing.T) {
 	t.Run("refused without projects:write", func(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, false)
 		catRepo(s).cats["c-1"] = &Category{ID: "c-1", ProjectID: "p-1", Name: "Sprint 1"}
-		_, err := s.UpdateCategory(context.Background(), "c-1", "Sprint 1", "", &CycleDays{StartsOn: "2026-12-01", EndsOn: "2026-12-14"})
+		_, err := s.UpdateCategory(context.Background(), "c-1", ptrTo("Sprint 1"), ptrTo(colors.Color("")), &CycleDays{StartsOn: "2026-12-01", EndsOn: "2026-12-14"})
 		require.ErrorIs(t, err, apperrs.ErrForbidden)
 	})
 	t.Run("sets days with the name, keeps them on a save without days, then clears them", func(t *testing.T) {
 		s, _, _ := newOwnerRepo(t, true)
 		catRepo(s).cats["c-1"] = &Category{ID: "c-1", ProjectID: "p-1", Name: "Sprint 1"}
-		c, err := s.UpdateCategory(context.Background(), "c-1", "Sprint 1b", "", &CycleDays{StartsOn: " 2026-12-01 ", EndsOn: "2026-12-14"})
+		c, err := s.UpdateCategory(context.Background(), "c-1", ptrTo("Sprint 1b"), ptrTo(colors.Color("")), &CycleDays{StartsOn: " 2026-12-01 ", EndsOn: "2026-12-14"})
 		require.NoError(t, err)
 		assert.Equal(t, "2026-12-01", catRepo(s).cats["c-1"].StartsOn)
 		assert.Equal(t, "Sprint 1b", catRepo(s).cats["c-1"].Name)
 		assert.True(t, c.CurrentOn("2026-12-14"))
 		assert.False(t, c.CurrentOn("2026-12-15"))
 
-		_, err = s.UpdateCategory(context.Background(), "c-1", "Sprint 1", "", nil)
+		_, err = s.UpdateCategory(context.Background(), "c-1", ptrTo("Sprint 1"), ptrTo(colors.Color("")), nil)
 		require.NoError(t, err)
 		assert.Equal(t, "2026-12-14", catRepo(s).cats["c-1"].EndsOn, "a save without days keeps them")
 
-		_, err = s.UpdateCategory(context.Background(), "c-1", "Sprint 1", "", &CycleDays{})
+		_, err = s.UpdateCategory(context.Background(), "c-1", ptrTo("Sprint 1"), ptrTo(colors.Color("")), &CycleDays{})
 		require.NoError(t, err)
 		assert.False(t, catRepo(s).cats["c-1"].CurrentOn("2026-12-01"))
 	})

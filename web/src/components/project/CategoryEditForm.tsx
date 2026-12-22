@@ -18,7 +18,6 @@ interface CategoryEditValues {
   ends_on: string;
 }
 
-// The rename endpoint is full-replacement, so every save carries the color from the form, changed or not; the days go only when they changed.
 export const CategoryEditForm = ({ category, onDone }: CategoryEditFormProps) => {
   const renameCategory = useRenameCategory();
   const form = useForm<CategoryEditValues>({
@@ -28,10 +27,12 @@ export const CategoryEditForm = ({ category, onDone }: CategoryEditFormProps) =>
 
   const save = form.handleSubmit(async ({ name, color, starts_on, ends_on }) => {
     const trimmed = name.trim();
-    const daysChanged = starts_on !== category.starts_on || ends_on !== category.ends_on;
-    if (trimmed && (trimmed !== category.name || color !== category.color || daysChanged)) {
-      await renameCategory.mutateAsync({ id: category.id, name: trimmed, color, ...(daysChanged ? { starts_on, ends_on } : {}) });
-    }
+    const changed = {
+      ...(trimmed && trimmed !== category.name ? { name: trimmed } : {}),
+      ...(color !== category.color ? { color } : {}),
+      ...(starts_on !== category.starts_on || ends_on !== category.ends_on ? { starts_on, ends_on } : {}),
+    };
+    if (Object.keys(changed).length > 0) await renameCategory.mutateAsync({ id: category.id, ...changed });
     onDone();
   });
 

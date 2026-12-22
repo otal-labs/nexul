@@ -884,7 +884,7 @@ func TestRename(t *testing.T) {
 	t.Run("renames a project", func(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1", Name: "Old", Position: 0}
-		p, err := s.Rename(context.Background(), "p-1", "New name", nil)
+		p, err := s.Rename(context.Background(), "p-1", ptrTo("New name"), nil)
 		require.NoError(t, err)
 		assert.Equal(t, "New name", p.Name)
 		assert.Equal(t, wsFixedNow, p.UpdatedAt)
@@ -893,30 +893,30 @@ func TestRename(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1", Name: "Old", Icon: ProjectIconRocket}
 		globe := ProjectIconGlobe
-		p, err := s.Rename(context.Background(), "p-1", "New name", &globe)
+		p, err := s.Rename(context.Background(), "p-1", ptrTo("New name"), &globe)
 		require.NoError(t, err)
 		assert.Equal(t, ProjectIconGlobe, p.Icon)
 
 		empty := ProjectIcon("")
-		p, err = s.Rename(context.Background(), "p-1", "New name", &empty)
+		p, err = s.Rename(context.Background(), "p-1", ptrTo("New name"), &empty)
 		require.NoError(t, err)
 		assert.Equal(t, ProjectIcon(""), p.Icon)
 	})
 	t.Run("nil icon keeps the current icon", func(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1", Name: "Old", Icon: ProjectIconRocket}
-		p, err := s.Rename(context.Background(), "p-1", "New name", nil)
+		p, err := s.Rename(context.Background(), "p-1", ptrTo("New name"), nil)
 		require.NoError(t, err)
 		assert.Equal(t, ProjectIconRocket, p.Icon)
 	})
 	t.Run("publishes the new name and icon, and nothing when both stay", func(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1", WorkspaceID: "ws-1", Name: "Old"}
-		_, err := s.Rename(context.Background(), "p-1", "Old", nil)
+		_, err := s.Rename(context.Background(), "p-1", ptrTo("Old"), nil)
 		require.NoError(t, err)
 		require.Empty(t, repo.saved)
 		globe := ProjectIconGlobe
-		_, err = s.Rename(context.Background(), "p-1", "New name", &globe)
+		_, err = s.Rename(context.Background(), "p-1", ptrTo("New name"), &globe)
 		require.NoError(t, err)
 		require.Len(t, repo.saved, 1)
 		assert.Equal(t, TopicProjectUpdated, repo.saved[0].Topic)
@@ -1195,12 +1195,12 @@ func TestProjectUsecases_Refusals(t *testing.T) {
 		{"get when the repo fails", true, func(_ *Service, repo *fakeRepo, _ *fakeGate) { repo.getErr = errDown }, func(s *Service) error { _, err := s.Get(ctx, "p-1"); return err }, errDown},
 		{"list without a workspace", true, nil, func(s *Service) error { _, err := s.List(ctx, "  "); return err }, apperrs.ErrInvalid},
 		{"list when the repo fails", true, func(_ *Service, repo *fakeRepo, _ *fakeGate) { repo.listErr = errDown }, func(s *Service) error { _, err := s.List(ctx, "ws-1"); return err }, errDown},
-		{"rename as a non-owner", false, nil, func(s *Service) error { _, err := s.Rename(ctx, "p-1", "New name", nil); return err }, apperrs.ErrForbidden},
-		{"rename without a name", true, nil, func(s *Service) error { _, err := s.Rename(ctx, "p-1", " ", nil); return err }, apperrs.ErrInvalid},
-		{"rename a missing project", true, nil, func(s *Service) error { _, err := s.Rename(ctx, "nope", "New name", nil); return err }, apperrs.ErrNotFound},
+		{"rename as a non-owner", false, nil, func(s *Service) error { _, err := s.Rename(ctx, "p-1", ptrTo("New name"), nil); return err }, apperrs.ErrForbidden},
+		{"rename without a name", true, nil, func(s *Service) error { _, err := s.Rename(ctx, "p-1", ptrTo(" "), nil); return err }, apperrs.ErrInvalid},
+		{"rename a missing project", true, nil, func(s *Service) error { _, err := s.Rename(ctx, "nope", ptrTo("New name"), nil); return err }, apperrs.ErrNotFound},
 		{"rename with a bogus icon", true, seedProject, func(s *Service) error {
 			bogus := ProjectIcon("bogus")
-			_, err := s.Rename(ctx, "p-1", "New name", &bogus)
+			_, err := s.Rename(ctx, "p-1", ptrTo("New name"), &bogus)
 			return err
 		}, apperrs.ErrInvalid},
 		{"set a prefix as a non-owner", false, nil, func(s *Service) error { _, err := s.SetPrefix(ctx, "p-1", "GEN"); return err }, apperrs.ErrForbidden},

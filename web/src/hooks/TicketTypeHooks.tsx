@@ -28,11 +28,11 @@ export const useCreateTicketType = () =>
     done: "Ticket type created",
   });
 
-// Full-replacement PATCH: an omitted field clears server-side, so callers resend the other's current value.
+// Only what changed: the server keeps what is absent, so a save never puts back what someone else changed since.
 export const useRenameTicketType = () =>
   useChange({
-    mutationFn: requires("projects:write", async ({ id, name, color }: { id: string; name: string; color: string }) =>
-      (await api.patch<TicketType>(`/api/ticket-types/${id}`, { name, color })).data),
+    mutationFn: requires("projects:write", async ({ id, ...changed }: { id: string; name?: string; color?: string }) =>
+      (await api.patch<TicketType>(`/api/ticket-types/${id}`, changed)).data),
     refresh: [[getTicketTypesKey], [getProjectTicketTypesKey]],
     done: "Ticket type updated",
   });

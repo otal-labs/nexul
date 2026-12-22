@@ -141,7 +141,7 @@ func TestProjectReads_WithoutStacksRead_HideTheSetupService(t *testing.T) {
 		"change setup": func(s *Service) (*Project, error) {
 			return s.ChangeSetup(t.Context(), "p-1", SetupChange{Steps: map[SetupStep]SetupMark{"reach": SetupSkipped}})
 		},
-		"rename": func(s *Service) (*Project, error) { return s.Rename(t.Context(), "p-1", "Acme", nil) },
+		"rename": func(s *Service) (*Project, error) { return s.Rename(t.Context(), "p-1", ptrTo("Acme"), nil) },
 		"tests location": func(s *Service) (*Project, error) {
 			return s.SetTestsLocation(t.Context(), "p-1", TestsLocationSame)
 		},

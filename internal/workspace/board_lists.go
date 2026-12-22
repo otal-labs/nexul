@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -79,4 +80,29 @@ func newOrder[T boardRow](order []string, rows []T, noun string) ([]string, erro
 		existing[i], _, _ = row.place()
 	}
 	return cleanReorderIDs(order, existing, noun)
+}
+
+// nameAndColor checks a new name and color, nil for one not given, and returns what sets the given ones on a stored row.
+func nameAndColor(noun string, name *string, color *colors.Color) (func(*string, *colors.Color), error) {
+	var newName string
+	var newColor colors.Color
+	if name != nil {
+		if newName = strings.TrimSpace(*name); newName == "" {
+			return nil, fmt.Errorf("%w: %s name is required", apperrs.ErrInvalid, noun)
+		}
+	}
+	if color != nil {
+		newColor = colors.Color(strings.TrimSpace(string(*color)))
+	}
+	if newColor != "" && !colors.Valid(newColor) {
+		return nil, fmt.Errorf("%w: %s color must be a suggested hue or a #rrggbb hex", apperrs.ErrInvalid, noun)
+	}
+	return func(storedName *string, storedColor *colors.Color) {
+		if name != nil {
+			*storedName = newName
+		}
+		if color != nil {
+			*storedColor = newColor
+		}
+	}, nil
 }
