@@ -129,3 +129,23 @@ func TestCheckInvariants_OnePushTokenOnTwoSessions(t *testing.T) {
 	_, err = s.db.Exec(`UPDATE sessions SET push_token = NULL`)
 	require.NoError(t, err)
 }
+
+// One action both allowed and denied by a rule is reported; the same rule moving two actions apart is not.
+func TestCheckInvariants_AnActionAllowedAndDeniedByOneRuleIsReported(t *testing.T) {
+	t.Parallel()
+	db := newTestDB(t)
+	_, err := db.Exec(`INSERT INTO users (id, login, name, avatar_url, created_at, updated_at) VALUES ('u-alice', 'alice', 'Alice', '', 1, 1);
+INSERT INTO permission_overwrites (resource_type, resource_id, target, user_id, allow, deny, created_at, updated_at)
+VALUES ('project', 'project-general', 'person', 'u-alice', '["projects:open"]', '["tickets:write"]', 1, 1)`)
+	require.NoError(t, err)
+	got, err := CheckInvariants(t.Context(), db, true)
+	require.NoError(t, err)
+	require.Empty(t, got)
+
+	_, err = db.Exec(`UPDATE permission_overwrites SET deny = '["tickets:write","projects:open"]'`)
+	require.NoError(t, err)
+	got, err = CheckInvariants(t.Context(), db, true)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, "permission_overwrites_one_state_each", got[0].Name)
+}
