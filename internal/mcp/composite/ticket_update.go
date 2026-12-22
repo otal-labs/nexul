@@ -391,21 +391,17 @@ func (u ticketUpdate) unchangedSince(ctx context.Context, readAt time.Time) erro
 		apperrs.ErrConflict, current.UpdatedAt.UTC().Format(time.RFC3339), readAt.UTC().Format(time.RFC3339))
 }
 
-// content overlays the sent title and body (or the body with edits applied) on the stored ones, since the use-case replaces both.
+// content saves the sent title and body, or the body with edits applied; a field not sent stays as whoever saved it last left it.
 func (u ticketUpdate) content(ctx context.Context, title, body *string, edits []textedit.Edit, readAt time.Time) error {
-	current, err := u.t.Get(ctx, u.id)
-	if err != nil {
-		return err
-	}
 	if len(edits) == 0 {
-		return discard(u.t.UpdateTicketFrom(ctx, u.id, valueOr(title, current.Title), valueOr(body, current.Body), readAt))
+		return discard(u.t.UpdateTicketGuarded(ctx, u.id, title, body, tickets.SaveGuard{ReadAt: readAt}))
 	}
 	for attempt := 1; ; attempt++ {
 		edited, base, err := u.t.ApplyEdits(ctx, u.id, edits)
 		if err != nil {
 			return err
 		}
-		_, err = u.t.UpdateTicketGuarded(ctx, u.id, valueOr(title, current.Title), edited, tickets.SaveGuard{ReadAt: readAt, Body: &base})
+		_, err = u.t.UpdateTicketGuarded(ctx, u.id, title, &edited, tickets.SaveGuard{ReadAt: readAt, Body: &base})
 		if !errors.Is(err, apperrs.ErrConflict) || !readAt.IsZero() || attempt == editAttempts {
 			return err
 		}

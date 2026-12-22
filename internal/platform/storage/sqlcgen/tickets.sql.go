@@ -2089,28 +2089,35 @@ func (q *Queries) UpdateTicketTester(ctx context.Context, arg UpdateTicketTester
 	return result.RowsAffected()
 }
 
-const updateTicketTitleBody = `-- name: UpdateTicketTitleBody :execrows
-UPDATE tickets SET title = ?, body = ?, updated_at = ? WHERE id = ?
+const updateTicketTitleBody = `-- name: UpdateTicketTitleBody :one
+UPDATE tickets SET title = COALESCE(?1, title), body = COALESCE(?2, body), updated_at = ?3
+WHERE id = ?4
+RETURNING title, body
 `
 
 type UpdateTicketTitleBodyParams struct {
-	Title     string
-	Body      string
+	Title     sql.NullString
+	Body      sql.NullString
 	UpdatedAt int64
 	ID        string
 }
 
-func (q *Queries) UpdateTicketTitleBody(ctx context.Context, arg UpdateTicketTitleBodyParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateTicketTitleBody,
+type UpdateTicketTitleBodyRow struct {
+	Title string
+	Body  string
+}
+
+// A NULL title or body keeps the stored one.
+func (q *Queries) UpdateTicketTitleBody(ctx context.Context, arg UpdateTicketTitleBodyParams) (UpdateTicketTitleBodyRow, error) {
+	row := q.db.QueryRowContext(ctx, updateTicketTitleBody,
 		arg.Title,
 		arg.Body,
 		arg.UpdatedAt,
 		arg.ID,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+	var i UpdateTicketTitleBodyRow
+	err := row.Scan(&i.Title, &i.Body)
+	return i, err
 }
 
 const updateTicketType = `-- name: UpdateTicketType :execrows

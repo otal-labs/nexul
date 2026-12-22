@@ -85,7 +85,8 @@ type NewComment struct {
 // Desk writes the records, as the person who started the import.
 type Desk interface {
 	FileTicket(ctx context.Context, t NewTicket) error
-	SetBody(ctx context.Context, ticketID, title, body string) error
+	// SetBody replaces the description alone: the ticket is live by then, so its title may already be someone's rename.
+	SetBody(ctx context.Context, ticketID, body string) error
 	Comment(ctx context.Context, ticketID string, c NewComment) error
 	// Attach stores a file on the ticket and returns the attachment's id.
 	Attach(ctx context.Context, ticketID, name string, data []byte) (string, error)

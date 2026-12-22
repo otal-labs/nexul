@@ -241,15 +241,14 @@ func (s *Service) GetVersion(ctx context.Context, id string, version int) (*Desc
 // RestoreVersion saves a kept description as the ticket's current one through the normal update, so it becomes a new
 // version on top and an open editing room follows it; needs tickets:write.
 func (s *Service) RestoreVersion(ctx context.Context, id string, version int) (*Ticket, error) {
-	current, err := s.load(ctx, id, permissions.TicketsWrite)
-	if err != nil {
+	if _, err := s.load(ctx, id, permissions.TicketsWrite); err != nil {
 		return nil, fmt.Errorf("restore version %d of ticket %s: %w", version, id, err)
 	}
 	v, err := s.repo.GetDescriptionVersion(ctx, id, version)
 	if err != nil {
 		return nil, fmt.Errorf("restore version %d of ticket %s: %w", version, id, err)
 	}
-	return s.updateTicket(ctx, id, current.Title, v.Body, version, SaveGuard{})
+	return s.updateTicket(ctx, id, nil, &v.Body, version, SaveGuard{})
 }
 
 // CommitSitting writes the version a live editing sitting ends with, crediting everyone who edited; a body the

@@ -98,8 +98,8 @@ func (d importDesk) FileTicket(ctx context.Context, t imports.NewTicket) error {
 	return err
 }
 
-func (d importDesk) SetBody(ctx context.Context, ticketID, title, body string) error {
-	_, err := d.tickets.UpdateTicket(ctx, ticketID, title, body)
+func (d importDesk) SetBody(ctx context.Context, ticketID, body string) error {
+	_, err := d.tickets.UpdateTicketGuarded(ctx, ticketID, nil, &body, tickets.SaveGuard{})
 	return err
 }
 

@@ -159,8 +159,11 @@ UPDATE tickets SET developer = sqlc.arg(user_id) WHERE lower(developer) = lower(
 -- name: ClaimTicketTesterLogin :exec
 UPDATE tickets SET tester = sqlc.arg(user_id) WHERE lower(tester) = lower(sqlc.arg(login));
 
--- name: UpdateTicketTitleBody :execrows
-UPDATE tickets SET title = ?, body = ?, updated_at = ? WHERE id = ?;
+-- name: UpdateTicketTitleBody :one
+-- A NULL title or body keeps the stored one.
+UPDATE tickets SET title = COALESCE(sqlc.narg(title), title), body = COALESCE(sqlc.narg(body), body), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id)
+RETURNING title, body;
 
 -- name: UpdateTicketDoc :execrows
 UPDATE tickets SET doc_id = ?, updated_at = ? WHERE id = ?;

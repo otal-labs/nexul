@@ -44,12 +44,16 @@ func (anyFile) Fetch(_ context.Context, rawURL string, _ []string, _ http.Header
 }
 
 func newSourceImports(f permFixture, name string, src imports.Source) *imports.Service {
+	return newSourceImportsFetching(f, name, src, anyFile{})
+}
+
+func newSourceImportsFetching(f permFixture, name string, src imports.Source, files imports.Files) *imports.Service {
 	return imports.NewService(imports.Deps{
 		Repo: f.store.Imports, Owners: f.svc.accessSvc, Projects: importProjects{projects: f.store.Projects},
 		Board:   importBoard{svc: f.svc.workspaceSvc},
 		People:  importPeople{store: f.store.Imports, projects: f.store.Projects, access: f.svc.accessSvc},
 		Desk:    newImportDesk(f),
-		Files:   anyFile{},
+		Files:   files,
 		Sources: map[string]imports.Source{name: src},
 	})
 }
@@ -135,6 +139,40 @@ func TestImport_ATrelloBoardComesInWithColumnsLabelsCommentsAndFiles_ArchivedOnl
 	assert.Len(t, imported, 2, "a re-run creates none")
 	assert.Equal(t, 1, threadMessages(t, f, login.ID))
 	assert.Equal(t, 1, ticketFiles(t, f, login.ID))
+}
+
+// slowFile runs meanwhile while a file downloads: the instant someone works on a ticket the import is still filling.
+type slowFile struct{ meanwhile func() }
+
+func (s slowFile) Fetch(ctx context.Context, rawURL string, hosts []string, h http.Header) (string, []byte, error) {
+	s.meanwhile()
+	return anyFile{}.Fetch(ctx, rawURL, hosts, h)
+}
+
+func TestImport_ATicketRenamedWhileItsFilesCopy_KeepsTheNewTitle(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	srv := stubJSON(t, map[string]string{
+		"/boards/abc":        `{"id":"b1","name":"Roadmap","shortLink":"abc"}`,
+		"/boards/b1/lists":   `[{"id":"L1","name":"To do"}]`,
+		"/boards/b1/members": `[]`,
+		"/boards/b1/cards/all": `[{"id":"c1","name":"Login page","desc":"Two fields","idList":"L1",
+			"attachments":[{"name":"mock.png","url":"https://trello.com/1/cards/c1/attachments/a1/download/mock.png","isUpload":true}]}]`,
+	})
+	rename := func() {
+		_, imported := importedTickets(t, f)
+		require.Len(t, imported, 1)
+		_, err := f.svc.ticketsSvc.UpdateTicket(as(uOwner), imported[0].ID, "Sign-in page", imported[0].Body)
+		require.NoError(t, err)
+	}
+	svc := newSourceImportsFetching(f, imports.SourceTrello, imports.NewTrelloSource(srv.URL, srv.Client()), slowFile{meanwhile: rename})
+
+	imp := runSourceImport(t, svc, imports.SourceTrello, "abc", "key:token")
+	require.Equal(t, 1, imp.Report.FilesCopied)
+	_, imported := importedTickets(t, f)
+	require.Len(t, imported, 1)
+	assert.Equal(t, "Sign-in page", imported[0].Title)
+	assert.Contains(t, imported[0].Body, "/api/attachments/")
 }
 
 func TestImport_AnAsanaProjectComesInWithSectionsTagsCommentsFilesAndSubtasks_AndARerunCreatesNone(t *testing.T) {
