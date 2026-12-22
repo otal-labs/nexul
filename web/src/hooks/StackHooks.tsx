@@ -287,6 +287,14 @@ export const stackFollower: LiveFollower = {
   ...followEach(["service.container_stopped", "service.secrets_changed", "service.container_recovered", "stack.error_rate_crossed", "stack.error_rate_recovered", "stack.runbooks_changed", "stack.ownership_changed"], ({ stack_id }: { stack_id: string }, { client }) =>
     client.invalidateQueries({ queryKey: [getStackKey, stack_id] }),
   ),
+  // Someone gaining or losing a role can move whose week a role's rota is on, so an open ownership naming one refetches.
+  // The turn itself passes on Monday with no frame; the page shows it on its next read.
+  ...followEach(["role.updated", "workspace.member.updated", "workspace.member.removed"], (_payload: unknown, { client }) =>
+    client.invalidateQueries({
+      queryKey: [getStackKey],
+      predicate: (query) => query.queryKey[2] === "ownership" && !!(query.state.data as OwnershipView | undefined)?.roles?.length,
+    }),
+  ),
   // A stack's rule can hide it or its deploys from whom it names, so its lists and its own reads refetch; a machine's
   // rule does the same to the instance's stacks on it.
   "access.grant.changed": ({ resource_type, resource_id }: { resource_type: string; resource_id: string }, { client }) => {

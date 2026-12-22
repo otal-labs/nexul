@@ -53,6 +53,16 @@ describe("the stack follower", () => {
     },
   );
 
+  it.each(["role.updated", "workspace.member.updated", "workspace.member.removed"])("refetches on %s only an ownership whose role's rota it can move", async (topic) => {
+    const client = seeded([
+      [["getStack", "s-1"], { id: "s-1" }],
+      [["getStack", "s-1", "ownership"], { owner: "", owner_role: "r-1", roles: [{ id: "r-1", name: "Web team", on_now: "alice" }] }],
+      [["getStack", "s-2", "ownership"], { owner: "alice" }],
+    ]);
+    await followFrame(stackFollower, topic, { workspace_id: "ws-1" }, client);
+    expect([isStale(client, ["getStack", "s-1", "ownership"]), isStale(client, ["getStack", "s-1"]), isStale(client, ["getStack", "s-2", "ownership"])]).toEqual([true, false, false]);
+  });
+
   it("refetches the stack lists and the named stack's reads when its rule changes, and nothing for another entity's", async () => {
     const client = seeded([
       [["getStacks", "all"], []],

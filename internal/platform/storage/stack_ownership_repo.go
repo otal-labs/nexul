@@ -28,7 +28,9 @@ type StackOwnershipRepo struct {
 type storedRule struct {
 	Service string `json:"service,omitempty"`
 	Path    string `json:"path,omitempty"`
+	Team    string `json:"team,omitempty"`
 	OwnerID string `json:"owner_id"`
+	RoleID  string `json:"role_id,omitempty"`
 }
 
 func (r *StackOwnershipRepo) Ownership(ctx context.Context, stackID string) (deploy.Ownership, error) {
@@ -43,9 +45,9 @@ func (r *StackOwnershipRepo) Ownership(ctx context.Context, stackID string) (dep
 	if err := json.Unmarshal([]byte(row.Rules), &stored); err != nil {
 		return deploy.Ownership{}, fmt.Errorf("read owner rules of stack %s: %w", stackID, err)
 	}
-	o := deploy.Ownership{OwnerID: row.OwnerID, CodeOwners: row.Codeowners != 0, Rules: make([]deploy.OwnerRule, 0, len(stored))}
+	o := deploy.Ownership{OwnerID: row.OwnerID, OwnerRole: row.OwnerRoleID, CodeOwners: row.Codeowners != 0, Rules: make([]deploy.OwnerRule, 0, len(stored))}
 	for _, s := range stored {
-		o.Rules = append(o.Rules, deploy.OwnerRule{Service: s.Service, Path: s.Path, OwnerID: s.OwnerID})
+		o.Rules = append(o.Rules, deploy.OwnerRule{Service: s.Service, Path: s.Path, Team: s.Team, OwnerID: s.OwnerID, Role: s.RoleID})
 	}
 	return o, nil
 }
@@ -53,7 +55,7 @@ func (r *StackOwnershipRepo) Ownership(ctx context.Context, stackID string) (dep
 func (r *StackOwnershipRepo) SetOwnership(ctx context.Context, stackID string, o deploy.Ownership, at time.Time, evts ...eventbus.OutboxEvent) error {
 	stored := make([]storedRule, 0, len(o.Rules))
 	for _, rule := range o.Rules {
-		stored = append(stored, storedRule{Service: rule.Service, Path: rule.Path, OwnerID: rule.OwnerID})
+		stored = append(stored, storedRule{Service: rule.Service, Path: rule.Path, Team: rule.Team, OwnerID: rule.OwnerID, RoleID: rule.Role})
 	}
 	rules, err := json.Marshal(stored)
 	if err != nil {
@@ -61,7 +63,7 @@ func (r *StackOwnershipRepo) SetOwnership(ctx context.Context, stackID string, o
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).UpsertStackOwnership(ctx, sqlcgen.UpsertStackOwnershipParams{
-			StackID: stackID, OwnerID: o.OwnerID, Rules: string(rules), Codeowners: int64(boolInt(o.CodeOwners)), UpdatedAt: at.Unix(),
+			StackID: stackID, OwnerID: o.OwnerID, OwnerRoleID: o.OwnerRole, Rules: string(rules), Codeowners: int64(boolInt(o.CodeOwners)), UpdatedAt: at.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("set ownership of stack %s: %w", stackID, classifyWriteErr(err))

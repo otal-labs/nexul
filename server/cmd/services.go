@@ -446,7 +446,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	// gitRouter resolves per-repo since different projects' repos can live on different git hosts.
 	gitRouter := gitProviderRouter{workspace: workspaceSvc, connectors: connectorsSvc, appConfigs: appConfigs, apps: githubApps, scope: githubScope}
 	deploySvc.SetCatalog(store.Stacks)
-	deploySvc.SetOwnership(store.StackOwnership, ownershipPeople{users: userLookupGate{svc: authSvc}, access: accessSvc, repo: store.StackOwnership, projects: store.Projects, members: store.WorkspaceMembers}, codeOwnersReader{git: gitRouter})
+	deploySvc.SetOwnership(store.StackOwnership, ownershipPeople{users: userLookupGate{svc: authSvc}, access: accessSvc, repo: store.StackOwnership, projects: store.Projects, members: store.WorkspaceMembers, roles: store.Roles}, codeOwnersReader{git: gitRouter})
 	computers.tokens = cloneTokens{repos: workspaceSvc, access: accessSvc, git: gitRouter}
 	docsSvc.SetMirror(store.Docs, docsMirrorTargets{checks: accessSvc, projects: store.Projects, members: workspaceMembersStore{members: store.WorkspaceMembers}}, docs.GitPusher{Remote: docsMirrorRemote(gitRouter)})
 	repoScanner := newRepositoryScanner(gitRouter, appConfigs)

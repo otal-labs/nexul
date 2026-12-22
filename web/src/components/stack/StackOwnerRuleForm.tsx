@@ -5,11 +5,19 @@ import type { ActionGate } from "@nexul/client-core/actionState";
 import type { OwnerRule } from "@nexul/client-core/stackOwnership";
 
 import { ActionButton } from "@/components/action/ActionButton";
-import { StackOwnerPicker } from "@/components/stack/StackOwnerPicker";
+import { StackOwnerPicker, type StackOwner } from "@/components/stack/StackOwnerPicker";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-type RuleKind = "service" | "path";
+type RuleKind = "service" | "path" | "team";
+
+const NO_OWNER: StackOwner = { owner: "", role: "" };
+
+const KINDS: Record<RuleKind, { label: string; placeholder: string }> = {
+  service: { label: "Service name", placeholder: "web" },
+  path: { label: "Path pattern", placeholder: "src/api/" },
+  team: { label: "CODEOWNERS team", placeholder: "@acme/web" },
+};
 
 interface StackOwnerRuleFormProps {
   projectId: string;
@@ -22,11 +30,11 @@ interface StackOwnerRuleFormProps {
 export const StackOwnerRuleForm = ({ projectId, gate, disabled, onAdd }: StackOwnerRuleFormProps) => {
   const [kind, setKind] = useState<RuleKind>("service");
   const [match, setMatch] = useState("");
-  const [owner, setOwner] = useState("");
-  const ready = match.trim() !== "" && owner !== "";
+  const [owner, setOwner] = useState(NO_OWNER);
+  const ready = match.trim() !== "" && (owner.owner !== "" || owner.role !== "");
 
   const add = () => {
-    onAdd({ [kind]: match.trim(), owner });
+    onAdd({ [kind]: match.trim(), ...(owner.role ? { role: owner.role } : { owner: owner.owner }) });
     setMatch("");
   };
 
@@ -45,11 +53,12 @@ export const StackOwnerRuleForm = ({ projectId, gate, disabled, onAdd }: StackOw
         <SelectContent>
           <SelectItem value="service">Service</SelectItem>
           <SelectItem value="path">Path</SelectItem>
+          <SelectItem value="team">Team</SelectItem>
         </SelectContent>
       </Select>
       <Input
-        aria-label={kind === "service" ? "Service name" : "Path pattern"}
-        placeholder={kind === "service" ? "web" : "src/api/"}
+        aria-label={KINDS[kind].label}
+        placeholder={KINDS[kind].placeholder}
         value={match}
         onChange={(e) => setMatch(e.target.value)}
         disabled={disabled}

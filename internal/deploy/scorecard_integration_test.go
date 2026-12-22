@@ -68,7 +68,8 @@ func newCatalogRig(t *testing.T) *deploy.Service {
 			VALUES ('s-full', 'project-general', 'api', 'api', 'm1', 'compose', 1, 1, 'acme', 'api', 1, 1),
 			       ('s-bare', 'project-general', 'worker', 'worker', 'm1', 'compose', 0, 0, '', '', 1, 1),
 			       ('s-other', 'project-other', 'zeta', 'zeta', 'm1', 'compose', 0, 0, '', '', 1, 1)`,
-		`INSERT INTO stack_ownership (stack_id, owner_id, updated_at) VALUES ('s-full', 'u-alice', 1), ('s-bare', '', 1)`,
+		`INSERT INTO roles (id, workspace_id, name, permissions, created_at, updated_at) VALUES ('r-web', 'workspace-default', 'Web team', '[]', 1, 1)`,
+		`INSERT INTO stack_ownership (stack_id, owner_id, owner_role_id, updated_at) VALUES ('s-full', 'u-alice', '', 1), ('s-bare', '', 'r-deleted', 1), ('s-other', '', 'r-web', 1)`,
 		`INSERT INTO docs (id, project_id, folder_id, title, body, created_at, updated_at, deleted_at, deleted_by)
 			VALUES ('doc-1', 'project-general', 'folder-general-main', 'Restart api', '', 1, 1, NULL, ''),
 			       ('doc-trashed', 'project-general', 'folder-general-main', 'Old steps', '', 1, 1, 5, 'u-alice'),
@@ -119,11 +120,13 @@ func TestCatalog_ScoresEachStackFromTheRecordsThatHoldIt(t *testing.T) {
 
 	assert.Equal(t, 1, bare.Scorecard.Score, "only the instance's backups pass")
 	assert.Equal(t, []deploy.ScorecardRule{deploy.RuleOwner, deploy.RuleRunbook, deploy.RuleHealthCheck, deploy.RuleCrashTickets, deploy.RuleErrorRate, deploy.RuleStatusPage}, bare.Scorecard.Failing,
-		"an empty owner, a switched-off check, a trashed runbook and one the caller can't open pass nothing")
+		"an owner role that was deleted, a switched-off check, a trashed runbook and one the caller can't open pass nothing")
 	assert.Equal(t, 0, bare.Runbooks, "a trashed runbook and one the caller can't open leave no trace")
 	assert.Equal(t, "down", bare.Health, "a service is down")
 	assert.Nil(t, bare.LastDeploy)
 
+	assert.Equal(t, "Web team", other.Owner, "a role owns it")
+	assert.NotContains(t, other.Scorecard.Failing, deploy.RuleOwner)
 	assert.Contains(t, other.Scorecard.Failing, deploy.RuleStatusPage, "another project's page and a page with no address do not count")
 
 	failing, err := svc.Catalog(t.Context(), "project-general", "", deploy.RuleRunbook)

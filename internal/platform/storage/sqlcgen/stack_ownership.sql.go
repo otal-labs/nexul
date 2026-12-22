@@ -10,19 +10,25 @@ import (
 )
 
 const getStackOwnership = `-- name: GetStackOwnership :one
-SELECT owner_id, rules, codeowners FROM stack_ownership WHERE stack_id = ?
+SELECT owner_id, owner_role_id, rules, codeowners FROM stack_ownership WHERE stack_id = ?
 `
 
 type GetStackOwnershipRow struct {
-	OwnerID    string
-	Rules      string
-	Codeowners int64
+	OwnerID     string
+	OwnerRoleID string
+	Rules       string
+	Codeowners  int64
 }
 
 func (q *Queries) GetStackOwnership(ctx context.Context, stackID string) (GetStackOwnershipRow, error) {
 	row := q.db.QueryRowContext(ctx, getStackOwnership, stackID)
 	var i GetStackOwnershipRow
-	err := row.Scan(&i.OwnerID, &i.Rules, &i.Codeowners)
+	err := row.Scan(
+		&i.OwnerID,
+		&i.OwnerRoleID,
+		&i.Rules,
+		&i.Codeowners,
+	)
 	return i, err
 }
 
@@ -92,23 +98,25 @@ func (q *Queries) ListUsersByGitHubLogins(ctx context.Context, logins interface{
 }
 
 const upsertStackOwnership = `-- name: UpsertStackOwnership :exec
-INSERT INTO stack_ownership (stack_id, owner_id, rules, codeowners, updated_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT(stack_id) DO UPDATE SET owner_id = excluded.owner_id, rules = excluded.rules, codeowners = excluded.codeowners,
-    updated_at = excluded.updated_at
+INSERT INTO stack_ownership (stack_id, owner_id, owner_role_id, rules, codeowners, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(stack_id) DO UPDATE SET owner_id = excluded.owner_id, owner_role_id = excluded.owner_role_id, rules = excluded.rules,
+    codeowners = excluded.codeowners, updated_at = excluded.updated_at
 `
 
 type UpsertStackOwnershipParams struct {
-	StackID    string
-	OwnerID    string
-	Rules      string
-	Codeowners int64
-	UpdatedAt  int64
+	StackID     string
+	OwnerID     string
+	OwnerRoleID string
+	Rules       string
+	Codeowners  int64
+	UpdatedAt   int64
 }
 
 func (q *Queries) UpsertStackOwnership(ctx context.Context, arg UpsertStackOwnershipParams) error {
 	_, err := q.db.ExecContext(ctx, upsertStackOwnership,
 		arg.StackID,
 		arg.OwnerID,
+		arg.OwnerRoleID,
 		arg.Rules,
 		arg.Codeowners,
 		arg.UpdatedAt,

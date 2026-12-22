@@ -508,8 +508,8 @@ told, each line shown only to whoever can open its source. A person acknowledges
 its unread notice's mail back for half an hour. Once it recovers, its timeline is written into a retrospective
 doc holding only what every reader of the doc may open, with sections left for a person to write. A stack's ownership gives its new crash and error tickets
 a developer: a rule for the crashed service or the error's path, then the repository's CODEOWNERS mapped through
-members' linked GitHub accounts only, then the stack's owner; it grants no access, and filing starts no auto play. Role
-and team owners wait for on-call rotations. A Catalog page lists every stack a person can read with its owner,
+members' linked GitHub accounts only, then the stack's owner; it grants no access, and filing starts no auto play. An owner can
+be a role whose holders take a week each, and a CODEOWNERS team maps to one by a rule. A Catalog page lists every stack a person can read with its owner,
 repository, last deploy, health and a score on seven fixed rules (owner, runbook, health check, crash tickets, error-rate
 rule, backups, status page), each read from those records when asked; agents read the score from `stack_list`.
 Campaigns, custom rules and score history are later. A bug in Nexul itself becomes a diagnosed issue

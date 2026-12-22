@@ -1,6 +1,6 @@
 import { View } from "react-native";
 
-import { codeOwnersCounts, codeOwnersWhere, ruleOwnerLabel, type CodeOwnersFile, type OwnershipView } from "@nexul/client-core/stackOwnership";
+import { codeOwnersCounts, codeOwnersWhere, roleRotaLabel, ruleMatch, ruleOwnerLabel, type CodeOwnersFile, type OwnershipView } from "@nexul/client-core/stackOwnership";
 
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -23,16 +23,19 @@ export const StackOwnership = ({ stackId }: { stackId: string }) => {
       {view && view.rules.length === 0 && <EmptyRow message="No owner rules." />}
       {view && view.rules.length > 0 && (
         <View className="overflow-hidden rounded-xl border border-border bg-card" aria-label="Owner rules">
-          {view.rules.map((rule, i) => (
-            <View key={`${rule.service ?? rule.path ?? ""}-${rule.owner}-${i}`} className={cn("gap-0.5 px-4 py-3", i > 0 && "border-t border-border")}>
-              <Text className="text-xs text-muted-foreground">{rule.service ? "Service" : "Path"}</Text>
-              <Text className="text-row">
-                <Text className="font-mono text-row">{rule.service ?? rule.path}</Text>
-                <Text className="text-row text-muted-foreground"> → </Text>
-                {ruleOwnerLabel(rule)}
-              </Text>
-            </View>
-          ))}
+          {view.rules.map((rule, i) => {
+            const { kind, match } = ruleMatch(rule);
+            return (
+              <View key={`${match}-${rule.owner ?? rule.role}-${i}`} className={cn("gap-0.5 px-4 py-3", i > 0 && "border-t border-border")}>
+                <Text className="text-xs text-muted-foreground">{kind}</Text>
+                <Text className="text-row">
+                  <Text className="font-mono text-row">{match}</Text>
+                  <Text className="text-row text-muted-foreground"> → </Text>
+                  {ruleOwnerLabel(rule, view.roles)}
+                </Text>
+              </View>
+            );
+          })}
         </View>
       )}
       <Text className="px-1 text-row text-muted-foreground">
@@ -42,10 +45,12 @@ export const StackOwnership = ({ stackId }: { stackId: string }) => {
   );
 };
 
+const ownerLabel = (view: OwnershipView) => view.owner || (view.owner_role ? roleRotaLabel(view.roles, view.owner_role) : "");
+
 const OwnershipCard = ({ view }: { view: OwnershipView }) => (
   <View className="overflow-hidden rounded-xl border border-border bg-card">
     <FactRow first label="Owner">
-      <Text className={cn("shrink text-right text-row", !view.owner && "text-muted-foreground")}>{view.owner || "Nobody"}</Text>
+      <Text className={cn("shrink text-right text-row", !ownerLabel(view) && "text-muted-foreground")}>{ownerLabel(view) || "Nobody"}</Text>
     </FactRow>
     <FactRow label="CODEOWNERS">
       <View className={cn("size-2 rounded-full", view.codeowners ? "bg-success" : "bg-muted-foreground")} />

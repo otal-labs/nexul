@@ -58,6 +58,18 @@ describe("StackOwnership", () => {
     expect(screen.queryByText("No owner rules.")).toBeNull();
   });
 
+  test("a role reads by its name and who has this week, and a team rule as its team", async () => {
+    view = { ...view, owner: "", owner_role: "r-1", roles: [{ id: "r-1", name: "Web team", on_now: "alice" }], rules: [{ team: "@acme/web", role: "r-1" }, { service: "api", role: "r-gone" }] };
+    await renderSection();
+
+    expect(await screen.findByText("Web team (alice this week)")).toBeTruthy();
+    expect(screen.queryByText("Nobody")).toBeNull();
+    const rules = within(screen.getByLabelText("Owner rules"));
+    expect(rules.getByText("Team")).toBeTruthy();
+    expect(rules.getByText("@acme/web")).toBeTruthy();
+    expect(rules.getByText(/a role that no longer exists/)).toBeTruthy();
+  });
+
   test("shows the owner, the rules in order and the unmapped CODEOWNERS owners; only a frame naming this stack rereads it", async () => {
     const client = await renderSection();
 
