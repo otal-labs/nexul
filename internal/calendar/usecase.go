@@ -328,7 +328,7 @@ func (s *Service) store(ctx context.Context, m *Meeting, replacements []*Meeting
 	if err := s.check(ctx, changed); err != nil {
 		return nil, err
 	}
-	err = s.repo.Change(ctx, m.ID, func(m *Meeting, replacements []*Meeting) (out Changed, err error) {
+	err = s.changeSeen(ctx, m.ID, func(m *Meeting, replacements []*Meeting) (out Changed, err error) {
 		changed, out, err = build(m, replacements)
 		return out, err
 	})
@@ -336,6 +336,16 @@ func (s *Service) store(ctx context.Context, m *Meeting, replacements []*Meeting
 		return nil, err
 	}
 	return changed, nil
+}
+
+// changeSeen is repo.Change for a person, who may have been taken off the meeting since they read it.
+func (s *Service) changeSeen(ctx context.Context, id string, change MeetingChange) error {
+	return s.repo.Change(ctx, id, func(m *Meeting, replacements []*Meeting) (Changed, error) {
+		if !m.Sees(actorID(ctx)) {
+			return Changed{}, fmt.Errorf("change meeting %s: %w", id, apperrs.ErrNotFound)
+		}
+		return change(m, replacements)
+	})
 }
 
 // applyTo makes the change to m and refuses a meeting it leaves invalid.

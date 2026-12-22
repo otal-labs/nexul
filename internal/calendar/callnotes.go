@@ -53,7 +53,7 @@ func (s *Service) SaveCallNotes(ctx context.Context, id string, slot, base *time
 	now := s.now().UTC().Truncate(time.Second)
 	actor := actorID(ctx)
 	var target *Meeting
-	err = s.repo.Change(ctx, m.ID, func(m *Meeting, replacements []*Meeting) (out Changed, err error) {
+	err = s.changeSeen(ctx, m.ID, func(m *Meeting, replacements []*Meeting) (out Changed, err error) {
 		if target, out.Meetings, err = notesTarget(ctx, m, replacements, slot, now); err != nil {
 			return out, err
 		}
