@@ -90,6 +90,6 @@ Taking someone off a machine stops their next deploy there. Deploys Nexul starts
 
 The machine's runner also removes the stack's containers. A deploy still under way is cancelled first. If the runner is offline, it removes them when it next connects, and a new stack with the same name on that machine waits with its first deploy until they are gone.
 
-**Volumes, networks and the stack's checkout stay on the machine.** Remove them there if you want the data gone.
+**Volumes and the stack's checkout stay on the machine.** Remove them there if you want the data gone. A compose stack's own networks go with it, except one that a container of another stack is on.
 
 A stack adopted by [importing what's already running](/docs/guide/runners/#importing-whats-already-running) is the exception: its containers were started outside Nexul, so deleting the stack leaves them running, and the confirm says so.
