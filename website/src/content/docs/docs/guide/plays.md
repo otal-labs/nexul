@@ -386,7 +386,7 @@ If you started the pipeline and send it back yourself, the play starts at once. 
 
 A pipeline starts no further step once its ticket is done, and says so; reopen the ticket and run the step again to go on. When a ticket a stranger wrote is merged into this one after you started, the next step waits for you to read it and press the button again. If the account of whoever started it is closed, the pipeline ends.
 
-**Cancel pipeline** ends it and drops the run it has queued; a run already going goes on. You can cancel your own, and anyone who can edit the ticket can cancel any. Changing or deleting a pipeline leaves the ones already on tickets with the steps they started with. If a gate's role is deleted, nobody can decide it, so cancel and start again.
+**Cancel pipeline** ends it and drops the run it has queued; a run already going goes on. You can cancel your own, and anyone who can edit the ticket can cancel any. Changing or deleting a pipeline leaves the ones already on tickets with the steps they started with. If a gate's role is deleted, nobody can decide it, so cancel, give the gate another role and start again; until then the pipeline doesn't start.
 
 Agents list, make and change pipelines and read one's progress on a ticket, but only a person signed in to the web app starts one or decides a gate. The phone app shows the notices and opens the ticket; decide in the web app.
 
