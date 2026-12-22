@@ -60,6 +60,13 @@ describe("AutomationRow", () => {
     expect(screen.getByText("Needs configuration")).toBeInTheDocument();
   });
 
+  it("says it is stopped while its creator's account is not active, ahead of anything else waiting", () => {
+    renderRow(automation({ creator_inactive: true }));
+
+    expect(screen.getByText("Stopped: creator's account not active")).toBeInTheDocument();
+    expect(screen.queryByText("Needs configuration")).not.toBeInTheDocument();
+  });
+
   it("puts the last error in place of the description while its last run failed", () => {
     renderRow(automation({ last_run: { outcome: AutomationRunOutcome.Crash, started_at: "2026-08-01T00:00:00Z", error: "handler exceeded the 30 second limit" } }));
 

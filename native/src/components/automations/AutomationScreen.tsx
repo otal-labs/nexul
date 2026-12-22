@@ -16,6 +16,7 @@ import { useFetchAutomation, useFetchAutomationRuns } from "@/hooks/AutomationHo
 import { formatCalendarTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useClockStore } from "@/stores/clockStore";
+import { automationStateLabel } from "@/models/Automation";
 
 const RunRow = ({ run, automationId, first }: { run: AutomationRun; automationId: string; first: boolean }) => {
   const router = useRouter();
@@ -66,7 +67,7 @@ export const AutomationScreen = () => {
         <ScreenHeader
           eyebrow={a.kind === "default" ? "Default automation" : "Automation"}
           title={a.name}
-          meta={`${a.enabled ? "On" : "Off"} · ${automationTrigger(a.subscriptions)}`}
+          meta={`${automationStateLabel(a)} · ${automationTrigger(a.subscriptions)}`}
           className="pt-2"
         />
       )}

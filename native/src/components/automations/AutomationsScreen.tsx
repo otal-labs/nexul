@@ -14,18 +14,19 @@ import { Text } from "@/components/ui/text";
 import { useFetchAutomations } from "@/hooks/AutomationHooks";
 import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { cn } from "@/lib/utils";
-import type { Automation } from "@/models/Automation";
+import { automationStateLabel, type Automation } from "@/models/Automation";
 
-// On with a last run that failed reads red, on otherwise green; an off one has no dot and a dashed tile.
+// Stopped with its creator's account reads amber, on with a last run that failed red, on otherwise green; an off one has no dot and a dashed tile.
 const stateDot = (a: Automation) => {
   if (!a.enabled) return undefined;
+  if (a.creator_inactive) return "bg-warning";
   return a.last_run && a.last_run.outcome !== "success" ? "bg-destructive" : "bg-success";
 };
 
 const AutomationRow = ({ automation: a, first }: { automation: Automation; first: boolean }) => {
   const router = useRouter();
   const trigger = automationTrigger(a.subscriptions);
-  const state = a.enabled ? "On" : "Off";
+  const state = automationStateLabel(a);
   return (
     <Pressable
       role="button"

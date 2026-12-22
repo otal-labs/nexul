@@ -67,12 +67,16 @@ describe("AutomationsScreen", () => {
     jest.mocked(api.get).mockImplementation(async (path: string) => {
       if (path === "/api/workspaces") return [{ id: "ws-1", name: "Acme" }];
       if (path === "/api/automations?workspace_id=ws-1") {
-        return [{ id: "auto-1", workspace_id: "ws-1", name: "Ticket finished", description: "", kind: "default", enabled: false, subscriptions: ["ticket.finished"] }];
+        return [
+          { id: "auto-1", workspace_id: "ws-1", name: "Ticket finished", description: "", kind: "default", enabled: false, subscriptions: ["ticket.finished"] },
+          { id: "auto-2", workspace_id: "ws-1", name: "Nightly", description: "", kind: "custom", enabled: true, creator_inactive: true, subscriptions: ["ticket.finished"] },
+        ];
       }
       throw new Error(`unexpected GET ${path}`);
     });
     await renderWith(<AutomationsScreen />);
 
+    expect(await screen.findByRole("button", { name: "Nightly, Stopped: creator's account not active, ticket.finished" })).toBeTruthy();
     await userEvent.setup().press(await screen.findByRole("button", { name: "Ticket finished, Off, ticket.finished" }));
 
     expect(mockPush).toHaveBeenCalledWith("/more/automations/auto-1");
