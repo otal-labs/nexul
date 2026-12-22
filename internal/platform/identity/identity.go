@@ -63,6 +63,20 @@ func ActorFromCtx(ctx context.Context) (Actor, bool) {
 	return a, ok
 }
 
+type readOnlyKey struct{}
+
+// WithReadOnly marks a request that may change nothing: the store refuses it every write, whoever its actor becomes on
+// the way (ADR 0500).
+func WithReadOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, readOnlyKey{}, true)
+}
+
+// ReadOnly reports a request WithReadOnly marked.
+func ReadOnly(ctx context.Context) bool {
+	readOnly, _ := ctx.Value(readOnlyKey{}).(bool)
+	return readOnly
+}
+
 // InView reports a request from someone viewing Nexul as another member (ADR 0160): what only that member may see, such
 // as a message they have not sent, is answered as if they had none.
 func InView(ctx context.Context) bool {

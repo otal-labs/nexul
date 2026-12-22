@@ -138,6 +138,8 @@ type HostManagersReport struct {
 // Assignments is the GET /api/automation-hosts/self/assignments response.
 type Assignments struct {
 	Automations []Assignment `json:"automations"`
+	// DryRuns are the dry runs waiting for this host, handed out once.
+	DryRuns []DryRunJob `json:"dry_runs,omitempty"`
 }
 
 // HostRepo persists automations hosts with their enrollment codes and credentials.

@@ -13,7 +13,14 @@ import (
 
 // HostsHandler adapts the automations host use-cases to the HTTP gateway (ADR 0019).
 type HostsHandler struct {
-	svc *HostsService
+	svc     *HostsService
+	dryRuns *DryRunService
+}
+
+// WithDryRuns hands hosts the dry runs waiting for them and takes their reports.
+func (h *HostsHandler) WithDryRuns(d *DryRunService) *HostsHandler {
+	h.dryRuns = d
+	return h
 }
 
 // NewHostsHandler wires the automations host endpoints over the given service.
@@ -39,6 +46,7 @@ func (h *HostsHandler) PublicRoutes() http.Handler {
 	mux.HandleFunc("GET /api/automation-hosts/self/assignments", h.assignments)
 	mux.HandleFunc("POST /api/automation-hosts/self/logs", h.logs)
 	mux.HandleFunc("POST /api/automation-hosts/self/managers", h.managers)
+	mux.HandleFunc("POST /api/automation-hosts/self/dry-runs/{id}", h.dryRunReport)
 	mux.HandleFunc("GET /api/automation-hosts/self/workspace", h.workspace)
 	return mux
 }
@@ -95,7 +103,28 @@ func (h *HostsHandler) assignments(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(HostRemovedRefusal)) //nolint:errcheck // the status alone already refuses; the body is the reason
 		return
 	}
+	if err == nil && h.dryRuns != nil {
+		a.DryRuns, err = h.dryRuns.Take(r.Context(), bearerToken(r), r.URL.Query().Get("dry_runs") != "")
+	}
 	httpx.Reply(w, http.StatusOK, a, err)
+}
+
+// maxDryRunBody holds the largest report a host makes: 200 calls with 8 KB bodies, escaped.
+const maxDryRunBody = 4 << 20
+
+func (h *HostsHandler) dryRunReport(w http.ResponseWriter, r *http.Request) {
+	// The body is larger than a stranger may send, so the host is known before it is read.
+	if _, _, err := h.svc.liveHost(r.Context(), bearerToken(r)); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxDryRunBody)
+	var report DryRunReport
+	if err := httpx.DecodeJSON(r, &report); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.NoContent(w, h.dryRuns.Report(r.Context(), bearerToken(r), r.PathValue("id"), report))
 }
 
 func (h *HostsHandler) managers(w http.ResponseWriter, r *http.Request) {

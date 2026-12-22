@@ -218,7 +218,7 @@ describe("WorkspaceManagers", () => {
     const managers = new WorkspaceManagers(tokens("acme"), () => hung, timers);
     const sent: ManagerReport[][] = [];
     const server = api(sent);
-    const poll = { api: server, supervisor: { reconcile: async () => {} }, managers, serverUrl: "http://server", credential: "nxa_1" };
+    const poll = { api: server, supervisor: { reconcile: async () => {} }, managers, dryRuns: { start: () => {} }, serverUrl: "http://server", credential: "nxa_1" };
 
     managers.start();
     const polled = await pollOnce(poll);

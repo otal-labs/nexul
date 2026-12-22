@@ -541,7 +541,7 @@ func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, a *
 		if !h.enabled(ctx, c.id) {
 			return false, true
 		}
-		hears, err := h.hears(ctx, a, &ev)
+		hears, err := hears(ctx, h.cfg.Scope, h.cfg.Audience, a, &ev)
 		if err != nil {
 			h.log.Error("an automation waits at an event the server cannot tell it may hear", "automation_id", c.id, "topic", ev.Topic, "event_id", ev.ID, "error", err)
 			return false, true
@@ -568,12 +568,12 @@ func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, a *
 
 // hears reports whether a hears ev, and leaves in ev the payload it hears: one that happened in its workspace or is
 // instance-level, and whose subject its creator may read. A shipped default has no creator and hears its workspace.
-func (h *DialinHandler) hears(ctx context.Context, a *Automation, ev *LogEvent) (bool, error) {
-	inScope, err := h.inScope(ctx, a.WorkspaceID, *ev)
-	if err != nil || !inScope || h.cfg.Audience == nil || a.CreatedBy == "" {
-		return inScope, err
+func hears(ctx context.Context, scope EventScope, audience EventAudience, a *Automation, ev *LogEvent) (bool, error) {
+	in, err := inScope(ctx, scope, a.WorkspaceID, *ev)
+	if err != nil || !in || audience == nil || a.CreatedBy == "" {
+		return in, err
 	}
-	shown, ok, err := h.cfg.Audience.Shown(ctx, a.CreatedBy, *ev)
+	shown, ok, err := audience.Shown(ctx, a.CreatedBy, *ev)
 	if err != nil {
 		return false, fmt.Errorf("read what the automation's creator may see: %w", err)
 	}
@@ -589,14 +589,14 @@ func (h *DialinHandler) hears(ctx context.Context, a *Automation, ev *LogEvent) 
 
 // inScope reports whether ev happened in workspaceID or is instance-level; a members-only event, and a message no
 // member wrote, reach no automation.
-func (h *DialinHandler) inScope(ctx context.Context, workspaceID string, ev LogEvent) (bool, error) {
+func inScope(ctx context.Context, scope EventScope, workspaceID string, ev LogEvent) (bool, error) {
 	if eventbus.MembersOnly(ev.Payload) || strangerMessage(ev.Payload) {
 		return false, nil
 	}
-	if h.cfg.Scope == nil {
+	if scope == nil {
 		return true, nil
 	}
-	workspaceIDs, every, err := h.cfg.Scope.Workspaces(ctx, ev.Topic, ev.Payload)
+	workspaceIDs, every, err := scope.Workspaces(ctx, ev.Topic, ev.Payload)
 	if err != nil {
 		return false, err
 	}

@@ -153,9 +153,10 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/plays", plays.NewHandler(svc.playsSvc).Routes())
 	mountGateway(apiMux, "/api/plays", plays.NewRunHandler(svc.playsRunner, projectTargets{tickets: svc.ticketsSvc, docs: svc.docsSvc}).Routes())
 	mountExact(apiMux, plays.NewHistoryHandler(svc.playsSvc).Routes())
-	mountGateway(apiMux, "/api/automations", automations.NewHandler(svc.automationsSvc).WithVersions(svc.automationVersionsSvc).Routes())
+	automationDryRuns := newAutomationDryRuns(svc, store)
+	mountGateway(apiMux, "/api/automations", automations.NewHandler(svc.automationsSvc).WithVersions(svc.automationVersionsSvc).WithDryRuns(automationDryRuns).Routes())
 	mountGateway(apiMux, "/api/automation-secrets", automations.NewSecretsHandler(svc.automationSecretsSvc).Routes())
-	automationHostsHTTP := automations.NewHostsHandler(svc.automationHostsSvc)
+	automationHostsHTTP := automations.NewHostsHandler(svc.automationHostsSvc).WithDryRuns(automationDryRuns)
 	mountGateway(apiMux, "/api/automation-hosts", automationHostsHTTP.Routes())
 	mountExact(apiMux, automations.NewRunsHandler(svc.automationRunsSvc).Routes())
 	mountGateway(apiMux, "/api/auth", svc.authHandler.ProtectedRoutes())
@@ -260,6 +261,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		AutomationRuns:     svc.automationRunsSvc,
 		AutomationVersions: svc.automationVersionsSvc,
 		AutomationSecrets:  svc.automationSecretsSvc,
+		AutomationDryRuns:  automationDryRuns,
 		Access:             svc.accessSvc,
 		Auth:               svc.authSvc,
 		Invitations:        svc.invitationSvc,
@@ -311,6 +313,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("GET /api/automation-hosts/self/assignments", automationHostsPublic)
 	httpMux.Handle("POST /api/automation-hosts/self/logs", automationHostsPublic)
 	httpMux.Handle("POST /api/automation-hosts/self/managers", automationHostsPublic)
+	// Without stranger's cap, since a report holds logs and bodies: the handler reads none of it before it knows the host.
+	httpMux.Handle("POST /api/automation-hosts/self/dry-runs/{id}", automationHostsHTTP.PublicRoutes())
 	httpMux.Handle("GET /api/automation-hosts/self/workspace", automationHostsPublic)
 	viewAs := withViewAs(svc.tenancySvc, svc.authSvc)
 	userAuth := func(h http.Handler) http.Handler { return svc.authSvc.RequireAuth(viewAs(withIdentity(h))) }

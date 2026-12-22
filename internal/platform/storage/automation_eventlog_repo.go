@@ -8,11 +8,15 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/automations"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
-var _ automations.EventLogReader = (*AutomationEventLogRepo)(nil)
+var (
+	_ automations.EventLogReader = (*AutomationEventLogRepo)(nil)
+	_ automations.PastEvents     = (*AutomationEventLogRepo)(nil)
+)
 
 // AutomationEventLogRepo lets automations replay the outbox, filtered by topic and in commit order past a durable cursor.
 type AutomationEventLogRepo struct {
@@ -36,13 +40,43 @@ func (r *AutomationEventLogRepo) After(ctx context.Context, topics []string, cur
 	}
 	var out []automations.LogEvent
 	for _, row := range rows {
-		payload, audience := eventbus.SplitAudience(row.Payload)
-		out = append(out, automations.LogEvent{
-			ID: row.ID, Topic: row.Topic, Payload: payload,
-			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Audience: audience, HeldTo: splitHeldTo(row.HeldTo),
-		})
+		out = append(out, toLogEvent(sqlcgen.ListNewestOutboxRow(row)))
 	}
 	return out, nil
+}
+
+func toLogEvent(row sqlcgen.ListNewestOutboxRow) automations.LogEvent {
+	payload, audience := eventbus.SplitAudience(row.Payload)
+	return automations.LogEvent{
+		ID: row.ID, Topic: row.Topic, Payload: payload,
+		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Audience: audience, HeldTo: splitHeldTo(row.HeldTo),
+	}
+}
+
+// Newest returns up to limit of the newest rows on any of topics, newest first.
+func (r *AutomationEventLogRepo) Newest(ctx context.Context, topics []string, limit int) ([]automations.LogEvent, error) {
+	rows, err := r.q.ListNewestOutbox(ctx, sqlcgen.ListNewestOutboxParams{Topics: idsJSON(topics), Limit: int64(limit)})
+	if err != nil {
+		return nil, fmt.Errorf("read newest events: %w", err)
+	}
+	out := make([]automations.LogEvent, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toLogEvent(row))
+	}
+	return out, nil
+}
+
+// Event returns the row with id, or apperrs.ErrNotFound.
+func (r *AutomationEventLogRepo) Event(ctx context.Context, id string) (*automations.LogEvent, error) {
+	row, err := r.q.GetLoggedEvent(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, apperrs.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read event %s: %w", id, err)
+	}
+	ev := toLogEvent(sqlcgen.ListNewestOutboxRow(row))
+	return &ev, nil
 }
 
 // Latest returns the newest event's position, or ok=false when the log is

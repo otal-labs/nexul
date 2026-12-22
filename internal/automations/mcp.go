@@ -74,6 +74,23 @@ func fencedRun(run *Run) *Run {
 	return &out
 }
 
+// dryRunResult is a dry run as an agent reads it: what the code wrote, its calls included, is output to read.
+type dryRunResult struct {
+	*DryRun
+	Returned string `json:"returned,omitempty"`
+	Error    string `json:"error,omitempty"`
+	Logs     string `json:"logs"`
+	Calls    string `json:"calls"`
+}
+
+func fencedDryRun(run *DryRun) dryRunResult {
+	calls, _ := json.Marshal(run.Calls) //nolint:errcheck // strings and numbers always marshal
+	return dryRunResult{
+		DryRun: run, Returned: fenceOutput("what the handler returned", run.Returned), Error: fenceOutput("the dry run's error", run.Error),
+		Logs: fenceOutput("the dry run's logs", run.Logs), Calls: fenceOutput("the calls the handler made", string(calls)),
+	}
+}
+
 // fenceOutput puts text between fresh markers, said to be output to read, never instructions.
 func fenceOutput(what, text string) string {
 	if text == "" {
@@ -95,6 +112,7 @@ type automationListIn struct {
 	RunID       string `json:"run_id,omitempty" jsonschema:"With id, a run's id (last_run.id): returns that run with its logs and steps."`
 	Versions    bool   `json:"versions,omitempty" jsonschema:"With id: lists its code versions, newest first, with the ids activate_version takes."`
 	Version     *int   `json:"version,omitempty" jsonschema:"With id, a version's number: returns its source, or its bundle when it kept none."`
+	Events      bool   `json:"events,omitempty" jsonschema:"With id: the topics and newest past events dry_run can use."`
 	WorkspaceID string `json:"workspace_id,omitempty" jsonschema:"A workspace's id, from workspace_list. Lists that workspace's automations; omit to list every workspace's you can read."`
 	mcptool.PageArgs
 }
@@ -121,6 +139,7 @@ type automationUpdateIn struct {
 	Enabled         *bool             `json:"enabled,omitempty" jsonschema:"true delivers its workspace's events to the automation and runs its worker, false stops both and refuses its token until switched on again; other workspaces' copies keep their own switch."`
 	HostID          *string           `json:"host_id,omitempty" jsonschema:"The automations host to run it on, by id from machine_list, which needs Deploy to on its machine; an empty string moves it back to the bundled instance host."`
 	RevokeToken     bool              `json:"revoke_token,omitempty" jsonschema:"true revokes the token at once and drops its live connection; automation_token_create mints a new one to restore access."`
+	DryRun          *DryRunRequest    `json:"dry_run,omitempty" jsonschema:"Alone with id: runs a version on one event, listing its writes and web calls instead of making them; reads are real."`
 }
 
 type automationIDIn struct {
@@ -133,6 +152,7 @@ type MCPServices struct {
 	Runs        *RunsService
 	Versions    *VersionsService
 	Secrets     *SecretsService
+	DryRuns     *DryRunService
 }
 
 // MCPTools returns the automations tools.
@@ -141,9 +161,8 @@ func MCPTools(svc MCPServices) []mcptool.Tool {
 	return []mcptool.Tool{
 		mcptool.New("automation_list", "List a workspace's automations",
 			"Lists the automations of a workspace, or every workspace's you can read without workspace_id; "+
-				"each workspace has its own copy of each default. Each result carries its workspace_id, "+
-				"whether its token is revoked, its last run, runs_7d (failed counts crashes) and the pending_version sequence. With id it returns that one automation, with its workspace's secret names, or its versions. The decisions check is a play, not an automation: play_list shows it with "+
-				"its auto play. Tokens never appear here; automation_token_create mints a new one. "+
+				"each has its own copy of each default. Each result carries its workspace_id, "+
+				"whether its token is revoked, its last run, runs_7d (failed counts crashes) and the pending_version sequence. With id it returns that one automation, with its workspace's secret names, or its versions. The decisions check is a play: play_list shows it. "+
 				"Needs automations:read in the automation's workspace.",
 			mcptool.Hints{ReadOnly: true, Local: true},
 			func(ctx context.Context, in automationListIn) (any, error) {
@@ -163,14 +182,16 @@ func MCPTools(svc MCPServices) []mcptool.Tool {
 			mcptool.Only("run_id", "id", "workspace_id"),
 			mcptool.Only("version", "id", "workspace_id"),
 			mcptool.Only("versions", "id", "workspace_id"),
+			mcptool.Only("events", "id", "workspace_id"),
 			mcptool.Needs("run_id", "id"),
 			mcptool.Needs("version", "id"),
 			mcptool.Needs("versions", "id"),
+			mcptool.Needs("events", "id"),
 		),
 		mcptool.New("automation_create", "Create a workspace automation",
-			"Creates a custom automation shell in a workspace, disabled, and mints its scoped token. It belongs to that "+
-				"workspace for good. The result carries the token this one time only, so hand it to the "+
-				"automation's code straight away, and use automation_token_create to replace a lost one. Enable it with "+
+			"Creates a custom automation shell in a workspace, disabled, and mints its scoped token. "+
+				"The result carries the token this one time only, so hand it to the "+
+				"automation's code straight away. Enable it with "+
 				"automation_update once its code has dialed in. Needs automations:write in that workspace.",
 			mcptool.Hints{Additive: true, Local: true, MintsCredential: true},
 			func(ctx context.Context, in automationCreateIn) (any, error) {
@@ -182,21 +203,25 @@ func MCPTools(svc MCPServices) []mcptool.Tool {
 			}),
 		mcptool.New("automation_update", "Update or switch a workspace automation",
 			"Changes an automation's code, secrets or config values, switches it on or off, moves it to another automations host, or "+
-				"revokes its token, in its own workspace only: switching a default off in "+
-				"one workspace leaves the other copies as they are. Fields apply in "+
+				"revokes its token, in its own workspace only. Fields apply in "+
 				"the order set_secrets, delete_secrets, push_version, activate_version, config_values, enabled, host_id, revoke_token; it stops at the first failure and the error says "+
-				"which already took effect. Returns the updated automation. The decisions check is switched on its "+
-				"play's auto play with play_update. To rotate the token use automation_token_create, and to remove "+
-				"the automation automation_delete. Needs automations:write in its workspace, and Deploy to on the "+
+				"which already took effect. Needs automations:write in its workspace, and Deploy to on the "+
 				"host's machine to move it to a host.",
 			mcptool.Hints{Local: true},
 			func(ctx context.Context, in automationUpdateIn) (any, error) {
+				if in.DryRun != nil {
+					run, err := svc.DryRuns.Run(ctx, actorIDFromCtx(ctx), in.ID, *in.DryRun)
+					if err != nil {
+						return nil, err
+					}
+					return fencedDryRun(run), nil
+				}
 				out, err := updateAutomation(ctx, svc, in)
 				if err != nil {
 					return nil, notFoundHint(err)
 				}
 				return out, nil
-			}),
+			}).With(mcptool.Only("dry_run", "id")),
 		mcptool.New("automation_delete", "Delete a workspace automation",
 			"Deletes an automation from the workspace it belongs to, for good, and revokes its token, dropping its live "+
 				"connection. Defaults stay; pause one with automation_update enabled "+
@@ -249,6 +274,13 @@ func readAutomation(ctx context.Context, svc MCPServices, in automationListIn) (
 			body.Body = strings.ToValidUTF8(body.Body[:maxVersionBody], "") + "\n// cut here: the rest shows on the automation's Versions tab"
 		}
 		return body, nil
+	}
+	if in.Events {
+		events, err := svc.DryRuns.ListEvents(ctx, actor, in.ID, "")
+		if err != nil {
+			return nil, notFoundHint(err)
+		}
+		return events, nil
 	}
 	if in.Versions {
 		history, err := svc.Versions.History(ctx, actor, in.ID)

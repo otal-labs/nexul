@@ -11,6 +11,7 @@ import (
 type Handler struct {
 	svc      *Service
 	versions *VersionsService
+	dryRuns  *DryRunService
 }
 
 // NewHandler wires the automations REST gateway over the given service.
@@ -21,6 +22,12 @@ func NewHandler(svc *Service) *Handler {
 // WithVersions adds the version-history endpoints to this handler.
 func (h *Handler) WithVersions(svc *VersionsService) *Handler {
 	h.versions = svc
+	return h
+}
+
+// WithDryRuns adds the dry run endpoints to this handler.
+func (h *Handler) WithDryRuns(svc *DryRunService) *Handler {
+	h.dryRuns = svc
 	return h
 }
 
@@ -38,6 +45,10 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/automations/{id}/token", h.revokeToken)
 	if h.versions != nil {
 		h.versionRoutes(mux)
+	}
+	if h.dryRuns != nil {
+		mux.HandleFunc("POST /api/automations/{id}/dry-run", h.dryRun)
+		mux.HandleFunc("GET /api/automations/{id}/dry-run/events", h.dryRunEvents)
 	}
 	return mux
 }
@@ -142,6 +153,21 @@ func (h *Handler) mintToken(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) revokeToken(w http.ResponseWriter, r *http.Request) {
 	a, err := h.svc.RevokeToken(r.Context(), actorID(r), r.PathValue("id"))
 	httpx.Reply(w, http.StatusOK, a, err)
+}
+
+func (h *Handler) dryRun(w http.ResponseWriter, r *http.Request) {
+	var req DryRunRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	out, err := h.dryRuns.Run(r.Context(), actorID(r), r.PathValue("id"), req)
+	httpx.Reply(w, http.StatusOK, out, err)
+}
+
+func (h *Handler) dryRunEvents(w http.ResponseWriter, r *http.Request) {
+	out, err := h.dryRuns.ListEvents(r.Context(), actorID(r), r.PathValue("id"), r.URL.Query().Get("version_id"))
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func actorID(r *http.Request) string { return actorIDFromCtx(r.Context()) }

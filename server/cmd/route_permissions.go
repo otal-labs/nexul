@@ -57,6 +57,7 @@ var routePermissions = map[string][]string{
 
 	"POST /api/automation-hosts/enroll":                        none,
 	"POST /api/automation-hosts/enrollments":                   {"machines:write"},
+	"POST /api/automation-hosts/self/dry-runs/{id}":            none,
 	"POST /api/automation-hosts/self/logs":                     none,
 	"POST /api/automation-hosts/self/managers":                 none,
 	"POST /api/automation-hosts/self/remove":                   none,
@@ -70,6 +71,7 @@ var routePermissions = map[string][]string{
 	"PATCH /api/automations/{id}/host":                         {"automations:write", "machines:deploy"},
 	"DELETE /api/automations/{id}/token":                       {"automations:write"},
 	"POST /api/automations/{id}/token":                         {"automations:write"},
+	"POST /api/automations/{id}/dry-run":                       {"automations:write"},
 	"POST /api/automations/{id}/versions":                      {"automations:write"},
 	"POST /api/automations/{id}/versions/{versionID}/merge":    {"automations:write"},
 	"POST /api/automations/{id}/versions/{versionID}/rollback": {"automations:write"},

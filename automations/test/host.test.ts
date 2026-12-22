@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AutomationTarget, AutomationsApi } from "../src/automations-api.ts";
+import type { DryRunSpec } from "../src/dry-run.ts";
 import { pollEvery, pollOnce, uninstallSelf } from "../src/host.ts";
 
 const target: AutomationTarget = { id: "a1", name: "Ticket finished", token: "dat_h.a1.x", workspace_id: "ws-1", workspace: "acme" };
@@ -8,7 +9,9 @@ function deps(result: Awaited<ReturnType<AutomationsApi["fetchAssignments"]>>) {
   const reconciled: AutomationTarget[][] = [];
   const credentials: string[] = [];
   const reports: string[] = [];
+  const dryRuns: DryRunSpec[] = [];
   return {
+    dryRuns,
     reconciled,
     credentials,
     reports,
@@ -34,6 +37,7 @@ function deps(result: Awaited<ReturnType<AutomationsApi["fetchAssignments"]>>) {
           reconciled.push(targets);
         },
       },
+      dryRuns: { start: (specs: DryRunSpec[]) => void dryRuns.push(...specs) },
       serverUrl: "http://server",
       credential: "nxa_1",
     },

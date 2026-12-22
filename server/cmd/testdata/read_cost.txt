@@ -17,6 +17,7 @@ GET /api/automation-hosts/self/workspace answers 401 # an automation host's toke
 GET /api/automation-secrets 0 1 # answers the workspace's automation secrets
 GET /api/automations 0 2 # answers each automation's health and the workspace's automations
 GET /api/automations/{id} 0 1 # reads the workspace's automation secrets without answering them
+GET /api/automations/{id}/dry-run/events answers 409 # the automation has no code to dry run
 GET /api/automations/{id}/history 0 1 # answers the automation's versions
 GET /api/automations/{id}/versions 0 1 # answers the automation's versions
 GET /api/booking-pages/{slug} 0 14 # reads every member's roles, the workspace's members, those meetings' invitees, the meetings in the window and the moved dates of repeating meetings without answering them
