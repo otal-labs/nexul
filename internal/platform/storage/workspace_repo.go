@@ -224,11 +224,8 @@ func (r *ProjectsRepo) Delete(ctx context.Context, id string, evts ...eventbus.O
 			return fmt.Errorf("delete the folder rules of project %s: %w", id, err)
 		}
 		n, err := q.DeleteProject(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete project %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete project %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete project %s", id); err != nil {
+			return err
 		}
 		if err := q.DeleteOverwritesByResource(ctx, sqlcgen.DeleteOverwritesByResourceParams{ResourceType: projectResourceType, ResourceID: id}); err != nil {
 			return fmt.Errorf("delete access to project %s: %w", id, err)
@@ -350,13 +347,7 @@ func (r *ProjectsRepo) AddRepo(ctx context.Context, projectID string, ref worksp
 func (r *ProjectsRepo) RemoveRepo(ctx context.Context, owner, name string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).RemoveProjectRepo(ctx, sqlcgen.RemoveProjectRepoParams{Owner: owner, Name: name})
-		if err != nil {
-			return fmt.Errorf("remove repo %s/%s: %w", owner, name, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("remove repo %s/%s: %w", owner, name, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "remove repo %s/%s", owner, name)
 	})
 }
 

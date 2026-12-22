@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/auth"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
@@ -119,11 +118,8 @@ func (r *PATsRepo) Revoke(ctx context.Context, id, userID string, evts ...eventb
 		n, err := r.q.WithTx(tx).RevokePAT(ctx, sqlcgen.RevokePATParams{
 			RevokedAt: nullUnixNow(), ID: id, UserID: userID,
 		})
-		if err != nil {
-			return fmt.Errorf("revoke pat %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("revoke pat %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "revoke pat %s", id); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
@@ -177,13 +173,7 @@ func (r *PATsRepo) SetAskTools(ctx context.Context, id, userID string, tools []s
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetPATAskTools(ctx, sqlcgen.SetPATAskToolsParams{AskTools: ask, ID: id, UserID: userID})
-		if err != nil {
-			return fmt.Errorf("set ask tools of pat %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set ask tools of pat %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "set ask tools of pat %s", id)
 	})
 }
 
@@ -194,13 +184,7 @@ func (r *PATsRepo) SetProjects(ctx context.Context, id, userID string, projectID
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetPATProjects(ctx, sqlcgen.SetPATProjectsParams{ProjectIds: projects, ID: id, UserID: userID})
-		if err != nil {
-			return fmt.Errorf("set projects of pat %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set projects of pat %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "set projects of pat %s", id)
 	})
 }
 

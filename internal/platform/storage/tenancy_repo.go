@@ -101,11 +101,8 @@ func (r *WorkspacesRepo) SetArchived(ctx context.Context, id string, at *time.Ti
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := setArchivedRows(ctx, q, id, at, now)
-		if err != nil {
-			return fmt.Errorf("set archived on workspace %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set archived on workspace %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "set archived on workspace %s", id); err != nil {
+			return err
 		}
 		if at == nil {
 			held, err := q.ListAutomationIDsInWorkspace(ctx, id)
@@ -260,11 +257,8 @@ func (r *WorkspaceMembersRepo) RemoveMember(ctx context.Context, workspaceID, us
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := q.RemoveWorkspaceMember(ctx, sqlcgen.RemoveWorkspaceMemberParams{WorkspaceID: workspaceID, UserID: userID})
-		if err != nil {
-			return fmt.Errorf("remove member %s from workspace %s: %w", userID, workspaceID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("remove member %s from workspace %s: %w", userID, workspaceID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "remove member %s from workspace %s", userID, workspaceID); err != nil {
+			return err
 		}
 		if err := q.DeleteMemberProjectAccess(ctx, sqlcgen.DeleteMemberProjectAccessParams{UserID: nullString(userID), WorkspaceID: workspaceID}); err != nil {
 			return fmt.Errorf("remove project access of %s in workspace %s: %w", userID, workspaceID, err)

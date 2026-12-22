@@ -63,11 +63,8 @@ func (r *SessionsRepo) ListSessionsByUser(ctx context.Context, userID string) ([
 func (r *SessionsRepo) DeleteSession(ctx context.Context, id, userID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteSession(ctx, sqlcgen.DeleteSessionParams{ID: id, UserID: userID})
-		if err != nil {
-			return fmt.Errorf("delete session %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete session %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete session %s", id); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
@@ -110,11 +107,8 @@ func (r *SessionsRepo) SetSessionPushToken(ctx context.Context, id, userID, toke
 		n, err := r.q.WithTx(tx).SetSessionPushToken(ctx, sqlcgen.SetSessionPushTokenParams{
 			PushToken: sql.NullString{String: token, Valid: token != ""}, ID: id, UserID: userID,
 		})
-		if err != nil {
-			return fmt.Errorf("set push token on session %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set push token on session %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "set push token on session %s", id); err != nil {
+			return err
 		}
 		if token == "" {
 			return nil
