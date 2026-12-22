@@ -1,9 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CloneMemoryDialog } from "@/components/memory/CloneMemoryDialog";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 const navigateSpy = vi.hoisted(() => vi.fn());
@@ -30,12 +30,7 @@ const projectsByWorkspace: Record<string, unknown[]> = {
 };
 
 const renderDialog = (onClose = vi.fn()) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <CloneMemoryDialog memoryId="mem-1" open onClose={onClose} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<CloneMemoryDialog memoryId="mem-1" open onClose={onClose} />);
   return { onClose };
 };
 

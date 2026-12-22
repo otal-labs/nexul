@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,6 +13,7 @@ import type { Message } from "@/models/Chat";
 import type { PlayQueueItem } from "@/models/PlayQueue";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { playQueue, queueItem } from "@/test/playQueueItem";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -56,18 +57,17 @@ const mockApi = (permissions: string[]) =>
 const renderThread = (items: PlayQueueItem[], messages: Message[]) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData([getPlayQueueKey, "ticket", "t-1"], playQueue({ items }));
-  render(
-    <QueryClientProvider client={client}>
-      <MessageList
-        conversation={thread}
-        messages={messages}
-        currentUserId="u1"
-        resolveAuthor={unknownPerson}
-        onEdit={async () => {}}
-        onDelete={async () => {}}
-        onInterruptAgent={vi.fn()}
-      />
-    </QueryClientProvider>,
+  renderWithClient(
+    <MessageList
+      conversation={thread}
+      messages={messages}
+      currentUserId="u1"
+      resolveAuthor={unknownPerson}
+      onEdit={async () => {}}
+      onDelete={async () => {}}
+      onInterruptAgent={vi.fn()}
+    />,
+    client,
   );
 };
 

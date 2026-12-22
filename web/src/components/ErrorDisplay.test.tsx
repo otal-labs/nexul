@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryObserver, useQuery } from "@tanstack/react-query";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AxiosError, AxiosHeaders } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import { REQUEST_TIMEOUT_MS } from "@nexul/client-core/requestTimeout";
 import { api } from "@/api/client";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { queryClient } from "@/lib/queryClient";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 const withStatus = (status: number) =>
   new AxiosError("failed", "ERR_BAD_RESPONSE", undefined, undefined, {
@@ -19,12 +20,8 @@ const withStatus = (status: number) =>
     config: { headers: new AxiosHeaders() },
   });
 
-const renderPanel = (error: unknown, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) =>
-  render(
-    <QueryClientProvider client={client}>
-      <ErrorDisplay error={error} />
-    </QueryClientProvider>,
-  );
+const renderPanel = (error: unknown, client = testClient()) =>
+  renderWithClient(<ErrorDisplay error={error} />, client);
 
 describe("ErrorDisplay", () => {
   it.each([
@@ -39,7 +36,7 @@ describe("ErrorDisplay", () => {
   });
 
   it("refetches the failed queries on screen when Try again is pressed", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = testClient();
     const fetchTickets = vi.fn().mockRejectedValueOnce(new AxiosError("Network Error", "ERR_NETWORK")).mockResolvedValue([]);
     const watch = new QueryObserver(client, { queryKey: ["tickets"], queryFn: fetchTickets });
     const stop = watch.subscribe(() => {});
@@ -73,11 +70,7 @@ describe("a request the server never answers", () => {
   };
 
   it("ends in this panel with Try again once the deadline passes, after one attempt", async () => {
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: queryClient.getDefaultOptions() })}>
-        <TicketsScreen />
-      </QueryClientProvider>,
-    );
+    renderWithClient(<TicketsScreen />, new QueryClient({ defaultOptions: queryClient.getDefaultOptions() }));
 
     await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1);
     expect(screen.queryByRole("alert")).toBeNull();

@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +8,7 @@ import { getChatMessagesKey } from "@/hooks/ChatHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { api } from "@/api/client";
 import type { Message } from "@/models/Chat";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), put: vi.fn() },
@@ -32,14 +32,10 @@ const message: Message = {
 };
 
 const renderReactions = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testClient();
   client.setQueryData([getMeKey], { user: { id: "u1" } });
   client.setQueryData([getChatMessagesKey, "c1", undefined], [message]);
-  render(
-    <QueryClientProvider client={client}>
-      <MessageReactions message={message} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<MessageReactions message={message} />, client);
   return client;
 };
 

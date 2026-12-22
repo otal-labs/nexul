@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { act, Profiler } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,6 +12,7 @@ import type { ListedPlay } from "@/models/Play";
 import type { RunFrame, Trail } from "@/models/Trail";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -94,13 +94,12 @@ const runSteps = (steps: number, own: boolean) => {
 
 const commitsDuring = async (ui: React.ReactElement, ready: () => Promise<unknown>, own = false) => {
   let commits = 0;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Profiler id="subject" onRender={() => (commits += 1)}>
-        {ui}
-      </Profiler>
-    </QueryClientProvider>,
+  const client = testClient();
+  renderWithClient(
+    <Profiler id="subject" onRender={() => (commits += 1)}>
+      {ui}
+    </Profiler>,
+    client,
   );
   await ready();
   // The idle button shows before the runs query settles; count only once every query has settled and notified.

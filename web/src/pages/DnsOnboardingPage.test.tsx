@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DnsOnboardingPage } from "@/pages/DnsOnboardingPage";
 import { resetViewer, viewer } from "@/test/viewerActions";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const access = vi.hoisted(() => ({ permissions: ["connectors:write"] as string[] }));
 vi.mock("@/hooks/AccessHooks", () => ({ useHasInstancePermission: (value: string) => access.permissions.includes(value) }));
@@ -32,20 +32,16 @@ vi.mock("@/api/client", () => ({
 
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 
-const renderPage = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/wizard/onboarding/dns"]}>
-        <Routes>
-          <Route path="/wizard/onboarding/dns" element={<DnsOnboardingPage />} />
-          <Route path="/" element={<div>home-page</div>} />
-          <Route path="/settings/:section?" element={<div>settings-page</div>} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderPage = () =>
+  renderWithClient(
+    <MemoryRouter initialEntries={["/wizard/onboarding/dns"]}>
+      <Routes>
+        <Route path="/wizard/onboarding/dns" element={<DnsOnboardingPage />} />
+        <Route path="/" element={<div>home-page</div>} />
+        <Route path="/settings/:section?" element={<div>settings-page</div>} />
+      </Routes>
+    </MemoryRouter>,
   );
-};
 
 const zones = [{ id: "z1", name: "example.com", status: "active" }];
 

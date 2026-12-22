@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,6 +6,7 @@ import { MemoryVersionRow } from "@/components/memory/MemoryVersionRow";
 import type { HistoryVersionSummary } from "@/models/History";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asOwner } from "@/test/viewer";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -28,13 +28,10 @@ const version = (overrides: Partial<HistoryVersionSummary> = {}): HistoryVersion
 
 const renderRow = (v: HistoryVersionSummary, onOpen = vi.fn()) => {
   mocks.get.mockImplementation(asOwner());
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ul>
-        <MemoryVersionRow version={v} onOpen={onOpen} />
-      </ul>
-    </QueryClientProvider>,
+  renderWithClient(
+    <ul>
+      <MemoryVersionRow version={v} onOpen={onOpen} />
+    </ul>,
   );
   return onOpen;
 };

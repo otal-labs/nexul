@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { ContextAwareConfirmation } from "react-confirm";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -10,6 +10,7 @@ import type { Category } from "@/models/Category";
 import { asReader, settle, withOwner } from "@/test/viewer";
 import { ticketCounts } from "@/test/ticketCounts";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -26,7 +27,7 @@ const categories: Category[] = [
 const counts = ticketCounts({ tickets_by_category: { "c-1": 1, "c-2": 2 } });
 
 const renderCategories = (list: Category[] = categories) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testClient();
   vi.mocked(api.get).mockImplementation(withOwner(async (url: string) => {
     if (url === "/api/categories") return { data: list };
     if (url === "/api/projects/p-1/ticket-counts") return { data: counts };
@@ -120,11 +121,7 @@ describe("ProjectCategories", () => {
   it("gives a viewer who cannot write no way to drag a row", async () => {
     const reads: Record<string, unknown> = { "/api/categories": categories, "/api/projects/p-1/ticket-counts": counts };
     vi.mocked(api.get).mockImplementation(asReader({ permissions: ["projects:read", "tickets:read"] }, (url: string) => reads[url] ?? []));
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <ProjectCategories projectId="p-1" />
-      </QueryClientProvider>,
-    );
+    renderWithClient(<ProjectCategories projectId="p-1" />);
 
     expect(await screen.findByText("Sprint 1")).toBeInTheDocument();
     await settle();

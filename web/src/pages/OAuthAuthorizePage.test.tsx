@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OAuthAuthorizePage } from "@/pages/OAuthAuthorizePage";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useSignInReturnStore } from "@/stores/signInReturnStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), assign: vi.fn() }));
 
@@ -17,19 +17,15 @@ vi.mock("@/api/client", () => ({
 
 const search = "?client_id=c1&redirect_uri=https%3A%2F%2Fagent.example.com%2Fcb&response_type=code&code_challenge=abc&code_challenge_method=S256&state=xyz";
 
-const renderPage = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[`/oauth/authorize${search}`]}>
-        <Routes>
-          <Route path="/oauth/authorize" element={<OAuthAuthorizePage />} />
-          <Route path="/login" element={<p>sign-in page</p>} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderPage = () =>
+  renderWithClient(
+    <MemoryRouter initialEntries={[`/oauth/authorize${search}`]}>
+      <Routes>
+        <Route path="/oauth/authorize" element={<OAuthAuthorizePage />} />
+        <Route path="/login" element={<p>sign-in page</p>} />
+      </Routes>
+    </MemoryRouter>,
   );
-};
 
 describe("OAuthAuthorizePage", () => {
   beforeEach(() => {

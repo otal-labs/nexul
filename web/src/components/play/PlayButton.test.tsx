@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +8,7 @@ import type { ListedPlay } from "@/models/Play";
 import type { Trail } from "@/models/Trail";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -85,14 +85,7 @@ const mockApi = ({ permissions = ["plays:run"], resolve = { ok: true, computer_i
     return { data: [] };
   });
 
-const renderButton = (shown: ListedPlay = play) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <PlayButton play={shown} projectId="p-1" targetType="ticket" targetId="t-1" />
-    </QueryClientProvider>,
-  );
-};
+const renderButton = (shown: ListedPlay = play) => renderWithClient(<PlayButton play={shown} projectId="p-1" targetType="ticket" targetId="t-1" />);
 
 beforeEach(() => {
   vi.mocked(api.get).mockReset();

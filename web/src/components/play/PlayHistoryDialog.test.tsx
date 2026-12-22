@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +7,7 @@ import { PlayHistoryDialog } from "@/components/play/PlayHistoryDialog";
 import { getMeKey } from "@/hooks/AuthHooks";
 import { getMyRoleKey } from "@/hooks/WorkspaceHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -33,13 +33,12 @@ const history = () => ({
 });
 
 const renderDialog = (version?: number, onClose = vi.fn()) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testClient();
   client.setQueryData([getMeKey], { user: { name: "Alice" }, needs_owner_wizard: false, needs_first_login_wizard: false });
   client.setQueryData([getMyRoleKey, "ws-1"], { role_name: "Member", permissions: ["plays:read", "plays:write"] });
-  render(
-    <QueryClientProvider client={client}>
-      <PlayHistoryDialog playId="play-1" name="Fix with AI" {...(version !== undefined && { version })} onClose={onClose} />
-    </QueryClientProvider>,
+  renderWithClient(
+    <PlayHistoryDialog playId="play-1" name="Fix with AI" {...(version !== undefined && { version })} onClose={onClose} />,
+    client,
   );
   return onClose;
 };

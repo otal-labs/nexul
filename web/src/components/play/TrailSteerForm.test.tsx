@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,6 +7,7 @@ import { api } from "@/api/client";
 import { TrailSteerForm } from "@/components/play/TrailSteerForm";
 import type { Trail } from "@/models/Trail";
 import { usePlayRunStore } from "@/stores/playRunStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() }, errorMessage: vi.fn(() => "Refused") }));
 vi.mock("@/hooks/AuthHooks", () => ({ useFetchMe: () => ({ data: { user: { id: "u-bob" } } }) }));
@@ -49,11 +50,7 @@ describe("TrailSteerForm", () => {
   it("gives a teammate the composer once the starter lets teammates steer, from the live frame, and never the switch", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: { ...running, teammates_steer: true } });
     const user = userEvent.setup();
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <TrailSteerForm trail={running} />
-      </QueryClientProvider>,
-    );
+    renderWithClient(<TrailSteerForm trail={running} />, new QueryClient());
     expect(screen.queryByLabelText("Steer this run")).not.toBeInTheDocument();
 
     act(() =>

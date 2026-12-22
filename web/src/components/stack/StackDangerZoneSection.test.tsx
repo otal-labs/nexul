@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { ContextAwareConfirmation } from "react-confirm";
@@ -9,6 +8,7 @@ import { StackDangerZoneSection } from "@/components/stack/StackDangerZoneSectio
 import { asOwner } from "@/test/viewer";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { Stack } from "@/models/Stack";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), _delete: vi.fn() }));
 
@@ -31,13 +31,11 @@ const stack: Stack = {
 
 const openConfirm = async (s: Stack) => {
   const user = userEvent.setup();
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>
-        <ContextAwareConfirmation.ConfirmationRoot />
-        <StackDangerZoneSection stack={s} projectPath="/p" hostnames={[]} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <ContextAwareConfirmation.ConfirmationRoot />
+      <StackDangerZoneSection stack={s} projectPath="/p" hostnames={[]} />
+    </MemoryRouter>,
   );
   await user.click(await screen.findByRole("button", { name: "Delete stack" }));
   return within(await screen.findByRole("dialog"));

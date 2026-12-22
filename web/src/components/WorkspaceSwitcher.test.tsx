@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
 import { MemoryRouter, useLocation } from "react-router";
@@ -9,6 +8,7 @@ import { api } from "@/api/client";
 import { WorkspaceSwitcher } from "@/components/WorkspaceSwitcher";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -52,18 +52,14 @@ const mockApi = (
 
 const Location = () => <p data-testid="location">{useLocation().pathname}</p>;
 
-const renderSwitcher = (collapsed = false, path = "/globex/board/ONLY") => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <ContextAwareConfirmation.ConfirmationRoot />
-        <WorkspaceSwitcher collapsed={collapsed} />
-        <Location />
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderSwitcher = (collapsed = false, path = "/globex/board/ONLY") =>
+  renderWithClient(
+    <MemoryRouter initialEntries={[path]}>
+      <ContextAwareConfirmation.ConfirmationRoot />
+      <WorkspaceSwitcher collapsed={collapsed} />
+      <Location />
+    </MemoryRouter>,
   );
-};
 
 describe("WorkspaceSwitcher", () => {
   beforeEach(() => {

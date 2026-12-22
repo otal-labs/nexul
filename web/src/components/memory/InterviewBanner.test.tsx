@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +7,7 @@ import { InterviewBanner } from "@/components/memory/InterviewBanner";
 import { useInterviewBannerStore } from "@/stores/interviewBannerStore";
 import type { Memory } from "@/models/Memory";
 import type { Project } from "@/models/Project";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 const access = vi.hoisted(() => ({ areas: ["memories"] as string[] }));
@@ -38,12 +38,10 @@ const memory = (kind: string): Memory => ({
 });
 
 const renderBanner = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter>
-        <InterviewBanner project={project} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <InterviewBanner project={project} />
+    </MemoryRouter>,
   );
 
 beforeEach(() => {

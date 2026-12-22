@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { screen } from "@testing-library/react";
 import { ReactFlowProvider, type Node, type NodeProps } from "@xyflow/react";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
@@ -18,6 +18,7 @@ import {
   type NetworkNode as NetworkNodeType,
   type ServiceNode as ServiceNodeType,
 } from "@/models/Topology";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const nodeProps = <T extends Node>(type: string, data: T["data"], overrides: Partial<NodeProps<T>> = {}): NodeProps<T> =>
   ({
@@ -40,11 +41,7 @@ const nodeProps = <T extends Node>(type: string, data: T["data"], overrides: Par
 const renderNode = (node: ReactElement, machines: unknown[] = []) => {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   client.setQueryData(["machines"], machines);
-  return render(
-    <QueryClientProvider client={client}>
-      <ReactFlowProvider>{node}</ReactFlowProvider>
-    </QueryClientProvider>,
-  );
+  return renderWithClient(<ReactFlowProvider>{node}</ReactFlowProvider>, client);
 };
 
 const serviceData: ServiceNodeType["data"] = {

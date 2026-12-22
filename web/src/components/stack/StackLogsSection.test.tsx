@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
 import { MemoryRouter, Route, Routes, useParams } from "react-router";
@@ -9,6 +8,7 @@ import { wakeParkedLogStreams } from "@/api/logStream";
 import { StackLogsSection } from "@/components/stack/StackLogsSection";
 import type { ContainerLogWireLine } from "@/models/ContainerLog";
 import { useSessionStore } from "@/stores/sessionStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const access = vi.hoisted(() => ({ areas: ["stackLogs"] as string[] }));
 vi.mock("@/hooks/AccessHooks", () => ({ useAreaAccess: () => (area: string) => access.areas.includes(area) }));
@@ -93,14 +93,12 @@ const services = [
 const Section = () => <StackLogsSection stackId="s-1" service={useParams().service} />;
 
 const renderSection = async (path = "/acme/stacks/s-1/logs/web") => {
-  const view = render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/acme/stacks/:stackId/logs/:service?" element={<Section />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+  const view = renderWithClient(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/acme/stacks/:stackId/logs/:service?" element={<Section />} />
+      </Routes>
+    </MemoryRouter>,
   );
   await flush();
   return view;

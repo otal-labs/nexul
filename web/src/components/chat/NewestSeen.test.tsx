@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -10,11 +9,12 @@ vi.mock("@/components/ui/message-scroller", async (importOriginal) => {
 
 import { MessageList } from "@/components/chat/MessageList";
 import type { Message } from "@/models/Chat";
+import { renderWithClient } from "@/test/renderWithClient";
 import type { Conversation } from "@nexul/client-core/chat";
 import { unknownPerson } from "@nexul/client-core/person";
 
 const conversation = { id: "c1", kind: "channel" } as Conversation;
-const withClient = (ui: ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
+const withClient = (ui: ReactNode) => renderWithClient(ui, new QueryClient());
 
 const msg = (id: string): Message =>
   ({

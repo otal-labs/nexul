@@ -1,15 +1,14 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useDndContext, type DndContextProps, type DragEndEvent, type DragOverEvent, type DragStartEvent } from "@dnd-kit/core";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReactElement } from "react";
 
 import { api } from "@/api/client";
 import { KanbanBoard, type Swimlane } from "@/components/board/KanbanBoard";
 import { useBoardStore } from "@/stores/boardStore";
 import type { BoardStatus } from "@/models/Status";
 import type { Ticket, TicketStatus } from "@/models/Ticket";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 // TicketCard fetches ticket types and label colors via TanStack Query hooks,
 // so every render needs a QueryClient ancestor. Empty-array responses are
@@ -66,11 +65,6 @@ const dropTargets = () =>
     .queryAllByRole("listitem")
     .map((item) => item.textContent ?? "");
 
-const renderBoard = (ui: ReactElement) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
-};
-
 const ticket = (id: string, title: string, status: string, categoryId: string = ""): Ticket => ({
   id,
   project_id: "p-1",
@@ -121,20 +115,19 @@ describe("KanbanBoard", () => {
   // Each query observer arms its own stale timer on mount, so per-card subscriptions stall opening a big board.
   it("subscribes to the board's queries once, however many cards it shows", () => {
     const observersWith = (cards: number) => {
-      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const client = testClient();
       const tickets = Array.from({ length: cards }, (_, i) => ticket(`t-${i}`, `Ticket ${i}`, "open", "c-1"));
-      const { unmount } = render(
-        <QueryClientProvider client={client}>
-          <KanbanBoard
-            projectId="p-1"
-            maxWidth="100%"
-            columns={columns}
-            swimlanes={[lane("Sprint 1", "Sprint 1", "c-1", tickets)]}
-            onDrop={() => {}}
-            onReorderColumns={() => {}}
-            onAddTicket={() => {}}
-          />
-        </QueryClientProvider>,
+      const { unmount } = renderWithClient(
+        <KanbanBoard
+          projectId="p-1"
+          maxWidth="100%"
+          columns={columns}
+          swimlanes={[lane("Sprint 1", "Sprint 1", "c-1", tickets)]}
+          onDrop={() => {}}
+          onReorderColumns={() => {}}
+          onAddTicket={() => {}}
+        />,
+        client,
       );
       const observers = client.getQueryCache().getAll().reduce((sum, query) => sum + query.getObserversCount(), 0);
       unmount();
@@ -144,7 +137,7 @@ describe("KanbanBoard", () => {
   });
 
   it("draws the stage row and every lane on one grid template, so a header never drifts off its column", () => {
-    renderBoard(
+    renderWithClient(
       <KanbanBoard
         projectId="p-1"
         maxWidth="100%"
@@ -167,7 +160,7 @@ describe("KanbanBoard", () => {
       ...swimlanes,
       lane("__uncategorized__", "Uncategorized", null, [ticket("t-3", "Quick capture", "open")]),
     ];
-    renderBoard(
+    renderWithClient(
       <KanbanBoard
         projectId="p-1"
         maxWidth="100%"
@@ -190,7 +183,7 @@ describe("KanbanBoard", () => {
       lane("Sprint 1", "Sprint 1", "c-1", [ticket("t-1", "Fix login", "open", "c-1")]),
       lane("Sprint 2", "Sprint 2", "c-2", [ticket("t-3", "Ship search", "open", "c-2")]),
     ];
-    renderBoard(
+    renderWithClient(
       <KanbanBoard
         projectId="p-1"
         maxWidth="100%"
@@ -235,7 +228,7 @@ describe("KanbanBoard", () => {
     ];
     useBoardStore.setState({ sortByPriority: true });
     const onDrop = vi.fn();
-    renderBoard(<KanbanBoard projectId="p-1" maxWidth="100%" columns={columns} swimlanes={sorted} onDrop={onDrop} onReorderColumns={() => {}} onAddTicket={() => {}} />);
+    renderWithClient(<KanbanBoard projectId="p-1" maxWidth="100%" columns={columns} swimlanes={sorted} onDrop={onDrop} onReorderColumns={() => {}} onAddTicket={() => {}} />);
     const open = screen.getByRole("region", { name: "Open column in Sprint 1" }).textContent ?? "";
     expect(open.indexOf("Checkout down")).toBeLessThan(open.indexOf("Polish copy"));
 
@@ -251,7 +244,7 @@ describe("KanbanBoard", () => {
   });
 
   it("renders the dragged card's overlay outside the page, so a blurred page frame cannot offset it from the pointer", async () => {
-    const { container } = renderBoard(
+    const { container } = renderWithClient(
       <KanbanBoard projectId="p-1" maxWidth="100%" columns={columns} swimlanes={swimlanes} onDrop={() => {}} onReorderColumns={() => {}} onAddTicket={() => {}} />,
     );
     const card = within(container).getByText("Fix login").closest<HTMLElement>('[role="button"]')!;
@@ -264,7 +257,7 @@ describe("KanbanBoard", () => {
   });
 
   it("picks a card up with Space, so a keyboard user can move it", async () => {
-    const { container } = renderBoard(
+    const { container } = renderWithClient(
       <KanbanBoard projectId="p-1" maxWidth="100%" columns={columns} swimlanes={swimlanes} onDrop={() => {}} onReorderColumns={() => {}} onAddTicket={() => {}} />,
     );
     const card = within(container).getByText("Fix login").closest<HTMLElement>('[role="button"]')!;
@@ -280,7 +273,7 @@ describe("KanbanBoard", () => {
       lane("Sprint 2", "Sprint 2", "c-2", [ticket("t-3", "Ship search", "open", "c-2")]),
       lane("Sprint 1", "Sprint 1", "c-1", [ticket("t-1", "Fix login", "open", "c-1")]),
     ];
-    renderBoard(<KanbanBoard projectId="p-1" maxWidth="100%" columns={columns} swimlanes={twoLanes} onDrop={() => {}} onReorderColumns={() => {}} onAddTicket={() => {}} />);
+    renderWithClient(<KanbanBoard projectId="p-1" maxWidth="100%" columns={columns} swimlanes={twoLanes} onDrop={() => {}} onReorderColumns={() => {}} onAddTicket={() => {}} />);
     await userEvent.click(within(screen.getByRole("region", { name: "Sprint 2 swimlane" })).getByRole("button", { expanded: true }));
 
     const targets = dropTargets();
@@ -290,7 +283,7 @@ describe("KanbanBoard", () => {
 
   it("still takes a card in a column the viewer may not reorder", () => {
     viewer.holds = new Set(["tickets:write"]);
-    renderBoard(<KanbanBoard projectId="p-1" maxWidth="100%" columns={columns} swimlanes={swimlanes} onDrop={() => {}} onReorderColumns={() => {}} onAddTicket={() => {}} />);
+    renderWithClient(<KanbanBoard projectId="p-1" maxWidth="100%" columns={columns} swimlanes={swimlanes} onDrop={() => {}} onReorderColumns={() => {}} onAddTicket={() => {}} />);
 
     expect(screen.queryByRole("button", { name: "Reorder Done" })).not.toBeInTheDocument();
     expect(dropTargets()).toEqual(expect.arrayContaining(["column-Sprint 1-open", "column-Sprint 1-in_progress", "column-Sprint 1-done"]));

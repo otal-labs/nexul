@@ -1,8 +1,8 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RunnersHealth } from "@/components/runner/RunnersHealth";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -18,11 +18,7 @@ const serve = (runners: unknown[], queue: unknown[], codes: unknown[] = []) => {
 };
 
 const renderHealth = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RunnersHealth />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<RunnersHealth />);
 
 describe("RunnersHealth", () => {
   beforeEach(() => {

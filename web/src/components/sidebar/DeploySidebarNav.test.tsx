@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +10,7 @@ import { getMeKey } from "@/hooks/AuthHooks";
 import { useWorkspaceNav } from "@/hooks/useWorkspaceNav";
 import { useSidebarStore } from "@/stores/sidebarStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() }, errorMessage: vi.fn() }));
 
@@ -19,12 +20,11 @@ const Nav = ({ collapsed }: { collapsed: boolean }) => {
 };
 
 const renderNav = async (collapsed = false, at = "/") => {
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={[at]}>
-        <Nav collapsed={collapsed} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter initialEntries={[at]}>
+      <Nav collapsed={collapsed} />
+    </MemoryRouter>,
+    new QueryClient(),
   );
   await screen.findByRole("link", { name: /Configuration/ });
   await screen.findByRole("link", { name: /Runners/ });
@@ -47,12 +47,11 @@ describe("DeploySidebarNav", () => {
     vi.mocked(api.get).mockImplementation((url: string, ...rest) =>
       url === "/api/projects" ? new Promise((resolve) => (projectsArrive = () => resolve({ data: [] }))) : answer(url, ...rest),
     );
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <Nav collapsed={false} />
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter>
+        <Nav collapsed={false} />
+      </MemoryRouter>,
+      new QueryClient(),
     );
     await waitFor(() => expect(vi.mocked(api.get).mock.calls.some(([url]) => url === "/api/machines")).toBe(true));
     expect(screen.queryByRole("group", { name: "Workspace" })).not.toBeInTheDocument();
@@ -92,12 +91,11 @@ describe("DeploySidebarNav", () => {
       if (url === "/api/machines") return { data: [{ id: "m-1", name: "box" }] };
       return { data: { role_name: "Member", permissions: [] } };
     });
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter>
-          <Nav collapsed={false} />
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter>
+        <Nav collapsed={false} />
+      </MemoryRouter>,
+      new QueryClient(),
     );
 
     await screen.findByRole("link", { name: /Runners/ });
@@ -116,12 +114,11 @@ describe("DeploySidebarNav", () => {
       return { data: { role_name: "Member", permissions: ["topology:read"] } };
     });
     const client = new QueryClient();
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter>
-          <Nav collapsed={false} />
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter>
+        <Nav collapsed={false} />
+      </MemoryRouter>,
+      client,
     );
 
     await screen.findByRole("link", { name: /Topology/ });

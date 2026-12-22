@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
 import { LoginPage } from "@/pages/LoginPage";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useSignInReturnStore } from "@/stores/signInReturnStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({
   post: vi.fn(),
@@ -31,16 +31,12 @@ vi.mock("@/api/client", () => ({
   joinAPIURL: (path: string) => `http://localhost:8080${path}`,
 }));
 
-const renderPage = (initialEntries: string[] = ["/login"]) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={initialEntries}>
-        <LoginPage />
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderPage = (initialEntries: string[] = ["/login"]) =>
+  renderWithClient(
+    <MemoryRouter initialEntries={initialEntries}>
+      <LoginPage />
+    </MemoryRouter>,
   );
-};
 
 describe("LoginPage", () => {
   beforeEach(() => {
@@ -130,16 +126,13 @@ describe("LoginPage", () => {
 
   it("returns to the page that sent the person to sign in, once", async () => {
     useSignInReturnStore.setState({ path: "/oauth/authorize?client_id=c1" });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/login?token=tok-server"]}>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/oauth/authorize" element={<p>consent page</p>} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter initialEntries={["/login?token=tok-server"]}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/oauth/authorize" element={<p>consent page</p>} />
+        </Routes>
+      </MemoryRouter>,
     );
     expect(await screen.findByText("consent page")).toBeInTheDocument();
     expect(useSignInReturnStore.getState().path).toBeNull();

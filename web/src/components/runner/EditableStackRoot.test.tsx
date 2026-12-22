@@ -1,10 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EditableStackRoot } from "@/components/runner/EditableStackRoot";
 import { resetViewer, viewer } from "@/test/viewerActions";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ patch: vi.fn(), toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -13,11 +13,7 @@ vi.mock("sonner", () => ({ toast: mocks.toast }));
 vi.mock("@/hooks/useActionState", async () => (await import("@/test/viewerActions")).mockedActionState);
 
 const renderField = (actions = ["machines:see", "machines:write"]) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <EditableStackRoot machine={{ id: "m-1", stack_root: "/data/nexul", actions }} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<EditableStackRoot machine={{ id: "m-1", stack_root: "/data/nexul", actions }} />);
 
 describe("EditableStackRoot", () => {
   beforeEach(() => {

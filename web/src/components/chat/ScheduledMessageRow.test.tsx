@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ScheduledMessageRow } from "@/components/chat/ScheduledMessageRow";
 import { ScheduledMessagesBar } from "@/components/chat/ScheduledMessagesBar";
 import { api } from "@/api/client";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(), post: vi.fn() }, errorMessage: (e: Error) => e.message }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -29,15 +30,14 @@ const scheduled: ScheduledMessage = {
 };
 
 const renderRow = (row = scheduled) =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <TooltipProvider delayDuration={0}>
-        <ContextAwareConfirmation.ConfirmationRoot />
-        <ul>
-          <ScheduledMessageRow scheduled={row} />
-        </ul>
-      </TooltipProvider>
-    </QueryClientProvider>,
+  renderWithClient(
+    <TooltipProvider delayDuration={0}>
+      <ContextAwareConfirmation.ConfirmationRoot />
+      <ul>
+        <ScheduledMessageRow scheduled={row} />
+      </ul>
+    </TooltipProvider>,
+    new QueryClient(),
   );
 
 beforeEach(() => {
@@ -78,13 +78,12 @@ it("posts again for a second press made on purpose, since the list it names is r
     return { data: { id: `m-${stored.updated_at}`, conversation_id: "c-1" } };
   });
   const user = userEvent.setup();
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <TooltipProvider delayDuration={0}>
-        <ContextAwareConfirmation.ConfirmationRoot />
-        <ScheduledMessagesBar conversationId="c-1" />
-      </TooltipProvider>
-    </QueryClientProvider>,
+  renderWithClient(
+    <TooltipProvider delayDuration={0}>
+      <ContextAwareConfirmation.ConfirmationRoot />
+      <ScheduledMessagesBar conversationId="c-1" />
+    </TooltipProvider>,
+    new QueryClient(),
   );
 
   for (const sent of [1, 2]) {

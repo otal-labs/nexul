@@ -13,6 +13,7 @@ import { useSidebarStore } from "@/stores/sidebarStore";
 import { useVoiceCallStore } from "@/stores/voiceCallStore";
 import { useVoiceOccupancyStore } from "@/stores/voiceOccupancyStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -43,22 +44,18 @@ const peopleResponse = {
   ],
 };
 
-const renderSection = (collapsed = false, path = "/") => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <ContextAwareConfirmation.ConfirmationRoot />
-        <ChatSidebarSection collapsed={collapsed} />
-        <Routes>
-          <Route path="/" element={null} />
-          <Route path="/acme/chat" element={<div>chat-home</div>} />
-          <Route path="/acme/chat/:conversationId" element={<div>chat-page</div>} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderSection = (collapsed = false, path = "/") =>
+  renderWithClient(
+    <MemoryRouter initialEntries={[path]}>
+      <ContextAwareConfirmation.ConfirmationRoot />
+      <ChatSidebarSection collapsed={collapsed} />
+      <Routes>
+        <Route path="/" element={null} />
+        <Route path="/acme/chat" element={<div>chat-home</div>} />
+        <Route path="/acme/chat/:conversationId" element={<div>chat-page</div>} />
+      </Routes>
+    </MemoryRouter>,
   );
-};
 
 beforeEach(() => {
   permissions = ["chat:write", "channels:write"];

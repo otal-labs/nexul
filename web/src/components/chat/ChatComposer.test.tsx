@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -8,6 +8,7 @@ import { api } from "@/api/client";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { useAgentStreamStore } from "@/stores/agentStreamStore";
 import { useChatDraftStore } from "@/stores/chatDraftStore";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
@@ -26,7 +27,7 @@ const people = {
 };
 
 const renderComposer = (onSend = vi.fn(async () => {})) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -140,12 +141,7 @@ describe("ChatComposer", () => {
       url.includes("/plays/applicable") ? { data: [{ id: "p1", label: "Fix it" }, { id: "p2", label: "Review it" }] } : { data: people },
     );
     const user = userEvent.setup();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <ChatComposer workspaceId="ws-1" conversationId="c-1" ticketProjectId="pr-1" onSend={vi.fn(async () => {})} />
-      </QueryClientProvider>,
-    );
+    renderWithClient(<ChatComposer workspaceId="ws-1" conversationId="c-1" ticketProjectId="pr-1" onSend={vi.fn(async () => {})} />);
     const input = screen.getByLabelText("Message");
     await user.type(input, "@Agent f");
     expect(await screen.findByRole("option", { name: /Fix it/ })).toBeInTheDocument();

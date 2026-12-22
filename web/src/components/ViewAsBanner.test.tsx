@@ -1,24 +1,24 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ViewAsBanner } from "@/components/ViewAsBanner";
 import { useViewAsStore } from "@/stores/viewAsStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() }, errorMessage: vi.fn() }));
 
 const Where = () => <p>at {useLocation().pathname}</p>;
 
 const renderBanner = () =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={["/acme"]}>
-        <ViewAsBanner />
-        <Where />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter initialEntries={["/acme"]}>
+      <ViewAsBanner />
+      <Where />
+    </MemoryRouter>,
+    new QueryClient(),
   );
 
 describe("ViewAsBanner", () => {

@@ -1,9 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RunCapsButton } from "@/components/agent/RunCapsButton";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), held: [] as string[] }));
 vi.mock("@/api/client", () => ({ api: { get: mocks.get }, errorMessage: vi.fn() }));
@@ -13,11 +13,7 @@ vi.mock("@/hooks/WorkspaceHooks", async (importOriginal) => ({
 }));
 
 const renderButton = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RunCapsButton />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<RunCapsButton />);
 
 beforeEach(() => {
   mocks.get.mockReset();

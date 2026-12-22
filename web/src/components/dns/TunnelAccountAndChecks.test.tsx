@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
@@ -8,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TunnelDeployStep } from "@/components/dns/TunnelDeployStep";
 import { TunnelHostnameStep } from "@/components/dns/TunnelHostnameStep";
 import { pickOption } from "@/test/pickOption";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -32,14 +32,7 @@ const zones = [
   { id: "z-otal", name: "example.com", account_id: "acct-otal", account_name: "Acme Hosting" },
 ];
 
-const wrap = (ui: ReactNode) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>{ui}</MemoryRouter>
-    </QueryClientProvider>,
-  );
-};
+const wrap = (ui: ReactNode) => renderWithClient(<MemoryRouter>{ui}</MemoryRouter>);
 
 describe("tunnel account and checks", () => {
   beforeEach(() => {

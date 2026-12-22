@@ -1,5 +1,5 @@
-import { act, render } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
@@ -7,6 +7,7 @@ import type { LiveSocket } from "@nexul/client-core/liveSocket";
 
 import { useLiveEvents } from "@/hooks/useLiveEvents";
 import { isStale } from "@/test/followFrame";
+import { renderWithClient } from "@/test/renderWithClient";
 
 class FakeSocket implements LiveSocket {
   onopen: ((ev: unknown) => void) | null = null;
@@ -32,12 +33,11 @@ const connect = async (client: QueryClient) => {
     sockets.push(s);
     return s;
   };
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <Live wsFactory={wsFactory} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter>
+      <Live wsFactory={wsFactory} />
+    </MemoryRouter>,
+    client,
   );
   await vi.waitFor(() => expect(sockets[0]?.onmessage).toBeTruthy());
   return (topic: string, payload: unknown) => act(() => sockets[0]!.onmessage?.({ data: JSON.stringify({ topic, type: "event", payload }) }));
@@ -72,12 +72,11 @@ describe("the live socket", () => {
       sockets.push(s);
       return s;
     };
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter>
-          <Live wsFactory={wsFactory} />
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter>
+        <Live wsFactory={wsFactory} />
+      </MemoryRouter>,
+      client,
     );
     act(() => sockets[0]!.onopen?.(null));
     expect(isStale(client, ["getTicketsByProject", "p-1"])).toBe(false);

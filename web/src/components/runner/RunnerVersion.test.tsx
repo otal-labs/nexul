@@ -1,19 +1,15 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RunnerVersion } from "@/components/runner/RunnerVersion";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
 vi.mock("@/api/client", () => ({ api: { get: mocks.get } }));
 
 const renderVersion = (version: string) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <RunnerVersion version={version} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<RunnerVersion version={version} />);
 
 describe("RunnerVersion", () => {
   beforeEach(() => {

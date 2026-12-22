@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +8,7 @@ import { ProjectSettingsPage } from "@/pages/ProjectSettingsPage";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { ticketCounts } from "@/test/ticketCounts";
 import { asViewer, memberWho } from "@/test/viewer";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -44,14 +44,12 @@ const serve = (showLocked: boolean) => {
 };
 
 const renderSettings = (path: string) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[`/acme/projects/p-1/settings/${path}`]}>
-        <Routes>
-          <Route path="/acme/projects/:projectId/settings/:section?" element={<ProjectSettingsPage />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+  renderWithClient(
+    <MemoryRouter initialEntries={[`/acme/projects/p-1/settings/${path}`]}>
+      <Routes>
+        <Route path="/acme/projects/:projectId/settings/:section?" element={<ProjectSettingsPage />} />
+      </Routes>
+    </MemoryRouter>,
   );
 
 // Each page of project settings, text a reader still sees, every control that writes, and the row menus whose items do.

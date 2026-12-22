@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +7,7 @@ import { PlaysRailSection } from "@/components/play/PlaysRailSection";
 import type { ListedPlay } from "@/models/Play";
 import type { Ticket } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -34,16 +34,12 @@ const mockApi = (plays: ListedPlay[], permissions = ["plays:run"], resolve: obje
     return { data: [] };
   });
 
-const renderSection = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <PlaysRailSection ticket={ticket} />
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderSection = () =>
+  renderWithClient(
+    <MemoryRouter>
+      <PlaysRailSection ticket={ticket} />
+    </MemoryRouter>,
   );
-};
 
 beforeEach(() => {
   vi.resetAllMocks();

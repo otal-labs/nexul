@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AutomationHostMenu } from "@/components/automationHost/AutomationHostMenu";
 import { resetViewer, viewer } from "@/test/viewerActions";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ delete: vi.fn(), confirm: vi.fn() }));
 
@@ -25,11 +26,7 @@ const host = {
 };
 
 const renderButton = (connected: boolean, actions: string[] = ["machines:see", "machines:write"]) =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <AutomationHostMenu host={{ ...host, connected }} machine={{ actions }} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<AutomationHostMenu host={{ ...host, connected }} machine={{ actions }} />, new QueryClient());
 
 const remove = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(screen.getByRole("button", { name: "More actions for jobs-1" }));
@@ -100,11 +97,7 @@ describe("AutomationHostMenu", () => {
   it("answers to the instance Owner for a host on a machine Nexul doesn't know", async () => {
     viewer.instanceOwner = true;
     const user = userEvent.setup();
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <AutomationHostMenu host={host} />
-      </QueryClientProvider>,
-    );
+    renderWithClient(<AutomationHostMenu host={host} />, new QueryClient());
 
     expect(await remove(user)).not.toHaveAttribute("aria-disabled");
   });

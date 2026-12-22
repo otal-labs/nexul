@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +7,7 @@ import { getTrailKey } from "@/hooks/TrailHooks";
 import type { ActivityEntry, Trail, TrailQuestion } from "@/models/Trail";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import { loadRichtext } from "@/hooks/useRichtext";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -63,13 +63,9 @@ const trail = (overrides: Partial<Trail>): Trail => ({
 
 // live mirrors what TrailDetailBody hands down once a frame overrides the fetched row.
 const renderTranscript = (t: Trail, live: { state: Trail["state"]; question: TrailQuestion | null } = { state: t.state, question: t.question ?? null }) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testClient();
   client.setQueryData([getTrailKey, t.id], t);
-  return render(
-    <QueryClientProvider client={client}>
-      <TrailTranscript trail={t} steps={t.activity} state={live.state} question={live.question} />
-    </QueryClientProvider>,
-  );
+  return renderWithClient(<TrailTranscript trail={t} steps={t.activity} state={live.state} question={live.question} />, client);
 };
 
 beforeEach(() => usePlayRunStore.setState({ frames: {}, steps: {}, activeByTarget: {} }));

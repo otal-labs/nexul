@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +9,7 @@ import { TicketPage } from "@/pageChunks";
 import { useInboxFilterStore } from "@/stores/inboxFilterStore";
 import { useInboxFolderStore } from "@/stores/inboxFolderStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/components/doc/collab/useCollabSession", () => ({
   useCollabSession: () => null,
@@ -78,18 +78,14 @@ const docData = {
   updated_at: "2026-08-02T12:00:00Z",
 };
 
-const renderPage = (path = "/acme/inbox") => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/acme/inbox/:rowKey?/:tab?" element={<InboxPage />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderPage = (path = "/acme/inbox") =>
+  renderWithClient(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/acme/inbox/:rowKey?/:tab?" element={<InboxPage />} />
+      </Routes>
+    </MemoryRouter>,
   );
-};
 
 const mockApiResponse = (url: string) => {
     if (url === "/api/notifications") return Promise.resolve({ data: [ticketNotification, docNotification] });
@@ -175,15 +171,13 @@ describe("InboxPage", () => {
     const notice = { ...ticketNotification, id: "n4", kind: "meeting.invited", subject_type: "meeting", subject_id: "m-1", subject_title: "Standup" };
     vi.mocked(api.get).mockImplementation((url: string) => (url === "/api/notifications" ? Promise.resolve({ data: [notice] }) : mockApiResponse(url)));
     const Calendar = () => <output aria-label="calendar">{useLocation().pathname + useLocation().search}</output>;
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={["/acme/inbox/n:n4"]}>
-          <Routes>
-            <Route path="/acme/inbox/:rowKey?/:tab?" element={<InboxPage />} />
-            <Route path="/acme/calendar" element={<Calendar />} />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
+    renderWithClient(
+      <MemoryRouter initialEntries={["/acme/inbox/n:n4"]}>
+        <Routes>
+          <Route path="/acme/inbox/:rowKey?/:tab?" element={<InboxPage />} />
+          <Route path="/acme/calendar" element={<Calendar />} />
+        </Routes>
+      </MemoryRouter>,
     );
     expect(await screen.findByLabelText("calendar")).toHaveTextContent("/acme/calendar?meeting=m-1");
   });

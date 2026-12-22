@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -10,6 +9,7 @@ import type { Conversation } from "@nexul/client-core/chat";
 import { api } from "@/api/client";
 import { ChatSidebarSection } from "@/components/sidebar/ChatSidebarSection";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
@@ -45,22 +45,18 @@ const channel = (overrides: Partial<Conversation>): Conversation => ({
 let conversations: Conversation[] = [];
 let permissions: string[] = [];
 
-const renderSidebar = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/acme/chat/c5"]}>
-        <ContextAwareConfirmation.ConfirmationRoot />
-        <ChatSidebarSection collapsed={false} />
-        <Routes>
-          <Route path="/acme/chat" element={<div>chat-home</div>} />
-          <Route path="/acme/chat/dm-bob" element={<div>dm-with-bob</div>} />
-          <Route path="/acme/chat/:conversationId" element={<div>chat-page</div>} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderSidebar = () =>
+  renderWithClient(
+    <MemoryRouter initialEntries={["/acme/chat/c5"]}>
+      <ContextAwareConfirmation.ConfirmationRoot />
+      <ChatSidebarSection collapsed={false} />
+      <Routes>
+        <Route path="/acme/chat" element={<div>chat-home</div>} />
+        <Route path="/acme/chat/dm-bob" element={<div>dm-with-bob</div>} />
+        <Route path="/acme/chat/:conversationId" element={<div>chat-page</div>} />
+      </Routes>
+    </MemoryRouter>,
   );
-};
 
 const user = () => userEvent.setup();
 

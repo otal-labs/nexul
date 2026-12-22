@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +7,7 @@ import { AutomationKind, AutomationVersionStatus } from "@/enums/Automation";
 import { AutomationPage } from "@/pages/AutomationPage";
 import { commandLine } from "@/test/commandLine";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -41,16 +41,13 @@ const routeFor = (endpoints: Record<string, unknown>) => (url: string) => {
 };
 
 const renderPage = (endpoints: Record<string, unknown>, route = "/automations/a1") => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   mocks.get.mockImplementation(routeFor(endpoints));
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[route]}>
-        <Routes>
-          <Route path="/automations/:id/:tab?" element={<AutomationPage />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+  return renderWithClient(
+    <MemoryRouter initialEntries={[route]}>
+      <Routes>
+        <Route path="/automations/:id/:tab?" element={<AutomationPage />} />
+      </Routes>
+    </MemoryRouter>,
   );
 };
 

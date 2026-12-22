@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +10,7 @@ import { useBoardStore } from "@/stores/boardStore";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import type { BoardStatus } from "@/models/Status";
 import type { Ticket, TicketStatus } from "@/models/Ticket";
+import { renderWithClient } from "@/test/renderWithClient";
 
 // TicketCard (T10) fetches ticket types and label colors via TanStack Query, so every render
 // needs a QueryClient ancestor; empty-array responses suffice since this file asserts on swimlane layout, not badge colors (see TicketCard.test.tsx).
@@ -59,29 +59,25 @@ const lane = (categoryId: string | null, tickets: Ticket[]): Swimlane => ({
   tickets,
 });
 
-const renderSection = (props: Partial<Parameters<typeof SwimlaneSection>[0]> = {}, path = "/board/WEB") => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <BoardCardProvider projectId="p-1">
-        <MemoryRouter initialEntries={[path]}>
-          <Routes>
-            <Route
-              path="/board/:projectId"
-              element={
-                <SwimlaneSection
-                  lane={lane("c-1", [ticket("t-1", "Fix login", "open")])}
-                  columns={columns}
-                  {...props}
-                />
-              }
-            />
-          </Routes>
-        </MemoryRouter>
-      </BoardCardProvider>
-    </QueryClientProvider>,
+const renderSection = (props: Partial<Parameters<typeof SwimlaneSection>[0]> = {}, path = "/board/WEB") =>
+  renderWithClient(
+    <BoardCardProvider projectId="p-1">
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route
+            path="/board/:projectId"
+            element={
+              <SwimlaneSection
+                lane={lane("c-1", [ticket("t-1", "Fix login", "open")])}
+                columns={columns}
+                {...props}
+              />
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </BoardCardProvider>,
   );
-};
 
 describe("SwimlaneSection", () => {
   // The board store is module-global and persisted; reset so a collapse in one test can't leak into the next.

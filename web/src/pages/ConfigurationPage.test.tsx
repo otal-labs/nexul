@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConfigurationPage } from "@/pages/ConfigurationPage";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -44,18 +44,14 @@ const mockGet = (url: string) => {
 };
 
 // Sections render one at a time off the path, so each test opens the page on the section it exercises.
-const renderPage = (route = "/configuration") => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[route]}>
-        <Routes>
-          <Route path="/configuration/:section?" element={<ConfigurationPage />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderPage = (route = "/configuration") =>
+  renderWithClient(
+    <MemoryRouter initialEntries={[route]}>
+      <Routes>
+        <Route path="/configuration/:section?" element={<ConfigurationPage />} />
+      </Routes>
+    </MemoryRouter>,
   );
-};
 
 describe("ConfigurationPage mention chip layout gating", () => {
   beforeEach(() => {

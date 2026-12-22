@@ -1,10 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DnsTrialBanner } from "@/components/DnsTrialBanner";
 import { resetViewer, viewer } from "@/test/viewerActions";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -31,14 +31,7 @@ const failed = {
   left: ["exposure app.example.com", "gateway on host1"],
 };
 
-const renderBanner = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <DnsTrialBanner />
-    </QueryClientProvider>,
-  );
-};
+const renderBanner = () => renderWithClient(<DnsTrialBanner />);
 
 describe("DnsTrialBanner", () => {
   beforeEach(() => {

@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AutomationConfigForm } from "@/components/automation/AutomationConfigForm";
 import { AutomationKind } from "@/enums/Automation";
 import type { Automation } from "@/models/Automation";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
 
@@ -50,7 +51,7 @@ const automation = (): Automation => ({
 });
 
 const renderForm = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testClient();
   const form = (shown: Automation) => (
     <QueryClientProvider client={client}>
       <AutomationConfigForm automation={shown} />
@@ -130,12 +131,7 @@ describe("AutomationConfigForm", () => {
       },
       config_values: { onlyFailures: false, limit: 3 },
     };
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <AutomationConfigForm automation={typed} />
-      </QueryClientProvider>,
-    );
+    renderWithClient(<AutomationConfigForm automation={typed} />);
 
     await user.click(screen.getByRole("switch", { name: "Only failures" }));
     await user.clear(screen.getByLabelText("Limit"));
@@ -148,13 +144,8 @@ describe("AutomationConfigForm", () => {
   });
 
   it("shows a no-config message when the schema has no fields", () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const bare: Automation = { ...automation(), config_schema: { properties: {} } };
-    render(
-      <QueryClientProvider client={client}>
-        <AutomationConfigForm automation={bare} />
-      </QueryClientProvider>,
-    );
+    renderWithClient(<AutomationConfigForm automation={bare} />);
 
     expect(screen.getByText("Its code declares none.")).toBeInTheDocument();
   });

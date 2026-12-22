@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +8,7 @@ import { startOver } from "@/lib/startOver";
 import { InvitePreviewPage } from "@/pages/InvitePreviewPage";
 import { useInvitationTokenStore } from "@/stores/invitationTokenStore";
 import { useSessionStore } from "@/stores/sessionStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn() }));
 const originalLocation = window.location;
@@ -18,7 +18,9 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const GONE = "This invitation has been deleted or has expired";
 
-const renderPage = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[`/invite${window.location.hash}`]}><Routes><Route path="/invite" element={<InvitePreviewPage />} /><Route path="/" element={<div>home</div>} /><Route path="/login" element={<div>sign-in page</div>} /></Routes></MemoryRouter></QueryClientProvider>);
+const renderPage = () => renderWithClient(
+  <MemoryRouter initialEntries={[`/invite${window.location.hash}`]}><Routes><Route path="/invite" element={<InvitePreviewPage />} /><Route path="/" element={<div>home</div>} /><Route path="/login" element={<div>sign-in page</div>} /></Routes></MemoryRouter>,
+);
 
 describe("InvitePreviewPage", () => {
   afterEach(() => {
