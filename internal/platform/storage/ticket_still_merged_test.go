@@ -329,3 +329,45 @@ func TestUnmerge_ARecordThatNotesNoChanges_KeepsThePriorityAPersonSetWhenTheFirs
 		})
 	}
 }
+
+// Found by TestCopies_AfterRenamesAndMoves_SayWhatIsSoNow: the merge record kept the repository's old name.
+func TestUnmerge_ItsRepositoryRenamedMeanwhile_TakesItsPullRequestAndBranchBack(t *testing.T) {
+	f := newMergeFixture(t)
+	ref := tickets.PRRef{Owner: "acme", Repo: "web", Number: 7}
+	require.NoError(t, f.svc.LinkPR(person(), f.dup.ID, ref))
+	require.NoError(t, f.svc.LinkBranch(person(), f.dup.ID, "acme", "web", "fix-login"))
+	_, err := f.svc.Merge(person(), f.dup.ID, f.keep.ID)
+	require.NoError(t, err)
+	require.NoError(t, f.s.Projects.RenameRepo(t.Context(), "acme", "web", "globex", "shop"))
+
+	require.NoError(t, f.svc.Unmerge(identitytest.OwnDevice(person()), f.dup.ID))
+	prs, branches, err := f.svc.ListLinks(person(), f.dup.ID)
+	require.NoError(t, err)
+	require.Equal(t, "globex/shop", prs[0].Owner+"/"+prs[0].Repo)
+	require.Equal(t, "globex/shop", branches[0].Owner+"/"+branches[0].Repo)
+	prs, branches, err = f.svc.ListLinks(person(), f.keep.ID)
+	require.NoError(t, err)
+	require.Empty(t, prs)
+	require.Empty(t, branches)
+}
+
+func TestUnmerge_TheSurvivorLinkedTheSameUnderTheRepositorysNewName_KeepsItsOwn(t *testing.T) {
+	f := newMergeFixture(t)
+	for id, repo := range map[string]string{f.keep.ID: "shop", f.dup.ID: "web"} {
+		require.NoError(t, f.svc.LinkPR(person(), id, tickets.PRRef{Owner: "acme", Repo: repo, Number: 7}))
+		require.NoError(t, f.svc.LinkBranch(person(), id, "acme", repo, "fix-login"))
+	}
+	_, err := f.svc.Merge(person(), f.dup.ID, f.keep.ID)
+	require.NoError(t, err)
+	require.NoError(t, f.s.Projects.RenameRepo(t.Context(), "acme", "web", "acme", "shop"))
+	require.NoError(t, f.svc.Unmerge(identitytest.OwnDevice(person()), f.dup.ID))
+
+	for _, id := range []string{f.keep.ID, f.dup.ID} {
+		prs, branches, err := f.svc.ListLinks(person(), id)
+		require.NoError(t, err)
+		require.Len(t, prs, 1)
+		require.Equal(t, "shop", prs[0].Repo)
+		require.Len(t, branches, 1)
+		require.Equal(t, "shop", branches[0].Repo)
+	}
+}

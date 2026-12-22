@@ -324,6 +324,77 @@ func (q *Queries) GetTicketThreadID(ctx context.Context, ticketID sql.NullString
 	return id, err
 }
 
+const listBranchLinksOfRepo = `-- name: ListBranchLinksOfRepo :many
+SELECT ticket_id, branch_owner, branch_repo, branch_name, linked_at FROM ticket_branch_links WHERE lower(branch_owner) = lower(?1) AND lower(branch_repo) = lower(?2)
+`
+
+type ListBranchLinksOfRepoParams struct {
+	Owner string
+	Repo  string
+}
+
+func (q *Queries) ListBranchLinksOfRepo(ctx context.Context, arg ListBranchLinksOfRepoParams) ([]TicketBranchLink, error) {
+	rows, err := q.db.QueryContext(ctx, listBranchLinksOfRepo, arg.Owner, arg.Repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TicketBranchLink
+	for rows.Next() {
+		var i TicketBranchLink
+		if err := rows.Scan(
+			&i.TicketID,
+			&i.BranchOwner,
+			&i.BranchRepo,
+			&i.BranchName,
+			&i.LinkedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMergesNaming = `-- name: ListMergesNaming :many
+SELECT ticket_id, moved FROM ticket_merges WHERE state = 'merged' AND instr(lower(moved), lower(?1)) > 0
+`
+
+type ListMergesNamingRow struct {
+	TicketID string
+	Moved    string
+}
+
+// The merge records that may name something, by its name in their JSON.
+func (q *Queries) ListMergesNaming(ctx context.Context, name string) ([]ListMergesNamingRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMergesNaming, name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMergesNamingRow
+	for rows.Next() {
+		var i ListMergesNamingRow
+		if err := rows.Scan(&i.TicketID, &i.Moved); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOtherMergesInto = `-- name: ListOtherMergesInto :many
 SELECT m.ticket_id, m.moved, t.priority, t.doc_id, t.reporter_kind = 'email' AS mailed,
        t.reporter_kind, t.reporter_login, t.reporter_automation_id, t.reporter_automation_name, t.reporter_source,
@@ -383,6 +454,47 @@ func (q *Queries) ListOtherMergesInto(ctx context.Context, arg ListOtherMergesIn
 			&i.ReleaseID,
 			&i.Labels,
 			&i.People,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPRLinksOfRepo = `-- name: ListPRLinksOfRepo :many
+SELECT ticket_id, pr_owner, pr_repo, pr_number, pr_title, pr_sha, linked_at, pr_state FROM ticket_pr_links WHERE lower(pr_owner) = lower(?1) AND lower(pr_repo) = lower(?2)
+`
+
+type ListPRLinksOfRepoParams struct {
+	Owner string
+	Repo  string
+}
+
+func (q *Queries) ListPRLinksOfRepo(ctx context.Context, arg ListPRLinksOfRepoParams) ([]TicketPrLink, error) {
+	rows, err := q.db.QueryContext(ctx, listPRLinksOfRepo, arg.Owner, arg.Repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TicketPrLink
+	for rows.Next() {
+		var i TicketPrLink
+		if err := rows.Scan(
+			&i.TicketID,
+			&i.PrOwner,
+			&i.PrRepo,
+			&i.PrNumber,
+			&i.PrTitle,
+			&i.PrSha,
+			&i.LinkedAt,
+			&i.PrState,
 		); err != nil {
 			return nil, err
 		}

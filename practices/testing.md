@@ -329,6 +329,7 @@ skipped and lint errors do not.
 | Writes on tickets, boards, merges, releases, claims, intake and asks that start at one moment end as they would one after another in some order | `server/cmd/overlap_property_test.go` |
 | A catalog topic reaches exactly the phone queries that declare it | the per-topic table test in `native/src/hooks/useLiveEvents.test.tsx` |
 | Phone icons import by path; the SDK's event types import as types only | `no-restricted-imports` in `native/eslint.config.js` |
+| A machine's or repository's name, a ticket's column, lane, type and thread, its finish date and a cycle's counts say what is so now, after any renames, moves, merges and unlinks | `internal/platform/storage/copies_property_test.go` |
 | Web text sizes come from the type scale, no component writes its own focus ring, and no `Button` takes a `disabled:opacity-` class | `no-restricted-syntax` in `web/eslint.config.js` |
 | Phone text sizes come from the type scale, and no `Button` takes an `opacity-` class | `no-restricted-syntax` in `native/eslint.config.js` |
 | No arbitrary colour class (`bg-[#…]`, `text-[color-mix(…)]`) and no colour literal in a `style` or SVG colour prop, outside the listed palette files | `colourSyntax` and `paletteFiles` in `web/eslint.config.js`; `colourSyntax` in `native/eslint.config.js` |

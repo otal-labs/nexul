@@ -433,6 +433,7 @@ func (r *ProjectsRepo) RenameRepo(ctx context.Context, oldOwner, oldName, newOwn
 			func() error { return q.RenameStacksBuildRepo(ctx, sqlcgen.RenameStacksBuildRepoParams(p)) },
 			func() error { return q.RenameTicketPRLinksRepo(ctx, sqlcgen.RenameTicketPRLinksRepoParams(p)) },
 			func() error { return q.RenameTicketBranchLinksRepo(ctx, sqlcgen.RenameTicketBranchLinksRepoParams(p)) },
+			func() error { return renameRepoInMerges(ctx, q, oldOwner+"/"+oldName, newOwner+"/"+newName) },
 			func() error { return q.RenameTicketPRReviewsRepo(ctx, sqlcgen.RenameTicketPRReviewsRepoParams(p)) },
 			func() error { return q.RenameCodeReviewsRepo(ctx, sqlcgen.RenameCodeReviewsRepoParams(p)) },
 			func() error { return q.RenameDocsGitMirrorRepo(ctx, sqlcgen.RenameDocsGitMirrorRepoParams(p)) },
