@@ -43,6 +43,8 @@ type ReviewFolders interface {
 // Repo is the consumer-side persistence contract for chat; mutations carry outbox events.
 type Repo interface {
 	// CreateConversation surfaces a duplicate channel/thread as ErrConflict; callers re-fetch instead of failing.
+	// ThreadWorkspace is the workspace c belongs in: that of the ticket, doc or project it is a thread of, else c's own.
+	ThreadWorkspace(ctx context.Context, c *Conversation) (string, error)
 	CreateConversation(ctx context.Context, c *Conversation, participantIDs []string, evts ...eventbus.OutboxEvent) error
 	GetConversation(ctx context.Context, id string) (*Conversation, error)
 	// RenameConversation surfaces a duplicate channel name as ErrConflict, the same as CreateConversation.

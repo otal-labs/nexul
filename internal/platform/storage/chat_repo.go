@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -32,7 +33,13 @@ type ChatRepo struct {
 func (r *ChatRepo) CreateConversation(ctx context.Context, c *chat.Conversation, participantIDs []string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		err := q.CreateConversation(ctx, sqlcgen.CreateConversationParams{
+		// Read again here, so a ticket moving meanwhile cannot leave its new thread in the workspace it left.
+		home, err := threadWorkspace(ctx, q, c)
+		if err != nil {
+			return err
+		}
+		c.WorkspaceID = home
+		err = q.CreateConversation(ctx, sqlcgen.CreateConversationParams{
 			ID: c.ID, WorkspaceID: c.WorkspaceID, Kind: string(c.Kind), Name: c.Name,
 			TicketID:        sql.NullString{String: c.TicketID, Valid: c.TicketID != ""},
 			DocID:           sql.NullString{String: c.DocID, Valid: c.DocID != ""},
@@ -49,6 +56,19 @@ func (r *ChatRepo) CreateConversation(ctx context.Context, c *chat.Conversation,
 		}
 		return enqueueChatOutbox(ctx, tx, evts)
 	})
+}
+
+// ThreadWorkspace is where c belongs: a thread's is its ticket's, doc's or project's; any other conversation keeps its own.
+func (r *ChatRepo) ThreadWorkspace(ctx context.Context, c *chat.Conversation) (string, error) {
+	return threadWorkspace(ctx, r.q, c)
+}
+
+func threadWorkspace(ctx context.Context, q *sqlcgen.Queries, c *chat.Conversation) (string, error) {
+	home, err := q.ThreadWorkspace(ctx, sqlcgen.ThreadWorkspaceParams{TicketID: c.TicketID, DocID: c.DocID, ProjectID: c.ProjectID})
+	if err != nil {
+		return "", fmt.Errorf("workspace of thread %s: %w", c.ID, err)
+	}
+	return cmp.Or(home, c.WorkspaceID), nil
 }
 
 func insertParticipants(ctx context.Context, q *sqlcgen.Queries, conversationID string, userIDs []string, at time.Time) error {

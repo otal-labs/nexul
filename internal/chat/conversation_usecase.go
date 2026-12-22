@@ -421,7 +421,13 @@ func (s *Service) requireConversation(ctx context.Context, conversationID, calle
 }
 
 // createConversation is the shared create-and-enqueue path for CreateChannel/CreateDM/GetOrCreateTicketThread.
+// A thread opens in the workspace of what it is about, whichever one the caller named.
 func (s *Service) createConversation(ctx context.Context, c *Conversation, participantIDs []string) (*Conversation, error) {
+	home, err := s.repo.ThreadWorkspace(ctx, c)
+	if err != nil {
+		return nil, fmt.Errorf("create %s conversation: %w", c.Kind, err)
+	}
+	c.WorkspaceID = home
 	now := s.now().UTC()
 	c.ID = ids.New()
 	c.CreatedAt = now

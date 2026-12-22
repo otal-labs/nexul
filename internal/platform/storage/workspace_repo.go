@@ -468,6 +468,10 @@ func (r *ProjectsRepo) MoveTicket(ctx context.Context, ticketID, projectID strin
 		if n == 0 {
 			return fmt.Errorf("move ticket %s to project %s: %w", ticketID, projectID, apperrs.ErrNotFound)
 		}
+		// The thread's workspace decides whose automations, webhooks and chat list get its messages.
+		if err := q.MoveTicketThread(ctx, sqlcgen.MoveTicketThreadParams{ProjectID: projectID, TicketID: nullString(ticketID)}); err != nil {
+			return fmt.Errorf("move the thread of ticket %s: %w", ticketID, err)
+		}
 		err = q.DeleteTicketReleaseOutsideWorkspace(ctx, sqlcgen.DeleteTicketReleaseOutsideWorkspaceParams{TicketID: ticketID, ProjectID: projectID})
 		if err != nil {
 			return fmt.Errorf("take ticket %s out of a release of its old workspace: %w", ticketID, err)

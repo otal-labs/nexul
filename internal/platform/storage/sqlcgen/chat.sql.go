@@ -1375,6 +1375,21 @@ func (q *Queries) MarkRead(ctx context.Context, arg MarkReadParams) error {
 	return err
 }
 
+const moveTicketThread = `-- name: MoveTicketThread :exec
+UPDATE conversations SET workspace_id = (SELECT p.workspace_id FROM projects p WHERE p.id = ?1)
+WHERE kind = 'ticket_thread' AND ticket_id = ?2
+`
+
+type MoveTicketThreadParams struct {
+	ProjectID string
+	TicketID  sql.NullString
+}
+
+func (q *Queries) MoveTicketThread(ctx context.Context, arg MoveTicketThreadParams) error {
+	_, err := q.db.ExecContext(ctx, moveTicketThread, arg.ProjectID, arg.TicketID)
+	return err
+}
+
 const renameConversation = `-- name: RenameConversation :execrows
 UPDATE conversations SET name = ?, updated_at = ? WHERE id = ?
 `
@@ -1548,6 +1563,27 @@ func (q *Queries) SetMessageTicket(ctx context.Context, arg SetMessageTicketPara
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const threadWorkspace = `-- name: ThreadWorkspace :one
+SELECT CAST(COALESCE(
+    (SELECT p.workspace_id FROM tickets t JOIN projects p ON p.id = t.project_id WHERE t.id = ?1),
+    (SELECT p.workspace_id FROM docs d JOIN projects p ON p.id = d.project_id WHERE d.id = ?2),
+    (SELECT p.workspace_id FROM projects p WHERE p.id = ?3), '') AS TEXT) AS workspace_id
+`
+
+type ThreadWorkspaceParams struct {
+	TicketID  string
+	DocID     string
+	ProjectID string
+}
+
+// The workspace of the ticket, doc or project a thread is about; empty for a conversation about none of them.
+func (q *Queries) ThreadWorkspace(ctx context.Context, arg ThreadWorkspaceParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, threadWorkspace, arg.TicketID, arg.DocID, arg.ProjectID)
+	var workspace_id string
+	err := row.Scan(&workspace_id)
+	return workspace_id, err
 }
 
 const touchNoteMessage = `-- name: TouchNoteMessage :execrows

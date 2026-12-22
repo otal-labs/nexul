@@ -39,6 +39,7 @@ type fakeRepo struct {
 	audits        []string
 
 	createConversationErr error
+	threadWorkspaceErr    error
 	createMessageErr      error
 	updateMessageErr      error
 	deleteMessageErr      error
@@ -57,6 +58,10 @@ func newFakeRepo() *fakeRepo {
 		files:         map[string]*NoteFile{},
 		scheduled:     map[string]*ScheduledMessage{},
 	}
+}
+
+func (f *fakeRepo) ThreadWorkspace(_ context.Context, c *Conversation) (string, error) {
+	return c.WorkspaceID, f.threadWorkspaceErr
 }
 
 func (f *fakeRepo) CreateConversation(_ context.Context, c *Conversation, participantIDs []string, evts ...eventbus.OutboxEvent) error {
@@ -1108,6 +1113,13 @@ func TestGetOrCreateInterviewThread(t *testing.T) {
 		repo.createConversationErr = errors.New("disk full")
 		_, err := newTestService(repo).GetOrCreateInterviewThread(context.Background(), "w-1", "p-1", "u-1")
 		require.ErrorContains(t, err, "disk full")
+	})
+	t.Run("a workspace that cannot be read opens no thread", func(t *testing.T) {
+		repo := newFakeRepo()
+		repo.threadWorkspaceErr = errors.New("db down")
+		_, err := newTestService(repo).GetOrCreateInterviewThread(context.Background(), "w-1", "p-1", "u-1")
+		require.ErrorContains(t, err, "db down")
+		assert.Empty(t, repo.conversations)
 	})
 }
 

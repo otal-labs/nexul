@@ -191,6 +191,11 @@ WHERE (kind = 'ticket_thread' AND ticket_id IS NULL) OR (kind = 'doc_thread' AND
 -- why: A conversation's members are its workspace's; a project from another workspace shows it to the wrong people.
 SELECT c.id FROM conversations c JOIN projects p ON p.id = c.project_id WHERE p.workspace_id <> c.workspace_id;
 
+-- name: conversations_ticket_in_workspace
+-- why: A ticket thread's workspace decides whose automations and webhooks get its messages; another one gets their text.
+SELECT c.id FROM conversations c JOIN tickets t ON t.id = c.ticket_id JOIN projects p ON p.id = t.project_id
+WHERE c.kind = 'ticket_thread' AND p.workspace_id <> c.workspace_id;
+
 -- name: conversations_one_general
 -- why: Each workspace has one general channel that new members join.
 SELECT workspace_id FROM conversations WHERE is_general = 1 GROUP BY workspace_id HAVING COUNT(*) > 1;

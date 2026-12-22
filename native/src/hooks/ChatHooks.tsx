@@ -37,8 +37,17 @@ const conversationsQuery = defineQuery({
     "chat.conversation.members_changed": { key: (p) => p.workspace_id },
     // The frame carries the new title, so a rename retitles its doc thread in place and the list never downloads again.
     "doc.updated": { patch: (client, p) => retitleDocThreads(client, p.doc.id, p.doc.title) },
+    // A ticket's thread follows it into another workspace, so the list showing it and the one gaining it reread.
+    "ticket.project_changed": { patch: (client, p) => rereadMovedThread(client, p.ticket_id) },
   },
 });
+
+const rereadMovedThread = (client: QueryClient, ticketId: string) => {
+  const listed = client
+    .getQueriesData<Conversation[]>({ queryKey: [getChatConversationsKey] })
+    .some(([, list]) => list?.some((c) => c.ticket_id === ticketId));
+  void client.invalidateQueries({ queryKey: [getChatConversationsKey], predicate: () => listed });
+};
 
 const retitleDocThreads = (client: QueryClient, docId: string, title: string) =>
   client.setQueriesData<Conversation[]>({ queryKey: [getChatConversationsKey] }, (list) =>
