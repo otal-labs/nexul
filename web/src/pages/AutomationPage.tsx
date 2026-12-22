@@ -15,6 +15,7 @@ import { AutomationKind } from "@/enums/Automation";
 import { useFetchAutomation } from "@/hooks/AutomationHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
+import { isMissing } from "@/utils/isMissing";
 
 export const AutomationPage = () => {
   const { id } = useParams<{ id: string }>();
@@ -28,7 +29,7 @@ export const AutomationPage = () => {
     <Container className="py-8">
       {isPending && <LoadingDisplay />}
       {error && <DetailErrorDisplay error={error} />}
-      {automation && (
+      {automation && !isMissing(error) && (
         <div className="space-y-6">
           <AutomationDetailHeader automation={automation} />
           <PageTabs
