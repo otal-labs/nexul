@@ -365,6 +365,35 @@ func (q *Queries) JoinTrial(ctx context.Context, arg JoinTrialParams) (int64, er
 	return result.RowsAffected()
 }
 
+const keepOpenTrials = `-- name: KeepOpenTrials :many
+UPDATE dns_trials SET state = 'confirmed', settled_at = ? WHERE state IN ('pending', 'reverting') RETURNING id
+`
+
+// In a restored copy, before a server opens it: nobody settled these there, so settled_by stays empty. The copy may be
+// on an older schema, so it returns no column added since.
+func (q *Queries) KeepOpenTrials(ctx context.Context, settledAt int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, keepOpenTrials, settledAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const keepPendingTrials = `-- name: KeepPendingTrials :many
 UPDATE dns_trials SET state = 'confirmed', settled_by = ?, settled_at = ? WHERE state = 'pending' AND deadline > ? RETURNING id, gateway_id, exposure_id, label, actor_id, state, keep_record, keep_stack, prev_route, removed, deadline, settled_by, settled_at, created_at
 `

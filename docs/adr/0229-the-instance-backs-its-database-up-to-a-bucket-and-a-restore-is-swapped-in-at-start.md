@@ -29,7 +29,9 @@ deleted. Each instance stamps an id of its own, made with its first settings, in
 instances in one folder neither collide nor count each other's. A restored database carries its source's id and rows,
 and the source may still be running (a restore drill on a second machine), so the swap itself gives it a new id and
 marks every row found before any server opens it: a restored instance never overwrites or deletes anything from
-before the restore.
+before the restore. For the same reason the swap keeps every DNS change that was on trial in the copy (ADR 0299): past
+its deadline there, the first pass would undo at the provider what someone has kept since. Queued mail and webhook
+deliveries are left as they are and go out again.
 
 **Restore is staged, then swapped in before the database is opened.** Replacing the file under a running server is
 unsound, so a restore never does. The copy is downloaded, checked (integrity, schema, checksum) and placed beside the

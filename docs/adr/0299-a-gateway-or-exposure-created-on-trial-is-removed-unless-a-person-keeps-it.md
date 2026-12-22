@@ -59,7 +59,7 @@ setting's window, and Nexul removes what it created unless a person keeps it in 
   `dns_trials`, never polling; at start it reads the stored deadlines. A restart past a deadline reverts at once.
 - **Recorded.** Every trial ends in `confirmed`, `reverted` or `failed` (a failed one again after a retry), and the transaction that ends it writes
   its audit row: a keep names the person, a revert (`system`) names the trial, whose create it undid, what it removed
-  and what it kept. Each row a revert deletes is noted on the trial in the delete's own transaction, so a revert that
+  and what it kept. A restore keeps the trials still open in its copy, and its rows (`system`) say so. Each row a revert deletes is noted on the trial in the delete's own transaction, so a revert that
   finishes after a restart still names what the pass before it removed. `dns.trial_changed` (pending, confirmed,
   reverted, failed) drives the live banner and automations.
 - **MCP text.** Both create tools say a trial may apply, and the topic joins the event list a tool advertises, which

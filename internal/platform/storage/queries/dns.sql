@@ -142,6 +142,11 @@ SELECT CAST(COALESCE(MIN(deadline), 0) AS INTEGER) FROM dns_trials WHERE state =
 -- name: BringTrialForward :exec
 UPDATE dns_trials SET deadline = sqlc.arg(now) WHERE id = sqlc.arg(id) AND state = 'reverting' AND deadline > sqlc.arg(now);
 
+-- name: KeepOpenTrials :many
+-- In a restored copy, before a server opens it: nobody settled these there, so settled_by stays empty. The copy may be
+-- on an older schema, so it returns no column added since.
+UPDATE dns_trials SET state = 'confirmed', settled_at = ? WHERE state IN ('pending', 'reverting') RETURNING id;
+
 -- name: SettleTrial :execrows
 UPDATE dns_trials SET state = sqlc.arg(to_state), settled_by = sqlc.arg(settled_by), settled_at = sqlc.arg(settled_at)
 WHERE id = sqlc.arg(id) AND state = sqlc.arg(from_state);
