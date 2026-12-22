@@ -21,7 +21,11 @@ import (
 func TestBoot_TheRunnerHandlerListensBeforeTheRelayRuns(t *testing.T) {
 	t.Parallel()
 	db := migrated.DB(t)
-	_, err := db.Exec(`INSERT INTO outbox (id, topic, payload, created_at, published) VALUES ('row-1', 'deploy.requested', ?, unixepoch(), 0)`,
+	_, err := db.Exec(`INSERT INTO stacks (id, name, slug, machine, strategy, created_at, updated_at) VALUES ('s-1', 'api', 'api', 'box', 'run', 1, 1)`)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO deploys (id, stack_id, service, target, image, status, strategy, created_at, updated_at) VALUES ('d-1', 's-1', 'api', 'box', 'api:1', 'pending', 'run', 1, 1)`)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO outbox (id, topic, payload, created_at, published) VALUES ('row-1', 'deploy.requested', ?, unixepoch(), 0)`,
 		[]byte(`{"id":"d-1","kind":"deploy","service":"api","image":"api:1"}`))
 	require.NoError(t, err)
 

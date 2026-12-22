@@ -82,6 +82,8 @@ type Client struct {
 	jobCancel context.CancelFunc
 	// jobDone closes once the newest job has returned, which a cancelled one does some time after its cancel.
 	jobDone chan struct{}
+	// stackDone is jobDone of the newest job of each stack, by slug.
+	stackDone map[string]chan struct{}
 	// pendingUpdate holds an update frame that arrived mid-job; applied once the job's result frame is sent.
 	pendingUpdate *Frame
 	// writeMu serializes writes: a websocket.Conn allows only one writer at a time.
@@ -133,7 +135,7 @@ func NewClient(cfg ClientConfig) *Client {
 	if cfg.BackoffMax <= 0 {
 		cfg.BackoffMax = 30 * time.Second
 	}
-	c := &Client{cfg: cfg, log: cfg.Logger, hb: cfg.HeartbeatInterval, logs: map[string]context.CancelFunc{}, shells: map[string]context.CancelFunc{}, dial: (&net.Dialer{}).DialContext, findT3: findT3, findT3Desktop: findT3Desktop, dockerFacts: dockerFacts, logEvery: logFlushEvery, requestEvery: requestCountsEvery}
+	c := &Client{cfg: cfg, log: cfg.Logger, hb: cfg.HeartbeatInterval, logs: map[string]context.CancelFunc{}, shells: map[string]context.CancelFunc{}, stackDone: map[string]chan struct{}{}, dial: (&net.Dialer{}).DialContext, findT3: findT3, findT3Desktop: findT3Desktop, dockerFacts: dockerFacts, logEvery: logFlushEvery, requestEvery: requestCountsEvery}
 	c.t3 = newT3Keeper(c.t3Probe, c.restartT3, cfg.Logger)
 	c.t3.supervised = cfg.T3Supervised
 	return c
@@ -322,8 +324,7 @@ func (c *Client) handleFrame(streamCtx, ctx context.Context, conn *websocket.Con
 		// Inline, not a goroutine: two changes in a row must land in the order they were sent.
 		c.setRoutes(ctx, conn, frame)
 	case FrameStackTeardown:
-		// Inline for the same reason: a teardown must finish before the deploy that reuses its slug starts.
-		c.teardownStack(ctx, conn, frame)
+		c.startTeardown(ctx, conn, frame)
 	case FrameUpdate:
 		go c.handleUpdate(ctx, frame)
 	case FrameLogsRequest:
@@ -351,13 +352,12 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 	c.jobCancel = jobCancel
 	last, done := c.jobDone, make(chan struct{})
 	c.jobDone = done
+	c.stackDone[f.StackSlug] = done
 	c.mu.Unlock()
 	run := func(job func()) {
 		logging.Go(c.log, "runner job", func() {
 			defer close(done)
-			if last != nil {
-				<-last
-			}
+			awaitJob(last)
 			job()
 		})
 	}
@@ -435,6 +435,29 @@ func (c *Client) setRoutes(ctx context.Context, conn *websocket.Conn, f Frame) {
 	ctx, cancel := context.WithTimeout(ctx, setRoutesTimeout)
 	defer cancel()
 	c.cfg.Executor.SetRoutes(ctx, f.GatewayContainer, f.GatewayRoutes, func(fr Frame) { c.sendFrame(ctx, conn, fr) })
+}
+
+// startTeardown removes a deleted stack's containers once the stack's own job has returned, or that job could start one
+// after them. The next job waits for the teardown, since its stack may reuse the slug. It outlives the connection: the
+// server sends a teardown once.
+func (c *Client) startTeardown(ctx context.Context, conn *websocket.Conn, f Frame) {
+	c.mu.Lock()
+	own, last, done := c.stackDone[f.StackSlug], c.jobDone, make(chan struct{})
+	c.jobDone = done
+	c.stackDone[f.StackSlug] = done
+	c.mu.Unlock()
+	logging.Go(c.log, "runner teardown", func() {
+		defer close(done)
+		awaitJob(own)
+		c.teardownStack(context.WithoutCancel(ctx), conn, f)
+		awaitJob(last)
+	})
+}
+
+func awaitJob(done chan struct{}) {
+	if done != nil {
+		<-done
+	}
 }
 
 func (c *Client) teardownStack(ctx context.Context, conn *websocket.Conn, f Frame) {

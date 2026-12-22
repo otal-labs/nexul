@@ -20,8 +20,8 @@ import (
 type fakeTeardownRepo struct {
 	mu                 sync.Mutex
 	rows               map[string][]Frame
+	savedAt            time.Time // when every row was saved; zero is long ago
 	saveErr, deleteErr error
-	afterDelete        func()
 }
 
 func newFakeTeardownRepo() *fakeTeardownRepo { return &fakeTeardownRepo{rows: map[string][]Frame{}} }
@@ -36,10 +36,14 @@ func (f *fakeTeardownRepo) Save(_ context.Context, machine string, fr Frame) err
 	return nil
 }
 
-func (f *fakeTeardownRepo) List(_ context.Context, machine string) ([]Frame, error) {
+func (f *fakeTeardownRepo) List(_ context.Context, machine string) ([]KeptTeardown, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]Frame(nil), f.rows[machine]...), nil
+	var out []KeptTeardown
+	for _, fr := range f.rows[machine] {
+		out = append(out, KeptTeardown{Slug: fr.StackSlug, Strategy: fr.Strategy, SavedAt: f.savedAt})
+	}
+	return out, nil
 }
 
 func (f *fakeTeardownRepo) Delete(_ context.Context, machine, slug string) error {
@@ -55,9 +59,6 @@ func (f *fakeTeardownRepo) Delete(_ context.Context, machine, slug string) error
 		}
 	}
 	f.rows[machine] = kept
-	if f.afterDelete != nil {
-		f.afterDelete()
-	}
 	return nil
 }
 
@@ -166,7 +167,9 @@ func TestHandler_StackDeleted_TheMachinesRunnerGetsOneTeardown(t *testing.T) {
 			assert.Equal(t, Frame{Type: FrameStackTeardown, StackSlug: "edge", Strategy: tc.strategy}, got)
 			require.NoError(t, stackDeleted(t, h, StackDeletedEvent{Machine: "host2", Slug: "marker", Strategy: tc.strategy, Managed: true}))
 			assert.Equal(t, "marker", readTeardownFrame(t, ctx, other).StackSlug, "a runner on another machine hears only its own machine's teardown")
-			assert.Zero(t, store.total())
+			require.NoError(t, wsjson.Write(ctx, target, Frame{Type: FrameStackTeardownResult, StackSlug: "edge", Status: BuildStatusFailed, Error: "no such project"}))
+			eventually(t, 2*time.Second, func() bool { return len(store.waiting("host1")) == 0 })
+			assert.Len(t, store.waiting("host2"), 1, "kept until its runner answers")
 		})
 	}
 }
@@ -198,7 +201,11 @@ func TestHandler_StackDeleted_AnOfflineMachineIsTornDownWhenItsRunnerConnects(t 
 
 	assert.Equal(t, Frame{Type: FrameStackTeardown, StackSlug: "edge", Strategy: "run"}, readTeardownFrame(t, ctx, conn))
 	assert.Equal(t, Frame{Type: FrameStackTeardown, StackSlug: "shop", Strategy: "compose"}, readTeardownFrame(t, ctx, conn), "in the order they were deleted")
-	eventually(t, time.Second, func() bool { return len(store.waiting("host1")) == 0 })
+	require.Len(t, store.waiting("host1"), 2, "kept until answered")
+	for _, slug := range []string{"edge", "shop"} {
+		require.NoError(t, wsjson.Write(ctx, conn, Frame{Type: FrameStackTeardownResult, StackSlug: slug, Status: BuildStatusSuccess}))
+	}
+	eventually(t, 2*time.Second, func() bool { return len(store.waiting("host1")) == 0 })
 }
 
 func TestHandler_StackDeleted_AFailedSendIsKeptForTheNextConnect(t *testing.T) {
@@ -225,40 +232,17 @@ func TestHandler_StackDeleted_AStoreErrorIsLoggedNotFatal(t *testing.T) {
 	require.NoError(t, stackDeleted(t, noStore, StackDeletedEvent{Machine: "host1", Slug: "edge", Strategy: "run", Managed: true}))
 }
 
-func TestHandler_FlushTeardowns_StopsAtTheFirstFailedSendAndKeepsTheRest(t *testing.T) {
+func TestHandler_FlushTeardowns_StopsAtTheFirstFailedSendAndKeepsThemAll(t *testing.T) {
 	store := newFakeTeardownRepo()
 	h := newTeardownHandler(newFakeRunnerRepo(), store)
-	for _, slug := range []string{"edge", "shop", "api"} {
+	for _, slug := range []string{"edge", "shop"} {
 		require.NoError(t, store.Save(t.Context(), "host1", Frame{Type: FrameStackTeardown, StackSlug: slug, Strategy: "run"}))
 	}
-	c, runnersEnd := openConn(t, "host1")
-	store.afterDelete = func() { _ = c.ws.CloseNow() } //nolint:errcheck // a close error says nothing about what the test checks
 
-	h.flushTeardowns(t.Context(), c)
+	h.flushTeardowns(t.Context(), closedConn(t, "host1"))
 
-	assert.Equal(t, "edge", readTeardownFrame(t, t.Context(), runnersEnd).StackSlug)
-	waiting := store.waiting("host1")
-	require.Len(t, waiting, 2, "the one that was sent is dropped")
-	assert.Equal(t, []string{"shop", "api"}, []string{waiting[0].StackSlug, waiting[1].StackSlug})
-}
-
-func TestHandler_FlushTeardowns_AStoreErrorSendsNothingMore(t *testing.T) {
-	t.Run("a delete that fails stops before the next teardown", func(t *testing.T) {
-		store := newFakeTeardownRepo()
-		h := newTeardownHandler(newFakeRunnerRepo(), store)
-		for _, slug := range []string{"edge", "shop"} {
-			require.NoError(t, store.Save(t.Context(), "host1", Frame{Type: FrameStackTeardown, StackSlug: slug, Strategy: "run"}))
-		}
-		store.deleteErr = errors.New("database is locked")
-		c, runnersEnd := openConn(t, "host1")
-
-		h.flushTeardowns(t.Context(), c)
-		require.NoError(t, h.sendFrame(t.Context(), c, Frame{Type: FrameStackTeardown, StackSlug: "marker", Strategy: "run"}))
-
-		assert.Equal(t, "edge", readTeardownFrame(t, t.Context(), runnersEnd).StackSlug)
-		assert.Equal(t, "marker", readTeardownFrame(t, t.Context(), runnersEnd).StackSlug, "the second teardown waits until the first is dropped")
-		assert.Len(t, store.waiting("host1"), 2)
-	})
+	assert.Len(t, store.waiting("host1"), 2)
+	assert.Nil(t, h.teardowns[teardownKey{"host1", "shop"}], "the second was not tried")
 }
 
 func TestClient_ExecutesStackTeardown(t *testing.T) {
@@ -324,4 +308,253 @@ func TestShellExecutor_Teardown_RunsTheStacksOwnCommand(t *testing.T) {
 			assert.Equal(t, tc.status, last.Status)
 		})
 	}
+}
+
+// A deleted stack's deploys end before its teardown goes out, wherever they are; other deploys stay, one of a new stack
+// that reuses the name included.
+func TestHandler_StackDeleted_ItsDeploysEndBeforeItsTeardownIsSent(t *testing.T) {
+	bus := newFakeBus()
+	envs := &goneStacks{gone: map[string]bool{"d-running": true, "d-queued": true}}
+	h := newTestHandler(bus, newFakeRunnerRepo(), func(c *HandlerConfig) { c.Teardowns, c.Envs = newFakeTeardownRepo(), envs })
+	idle, _ := openConn(t, "prod")
+	idle.id = "r-idle"
+	idle.managers = nil
+	h.conns[idle.id] = idle
+	c, peer := openConn(t, "prod")
+	c.id = "r-running"
+	h.conns[c.id] = c
+	deployOf := func(id, slug, machine string) DeployRequestedEvent {
+		return DeployRequestedEvent{ID: id, Kind: RequestDeploy, Service: slug, Image: "acme/api:1", StackSlug: slug, Target: machine}
+	}
+	running := deployOf("d-running", "api", "prod")
+	c.setJob(&running, time.Now())
+	h.pending = []DeployRequestedEvent{deployOf("d-queued", "api", "prod"), deployOf("d-new-stack", "api", "prod"), deployOf("d-elsewhere", "api", "staging"), deployOf("d-other", "web", "prod")}
+
+	require.NoError(t, h.handleStackDeleted(t.Context(), eventbus.Event{Payload: mustJSON(t, StackDeletedEvent{Machine: "prod", Slug: "api", Strategy: "run", Managed: true})}))
+
+	assert.Equal(t, Frame{Type: FrameCancel, ID: "d-running"}, *readFrame(t, peer, 2*time.Second))
+	assert.Equal(t, FrameStackTeardown, readFrame(t, peer, 2*time.Second).Type, "to the runner still stopping the deploy, not the idle one")
+	assert.ElementsMatch(t, []DeployStatusChangedEvent{
+		{ID: "d-running", Status: DeployStatusFailed, Error: DeployErrorCancelled}, {ID: "d-queued", Status: DeployStatusFailed, Error: DeployErrorCancelled},
+	}, statusEvents(t, bus))
+	var left []string
+	for _, q := range h.Queue() {
+		left = append(left, q.ID)
+	}
+	assert.Equal(t, []string{"d-new-stack", "d-elsewhere", "d-other"}, left)
+}
+
+// goneStacks answers not found for the deploys whose stack was deleted.
+type goneStacks struct{ gone map[string]bool }
+
+func (g *goneStacks) ResolveEnv(_ context.Context, deployID string) (map[string]string, error) {
+	if g.gone[deployID] {
+		return nil, apperrs.ErrNotFound
+	}
+	return map[string]string{}, nil
+}
+
+func TestHandler_Request_OfADeletedStackEndsAtOnce(t *testing.T) {
+	bus := newFakeBus()
+	h := newTestHandler(bus, newFakeRunnerRepo(), func(c *HandlerConfig) { c.Envs = &goneStacks{gone: map[string]bool{"d-1": true}} })
+	require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, DeployRequestedEvent{ID: "d-1", Kind: RequestDeploy, Service: "api", Image: "acme/api:1"})}))
+	assert.Empty(t, h.Queue())
+	got := statusEvents(t, bus)
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Error, "the stack was deleted")
+}
+
+// orderExecutor writes down when each piece of work returns; a build returns once let go.
+type orderExecutor struct {
+	fakeExecutor
+	letGo map[string]chan struct{}
+	done  chan string
+}
+
+func (e *orderExecutor) Build(_ context.Context, req DeployRequestedEvent, _ func(Frame)) {
+	<-e.letGo[req.ID]
+	e.done <- req.ID
+}
+
+func (e *orderExecutor) Teardown(context.Context, string, string, func(Frame)) { e.done <- "teardown" }
+
+func TestClient_StackTeardown_WaitsForTheStacksOwnJobAndHoldsUpTheNext(t *testing.T) {
+	exec := &orderExecutor{letGo: map[string]chan struct{}{"d-api": make(chan struct{}), "d-web": make(chan struct{}), "d-next": make(chan struct{})}, done: make(chan string, 4)}
+	c := NewClient(ClientConfig{Executor: exec, Logger: testLogger()})
+	build := func(id, slug string) {
+		c.startJob(t.Context(), nil, Frame{Type: FrameAssignBuild, ID: id, StackSlug: slug})
+	}
+	teardown := func(slug string) { c.startTeardown(t.Context(), nil, Frame{Type: FrameStackTeardown, StackSlug: slug}) }
+
+	build("d-api", "api")
+	c.cancelJob("d-api")
+	teardown("api")
+	close(exec.letGo["d-api"])
+	assert.Equal(t, "d-api", <-exec.done, "a container it starts last still goes with the teardown")
+	assert.Equal(t, "teardown", <-exec.done)
+
+	build("d-web", "web")
+	teardown("api")
+	assert.Equal(t, "teardown", <-exec.done, "another stack's build does not hold it up")
+	close(exec.letGo["d-next"])
+	build("d-next", "api")
+	close(exec.letGo["d-web"])
+	assert.Equal(t, "d-web", <-exec.done, "the next job starts after both")
+	assert.Equal(t, "d-next", <-exec.done)
+}
+
+// heldSlug is a handler on a clock the test moves, with connected runners on host1 and one deploy of the slug "api" queued
+// after its teardown was handed out.
+type heldSlug struct {
+	*Handler
+	now   time.Time
+	store *fakeTeardownRepo
+	conns map[string]*runnerConn
+	peers map[string]*websocket.Conn
+}
+
+func newHeldSlug(t *testing.T, store *fakeTeardownRepo, runners ...string) *heldSlug {
+	t.Helper()
+	s := &heldSlug{now: time.Now(), store: store, conns: map[string]*runnerConn{}, peers: map[string]*websocket.Conn{}}
+	s.Handler = newTestHandler(newFakeBus(), newFakeRunnerRepo(), func(c *HandlerConfig) {
+		c.Teardowns = store
+		c.Now = func() time.Time { return s.now }
+	})
+	for _, id := range runners {
+		s.connect(t, id)
+	}
+	return s
+}
+
+// connect gives the runner id a new connection, as a runner that comes back has, and sends it what is kept for it.
+func (s *heldSlug) connect(t *testing.T, id string) {
+	t.Helper()
+	c, peer := openConn(t, "host1")
+	c.id, c.name = id, id
+	s.conns[id], s.peers[id] = c, peer
+	s.mu.Lock()
+	s.Handler.conns[id] = c
+	s.mu.Unlock()
+	s.flushTeardowns(t.Context(), c)
+}
+
+func (s *heldSlug) disconnect(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.Handler.conns, id)
+}
+
+func (s *heldSlug) deleteStack(t *testing.T) {
+	t.Helper()
+	require.NoError(t, stackDeleted(t, s.Handler, StackDeletedEvent{Machine: "host1", Slug: "api", Strategy: "run", Managed: true}))
+}
+
+func (s *heldSlug) answer(t *testing.T, id string) {
+	t.Helper()
+	require.NoError(t, s.dispatchFrame(t.Context(), s.conns[id], Frame{Type: FrameStackTeardownResult, StackSlug: "api", Status: BuildStatusSuccess}))
+}
+
+// mayDeploy reports whether the runner is offered a deploy of the slug; it takes none.
+func (s *heldSlug) mayDeploy(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.holds(s.conns[id], DeployRequestedEvent{ID: "d-new", StackSlug: "api"})
+}
+
+func TestHandler_StackDeleted_ItsNameWaitsForTheRunnerThatHasTheTeardown(t *testing.T) {
+	// The one runner connected when the stack is deleted has the teardown; the other joins after.
+	start := func(t *testing.T) *heldSlug {
+		s := newHeldSlug(t, newFakeTeardownRepo(), "r-1")
+		s.deleteStack(t)
+		s.connect(t, "r-2")
+		require.True(t, s.mayDeploy("r-1"), "it starts nothing before its teardown is done")
+		require.False(t, s.mayDeploy("r-2"))
+		return s
+	}
+	t.Run("until it answers", func(t *testing.T) {
+		s := start(t)
+		s.answer(t, "r-1")
+		assert.True(t, s.mayDeploy("r-2"))
+		assert.Zero(t, s.store.total())
+	})
+	t.Run("another stack's deploy does not wait", func(t *testing.T) {
+		s := start(t)
+		assert.False(t, s.holds(s.conns["r-2"], DeployRequestedEvent{ID: "d-web", StackSlug: "web"}))
+	})
+	t.Run("a lost answer holds nothing for good", func(t *testing.T) {
+		s := start(t)
+		s.now = s.now.Add(teardownHold)
+		assert.True(t, s.mayDeploy("r-2"))
+	})
+	t.Run("while it is away, and it is asked again when it is back", func(t *testing.T) {
+		s := start(t)
+		s.disconnect("r-1")
+		assert.False(t, s.mayDeploy("r-2"), "it goes on without a connection")
+		s.connect(t, "r-1")
+		assert.Equal(t, "api", readTeardownFrame(t, t.Context(), s.peers["r-1"]).StackSlug)
+		assert.True(t, s.mayDeploy("r-1"))
+		assert.False(t, s.mayDeploy("r-2"))
+		s.answer(t, "r-1")
+		assert.True(t, s.mayDeploy("r-2"))
+	})
+	t.Run("through both of two teardowns", func(t *testing.T) {
+		s := start(t)
+		s.deleteStack(t)
+		s.answer(t, "r-1")
+		assert.False(t, s.mayDeploy("r-2"), "the second is not done")
+		s.answer(t, "r-1")
+		assert.True(t, s.mayDeploy("r-2"))
+	})
+	t.Run("and one the other runner gets meanwhile lets go of neither", func(t *testing.T) {
+		s := start(t)
+		s.disconnect("r-1")
+		s.deleteStack(t)
+		s.answer(t, "r-2")
+		assert.False(t, s.mayDeploy("r-2"), "the first runner may still be at its own")
+		s.now = s.now.Add(teardownHold)
+		assert.True(t, s.mayDeploy("r-2"))
+	})
+	t.Run("a deploy that reuses the name ends the asking", func(t *testing.T) {
+		s := start(t)
+		s.pending = []DeployRequestedEvent{{ID: "d-new", Kind: RequestDeploy, Service: "api", Image: "acme/api:1", StackSlug: "api", Target: "host1"}}
+		s.dispatchPending(t.Context(), s.conns["r-2"])
+		require.Len(t, s.Queue(), 1, "not to the other runner")
+		s.dispatchPending(t.Context(), s.conns["r-1"])
+		require.Empty(t, s.Queue())
+		assert.Zero(t, s.store.total(), "sent again, it would remove the new stack's container")
+	})
+	t.Run("a name that cannot be cleared is not deployed yet", func(t *testing.T) {
+		s := start(t)
+		s.store.deleteErr = errors.New("database is locked")
+		s.pending = []DeployRequestedEvent{{ID: "d-new", Kind: RequestDeploy, Service: "api", Image: "acme/api:1", StackSlug: "api", Target: "host1"}}
+		s.dispatchPending(t.Context(), s.conns["r-1"])
+		assert.Len(t, s.Queue(), 1)
+	})
+}
+
+func TestHandler_StackDeleted_ItsNameWaitsAcrossAServerRestart(t *testing.T) {
+	store := newFakeTeardownRepo()
+	store.savedAt = time.Now()
+	require.NoError(t, store.Save(t.Context(), "host1", Frame{Type: FrameStackTeardown, StackSlug: "api", Strategy: "run"}))
+	s := newHeldSlug(t, store, "r-2", "r-1")
+
+	for _, id := range []string{"r-1", "r-2"} {
+		assert.False(t, s.mayDeploy(id), "the last server may have sent it to either")
+	}
+	assert.Equal(t, "api", readTeardownFrame(t, t.Context(), s.peers["r-2"]).StackSlug, "it is sent at once")
+	s.answer(t, "r-2")
+	assert.False(t, s.mayDeploy("r-2"), "that says nothing of the other runner")
+	s.now = store.savedAt.Add(teardownHold)
+	assert.True(t, s.mayDeploy("r-1"))
+	assert.True(t, s.mayDeploy("r-2"))
+}
+
+func TestHandler_StackDeleted_ATeardownNoRunnerWasSentHoldsNothing(t *testing.T) {
+	store := newFakeTeardownRepo()
+	store.savedAt = time.Now()
+	s := newHeldSlug(t, store)
+	s.deleteStack(t)
+	s.connect(t, "r-1")
+	assert.Equal(t, "api", readTeardownFrame(t, t.Context(), s.peers["r-1"]).StackSlug)
+	assert.True(t, s.mayDeploy("r-1"))
 }

@@ -30,7 +30,7 @@ The containers table is read-only. To change a container, change the compose fil
 
 ## Deleting a stack
 
-**Delete stack**, under **Settings → Danger zone**, removes the stack, its hostnames' routes and its services from Nexul, and keeps its deploy history. The machine's runner also removes the stack's containers: it brings a compose project down, or removes a single container. If the runner is offline, it removes them when it next connects, even if the instance restarts first. Volumes, networks and the stack's checkout stay on the machine either way.
+**Delete stack**, under **Settings → Danger zone**, removes the stack, its hostnames' routes and its services from Nexul, and keeps its deploy history. A deploy still under way is cancelled, and ends as failed in that history. The machine's runner also removes the stack's containers, once that deploy has stopped: it brings a compose project down, or removes a single container. If the runner is offline, it removes them when it next connects, even if the instance restarts first. Volumes, networks and the stack's checkout stay on the machine either way.
 
 A stack adopted by [importing what's already running](/docs/guide/runners/#importing-whats-already-running) is the exception. Its containers were started outside Nexul, so deleting the stack leaves them running, and the confirm says so. A branch deployment torn down from its base stack is removed like any other stack.
 

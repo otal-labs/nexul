@@ -1094,6 +1094,9 @@ func (s *Service) reconcileServices(ctx context.Context, deployID string, observ
 	if err != nil {
 		return err
 	}
+	if d.StackID == "" {
+		return nil // the stack was deleted meanwhile, its services with it
+	}
 	existing, err := s.services.ListByStack(ctx, d.StackID)
 	if err != nil {
 		return err
@@ -1119,7 +1122,12 @@ func (s *Service) reconcileServices(ctx context.Context, deployID string, observ
 			return fmt.Errorf("upsert service %s: %w", o.Name, err)
 		}
 	}
-	placeholder, err := s.composePlaceholder(ctx, d.StackID)
+	return s.retireUnseen(ctx, d.StackID, existing, seen, now)
+}
+
+// retireUnseen marks each container missing from a report as stopped, and drops a compose stack's never-run placeholder.
+func (s *Service) retireUnseen(ctx context.Context, stackID string, existing []*Container, seen map[string]bool, now time.Time) error {
+	placeholder, err := s.composePlaceholder(ctx, stackID)
 	if err != nil {
 		return err
 	}

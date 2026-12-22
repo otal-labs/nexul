@@ -75,12 +75,18 @@ type UpgradeRepo interface {
 	SetStatus(ctx context.Context, id, status, errMsg string) error
 }
 
-// TeardownRepo keeps the stack teardowns waiting for a machine's runner, so a server restart does not forget them.
+// KeptTeardown is a stack teardown no runner has answered yet, sent or not.
+type KeptTeardown struct {
+	Slug, Strategy string
+	SavedAt        time.Time
+}
+
+// TeardownRepo keeps the stack teardowns no runner has answered, so a server restart does not forget them.
 type TeardownRepo interface {
-	// Save keeps a teardown for machine; saving a slug already waiting replaces its strategy.
+	// Save keeps a teardown for machine; saving a slug already kept replaces its strategy.
 	Save(ctx context.Context, machine string, f Frame) error
-	// List returns machine's waiting teardowns, oldest first.
-	List(ctx context.Context, machine string) ([]Frame, error)
-	// Delete drops the teardown for machine's slug; one that is not waiting is not an error.
+	// List returns machine's kept teardowns, oldest first.
+	List(ctx context.Context, machine string) ([]KeptTeardown, error)
+	// Delete drops the teardown for machine's slug; one that is not kept is not an error.
 	Delete(ctx context.Context, machine, slug string) error
 }

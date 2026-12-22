@@ -93,6 +93,10 @@ func topologyDeployStatusHandler(deploySvc *deploy.Service, topoSvc *topology.Se
 		if err != nil {
 			return err
 		}
+		// A deleted stack has no containers to draw, and its deploy still ends.
+		if d.StackID == "" {
+			return deploySvc.HandleStatusChanged(ctx, ev)
+		}
 		before, err := deploySvc.ListServices(ctx, d.StackID)
 		if err != nil {
 			return err

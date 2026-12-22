@@ -24,12 +24,13 @@ func (q *Queries) DeletePendingStackTeardown(ctx context.Context, arg DeletePend
 }
 
 const listPendingStackTeardowns = `-- name: ListPendingStackTeardowns :many
-SELECT slug, strategy FROM pending_stack_teardowns WHERE machine = ? ORDER BY created_at, slug
+SELECT slug, strategy, created_at FROM pending_stack_teardowns WHERE machine = ? ORDER BY created_at, slug
 `
 
 type ListPendingStackTeardownsRow struct {
-	Slug     string
-	Strategy string
+	Slug      string
+	Strategy  string
+	CreatedAt int64
 }
 
 func (q *Queries) ListPendingStackTeardowns(ctx context.Context, machine string) ([]ListPendingStackTeardownsRow, error) {
@@ -41,7 +42,7 @@ func (q *Queries) ListPendingStackTeardowns(ctx context.Context, machine string)
 	var items []ListPendingStackTeardownsRow
 	for rows.Next() {
 		var i ListPendingStackTeardownsRow
-		if err := rows.Scan(&i.Slug, &i.Strategy); err != nil {
+		if err := rows.Scan(&i.Slug, &i.Strategy, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
