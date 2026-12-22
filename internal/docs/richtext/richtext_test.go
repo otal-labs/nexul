@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/mirrortest"
 )
 
 func TestMarkdownToDoc_BasicStructure(t *testing.T) {
@@ -436,5 +438,13 @@ func TestToMarkdown_ReadsOldChecklistBulletsAsTasks(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
+	}
+}
+
+func TestSnippet_SharedCases_MatchTheClientsCopy(t *testing.T) {
+	cases := mirrortest.Load(t).Snippets
+	require.NotEmpty(t, cases)
+	for _, c := range cases {
+		require.Equal(t, c.Want, Snippet(c.Body, 1000), c.Name)
 	}
 }

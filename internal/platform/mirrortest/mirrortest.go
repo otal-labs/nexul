@@ -1,0 +1,48 @@
+// Package mirrortest reads client-core/testdata/mirrored.json: answers a Go function and the client's copy of it must
+// both give. The web's tests read the same file.
+package mirrortest
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// Answer is one input and what both sides make of it: a body for snippets and titles, a text for slugs.
+type Answer struct {
+	Name string `json:"name"`
+	Body string `json:"body"`
+	Text string `json:"text"`
+	Want string `json:"want"`
+}
+
+// Cases are the shared answers, by what they are answers to.
+type Cases struct {
+	Snippets       []Answer `json:"snippets"`
+	Slugs          []Answer `json:"slugs"`
+	WorkspaceSlugs []Answer `json:"workspaceSlugs"`
+	MessageTitles  []Answer `json:"messageTitles"`
+	ReservedSlugs  []string `json:"reservedSlugs"`
+}
+
+// Load reads the shared answers.
+func Load(t testing.TB) Cases {
+	t.Helper()
+	dir, err := os.Getwd()
+	require.NoError(t, err)
+	// The test runs in its package's folder, somewhere under the module's root.
+	for ; ; dir = filepath.Dir(dir) {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			break
+		}
+		require.NotEqual(t, dir, filepath.Dir(dir), "no go.mod above the test")
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "client-core", "testdata", "mirrored.json"))
+	require.NoError(t, err)
+	var c Cases
+	require.NoError(t, json.Unmarshal(raw, &c))
+	return c
+}
