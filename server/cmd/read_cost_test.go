@@ -11,7 +11,6 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"regexp"
 	"slices"
@@ -329,22 +328,6 @@ func (p *costed) ask(read, user string) readCost {
 		status = http.StatusBadRequest
 	}
 	return readCost{status, int(p.st.Count()), int(p.st.Rows()), rec.Body.Len()}
-}
-
-func callMCP(t *testing.T, h http.Handler, token, method, tool, args string) *httptest.ResponseRecorder {
-	t.Helper()
-	body := `{"jsonrpc":"2.0","id":1,"method":"` + method + `","params":{"name":"` + tool + `","arguments":` + args + `,"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",` +
-		`"io.modelcontextprotocol/clientInfo":{"name":"test","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}}}`
-	req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
-	for name, value := range map[string]string{"Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-		"MCP-Protocol-Version": "2026-07-28", "Mcp-Method": method, "Mcp-Name": tool} {
-		if value != "" {
-			req.Header.Set(name, value)
-		}
-	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	return rec
 }
 
 // toolVariants are the tools toolArgs asks a second way, each as "tool <name>:<variant>".

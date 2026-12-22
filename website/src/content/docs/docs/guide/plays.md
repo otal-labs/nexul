@@ -455,7 +455,7 @@ The runs go one after the other to the first of your own computers that is ready
 
 A run of a case is not a run of the play. It has no trail, posts nothing on the ticket and leaves the play's figures alone, and its Nexul token only reads. The last words of its instructions tell it not to push, open a pull request or write to anyone, but it has a shell on your computer as every run does, so they are not a lock. Its worktree stays in T3 Code until you delete it there.
 
-**Stop** ends a run, for whoever started it or anyone with `plays:write`. A run reads **Stopping** until T3 Code says its agent is over, also after Nexul restarted; while a computer can't be reached it stays that way, and the case starts nothing else. Nexul tries again when the computer is back.
+**Stop** ends a run, for whoever started it or anyone with `plays:write`. A run reads **Stopping** until T3 Code says its agent is over, also after Nexul restarted; while a computer can't be reached it stays that way, and the case starts nothing else. Nexul tries again when the computer is back; removing the computer from Nexul or deleting the case ends the wait. Archiving the workspace stops its cases' runs too.
 
 **Archive** puts a case away and **Show archived cases** brings it back. **Delete** removes it with its copy of the ticket and its results, and stops a run that is going. A play keeps 50 live cases, a case its newest 20 runs, and a case archived over a year ago goes when someone saves the next one. Nothing runs a case but a person's press in the web app: no schedule, no edit and no agent. Agents read a play's cases and results with `play_list` and its id, and with `case_id` the output of your own runs. The phone doesn't show cases.
 

@@ -403,6 +403,9 @@ func (s *Service) Delete(ctx context.Context, workspaceID, id string) error {
 	if err := s.repo.Delete(ctx, id, s.event(TopicDeleted, DeletedEvent{ID: p.ID, Label: p.Label, WorkspaceID: p.WorkspaceID})); err != nil {
 		return fmt.Errorf("delete play %s: %w", id, err)
 	}
+	if s.runner != nil {
+		s.runner.EndCaseRunsOfPlay(ctx, p.ID)
+	}
 	return nil
 }
 

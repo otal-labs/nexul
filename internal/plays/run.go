@@ -350,6 +350,8 @@ type Runner struct {
 	caseStops sync.Map
 	// caseEnding holds the runs whose left agent is being stopped now.
 	caseEnding sync.Map
+	// caseLeftOn holds the computers known to have an agent of a case that could not be stopped.
+	caseLeftOn sync.Map
 	projects   ProjectLookup
 	harness    HarnessResolver
 	memories   MemoryReader

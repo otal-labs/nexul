@@ -28,10 +28,10 @@ instructions, and a command's exit code says pass or fail.
 - **Asked again before each run.** The second may start an hour after the press, so the case, the play, the project and the
   person's permission are read again.
 - **An agent is over when T3 Code says so.** Its session and turn go on record before its prompt goes out, in a table that
-  names no other row, so deleting the case, the play or the project loses nothing needed to stop it. A stop, a delete, a
-  closed account and the next start after a restart all take the turn back. One that can't be reached stays on record,
-  its run reads **Stopping**, nothing else of the case starts, and it is tried again when its computer is back. A delete
-  stops what is going first and waits up to ten seconds for it.
+  names no other row, so deleting the case, the play or the project loses nothing needed to stop it. A stop, a delete, an
+  archived workspace, a closed account and the next start after a restart all take the turn back. One that can't be
+  reached stays on record, its run reads **Stopping**, nothing else of the case starts, and it is tried again when its
+  computer is back. A delete stops what is going first and waits up to ten seconds for it.
 - **It is no play run.** A trail posts in the ticket's thread, moves its lanes, counts in the play's figures and wakes auto
   plays, all of which would change the ticket. A case's run is a turn of its own, as a computer's setup is, in a fresh
   worktree, on a `read_only` token (ADR 0228) that ends with it. A run T3 Code started in the project's own folder is not
@@ -44,7 +44,8 @@ instructions, and a command's exit code says pass or fail.
 The tools' text grows by 120 characters, `play_list`'s `case_id` and four words, and its limit by the same.
 
 What this does not stop: the agent has a shell on the computer (ADR 0228), so not pushing and opening no pull request rest
-on its instructions. An agent on a computer that never comes back keeps its case from running until the case is deleted.
+on its instructions. An agent on a computer that never comes back keeps its case from running until that computer is
+removed or the case is deleted.
 One run per version is a weak signal when runs vary, and the guide says so.
 
 Rejected: a trail with a flag that turns off what it sets off, since every reader of trails would have to know the flag;

@@ -137,8 +137,8 @@ func casePrompt(play *Play, c *Case, instructions, person string, handed CaseHan
 
 // caseStop ends one run going, for the person it runs as.
 type caseStop struct {
-	personID, playID, projectID, caseID string
-	cancel                              context.CancelCauseFunc
+	personID, workspaceID, playID, projectID, caseID string
+	cancel                                           context.CancelCauseFunc
 	// ended closes once the run's agent was told to stop and its end is saved.
 	ended <-chan struct{}
 }
@@ -150,7 +150,7 @@ func (r *Runner) startCaseRuns(ctx context.Context, play *Play, c *Case, runs []
 	for i, run := range runs {
 		runCtx, stop := context.WithCancelCause(ctx)
 		stops[i], ends[i] = runCtx, make(chan struct{})
-		r.caseStops.Store(run.ID, caseStop{run.PersonID, play.ID, c.ProjectID, c.ID, stop, ends[i]})
+		r.caseStops.Store(run.ID, caseStop{run.PersonID, play.WorkspaceID, play.ID, c.ProjectID, c.ID, stop, ends[i]})
 	}
 	go func() {
 		defer logging.Recover(r.log, "case runs")
@@ -194,12 +194,13 @@ func (w *caseWork) work(ctx context.Context, before error) error {
 	opening := func(sessionID, turnID string) error {
 		opened = true
 		return r.cases.OpenTurn(context.WithoutCancel(ctx), CaseAgentTurn{RunID: w.run.ID, CaseID: w.c.ID, PersonID: w.turn.PersonID,
-			ComputerID: w.turn.Choice.ComputerID, SessionID: sessionID, TurnID: turnID}, r.now().UTC())
+			ComputerID: w.turn.Choice.ComputerID, SessionID: sessionID, TurnID: turnID, OpenedAt: r.now()})
 	}
 	turnCtx, cancel := context.WithTimeoutCause(ctx, caseTurnLimit, fmt.Errorf("the agent did not finish within %s", caseTurnLimit))
 	folder, err := r.caseAgent.Run(turnCtx, w.turn, opening)
 	cancel()
 	if errors.Is(err, ErrCaseAgentGoing) {
+		r.caseLeftOn.Store(w.turn.Choice.ComputerID, true)
 		// A stopping server lets go of every computer, and the next boot takes this up.
 		if !r.shuttingDown() {
 			r.holdCaseRun(ctx, w.run.ID, w.turn.Choice.ComputerName+" can't be reached, so the agent there may still be going", caseChanged(w.play, w.c))
@@ -279,7 +280,7 @@ func (r *Runner) StopCaseRun(ctx context.Context, runID string) error {
 		return err
 	}
 	action := permissions.PlaysWrite
-	if identity.IsSelf(ctx, run.PersonID) {
+	if isPerson(ctx, run.PersonID) {
 		action = permissions.PlaysRead
 	}
 	c, play, err := r.caseOf(ctx, run.CaseID, action)
@@ -324,7 +325,8 @@ func (r *Runner) EndCaseRunsOf(ctx context.Context, personID string) {
 	r.endCaseRuns(ctx, errCaseAccount, func(s caseStop) bool { return s.personID == personID })
 }
 
-// EndCaseRunsOfPlay ends the case runs going for a play about to be deleted, whose rows go with it.
+// EndCaseRunsOfPlay ends the case runs going for a play being deleted: before its rows go, so they can say so, and after,
+// for a press that landed meanwhile.
 func (r *Runner) EndCaseRunsOfPlay(ctx context.Context, playID string) {
 	r.endCaseRuns(ctx, errCaseDeleted, func(s caseStop) bool { return s.playID == playID })
 }
@@ -339,6 +341,32 @@ func (r *Runner) HandleProjectDeleted(ctx context.Context, ev eventbus.Event) er
 	}
 	r.endCaseRuns(ctx, errCaseDeleted, func(s caseStop) bool { return p.ProjectID != "" && s.projectID == p.ProjectID })
 	return nil
+}
+
+// HandleWorkspaceArchived consumes workspace.archived: nobody can open the workspace, so nobody could stop its agents.
+func (r *Runner) HandleWorkspaceArchived(ctx context.Context, ev eventbus.Event) error {
+	var p struct {
+		WorkspaceID string `json:"workspace_id"`
+	}
+	if err := json.Unmarshal(ev.Payload, &p); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	r.endCaseRuns(ctx, errCaseArchived, func(s caseStop) bool { return p.WorkspaceID != "" && s.workspaceID == p.WorkspaceID })
+	return nil
+}
+
+// HandleComputerRemoved consumes computer.removed: the agents on record there can't be asked any more, so their runs end.
+func (r *Runner) HandleComputerRemoved(ctx context.Context, ev eventbus.Event) error {
+	var p struct {
+		ComputerID string `json:"computer_id"`
+	}
+	if err := json.Unmarshal(ev.Payload, &p); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	if p.ComputerID == "" {
+		return nil
+	}
+	return r.endLeftCases(ctx, p.ComputerID)
 }
 
 // EndCaseRunsAfterRestart ends the runs only the previous process followed, and stops the agents it left going; call it at
@@ -362,6 +390,9 @@ func (r *Runner) endLeftCases(ctx context.Context, computerID string) error {
 	}
 	turns, err := r.cases.Turns(ctx, computerID)
 	if err != nil {
+		if computerID != "" {
+			r.caseLeftOn.Store(computerID, true)
+		}
 		return err
 	}
 	ctx = context.WithoutCancel(ctx)
@@ -375,6 +406,7 @@ func (r *Runner) endLeftCases(ctx context.Context, computerID string) error {
 		logging.Go(r.log, "end a case's agent", func() {
 			defer r.caseEnding.Delete(t.RunID)
 			if err := r.caseAgent.End(ctx, t); err != nil {
+				r.caseLeftOn.Store(t.ComputerID, true)
 				r.log.Warn("plays: a case's agent could not be stopped yet", "run", t.RunID, "computer", t.ComputerID, "error", err)
 				return
 			}
@@ -384,6 +416,16 @@ func (r *Runner) endLeftCases(ctx context.Context, computerID string) error {
 		})
 	}
 	return nil
+}
+
+// caseComputerBack looks for the agents left on computerID when one is known to be: it is asked for every session's news.
+func (r *Runner) caseComputerBack(ctx context.Context, computerID string) {
+	if _, left := r.caseLeftOn.LoadAndDelete(computerID); !left {
+		return
+	}
+	if err := r.endLeftCases(ctx, computerID); err != nil {
+		r.log.Warn("plays: look for the case agents left on a computer", "computer", computerID, "error", err)
+	}
 }
 
 // leftCaseOver forgets an agent that is over and ends its run, unless the case was deleted meanwhile.

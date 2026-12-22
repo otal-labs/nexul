@@ -193,9 +193,9 @@ func (r *PlayCasesRepo) MarkStopping(ctx context.Context, id, reason string, evt
 	})
 }
 
-func (r *PlayCasesRepo) OpenTurn(ctx context.Context, t plays.CaseAgentTurn, at time.Time) error {
+func (r *PlayCasesRepo) OpenTurn(ctx context.Context, t plays.CaseAgentTurn) error {
 	return r.write(ctx, nil, func(q *sqlcgen.Queries) error {
-		n, err := q.OpenCaseTurn(ctx, sqlcgen.OpenCaseTurnParams{RunID: t.RunID, PersonID: t.PersonID, ComputerID: t.ComputerID, SessionID: t.SessionID, TurnID: t.TurnID, OpenedAt: at.Unix()})
+		n, err := q.OpenCaseTurn(ctx, sqlcgen.OpenCaseTurnParams{RunID: t.RunID, PersonID: t.PersonID, ComputerID: t.ComputerID, SessionID: t.SessionID, TurnID: t.TurnID, OpenedAt: t.OpenedAt.Unix()})
 		return affectedOne(n, err, "record the agent of case run %s", t.RunID)
 	})
 }
@@ -207,7 +207,7 @@ func (r *PlayCasesRepo) Turns(ctx context.Context, computerID string) ([]plays.C
 	}
 	out := make([]plays.CaseAgentTurn, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, plays.CaseAgentTurn{RunID: row.RunID, CaseID: row.CaseID, PersonID: row.PersonID, ComputerID: row.ComputerID, SessionID: row.SessionID, TurnID: row.TurnID})
+		out = append(out, plays.CaseAgentTurn{RunID: row.RunID, CaseID: row.CaseID, PersonID: row.PersonID, ComputerID: row.ComputerID, SessionID: row.SessionID, TurnID: row.TurnID, OpenedAt: time.Unix(row.OpenedAt, 0)})
 	}
 	return out, nil
 }

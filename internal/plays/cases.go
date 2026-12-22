@@ -135,7 +135,7 @@ type CaseRunRepo interface {
 	MarkStopping(ctx context.Context, id, reason string, evts ...eventbus.OutboxEvent) error
 	// OpenTurn records an agent before its prompt goes out; ErrNotFound once its run was deleted. Turns are the ones on
 	// record, on one computer or with "" on any, and CloseTurn drops one that is known to be over.
-	OpenTurn(ctx context.Context, t CaseAgentTurn, at time.Time) error
+	OpenTurn(ctx context.Context, t CaseAgentTurn) error
 	Turns(ctx context.Context, computerID string) ([]CaseAgentTurn, error)
 	CloseTurn(ctx context.Context, runID string) error
 	// AfterRestart ends every run going whose agent is over, saying why, and marks the others as stopping.
@@ -154,6 +154,7 @@ type CaseTurn struct {
 // CaseAgentTurn is what it takes to find an agent again: whose computer it is on and the turn it works through.
 type CaseAgentTurn struct {
 	RunID, CaseID, PersonID, ComputerID, SessionID, TurnID string
+	OpenedAt                                               time.Time
 }
 
 // CaseCheck is how a case's check ended; Reason says why it has no verdict, "" when ExitCode is one.
@@ -193,6 +194,7 @@ var (
 	ErrCaseAgentGoing = fmt.Errorf("%w: its agent could not be reached, and may still be going", apperrs.ErrConflict)
 	errCaseStopped    = errors.New("stopped")
 	errCaseDeleted    = errors.New("the case was deleted")
+	errCaseArchived   = errors.New("the workspace was archived")
 	errCaseAccount    = errors.New("the account it ran for was closed")
 	commitHash        = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 )
@@ -252,7 +254,7 @@ func (r *Runner) ListCases(ctx context.Context, playID string, archived bool, w 
 // hideFrom leaves each run's output and reason to whoever ran it, as a command's are (ADR 0209); everyone reads its result.
 func (c *Case) hideFrom(ctx context.Context) {
 	for i := range c.Runs {
-		if !identity.IsSelf(ctx, c.Runs[i].PersonID) {
+		if !isPerson(ctx, c.Runs[i].PersonID) {
 			c.Runs[i].Output, c.Runs[i].Error = "", ""
 		}
 	}
@@ -430,7 +432,12 @@ func (r *Runner) DeleteCase(ctx context.Context, caseID string) error {
 		return err
 	}
 	r.endCaseRuns(ctx, errCaseDeleted, func(s caseStop) bool { return s.caseID == c.ID })
-	return r.cases.DeleteCase(ctx, c.ID, caseChanged(play, c))
+	if err := r.cases.DeleteCase(ctx, c.ID, caseChanged(play, c)); err != nil {
+		return err
+	}
+	// Once more, for a press that landed while the first look waited.
+	r.endCaseRuns(ctx, errCaseDeleted, func(s caseStop) bool { return s.caseID == c.ID })
+	return nil
 }
 
 func caseChanged(play *Play, c *Case) eventbus.OutboxEvent {

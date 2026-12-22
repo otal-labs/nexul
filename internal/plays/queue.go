@@ -270,10 +270,16 @@ func (r *Runner) seenItems(ctx context.Context, workspaceID string, items []*Que
 	return ownersOnly(ctx, slices.DeleteFunc(slices.Clone(items), func(it *QueueItem) bool { return !sees[it.PlayID] }))
 }
 
+// isPerson reports the caller as userID themselves, or their agent: an automation carries its creator's id and is neither.
+func isPerson(ctx context.Context, userID string) bool {
+	a, _ := identity.ActorFromCtx(ctx)
+	return a.Automation == nil && identity.IsSelf(ctx, userID)
+}
+
 // ownersOnly leaves why each computer can't take a run to the person whose computers they are (ADR 0165).
 func ownersOnly(ctx context.Context, items []*QueueItem) []*QueueItem {
 	for _, it := range items {
-		if !identity.IsSelf(ctx, it.PersonID) {
+		if !isPerson(ctx, it.PersonID) {
 			it.WaitingOn = nil
 		}
 	}
