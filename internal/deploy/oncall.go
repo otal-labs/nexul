@@ -243,8 +243,12 @@ func (s *Service) SetOnCallRole(own identity.OwnDevice, projectID, roleID string
 	return s.onCallOf(ctx, projectID)
 }
 
-// RunPages sends each page when it falls due, sleeping until the next one or a commit that may start or stop one.
+// RunPages sends each page when it falls due, sleeping until the next one or a commit that may start or stop one. It first
+// gives the runners runnersBack to say what is up again: a service that came back meanwhile must wake nobody.
 func (s *Service) RunPages(ctx context.Context, commits func() <-chan struct{}, logger *slog.Logger) {
+	if !wake.Sleep(ctx, runnersBack, nil) {
+		return
+	}
 	for {
 		committed := commits()
 		wait, err := s.SendPages(ctx)

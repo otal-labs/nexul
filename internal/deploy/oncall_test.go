@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -447,4 +449,46 @@ func TestOnCall_TellsPeopleARolePutThemOnCall(t *testing.T) {
 	})
 	require.Len(t, saved, 1)
 	assert.Equal(t, "alice", saved[0].ActorID)
+}
+
+// TestRunPages_AfterARestartWaitsForTheRunnersToSayWhatIsDown: a service that came back while the server was down is still
+// on record as down until its machine's runner has connected, and nobody is woken for it.
+func TestRunPages_AfterARestartWaitsForTheRunnersToSayWhatIsDown(t *testing.T) {
+	for name, tt := range map[string]struct {
+		back  bool
+		pages int
+	}{
+		"back meanwhile": {true, 0},
+		"still down":     {false, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newOnCallFixture(t)
+				f.down(t, "o-1", "api")
+				paged, _ := f.pass(t)
+				require.Len(t, paged, 1)
+				f.exec(t, `DELETE FROM outbox`)
+
+				restarted, began := f.now.Add(6*time.Minute), time.Now()
+				deploy.SetClock(f.svc, func() time.Time { return restarted.Add(time.Since(began)) })
+				ctx, stop := context.WithCancel(t.Context())
+				ended := make(chan struct{})
+				go func() {
+					defer close(ended)
+					f.svc.RunPages(ctx, func() <-chan struct{} { return nil }, slog.New(slog.DiscardHandler))
+				}()
+				time.Sleep(10 * time.Second)
+				if tt.back {
+					payload := `{"machine":"m1","states":[{"container":"api","project":"shop","service":"api","state":"running"}]}`
+					require.NoError(t, f.svc.HandleContainerStates(t.Context(), eventbus.Event{ID: "ev", Topic: deploy.TopicRunnerContainerStates, Payload: []byte(payload)}))
+				}
+				time.Sleep(2 * time.Minute)
+				stop()
+				<-ended
+				var sent int
+				require.NoError(t, f.db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM outbox WHERE topic = ?`, deploy.TopicOnCallPaged).Scan(&sent))
+				assert.Equal(t, tt.pages, sent)
+			})
+		})
+	}
 }
