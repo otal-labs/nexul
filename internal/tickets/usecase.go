@@ -1396,8 +1396,13 @@ func (s *Service) UnlinkPR(ctx context.Context, id string, ref PRRef) error {
 	if err := s.announceEvidence(ctx, t); err != nil {
 		return fmt.Errorf("unlink pr from ticket %s: %w", id, err)
 	}
+	return s.settleFinished(ctx, t)
+}
+
+// settleFinished holds a ticket whose pull request links just changed to the rule of evaluateCompletion, either way.
+func (s *Service) settleFinished(ctx context.Context, t *Ticket) error {
 	if t.FinishedAt == nil {
-		return nil
+		return s.evaluateCompletion(ctx, t.ID)
 	}
 	return s.unfinishWithoutMergedPR(ctx, t)
 }

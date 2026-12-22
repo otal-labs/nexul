@@ -17,3 +17,6 @@ because closing the last open PR is as much a state change as merging one.
 Linking a PR reads its state from the git host too, so a PR linked after it
 merged finishes the ticket then, instead of waiting for a webhook that
 already fired.
+
+Taking a link away re-evaluates too, by unlinking a PR or by un-merging a duplicate that brought it: without the last open
+PR the ticket finishes, and without its only merged one it is no longer finished.
