@@ -95,13 +95,17 @@ func (b *Bus) Publish(ctx context.Context, topic string, payload any) error {
 
 // PublishWithID publishes under a caller-supplied ID so a crash-redelivered outbox/dead-letter row still dedupes.
 func (b *Bus) PublishWithID(ctx context.Context, id, topic string, payload any) error {
-	return b.PublishTracked(ctx, id, topic, payload, nil)
+	return b.publishAs(ctx, id, topic, payload, false, nil)
 }
 
-// PublishTracked is PublishWithID that calls settled once every subscriber's chain has returned, with the first
+// PublishTracked is PublishWithID for the outbox's relay, whose events have a row: it calls settled once every subscriber's chain has returned, with the first
 // error one returned, so the outbox marks a row only after its handlers ran; a publish that fails settles with its
 // error. A subscriber that Close stops before it takes the event never settles it.
 func (b *Bus) PublishTracked(ctx context.Context, id, topic string, payload any, settled func(error)) error {
+	return b.publishAs(ctx, id, topic, payload, true, settled)
+}
+
+func (b *Bus) publishAs(ctx context.Context, id, topic string, payload any, logged bool, settled func(error)) error {
 	if id == "" {
 		return settleAll(1, settled).fail(errors.New("eventbus: publish with empty id"))
 	}
@@ -109,7 +113,7 @@ func (b *Bus) PublishTracked(ctx context.Context, id, topic string, payload any,
 	if err != nil {
 		return settleAll(1, settled).fail(err)
 	}
-	ev.ID = id
+	ev.ID, ev.Logged = id, logged
 	return b.publish(ctx, ev, settled)
 }
 

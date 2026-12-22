@@ -57,8 +57,8 @@ writes under its own token, unmarked.
 
 Amended: a dead letter stores no mark, but a replay goes back through the event's outbox row, which does, and that row
 and the handlers' receipts are now kept while the dead letter is, up to 180 days after the event. An event that never
-had a row, published straight on the bus, is replayed there; one that was held or narrowed, or is older than the log
-keeps rows, is refused.
+had a row, published straight on the bus with no hold, says so on its dead letter and is replayed there for as long as
+its receipts are kept. Any other dead letter without a row is refused, whatever took the row.
 
 Rejected: running on whoever filed the ticket, which would spend each reporter's own agent and leaves a synced issue
 or the instance's tickets with nobody; a triage queue page, which the board's backlog column already is for now; a new
