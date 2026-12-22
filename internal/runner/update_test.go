@@ -9,8 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -53,6 +57,15 @@ func writeExe(t *testing.T, content string) string {
 	exe := filepath.Join(t.TempDir(), "runner")
 	require.NoError(t, os.WriteFile(exe, []byte(content), 0o755))
 	return exe
+}
+
+// applyUpdate is what an idle runner does with an update frame.
+func applyUpdate(ctx context.Context, frame Frame, credential, exe string) error {
+	newExe, err := downloadUpdate(ctx, frame, credential, exe)
+	if err != nil {
+		return err
+	}
+	return swapAndReexec(newExe, exe)
 }
 
 func TestApplyUpdate(t *testing.T) {
@@ -146,8 +159,144 @@ func TestApplyUpdate(t *testing.T) {
 
 		frame := Frame{Type: FrameUpdate, Version: "v0.2.0", URL: srv.URL}
 		err := applyUpdate(context.Background(), frame, "s3cr3t", exe)
-		require.Error(t, err)
+		require.ErrorIs(t, err, assert.AnError)
+		got, err := os.ReadFile(exe)
+		require.NoError(t, err, "the service starts what is at this path")
+		assert.Equal(t, "old-binary", string(got))
 	})
+
+	t.Run("a download taken away before the swap leaves the running binary in place", func(t *testing.T) {
+		exe := writeExe(t, "old-binary")
+		require.Error(t, swapAndReexec(exe+".new", exe))
+		got, err := os.ReadFile(exe)
+		require.NoError(t, err)
+		assert.Equal(t, "old-binary", string(got))
+	})
+}
+
+// A reconnecting runner gets the update and then the deploys that waited for it. The deploy starts during the download.
+func TestClient_Update_WaitsForWorkThatStartsDuringItsDownload(t *testing.T) {
+	for name, work := range map[string]func(c *Client, release chan struct{}) (end func()){
+		"a deploy": func(c *Client, release chan struct{}) func() {
+			c.startJob(t.Context(), nil, Frame{Type: FrameAssignDeploy, ID: "d-1"})
+			return func() { c.jobFinished("d-1"); close(release) }
+		},
+		"a cancelled deploy that has not returned": func(c *Client, release chan struct{}) func() {
+			c.startJob(t.Context(), nil, Frame{Type: FrameAssignDeploy, ID: "d-1"})
+			c.cancelJob("d-1")
+			return func() { close(release) }
+		},
+		"a shell job": func(c *Client, _ chan struct{}) func() {
+			c.shellMu.Lock()
+			c.shells["s-1"] = func() {}
+			c.shellMu.Unlock()
+			return func() { c.shellFinished("s-1") }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			downloads := make(chan chan struct{}, 2)
+			sum := sha256.Sum256([]byte("new-binary"))
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				finish := make(chan struct{})
+				downloads <- finish
+				<-finish
+				_, _ = w.Write([]byte("new-binary")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+			}))
+			t.Cleanup(srv.Close)
+			exe := writeExe(t, "old-binary")
+			calls := stubReexec(t)
+			origExeFn := runnerExecutableFn
+			runnerExecutableFn = func() (string, error) { return exe, nil }
+			t.Cleanup(func() { runnerExecutableFn = origExeFn })
+			release := make(chan struct{})
+			c := newTestClient("ws://server/ws/runner", &fakeExecutor{deployFn: func(context.Context, DeployRequestedEvent, func(Frame)) { <-release }})
+			c.cfg.Version = "v0.1.6"
+
+			handled := make(chan struct{})
+			go func() {
+				defer close(handled)
+				c.handleUpdate(Frame{Type: FrameUpdate, Version: "v0.2.0", URL: srv.URL, Sha256: hex.EncodeToString(sum[:])})
+			}()
+			first := <-downloads
+			end := work(c, release)
+			close(first)
+			<-handled
+			assert.Empty(t, calls.Calls(), "the process was replaced under it")
+
+			end()
+			eventually(t, 5*time.Second, func() bool { return len(calls.Calls()) == 1 })
+			assert.Empty(t, downloads, "the verified download was kept")
+		})
+	}
+}
+
+// A server upgrade drops the connection under a deploy; the runner is back, and sent the update, while that deploy stops.
+func TestClient_Update_IsAppliedWhenTheLastConnectionsJobEndsAfterIt(t *testing.T) {
+	exe := writeExe(t, "old-binary")
+	calls := stubReexec(t)
+	origExeFn := runnerExecutableFn
+	runnerExecutableFn = func() (string, error) { return exe, nil }
+	t.Cleanup(func() { runnerExecutableFn = origExeFn })
+	download := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("new-binary")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+	}))
+	t.Cleanup(download.Close)
+	started, stopped := make(chan struct{}), make(chan struct{})
+	var client *Client
+	var connects atomic.Int32
+	srv := wsTestServer(t, func(ctx context.Context, conn *websocket.Conn) {
+		if connects.Add(1) == 1 {
+			_ = wsjson.Write(ctx, conn, Frame{Type: FrameAssignDeploy, ID: "d-1", Service: "api", Image: "acme/api:1", StackSlug: "api"}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+			<-started
+			return
+		}
+		_ = wsjson.Write(ctx, conn, Frame{Type: FrameUpdate, Version: "v0.2.0", URL: download.URL}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+		eventually(t, 5*time.Second, func() bool {
+			client.mu.Lock()
+			defer client.mu.Unlock()
+			return client.pendingUpdate != nil
+		})
+		close(stopped)
+		for err := error(nil); err == nil; {
+			_, _, err = conn.Read(ctx)
+		}
+	})
+	client = newTestClient(wsURL(srv), &fakeExecutor{deployFn: func(context.Context, DeployRequestedEvent, func(Frame)) {
+		close(started)
+		<-stopped
+	}})
+	client.cfg.Version = "v0.1.6"
+	cancel, done := runClient(t, client)
+
+	eventually(t, 5*time.Second, func() bool { return len(calls.Calls()) == 1 })
+	cancel()
+	assert.NoError(t, <-done)
+}
+
+func TestClient_Update_ThatFailsIsTriedAgainWhenWorkEnds(t *testing.T) {
+	exe := writeExe(t, "old-binary")
+	calls := stubReexec(t)
+	origExeFn := runnerExecutableFn
+	runnerExecutableFn = func() (string, error) { return exe, nil }
+	t.Cleanup(func() { runnerExecutableFn = origExeFn })
+	var tries atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if tries.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte("new-binary")) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
+	}))
+	t.Cleanup(srv.Close)
+	c := newTestClient("ws://server/ws/runner", &fakeExecutor{})
+	c.cfg.Version = "v0.1.6"
+
+	c.handleUpdate(Frame{Type: FrameUpdate, Version: "v0.2.0", URL: srv.URL})
+	require.Empty(t, calls.Calls())
+	c.startJob(t.Context(), nil, Frame{Type: FrameAssignDeploy, ID: "d-1"})
+	c.jobFinished("d-1")
+
+	eventually(t, 5*time.Second, func() bool { return len(calls.Calls()) == 1 })
 }
 
 func TestClient_handleUpdate(t *testing.T) {
@@ -155,7 +304,7 @@ func TestClient_handleUpdate(t *testing.T) {
 		c := newTestClient("ws://server/ws/runner", &fakeExecutor{})
 		c.cfg.Version = "dev"
 
-		c.handleUpdate(context.Background(), Frame{Type: FrameUpdate, Version: "v0.2.0", URL: "http://unused"})
+		c.handleUpdate(Frame{Type: FrameUpdate, Version: "v0.2.0", URL: "http://unused"})
 
 		c.mu.Lock()
 		defer c.mu.Unlock()
@@ -180,7 +329,7 @@ func TestClient_handleUpdate(t *testing.T) {
 		t.Cleanup(cancel)
 
 		frame := Frame{Type: FrameUpdate, Version: "v0.2.0", URL: "http://unused"}
-		c.handleUpdate(context.Background(), frame)
+		c.handleUpdate(frame)
 
 		c.mu.Lock()
 		defer c.mu.Unlock()
@@ -205,14 +354,14 @@ func TestClient_handleUpdate(t *testing.T) {
 
 		c := newTestClient("ws://server/ws/runner", &fakeExecutor{})
 		c.cfg.Version = "v0.1.6"
-		c.handleUpdate(context.Background(), Frame{Type: FrameUpdate, Version: "v0.2.0", URL: srv.URL, Sha256: sha})
+		c.handleUpdate(Frame{Type: FrameUpdate, Version: "v0.2.0", URL: srv.URL, Sha256: sha})
 
 		assert.Equal(t, []string{exe}, calls.Calls())
 	})
 }
 
 func TestClient_jobFinished(t *testing.T) {
-	t.Run("applies a deferred update and clears the job", func(t *testing.T) {
+	t.Run("clears the job, and the update that waited for it is applied", func(t *testing.T) {
 		body := "new-binary-bytes"
 		sum := sha256.Sum256([]byte(body))
 		sha := hex.EncodeToString(sum[:])
@@ -236,7 +385,8 @@ func TestClient_jobFinished(t *testing.T) {
 		c.pendingUpdate = &frame
 		c.mu.Unlock()
 
-		c.jobFinished(context.Background(), "d1")
+		c.jobFinished("d1")
+		c.applyDeferredUpdate()
 
 		c.mu.Lock()
 		assert.Nil(t, c.jobCancel)
@@ -255,7 +405,7 @@ func TestClient_jobFinished(t *testing.T) {
 		c.jobCancel = cancel
 		c.mu.Unlock()
 
-		c.jobFinished(context.Background(), "stale")
+		c.jobFinished("stale")
 
 		c.mu.Lock()
 		assert.Equal(t, "current", c.jobID)

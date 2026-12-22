@@ -85,7 +85,7 @@ func (c *Client) startShell(ctx context.Context, conn *websocket.Conn, f Frame) 
 	c.shells[f.ID] = cancel
 	c.shellMu.Unlock()
 	go func() {
-		defer c.shellFinished(ctx, f.ID)
+		defer c.shellFinished(f.ID)
 		defer c.contained(f, func(msg string) {
 			send(Frame{Type: FrameShellResult, ID: f.ID, Status: ShellStatusFailed, Error: msg})
 		})
@@ -104,7 +104,7 @@ func (c *Client) stopShell(id string) {
 }
 
 // shellFinished forgets a shell job, and applies an update that waited for the last one.
-func (c *Client) shellFinished(ctx context.Context, id string) {
+func (c *Client) shellFinished(id string) {
 	c.shellMu.Lock()
 	cancel := c.shells[id]
 	delete(c.shells, id)
@@ -112,7 +112,7 @@ func (c *Client) shellFinished(ctx context.Context, id string) {
 	if cancel != nil {
 		cancel()
 	}
-	c.applyDeferredUpdate(ctx)
+	c.applyDeferredUpdate()
 }
 
 // shellsRunning reports whether a shell job is running, which defers an update (ADR 0052).
