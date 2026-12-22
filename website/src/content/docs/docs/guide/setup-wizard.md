@@ -9,7 +9,7 @@ Setup runs in a fixed order: the domain first, then the GitHub App on that domai
 
 ## 1. Enter the setup code
 
-Open the setup page the installer printed, `http://<server>:5123/`, and enter the **Setup code** from the same summary (`nxs_…`). Lost it? Run `sudo nexul status` on the server; the page has it with a copy button. Each step shows where you are, such as "Step 2 of 3".
+Open the setup page the installer printed, `http://<server>:5123/`, and enter the **Setup code** from the same summary (`nxs_…`). Lost it? Run `sudo nexul status` on the server, or `nexul status` on a Mac or Windows computer; the page has it with a copy button. Each step shows where you are, such as "Step 2 of 3".
 
 The code proves you installed the server, so a stranger who finds the port cannot take over the instance. A correct code unlocks setup in this browser for an hour. The server writes a new code each time it starts, each one good for a day, and setup closes for good once someone has signed in.
 
@@ -61,7 +61,7 @@ Everyone who signs in after you gets the [Welcome wizard](/docs/guide/welcome-wi
 ## If something goes wrong
 
 - **The setup page doesn't open**: your hosting provider's firewall may block port 5123. Open it until setup is done, or run `ssh -L 5123:localhost:5123 <server>` on your computer and open `http://localhost:5123/` there.
-- **"That code is wrong or has expired"**: the server restarted and wrote a new code, or yours is over a day old. Run `sudo nexul status` for the current one, or `sudo systemctl restart nexul-server` for a fresh one.
+- **"That code is wrong or has expired"**: the server restarted and wrote a new code, or yours is over a day old. Run `sudo nexul status` (on a Mac or Windows computer `nexul status`) for the current one, or on Linux `sudo systemctl restart nexul-server` for a fresh one.
 - **"Too many wrong codes from this address"**: wait 10 minutes and try again.
 - **"Setup is already done on this instance"**: someone has signed in. Sign in instead.
 - **The domain check never passes**: for the reverse proxy, check that the DNS record points at this server and that ports 80 and 443 are open. For your own proxy, check it forwards to the web port.

@@ -33,7 +33,7 @@ export const SetupFlow = ({ status }: SetupFlowProps) => {
       />
       <div className="mt-6">
         {stage === SetupStages.Done && <SetupDone />}
-        {stage === SetupStages.Code && <SetupCodeForm />}
+        {stage === SetupStages.Code && <SetupCodeForm local={!!status.local} />}
         {stage === SetupStages.Local && <SetupLocalFinish />}
         {stage === SetupStages.Domain && <SetupDomainStep />}
         {stage === SetupStages.Handoff && <SetupHandoff instanceUrl={instanceUrl} />}

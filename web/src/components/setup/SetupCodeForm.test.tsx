@@ -20,7 +20,7 @@ const renderForm = () => {
   const invalidate = vi.spyOn(client, "invalidateQueries");
   render(
     <QueryClientProvider client={client}>
-      <SetupCodeForm />
+      <SetupCodeForm local={false} />
     </QueryClientProvider>,
   );
   return { invalidate };
