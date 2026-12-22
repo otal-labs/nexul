@@ -166,7 +166,7 @@ func TestProjectUpdate_AnOmittedFieldKeepsWhatWasSavedMeanwhile(t *testing.T) {
 		require.NoError(t, f.w.categories.put(c))
 		require.NoError(t, f.w.types.put(tt))
 	}
-	_, err := call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1","icon":"rocket","categories":{"update":[{"id":"c-1","color":"#123456"}]},"ticket_types":{"update":[{"id":"tt-task","color":"#123456"}]}}`)
+	_, err := call(t, asUser(t.Context()), f.projectTools(), "project_update", `{"id":"p-1","icon":"Globe","categories":{"update":[{"id":"c-1","color":"#123456"}]},"ticket_types":{"update":[{"id":"tt-task","color":"#123456"}]}}`)
 	require.NoError(t, err)
 	p, err := f.w.projects.get("p-1")
 	require.NoError(t, err)
