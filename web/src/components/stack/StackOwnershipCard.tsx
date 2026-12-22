@@ -11,6 +11,7 @@ import { StackCodeOwnersFile } from "@/components/stack/StackCodeOwnersFile";
 import { StackOwnerPicker } from "@/components/stack/StackOwnerPicker";
 import { StackOwnerRuleForm } from "@/components/stack/StackOwnerRuleForm";
 import { useFetchStackOwnership, useUpdateStackOwnership } from "@/hooks/StackHooks";
+import { useActionState } from "@/hooks/useActionState";
 import { useStackActions } from "@/hooks/useStackActions";
 import type { StackWithBranches } from "@/models/Stack";
 
@@ -28,7 +29,8 @@ export const StackOwnershipCard = ({ stack }: StackOwnershipCardProps) => {
   const update = useUpdateStackOwnership(stack.id);
   const gate = { permission: "stacks:write" as const, projectId: projectId || undefined, answer: answer("stacks:write"), verb: "change who this stack's tickets go to" };
   const repository = stack.build_source?.repo_owner && stack.build_source.repo_name ? `${stack.build_source.repo_owner}/${stack.build_source.repo_name}` : "";
-  const disabled = !view || update.isPending;
+  const action = useActionState(gate).state;
+  const disabled = !view || update.isPending || action !== "live";
 
   const save = (change: Partial<Ownership>) => view && update.mutate({ owner: view.owner, owner_role: view.owner_role ?? "", rules: view.rules, codeowners: view.codeowners, ...change });
 
@@ -42,7 +44,7 @@ export const StackOwnershipCard = ({ stack }: StackOwnershipCardProps) => {
           ? "Who a new crash or error ticket goes to as developer: the last matching rule, then CODEOWNERS, then the owner. It grants no access, and filing starts no auto play."
           : "Needs a project"
       }
-      footer={projectId && <StackOwnerRuleForm projectId={projectId} gate={gate} disabled={disabled} onAdd={(rule) => view && save({ rules: [...view.rules, rule] })} />}
+      footer={projectId && action !== "hidden" && <StackOwnerRuleForm projectId={projectId} gate={gate} disabled={disabled} onAdd={(rule) => view && save({ rules: [...view.rules, rule] })} />}
     >
       {projectId && (
         <>

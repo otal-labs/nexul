@@ -9,6 +9,7 @@ import { api } from "@/api/client";
 import { ReleaseActions } from "@/components/release/ReleaseActions";
 import type { Release } from "@/models/Release";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { settle } from "@/test/viewer";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -23,14 +24,16 @@ const notesPlay = { id: "play-notes", workspace_id: "ws-1", label: "Draft releas
 
 let plays: (typeof notesPlay)[];
 let trails: object[];
+let permissions: string[];
 
 beforeEach(() => {
   plays = [notesPlay];
   trails = [];
+  permissions = ["tickets:write", "tickets:delete", "plays:write", "docs:thread"];
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
   vi.mocked(api.delete).mockReset().mockResolvedValue({ data: null });
   vi.mocked(api.get).mockImplementation(async (url: string) => {
-    if (url === "/api/workspaces/ws-1/me") return { data: { role_name: "Owner", permissions: ["tickets:write", "tickets:delete", "plays:write", "docs:thread"], show_locked_actions: true } };
+    if (url === "/api/workspaces/ws-1/me") return { data: { role_name: "Owner", permissions, show_locked_actions: permissions.length > 0 } };
     if (url === "/api/workspaces/ws-1/plays/applicable") return { data: plays.filter((p) => p.enabled) };
     if (url === "/api/workspaces/ws-1/plays") return { data: plays };
     if (url === "/api/auth/me") return { data: { user: { id: "u-1" } } };
@@ -57,9 +60,17 @@ describe("ReleaseActions", () => {
     plays = [{ ...notesPlay, enabled: false }];
     show();
     expect(await screen.findByRole("button", { name: "List in a doc" })).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Release actions" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Release actions" }));
     expect(await screen.findByRole("link", { name: "Turn on drafted notes" })).toHaveAttribute("href", expect.stringContaining("play-notes"));
     expect(screen.queryByRole("button", { name: "Draft notes" })).not.toBeInTheDocument();
+  });
+
+  it("has no menu for a viewer who could do nothing in it", async () => {
+    permissions = [];
+    plays = [];
+    show();
+    await settle();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("says a run is drafting, and opens the notes once it ended", async () => {
@@ -84,7 +95,7 @@ describe("ReleaseActions", () => {
 
   it("deletes only after saying how many tickets it holds", async () => {
     show();
-    await userEvent.click(screen.getByRole("button", { name: "Release actions" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Release actions" }));
     await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
     expect(await screen.findByText(/The 3 tickets in it stay as they are/)).toBeVisible();
     expect(api.delete).not.toHaveBeenCalled();
