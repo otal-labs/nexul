@@ -42,9 +42,9 @@ type CloneCredentials struct {
 	AllowFallback bool
 }
 
-// EnvLookup resolves real env values at dispatch time; deploy.requested only carries redacted keys.
+// EnvLookup resolves a deploy's real env values at dispatch time; deploy.requested only carries redacted keys.
 type EnvLookup interface {
-	ResolveEnv(ctx context.Context, service string) (map[string]string, error)
+	ResolveEnv(ctx context.Context, deployID string) (map[string]string, error)
 }
 
 // HandlerConfig wires the server-side runner WS handler.
@@ -608,12 +608,15 @@ func (h *Handler) stackRootFor(ctx context.Context, machine string) string {
 
 // resolveEnv fetches real env values for dispatch; never logged, never republished.
 func (h *Handler) resolveEnv(ctx context.Context, req DeployRequestedEvent) (map[string]string, error) {
-	if h.cfg.Envs == nil || req.Service == "" {
+	if h.cfg.Envs == nil {
 		return nil, nil
 	}
-	env, err := h.cfg.Envs.ResolveEnv(ctx, req.Service)
+	if req.ID == "" {
+		return nil, fmt.Errorf("%w: resolve env for a deploy without an id", apperrs.ErrInvalid)
+	}
+	env, err := h.cfg.Envs.ResolveEnv(ctx, req.ID)
 	if err != nil {
-		return nil, fmt.Errorf("resolve env for service %s: %w", req.Service, err)
+		return nil, fmt.Errorf("resolve env for deploy %s of %s: %w", req.ID, req.Service, err)
 	}
 	return env, nil
 }

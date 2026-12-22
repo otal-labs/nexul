@@ -51,8 +51,8 @@ type StackRepo interface {
 	GetByID(ctx context.Context, id string) (*Stack, error)
 	// GetBySlugAndMachine looks up a stack by its unique (machine, slug) pair.
 	GetBySlugAndMachine(ctx context.Context, slug, machine string) (*Stack, error)
-	// GetByName returns the first stack with this name, regardless of machine (dns exposures key by bare name).
-	GetByName(ctx context.Context, name string) (*Stack, error)
+	// ListByName lists every stack with this name, oldest first: only a slug on a machine is unique.
+	ListByName(ctx context.Context, name string) ([]*Stack, error)
 	// ListByProject lists a project's stacks; an empty projectID lists every project's.
 	ListByProject(ctx context.Context, projectID string) ([]*Stack, error)
 	// ListReached lists the base stacks of projectID, else of workspaceID, else every one, that scope keeps.

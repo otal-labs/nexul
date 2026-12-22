@@ -11,7 +11,6 @@ internal/connectors/usecase.go:Service.List 1 # the connectors registered in cod
 internal/deploy/branch.go:Service.HandleBranchDeleted 1 # the stacks one repository deploys, one derived clone looked up each
 internal/deploy/request_counts.go:Service.awaitErrorRateRule 1 # one read per commit to stacks while no stack is counted, not per row
 internal/dns/accounts.go:Service.tunnelProviderFor 1 # the DNS provider's API, not the database: one tunnel lookup per connected account
-internal/dns/exposure_usecase.go:Service.DeleteExposuresForStack 1 # the containers of one stack being removed
 internal/dns/exposure_usecase.go:Service.ReconcileExposures 1 # the containers one deploy reported running
 internal/dns/tunnel_usecase.go:Service.tunnelRecords 1 # the DNS provider's API, not the database: its records come per zone
 internal/imports/source_github.go:GitHubSource.Import 2 # GitHub's API, not the database: issues come a page at a time, comments per issue

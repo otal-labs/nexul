@@ -11,10 +11,6 @@ type runnerEnvLookupAdapter struct {
 	deploy *deploy.Service
 }
 
-func (a runnerEnvLookupAdapter) ResolveEnv(ctx context.Context, service string) (map[string]string, error) {
-	svc, err := a.deploy.GetServiceByName(ctx, service)
-	if err != nil {
-		return nil, err
-	}
-	return svc.Env, nil
+func (a runnerEnvLookupAdapter) ResolveEnv(ctx context.Context, deployID string) (map[string]string, error) {
+	return a.deploy.EnvOf(ctx, deployID)
 }

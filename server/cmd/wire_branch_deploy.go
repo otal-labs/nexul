@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/deploy"
@@ -32,27 +33,28 @@ type deployExposureAdapter struct {
 	dns *dns.Service
 }
 
-func (a deployExposureAdapter) EnsureExposure(ctx context.Context, hostname, service string, port int, dockerNetwork string) error {
+func (a deployExposureAdapter) EnsureExposure(ctx context.Context, hostname string, stack *deploy.Stack, port int, dockerNetwork string) error {
 	gw, err := a.dns.GatewayForNetwork(ctx, dockerNetwork)
 	if err != nil {
 		return fmt.Errorf("resolve gateway for network %s: %w", dockerNetwork, err)
 	}
-	existing, err := a.dns.GetExposureByService(ctx, service)
-	switch {
-	case err == nil:
-		if existing.Hostname == hostname && existing.Port == port {
-			return nil
+	existing, err := a.dns.StackExposures(ctx, stack.ID)
+	if err != nil {
+		return fmt.Errorf("check existing exposures of stack %s: %w", stack.Name, err)
+	}
+	if slices.ContainsFunc(existing, func(e *dns.Exposure) bool { return e.Hostname == hostname && e.Port == port }) {
+		return nil
+	}
+	// A compose container's own hostname, added by a person, is not the rule's to replace.
+	if i := slices.IndexFunc(existing, func(e *dns.Exposure) bool { return e.Service == stack.Name }); i >= 0 {
+		if err := a.dns.DeleteExposure(ctx, existing[i].ID); err != nil {
+			return fmt.Errorf("replace exposure of stack %s: %w", stack.Name, err)
 		}
-		if err := a.dns.DeleteExposure(ctx, existing.ID); err != nil {
-			return fmt.Errorf("replace exposure for service %s: %w", service, err)
-		}
-	case !errors.Is(err, apperrs.ErrNotFound):
-		return fmt.Errorf("check existing exposure for service %s: %w", service, err)
 	}
 	if _, err := a.dns.CreateExposure(ctx, dns.CreateExposureInput{
-		GatewayID: gw.ID, Hostname: hostname, Service: service, Port: port, ZoneID: gw.ZoneID, Zone: gw.Zone,
+		GatewayID: gw.ID, Hostname: hostname, StackID: stack.ID, Port: port, ZoneID: gw.ZoneID, Zone: gw.Zone,
 	}); err != nil {
-		return fmt.Errorf("create exposure for service %s: %w", service, err)
+		return fmt.Errorf("create exposure for stack %s: %w", stack.Name, err)
 	}
 	return nil
 }
@@ -63,8 +65,8 @@ type deployGatewayJoinAdapter struct {
 	dns *dns.Service
 }
 
-func (a deployGatewayJoinAdapter) GatewayForStackNetwork(ctx context.Context, network string) (string, bool, error) {
-	return a.dns.GatewayForStackNetwork(ctx, network)
+func (a deployGatewayJoinAdapter) GatewayForStackNetwork(ctx context.Context, machine, network string) (string, bool, error) {
+	return a.dns.GatewayForStackNetwork(ctx, machine, network)
 }
 
 func (a deployGatewayJoinAdapter) RoutedContainerIDs(ctx context.Context) ([]string, error) {
@@ -79,8 +81,8 @@ func (a deployGatewayJoinAdapter) RoutedContainerIDs(ctx context.Context) ([]str
 	return ids, nil
 }
 
-func (a deployExposureAdapter) RemoveExposures(ctx context.Context, stackName string, containerIDs []string) error {
-	return a.dns.DeleteExposuresForStack(ctx, stackName, containerIDs)
+func (a deployExposureAdapter) RemoveExposures(ctx context.Context, stackID string) error {
+	return a.dns.DeleteExposuresForStack(ctx, stackID)
 }
 
 // deployRequestSourcesAdapter adapts dns to deploy's RequestSources seam (deploy must never import dns): where

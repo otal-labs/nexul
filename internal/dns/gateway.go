@@ -123,9 +123,9 @@ type ExposureTarget struct {
 type ContainerLookup interface {
 	// ContainerByID resolves an exposure's service_id directly to the container it targets.
 	ContainerByID(ctx context.Context, containerID string) (*ExposureTarget, error)
-	// ContainerByStackName resolves the legacy "service" name — a stack's name — to its single container,
-	// the fallback CreateExposure accepts for the deprecated Service field.
-	ContainerByStackName(ctx context.Context, stackName string) (*ExposureTarget, error)
+	// ContainerByStackName resolves the legacy "service" name, a stack's name, to its single container, the fallback
+	// CreateExposure accepts for the deprecated Service field. A name several stacks share is refused unless one is on machine.
+	ContainerByStackName(ctx context.Context, stackName, machine string) (*ExposureTarget, error)
 	// ContainerByStackID resolves a stack id to its single container, for a gateway's own backing stack
 	// (Gateway.ServiceID) when a redeploy needs to rejoin it to its network.
 	ContainerByStackID(ctx context.Context, stackID string) (*ExposureTarget, error)

@@ -62,9 +62,12 @@ type Repo interface {
 	ListExposuresByGateway(ctx context.Context, gatewayID string) ([]*Exposure, error)
 	// ListExposuresByService returns a container's exposures, keyed by service_id.
 	ListExposuresByService(ctx context.Context, serviceID string) ([]*Exposure, error)
-	// ListExposuresByServiceName returns a service's exposures by the legacy name column, for the by-name
-	// alias route and the branch-deploy flow, which both still key by name.
+	// ListExposuresByServiceName returns exposures by the legacy name column, for the by-name alias route only: stacks on
+	// different machines can share the name.
 	ListExposuresByServiceName(ctx context.Context, serviceName string) ([]*Exposure, error)
+	// ListExposuresByStack returns a stack's own exposures, oldest first: those of its containers, and those of no container
+	// that carry its slug or name where no other stack's claim is as good.
+	ListExposuresByStack(ctx context.Context, stackID string) ([]*Exposure, error)
 	// DeleteExposure removes an exposure row and its outbox events in one transaction.
 	DeleteExposure(ctx context.Context, exposureID string, evts ...eventbus.OutboxEvent) error
 

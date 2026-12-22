@@ -354,16 +354,17 @@ func (f *fakeStackRepo) GetBySlugAndMachine(_ context.Context, slug, machine str
 	return nil, apperrs.ErrNotFound
 }
 
-func (f *fakeStackRepo) GetByName(_ context.Context, name string) (*Stack, error) {
+func (f *fakeStackRepo) ListByName(_ context.Context, name string) ([]*Stack, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	var out []*Stack
 	for _, stack := range f.stored {
 		if stack.Name == name {
 			cp := *stack
-			return &cp, nil
+			out = append(out, &cp)
 		}
 	}
-	return nil, apperrs.ErrNotFound
+	return out, nil
 }
 
 // ListReached keeps the base stacks scope reaches; workspaces are tested over real storage.

@@ -66,6 +66,25 @@ func TestDNSProvisioner_AProjectsStackOfTheSameNameIsRefused(t *testing.T) {
 	assert.Equal(t, []string{"8080:8080"}, kept.Ports, "the project's stack is left as it was")
 }
 
+// A gateway of one name on two machines is two stacks: a retry on the second machine finds the second.
+func TestDNSProvisioner_ARetryReusesTheStackOnItsOwnMachine(t *testing.T) {
+	t.Parallel()
+	s := newDNSWireStore(t)
+	prov := dnsProvisioner{deploy: deploy.NewService(s.Deploys, s.Stacks, s.Services, deployProjectStore{projects: s.Projects})}
+	spec := dns.AgentSpec{Target: "box", Name: "nexul-proxy", Strategy: "run", DockerNetwork: "nexul_proxy", Image: "traefik:v3"}
+	first, err := prov.Provision(t.Context(), spec)
+	require.NoError(t, err)
+
+	spec.Target = "other-box"
+	second, err := prov.Provision(t.Context(), spec)
+	require.NoError(t, err)
+	retried, err := prov.Provision(t.Context(), spec)
+	require.NoError(t, err)
+
+	assert.NotEqual(t, first.ServiceID, second.ServiceID)
+	assert.Equal(t, second.ServiceID, retried.ServiceID)
+}
+
 func TestDNSInstancePlacement(t *testing.T) {
 	t.Parallel()
 	t.Run("no instance runner is invalid", func(t *testing.T) {

@@ -343,10 +343,7 @@ func TestService_DeleteExposure_OneOfTwoKeepsTheOther(t *testing.T) {
 	_ = repo
 }
 
-// TestService_DeleteExposuresForStack covers the stack-delete cleanup: a branch-deploy exposure keyed only
-// by the legacy service name, a wizard/UI exposure keyed only by a container id with a different service
-// name, and an exposure that happens to match both lookups (deleted once, not twice) must all be released,
-// while an exposure on an unrelated stack survives.
+// Deleting a stack releases each of its hostnames once, tunnel route and DNS record both, and no other stack's.
 func TestService_DeleteExposuresForStack(t *testing.T) {
 	ctx := context.Background()
 	repo := newFakeRepo()
@@ -373,28 +370,24 @@ func TestService_DeleteExposuresForStack(t *testing.T) {
 		return &e
 	}
 
-	// Branch-deploy style: legacy row keyed only by the stack name, no service_id.
-	seed("exp-legacy", "gw1", "stack.example.com", "", "stack", 8080)
-	// Wizard/UI style: keyed by a container id, the service column holds the container's runtime name.
-	seed("exp-wizard", "gw1", "worker.example.com", "c1", "worker", 9090)
-	// Matches both lookups at once: stack name AND one of the passed container ids.
-	seed("exp-dual", "gw1", "dual.example.com", "c1", "stack", 7070)
-	// Unrelated stack's exposure must survive.
+	seed("exp-1", "gw1", "stack.example.com", "", "stack", 8080)
+	seed("exp-2", "gw1", "worker.example.com", "c1", "worker", 9090)
 	unrelated := seed("exp-unrelated", "gw2", "sidecar.example.com", "c-other", "sidecar", 1234)
+	repo.stackExposures = map[string][]string{"stack-1": {"exp-1", "exp-2"}}
 
-	require.NoError(t, s.DeleteExposuresForStack(ctx, "stack", []string{"c1"}))
+	require.NoError(t, s.DeleteExposuresForStack(ctx, "stack-1"))
 
 	exps, err := s.ListExposures(ctx)
 	require.NoError(t, err)
 	require.Len(t, exps, 1, "only the unrelated exposure survives")
 	assert.Equal(t, unrelated.ID, exps[0].ID)
 
-	require.Len(t, tunnel.removeCalls, 3, "legacy, wizard, and dual are each removed exactly once")
+	require.Len(t, tunnel.removeCalls, 2)
 	var removedHostnames []string
 	for _, c := range tunnel.removeCalls {
 		removedHostnames = append(removedHostnames, c.Hostname)
 	}
-	assert.ElementsMatch(t, []string{"stack.example.com", "worker.example.com", "dual.example.com"}, removedHostnames)
+	assert.ElementsMatch(t, []string{"stack.example.com", "worker.example.com"}, removedHostnames)
 
 	remaining, err := provider.ListRecords(ctx, "z1")
 	require.NoError(t, err)

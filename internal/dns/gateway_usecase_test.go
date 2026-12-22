@@ -173,12 +173,16 @@ func TestService_GatewayForStackNetwork(t *testing.T) {
 		ContainerID: "gwc1", Name: "gateway-container", StackID: g.ServiceID, Machine: "host1",
 	})
 
-	container, found, err := s.GatewayForStackNetwork(context.Background(), "net1")
+	container, found, err := s.GatewayForStackNetwork(context.Background(), "host1", "net1")
 	require.NoError(t, err)
 	assert.True(t, found)
 	assert.Equal(t, "gateway-container", container)
 
-	_, found, err = s.GatewayForStackNetwork(context.Background(), "unrelated-net")
+	_, found, err = s.GatewayForStackNetwork(context.Background(), "host1", "unrelated-net")
 	require.NoError(t, err)
 	assert.False(t, found)
+
+	_, found, err = s.GatewayForStackNetwork(context.Background(), "host2", "net1")
+	require.NoError(t, err)
+	assert.False(t, found, "a network of the same name on another machine is another network")
 }

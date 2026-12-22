@@ -41,16 +41,15 @@ type GatewayLookup interface {
 
 // ExposureManager is the dns seam for exposing/unexposing a hostname; EnsureExposure must be idempotent, not additive.
 type ExposureManager interface {
-	EnsureExposure(ctx context.Context, hostname, service string, port int, dockerNetwork string) error
-	// RemoveExposures releases every hostname routed to a stack, whether the exposure was keyed by the stack
-	// name (branch-deploy) or by one of its container ids (wizard/UI) — a stack can hold several hostnames.
-	RemoveExposures(ctx context.Context, stackName string, containerIDs []string) error
+	EnsureExposure(ctx context.Context, hostname string, stack *Stack, port int, dockerNetwork string) error
+	// RemoveExposures releases every hostname routed to a stack; it can hold several.
+	RemoveExposures(ctx context.Context, stackID string) error
 }
 
 // GatewayJoin is the dns seam resolving the gateway already serving a stack's own network, so a deploy's
 // last step can rejoin it; found is false when no gateway currently serves it.
 type GatewayJoin interface {
-	GatewayForStackNetwork(ctx context.Context, network string) (gatewayContainer string, found bool, err error)
+	GatewayForStackNetwork(ctx context.Context, machine, network string) (gatewayContainer string, found bool, err error)
 	// RoutedContainerIDs lists the containers (services.id) some exposure routes a hostname to.
 	RoutedContainerIDs(ctx context.Context) ([]string, error)
 }
@@ -537,16 +536,55 @@ func (s *Service) StackFor(ctx context.Context, id string, action permissions.Ac
 	return s.loadStack(ctx, id, action)
 }
 
-// GetServiceByName returns a stack by name, since dns exposures reference stacks by name, not id.
-func (s *Service) GetServiceByName(ctx context.Context, name string) (*Stack, error) {
+// StackNamed returns the one stack called name the caller reads, the one on machine when several are. A name repeats
+// across machines, so several matches left are refused, never picked from.
+func (s *Service) StackNamed(ctx context.Context, name, machine string) (*Stack, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, fmt.Errorf("%w: stack name is required", apperrs.ErrInvalid)
 	}
-	stack, err := s.stacks.GetByName(ctx, name)
+	stacks, err := s.stacks.ListByName(ctx, name)
 	if err != nil {
 		return nil, fmt.Errorf("get stack %s: %w", name, err)
 	}
+	stacks, err = permissions.Filter(stacks, func(st *Stack) string { return st.ID }, func(id string) error {
+		_, err := s.loadStack(ctx, id, permissions.StacksRead)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get stack %s: %w", name, err)
+	}
+	if len(stacks) == 0 {
+		return nil, fmt.Errorf("%w: stack %s", apperrs.ErrNotFound, name)
+	}
+	if slices.ContainsFunc(stacks, func(st *Stack) bool { return st.Machine == machine }) {
+		stacks = slices.DeleteFunc(stacks, func(st *Stack) bool { return st.Machine != machine })
+	}
+	if len(stacks) > 1 {
+		return nil, fmt.Errorf("%w: more than one stack is named %q; name the container by its service id instead", apperrs.ErrConflict, name)
+	}
+	return stacks[0], nil
+}
+
+// StackOn returns the stack a new one called name would collide with on machine, for the gateway provisioner's retry.
+func (s *Service) StackOn(ctx context.Context, name, machine string) (*Stack, error) {
+	stack, err := s.stacks.GetBySlugAndMachine(ctx, Slug(name, dnsLabelMaxLen), machine)
+	if err != nil {
+		return nil, fmt.Errorf("get stack %s on %s: %w", name, machine, err)
+	}
 	return stack, nil
+}
+
+// EnvOf returns the environment of the stack a deploy belongs to, for the runner's dispatch.
+func (s *Service) EnvOf(ctx context.Context, deployID string) (map[string]string, error) {
+	d, err := s.repo.GetByID(ctx, deployID)
+	if err != nil {
+		return nil, fmt.Errorf("get deploy %s: %w", deployID, err)
+	}
+	stack, err := s.stacks.GetByID(ctx, d.StackID)
+	if err != nil {
+		return nil, fmt.Errorf("get stack of deploy %s: %w", deployID, err)
+	}
+	return stack.Env, nil
 }
 
 // ListStacks returns a project's base stacks; branch deployments list separately, via ListBranchDeployments.
@@ -687,7 +725,7 @@ func (s *Service) DeleteStack(ctx context.Context, id string) error {
 		serviceIDs[i] = svc.ID
 	}
 	if s.exposures != nil {
-		if err := s.exposures.RemoveExposures(ctx, stack.Name, serviceIDs); err != nil {
+		if err := s.exposures.RemoveExposures(ctx, stack.ID); err != nil {
 			return fmt.Errorf("remove exposures for stack %s: %w", stack.Name, err)
 		}
 	}
@@ -852,7 +890,7 @@ func (s *Service) resolveGatewayJoin(ctx context.Context, stack *Stack) (string,
 	if network == "" {
 		return "", nil
 	}
-	container, found, err := s.gatewayJoin.GatewayForStackNetwork(ctx, network)
+	container, found, err := s.gatewayJoin.GatewayForStackNetwork(ctx, stack.Machine, network)
 	if err != nil || !found {
 		return "", nil
 	}

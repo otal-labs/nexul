@@ -132,14 +132,14 @@ func (s *Service) GetGateway(ctx context.Context, gatewayID string) (*Gateway, e
 	return g, nil
 }
 
-// GatewayForStackNetwork returns the container name of a gateway already connected to network (home or
+// GatewayForStackNetwork returns the container name of machine's gateway already connected to network (home or
 // joined), so a stack's redeploy can rejoin it as the deploy's last step (spec §3); found is false when no
-// gateway currently serves that network.
-func (s *Service) GatewayForStackNetwork(ctx context.Context, network string) (containerName string, found bool, err error) {
+// gateway there serves that network. Stacks of one name on two machines have default networks of one name.
+func (s *Service) GatewayForStackNetwork(ctx context.Context, machine, network string) (containerName string, found bool, err error) {
 	if strings.TrimSpace(network) == "" {
 		return "", false, nil
 	}
-	gateways, err := s.repo.ListGateways(ctx)
+	gateways, err := s.repo.ListGatewaysByMachine(ctx, machine)
 	if err != nil {
 		return "", false, fmt.Errorf("list gateways: %w", err)
 	}

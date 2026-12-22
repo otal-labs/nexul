@@ -38,7 +38,9 @@ type CreateExposureInput struct {
 	// resolved to a stack, whose single container becomes the target.
 	ServiceID string `json:"service_id,omitempty"`
 	Service   string `json:"service,omitempty"`
-	Port      int    `json:"port"`
+	// StackID targets a stack's single container; the branch-deploy flow sets it.
+	StackID string `json:"-"`
+	Port    int    `json:"port"`
 	// ZoneID/Zone are the exposure's own DNS zone; used to create its record and, when no gateway is reused,
 	// to provision a new one.
 	ZoneID string `json:"zone_id"`
@@ -56,7 +58,7 @@ func (in CreateExposureInput) Validate() error {
 	if strings.TrimSpace(in.Hostname) == "" {
 		return fmt.Errorf("%w: hostname is required", apperrs.ErrInvalid)
 	}
-	if strings.TrimSpace(in.ServiceID) == "" && strings.TrimSpace(in.Service) == "" {
+	if strings.TrimSpace(in.ServiceID) == "" && strings.TrimSpace(in.Service) == "" && in.StackID == "" {
 		return fmt.Errorf("%w: service_id (or the legacy service name) is required", apperrs.ErrInvalid)
 	}
 	if in.Port <= 0 {

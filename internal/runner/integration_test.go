@@ -138,7 +138,7 @@ func TestIntegration_EnvValuesReachRunnerWithoutTouchingBus(t *testing.T) {
 	bus := newFakeBus()
 	repo := newFakeRunnerRepo()
 	envs := &fakeEnvLookup{values: map[string]map[string]string{
-		"api": {"DB_PASSWORD": "sup3rSecret"},
+		"d-1": {"DB_PASSWORD": "sup3rSecret"},
 	}}
 	h := NewHandler(HandlerConfig{
 		Bus: bus, Repo: repo, Logger: testLogger(),

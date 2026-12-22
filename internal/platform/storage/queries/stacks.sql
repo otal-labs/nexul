@@ -14,8 +14,8 @@ SELECT * FROM stacks WHERE id = ?;
 -- name: GetStackBySlugAndMachine :one
 SELECT * FROM stacks WHERE slug = ? AND machine = ?;
 
--- name: GetStackByName :one
-SELECT * FROM stacks WHERE name = ? ORDER BY created_at LIMIT 1;
+-- name: ListStacksByName :many
+SELECT * FROM stacks WHERE name = ? ORDER BY created_at;
 
 -- name: ListStacksByProject :many
 SELECT * FROM stacks WHERE (sqlc.arg(project_id) = '' OR project_id = sqlc.arg(project_id)) ORDER BY name;

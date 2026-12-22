@@ -648,17 +648,17 @@ func (f *fakeBus) topicEvents(topic string) []eventbus.Event {
 	return out
 }
 
-// fakeEnvLookup is a test double for EnvLookup, keyed by service name.
+// fakeEnvLookup is a test double for EnvLookup, keyed by deploy id.
 type fakeEnvLookup struct {
 	values map[string]map[string]string
 	err    error
 }
 
-func (f *fakeEnvLookup) ResolveEnv(_ context.Context, service string) (map[string]string, error) {
+func (f *fakeEnvLookup) ResolveEnv(_ context.Context, deployID string) (map[string]string, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
-	return f.values[service], nil
+	return f.values[deployID], nil
 }
 
 // fakeExecutor is the client-side Executor whose Build/Deploy behavior is
