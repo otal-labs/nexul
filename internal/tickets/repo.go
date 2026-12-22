@@ -44,6 +44,8 @@ type TicketTypes interface {
 	// DoneChecklist is the type's definition of done, copied into each new ticket of the type.
 	DoneChecklist(ctx context.Context, typeID string) ([]string, error)
 	TypeName(ctx context.Context, typeID string) (string, error)
+	// TypeProject is the project a type belongs to; a ticket takes only its own project's.
+	TypeProject(ctx context.Context, typeID string) (string, error)
 	// FirstType is the project's first ticket type in display order; "" when it has none.
 	FirstType(ctx context.Context, projectID string) (string, error)
 }

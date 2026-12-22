@@ -349,17 +349,33 @@ func (s *Service) Create(ctx context.Context, projectID, title, body, docID, dev
 	return created, nil
 }
 
-// typeOrDefault gives a ticket filed without a type the project's first one, as the web's create form preselects.
+// typeOrDefault gives a ticket filed without a type the project's first one, as the web's create form preselects; a type
+// of another project is refused here, before its name, template or definition of done is read into the ticket.
 func (s *Service) typeOrDefault(ctx context.Context, projectID, typeID string) (string, error) {
 	typeID = strings.TrimSpace(typeID)
-	if typeID != "" || s.types == nil {
+	if s.types == nil {
 		return typeID, nil
+	}
+	if typeID != "" {
+		return typeID, s.checkType(ctx, projectID, typeID)
 	}
 	first, err := s.types.FirstType(ctx, projectID)
 	if err != nil {
 		return "", fmt.Errorf("default type of project %s: %w", projectID, err)
 	}
 	return first, nil
+}
+
+// checkType refuses a type that is missing or another project's with one answer, so neither tells which it was.
+func (s *Service) checkType(ctx context.Context, projectID, typeID string) error {
+	owner, err := s.types.TypeProject(ctx, typeID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return fmt.Errorf("project of ticket type %s: %w", typeID, err)
+	}
+	if err != nil || owner != projectID {
+		return fmt.Errorf("%w: ticket type %s is not one of this project's types", apperrs.ErrInvalid, typeID)
+	}
+	return nil
 }
 
 // landing is the column a new ticket lands in: the one asked for, which must exist, else the project's first.

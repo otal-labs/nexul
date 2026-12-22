@@ -664,6 +664,14 @@ func (l typeLookup) TypeName(_ context.Context, id string) (string, error) {
 	return tt.Name, nil
 }
 
+func (l typeLookup) TypeProject(_ context.Context, id string) (string, error) {
+	tt, err := l.w.types.get(id)
+	if err != nil {
+		return "", err
+	}
+	return tt.ProjectID, nil
+}
+
 func (l typeLookup) BodyTemplate(_ context.Context, id string) (string, error) {
 	tt, err := l.w.types.get(id)
 	if err != nil {

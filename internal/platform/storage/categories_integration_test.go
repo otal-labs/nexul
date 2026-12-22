@@ -21,6 +21,11 @@ func newTestCategory(id, projectID, name string, position int) *workspace.Catego
 	return &workspace.Category{ID: id, ProjectID: projectID, Name: name, Position: position, CreatedAt: now, UpdatedAt: now}
 }
 
+func newTestTicketType(id, projectID, name string) *workspace.TicketType {
+	now := time.Date(2026, 8, 12, 9, 0, 0, 0, time.UTC)
+	return &workspace.TicketType{ID: id, ProjectID: projectID, Name: name, Position: 9, CreatedAt: now, UpdatedAt: now}
+}
+
 func TestCategoriesRepo_RoundTrip(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
@@ -159,10 +164,11 @@ func TestTicketTypesRepo_CountTickets(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
+	require.NoError(t, s.TicketTypes.Create(ctx, newTestTicketType("tt-bug", "p-1", "defect")))
 	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
-		ID: "t-1", ProjectID: "p-1", TypeID: "ticket-type-bug", Title: "x", Status: "open", CreatedAt: time.Now(), UpdatedAt: time.Now(),
+		ID: "t-1", ProjectID: "p-1", TypeID: "tt-bug", Title: "x", Status: "open", CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}))
-	count, err := s.TicketTypes.CountTickets(ctx, "ticket-type-bug")
+	count, err := s.TicketTypes.CountTickets(ctx, "tt-bug")
 	require.NoError(t, err)
 	assert.Equal(t, 1, count)
 }
@@ -257,21 +263,23 @@ func TestTicketsRepo_TypeAndCategoryColumns(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
+	require.NoError(t, s.TicketTypes.Create(ctx, newTestTicketType("tt-bug", "p-1", "defect")))
+	require.NoError(t, s.TicketTypes.Create(ctx, newTestTicketType("tt-task", "p-1", "chore")))
 	require.NoError(t, s.Categories.Create(ctx, newTestCategory("c-1", "p-1", "Sprint 1", 0)))
 	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
-		ID: "t-1", ProjectID: "p-1", CategoryID: "c-1", TypeID: "ticket-type-bug", Title: "x", Status: "open",
+		ID: "t-1", ProjectID: "p-1", CategoryID: "c-1", TypeID: "tt-bug", Title: "x", Status: "open",
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}))
 
 	got, err := s.Tickets.GetByID(ctx, "t-1")
 	require.NoError(t, err)
 	assert.Equal(t, "c-1", got.CategoryID)
-	assert.Equal(t, "ticket-type-bug", got.TypeID)
+	assert.Equal(t, "tt-bug", got.TypeID)
 
-	require.NoError(t, s.Tickets.UpdateType(ctx, "t-1", "ticket-type-task", nil))
+	require.NoError(t, s.Tickets.UpdateType(ctx, "t-1", "tt-task", nil))
 	got, err = s.Tickets.GetByID(ctx, "t-1")
 	require.NoError(t, err)
-	assert.Equal(t, "ticket-type-task", got.TypeID)
+	assert.Equal(t, "tt-task", got.TypeID)
 }
 
 func TestTicketsRepo_Labels(t *testing.T) {
@@ -510,6 +518,8 @@ func TestProjectsRepo_CountTicketUsage_GroupsOnlyTheProjectsTickets(t *testing.T
 	ctx := context.Background()
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-2", "Web", 1)))
+	require.NoError(t, s.TicketTypes.Create(ctx, newTestTicketType("tt-bug", "p-1", "defect")))
+	require.NoError(t, s.TicketTypes.Create(ctx, newTestTicketType("tt-web-bug", "p-2", "defect")))
 	require.NoError(t, s.Categories.Create(ctx, newTestCategory("c-1", "p-1", "Sprint 1", 0)))
 	add := func(id, project, category, typeID, status string, labels ...string) {
 		require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
@@ -520,17 +530,17 @@ func TestProjectsRepo_CountTicketUsage_GroupsOnlyTheProjectsTickets(t *testing.T
 			require.NoError(t, s.Tickets.AddLabel(ctx, id, label, nil))
 		}
 	}
-	add("t-1", "p-1", "c-1", "ticket-type-bug", "open", "ui", "backend")
-	add("t-2", "p-1", "c-1", "ticket-type-bug", "done", "ui")
+	add("t-1", "p-1", "c-1", "tt-bug", "open", "ui", "backend")
+	add("t-2", "p-1", "c-1", "tt-bug", "done", "ui")
 	add("t-3", "p-1", "", "", "open")
-	add("t-4", "p-2", "", "ticket-type-bug", "open", "ui")
+	add("t-4", "p-2", "", "tt-web-bug", "open", "ui")
 
 	got, err := s.Projects.CountTicketUsage(ctx, "p-1")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]int{"open": 2, "done": 1}, got.ByStatus)
 	assert.Equal(t, map[string]int{"c-1": 2}, got.ByCategory)
 	assert.Equal(t, map[string]int{"c-1": 1}, got.DoneByCategory, "a cycle's progress counts its tickets at the done stage")
-	assert.Equal(t, map[string]int{"ticket-type-bug": 2}, got.ByType)
+	assert.Equal(t, map[string]int{"tt-bug": 2}, got.ByType)
 	assert.Equal(t, map[string]int{"ui": 2, "backend": 1}, got.ByLabel)
 
 	empty, err := s.Projects.CountTicketUsage(ctx, "p-missing")

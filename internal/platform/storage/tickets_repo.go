@@ -56,6 +56,12 @@ func (r *TicketsRepo) insertTicket(ctx context.Context, tx *sql.Tx, t *tickets.T
 	if err := underIntakeCap(ctx, r.q.WithTx(tx), t.ProjectID, t.IntakeCap); err != nil {
 		return err
 	}
+	if err := laneInProject(ctx, r.q.WithTx(tx), t.CategoryID, t.ProjectID); err != nil {
+		return fmt.Errorf("insert ticket %s: %w", t.ID, err)
+	}
+	if err := typeInProject(ctx, r.q.WithTx(tx), t.TypeID, t.ProjectID); err != nil {
+		return fmt.Errorf("insert ticket %s: %w", t.ID, err)
+	}
 	pos, err := nextTicketPosition(ctx, tx, string(t.Status), t.CategoryID)
 	if err != nil {
 		return err
@@ -95,6 +101,36 @@ func (r *TicketsRepo) insertTicket(ctx context.Context, tx *sql.Tx, t *tickets.T
 		return err
 	}
 	return recordCreated(ctx, q, t)
+}
+
+// laneInProject refuses a lane of another project, read in the transaction that writes it so a ticket moving meanwhile cannot slip past.
+func laneInProject(ctx context.Context, q *sqlcgen.Queries, categoryID, projectID string) error {
+	if categoryID == "" {
+		return nil
+	}
+	n, err := q.CategoryInProject(ctx, sqlcgen.CategoryInProjectParams{ID: categoryID, ProjectID: projectID})
+	if err != nil {
+		return fmt.Errorf("read category %s: %w", categoryID, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("%w: category %s is not one of the ticket's project", apperrs.ErrInvalid, categoryID)
+	}
+	return nil
+}
+
+// typeInProject is laneInProject for the ticket's type.
+func typeInProject(ctx context.Context, q *sqlcgen.Queries, typeID, projectID string) error {
+	if typeID == "" {
+		return nil
+	}
+	n, err := q.TicketTypeInProject(ctx, sqlcgen.TicketTypeInProjectParams{ID: typeID, ProjectID: projectID})
+	if err != nil {
+		return fmt.Errorf("read ticket type %s: %w", typeID, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("%w: ticket type %s is not one of the ticket's project", apperrs.ErrInvalid, typeID)
+	}
+	return nil
 }
 
 func (r *TicketsRepo) GetByID(ctx context.Context, id string) (*tickets.Ticket, error) {
@@ -786,18 +822,22 @@ func (r *TicketsRepo) ListBranchLinks(ctx context.Context, id string) ([]tickets
 	return out, nil
 }
 
-// UpdateType changes a ticket's type id in place; the type FK guarantees only a real type id is referenced.
+// UpdateType changes a ticket's type id in place, to a type of the project it is in at the write.
 func (r *TicketsRepo) UpdateType(ctx context.Context, id, typeID string, changes []tickets.Change) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		n, err := q.UpdateTicketType(ctx, sqlcgen.UpdateTicketTypeParams{
+		cell, err := q.GetTicketStatusAndCategory(ctx, id)
+		if err != nil {
+			return fmt.Errorf("update ticket %s type: %w", id, notFoundIfNoRows(err))
+		}
+		if err := typeInProject(ctx, q, typeID, cell.ProjectID.String); err != nil {
+			return fmt.Errorf("update ticket %s type: %w", id, err)
+		}
+		_, err = q.UpdateTicketType(ctx, sqlcgen.UpdateTicketTypeParams{
 			TypeID: sql.NullString{String: typeID, Valid: true}, UpdatedAt: time.Now().Unix(), ID: id,
 		})
 		if err != nil {
 			return fmt.Errorf("update ticket %s type: %w", id, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("update ticket %s type: %w", id, apperrs.ErrNotFound)
 		}
 		return writeTicketChanges(ctx, q, id, changes)
 	})
@@ -969,6 +1009,9 @@ func moveTicketCategory(ctx context.Context, tx *sql.Tx, ticketID, categoryID st
 	// A move to the current category is a no-op, mirroring tickets.Service.transition's same-status guard.
 	if row.CategoryID.String == categoryID {
 		return nil
+	}
+	if err := laneInProject(ctx, q, categoryID, row.ProjectID.String); err != nil {
+		return err
 	}
 	pos, err := nextTicketPosition(ctx, tx, row.Status, categoryID)
 	if err != nil {

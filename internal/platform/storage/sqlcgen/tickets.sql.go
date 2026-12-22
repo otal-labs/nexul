@@ -29,6 +29,22 @@ func (q *Queries) AddTicketLabel(ctx context.Context, arg AddTicketLabelParams) 
 	return result.RowsAffected()
 }
 
+const categoryInProject = `-- name: CategoryInProject :one
+SELECT COUNT(*) FROM categories WHERE id = ? AND project_id = ?
+`
+
+type CategoryInProjectParams struct {
+	ID        string
+	ProjectID string
+}
+
+func (q *Queries) CategoryInProject(ctx context.Context, arg CategoryInProjectParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, categoryInProject, arg.ID, arg.ProjectID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const claimTicketDeveloperLogin = `-- name: ClaimTicketDeveloperLogin :exec
 UPDATE tickets SET developer = ?1 WHERE lower(developer) = lower(?2)
 `
@@ -389,18 +405,19 @@ func (q *Queries) GetTicket(ctx context.Context, id string) (GetTicketRow, error
 }
 
 const getTicketStatusAndCategory = `-- name: GetTicketStatusAndCategory :one
-SELECT status, category_id FROM tickets WHERE id = ?
+SELECT status, category_id, project_id FROM tickets WHERE id = ?
 `
 
 type GetTicketStatusAndCategoryRow struct {
 	Status     string
 	CategoryID sql.NullString
+	ProjectID  sql.NullString
 }
 
 func (q *Queries) GetTicketStatusAndCategory(ctx context.Context, id string) (GetTicketStatusAndCategoryRow, error) {
 	row := q.db.QueryRowContext(ctx, getTicketStatusAndCategory, id)
 	var i GetTicketStatusAndCategoryRow
-	err := row.Scan(&i.Status, &i.CategoryID)
+	err := row.Scan(&i.Status, &i.CategoryID, &i.ProjectID)
 	return i, err
 }
 
@@ -1919,6 +1936,22 @@ func (q *Queries) TakeTicketClaim(ctx context.Context, arg TakeTicketClaimParams
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const ticketTypeInProject = `-- name: TicketTypeInProject :one
+SELECT COUNT(*) FROM ticket_types WHERE id = ? AND project_id = ?
+`
+
+type TicketTypeInProjectParams struct {
+	ID        string
+	ProjectID string
+}
+
+func (q *Queries) TicketTypeInProject(ctx context.Context, arg TicketTypeInProjectParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, ticketTypeInProject, arg.ID, arg.ProjectID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const updateTicketDeveloper = `-- name: UpdateTicketDeveloper :execrows
