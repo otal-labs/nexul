@@ -6,6 +6,7 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
+import { followEach, type LiveFollower } from "@/lib/live";
 import { createPasskey, getPasskey, passkeyCancelled } from "@/lib/passkeys";
 import { useSessionStore } from "@/stores/sessionStore";
 import { takeSignInReturn } from "@/stores/signInReturnStore";
@@ -79,3 +80,7 @@ export const usePasskeySignIn = () => {
     },
   });
 };
+
+export const passkeyFollower: LiveFollower = followEach(["passkey.added", "passkey.removed"], (_payload: unknown, { client }) =>
+  client.invalidateQueries({ queryKey: [getPasskeysKey] }),
+);
