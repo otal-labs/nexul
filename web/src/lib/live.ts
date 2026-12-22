@@ -22,6 +22,8 @@ export interface Live {
   client: QueryClient;
   navigate: NavigateFunction;
   location: Location;
+  // Set when the frame is followed again after a read that was out when it landed: only the query cache takes it then.
+  again: boolean;
 }
 
 // One domain's live follower: per topic it follows, what a frame does to that domain's cache (ADR 0134).

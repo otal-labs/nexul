@@ -307,8 +307,8 @@ const refetch = (client: QueryClient, key: string) => client.invalidateQueries({
 
 export const authFollower: LiveFollower = {
   // The Devices list follows a phone connecting or a device being signed out; the viewer's own phone flips the page.
-  "session.created": (p: SessionCreatedPayload, { client }) => {
-    if (p.client === "phone" && p.user_id === client.getQueryData<MeResponse>([getMeKey])?.user.id) {
+  "session.created": (p: SessionCreatedPayload, { client, again }) => {
+    if (!again && p.client === "phone" && p.user_id === client.getQueryData<MeResponse>([getMeKey])?.user.id) {
       useDeviceArrivalStore.getState().arrive({ id: p.session_id, platform: p.platform, label: p.label });
     }
     return refetch(client, getSessionsKey);

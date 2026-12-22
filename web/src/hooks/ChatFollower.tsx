@@ -21,7 +21,7 @@ import type { ConversationDeleted, Message } from "@/models/Chat";
 import type { Handoff } from "@/models/Handoff";
 import { parseQuestionMessage } from "@/models/Question";
 import type { ActivityKind, RunFrame } from "@/models/Trail";
-import { refetchHolding, type LiveFollower } from "@/lib/live";
+import { refetchHolding, type Live, type LiveFollower } from "@/lib/live";
 
 // A full-text-replace snapshot of the in-progress @Agent turn bubble, keyed by conversation + message id.
 interface AgentStreamPayload {
@@ -129,11 +129,11 @@ const ticketThreadStarted = (client: QueryClient, ticketId: string, projectId?: 
   markThread(client, [getChatTicketThreadStatusKey, ticketId], ticketId);
 };
 
-const followMessage = ({ message }: MessagePayload, { client }: { client: QueryClient }) => {
+const followMessage = ({ message }: MessagePayload, { client, again }: Live) => {
   if (linksNewCachedTicket(client, message)) void client.invalidateQueries({ queryKey: [getChatMessagesKey, message.conversation_id] });
   upsertCachedMessage(client, message);
   // Once the turn's real message lands (author_kind "agent"), the ephemeral stream bubble yields to it; a note does not end it.
-  if (message.author_kind === "agent" && !isNote(message)) yieldStream(message);
+  if (!again && message.author_kind === "agent" && !isNote(message)) yieldStream(message);
 };
 
 export const chatFollower: LiveFollower = {

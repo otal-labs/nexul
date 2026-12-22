@@ -30,3 +30,23 @@ Rejected: keeping the central tables and adding ids to them, which leaves the li
 and each domain opening its own socket subscription from a hook, which ties following to what is mounted.
 
 Decided 2026-10-09.
+
+Amended: a read that was out when a frame landed can answer from before the frame's write. Its answer overwrote what
+the follower patched, and an invalidation during a first load joined the older request, so an open board kept a ticket
+in the wrong column, or a deleted one, until something else refetched it. The dispatcher now follows a frame again once
+such a read answers (`client-core/liveReplay.ts`), under five rules:
+
+- Only when the frame's followers read or changed that query, which the client they are handed records; a read of
+  something else costs nothing.
+- Not when the read was started over since, by the follower or anything else: the newer request already saw the write.
+- Every frame that landed later follows again after it, in order, so an older copy never ends on top of a newer one.
+- The second follow leaves alone each query whose last read began after the frame, so a frame costs each query it moves
+  at most one more read, however many reads were out and however many frames landed. A read that failed does not count
+  as one, so that query is asked again.
+- The second follow gets `again`, and only the query cache takes it: a store or a toast took the frame the first time. A
+  follower that measures a change against the cached copy, or appends to it, reads `again` too, since its own first
+  patch is already there.
+
+What a follower changes after an await lands on its own, with the reads out by then. A reconnect lands the same way: it
+invalidates everything, and a first load still out finishes and is then read once more. Rejected: starting first loads
+over, on a frame or a reconnect, since a busy project or a connection that keeps dropping would then never finish one.

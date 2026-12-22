@@ -11,6 +11,7 @@ import type { LiveFollower } from "@/lib/live";
 
 export const getDeployKey = "getDeploy";
 export const getDeployLogKey = "getDeployLog";
+const getDeployLogTailKey = "getDeployLogTail";
 
 export const useFetchDeploy = (id: string | undefined) =>
   useQuery({
@@ -55,13 +56,16 @@ export const refetchDeployHistory = (client: QueryClient, key: string, { id, sta
 };
 
 // An open log fetches only the lines after its newest one, up to four batches a second; a closed one loads whole on open.
-const appendDeployLog = async (client: QueryClient, id: string) => {
+const appendDeployLog = async (client: QueryClient, id: string, again: boolean) => {
   const queryKey = [getDeployLogKey, id];
   const cached = client.getQueryData<DeployLogLine[]>(queryKey);
   if (!cached || !client.getQueryCache().find({ queryKey, exact: true })?.isActive()) return client.invalidateQueries({ queryKey, exact: true });
+  const after = lastLogSeq(cached);
+  const readTail = async () => (await api.get<DeployLogLine[]>(`/api/deploys/${id}/log?after=${after}`)).data;
   try {
-    const { data } = await api.get<DeployLogLine[]>(`/api/deploys/${id}/log?after=${lastLogSeq(cached)}`);
-    client.setQueryData<DeployLogLine[]>(queryKey, (lines) => appendLogLines(lines ?? [], data));
+    // Frames followed again arrive together, so they share one request.
+    const added = await (again ? client.fetchQuery({ queryKey: [getDeployLogTailKey, id, after], queryFn: readTail, staleTime: 0, gcTime: 0 }) : readTail());
+    client.setQueryData<DeployLogLine[]>(queryKey, (lines) => appendLogLines(lines ?? [], added));
   } catch {
     await client.invalidateQueries({ queryKey, exact: true });
   }
@@ -69,6 +73,6 @@ const appendDeployLog = async (client: QueryClient, id: string) => {
 
 export const deployFollower: LiveFollower = {
   // Only deploy.updated refetches the record; the runner's topics fire before the deploy domain commits the change.
-  "deploy.updated": ({ id }: DeployFrame, { client }) =>
-    Promise.all([client.invalidateQueries({ queryKey: [getDeployKey, id], exact: true }), appendDeployLog(client, id)]),
+  "deploy.updated": ({ id }: DeployFrame, { client, again }) =>
+    Promise.all([client.invalidateQueries({ queryKey: [getDeployKey, id], exact: true }), appendDeployLog(client, id, again)]),
 };

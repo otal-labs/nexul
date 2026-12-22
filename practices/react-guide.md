@@ -996,6 +996,11 @@ Rules:
 - When a frame lacks an id a view is keyed by, the follower falls back to
   every view of that kind and says so in a comment; the fix is an additive
   field on the server's event.
+- A frame that lands while a read it touches is out is followed again once that
+  read answers, with `again` set (`client-core/liveReplay.ts`, ADR 0134). A
+  follower does all its cache work through the `client` it is handed. When
+  `again` is set it skips a store, a toast or a counter, and trusts no
+  comparison with the cached copy, which already holds its own first patch.
 - Payload interfaces live with the follower that reads them, never in a
   shared live module.
 - Test a follower through its interface: hand it a frame with `followFrame`

@@ -59,15 +59,21 @@ const settle = async (work: Promise<unknown>[]) => {
 };
 
 // A bare id, from an endpoint that returns no ticket, refetches the views holding it instead of patching them.
-// previous is the copy the change is measured against; an edit passes the one from before it showed.
-export const ticketChanged = (client: QueryClient, ticket: Ticket | string, previous = cachedTicket(client, typeof ticket === "string" ? ticket : ticket.id)): Promise<void> => {
+// previous is the copy the change is measured against; an edit passes the one from before it showed. A frame followed
+// again measures against its own first patch, so every view naming the ticket counts as behind then.
+export const ticketChanged = (
+  client: QueryClient,
+  ticket: Ticket | string,
+  previous = cachedTicket(client, typeof ticket === "string" ? ticket : ticket.id),
+  again = false,
+): Promise<void> => {
   if (typeof ticket === "string") {
     const holders = cachedLists(client).filter(({ list }) => list?.some((t) => t.id === ticket));
     const rows = rowViewsHolding(client, ticket).map((key) => refetch(client, key));
     return settle([refetch(client, [getTicketKey, ticket]), ...holders.map(({ key }) => refetch(client, key)), ...rows, ...refetchMentions(client, ticket, false)]);
   }
   // A frame can trail a newer copy the viewer's own save already wrote.
-  if (previous && Date.parse(ticket.updated_at) < Date.parse(previous.updated_at)) return settle([]);
+  if (previous && Date.parse(ticket.updated_at) < Date.parse(previous.updated_at)) return settle(again ? refetchMentions(client, ticket.id, true) : []);
   client.setQueryData<Ticket>([getTicketKey, ticket.id], (old) => old && ticket);
   const work = rowViewsChanged(client, ticket);
   for (const { view, key, list } of cachedLists(client)) {
@@ -78,7 +84,7 @@ export const ticketChanged = (client: QueryClient, ticket: Ticket | string, prev
     if (present && !belongs) client.setQueryData<Ticket[]>(key, list.filter((t) => t.id !== ticket.id));
     if (!present && belongs) work.push(refetch(client, key));
   }
-  const cleared = previous?.status !== ticket.status || previous?.finished_at !== ticket.finished_at;
+  const cleared = again || previous?.status !== ticket.status || previous?.finished_at !== ticket.finished_at;
   if (cleared || previous?.title !== ticket.title) work.push(...refetchMentions(client, ticket.id, cleared));
   return settle(work);
 };
@@ -146,8 +152,10 @@ export const ticketEdited = async (client: QueryClient, id: string, edit: (befor
 };
 
 // A category move appends the ticket to its column in the new category, as the server does; a ticket whose project
-// list is not cached refetches the views holding it instead.
-export const ticketCategoryMoved = (client: QueryClient, id: string, categoryId: string): Promise<void> => {
+// list is not cached refetches the views holding it instead, and so does a frame followed again: appending twice counts
+// the ticket's own later moves.
+export const ticketCategoryMoved = (client: QueryClient, id: string, categoryId: string, again: boolean): Promise<void> => {
+  if (again) return ticketChanged(client, id);
   const ticket = cachedTicket(client, id);
   const siblings = ticket && client.getQueryData<Ticket[]>([getTicketsByProjectKey, ticket.project_id]);
   if (!ticket || !siblings) return ticketChanged(client, id);
