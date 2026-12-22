@@ -42,6 +42,21 @@ func (q *Queries) ForgetCrashTicketsOfMovedStack(ctx context.Context, arg Forget
 	return err
 }
 
+const forgetErrorTicketsOfMovedStack = `-- name: ForgetErrorTicketsOfMovedStack :exec
+UPDATE error_groups SET ticket_id = NULL WHERE error_groups.stack_id = ?1 AND error_groups.ticket_id IS NOT NULL
+  AND EXISTS (SELECT 1 FROM stacks s WHERE s.id = ?1 AND s.project_id IS NOT ?2)
+`
+
+type ForgetErrorTicketsOfMovedStackParams struct {
+	StackID   string
+	ProjectID sql.NullString
+}
+
+func (q *Queries) ForgetErrorTicketsOfMovedStack(ctx context.Context, arg ForgetErrorTicketsOfMovedStackParams) error {
+	_, err := q.db.ExecContext(ctx, forgetErrorTicketsOfMovedStack, arg.StackID, arg.ProjectID)
+	return err
+}
+
 const getStackCrashTicket = `-- name: GetStackCrashTicket :one
 SELECT ticket_id FROM stack_crash_tickets WHERE stack_id = ? AND subject = ?
 `

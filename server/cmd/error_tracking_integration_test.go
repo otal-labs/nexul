@@ -298,3 +298,51 @@ func TestErrorTracking_AResolvedGroupReopensItsTicketOnceUnderTheDeployAfterIt(t
 	assert.Equal(t, 1, regressions())
 	assert.Len(t, projectTickets(t, f), len(ts), "a regression opens no ticket")
 }
+
+// TestErrorTracking_AMovedStackLeavesItsErrorTicketsBehind: once a stack is another project's, its errors stop being
+// written on the old project's tickets, and a group that regresses gets a ticket where the stack is now.
+func TestErrorTracking_AMovedStackLeavesItsErrorTicketsBehind(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	svc := f.svc.crashIntakeSvc
+	_, err := f.db.Exec(`UPDATE deploys SET status = 'failed' WHERE id = ?`, f.deploy)
+	require.NoError(t, err)
+	tr, err := svc.SetTracking(as(uOwner), f.stack, true)
+	require.NoError(t, err)
+	u, err := url.Parse(tr.DSN)
+	require.NoError(t, err)
+	routes := crashintake.NewEnvelopeHandler(svc).Routes()
+	send := func() crashintake.Group {
+		t.Helper()
+		require.Equal(t, http.StatusOK, postEnvelope(t, routes, tr.DSN, u.User.Username(), sentryEnvelope(t, "KeyError", 1)).Code)
+		tr, err := svc.Tracking(as(uOwner), f.stack, false, paging.Window{})
+		require.NoError(t, err)
+		require.Len(t, tr.Groups, 1)
+		return tr.Groups[0]
+	}
+	g := send()
+	old := g.TicketID
+	require.NotEmpty(t, old)
+	_, err = svc.SetGroupStatus(as(uOwner), g.ID, crashintake.StatusResolved)
+	require.NoError(t, err)
+	_, err = f.db.Exec(`UPDATE error_groups SET resolved_at = resolved_at - 1800, noted_at = 0 WHERE id = ?`, g.ID)
+	require.NoError(t, err)
+
+	shop, err := f.svc.workspaceSvc.Create(as(uOwner), wsDefault, "Shop", "SHOP", "")
+	require.NoError(t, err)
+	st, err := f.store.Stacks.GetByID(t.Context(), f.stack)
+	require.NoError(t, err)
+	st.ProjectID = shop.ID
+	require.NoError(t, f.store.Stacks.Update(t.Context(), st))
+	seedRow(t, f.db, "deploys", map[string]any{"id": "d-shop", "stack_id": f.stack, "service": "web", "target": "m1", "status": "healthy", "strategy": "recreate", "commit_sha": strings.Repeat("b", 40)})
+
+	g = send()
+	assert.Equal(t, crashintake.StatusOpen, g.Status)
+	_, err = f.store.Chat.GetTicketThread(t.Context(), old)
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "nothing more is written on the old project's ticket")
+	ts, err := f.svc.ticketsSvc.ListByProject(as(uOwner), shop.ID)
+	require.NoError(t, err)
+	require.Len(t, ts, 1)
+	assert.Equal(t, ts[0].ID, g.TicketID)
+	assert.Contains(t, ts[0].Body, "came back after it was resolved: deploy `d-shop`")
+}
