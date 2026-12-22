@@ -1,10 +1,10 @@
 import type { ComponentType, ReactElement } from "react";
 import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
@@ -34,6 +34,17 @@ const TestForm = ({ fail = false }: { fail?: boolean }) => {
 const NoopForm = () => {
   const { register } = useFormDialogContext<TestFormData>();
   return <input placeholder="Title" {...register("title")} />;
+};
+
+// Submits on a shortcut, the way New ticket and New doc do; the handler settles when the test says so.
+const ShortcutForm = ({ onSave, blocked = false }: { onSave: () => Promise<void>; blocked?: boolean }) => {
+  const { register, onSubmit, submit, setBlocked } = useFormDialogContext<TestFormData>();
+  useEffect(() => setBlocked(blocked), [setBlocked, blocked]);
+  onSubmit(async (data) => {
+    await onSave();
+    return data;
+  });
+  return <input placeholder="Title" {...register("title")} onKeyDown={(e) => e.key === "Enter" && submit()} />;
 };
 
 const LoadingForm = () => {
@@ -121,6 +132,37 @@ describe("useFormDialog", () => {
     expect(screen.getByText("Fill the form")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create" })).toBeInTheDocument();
     await user.keyboard("{Escape}");
+  });
+
+  it("a held shortcut submits once, also while the dialog closes", async () => {
+    const user = userEvent.setup();
+    let saved = () => {};
+    const onSave = vi.fn(() => new Promise<void>((resolve) => (saved = resolve)));
+    renderWithRoot(<FormHarness form={<ShortcutForm onSave={onSave} />} />);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    const title = screen.getByPlaceholderText("Title");
+    fireEvent.change(title, { target: { value: "Login times out" } });
+
+    fireEvent.keyDown(title, { key: "Enter" });
+    fireEvent.keyDown(title, { key: "Enter", repeat: true });
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    fireEvent.keyDown(title, { key: "Enter", repeat: true });
+    await act(async () => saved());
+    fireEvent.keyDown(title, { key: "Enter", repeat: true });
+
+    expect(await screen.findByText('{"title":"Login times out"}')).toBeInTheDocument();
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  it("a shortcut can't submit what the OK button refuses", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn(async () => undefined);
+    renderWithRoot(<FormHarness form={<ShortcutForm onSave={onSave} blocked />} />);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.type(screen.getByPlaceholderText("Title"), "Login times out{Enter}");
+    expect(onSave).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
   });
 
   it("resolves the form data when the submit handler succeeds", async () => {

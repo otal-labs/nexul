@@ -883,6 +883,9 @@ Form rules:
   rest.
 - Compose big forms with `useFormContext` fragments.
 - Disable submit with `form.formState.isSubmitting`.
+- A key handler that submits goes through `useOneAtATime`: a held Enter repeats,
+  and a handler runs whatever the disabled button beside it says. Lint rejects
+  an Enter handler without it outside the listed files.
 - Surface server-side root errors via `setError("root", ...)` in `onError`.
 - A form writes back only what its person changed. `values` keeps the fields
   they left alone current; a dialog opened on a record sends its edits through

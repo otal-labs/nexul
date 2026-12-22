@@ -178,6 +178,41 @@ const seededOnceForms = {
   "src/components/wizard/WizardEnvStep.tsx": createsForms,
   "src/components/wizard/WizardServiceStep.tsx": createsForms,
 };
+// Holding a key repeats it, and a handler runs whatever the disabled button beside it says.
+const enterSubmits = {
+  meta: { type: "problem", schema: [] },
+  create: (context) => ({
+    [`BinaryExpression[left.property.name="key"][right.value="Enter"]`]: (node) => {
+      if (context.sourceCode.getText().includes("useOneAtATime(")) return;
+      context.report({ node, message: "A held Enter submits again and again: run the submit through useOneAtATime, or list the file in enterKeyFiles with why it can't." });
+    },
+  }),
+};
+const picksOption = "Enter picks the highlighted option";
+const endsEdit = "Enter closes the field, which can't take another";
+const enterKeyFiles = {
+  "src/components/FormCombobox.tsx": picksOption,
+  "src/components/command/CommandPaletteBody.tsx": picksOption,
+  "src/components/doc/mention/MentionSuggestions.tsx": picksOption,
+  "src/components/doc/slashCommand/SlashCommandMenu.tsx": picksOption,
+  "src/components/model/ModelPickerPanel.tsx": picksOption,
+  "src/components/settings/ColorPanel.tsx": picksOption,
+  "src/components/board/TicketCard.tsx": "Enter opens the ticket",
+  "src/components/board/TicketCardDueMenu.tsx": endsEdit,
+  "src/components/settings/StatusRow.tsx": endsEdit,
+  "src/components/settings/TicketTypeRow.tsx": endsEdit,
+  "src/components/ticket/TicketDueRow.tsx": endsEdit,
+  "src/components/TitleTextarea.tsx": endsEdit,
+  "src/components/memory/MemoryWhenToUse.tsx": "Enter does nothing",
+  "src/components/play/PlayNeedsField.tsx": "Enter adds a label to the form, once each",
+  "src/components/settings/ComputerLabels.tsx": "the field is disabled while a label saves, and a label is added once",
+  "src/components/settings/MentionChipField.tsx": "Enter presses the form's submit button, which is disabled while saving",
+  "src/components/chat/ChatComposer.tsx": "sending clears the field, and an empty one sends nothing",
+  "src/components/play/QuestionCard.tsx": "stops while its answer is pending",
+  "src/components/questions/QuestionForm.tsx": "stops while its answer is busy",
+  "src/components/doc/CreateDocForm.tsx": "submits through FormDialog, which takes one at a time",
+  "src/components/ticket/CreateTicketForm.tsx": "submits through FormDialog, which takes one at a time",
+};
 const srcSyntax = [noElse, noBarrel, keyedByContent, titleList, tooltipList, rawOverflowCount, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
   { selector: `Literal[value=${pattern}]`, message },
   { selector: `TemplateElement[value.raw=${pattern}]`, message },
@@ -238,6 +273,12 @@ export default tseslint.config(
     ignores: [...Object.keys(seededOnceForms), "**/*.test.{ts,tsx}"],
     plugins: { forms: { rules: { "seeded-once": seededOnce } } },
     rules: { "forms/seeded-once": "error" },
+  },
+  {
+    files: ["src/**/*.tsx"],
+    ignores: [...Object.keys(enterKeyFiles), "**/*.test.tsx"],
+    plugins: { keys: { rules: { "enter-submits-once": enterSubmits } } },
+    rules: { "keys/enter-submits-once": "error" },
   },
   // shadcn primitives are CLI-generated and export their variants beside the component.
   {

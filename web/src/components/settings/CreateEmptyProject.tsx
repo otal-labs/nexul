@@ -5,6 +5,7 @@ import { SettingsHint } from "@/components/settings/SettingsHint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCreateEmptyHarnessProject } from "@/hooks/PairingHooks";
+import { useOneAtATime } from "@/hooks/useOneAtATime";
 
 interface CreateEmptyProjectProps {
   computerId: string;
@@ -15,13 +16,16 @@ interface CreateEmptyProjectProps {
 export const CreateEmptyProject = ({ computerId, onCreated }: CreateEmptyProjectProps) => {
   const [name, setName] = useState("");
   const create = useCreateEmptyHarnessProject(computerId);
-  const submit = () =>
-    create.mutate(name.trim(), {
-      onSuccess: (project) => {
-        setName("");
-        onCreated(project.id);
-      },
-    });
+  const submit = useOneAtATime(async () => {
+    if (name.trim() === "") return;
+    try {
+      const project = await create.mutateAsync(name.trim());
+      setName("");
+      onCreated(project.id);
+    } catch {
+      // The hook toasts why; the name stays to try again.
+    }
+  });
 
   return (
     <div className="space-y-2">
@@ -38,10 +42,10 @@ export const CreateEmptyProject = ({ computerId, onCreated }: CreateEmptyProject
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             e.preventDefault();
-            if (name.trim() !== "") submit();
+            void submit();
           }}
         />
-        <Button type="button" variant="outline" size="sm" disabled={name.trim() === ""} loading={create.isPending} onClick={submit}>
+        <Button type="button" variant="outline" size="sm" disabled={name.trim() === ""} loading={create.isPending} onClick={() => void submit()}>
           <FolderPlus />
           Create empty project
         </Button>

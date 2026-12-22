@@ -72,6 +72,10 @@ interface MentionChipFieldProps {
   onChange: (value: string) => void;
 }
 
+// The one Enter presses in a plain input; a disabled one stays unpressed. Save sits outside the form, tied to it by id.
+const submitButton = (form: HTMLFormElement | null) =>
+  [...(form?.elements ?? [])].find((el): el is HTMLButtonElement => el instanceof HTMLButtonElement && el.type === "submit");
+
 export const MentionChipField = ({ id, value, onChange }: MentionChipFieldProps) => (
   <div className="space-y-5">
     <div>
@@ -87,7 +91,7 @@ export const MentionChipField = ({ id, value, onChange }: MentionChipFieldProps)
         onKeyDown={(e) => {
           if (e.key !== "Enter") return;
           e.preventDefault();
-          e.currentTarget.form?.requestSubmit();
+          submitButton(e.currentTarget.form)?.click();
         }}
         className="field-sizing-content min-h-0 resize-none bg-surface-2 font-mono"
         spellCheck={false}

@@ -9,6 +9,7 @@ import type { ZodType } from "zod";
 import { errorMessage } from "@/api/client";
 import { FormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { Button } from "@/components/ui/button";
+import { useOneAtATime } from "@/hooks/useOneAtATime";
 import { cn } from "@/lib/utils";
 import {
   Dialog,
@@ -64,15 +65,24 @@ export const FormDialog = ({
   // "Create more": a form can flag via context to keep the dialog open and clean itself up via onAfterSubmit.
   const stayOpenRef = useRef(false);
   const afterSubmitHandlerRef = useRef<(() => void) | null>(null);
+  // Set once submitted for good: the dialog still takes keys while it animates out.
+  const closedRef = useRef(false);
 
   const methods = useForm<FieldValues>({
     ...formOptions,
     resolver: zodResolver(schema),
   });
 
+  const busy = isLoading || methods.formState.isSubmitting;
+
+  const finish = (data: FieldValues): void => {
+    closedRef.current = true;
+    proceed({ success: true, data });
+  };
+
   const handleOkClick = async (data: FieldValues): Promise<void> => {
     if (submitHandlerRef.current === null) {
-      proceed({ success: true, data });
+      finish(data);
       return;
     }
     methods.clearErrors("root.serverError");
@@ -82,7 +92,7 @@ export const FormDialog = ({
         afterSubmitHandlerRef.current?.();
         return;
       }
-      proceed({ success: true, data: result });
+      finish(result);
     } catch (error) {
       if (Object.keys(methods.formState.errors).length === 0) {
         methods.setError("root.serverError", {
@@ -94,9 +104,11 @@ export const FormDialog = ({
     }
   };
 
-  const handleAction = async (): Promise<void> => {
+  // Every way to submit, a form's shortcut included, obeys what the OK button shows.
+  const handleAction = useOneAtATime(async () => {
+    if (busy || blocked || closedRef.current) return;
     await methods.handleSubmit(handleOkClick)();
-  };
+  });
 
   const handleCancel = (): void => {
     proceed({ success: false, data: null });
@@ -118,8 +130,6 @@ export const FormDialog = ({
       void handleAction();
     },
   };
-
-  const busy = isLoading || methods.formState.isSubmitting;
 
   return (
     <Dialog
