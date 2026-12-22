@@ -489,3 +489,61 @@ func TestListAttempts_AsksTheGitHostOnceAndOnlyWhileThereIsSomethingToCompare(t 
 	a.one(t)
 	assert.Zero(t, a.host.Reads)
 }
+
+// keepsTheFirstOfTwo is a press whose first attempt is kept while the second runs, each on a harness thread of its own.
+func (a *attemptRig) keepsTheFirstOfTwo(t *testing.T) (press *plays.Attempts, kept string) {
+	t.Helper()
+	press = a.ask(t, 2)
+	a.dispatch(t)
+	a.clock = a.clock.Add(time.Minute)
+	a.next(t)
+	a.exec(t, `INSERT INTO users (id, login, name, avatar_url, created_at, updated_at) VALUES (?, ?, 'Dev', '', 1, 1)`, dev, dev)
+	a.exec(t, `UPDATE play_trails SET harness_session_id = 'thread-' || attempt, conversation_id = 'conv-t-1'`)
+	a.exec(t, `INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at, agent_thread_id, agent_seen) VALUES ('conv-t-1', ?, 'ticket', 't-1', ?, 1, 1, 'thread-2', 'run-9')`, ws, dev)
+	kept = a.one(t).Attempts[0].TrailID
+	_, err := a.Runner.KeepAttempt(person(t.Context(), dev), press.ID, kept)
+	require.NoError(t, err)
+	require.Equal(t, []string{"done", "interrupted"}, states(a.one(t)))
+	return press, kept
+}
+
+// TestKeepAttempt_AGoalsPieceShowsTheAttemptKept: the runs put away are out of the ticket's list, so its goal must not call
+// the piece failed, and what it blocks held up, for one of them.
+func TestKeepAttempt_AGoalsPieceShowsTheAttemptKept(t *testing.T) {
+	a := newAttemptRig(t)
+	a.SetGoals(a.store.Goals)
+	a.exec(t, `INSERT INTO tickets (id, title, body, status, developer, project_id, created_at, updated_at) VALUES ('goal', 'goal', '', 'open', '', ?, 1, 1)`, project)
+	a.exec(t, `INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES ('t-1', 'parent', 'goal', 1)`)
+	a.ticket("goal")
+	_, kept := a.keepsTheFirstOfTwo(t)
+
+	goal, err := a.Runner.GoalRuns(as(t.Context(), dev), "goal")
+	require.NoError(t, err)
+	assert.Equal(t, []any{plays.GoalPieceDone, kept}, []any{goal.Pieces[0].State, goal.Pieces[0].TrailID})
+}
+
+// TestKeepAttempt_TheTicketsThreadGoesOnInIt: the thread's agent session is the last attempt's, whose pull request keeping
+// closed, so a follow-up there would change work nobody sees.
+func TestKeepAttempt_TheTicketsThreadGoesOnInIt(t *testing.T) {
+	a := newAttemptRig(t)
+	thread := func() (session, seen, run string) {
+		require.NoError(t, a.db.QueryRowContext(t.Context(), `SELECT agent_thread_id, agent_seen FROM conversations`).Scan(&session, &seen))
+		tr, err := a.store.PlayTrails.LatestTrailInConversation(t.Context(), "conv-t-1")
+		require.NoError(t, err)
+		return session, seen, tr.HarnessSessionID
+	}
+	press, kept := a.keepsTheFirstOfTwo(t)
+	session, seen, run := thread()
+	assert.Equal(t, []string{"thread-1", "", "thread-1"}, []string{session, seen, run}, "how far the other thread was read says nothing of this one")
+
+	_, err := a.Runner.UnkeepAttempt(person(t.Context(), dev), press.ID)
+	require.NoError(t, err)
+	session, _, run = thread()
+	assert.Equal(t, []string{"thread-2", "thread-2"}, []string{session, run}, "taken back, it is the newest one's again")
+
+	a.exec(t, `UPDATE conversations SET agent_thread_id = 'thread-chat', agent_seen = 'run-3'`)
+	_, err = a.Runner.KeepAttempt(person(t.Context(), dev), press.ID, kept)
+	require.NoError(t, err)
+	session, seen, _ = thread()
+	assert.Equal(t, []string{"thread-chat", "run-3"}, []string{session, seen}, "a session started since stays the thread's")
+}

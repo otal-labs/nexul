@@ -256,9 +256,10 @@ func (q *Queries) LatestPlayTrailForChoices(ctx context.Context, arg LatestPlayT
 }
 
 const latestPlayTrailInConversation = `-- name: LatestPlayTrailInConversation :one
-SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs, writes_memories, tickets_filed, attempts_id, attempt, archived FROM play_trails WHERE conversation_id = ? ORDER BY started_at DESC, id DESC LIMIT 1
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs, writes_memories, tickets_filed, attempts_id, attempt, archived FROM play_trails WHERE conversation_id = ? AND archived = 0 ORDER BY started_at DESC, id DESC LIMIT 1
 `
 
+// Never one put away when another attempt was kept.
 func (q *Queries) LatestPlayTrailInConversation(ctx context.Context, conversationID string) (PlayTrail, error) {
 	row := q.db.QueryRowContext(ctx, latestPlayTrailInConversation, conversationID)
 	var i PlayTrail

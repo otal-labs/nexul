@@ -261,12 +261,31 @@ func (r *PlayAttemptsRepo) Unkeep(ctx context.Context, id string, evts ...eventb
 	return rev, closed, err
 }
 
-// archive puts away the runs of every attempt but the kept one, or brings them all back when none is.
+// archive puts away the runs of every attempt but the kept one, or brings them all back when none is, and has the ticket's
+// thread go on in the newest left.
 func (r *PlayAttemptsRepo) archive(ctx context.Context, tx *sql.Tx, id, kept string, evts []eventbus.OutboxEvent) error {
 	if err := r.q.WithTx(tx).ArchivePlayAttemptTrails(ctx, sqlcgen.ArchivePlayAttemptTrailsParams{Kept: kept, AttemptsID: id}); err != nil {
 		return fmt.Errorf("archive the runs of attempts %s: %w", id, classifyWriteErr(err))
 	}
+	if err := followAttempt(ctx, r.q.WithTx(tx), id); err != nil {
+		return err
+	}
 	return enqueuePlaysOutbox(ctx, tx, evts)
+}
+
+// followAttempt has the ticket's thread go on in the agent session of the newest attempt that is not put away.
+func followAttempt(ctx context.Context, q *sqlcgen.Queries, id string) error {
+	to, err := q.NewestAttemptSession(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the session of the attempt left of %s: %w", id, err)
+	}
+	if err := q.MoveThreadToAttempt(ctx, sqlcgen.MoveThreadToAttemptParams{SessionID: to.HarnessSessionID, ConversationID: to.ConversationID, AttemptsID: id}); err != nil {
+		return fmt.Errorf("move the ticket's thread to the attempt left of %s: %w", id, classifyWriteErr(err))
+	}
+	return nil
 }
 
 func (r *PlayAttemptsRepo) RecordClosedPRs(ctx context.Context, id string, rev int, prs []plays.AttemptPR) (bool, error) {

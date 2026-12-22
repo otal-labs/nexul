@@ -447,6 +447,45 @@ func (q *Queries) MarkQueueItemOfAttempts(ctx context.Context, arg MarkQueueItem
 	return err
 }
 
+const moveThreadToAttempt = `-- name: MoveThreadToAttempt :exec
+UPDATE conversations SET agent_thread_id = ?1,
+    agent_seen = CASE WHEN agent_seen LIKE '{%' THEN json_set(agent_seen, '$.since', '') ELSE '' END
+WHERE conversations.id = ?2 AND conversations.agent_thread_id != ?1
+  AND conversations.agent_thread_id IN (SELECT o.harness_session_id FROM play_trails o WHERE o.attempts_id != '' AND o.attempts_id = ?3 AND o.harness_session_id != '')
+`
+
+type MoveThreadToAttemptParams struct {
+	SessionID      string
+	ConversationID string
+	AttemptsID     string
+}
+
+// Unless the thread moved on to a session of no attempt since. How far the one before was read says nothing of this one, so
+// that starts over.
+func (q *Queries) MoveThreadToAttempt(ctx context.Context, arg MoveThreadToAttemptParams) error {
+	_, err := q.db.ExecContext(ctx, moveThreadToAttempt, arg.SessionID, arg.ConversationID, arg.AttemptsID)
+	return err
+}
+
+const newestAttemptSession = `-- name: NewestAttemptSession :one
+SELECT conversation_id, harness_session_id FROM play_trails
+WHERE attempts_id != '' AND attempts_id = ? AND archived = 0 AND harness_session_id != ''
+ORDER BY started_at DESC, id DESC LIMIT 1
+`
+
+type NewestAttemptSessionRow struct {
+	ConversationID   string
+	HarnessSessionID string
+}
+
+// The agent session of a press's newest run that is not put away, with the thread it ran in.
+func (q *Queries) NewestAttemptSession(ctx context.Context, attemptsID string) (NewestAttemptSessionRow, error) {
+	row := q.db.QueryRowContext(ctx, newestAttemptSession, attemptsID)
+	var i NewestAttemptSessionRow
+	err := row.Scan(&i.ConversationID, &i.HarnessSessionID)
+	return i, err
+}
+
 const setPlayAttemptsClosedPRs = `-- name: SetPlayAttemptsClosedPRs :execrows
 UPDATE play_attempts SET closed_prs = ? WHERE id = ? AND rev = ?
 `
