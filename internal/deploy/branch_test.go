@@ -269,6 +269,23 @@ func TestHandlePush_ImageOnlyStack_RedeploysLastHealthyImage(t *testing.T) {
 	assert.Empty(t, payload.Ref)
 }
 
+// TestHandlePush_AComposeStackThatNamesItsFileOnTheStack_Builds: a compose stack has no image to fall back on, so without a
+// build its copy would get a hostname and never run.
+func TestHandlePush_AComposeStackThatNamesItsFileOnTheStack_Builds(t *testing.T) {
+	s, stacks, deploys := newBranchTestService()
+	base := validRunStack()
+	base.Strategy, base.DockerNetwork, base.ComposePath = StrategyCompose, "", "compose.yml"
+	base.BuildSource.Dockerfile = ""
+	base.BranchDeployRules = []BranchDeployRule{{Pattern: "feature/*", DockerNetwork: "app-net"}}
+	require.NoError(t, stacks.Create(t.Context(), &base))
+
+	require.NoError(t, s.HandlePush(t.Context(), pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/x", SHA: "sha1"})))
+
+	payload := deployRequestedPayload(t, deploys.of(TopicDeployRequested))
+	assert.Equal(t, "sha1", payload.Ref)
+	assert.Equal(t, "compose.yml", payload.ComposePath)
+}
+
 func TestHandlePush_HostnameTemplate_EnsuresExposure(t *testing.T) {
 	s, stacks, _ := newBranchTestService()
 	exposures := newFakeExposureManager()
