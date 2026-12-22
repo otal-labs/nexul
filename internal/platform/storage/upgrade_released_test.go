@@ -30,7 +30,9 @@ var upgradeRewrites = map[string]string{
 
 // upgradeShrinks are the tables a migration since the oldest supported release empties or drops on purpose, and why.
 var upgradeShrinks = map[string]string{
-	"collab_updates": "0267 drops what each doc's newest snapshot already holds",
+	"collab_updates":            "0267 drops what each doc's newest snapshot already holds",
+	"permission_overwrites":     "0542 deletes the rules naming someone on what a workspace they left holds",
+	"conversation_participants": "0542 deletes the private channel seats of someone who left the workspace",
 }
 
 // TestUpgrade_ReleasedDatabase upgrades a copy of a database a released server wrote (NEXUL_UPGRADE_DB, `make
