@@ -238,6 +238,30 @@ func (r *WorkspaceMembersRepo) MemberRole(ctx context.Context, workspaceID, user
 	if len(rows) == 0 {
 		return access.RoleInfo{}, fmt.Errorf("member %s of workspace %s: %w", userID, workspaceID, apperrs.ErrNotFound)
 	}
+	return rolesOf(rows)
+}
+
+// MemberRolesIn is MemberRole for each of workspaceIDs, in one statement; one userID is not a member of is left out.
+func (r *WorkspaceMembersRepo) MemberRolesIn(ctx context.Context, userID string, workspaceIDs []string) (map[string]access.RoleInfo, error) {
+	rows, err := r.q.ListMemberRoleGrantsIn(ctx, sqlcgen.ListMemberRoleGrantsInParams{UserID: userID, WorkspaceIds: idsJSON(workspaceIDs)})
+	if err != nil {
+		return nil, fmt.Errorf("roles of %s in %d workspaces: %w", userID, len(workspaceIDs), err)
+	}
+	byWorkspace := make(map[string][]sqlcgen.ListMemberRoleGrantsRow, len(workspaceIDs))
+	for _, row := range rows {
+		byWorkspace[row.WorkspaceID] = append(byWorkspace[row.WorkspaceID], sqlcgen.ListMemberRoleGrantsRow(row))
+	}
+	out := make(map[string]access.RoleInfo, len(byWorkspace))
+	for id, grants := range byWorkspace {
+		if out[id], err = rolesOf(grants); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// rolesOf is what a member's rows hold together, one row for each role or a single one for none.
+func rolesOf(rows []sqlcgen.ListMemberRoleGrantsRow) (access.RoleInfo, error) {
 	held := make([]access.HeldRole, 0, len(rows))
 	for _, row := range rows {
 		if !row.RoleID.Valid {

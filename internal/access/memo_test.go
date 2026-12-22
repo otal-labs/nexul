@@ -28,6 +28,30 @@ func (f *flakyRoles) MemberRole(ctx context.Context, workspaceID, userID string)
 	return f.fakeRoles.MemberRole(ctx, workspaceID, userID)
 }
 
+func (f *flakyRoles) MemberRolesIn(ctx context.Context, userID string, workspaceIDs []string) (map[string]RoleInfo, error) {
+	if f.failing {
+		return nil, errors.New("database is locked")
+	}
+	return f.fakeRoles.MemberRolesIn(ctx, userID, workspaceIDs)
+}
+
+// Reading a person's roles ahead is only a shortcut: when that read fails, the check reads again for itself.
+func TestMemo_AFailedReadAheadGrantsAndRefusesNothing(t *testing.T) {
+	s, _ := projectsFixture(t)
+	roles := &flakyRoles{fakeRoles: newFakeRoles(), failing: true}
+	roles.set("ws", "team", RolesHeld(HeldRole{ID: "role-team", Permissions: permissions.SetOf(permissions.DNSRead)}))
+	s.SetRoles(roles)
+	ctx := WithMemo(t.Context(), s.NewMemo())
+
+	held, _ := s.HoldsAnywhere(ctx, "team", permissions.DNSRead) //nolint:errcheck // a failed read holds nothing, with or without an error
+	require.False(t, held)
+	roles.failing = false
+
+	held, err := s.HoldsAnywhere(ctx, "team", permissions.DNSRead)
+	require.NoError(t, err)
+	assert.True(t, held, "nothing was kept from the failed reads")
+}
+
 func TestMemo_AFailedReadIsNotRemembered(t *testing.T) {
 	s, repo := projectsFixture(t)
 	roles := &flakyRoles{fakeRoles: newFakeRoles(), failing: true}
@@ -259,6 +283,11 @@ type countedRoles struct {
 func (c *countedRoles) MemberRole(ctx context.Context, workspaceID, userID string) (RoleInfo, error) {
 	c.reads++
 	return c.fakeRoles.MemberRole(ctx, workspaceID, userID)
+}
+
+func (c *countedRoles) MemberRolesIn(ctx context.Context, userID string, workspaceIDs []string) (map[string]RoleInfo, error) {
+	c.reads++
+	return c.fakeRoles.MemberRolesIn(ctx, userID, workspaceIDs)
 }
 
 // memoOf wires a service whose memo follows two commit broadcasts, with the team's membership reads counted.

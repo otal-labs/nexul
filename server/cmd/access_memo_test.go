@@ -1049,6 +1049,40 @@ func TestStatements_TeamListCostsTheSameForAnyNumberOfPeople(t *testing.T) {
 	assert.Equal(t, cost(2), cost(40))
 }
 
+// TestStatements_TeamListCostsTheSameForAnyNumberOfWorkspaces: whether the viewer is in every workspace or in one, the
+// Team list reads their roles in all of them at once.
+func TestStatements_TeamListCostsTheSameForAnyNumberOfWorkspaces(t *testing.T) {
+	t.Parallel()
+	for name, owner := range map[string]string{"in all of them": uOwner, "in one": uManager} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cost := func(n int) int64 {
+				f, st, _ := newCountedFixtureDB(t)
+				now := time.Now()
+				for i := range n {
+					id := fmt.Sprintf("ws-%d", i)
+					require.NoError(t, f.store.Workspaces.Create(t.Context(), &tenancy.Workspace{ID: id, Name: id, Slug: id, CreatedAt: now, UpdatedAt: now}))
+					require.NoError(t, f.store.Roles.Create(t.Context(), &roles.Role{ID: "owner-" + id, WorkspaceID: id, Name: "Owner", IsOwnerRole: true, CreatedAt: now, UpdatedAt: now}))
+					require.NoError(t, f.store.WorkspaceMembers.AddMember(t.Context(), &tenancy.Member{UserID: owner, WorkspaceID: id, RoleID: "owner-" + id, CreatedAt: now}))
+				}
+				ctx := access.WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: uOwner}), f.svc.accessSvc.NewMemo())
+				st.Reset()
+				team, err := f.svc.tenancySvc.ListTeam(ctx, uOwner)
+				require.NoError(t, err)
+				managed := 0
+				for _, w := range team.Workspaces {
+					if w.CanManageMembers {
+						managed++
+					}
+				}
+				require.Equal(t, map[bool]int{true: n + 1, false: 1}[owner == uOwner], managed)
+				return st.Count()
+			}
+			assert.Equal(t, cost(2), cost(40))
+		})
+	}
+}
+
 // TestStatements_MachineRulesCostTheSameAtAnyLength: rules for roles and a person on every machine cost a machine check,
 // the machines a person sees, and a machine's four answers, for the instance Owner and for another member, no
 // statement more than none, at a few machines or many: the rules reaching a person come in one read by type.

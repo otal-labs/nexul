@@ -72,6 +72,8 @@ type Users interface {
 type RoleResolver interface {
 	// MemberRole returns ErrNotFound if userID isn't a member of workspaceID.
 	MemberRole(ctx context.Context, workspaceID, userID string) (RoleInfo, error)
+	// MemberRolesIn is MemberRole for each of workspaceIDs in one read, leaving out those userID isn't a member of.
+	MemberRolesIn(ctx context.Context, userID string, workspaceIDs []string) (map[string]RoleInfo, error)
 }
 
 // DocScope is where a doc or folder lives: its workspace, its project, and a doc's folder; empty outside any project.
