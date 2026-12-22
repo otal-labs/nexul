@@ -386,7 +386,14 @@ func TestOutageOver_TellsWhoWasPagedOnceNothingThatPagedIsDown(t *testing.T) {
 			require.NoError(t, f.svc.HandleContainerStates(t.Context(), eventbus.Event{ID: "ev", Topic: deploy.TopicRunnerContainerStates, Payload: payload}))
 		}
 	}
+	f.down(t, "o-old", "api")
+	f.pass(t)
+	require.NoError(t, f.store.Outages.Close(t.Context(), "o-old", f.now.Add(time.Minute)))
+	f.now = f.now.Add(2 * time.Hour)
+	began := f.now
 	f.down(t, "o-1", "api")
+	f.pass(t)
+	f.now = f.now.Add(5 * time.Minute)
 	f.down(t, "o-2", "web")
 	f.pass(t)
 	f.now = f.now.Add(time.Minute)
@@ -397,6 +404,7 @@ func TestOutageOver_TellsWhoWasPagedOnceNothingThatPagedIsDown(t *testing.T) {
 	require.Len(t, over, 1)
 	assert.Equal(t, "alice", over[0].UserID)
 	assert.Equal(t, "web", over[0].Service)
+	assert.True(t, over[0].Since.Equal(began), "api went down first and paged, and web before it was back")
 	assert.Empty(t, events[deploy.OnCallOverEvent](t, f, deploy.TopicOnCallOver, running("worker")), "nobody was paged for it")
 }
 

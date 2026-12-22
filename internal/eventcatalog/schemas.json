@@ -13485,7 +13485,7 @@
       },
       "since": {
         "type": "string",
-        "description": "When the outage that ended began; everyone paged since hears it is over.",
+        "description": "Since when something on the stack that paged was down without a break; everyone paged since hears it is over.",
         "format": "date-time"
       }
     },

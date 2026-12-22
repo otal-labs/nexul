@@ -37,3 +37,14 @@ UPDATE service_outages SET page_count = page_count + 1, paged_at = sqlc.arg(at),
 WHERE service_outages.id = sqlc.arg(id) AND service_outages.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM service_outages k
     WHERE k.stack_id = service_outages.stack_id AND k.service = service_outages.service AND k.acknowledged_at > sqlc.arg(recent)
         AND (k.ended_at IS NULL OR k.ended_at >= sqlc.arg(recent)));
+
+-- name: StartOfPagedStretch :one
+-- When something that paged on the stack went down and stayed so, one service or another, until the outage that began at
+-- started_at. One down again within half an hour goes on with the pages it had sent, so it is the same stretch (ADR 0390).
+WITH RECURSIVE stretch(began) AS (
+    SELECT CAST(sqlc.arg(started_at) AS INTEGER)
+    UNION
+    SELECT b.started_at FROM service_outages b JOIN stretch ON b.started_at < stretch.began
+    WHERE b.stack_id = sqlc.arg(stack_id) AND b.page_count > 0 AND (b.ended_at IS NULL OR b.ended_at >= stretch.began - 1800)
+)
+SELECT CAST(MIN(began) AS INTEGER) FROM stretch;

@@ -89,6 +89,9 @@ type OnCallRepo interface {
 	// MarkPaged counts one more page to userID on each outage still open whose service nobody took up since recent, and
 	// writes evt when any was.
 	MarkPaged(ctx context.Context, outages []PageableOutage, userID string, at, recent time.Time, evt eventbus.OutboxEvent) error
+	// StretchStart is when the time began in which something on the stack that paged was down without a break, up to the
+	// outage that started at from.
+	StretchStart(ctx context.Context, stackID string, from time.Time) (time.Time, error)
 	// Announce writes evt alone.
 	Announce(ctx context.Context, evt eventbus.OutboxEvent) error
 }
@@ -388,8 +391,14 @@ func (s *Service) overEvents(ctx context.Context, stack *Stack, o *Outage, remov
 	if err != nil {
 		return nil, fmt.Errorf("find workspace of project %s: %w", stack.ProjectID, err)
 	}
+	since := o.StartedAt
+	if s.onCall != nil {
+		if since, err = s.onCall.StretchStart(ctx, stack.ID, o.StartedAt); err != nil {
+			return nil, err
+		}
+	}
 	return []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicOnCallOver, Payload: OnCallOverEvent{
-		WorkspaceID: workspaceID, ProjectID: stack.ProjectID, StackID: stack.ID, StackName: stack.Name, UserID: o.PagedUserID, Service: o.Service, Removed: removed, Since: o.StartedAt,
+		WorkspaceID: workspaceID, ProjectID: stack.ProjectID, StackID: stack.ID, StackName: stack.Name, UserID: o.PagedUserID, Service: o.Service, Removed: removed, Since: since,
 	}}}, nil
 }
 

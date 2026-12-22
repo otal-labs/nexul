@@ -329,7 +329,7 @@ type onCallOverEvent struct {
 	UserID      string `json:"user_id"`
 	Service     string `json:"service"`
 	Removed     bool   `json:"removed"`
-	// Since is when the outage began; zero in an event written before it was carried.
+	// Since is when what was down without a break went down; zero in an event written before it was carried.
 	Since time.Time `json:"since"`
 }
 
