@@ -13,6 +13,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
+	"github.com/otal-labs/nexul/internal/tenancy"
 )
 
 var (
@@ -272,17 +273,22 @@ func validAccountStatus(status auth.AccountStatus) bool {
 	return status == auth.AccountActive || status == auth.AccountDisabled || status == auth.AccountRemoved
 }
 
-// protectLastActiveOwner keeps one active Owner on the instance: an Owner holds every permission, so losing the
-// last one would leave nobody able to reactivate anyone.
+// protectLastActiveOwner keeps an active Owner on the default workspace, the one person holding the instance (ADR 0151),
+// and one on any workspace, since with none left the owner wizard opens to whoever signs in.
 func protectLastActiveOwner(ctx context.Context, q *sqlcgen.Queries, user sqlcgen.User, status auth.AccountStatus) error {
 	if user.AccountStatus != string(auth.AccountActive) || status == auth.AccountActive {
 		return nil
 	}
-	owners, err := q.ListActiveOwnerIDs(ctx)
+	instance, err := q.ListActiveWorkspaceOwnerIDs(ctx, tenancy.DefaultWorkspaceID)
+	if err != nil {
+		return fmt.Errorf("list active instance owners: %w", err)
+	}
+	anywhere, err := q.ListActiveOwnerIDs(ctx)
 	if err != nil {
 		return fmt.Errorf("list active owners: %w", err)
 	}
-	if slices.Contains(owners, user.ID) && len(owners) <= 1 {
+	last := []string{user.ID}
+	if slices.Equal(instance, last) || slices.Equal(anywhere, last) {
 		return fmt.Errorf("%w: cannot disable or remove the last active Owner", apperrs.ErrConflict)
 	}
 	return nil

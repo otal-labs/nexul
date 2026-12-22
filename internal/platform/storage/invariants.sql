@@ -384,10 +384,10 @@ UNION ALL SELECT 'license_key' WHERE (SELECT COUNT(*) FROM license_key) > 1;
 
 -- name: instance_has_owner
 -- scope: instance
--- why: Once anyone has signed in, someone active must own a workspace, or nobody can administer the instance.
+-- why: Once anyone has signed in, someone active must own the default workspace: nobody else holds the instance (ADR 0151).
 SELECT 'no owner' WHERE EXISTS (SELECT 1 FROM users WHERE account_status = 'active') AND EXISTS (SELECT 1 FROM workspaces)
   AND NOT EXISTS (SELECT 1 FROM member_roles mr JOIN roles r ON r.id = mr.role_id JOIN users u ON u.id = mr.user_id
-                  WHERE r.is_owner_role = 1 AND u.account_status = 'active');
+                  WHERE mr.workspace_id = 'workspace-default' AND r.is_owner_role = 1 AND u.account_status = 'active');
 
 -- name: migrations_recorded_once
 -- why: The runner applies a migration whose name it has not recorded; a gap or a repeat means a half-applied upgrade.

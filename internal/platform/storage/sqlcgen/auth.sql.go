@@ -349,6 +349,37 @@ func (q *Queries) ListActiveOwnerIDs(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const listActiveWorkspaceOwnerIDs = `-- name: ListActiveWorkspaceOwnerIDs :many
+SELECT DISTINCT mr.user_id FROM member_roles mr
+JOIN roles r ON r.id = mr.role_id AND r.is_owner_role = 1
+JOIN users u ON u.id = mr.user_id AND u.account_status = 'active'
+WHERE mr.workspace_id = ?
+ORDER BY mr.user_id
+`
+
+func (q *Queries) ListActiveWorkspaceOwnerIDs(ctx context.Context, workspaceID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveWorkspaceOwnerIDs, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAllowlist = `-- name: ListAllowlist :many
 SELECT login FROM allowlist ORDER BY login
 `

@@ -104,22 +104,8 @@ func TestUsersRepo_ListActiveOwnerIDs(t *testing.T) {
 	assert.Equal(t, []string{"u1"}, owners, "a disabled Owner and a plain account are left out")
 }
 
-func TestUsersRepo_SetAccountStatus_LastActiveOwner_IsRejectedAtomically(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	ctx := t.Context()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "1", "owner"))
-	require.NoError(t, err)
-	makeOwner(t, s, "u1", "workspace-default")
-
-	err = s.Users.SetAccountStatus(ctx, "u1", auth.AccountDisabled)
-	require.ErrorIs(t, err, apperrs.ErrConflict)
-	user, err := s.Users.GetUserByID(ctx, "u1")
-	require.NoError(t, err)
-	assert.Equal(t, auth.AccountActive, user.AccountStatus)
-}
-
-func TestUsersRepo_SetAccountStatus_AllowsChangingWhenAnotherOwnerIsActive(t *testing.T) {
+// The default workspace's Owner alone holds the instance (ADR 0151), so an Owner of another workspace is no stand-in.
+func TestUsersRepo_SetAccountStatus_LastActiveInstanceOwner_IsRejectedAtomically(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
@@ -129,6 +115,37 @@ func TestUsersRepo_SetAccountStatus_AllowsChangingWhenAnotherOwnerIsActive(t *te
 	}
 	makeOwner(t, s, "u1", "workspace-default")
 	makeOwner(t, s, "u2", "ws-2")
+
+	for _, status := range []auth.AccountStatus{auth.AccountDisabled, auth.AccountRemoved} {
+		require.ErrorIs(t, s.Users.SetAccountStatus(ctx, "u1", status), apperrs.ErrConflict, status)
+		user, err := s.Users.GetUserByID(ctx, "u1")
+		require.NoError(t, err)
+		assert.Equal(t, auth.AccountActive, user.AccountStatus)
+	}
+	got, err := CheckInvariants(ctx, s.db, false)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	_, err = s.db.ExecContext(ctx, `UPDATE users SET account_status = 'disabled' WHERE id = 'u1'`)
+	require.NoError(t, err)
+	got, err = CheckInvariants(ctx, s.db, false)
+	require.NoError(t, err)
+	names := make([]string, 0, len(got))
+	for _, v := range got {
+		names = append(names, v.Name)
+	}
+	assert.Contains(t, names, "instance_has_owner", "a workspace of its own does not make u2 the instance's Owner")
+}
+
+func TestUsersRepo_SetAccountStatus_AllowsChangingWhenAnotherInstanceOwnerIsActive(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	for _, id := range []string{"u1", "u2"} {
+		_, _, err := s.Users.UpsertUser(ctx, newTestUser(id, id, id))
+		require.NoError(t, err)
+		makeOwner(t, s, id, "workspace-default")
+	}
 	require.NoError(t, s.Users.SetAccountStatus(ctx, "u1", auth.AccountDisabled))
 	owners, err := s.Users.ListActiveOwnerIDs(ctx)
 	require.NoError(t, err)
