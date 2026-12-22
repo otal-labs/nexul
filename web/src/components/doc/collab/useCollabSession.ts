@@ -10,6 +10,7 @@ import type { LiveSocket } from "@nexul/client-core/liveSocket";
 import { getDocKey } from "@/hooks/DocHooks";
 import { collabAddress } from "@/lib/collab/url";
 import { RelayCollabProvider } from "@/lib/collab/provider";
+import { onNetworkChange } from "@/lib/networkChange";
 import { useIsViewingAs } from "@/stores/viewAsStore";
 import type { Doc } from "@/models/Doc";
 import { bodyToMarkdown } from "@/utils/RichtextUtility";
@@ -170,6 +171,7 @@ export const useCollabSession = (
     provider.awareness.setLocalStateField("user", user);
     // Deferred a tick so a StrictMode-discarded instance never opens a real socket.
     const connectTimer = setTimeout(() => provider.connect(), 0);
+    const stopWatching = onNetworkChange(() => provider.reopen());
     setSession({ doc, provider, user });
 
     const refresh = () => {
@@ -182,6 +184,7 @@ export const useCollabSession = (
 
     return () => {
       clearTimeout(connectTimer);
+      stopWatching();
       provider.awareness.off("change", refresh);
       // Flushes what the 5s commit loop missed — the editor unmounts before cleanup, so refs carry the latest state.
       provider.flushCommit();

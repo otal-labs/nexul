@@ -98,6 +98,7 @@ import { welcomeFollower } from "@/hooks/WelcomeHooks";
 import { getMyRoleKey, workspaceFollower } from "@/hooks/WorkspaceHooks";
 import type { MeResponse } from "@/models/User";
 import { followEach, type Live, type LiveFollower } from "@/lib/live";
+import { onNetworkChange } from "@/lib/networkChange";
 import { approvalFollower } from "@/hooks/ApprovalHooks";
 
 const viewersOwnChange = ({ user_id: userID }: { user_id?: string }, { client }: Live) =>
@@ -266,7 +267,9 @@ export const useLiveEvents = (url: string | SocketAddress | null, opts: LiveEven
     });
     const unsubscribe = events.subscribe(dispatch(replay, () => routerRef.current));
     events.connect();
+    const stopWatching = onNetworkChange(() => events.reopen());
     return () => {
+      stopWatching();
       unsubscribe();
       replay.stop();
       cancelBursts();

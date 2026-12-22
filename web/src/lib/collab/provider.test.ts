@@ -130,6 +130,25 @@ describe("RelayCollabProvider", () => {
     vi.useRealTimers();
   });
 
+  it("on a reopen says it is offline until the new socket opens, then sends what was typed into the dead one", () => {
+    const sockets: FakeSocket[] = [];
+    const onStatus = vi.fn();
+    const { doc, provider } = setup({ wsFactory: () => sockets[sockets.push(new FakeSocket()) - 1]!, onStatus });
+    const init = JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [] });
+    sockets[0]!.onopen?.({});
+    sockets[0]!.dispatch(init);
+    doc.getText("body").insert(0, "typed while asleep");
+    provider.reopen();
+    expect(provider.isConnected).toBe(false);
+    expect(onStatus).toHaveBeenCalledWith("disconnected");
+    sockets[1]!.onopen?.({});
+    sockets[1]!.dispatch(init);
+    const server = new Y.Doc();
+    for (const { update } of sockets[1]!.framesOf("update") as unknown as { update: string }[]) Y.applyUpdate(server, fromBase64(update));
+    expect(server.getText("body").toString()).toBe("typed while asleep");
+    expect(sockets).toHaveLength(2);
+  });
+
   it("sends nothing on a rejoin the server's replay already covers", () => {
     vi.useFakeTimers();
     const { doc, socket, provider } = setup();
