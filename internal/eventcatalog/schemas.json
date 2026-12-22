@@ -11713,6 +11713,9 @@
                 "port": {
                   "type": "integer"
                 },
+                "expose_all": {
+                  "type": "boolean"
+                },
                 "overrides": {
                   "type": "object",
                   "additionalProperties": {
@@ -12072,6 +12075,9 @@
                 },
                 "port": {
                   "type": "integer"
+                },
+                "expose_all": {
+                  "type": "boolean"
                 },
                 "overrides": {
                   "type": "object",

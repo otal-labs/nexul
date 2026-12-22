@@ -340,10 +340,28 @@ To add a rule, open **Settings → Branch deploys** and fill in **Branch pattern
 - **Hostname template**: `{branch}` becomes the branch as a hostname label. For a wildcard, only the part the wildcard matched counts, so `feature/dot.test` under `feature/*` with `{branch}.example.com` is served at `dot-test.example.com`. Dots, slashes and capitals become dashes and lower case, cut to 63 characters. A template needs a **Port**.
 - **Overrides**: `KEY=value` lines that replace the stack's environment values for this branch only, such as a `DATABASE_URL` pointing at a test database. Remove an override and the next deploy of that branch goes back to the stack's value. Rules that redeploy the stack itself have nothing to override; edit the stack's environment instead.
 
-**Live branch deployments** lists the copies running now. A copy has no branch deploy rules of its own, and its permissions are its stack's.
+- **A hostname for every exposed service**: a switch on the rule once it is saved, for a rule with a hostname template that deploys copies. See below.
+
+**Live branch deployments** lists the copies running now, each with links to its hostnames. A copy has no branch deploy rules of its own, and its permissions are its stack's.
+
+### What a copy starts
+
+A copy starts every service of the compose file, on a network of its own named after the copy, such as `shop-feature-x_default`. Inside it the services reach each other by the same names as in the stack. Named volumes are the copy's own too, so a database that is a service of the compose file starts empty in each copy. A database outside it, one a variable such as `DATABASE_URL` points at, is shared with the stack unless the rule overrides that variable.
+
+The hostname from the template reaches one service, the one listening on the rule's **Port**. Nexul reads which one from the stack's own hostnames, else from the ports its services publish. When neither says, the copy still deploys but has no hostname: give that service a hostname on the stack, then push again. The reason is in the failed events an agent reads with `dead_letter_list`.
+
+Switch on **A hostname for every exposed service** when the app needs more than one address, such as a web page and an API. Each other service the stack has a hostname for then gets one on the copy, with the service's name after the first part: with `{branch}.example.com`, `feature/x` is served at `x.example.com` and its `api` at `x-api.example.com`. A second port of the same service is named by its number, such as `x-9090.example.com`. It is off by default, since it puts more of a copy on the internet, and takes effect on each copy's next push. Two copies can ask for one hostname, as `feature/x` with an `api` and a branch `feature/x-api` do; the one that came first keeps it.
+
+The app itself still has to know its addresses: a page that calls `api.example.com` calls the stack's API, not the copy's, unless an override says otherwise.
+
+### When a copy goes away
+
+A wildcard rule's copy is removed, with its containers and hostnames, when its branch is deleted on GitHub, or when someone presses **Tear down** or deletes its stack; the next push to the branch makes it again. Finishing the ticket does not remove it. Its volumes stay on the machine. Removing a rule, or switching a rule's hostnames off, leaves the copies already running as they are.
+
+A pull request from a fork gets no copy: its commits are pushed to the fork, and only pushes to the stack's own repository are read.
 
 A copy on the same network as the default branch, with no overrides, shares production's services, its database included. Nexul never offers one as a place to test a ticket.
 
-A ticket whose linked branch has a copy is tested on that copy, at the commit of its newest healthy deploy. A test result records that deploy and its commit, so it says which build was tested; a failed or running deploy leaves the result on the last healthy one.
+A ticket whose linked branch has a copy shows a **Preview** link under **Development** once a deploy of the copy is healthy. The ticket is tested on that copy, at the commit of its newest healthy deploy. A test result records that deploy and its commit, so it says which build was tested; a failed or running deploy leaves the result on the last healthy one.
 
-Agents set rules, overrides included, with the `stack_update` MCP tool.
+Agents set rules, overrides and `expose_all` included, with the `stack_update` MCP tool, and read each copy's hostnames with `stack_get`.

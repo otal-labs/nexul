@@ -1,6 +1,8 @@
 import { useState } from "react";
 
 import { ActionButton } from "@/components/action/ActionButton";
+import { ActionSwitch } from "@/components/action/ActionSwitch";
+import { SettingsHint } from "@/components/settings/SettingsHint";
 import { BranchDeployRuleOverridesForm } from "@/components/stack/BranchDeployRuleOverridesForm";
 import { useUpdateStack } from "@/hooks/StackHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
@@ -12,6 +14,8 @@ interface BranchDeployRuleRowProps {
   rule: BranchDeployRule;
   index: number;
 }
+
+const EXPOSE_ALL = "A hostname for every exposed service";
 
 export const BranchDeployRuleRow = ({ stack, rule, index }: BranchDeployRuleRowProps) => {
   const updateStack = useUpdateStack({ inline: true });
@@ -29,6 +33,9 @@ export const BranchDeployRuleRow = ({ stack, rule, index }: BranchDeployRuleRowP
     await updateStack.mutateAsync({ ...stack, branch_deploy_rules: rules.map((r, i) => (i === index ? next : r)) });
     setEditing(false);
   };
+
+  const setExposeAll = (expose_all: boolean) =>
+    updateStack.mutate({ ...stack, branch_deploy_rules: rules.map((r, i) => (i === index ? { ...r, expose_all } : r)) });
 
   // Live branch deployments stay up; only new pushes stop matching.
   const remove = async () => {
@@ -74,6 +81,25 @@ export const BranchDeployRuleRow = ({ stack, rule, index }: BranchDeployRuleRowP
           </ActionButton>
         </div>
       </div>
+      {derivesClone(rule) && !!rule.hostname_template && (
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-foreground">{EXPOSE_ALL}</p>
+            <SettingsHint>Each service this stack has a hostname for gets one on the copy too, named after it.</SettingsHint>
+          </div>
+          <ActionSwitch
+            permission="stacks:write"
+            projectId={stack.project_id || undefined}
+            answer={answer("stacks:write")}
+            verb="edit branch deploy rules"
+            size="sm"
+            checked={!!rule.expose_all}
+            disabled={updateStack.isPending || !!stack.env_masked}
+            onCheckedChange={setExposeAll}
+            aria-label={`${EXPOSE_ALL} for ${rule.pattern}`}
+          />
+        </div>
+      )}
       {editing && (
         <div className="settle-in">
           <BranchDeployRuleOverridesForm

@@ -3,6 +3,8 @@ package deploy
 import (
 	"context"
 	"encoding/json"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -40,33 +42,32 @@ func (f fakeGatewayJoin) GatewayForStackNetwork(_ context.Context, _, network st
 	return container, ok, nil
 }
 
-// exposureState is one exposure a fakeExposureManager tracks.
-type exposureState struct {
-	hostname string
-	port     int
-	network  string
-}
-
-// fakeExposureManager is an in-memory deploy.ExposureManager for use-case
-// tests: keyed by stack id, one exposure per stack.
+// fakeExposureManager is an in-memory deploy.ExposureManager for use-case tests, keyed by stack id.
 type fakeExposureManager struct {
 	mu          sync.Mutex
-	exposures   map[string]exposureState
+	exposures   map[string][]HostnameRoute
+	networks    map[string]string
 	ensureCalls int
 	removeCalls int
 	removes     []string
 }
 
 func newFakeExposureManager() *fakeExposureManager {
-	return &fakeExposureManager{exposures: map[string]exposureState{}}
+	return &fakeExposureManager{exposures: map[string][]HostnameRoute{}, networks: map[string]string{}}
 }
 
-func (f *fakeExposureManager) EnsureExposure(_ context.Context, hostname string, stack *Stack, port int, network string) error {
+func (f *fakeExposureManager) EnsureExposures(_ context.Context, stack *Stack, network string, want []HostnameRoute) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ensureCalls++
-	f.exposures[stack.ID] = exposureState{hostname: hostname, port: port, network: network}
+	f.exposures[stack.ID], f.networks[stack.ID] = want, network
 	return nil
+}
+
+func (f *fakeExposureManager) HostnamesOf(_ context.Context, stackID string) ([]HostnameRoute, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.exposures[stackID], nil
 }
 
 func (f *fakeExposureManager) RemoveExposures(_ context.Context, stack *Stack, _ []*Container) error {
@@ -78,11 +79,13 @@ func (f *fakeExposureManager) RemoveExposures(_ context.Context, stack *Stack, _
 	return nil
 }
 
-func (f *fakeExposureManager) get(stackID string) (exposureState, bool) {
+func (f *fakeExposureManager) get(stackID string) (HostnameRoute, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	e, ok := f.exposures[stackID]
-	return e, ok
+	if len(f.exposures[stackID]) == 0 {
+		return HostnameRoute{}, false
+	}
+	return f.exposures[stackID][0], true
 }
 
 // validRunStack is a run-strategy, repo-driven base stack — the shape a
@@ -280,9 +283,9 @@ func TestHandlePush_HostnameTemplate_EnsuresExposure(t *testing.T) {
 	require.NoError(t, err)
 	got, ok := exposures.get(branch.ID)
 	require.True(t, ok)
-	assert.Equal(t, "x.example.com", got.hostname)
-	assert.Equal(t, 8080, got.port)
-	assert.Equal(t, "app-net", got.network)
+	assert.Equal(t, "x.example.com", got.Hostname)
+	assert.Equal(t, 8080, got.Port)
+	assert.Equal(t, "app-net", exposures.networks[branch.ID])
 	assert.Equal(t, 1, exposures.ensureCalls)
 
 	// A second push to the same branch is idempotent: same hostname/port,
@@ -290,6 +293,120 @@ func TestHandlePush_HostnameTemplate_EnsuresExposure(t *testing.T) {
 	require.NoError(t, s.HandlePush(context.Background(), pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/x", SHA: "sha2"})))
 	_, ok = exposures.get(branch.ID)
 	require.True(t, ok)
+}
+
+// shopStack is a compose stack whose first deploy reported a web and an api service; only the hostnames say which port is whose.
+func shopStack(t *testing.T, s *Service, stacks *fakeStackRepo, rule BranchDeployRule) (Stack, map[string]string) {
+	t.Helper()
+	base := validRunStack()
+	base.Name, base.Slug, base.Strategy, base.DockerNetwork = "shop", "shop", StrategyCompose, ""
+	base.BuildSource = &BuildSource{RepoOwner: "acme", RepoName: "api", ComposePath: "compose.yml"}
+	base.BranchDeployRules = []BranchDeployRule{rule}
+	require.NoError(t, stacks.Create(t.Context(), &base))
+	ids := map[string]string{}
+	for _, name := range []string{"api", "db", "web"} {
+		ids[name] = "base-" + name
+		require.NoError(t, s.services.Create(t.Context(), &Container{ID: ids[name], StackID: base.ID, Name: name, Status: ServiceStatusHealthy}))
+	}
+	return base, ids
+}
+
+func routesByService(t *testing.T, s *Service, exposures *fakeExposureManager, stack *Stack) map[string]string {
+	t.Helper()
+	services, err := s.services.ListByStack(t.Context(), stack.ID)
+	require.NoError(t, err)
+	names := map[string]string{}
+	for _, c := range services {
+		names[c.ID] = c.Name
+	}
+	got := map[string]string{}
+	for _, r := range exposures.exposures[stack.ID] {
+		got[r.Hostname] = names[r.ContainerID] + ":" + strconv.Itoa(r.Port)
+	}
+	return got
+}
+
+func TestHandlePush_ACopyOfSeveralServices_RoutesEachHostnameToItsOwnService(t *testing.T) {
+	long := strings.Repeat("a", 70)
+	for name, tt := range map[string]struct {
+		rule   BranchDeployRule
+		branch string
+		want   map[string]string
+	}{
+		"the rule's own hostname alone": {
+			rule:   BranchDeployRule{Pattern: "feature/*", DockerNetwork: "edge", HostnameTemplate: "{branch}.example.com", Port: 3000},
+			branch: "feature/x", want: map[string]string{"x.example.com": "web:3000"},
+		},
+		"one for every exposed service": {
+			rule:   BranchDeployRule{Pattern: "feature/*", DockerNetwork: "edge", HostnameTemplate: "{branch}.example.com", Port: 3000, ExposeAll: true},
+			branch: "feature/x", want: map[string]string{"x.example.com": "web:3000", "x-api.example.com": "api:8080", "x-api-9090.example.com": "api:9090"},
+		},
+		"a hostname that names no branch": {
+			rule:   BranchDeployRule{Pattern: "qa", NameSuffix: "qa", DockerNetwork: "edge", HostnameTemplate: "qa.example.com", Port: 8080, ExposeAll: true},
+			branch: "qa", want: map[string]string{"qa.example.com": "api:8080", "qa-web.example.com": "web:3000", "qa-9090.example.com": "api:9090"},
+		},
+		"a branch as long as a label": {
+			rule:   BranchDeployRule{Pattern: "feature/*", DockerNetwork: "edge", HostnameTemplate: "{branch}.example.com", Port: 3000, ExposeAll: true},
+			branch: "feature/" + long, want: map[string]string{long[:63] + ".example.com": "web:3000", long[:59] + "-api.example.com": "api:8080", long[:54] + "-api-9090.example.com": "api:9090"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, stacks, _ := newBranchTestService()
+			exposures := newFakeExposureManager()
+			s.SetExposureManager(exposures)
+			base, ids := shopStack(t, s, stacks, tt.rule)
+			exposures.exposures[base.ID] = []HostnameRoute{
+				{Hostname: "shop.example.com", ContainerID: ids["web"], Port: 3000},
+				{Hostname: "api.example.com", ContainerID: ids["api"], Port: 8080},
+				{Hostname: "www.example.com", ContainerID: ids["web"], Port: 3000},
+				{Hostname: "metrics.example.com", ContainerID: ids["api"], Port: 9090},
+				{Hostname: "gone.example.com", ContainerID: "a-container-that-is-gone", Port: 1},
+			}
+
+			for _, sha := range []string{"sha1", "sha2"} {
+				require.NoError(t, s.HandlePush(t.Context(), pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: tt.branch, SHA: sha})))
+			}
+
+			copies, err := s.ListBranchDeployments(t.Context(), base.ID)
+			require.NoError(t, err)
+			require.Len(t, copies, 1)
+			assert.Equal(t, tt.want, routesByService(t, s, exposures, copies[0]))
+		})
+	}
+}
+
+// Without a hostname on the base to say whose port it is, a service that lists the port is it; when none or two do, the
+// push says so once instead of guessing, and is not tried again, which would deploy again.
+func TestHandlePush_APortNobodyClaims_IsRefusedOnce(t *testing.T) {
+	rule := BranchDeployRule{Pattern: "feature/*", DockerNetwork: "edge", HostnameTemplate: "{branch}.example.com", Port: 3000}
+	for name, tt := range map[string]struct {
+		ports map[string][]string
+		want  map[string]string
+	}{
+		"one lists it":   {ports: map[string][]string{"web": {"8080:3000"}, "api": {"3000:9000"}}, want: map[string]string{"x.example.com": "web:3000"}},
+		"none lists it":  {},
+		"two of them do": {ports: map[string][]string{"web": {"3000"}, "api": {"3000"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, stacks, _ := newBranchTestService()
+			exposures := newFakeExposureManager()
+			s.SetExposureManager(exposures)
+			base, ids := shopStack(t, s, stacks, rule)
+			for service, ports := range tt.ports {
+				require.NoError(t, s.services.Upsert(t.Context(), &Container{ID: ids[service], StackID: base.ID, Name: service, Declared: Declared{Ports: ports}, Status: ServiceStatusHealthy}))
+			}
+			err := s.HandlePush(t.Context(), pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/x", SHA: "sha1"}))
+			if tt.want == nil {
+				require.ErrorIs(t, err, apperrs.ErrFatal)
+				assert.ErrorContains(t, err, "listens on port 3000")
+				return
+			}
+			require.NoError(t, err)
+			copies, err := s.ListBranchDeployments(t.Context(), base.ID)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, routesByService(t, s, exposures, copies[0]))
+		})
+	}
 }
 
 func TestHandleBranchDeleted_TearsDownDerivedClone(t *testing.T) {

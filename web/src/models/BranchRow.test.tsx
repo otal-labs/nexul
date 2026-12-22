@@ -16,6 +16,7 @@ const row = (overrides: Partial<BranchRow> = {}): BranchRow => ({
   network: "qa_default",
   port: "8080",
   overrides: "",
+  exposeAll: false,
   ...overrides,
 });
 
@@ -94,5 +95,10 @@ describe("sharesProduction", () => {
 
   it("is false on another network", () => {
     expect(sharesProduction(row(), "web_default")).toBe(false);
+  });
+
+  it("keeps the every-service switch a rule was given on the stack's settings", () => {
+    const rule = { pattern: "feature/*", docker_network: "qa_default", hostname_template: "{branch}.example.com", port: 80, expose_all: true };
+    expect(ruleFromRow(rowFromRule(rule, ""), true)).toEqual(rule);
   });
 });

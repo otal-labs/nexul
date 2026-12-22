@@ -570,22 +570,22 @@ func TestService_RepairExposure(t *testing.T) {
 		"a row from before containers were recorded":   {change: func(*fakeContainerLookup) {}, service: "whoami-app-web-1"},
 		"its container is gone":                        {change: gone, service: "whoami-app-web-1"},
 		"its container is a placeholder":               {change: func(c *fakeContainerLookup) { c.byID["c-whoami"].Placeholder = true }, service: "whoami-app-web-1"},
-		"gone, and the stack moved to another machine": {change: func(c *fakeContainerLookup) { gone(c); c.byStackID["s-whoami"].Machine = "host2" }, service: "whoami-app", err: apperrs.ErrInvalid},
-		"gone, and nobody knows for what":              {change: func(c *fakeContainerLookup) { gone(c); delete(c.byStackID, "s-whoami") }, service: "whoami-app", err: apperrs.ErrNotFound},
+		"gone, and the stack moved to another machine": {change: func(c *fakeContainerLookup) { gone(c); c.byID["c-web"].Machine = "host2" }, service: "whoami-app", err: apperrs.ErrInvalid},
+		"gone, and nobody knows for what":              {change: func(c *fakeContainerLookup) { gone(c); delete(c.byID, "c-web") }, service: "whoami-app", err: apperrs.ErrNotFound},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, repo, tunnel, _, _ := newAgentOnlyFixture(t)
 			containers := s.containers.(*fakeContainerLookup)
 			e, err := s.CreateExposure(t.Context(), whoamiExposure)
 			require.NoError(t, err)
-			containers.byStackID["s-whoami"] = &ExposureTarget{ContainerID: "c-web", Name: "whoami-app-web-1", StackID: "s-whoami", Machine: "host1", Running: true}
+			containers.byID["c-web"] = &ExposureTarget{ContainerID: "c-web", Name: "whoami-app-web-1", StackID: "s-whoami", Machine: "host1", Running: true}
 			tt.change(containers)
 			if name == "a row from before containers were recorded" {
 				e.ServiceID = ""
 				require.NoError(t, repo.SaveExposure(t.Context(), *e))
 			}
 
-			require.ErrorIs(t, s.RepairExposure(t.Context(), e, "s-whoami"), tt.err)
+			require.ErrorIs(t, s.RepairExposure(t.Context(), e, "c-web"), tt.err)
 
 			saved, err := repo.GetExposure(t.Context(), e.ID)
 			require.NoError(t, err)

@@ -57,6 +57,7 @@ export const BranchRulesForm = ({ stack, exposure, defaultPort, networks, onDone
       network: productionNetwork,
       port: defaultPort,
       overrides: "",
+      exposeAll: false,
     });
 
   const onSubmit = async (data: BranchRowsFormData) => {
