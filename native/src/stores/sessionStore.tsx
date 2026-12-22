@@ -13,13 +13,16 @@ export type SessionStore = {
   signOut: () => void;
 };
 
+// Signing out stores "", so an empty value reads as none.
+const readSecret = (key: string): string | null => SecureStore.getItem(key) || null;
+
 // Read from the secure store once at launch: a read decrypts on the JS thread, and every request needs the token.
-let sessionToken = SecureStore.getItem(TOKEN_KEY);
+let sessionToken = readSecret(TOKEN_KEY);
 
 export const readSessionToken = (): string | null => sessionToken;
 
 export const useSessionStore = create<SessionStore>((set) => ({
-  host: SecureStore.getItem(HOST_KEY),
+  host: readSecret(HOST_KEY),
   signedIn: sessionToken !== null,
   signIn: (host, token) => {
     SecureStore.setItem(HOST_KEY, host);
@@ -31,7 +34,8 @@ export const useSessionStore = create<SessionStore>((set) => ({
     sessionToken = null;
     set({ host: null, signedIn: false });
     queryClient.clear();
-    void SecureStore.deleteItemAsync(HOST_KEY);
-    void SecureStore.deleteItemAsync(TOKEN_KEY);
+    // Overwritten, not deleted: a delete is only async, so it could land after the next sign-in's write and erase it.
+    SecureStore.setItem(TOKEN_KEY, "");
+    SecureStore.setItem(HOST_KEY, "");
   },
 }));

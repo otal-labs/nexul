@@ -8,12 +8,20 @@ jest.mock("expo-secure-store", () => {
     secrets,
     getItem: jest.fn((key: string) => secrets.get(key) ?? null),
     setItem: (key: string, value: string) => void secrets.set(key, value),
-    deleteItemAsync: async (key: string) => void secrets.delete(key),
+    deleteItemAsync: (key: string) => Promise.resolve().then(() => void secrets.delete(key)),
   };
 });
 
 const mockSecureStore = jest.requireMock("expo-secure-store") as { secrets: Map<string, string>; getItem: jest.Mock };
 const mockSecrets = mockSecureStore.secrets;
+
+const relaunch = () => {
+  let fresh: typeof import("@/stores/sessionStore") | undefined;
+  jest.isolateModules(() => {
+    fresh = jest.requireActual<typeof import("@/stores/sessionStore")>("@/stores/sessionStore");
+  });
+  return { ...fresh?.useSessionStore.getState(), token: fresh?.readSessionToken() };
+};
 
 describe("sessionStore", () => {
   beforeEach(() => {
@@ -55,10 +63,22 @@ describe("sessionStore", () => {
     mockSecrets.set("session_host", "https://nexul.example.com");
     mockSecrets.set("session_token", "ses_saved");
 
-    jest.isolateModules(() => {
-      const fresh = jest.requireActual<typeof import("@/stores/sessionStore")>("@/stores/sessionStore");
-      expect(fresh.useSessionStore.getState()).toMatchObject({ host: "https://nexul.example.com", signedIn: true });
-      expect(fresh.readSessionToken()).toBe("ses_saved");
-    });
+    expect(relaunch()).toMatchObject({ host: "https://nexul.example.com", signedIn: true, token: "ses_saved" });
+  });
+
+  test("an app closed right after signing out opens signed out", () => {
+    useSessionStore.getState().signIn("https://nexul.example.com", "ses_abc");
+    useSessionStore.getState().signOut();
+
+    expect(relaunch()).toMatchObject({ host: null, signedIn: false, token: null });
+  });
+
+  test("a sign-in right after a sign-out is still there on the next launch", async () => {
+    useSessionStore.getState().signIn("https://nexul.example.com", "ses_abc");
+    useSessionStore.getState().signOut();
+    useSessionStore.getState().signIn("https://acme.example.com", "ses_new");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(relaunch()).toMatchObject({ host: "https://acme.example.com", signedIn: true, token: "ses_new" });
   });
 });

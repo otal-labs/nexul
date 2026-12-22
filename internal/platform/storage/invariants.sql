@@ -242,6 +242,10 @@ SELECT u.id FROM users u WHERE u.account_status = 'removed' AND (
   EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = u.id)
   OR EXISTS (SELECT 1 FROM personal_access_tokens p WHERE p.user_id = u.id AND p.revoked_at IS NULL));
 
+-- name: sessions_push_token_single
+-- why: A phone gets the notices of the account signed in on it, not of an earlier one whose session never ended.
+SELECT MIN(id) FROM sessions WHERE push_token IS NOT NULL GROUP BY push_token HAVING COUNT(*) > 1;
+
 -- name: permission_overwrites_target_whole
 -- why: A rule targets either a person or a role, never both or neither.
 SELECT rowid FROM permission_overwrites
