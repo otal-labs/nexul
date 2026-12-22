@@ -1,6 +1,7 @@
 package storage_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -10,10 +11,12 @@ import (
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/docs"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil"
+	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 // Each background runner picks its work through one repo read, so that read is where an archive must hide it.
@@ -34,6 +37,24 @@ func TestArchivedWorkspace_BackgroundReadsFindNothingUntilRestored(t *testing.T)
 		CreatedAt:   time.Now(), UpdatedAt: time.Now(),
 	}
 	require.NoError(t, s.Stacks.Create(ctx, stack))
+	require.NoError(t, s.Projects.AddRepo(ctx, testutil.GeneralProjectID, workspace.RepoRef{Owner: "acme", Name: "api", FullName: "acme/api"}))
+	for _, insert := range []string{
+		`INSERT INTO github_issue_sync (project_id, owner, repo, label, mode, enabled) VALUES (?, 'acme', 'api', 'nexul', 'label', 1)`,
+		`INSERT INTO secret_scans (project_id, owner, repo, enabled, changed_by, changed_at) VALUES (?, 'acme', 'api', 1, 'u-alice', 1)`,
+		`INSERT INTO docs_git_mirrors (project_id, repository, path, enabled, updated_by, updated_at) VALUES (?, 'acme/api', 'docs', 1, 'u-alice', 1)`,
+		`INSERT INTO stack_syncs (project_id, owner, repo, path, enabled, enabled_by, updated_at, asked) VALUES (?, 'acme', 'api', 'nexul.yml', 1, 'u-alice', 1, 1)`,
+	} {
+		_, err := db.Exec(insert, testutil.GeneralProjectID)
+		require.NoError(t, err)
+	}
+	// one is 1 for a repository's setting read, 0 for none.
+	one := func(t *testing.T, err error) int {
+		if errors.Is(err, apperrs.ErrNotFound) {
+			return 0
+		}
+		require.NoError(t, err)
+		return 1
+	}
 
 	runners := []struct {
 		name string
@@ -42,6 +63,29 @@ func TestArchivedWorkspace_BackgroundReadsFindNothingUntilRestored(t *testing.T)
 	}{
 		{"branch deploys on a push to the repo", func(t *testing.T) int {
 			got, err := s.Stacks.ListByBuildRepo(ctx, "acme", "api")
+			require.NoError(t, err)
+			return len(got)
+		}},
+		{"a GitHub issue's webhook", func(t *testing.T) int {
+			_, err := s.IssueSync.GetSync(ctx, "acme", "api")
+			return one(t, err)
+		}},
+		{"the GitHub issue sweep", func(t *testing.T) int {
+			got, err := s.IssueSync.ListEnabledSyncs(ctx)
+			require.NoError(t, err)
+			return len(got)
+		}},
+		{"the secret scan of a push", func(t *testing.T) int {
+			_, err := s.SecretScans.GetSetting(ctx, "acme", "api")
+			return one(t, err)
+		}},
+		{"the docs mirror", func(t *testing.T) int {
+			got, err := s.Docs.EnabledMirrors(ctx)
+			require.NoError(t, err)
+			return len(got)
+		}},
+		{"comparing stacks with their file", func(t *testing.T) int {
+			got, err := s.StackSyncs.Waiting(ctx)
 			require.NoError(t, err)
 			return len(got)
 		}},

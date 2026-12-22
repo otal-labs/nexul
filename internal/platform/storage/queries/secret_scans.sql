@@ -1,5 +1,7 @@
 -- name: GetSecretScan :one
-SELECT * FROM secret_scans WHERE owner = ? AND repo = ?;
+-- A push reads it, so an archived workspace's repository has none.
+SELECT * FROM secret_scans WHERE owner = ? AND repo = ?
+  AND NOT EXISTS (SELECT 1 FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = secret_scans.project_id AND w.archived_at IS NOT NULL);
 
 -- name: ListSecretScansByProject :many
 SELECT * FROM secret_scans WHERE project_id = ? ORDER BY owner, repo;

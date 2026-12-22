@@ -1,11 +1,15 @@
 -- name: GetIssueSync :one
-SELECT * FROM github_issue_sync WHERE owner = ? AND repo = ?;
+-- The sweeps, webhooks and pushes read it, so an archived workspace's repository has none.
+SELECT * FROM github_issue_sync WHERE owner = ? AND repo = ?
+  AND NOT EXISTS (SELECT 1 FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = github_issue_sync.project_id AND w.archived_at IS NOT NULL);
 
 -- name: ListIssueSyncsByProject :many
 SELECT * FROM github_issue_sync WHERE project_id = ? ORDER BY owner, repo;
 
 -- name: ListEnabledIssueSyncs :many
-SELECT * FROM github_issue_sync WHERE enabled = 1 ORDER BY owner, repo;
+SELECT * FROM github_issue_sync WHERE enabled = 1
+  AND NOT EXISTS (SELECT 1 FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = github_issue_sync.project_id AND w.archived_at IS NOT NULL)
+ORDER BY owner, repo;
 
 -- name: PutIssueSync :exec
 INSERT INTO github_issue_sync (project_id, owner, repo, label, mode, enabled, last_swept_at)

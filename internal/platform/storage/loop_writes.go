@@ -12,15 +12,17 @@ var (
 	DialinWrites = []TableWrite{Inserts("outbox"), Writes("automations"), Writes("workspaces"), Writes("users")}
 	SettleWrites = []TableWrite{Writes("doc_settles")}
 	// DocsMirrorWrites wakes the docs mirror for a doc, folder or rule changed, a member gone, a role given or changed,
-	// and its own rows, whose outcome writes wake it once more to find nothing new.
+	// a workspace restored, and its own rows, whose outcome writes wake it once more to find nothing new.
 	DocsMirrorWrites = []TableWrite{
 		Writes("docs"), Writes("doc_folders"), Writes("permission_overwrites"), Writes("workspace_members"), Writes("member_roles"), Writes("roles"),
-		Writes("docs_git_mirrors"),
+		Writes("docs_git_mirrors"), Writes("workspaces"),
 	}
-	// StackSyncWrites wakes the stacks comparison for a push or a save that asked for one, and for its own outcome, which finds nothing new.
-	StackSyncWrites = []TableWrite{Writes("stack_syncs")}
-	// IssueSweepWrites wakes the issue sweep to backfill a sync just turned on; the sweep itself runs on a timer.
-	IssueSweepWrites = []TableWrite{Writes("github_issue_sync")}
+	// StackSyncWrites wakes the stacks comparison for a push or a save that asked for one, a workspace restored with one
+	// waiting, and for its own outcome, which finds nothing new.
+	StackSyncWrites = []TableWrite{Writes("stack_syncs"), Writes("workspaces")}
+	// IssueSweepWrites wakes the issue sweep to backfill a sync just turned on, or left waiting by an archive; the sweep
+	// itself runs on a timer.
+	IssueSweepWrites = []TableWrite{Writes("github_issue_sync"), Writes("workspaces")}
 	// ImportWrites includes the loop's own progress writes, which wake it again after a run for nothing new.
 	ImportWrites = []TableWrite{Writes("imports")}
 	// ExportWrites includes the loop's own moves, which wake it once more to find nothing left to write.

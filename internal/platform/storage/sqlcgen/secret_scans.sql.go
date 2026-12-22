@@ -141,6 +141,7 @@ func (q *Queries) GetSecretFinding(ctx context.Context, id string) (GetSecretFin
 
 const getSecretScan = `-- name: GetSecretScan :one
 SELECT project_id, owner, repo, enabled, changed_by, changed_at, scanned_commit, scanned_at, skipped, skip_reason FROM secret_scans WHERE owner = ? AND repo = ?
+  AND NOT EXISTS (SELECT 1 FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = secret_scans.project_id AND w.archived_at IS NOT NULL)
 `
 
 type GetSecretScanParams struct {
@@ -148,6 +149,7 @@ type GetSecretScanParams struct {
 	Repo  string
 }
 
+// A push reads it, so an archived workspace's repository has none.
 func (q *Queries) GetSecretScan(ctx context.Context, arg GetSecretScanParams) (SecretScan, error) {
 	row := q.db.QueryRowContext(ctx, getSecretScan, arg.Owner, arg.Repo)
 	var i SecretScan

@@ -313,6 +313,29 @@ func TestStackSync_StopsWhenWhoSwitchedItOnMayNoLonger(t *testing.T) {
 	}
 }
 
+// TestStackSync_AnArchiveDoesNotSwitchItOff: nobody holds anything in an archived workspace, which is no reason to end the
+// sync; the push waits, and is compared once the workspace is back.
+func TestStackSync_AnArchiveDoesNotSwitchItOff(t *testing.T) {
+	t.Parallel()
+	f := newSyncFixture(t)
+	require.NoError(t, f.sync.CompareWaiting(t.Context()))
+	reads, now := f.file.reads, time.Now()
+	payload, err := json.Marshal(toMain("s1"))
+	require.NoError(t, err)
+
+	require.NoError(t, f.store.Workspaces.SetArchived(t.Context(), wsDefault, &now, now))
+	require.NoError(t, f.sync.HandlePush(t.Context(), eventbus.Event{ID: "ev-s1", Payload: payload}))
+	require.NoError(t, f.sync.CompareWaiting(t.Context()))
+	assert.Equal(t, reads, f.file.reads, "nothing is read while it is archived")
+
+	require.NoError(t, f.store.Workspaces.SetArchived(t.Context(), wsDefault, nil, now))
+	require.NoError(t, f.sync.CompareWaiting(t.Context()))
+	sy, err := f.sync.Get(as(uOwner), pGeneral)
+	require.NoError(t, err)
+	assert.True(t, sy.Enabled)
+	assert.Equal(t, reads+1, f.file.reads, "the push that waited is compared")
+}
+
 const shopFile = "version: 1\nstacks:\n  - name: shop\n    machine: m1\n"
 
 func (f syncFixture) plan(t *testing.T, user, text string) stacksync.Plan {
