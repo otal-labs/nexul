@@ -1,15 +1,18 @@
-import { CheckCircle2Icon, CircleDashedIcon, CirclePauseIcon, HandIcon, LoaderCircleIcon, type LucideIcon } from "lucide-react";
+import { CheckCircle2Icon, CircleDashedIcon, CirclePauseIcon, ClockIcon, HandIcon, LoaderCircleIcon, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { pipelineGateDecides, pipelineStepEntry, pipelineStepName, pipelineStepState, type PipelineEntry, type PipelineRun, type PipelineStep, type PipelineStepState } from "@nexul/client-core/pipelines";
+import { waitingLines } from "@nexul/client-core/playQueue";
 
 import { TrailDetail } from "@/components/play/TrailDetail";
 import { usePersonNamer } from "@/hooks/usePersonNamer";
 import { cn } from "@/lib/utils";
+import type { PlayQueueItem } from "@/models/PlayQueue";
 
-const marks: Record<PipelineStepState, { icon: LucideIcon; tone: string; label: string }> = {
+const marks: Record<PipelineStepState | "queued", { icon: LucideIcon; tone: string; label: string }> = {
   ahead: { icon: CircleDashedIcon, tone: "text-muted-foreground", label: "Not started" },
   running: { icon: LoaderCircleIcon, tone: "text-warning motion-safe:animate-spin", label: "Running" },
+  queued: { icon: ClockIcon, tone: "text-info", label: "Queued" },
   waiting: { icon: HandIcon, tone: "text-info", label: "Waits for a decision" },
   stopped: { icon: CirclePauseIcon, tone: "text-destructive", label: "Stopped" },
   done: { icon: CheckCircle2Icon, tone: "text-success", label: "Done" },
@@ -26,12 +29,14 @@ interface PipelineStepRowProps {
   run: PipelineRun;
   step: PipelineStep;
   index: number;
+  // The step's run while it is still in its person's queue.
+  queued: PlayQueueItem | undefined;
 }
 
-export const PipelineStepRow = ({ run, step, index }: PipelineStepRowProps) => {
+export const PipelineStepRow = ({ run, step, index, queued }: PipelineStepRowProps) => {
   const nameOf = usePersonNamer();
   const [open, setOpen] = useState(false);
-  const state = pipelineStepState(run, index);
+  const state = queued ? "queued" : pipelineStepState(run, index);
   const { icon: Icon, tone, label } = marks[state];
   const entry = pipelineStepEntry(run, index);
   const line = entry && entryLine(entry, run, nameOf);
@@ -50,6 +55,7 @@ export const PipelineStepRow = ({ run, step, index }: PipelineStepRowProps) => {
           {!entry?.trail_id && name}
         </p>
         {step.kind === "gate" && state === "waiting" && <p className="text-muted-foreground">{pipelineGateDecides(step)}</p>}
+        {queued && <p className="wrap-anywhere text-muted-foreground">Queued: {waitingLines(queued).join("; ")}</p>}
         {state === "stopped" && run.reason && <p className="wrap-anywhere text-muted-foreground">{run.reason}</p>}
         {line && <p className="text-muted-foreground">{line}</p>}
         {line && entry.note && <p className="border-l border-border pl-2 wrap-anywhere whitespace-pre-wrap text-muted-foreground">{entry.note}</p>}
