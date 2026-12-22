@@ -450,6 +450,7 @@ describe("requests a live frame sends", () => {
     const reads = ["/api/stacks/s-1/job-runs?limit=25&offset=0", "/api/stacks/s-1/jobs"];
     expect((await requestsAfter("stack.jobs_changed", place)).sort()).toEqual(reads);
     expect((await requestsAfter("stack.job_failed", { ...place, run_id: "r-1" })).sort()).toEqual(reads);
+    expect((await requestsAfter("runner.disconnected", { runner_id: "rn-1" })).filter((r) => r.endsWith("/jobs")).sort(), "the jobs say no runner is connected").toEqual(["/api/stacks/s-1/jobs", "/api/stacks/s-2/jobs"]);
   });
 
   it("refetches a copy and its base stack, and no other, when the copy falls asleep", async () => {

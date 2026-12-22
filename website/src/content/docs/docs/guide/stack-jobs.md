@@ -28,7 +28,7 @@ A run fails when the command exits with anything but 0, and when it couldn't sta
 
 - A run is stopped after an hour, and when the runner stops or loses its connection. A deploy that replaces the service's container ends a run inside it too, so keep long jobs clear of deploys.
 - A job due while its last run is still going waits for its next time.
-- A job whose time passed while the server restarted or the machine's runner was away still runs, up to 15 minutes late; after that it is listed once as missed.
+- A job whose time passed while the server restarted or the machine's runner was away still runs, up to 15 minutes late; after that it is listed once as missed. While no runner on the machine is connected, the card says so.
 - When clocks go back, a job for every hour (`*` in the hour field) runs in both showings of the repeated hour, and any other job only in the first. When clocks go forward, a time inside the skipped hour does not run that day.
 - After you move a stack to another machine, its jobs wait, and the card says so, until it has deployed there. A [sleeping branch copy](/docs/guide/branch-deploys/#let-idle-copies-sleep) skips its times, and so does every job in an [archived workspace](/docs/guide/projects-and-repositories/#archive-a-workspace).
 - Removing a job keeps its runs until they are 30 days old. Deleting the stack removes both and stops what is running.
