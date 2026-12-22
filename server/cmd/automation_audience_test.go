@@ -18,12 +18,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
+	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -197,6 +200,12 @@ func TestAutomationAudience_AnEventWithNoFrameFollowsItsSubjectsRead(t *testing.
 	quoted, err := f.svc.chatSvc.GetOrCreateDocThread(as(uOwner), "workspace-default", "doc-quoted", uOwner)
 	require.NoError(t, err)
 
+	now := time.Now()
+	require.NoError(t, f.store.Roles.Create(t.Context(), &roles.Role{ID: "role-ops", WorkspaceID: wsDefault, Name: "Ops", Permissions: grant("instance:read"), CreatedAt: now, UpdatedAt: now}))
+	_, _, err = f.store.Users.UpsertUser(t.Context(), &auth.Identity{UserID: "u-ops", Provider: auth.ProviderGitHub, ProviderUserID: "u-ops", Login: "u-ops"})
+	require.NoError(t, err)
+	require.NoError(t, f.store.WorkspaceMembers.AddMember(t.Context(), &tenancy.Member{UserID: "u-ops", WorkspaceID: wsDefault, RoleID: "role-ops", CreatedAt: now}))
+
 	linked := `{"owner":"acme","repo":"web","pr":{"title":"Cart","linked_ticket_ids":["` + f.ticket.ID + `"]}}`
 	for _, tc := range []struct {
 		topic, payload string
@@ -212,6 +221,10 @@ func TestAutomationAudience_AnEventWithNoFrameFollowsItsSubjectsRead(t *testing.
 		{"passkey.added", `{"user_id":"` + uPlain + `"}`, map[string]bool{uPlain: true, uOwner: false}},
 		{"notification.push_requested", `{"notifications":[{"user_id":"` + uPlain + `"}]}`, map[string]bool{uPlain: true, uOwner: false}},
 		{"notification.push_requested", `{"notifications":[{"user_id":"` + uPlain + `"},{"user_id":"` + uReader + `"}]}`, map[string]bool{uPlain: false, uReader: false}},
+		{"mail.sent", `{"kind":"missed","user_id":"` + uPlain + `"}`, map[string]bool{"u-ops": true, uOwner: true, uReader: false}},
+		// The server's answer can quote the address, which only its person and whoever reads accounts may learn.
+		{"mail.failed", `{"kind":"missed","user_id":"` + uPlain + `","error":"550 <alice@example.com>: no such user"}`, map[string]bool{uPlain: true, uOwner: true, "u-ops": false, uReader: false}},
+		{"mail.failed", `{"kind":"booking","error":"550 <alice@example.com>: no such user"}`, map[string]bool{uOwner: true, "u-ops": false, uPlain: false}},
 		{"made.up", `{}`, map[string]bool{uOwner: false}},
 	} {
 		for user, want := range tc.want {

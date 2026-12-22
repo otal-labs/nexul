@@ -112,7 +112,7 @@ var automationRules = map[string]automationRule{
 	"topology.updated":                asLive(topologyCanvasFrame),
 	"mail.dropped":                    asLive(mailAddressFrame),
 	"mail.sent":                       instanceEvent,
-	"mail.failed":                     instanceEvent,
+	"mail.failed":                     asLive(failedMailFrame),
 	"runner.heartbeat":                instanceEvent,
 	"instance.upgrade_requested":      instanceEvent,
 	"secret_manager.token_rejected":   instanceEvent,
@@ -130,6 +130,11 @@ var automationRules = map[string]automationRule{
 	"review.status_changed":           reviewEvent,
 	"review.checks_changed":           reviewEvent,
 }
+
+// failedMailFrame reaches the person mailed and whoever reads accounts: the mail server's answer can quote the address.
+var failedMailFrame = perPerson(func(ctx context.Context, a liveAudience, p userPayload) bool {
+	return p.UserID != "" && p.UserID == actorID(ctx) || passes(ctx, a.access.RequireAnywhere(ctx, permissions.AccountsRead))
+})
 
 // ownNoticesEvent reaches a creator every one of whose notices it is: the event carries what each of them says.
 func ownNoticesEvent(_ automationAudience, raw json.RawMessage) liveCheck {
