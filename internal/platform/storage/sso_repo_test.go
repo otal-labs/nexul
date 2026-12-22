@@ -426,6 +426,7 @@ func TestSSORepo_MoveSignIn_RefusesAndChangesNothing(t *testing.T) {
 		{"onto an account that already has one", "u-dup", "u-both", apperrs.ErrConflict},
 		{"onto a removed account", "u-dup", "u-gone", apperrs.ErrInvalid},
 		{"from an unknown account", "u-ghost", "u-alice", apperrs.ErrNotFound},
+		{"from the only instance Owner while another workspace has its own", "u-sole", "u-alice", apperrs.ErrConflict},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -439,6 +440,8 @@ func TestSSORepo_MoveSignIn_RefusesAndChangesNothing(t *testing.T) {
 			require.NoError(t, s.Users.SetAccountStatus(ctx, "u-gone", auth.AccountRemoved))
 			require.NoError(t, s.SSO.Create(ctx, "u-dup", sso.Identity{Provider: sso.ProtocolOIDC, Key: "iss#dup", Email: "dup@example.com"}, "role-member", time.Unix(500, 0)))
 			require.NoError(t, s.SSO.Link(ctx, "u-both", sso.Identity{Provider: sso.ProtocolOIDC, Key: "iss#both", Email: "both@example.com"}))
+			require.NoError(t, s.SSO.Create(ctx, "u-sole", sso.Identity{Provider: sso.ProtocolOIDC, Key: "iss#sole", Email: "sole@example.com"}, "role-owner", time.Unix(500, 0)))
+			makeOwner(t, s, "u-bob", "ws-2")
 			before := outboxTopics(t, s)
 
 			err := s.SSO.MoveSignIn(ctx, tc.from, tc.to, "u-owner")
