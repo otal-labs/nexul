@@ -59,7 +59,7 @@ describe("LiveEventsClient", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.spyOn(Math, "random").mockReturnValue(0);
+    vi.spyOn(Math, "random").mockReturnValue(1);
     sockets = [];
     client = new LiveEventsClient("ws://test", { wsFactory: factory });
   });

@@ -1,3 +1,4 @@
+import { reconnectDelay } from "@nexul/client-core/reconnectDelay";
 import type { SocketAddress } from "@nexul/client-core/socketAddress";
 
 // The reconnecting live-events socket both apps hold; each app decides when it is open and how it catches up.
@@ -27,9 +28,6 @@ export interface LiveEventsClientOptions {
   onDrop?: () => void;
 }
 
-const MAX_BACKOFF_MS = 30_000;
-const BASE_BACKOFF_MS = 500;
-const JITTER_MS = 250;
 
 export const parseFrame = (raw: string): ServerFrame => {
   const data = JSON.parse(raw) as unknown;
@@ -136,7 +134,7 @@ export class LiveEventsClient {
   private scheduleReconnect() {
     if (this.closed) return;
     this.missedFrames = true;
-    const delay = Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** this.attempt) + Math.random() * JITTER_MS;
+    const delay = reconnectDelay(this.attempt);
     this.attempt += 1;
     this.timer = setTimeout(() => {
       this.timer = null;
