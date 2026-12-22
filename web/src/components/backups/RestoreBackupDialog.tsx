@@ -11,6 +11,7 @@ import { FormInput } from "@/components/FormInput";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useRestoreBackup } from "@/hooks/BackupHooks";
+import { inSentence } from "@/models/Schedule";
 import { formatAheadTime } from "@/utils/TimeUtility";
 
 const steps = [
@@ -54,7 +55,7 @@ export const RestoreBackupDialog = ({ backup }: { backup: Backup }) => {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Restore this backup</DialogTitle>
-          <DialogDescription>{`Taken ${formatAheadTime(backup.started_at)}.`}</DialogDescription>
+          <DialogDescription>{`Taken ${inSentence(formatAheadTime(backup.started_at))}.`}</DialogDescription>
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onRestore)} className="space-y-4">
           <ol className="list-decimal space-y-1.5 pl-5 text-sm marker:text-muted-foreground">

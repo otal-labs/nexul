@@ -1,6 +1,7 @@
 import { expiredDetail, type Approval, type ApprovalStatus } from "@nexul/client-core/approval";
 
 import { SettingsStatus, type SettingsStatusTone } from "@/components/settings/SettingsStatus";
+import { inSentence } from "@/models/Schedule";
 import { formatAheadTime, formatRelativeTime } from "@/utils/TimeUtility";
 
 const states: Record<ApprovalStatus, { tone: SettingsStatusTone; label: string }> = {
@@ -12,7 +13,7 @@ const states: Record<ApprovalStatus, { tone: SettingsStatusTone; label: string }
 };
 
 const detail = (a: Approval): string => {
-  if (a.status === "pending") return `did not run yet · expires ${formatAheadTime(a.expires_at)}`;
+  if (a.status === "pending") return `did not run yet · expires ${inSentence(formatAheadTime(a.expires_at))}`;
   if (a.status === "approved") return "runs once when the agent calls it again";
   if (a.status === "used" && a.used_at) return `once, ${formatRelativeTime(a.used_at)}`;
   if (a.status === "denied") return a.reason ? `did not run · ${a.reason}` : "did not run";
