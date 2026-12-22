@@ -59,7 +59,7 @@ A stack adopted by [importing what's already running](/docs/guide/runners/#impor
 
 **Deploy**, at the top right of the stack page, opens the one way to ship that fits the stack:
 
-- **A stack with a repository**: type a branch, tag or commit in **Build & deploy ref** and click **Build & deploy**. The runner builds it on the stack's machine and deploys the result.
+- **A stack with a repository**: type a branch, tag or commit in **Build & deploy ref** and click **Build & deploy**. The runner builds it on the stack's machine, or on [another one](#build-on-another-machine), and deploys the result.
 - **A single container with no repository**: **Redeploy** pulls the same image again and restarts the container.
 - **A stack made from a template**: it deploys at once, with its own compose file and the environment as it is now.
 - **Any other compose stack with no repository**: attach a repository first. **Deploy** shows as unavailable and says why when you hover it.
@@ -79,6 +79,18 @@ If the new container turns unhealthy, stops, or is not healthy within five minut
 A service that is restarted in place instead is checked once it starts: its deploy fails if the container keeps restarting, stops with an error, or its healthcheck fails or does not pass within five minutes. A container without a healthcheck that exits with code 0 is a job that finished, and passes. So a deploy that never came up is never the one **Rollback** goes back to.
 
 A service restarts in place instead when it has no hostname, publishes a port on the host (two copies cannot hold one port), has no healthcheck, is not running yet, sets `container_name` or runs more than one container. It also does when another container on the machine has a name the swap needs, `api-next` or `api-old` for a stack `api`: the deploy's log names that container and leaves it alone. It may be left from a swap whose runner was stopped. Check that it is no stack of yours and not one you made, then remove it with `docker rm -f`. Under the services on **Overview**, one line names the services a deploy swaps and the ones it restarts and why, from what the runner last reported; the deploy's log has the final word, `<service> restarts in place:` with the reason, and is the only place a `container_name` shows. A service whose container already runs its current config and image is left alone, as before. A healthcheck comes from the compose file's `healthcheck:` or the image's `HEALTHCHECK`. Do not route a hostname to a database or another service that keeps state in a volume: for a moment two copies run on it.
+
+### Build on another machine
+
+Building an image can need far more memory than running it. A stack with a repository can be built on one machine and run on another: under **Settings → Environment**, pick a **Build machine**. The next deploy builds there, the finished image comes over through Nexul, and the machine the stack runs on only starts it. No registry or open port between the two is needed. The stack's page says where it is built, and the deploy's log shows the build and the image arriving.
+
+- It works for a Dockerfile and for a compose file, whose services with a build of their own all come over.
+- Both machines need a runner that is connected and the same processor type. When one is missing, the build fails or the image does not arrive whole, the deploy ends with the reason and the version that was running stays up.
+- The build machine builds for one other machine at a time, beside its own deploys. Cancelling the deploy stops the build there.
+- A branch copy is built where its stack is.
+- Picking the machine takes **Deploy to** on it, and so does each deploy that builds there: a build runs the repository's own commands. The build machine is sent the stack's variables, since a build can read them, and it can put any image on the machine it builds for, so it needs the same trust as that machine.
+
+A runner from before this keeps building where the stack runs, until it has updated itself. Agents set `build_machine` with `stack_update`; an empty string goes back to building where the stack runs.
 
 ## Environment
 

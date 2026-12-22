@@ -2253,6 +2253,7 @@ type Stack struct {
 	SecretsChanged            string
 	Template                  string
 	ComposeFile               string
+	BuildMachine              string
 }
 
 type StackCheck struct {

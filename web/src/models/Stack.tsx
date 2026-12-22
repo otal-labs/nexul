@@ -72,6 +72,8 @@ export interface Stack {
   slug: string;
   // The machine (not a specific runner) this stack targets; dispatch picks any idle runner on it.
   machine: string;
+  // The machine that builds its images, when that is not the one it runs on.
+  build_machine?: string;
   strategy: DeployStrategy;
   compose_path?: string;
   env?: Record<string, string>;

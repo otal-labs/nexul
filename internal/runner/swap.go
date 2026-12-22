@@ -290,6 +290,16 @@ type composeService struct {
 	Ports         []json.RawMessage  `json:"ports"`
 }
 
+// upArgs renders a compose up. Images built on another machine are here already, and nothing builds here in their place,
+// whatever a service's pull_policy says.
+func upArgs(req DeployRequestedEvent, args ...string) []string {
+	up := []string{"up", "-d"}
+	if req.remote != nil {
+		up = append(up, "--no-build")
+	}
+	return composeArgs(req, append(up, args...)...)
+}
+
 // composeUp ups the services that do not swap, swaps the rest one at a time, then ups once more to remove orphans.
 func (e *ShellExecutor) composeUp(ctx context.Context, req DeployRequestedEvent, checkout string, logs *logStream) error {
 	swaps, rest := e.composeSwaps(ctx, req, checkout, logs)
@@ -300,14 +310,14 @@ func (e *ShellExecutor) composeUp(ctx context.Context, req DeployRequestedEvent,
 		}
 	}
 	if len(swaps) == 0 {
-		args := composeArgs(req, "up", "-d", "--remove-orphans")
+		args := upArgs(req, "--remove-orphans")
 		if err := e.runStreamed(ctx, checkout, logs, cmdString("docker", args), "docker", args...); err != nil {
 			return err
 		}
 		return e.waitUp(ctx, req, logs)
 	}
 	if len(rest) > 0 {
-		args := composeArgs(req, append([]string{"up", "-d", "--no-deps"}, rest...)...)
+		args := upArgs(req, append([]string{"--no-deps"}, rest...)...)
 		if err := e.runStreamed(ctx, checkout, logs, cmdString("docker", args), "docker", args...); err != nil {
 			return err
 		}
@@ -317,7 +327,7 @@ func (e *ShellExecutor) composeUp(ctx context.Context, req DeployRequestedEvent,
 			return err
 		}
 	}
-	args := composeArgs(req, "up", "-d", "--remove-orphans")
+	args := upArgs(req, "--remove-orphans")
 	if err := e.runStreamed(ctx, checkout, logs, cmdString("docker", args), "docker", args...); err != nil {
 		return err
 	}
@@ -366,13 +376,12 @@ func (e *ShellExecutor) composeSwaps(ctx context.Context, req DeployRequestedEve
 	var cfg struct {
 		Services map[string]composeService `json:"services"`
 	}
-	var out strings.Builder
-	args := composeArgs(req, "config", "--format", "json")
-	if err := e.rawCmd(ctx, checkout, func(s string) { out.WriteString(s) }, "docker", args...); err != nil {
+	out, err := e.outputIn(ctx, checkout, "docker", composeArgs(req, "config", "--format", "json")...)
+	if err != nil {
 		e.log.Warn("compose config failed", "stack", req.StackSlug, "error", err)
 		return nil, nil
 	}
-	if err := json.Unmarshal([]byte(out.String()), &cfg); err != nil {
+	if err := json.Unmarshal([]byte(out), &cfg); err != nil {
 		e.log.Warn("compose config unparsable", "stack", req.StackSlug, "error", err)
 		return nil, nil
 	}
@@ -463,7 +472,7 @@ func (e *ShellExecutor) swapCompose(ctx context.Context, req DeployRequestedEven
 	if len(s.leftovers) > 0 {
 		_ = e.cmd(ctx, "", discardLog, "docker", append([]string{"rm", "-f"}, s.leftovers...)...) //nolint:errcheck // one that stays fails the rename
 	}
-	args := composeArgs(req, "up", "-d", "--no-deps", "--no-recreate", "--scale", s.service+"=2", s.service)
+	args := upArgs(req, "--no-deps", "--no-recreate", "--scale", s.service+"=2", s.service)
 	if err := e.runStreamed(ctx, checkout, logs, "start new: "+cmdString("docker", args), "docker", args...); err != nil {
 		e.removeNewReplicas(ctx, req.StackSlug, s)
 		return err
@@ -503,11 +512,11 @@ func (e *ShellExecutor) composeHasHealthcheck(ctx context.Context, svc composeSe
 
 // composeUnchanged says whether container already runs the service's current config and image, which `up` leaves alone.
 func (e *ShellExecutor) composeUnchanged(ctx context.Context, req DeployRequestedEvent, checkout, service, container, image string) bool {
-	var hash strings.Builder
-	if err := e.rawCmd(ctx, checkout, func(s string) { hash.WriteString(s) }, "docker", composeArgs(req, "config", "--hash", service)...); err != nil {
+	hash, err := e.outputIn(ctx, checkout, "docker", composeArgs(req, "config", "--hash", service)...)
+	if err != nil {
 		return false
 	}
-	want := strings.Fields(hash.String())
+	want := strings.Fields(hash)
 	if len(want) != 2 {
 		return false
 	}

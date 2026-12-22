@@ -177,6 +177,8 @@ type runnerConn struct {
 	jobMu         sync.Mutex
 	job           *DeployRequestedEvent
 	jobStartedAt  time.Time
+	// relay ends the build on another machine that job waits for.
+	relay context.CancelFunc
 	// cancelAsked is a cancel sent for job and not answered yet.
 	cancelAsked bool
 	// wake holds one waiting call to look for a deploy, answered by the connection's own dispatch goroutine.
@@ -725,6 +727,9 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 		h.prepareFailed(ctx, req, apperrs.Fatal(fmt.Errorf("the runner %s is too old to deploy a template; it updates itself, then deploy again", c.name)))
 		return
 	}
+	if req.BuildOn != "" && !takesBuildOn(c.version) {
+		h.sayWaiting(ctx, req, fmt.Sprintf("The runner on %s is too old to take an image %s built, so this build runs here.", c.machine, req.BuildOn))
+	}
 	frame, err := h.buildFrame(ctx, req, env)
 	if err != nil {
 		h.prepareFailed(ctx, req, err)
@@ -1051,8 +1056,11 @@ func (h *Handler) dispatchFrame(ctx context.Context, c *runnerConn, f Frame) err
 		c.clearJob(f.ID)
 		h.wake(c)
 		return err
-	case FrameDiscoverResult, FrameLogsChunk, FrameLogsEnd, FrameHarnessDialRefused, FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult, FrameShellOutput, FrameShellResult:
+	case FrameDiscoverResult, FrameLogsChunk, FrameLogsEnd, FrameHarnessDialRefused, FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult, FrameImageBuilt, FrameShellOutput, FrameShellResult:
 		h.deliverReply(c, f)
+		return nil
+	case FrameImageRequest:
+		h.startRelay(c, f)
 		return nil
 	case FrameFacts:
 		return h.publishFacts(ctx, c, f)
@@ -1198,7 +1206,7 @@ func (h *Handler) deliverReply(c *runnerConn, f Frame) {
 		h.deliverLogs(f)
 	case FrameHarnessDialRefused:
 		h.deliverRefusal(c, f)
-	case FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult:
+	case FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult, FrameImageBuilt:
 		h.deliverAnswer(c, f)
 	case FrameShellOutput, FrameShellResult:
 		h.deliverShell(c, f)
@@ -1599,6 +1607,21 @@ func (c *runnerConn) clearJob(id string) bool {
 		return false
 	}
 	c.job = nil
+	if c.relay != nil {
+		c.relay()
+		c.relay = nil
+	}
+	return true
+}
+
+// setRelay ties a build on another machine to job id's end; false when that has come already.
+func (c *runnerConn) setRelay(id string, cancel context.CancelFunc) bool {
+	c.jobMu.Lock()
+	defer c.jobMu.Unlock()
+	if c.job == nil || c.job.ID != id || c.relay != nil {
+		return false
+	}
+	c.relay = cancel
 	return true
 }
 

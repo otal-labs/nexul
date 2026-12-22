@@ -42,7 +42,7 @@ var fixedDestinations = map[string]string{
 	"internal/runner/client.go:Client.runOnce":                       "the runner dials its own server, the URL whoever installed it on that computer gave",
 	"internal/runner/client.go:NewClient":                            "the runner reaches only T3 Code on its own loopback, at the port its runtime file names",
 	"internal/runner/requestcounts.go:hostMetricsFetch":              "the runner reads Traefik metrics at a gateway container's address on its own host, found by docker ps",
-	"internal/runner/streams.go:Client.stream":                       "the runner dials its own server back, the URL whoever installed it on that computer gave",
+	"internal/runner/imagebuild.go:Client.dialStream":                "the runner dials its own server back, the URL whoever installed it on that computer gave",
 	"internal/runner/t3code.go:Client.probeT3":                       "the runner reads T3 Code's descriptor at the loopback address it found on its own computer",
 	"internal/runner/terminal.go:Client.startTerminal":               "the runner dials its own server back, the URL whoever installed it on that computer gave",
 	"internal/runner/update.go:downloadUpdate":                       "the runner downloads its update from the URL its own paired server sends",

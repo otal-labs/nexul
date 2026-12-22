@@ -274,6 +274,9 @@ func (s *Service) loadForUpdate(ctx context.Context, stack Stack) (*Stack, error
 			return nil, err
 		}
 	}
+	if err := s.requireBuildOn(ctx, existing, &stack); err != nil {
+		return nil, err
+	}
 	if existing.Machine == stack.Machine {
 		return existing, nil
 	}
@@ -359,8 +362,8 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 	}
 	kind := KindDeploy
 	if req.Ref != "" {
-		if stack.BuildSource == nil {
-			return nil, fmt.Errorf("%w: stack %q has no build source to build from", apperrs.ErrInvalid, stack.Name)
+		if err := s.requireBuild(ctx, stack); err != nil {
+			return nil, err
 		}
 		kind = KindBuild
 	}
@@ -487,6 +490,28 @@ func (s *Service) Retry(ctx context.Context, id, triggeredBy string) (*Deploy, e
 	return d, nil
 }
 
+// requireBuild takes what a deploy that builds needs beside requireDeployTo: a repository, and Deploy to on the build machine.
+func (s *Service) requireBuild(ctx context.Context, stack *Stack) error {
+	if stack.BuildSource == nil {
+		return fmt.Errorf("%w: stack %q has no build source to build from", apperrs.ErrInvalid, stack.Name)
+	}
+	if stack.BuildMachine == "" || s.gate == nil {
+		return nil
+	}
+	if err := s.gate.RequireMachineOfStack(ctx, stack.BuildMachine, permissions.MachinesDeploy); err != nil {
+		return fmt.Errorf("deploy %s: build on %s: %w", stack.Name, stack.BuildMachine, err)
+	}
+	return nil
+}
+
+// requireBuildOn takes Deploy to on the build machine a stack is given: a build runs the repository's commands there.
+func (s *Service) requireBuildOn(ctx context.Context, existing, stack *Stack) error {
+	if stack.BuildMachine == "" || (existing != nil && existing.BuildMachine == stack.BuildMachine) {
+		return nil
+	}
+	return s.requireAim(ctx, stack.ProjectID, stack.BuildMachine)
+}
+
 // requireDeployTo takes Deploy to on the stack's machine for a deploy a person starts, so taking them off the machine
 // stops their next one; the server's own deploys pass. An instance stack took it already in requireStack.
 func (s *Service) requireDeployTo(ctx context.Context, stack *Stack) error {
@@ -565,6 +590,9 @@ func (s *Service) CreateStack(ctx context.Context, stack Stack, declared map[str
 		return nil, err
 	}
 	if err := s.requireAim(ctx, stack.ProjectID, stack.Machine); err != nil {
+		return nil, err
+	}
+	if err := s.requireBuildOn(ctx, nil, &stack); err != nil {
 		return nil, err
 	}
 	if err := s.checkBranchDeployRules(ctx, &stack); err != nil {
@@ -1649,6 +1677,10 @@ func applyStackDefaults(stack Stack) Stack {
 	stack.ErrorRate = stack.ErrorRate.WithDefaults()
 	if stack.Strategy == StrategyCompose && strings.TrimSpace(stack.ComposePath) == "" {
 		stack.ComposePath = defaultComposePath
+	}
+	stack.BuildMachine = strings.TrimSpace(stack.BuildMachine)
+	if stack.BuildMachine == stack.Machine {
+		stack.BuildMachine = ""
 	}
 	return stack
 }

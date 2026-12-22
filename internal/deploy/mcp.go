@@ -794,8 +794,8 @@ type buildSourcePatchIn struct {
 	RepoOwner   *string `json:"repo_owner,omitempty" jsonschema:"The repository's owner."`
 	RepoName    *string `json:"repo_name,omitempty" jsonschema:"The repository's name."`
 	Branch      *string `json:"branch,omitempty" jsonschema:"The branch deploys build from by default."`
-	Dockerfile  *string `json:"dockerfile,omitempty" jsonschema:"The Dockerfile to build; an empty string clears it."`
-	ComposePath *string `json:"compose_path,omitempty" jsonschema:"The compose file to build; an empty string clears it."`
+	Dockerfile  *string `json:"dockerfile,omitempty" jsonschema:"The Dockerfile to build; empty clears it."`
+	ComposePath *string `json:"compose_path,omitempty" jsonschema:"The compose file to build; empty clears it."`
 }
 
 type stackUpdateIn struct {
@@ -803,6 +803,7 @@ type stackUpdateIn struct {
 	ProjectID                 *string             `json:"project_id,omitempty" jsonschema:"Move it to this project, from project_list. An empty string leaves it with none, for a stack without a build source only."`
 	Name                      *string             `json:"name,omitempty" jsonschema:"A new name; the slug never changes."`
 	Machine                   *string             `json:"machine,omitempty" jsonschema:"Move it to this machine, by name from machine_list, at the next deploy. Needs Deploy to on it."`
+	BuildMachine              *string             `json:"build_machine,omitempty" jsonschema:"Builds its images on this machine instead; empty undoes it. Needs Deploy to on it."`
 	Strategy                  *Strategy           `json:"strategy,omitempty" jsonschema:"compose or run."`
 	ComposePath               *string             `json:"compose_path,omitempty" jsonschema:"The compose file's path."`
 	DockerNetwork             *string             `json:"docker_network,omitempty" jsonschema:"The network a run stack's container joins."`
@@ -1031,6 +1032,7 @@ func patchStack(cur Stack, in stackUpdateIn) Stack {
 	set(&cur.ProjectID, in.ProjectID)
 	set(&cur.Name, in.Name)
 	set(&cur.Machine, in.Machine)
+	set(&cur.BuildMachine, in.BuildMachine)
 	set(&cur.Strategy, in.Strategy)
 	set(&cur.ComposePath, in.ComposePath)
 	set(&cur.DockerNetwork, in.DockerNetwork)
@@ -1344,6 +1346,7 @@ type branchRuleResult struct {
 type stackResult struct {
 	stackSummary
 	ComposePath               string             `json:"compose_path,omitempty"`
+	BuildMachine              string             `json:"build_machine,omitempty"`
 	DockerNetwork             string             `json:"docker_network,omitempty"`
 	Ports                     []string           `json:"ports,omitempty"`
 	Mounts                    []string           `json:"mounts,omitempty"`
@@ -1368,7 +1371,7 @@ func toStackResult(st *Stack) stackResult {
 	}
 	return stackResult{
 		stackSummary: toStackSummary(st),
-		ComposePath:  st.ComposePath, DockerNetwork: st.DockerNetwork,
+		ComposePath:  st.ComposePath, BuildMachine: st.BuildMachine, DockerNetwork: st.DockerNetwork,
 		Ports: st.Ports, Mounts: st.Mounts, Command: st.Command,
 		EnvKeys:                   slices.Sorted(maps.Keys(st.Env)),
 		BranchDeployRules:         rules,

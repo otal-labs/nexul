@@ -114,6 +114,16 @@ const (
 	FrameStackSleep       FrameType = "stack_sleep"
 	FrameStackWake        FrameType = "stack_wake"
 	FrameStackSleepResult FrameType = "stack_sleep_result"
+	// A build on another machine (ADR 0421): image_request (runner -> server) is a deploy's runner asking for its images;
+	// image_build (server -> the build machine's runner) builds them, answered by image_built, and image_cancel stops that. The
+	// images then go over two streams: image_send opens the builder's and image_load the one the asking runner reads, or says
+	// why there is none.
+	FrameImageRequest FrameType = "image_request"
+	FrameImageBuild   FrameType = "image_build"
+	FrameImageBuilt   FrameType = "image_built"
+	FrameImageCancel  FrameType = "image_cancel"
+	FrameImageSend    FrameType = "image_send"
+	FrameImageLoad    FrameType = "image_load"
 	// FrameTerminalOpen (server -> runner) opens a terminal: the runner starts its default shell on a pseudo-terminal and opens
 	// stream id to carry it (ADR 0212), or answers harness_dial_refused.
 	FrameTerminalOpen FrameType = "terminal_open"
@@ -219,6 +229,13 @@ type Frame struct {
 	// networks; on a join_networks frame they are the whole request.
 	GatewayContainer string   `json:"gateway_container,omitempty"`
 	JoinNetworks     []string `json:"join_networks,omitempty"`
+	// BuildOn is an assign_build's build machine, when that is not the runner's own.
+	BuildOn string `json:"build_on,omitempty"`
+	// DeployID, Images and Platform carry a build on another machine: the deploy it is for, what was built, and what the images
+	// must run on, such as linux/amd64.
+	DeployID string     `json:"deploy_id,omitempty"`
+	Images   []ImageTag `json:"images,omitempty"`
+	Platform string     `json:"platform,omitempty"`
 	// SwapServices names, on an assign frame, the services a gateway routes to, each swapped when it can run twice.
 	SwapServices []string `json:"swap_services,omitempty"`
 	// Upstreams are a stack_wake's services a gateway routes to, as container:port.
@@ -414,6 +431,12 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameStackSleep:          (*Frame).validateStackTeardown,
 	FrameStackWake:           (*Frame).validateStackTeardown,
 	FrameStackSleepResult:    (*Frame).validateID,
+	FrameImageRequest:        (*Frame).validateID,
+	FrameImageBuild:          (*Frame).validateImageBuild,
+	FrameImageBuilt:          (*Frame).validateID,
+	FrameImageCancel:         (*Frame).validateDeployID,
+	FrameImageSend:           (*Frame).validateID,
+	FrameImageLoad:           (*Frame).validateDeployID,
 	FrameShellOutput:         (*Frame).validateLogsChunk,
 	FrameShellResult:         (*Frame).validateShellResult,
 	FrameTerminalOpen:        (*Frame).validateTerminalOpen,
@@ -546,6 +569,20 @@ func (f *Frame) validateStackTeardown() error {
 	}
 	if f.Strategy != "" && f.Strategy != "compose" && f.Strategy != "run" {
 		return fmt.Errorf("%w: stack_teardown strategy must be compose or run", apperrs.ErrInvalid)
+	}
+	return nil
+}
+
+func (f *Frame) validateDeployID() error {
+	if f.DeployID == "" {
+		return fmt.Errorf("%w: %s requires a deploy_id", apperrs.ErrInvalid, f.Type)
+	}
+	return nil
+}
+
+func (f *Frame) validateImageBuild() error {
+	if f.ID == "" || f.DeployID == "" || f.Repo == "" || f.Ref == "" {
+		return fmt.Errorf("%w: image_build requires id, deploy_id, repo and ref", apperrs.ErrInvalid)
 	}
 	return nil
 }

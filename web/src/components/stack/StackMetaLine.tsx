@@ -44,6 +44,11 @@ export const StackMetaLine = ({ stack, image }: StackMetaLineProps) => {
       <Fact title="Runner" value={stack.machine}>
         <span className="truncate">{stack.machine}</span>
       </Fact>
+      {stack.build_machine && (
+        <Fact title="Built on" value={stack.build_machine}>
+          <span className="truncate">built on {stack.build_machine}</span>
+        </Fact>
+      )}
       {stack.template && (
         <Fact title="Template" value={stack.template}>
           <span className="truncate">{stack.template} template</span>

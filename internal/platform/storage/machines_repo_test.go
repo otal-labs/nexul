@@ -91,6 +91,7 @@ var machineNameColumns = []string{
 	"dns_gateways.machine",
 	"pending_stack_teardowns.machine",
 	"runner_enrollment_codes.machine",
+	"stacks.build_machine",
 	"stacks.machine",
 }
 
@@ -121,7 +122,7 @@ func TestMachinesRepo_Rename_CarriesEveryReferenceAlong(t *testing.T) {
 	now := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
 	require.NoError(t, s.Machines.Create(ctx, newTestMachine("m-1", "prod")))
 	stack := newTestStack("svc-1")
-	stack.Machine = "prod"
+	stack.Machine, stack.BuildMachine = "prod", "prod"
 	require.NoError(t, s.Stacks.Create(ctx, stack))
 	require.NoError(t, s.DNS.SaveGateway(ctx, dns.Gateway{ID: "g-1", Kind: dns.GatewayProxy, DockerNetwork: "edge", Machine: "prod"}))
 	require.NoError(t, s.Teardowns.Save(ctx, "prod", teardownFrame("old", "compose")))

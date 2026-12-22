@@ -179,11 +179,13 @@ type DeployRequestedEvent struct {
 	ComposeFile string `json:"compose_file,omitempty" jsonschema:"The compose file of a stack made from a service template, deployed with no repository; its values stay in env."`
 	// NewVolumes and StackID go with ComposeFile until the stack has come up on its machine: a volume of that name is not its own.
 	NewVolumes []string `json:"new_volumes,omitempty" jsonschema:"The Docker volumes a stack made from a service template makes on this machine for the first time; the runner refuses the deploy when another stack left one of that name."`
-	StackID    string   `json:"stack_id,omitempty" jsonschema:"The deploying stack's id, sent with new_volumes."`
-	Network    string   `json:"network,omitempty"`
-	Ports      []string `json:"ports,omitempty"`
-	Mounts     []string `json:"mounts,omitempty"`
-	Command    []string `json:"command,omitempty"`
+	StackID    string   `json:"stack_id,omitempty" jsonschema:"The deploying stack's id, sent with new_volumes and build_on."`
+	// BuildOn is the machine that builds the images, when that is not Target; the runner on Target asks for them.
+	BuildOn string   `json:"build_on,omitempty" jsonschema:"The machine that builds the images, when that is not the one the stack runs on."`
+	Network string   `json:"network,omitempty"`
+	Ports   []string `json:"ports,omitempty"`
+	Mounts  []string `json:"mounts,omitempty"`
+	Command []string `json:"command,omitempty"`
 	// Dockerfile is the repo-relative file a run-strategy build builds from the cloned checkout.
 	Dockerfile string `json:"dockerfile,omitempty"`
 	// StackSlug names the compose project / run container and the checkout under StackRoot.
@@ -440,6 +442,9 @@ func (r DeployRequest) toEvent(d *Deploy, stack *Stack, gatewayContainer string,
 	if bs := stack.BuildSource; bs != nil {
 		ev.Repo = bs.RepoOwner + "/" + bs.RepoName
 		ev.Dockerfile = bs.Dockerfile
+		if kind == string(KindBuild) {
+			ev.BuildOn, ev.StackID = stack.BuildMachine, stack.ID
+		}
 	}
 	return ev
 }

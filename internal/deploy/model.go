@@ -322,8 +322,10 @@ type Stack struct {
 	// It is the compose project name and the default network is "<slug>_default"; a run stack's container is "<slug>".
 	Slug string `json:"slug"`
 	// Machine names the machine whose runner pool dispatch routes this stack to.
-	Machine  string   `json:"machine"`
-	Strategy Strategy `json:"strategy"`
+	Machine string `json:"machine"`
+	// BuildMachine names the machine that builds a repo-driven stack's images and hands them over; empty builds on Machine.
+	BuildMachine string   `json:"build_machine,omitempty" jsonschema:"The machine that builds its images, when that is not the one it runs on."`
+	Strategy     Strategy `json:"strategy"`
 	// ComposePath is the compose file's path relative to the repo (compose strategy only); defaults to docker-compose.yml.
 	ComposePath string            `json:"compose_path,omitempty"`
 	Env         map[string]string `json:"env,omitempty" jsonschema:"Environment variables. Only someone who can write the stack is sent the values; an event and a reader's read carry the keys with empty values."`
@@ -457,6 +459,9 @@ func (s *Stack) Validate() error {
 	}
 	if bs := s.BuildSource; bs != nil && (strings.TrimSpace(bs.RepoOwner) == "" || strings.TrimSpace(bs.RepoName) == "") {
 		return fmt.Errorf("%w: build source requires a repository", apperrs.ErrInvalid)
+	}
+	if s.BuildMachine != "" && s.BuildSource == nil {
+		return fmt.Errorf("%w: a build machine is for a stack that builds from a repository", apperrs.ErrInvalid)
 	}
 	if err := checkReferences(s.Env); err != nil {
 		return err
