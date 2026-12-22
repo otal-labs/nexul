@@ -763,3 +763,12 @@ func TestWatchStop_RunHasYetToEnd_CountsAsSeen(t *testing.T) {
 	w.apply(decodeItem(slog.New(slog.DiscardHandler), threadAt([]any{runOf("msg-1", "running")}, nil)))
 	assert.Equal(t, runOne, w.stop().Marker)
 }
+
+func TestMarkerOrder_IsTheRunsPlaceOnItsThread(t *testing.T) {
+	t.Parallel()
+	h := &Harness{}
+	assert.Equal(t, 1, h.MarkerOrder(runOne))
+	assert.Equal(t, 12, h.MarkerOrder("run:thread:th-1:ordinal:12"))
+	assert.Zero(t, h.MarkerOrder("start"))
+	assert.Zero(t, h.MarkerOrder(""))
+}

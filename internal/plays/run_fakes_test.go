@@ -21,7 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
-// fakeTrailRepo is the in-memory TrailRepo; terminal receives every trail saved in a terminal state.
+// fakeTrailRepo is the in-memory TrailRepo; terminal, unless nil, receives every trail saved in a terminal state.
 type fakeTrailRepo struct {
 	mu                            sync.Mutex
 	byID                          map[string]*Trail
@@ -114,13 +114,16 @@ func (f *fakeTrailRepo) ClaimTrail(ctx context.Context, id string, from, to Trai
 	}
 	cp := *t
 	cp.State = to
+	if to.Active() {
+		cp.LastError = ""
+	}
 	f.byID[id] = &cp
 	f.states = append(f.states, to)
 	return true, nil
 }
 
 func (f *fakeTrailRepo) notifyTerminal(t Trail) {
-	if !t.State.Active() {
+	if !t.State.Active() && f.terminal != nil {
 		f.terminal <- t
 	}
 }
@@ -286,6 +289,19 @@ func (f *fakeTrailRepo) ListRunningTrails(_ context.Context) ([]*Trail, error) {
 		}
 	}
 	return out, nil
+}
+
+func (f *fakeTrailRepo) ListCutTrails(ctx context.Context) ([]*Trail, error) {
+	out, err := f.ListRunningTrails(ctx)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, t := range f.byID {
+		if t.State == TrailWaiting && t.LastError != "" {
+			cp := *t
+			out = append(out, &cp)
+		}
+	}
+	return out, err
 }
 
 func (f *fakeTrailRepo) ListStoppedTrails(_ context.Context, since time.Time) ([]*Trail, error) {

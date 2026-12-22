@@ -20,6 +20,9 @@ import (
 // errNotWaiting refuses an answer to a run that asks nothing.
 var errNotWaiting = fmt.Errorf("%w: the run is not waiting for an answer", apperrs.ErrConflict)
 
+// errBeingStopped refuses an answer to a run whose Stop the harness has yet to confirm.
+var errBeingStopped = fmt.Errorf("%w: the run is being stopped", apperrs.ErrConflict)
+
 // errAsksOther refuses an answer to a question the run has moved on from, so it never reads as the answer to the next one.
 var errAsksOther = fmt.Errorf("%w: the agent is asking something else by now, so this answer was not sent; answer the question the run shows now", apperrs.ErrConflict)
 
@@ -98,6 +101,9 @@ func (r *Runner) stillAsking(ctx context.Context, read *Trail) (*Trail, error) {
 	}
 	if trail.State != TrailWaiting || trail.Question == nil {
 		return nil, errNotWaiting
+	}
+	if trail.LastError != "" {
+		return nil, errBeingStopped
 	}
 	if trail.Question.RequestID != read.Question.RequestID {
 		return nil, errAsksOther

@@ -230,6 +230,13 @@ type Target struct {
 	// OnlyTurn makes Interrupt stop TurnID's own run or nothing, never the newest run instead (a dropped steer), and Watch
 	// follow TurnID's or nothing.
 	OnlyTurn bool
+	// Seen is a turn a Watch saw run before, so where TurnID names none on the thread, the newest there is it.
+	Seen bool
+	// Of is what the id of every turn of the same run starts with, for a Watch or a TakeBack that finds none under TurnID:
+	// the newest of those is it, or the one still going.
+	Of string
+	// OfUntil closes once the run goes on: from then a TakeBack looks by TurnID alone, since a turn of Of may be a new one.
+	OfUntil <-chan struct{}
 	// Worktree creates a new thread in a fresh git worktree of the project rather than in its folder.
 	Worktree bool
 	// Since is a TurnResult.Marker: Watch follows from the first turn after it, so a catch-up misses none; empty follows the newest.
@@ -255,6 +262,12 @@ type SessionUpdate struct {
 	Background bool
 	// Gone is a session deleted in the harness.
 	Gone bool
+}
+
+// MarkerOrderer is a Client that can tell which of two TurnResult.Markers of one session came later: the higher; 0 is a
+// marker it can't place.
+type MarkerOrderer interface {
+	MarkerOrder(marker string) int
 }
 
 // SessionWatcher is a Client whose held connection also reports session changes; a Client that is not one only holds.

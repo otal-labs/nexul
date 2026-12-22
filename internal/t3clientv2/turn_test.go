@@ -1018,7 +1018,7 @@ func TestWatch_SinceAMarker_CatchesUpOnWhatRanAfterItStepsIncluded(t *testing.T)
 	assert.Equal(t, "run:thread:th-1:ordinal:2", end.Marker, "the next catch-up starts after the typed run")
 }
 
-func TestWatch_SinceTheNewestFinishedRun_EndsDoneWithNothingToShow(t *testing.T) {
+func TestWatch_SinceTheNewestFinishedRun_SaysThereIsNothing(t *testing.T) {
 	t.Parallel()
 	f, h := newFake(t, 2)
 	done := make(chan started, 1)
@@ -1029,11 +1029,40 @@ func TestWatch_SinceTheNewestFinishedRun_EndsDoneWithNothingToShow(t *testing.T)
 	f.Write(t3rpctest.Chunk(t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread"),
 		threadAt([]any{runOf("msg-1", runCompleted)}, nil, replyIn(1, "Already posted."))))
 	s := <-done
-	require.NoError(t, s.err)
+	require.ErrorIs(t, s.err, harness.ErrSessionGone, "the reply that run gave was posted when it ended")
+}
 
-	labels, end := drainEnd(t, s.result.Updates)
-	assert.Empty(t, labels, "the reply that run gave was posted when it ended")
-	assert.Equal(t, &harness.TurnResult{State: harness.TurnDone, Marker: runOne}, end)
+// After a restart a run is followed by its id, and T3 makes a turn of an answer under the question's id, not the run's.
+func TestWatch_AnAnswersTurnOnTheThread_IsTheRunsOnlyWhenTheRunAskedIt(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		asker string
+		want  harness.TurnState
+	}{
+		"the run asked":                   {"run:thread:th-1:ordinal:1", harness.TurnDone},
+		"a mention asked":                 {"run:thread:th-1:ordinal:2", harness.TurnError},
+		"T3 no longer says who was asked": {"", harness.TurnError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, h := newFake(t, 2)
+			done := make(chan started, 1)
+			go func() {
+				r, err := h.Watch(t.Context(), harness.Target{Session: laptop(f), SessionID: "th-1", TurnID: "tr-1", Seen: true, Of: "tr-1"})
+				done <- started{r, err}
+			}()
+			runs := []any{runAt(1, "nexul-tr-1", "failed"), runAt(2, "nexul-m-1", runCompleted), runAt(3, "async-answer:rq-1", runCompleted)}
+			f.Write(t3rpctest.Chunk(t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread"), threadAt(runs, map[string]any{
+				"nodes":           []any{map[string]any{"id": "node-1", "runId": tt.asker}},
+				"runtimeRequests": []any{map[string]any{"id": "rq-1", "nodeId": "node-1", "status": "resolved"}},
+			})))
+			s := <-done
+			require.NoError(t, s.err)
+			_, end := drainEnd(t, s.result.Updates)
+			require.NotNil(t, end)
+			assert.Equal(t, tt.want, end.State)
+		})
+	}
 }
 
 // A turn sent under an id of the caller's own is announced before T3 has its prompt, and is found again by that id.

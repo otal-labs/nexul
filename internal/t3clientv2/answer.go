@@ -12,10 +12,10 @@ import (
 	"github.com/otal-labs/nexul/internal/t3rpc"
 )
 
-// answeredNote ends a turn whose pending answer T3 already holds, from its own UI.
+// answeredNote starts a turn whose pending answer T3 already holds, from its own UI.
 const answeredNote = "Already answered in T3 Code"
 
-// errAnswered is a pending answer T3 already holds; the turn ends before it sends anything.
+// errAnswered is a pending answer T3 already holds; the turn sends nothing and follows the run that has it.
 var errAnswered = errors.New("already answered in T3 Code")
 
 // requestRespond answers a question with answers or an approval with a decision, never both.
@@ -110,15 +110,6 @@ func (t *turn) deliver(ctx context.Context, w *watch, a harness.PendingAnswer) (
 	t.messageID = messageID
 	w.follow(messageID)
 	return true, nil
-}
-
-// answeredTurn ends the turn before it starts: the run T3 began from its own answer carries on there.
-func answeredTurn(threadID string) harness.StartResult {
-	updates := make(chan harness.Update, 2)
-	updates <- note(answeredNote)
-	updates <- harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}}
-	close(updates)
-	return harness.StartResult{SessionID: threadID, Updates: updates}
 }
 
 // request is the runtime request with id, if the projection holds it.

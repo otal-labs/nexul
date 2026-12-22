@@ -487,6 +487,12 @@ type TurnRequest struct {
 	TurnID string
 	// OnlyTurn ends a Watch SessionGone when TurnID's turn is not on the thread, rather than follow the newest one there.
 	OnlyTurn bool
+	// Seen says TurnID's turn was followed before; a Watch that finds none under that id follows the newest there.
+	Seen bool
+	// Of is what the ids of all of the same run's turns start with, which such a Watch prefers.
+	Of string
+	// OfUntil closes once the run goes on, from when a TakeBack looks for TurnID's turn alone.
+	OfUntil <-chan struct{}
 	// Aside follows a turn on a thread the conversation has moved on from, which stays off that thread.
 	Aside bool
 	// KeepThread continues Target's harness thread, or without a Target the conversation's, or nothing: one that is gone
@@ -529,7 +535,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 	ownSession := req.ownSession()
 	conv, currentThread := s.moveToThread(ctx, conv, req)
 	if tracked {
-		defer s.keepOpen(ctx, conv, &req, outcome, &currentThread)()
+		defer s.keepOpen(ctx, conv, &req, outcome)()
 	}
 
 	opened, takeBack := s.showWorking(ctx, conversationID, conv.TicketID)
@@ -580,7 +586,10 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		KeepSession:  req.KeepThread,
 		TurnID:       turnID(req),
 		OnlyTurn:     req.OnlyTurn,
+		Seen:         req.Seen,
+		Of:           req.Of,
 	}}
+	turn.sentAs = turn.target.TurnID
 	turn.target.Opening = s.opening(ctx, conv, turn, &currentThread, ownSession || turn.steer, obs)
 	turn.target.Opening = s.notedOpening(ctx, tracked, conversationID, req.TurnID, target.Computer.ID, turn.target.Opening)
 	turn.abort = abortable(req, abort)
@@ -605,7 +614,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		if setupCtx.Err() != nil && ctx.Err() == nil {
 			err = context.Cause(setupCtx)
 		}
-		s.openFailed(ctx, req, err, obs)
+		s.openFailed(ctx, req, err, turn.opened != "", obs)
 		return
 	}
 	opened()
@@ -627,16 +636,32 @@ func (s *Service) readTurn(ctx context.Context, conversationID, viaUserID string
 	s.setQueued(ctx, conversationID, turn, false)
 	s.finishTurn(ctx, conversationID, viaUserID, finalText, handoffs, term, obs, turn)
 	if !req.Aside {
-		s.markSeen(ctx, conversationID, term)
+		s.markSeenOn(ctx, conversationID, turn.target.SessionID, turn.client, term)
 	}
 }
 
-// markSeen records how far the turn saw its thread end, so only later work there reads as news; a failure is only logged.
-func (s *Service) markSeen(ctx context.Context, conversationID string, term *harness.TurnResult) {
+// markSeenOn records how far a turn saw threadID end, so only later work there reads as news; a failure is only logged. It
+// says nothing of another thread the conversation has moved to since: two turns that start at once each make one. Nor does
+// it take the conversation back from a later turn, which can be heard to end first when the one before it lost its
+// connection, so the marker is read and written in one go.
+func (s *Service) markSeenOn(ctx context.Context, conversationID, threadID string, client harness.Client, term *harness.TurnResult) {
 	if term == nil || term.Marker == "" {
 		return
 	}
-	s.updateSeen(ctx, conversationID, func(m *seenMark) { m.Since = term.Marker })
+	s.seenMu.Lock()
+	defer s.seenMu.Unlock()
+	conv, err := s.conversations.GetConversation(ctx, conversationID)
+	if err != nil {
+		s.log.Warn("agent: read the conversation to mark its thread seen failed", "conversation", conversationID, "error", err)
+		return
+	}
+	if conv.ThreadID != threadID {
+		return
+	}
+	if o, ok := client.(harness.MarkerOrderer); ok && o.MarkerOrder(term.Marker) < o.MarkerOrder(parseSeen(conv.SeenMarker).Since) {
+		return
+	}
+	s.saveSeen(ctx, conversationID, func(m *seenMark) { m.Since = term.Marker })
 }
 
 // noThread ends a turn that needs the conversation's harness thread on one that never had one.
@@ -649,8 +674,8 @@ func noThread(req TurnRequest) harness.TurnResult {
 
 // openFailed ends a turn the harness would not open; a caller that asked to keep the thread decides what a gone one
 // means, so the thread hears nothing then.
-func (s *Service) openFailed(ctx context.Context, req TurnRequest, err error, obs Observer) {
-	if (req.KeepThread || req.Watch && req.TurnID != "") && errors.Is(err, harness.ErrSessionGone) {
+func (s *Service) openFailed(ctx context.Context, req TurnRequest, err error, sent bool, obs Observer) {
+	if (req.KeepThread || req.Watch && (req.TurnID != "" || req.Since != "")) && errors.Is(err, harness.ErrSessionGone) {
 		obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: err.Error(), SessionGone: true}, "")
 		return
 	}
@@ -663,7 +688,9 @@ func (s *Service) openFailed(ctx context.Context, req TurnRequest, err error, ob
 	if !s.shuttingDown() && !cancelledWithCause(ctx) {
 		s.postSystemMessage(ctx, req.ConversationID, req.ViaUserID, fmt.Sprintf("Agent turn failed to %s: %v", startVerb(req), err))
 	}
-	obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: err.Error()}, "")
+	// A turn only looked for, or never sent, says nothing of itself while its harness can't be reached.
+	unreached := (req.Watch || !sent) && errors.Is(err, apperrs.ErrRetryable)
+	obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: err.Error(), Unreached: unreached}, "")
 }
 
 // lacksThread is a turn that must follow or keep the conversation's harness thread on one that never had one.
@@ -1112,17 +1139,23 @@ func (s *Service) moveToThread(ctx context.Context, conv Conversation, req TurnR
 // opening records the thread a prompt is about to go to as the conversation's, so a server that stops before the harness
 // answers still finds the agent's work there as news (ADR 0127). "" is the harness refusing it, which puts recorded back.
 func (s *Service) opening(ctx context.Context, conv Conversation, turn *activeTurn, recorded *string, ownSession bool, obs Observer) func(string) {
-	before := *recorded
+	before, seen := *recorded, parseSeen(conv.SeenMarker).Since
 	return func(threadID string) {
 		obs.OnOpening(threadID)
 		turn.opened = threadID
+		since := ""
+		// Nobody has seen anything of a thread this turn makes, however the turn ends.
+		if _, reports := turn.client.(harness.SessionWatcher); reports && threadID != turn.target.SessionID {
+			since = sinceStart
+		}
 		if threadID == "" {
-			threadID = before
+			threadID, since = before, seen
 		}
 		if ownSession || threadID == *recorded {
 			return
 		}
-		s.setThread(ctx, conv.ID, threadID, threadID == conv.ThreadID)
+		s.setThread(ctx, conv.ID, threadID, false)
+		s.updateSeen(ctx, conv.ID, func(m *seenMark) { m.Since = since })
 		*recorded = threadID
 	}
 }

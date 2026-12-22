@@ -5,6 +5,7 @@ internal/pairing/setup_ends_property_test.go 4 false positive: the story and its
 internal/platform/httpx/slowbody_test.go 2 a slow peer: paces bytes on a real socket, which a bubble cannot wait on
 internal/platform/live/hub_test.go 1 debt: polls the hub's client list until the real websocket registers
 internal/platform/publicweb/upload_test.go 3 a slow peer: stalled uploads on real sockets pass the gate's wait, which a bubble cannot fake
+internal/plays/true_end_property_test.go 5 false positive: the stories and the process they boot run only inside the property's synctest.Test
 internal/runner/fakes_test.go 1 debt: the package's eventually helper polls every 10ms
 internal/runner/metrics_sqlite_test.go 1 false positive: the minutes helper is called only inside synctest.Test
 internal/runner/shelljobs_test.go 1 a real child process: waits out the shell's own sleep to show the child was killed

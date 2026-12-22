@@ -212,14 +212,14 @@ func TestStartTurn_PendingAnswer_GoesAsAMessageOnlyWhenT3CannotTakeIt(t *testing
 		answered bool
 		wantErr  string
 	}{
-		{name: "a question answered in T3 ends the turn with a note", request: with("resolved", "live"), answered: true},
+		{name: "a question answered in T3 is followed there, after a note", request: with("resolved", "live"), answered: true},
 		{name: "an expired question goes as a message", request: with("expired", "live"), sent: []string{"message.dispatch"}},
 		{name: "a cancelled question goes as a message", request: with("cancelled", "message"), sent: []string{"message.dispatch"}},
 		{name: "a question its session cannot resume goes as a message", request: with("pending", "not_resumable"), sent: []string{"message.dispatch"}},
 		{name: "a question T3 does not list goes as a message", sent: []string{"message.dispatch"}},
 		{name: "a live question whose run the snapshot does not hold goes as a message",
 			request: merged(with("pending", "live"), map[string]any{"nodeId": "node-9"}), sent: []string{"message.dispatch"}},
-		{name: "answered in T3 after the snapshot ends the turn with a note", request: with("pending", "live"),
+		{name: "answered in T3 after the snapshot is followed there too", request: with("pending", "live"),
 			refusal: "Runtime request rq-1 is resolved.", answered: true},
 		{name: "expired after the snapshot goes as a message", request: with("pending", "live"),
 			refusal: "Runtime request rq-1 is expired.", sent: []string{"message.dispatch"}},
@@ -236,6 +236,11 @@ func TestStartTurn_PendingAnswer_GoesAsAMessageOnlyWhenT3CannotTakeIt(t *testing
 			done := beginWith(t, h, laptop(f), "th-1", answering(multiAnswer))
 			subID := t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread")
 			f.Write(t3rpctest.Chunk(subID, askedSnapshot(t, tt.request, runAt(1, "msg-0", runCompleted))))
+			if tt.answered {
+				// It goes on in T3, and fails there: the turn's end is that run's, not the answer's.
+				subID = t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread")
+				f.Write(t3rpctest.Chunk(subID, askedSnapshot(t, with("resolved", "live"), runAt(1, "msg-0", runRunning))))
+			}
 
 			s := <-done
 			if tt.wantErr != "" {
@@ -247,10 +252,10 @@ func TestStartTurn_PendingAnswer_GoesAsAMessageOnlyWhenT3CannotTakeIt(t *testing
 			require.NoError(t, s.err)
 			assert.Equal(t, "th-1", s.result.SessionID)
 			if tt.answered {
+				f.Write(t3rpctest.Chunk(subID, event(6, "run.updated", runAt(1, "msg-0", "failed"))))
 				updates := drainUpdates(t, s.result.Updates)
-				require.Len(t, updates, 2)
 				assert.Equal(t, answeredNote, updates[0].Activity.Summary)
-				assert.Equal(t, ended(harness.TurnDone, ""), updates[1])
+				assert.Equal(t, harness.TurnError, updates[len(updates)-1].Terminal.State)
 				assert.Empty(t, f.Dispatched, "T3 already runs on the answer it holds")
 				assert.False(t, s.result.PromptSent)
 				return

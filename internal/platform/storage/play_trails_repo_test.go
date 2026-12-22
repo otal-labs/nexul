@@ -208,6 +208,29 @@ func TestPlayTrailsRepo_Claim_MovesOnlyFromTheStateItWasRead(t *testing.T) {
 	assert.NotNil(t, got.EndedAt, "an ended run ends at its claim")
 }
 
+// A process that dies right after the claim leaves the row as it is, and a boot reads a last error there as a Stop.
+func TestPlayTrailsRepo_Claim_DropsTheLastErrorOnlyOfARunSetGoing(t *testing.T) {
+	t.Parallel()
+	s := newTrailStore(t)
+	for _, tt := range []struct {
+		from, to plays.TrailState
+		want     string
+	}{
+		{plays.TrailFailed, plays.TrailRunning, ""},
+		{plays.TrailWaiting, plays.TrailInterrupted, "laptop is offline"},
+	} {
+		tr := newTestTrail("tr-"+string(tt.from), time.Now())
+		tr.State, tr.LastError = tt.from, "laptop is offline"
+		require.NoError(t, s.PlayTrails.CreateTrail(t.Context(), tr))
+		claimed, err := s.PlayTrails.ClaimTrail(t.Context(), tr.ID, tt.from, tt.to)
+		require.NoError(t, err)
+		require.True(t, claimed)
+		got, err := s.PlayTrails.GetTrail(t.Context(), tr.ID)
+		require.NoError(t, err)
+		assert.Equal(t, tt.want, got.LastError, "%s to %s", tt.from, tt.to)
+	}
+}
+
 func TestPlayTrailsRepo_ListByTarget_NewestFirst(t *testing.T) {
 	t.Parallel()
 	s := newTrailStore(t)
@@ -314,6 +337,29 @@ func TestPlayTrailsRepo_ListRunning_SkipsWaitingAndEnded(t *testing.T) {
 		ids = append(ids, tr.ID)
 	}
 	assert.ElementsMatch(t, []string{"starting", "running"}, ids)
+}
+
+func TestPlayTrailsRepo_ListCut_TakesAWaitingRunOnlyWithAStopOnIt(t *testing.T) {
+	t.Parallel()
+	s := newTrailStore(t)
+	for id, tt := range map[string]struct {
+		state   plays.TrailState
+		stopped string
+	}{
+		"starting": {plays.TrailStarting, ""}, "running": {plays.TrailRunning, ""}, "asking": {plays.TrailWaiting, ""},
+		"asking, stopped": {plays.TrailWaiting, "stopped by alice"}, "failed": {plays.TrailFailed, "laptop is offline"},
+	} {
+		tr := newTestTrail(id, time.Now())
+		tr.State, tr.LastError = tt.state, tt.stopped
+		require.NoError(t, s.PlayTrails.CreateTrail(t.Context(), tr))
+	}
+	got, err := s.PlayTrails.ListCutTrails(t.Context())
+	require.NoError(t, err)
+	ids := make([]string, 0, len(got))
+	for _, tr := range got {
+		ids = append(ids, tr.ID)
+	}
+	assert.ElementsMatch(t, []string{"starting", "running", "asking, stopped"}, ids)
 }
 
 func TestPlayTrailsRepo_ListWaitingQuestions_CountsAnAnsweredRunOnlyWhileItWaitsForItsComputer(t *testing.T) {

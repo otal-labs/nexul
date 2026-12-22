@@ -13,8 +13,10 @@ UPDATE play_trails SET conversation_id = ?, harness_session_id = ?, state = ?, e
 WHERE id = ?;
 
 -- name: ClaimPlayTrail :execrows
--- Moves a run between states only from the one its caller read, so a Stop and an answer racing on it cannot both win.
-UPDATE play_trails SET state = sqlc.arg(state), ended_at = sqlc.arg(ended_at)
+-- Moves a run between states only from the one its caller read, so a Stop and an answer racing on it cannot both win. A run
+-- set going drops why it had ended, which a boot would read as a Stop.
+UPDATE play_trails SET state = sqlc.arg(state), ended_at = sqlc.arg(ended_at),
+  last_error = CASE WHEN CAST(sqlc.arg(going) AS INTEGER) = 1 THEN '' ELSE last_error END
 WHERE id = sqlc.arg(id) AND state = sqlc.arg(from_state);
 
 -- name: ListPlayTrailsByTarget :many
@@ -31,6 +33,9 @@ SELECT * FROM play_trails WHERE conversation_id = ? ORDER BY started_at DESC, id
 
 -- name: ListRunningPlayTrails :many
 SELECT * FROM play_trails WHERE state IN ('starting', 'running');
+
+-- name: ListCutPlayTrails :many
+SELECT * FROM play_trails WHERE state IN ('starting', 'running') OR (state = 'waiting' AND last_error <> '');
 
 -- name: ListEndedPlayTrailsWithRunningRound :many
 -- The rows the invariant clarification_round_ends_with_its_run reports.

@@ -55,6 +55,9 @@ func (t *turn) stopOwn(ctx context.Context) (string, error) {
 	if err := t.awaitOwn(ctx, src, w); err != nil {
 		return "", err
 	}
+	if t.messageID != w.messageID {
+		return t.stopOwn(ctx)
+	}
 	if !slices.Contains(liveRuns, w.run.Status) {
 		return t.markerPast(w), nil
 	}
@@ -83,6 +86,15 @@ func (t *turn) stopOwn(ctx context.Context) (string, error) {
 func (t *turn) awaitOwn(ctx context.Context, src source, w *watch) error {
 	if err := t.readUntil(ctx, src, w, func() bool { return w.synced }); err != nil {
 		return err
+	}
+	// Its latest words left no turn of their own: a question answered in T3 Code, or a steer. What still runs of the same
+	// work is what they went to. OfUntil is read after the runs, so a turn the run went on with is never among them.
+	wide := t.target.Of != "" && !closed(t.target.OfUntil) && !slices.Contains(liveRuns, w.run.Status)
+	for _, r := range w.runs {
+		if wide && slices.Contains(liveRuns, r.Status) && t.snapshot.workOf(r, t.target.Of) {
+			t.messageID = r.UserMessageID
+			return nil
+		}
 	}
 	bounded, cancel := context.WithTimeout(ctx, t.arrivesWithin())
 	defer cancel()
@@ -120,7 +132,11 @@ func (t *turn) readUntil(ctx context.Context, src source, w *watch, done func() 
 			return err
 		}
 		for _, raw := range values {
-			w.apply(decodeItem(t.h.log(), raw))
+			item := decodeItem(t.h.log(), raw)
+			if item.Kind == "snapshot" {
+				t.snapshot = item.Projection
+			}
+			w.apply(item)
 		}
 		if w.thread.DeletedAt != nil {
 			return errThreadGone

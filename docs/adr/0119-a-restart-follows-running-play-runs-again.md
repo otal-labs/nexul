@@ -24,7 +24,8 @@ started turn, so the trail records the real steps, reply and outcome, and Stop a
   each open turn loses its harness while the server still runs, for up to ten seconds. A turn that fails once the
   shutdown has begun leaves its trail, its conversation and its computer setup row as they are, and says nothing in the
   thread, for the next boot to settle. A deploy does fail then: its runner ends the job with the connection.
-- A `waiting` trail is left alone: its answer already resumes the run as a fresh turn on the same thread.
+- A `waiting` trail is left alone: its answer already resumes the run as a fresh turn on the same thread. One with a Stop on
+  it takes no answer, and the boot ends it.
 - A thread the harness refuses to follow (computer offline, thread deleted) ends the trail `failed` with the reason,
   and the thread says the reconnect failed.
 - Steps the harness ran while Nexul was down are not replayed onto the trail; the reply and outcome are.
@@ -34,9 +35,13 @@ started turn, so the trail records the real steps, reply and outcome, and Stop a
   in the thread. One whose computer is offline says once that its reply comes when the computer is back, and is followed
   when Nexul hears that computer again; news of the conversation's other work shows meanwhile. A turn answering an ask
   is not followed again: its ask ends.
-- A `running` trail keeps no id for its latest message, so Watch follows the thread's newest turn (on protocol 2, the run T3 ran
-  last, by T3's own order, or the run whose hand-off or restart led to it). A message typed into the T3 thread during
-  the restart would be the turn followed.
+- A `running` trail is followed by the id its latest prompt went out under, so a mention's turn on the same thread is not
+  taken for the run's. One whose latest message was a steer, or that news reopened, has no turn under that id: Watch then
+  follows the thread's newest turn (on protocol 2, the run T3 ran last, by T3's own order, or the run whose hand-off or
+  restart led to it), which may be a message typed there during the restart.
+- One failed try to reach T3 ends nothing: on protocol 2 a boot tries for a minute, and a connection lost while T3 answers
+  for a prompt is followed by looking for that prompt's turn.
+- A Stop is on the trail (`last_error`) before T3 has it, so a boot ends the run and takes its turn back.
 - On protocol 1 a question already pending at the restart is history to the watch: the run follows on silently and
   the silence window ends it if nobody answers in T3.
 

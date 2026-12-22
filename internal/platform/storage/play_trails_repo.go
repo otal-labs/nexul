@@ -162,7 +162,7 @@ func (r *PlayTrailsRepo) ClaimTrail(ctx context.Context, id string, from, to pla
 	claimed := false
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).ClaimPlayTrail(ctx, sqlcgen.ClaimPlayTrailParams{
-			State: string(to), EndedAt: trailEnd(&plays.Trail{State: to}), ID: id, FromState: string(from),
+			State: string(to), EndedAt: trailEnd(&plays.Trail{State: to}), Going: boolToInt(to.Active()), ID: id, FromState: string(from),
 		})
 		if err != nil {
 			return fmt.Errorf("claim trail %s: %w", id, classifyWriteErr(err))
@@ -269,6 +269,14 @@ func (r *PlayTrailsRepo) ListRunningTrails(ctx context.Context) ([]*plays.Trail,
 	rows, err := r.q.ListRunningPlayTrails(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list running trails: %w", err)
+	}
+	return toTrails(rows)
+}
+
+func (r *PlayTrailsRepo) ListCutTrails(ctx context.Context) ([]*plays.Trail, error) {
+	rows, err := r.q.ListCutPlayTrails(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list the trails a restart cut: %w", err)
 	}
 	return toTrails(rows)
 }

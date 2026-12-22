@@ -34,7 +34,7 @@ export const TrailDetailBody = ({ trail }: TrailDetailBodyProps) => {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-5 px-6 pb-5">
         <TrailFacts trail={trail} />
-        {trail.last_error !== "" && (
+        {trail.last_error !== "" && !isTrailActive(state) && (
           <section className="space-y-1">
             <h3 className={microheaderClass}>Last error</h3>
             <p className="text-sm text-destructive">{trail.last_error}</p>

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"log/slog"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/platform/logging"
@@ -137,3 +139,12 @@ func (w *sessionsConn) Close() error {
 }
 
 var _ harness.SessionWatcher = (*Harness)(nil)
+
+// MarkerOrder implements harness.MarkerOrderer: a run's id ends with its place on its thread.
+func (h *Harness) MarkerOrder(marker string) int {
+	_, ordinal, _ := strings.Cut(marker, ":ordinal:")
+	n, _ := strconv.Atoi(ordinal) //nolint:errcheck // 0 for an id of any other shape
+	return n
+}
+
+var _ harness.MarkerOrderer = (*Harness)(nil)

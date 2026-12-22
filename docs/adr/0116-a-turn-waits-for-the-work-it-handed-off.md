@@ -71,9 +71,13 @@ Decision: a turn follows the runs its own run's handed-off work caused, and repl
   2 KiB prompt, and 256 KiB per reply, the oldest steps going first and then the longest final replies.
 - **More than one turn on a conversation.** The pipeline keeps each in-flight turn on its own, so a second mention
   that ends first leaves the first one reachable. Stop reaches every live turn of the conversation, each by its own
-  name. An answer goes first to the turn that asked, then to the others newest first, until a harness takes it, and
-  it restarts only the asking turn's silence window: another turn's window stays paused while its own question is
-  open.
+  name. A turn it can't reach, or that T3 has yet to begin, is tried for a minute, that turn alone. On protocol 1,
+  which aborts whatever is active, that try reads first whether the turn's own prompt is the newest there. A run whose
+  turn is still opening or looked for ends at once and its prompt is taken back; the look takes whatever turn of the
+  run still works, one T3 made of an answer to its question included, until the run is set going again, and from then
+  only the turn that was stopped. An answer goes first to the turn that asked, then to the others newest first, until
+  a harness takes it, and it restarts only the asking turn's silence window: another turn's window stays paused while
+  its own question is open.
 
 Rejected: ignoring the hand-off, which makes placeholder replies the normal case because T3 tells agents to end the
 turn; telling the agent to use wait mode, which fights T3's own tool text and cannot reach a provider's own

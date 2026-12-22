@@ -17,6 +17,8 @@ const lookupWithin = 10 * time.Second
 // trail); ok false leaves it to a plain turn, and done closes once its turn ends.
 type ThreadFollower interface {
 	FollowThread(ctx context.Context, conversationID, threadID, userID, computerID, since string) (done <-chan struct{}, ok bool)
+	// ComputerBack says computerID is heard again, for the work there that could not be followed while it was away.
+	ComputerBack(ctx context.Context, computerID string)
 }
 
 // RunContinuer takes an Agent mention as a run: a ticket play it names starts on its ticket (ADR 0298), else a mention on
@@ -99,17 +101,40 @@ func (s *Service) lookAt(userID, computerID string, u harness.SessionUpdate) {
 		s.releaseFollow(conv.ID)
 		return
 	}
-	logging.Go(s.log, "agent follow", func() { s.follow(conv.ID, u.SessionID, userID, computerID, since) })
+	logging.Go(s.log, "agent follow", func() {
+		s.follow(conv.ID, u.SessionID, userID, computerID, since)
+		// It caught up on one turn; a later one that ended meanwhile sends no news of its own.
+		if seen := s.seenBy(context.Background(), conv.ID); seen != since && s.later(u.Latest, seen) {
+			u.Working = false
+			s.lookAt(userID, computerID, u)
+		}
+	})
 }
 
-// newsSince is the marker the conversation has seen its thread up to, and whether the update tells of anything after it.
+// later is whether a harness that can tell puts the marker latest after seen.
+func (s *Service) later(latest, seen string) bool {
+	for _, c := range s.harnesses {
+		if o, ok := c.(harness.MarkerOrderer); ok && o.MarkerOrder(seen) > 0 && o.MarkerOrder(latest) > o.MarkerOrder(seen) {
+			return true
+		}
+	}
+	return false
+}
+
+// newsSince is the marker the conversation has seen its thread up to, and whether the update tells of anything after it. It
+// reads the conversation again, now that no turn runs here: one that just ended saved how far it saw the thread.
 func (s *Service) newsSince(ctx context.Context, conv Conversation, u harness.SessionUpdate) (since string, news bool) {
+	conv, err := s.conversations.GetConversation(ctx, conv.ID)
+	if err != nil {
+		s.log.Warn("agent: read how far a harness thread was seen failed", "thread", u.SessionID, "error", err)
+		return "", false
+	}
 	since = parseSeen(conv.SeenMarker).Since
 	if since != "" {
 		return since, u.Working || (u.Latest != "" && u.Latest != since)
 	}
 	// A thread from before Nexul kept a marker starts from what is there now, so its past never replays.
-	s.markSeen(ctx, conv.ID, &harness.TurnResult{Marker: u.Latest})
+	s.markSeenOn(ctx, conv.ID, u.SessionID, nil, &harness.TurnResult{Marker: u.Latest})
 	return "", u.Working
 }
 

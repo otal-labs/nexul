@@ -438,12 +438,13 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	svc.playsRunner.SetAskReader(playsRunAsks{store: store, auth: svc.authSvc})
 	svc.chatSvc.SetAskCaps(svc.playsRunner.AskCaps)
 	svc.playsSvc.SetRunner(svc.playsRunner)
-	if err := svc.playsRunner.ResumeRunsAfterRestart(ctx); err != nil {
-		logger.Error("plays: resume runs after restart", "error", err)
-	}
-	// Before any session update, which could take a cut turn's own work for news.
+	// Before the runs, whose turns write to the marker these are kept in, and before any session update, which could take a cut
+	// turn's own work for news.
 	if err := agentSvc.ResumeTurnsAfterRestart(ctx); err != nil {
 		logger.Error("agent: resume the chat turns a restart cut off", "error", err)
+	}
+	if err := svc.playsRunner.ResumeRunsAfterRestart(ctx); err != nil {
+		logger.Error("plays: resume runs after restart", "error", err)
 	}
 	// A turn answering an ask is not followed again after a restart, so the ask would wait out its 15 minutes.
 	if err := svc.chatSvc.FailInterruptedAsks(ctx); err != nil {

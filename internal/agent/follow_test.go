@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -137,6 +139,8 @@ type fakeFollower struct {
 	calls   chan []string
 	release chan struct{}
 }
+
+func (f *fakeFollower) ComputerBack(context.Context, string) {}
 
 func (f *fakeFollower) FollowThread(_ context.Context, conversationID, threadID, userID, computerID, since string) (<-chan struct{}, bool) {
 	f.calls <- []string{conversationID, threadID, userID, computerID, since}
@@ -341,4 +345,34 @@ func pickedMessageEvent(t *testing.T, conversationID, authorID, body, computerID
 	}})
 	require.NoError(t, err)
 	return eventbus.Event{Topic: "chat.message.created", Payload: payload}
+}
+
+// orderedClient tells which of its markers, run-<n>, came later.
+type orderedClient struct{ *harnesstest.Client }
+
+func (orderedClient) MarkerOrder(marker string) int {
+	n, err := strconv.Atoi(strings.TrimPrefix(marker, "run-"))
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// Two turns ended while nobody listened, and the thread sends news once: the second used to stay unseen until the next.
+func TestOnSessionUpdate_TwoTurnsMissed_CatchesUpOnBoth(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conv := newFakeConversations(Conversation{ID: "conv-1", ThreadID: "th-1"})
+		conv.seen["conv-1"] = "run-1"
+		client := orderedClient{&harnesstest.Client{WatchFn: func(_ context.Context, target harness.Target) (harness.StartResult, error) {
+			next := map[string]string{"run-1": "run-2", "run-2": "run-3"}[target.Since]
+			return harness.StartResult{SessionID: "th-1", Updates: updatesChan(harness.Update{Snapshot: &harness.Snapshot{MessageID: next, Text: next}},
+				harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone, Marker: next}})}, nil
+		}}}
+		svc := NewService(Config{Conversations: conv, Targets: &fakeTargets{target: testTarget()}, Harnesses: map[harness.Kind]harness.Client{testTarget().Computer.Kind: client}, Live: &fakeLive{}})
+		svc.OnSessionUpdate("u-1", "c-2", harness.SessionUpdate{SessionID: "th-1", Latest: "run-3"})
+		synctest.Wait()
+		replies, _ := conv.snapshot()
+		require.Len(t, replies, 2)
+		assert.Equal(t, "run-3", conv.seenMarker("conv-1"))
+	})
 }
