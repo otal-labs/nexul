@@ -119,6 +119,10 @@ func (e *ShellExecutor) swapIn(ctx context.Context, logs *logStream, next, old s
 		e.removeContainer(ctx, next)
 		return err
 	}
+	if err := takeOver(ctx); err != nil {
+		e.removeContainer(ctx, next)
+		return err
+	}
 	retired := old + "-old"
 	stream := logs.step(LogPhaseDeploy, "swap: "+next+" takes the name "+old)
 	if err := e.cmd(ctx, "", stream, "docker", "rename", old, retired); err != nil {
@@ -249,6 +253,12 @@ type composeService struct {
 // composeUp ups the services that do not swap, swaps the rest one at a time, then ups once more to remove orphans.
 func (e *ShellExecutor) composeUp(ctx context.Context, req DeployRequestedEvent, checkout string, logs *logStream) error {
 	swaps, rest := e.composeSwaps(ctx, req, checkout, logs)
+	e.pullMissing(ctx, req, checkout, logs)
+	if len(swaps) == 0 || len(rest) > 0 {
+		if err := takeOver(ctx); err != nil {
+			return err
+		}
+	}
 	if len(swaps) == 0 {
 		args := composeArgs(req, "up", "-d", "--remove-orphans")
 		if err := e.runStreamed(ctx, checkout, logs, cmdString("docker", args), "docker", args...); err != nil {
@@ -385,6 +395,15 @@ func (e *ShellExecutor) serviceContainers(ctx context.Context, project, service 
 		return nil
 	}
 	return strings.Fields(out)
+}
+
+// pullMissing pulls the images `up` would pull while it replaces containers, so a cancel during a long pull still finds the
+// old version up. A compose too old for the flags fails here, and its `up` pulls as before.
+func (e *ShellExecutor) pullMissing(ctx context.Context, req DeployRequestedEvent, checkout string, logs *logStream) {
+	args := composeArgs(req, "pull", "--ignore-buildable", "--policy", "missing")
+	if err := e.runStreamed(ctx, checkout, logs, cmdString("docker", args), "docker", args...); err != nil {
+		logs.step(LogPhaseDeploy, "the pull did not finish; up pulls what is still missing")
+	}
 }
 
 // swapCompose scales the service to two, the second built from the new config, and swaps that one in.

@@ -15,6 +15,13 @@ Compose's later `up` leaves the renamed container alone, since it matches the cu
 observation report says whether it has a healthcheck (`services.healthcheck`), so the stack page says which services a
 deploy swaps.
 
+A cancel stops the deploy for as long as the old version is up, and the runner answers it once nothing of the new one is
+left. From the moment the old version goes down (a swap's first rename, the `rm` before an in-place `run`, or compose's
+`up`, whose images are pulled before it), stopping halfway would leave nothing serving. So the deploy then goes on, its
+record says what serves, and its log says the cancel came too late. The server keeps the deploy open until the runner has
+answered, because only the runner knows which side of that moment the cancel met; a runner older than this answers
+nothing, and its cancelled deploy ends at once, as before.
+
 Rewriting the gateway's route to the new container was rejected: a tunnel's ingress lives in Cloudflare and changes in
 seconds, not milliseconds, through the server, and the routes and exposures would then name a container that is gone
 after the next deploy. Giving the new container the old name as a network alias from its start was rejected: Docker's

@@ -355,10 +355,12 @@ func TestShellExecutor_Build_RepoDriven_ComposeStrategy(t *testing.T) {
 	// `docker compose ps` and inspects each container.
 	assert.Len(t, cmd.argsFor("git"), 2, "one clone step, then the commit it landed on")
 	assert.Equal(t, []string{"compose", "-p", "api", "-f", "compose/docker-compose.yml", "build"}, cmd.argsFor("docker")[0])
-	assert.Equal(t, []string{"compose", "-p", "api", "-f", "compose/docker-compose.yml", "up", "-d", "--remove-orphans"}, cmd.argsFor("docker")[1])
-	assert.Equal(t, []string{"compose", "-p", "api", "ps", "-a", "--format", "json"}, cmd.argsFor("docker")[2])
+	assert.Equal(t, []string{"compose", "-p", "api", "-f", "compose/docker-compose.yml", "pull", "--ignore-buildable", "--policy", "missing"}, cmd.argsFor("docker")[1])
+	assert.Equal(t, []string{"compose", "-p", "api", "-f", "compose/docker-compose.yml", "up", "-d", "--remove-orphans"}, cmd.argsFor("docker")[2])
+	assert.Equal(t, []string{"compose", "-p", "api", "ps", "-a", "--format", "json"}, cmd.argsFor("docker")[3])
 	assert.Equal(t, "docker compose -p api -f compose/docker-compose.yml build\n", rec.logText(LogPhaseBuild))
-	assert.Equal(t, "docker compose -p api -f compose/docker-compose.yml up -d --remove-orphans\n", rec.logText(LogPhaseDeploy))
+	assert.Equal(t, "docker compose -p api -f compose/docker-compose.yml pull --ignore-buildable --policy missing\n"+
+		"docker compose -p api -f compose/docker-compose.yml up -d --remove-orphans\n", rec.logText(LogPhaseDeploy))
 
 	require.Len(t, rec.last().Services, 2)
 	assert.Equal(t, ObservedService{
