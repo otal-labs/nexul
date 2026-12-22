@@ -2,7 +2,9 @@ package stacksync
 
 import (
 	"context"
+	"errors"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 )
 
@@ -16,6 +18,8 @@ type syncIn struct {
 type syncResult struct {
 	Sync *Sync `json:"sync"`
 	Plan *Plan `json:"plan"`
+	// Omitted names the plan when the caller may read the stacks and not change them, as project_get names its parts.
+	Omitted []string `json:"omitted,omitempty"`
 }
 
 // MCPTools declares the sync's one tool; switching it on stays a person's, in the web app.
@@ -38,6 +42,9 @@ func MCPTools(s *Service) []mcptool.Tool {
 					return syncResult{Sync: sy}, err
 				}
 				p, err := s.Plan(ctx, in.ProjectID)
+				if errors.Is(err, apperrs.ErrForbidden) {
+					return syncResult{Sync: sy, Omitted: []string{"plan"}}, nil
+				}
 				return syncResult{Sync: sy, Plan: &p}, err
 			}).With(mcptool.Only("export"), mcptool.Only("apply")),
 	}
