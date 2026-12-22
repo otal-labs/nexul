@@ -177,6 +177,7 @@ const useTicketEdit = <V extends { id: string; silent?: boolean }>(
       edited?.undo();
       toast.error(errorMessage(error), { action: { label: "Retry", onClick: () => { edit.mutate(vars); } } });
     },
+    onSettled: (_ticket, _error, _vars, edited) => edited?.askAgain(),
   });
   return edit;
 };

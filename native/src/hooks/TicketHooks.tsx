@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 
 import { requires } from "@nexul/client-core/requires";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
+import { pauseReads } from "@nexul/client-core/pausedReads";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
@@ -124,13 +125,15 @@ export const useUpdateTicketStatus = () => {
       api.patch<Ticket>(`/api/tickets/${id}/status`, { status }, ticketMoveTimeoutMs)),
     // The board moves the card at once, so a drop lands where it was let go; a refusal puts it back with the refetch.
     onMutate: async ({ id, status }) => {
-      await client.cancelQueries({ queryKey: [getTicketsByProjectKey] });
+      const askAgain = await pauseReads(client, { queryKey: [getTicketsByProjectKey] });
       client.setQueriesData<Ticket[]>({ queryKey: [getTicketsByProjectKey] }, (old) =>
         old?.map((ticket) => (ticket.id === id ? { ...ticket, status } : ticket)),
       );
+      return askAgain;
     },
     onError: () => client.invalidateQueries({ queryKey: [getTicketsByProjectKey] }),
     onSuccess: (ticket) => takeTicket(client, ticket),
+    onSettled: (_ticket, _error, _move, askAgain) => askAgain?.(),
   });
 };
 
@@ -152,14 +155,16 @@ export const useTickTicketTask = () => {
       api.patch<Ticket>(`/api/tickets/${ticket.id}`, { title: ticket.title, body, expected_updated_at: ticket.updated_at }),
     ),
     onMutate: async ({ ticket, body }) => {
-      await client.cancelQueries(recordQueries(getTicketKey, ticket.id));
+      const askAgain = await pauseReads(client, recordQueries(getTicketKey, ticket.id));
       showBody(ticket.id, body);
+      return askAgain;
     },
     onError: (_, { ticket }) => {
       showBody(ticket.id, ticket.body);
       void client.invalidateQueries(recordQueries(getTicketKey, ticket.id));
     },
     onSuccess: (ticket) => takeTicket(client, ticket),
+    onSettled: (_ticket, _error, _tick, askAgain) => askAgain?.(),
   });
 };
 

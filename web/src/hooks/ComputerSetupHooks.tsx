@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { toast } from "sonner";
 
 import { requires } from "@nexul/client-core/requires";
+import { pauseReads } from "@nexul/client-core/pausedReads";
 
 import { api, errorMessage } from "@/api/client";
 import { getHarnessProvidersKey, useListComputers } from "@/hooks/PairingHooks";
@@ -101,10 +102,10 @@ export const useSaveSetupChoices = (computerId: string) => {
       (await api.put<ComputerSetup>(`/api/pairing/computers/${computerId}/setup/choices`, choices)).data),
     // The switch flips under the finger, not a round trip later.
     onMutate: async (choices) => {
-      await client.cancelQueries({ queryKey: key, exact: true });
+      const askAgain = await pauseReads(client, { queryKey: key, exact: true });
       const before = client.getQueryData<ComputerSetup>(key);
       if (before) client.setQueryData<ComputerSetup>(key, { ...before, ...choices });
-      return { before };
+      return { before, askAgain };
     },
     onSuccess: async (setup) => {
       client.setQueryData(key, setup);
@@ -114,6 +115,7 @@ export const useSaveSetupChoices = (computerId: string) => {
       if (context?.before) client.setQueryData(key, context.before);
       toast.error(errorMessage(error));
     },
+    onSettled: (_setup, _error, _choices, context) => context?.askAgain(),
   });
 };
 

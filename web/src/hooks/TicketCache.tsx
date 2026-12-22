@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import type { SubProgressByTicket } from "@nexul/client-core/ticketLinks";
+import { pauseReads } from "@nexul/client-core/pausedReads";
 
 import { byStage, isOnYou } from "@/components/home/homeTickets";
 import { getMeKey } from "@/hooks/AuthHooks";
@@ -138,17 +139,19 @@ const patchViews = (client: QueryClient, id: string, fields: Partial<Ticket>) =>
 export interface TicketEdit {
   before: Ticket | undefined;
   undo: () => void;
+  // Asks again for the reads the edit cancelled, once it has settled.
+  askAgain: () => void;
 }
 
 // An edit shows in every view holding the ticket before the server answers; undo puts back only the fields it changed.
 export const ticketEdited = async (client: QueryClient, id: string, edit: (before: Ticket | undefined) => Partial<Ticket>): Promise<TicketEdit> => {
   const holders = cachedLists(client).filter(({ list }) => list?.some((t) => t.id === id));
-  await Promise.all([[getTicketKey, id], ...holders.map(({ key }) => key)].map((queryKey) => client.cancelQueries({ queryKey, exact: true })));
+  const askAgain = await pauseReads(client, ...[[getTicketKey, id], ...holders.map(({ key }) => key)].map((queryKey) => ({ queryKey, exact: true })));
   const before = cachedTicket(client, id);
   const fields = edit(before);
   const undone = Object.fromEntries(Object.keys(fields).map((field) => [field, before?.[field as keyof Ticket]])) as Partial<Ticket>;
   patchViews(client, id, fields);
-  return { before, undo: () => patchViews(client, id, undone) };
+  return { before, undo: () => patchViews(client, id, undone), askAgain };
 };
 
 // A category move appends the ticket to its column in the new category, as the server does; a ticket whose project
