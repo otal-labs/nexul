@@ -4,18 +4,19 @@ import (
 	"context"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
 // Repo is the consumer-side persistence contract for automations; implemented in internal/platform/storage.
 type Repo interface {
-	Create(ctx context.Context, a *Automation) error
+	Create(ctx context.Context, a *Automation, events ...eventbus.OutboxEvent) error
 	Get(ctx context.Context, id string) (*Automation, error)
 	// GetByTokenHash looks up by token hash regardless of revocation, so callers tell "revoked" from "unknown" apart.
 	GetByTokenHash(ctx context.Context, hash string) (*Automation, error)
 	List(ctx context.Context) ([]Automation, error)
-	Update(ctx context.Context, a *Automation) error
-	Delete(ctx context.Context, id string) error
+	Update(ctx context.Context, a *Automation, events ...eventbus.OutboxEvent) error
+	Delete(ctx context.Context, id string, events ...eventbus.OutboxEvent) error
 	// ListHealth reads each automation's last run, its runs since since, and its pending version, keyed by id.
 	ListHealth(ctx context.Context, ids []string, since time.Time) (map[string]Health, error)
 }

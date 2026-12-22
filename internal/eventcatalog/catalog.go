@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/ee/sso"
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/auth"
+	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/botwebhook"
 	"github.com/otal-labs/nexul/internal/calendar"
@@ -98,6 +99,7 @@ func declared() []eventbus.Topic {
 		email.Topics(),
 		secretscan.Topics(),
 		stacksync.Topics(),
+		automations.Topics(),
 		traces.Topics(),
 	} {
 		all = append(all, topics...)

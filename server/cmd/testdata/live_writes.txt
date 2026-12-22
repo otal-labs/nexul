@@ -26,19 +26,19 @@ POST /api/auth/bootstrap/verify live session.created
 POST /api/auth/connect-codes silent answers with a one-time code, ticket or link and stores nothing a page lists
 POST /api/auth/connect-codes/exchange live session.created
 POST /api/auth/connection-token silent answers with a one-time code, ticket or link and stores nothing a page lists
-DELETE /api/auth/github-link gap the person's other tabs keep the old account settings
+DELETE /api/auth/github-link live github_link.changed
 POST /api/auth/identities/link silent answers with a one-time code, ticket or link and stores nothing a page lists
-DELETE /api/auth/identities/{provider} gap the person's other tabs keep the old account settings
+DELETE /api/auth/identities/{provider} live identity.unlinked
 POST /api/auth/members gap the list of who may sign in keeps the old entry
 DELETE /api/auth/members/{login} gap the list of who may sign in keeps the old entry
 POST /api/auth/oauth/authorize silent answers with a one-time code, ticket or link and stores nothing a page lists
 POST /api/auth/onboarding/owner live play.created
 POST /api/auth/onboarding/profile silent the person's own first sign-in steps, on the one tab that shows them
-POST /api/auth/passkeys gap the person's other tabs keep the old account settings
+POST /api/auth/passkeys live passkey.added
 POST /api/auth/passkeys/login/finish live session.created
 POST /api/auth/passkeys/login/start silent answers with a one-time code, ticket or link and stores nothing a page lists
 POST /api/auth/passkeys/start silent answers with a one-time code, ticket or link and stores nothing a page lists
-DELETE /api/auth/passkeys/{id} gap the person's other tabs keep the old account settings
+DELETE /api/auth/passkeys/{id} live passkey.removed
 PATCH /api/auth/passkeys/{id} gap the person's other tabs keep the old account settings
 PUT /api/auth/profile live account.profile_updated
 DELETE /api/auth/sessions/current live session.revoked
@@ -60,19 +60,19 @@ POST /api/automation-hosts/self/logs silent a report from a browser, a host or a
 POST /api/automation-hosts/self/managers silent a report from a browser, a host or a service; the pages read it when opened
 POST /api/automation-hosts/self/remove gap the automations pages keep the old automation, version, secret or host
 DELETE /api/automation-hosts/{id} gap the automations pages keep the old automation, version, secret or host
-DELETE /api/automation-secrets/{name} gap the automations pages keep the old automation, version, secret or host
-PUT /api/automation-secrets/{name} gap the automations pages keep the old automation, version, secret or host
-POST /api/automations gap the automations pages keep the old automation, version, secret or host
-DELETE /api/automations/{id} gap the automations pages keep the old automation, version, secret or host
-PATCH /api/automations/{id}/config gap the automations pages keep the old automation, version, secret or host
+DELETE /api/automation-secrets/{name} live automation.changed
+PUT /api/automation-secrets/{name} live automation.changed
+POST /api/automations live automation.changed
+DELETE /api/automations/{id} live automation.changed
+PATCH /api/automations/{id}/config live automation.changed
 POST /api/automations/{id}/dry-run silent a check: it answers what the code would do and saves nothing
-PATCH /api/automations/{id}/enabled gap the automations pages keep the old automation, version, secret or host
-PATCH /api/automations/{id}/host gap the automations pages keep the old automation, version, secret or host
-DELETE /api/automations/{id}/token gap the automations pages keep the old automation, version, secret or host
-POST /api/automations/{id}/token gap the automations pages keep the old automation, version, secret or host
-POST /api/automations/{id}/versions gap the automations pages keep the old automation, version, secret or host
-POST /api/automations/{id}/versions/{versionID}/merge gap the automations pages keep the old automation, version, secret or host
-POST /api/automations/{id}/versions/{versionID}/rollback gap the automations pages keep the old automation, version, secret or host
+PATCH /api/automations/{id}/enabled live automation.changed
+PATCH /api/automations/{id}/host live automation.changed
+DELETE /api/automations/{id}/token live automation.changed
+POST /api/automations/{id}/token live automation.changed
+POST /api/automations/{id}/versions live automation.changed
+POST /api/automations/{id}/versions/{versionID}/merge live automation.changed
+POST /api/automations/{id}/versions/{versionID}/rollback live automation.changed
 PATCH /api/booking-page gap the person's other tabs keep the old booking page
 POST /api/booking-pages/{slug}/bookings live meeting.created
 POST /api/bookings/{id}/cancel live meeting.cancelled
@@ -260,7 +260,7 @@ DELETE /api/memories/interview-drafts/{id} live interview_draft.dismissed
 POST /api/memories/interview-sources live interview_source.added
 DELETE /api/memories/interview-sources/{id} live interview_source.removed
 PATCH /api/memories/interview-sources/{id} live interview_source.changed
-PUT /api/memories/interview-template gap an open settings page keeps the old values
+PUT /api/memories/interview-template live interview_template.updated
 POST /api/memories/proposals live memory.proposed
 DELETE /api/memories/proposals/{id} live memory_proposal.dismissed
 POST /api/memories/proposals/{id}/accept live memory.created memory_proposal.accepted

@@ -181,7 +181,7 @@ func (s *Service) Create(ctx context.Context, actorID, workspaceID, name string,
 	if err := s.requirePlaceable(ctx, nil, workspaceID); err != nil {
 		return nil, "", err
 	}
-	if err := s.repo.Create(ctx, a); err != nil {
+	if err := s.repo.Create(ctx, a, changed(a.WorkspaceID, a.ID, actorID)); err != nil {
 		return nil, "", fmt.Errorf("create automation: %w", err)
 	}
 	return a, raw, nil
@@ -291,7 +291,7 @@ func (s *Service) SetEnabled(ctx context.Context, actorID, id string, enabled bo
 	}
 	a.Enabled = enabled
 	a.UpdatedAt = s.now().UTC()
-	if err := s.repo.Update(ctx, a); err != nil {
+	if err := s.repo.Update(ctx, a, changed(a.WorkspaceID, a.ID, actorID)); err != nil {
 		return nil, fmt.Errorf("set automation %s enabled: %w", id, err)
 	}
 	// A live connection was handed what the old switch allowed (secrets, events); it reconnects under the new one.
@@ -319,7 +319,7 @@ func (s *Service) SetHost(ctx context.Context, actorID, id, hostID string) (*Aut
 	}
 	a.HostID = next
 	a.UpdatedAt = s.now().UTC()
-	if err := s.repo.Update(ctx, a); err != nil {
+	if err := s.repo.Update(ctx, a, changed(a.WorkspaceID, a.ID, actorID)); err != nil {
 		return nil, fmt.Errorf("set automation %s host: %w", id, err)
 	}
 	s.disconnect(id, "moved to another automations host")
@@ -369,7 +369,7 @@ func (s *Service) UpdateConfigValues(ctx context.Context, actorID, id string, va
 	}
 	a.ConfigValues = values
 	a.UpdatedAt = s.now().UTC()
-	if err := s.repo.Update(ctx, a); err != nil {
+	if err := s.repo.Update(ctx, a, changed(a.WorkspaceID, a.ID, actorID)); err != nil {
 		return nil, fmt.Errorf("update automation %s config: %w", id, err)
 	}
 	return a, nil
@@ -385,7 +385,7 @@ func (s *Service) Delete(ctx context.Context, actorID, id string) error {
 	if a.Kind == KindDefault {
 		return fmt.Errorf("%w: a shipped default comes back at the next start; switch it off instead", apperrs.ErrConflict)
 	}
-	if err := s.repo.Delete(ctx, id); err != nil {
+	if err := s.repo.Delete(ctx, id, changed(a.WorkspaceID, a.ID, actorID)); err != nil {
 		return fmt.Errorf("delete automation %s: %w", id, err)
 	}
 	s.disconnect(id, "automation deleted")
@@ -406,7 +406,7 @@ func (s *Service) MintToken(ctx context.Context, actorID, id string) (*Automatio
 	a.TokenPrefix = prefix
 	a.TokenRevokedAt = nil
 	a.UpdatedAt = s.now().UTC()
-	if err := s.repo.Update(ctx, a); err != nil {
+	if err := s.repo.Update(ctx, a, changed(a.WorkspaceID, a.ID, actorID)); err != nil {
 		return nil, "", fmt.Errorf("mint token for automation %s: %w", id, err)
 	}
 	// A rotation is usually a response to a leaked credential — a live dial-in on the old token must not outlive it.
@@ -426,7 +426,7 @@ func (s *Service) RevokeToken(ctx context.Context, actorID, id string) (*Automat
 	now := s.now().UTC()
 	a.TokenRevokedAt = &now
 	a.UpdatedAt = now
-	if err := s.repo.Update(ctx, a); err != nil {
+	if err := s.repo.Update(ctx, a, changed(a.WorkspaceID, a.ID, actorID)); err != nil {
 		return nil, fmt.Errorf("revoke token for automation %s: %w", id, err)
 	}
 	s.disconnect(id, "token revoked")
@@ -456,7 +456,7 @@ func (s *Service) SyncFromCode(ctx context.Context, id, name, description string
 	if err := a.Validate(); err != nil {
 		return nil, err
 	}
-	if err := s.repo.Update(ctx, a); err != nil {
+	if err := s.repo.Update(ctx, a, changed(a.WorkspaceID, a.ID, "")); err != nil {
 		return nil, fmt.Errorf("sync automation %s from code: %w", id, err)
 	}
 	return a, nil

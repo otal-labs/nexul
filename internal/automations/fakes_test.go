@@ -12,6 +12,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -35,7 +36,7 @@ func newFakeRepo() *fakeRepo {
 	return &fakeRepo{rows: map[string]*Automation{}}
 }
 
-func (f *fakeRepo) Create(_ context.Context, a *Automation) error {
+func (f *fakeRepo) Create(_ context.Context, a *Automation, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	cp := *a
@@ -76,7 +77,7 @@ func (f *fakeRepo) List(_ context.Context) ([]Automation, error) {
 	return out, nil
 }
 
-func (f *fakeRepo) Update(_ context.Context, a *Automation) error {
+func (f *fakeRepo) Update(_ context.Context, a *Automation, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, ok := f.rows[a.ID]; !ok {
@@ -102,7 +103,7 @@ func (f *fakeRepo) ListHealth(_ context.Context, ids []string, _ time.Time) (map
 	return out, nil
 }
 
-func (f *fakeRepo) Delete(_ context.Context, id string) error {
+func (f *fakeRepo) Delete(_ context.Context, id string, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, ok := f.rows[id]; !ok {
@@ -179,7 +180,7 @@ func (f *fakeVersionsRepo) FillSource(_ context.Context, versionID, source strin
 	return nil
 }
 
-func (f *fakeVersionsRepo) ReplacePending(_ context.Context, v *Version) error {
+func (f *fakeVersionsRepo) ReplacePending(_ context.Context, v *Version, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	// Sequence first, discard second — mirrors the real repo: a replaced
@@ -195,7 +196,7 @@ func (f *fakeVersionsRepo) ReplacePending(_ context.Context, v *Version) error {
 	return nil
 }
 
-func (f *fakeVersionsRepo) Activate(_ context.Context, automationID, versionID string) (*Version, error) {
+func (f *fakeVersionsRepo) Activate(_ context.Context, automationID, versionID string, _ ...eventbus.OutboxEvent) (*Version, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	target, ok := f.rows[versionID]
@@ -316,7 +317,7 @@ func newFakeSecretsRepo() *fakeSecretsRepo {
 // secretKey keys a secret by workspace and name, the real table's primary key.
 func secretKey(workspaceID, name string) string { return workspaceID + "/" + name }
 
-func (f *fakeSecretsRepo) Set(_ context.Context, workspaceID, name, value string, now time.Time) error {
+func (f *fakeSecretsRepo) Set(_ context.Context, workspaceID, name, value string, now time.Time, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	name = secretKey(workspaceID, name)
@@ -330,7 +331,7 @@ func (f *fakeSecretsRepo) Set(_ context.Context, workspaceID, name, value string
 	return nil
 }
 
-func (f *fakeSecretsRepo) Delete(_ context.Context, workspaceID, name string) error {
+func (f *fakeSecretsRepo) Delete(_ context.Context, workspaceID, name string, _ ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.rows, secretKey(workspaceID, name))
@@ -382,7 +383,7 @@ func (f *erroringRepo) Get(ctx context.Context, id string) (*Automation, error) 
 	return f.fakeRepo.Get(ctx, id)
 }
 
-func (f *erroringRepo) Create(ctx context.Context, a *Automation) error {
+func (f *erroringRepo) Create(ctx context.Context, a *Automation, _ ...eventbus.OutboxEvent) error {
 	if f.createErr != nil {
 		return f.createErr
 	}
@@ -431,14 +432,14 @@ func (f *erroringVersionsRepo) InsertActive(ctx context.Context, v *Version) err
 	return f.fakeVersionsRepo.InsertActive(ctx, v)
 }
 
-func (f *erroringVersionsRepo) ReplacePending(ctx context.Context, v *Version) error {
+func (f *erroringVersionsRepo) ReplacePending(ctx context.Context, v *Version, _ ...eventbus.OutboxEvent) error {
 	if f.replacePendingErr != nil {
 		return f.replacePendingErr
 	}
 	return f.fakeVersionsRepo.ReplacePending(ctx, v)
 }
 
-func (f *erroringVersionsRepo) Activate(ctx context.Context, automationID, versionID string) (*Version, error) {
+func (f *erroringVersionsRepo) Activate(ctx context.Context, automationID, versionID string, _ ...eventbus.OutboxEvent) (*Version, error) {
 	if f.activateErr != nil {
 		return nil, f.activateErr
 	}
@@ -466,14 +467,14 @@ func newErroringSecretsRepo() *erroringSecretsRepo {
 	return &erroringSecretsRepo{fakeSecretsRepo: newFakeSecretsRepo()}
 }
 
-func (f *erroringSecretsRepo) Set(ctx context.Context, workspaceID, name, value string, now time.Time) error {
+func (f *erroringSecretsRepo) Set(ctx context.Context, workspaceID, name, value string, now time.Time, _ ...eventbus.OutboxEvent) error {
 	if f.setErr != nil {
 		return f.setErr
 	}
 	return f.fakeSecretsRepo.Set(ctx, workspaceID, name, value, now)
 }
 
-func (f *erroringSecretsRepo) Delete(ctx context.Context, workspaceID, name string) error {
+func (f *erroringSecretsRepo) Delete(ctx context.Context, workspaceID, name string, _ ...eventbus.OutboxEvent) error {
 	if f.deleteErr != nil {
 		return f.deleteErr
 	}

@@ -87,7 +87,7 @@ var scopeRules = map[string]scopeRule{
 	"play.created": nestedWorkspaceScope("play"), "play.updated": nestedWorkspaceScope("play"),
 	"auto_play.created": nestedWorkspaceScope("auto_play"), "auto_play.updated": nestedWorkspaceScope("auto_play"), "auto_play.deleted": workspaceScope, "auto_play.limits_updated": workspaceScope,
 	"play.queued": workspaceScope, "play.queue_updated": workspaceScope, "play.queue_resumed": workspaceScope, "play.goal_updated": workspaceScope, "play.attempts_changed": workspaceScope, "play.case_changed": workspaceScope,
-	"pipeline.changed": workspaceScope, "pipeline.run_updated": workspaceScope, "pipeline.gate_waiting": workspaceScope, "pipeline.sent_back": workspaceScope,
+	"automation.changed": workspaceScope, "pipeline.changed": workspaceScope, "pipeline.run_updated": workspaceScope, "pipeline.gate_waiting": workspaceScope, "pipeline.sent_back": workspaceScope,
 	"auto_play.sweep_started": nestedWorkspaceScope("sweep"), "auto_play.sweep_finished": nestedWorkspaceScope("sweep"),
 	"auto_play.caps_updated": workspaceScope, "auto_play.cap_crossed": workspaceScope,
 	"auto_play.breaker_tripped": workspaceScope, "auto_play.breaker_reset": workspaceScope,

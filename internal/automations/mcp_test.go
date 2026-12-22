@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -232,7 +233,7 @@ type failingUpdates struct {
 
 var errDiskFull = errors.New("disk full")
 
-func (f *failingUpdates) Update(ctx context.Context, a *Automation) error {
+func (f *failingUpdates) Update(ctx context.Context, a *Automation, _ ...eventbus.OutboxEvent) error {
 	if f.okUpdates == 0 {
 		return errDiskFull
 	}

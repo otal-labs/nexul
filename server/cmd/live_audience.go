@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/agent"
 	"github.com/otal-labs/nexul/internal/auth"
+	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/botwebhook"
 	"github.com/otal-labs/nexul/internal/calendar"
@@ -115,6 +116,10 @@ var liveRules = map[string]liveRule{
 	auth.TopicApprovalDecided:        ownFrame,
 	auth.TopicSessionCreated:         ownFrame,
 	auth.TopicSessionRevoked:         ownFrame,
+	auth.TopicIdentityUnlinked:       ownFrame,
+	auth.TopicGitHubLinkChanged:      ownFrame,
+	auth.TopicPasskeyAdded:           ownFrame,
+	auth.TopicPasskeyRemoved:         ownFrame,
 	pairing.TopicComputerPaired:      ownFrame,
 	pairing.TopicComputerRemoved:     ownFrame,
 	pairing.TopicSetupConfirmed:      ownFrame,
@@ -229,21 +234,22 @@ var liveRules = map[string]liveRule{
 	docs.TopicChangeDeclined:                 docFrame,
 	docs.TopicMirrorPushFailed:               docsMirrorFrame,
 
-	memories.TopicCreated:           memoryFrame,
-	memories.TopicUpdated:           memoryFrame,
-	memories.TopicPublished:         memoryFrame,
-	memories.TopicReviewChanged:     memoryProjectFrame,
-	memories.TopicDeleted:           memoryProjectFrame,
-	memories.TopicAnswerSaved:       memoryProjectFrame,
-	memories.TopicAnswerCleared:     memoryProjectFrame,
-	memories.TopicSourceAdded:       memoryProjectFrame,
-	memories.TopicSourceChanged:     memoryProjectFrame,
-	memories.TopicSourceRemoved:     memoryProjectFrame,
-	memories.TopicDraftSaved:        memoryProjectFrame,
-	memories.TopicDraftDismissed:    memoryProjectFrame,
-	memories.TopicProposed:          memoryProposalFrame,
-	memories.TopicProposalAccepted:  memoryProposalFrame,
-	memories.TopicProposalDismissed: memoryProposalFrame,
+	memories.TopicCreated:                  memoryFrame,
+	memories.TopicUpdated:                  memoryFrame,
+	memories.TopicPublished:                memoryFrame,
+	memories.TopicReviewChanged:            memoryProjectFrame,
+	memories.TopicInterviewTemplateUpdated: workspaceFrame,
+	memories.TopicDeleted:                  memoryProjectFrame,
+	memories.TopicAnswerSaved:              memoryProjectFrame,
+	memories.TopicAnswerCleared:            memoryProjectFrame,
+	memories.TopicSourceAdded:              memoryProjectFrame,
+	memories.TopicSourceChanged:            memoryProjectFrame,
+	memories.TopicSourceRemoved:            memoryProjectFrame,
+	memories.TopicDraftSaved:               memoryProjectFrame,
+	memories.TopicDraftDismissed:           memoryProjectFrame,
+	memories.TopicProposed:                 memoryProposalFrame,
+	memories.TopicProposalAccepted:         memoryProposalFrame,
+	memories.TopicProposalDismissed:        memoryProposalFrame,
 
 	chat.TopicConversationCreated:        conversationFrame,
 	chat.TopicConversationUpdated:        conversationFrame,
@@ -269,6 +275,7 @@ var liveRules = map[string]liveRule{
 	plays.TopicQueueResumed:              playRunFrame,
 	plays.TopicGoalUpdated:               goalFrame,
 	plays.TopicPipelineChanged:           pipelineFrame,
+	automations.TopicChanged:             automationFrame,
 	plays.TopicPipelineRunUpdated:        pipelineRunFrame,
 	plays.TopicPipelineGateWaiting:       pipelineRunFrame,
 	plays.TopicPipelineSentBack:          pipelineRunFrame,
@@ -1016,6 +1023,11 @@ var goalFrame = prepared(func(a liveAudience, p plays.GoalChangedEvent) liveChec
 // pipelineFrame reaches whoever reads the workspace's plays, as its pipelines do.
 var pipelineFrame = perPerson(func(ctx context.Context, a liveAudience, p plays.PipelineChangedEvent) bool {
 	return p.WorkspaceID != "" && a.access.Require(ctx, p.WorkspaceID, permissions.PlaysRead) == nil
+})
+
+// automationFrame reaches whoever reads the workspace's automations.
+var automationFrame = perPerson(func(ctx context.Context, a liveAudience, p automations.ChangedEvent) bool {
+	return p.WorkspaceID != "" && a.access.Require(ctx, p.WorkspaceID, permissions.AutomationsRead) == nil
 })
 
 // pipelineRunFrame reaches whoever reads the ticket the pipeline is on.

@@ -5,6 +5,7 @@ import { InterviewQuestionList } from "@/components/settings/InterviewQuestionLi
 import { InterviewTemplateField } from "@/components/settings/InterviewTemplateField";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { GatedSaveBar } from "@/components/settings/GatedSaveBar";
+import { TextBehindNotice } from "@/components/TextBehindNotice";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useWorkspaceTemplateHead } from "@/components/settings/WorkspaceTemplateHead";
 import { useSaveInterviewTemplate } from "@/hooks/MemoryHooks";
@@ -26,7 +27,7 @@ interface InterviewTemplateFormProps {
 }
 
 export const InterviewTemplateForm = ({ template, canWrite }: InterviewTemplateFormProps) => {
-  const { text: body, setText: setBody, dirty, discard, settle } = useDraftText(template.body);
+  const { text: body, setText: setBody, dirty, behind, discard, settle } = useDraftText(template.body);
   const [view, setView] = useState<"questions" | "markdown">("questions");
   const saveTemplate = useSaveInterviewTemplate();
   const [saved, flash] = useFlash();
@@ -80,6 +81,7 @@ export const InterviewTemplateForm = ({ template, canWrite }: InterviewTemplateF
           <ToggleGroupItem value="questions">Questions</ToggleGroupItem>
           <ToggleGroupItem value="markdown">Markdown</ToggleGroupItem>
         </ToggleGroup>
+        {behind && <TextBehindNotice onLoadTheirs={discard} />}
         {view === "questions" && <InterviewQuestionList body={body} onChange={setBody} readOnly={!canWrite} />}
         {view === "questions" && saveTemplate.error && (
           <p role="alert" className="font-mono text-xs text-destructive">

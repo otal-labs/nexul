@@ -8,6 +8,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/automations"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -32,7 +33,7 @@ func (r *AutomationVersionsRepo) InsertActive(ctx context.Context, v *automation
 	})
 }
 
-func (r *AutomationVersionsRepo) ReplacePending(ctx context.Context, v *automations.Version) error {
+func (r *AutomationVersionsRepo) ReplacePending(ctx context.Context, v *automations.Version, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		// Computed before the discard so a replaced pending version's number is never handed out again.
@@ -46,7 +47,10 @@ func (r *AutomationVersionsRepo) ReplacePending(ctx context.Context, v *automati
 		}); err != nil {
 			return fmt.Errorf("discard previous pending version for automation %s: %w", v.AutomationID, err)
 		}
-		return classifyWriteErr(q.InsertAutomationVersion(ctx, insertAutomationVersionParams(v)))
+		if err := q.InsertAutomationVersion(ctx, insertAutomationVersionParams(v)); err != nil {
+			return classifyWriteErr(err)
+		}
+		return insertOutboxRows(ctx, tx, events)
 	})
 }
 
@@ -56,7 +60,7 @@ func (r *AutomationVersionsRepo) FillSource(ctx context.Context, versionID, sour
 	})
 }
 
-func (r *AutomationVersionsRepo) Activate(ctx context.Context, automationID, versionID string) (*automations.Version, error) {
+func (r *AutomationVersionsRepo) Activate(ctx context.Context, automationID, versionID string, events ...eventbus.OutboxEvent) (*automations.Version, error) {
 	var activated *automations.Version
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
@@ -85,7 +89,7 @@ func (r *AutomationVersionsRepo) Activate(ctx context.Context, automationID, ver
 			return fmt.Errorf("read activated version %s: %w", versionID, err)
 		}
 		activated = toAutomationVersion(row)
-		return nil
+		return insertOutboxRows(ctx, tx, events)
 	})
 	return activated, err
 }

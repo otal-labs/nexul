@@ -8,6 +8,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
@@ -26,8 +27,8 @@ type SecretMeta struct {
 
 // SecretsRepo is the consumer-side persistence contract for the secrets pool, encrypted at rest (platform/crypto).
 type SecretsRepo interface {
-	Set(ctx context.Context, workspaceID, name, value string, now time.Time) error
-	Delete(ctx context.Context, workspaceID, name string) error
+	Set(ctx context.Context, workspaceID, name, value string, now time.Time, events ...eventbus.OutboxEvent) error
+	Delete(ctx context.Context, workspaceID, name string, events ...eventbus.OutboxEvent) error
 	List(ctx context.Context, workspaceID string) ([]SecretMeta, error)
 	// All returns workspaceID's secrets decrypted as name->value, for the delivery layer only, never an HTTP response.
 	All(ctx context.Context, workspaceID string) (map[string]string, error)
@@ -62,7 +63,7 @@ func (s *SecretsService) Set(ctx context.Context, actorID, workspaceID, name, va
 	if err := secretref.Check(name, value); err != nil {
 		return err
 	}
-	if err := s.repo.Set(ctx, workspaceID, name, value, s.now().UTC()); err != nil {
+	if err := s.repo.Set(ctx, workspaceID, name, value, s.now().UTC(), changed(workspaceID, "", actorID)); err != nil {
 		return fmt.Errorf("set secret %s: %w", name, err)
 	}
 	return nil
@@ -78,7 +79,7 @@ func (s *SecretsService) Delete(ctx context.Context, actorID, workspaceID, name 
 	if name == "" {
 		return fmt.Errorf("%w: secret name is required", apperrs.ErrInvalid)
 	}
-	if err := s.repo.Delete(ctx, workspaceID, name); err != nil {
+	if err := s.repo.Delete(ctx, workspaceID, name, changed(workspaceID, "", actorID)); err != nil {
 		return fmt.Errorf("delete secret %s: %w", name, err)
 	}
 	return nil

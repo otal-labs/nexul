@@ -1,4 +1,5 @@
 import { TemplateBodyField } from "@/components/templates/TemplateBodyField";
+import { TextBehindNotice } from "@/components/TextBehindNotice";
 import { Button } from "@/components/ui/button";
 import { useResetInstanceTemplate, useSaveInstanceTemplate } from "@/hooks/TemplateHooks";
 import { useCloneTemplateDialog } from "@/hooks/useCloneTemplateDialog";
@@ -13,7 +14,7 @@ interface InstanceTemplateEditorProps {
 }
 
 export const InstanceTemplateEditor = ({ template, onSaved }: InstanceTemplateEditorProps) => {
-  const { text: body, setText: setBody, dirty, settle } = useDraftText(template.body);
+  const { text: body, setText: setBody, dirty, behind, discard, settle } = useDraftText(template.body);
   const save = useSaveInstanceTemplate();
   const reset = useResetInstanceTemplate();
   const openClone = useCloneTemplateDialog();
@@ -39,6 +40,7 @@ export const InstanceTemplateEditor = ({ template, onSaved }: InstanceTemplateEd
         questionCount={template.questions?.length ?? 0}
         error={save.error}
       />
+      {behind && <TextBehindNotice onLoadTheirs={discard} />}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {BELOW_SCOPE[kind] && (
           <Button type="button" variant="ghost" size="sm" onClick={() => void openClone({ kind, key, name, from: INSTANCE })}>
