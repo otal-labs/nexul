@@ -27,6 +27,7 @@ export const notificationToneText: Partial<Record<NotificationKind, string>> = {
 const runMarks: Record<PlayRunOutcome, { icon: LucideIcon; tone: string; label: string }> = {
   finished: { icon: CircleCheckIcon, tone: "text-success", label: "Run finished" },
   failed: { icon: CircleXIcon, tone: "text-destructive", label: "Run failed" },
+  stalled: { icon: CircleXIcon, tone: "text-destructive", label: "Run stalled" },
   interrupted: { icon: CircleStopIcon, tone: "text-warning", label: "Run interrupted" },
   resumed: { icon: CirclePlayIcon, tone: "text-muted-foreground", label: "Run resumed" },
 };

@@ -32,8 +32,9 @@ const (
 
 // containerHealth is the part of `docker inspect --format '{{json .State}}'` a swap waits on.
 type containerHealth struct {
-	Status string `json:"Status"`
-	Health *struct {
+	Status   string `json:"Status"`
+	ExitCode int    `json:"ExitCode"`
+	Health   *struct {
 		Status string `json:"Status"`
 		Log    []struct {
 			ExitCode int    `json:"ExitCode"`
@@ -274,7 +275,8 @@ func (e *ShellExecutor) composeUp(ctx context.Context, req DeployRequestedEvent,
 }
 
 // waitUp waits on each of the project's containers that has a healthcheck, since `up -d` returns once they start;
-// one without a healthcheck fails only while it keeps restarting.
+// one without a healthcheck fails when it keeps restarting or has already failed, and one that exited with 0 is a job
+// that finished.
 func (e *ShellExecutor) waitUp(ctx context.Context, req DeployRequestedEvent, logs *logStream) error {
 	for _, ref := range e.containerRefs(ctx, req) {
 		container := ref.containerName
@@ -290,6 +292,9 @@ func (e *ShellExecutor) waitUp(ctx context.Context, req DeployRequestedEvent, lo
 		}
 		if st.Status == "restarting" {
 			return fmt.Errorf("container %s keeps restarting", container)
+		}
+		if st.Status == "dead" || st.Status == "exited" && st.ExitCode != 0 {
+			return fmt.Errorf("container %s stopped (%s with code %d) right after it started", container, st.Status, st.ExitCode)
 		}
 	}
 	return nil

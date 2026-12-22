@@ -94,11 +94,12 @@ const docSummary = (ns: Notification[]) => {
   return parts.filter(Boolean).join(" · ");
 };
 
-export type PlayRunOutcome = "finished" | "failed" | "interrupted" | "resumed";
+export type PlayRunOutcome = "finished" | "failed" | "interrupted" | "stalled" | "resumed";
 
-// The server words the outcome into the title ("Fix with AI failed on CLTCH-12") and carries no field for it.
+// The server words the outcome into the title ("Fix with AI failed on CLTCH-12") and carries no field for it. The first
+// match is the server's own word: the target's title comes after it and may hold any of them.
 export const playRunOutcome = (n: Notification): PlayRunOutcome => {
-  const match = / (failed|interrupted|resumed) on /.exec(n.subject_title);
+  const match = / (finished|failed|interrupted|stalled|resumed) on /.exec(n.subject_title);
   return (match?.[1] as PlayRunOutcome | undefined) ?? "finished";
 };
 
