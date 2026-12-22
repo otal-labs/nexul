@@ -365,6 +365,16 @@ func (q *Queries) JoinTrial(ctx context.Context, arg JoinTrialParams) (int64, er
 	return result.RowsAffected()
 }
 
+const keepOpenTrials = `-- name: KeepOpenTrials :exec
+UPDATE dns_trials SET state = 'confirmed', settled_at = ? WHERE state IN ('pending', 'reverting')
+`
+
+// In a restored copy, before a server opens it: nobody settled these there, so settled_by stays empty.
+func (q *Queries) KeepOpenTrials(ctx context.Context, settledAt int64) error {
+	_, err := q.db.ExecContext(ctx, keepOpenTrials, settledAt)
+	return err
+}
+
 const keepPendingTrials = `-- name: KeepPendingTrials :many
 UPDATE dns_trials SET state = 'confirmed', settled_by = ?, settled_at = ? WHERE state = 'pending' AND deadline > ? RETURNING id, gateway_id, exposure_id, label, actor_id, state, keep_record, keep_stack, prev_route, removed, deadline, settled_by, settled_at, created_at
 `

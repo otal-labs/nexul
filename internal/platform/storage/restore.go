@@ -396,23 +396,23 @@ func swapIn(staged, dbPath string) error {
 	return syncDir(filepath.Dir(dbPath))
 }
 
-// disown makes the restored database a new writer of backups before any server opens it: a new instance id, and
-// every backup row found. The copy carries its source's id and rows, and the source may still be running, as in a
-// restore drill on a second machine; without this the two would write the same object names and each would prune the
-// other's backups as its own. It runs before the marker is cleared, so a start stopped here does it again.
+// disown makes the restored database an instance of its own before any server opens it. The copy carries its source's
+// id, its backup rows and the DNS changes that were on trial when it was taken, and the source may still be running, as
+// in a restore drill on a second machine. So it gets a new instance id and every backup row is found, or the two would
+// write the same object names and each prune the other's backups; and every change still on trial is kept, or the first
+// pass here would undo, at the provider, what someone has kept since. It runs before the marker is cleared, so a start
+// stopped here does it again.
 func disown(ctx context.Context, dbPath string) (err error) {
 	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		return fmt.Errorf("open the restored database: %w", err)
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
-	var tables int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('backup_settings', 'backups')`).Scan(&tables); err != nil {
+	// A copy from before backups or trials existed has none to disown.
+	var hasBackups, hasTrials bool
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE name IN ('backup_settings', 'backups')) = 2, COUNT(*) FILTER (WHERE name = 'dns_trials') = 1
+		FROM sqlite_master WHERE type = 'table'`).Scan(&hasBackups, &hasTrials); err != nil {
 		return fmt.Errorf("read the restored database: %w", err)
-	}
-	// A copy from before backups existed has nothing to disown.
-	if tables < 2 {
-		return nil
 	}
 	id, err := backups.NewInstanceID()
 	if err != nil {
@@ -420,14 +420,20 @@ func disown(ctx context.Context, dbPath string) (err error) {
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("disown the restored backups: %w", err)
+		return fmt.Errorf("disown the restored database: %w", err)
 	}
 	q := sqlcgen.New(tx)
-	if err := errors.Join(q.SetBackupInstanceID(ctx, id), q.MarkBackupsFound(ctx)); err != nil {
-		return errors.Join(fmt.Errorf("disown the restored backups: %w", err), tx.Rollback())
+	if hasBackups {
+		err = errors.Join(q.SetBackupInstanceID(ctx, id), q.MarkBackupsFound(ctx))
+	}
+	if hasTrials {
+		err = errors.Join(err, q.KeepOpenTrials(ctx, time.Now().Unix()))
+	}
+	if err != nil {
+		return errors.Join(fmt.Errorf("disown the restored database: %w", err), tx.Rollback())
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("disown the restored backups: %w", err)
+		return fmt.Errorf("disown the restored database: %w", err)
 	}
 	return nil
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/backups"
+	"github.com/otal-labs/nexul/internal/dns"
 )
 
 // placeDB writes a migrated database that names itself in one row, closed, and returns its path.
@@ -626,4 +627,48 @@ func TestSetAside_ALogThatChangedSinceItsCopy_KeepsBoth(t *testing.T) {
 
 	assert.Equal(t, []string{filepath.Base(kept) + "-wal", filepath.Base(kept) + "-wal.1"}, leftIn(t, backupDir))
 	assert.NoFileExists(t, dbPath+"-wal")
+}
+
+// A drill on a second machine, or a restore days later: the changes that were on trial when the copy was taken are past
+// their deadline, and undoing one takes away a hostname someone has kept since.
+func TestApplyPendingRestore_ChangesOnTrialInTheCopy_AreKeptAndNeverReverted(t *testing.T) {
+	t.Parallel()
+	live := placeDB(t, "live")
+	stageUnchecked(t, live, placeDB(t, "restored", `INSERT INTO dns_trials (id, exposure_id, label, state, deadline, settled_by, settled_at, created_at) VALUES
+		('waiting', 'e1', 'shop.example.com', 'pending', 1700000060, '', 0, 1700000000),
+		('half undone', 'e2', 'docs.example.com', 'reverting', 1700000060, '', 0, 1700000000),
+		('undone', 'e3', 'old.example.com', 'reverted', 1700000060, 'alice', 1700000030, 1700000000)`))
+
+	_, err := ApplyPendingRestore(t.Context(), unlocked(live), filepath.Join(filepath.Dir(live), "backups"))
+
+	require.NoError(t, err)
+	db, err := OpenDB(live)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, db.Close()) }()
+	repo := New(db, testEncKey).DNS
+	due, err := repo.DueTrials(t.Context(), time.Now())
+	require.NoError(t, err)
+	assert.Empty(t, due)
+	for id, want := range map[string]string{"waiting": dns.TrialConfirmed, "half undone": dns.TrialConfirmed, "undone": dns.TrialReverted} {
+		trial, err := repo.GetTrial(t.Context(), id)
+		require.NoError(t, err)
+		assert.Equal(t, want, trial.State, id)
+	}
+}
+
+// A backup can be older than either table.
+func TestApplyPendingRestore_ACopyFromBeforeTrials_IsStillRestored(t *testing.T) {
+	t.Parallel()
+	live := placeDB(t, "live")
+	stageUnchecked(t, live, placeDB(t, "restored", `DROP TABLE dns_trials`, `INSERT INTO backup_settings (id, instance_id, updated_at) VALUES (1, 'aaaaaaaa', 0)`))
+
+	_, err := ApplyPendingRestore(t.Context(), unlocked(live), filepath.Join(filepath.Dir(live), "backups"))
+
+	require.NoError(t, err)
+	db, err := OpenDB(live)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, db.Close()) }()
+	var id string
+	require.NoError(t, db.QueryRow(`SELECT instance_id FROM backup_settings`).Scan(&id))
+	assert.NotEqual(t, "aaaaaaaa", id)
 }
