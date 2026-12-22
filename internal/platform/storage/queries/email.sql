@@ -26,9 +26,7 @@ JOIN users u ON u.id = e.user_id AND u.account_status = 'active'
 WHERE e.level <> 'off' AND e.address COLLATE NOCASE NOT IN (SELECT address FROM email_unsubscribed);
 
 -- name: ListMissedMailItems :many
--- One person's unread items newer than mailed_through, oldest first, with their workspace's slug for the inbox link. It
--- leaves out what their inbox hides, a notice from a workspace they left or about a project they cannot open, with
--- ListNotificationsPage's scoped predicate (ADR 0140), read at send time.
+-- The items MissedItems picked, oldest first, with their workspace's slug for the inbox link.
 -- acknowledged_at is when a person acknowledged the open episode a stack notice announced (ADR 0259), 0 for none: an
 -- outage's by its service, which the notice's title leads with, an error-rate episode by its stack, which holds one.
 SELECT n.id, n.kind, n.subject_type, n.subject_id, n.subject_title, n.created_at, CAST(COALESCE(w.slug, '') AS TEXT) AS workspace_slug,
@@ -42,20 +40,8 @@ SELECT n.id, n.kind, n.subject_type, n.subject_id, n.subject_title, n.created_at
        END, 0) AS INTEGER) AS acknowledged_at
 FROM notifications n
 LEFT JOIN workspaces w ON w.id = n.workspace_id
-WHERE n.user_id = sqlc.arg(user_id) AND n.created_at > sqlc.arg(after) AND n.read = 0
-  AND (CAST(sqlc.arg(level) AS TEXT) = 'all' OR n.kind IN ('ticket.mentioned', 'doc.mentioned'))
-  -- A secret finding's notice stays in the inbox: mail leaves the instance (ADR 0283). An agent's ask expires in the
-  -- 15 minutes a notice waits before it is mailed (ADR 0302), so its mail could only arrive too late.
-  AND n.kind NOT IN ('secret_scan.found', 'chat.agent_asked')
-  AND (n.workspace_id = '' OR n.workspace_id IN (SELECT value FROM json_each(sqlc.arg(workspace_ids))))
-  AND (NOT EXISTS (SELECT 1 FROM projects p WHERE p.id NOT IN (SELECT value FROM json_each(sqlc.arg(project_ids))))
-       OR COALESCE(CASE n.subject_type WHEN 'ticket' THEN (SELECT t.project_id FROM tickets t WHERE t.id = n.subject_id)
-         WHEN 'doc' THEN (SELECT d.project_id FROM docs d WHERE d.id = n.subject_id)
-         WHEN 'memory' THEN (SELECT m.project_id FROM memories m WHERE m.id = n.subject_id)
-         WHEN 'stack' THEN (SELECT st.project_id FROM stacks st WHERE st.id = n.subject_id)
-         WHEN 'interview' THEN n.subject_id WHEN 'shipped' THEN n.subject_id WHEN 'secret_findings' THEN n.subject_id END, '') IN (SELECT '' UNION ALL SELECT value FROM json_each(sqlc.arg(project_ids))))
-ORDER BY n.created_at, n.id
-LIMIT sqlc.arg(page_limit);
+WHERE n.id IN (SELECT value FROM json_each(sqlc.arg(ids)))
+ORDER BY n.created_at, n.id;
 
 -- name: GetEmailFailure :one
 SELECT last_error, last_error_at FROM email_settings WHERE id = 1;

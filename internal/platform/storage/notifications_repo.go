@@ -64,38 +64,76 @@ func (r *NotificationsRepo) CreateMany(ctx context.Context, ns []*workspace.Noti
 
 // Page reads one window of userID's inbox, newest first, and how many notifications it holds under the same filters.
 func (r *NotificationsRepo) Page(ctx context.Context, userID string, f workspace.InboxFilter, scope *workspace.InboxScope, w paging.Window) ([]*workspace.Notification, int, error) {
-	workspaceIDs, projectIDs := "[]", "[]"
+	q := pageQuery{from: "notifications n", id: "n.id, " + noticeProject, order: "n.created_at DESC, n.id DESC"}
+	q.where("n.user_id = ?", userID)
+	if f.WorkspaceID != "" {
+		q.where("n.workspace_id = ?", f.WorkspaceID)
+	}
+	if f.UnreadOnly {
+		q.where("n.read = 0")
+	}
 	if scope != nil {
-		workspaceIDs, projectIDs = idsJSON(scope.WorkspaceIDs), idsJSON(scope.ProjectIDs)
+		q.aboutReadable(scope.WorkspaceIDs, scope.ProjectIDs)
 	}
-	rows, err := r.q.ListNotificationsPage(ctx, sqlcgen.ListNotificationsPageParams{
-		UserID: userID, WorkspaceID: f.WorkspaceID, UnreadOnly: f.UnreadOnly,
-		Scoped: scope != nil, WorkspaceIds: workspaceIDs, ProjectIds: projectIDs,
-		PageLimit: int64(w.Limit), PageOffset: int64(w.Offset),
-	})
-	if err != nil {
-		return nil, 0, fmt.Errorf("page notifications for %s: %w", userID, err)
-	}
-	total, err := r.q.CountNotificationsPage(ctx, sqlcgen.CountNotificationsPageParams{
-		UserID: userID, WorkspaceID: f.WorkspaceID, UnreadOnly: f.UnreadOnly,
-		Scoped: scope != nil, WorkspaceIds: workspaceIDs, ProjectIds: projectIDs,
-	})
+	total, err := q.count(ctx, r.db)
 	if err != nil {
 		return nil, 0, fmt.Errorf("count notifications for %s: %w", userID, err)
 	}
-	return toNotifications(rows), int(total), nil
+	stmt, args := q.window(w)
+	ids, projects, err := readPairs(ctx, r.db, stmt, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("page notifications for %s: %w", userID, err)
+	}
+	rows, err := r.q.ListNotificationsByIDs(ctx, idsJSON(ids))
+	if err != nil {
+		return nil, 0, fmt.Errorf("page notifications for %s: %w", userID, err)
+	}
+	return inOrder(ids, toNotifications(rows, projects), func(n *workspace.Notification) string { return n.ID }), total, nil
 }
 
-func (r *NotificationsRepo) UnreadByProject(ctx context.Context, userID, workspaceID string) ([]workspace.UnreadGroup, error) {
-	rows, err := r.q.CountUnreadNotificationsByProject(ctx, sqlcgen.CountUnreadNotificationsByProjectParams{UserID: userID, WorkspaceID: workspaceID})
+// readPairs reads a statement of two text columns: the first in order, and the second by the first.
+func readPairs(ctx context.Context, db *sql.DB, stmt string, args ...any) (keys []string, values map[string]string, err error) {
+	rows, err := db.QueryContext(ctx, stmt, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() {
+		err = errors.Join(err, rows.Close())
+	}()
+	values = map[string]string{}
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			return nil, nil, err
+		}
+		keys = append(keys, key)
+		values[key] = value
+	}
+	return keys, values, rows.Err()
+}
+
+// UnreadByProject counts through the unread index: without table statistics SQLite reads every notification the user has.
+func (r *NotificationsRepo) UnreadByProject(ctx context.Context, userID, workspaceID string) (out []workspace.UnreadGroup, err error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT n.workspace_id, `+noticeProject+`, COUNT(*)
+FROM notifications n INDEXED BY idx_notifications_user_unread
+WHERE n.user_id = ? AND n.read = 0 AND (? = '' OR n.workspace_id = ?)
+  AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = n.workspace_id AND w.archived_at IS NOT NULL)
+GROUP BY 1, 2`, userID, workspaceID, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("unread count for %s: %w", userID, err)
 	}
-	out := make([]workspace.UnreadGroup, len(rows))
-	for i, row := range rows {
-		out[i] = workspace.UnreadGroup{WorkspaceID: row.WorkspaceID, ProjectID: row.ProjectID, Unread: int(row.Unread)}
+	defer func() {
+		err = errors.Join(err, rows.Close())
+	}()
+	out = []workspace.UnreadGroup{}
+	for rows.Next() {
+		var g workspace.UnreadGroup
+		if err := rows.Scan(&g.WorkspaceID, &g.ProjectID, &g.Unread); err != nil {
+			return nil, fmt.Errorf("unread count for %s: %w", userID, err)
+		}
+		out = append(out, g)
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 func (r *NotificationsRepo) MarkRead(ctx context.Context, userID, id string, at time.Time) error {
@@ -184,12 +222,12 @@ func toNotification(row sqlcgen.Notification) *workspace.Notification {
 	}
 }
 
-func toNotifications(rows []sqlcgen.ListNotificationsPageRow) []*workspace.Notification {
+func toNotifications(rows []sqlcgen.ListNotificationsByIDsRow, projects map[string]string) []*workspace.Notification {
 	var out []*workspace.Notification
 	for _, row := range rows {
 		n := toNotification(row.Notification)
 		n.FolderID, n.FolderName, n.FolderIsDefault = row.FolderID, row.FolderName, row.FolderIsDefault != 0
-		n.ProjectID = row.ProjectID
+		n.ProjectID = projects[n.ID]
 		out = append(out, n)
 	}
 	return out

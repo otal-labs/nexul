@@ -419,30 +419,9 @@ SELECT n.id, n.kind, n.subject_type, n.subject_id, n.subject_title, n.created_at
        END, 0) AS INTEGER) AS acknowledged_at
 FROM notifications n
 LEFT JOIN workspaces w ON w.id = n.workspace_id
-WHERE n.user_id = ?1 AND n.created_at > ?2 AND n.read = 0
-  AND (CAST(?3 AS TEXT) = 'all' OR n.kind IN ('ticket.mentioned', 'doc.mentioned'))
-  -- A secret finding's notice stays in the inbox: mail leaves the instance (ADR 0283). An agent's ask expires in the
-  -- 15 minutes a notice waits before it is mailed (ADR 0302), so its mail could only arrive too late.
-  AND n.kind NOT IN ('secret_scan.found', 'chat.agent_asked')
-  AND (n.workspace_id = '' OR n.workspace_id IN (SELECT value FROM json_each(?4)))
-  AND (NOT EXISTS (SELECT 1 FROM projects p WHERE p.id NOT IN (SELECT value FROM json_each(?5)))
-       OR COALESCE(CASE n.subject_type WHEN 'ticket' THEN (SELECT t.project_id FROM tickets t WHERE t.id = n.subject_id)
-         WHEN 'doc' THEN (SELECT d.project_id FROM docs d WHERE d.id = n.subject_id)
-         WHEN 'memory' THEN (SELECT m.project_id FROM memories m WHERE m.id = n.subject_id)
-         WHEN 'stack' THEN (SELECT st.project_id FROM stacks st WHERE st.id = n.subject_id)
-         WHEN 'interview' THEN n.subject_id WHEN 'shipped' THEN n.subject_id WHEN 'secret_findings' THEN n.subject_id END, '') IN (SELECT '' UNION ALL SELECT value FROM json_each(?5)))
+WHERE n.id IN (SELECT value FROM json_each(?1))
 ORDER BY n.created_at, n.id
-LIMIT ?6
 `
-
-type ListMissedMailItemsParams struct {
-	UserID       string
-	After        int64
-	Level        string
-	WorkspaceIds interface{}
-	ProjectIds   interface{}
-	PageLimit    int64
-}
 
 type ListMissedMailItemsRow struct {
 	ID             string
@@ -456,20 +435,11 @@ type ListMissedMailItemsRow struct {
 	AcknowledgedAt int64
 }
 
-// One person's unread items newer than mailed_through, oldest first, with their workspace's slug for the inbox link. It
-// leaves out what their inbox hides, a notice from a workspace they left or about a project they cannot open, with
-// ListNotificationsPage's scoped predicate (ADR 0140), read at send time.
+// The items MissedItems picked, oldest first, with their workspace's slug for the inbox link.
 // acknowledged_at is when a person acknowledged the open episode a stack notice announced (ADR 0259), 0 for none: an
 // outage's by its service, which the notice's title leads with, an error-rate episode by its stack, which holds one.
-func (q *Queries) ListMissedMailItems(ctx context.Context, arg ListMissedMailItemsParams) ([]ListMissedMailItemsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listMissedMailItems,
-		arg.UserID,
-		arg.After,
-		arg.Level,
-		arg.WorkspaceIds,
-		arg.ProjectIds,
-		arg.PageLimit,
-	)
+func (q *Queries) ListMissedMailItems(ctx context.Context, ids interface{}) ([]ListMissedMailItemsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMissedMailItems, ids)
 	if err != nil {
 		return nil, err
 	}

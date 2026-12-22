@@ -49,92 +49,6 @@ func (q *Queries) BumpUnreadNotification(ctx context.Context, arg BumpUnreadNoti
 	return result.RowsAffected()
 }
 
-const countNotificationsPage = `-- name: CountNotificationsPage :one
-SELECT COUNT(*)
-FROM notifications n
-WHERE n.user_id = ?1 AND (?2 = '' OR n.workspace_id = ?2)
-  AND (NOT ?3 OR n.read = 0)
-  AND (NOT ?4 OR n.workspace_id = '' OR n.workspace_id IN (SELECT value FROM json_each(?5)))
-  AND (NOT ?4
-       OR NOT EXISTS (SELECT 1 FROM projects p WHERE p.id NOT IN (SELECT value FROM json_each(?6)))
-       OR COALESCE(CASE n.subject_type WHEN 'ticket' THEN (SELECT t.project_id FROM tickets t WHERE t.id = n.subject_id)
-         WHEN 'doc' THEN (SELECT d.project_id FROM docs d WHERE d.id = n.subject_id)
-         WHEN 'memory' THEN (SELECT m.project_id FROM memories m WHERE m.id = n.subject_id)
-         WHEN 'stack' THEN (SELECT st.project_id FROM stacks st WHERE st.id = n.subject_id)
-         WHEN 'interview' THEN n.subject_id WHEN 'shipped' THEN n.subject_id WHEN 'secret_findings' THEN n.subject_id END, '') IN (SELECT '' UNION ALL SELECT value FROM json_each(?6)))
-`
-
-type CountNotificationsPageParams struct {
-	UserID       string
-	WorkspaceID  interface{}
-	UnreadOnly   interface{}
-	Scoped       interface{}
-	WorkspaceIds interface{}
-	ProjectIds   interface{}
-}
-
-// How many notifications ListNotificationsPage pages over, under the same filters.
-func (q *Queries) CountNotificationsPage(ctx context.Context, arg CountNotificationsPageParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countNotificationsPage,
-		arg.UserID,
-		arg.WorkspaceID,
-		arg.UnreadOnly,
-		arg.Scoped,
-		arg.WorkspaceIds,
-		arg.ProjectIds,
-	)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countUnreadNotificationsByProject = `-- name: CountUnreadNotificationsByProject :many
-SELECT n.workspace_id, CAST(COALESCE(t.project_id, d.project_id, m.project_id, st.project_id, CASE n.subject_type WHEN 'interview' THEN n.subject_id WHEN 'shipped' THEN n.subject_id WHEN 'secret_findings' THEN n.subject_id END, '') AS TEXT) AS project_id, COUNT(*) AS unread
-FROM notifications n INDEXED BY idx_notifications_user_unread
-LEFT JOIN docs d ON n.subject_type = 'doc' AND d.id = n.subject_id
-LEFT JOIN tickets t ON n.subject_type = 'ticket' AND t.id = n.subject_id
-LEFT JOIN memories m ON n.subject_type = 'memory' AND m.id = n.subject_id
-LEFT JOIN stacks st ON n.subject_type = 'stack' AND st.id = n.subject_id
-WHERE n.user_id = ?1 AND n.read = 0 AND (?2 = '' OR n.workspace_id = ?2)
-  AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = n.workspace_id AND w.archived_at IS NOT NULL)
-GROUP BY n.workspace_id, 2
-`
-
-type CountUnreadNotificationsByProjectParams struct {
-	UserID      string
-	WorkspaceID interface{}
-}
-
-type CountUnreadNotificationsByProjectRow struct {
-	WorkspaceID string
-	ProjectID   string
-	Unread      int64
-}
-
-// Without table statistics SQLite reads every notification the user has, read ones included, through the inbox index.
-func (q *Queries) CountUnreadNotificationsByProject(ctx context.Context, arg CountUnreadNotificationsByProjectParams) ([]CountUnreadNotificationsByProjectRow, error) {
-	rows, err := q.db.QueryContext(ctx, countUnreadNotificationsByProject, arg.UserID, arg.WorkspaceID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []CountUnreadNotificationsByProjectRow
-	for rows.Next() {
-		var i CountUnreadNotificationsByProjectRow
-		if err := rows.Scan(&i.WorkspaceID, &i.ProjectID, &i.Unread); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const createNotificationIfAbsent = `-- name: CreateNotificationIfAbsent :execrows
 INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, read_at, created_at)
 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
@@ -201,73 +115,32 @@ func (q *Queries) DeleteNotificationsReadBefore(ctx context.Context, readAt sql.
 	return result.RowsAffected()
 }
 
-const listNotificationsPage = `-- name: ListNotificationsPage :many
+const listNotificationsByIDs = `-- name: ListNotificationsByIDs :many
 SELECT n.id, n.user_id, n.kind, n.subject_type, n.subject_id, n.subject_title, n.read, n.created_at, n.workspace_id, n.read_at,
        CAST(COALESCE((SELECT f.id FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), '') AS TEXT) AS folder_id,
        CAST(COALESCE((SELECT f.name FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), '') AS TEXT) AS folder_name,
-       CAST(COALESCE((SELECT f.is_default FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), 0) AS INTEGER) AS folder_is_default,
-       CAST(COALESCE(CASE n.subject_type WHEN 'ticket' THEN (SELECT t.project_id FROM tickets t WHERE t.id = n.subject_id)
-         WHEN 'doc' THEN (SELECT d.project_id FROM docs d WHERE d.id = n.subject_id)
-         WHEN 'memory' THEN (SELECT m.project_id FROM memories m WHERE m.id = n.subject_id)
-         WHEN 'stack' THEN (SELECT st.project_id FROM stacks st WHERE st.id = n.subject_id)
-         WHEN 'interview' THEN n.subject_id WHEN 'shipped' THEN n.subject_id WHEN 'secret_findings' THEN n.subject_id END, '') AS TEXT) AS project_id
+       CAST(COALESCE((SELECT f.is_default FROM docs d JOIN doc_folders f ON f.id = d.folder_id WHERE n.subject_type = 'doc' AND d.id = n.subject_id), 0) AS INTEGER) AS folder_is_default
 FROM notifications n
-WHERE n.user_id = ?1 AND (?2 = '' OR n.workspace_id = ?2)
-  AND (NOT ?3 OR n.read = 0)
-  AND (NOT ?4 OR n.workspace_id = '' OR n.workspace_id IN (SELECT value FROM json_each(?5)))
-  AND (NOT ?4
-       OR NOT EXISTS (SELECT 1 FROM projects p WHERE p.id NOT IN (SELECT value FROM json_each(?6)))
-       OR COALESCE(CASE n.subject_type WHEN 'ticket' THEN (SELECT t.project_id FROM tickets t WHERE t.id = n.subject_id)
-         WHEN 'doc' THEN (SELECT d.project_id FROM docs d WHERE d.id = n.subject_id)
-         WHEN 'memory' THEN (SELECT m.project_id FROM memories m WHERE m.id = n.subject_id)
-         WHEN 'stack' THEN (SELECT st.project_id FROM stacks st WHERE st.id = n.subject_id)
-         WHEN 'interview' THEN n.subject_id WHEN 'shipped' THEN n.subject_id WHEN 'secret_findings' THEN n.subject_id END, '') IN (SELECT '' UNION ALL SELECT value FROM json_each(?6)))
-ORDER BY n.created_at DESC, n.id DESC
-LIMIT ?8 OFFSET ?7
+WHERE n.id IN (SELECT value FROM json_each(?1))
 `
 
-type ListNotificationsPageParams struct {
-	UserID       string
-	WorkspaceID  interface{}
-	UnreadOnly   interface{}
-	Scoped       interface{}
-	WorkspaceIds interface{}
-	ProjectIds   interface{}
-	PageOffset   int64
-	PageLimit    int64
-}
-
-type ListNotificationsPageRow struct {
+type ListNotificationsByIDsRow struct {
 	Notification    Notification
 	FolderID        string
 	FolderName      string
 	FolderIsDefault int64
-	ProjectID       string
 }
 
-// An empty workspace_id lists every workspace. A doc's folder and the subject's project are read at read time, never
-// stored on the row, because a doc or ticket can move after the notice was sent. scoped leaves out a notice from a
-// workspace the reader left or about a project they cannot open (ADR 0140); when they open every project the subject is
-// never looked up, and otherwise each row looks up its own subject's table only. The folder is read for the page's rows
-// alone.
-func (q *Queries) ListNotificationsPage(ctx context.Context, arg ListNotificationsPageParams) ([]ListNotificationsPageRow, error) {
-	rows, err := q.db.QueryContext(ctx, listNotificationsPage,
-		arg.UserID,
-		arg.WorkspaceID,
-		arg.UnreadOnly,
-		arg.Scoped,
-		arg.WorkspaceIds,
-		arg.ProjectIds,
-		arg.PageOffset,
-		arg.PageLimit,
-	)
+// A doc's folder is read at read time, never stored on the row, because a doc can move after the notice was sent.
+func (q *Queries) ListNotificationsByIDs(ctx context.Context, ids interface{}) ([]ListNotificationsByIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNotificationsByIDs, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListNotificationsPageRow
+	var items []ListNotificationsByIDsRow
 	for rows.Next() {
-		var i ListNotificationsPageRow
+		var i ListNotificationsByIDsRow
 		if err := rows.Scan(
 			&i.Notification.ID,
 			&i.Notification.UserID,
@@ -282,7 +155,6 @@ func (q *Queries) ListNotificationsPage(ctx context.Context, arg ListNotificatio
 			&i.FolderID,
 			&i.FolderName,
 			&i.FolderIsDefault,
-			&i.ProjectID,
 		); err != nil {
 			return nil, err
 		}
