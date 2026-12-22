@@ -81,8 +81,12 @@ export const useSetParent = () =>
 export const useRemoveParent = () =>
   useLinkMutation(requires("tickets:write", ({ id }: { id: string }) => api.delete(`/api/tickets/${id}/parent`)), "Parent unlinked");
 
+// Every ticket a set shows; the merged ones are absent from an older server.
 export const linkedTickets = (set: TicketLinkSet): LinkedTicket[] =>
-  [set.found_in, set.parent, ...set.bugs_found, ...set.blocked_by, ...set.blocks, ...set.children].filter((t): t is LinkedTicket => !!t);
+  [
+    set.found_in, set.parent, set.merged_into, set.merge_proposed_into,
+    ...set.bugs_found, ...set.blocked_by, ...set.blocks, ...set.children, ...(set.merged_from ?? []),
+  ].filter((t): t is LinkedTicket => !!t);
 
 // A column's stage moved or the column went: the link sets naming a ticket in it, and the board's blockers, refetch.
 export const stageMoved = (client: QueryClient, statusId: string) =>

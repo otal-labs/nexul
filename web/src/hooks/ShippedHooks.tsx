@@ -1,10 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
-import type { LiveFollower } from "@/lib/live";
+import { followEach, refetchHolding, type LiveFollower } from "@/lib/live";
+import type { Ticket } from "@/models/Ticket";
 import type { Shipped, ShippedWindow } from "@nexul/client-core/shipped";
 
 export const getShippedKey = "getShipped";
@@ -31,6 +32,25 @@ export const useSetShippedDigest = () => {
     onSuccess: (state) => client.setQueryData([getShippedDigestKey], state),
     onError: (error) => toast.error(errorMessage(error)),
   });
+};
+
+const refetchListing = (client: QueryClient, ids: string[]) =>
+  refetchHolding(client, [getShippedKey], ({ tickets }: Shipped) => tickets.some((t) => ids.includes(t.id)));
+
+export const shippedFollower: LiveFollower = {
+  // A finished or moved ticket may join its project's list or leave it.
+  ...followEach(["ticket.finished", "ticket.status_changed"], ({ ticket }: { ticket: Ticket }, { client }) =>
+    client.invalidateQueries({ queryKey: [getShippedKey, ticket.project_id] }),
+  ),
+  // A body save arrives every few seconds, so only another title rereads the list.
+  "ticket.updated": ({ ticket }: { ticket: Ticket }, { client }) =>
+    refetchHolding(client, [getShippedKey], ({ tickets }: Shipped) => tickets.some((t) => t.id === ticket.id && t.title !== ticket.title)),
+  "ticket.deleted": ({ id }: { id: string }, { client }) => refetchListing(client, [id]),
+  "ticket.evidence_changed": ({ ticket_id: id }: { ticket_id: string }, { client }) => refetchListing(client, [id]),
+  "ticket.project_changed": ({ ticket_id: id }: { ticket_id: string }, { client }) => refetchListing(client, [id]),
+  ...followEach(["ticket.merged", "ticket.unmerged"], ({ ticket_id, into_id }: { ticket_id: string; into_id: string }, { client }) =>
+    refetchListing(client, [ticket_id, into_id]),
+  ),
 };
 
 // Reaches only the switch's owner, so their other tabs follow a change from the phone.
