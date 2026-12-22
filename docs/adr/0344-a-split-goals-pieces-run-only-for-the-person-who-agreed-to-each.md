@@ -36,8 +36,8 @@ How it runs:
 - **A failed or stuck piece pauses what it blocks** by leaving it blocked: a blocker clears when its pull request merges or
   it is done, never because its run ended. The goal's read names the piece that holds the others up.
 - **Everything is taken back**: the approval, one yes, the standing yes, one queued run, each dropping what is still only
-  queued. A yes also ends, for good, when the piece gets another developer or leaves the goal (by triggers, so whatever
-  write does it), when the approval names another play, and when any run starts on the piece after it. A closed account's
+  queued. A yes also ends, for good, when the piece gets another developer or leaves the goal, which merging the goal into
+  another ticket and undoing that do too (by triggers, so whatever write does it), when the approval names another play, and when any run starts on the piece after it. A closed account's
   never counts. A queued run is checked again at the front for all of this and for blockers. Taking a yes back on a piece
   keeps the person's standing one off it too (`goal_run_refusals`). A run going is its starter's to stop.
 - **The goal's state is one read** for any number of pieces, on the ticket's Sub-tickets section and, for agents, on
