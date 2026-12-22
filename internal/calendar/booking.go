@@ -264,8 +264,9 @@ func (b *BookingPage) Slots(now, from, to time.Time, busy []Occurrence) []time.T
 		from = earliest
 	}
 	var out []time.Time
-	day := time.Date(from.In(loc).Year(), from.In(loc).Month(), from.In(loc).Day(), 0, 0, 0, 0, loc)
-	for ; day.Before(to); day = day.AddDate(0, 0, 1) {
+	// Walked at noon, which every day has: where clocks go forward at midnight, one has no midnight.
+	day := time.Date(from.In(loc).Year(), from.In(loc).Month(), from.In(loc).Day(), 12, 0, 0, 0, loc)
+	for ; day.Before(to.AddDate(0, 0, 1)); day = day.AddDate(0, 0, 1) {
 		for _, w := range b.Hours {
 			if int(day.Weekday()) != w.Day {
 				continue

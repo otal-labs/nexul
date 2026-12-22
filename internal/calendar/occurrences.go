@@ -180,9 +180,10 @@ func dueReminderAt(dueOn, timezone string) (remind, dueEnd time.Time, ok bool) {
 	if err != nil || timezone == "" {
 		loc = time.UTC
 	}
-	day, err := time.ParseInLocation(time.DateOnly, dueOn, loc)
+	day, err := time.Parse(time.DateOnly, dueOn)
 	if err != nil {
 		return time.Time{}, time.Time{}, false
 	}
-	return day.AddDate(0, 0, -1).Add(9 * time.Hour), day.AddDate(0, 0, 1), true
+	y, m, d := day.Date()
+	return time.Date(y, m, d-1, 9, 0, 0, 0, loc), time.Date(y, m, d+1, 0, 0, 0, 0, loc), true
 }
