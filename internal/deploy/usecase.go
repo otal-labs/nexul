@@ -15,6 +15,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
@@ -390,7 +391,7 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 	if err := s.checkNotTestsRepo(ctx, stack); err != nil {
 		return nil, fmt.Errorf("deploy %s: %w", stack.Name, err)
 	}
-	kind := KindDeploy
+	kind, repository := KindDeploy, ""
 	if req.Ref != "" {
 		if err := s.requireBuild(ctx, stack); err != nil {
 			return nil, err
@@ -398,7 +399,7 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 		if err := s.checkRepoIsOurs(ctx, stack); err != nil {
 			return nil, fmt.Errorf("deploy %s: %w", stack.Name, err)
 		}
-		kind = KindBuild
+		kind, repository = KindBuild, stack.BuildSource.repository()
 	}
 	active, err := s.repo.HasActive(ctx, stack.ID)
 	if err != nil {
@@ -413,7 +414,7 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 	now := s.now().UTC()
 	d := &Deploy{
 		ID: ids.New(), StackID: stack.ID, ServiceID: stack.ID, Service: stack.Name, Target: stack.Machine,
-		Image: req.Image, Ref: req.Ref, Kind: kind, Status: StatusPending, Strategy: stack.Strategy,
+		Image: req.Image, Ref: req.Ref, Repository: repository, Kind: kind, Status: StatusPending, Strategy: stack.Strategy,
 		TriggeredBy: req.TriggeredBy, RuleID: req.RuleID, RuleName: req.RuleName,
 		TicketID: req.TicketID, PRNumber: req.PRNumber,
 		CreatedAt: now, UpdatedAt: now,
@@ -508,6 +509,9 @@ func (s *Service) Retry(ctx context.Context, id, triggeredBy string) (*Deploy, e
 	if failed.StackID == "" {
 		return nil, fmt.Errorf("%w: the stack of deploy %s was deleted", apperrs.ErrConflict, id)
 	}
+	if err := s.checkBuiltFromHere(ctx, failed); err != nil {
+		return nil, fmt.Errorf("retry deploy %s: %w", id, err)
+	}
 	req := DeployRequest{StackID: failed.StackID, Image: failed.Image, Ref: cmp.Or(failed.Commit, failed.Ref), TriggeredBy: triggeredBy}
 	stack, err := s.stacks.GetByID(ctx, failed.StackID)
 	if err != nil {
@@ -578,7 +582,27 @@ func (s *Service) rollbackTarget(ctx context.Context, stackID string) (*Deploy, 
 	if to.Image == "" && to.builtCommit() == "" {
 		return nil, fmt.Errorf("%w: the last healthy deploy of %s did not record its commit; build and deploy an earlier ref instead", apperrs.ErrConflict, to.Service)
 	}
+	if err := s.checkBuiltFromHere(ctx, to); err != nil {
+		return nil, err
+	}
 	return to, nil
+}
+
+// checkBuiltFromHere refuses to build d's commit again once its stack builds from another repository, which does not have it.
+// A deploy that did not record its repository passes: a commit another repository lacks fails to check out, with what runs left alone.
+func (s *Service) checkBuiltFromHere(ctx context.Context, d *Deploy) error {
+	if d.Repository == "" || d.Image != "" || d.builtCommit() == "" {
+		return nil
+	}
+	stack, err := s.stacks.GetByID(ctx, d.StackID)
+	if err != nil {
+		return fmt.Errorf("get stack %s: %w", d.StackID, err)
+	}
+	if now := stack.BuildSource.repository(); now != "" && !strings.EqualFold(now, d.Repository) {
+		return fmt.Errorf("%w: commit %.7s is of %s, and %s builds from %s now; point it back at %s first, or build and deploy a commit of %s",
+			apperrs.ErrConflict, d.builtCommit(), d.Repository, stack.Name, now, d.Repository, now)
+	}
+	return nil
 }
 
 // Rollback deploys the version rollbackTarget names as a normal record, so provenance tracks the acting user: its image, or for a
@@ -599,6 +623,9 @@ func (s *Service) Rollback(ctx context.Context, stackID, triggeredBy string) (*D
 		return nil, err
 	}
 	line := LogLine{TS: s.now().UnixMilli(), Text: fmt.Sprintf("rollback to commit %.7s, which deploy %s ran: building it again, with the stack's settings as they are now", d.Ref, to.ID)}
+	if to.Repository == "" {
+		line.Text += fmt.Sprintf("; that deploy did not record its repository, so the commit is looked for in %s", d.Repository)
+	}
 	if err := s.repo.AppendLogLines(ctx, d.ID, []LogLine{line}); err != nil {
 		logging.FromCtx(ctx).Warn("rollback not named in its log", "deploy_id", d.ID, "error", err)
 	}
@@ -1675,6 +1702,8 @@ type StackDeployPage struct {
 	LastHealthy *Deploy   `json:"last_healthy"`
 	// RollbackTo is what Rollback goes back to, nil when there is nothing it can.
 	RollbackTo *Deploy `json:"rollback_to"`
+	// RollbackRefused is why there is a version to go back to and Rollback can't.
+	RollbackRefused string `json:"rollback_refused,omitempty"`
 }
 
 // PageStackDeploys returns one window of a stack's deploys, newest first, and its last healthy deploy from an indexed
@@ -1695,7 +1724,11 @@ func (s *Service) PageStackDeploys(ctx context.Context, stackID string, status S
 	if err != nil && !errors.Is(err, apperrs.ErrNotFound) && !errors.Is(err, apperrs.ErrConflict) {
 		return StackDeployPage{}, fmt.Errorf("list deploys for stack %s: %w", stackID, err)
 	}
-	return StackDeployPage{Items: ds, Total: total, LastHealthy: last, RollbackTo: to}, nil
+	page := StackDeployPage{Items: ds, Total: total, LastHealthy: last, RollbackTo: to}
+	if errors.Is(err, apperrs.ErrConflict) {
+		page.RollbackRefused = httpx.Message(err)
+	}
+	return page, nil
 }
 
 // ListByStatus returns deploys in one state, newest first.

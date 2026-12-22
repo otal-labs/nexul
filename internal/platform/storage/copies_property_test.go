@@ -96,6 +96,7 @@ func newCopies(t *testing.T) *copies {
 		c.put(t, "github_issue_sync", map[string]any{"project_id": project, "owner": owner, "repo": name})
 		c.put(t, "secret_scans", map[string]any{"project_id": project, "owner": owner, "repo": name})
 		c.put(t, "secret_findings", map[string]any{"project_id": project, "owner": owner, "repo": name})
+		c.put(t, "deploys", map[string]any{"repository": full, "status": "healthy"})
 		c.put(t, "docs_git_mirrors", map[string]any{"project_id": project, "repository": full})
 		c.put(t, "code_reviews", map[string]any{"repo": full, "status": "pending"})
 		c.put(t, "ci_reports", map[string]any{"project_id": project, "repository": full})

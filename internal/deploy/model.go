@@ -86,6 +86,8 @@ type Deploy struct {
 	Ref     string `json:"ref,omitempty"`
 	// Commit is empty until the runner reports it, and for an image deploy.
 	Commit string `json:"commit,omitempty"`
+	// Repository is the owner/name a build was started from; empty for an image and for a deploy from before it was kept.
+	Repository string `json:"repository,omitempty"`
 	// TriggeredBy/RuleID/RuleName/TicketID/PRNumber record who/what triggered the deploy.
 	TriggeredBy string    `json:"triggered_by,omitempty"`
 	RuleID      string    `json:"rule_id,omitempty"`
@@ -336,6 +338,14 @@ type BuildSource struct {
 // Buildable reports a Dockerfile/compose file is set, vs. an "image-only" source matching branch-deploy pushes only.
 func (bs *BuildSource) Buildable() bool {
 	return bs != nil && (bs.Dockerfile != "" || bs.ComposePath != "")
+}
+
+// repository is the owner/name it builds from, empty when it names none.
+func (bs *BuildSource) repository() string {
+	if bs == nil || bs.RepoOwner == "" || bs.RepoName == "" {
+		return ""
+	}
+	return bs.RepoOwner + "/" + bs.RepoName
 }
 
 // Stack is a deploy stack definition: a workload on one machine, with a strategy, owned by one project or, for

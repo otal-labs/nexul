@@ -13,6 +13,8 @@ export const pagedDeploys =
     if (!match) return get(url, ...rest);
     const q = new URLSearchParams(match[2]);
     const { data } = await get(match[1]!, ...rest);
+    // A window a test wrote out itself, for what a history does not say.
+    if (data && typeof data === "object" && "items" in data) return { data };
     const history = [...(Array.isArray(data) ? (data as Row[]) : [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
     const kept = history.filter((d) => !q.get("status") || d.status === q.get("status"));
     const offset = Number(q.get("offset") ?? 0);

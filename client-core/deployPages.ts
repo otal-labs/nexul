@@ -5,6 +5,8 @@ export interface DeployPage<D> {
   last_healthy: D | null;
   // What Rollback goes back to; absent or null when the server would refuse it.
   rollback_to?: D | null;
+  // Why the server refuses to go back though there is a version to go back to.
+  rollback_refused?: string;
 }
 
 // A screen of rows; the newest are the ones read after a deploy.

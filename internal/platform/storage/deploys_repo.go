@@ -46,6 +46,7 @@ func (r *DeploysRepo) Create(ctx context.Context, d *deploy.Deploy, evts ...even
 			UpdatedAt:   d.UpdatedAt.Unix(),
 			Address:     d.Address,
 			Ref:         d.Ref,
+			Repository:  d.Repository,
 		})
 		if err != nil {
 			return fmt.Errorf("insert deploy %s: %w", d.ID, classifyWriteErr(err))
@@ -311,6 +312,7 @@ func toDeploy(row sqlcgen.Deploy) *deploy.Deploy {
 		Address:     row.Address,
 		Ref:         row.Ref,
 		Commit:      row.CommitSha,
+		Repository:  row.Repository,
 		TriggeredBy: row.TriggeredBy,
 		RuleID:      row.RuleID,
 		RuleName:    row.RuleName,

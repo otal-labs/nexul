@@ -1,7 +1,7 @@
 -- name: CreateDeploy :exec
 INSERT INTO deploys (id, kind, stack_id, service_id, service, target, image, status, strategy,
-    triggered_by, rule_id, rule_name, ticket_id, pr_number, created_at, updated_at, address, ref)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    triggered_by, rule_id, rule_name, ticket_id, pr_number, created_at, updated_at, address, ref, repository)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetDeploy :one
 SELECT * FROM deploys WHERE id = ?;
