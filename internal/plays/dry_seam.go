@@ -291,6 +291,9 @@ func (t dryTrails) ClaimTrail(context.Context, string, TrailState, TrailState) (
 	return true, nil
 }
 
+// ListAnsweredWaiting is empty, so a dry run lets no real run go on.
+func (t dryTrails) ListAnsweredWaiting(context.Context) ([]*Trail, error) { return nil, nil }
+
 func (t dryTrails) MarkQuestionReminded(context.Context, string, time.Time, time.Time, eventbus.OutboxEvent) (bool, error) {
 	t.rec.wrote("MarkQuestionReminded")
 	return false, nil

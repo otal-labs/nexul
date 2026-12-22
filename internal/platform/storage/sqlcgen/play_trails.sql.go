@@ -367,6 +367,71 @@ func (q *Queries) ListActivePlayTrailsByTargets(ctx context.Context, arg ListAct
 	return items, nil
 }
 
+const listAnsweredWaitingPlayTrails = `-- name: ListAnsweredWaitingPlayTrails :many
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs FROM play_trails
+WHERE state = 'waiting' AND question IS NOT NULL AND json_extract(question, '$.answer') IS NOT NULL
+ORDER BY json_extract(question, '$.asked_at'), id
+`
+
+// Served by idx_play_trails_waiting: the runs whose answer waits for the resource they share, longest asked first.
+func (q *Queries) ListAnsweredWaitingPlayTrails(ctx context.Context) ([]PlayTrail, error) {
+	rows, err := q.db.QueryContext(ctx, listAnsweredWaitingPlayTrails)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlayTrail
+	for rows.Next() {
+		var i PlayTrail
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.PlayID,
+			&i.PlayLabel,
+			&i.TargetType,
+			&i.TargetID,
+			&i.ProjectID,
+			&i.ConversationID,
+			&i.StarterID,
+			&i.Via,
+			&i.SelectedMemoryIds,
+			&i.CustomInstructions,
+			&i.HarnessSessionID,
+			&i.State,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.LastError,
+			&i.ReplyMessageID,
+			&i.Activity,
+			&i.ComputerID,
+			&i.Provider,
+			&i.Model,
+			&i.Question,
+			&i.FailureReason,
+			&i.ModelOptions,
+			&i.HarnessProjectID,
+			&i.Worktree,
+			&i.PassedOver,
+			&i.InstructionsVersion,
+			&i.Toolset,
+			&i.HeldTo,
+			&i.QuestionRemindedAt,
+			&i.TeammatesSteer,
+			&i.Inputs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEndedPlayTrailsWithRunningRound = `-- name: ListEndedPlayTrailsWithRunningRound :many
 SELECT t.id, t.workspace_id, t.play_id, t.play_label, t.target_type, t.target_id, t.project_id, t.conversation_id, t.starter_id, t.via, t.selected_memory_ids, t.custom_instructions, t.harness_session_id, t.state, t.started_at, t.ended_at, t.last_error, t.reply_message_id, t.activity, t.computer_id, t.provider, t.model, t.question, t.failure_reason, t.model_options, t.harness_project_id, t.worktree, t.passed_over, t.instructions_version, t.toolset, t.held_to, t.question_reminded_at, t.teammates_steer, t.inputs FROM play_trails t JOIN doc_clarification_rounds r ON r.trail_id = t.id
 WHERE r.running = 1 AND t.state IN ('done', 'failed', 'interrupted')
@@ -841,7 +906,8 @@ func (q *Queries) ListTrailMemoryReads(ctx context.Context, trailID string) ([]L
 }
 
 const listWaitingPlayQuestions = `-- name: ListWaitingPlayQuestions :many
-SELECT id, question, question_reminded_at FROM play_trails WHERE state = 'waiting' AND question IS NOT NULL
+SELECT id, question, question_reminded_at FROM play_trails
+WHERE state = 'waiting' AND question IS NOT NULL AND json_extract(question, '$.answer') IS NULL
 `
 
 type ListWaitingPlayQuestionsRow struct {

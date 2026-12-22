@@ -1,5 +1,6 @@
 import { personLabel } from "@nexul/client-core/person";
 import { claimTitle, type TicketClaim } from "@nexul/client-core/ticketClaim";
+import { runDoing } from "@nexul/client-core/trail";
 import { useState } from "react";
 
 import { InlineNotice } from "@/components/InlineNotice";
@@ -21,12 +22,14 @@ interface ActiveRunLineProps {
 // Sits where the person types: a run's save replaces the body, so who runs it and since when belongs beside the text.
 export const ActiveRunLine = ({ targetType, targetId, claim }: ActiveRunLineProps) => {
   const trail = useActiveTrail(targetType, targetId);
-  const waiting = usePlayRunStore((s) => trail !== undefined && (s.frames[trail.id]?.state ?? trail.state) === "waiting");
+  const doing = usePlayRunStore((s) => {
+    const run = trail && (s.frames[trail.id] ?? trail);
+    return run && runDoing(run.state, run.question, targetType);
+  });
   const starter = usePerson(trail?.starter_id ?? "");
   const [open, setOpen] = useState(false);
   if (!trail && claim?.until) return <InlineNotice tone="info" title={claimTitle(claim)} />;
   if (!trail) return null;
-  const doing = waiting ? "is waiting for an answer" : `is working on this ${targetType}`;
   return (
     <>
       <InlineNotice tone="info" title={`${trail.play_label} ${doing}`}>

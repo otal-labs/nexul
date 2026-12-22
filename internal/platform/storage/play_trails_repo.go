@@ -257,6 +257,14 @@ func (r *PlayTrailsRepo) LatestTrailInConversation(ctx context.Context, conversa
 	return toTrail(row)
 }
 
+func (r *PlayTrailsRepo) ListAnsweredWaiting(ctx context.Context) ([]*plays.Trail, error) {
+	rows, err := r.q.ListAnsweredWaitingPlayTrails(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list answered runs waiting: %w", err)
+	}
+	return toTrails(rows)
+}
+
 func (r *PlayTrailsRepo) ListRunningTrails(ctx context.Context) ([]*plays.Trail, error) {
 	rows, err := r.q.ListRunningPlayTrails(ctx)
 	if err != nil {

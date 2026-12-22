@@ -22,7 +22,12 @@ a run lands on are the ones every auto play uses.
   and skips what is left.
 - **One at a time.** Any auto play may let one of its runs go at a time, or, naming a resource such as `windows-vm`, one
   at a time across every auto play that names it. A held run waits as "one at a time". A run stopped on a question lets
-  go, since it is not using the resource.
+  go, since it is not using the resource. When its answer comes while another run has the resource, the answer is kept
+  on the run, which goes on waiting and says so; it goes on ahead of the queued runs once the resource is free and its
+  computer can take it, tried again every minute like a queued run. An answer the agent never got, because its computer
+  went away or Nexul restarted, stays on the run the same way. Until
+  2026-12-22 it went on at once, beside the run that had taken the resource. A question answered in T3 Code itself
+  can't be held back: the agent there is already at work.
 - **Setup and teardown are automations.** A sweep publishes `auto_play.sweep_started` and `auto_play.sweep_finished`; an
   automation starts and stops what the runs need. Runs queued while a machine boots wait for its computer to come
   online, as any run does.

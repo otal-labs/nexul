@@ -25,7 +25,7 @@ export const RunRow = memo(({ run, title, tab, first }: RunRowProps) => {
   return (
     <Pressable
       role="button"
-      aria-label={`${title}, ${trailSummary(run.state, run.last_error, run.activity.at(-1))}`}
+      aria-label={`${title}, ${trailSummary(run.state, run.last_error, run.activity.at(-1), run.question)}`}
       onPress={() => router.push(runRoute(tab, run.id))}
       className={cn("min-h-[52px] flex-row items-center gap-3 px-4 py-2.5 active:bg-accent", !first && "border-t border-border")}
     >
@@ -35,7 +35,7 @@ export const RunRow = memo(({ run, title, tab, first }: RunRowProps) => {
           {title}
         </Text>
         <Text numberOfLines={1} className="text-row text-muted-foreground">
-          {trailSummary(run.state, run.last_error, run.activity.at(-1))}
+          {trailSummary(run.state, run.last_error, run.activity.at(-1), run.question)}
         </Text>
       </View>
       <Text className="font-mono text-xs text-muted-foreground">

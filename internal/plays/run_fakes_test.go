@@ -207,6 +207,19 @@ func (f *fakeTrailRepo) ListActiveTrailsByTargets(_ context.Context, targetType 
 	return out, nil
 }
 
+func (f *fakeTrailRepo) ListAnsweredWaiting(context.Context) ([]*Trail, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []*Trail
+	for _, t := range f.byID {
+		if t.State == TrailWaiting && t.Question != nil && t.Question.Answer != nil {
+			cp := *t
+			out = append(out, &cp)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeTrailRepo) ListWaitingQuestions(_ context.Context) ([]WaitingQuestion, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

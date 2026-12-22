@@ -486,26 +486,49 @@ func (r *Runner) Answer(own identity.OwnDevice, trailID string, answer harness.Q
 	if trail.State != TrailWaiting || trail.Question == nil {
 		return nil, fmt.Errorf("%w: the run is not waiting for an answer", apperrs.ErrConflict)
 	}
-	body := answer.Summary(&trail.Question.Question)
-	// The answer is posted only once a turn has it, so a refused answer leaves no message behind to retry over.
-	if o := r.run(trailID); o != nil {
-		err := o.answer(ctx, answer)
-		if err == nil {
-			if _, err := r.threads.PostMessage(ctx, trail.ConversationID, actor, body); err != nil {
-				r.log.Warn("plays: answer delivered but its message did not post", "trail", trailID, "error", err)
-			}
-			r.recordFollowUps(ctx, trail, actor, answer)
-			return r.trails.GetTrail(ctx, trailID)
-		}
-		if !errors.Is(err, errTurnGone) {
-			return nil, err
-		}
+	if trail.Question.Answer != nil {
+		return nil, errAnsweredAlready
 	}
-	return r.resumeParked(ctx, trail, actor, body, answer)
+	body := answer.Summary(&trail.Question.Question)
+	free, held, lockKey, err := r.trailLock(ctx, trailID)
+	if err != nil {
+		return nil, err
+	}
+	defer free()
+	if held {
+		return r.keepAnswer(ctx, trail, actor, body, lockKey, answer)
+	}
+	// The answer is posted only once a turn has it, so a refused answer leaves no message behind to retry over.
+	asked := *trail // the turn going on writes to trail, its next question included
+	answered, err := r.goOnWith(ctx, trail, body, answer)
+	if err != nil {
+		return nil, err
+	}
+	ctx = context.WithoutCancel(ctx) // the run is going again, whatever becomes of the request
+	r.recordFollowUps(ctx, &asked, actor, answer)
+	if _, err := r.threads.PostMessage(ctx, asked.ConversationID, actor, body); err != nil {
+		r.log.Warn("plays: answer delivered but its message did not post", "trail", trailID, "error", err)
+	}
+	return answered, nil
+}
+
+// goOnWith hands the answer to the run's live turn, or to a fresh one when that turn closed under its question.
+func (r *Runner) goOnWith(ctx context.Context, trail *Trail, body string, answer harness.QuestionAnswer) (*Trail, error) {
+	err := errTurnGone
+	if o := r.run(trail.ID); o != nil {
+		err = o.answer(ctx, answer)
+	}
+	if errors.Is(err, errTurnGone) {
+		return r.resumeParked(ctx, trail, body, answer)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return r.trails.GetTrail(ctx, trail.ID)
 }
 
 // resumeParked starts the fresh turn of a run whose turn closed under its question, once the answer claims the run.
-func (r *Runner) resumeParked(ctx context.Context, trail *Trail, actor, body string, answer harness.QuestionAnswer) (*Trail, error) {
+func (r *Runner) resumeParked(ctx context.Context, trail *Trail, body string, answer harness.QuestionAnswer) (*Trail, error) {
 	trailID := trail.ID
 	tgt, err := r.readTarget(ctx, trail.TargetType, trail.TargetID)
 	if err != nil {
@@ -530,7 +553,6 @@ func (r *Runner) resumeParked(ctx context.Context, trail *Trail, actor, body str
 	trail.State = TrailStarting
 	r.save(ctx, trail)
 	turnID, _ := trail.promptID()
-	r.recordFollowUps(ctx, trail, actor, answer)
 	snapshot := *trail
 	r.startTurn(ctx, trail, tgt.title, agent.TurnRequest{
 		ConversationID: snapshot.ConversationID, ViaUserID: snapshot.StarterID, RequestBody: body, TurnID: turnID,
@@ -538,10 +560,6 @@ func (r *Runner) resumeParked(ctx context.Context, trail *Trail, actor, body str
 		Play:   play,
 		Target: trailTarget(&snapshot),
 	}, true)
-	release()
-	if _, err := r.threads.PostMessage(ctx, snapshot.ConversationID, actor, body); err != nil {
-		r.log.Warn("plays: answer delivered but its message did not post", "trail", trailID, "error", err)
-	}
 	return &snapshot, nil
 }
 

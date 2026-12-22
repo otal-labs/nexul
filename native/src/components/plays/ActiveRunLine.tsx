@@ -4,7 +4,7 @@ import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { personLabel } from "@nexul/client-core/person";
-import { isTrailActive } from "@nexul/client-core/trail";
+import { isTrailActive, runDoing } from "@nexul/client-core/trail";
 
 import { RunStateDot } from "@/components/plays/RunStateDot";
 import { RelativeTime } from "@/components/RelativeTime";
@@ -31,7 +31,7 @@ export const ActiveRunLine = ({ targetType, targetId, tab, className }: ActiveRu
   const { data: runs } = useFetchTargetRuns(targetType, targetId);
   const run = runs?.find((r) => isTrailActive(r.state));
   if (!run) return null;
-  const doing = run.state === "waiting" ? "is waiting for an answer" : `is working on this ${targetType}`;
+  const doing = runDoing(run.state, run.question, targetType);
   const starter = personLabel(person(run.starter_id));
   return (
     <Pressable

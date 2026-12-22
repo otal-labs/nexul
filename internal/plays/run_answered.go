@@ -1,0 +1,178 @@
+package plays
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/otal-labs/nexul/internal/harness"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/logging"
+)
+
+// A run stopped on a question lets go of what it shares with other auto plays (ADR 0179), so another run may be using it
+// when the answer comes. The run then keeps waiting with its answer on it, and the queue lets it go on once that is free.
+
+// errAnsweredAlready refuses a second answer while the first waits its turn.
+var errAnsweredAlready = fmt.Errorf("%w: the question is answered; the run goes on once what it shares is free", apperrs.ErrConflict)
+
+// trailLock is checkLock for the lock the trail's run was queued under, and that lock; "" when it shares nothing.
+func (r *Runner) trailLock(ctx context.Context, trailID string) (free func(), held bool, lockKey string, err error) {
+	if r.queue == nil {
+		return func() {}, false, "", nil
+	}
+	itemID, lockKey, err := r.queue.LockOfTrail(ctx, trailID)
+	if err != nil {
+		return nil, false, "", err
+	}
+	free, held, err = r.checkLock(ctx, itemID, lockKey)
+	return free, held, lockKey, err
+}
+
+// keepAnswer stores the answer on a run whose lock is held, still waiting, and says so in the thread.
+func (r *Runner) keepAnswer(ctx context.Context, trail *Trail, actor, body, lockKey string, answer harness.QuestionAnswer) (*Trail, error) {
+	ctx = context.WithoutCancel(ctx)
+	err := errTurnGone
+	if o := r.run(trail.ID); o != nil {
+		err = o.keepAnswer(answer)
+	}
+	if errors.Is(err, errTurnGone) {
+		err = r.keepParkedAnswer(ctx, trail.ID, answer)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if _, err := r.threads.PostMessage(ctx, trail.ConversationID, actor, body); err != nil {
+		r.log.Warn("plays: answer kept but its message did not post", "trail", trail.ID, "error", err)
+	}
+	if err := r.threads.PostSystemMessage(ctx, trail.ConversationID, trail.StarterID, waitsForLock(lockKey)); err != nil {
+		r.log.Warn("plays: say an answered run waits failed", "trail", trail.ID, "error", err)
+	}
+	r.recordFollowUps(ctx, trail, actor, answer)
+	// What it waits for may have come free before the answer was stored.
+	r.Kick()
+	return r.trails.GetTrail(ctx, trail.ID)
+}
+
+// keepParkedAnswer is keepAnswer for a run whose turn closed under its question.
+func (r *Runner) keepParkedAnswer(ctx context.Context, trailID string, answer harness.QuestionAnswer) error {
+	release, err := r.resumes.acquire(ctx, trailID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	trail, err := r.trails.GetTrail(ctx, trailID)
+	if err != nil {
+		return fmt.Errorf("get trail %s: %w", trailID, err)
+	}
+	if trail.State != TrailWaiting || trail.Question == nil {
+		return fmt.Errorf("%w: the run is not waiting for an answer", apperrs.ErrConflict)
+	}
+	if trail.Question.Answer != nil {
+		return errAnsweredAlready
+	}
+	return r.storeAnswer(ctx, trail, answer)
+}
+
+// storeAnswer writes the kept answer, or leaves the trail as it was when it cannot.
+func (r *Runner) storeAnswer(ctx context.Context, trail *Trail, answer harness.QuestionAnswer) error {
+	question := *trail.Question
+	question.Answer = &answer
+	unanswered := trail.Question
+	trail.Question = &question
+	if err := r.trails.UpdateTrail(ctx, trail); err != nil {
+		trail.Question = unanswered
+		return fmt.Errorf("keep the answer of run %s: %w", trail.ID, err)
+	}
+	r.publishLive(ctx, trail)
+	return nil
+}
+
+// keepAnswer stores the answer on the live turn's trail without handing it to the harness; errTurnGone when the turn no
+// longer waits on the question.
+func (o *trailObserver) keepAnswer(answer harness.QuestionAnswer) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.done.Load() || o.trail.State != TrailWaiting || o.trail.Question == nil || o.trail.Question.Answer != nil {
+		return errTurnGone
+	}
+	return o.r.storeAnswer(o.ctx, o.trail, answer)
+}
+
+// waitsForLock is the thread's line for an answered run that waits for what it shares.
+func waitsForLock(lockKey string) string {
+	what := "the other run of its auto play is done"
+	if parts := strings.SplitN(lockKey, ":", 3); len(parts) == 3 && parts[0] == "resource" {
+		what = parts[2] + " is free"
+	}
+	if strings.HasPrefix(lockKey, "pull_request:") {
+		what = "the other run on its pull request is done"
+	}
+	return "The run goes on with this answer once " + what + "."
+}
+
+// resumeAnswered lets the answered runs whose lock is free go on, ahead of the queued ones: they started first.
+func (r *Runner) resumeAnswered(ctx context.Context, pass *queuePass) error {
+	waiting, err := r.trails.ListAnsweredWaiting(ctx)
+	if err != nil {
+		return err
+	}
+	for _, trail := range waiting {
+		free, held, _, err := r.trailLock(ctx, trail.ID)
+		if err != nil {
+			return err
+		}
+		if !held {
+			r.goOn(ctx, pass, trail)
+		}
+		free()
+	}
+	return nil
+}
+
+// goOn hands a kept answer to the run's turn, or to a fresh one, as Answer would have, once its computer can take it: at
+// boot the queue starts before a runner is back.
+func (r *Runner) goOn(ctx context.Context, pass *queuePass, trail *Trail) {
+	ctx, cancel := context.WithTimeout(identity.WithActor(ctx, identity.Actor{ID: trail.StarterID}), dispatchTimeout)
+	defer cancel()
+	answer := *trail.Question.Answer
+	err := r.reachable(ctx, trail)
+	if err == nil {
+		_, err = r.goOnWith(ctx, trail, answer.Summary(&trail.Question.Question), answer)
+	}
+	if err != nil && !errors.Is(err, apperrs.ErrConflict) {
+		r.log.Warn("plays: let an answered run go on failed, trying again", "trail", trail.ID, "error", err)
+		pass.wakeAt(pass.now.Add(heldRetry))
+	}
+}
+
+// reachable fails while the computer a fresh turn would go to can't take it; a turn still open needs no asking.
+func (r *Runner) reachable(ctx context.Context, trail *Trail) error {
+	to := trailTarget(trail)
+	if to.HarnessProjectID == "" || r.run(trail.ID) != nil {
+		return nil
+	}
+	_, err := r.harness.ResolveRecordedTarget(ctx, trail.StarterID, trail.ProjectID, HarnessChoice{ComputerID: to.ComputerID,
+		HarnessProjectID: to.HarnessProjectID, Worktree: to.Worktree, Provider: to.Provider, Model: to.Model, ModelOptions: to.ModelOptions})
+	return err
+}
+
+// keepsAnswer is whether an answered run's fresh turn ended without the agent ever having the answer: its computer went
+// away, or Nexul restarted before the harness had it.
+func (o *trailObserver) keepsAnswer(result harness.TurnResult) bool {
+	_, answer := o.trail.promptID()
+	return answer && o.trail.State == TrailStarting && (result.Unreached || o.reopened && result.SessionGone)
+}
+
+// waitAgain puts such a run back to waiting with its answer on it, for the queue to try again.
+func (o *trailObserver) waitAgain() {
+	o.trail.State, o.trail.HarnessSessionID = TrailWaiting, o.priorThread
+	o.r.save(o.ctx, o.trail)
+	time.AfterFunc(heldRetry, func() {
+		defer logging.Recover(o.r.log, "play run kept answer")
+		o.r.Kick()
+	})
+}

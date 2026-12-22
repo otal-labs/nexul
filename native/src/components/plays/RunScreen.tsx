@@ -26,7 +26,7 @@ const RunStatus = ({ trail }: { trail: Trail }) => (
   <View className="flex-row items-center gap-2">
     <RunStateDot state={trail.state} />
     <Text numberOfLines={1} className="shrink text-row text-muted-foreground">
-      {trailSummary(trail.state, "", null)}
+      {trailSummary(trail.state, "", null, trail.question)}
     </Text>
     <Text className="font-mono text-xs text-muted-foreground">
       <RelativeTime iso={trail.started_at} />

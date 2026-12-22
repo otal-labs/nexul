@@ -85,6 +85,10 @@ SELECT EXISTS (
       AND (q.status = 'dispatching' OR EXISTS (SELECT 1 FROM play_trails t WHERE t.id = q.trail_id AND t.state IN ('starting', 'running')))
 );
 
+-- name: PlayQueueLockOfTrail :one
+-- The lock a run was queued under, which it asks for again after a question.
+SELECT id, lock_key FROM play_queue WHERE trail_id = sqlc.arg(trail_id) AND trail_id <> '' AND status = 'started' AND lock_key != '' LIMIT 1;
+
 -- name: PlayQueueSweepActiveOnTarget :one
 SELECT EXISTS (
     SELECT 1 FROM play_queue q
