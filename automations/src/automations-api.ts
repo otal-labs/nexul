@@ -36,6 +36,9 @@ export interface AutomationsApi {
   reportManagers(serverUrl: string, credential: string, managers: ManagerReport[]): Promise<void>;
 }
 
+// Polls never overlap, so a request the server never answers must end; long enough for a version's code on a slow line.
+const deadline = (): AbortSignal => AbortSignal.timeout(60_000);
+
 interface AutomationResponse {
   enabled: boolean;
   config_values: unknown;
@@ -52,7 +55,10 @@ interface AssignmentsResponse {
 export const httpAutomationsApi: AutomationsApi = {
   async fetchAssignments(serverUrl, credential) {
     const url = `${serverUrl}/api/automation-hosts/self/assignments`;
-    const res = await fetch(`${url}?version=${encodeURIComponent(hostVersion)}`, { headers: { Authorization: `Bearer ${credential}` } });
+    const res = await fetch(`${url}?version=${encodeURIComponent(hostVersion)}`, {
+      headers: { Authorization: `Bearer ${credential}` },
+      signal: deadline(),
+    });
     if (res.status === 401 && (await res.text()).includes('"automations_host_removed"')) return { removed: true };
     if (!res.ok) throw new Error(`GET ${url} failed: ${res.status}`);
     const body = (await res.json()) as AssignmentsResponse;
@@ -65,6 +71,7 @@ export const httpAutomationsApi: AutomationsApi = {
       method: "POST",
       headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" },
       body: JSON.stringify({ managers }),
+      signal: deadline(),
     });
     if (!res.ok) throw new Error(`POST ${url} failed: ${res.status}`);
   },
@@ -86,7 +93,7 @@ export const httpAutomationsApi: AutomationsApi = {
 };
 
 async function fetchJSON<T>(url: string, headers: Record<string, string>): Promise<T> {
-  const res = await fetch(url, { headers });
+  const res = await fetch(url, { headers, signal: deadline() });
   if (!res.ok) throw new Error(`GET ${url} failed: ${res.status}`);
   return (await res.json()) as T;
 }
