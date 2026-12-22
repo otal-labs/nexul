@@ -81,6 +81,10 @@ func TestCompactAtStart_LeavesTheFileAlone(t *testing.T) {
 		{"under a quarter of the file", func(c compaction) compaction { return c }, 16, 4, true, 0, ""},
 		{"no room on the disk", func(c compaction) compaction { c.leave = 1 << 60; return c }, 1, 8, true, 0, "MB free and it takes"},
 		{"too large for a start to wait for", func(c compaction) compaction { c.maxLive = 1; return c }, 1, 8, false, 0, "a start could outlast what waits for it"},
+		{"a disk too slow for the time a start has", func(c compaction) compaction {
+			c.speed = func(string) (float64, error) { return 1 << 10, nil }
+			return c
+		}, 1, 8, false, 0, "the disk writes 0 MB a second"},
 		{"an earlier try did not finish", func(c compaction) compaction { return c }, 1, 8, false, time.Hour, "an earlier try did not finish"},
 	}
 	for _, tt := range tests {
@@ -99,6 +103,7 @@ func TestCompactAtStart_LeavesTheFileAlone(t *testing.T) {
 			}
 			assert.Contains(t, logs, tt.why)
 			assert.Equal(t, 1, bytes.Count([]byte(logs), []byte("\n")), "one line")
+			assert.NoDirExists(t, filepath.Join(filepath.Dir(path), compactScratch))
 		})
 	}
 }
@@ -123,6 +128,7 @@ func TestCompactAtStart_TriesAgain(t *testing.T) {
 func TestCompactAtStart_OutOfTime_LeavesTheDatabaseAsItWasAndDoesNotTryAtEveryStart(t *testing.T) {
 	c := smallCompactionOf(1 << 20)
 	c.within = time.Millisecond
+	c.speed = func(string) (float64, error) { return 1 << 50, nil }
 	db, path := roomy(t, 32, 32)
 
 	began, logs := startOver(t, c, db, path, false)
@@ -157,6 +163,68 @@ func TestCompactAtStart_ADatabaseInUse_IsLoggedAndTheStartGoesOn(t *testing.T) {
 	assert.Contains(t, logs, "the database was not compacted")
 	require.NoError(t, tx.Rollback())
 	assert.NoError(t, db.PingContext(t.Context()))
+}
+
+// A disk found too slow is not timed again by every start.
+func TestCompactAtStart_ADiskTooSlow_IsLeftAloneForAWeek(t *testing.T) {
+	timed := 0
+	c := smallCompactionOf(1 << 20)
+	c.speed = func(string) (float64, error) { timed++; return 1 << 10, nil }
+	db, path := roomy(t, 1, 8)
+	for range 3 {
+		startOver(t, c, db, path, false)
+	}
+	assert.Equal(t, 1, timed)
+
+	began, _ := startOver(t, c, db, path, true)
+	assert.True(t, began, "an upgrade waits for as long as it takes")
+	assert.Equal(t, 1, timed)
+}
+
+func TestWriteSpeed_TimesTheFolderAndLeavesNothing(t *testing.T) {
+	dir := t.TempDir()
+	speed, err := writeSpeed(dir)
+	require.NoError(t, err)
+	assert.Positive(t, speed)
+	left, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Empty(t, left)
+	_, err = writeSpeed(filepath.Join(dir, "gone"))
+	assert.Error(t, err)
+}
+
+// Killed once its rewrite was in the log, a start leaves the mark and maybe its scratch folder. The next has nothing to
+// compact and takes both away, so a purge soon after is not left alone for a week.
+func TestCompactAtStart_AfterAKillBehindTheRewrite_ClearsWhatItLeft(t *testing.T) {
+	db, path := roomy(t, 8, 1)
+	tried(t, path, time.Hour)
+	scratch := filepath.Join(filepath.Dir(path), compactScratch)
+	require.NoError(t, os.Mkdir(scratch, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(scratch, "etilqs_0"), nil, 0o600))
+
+	_, logs := startOver(t, smallCompactionOf(1<<20), db, path, false)
+
+	assert.Empty(t, logs)
+	assert.NoFileExists(t, filepath.Join(filepath.Dir(path), "backups", compactMarker))
+	assert.NoDirExists(t, scratch)
+}
+
+// A reader keeps the pages it began on, so the file can't shrink yet: the log says so rather than that it was compacted.
+func TestCompactAtStart_WhileSomethingReads_SaysTheFileIsStillFullSize(t *testing.T) {
+	db, path := roomy(t, 1, 8)
+	other, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = other.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
+	tx, err := other.BeginTx(context.Background(), nil)
+	require.NoError(t, err)
+	var n int
+	require.NoError(t, tx.QueryRow(`SELECT COUNT(*) FROM kept`).Scan(&n))
+
+	_, logs := startOver(t, smallCompactionOf(1<<20), db, path, false)
+
+	assert.Contains(t, logs, "keeps the file at its full size")
+	assert.NotContains(t, logs, "compacted the database")
+	require.NoError(t, tx.Rollback())
 }
 
 func smallCompactionOf(minFree int64) compaction {

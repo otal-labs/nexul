@@ -46,11 +46,14 @@ least 64 MiB. Migration 0267 frees 690 MB of a 1.7 GB database, which SQLite wou
 Amended: any start compacts, not only one that applied migrations. The daily purge frees space as well, and it runs
 after the start's compaction, so those pages stayed until the upgrade after next. What waits for a server to answer
 does not know that a start takes longer: the installer gives it three minutes, and only an upgrade's wait is sized by
-its rehearsal. So a start that upgrades nothing leaves a database alone that holds more than 2 GB, and gives up after a
-minute, which takes the rewrite back whole. Neither the systemd unit nor the image sets a limit of its own. Every start
-checks first that the disk has room for the copy, for the log beside the database and for 1 GB more. A file in the
-backups folder marks a try until it has done its work, so one that was killed or failed is not begun again for a week,
-or until the next upgrade. None of this fails a start: each reason is one line in the log.
+its rehearsal. So a start that upgrades nothing leaves a database alone that holds more than 2 GB, and gives up copying
+after a minute, which takes the rewrite back whole. The log and folding it back can't be cut off, so it first times about
+a second of flushed writes, and leaves the database alone when twice what it holds would not be written in that minute.
+Neither the systemd unit nor the image sets a limit of its own. Every start checks first that the disk has room for the
+copy, for the log beside the database and for 1 GB more. The copy goes to a folder beside the database, not to SQLite's
+own choice, since `/tmp` may be memory that a container's limit counts; the server uses SQLite's choice again before it
+serves. A file in the backups folder marks a try until it has done its work, so one that was killed, that failed or that
+found the disk too slow is not begun again for a week, or until the next upgrade. None of this fails a start: each reason is one line in the log.
 `TestDatabaseFiles_KilledAtAnyStep_LoseNoDatabaseAndStartAgain` kills such a start before every system call that
 changes a file.
 

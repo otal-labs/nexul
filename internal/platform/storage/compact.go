@@ -2,12 +2,14 @@ package storage
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/osfile"
@@ -16,6 +18,9 @@ import (
 // compactMarker is in the backups folder from before a compaction until it has done its work, so one that was killed,
 // or that failed, is not begun again by every start after it.
 const compactMarker = "compaction-tried"
+
+// compactScratch is the folder beside the database that a compaction writes its temporary files in.
+const compactScratch = "compacting"
 
 // compaction is when a start rewrites the database without its free pages.
 type compaction struct {
@@ -29,9 +34,11 @@ type compaction struct {
 	leave int64
 	// retry is how long a compaction that did not finish is left alone.
 	retry time.Duration
+	// speed is how many bytes a second the disk under a folder takes.
+	speed func(dir string) (float64, error)
 }
 
-var startCompaction = compaction{minFree: 64 << 20, maxLive: 2 << 30, within: time.Minute, leave: 1 << 30, retry: 7 * 24 * time.Hour}
+var startCompaction = compaction{minFree: 64 << 20, maxLive: 2 << 30, within: time.Minute, leave: 1 << 30, retry: 7 * 24 * time.Hour, speed: writeSpeed}
 
 // CompactAtStart gives back the database's free pages when they are a quarter of the file and at least 64 MiB, as a
 // purge or a migration that deleted much leaves them. It needs the database to itself, so it runs before anything
@@ -48,12 +55,25 @@ func (c compaction) atStart(ctx context.Context, db *sql.DB, dbPath string, upgr
 		log.Warn("the database was not compacted", "error", err)
 		return
 	}
+	marker := filepath.Join(filepath.Dir(dbPath), "backups", compactMarker)
+	scratch := filepath.Join(filepath.Dir(dbPath), compactScratch)
+	_ = os.RemoveAll(scratch) //nolint:errcheck // what a killed one left, seldom there; making it again below reports a folder that can't be used
 	if !c.worthIt(before) {
+		// A try that was killed once its rewrite was in the log has done its work, so its mark goes.
+		_ = os.Remove(marker) //nolint:errcheck // seldom there; one that stays only puts the next compaction off
 		return
 	}
 	log = log.With("free_mb", before.free>>20, "live_mb", before.live>>20)
-	marker := filepath.Join(filepath.Dir(dbPath), "backups", compactMarker)
 	if why := c.skip(before, dbPath, marker, upgraded); why != "" {
+		log.Info("the database was not compacted", "why", why)
+		return
+	}
+	if err := errors.Join(leaveMarker(marker), os.Mkdir(scratch, 0o700)); err != nil {
+		log.Warn("the database was not compacted", "error", err)
+		return
+	}
+	defer func() { _ = os.RemoveAll(scratch) }() //nolint:errcheck // the next start removes it
+	if why := c.tooSlow(before.live, scratch, upgraded); why != "" {
 		log.Info("the database was not compacted", "why", why)
 		return
 	}
@@ -64,12 +84,8 @@ func (c compaction) atStart(ctx context.Context, db *sql.DB, dbPath string, upgr
 		defer cancel()
 	}
 	at := time.Now()
-	if err := leaveMarker(marker); err != nil {
-		log.Warn("the database was not compacted", "error", err)
-		return
-	}
 	// What the file holds now decides, not the error: a rewrite that ends as its time does is done and says it was cut off.
-	err = rewrite(ctx, db)
+	held, err := rewrite(ctx, db, scratch)
 	after, readErr := readSpace(context.WithoutCancel(ctx), db)
 	if readErr != nil || c.worthIt(after) {
 		log.Warn("the database was not compacted; the next try is in a week or at the next upgrade", "error", errors.Join(err, readErr))
@@ -77,6 +93,10 @@ func (c compaction) atStart(ctx context.Context, db *sql.DB, dbPath string, upgr
 	}
 	if err := os.Remove(marker); err != nil {
 		log.Warn("clear the compaction marker", "error", err)
+	}
+	if held {
+		log.Info("the database is rewritten, but something reading it keeps the file at its full size until a later checkpoint")
+		return
 	}
 	log.Info("compacted the database", "took", time.Since(at).Round(time.Millisecond), "live_mb_after", after.live>>20)
 }
@@ -89,70 +109,102 @@ func (c compaction) skip(s space, dbPath, marker string, upgraded bool) string {
 		return fmt.Sprintf("it holds more than %d MB, so a start could outlast what waits for it; the next upgrade compacts it", c.maxLive>>20)
 	}
 	if tried, err := os.Stat(marker); !upgraded && err == nil && time.Since(tried.ModTime()) < c.retry {
-		return "an earlier try did not finish; the next is a week after it, or at the next upgrade"
+		return "an earlier try did not finish, or its disk was too slow; the next is a week after it, or at the next upgrade"
 	}
-	return c.noRoom(s.live, filepath.Dir(dbPath), tempDir())
+	return c.noRoom(s.live, filepath.Dir(dbPath))
 }
 
-// noRoom is why the disks can't take the rewrite, or "": one copy of what the database holds goes to the temporary
-// folder and a second to the log beside the database, and leave stays free.
-func (c compaction) noRoom(live int64, dir, temp string) string {
-	needs := map[string]int64{dir: live + c.leave, temp: live + c.leave}
-	if same, err := osfile.SameDisk(dir, temp); err != nil || same {
-		needs[dir] += live
+// noRoom is why the disk can't take the rewrite, or "": one copy of what the database holds goes to the scratch folder and
+// a second to the log, both beside the database, and leave stays free.
+func (c compaction) noRoom(live int64, dir string) string {
+	need := 2*live + c.leave
+	free, err := osfile.Free(dir)
+	if err != nil {
+		return fmt.Sprintf("the free space in %s can't be read: %v", dir, err)
 	}
-	for path, need := range needs {
-		free, err := osfile.Free(path)
-		if err != nil {
-			return fmt.Sprintf("the free space in %s can't be read: %v", path, err)
-		}
-		if free < need {
-			return fmt.Sprintf("%s has %d MB free and it takes %d MB", path, free>>20, need>>20)
-		}
+	if free < need {
+		return fmt.Sprintf("%s has %d MB free and it takes %d MB", dir, free>>20, need>>20)
 	}
 	return ""
 }
 
-// tempDir is the folder SQLite writes its temporary files in: the first of its own list it can write to.
-func tempDir() string {
-	for _, dir := range []string{os.Getenv("SQLITE_TMPDIR"), os.Getenv("TMPDIR"), "/var/tmp", "/usr/tmp", "/tmp"} {
-		if dir == "" {
-			continue
-		}
-		f, err := os.CreateTemp(dir, "nexul-")
-		if err != nil {
-			continue
-		}
-		_ = f.Close()           //nolint:errcheck // an empty file made only to learn that it can be
-		_ = os.Remove(f.Name()) //nolint:errcheck // an empty file left in a temporary folder harms nothing
-		return dir
+// tooSlow is why the disk can't write what the database holds twice, to the log and back, within the time a start has, or
+// "". The deadline alone does not hold a start to it: it cuts off the copy, never the writes that follow.
+func (c compaction) tooSlow(live int64, dir string, upgraded bool) string {
+	if upgraded {
+		return ""
 	}
-	return os.TempDir()
+	speed, err := c.speed(dir)
+	if err != nil {
+		return fmt.Sprintf("the disk's speed can't be measured: %v", err)
+	}
+	if need := time.Duration(float64(2*live) / speed * float64(time.Second)); need > c.within {
+		return fmt.Sprintf("the disk writes %.0f MB a second, so it would take %s of the %s a start has; the next try is in a week or at the next upgrade",
+			speed/(1<<20), need.Round(time.Second), c.within)
+	}
+	return ""
+}
+
+// writeSpeed is how many bytes a second the disk under dir takes, flushed, from at most 32 MB and about a second of it.
+func writeSpeed(dir string) (float64, error) {
+	path := filepath.Join(dir, "speed")
+	f, err := createNew(path)
+	if err != nil {
+		return 0, err
+	}
+	chunk := make([]byte, 4<<20)
+	_, _ = rand.Read(chunk) // random, so a disk that compresses gains nothing
+	at, wrote := time.Now(), 0
+	for wrote < 32<<20 && time.Since(at) < time.Second {
+		n, werr := f.Write(chunk)
+		wrote += n
+		if err = errors.Join(werr, f.Sync()); err != nil {
+			break
+		}
+	}
+	took := time.Since(at)
+	return float64(wrote) / took.Seconds(), errors.Join(err, f.Close(), os.Remove(path))
 }
 
 func leaveMarker(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(path), err)
 	}
-	if err := os.WriteFile(path, nil, 0o600); err != nil {
+	if err := writeFileSynced(path, nil); err != nil {
 		return fmt.Errorf("mark the compaction: %w", err)
 	}
-	// An earlier try's marker keeps its time when it is written with nothing again.
-	now := time.Now()
-	return os.Chtimes(path, now, now)
+	return syncDir(filepath.Dir(path))
 }
 
-func rewrite(ctx context.Context, db *sql.DB) error {
-	_, err := db.ExecContext(ctx, "VACUUM")
+// rewrite copies the database without its free pages, by way of the scratch folder, and says whether something reading it
+// kept the file from shrinking yet.
+func rewrite(ctx context.Context, db *sql.DB, scratch string) (held bool, err error) {
+	after := context.WithoutCancel(ctx)
+	// SQLite's own choice, /tmp, may be memory. The setting is the process's, so it is taken back before anything serves.
+	if err := tempFolder(ctx, db, scratch); err != nil {
+		return false, err
+	}
+	_, err = db.ExecContext(ctx, "VACUUM")
 	if err != nil {
 		err = fmt.Errorf("compact the database: %w", err)
 	}
+	err = errors.Join(err, tempFolder(after, db, ""))
 	// Under WAL the rewritten pages sit in the log until a checkpoint copies them back and truncates it; after a failed
 	// rewrite it only truncates what that left.
-	if _, cerr := db.ExecContext(context.WithoutCancel(ctx), "PRAGMA wal_checkpoint(TRUNCATE)"); cerr != nil {
+	var logged, copied int
+	// hand-written: a pragma, which sqlc cannot express
+	if cerr := db.QueryRowContext(after, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&held, &logged, &copied); cerr != nil {
 		err = errors.Join(err, fmt.Errorf("checkpoint the compacted database: %w", cerr))
 	}
-	return err
+	return held, err
+}
+
+// tempFolder has SQLite write its temporary files in dir, or where it chooses itself for "".
+func tempFolder(ctx context.Context, db *sql.DB, dir string) error {
+	if _, err := db.ExecContext(ctx, "PRAGMA temp_store_directory = '"+strings.ReplaceAll(dir, "'", "''")+"'"); err != nil {
+		return fmt.Errorf("choose SQLite's temporary folder: %w", err)
+	}
+	return nil
 }
 
 // space is what a database's pages hold, in bytes.
