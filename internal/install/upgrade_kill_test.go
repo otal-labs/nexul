@@ -103,6 +103,15 @@ func (m *machine) run(line string) {
 	if bin, ok := strings.CutSuffix(line, " version"); ok {
 		m.set(line, map[string]string{oldServer: "v0.2.0", betaServer: "v0.2.1-beta.1", newServer: "v0.2.1"}[readFile(m.t, bin)], nil)
 	}
+	if strings.HasSuffix(line, goingBackSuffix+" help") {
+		m.set(line, "version | rehearse", nil)
+	}
+	if bin, _, ok := strings.Cut(line, " rehearse --db "); ok && strings.HasSuffix(bin, goingBackSuffix) {
+		m.set(line, "0 migrations ran on a copy", nil)
+		if readFile(m.t, m.db) != "a database" {
+			m.set(line, "", errors.New("database schema 0290 is newer than this binary (v0.2.0)"))
+		}
+	}
 	if name, ok := strings.CutPrefix(line, "systemctl restart "); ok {
 		name = strings.TrimSuffix(name, ".service")
 		u, err := m.loadUnit(name)
@@ -336,24 +345,115 @@ func TestUpgrade_RunAgainOverWhatAKillBetweenTwoFilesLeft_SettlesIt(t *testing.T
 	}
 }
 
-// Someone who gave up on a slow upgrade may have worked on the new release for days since: a later run that fails must
-// not take that database out of service, nor lose the binary to go back to.
+// left writes what an upgrade that was cut short ago leaves: the release before under suffix, the new one in place and
+// the database migrated by it, with no server running.
+func (m *machine) left(suffix string, ago time.Duration) {
+	m.t.Helper()
+	before := m.server.Exec + suffix
+	require.NoError(m.t, os.WriteFile(before, []byte(oldServer), 0o755))
+	require.NoError(m.t, os.WriteFile(m.server.Exec, []byte(newServer), 0o755))
+	require.NoError(m.t, os.WriteFile(m.db, []byte("migrated"), 0o600))
+	at := time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC).Add(-ago) // the virtual clock starts at 2000
+	require.NoError(m.t, os.Chtimes(before, at, at))
+	delete(m.running, m.server.Name)
+	m.answer()
+}
+
+// Someone who gave up on a slow upgrade, or on one going back, may have worked on the new release for days since: a
+// later run that fails must not take that database out of service, nor lose the binary to go back to.
 func TestUpgrade_RunAgainLongAfterItWasCutShort_DoesNotGoBackByItself(t *testing.T) {
-	m := upgradeMachine(t, true)
-	previous := m.server.Exec + previousSuffix
-	require.NoError(t, os.WriteFile(previous, []byte(oldServer), 0o755))
-	require.NoError(t, os.WriteFile(m.server.Exec, []byte(newServer), 0o755))
-	require.NoError(t, os.WriteFile(m.db, []byte("migrated"), 0o600))
-	daysAgo := time.Date(1999, time.December, 30, 0, 0, 0, 0, time.UTC) // the virtual clock starts at 2000
-	require.NoError(t, os.Chtimes(previous, daysAgo, daysAgo))
+	for _, suffix := range []string{previousSuffix, goingBackSuffix} {
+		t.Run(suffix, func(t *testing.T) {
+			m := upgradeMachine(t, true)
+			m.left(suffix, 3*24*time.Hour)
+
+			_, err := m.upgrade()
+
+			require.ErrorContains(t, err, "did not go back to v0.2.0 by itself")
+			require.ErrorContains(t, err, "nexul upgrade --version v0.2.0")
+			assert.Empty(t, m.exec.callsTo(m.server.Exec+" rollback"))
+			assert.Equal(t, "migrated", readFile(t, m.db))
+			assert.Equal(t, oldServer, readFile(t, m.server.Exec+suffix))
+			u, err := m.loadUnit(m.server.Name)
+			require.NoError(t, err)
+			assert.Equal(t, "v0.2.1 (unconfirmed)", u.Version, "a released installer told to install v0.2.0 answers \"already\" to a record that says v0.2.0")
+		})
+	}
+}
+
+func TestUpgrade_RunAgainLongAfterARollbackWasCutShort_FinishesTheUpgradeWhenItCan(t *testing.T) {
+	m := upgradeMachine(t, false)
+	m.left(goingBackSuffix, 3*24*time.Hour)
 
 	_, err := m.upgrade()
 
-	require.ErrorContains(t, err, "did not go back to v0.2.0 by itself")
-	require.ErrorContains(t, err, "nexul upgrade --version v0.2.0")
+	require.NoError(t, err)
 	assert.Empty(t, m.exec.callsTo(m.server.Exec+" rollback"))
-	assert.Equal(t, "migrated", readFile(t, m.db))
-	assert.Equal(t, oldServer, readFile(t, previous))
+	m.assertSettled("v0.2.1", allNew, m.out.String())
+}
+
+// Without this, the next time the server is down for a moment `nexul upgrade` would take the old upgrade up again.
+func TestInstall_OverAnUpgradeThatWasCutShort_ForgetsItOnceTheServerAnswers(t *testing.T) {
+	for _, broken := range []bool{false, true} {
+		t.Run(fmt.Sprintf("the new server never answers: %t", broken), func(t *testing.T) {
+			m := upgradeMachine(t, broken)
+			withVersion(t, "v0.2.1")
+			for _, suffix := range []string{previousSuffix, goingBackSuffix} {
+				m.left(suffix, time.Minute)
+			}
+			var err error
+			synctest.Test(t, func(t *testing.T) { err = m.Install(t.Context(), Options{Yes: true}) })
+
+			require.Equal(t, broken, err != nil, "%v", err)
+			assert.Equal(t, broken, fileExists(m.server.Exec+previousSuffix))
+			assert.Equal(t, broken, fileExists(m.server.Exec+goingBackSuffix))
+		})
+	}
+}
+
+// Whatever stops the second run before it touches anything, the server is still down on a half-made upgrade.
+func TestUpgrade_RunAgainWithoutRoomOrRelease_SaysWhatStateTheServerIsIn(t *testing.T) {
+	for name, stop := range map[string]func(m *machine){
+		"no room":    func(m *machine) { m.DiskFree = func(string) (int64, error) { return 1 << 20, nil } },
+		"no release": func(m *machine) { delete(m.release.files, "nexul-server-linux-amd64") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := upgradeMachine(t, true)
+			m.left(previousSuffix, 10*time.Minute)
+			stop(m)
+
+			_, err := m.upgrade()
+
+			require.ErrorContains(t, err, "v0.2.1 is in place, but the server does not answer as it")
+			require.ErrorContains(t, err, "nexul upgrade --version v0.2.0")
+			assert.NotContains(t, err.Error(), "nothing was changed")
+		})
+	}
+}
+
+// Both the release and the database are back, but the server stays down: told to install that release once more, an
+// installer must not call it done, and this one then clears the note from the record.
+func TestUpgrade_WentBackToAServerThatIsDownToo_CanBeMadeAgainByHand(t *testing.T) {
+	m := upgradeMachine(t, true)
+	m.left(previousSuffix, 10*time.Minute)
+	require.NoError(t, os.WriteFile(m.server.Exec+previousSuffix, []byte(betaServer), 0o755)) // it answers on no rolled-back database
+	_, err := m.upgrade()
+	require.ErrorContains(t, err, "Went back to v0.2.1-beta.1")
+	u, err := m.loadUnit(m.server.Name)
+	require.NoError(t, err)
+	require.Equal(t, "v0.2.1-beta.1 (unconfirmed)", u.Version)
+
+	require.NoError(t, os.WriteFile(m.db, []byte("used on the beta"), 0o600))
+	withVersion(t, "v0.2.1-beta.1")
+	delete(m.running, m.server.Name)
+	synctest.Test(t, func(t *testing.T) { _, err = m.upgradeServer(t.Context(), *u, "v0.2.1-beta.1") })
+
+	require.NoError(t, err)
+	assert.Equal(t, betaServer, m.running[m.server.Name])
+	u, err = m.loadUnit(m.server.Name)
+	require.NoError(t, err)
+	assert.Equal(t, "v0.2.1-beta.1", u.Version)
+	assert.False(t, u.Pending)
 }
 
 // The upgrade to the beta was cut short at its last step and the beta has served since: the next upgrade starts from the

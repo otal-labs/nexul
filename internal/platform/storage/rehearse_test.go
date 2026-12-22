@@ -216,7 +216,16 @@ func TestRollBackUpgrade_SeveralSnapshotsSince_TakesTheNewestTheOldReleaseOpens(
 		require.NoError(t, os.Chtimes(path, taken, taken))
 	}
 
-	names, err := databaseNames(dir, backupPrefix)
+	// Both are older databases someone put there since: a backup downloaded from the bucket, and a snapshot copied back.
+	for _, name := range []string{"nexul-aaaaaaaa-v1-", "nexul-v1-"} {
+		path := filepath.Join(dir, name+began.UTC().AddDate(0, -1, 0).Format("20060102T150405")+".db")
+		require.NoError(t, copyFile(placeDB(t, "a month ago", behind(3)), path))
+		require.NoError(t, os.Chtimes(path, began.Add(time.Hour), began.Add(time.Hour)))
+	}
+	downloaded := filepath.Join(dir, "nexul-aaaaaaaa-v2-"+began.UTC().Add(time.Minute).Format("20060102T150405")+".db")
+	require.NoError(t, copyFile(placeDB(t, "downloaded, of today", behind(3)), downloaded))
+
+	names, err := snapshotNames(dir)
 	require.NoError(t, err)
 	last := names[len(names)-1]
 	require.NoError(t, os.WriteFile(filepath.Join(dir, upgradeMarker), fmt.Appendf(nil, "%s\n%d\n", last, snapshotMigrations(t, filepath.Join(dir, last))), 0o600))

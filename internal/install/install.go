@@ -375,7 +375,10 @@ func (h *Host) installServer(ctx context.Context, o Options, settings map[string
 	if err := h.services().install(ctx, u); err != nil {
 		return "", err
 	}
-	return "running on port " + strconv.Itoa(o.Port), h.waitHealthy(ctx, o.Port, u)
+	if err := h.waitHealthy(ctx, o.Port, u); err != nil {
+		return "", err
+	}
+	return "running on port " + strconv.Itoa(o.Port), forgetBefore(u)
 }
 
 // serverEnv points the server at its database and at the local OpenObserve, which it proxies at /openobserve/, ships

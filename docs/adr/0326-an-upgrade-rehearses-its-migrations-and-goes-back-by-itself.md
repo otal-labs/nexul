@@ -69,11 +69,18 @@ renames `.previous` to `.going-back` first, so a rollback that was cut short is 
 
 `rollback` therefore takes, of the snapshots since the upgrade first began, the one with the fewest migrations, and the
 marker's only when there is none: an upgrade cut short and then made again to a later release leaves a snapshot for
-each, and the release before opens only the first.
+each, and the release before opens only the first. Only the names an upgrade gives its own snapshot count, by the time in
+the name: a backup downloaded into the folder is none of its snapshots, however new the file is.
 
 An upgrade first started more than an hour ago does not go back by itself. The person may have given up on a slow
 migration that then came up, and people may have worked on it for days; going back would put their work aside. The
-error says how to do it by hand, and the binary before is kept.
+error says how to do it by hand, and the binary before is kept. The same hour holds for a rollback that was cut short,
+unless the release before can open the database: then it was put back already, and only the binary is missing. An
+install that ends with a server answering forgets both files, so no later upgrade takes up an old one.
+
+Wherever the error sends a person to do it by hand, the server's record gets ` (unconfirmed)` after the release in place.
+An installer told to install the release its record names calls the server already done, and the ones released before
+this look no further.
 
 Not covered: a downgrade after a successful upgrade, and an upgrade without downtime.
 

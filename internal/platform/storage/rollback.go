@@ -119,11 +119,12 @@ func guardEmpty(dbPath, dir string) error {
 
 // snapshotSince is, of the snapshots taken at or after since, the one with the fewest migrations, and of several the
 // newest: what a restore in between put in service, not what it replaced. It is "" unless it holds fewer than applied.
+// When one was taken is the time in its name, since a file copied into the folder later is no newer for it.
 func snapshotSince(dir string, since time.Time, applied int) (string, error) {
 	if since.IsZero() {
 		return "", nil
 	}
-	names, err := databaseNames(dir, backupPrefix)
+	names, err := snapshotNames(dir)
 	if err != nil {
 		return "", err
 	}
@@ -131,7 +132,7 @@ func snapshotSince(dir string, since time.Time, applied int) (string, error) {
 	for _, name := range names {
 		path := filepath.Join(dir, name)
 		info, err := os.Stat(path)
-		if err != nil || info.ModTime().Before(since) {
+		if err != nil || stampOf(name).Before(since.Truncate(time.Second)) {
 			continue
 		}
 		n, err := countApplied(path)

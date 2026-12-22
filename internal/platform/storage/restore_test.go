@@ -449,7 +449,7 @@ func TestSetAside_BackupsOnAnotherDisk_ARestoreAndARollbackStillSwap(t *testing.
 		backupDir := filepath.Join(filepath.Dir(live), "backups")
 		require.NoError(t, os.Symlink(elsewhere(t), backupDir))
 		older := placeDB(t, "before", `DELETE FROM schema_migrations WHERE version = '0202_instance_backups'`)
-		require.NoError(t, copyFile(older, filepath.Join(backupDir, "nexul-v2-20260301T020000.db")))
+		require.NoError(t, copyFile(older, filepath.Join(backupDir, "nexul-v2-"+time.Now().UTC().Format("20060102T150405")+".db")))
 
 		keptAs, err := RollBackUpgrade(t.Context(), live, time.Now().Add(-time.Minute))
 
