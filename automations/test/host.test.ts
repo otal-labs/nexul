@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AutomationTarget, AutomationsApi } from "../src/automations-api.ts";
-import { pollOnce, uninstallSelf } from "../src/host.ts";
+import { pollEvery, pollOnce, uninstallSelf } from "../src/host.ts";
 
 const target: AutomationTarget = { id: "a1", name: "Ticket finished", token: "dat_h.a1.x", workspace_id: "ws-1", workspace: "acme" };
 
@@ -66,6 +66,29 @@ describe("pollOnce", () => {
     expect(d.credentials).toEqual(["nxa_1"]);
     expect(d.reconciled).toEqual([[target]]);
     expect(d.reports).toEqual(["reported"]);
+  });
+});
+
+describe("pollEvery", () => {
+  test("waits for a slow pass to end before it times the next, and starts none once stopped", async () => {
+    const ends: (() => void)[] = [];
+    const timers: (() => void)[] = [];
+    const clock = { after: (_ms: number, fn: () => void) => (timers.push(fn), () => {}) };
+    const stop = pollEvery(10_000, () => new Promise((resolve) => ends.push(resolve)), clock);
+    const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+    await settle();
+    expect([ends.length, timers.length]).toEqual([1, 0]);
+    ends[0]?.();
+    await settle();
+    expect(timers).toHaveLength(1);
+    timers[0]?.();
+    expect(ends).toHaveLength(2);
+
+    stop();
+    ends[1]?.();
+    await settle();
+    expect(timers).toHaveLength(1);
   });
 });
 

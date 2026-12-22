@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import type { AutomationsApi } from "./automations-api.ts";
 import { log } from "./log.ts";
 import type { WorkspaceManagers } from "./managers.ts";
+import type { Clock } from "./secret-check.ts";
 import type { Supervisor } from "./supervisor.ts";
 
 export interface PollDeps {
@@ -19,6 +20,28 @@ export async function pollOnce(deps: PollDeps): Promise<"running" | "removed"> {
   await deps.managers.report(deps.api, deps.serverUrl, deps.credential);
   await deps.supervisor.reconcile(deps.managers.servable(result.automations));
   return "running";
+}
+
+const pollClock: Clock = {
+  after(ms, fn) {
+    const timer = setTimeout(fn, ms);
+    return () => clearTimeout(timer);
+  },
+};
+
+// Runs pass now and again intervalMs after each one ends, so a slow server never has two passes acting on old answers.
+export function pollEvery(intervalMs: number, pass: () => Promise<void>, clock: Clock = pollClock): () => void {
+  let stopped = false;
+  let cancel = (): void => {};
+  const run = async (): Promise<void> => {
+    await pass();
+    if (!stopped) cancel = clock.after(intervalMs, () => void run());
+  };
+  void run();
+  return () => {
+    stopped = true;
+    cancel();
+  };
 }
 
 export type CommandRunner = (command: string, args: string[]) => number | null;

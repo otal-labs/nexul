@@ -2,7 +2,7 @@ import { dirname, join } from "node:path";
 import { httpAutomationsApi } from "./automations-api.ts";
 import { loadConfig } from "./config.ts";
 import { loadCredential } from "./enroll.ts";
-import { pollOnce, uninstallSelf } from "./host.ts";
+import { pollEvery, pollOnce, uninstallSelf } from "./host.ts";
 import { log, LogQueue, shipLogsTo } from "./log.ts";
 import { httpPostLogs, LogShipper } from "./log-shipper.ts";
 import { WorkspaceManagers } from "./managers.ts";
@@ -45,31 +45,25 @@ async function main(): Promise<void> {
   if (cfg.secretCheckIntervalMs === 0) log("info", "secret check is off");
   const deps = { api: httpAutomationsApi, supervisor, managers, serverUrl: cfg.serverUrl, credential };
 
-  let interval: ReturnType<typeof setInterval> | undefined;
-  let removing = false;
   const tick = async (): Promise<void> => {
-    if (removing) return;
     try {
       if ((await pollOnce(deps)) === "running") return;
     } catch (err) {
       log("error", "poll tick failed", { error: err instanceof Error ? err.message : String(err) });
       return;
     }
-    removing = true;
     shipper.stop();
-    clearInterval(interval);
     secretCheck.stop();
     await supervisor.stopAll();
     uninstallSelf(cfg.ctl, cfg.hostName);
     process.exit(0);
   };
 
-  await tick();
-  interval = setInterval(() => void tick(), cfg.pollMs);
+  const stopPolling = pollEvery(cfg.pollMs, tick);
 
   const shutdown = async (signal: string): Promise<void> => {
     log("info", "automations host shutting down", { signal });
-    clearInterval(interval);
+    stopPolling();
     secretCheck.stop();
     await supervisor.stopAll();
     shipper.stop();

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { httpAutomationsApi } from "../src/automations-api.ts";
@@ -71,4 +71,35 @@ describe("httpAutomationsApi.reportManagers", () => {
     responses.nxa_refused = [401, "{}"];
     await expect(httpAutomationsApi.reportManagers(url, "nxa_refused", [])).rejects.toThrow("401");
   });
+});
+
+test("every request the server never answers ends at its deadline, so the next poll can start", async () => {
+  let asked = 0;
+  let allAsked: () => void = () => {};
+  const pending = new Promise<void>((resolve) => (allAsked = resolve));
+  const silent = createServer(() => {
+    asked += 1;
+    if (asked === 4) allAsked();
+  });
+  await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+  const silentURL = `http://127.0.0.1:${(silent.address() as AddressInfo).port}`;
+  const deadline = new AbortController();
+  const timeout = spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+
+  try {
+    const target = { id: "a1", name: "PR opened", token: "dat_h.a1.x", workspace_id: "ws-1", workspace: "acme" };
+    const calls = [
+      httpAutomationsApi.fetchAssignments(silentURL, "nxa_1"),
+      httpAutomationsApi.fetchState(target, silentURL),
+      httpAutomationsApi.reportManagers(silentURL, "nxa_1", []),
+    ];
+    const outcomes = Promise.allSettled(calls);
+    await pending;
+    deadline.abort();
+    expect((await outcomes).map((o) => o.status)).toEqual(["rejected", "rejected", "rejected"]);
+  } finally {
+    timeout.mockRestore();
+    silent.closeAllConnections();
+    silent.close();
+  }
 });
