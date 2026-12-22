@@ -68,14 +68,7 @@ type reviewSubmittedRef struct {
 
 // HandlePROpened is registered on git.pr_opened.
 func HandlePROpened(ctx context.Context, svc *Service, ev eventbus.Event) error {
-	e, err := unmarshalPREvent(ev)
-	if err != nil {
-		return err
-	}
-	if _, err := svc.Create(ctx, e.Owner+"/"+e.Repo, e.PR.Number); err != nil {
-		return apperrs.Retryable(err)
-	}
-	return nil
+	return onPR(ctx, ev, svc.Create)
 }
 
 // HandlePRReviewSubmitted is registered on git.pr_review_submitted.
@@ -120,23 +113,21 @@ func HandleCheckRun(ctx context.Context, svc *Service, ev eventbus.Event) error 
 
 // HandlePRMerged is registered on git.pr_merged.
 func HandlePRMerged(ctx context.Context, svc *Service, ev eventbus.Event) error {
-	e, err := unmarshalPREvent(ev)
-	if err != nil {
-		return err
-	}
-	if _, err := svc.ApplyPRMerged(ctx, e.Owner+"/"+e.Repo, e.PR.Number); err != nil {
-		return apperrs.Retryable(err)
-	}
-	return nil
+	return onPR(ctx, ev, svc.ApplyPRMerged)
 }
 
 // HandlePRClosed is registered on git.pr_closed.
 func HandlePRClosed(ctx context.Context, svc *Service, ev eventbus.Event) error {
+	return onPR(ctx, ev, svc.ApplyPRClosed)
+}
+
+// onPR hands apply the pull request a git event names; what apply could not write is tried again.
+func onPR(ctx context.Context, ev eventbus.Event, apply func(ctx context.Context, repo string, number int) (*CodeReview, error)) error {
 	e, err := unmarshalPREvent(ev)
 	if err != nil {
 		return err
 	}
-	if _, err := svc.ApplyPRClosed(ctx, e.Owner+"/"+e.Repo, e.PR.Number); err != nil {
+	if _, err := apply(ctx, e.Owner+"/"+e.Repo, e.PR.Number); err != nil {
 		return apperrs.Retryable(err)
 	}
 	return nil

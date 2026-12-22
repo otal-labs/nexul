@@ -157,26 +157,23 @@ func withChecks(r *CodeReview) *CodeReview {
 
 // ApplyPRMerged is a no-op for unknown PRs, since nothing was mirrored.
 func (s *Service) ApplyPRMerged(ctx context.Context, repo string, number int) (*CodeReview, error) {
-	review, err := s.byPR(ctx, strings.TrimSpace(repo), number)
-	if err != nil {
-		if isNotFound(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return s.setStatus(ctx, review, StatusMerged, "")
+	return s.end(ctx, repo, number, StatusMerged)
 }
 
 // ApplyPRClosed moves an unmerged-close to closed so it never displays as awaiting review (ADR 0034).
 func (s *Service) ApplyPRClosed(ctx context.Context, repo string, number int) (*CodeReview, error) {
+	return s.end(ctx, repo, number, StatusClosed)
+}
+
+func (s *Service) end(ctx context.Context, repo string, number int, status Status) (*CodeReview, error) {
 	review, err := s.byPR(ctx, strings.TrimSpace(repo), number)
+	if isNotFound(err) {
+		return nil, nil
+	}
 	if err != nil {
-		if isNotFound(err) {
-			return nil, nil
-		}
 		return nil, err
 	}
-	return s.setStatus(ctx, review, StatusClosed, "")
+	return s.setStatus(ctx, review, status, "")
 }
 
 // byPR returns the single review record for a pull request.

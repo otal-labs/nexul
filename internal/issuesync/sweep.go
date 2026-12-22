@@ -162,12 +162,10 @@ func (s *Service) rest(ctx context.Context, owner, repo string) (bool, error) {
 	return true, nil
 }
 
-// restOnLimit starts owner's wait when GitHub refused a call for its rate limit, and reports whether it did.
-func (s *Service) restOnLimit(owner string, err error) bool {
+// restOnLimit starts owner's wait when GitHub refused a call for its rate limit.
+func (s *Service) restOnLimit(owner string, err error) {
 	var limited *apperrs.RetryAfterError
-	if !errors.As(err, &limited) {
-		return false
+	if errors.As(err, &limited) {
+		s.pace.rest(owner, s.d.Now().Add(limited.Wait))
 	}
-	s.pace.rest(owner, s.d.Now().Add(limited.Wait))
-	return true
 }
