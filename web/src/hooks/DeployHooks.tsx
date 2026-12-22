@@ -8,7 +8,7 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import type { Deploy } from "@/models/Stack";
-import type { LiveFollower } from "@/lib/live";
+import { refetchHolding, type LiveFollower } from "@/lib/live";
 
 export const getDeployKey = "getDeploy";
 export const getDeployLogKey = "getDeployLog";
@@ -76,4 +76,6 @@ export const deployFollower: LiveFollower = {
   // Only deploy.updated refetches the record; the runner's topics fire before the deploy domain commits the change.
   "deploy.updated": ({ id }: DeployFrame, { client, again }) =>
     Promise.all([client.invalidateQueries({ queryKey: [getDeployKey, id], exact: true }), appendDeployLog(client, id, again)]),
+  // A deleted stack takes its deploys with it, so an open one finds out by reading it.
+  "service.deleted": ({ id }: { id: string }, { client }) => refetchHolding(client, [getDeployKey], (deploy: Deploy) => deploy.stack_id === id),
 };

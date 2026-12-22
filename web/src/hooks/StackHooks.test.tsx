@@ -31,6 +31,55 @@ describe("the stack follower", () => {
     expect(stale(client)).toEqual([false, false]);
   });
 
+  const row = { id: "s-1", name: "Shop", last_deploy: { status: "building", at: "" } };
+  const catalog = () =>
+    seeded([
+      [["getStacks", "all"], []],
+      [["getStacks", "catalog", { q: "" }], { pages: [{ items: [row], total: 1, passing: 0 }], pageParams: [0] }],
+      [["getStack", "s-1"], { id: "s-1", runbooks: [{ doc_id: "doc-1", title: "Restore", snippet: "" }] }],
+      [["getStack", "s-2"], { id: "s-2" }],
+    ]);
+  const catalogStale = (client: ReturnType<typeof catalog>) => isStale(client, ["getStacks", "catalog", { q: "" }]);
+
+  it.each([
+    ["service.created", { stack: { id: "s-9" } }],
+    ["service.updated", { stack: { id: "s-1" } }],
+    ["service.deleted", { id: "s-1" }],
+    ["stack.ownership_changed", { stack_id: "s-1" }],
+    ["stack.runbooks_changed", { stack_id: "s-1" }],
+    ["stack.checks_changed", { stack_id: "s-1" }],
+    ["service.container_stopped", { stack_id: "s-1" }],
+    ["deploy.updated", { id: "d-1", status: "healthy", stack_id: "s-1" }],
+  ])("refetches an open catalog on %s", async (topic, payload) => {
+    const client = catalog();
+    await followFrame(stackFollower, topic, payload, client);
+    expect(catalogStale(client)).toBe(true);
+  });
+
+  it("leaves the catalog alone for a log batch, and for a deploy of a stack it doesn't list", async () => {
+    const client = catalog();
+    await followFrame(stackFollower, "deploy.updated", { id: "d-1", status: "building", stack_id: "s-1" }, client);
+    await followFrame(stackFollower, "deploy.updated", { id: "d-2", status: "healthy", stack_id: "s-2" }, client);
+    expect(catalogStale(client)).toBe(false);
+  });
+
+  it("rereads the open page of a deleted stack, and no other stack's", async () => {
+    const client = catalog();
+    await followFrame(stackFollower, "service.deleted", { id: "s-1" }, client);
+    expect([isStale(client, ["getStack", "s-1"]), isStale(client, ["getStack", "s-2"])]).toEqual([true, false]);
+  });
+
+  it.each([
+    ["doc.updated", { doc: { id: "doc-1" } }, { doc: { id: "doc-2" } }],
+    ["doc.trashed", { id: "doc-1" }, { id: "doc-2" }],
+  ])("rereads on %s only a stack that has the doc as a runbook", async (topic, linked, other) => {
+    const client = catalog();
+    await followFrame(stackFollower, topic, other, client);
+    expect(isStale(client, ["getStack", "s-1"])).toBe(false);
+    await followFrame(stackFollower, topic, linked, client);
+    expect([isStale(client, ["getStack", "s-1"]), isStale(client, ["getStack", "s-2"])]).toEqual([true, false]);
+  });
+
   it("refetches the read of the stack an update frame names, so another editor's environment shows, and no other stack's", async () => {
     const client = seeded([
       [["getStack", "s-1"], { id: "s-1" }],
