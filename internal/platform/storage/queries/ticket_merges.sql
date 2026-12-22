@@ -188,6 +188,12 @@ WHERE into_id = sqlc.arg(into_id) AND state = 'merged'
 -- The merge records that may name something, by its name in their JSON.
 SELECT ticket_id, moved FROM ticket_merges WHERE state = 'merged' AND instr(lower(moved), lower(sqlc.arg(name))) > 0;
 
+-- name: ListPRLinksOfRepo :many
+SELECT * FROM ticket_pr_links WHERE lower(pr_owner) = lower(sqlc.arg(owner)) AND lower(pr_repo) = lower(sqlc.arg(repo));
+
+-- name: ListBranchLinksOfRepo :many
+SELECT * FROM ticket_branch_links WHERE lower(branch_owner) = lower(sqlc.arg(owner)) AND lower(branch_repo) = lower(sqlc.arg(repo));
+
 -- name: SetTicketMergeMoved :exec
 UPDATE ticket_merges SET moved = ? WHERE ticket_id = ?;
 

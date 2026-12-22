@@ -277,11 +277,17 @@ func putBackReporter(ctx context.Context, q *sqlcgen.Queries, into string, befor
 }
 
 // renameRepoInMerges renames a repository in what merges moved, or an un-merge would look for its pull requests and branches
-// under a name nothing has any more, and lose them.
+// under a name nothing has any more, and lose them. It runs once the links themselves are renamed.
 func renameRepoInMerges(ctx context.Context, q *sqlcgen.Queries, from, to string) error {
-	_, name, _ := strings.Cut(from, "/")
+	oldOwner, name, _ := strings.Cut(from, "/")
 	rows, err := q.ListMergesNaming(ctx, name)
-	if err != nil {
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	// What the rename left under the old name are links whose ticket has the same one under the new name already.
+	prTwins, prErr := q.ListPRLinksOfRepo(ctx, sqlcgen.ListPRLinksOfRepoParams{Owner: oldOwner, Repo: name})
+	branchTwins, err := q.ListBranchLinksOfRepo(ctx, sqlcgen.ListBranchLinksOfRepoParams{Owner: oldOwner, Repo: name})
+	if err := errors.Join(prErr, err); err != nil {
 		return err
 	}
 	owner, repo, _ := strings.Cut(to, "/")
@@ -289,6 +295,9 @@ func renameRepoInMerges(ctx context.Context, q *sqlcgen.Queries, from, to string
 		var mv mergeMoved
 		if err := json.Unmarshal([]byte(row.Moved), &mv); err != nil {
 			return fmt.Errorf("read what merging %s moved: %w", row.TicketID, err)
+		}
+		if err := dropTwins(ctx, q, &mv, prTwins, branchTwins); err != nil {
+			return err
 		}
 		for _, prs := range [][]sqlcgen.TicketPrLink{mv.PRs, mv.PRsAdded} {
 			for i := range prs {
@@ -316,6 +325,27 @@ func renameRepoInMerges(ctx context.Context, q *sqlcgen.Queries, from, to string
 		}
 	}
 	return nil
+}
+
+// dropTwins takes back what a merge gave the survivor and the survivor links itself under the new name, from the ticket and
+// from the record: else un-merging would take the survivor's own link.
+func dropTwins(ctx context.Context, q *sqlcgen.Queries, mv *mergeMoved, prs []sqlcgen.TicketPrLink, branches []sqlcgen.TicketBranchLink) error {
+	var errs []error
+	mv.PRsAdded = slices.DeleteFunc(mv.PRsAdded, func(a sqlcgen.TicketPrLink) bool {
+		twin := slices.ContainsFunc(prs, func(b sqlcgen.TicketPrLink) bool { return a.TicketID == b.TicketID && samePR(a, b) })
+		if twin {
+			errs = append(errs, q.DeleteTicketPRLinkRow(ctx, sqlcgen.DeleteTicketPRLinkRowParams{TicketID: a.TicketID, PrOwner: a.PrOwner, PrRepo: a.PrRepo, PrNumber: a.PrNumber}))
+		}
+		return twin
+	})
+	mv.BranchesAdded = slices.DeleteFunc(mv.BranchesAdded, func(a sqlcgen.TicketBranchLink) bool {
+		twin := slices.ContainsFunc(branches, func(b sqlcgen.TicketBranchLink) bool { return a.TicketID == b.TicketID && sameBranch(a, b) })
+		if twin {
+			errs = append(errs, q.DeleteTicketBranchLinkRow(ctx, sqlcgen.DeleteTicketBranchLinkRowParams{TicketID: a.TicketID, BranchOwner: a.BranchOwner, BranchRepo: a.BranchRepo, BranchName: a.BranchName}))
+		}
+		return twin
+	})
+	return errors.Join(errs...)
 }
 
 // renameRepoInKey renames the repository a prKey or branchKey names; any other key stays.
