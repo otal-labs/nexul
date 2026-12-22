@@ -197,7 +197,7 @@ func startOutboxRelay(ctx context.Context, store *storage.Store, bus *inprocess.
 	if revoked > 0 {
 		logger.Info("revoked run tokens the last process left", "count", revoked)
 	}
-	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Wake: store.CommitsTo(storage.OutboxRelayWrites...).Next, Logger: logger})
+	relay := outbox.NewRelay(store.Outbox, bus, outbox.RelayConfig{Wake: store.CommitsTo(storage.OutboxRelayWrites...).Next, Behind: bus.Behind, Logger: logger})
 	logging.Loop(ctx, logger, "outbox relay", func(ctx context.Context) {
 		if err := relay.Run(ctx); err != nil {
 			logger.Error("outbox relay stopped", "error", err)

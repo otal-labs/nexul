@@ -1,11 +1,14 @@
 package outbox_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -517,6 +520,83 @@ func TestRelay_ALongBacklogIsReadInStretchesNotOncePerRow(t *testing.T) {
 		assert.Empty(t, store.rows)
 		assert.LessOrEqual(t, store.readCount(), 3*rows/(eventbus.SubscriberBuffer/2), "a few reads each time the topic is half drained")
 		assert.LessOrEqual(t, store.pastFull, 2, "filling the topic up again walks past its backlog no more")
+	})
+}
+
+// A topic that was full once and has since drained is none of a later backlog's business: filling that one up again reads
+// no further than it would on a relay that has just started.
+func TestRelay_ALongBacklogAfterAnotherTopicsDrained_IsStillReadInStretches(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &memStore{rows: backlog("deploy.updated", eventbus.SubscriberBuffer+50)}
+		var commits wake.Broadcast
+		bus, start := runOverBus(t, store, &commits)
+		for _, topic := range []string{"deploy.updated", "ticket.created"} {
+			require.NoError(t, bus.Subscribe(t.Context(), topic, func(context.Context, eventbus.Event) error {
+				time.Sleep(time.Millisecond)
+				return nil
+			}))
+		}
+		start()
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		store.mu.Lock()
+		require.Empty(t, store.rows)
+		store.rows, store.pastFull = backlog("ticket.created", 20*eventbus.SubscriberBuffer), 0
+		store.mu.Unlock()
+
+		commits.Notify()
+		time.Sleep(time.Hour)
+		synctest.Wait()
+
+		assert.Empty(t, store.rows)
+		assert.LessOrEqual(t, store.pastFull, 2)
+	})
+}
+
+// lockedLog is a log the test reads while the relay's own goroutines write it.
+type lockedLog struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (l *lockedLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.Write(p)
+}
+
+func (l *lockedLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
+}
+
+// A handler that hangs fails nothing and holds its topic back for good, so the log names it, once.
+func TestRelay_ATopicThatStaysFull_IsNamedInTheLogWithItsHandlerOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var logs lockedLog
+		bus := inprocess.New(inprocess.Options{Logger: testutil.DiscardLogger(), DrainTimeout: time.Second})
+		relay := outbox.NewRelay(&memStore{rows: backlog("deploy.updated", 300)}, bus, outbox.RelayConfig{Behind: bus.Behind, Logger: slog.New(slog.NewTextHandler(&logs, nil))})
+		require.NoError(t, bus.SubscribeWithConsumer(t.Context(), "live.push", "deploy.updated", func(context.Context, eventbus.Event) error { return nil }))
+		require.NoError(t, bus.SubscribeWithConsumer(t.Context(), "dns.reconcile", "deploy.updated", func(ctx context.Context, _ eventbus.Event) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}))
+		ctx, stop := context.WithCancel(t.Context())
+		t.Cleanup(func() {
+			stop()
+			_ = bus.Close() //nolint:errcheck // the hung handler outlasts the drain, which is not what the test checks
+		})
+		go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
+
+		time.Sleep(4 * time.Minute)
+		synctest.Wait()
+		assert.Empty(t, logs.String(), "a slow stretch is not worth a line")
+		time.Sleep(24 * time.Hour)
+		synctest.Wait()
+
+		assert.Equal(t, 1, strings.Count(logs.String(), "level=WARN"), logs.String())
+		assert.Contains(t, logs.String(), "topic=deploy.updated handlers=[dns.reconcile]")
 	})
 }
 

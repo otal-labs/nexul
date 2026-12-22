@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // Publisher delivers an entry onto the bus under the row's ID, so a redelivered row dedupes, and calls settled once
@@ -26,6 +27,7 @@ type Relay struct {
 	interval  time.Duration
 	batchSize int
 	wake      func() <-chan struct{}
+	behind    func(topic string) []string
 	log       *slog.Logger
 
 	mu sync.Mutex
@@ -40,15 +42,24 @@ type Relay struct {
 	room chan struct{}
 }
 
-// laneSize is how many rows of one topic may be in flight. Each subscriber takes one topic, so none is ever handed more
-// than it buffers, and a publish never waits for a slow one while other topics' rows stand behind it.
+// laneSize is how many rows of one topic may be in flight. Each subscriber takes one topic, so none is handed more rows
+// than it buffers, and a publish does not wait for a slow one while other topics' rows stand behind it. A few events
+// share that buffer without going through the outbox: gitprovider's pr_merged and pr_closed caught up when a repository
+// is attached, secretref's token_rejected, and a replay whose row is gone. Enough of those can still make one wait.
 const laneSize = eventbus.SubscriberBuffer
+
+// stuckAfter is how long a lane stays full before the log says which handler it waits on.
+const stuckAfter = 5 * time.Minute
 
 // lane counts a topic's rows in flight. A full one is left out of reads until it is half empty, so a long backlog is
 // read in stretches and not once per row.
 type lane struct {
-	inflight       int
-	full, reopened bool
+	inflight int
+	full     bool
+	// reopened marks a lane with room again until a read takes it into its flush.
+	reopened bool
+	// stuck warns once the lane has been full for stuckAfter.
+	stuck *time.Timer
 }
 
 // flight is one row between its publish and the first read after it settled, or after it failed the first flush.
@@ -69,7 +80,10 @@ type RelayConfig struct {
 	// Wake returns a channel that closes at the next commit, which is when a row gets queued. Optional; nil reads only at
 	// start and on a retry.
 	Wake func() <-chan struct{}
-	// Logger for failed flushes. Default slog.Default().
+	// Behind names the handlers of a topic with the most events waiting, for the warning about one that stays full.
+	// Optional.
+	Behind func(topic string) []string
+	// Logger for failed flushes and stuck topics. Default slog.Default().
 	Logger *slog.Logger
 }
 
@@ -84,6 +98,9 @@ func NewRelay(store Storer, p Publisher, cfg RelayConfig) *Relay {
 	if cfg.Wake == nil {
 		cfg.Wake = func() <-chan struct{} { return nil }
 	}
+	if cfg.Behind == nil {
+		cfg.Behind = func(string) []string { return nil }
+	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
@@ -93,6 +110,7 @@ func NewRelay(store Storer, p Publisher, cfg RelayConfig) *Relay {
 		interval:  cfg.Interval,
 		batchSize: cfg.BatchSize,
 		wake:      cfg.Wake,
+		behind:    cfg.Behind,
 		log:       cfg.Logger,
 		inflight:  map[string]*flight{},
 		lanes:     map[string]*lane{},
@@ -151,8 +169,9 @@ func (r *Relay) retryAfter(set <-chan time.Time) <-chan time.Time {
 // past a long backlog for each stretch of it would slow the backlog down.
 func (r *Relay) flush(ctx context.Context, refill bool) error {
 	r.forget(!refill)
+	filling := map[*lane]bool{}
 	for {
-		limit, full := r.window()
+		limit, full := r.window(filling)
 		batch, err := r.store.Unpublished(ctx, limit, full...)
 		if err != nil {
 			return fmt.Errorf("outbox next batch: %w", err)
@@ -160,7 +179,7 @@ func (r *Relay) flush(ctx context.Context, refill bool) error {
 		if err := r.hand(ctx, batch); err != nil {
 			return err
 		}
-		if len(batch) < limit || refill && r.refilled() {
+		if len(batch) < limit || refill && r.filled(filling) {
 			return nil
 		}
 		r.forget(false)
@@ -175,12 +194,12 @@ func (r *Relay) forget(failed bool) {
 	maps.DeleteFunc(r.inflight, func(_ string, f *flight) bool { return f.settled && (failed || !f.failed) })
 }
 
-// refilled reports whether no lane that reopened still has room.
-func (r *Relay) refilled() bool {
+// filled reports whether every lane in filling is full.
+func (r *Relay) filled(filling map[*lane]bool) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, l := range r.lanes {
-		if l.reopened {
+	for l := range filling {
+		if !l.full {
 			return false
 		}
 	}
@@ -188,8 +207,9 @@ func (r *Relay) refilled() bool {
 }
 
 // window is the next read: how many rows, and which topics to leave out as their lanes are full. Rows in flight widen
-// it by as many, so they hold back none behind them.
-func (r *Relay) window() (limit int, full []string) {
+// it by as many, so they hold back none behind them. A lane that reopened joins filling, the lanes this flush is to fill,
+// and gives its mark up: one that then drains with nothing left to fill it would have every later refill read on past it.
+func (r *Relay) window(filling map[*lane]bool) (limit int, full []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	limit = r.batchSize
@@ -199,6 +219,9 @@ func (r *Relay) window() (limit int, full []string) {
 		}
 	}
 	for topic, l := range r.lanes {
+		if l.reopened {
+			filling[l], l.reopened = true, false
+		}
 		if l.full {
 			full = append(full, topic)
 		}
@@ -247,6 +270,10 @@ func (r *Relay) take(e Entry) (taken, room bool) {
 	l.inflight++
 	if l.inflight == laneSize {
 		l.full, l.reopened = true, false
+		l.stuck = time.AfterFunc(stuckAfter, func() {
+			defer logging.Recover(r.log, "outbox stuck topic")
+			r.warnStuck(e.Topic)
+		})
 	}
 	r.inflight[e.ID] = &flight{lane: l}
 	return true, true
@@ -288,8 +315,14 @@ func (r *Relay) land(id string, marked bool) {
 	}
 	if f.lane.full && f.lane.inflight <= laneSize/2 {
 		f.lane.full, f.lane.reopened = false, true
+		f.lane.stuck.Stop()
 		signal(r.room)
 	}
+}
+
+// warnStuck names the handler a topic waits on, which nothing else would show: a handler that hangs fails nothing.
+func (r *Relay) warnStuck(topic string) {
+	r.log.Warn("events of one topic are held back, its handler is slow or hangs", "topic", topic, "handlers", r.behind(topic), "waiting", laneSize, "for", stuckAfter)
 }
 
 // signal asks Run to read again; one request already waiting covers this one.

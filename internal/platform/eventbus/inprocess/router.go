@@ -1,17 +1,22 @@
 package inprocess
 
 import (
+	"sync/atomic"
+
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // subscriber delivers events to its middleware-wrapped handler one at a time, so in-flight work drains under Close.
 type subscriber struct {
-	topic string
-	ch    chan delivery
-	stop  chan struct{}
-	chain eventbus.Handler
-	bus   *Bus
+	topic    string
+	consumer string
+	// waiting counts the events handed to it that its handler has not returned for.
+	waiting atomic.Int64
+	ch      chan delivery
+	stop    chan struct{}
+	chain   eventbus.Handler
+	bus     *Bus
 }
 
 func (s *subscriber) run() {
@@ -45,5 +50,6 @@ func (s *subscriber) handle(d delivery) {
 	if err != nil {
 		s.bus.log.Error("event handler failed", "topic", ev.Topic, "id", ev.ID, "err", err)
 	}
+	s.waiting.Add(-1)
 	d.ack.done(err)
 }
