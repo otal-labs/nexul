@@ -364,6 +364,24 @@ describe("StackPage", () => {
     expect(within(strip).queryByText("No issues")).not.toBeInTheDocument();
   });
 
+  it("takes services listed at a deploy long ago as healthy while the machine's runner is connected, and says so when it is not", async () => {
+    const serve = (reporting: boolean) =>
+      mocks.get.mockImplementation((url: string) => {
+        if (url === "/api/stacks/stack-1") return Promise.resolve({ data: { ...stack, reporting } });
+        if (url === "/api/stacks/stack-1/services") return Promise.resolve({ data: [{ ...container, observed_at: "2026-01-05T09:00:00Z" }] });
+        return Promise.resolve({ data: [] });
+      });
+    serve(true);
+    const connected = renderPage();
+    expect(await screen.findByText("No issues")).toBeInTheDocument();
+    expect(screen.queryByText(/observed/)).not.toBeInTheDocument();
+    connected.unmount();
+
+    serve(false);
+    renderPage();
+    expect(await screen.findByText("No recent report")).toBeInTheDocument();
+  });
+
   describe("rollback", () => {
     const healthy = {
       id: "d-1",

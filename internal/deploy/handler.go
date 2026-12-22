@@ -302,6 +302,8 @@ type stackResponse struct {
 	BranchDeployments []BranchDeployment `json:"branch_deployments,omitempty"`
 	// Sleep is a branch copy's sleep; absent for a stack that is none, or whose rule never lets it sleep.
 	Sleep *StackSleep `json:"sleep,omitempty"`
+	// Reporting is whether a runner on the stack's machine is connected: a service that stops then shows in Outages at once.
+	Reporting bool `json:"reporting"`
 	// Outages are the services that are down now; a stack with none has an empty list.
 	Outages []*Outage `json:"outages"`
 	// ErrorRateEpisode is set while the stack's 5xx share is over its rule, and ErrorRateRecoveredAt when the last
@@ -330,7 +332,7 @@ func (h *Handler) getStack(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	resp := stackResponse{Stack: stack}
+	resp := stackResponse{Stack: stack, Reporting: h.svc.reporting(stack)}
 	resp.Outages, err = h.svc.OpenOutages(r.Context(), stack.ID)
 	if err != nil {
 		httpx.WriteError(w, err)

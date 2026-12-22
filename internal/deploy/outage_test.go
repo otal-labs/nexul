@@ -989,6 +989,29 @@ func TestGetStackRoute_CarriesTheOpenOutages(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 }
 
+// TestGetStackRoute_SaysWhetherARunnerReports: services are listed at a deploy, so days later the page needs to know that
+// the machine's runner is still there to tell of one that stops.
+func TestGetStackRoute_SaysWhetherARunnerReports(t *testing.T) {
+	env := newOutageEnv(t)
+	h := NewHandler(env.svc).Routes()
+	stack, err := env.svc.GetStack(t.Context(), outageStack)
+	require.NoError(t, err)
+	reporting := func() bool {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/stacks/"+outageStack, nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		var resp stackResponse
+		decodeDeploy(t, rec, &resp)
+		return resp.Reporting
+	}
+
+	connected := stack.Machine
+	env.svc.SetMachineOnline(func(machine string) bool { return machine == connected })
+	assert.True(t, reporting())
+	connected = "another-box"
+	assert.False(t, reporting())
+}
+
 func rawOutages(t *testing.T, h http.Handler) string {
 	t.Helper()
 	rec := httptest.NewRecorder()

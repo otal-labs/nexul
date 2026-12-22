@@ -308,6 +308,8 @@ export const stackFollower: LiveFollower = {
   ...followEach(["service.container_stopped", "service.secrets_changed", "service.container_recovered", "stack.error_rate_crossed", "stack.error_rate_recovered", "stack.runbooks_changed", "stack.ownership_changed"], ({ stack_id }: { stack_id: string }, { client }) =>
     client.invalidateQueries({ queryKey: [getStackKey, stack_id] }),
   ),
+  // The stack's own read says whether its machine's runner is connected.
+  ...followEach(["runner.connected", "runner.disconnected"], (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStackKey] })),
   // A copy falling asleep or waking shows on its own page and in its base stack's list.
   ...followEach(["stack.slept", "stack.woke", "stack.wake_failed"], ({ stack_id, base_stack_id }: { stack_id: string; base_stack_id: string }, { client }) =>
     Promise.all([client.invalidateQueries({ queryKey: [getStackKey, stack_id] }), client.invalidateQueries({ queryKey: [getStackKey, base_stack_id] })]),

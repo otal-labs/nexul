@@ -47,7 +47,7 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
   const failing = failingCheckNames(checks?.checks);
   const observed = services ? newestObservation(services) : "";
   const now = useNow(false);
-  const stale = !!observed && now - Date.parse(observed) > STALE_MS;
+  const stale = !stack.reporting && !!observed && now - Date.parse(observed) > STALE_MS;
   const seen = stale ? `observed ${formatRelativeTime(observed)}` : "";
   const asleep = !!stack.sleep?.asleep;
   const clear = !asleep && !!services && names.length === 0 && !rate && failing.length === 0;
@@ -61,7 +61,7 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
       {!services && <HeroDetail>—</HeroDetail>}
       {asleep && <HeroLine dot="bg-muted-foreground">{stack.sleep?.waking ? "Waking up" : "Asleep"}</HeroLine>}
       {asleep && stack.sleep?.since && <HeroDetail indent>{formatRelativeTime(stack.sleep.since)}</HeroDetail>}
-      {/* A clean report from a fortnight ago is not today's health, so a stale one says so instead of "No issues". */}
+      {/* Services are listed at a deploy; after it only a connected runner tells of one that stops, so without one an old list is not today's health. */}
       {clear && !stale && <HeroLine dot="bg-success">No issues</HeroLine>}
       {clear && stale && <HeroLine dot="bg-muted-foreground">No recent report</HeroLine>}
       {/* One line, so the count and its age read as one sentence. */}
