@@ -49,10 +49,17 @@ approval lets one identical call run, once; a denied one fails the call with the
   computer as well as on someone else's (ADR 0210, ADR 0228). An @Agent turn a held call's message starts (a chat post,
   a test report's text, or a doc feedback report, which post to a ticket's thread as the caller) opens the same way, and a scheduled @Agent
   post, which a loop would send later with no list, is refused for a gated token. A list only grows along a chain.
-  An automation's calls carry the list of the event it was last handed, on its own token or a host's, so a run its
-  `runPlay` queues is held too. The event log it reads is the outbox, so the list was there already. It stays until the
-  automation's next event rather than its run's end: a call the handler did not wait for arrives on a connection of its
-  own, after the run reported.
+  An automation's calls carry the list of the event it is handling, on its own token or a host's, so a run its `runPlay`
+  queues is held too. The event log it reads is the outbox, so the list was there already.
+  - The list ends five minutes after the handler reports: a call the handler did not wait for arrives on a connection of
+    its own, after the report. A call does not say which event it is about, so until then the next event's list joins the
+    old one instead of replacing it, and a call about the next event asks before the old one's tools too.
+  - Projects a token is held to (ADR 0249) are passed on beside its tools. For as long as they are, a ticket change the
+    automation makes starts no auto play and says so on the ticket, as the token's own would, and a `runPlay` on a ticket
+    of another project is skipped with its reason there, since its run could open nothing. Within those five minutes
+    that reaches a change about an unrelated event too.
+  - A hold to one doc (ADR 0343) is not passed on: it is the play run's own that wrote the event, and a run on a ticket
+    could do nothing under it.
 - **What the chain does not cover**, each failing toward a run with no extra asks rather than an ask that hangs:
   - Moments from outside Nexul carry no list: a pull request's failed check or requested change, a container crash, an
     error rate. A gated agent with push rights can therefore wake Fix PR with AI on code and text it wrote.

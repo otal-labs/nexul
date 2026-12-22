@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/plays"
@@ -76,6 +77,38 @@ func TestQueuePlay_OnAMailedTicket_IsSkippedAndNeverStarts(t *testing.T) {
 	assert.Equal(t, plays.QueueSkipped, got.Status)
 	assert.Contains(t, got.Reason, "a stranger wrote its text")
 	assert.Empty(t, got.TrailID)
+}
+
+// TestQueuePlay_ARunHeldToOtherProjectsIsSkippedWithItsReason: it could open neither the ticket nor its project, so it
+// says so on the ticket instead of spending a turn, also when the ticket moved while the run waited.
+func TestQueuePlay_ARunHeldToOtherProjectsIsSkippedWithItsReason(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		held   []string
+		move   bool
+		status plays.QueueStatus
+	}{
+		{"its own project", []string{"stack_deploy", eventbus.HeldProject + project}, false, plays.QueueStarted},
+		{"another project", []string{eventbus.HeldProject + "project-other"}, false, plays.QueueSkipped},
+		{"its own, then moved", []string{eventbus.HeldProject + project}, true, plays.QueueSkipped},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t, openStore(t))
+			r.play(t, "Fix it")
+			r.ticket("t-1")
+			_, err := r.Runner.QueuePlay(eventbus.WithHeldTo(asAutomation(t.Context(), dev), tt.held), plays.QueuePlayInput{Play: "Fix it", TicketID: "t-1"})
+			require.NoError(t, err)
+			if tt.move {
+				r.ticket("t-1", func(f *plays.Facts) { f.ProjectID = "project-other" })
+			}
+			r.dispatch(t)
+			got := r.only(t, "t-1")
+			assert.Equal(t, tt.status, got.Status, got.Reason)
+			if tt.status == plays.QueueSkipped {
+				assert.Contains(t, got.Reason, "a token held to other projects")
+			}
+		})
+	}
 }
 
 func TestQueuePlay_ARunFromAGitEventWorksOnItsRepository(t *testing.T) {

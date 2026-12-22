@@ -420,14 +420,10 @@ func (r *Runner) recheck(ctx context.Context, it *QueueItem, trails []*Trail) (*
 	if err != nil || v != goAhead {
 		return nil, target{}, v, err
 	}
-	f, err := r.facts.Facts(ctx, it.TargetType, it.TargetID)
-	if errors.Is(err, apperrs.ErrNotFound) {
-		return nil, target{}, skip(fmt.Sprintf("the %s was deleted", it.TargetType)), nil
+	f, v, err := r.recheckFacts(ctx, it)
+	if err != nil || v != goAhead {
+		return nil, target{}, v, err
 	}
-	if err != nil {
-		return nil, target{}, goAhead, fmt.Errorf("read %s %s: %w", it.TargetType, it.TargetID, err)
-	}
-	f.Service = it.Service
 	if err := r.checkPlay(ctx, it.PersonID, play, f.ProjectID); err != nil {
 		if errors.Is(err, apperrs.ErrInvalid) {
 			return nil, target{}, skip(err.Error()), nil
@@ -455,6 +451,22 @@ func (r *Runner) recheck(ctx context.Context, it *QueueItem, trails []*Trail) (*
 		tgt.memoryIDs, tgt.computerRule = a.MemoryIDs, a.ComputerRule
 	}
 	return play, tgt, goAhead, nil
+}
+
+// recheckFacts reads the run's target again: one deleted, or in a project the run is not held to, skips it.
+func (r *Runner) recheckFacts(ctx context.Context, it *QueueItem) (Facts, verdict, error) {
+	f, err := r.facts.Facts(ctx, it.TargetType, it.TargetID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return Facts{}, skip(fmt.Sprintf("the %s was deleted", it.TargetType)), nil
+	}
+	if err != nil {
+		return Facts{}, goAhead, fmt.Errorf("read %s %s: %w", it.TargetType, it.TargetID, err)
+	}
+	f.Service = it.Service
+	if outsideHeld(it.HeldTo, f.ProjectID) {
+		return Facts{}, skip(outsideHeldSkip), nil
+	}
+	return f, goAhead, nil
 }
 
 // queuedTarget reads a queued run's target as its person, with what its moment carried. A stack run handed nothing of

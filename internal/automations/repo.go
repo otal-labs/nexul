@@ -30,7 +30,7 @@ type ConnectionRegistry interface {
 type DeliveryRegistry interface {
 	ConnectionRegistry
 	SkipBacklog(ctx context.Context, automationID string) error
-	// HeldTo is the ask-first list of the event the automation was last handed, which its calls carry (ADR 0236).
+	// HeldTo is the ask-first list of the events the automation handles or just reported, which its calls carry (ADR 0236).
 	HeldTo(automationID string) []string
 }
 

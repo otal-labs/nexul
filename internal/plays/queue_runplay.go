@@ -94,6 +94,9 @@ func (r *Runner) enqueueAutomationRun(ctx context.Context, automationID string, 
 	if f.Stranger {
 		return it, r.recordSkip(ctx, it, strangerSkip)
 	}
+	if outsideHeld(it.HeldTo, f.ProjectID) {
+		return it, r.recordSkip(ctx, it, outsideHeldSkip)
+	}
 	if reason := r.whyNobody(ctx, it); reason != "" {
 		r.failedTrail(ctx, it, reason)
 		it.Status, it.Reason, it.DecidedAt = QueueDidntRun, reason, &now
@@ -109,6 +112,22 @@ func (r *Runner) enqueueAutomationRun(ctx context.Context, automationID string, 
 	}
 	r.Kick()
 	return it, nil
+}
+
+const outsideHeldSkip = "it answers a change made with a token held to other projects, so its run could not open this ticket"
+
+// outsideHeld reports a held-to list that names projects and not projectID: a run under it could open nothing there.
+func outsideHeld(held []string, projectID string) bool {
+	named := false
+	for _, e := range held {
+		if id, ok := strings.CutPrefix(e, eventbus.HeldProject); ok {
+			if id == projectID {
+				return false
+			}
+			named = true
+		}
+	}
+	return named
 }
 
 // waitingRun is the run of it's automation and play already waiting on its ticket.

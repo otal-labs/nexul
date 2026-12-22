@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -103,6 +104,8 @@ type hostsFixture struct {
 	conns     *recordingConns
 	srv       *httptest.Server
 	enrollDir string
+	// passed is how far the dial-in's clock runs ahead, in nanoseconds.
+	passed *atomic.Int64
 }
 
 func adminCtx() context.Context {
@@ -132,7 +135,9 @@ func newHostsFixture(t *testing.T) *hostsFixture {
 	hosts := automations.NewHostsService(store.AutomationHosts, store.Automations, []byte("host-token-key")).
 		WithGate(allowAnywhere{}).WithInstanceURL(instanceURL("https://nexul.example.com/")).WithEnrollDir(enrollDir).WithLogs(logging.NewRelay(logs))
 	svc.SetHosts(hosts)
+	passed := &atomic.Int64{}
 	dial := automations.NewDialinHandler(svc, automations.DialinConfig{
+		Now:  func() time.Time { return time.Now().Add(time.Duration(passed.Load())) },
 		Repo: store.Automations, Cursors: store.AutomationCursors, EventLog: store.AutomationEventLog,
 		Runs: store.AutomationRuns, Logger: testutil.DiscardLogger(), PollInterval: 10 * time.Millisecond,
 	})
@@ -162,7 +167,7 @@ func newHostsFixture(t *testing.T) *hostsFixture {
 	mux.Handle("/ws/automations", dial)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return &hostsFixture{logs: logs, db: db, store: store, svc: svc, hosts: hosts, conns: conns, srv: srv, enrollDir: enrollDir}
+	return &hostsFixture{logs: logs, db: db, store: store, svc: svc, hosts: hosts, conns: conns, srv: srv, enrollDir: enrollDir, passed: passed}
 }
 
 func (f *hostsFixture) do(t *testing.T, method, path, bearer string, body any) (int, []byte) {
@@ -928,9 +933,11 @@ func (f *hostsFixture) hostMachine(t *testing.T, name string) string {
 	return host.Machine
 }
 
-// TestRequireAutomation_CallsAreHeldToTheEventTheyReactTo: a call made while an event is handled carries the ask-first
-// list of the token whose call wrote it, on the automation's own token and on a host's alike, until the next event.
-func TestRequireAutomation_CallsAreHeldToTheEventTheyReactTo(t *testing.T) {
+// TestRequireAutomation_CallsAreHeldToTheEventsTheyReactTo: a call carries the ask-first list of the token whose call
+// wrote the event being handled, on the automation's own token and on a host's alike. The list ends five minutes after
+// the handler reports, for a call it did not wait for; until then the next event's list joins it. A hold to one doc is a
+// play run's own and is never passed on.
+func TestRequireAutomation_CallsAreHeldToTheEventsTheyReactTo(t *testing.T) {
 	f := newHostsFixture(t)
 	f.svc.SetGateway(func(string, string, []string) bool { return true }, nil)
 	created, own, err := f.svc.Create(adminCtx(), "admin", "ws-1", "Notes", []string{"tickets:read"})
@@ -940,18 +947,28 @@ func TestRequireAutomation_CallsAreHeldToTheEventTheyReactTo(t *testing.T) {
 	_, credential := f.enroll(t, automations.InstanceHostName)
 	host := f.tokenFor(t, credential, created.ID)
 
-	heldTo := func(token string) []string {
-		var held []string
-		h := f.svc.RequireAutomation(fellThroughUserAuth, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { held = eventbus.HeldTo(r.Context()) }))
-		r := httptest.NewRequest(http.MethodPost, "/api/plays/queue", nil)
-		r.Header.Set("Authorization", "Bearer "+token)
-		h.ServeHTTP(httptest.NewRecorder(), r)
-		return held
+	heldTo := func() []string {
+		var held [][]string
+		for _, token := range []string{own, host} {
+			h := f.svc.RequireAutomation(fellThroughUserAuth, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { held = append(held, eventbus.HeldTo(r.Context())) }))
+			r := httptest.NewRequest(http.MethodPost, "/api/plays/queue", nil)
+			r.Header.Set("Authorization", "Bearer "+token)
+			h.ServeHTTP(httptest.NewRecorder(), r)
+		}
+		require.Len(t, held, 2)
+		require.Equal(t, held[0], held[1], "either token")
+		return held[0]
 	}
 	conn := dialAnnounce(t, "ws"+strings.TrimPrefix(f.srv.URL, "http")+"/ws/automations?token="+host, automations.Frame{Subscriptions: []string{"ticket.created"}})
-	assert.Empty(t, heldTo(own), "nothing handled yet")
+	assert.Empty(t, heldTo(), "nothing handled yet")
 
-	deliver := func(id, held string) automations.Frame {
+	running := ""
+	// deliver reports the event being handled, if any, and hands over the next, by when the report is in.
+	deliver := func(id, held string) {
+		t.Helper()
+		if running != "" {
+			require.NoError(t, wsjson.Write(t.Context(), conn, automations.Frame{Type: automations.FrameRunFinished, RunID: running, Outcome: automations.OutcomeSuccess}))
+		}
 		_, err := f.db.Exec(`INSERT INTO outbox (id, topic, payload, created_at, published, held_to) VALUES (?, 'ticket.created', '{}', ?, 0, ?)`, id, time.Now().Unix(), held)
 		require.NoError(t, err)
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -959,17 +976,22 @@ func TestRequireAutomation_CallsAreHeldToTheEventTheyReactTo(t *testing.T) {
 		var ev automations.Frame
 		require.NoError(t, wsjson.Read(ctx, conn, &ev))
 		require.Equal(t, id, ev.EventID)
-		return ev
+		running = ev.RunID
 	}
-	ev := deliver("ev-held", "stack_deploy,project:p-1")
-	want := []string{"project:p-1", "stack_deploy"}
-	assert.Equal(t, want, heldTo(own))
-	assert.Equal(t, want, heldTo(host))
+	pass := func(d time.Duration) { f.passed.Add(int64(d)) }
 
-	require.NoError(t, wsjson.Write(t.Context(), conn, automations.Frame{Type: automations.FrameRunFinished, RunID: ev.RunID, Outcome: automations.OutcomeSuccess}))
-	assert.Equal(t, want, heldTo(own), "a call the handler did not wait for can land after it reports, on a connection of its own")
+	deliver("ev-1", "stack_deploy,project:p-1,doc:d-1")
+	assert.Equal(t, []string{"project:p-1", "stack_deploy"}, heldTo(), "tools and projects, never the doc")
+	pass(time.Hour)
+	assert.Equal(t, []string{"project:p-1", "stack_deploy"}, heldTo(), "for as long as it is handled")
 
-	deliver("ev-free", "")
-	assert.Empty(t, heldTo(own))
-	assert.Empty(t, heldTo(host))
+	deliver("ev-2", "ticket_delete")
+	assert.Equal(t, []string{"project:p-1", "stack_deploy", "ticket_delete"}, heldTo(), "a late call of the first event does not get out with the second")
+	pass(5*time.Minute + time.Second)
+	assert.Equal(t, []string{"ticket_delete"}, heldTo())
+
+	deliver("ev-3", "")
+	assert.Equal(t, []string{"ticket_delete"}, heldTo())
+	pass(5*time.Minute + time.Second)
+	assert.Empty(t, heldTo())
 }
