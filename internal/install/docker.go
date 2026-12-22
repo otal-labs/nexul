@@ -25,14 +25,66 @@ func (h *Host) ensureDocker(ctx context.Context) (string, error) {
 		return "", errors.New("docker from snap cannot bind-mount /data; remove it (snap remove docker) and run this again")
 	}
 	if _, err := h.Exec.Run(ctx, "docker", "info"); err != nil {
-		if _, err := h.Exec.Run(ctx, "systemctl", "enable", "--now", "docker"); err != nil {
-			return "", fmt.Errorf("docker is installed but its daemon is not running: %w", err)
+		if err := h.startDocker(ctx); err != nil {
+			return "", err
 		}
 	}
 	return h.dockerVersion(ctx)
 }
 
+// startDocker starts the daemon of a Docker that is here but does not answer. When an install was cut short while Docker
+// was being set up, that is finished first, with the engine itself when it had not come yet.
+func (h *Host) startDocker(ctx context.Context) error {
+	mended, err := h.mendPackages(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := h.LookPath("dockerd"); mended && err != nil {
+		if err := h.installDocker(ctx); err != nil {
+			return err
+		}
+	}
+	if _, err := h.Exec.Run(ctx, "systemctl", "enable", "--now", "docker"); err != nil {
+		return fmt.Errorf("docker is installed but its daemon is not running: %w", err)
+	}
+	return nil
+}
+
+// mendPackages has dpkg finish the packages an install that was cut short left half set up, and reports whether there were
+// any. apt refuses to install anything until then. Some may not be Nexul's, so it says which, removes none, and answers a
+// question about a config file its owner changed by keeping that file.
+func (h *Host) mendPackages(ctx context.Context) (bool, error) {
+	if _, err := h.LookPath("dpkg"); err != nil {
+		return false, nil //nolint:nilerr // another package manager, which has no such state
+	}
+	left, _ := h.Exec.Run(ctx, "dpkg", "--audit") //nolint:errcheck // what it prints is the answer
+	if left == "" {
+		return false, nil
+	}
+	h.printf("\n  Finishing packages an earlier install left half set up: %s\n  ", strings.Join(auditedPackages(left), ", "))
+	_, configured := h.Exec.Run(ctx, "dpkg", "--force-confdef", "--force-confold", "--configure", "-a")
+	if _, err := h.Exec.Run(ctx, "apt-get", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
+		"install", "-y", "-qq", "--no-remove", "-f"); err != nil {
+		return true, fmt.Errorf("finish the packages an earlier install left half set up: %w", errors.Join(configured, err))
+	}
+	return true, nil
+}
+
+// auditedPackages is the packages dpkg --audit names: each on an indented line, before its description.
+func auditedPackages(audit string) []string {
+	var names []string
+	for line := range strings.Lines(audit) {
+		if name := strings.Fields(line); strings.HasPrefix(line, " ") && len(name) > 0 {
+			names = append(names, name[0])
+		}
+	}
+	return names
+}
+
 func (h *Host) installDocker(ctx context.Context) error {
+	if _, err := h.mendPackages(ctx); err != nil {
+		return err
+	}
 	script := filepath.Join(os.TempDir(), "nexul-get-docker.sh")
 	if err := h.download(ctx, h.DockerScriptURL, script, 0o700); err != nil {
 		return err
@@ -138,6 +190,9 @@ func (h *Host) packageManager() (packageManager, bool) {
 
 func (h *Host) installPackage(ctx context.Context, pm packageManager, pkg string) error {
 	if pm.name == "apt-get" && !h.aptUpdated {
+		if _, err := h.mendPackages(ctx); err != nil {
+			return err
+		}
 		if _, err := h.Exec.Run(ctx, "apt-get", "update", "-qq"); err != nil {
 			return err
 		}

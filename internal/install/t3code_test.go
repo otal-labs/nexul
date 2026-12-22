@@ -99,7 +99,7 @@ func TestInstallT3_ReusesWhatItFindsAndInstallsOnlyWhenThereIsNone(t *testing.T)
 		{"linux", "answering under its own service", t3ServiceAnswering, []string{"loginctl enable-linger alice"}, "its service kept running after you log out"},
 		{"linux", "desktop app closed", t3Desktop, nil, "Open T3 Code"},
 		{"linux", "command line idle", t3CommandLine, linuxService, "running on port {port} as alice's background service"},
-		{"linux", "none", t3Nothing, append([]string{"ldconfig -p", "apt-get update -qq", "apt-get install -y -qq libatomic1", asAliceLinux + "sh {installer}"}, linuxService...),
+		{"linux", "none", t3Nothing, append([]string{"ldconfig -p", "dpkg --audit", "apt-get update -qq", "apt-get install -y -qq libatomic1", asAliceLinux + "sh {installer}"}, linuxService...),
 			"Pass --no-t3 to skip this."},
 		{"darwin", "answering under its own service", t3ServiceAnswering, nil, "running on port {port}\n"},
 		{"darwin", "desktop app closed", t3Desktop, nil, "Open T3 Code"},
