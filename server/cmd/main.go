@@ -243,11 +243,12 @@ func attachIdentity(next http.Handler, overMCP bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// A setup pass acts for the server during first run: auth confines it to the setup routes, and nobody is a member yet.
 		if u := auth.UserFromCtx(r.Context()); u != nil && u.ID != auth.SetupUserID {
+			via := auth.ViaFromCtx(r.Context())
 			r = r.WithContext(identity.WithActor(r.Context(), identity.Actor{
 				ID: u.ID, Viewer: auth.ViewerFromCtx(r.Context()), Grant: auth.GrantFromCtx(r.Context()), Toolset: string(auth.ToolsetFromCtx(r.Context())),
 				WritesMemories: auth.WritesMemoriesFromCtx(r.Context()),
 				Session:        auth.SessionFromCtx(r.Context()) != nil, MCP: overMCP, Projects: auth.ProjectsFromCtx(r.Context()),
-				Run: auth.ViaFromCtx(r.Context()).Kind == "run",
+				Run: via.Kind == "run", Trail: via.TrailID,
 			}))
 		}
 		next.ServeHTTP(w, r)

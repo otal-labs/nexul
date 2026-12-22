@@ -335,6 +335,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, body, docID, dev
 		Reporter:    cmp.Or(deref(opt.Reporter), s.reporter(ctx, opt.ViaMCP)),
 		Labels:      normalizeLabels(opt.Labels),
 		IntakeCap:   opt.IntakeCap,
+		FiledByRun:  cappedRun(ctx),
 		FromMessage: opt.FromMessage,
 		Priority:    opt.Priority,
 		CreatedAt:   now,

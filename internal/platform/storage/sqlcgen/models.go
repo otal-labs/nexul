@@ -1720,6 +1720,7 @@ type PlayTrail struct {
 	TeammatesSteer      int64
 	Inputs              string
 	WritesMemories      int64
+	TicketsFiled        int64
 }
 
 type PrivateNetworkSetting struct {
