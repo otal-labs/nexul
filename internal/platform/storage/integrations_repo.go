@@ -65,9 +65,18 @@ func (r *IntegrationInstallsRepo) List(ctx context.Context) ([]*integrations.Ins
 	}
 	var out []*integrations.Install
 	for _, row := range rows {
-		install, err := toInstall(row)
+		install, err := toInstall(row.IntegrationInstall)
 		if err != nil {
 			return nil, fmt.Errorf("scan install: %w", err)
+		}
+		install.InstallerInactive = row.InstallerInactive
+		if err := json.Unmarshal([]byte(row.Topics), &install.Topics); err != nil {
+			return nil, fmt.Errorf("decode topics of install %s: %w", install.ID, err)
+		}
+		if row.LastStatus.Valid {
+			install.LastDelivery = &integrations.LastDelivery{
+				Topic: row.LastTopic.String, Status: integrations.DeliveryStatus(row.LastStatus.String), CreatedAt: time.Unix(row.LastAt.Int64, 0).UTC(), LastError: row.LastError.String,
+			}
 		}
 		out = append(out, install)
 	}

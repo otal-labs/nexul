@@ -1,5 +1,6 @@
 import { PageTabs, PageTabsContent } from "@/components/PageTabs";
 import { ConnectorAppConfigSection } from "@/components/settings/ConnectorAppConfigSection";
+import { IntegrationsSection } from "@/components/integration/IntegrationsSection";
 import { InstanceAccessSection } from "@/components/settings/InstanceAccessSection";
 import { GitHubInstallationsSection } from "@/components/settings/GitHubInstallationsSection";
 import { ConnectorsSection } from "@/components/settings/ConnectorsSection";
@@ -12,6 +13,7 @@ export const ConnectorsSettingsPanel = () => {
   const canManageApp = useHasInstancePermission("connectors:write");
   const { data: app } = useFetchConnectorAppConfig("github");
   const showGitHubApp = canManageApp || !!app?.configured;
+  const canReadIntegrations = useHasInstancePermission("integrations:read");
   const owner = useIsInstanceOwner();
 
   return (
@@ -20,6 +22,7 @@ export const ConnectorsSettingsPanel = () => {
       tabs={[
         { value: "connectors", label: "Connectors" },
         { value: "github-app", label: "GitHub App", hidden: !showGitHubApp },
+        { value: "integrations", label: "Integrations", hidden: !canReadIntegrations },
         { value: "access", label: "Access", hidden: !owner },
       ]}
     >
@@ -29,6 +32,9 @@ export const ConnectorsSettingsPanel = () => {
       <PageTabsContent value="github-app">
         {canManageApp && <ConnectorAppConfigSection />}
         <GitHubInstallationsSection />
+      </PageTabsContent>
+      <PageTabsContent value="integrations">
+        <IntegrationsSection />
       </PageTabsContent>
       <PageTabsContent value="access">
         <InstanceAccessSection section="connectors" />
