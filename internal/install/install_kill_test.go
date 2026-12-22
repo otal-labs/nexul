@@ -176,10 +176,11 @@ func TestInstall_AgainWithABundledHostNotRunning_StartsIt(t *testing.T) {
 	assert.Len(t, th.instance.calls("/api/runners/enroll"), 1)
 }
 
-// The enrollment code is spent by the time the service is set up, so running the command again must not ask for it.
-func TestInstallHost_AgainAfterItWasCutShort_FinishesWithoutEnrollingTwice(t *testing.T) {
+// cutShortRunner is a machine on which adding the runner edge ended after its code was spent, and the command for it.
+func cutShortRunner(t *testing.T) (*testHost, HostOptions) {
+	t.Helper()
 	th := newTestHost(t)
-	withVersion(t, "v0.2.1")
+	withVersion(t, "v0.2.0")
 	kill := true
 	th.exec.onRun = func(line string) {
 		if kill && line == "systemctl daemon-reload" {
@@ -187,13 +188,81 @@ func TestInstallHost_AgainAfterItWasCutShort_FinishesWithoutEnrollingTwice(t *te
 			panic(killed{})
 		}
 	}
-	o := HostOptions{Kind: kindRunner, Name: "edge", Server: th.web.URL, Code: "nxe_once"}
+	o := HostOptions{Kind: kindRunner, Name: "edge", Server: th.web.URL, Code: "nxe_once", GitToken: "ghp_first", AllowShell: true}
 	died, _ := survive(func() error { return th.InstallHost(t.Context(), o) }) //nolint:errcheck // a killed run returns nothing
 	require.True(t, died)
+	return th, o
+}
+
+// The enrollment code is spent by the time the service is set up, so running the command again must not ask for it.
+func TestInstallHost_AgainAfterItWasCutShort_FinishesWithoutEnrollingTwice(t *testing.T) {
+	th, o := cutShortRunner(t)
 
 	require.NoError(t, th.InstallHost(t.Context(), o))
 
 	assert.Len(t, th.instance.calls("/api/runners/enroll"), 1)
 	assert.True(t, th.exec.ran("systemctl restart nexul-runner-edge.service"))
 	require.ErrorContains(t, th.InstallHost(t.Context(), o), "already installed here", "one that is finished is still refused")
+}
+
+// The second command is the one that succeeds, so the runner is what that one asks for and nothing of the first.
+func TestInstallHost_AgainWithOtherOptions_InstallsWhatTheSecondAsksFor(t *testing.T) {
+	th, o := cutShortRunner(t)
+	withVersion(t, "v0.2.1")
+	o.GitToken, o.AllowShell, o.OnePasswordToken = "", false, "ops_secret"
+	require.NoError(t, os.WriteFile(filepath.Join(th.unitDir("nexul-runner-edge"), "nexul-runner"), []byte("the release before"), 0o755))
+
+	require.NoError(t, th.InstallHost(t.Context(), o))
+
+	u, err := th.loadUnit("nexul-runner-edge")
+	require.NoError(t, err)
+	assert.Equal(t, "ops_secret", u.Env[opTokenEnv])
+	assert.NotContains(t, u.Env, "NEXUL_GIT_TOKEN")
+	assert.NotContains(t, u.Env, shellEnvKey)
+	assert.Equal(t, "v0.2.1", u.Version)
+	assert.Equal(t, "nexul-runner-binary", readFile(t, u.Exec))
+	assert.False(t, u.Pending)
+	assert.Equal(t, "cred-edge", strings.TrimSpace(readFile(t, u.Env["NEXUL_CREDENTIAL_FILE"])))
+}
+
+// Only a new enrollment could give these, and the instance the first command was for still holds the host.
+func TestInstallHost_AgainForWhatOnlyANewEnrollmentGives_IsRefused(t *testing.T) {
+	for want, change := range map[string]func(o *HostOptions){
+		"is half installed here, for http://127.0.0.1":      func(o *HostOptions) { o.Server = "https://nexul.example.com" },
+		"give the same one, or remove it first with: nexul": func(o *HostOptions) { o.StackRoot = "/srv/stacks" },
+	} {
+		t.Run(want, func(t *testing.T) {
+			th, o := cutShortRunner(t)
+			change(&o)
+
+			require.ErrorContains(t, th.InstallHost(t.Context(), o), want)
+
+			assert.False(t, th.exec.ran("systemctl restart nexul-runner-edge.service"))
+		})
+	}
+}
+
+func TestInstallComputer_AgainWithNoShell_TurnsCommandsOff(t *testing.T) {
+	th := newTestHost(t)
+	th.sudoFromAlice(t)
+	require.NoError(t, th.installComputer(t))
+	th.set("systemctl is-active nexul-computer.service", "active", nil)
+	th.exec.calls = nil
+
+	require.NoError(t, th.runInstall(t.Context(), []string{"computer", "--no-shell", "--token", computerToken(t, th.web.URL+"/")}))
+
+	u, err := th.loadUnit(computerUnit)
+	require.NoError(t, err)
+	assert.Equal(t, shellOff, u.Env[shellEnvKey])
+	assert.True(t, th.exec.ran("systemctl restart nexul-computer.service"), "the runner reads it when it starts")
+}
+
+func TestInstallHost_CredentialCannotBeWritten_TellsTheInstance(t *testing.T) {
+	th := newTestHost(t)
+	withVersion(t, "v0.2.1")
+	require.NoError(t, os.MkdirAll(filepath.Join(th.unitDir("nexul-runner-edge"), "credential", "x"), 0o755)) // stands for a full disk
+
+	require.Error(t, th.InstallHost(t.Context(), HostOptions{Kind: kindRunner, Name: "edge", Server: th.web.URL, Code: "nxe_once"}))
+
+	assert.Len(t, th.instance.calls("/api/runners/self/remove"), 1, "it would keep a runner nobody holds the credential of")
 }

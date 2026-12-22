@@ -28,6 +28,9 @@ func ActAsOwner(string) error { return nil }
 // ownLikeFolder does nothing: files take their folder's permissions here.
 func ownLikeFolder(*os.File, string) error { return nil }
 
+// likeFile does nothing: a file takes its folder's permissions here.
+func likeFile(*os.File, string) error { return nil }
+
 // Free is the space left for the person on the volume holding path, in bytes.
 func Free(path string) (int64, error) {
 	name, err := windows.UTF16PtrFromString(path)

@@ -315,6 +315,7 @@ func (h *Host) installComputerRunner(ctx context.Context, o HostOptions, tag str
 	if err != nil {
 		return "", err
 	}
+	turnShellOff(existing, o.NoShell)
 	if existing != nil && !foreground && fileExists(h.userUnitPath(p)) {
 		return h.moveToSystemService(ctx, *existing, p)
 	}
@@ -337,6 +338,14 @@ func (h *Host) installComputerRunner(ctx context.Context, o HostOptions, tag str
 		return "", errors.Join(err, cleanup, os.RemoveAll(u.Dir), h.giveTo(p, filepath.Dir(u.Dir)))
 	}
 	return u.Name + ", " + u.Host, nil
+}
+
+// turnShellOff makes --no-shell hold for a runner that is here already, which has to restart to read it.
+func turnShellOff(existing *Unit, noShell bool) {
+	if existing == nil || !noShell || existing.Env[shellEnvKey] == shellOff {
+		return
+	}
+	existing.Env[shellEnvKey], existing.Pending = shellOff, true
 }
 
 func (h *Host) setUpComputer(ctx context.Context, u *Unit, o HostOptions, tag string, p person) error {

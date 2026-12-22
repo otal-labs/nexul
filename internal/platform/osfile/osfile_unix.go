@@ -68,6 +68,23 @@ func ownLikeFolder(f *os.File, dir string) error {
 	return f.Chown(int(st.Uid), int(st.Gid))
 }
 
+// likeFile gives f the owner and mode of the file at path, if there is one. A link there is not followed.
+func likeFile(f *os.File, path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) || (err == nil && !info.Mode().IsRegular()) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if st, ok := info.Sys().(*syscall.Stat_t); ok && os.Geteuid() == 0 {
+		if err := f.Chown(int(st.Uid), int(st.Gid)); err != nil {
+			return err
+		}
+	}
+	return f.Chmod(info.Mode().Perm())
+}
+
 // Free is the space left for an unprivileged writer in the file system holding path, in bytes.
 func Free(path string) (int64, error) {
 	var st unix.Statfs_t

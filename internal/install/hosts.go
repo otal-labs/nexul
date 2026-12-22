@@ -130,7 +130,7 @@ func (h *Host) installHost(ctx context.Context, o HostOptions, tag string) (stri
 		return "", err
 	}
 	if existing != nil && existing.Pending {
-		return u.Name + ", finished", h.startHost(ctx, *existing)
+		return h.finishHost(ctx, *existing, o, tag)
 	}
 	if existing != nil {
 		return "", fmt.Errorf("a %s named %s is already installed here; remove it first with: nexul uninstall %s %s", o.Kind, o.Name, o.Kind, o.Name)
@@ -143,6 +143,30 @@ func (h *Host) installHost(ctx context.Context, o HostOptions, tag string) (stri
 		return "", errors.Join(err, os.RemoveAll(u.Dir))
 	}
 	return u.Name, nil
+}
+
+// finishHost ends an install that was cut short after its code was spent, with what this command asks for: the same as
+// if the first had never run, but for the credential. It refuses what only a new enrollment could change.
+func (h *Host) finishHost(ctx context.Context, u Unit, o HostOptions, tag string) (string, error) {
+	remove := fmt.Sprintf("remove it first with: nexul uninstall %s %s", o.Kind, o.Name)
+	server, enrolledWith := strings.TrimSuffix(o.Server, "/"), u.Env["NEXUL_SERVER_URL"]
+	if server != enrolledWith {
+		return "", fmt.Errorf("a %s named %s is half installed here, for %s; %s", o.Kind, o.Name, enrolledWith, remove)
+	}
+	if o.Kind == kindRunner && o.StackRoot == "" {
+		o.StackRoot = u.Dir
+	}
+	if root := u.Env["NEXUL_STACK_ROOT"]; root != o.StackRoot {
+		return "", fmt.Errorf("a %s named %s is half installed here, with --stack-root %s; give the same one, or %s", o.Kind, o.Name, root, remove)
+	}
+	if u.Version != tag {
+		if err := h.releaseAsset(ctx, tag, h.assetName(binaryFor(o.Kind)), u.Exec); err != nil {
+			return "", err
+		}
+		u.Version = tag
+	}
+	u.Env = hostEnv(o, server, u.Env["NEXUL_CREDENTIAL_FILE"], h.ctlPath())
+	return u.Name + ", finished", h.startHost(ctx, u)
 }
 
 func (h *Host) setUpHost(ctx context.Context, u *Unit, o HostOptions, tag string) error {
@@ -161,7 +185,8 @@ func (h *Host) setUpHost(ctx context.Context, u *Unit, o HostOptions, tag string
 		return err
 	}
 	credFile, err := writeCredential(u.Dir, enrolled.Credential)
-	if err != nil {
+	if err != nil { // the only copy is the one in hand, so this is the last moment the instance can be told
+		h.dropHost(ctx, o.Kind, server, enrolled.Credential)
 		return err
 	}
 	u.Env = hostEnv(o, server, credFile, h.ctlPath())
@@ -391,10 +416,13 @@ func (h *Host) tellInstance(ctx context.Context, u Unit) string {
 	if err != nil {
 		return "; the instance was not told (no credential)"
 	}
+	return h.dropHost(ctx, u.Kind, u.Env["NEXUL_SERVER_URL"], strings.TrimSpace(string(credential)))
+}
+
+func (h *Host) dropHost(ctx context.Context, kind, server, credential string) string {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	url := u.Env["NEXUL_SERVER_URL"] + apiPath(u.Kind) + "/self/remove"
-	resp, err := h.postJSON(ctx, url, strings.TrimSpace(string(credential)), struct{}{})
+	resp, err := h.postJSON(ctx, server+apiPath(kind)+"/self/remove", credential, struct{}{})
 	if err != nil {
 		return "; the instance was not told (" + err.Error() + ")"
 	}
