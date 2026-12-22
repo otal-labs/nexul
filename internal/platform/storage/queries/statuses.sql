@@ -20,5 +20,10 @@ DELETE FROM statuses WHERE id = ?;
 -- name: ReorderStatusPosition :execrows
 UPDATE statuses SET position = ?, updated_at = ? WHERE id = ? AND project_id = ?;
 
+-- name: LeavesNoBacklog :one
+-- Whether taking this column out of the backlog stage leaves its project none; false for a column of another stage.
+SELECT CAST(EXISTS (SELECT 1 FROM statuses s WHERE s.id = sqlc.arg(id) AND s.kind = 'backlog'
+    AND NOT EXISTS (SELECT 1 FROM statuses o WHERE o.project_id = s.project_id AND o.kind = 'backlog' AND o.id != s.id)) AS INTEGER) AS none_left;
+
 -- name: CountStatusTickets :one
 SELECT COUNT(*) FROM tickets WHERE status = ?;

@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
+	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 // brokenRules is every listed invariant this database breaks now, by name.
@@ -107,6 +108,37 @@ func TestUpdateStatus_IntoAColumnBeingDeleted_IsRefused(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, f.ticket.Status, got.Status)
 	assert.Empty(t, brokenRules(t, f))
+}
+
+// A project always has a backlog column, where new tickets land: its last one is neither deleted nor given another stage,
+// and either is fine once there is another.
+func TestStatus_TheLastBacklogColumn_Stays(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	w, ctx := f.svc.workspaceSvc, as(uOwner)
+	shop, err := w.Create(ctx, wsDefault, "Shop", "SHOP", "")
+	require.NoError(t, err)
+	cols, err := w.ListStatusesByProject(ctx, shop.ID)
+	require.NoError(t, err)
+	backlog := cols[0]
+	require.Equal(t, workspace.StatusKindBacklog, backlog.Kind)
+
+	_, err = w.RenameStatus(ctx, backlog.ID, "Done already", workspace.StatusKindDone, "")
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.ErrorContains(t, err, "add another one first")
+	require.ErrorIs(t, w.DeleteStatus(ctx, backlog.ID), apperrs.ErrConflict)
+	_, err = w.RenameStatus(ctx, backlog.ID, "Ideas", workspace.StatusKindBacklog, "")
+	require.NoError(t, err, "a rename within the stage")
+	for _, c := range cols[1:] {
+		require.NoError(t, w.DeleteStatus(ctx, c.ID), "columns of the other stages all go")
+	}
+	assert.Equal(t, backlog.ID, string(newTicket(t, f, shop.ID, "Lands in the backlog").Status))
+
+	second, err := w.CreateStatus(ctx, shop.ID, "Inbox", workspace.StatusKindBacklog, "")
+	require.NoError(t, err)
+	_, err = w.RenameStatus(ctx, backlog.ID, "Doing", workspace.StatusKindProgress, "")
+	require.NoError(t, err)
+	require.ErrorIs(t, w.DeleteStatus(ctx, second.ID), apperrs.ErrConflict)
 }
 
 // Every way a ticket gets a lane or a type refuses another project's, and hands out nothing written in that project.

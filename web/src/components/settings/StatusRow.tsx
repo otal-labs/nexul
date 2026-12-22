@@ -11,7 +11,7 @@ import { useDeleteStatus, useRenameStatus } from "@/hooks/StatusHooks";
 import { useDraftText } from "@/hooks/useDraftText";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { statusStage, type BoardStatus } from "@/models/Status";
+import { StatusKind, statusStage, type BoardStatus } from "@/models/Status";
 import { countLabel } from "@/utils/CountUtility";
 
 interface StatusRowProps {
@@ -64,6 +64,8 @@ export const StatusRow = ({ projectId, status, first, last, onMoveUp, onMoveDown
   };
 
   const stage = statusStage(status.kind);
+  // The list is one stage's columns, so the first that is also the last is its only one.
+  const onlyBacklog = status.kind === StatusKind.Backlog && first && last;
   const actions = (
     <RowActionsMenu
       subject={status.name}
@@ -78,8 +80,8 @@ export const StatusRow = ({ projectId, status, first, last, onMoveUp, onMoveDown
           permission: "projects:delete",
           verb: "delete statuses",
           // The server keeps a column that still holds tickets, so the menu says so instead of failing on click.
-          disabled: held > 0,
-          hint: held > 0 ? `Used by ${countLabel(held, "ticket")}` : undefined,
+          disabled: held > 0 || onlyBacklog,
+          hint: (onlyBacklog && "The only backlog column") || (held > 0 ? `Used by ${countLabel(held, "ticket")}` : undefined),
           onSelect: () => deleteStatus.mutate(status.id),
         },
       ]}
