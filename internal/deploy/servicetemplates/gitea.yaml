@@ -1,0 +1,32 @@
+x-nexul:
+  title: Gitea
+  description: Git hosting with issues and pull requests, on SQLite.
+  service: gitea
+  port: 3000
+  backup: Stop the stack, then copy the volume. It holds the repositories, the database and the settings.
+  first_steps: Whoever opens it first finishes the installation and makes the admin account, so open it yourself right after the deploy.
+services:
+  gitea:
+    image: gitea/gitea:28.5.0
+    restart: unless-stopped
+    ports: # if HOST_PORT
+      - "${HOST_PORT}:3000" # if HOST_PORT
+    networks: # if APP_NETWORK
+      default: {} # if APP_NETWORK
+      app: # if APP_NETWORK
+        aliases: ["${COMPOSE_PROJECT_NAME}"] # if APP_NETWORK
+    environment:
+      GITEA__database__DB_TYPE: sqlite3
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+volumes:
+  data:
+networks: # if APP_NETWORK
+  app: # if APP_NETWORK
+    name: ${APP_NETWORK} # if APP_NETWORK
+    external: true # if APP_NETWORK

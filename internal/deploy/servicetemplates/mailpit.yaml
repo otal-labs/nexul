@@ -1,0 +1,33 @@
+x-nexul:
+  title: Mailpit
+  description: Catches the mail an app sends in testing and shows it on a page. SMTP is on port 1025.
+  service: mailpit
+  port: 8025
+  backup: The volume holds caught test mail, which needs no backup.
+  first_steps: Point the app's SMTP at port 1025, then sign in to the page with the user and password from the stack's environment.
+  variables:
+    - { name: MAILPIT_USER, label: User, default: admin }
+    - { name: MAILPIT_PASSWORD, label: Password, secret: true }
+services:
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    ports: # if HOST_PORT
+      - "${HOST_PORT}:8025" # if HOST_PORT
+    networks: # if APP_NETWORK
+      default: {} # if APP_NETWORK
+      app: # if APP_NETWORK
+        aliases: ["${COMPOSE_PROJECT_NAME}"] # if APP_NETWORK
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_UI_AUTH: ${MAILPIT_USER}:${MAILPIT_PASSWORD}
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    volumes:
+      - data:/data
+volumes:
+  data:
+networks: # if APP_NETWORK
+  app: # if APP_NETWORK
+    name: ${APP_NETWORK} # if APP_NETWORK
+    external: true # if APP_NETWORK

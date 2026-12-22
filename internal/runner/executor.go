@@ -617,6 +617,10 @@ func (e *ShellExecutor) Deploy(ctx context.Context, req DeployRequestedEvent, se
 		send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusFailed, Error: err.Error()})
 		return
 	}
+	if req.ComposeFile != "" {
+		e.deployComposeFile(ctx, req, send, logs)
+		return
+	}
 	send(Frame{Type: FrameDeployProgress, ID: req.ID, Phase: DeployPhasePulling})
 	if err := e.pull(ctx, req.Image, logs); err != nil {
 		e.log.Warn("deploy pull failed", "id", req.ID, "error", err)
@@ -635,6 +639,25 @@ func (e *ShellExecutor) Deploy(ctx context.Context, req DeployRequestedEvent, se
 	}
 	services, whole := e.observe(ctx, req)
 	send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusHealthy, Address: primaryAddress(services, req.Network), Services: services, ServicesPartial: !whole})
+}
+
+// deployComposeFile deploys a compose file that came with the job, from a folder of its own beside where a checkout goes.
+func (e *ShellExecutor) deployComposeFile(ctx context.Context, req DeployRequestedEvent, send func(Frame), logs *logStream) {
+	checkout, err := e.checkoutPath(req)
+	dir := filepath.Join(filepath.Dir(checkout), "template")
+	req.ComposePath = "compose.yaml"
+	if err == nil {
+		err = writeComposeEnv(dir, req)
+	}
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, req.ComposePath), []byte(req.ComposeFile), 0o600)
+	}
+	if err != nil {
+		e.log.Warn("deploy compose file not written", "id", req.ID, "error", err)
+		send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusFailed, Error: err.Error()})
+		return
+	}
+	e.deployBuilt(ctx, req, "", dir, send, logs)
 }
 
 // pull fetches the image fresh from its registry. An image built on this machine has no registry to come from, so when

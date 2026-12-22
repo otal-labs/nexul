@@ -3579,6 +3579,10 @@
       "compose_path": {
         "type": "string"
       },
+      "compose_file": {
+        "type": "string",
+        "description": "The compose file of a stack made from a service template, deployed with no repository; its values stay in env."
+      },
       "network": {
         "type": "string"
       },
@@ -11654,6 +11658,10 @@
               "type": "string"
             }
           },
+          "template": {
+            "type": "string",
+            "description": "The bundled service template the stack was made from, such as postgres; empty for any other stack."
+          },
           "build_source": {
             "type": "object",
             "properties": {
@@ -12009,6 +12017,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "template": {
+            "type": "string",
+            "description": "The bundled service template the stack was made from, such as postgres; empty for any other stack."
           },
           "build_source": {
             "type": "object",

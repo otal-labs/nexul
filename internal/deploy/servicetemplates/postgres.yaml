@@ -1,0 +1,38 @@
+x-nexul:
+  title: PostgreSQL
+  description: Relational database, the usual default for an app.
+  service: postgres
+  port: 5432
+  backup: Copying the volume while it runs can give a broken copy. Dump it with pg_dump instead.
+  first_steps: Connect with the user, password and database from the stack's environment.
+  variables:
+    - { name: POSTGRES_USER, label: User, default: app }
+    - { name: POSTGRES_DB, label: Database, default: app }
+    - { name: POSTGRES_PASSWORD, label: Password, secret: true }
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    ports: # if HOST_PORT
+      - "${HOST_PORT}:5432" # if HOST_PORT
+    networks: # if APP_NETWORK
+      default: {} # if APP_NETWORK
+      app: # if APP_NETWORK
+        aliases: ["${COMPOSE_PROJECT_NAME}"] # if APP_NETWORK
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+volumes:
+  data:
+networks: # if APP_NETWORK
+  app: # if APP_NETWORK
+    name: ${APP_NETWORK} # if APP_NETWORK
+    external: true # if APP_NETWORK

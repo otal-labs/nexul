@@ -143,7 +143,9 @@ type DeployRequestedEvent struct {
 	Repo     string            `json:"repo,omitempty"`
 	Ref      string            `json:"ref,omitempty"`
 	// ComposePath is the stack's compose file, relative to the checkout.
-	ComposePath string   `json:"compose_path,omitempty"`
+	ComposePath string `json:"compose_path,omitempty"`
+	// ComposeFile is a template stack's whole compose file, which the runner writes and ups with no checkout.
+	ComposeFile string   `json:"compose_file,omitempty" jsonschema:"The compose file of a stack made from a service template, deployed with no repository; its values stay in env."`
 	Network     string   `json:"network,omitempty"`
 	Ports       []string `json:"ports,omitempty"`
 	Mounts      []string `json:"mounts,omitempty"`
@@ -351,6 +353,9 @@ func (r DeployRequest) toEvent(d *Deploy, stack *Stack, gatewayContainer string,
 		TriggeredBy:      d.TriggeredBy,
 		RequestedAt:      d.CreatedAt,
 		SecretManagers:   secretref.Schemes(stack.Env),
+	}
+	if stack.ComposeFile != "" {
+		ev.ComposeFile = composeFor(stack.ComposeFile, stack.Env)
 	}
 	if bs := stack.BuildSource; bs != nil {
 		ev.Repo = bs.RepoOwner + "/" + bs.RepoName

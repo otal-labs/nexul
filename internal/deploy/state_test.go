@@ -58,7 +58,7 @@ func TestDeployRequestValidate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r := valid()
 			tt.mutate(&r)
-			err := r.Validate()
+			err := errors.Join(r.Validate(), r.validateSource(&Stack{}))
 			if tt.wantErr == nil {
 				require.NoError(t, err)
 				return

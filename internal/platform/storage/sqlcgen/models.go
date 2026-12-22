@@ -2135,6 +2135,8 @@ type Stack struct {
 	CrashNoticeConversationID string
 	CrashNoticeBotID          string
 	SecretsChanged            string
+	Template                  string
+	ComposeFile               string
 }
 
 type StackCheck struct {

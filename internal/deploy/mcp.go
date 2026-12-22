@@ -118,6 +118,7 @@ type stackListIn struct {
 	WorkspaceID string        `json:"workspace_id,omitempty" jsonschema:"Only this workspace's stacks; project_id wins."`
 	Scorecard   bool          `json:"scorecard,omitzero" jsonschema:"True adds scorecards."`
 	Failing     ScorecardRule `json:"failing,omitempty" jsonschema:"Only stacks failing this rule, such as runbook."`
+	Templates   bool          `json:"templates,omitzero" jsonschema:"True lists the service templates stack_create takes instead."`
 	mcptool.PageArgs
 }
 
@@ -127,6 +128,10 @@ func stackListTool(s *Service) mcptool.Tool {
 			"stack_get has its branch deployments, services and recent deploys.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in stackListIn) (any, error) {
+			if in.Templates {
+				templates, err := s.ServiceTemplates()
+				return mcptool.Paginate(templates, in.PageArgs), err
+			}
 			f, w := stackFilter(in.ProjectID, in.WorkspaceID), in.Window()
 			if in.Scorecard || in.Failing != "" {
 				f.Failing = in.Failing
@@ -622,8 +627,8 @@ type candidateBuildIn struct {
 
 type candidateServiceIn struct {
 	Name    string            `json:"name" jsonschema:"The service's name."`
-	Image   string            `json:"image,omitempty" jsonschema:"The image, when the service pulls instead of building."`
-	Build   *candidateBuildIn `json:"build,omitempty" jsonschema:"How the service builds, when it builds."`
+	Image   string            `json:"image,omitempty" jsonschema:"The image it pulls."`
+	Build   *candidateBuildIn `json:"build,omitempty" jsonschema:"How it builds."`
 	Ports   []int             `json:"ports,omitempty" jsonschema:"Ports the service publishes."`
 	Expose  []int             `json:"expose,omitempty" jsonschema:"Ignored."`
 	EnvKeys []string          `json:"env_keys,omitempty" jsonschema:"Environment keys the service reads."`
@@ -645,18 +650,19 @@ type candidateIn struct {
 type stackCreateIn struct {
 	ProjectID         string            `json:"project_id,omitempty" jsonschema:"Its project, from project_list. Required with a build_source; omit only for the instance's own infrastructure."`
 	Machine           string            `json:"machine" jsonschema:"The machine's name, from machine_list. Needs Deploy to on it."`
+	Template          string            `json:"template,omitempty" jsonschema:"A service template's id from stack_list; env holds its variables."`
 	Name              string            `json:"name,omitempty" jsonschema:"The stack's name; its slug is derived from it once. Defaults to build_source.repo_name with a candidate."`
-	Strategy          Strategy          `json:"strategy,omitempty" jsonschema:"compose or run. Required without a candidate; a candidate sets it from its kind."`
+	Strategy          Strategy          `json:"strategy,omitempty" jsonschema:"compose or run. Required without a candidate or template."`
 	ComposePath       string            `json:"compose_path,omitempty" jsonschema:"The compose file's path. Defaults to docker-compose.yml."`
 	DockerNetwork     string            `json:"docker_network,omitempty" jsonschema:"The docker network a run stack's container joins; run needs it."`
-	Ports             []string          `json:"ports,omitempty" jsonschema:"Host-to-container port mappings for a run stack, for example 8080:80."`
+	Ports             []string          `json:"ports,omitempty" jsonschema:"Host-to-container port mappings for a run stack, such as 8080:80."`
 	Mounts            []string          `json:"mounts,omitempty" jsonschema:"Host-to-container bind mounts for a run stack, for example /srv/data:/data."`
 	Command           []string          `json:"command,omitempty" jsonschema:"Replaces the image's command for a run stack, one argument per item."`
 	Env               map[string]string `json:"env,omitempty" jsonschema:"Environment variables for the stack's containers."`
 	BuildSource       *buildSourceIn    `json:"build_source,omitempty" jsonschema:"The repository to build from; without it only images redeploy."`
 	BranchDeployRules []branchRuleIn    `json:"branch_deploy_rules,omitempty" jsonschema:"Rules that deploy pushed branches, each mapping a branch pattern to a network."`
 	Candidate         *candidateIn      `json:"candidate,omitempty" jsonschema:"A candidate from repository_scan, passed unchanged; it sets the strategy, compose path, and services."`
-	LinkRepository    bool              `json:"link_repository,omitzero" jsonschema:"Attach build_source's repository to the project first if it is not in it."`
+	LinkRepository    bool              `json:"link_repository,omitzero" jsonschema:"Attach build_source's repository to the project first."`
 	Deploy            bool              `json:"deploy,omitzero" jsonschema:"Also start the first deploy."`
 	Ref               string            `json:"ref,omitempty" jsonschema:"The branch, tag, or commit the first deploy builds. Defaults to build_source.branch."`
 }
@@ -669,10 +675,8 @@ type stackCreated struct {
 
 func stackCreateTool(s *Service) mcptool.Tool {
 	return mcptool.New("stack_create", "Create stack",
-		"Creates a stack on a machine, from explicit fields or from a repository_scan candidate plus a build source, "+
-			"as the project wizard does. Set deploy to also start its first deploy, then poll deploy_list with its id; "+
-			"use stack_deploy for later deploys and stack_update to change the stack. Returns the stack and the started "+
-			"deploy.",
+		"Creates a stack on a machine, from explicit fields, a template, or a repository_scan candidate plus a build "+
+			"source. Set deploy to also start its first deploy, then poll deploy_list with its id. Returns both.",
 		mcptool.Hints{},
 		func(ctx context.Context, in stackCreateIn) (any, error) {
 			stack, declared, err := stackFromCreate(in)
@@ -702,7 +706,7 @@ func stackCreateTool(s *Service) mcptool.Tool {
 // stackFromCreate builds the stack and its declared services from explicit fields or, when given, a candidate.
 func stackFromCreate(in stackCreateIn) (Stack, map[string]Declared, error) {
 	stack := Stack{
-		ProjectID: in.ProjectID, Name: in.Name, Machine: in.Machine, Strategy: in.Strategy,
+		ProjectID: in.ProjectID, Name: in.Name, Machine: in.Machine, Strategy: in.Strategy, Template: in.Template,
 		ComposePath: in.ComposePath, DockerNetwork: in.DockerNetwork,
 		Ports: in.Ports, Mounts: in.Mounts, Command: in.Command, Env: in.Env,
 		BranchDeployRules: toBranchRules(in.BranchDeployRules, nil),
@@ -710,8 +714,11 @@ func stackFromCreate(in stackCreateIn) (Stack, map[string]Declared, error) {
 	if bs := in.BuildSource; bs != nil {
 		stack.BuildSource = &BuildSource{RepoOwner: bs.RepoOwner, RepoName: bs.RepoName, Branch: bs.Branch, Dockerfile: bs.Dockerfile, ComposePath: bs.ComposePath}
 	}
+	if in.Template != "" && in.Candidate != nil {
+		return stack, nil, fmt.Errorf("%w: send a template or a candidate, not both", apperrs.ErrInvalid)
+	}
 	if in.Candidate == nil {
-		if stack.Strategy == "" {
+		if stack.Strategy == "" && stack.Template == "" {
 			return stack, nil, fmt.Errorf("%w: strategy is required without a candidate: compose or run", apperrs.ErrInvalid)
 		}
 		return stack, nil, nil
@@ -1088,7 +1095,7 @@ type stackDeleteIn struct {
 func stackDeleteTool(s *Service) mcptool.Tool {
 	return mcptool.New("stack_delete", "Delete stack",
 		"Deletes a stack and its service records, releases its hostnames from the gateway and DNS, and drops its "+
-			"nodes from the topology. Deploy history is kept. Containers already running on the machine are not stopped.",
+			"nodes from the topology. Its machine removes its containers unless it is unmanaged. Volumes and deploys stay.",
 		mcptool.Hints{Idempotent: true},
 		func(ctx context.Context, in stackDeleteIn) (any, error) {
 			if err := s.DeleteStack(ctx, in.ID); err != nil {
@@ -1108,10 +1115,10 @@ type stackDeployIn struct {
 
 func stackDeployTool(s *Service) mcptool.Tool {
 	return mcptool.New("stack_deploy", "Deploy stack",
-		"Starts a deploy of a stack on its machine, as the deploy button does. Choose one source: ref builds a "+
+		"Starts a deploy of a stack on its machine. Choose one source: ref builds a "+
 			"branch, tag, or commit, image redeploys an already-built image, rollback reuses the last healthy image, "+
-			"retry runs a failed deploy again. Returns the new deploy; poll deploy_list with its id until it is healthy "+
-			"or failed.",
+			"retry runs a failed deploy again; a template's stack takes none. Poll deploy_list with the new deploy's id "+
+			"until it is healthy or failed.",
 		mcptool.Hints{},
 		func(ctx context.Context, in stackDeployIn) (any, error) {
 			d, err := startDeploy(ctx, s, in)
@@ -1133,10 +1140,10 @@ func startDeploy(ctx context.Context, s *Service, in stackDeployIn) (*Deploy, er
 		d, err := s.Rollback(ctx, in.ID, mcpTriggeredBy(ctx))
 		return d, withHint(err, "a rollback needs a healthy deploy of an existing stack; deploy_list with stack_id shows its deploys")
 	}
-	if in.Ref == "" && in.Image == "" {
+	d, err := s.Deploy(ctx, DeployRequest{StackID: in.ID, Ref: in.Ref, Image: in.Image, TriggeredBy: mcpTriggeredBy(ctx)})
+	if in.Ref == "" && in.Image == "" && errors.Is(err, apperrs.ErrInvalid) {
 		return nil, fmt.Errorf("%w: send ref to build, image to redeploy, rollback: true, or retry with a failed deploy's id", apperrs.ErrInvalid)
 	}
-	d, err := s.Deploy(ctx, DeployRequest{StackID: in.ID, Ref: in.Ref, Image: in.Image, TriggeredBy: mcpTriggeredBy(ctx)})
 	return d, withHint(err, "stack_list lists stacks")
 }
 
@@ -1254,6 +1261,7 @@ type stackSummary struct {
 	Machine     string       `json:"machine"`
 	Strategy    Strategy     `json:"strategy"`
 	Managed     bool         `json:"managed"`
+	Template    string       `json:"template,omitempty"`
 	BuildSource *BuildSource `json:"build_source,omitempty"`
 	Branch      string       `json:"branch,omitempty"`
 	Scorecard   *Scorecard   `json:"scorecard,omitempty"`
@@ -1262,7 +1270,7 @@ type stackSummary struct {
 func toStackSummary(st *Stack) stackSummary {
 	return stackSummary{
 		ID: st.ID, ProjectID: st.ProjectID, Name: st.Name, Slug: st.Slug, Machine: st.Machine,
-		Strategy: st.Strategy, Managed: st.Managed, BuildSource: st.BuildSource, Branch: st.Branch,
+		Strategy: st.Strategy, Managed: st.Managed, Template: st.Template, BuildSource: st.BuildSource, Branch: st.Branch,
 	}
 }
 

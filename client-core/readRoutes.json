@@ -223,6 +223,7 @@
   "GET /api/setup/public-address",
   "GET /api/stacks",
   "GET /api/stacks/catalog",
+  "GET /api/stacks/templates",
   "GET /api/stacks/{id}",
   "GET /api/stacks/{id}/checks",
   "GET /api/stacks/{id}/deploys",

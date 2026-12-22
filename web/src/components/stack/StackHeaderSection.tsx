@@ -45,7 +45,7 @@ export const StackHeaderSection = ({ stack, lastHealthy, image }: StackHeaderSec
         title={stack.name}
         actions={
           <div className="flex items-center gap-2">
-            {!stack.managed && !!stack.project_id && (
+            {(!stack.managed || !!stack.template) && !!stack.project_id && (
               <ActionButton
                 permission={["stacks:write", "projects:write"]}
                 projectId={stack.project_id}

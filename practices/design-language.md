@@ -1267,7 +1267,9 @@ wizard goes to Finish, which folds Repository and the deploy steps into one Depl
 and lists Docs, Board and Invite people under "Where to next" as hairline rows that finish setup on the way out. The URL
 step is the whole navigation state. The import door (`/wizard/project/import`) is three stages on the same frame:
 Source (the machine and the project the adopted stacks join, Discover off until both are chosen), Adopt (each compose
-project, lone container and gateway as a card, ticked by default, "Import N"), Done.
+project, lone container and gateway as a card, ticked by default, "Import N"), Done. The template door
+(`/wizard/project/template`), opened by the ghost "Start from a template" on the add door's Repository step, is two stages:
+Template (a card per template, ending in a chevron) and Settings (the form over a two-column facts grid, "Create & deploy").
 
 Welcome wizard. `/wizard/welcome?step=<key>` sits in the wizard frame, the
 rail a `WELCOME` microheader over "N of M done" and one row per step, each a

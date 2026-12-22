@@ -333,6 +333,9 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 	if err != nil {
 		return nil, fmt.Errorf("deploy %s: %w", req.StackID, err)
 	}
+	if err := req.validateSource(stack); err != nil {
+		return nil, fmt.Errorf("deploy %s: %w", stack.Name, err)
+	}
 	if err := s.requireDeployTo(ctx, stack); err != nil {
 		return nil, fmt.Errorf("deploy %s: %w", stack.Name, err)
 	}
@@ -366,7 +369,10 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 	}
 	gatewayContainer, joinNetworks := s.resolveGatewayJoin(ctx, stack)
 	requested := req.toEvent(d, stack, gatewayContainer, joinNetworks)
-	requested.SwapServices = s.routedServices(ctx, stack)
+	// A swap runs two containers on one volume for a while, which a template's database or SQLite file does not survive.
+	if stack.ComposeFile == "" {
+		requested.SwapServices = s.routedServices(ctx, stack)
+	}
 	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicDeployRequested, Payload: requested}}
 	if retryOf != "" {
 		evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicDeployRetried, Payload: DeployRetriedEvent{
@@ -421,7 +427,11 @@ func (s *Service) Retry(ctx context.Context, id, triggeredBy string) (*Deploy, e
 		return nil, fmt.Errorf("%w: the stack of deploy %s was deleted", apperrs.ErrConflict, id)
 	}
 	req := DeployRequest{StackID: failed.StackID, Image: failed.Image, Ref: cmp.Or(failed.Commit, failed.Ref), TriggeredBy: triggeredBy}
-	if req.Image == "" && req.Ref == "" {
+	stack, err := s.stacks.GetByID(ctx, failed.StackID)
+	if err != nil {
+		return nil, fmt.Errorf("retry deploy %s: %w", id, err)
+	}
+	if req.Image == "" && req.Ref == "" && stack.ComposeFile == "" {
 		return nil, fmt.Errorf("%w: deploy %s did not record what it built; build and deploy a ref of the stack instead", apperrs.ErrConflict, id)
 	}
 	d, err := s.start(ctx, req, id)
@@ -770,6 +780,10 @@ func (s *Service) UpdateStack(ctx context.Context, stack Stack) (*Stack, error) 
 		return nil, err
 	}
 	stack.Managed = existing.Managed || stack.BuildSource != nil
+	stack.Template, stack.ComposeFile = existing.Template, existing.ComposeFile
+	if stack.BuildSource != nil {
+		stack.Template, stack.ComposeFile = "", ""
+	}
 	stack.CreatedAt = existing.CreatedAt
 	stack.UpdatedAt = s.now().UTC()
 	evt := eventbus.OutboxEvent{
@@ -932,6 +946,12 @@ type CreateStackOptions struct {
 // CreateStackWithOptions is one wizard step server-side: link, create, deploy. Linking before creating is what
 // lets a fresh repository pass CreateStack's repo-in-project check.
 func (s *Service) CreateStackWithOptions(ctx context.Context, in Stack, declared map[string]Declared, opts CreateStackOptions) (*Stack, *Deploy, error) {
+	if in.Template != "" {
+		var err error
+		if in, declared, err = fillFromTemplate(in); err != nil {
+			return nil, nil, err
+		}
+	}
 	if err := in.Validate(); err != nil {
 		return nil, nil, err
 	}

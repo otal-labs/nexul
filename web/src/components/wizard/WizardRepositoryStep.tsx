@@ -1,7 +1,9 @@
 import { LockIcon } from "lucide-react";
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import { useShallow } from "zustand/react/shallow";
 
+import { Button } from "@/components/ui/button";
 import { RepositoryScanError } from "@/components/wizard/RepositoryScanError";
 import { RepositorySearch } from "@/components/wizard/RepositorySearch";
 import { TestsLocationChoice } from "@/components/wizard/TestsLocationChoice";
@@ -12,6 +14,7 @@ import { useFetchProjectRepos, useSaveTestsAnswer } from "@/hooks/ProjectHooks";
 import { useScanRepository } from "@/hooks/RepositoryHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useWizardTestsAnswer } from "@/hooks/useWizardSetup";
+import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { useProjectWizardStore } from "@/stores/projectWizardStore";
 import { manualCandidate, preferredCandidate, type Repo } from "@/models/Repository";
 import { TestsLocation } from "@/enums/Project";
@@ -23,6 +26,8 @@ interface WizardRepositoryStepProps {
 
 // Add a service and Attach: picking a repository scans it, then advances, opens the row, or offers a manual Dockerfile.
 export const WizardRepositoryStep = ({ onDone, onBack }: WizardRepositoryStepProps) => {
+  const navigate = useNavigate();
+  const wsPath = useWorkspacePath();
   const scanRepository = useScanRepository();
   const canScan = useActionState({ permission: "projects:create", verb: "scan repositories" });
   const setRepository = useProjectWizardStore((s) => s.setRepository);
@@ -104,7 +109,16 @@ export const WizardRepositoryStep = ({ onDone, onBack }: WizardRepositoryStepPro
         </section>
         {asksTests && <TestsLocationChoice />}
       </div>
-      <WizardFooter onBack={onBack} />
+      <WizardFooter
+        onBack={onBack}
+        skip={
+          asksTests && (
+            <Button type="button" variant="ghost" className="text-muted-foreground" onClick={() => void navigate(wsPath(`/wizard/project/template?project=${projectId}`))}>
+              Start from a template
+            </Button>
+          )
+        }
+      />
     </div>
   );
 };

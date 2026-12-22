@@ -13,6 +13,22 @@ The project wizard creates stacks. It picks the repository, finds its compose fi
 
 To adopt containers already running on a machine instead, see [Importing what's already running](/docs/guide/runners/#importing-whats-already-running).
 
+### From a template
+
+For a service you did not write, such as a database next to your app, choose **New service** in the project's **Settings → Services**, then **Start from a template** on the repository step. Ten templates ship with Nexul: PostgreSQL, MariaDB, Valkey (works with every Redis client), RabbitMQ, NATS, Umami, Uptime Kuma, Mailpit, Adminer and Gitea. Listing them asks no other server, each names an exact image version, and none needs a licence or an account.
+
+Pick one, name the stack, choose the machine and press **Create & deploy**. The form asks for the template's own values and shows its images, its port, what a backup means for it and what to do first.
+
+- **Secrets**: leave a password empty and Nexul generates one. It is a variable of the stack, so whoever can change the stack reads it under **Settings → Environment**. A password you type takes 8 to 200 letters, digits and `. _ ~ -`.
+- **Join a Docker network**: a new stack is reachable only on its own network, `<name>_default`. Give your app's network, such as `web_default`, and the app reaches the service by the stack's name, for example `my-db:5432`. The network must exist already.
+- **Host port**: opens the service on the machine itself, to everyone who can reach the machine. Leave it empty unless something outside Docker needs it. For a hostname, add an [exposure](/docs/guide/topology-and-dns/#exposures) as for any stack.
+
+Both can be set, changed or cleared later as `APP_NETWORK` and `HOST_PORT` in the environment, followed by **Deploy**. Changing a database's password there does not change it inside a database that already has data; change it in the database too.
+
+The stack keeps the compose file it was made with, so a newer Nexul never changes the version it runs. To move to another image, or change anything else in the file, put a compose file in a repository and use **Attach repository** on the stack's page: the stack deploys from it from then on. Give it the same service and volume names to keep the data. Deleting the stack leaves its volume on the machine.
+
+A template's services restart in place on each deploy, never side by side, since two containers must not write one volume. Agents list the templates with `stack_list` and `templates`, create a stack with `stack_create` and `template`, with the values in `env`, and deploy it again with `stack_deploy` and no ref or image. The phone app shows these stacks but can't create or deploy them.
+
 ## The stack page
 
 Open a stack from its project's services, or from its node on **Topology**. The page has five tabs:
@@ -41,7 +57,8 @@ A stack adopted by [importing what's already running](/docs/guide/runners/#impor
 
 - **A stack with a repository**: type a branch, tag or commit in **Build & deploy ref** and click **Build & deploy**. The runner builds it on the stack's machine and deploys the result.
 - **A single container with no repository**: **Redeploy** pulls the same image again and restarts the container.
-- **A compose stack with no repository**: attach a repository first. **Deploy** shows as unavailable and says why when you hover it.
+- **A stack made from a template**: it deploys at once, with its own compose file and the environment as it is now.
+- **Any other compose stack with no repository**: attach a repository first. **Deploy** shows as unavailable and says why when you hover it.
 
 **Rollback**, under the same button, deploys the image of the last deploy that came up healthy, which it names. It shows only when that deploy has an image to go back to. A build leaves none, so a stack that builds from a repository has no Rollback; to go back, **Build & deploy** the earlier ref.
 

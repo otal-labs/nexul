@@ -126,13 +126,22 @@ func (r *DeployRequest) normalize() {
 	}
 }
 
-// Validate rejects a request missing the stack or both image and ref.
+// Validate rejects a request missing the stack.
 func (r DeployRequest) Validate() error {
 	if strings.TrimSpace(r.StackID) == "" {
 		return fmt.Errorf("%w: stack is required", apperrs.ErrInvalid)
 	}
-	if strings.TrimSpace(r.Image) == "" && strings.TrimSpace(r.Ref) == "" {
+	return nil
+}
+
+// validateSource holds a deploy to what its stack deploys: a template's compose file alone, any other an image or a ref.
+func (r DeployRequest) validateSource(stack *Stack) error {
+	named := strings.TrimSpace(r.Image) != "" || strings.TrimSpace(r.Ref) != ""
+	if stack.ComposeFile == "" && !named {
 		return fmt.Errorf("%w: image or ref is required", apperrs.ErrInvalid)
+	}
+	if stack.ComposeFile != "" && named {
+		return fmt.Errorf("%w: stack %q was made from a template and deploys its compose file; send neither image nor ref", apperrs.ErrInvalid, stack.Name)
 	}
 	return nil
 }
@@ -317,6 +326,10 @@ type Stack struct {
 	Mounts []string `json:"mounts,omitempty"`
 	// Command overrides the image's default command for the run strategy (cloudflared needs `tunnel run`).
 	Command []string `json:"command,omitempty"`
+	// Template names the bundled service template the stack was made from; it goes once a repository is attached.
+	Template string `json:"template,omitempty" jsonschema:"The bundled service template the stack was made from, such as postgres; empty for any other stack."`
+	// ComposeFile is that template's compose file as it was then, which each deploy sends the runner (ADR 0370).
+	ComposeFile string `json:"-"`
 	// BuildSource, when set, makes this a repo-driven stack.
 	BuildSource *BuildSource `json:"build_source,omitempty"`
 	// BranchDeployRules only apply on a base stack; a clone never carries its own rules.

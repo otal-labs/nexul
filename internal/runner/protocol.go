@@ -182,6 +182,8 @@ type Frame struct {
 	// project's `-f` flag for the compose strategy.
 	Dockerfile  string `json:"dockerfile,omitempty"`
 	ComposePath string `json:"compose_path,omitempty"`
+	// ComposeFile is the text of the compose file itself, for a deploy with no checkout to find it in.
+	ComposeFile string `json:"compose_file,omitempty"`
 	// StackSlug names the compose project / run container (`-p`/`--name`) and the checkout under StackRoot.
 	StackSlug string `json:"stack_slug,omitempty"`
 	// StackRoot is the machine-wide checkout root; the checkout lives at "<StackRoot>/stacks/<StackSlug>/repo".
@@ -430,8 +432,8 @@ func (f *Frame) validateAssignBuild() error {
 }
 
 func (f *Frame) validateAssignDeploy() error {
-	if f.ID == "" || f.Service == "" || f.Image == "" {
-		return fmt.Errorf("%w: assign_deploy requires id, service and image", apperrs.ErrInvalid)
+	if f.ID == "" || f.Service == "" || (f.Image == "" && f.ComposeFile == "") {
+		return fmt.Errorf("%w: assign_deploy requires id, service and an image or a compose file", apperrs.ErrInvalid)
 	}
 	return nil
 }

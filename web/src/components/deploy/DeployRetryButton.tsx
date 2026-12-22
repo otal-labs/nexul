@@ -14,7 +14,7 @@ interface DeployRetryButtonProps {
 const retryTarget = (deploy: Deploy): string => {
   const commit = deployCommit(deploy);
   if (commit) return `commit ${commit.slice(0, 7)}`;
-  return deploy.ref || deploy.image;
+  return deploy.ref || deploy.image || "this deploy";
 };
 
 export const DeployRetryButton = ({ deploy }: DeployRetryButtonProps) => {
@@ -23,7 +23,7 @@ export const DeployRetryButton = ({ deploy }: DeployRetryButtonProps) => {
   const wsPath = useWorkspacePath();
   const { data: stack } = useFetchStack(deploy.stack_id);
   const answer = useStackActions(stack);
-  if (!stack || !isRetryable(deploy)) return null;
+  if (!stack || !isRetryable(deploy, stack)) return null;
 
   return (
     <ActionButton
