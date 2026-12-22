@@ -12,7 +12,7 @@ The first time, go through these in order:
 
 1. [Install](/docs/guide/install/): one command on a Linux server, a Mac or a Windows PC.
 2. [Setup wizard](/docs/guide/setup-wizard/): give the instance its domain, connect GitHub and sign in as the owner.
-3. [Add your computer](/docs/guide/paired-computers/#add-a-computer): agents run there, not on the server.
+3. [Add your computer](/docs/guide/paired-computers/#add-a-computer): agents run there, not on Nexul's server. It can be [a server of its own](/docs/guide/agent-server/).
 4. [Create a project](/docs/guide/projects-and-repositories/#creating-a-project) and pick its repository.
 5. [Write a ticket](/docs/guide/docs-tickets-and-board/#tickets) that says what to build.
 6. [Run a play on it](/docs/guide/plays/#your-first-run): an agent builds it and opens a pull request.
