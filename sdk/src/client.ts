@@ -1,4 +1,4 @@
-import { ApiClient } from "./api-client.ts";
+import { abortableSleep, ApiClient } from "./api-client.ts";
 import { buildCtx, eventRepository } from "./context.ts";
 import { defaultConfigValues, toJsonSchema, type ConfigSchema, type ConfigValues } from "./config-schema.ts";
 import type { Automation } from "./define-automation.ts";
@@ -76,21 +76,6 @@ function withDeadline<T>(fn: (pause: (wait: number) => Promise<void>) => Promise
         reject(err);
       },
     );
-  });
-}
-
-function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason);
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
   });
 }
 
@@ -289,10 +274,7 @@ export class DialinClient<S extends ConfigSchema> {
     const api = new ApiClient({
       baseUrl: this.opts.url,
       token: this.opts.token,
-      fetchImpl: async (input, init) => {
-        signal.throwIfAborted();
-        return fetch(input, { ...init, signal });
-      },
+      signal,
     });
     const releaseConsole = captureConsole(emitLog);
     let handling: Promise<boolean> = Promise.resolve(false);

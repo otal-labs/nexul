@@ -1,9 +1,103 @@
-import { describe, expect, it, mock } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, jest, mock } from "bun:test";
 import { ApiClient, ApiError } from "../src/api-client.ts";
 
 function fakeFetch(response: { status: number; body?: unknown }) {
   return mock(async (_input: string, _init?: RequestInit) => new Response(response.body !== undefined ? JSON.stringify(response.body) : null, { status: response.status }));
 }
+
+// answers replies with each entry in turn, the last one over and over: a status, or "lost" for no reply at all.
+function answers(...script: Array<number | "lost">) {
+  let n = 0;
+  const fetchImpl = mock(async (_input: string, _init?: RequestInit) => {
+    const next = script[Math.min(n++, script.length - 1)]!;
+    if (next === "lost") throw new Error("The socket connection was closed unexpectedly");
+    return new Response(JSON.stringify({ message: `answer ${n}` }), { status: next });
+  });
+  const controller = new AbortController();
+  const api = new ApiClient({ baseUrl: "https://x", token: "t", fetchImpl, signal: controller.signal });
+  return { api, fetchImpl, controller };
+}
+
+// settled runs work with the clock moved on by itself, and says how it ended and how long it waited.
+async function settled(work: Promise<unknown>): Promise<{ result: unknown; waited: number }> {
+  const started = Date.now();
+  let result: { value: unknown } | undefined;
+  work.then(
+    (value) => (result = { value }),
+    (value) => (result = { value }),
+  );
+  while (!result) {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    if (!result) jest.advanceTimersByTime(50);
+  }
+  return { result: result.value, waited: Date.now() - started };
+}
+
+describe("ApiClient, when a call fails in passing", () => {
+  beforeEach(() => void jest.useFakeTimers());
+  afterEach(() => void jest.useRealTimers());
+
+  const passing = [429, 500, 502, 503, 504, "lost"] as const;
+  it.each(["GET", "PUT", "PATCH", "DELETE"].flatMap((method) => passing.map((failure) => [method, failure] as const)))(
+    "sends a %s again after %p, and the caller sees only the answer",
+    async (method, failure) => {
+      const { api, fetchImpl } = answers(failure, 200);
+      expect((await settled(api.request(method, "/api/tickets/t1", { a: 1 }))).result).toEqual({ message: "answer 2" });
+      expect(fetchImpl.mock.calls.map(([, init]) => init?.body)).toEqual(['{"a":1}', '{"a":1}']);
+    },
+  );
+
+  it.each([
+    [429, 2],
+    [503, 2],
+    [500, 1],
+    [502, 1],
+    [504, 1],
+    ["lost", 1],
+  ] as const)("after %p a POST is sent %d time(s), since a lost one may have done its work", async (failure, times) => {
+    const { api, fetchImpl } = answers(failure, 200);
+    await settled(api.request("POST", "/api/tickets", {}));
+    expect(fetchImpl).toHaveBeenCalledTimes(times);
+  });
+
+  it.each([400, 401, 403, 404, 409, 422, 501])("hands a %d to the caller at once", async (status) => {
+    const { api, fetchImpl } = answers(status, 200);
+    const { result, waited } = await settled(api.request("PATCH", "/api/tickets/t1", {}));
+    expect(result).toMatchObject({ status, message: `PATCH /api/tickets/t1 failed: ${status}: answer 1` });
+    expect([fetchImpl.mock.calls.length, waited]).toEqual([1, 0]);
+  });
+
+  it("gives up with the real cause, well inside the 30 seconds a handler has", async () => {
+    const { api, fetchImpl } = answers(503);
+    const { result, waited } = await settled(api.request("GET", "/api/statuses"));
+    expect(result).toMatchObject({ name: "ApiError", status: 503, message: "GET /api/statuses failed: 503: answer 4" });
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(waited).toBeLessThan(5000);
+  });
+
+  it("takes a deleted thing that is gone the second time as deleted", async () => {
+    const { api } = answers("lost", 404);
+    expect((await settled(api.request("DELETE", "/api/tickets/t1"))).result).toBeUndefined();
+  });
+
+  it("says what the first try met when the second is refused, which can be the first one's own work", async () => {
+    const { api } = answers("lost", 409);
+    const { result } = await settled(api.request("PATCH", "/api/tickets/t1", { expected_updated_at: "x" }));
+    expect(result).toMatchObject({
+      status: 409,
+      message: "PATCH /api/tickets/t1 failed: 409: answer 2 (sent again after: The socket connection was closed unexpectedly)",
+    });
+  });
+
+  it("sends nothing more once its handler is stopped", async () => {
+    const { api, fetchImpl, controller } = answers(503);
+    const call = api.request("GET", "/api/statuses");
+    setTimeout(() => controller.abort(new Error("the run ended")), 100);
+    const { result, waited } = await settled(call);
+    expect(result).toEqual(new Error("the run ended"));
+    expect([fetchImpl.mock.calls.length, waited]).toEqual([1, 100]);
+  });
+});
 
 describe("ApiClient", () => {
   it("sends the token as a Bearer header and JSON-encodes the body", async () => {
@@ -39,10 +133,10 @@ describe("ApiClient", () => {
   });
 
   it("keeps a plain-text error body rather than failing to parse it", async () => {
-    const fetchImpl = mock(async () => new Response("Bad Gateway", { status: 502 }));
+    const fetchImpl = mock(async () => new Response("Bad Request", { status: 400 }));
     const api = new ApiClient({ baseUrl: "https://x", token: "t", fetchImpl });
     await expect(api.request("GET", "/api/automations")).rejects.toMatchObject(
-      new ApiError(502, "Bad Gateway", "GET /api/automations failed: 502: Bad Gateway"),
+      new ApiError(400, "Bad Request", "GET /api/automations failed: 400: Bad Request"),
     );
   });
 

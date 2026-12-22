@@ -20,20 +20,69 @@ export interface ApiClientOptions {
   baseUrl: string;
   token: string;
   fetchImpl?: FetchLike;
+  // Ends a request under way, and any wait to send it again, once it fires.
+  signal?: AbortSignal;
+}
+
+// The waits before a failed request is sent again: 3 s in all, a tenth of a handler's default timeout.
+const RETRY_WAITS_MS = [200, 800, 2000];
+const PASSING = [429, 500, 502, 503, 504];
+// A POST whose reply was lost may have done its work, so it is sent again only when the answer says it did none.
+const PASSING_POST = [429, 503];
+
+export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 export class ApiClient {
   private readonly baseUrl: string;
   private readonly token: string;
   private readonly fetchImpl: FetchLike;
+  private readonly signal: AbortSignal | undefined;
 
   constructor(opts: ApiClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, "");
     this.token = opts.token;
     this.fetchImpl = opts.fetchImpl ?? fetch;
+    this.signal = opts.signal;
   }
 
+  // request sends a call that failed in passing again before the caller hears of it, since a handler that throws ends its
+  // event's only run (ADR 0291); any other answer goes to the caller at once.
   async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const verb = method.toUpperCase();
+    let failed: Error | undefined;
+    for (const wait of [...RETRY_WAITS_MS, undefined]) {
+      this.signal?.throwIfAborted();
+      const answer = await this.send(method, path, body).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));
+      this.signal?.throwIfAborted();
+      if (!(answer instanceof Error)) return (answer ? JSON.parse(answer) : undefined) as T;
+      const status = answer instanceof ApiError ? answer.status : undefined;
+      // An earlier try deleted it and only that reply was lost.
+      if (failed && verb === "DELETE" && status === 404) break;
+      const passing = status === undefined ? verb !== "POST" : (verb === "POST" ? PASSING_POST : PASSING).includes(status);
+      // A refusal of the second try can be the first one's own work, so it carries what the first one met.
+      if (!passing && failed) answer.message += ` (sent again after: ${failed.message})`;
+      if (!passing || wait === undefined) throw answer;
+      failed = answer;
+      await abortableSleep(wait, this.signal);
+    }
+    return undefined as T;
+  }
+
+  // send makes the call once: the answer's text, an ApiError when it is not an OK one, or why no answer came.
+  private async send(method: string, path: string, body?: unknown): Promise<string> {
     const init: RequestInit = {
       method,
       headers: {
@@ -42,14 +91,13 @@ export class ApiClient {
       },
     };
     if (body !== undefined) init.body = JSON.stringify(body);
+    if (this.signal) init.signal = this.signal;
     const res = await this.fetchImpl(`${this.baseUrl}${path}`, init);
-    if (res.status === 204) return undefined as T;
+    if (res.status === 204) return "";
     const text = await res.text();
-    if (!res.ok) {
-      const body = parseBody(text);
-      throw new ApiError(res.status, body, `${method} ${path} failed: ${res.status}${serverText(body, text)}`);
-    }
-    return (text ? JSON.parse(text) : undefined) as T;
+    if (res.ok) return text;
+    const answer = parseBody(text);
+    throw new ApiError(res.status, answer, `${method} ${path} failed: ${res.status}${serverText(answer, text)}`);
   }
 
   readonly automations = {
