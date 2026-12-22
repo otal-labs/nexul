@@ -294,7 +294,7 @@ func intakeLine(raw, what string, maxRunes int, required bool) (string, error) {
 		return "", fmt.Errorf("%w: the %s is required", apperrs.ErrInvalid, what)
 	case !utf8.ValidString(line) || utf8.RuneCountInString(line) > maxRunes:
 		return "", fmt.Errorf("%w: the %s is at most %d characters", apperrs.ErrInvalid, what, maxRunes)
-	case strings.ContainsAny(line, "\r\n"):
+	case strings.ContainsAny(line, fence.LineBreaks):
 		return "", fmt.Errorf("%w: the %s is one line", apperrs.ErrInvalid, what)
 	case strings.ContainsFunc(line, fence.Hidden):
 		return "", fmt.Errorf("%w: the %s holds characters that cannot be seen", apperrs.ErrInvalid, what)

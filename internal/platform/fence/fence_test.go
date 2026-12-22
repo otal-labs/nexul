@@ -68,3 +68,12 @@ func TestStrangerMessage_SharedCases_MatchTheClientsCopy(t *testing.T) {
 		require.Equal(t, c.Stranger, fence.StrangerMessage(c.AuthorKind, c.Via), "a %s message via %q", c.AuthorKind, c.Via)
 	}
 }
+
+func TestLine_WhatItDropsLeavesNoGap(t *testing.T) {
+	for in, want := range map[string]string{
+		"Pay \u200b roll": "Pay roll", "Pay\u2028roll\ris late": "Pay roll is late", "Pay\u202eroll": "Payroll", "\u200b \x00": "",
+	} {
+		assert.Equal(t, want, fence.Line(in, 100))
+	}
+	assert.Equal(t, "Pay…", fence.Line("Payroll", 4))
+}

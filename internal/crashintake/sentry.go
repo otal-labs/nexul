@@ -361,7 +361,7 @@ func (s Sample) Group() Grouping {
 // oneLine is text as a reader sees it, on one line: whoever holds a DSN writes it, and it names the group and its ticket.
 // Fingerprints read the text as sent, so a group stored before a change here keeps taking its events.
 func oneLine(s string) string {
-	return fence.Plain(strings.Join(strings.Fields(s), " "), maxText)
+	return fence.Line(s, maxText)
 }
 
 // CulpritFile is the file of the frame the group's culprit names, the newest app frame; "" for a message.

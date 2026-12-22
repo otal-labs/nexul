@@ -621,7 +621,7 @@ func toRepo(r *githubapi.Repository) *gitprovider.Repo {
 func toPR(p *githubapi.PullRequest) *gitprovider.PR {
 	return &gitprovider.PR{
 		Number:     p.GetNumber(),
-		Title:      p.GetTitle(),
+		Title:      gitprovider.ShownTitle(p),
 		Body:       p.GetBody(),
 		State:      gitprovider.PRState(p.GetState()),
 		Merged:     !p.GetMergedAt().IsZero(),

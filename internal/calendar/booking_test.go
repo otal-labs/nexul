@@ -154,6 +154,7 @@ func TestBook_Refusals(t *testing.T) {
 		{"no name", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Name = " " }, "alice", apperrs.ErrInvalid},
 		{"a bad email", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Email = "bob" }, "alice", apperrs.ErrInvalid},
 		{"a name over two lines", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Name = "Bob\nBcc: x@example.com" }, "alice", apperrs.ErrInvalid},
+		{"a name over a line separator", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Name = "Bob\u2028Smith" }, "alice", apperrs.ErrInvalid},
 		{"a name with a direction override", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Name = "Bob \u202emoc.elpmaxe" }, "alice", apperrs.ErrInvalid},
 		{"a company with an escape sequence", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Company = "Acme\x1b[2J" }, "alice", apperrs.ErrInvalid},
 		{"a note with a NUL", func(_ *testing.T, _ *harness, r *BookingRequest) { r.Note = "see\x00 you" }, "alice", apperrs.ErrInvalid},
