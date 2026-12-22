@@ -123,6 +123,7 @@
   "interview_source.added",
   "interview_source.changed",
   "interview_source.removed",
+  "interview_template.updated",
   "invitation.created",
   "invitation.deleted",
   "invitation.redeemed",

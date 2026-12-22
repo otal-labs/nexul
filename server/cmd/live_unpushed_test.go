@@ -46,7 +46,6 @@ var unpushedTopics = map[string]string{
 	"github_link.changed":            routeGap,
 	"identity.unlinked":              routeGap,
 	"instance.upgrade_requested":     "an order to the runner, whose progress is pushed as instance.upgrade_changed",
-	"interview_template.updated":     routeGap,
 	"mail.dropped":                   "a count on the Mail card, read with the page; the managers get a notification.created",
 	"mail.failed":                    forAutomations,
 	"mail.sent":                      forAutomations,

@@ -114,14 +114,13 @@ func asLive(rule liveRule) automationRule {
 }
 
 var (
-	ownEvent       = asLive(ownFrame)
-	instanceEvent  = asLive(anywhere(permissions.InstanceRead))
-	ticketEvent    = asLive(ticketFrame)
-	ticketIDEvent  = asLive(ticketIDFrame)
-	runEvent       = asLive(playRunFrame)
-	deployEvent    = asLive(deployFrame)
-	huddleEvent    = asLive(conversationFrame)
-	workspaceEvent = asLive(workspaceFrame)
+	ownEvent      = asLive(ownFrame)
+	instanceEvent = asLive(anywhere(permissions.InstanceRead))
+	ticketEvent   = asLive(ticketFrame)
+	ticketIDEvent = asLive(ticketIDFrame)
+	runEvent      = asLive(playRunFrame)
+	deployEvent   = asLive(deployFrame)
+	huddleEvent   = asLive(conversationFrame)
 )
 
 // automationRules names who reads the subject of each event that has no live rule: a topic in neither map reaches no
@@ -158,7 +157,6 @@ var automationRules = map[string]automationRule{
 	"play.run_finished":               runEvent,
 	"play.run_resumed":                runEvent,
 	"play.run_steered":                runEvent,
-	"interview_template.updated":      workspaceEvent,
 	"topology.updated":                asLive(topologyCanvasFrame),
 	"mail.dropped":                    asLive(mailAddressFrame),
 	"mail.sent":                       instanceEvent,
