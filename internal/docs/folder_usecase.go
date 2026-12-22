@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -33,6 +34,34 @@ func (s *Service) ListFolders(ctx context.Context, projectID string) ([]*Folder,
 		return nil, fmt.Errorf("publications of project %s: %w", projectID, err)
 	}
 	s.withPublications(ctx, folders, pubs)
+	return s.seenFolders(ctx, projectID, folders, func() ([]*Doc, error) { return s.repo.ListByProject(ctx, projectID) })
+}
+
+// SeesFolder prepares the check ListFolders makes for one of projectID's folders, for a frame sent to many people: the
+// folders and docs are read once, and the returned check asks only what the person on its ctx may see.
+func (s *Service) SeesFolder(ctx context.Context, projectID, folderID string) (func(context.Context) error, error) {
+	folders, err := s.repo.ListFolders(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("list folders for project %s: %w", projectID, err)
+	}
+	inProject := sync.OnceValues(func() ([]*Doc, error) { return s.repo.ListByProject(ctx, projectID) })
+	return func(ctx context.Context) error {
+		if err := s.requireProject(ctx, projectID, permissions.Member); err != nil {
+			return err
+		}
+		seen, err := s.seenFolders(ctx, projectID, slices.Clone(folders), inProject)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(seen, func(f *Folder) bool { return f.ID == folderID }) {
+			return fmt.Errorf("%w: folder %s", apperrs.ErrNotFound, folderID)
+		}
+		return nil
+	}, nil
+}
+
+// seenFolders keeps the folders of projectID the caller sees; inProject reads the project's docs when that takes them.
+func (s *Service) seenFolders(ctx context.Context, projectID string, folders []*Folder, inProject func() ([]*Doc, error)) ([]*Folder, error) {
 	denied, err := s.readDeniedFolders(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -41,10 +70,11 @@ func (s *Service) ListFolders(ctx context.Context, projectID string) ([]*Folder,
 	if writes && len(denied) == 0 {
 		return folders, nil
 	}
-	holding, err := s.foldersHolding(ctx, projectID, folders)
+	ds, err := inProject()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list docs for project %s: %w", projectID, err)
 	}
+	holding := s.foldersHolding(ctx, ds, folders)
 	// A writer sees every folder but one whose docs:read a rule denies them, which shows only around a doc they can open.
 	return slices.DeleteFunc(folders, func(f *Folder) bool { return !holding[f.ID] && (!writes || slices.Contains(denied, f.ID)) }), nil
 }
@@ -77,12 +107,8 @@ func (s *Service) ListFolderViews(ctx context.Context, projectID string) ([]Fold
 	return out, nil
 }
 
-// foldersHolding is the folders of projectID holding a doc the caller can open, and every folder those sit inside.
-func (s *Service) foldersHolding(ctx context.Context, projectID string, folders []*Folder) (map[string]bool, error) {
-	ds, err := s.repo.ListByProject(ctx, projectID)
-	if err != nil {
-		return nil, fmt.Errorf("list docs for project %s: %w", projectID, err)
-	}
+// foldersHolding is the folders holding one of ds the caller can open, and every folder those sit inside.
+func (s *Service) foldersHolding(ctx context.Context, ds []*Doc, folders []*Folder) map[string]bool {
 	reads := s.canEach(ctx, ds, permissions.DocsRead)
 	parents := make(map[string]string, len(folders))
 	for _, f := range folders {
@@ -94,7 +120,7 @@ func (s *Service) foldersHolding(ctx context.Context, projectID string, folders 
 			holding[id] = true
 		}
 	}
-	return holding, nil
+	return holding
 }
 
 // readDeniedFolders is the folders of projectID whose docs:read a rule denies the caller.

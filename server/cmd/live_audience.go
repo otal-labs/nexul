@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -28,6 +29,7 @@ import (
 	"github.com/otal-labs/nexul/internal/pairing"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/plays/traces"
 	"github.com/otal-labs/nexul/internal/repository"
@@ -49,6 +51,7 @@ type liveAudience struct {
 	tickets *tickets.Service
 	chat    *chat.Service
 	deploy  *deploy.Service
+	docs    *docs.Service
 }
 
 // liveCheck answers whether the person on ctx may receive the frame it was prepared for.
@@ -177,7 +180,7 @@ var liveRules = map[string]liveRule{
 	docs.TopicRestored:                       docFrame,
 	docs.TopicFolderCreated:                  docFolderFrame,
 	docs.TopicFolderUpdated:                  docFolderFrame,
-	docs.TopicFolderDeleted:                  docFolderFrame,
+	docs.TopicFolderDeleted:                  docFolderDeletedFrame,
 	docs.TopicWatchersChanged:                docFrame,
 	docs.TopicShareLinkCreated:               shareLinkFrame,
 	docs.TopicShareLinkRevoked:               shareLinkFrame,
@@ -251,7 +254,7 @@ var liveRules = map[string]liveRule{
 
 	deploy.TopicStackCreated:           stackFrame,
 	deploy.TopicStackUpdated:           stackFrame,
-	deploy.TopicStackDeleted:           anywhere(permissions.StacksRead),
+	deploy.TopicStackDeleted:           recipientFrame,
 	deploy.TopicSecretsChanged:         outageFrame,
 	deploy.TopicContainerStopped:       outageFrame,
 	deploy.TopicContainerRecovered:     outageFrame,
@@ -314,6 +317,9 @@ var liveRules = map[string]liveRule{
 func (a liveAudience) frame(topic string, payload any) liveCheck {
 	if p, ok := payload.(anchorHidden); ok {
 		return anchorHiddenFrame(a, json.RawMessage(p))
+	}
+	if p, ok := payload.(folderHidden); ok {
+		return folderHiddenFrame(a, json.RawMessage(p))
 	}
 	rule, ok := liveRules[topic]
 	if !ok {
@@ -607,7 +613,7 @@ var docFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	return readsDoc(ctx, a, p.Doc.ID)
 })
 
-// docDeletedFrame carries the gone doc's title, which a reader of its project's docs saw in the Docs list.
+// docDeletedFrame names the gone doc by id alone: its rules went with it, so nobody can tell who saw its title.
 var docDeletedFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
 	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.DocsRead) == nil
 })
@@ -617,12 +623,83 @@ var docsMirrorFrame = perPerson(func(ctx context.Context, a liveAudience, p proj
 	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.DocsRead) == nil
 })
 
-// docFolderFrame carries a folder's name, which a reader of the project's docs sees in the Docs list.
-var docFolderFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
-	Folder projectPayload `json:"folder"`
-}) bool {
-	return a.access.RequireProject(ctx, p.Folder.ProjectID, permissions.DocsRead) == nil
+// folderPayload is the folder a doc.folder frame is about.
+type folderPayload struct {
+	Folder struct {
+		ID        string `json:"id"`
+		ProjectID string `json:"project_id"`
+	} `json:"folder"`
+}
+
+// docFolderFrame carries a folder's name, so it reaches whoever the project's folder list shows it to.
+var docFolderFrame = prepared(func(a liveAudience, p folderPayload) liveCheck {
+	return readsRow(func(ctx context.Context, id string) (func(context.Context) error, error) {
+		return a.docs.SeesFolder(ctx, p.Folder.ProjectID, id)
+	}, p.Folder.ID)
 })
+
+// docFolderDeletedFrame reaches the readers of the project's docs, who each held some of what the folder held; the
+// frame names the folder by id alone, since its rules went with it.
+var docFolderDeletedFrame = perPerson(func(ctx context.Context, a liveAudience, p folderPayload) bool {
+	return p.Folder.ProjectID != "" && a.access.RequireProject(ctx, p.Folder.ProjectID, permissions.DocsRead) == nil
+})
+
+// folderHidden is a moved folder's frame without its name, for the project's docs readers who do not see it where it is
+// now: the move may be what took it from them, and their lists must drop it.
+type folderHidden json.RawMessage
+
+// MarshalJSON sends the frame as the object it is.
+func (p folderHidden) MarshalJSON() ([]byte, error) { return p, nil }
+
+func folderHiddenFrame(a liveAudience, raw json.RawMessage) liveCheck {
+	reads, sees := docFolderDeletedFrame(a, raw), docFolderFrame(a, raw)
+	return func(ctx context.Context) bool { return reads(ctx) && !sees(ctx) }
+}
+
+// docFrames is what a doc.deleted or a doc.folder event pushes, its names kept to who may read them; ok is false for
+// any other topic.
+func docFrames(topic string, raw json.RawMessage) (frames []any, ok bool) {
+	switch topic {
+	case docs.TopicDeleted:
+		return without[struct {
+			ID        string `json:"id"`
+			ProjectID string `json:"project_id"`
+		}](raw), true
+	case docs.TopicFolderDeleted:
+		return without[folderMoved](raw), true
+	case docs.TopicFolderUpdated:
+		var p folderMoved
+		if !decode(raw, &p) || p.PreviousParentID == nil || *p.PreviousParentID == p.Folder.ParentID {
+			return []any{raw}, true
+		}
+		hidden, err := json.Marshal(p)
+		if err != nil {
+			return []any{raw}, true
+		}
+		return []any{raw, folderHidden(hidden)}, true
+	}
+	return nil, false
+}
+
+// folderMoved is a doc.folder payload's ids, everything in it that names nothing.
+type folderMoved struct {
+	Folder struct {
+		ID        string `json:"id"`
+		ProjectID string `json:"project_id"`
+		ParentID  string `json:"parent_id"`
+	} `json:"folder"`
+	PreviousParentID *string `json:"previous_parent_id,omitempty"`
+	MovedToFolderID  string  `json:"moved_to_folder_id,omitempty"`
+}
+
+// without is raw cut down to T's fields, or no frame when it cannot be read.
+func without[T any](raw json.RawMessage) []any {
+	var kept T
+	if !decode(raw, &kept) {
+		return nil
+	}
+	return []any{kept}
+}
 
 // shareLinkFrame reaches the doc's readers, who see its live links in its menu; the frame never holds a link's secret.
 var shareLinkFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
@@ -695,8 +772,11 @@ type anchorHidden json.RawMessage
 
 func (p anchorHidden) MarshalJSON() ([]byte, error) { return p, nil }
 
-// liveFrames is what one bus event pushes: the event, and for a doc comment also its anchor-hidden copy.
+// liveFrames is what one bus event pushes: the event, for a doc comment also its anchor-hidden copy, and docFrames.
 func liveFrames(topic string, raw json.RawMessage) []any {
+	if frames, ok := docFrames(topic, raw); ok {
+		return frames
+	}
 	frames := []any{raw}
 	var p struct {
 		Message struct {
@@ -856,6 +936,29 @@ var stackFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	}
 	return a.access.RequireStack(ctx, p.Stack.ProjectID, ruled, permissions.StacksRead) == nil
 })
+
+// stackReaders is who stackFrame reaches, asked for every account before a delete takes the stack's rules with it.
+func stackReaders(gate *access.Service, users *storage.UsersRepo) func(context.Context, deploy.Stack) ([]string, error) {
+	return func(ctx context.Context, stack deploy.Stack) ([]string, error) {
+		raw, err := json.Marshal(deploy.StackEvent{Stack: deploy.Stack{ID: stack.ID, ProjectID: stack.ProjectID, DerivedFrom: stack.DerivedFrom, Machine: stack.Machine}})
+		if err != nil {
+			return nil, err
+		}
+		all, err := users.ListUsers(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list users: %w", err)
+		}
+		reads := stackFrame(liveAudience{access: gate}, raw)
+		ctx = access.WithMemo(ctx, gate.NewMemo())
+		out := []string{}
+		for _, u := range all {
+			if reads(identity.WithActor(ctx, identity.Actor{ID: u.ID})) {
+				out = append(out, u.ID)
+			}
+		}
+		return out, nil
+	}
+}
 
 // outageFrame reaches whoever reads the stack an outage, an error-rate episode or a changed secret is on, through the same read the stack's own fetch runs.
 var outageFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {

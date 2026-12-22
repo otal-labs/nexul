@@ -230,6 +230,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	topoSvc.SetGate(accessSvc)
 	topoSvc.SetScope(topologyScope{stacks: store.Stacks, services: store.Services, dns: store.DNS, access: accessSvc})
 	deploySvc.SetGate(accessSvc)
+	deploySvc.SetStackReaders(stackReaders(accessSvc, store.Users))
 	deploySvc.SetOutageRepo(store.Outages)
 	deploySvc.SetErrorRateRepo(store.ErrorRate)
 	deploySvc.SetChecks(store.StackChecks, deploy.NewProber(), dnsSettingsAdapter{store.Settings}.GetInstanceURL)

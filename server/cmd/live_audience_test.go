@@ -79,7 +79,7 @@ func TestLiveTopicsFile_MatchesTheRules(t *testing.T) {
 func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 	parallel(t)
 	f := newPermFixture(t)
-	a := liveAudience{access: f.svc.accessSvc, tickets: f.svc.ticketsSvc, chat: f.svc.chatSvc, deploy: f.svc.deploySvc}
+	a := liveAudience{access: f.svc.accessSvc, tickets: f.svc.ticketsSvc, chat: f.svc.chatSvc, deploy: f.svc.deploySvc, docs: f.svc.docsSvc}
 	stack, err := f.store.Stacks.GetByID(t.Context(), f.stack)
 	require.NoError(t, err)
 	// A doc closed to the reader role, opened to the writer by a rule, then trashed by its owner.
@@ -93,6 +93,12 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 	require.NoError(t, f.store.Access.Set(t.Context(), "doc", "doc-quoted", uWriter, grant("docs:thread"), nil))
 	require.NoError(t, f.store.Access.Set(t.Context(), "doc", "doc-quoted", uReader, grant("docs:thread"), grant("docs:read")))
 	quoted, err := f.svc.chatSvc.GetOrCreateDocThread(as(uOwner), "workspace-default", "doc-quoted", uOwner)
+	require.NoError(t, err)
+	// A folder a reader has a doc in, and one that holds nothing yet, which only a writer's list shows.
+	filed, err := f.svc.docsSvc.CreateFolder(as(uOwner), pGeneral, "", "Runbooks")
+	require.NoError(t, err)
+	require.NoError(t, f.store.Docs.SetDocFolder(t.Context(), f.doc, filed.ID))
+	empty, err := f.svc.docsSvc.CreateFolder(as(uOwner), pGeneral, "", "Drafts")
 	require.NoError(t, err)
 	cases := []struct {
 		topic   string
@@ -114,7 +120,9 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		{docs.TopicDeleted, docs.DeletedEvent{ID: "doc-gone", Title: "Runbook", ProjectID: "project-general"}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{docs.TopicDeleted, docs.DeletedEvent{ID: "doc-gone", Title: "Runbook"}, map[string]bool{uOwner: false}},
 		{docs.TopicTrashed, docs.TrashedEvent{ID: "doc-shut", ProjectID: "project-general"}, map[string]bool{uOwner: true, uWriter: true, uReader: false, uPlain: false, uOutsider: false}},
-		{docs.TopicFolderCreated, docs.FolderEvent{Folder: docs.Folder{ID: "f-1", ProjectID: "project-general", Name: "GetSource"}}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
+		{docs.TopicFolderCreated, docs.FolderEvent{Folder: *filed}, map[string]bool{uReader: true, uOwner: true, uPlain: false, uOutsider: false}},
+		{docs.TopicFolderCreated, docs.FolderEvent{Folder: *empty}, map[string]bool{uReader: false, uOwner: true, uPlain: false, uOutsider: false}},
+		{docs.TopicFolderDeleted, docs.FolderDeletedEvent{Folder: docs.Folder{ID: "f-gone", ProjectID: pGeneral}}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{memories.TopicUpdated, memories.UpdatedEvent{Memory: memories.MemoryRef{ID: "memory-1", WorkspaceID: "workspace-default", ProjectID: "project-general"}}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{memories.TopicAnswerSaved, memories.AnswerEvent{WorkspaceID: "workspace-default", ProjectID: "project-general", Question: "Testing"}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{memories.TopicSourceAdded, memories.SourceEvent{WorkspaceID: "workspace-default", ProjectID: "project-general", SourceID: "s-1", Kind: memories.SourceDoc}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},

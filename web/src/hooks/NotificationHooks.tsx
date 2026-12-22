@@ -162,8 +162,11 @@ export const notificationFollower: LiveFollower = {
   "notification.created": ({ workspace_id }: NotificationCreatedPayload, { client }) =>
     Promise.all([getNotificationsKey, getUnreadCountKey].map((key) => client.invalidateQueries({ queryKey: [key], predicate: showsWorkspace(workspace_id) }))),
   "doc.moved": ({ doc }: { doc: { id: string } }, { client }) => refetchInboxes(client, (n) => n.subject_type === SubjectType.Doc && n.subject_id === doc.id),
+  // Without a name the folder moved out of this person's sight.
   "doc.folder.updated": ({ folder }: FolderPayload, { client }) =>
-    client.setQueriesData<Notification[]>({ queryKey: [getNotificationsKey] }, (rows) =>
+    folder.name === undefined
+      ? refetchInboxes(client, (n) => n.folder_id === folder.id)
+      : client.setQueriesData<Notification[]>({ queryKey: [getNotificationsKey] }, (rows) =>
       rows?.some((n) => n.folder_id === folder.id) ? rows.map((n) => (n.folder_id === folder.id ? { ...n, folder_name: folder.name, folder_is_default: folder.is_default } : n)) : rows,
     ),
   "doc.folder.deleted": ({ folder }: FolderPayload, { client }) => refetchInboxes(client, (n) => n.folder_id === folder.id),

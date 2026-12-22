@@ -131,6 +131,14 @@ describe("the notification follower", () => {
     expect(isStale(client, ["getNotifications", "ws-2"])).toBe(false);
   });
 
+  // A folder moved out of someone's sight comes without its name, and their rows must not lose theirs to it.
+  it("refetches the inbox grouped under a folder whose frame has no name", async () => {
+    const client = inboxes();
+    await followFrame(notificationFollower, "doc.folder.updated", { folder: { id: "f-2", project_id: "p-1", parent_id: "f-9" }, previous_parent_id: "" }, client);
+    expect(client.getQueryData<Notification[]>(["getNotifications", "ws-2"])?.[0]?.folder_name).toBe("Specs");
+    expect(isStale(client, ["getNotifications", "ws-2"])).toBe(true);
+  });
+
   const views = [["getNotifications", "ws-1"], ["getNotifications", "ws-2"], ["getUnreadCount", "ws-1"], ["getUnreadCount", "ws-2"], ["getUnreadCount"]];
 
   it("leaves every workspace's inbox alone for a notice that belongs to none", async () => {

@@ -223,6 +223,8 @@ type StackDeletedEvent struct {
 	Slug     string   `json:"slug,omitempty"`
 	Strategy Strategy `json:"strategy,omitempty" enum:"compose,run"`
 	Managed  bool     `json:"managed,omitempty"`
+	// UserIDs is asked before the delete, which takes the stack's rules with it.
+	UserIDs []string `json:"user_ids,omitempty" jsonschema:"The people who could read the stack when it went; the live frame reaches only them."`
 }
 
 // SecretsChangedEvent is the service.secrets_changed payload: the stack's runner found secrets that changed in the
