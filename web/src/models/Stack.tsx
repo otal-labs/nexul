@@ -126,6 +126,8 @@ export interface StackWithBranches extends Stack {
   branch_deployments?: BranchDeployment[];
   sleep?: StackSleep;
   outages?: ServiceOutage[];
+  // Whether a runner on the stack's machine is connected, so a service that stops shows in outages at once.
+  reporting?: boolean;
   // Set while the stack's 5xx share is over its rule; the time the last episode ended when that was within the hour.
   error_rate_episode?: ErrorRateEpisode | null;
   error_rate_recovered_at?: string | null;

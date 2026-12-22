@@ -57,6 +57,10 @@ type ChecksPauseEvent struct {
 // SetMachineOnline wires whether a machine's runner is connected; unset, no outage reads as the server's own.
 func (s *Service) SetMachineOnline(online func(machine string) bool) { s.machineOnline = online }
 
+func (s *Service) reporting(stack *Stack) bool {
+	return s.machineOnline != nil && s.machineOnline(stack.Machine)
+}
+
 // settleEpisodes opens the episodes of the uptime checks nothing answered since it last did, unless that looks like the server's own fault: then they are held back, once a stretch and for maxPause at
 // most, and the Owners are told once. It answers how long until a hold ends.
 func (s *Service) settleEpisodes(ctx context.Context) (next time.Duration, err error) {

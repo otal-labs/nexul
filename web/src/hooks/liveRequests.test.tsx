@@ -465,6 +465,11 @@ describe("requests a live frame sends", () => {
     expect((await requestsAfter("stack.slept", slept)).sort()).toEqual(["/api/stacks/s-1", "/api/stacks/s-1-x"]);
   });
 
+  it("refetches an open stack when a runner connects, which its health depends on", async () => {
+    const { requestsAfter } = await mountLive(view(() => void useFetchStack("s-1")), respond);
+    expect(await requestsAfter("runner.connected", { runner_id: "rn-1" })).toContain("/api/stacks/s-1");
+  });
+
   it("refetches only its workspace's memory list once an interview run finishes", async () => {
     const { requestsAfter } = await mountLive(
       view(() => {
