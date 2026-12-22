@@ -5,7 +5,7 @@ sidebar:
   order: 9
 ---
 
-Agent work in Nexul runs on your own computer, through T3 Code, with your permissions. Nobody else sees your computer or runs anything on it unless you [share it](#share-a-computer) with them by name. A paired computer is not a [runner](/docs/guide/runners/): runners build and deploy, paired computers run agents.
+Agent work in Nexul runs on your own computer, through T3 Code, with your permissions. Nobody else sees your computer or runs anything on it unless you [share it](#share-a-computer) with them by name. A paired computer is not a [runner](/docs/guide/runners/): runners build and deploy, paired computers run agents. To have one that is always on, pair [a server for agents](/docs/guide/agent-server/).
 
 ## Add a computer
 

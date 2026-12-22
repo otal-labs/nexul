@@ -53,6 +53,7 @@ export const guideGroups = [
 		items: [
 			guide('paired-computers'),
 			guide('computer-setup'),
+			guide('agent-server'),
 			guide('plays'),
 			guide('running-plays'),
 			guide('built-in-plays'),
