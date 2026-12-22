@@ -39,7 +39,7 @@ func (r *AutomationEventLogRepo) After(ctx context.Context, topics []string, cur
 		payload, audience := eventbus.SplitAudience(row.Payload)
 		out = append(out, automations.LogEvent{
 			ID: row.ID, Topic: row.Topic, Payload: payload,
-			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Audience: audience,
+			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Audience: audience, HeldTo: splitHeldTo(row.HeldTo),
 		})
 	}
 	return out, nil

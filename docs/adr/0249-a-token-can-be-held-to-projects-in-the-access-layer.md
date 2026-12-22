@@ -66,8 +66,10 @@ and each takes away on its own.
 
 What a scope does not bound, plainly:
 
-- Runs started by outside moments (a pull request's failed check or requested change, a crash, an error rate), schedule
-  sweeps and automations run on the computer's own token, and read text the scoped token wrote to its tickets and docs.
+- Runs started by outside moments (a pull request's failed check or requested change, a crash, an error rate) and
+  schedule sweeps run on the computer's own token, and read text the scoped token wrote to its tickets and docs. An
+  automation answering a scoped token's event may still start a run, unlike an auto play, but that run is held to the
+  same projects (ADR 0236).
 - It holds only MCP: the whole HTTP API, the WebSocket and live updates answer it `401`.
 - Stacks, deploys, repositories, a project's settings, channels, mention search, plays and trails are refused whole,
   not filtered to its projects.

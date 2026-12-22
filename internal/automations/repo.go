@@ -25,10 +25,13 @@ type ConnectionRegistry interface {
 	Disconnect(automationID, reason string)
 }
 
-// DeliveryRegistry is the use-cases' handle on dial-in delivery: dropping a connection and skipping missed events.
+// DeliveryRegistry is the use-cases' handle on dial-in delivery: dropping a connection, skipping missed events, and what
+// an automation's calls are held to.
 type DeliveryRegistry interface {
 	ConnectionRegistry
 	SkipBacklog(ctx context.Context, automationID string) error
+	// HeldTo is the ask-first list of the events the automation handles or just reported, which its calls carry (ADR 0236).
+	HeldTo(automationID string) []string
 }
 
 // PermissionGate is access's check in one workspace (ADR 0087): not found outside it, forbidden without the action.

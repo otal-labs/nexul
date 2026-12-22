@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,6 +58,8 @@ type DialinConfig struct {
 	// MaxRunLength fails a run still going after it and drops the connection, which stops the handler; defaults to the
 	// SDK's 6 hours of paused time plus an hour of work (ADR 0291).
 	MaxRunLength time.Duration
+	// Now is the clock what an automation's calls are held to runs out on; defaults to time.Now.
+	Now func() time.Time
 }
 
 // DialinHandler is the server-side WS endpoint automations dial into (ADR 0046); a new connection replaces the old one.
@@ -67,6 +70,18 @@ type DialinHandler struct {
 
 	mu    sync.Mutex
 	conns map[string]*automationConn
+	// held are the lists each automation's calls are held to, one per event it is handling or reported within heldAfter.
+	held map[string][]heldEvent
+}
+
+// heldAfter is how long an event's list outlives its report: a call the handler did not wait for arrives on a connection
+// of its own, after it.
+const heldAfter = 5 * time.Minute
+
+// heldEvent is one event's ask-first list, until the time it ends; zero while the event is being handled.
+type heldEvent struct {
+	tools []string
+	until time.Time
 }
 
 // NewDialinHandler wires the server-side automations dial-in handler.
@@ -95,10 +110,13 @@ func NewDialinHandler(svc *Service, cfg DialinConfig) *DialinHandler {
 	if cfg.MaxRunLength <= 0 {
 		cfg.MaxRunLength = 7 * time.Hour
 	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
 	if cfg.Secrets == nil {
 		cfg.Secrets = NoopSecretsProvider{}
 	}
-	return &DialinHandler{log: cfg.Logger, svc: svc, cfg: cfg, conns: make(map[string]*automationConn)}
+	return &DialinHandler{log: cfg.Logger, svc: svc, cfg: cfg, conns: make(map[string]*automationConn), held: make(map[string][]heldEvent)}
 }
 
 // automationConn is one live dial-in connection: at most one run in flight, so delivery is strictly sequential.
@@ -136,6 +154,54 @@ func (h *DialinHandler) Disconnect(automationID, reason string) {
 	}
 	h.log.Info("automation connection force-closed", "automation_id", automationID, "reason", reason)
 	_ = c.ws.CloseNow() //nolint:errcheck // force-closing: the read loop sees the close and ends the connection
+}
+
+// HeldTo is what the automation's calls are held to now: every list of an event it handles or just reported, since a call
+// does not say which event it is about.
+func (h *DialinHandler) HeldTo(automationID string) []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []string
+	for _, e := range h.stillHeld(automationID) {
+		out = append(out, e.tools...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// stillHeld drops the automation's lists that have ended and returns the rest. Called under mu.
+func (h *DialinHandler) stillHeld(automationID string) []heldEvent {
+	now := h.cfg.Now()
+	kept := slices.DeleteFunc(h.held[automationID], func(e heldEvent) bool { return !e.until.IsZero() && !now.Before(e.until) })
+	h.held[automationID] = kept
+	if len(kept) == 0 {
+		delete(h.held, automationID)
+	}
+	return kept
+}
+
+// hold holds the automation's calls to an event it is about to be handed. A hold to one doc is the play run's own that
+// wrote the event: a run on anything else could do nothing under it (ADR 0343).
+func (h *DialinHandler) hold(automationID string, list []string) {
+	tools := slices.DeleteFunc(slices.Clone(list), func(e string) bool { return strings.HasPrefix(e, eventbus.HeldDoc) })
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	kept := h.stillHeld(automationID)
+	if len(tools) > 0 {
+		h.held[automationID] = append(kept, heldEvent{tools: tools})
+	}
+}
+
+// letGo starts the end of the list of the event the automation just stopped handling.
+func (h *DialinHandler) letGo(automationID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	until := h.cfg.Now().Add(heldAfter)
+	for i, e := range h.held[automationID] {
+		if e.until.IsZero() {
+			h.held[automationID][i].until = until
+		}
+	}
 }
 
 // CloseAll drops every live connection, e.g. on server shutdown.
@@ -390,6 +456,7 @@ func (h *DialinHandler) recordRun(ctx context.Context, automationID string, a *a
 	} else if err := h.cfg.Runs.Create(ctx, run); err != nil {
 		h.log.Warn("persist automation run failed", "automation_id", automationID, "run_id", a.id, "error", err)
 	}
+	h.letGo(automationID)
 	close(a.done)
 }
 
@@ -585,10 +652,12 @@ func (h *DialinHandler) deliverOne(ctx context.Context, c *automationConn, ev Lo
 		done:       done,
 	}
 	c.setActive(a)
+	h.hold(c.id, ev.HeldTo)
 	frame := Frame{Type: FrameEvent, RunID: a.id, EventID: ev.ID, Topic: ev.Topic, Payload: ev.Payload, Steps: steps}
 	if err := h.sendFrame(ctx, c, frame); err != nil {
 		h.log.Warn("event send failed", "automation_id", c.id, "error", err)
 		c.detachActiveAny()
+		h.letGo(c.id)
 		return false
 	}
 	timer := time.NewTimer(h.cfg.MaxRunLength)

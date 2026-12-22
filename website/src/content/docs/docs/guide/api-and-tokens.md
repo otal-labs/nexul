@@ -39,7 +39,7 @@ A token held to projects:
 
 A scope does not bound everything:
 
-- Runs set off from outside Nexul (a failed check, a requested change, a crash), scheduled sweeps and automations run on your computer's own token, and read what the scoped token wrote.
+- Runs set off from outside Nexul (a failed check, a requested change, a crash) and scheduled sweeps run on your computer's own token, and read what the scoped token wrote. An automation that answers a change it made may start a run, held to the same projects.
 - The whole HTTP API answers it `401`; it works over MCP alone.
 - Stacks, deploys, repositories, project settings, channels, mention search, plays and their runs are refused, not filtered to its projects.
 
