@@ -90,7 +90,7 @@ func newPlantedView(t *testing.T) plantedView {
 	return v
 }
 
-// seedRow inserts values into table, filling every other required column with an empty value of its type.
+// seedRow inserts values into table, filling every other required column with an empty value of its type, and a time with now.
 func seedRow(t *testing.T, db *sql.DB, table string, values map[string]any) {
 	t.Helper()
 	rows, err := db.QueryContext(t.Context(), `SELECT name, type FROM pragma_table_info(?) WHERE "notnull" = 1 AND dflt_value IS NULL AND pk = 0`, table)
@@ -105,6 +105,10 @@ func seedRow(t *testing.T, db *sql.DB, table string, values map[string]any) {
 		values[name] = ""
 		if typ == "INTEGER" {
 			values[name] = 1
+		}
+		// A row of 1970 is one the sweeps that delete by age take away under a slow test.
+		if strings.HasSuffix(name, "_at") {
+			values[name] = time.Now().Unix()
 		}
 	}
 	require.NoError(t, rows.Err())
@@ -292,6 +296,8 @@ func TestViewAs_NoRequestWritesOrShowsAPrivateThing(t *testing.T) {
 	commits := v.f.store.Commits()
 	waitForQuiet(commits)
 	before, reads, missed := rowsByTable(t, v.f.db), 0, map[string]int{}
+	sweepByAge(t, v.f.svc)
+	assert.Equal(t, before, rowsByTable(t, v.f.db), "nothing planted is old enough for a sweep, which a slow walk meets")
 	for _, path := range slices.Sorted(maps.Keys(doc.Paths)) {
 		for method := range doc.Paths[path] {
 			method = strings.ToUpper(method)
@@ -329,6 +335,21 @@ func TestViewAs_NoRequestWritesOrShowsAPrivateThing(t *testing.T) {
 	}
 	t.Logf("%d of %d reads answered 200", reads-len(missed), reads)
 	checkUnwalked(t, missed)
+}
+
+// sweepByAge runs the server's sweeps that delete rows past their age, which its loops start a minute or an hour in.
+func sweepByAge(t *testing.T, svc *coreServices) {
+	t.Helper()
+	_, _, err := svc.notifSvc.CleanupExpired(t.Context())
+	require.NoError(t, err)
+	_, err = svc.notifSvc.CleanupDestinationSends(t.Context())
+	require.NoError(t, err)
+	_, err = svc.automationRunsSvc.Cleanup(t.Context(), 30*24*time.Hour)
+	require.NoError(t, err)
+	_, err = svc.pairingSvc.PurgeShellOutput(t.Context())
+	require.NoError(t, err)
+	_, err = svc.integrationsSvc.PurgeEvents(t.Context())
+	require.NoError(t, err)
 }
 
 // waitForQuiet returns once start-up work has stopped committing, so from then on only a request does.
