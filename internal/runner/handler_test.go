@@ -404,12 +404,10 @@ func TestHandler_resolveEnv(t *testing.T) {
 		assert.Nil(t, env)
 	})
 
-	t.Run("blank service resolves to nil without calling the lookup", func(t *testing.T) {
-		envs := &fakeEnvLookup{err: errors.New("must not be called")}
-		h := newTestHandler(newFakeBus(), newFakeRunnerRepo(), func(c *HandlerConfig) { c.Envs = envs })
-		env, err := h.resolveEnv(context.Background(), DeployRequestedEvent{})
-		require.NoError(t, err)
-		assert.Nil(t, env)
+	t.Run("a deploy without an id is refused, never sent with an empty env", func(t *testing.T) {
+		h := newTestHandler(newFakeBus(), newFakeRunnerRepo(), func(c *HandlerConfig) { c.Envs = &fakeEnvLookup{} })
+		_, err := h.resolveEnv(context.Background(), DeployRequestedEvent{Service: "api"})
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
 	})
 
 	t.Run("resolves the real values of the deploy, not of its stack's name", func(t *testing.T) {
@@ -423,7 +421,7 @@ func TestHandler_resolveEnv(t *testing.T) {
 	t.Run("lookup failure is wrapped", func(t *testing.T) {
 		envs := &fakeEnvLookup{err: errors.New("boom")}
 		h := newTestHandler(newFakeBus(), newFakeRunnerRepo(), func(c *HandlerConfig) { c.Envs = envs })
-		_, err := h.resolveEnv(context.Background(), DeployRequestedEvent{Service: "api"})
+		_, err := h.resolveEnv(context.Background(), DeployRequestedEvent{ID: "d1", Service: "api"})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "api")
 	})

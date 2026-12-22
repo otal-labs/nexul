@@ -608,8 +608,11 @@ func (h *Handler) stackRootFor(ctx context.Context, machine string) string {
 
 // resolveEnv fetches real env values for dispatch; never logged, never republished.
 func (h *Handler) resolveEnv(ctx context.Context, req DeployRequestedEvent) (map[string]string, error) {
-	if h.cfg.Envs == nil || req.Service == "" {
+	if h.cfg.Envs == nil {
 		return nil, nil
+	}
+	if req.ID == "" {
+		return nil, fmt.Errorf("%w: resolve env for a deploy without an id", apperrs.ErrInvalid)
 	}
 	env, err := h.cfg.Envs.ResolveEnv(ctx, req.ID)
 	if err != nil {

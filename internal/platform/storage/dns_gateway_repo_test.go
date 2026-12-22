@@ -130,8 +130,8 @@ func TestDNSRepo_ExposureRoundTrip(t *testing.T) {
 	assert.Len(t, all, 1)
 }
 
-// A stack's exposures are those of its containers and, among rows whose container is gone or was never named, those on
-// its machine under its name; every other row is another stack's.
+// A stack's exposures are those of its containers and, among rows whose container is gone or was never named, those under
+// its slug or name that no other stack has as good a claim to.
 func TestDNSRepo_ListExposuresByStack_LeavesOutEveryOtherStacks(t *testing.T) {
 	store := newTestStore(t)
 	ctx := t.Context()
@@ -141,6 +141,9 @@ func TestDNSRepo_ListExposuresByStack_LeavesOutEveryOtherStacks(t *testing.T) {
 		{ID: "same-name", Name: "Shop API", Slug: "shop-api", Machine: "m2"},
 		{ID: "renamed", Name: "web", Slug: "old-web", Machine: "m1"},
 		{ID: "web", Name: "web", Slug: "web", Machine: "m1"},
+		{ID: "moved", Name: "Worker", Slug: "worker", Machine: "m2"},
+		{ID: "twin", Name: "Twin", Slug: "twin-old", Machine: "m1"},
+		{ID: "other-twin", Name: "Twin", Slug: "twin", Machine: "m1"},
 	} {
 		s.Strategy, s.CreatedAt, s.UpdatedAt = deploy.StrategyRun, now, now
 		require.NoError(t, store.Stacks.Create(ctx, &s))
@@ -156,6 +159,8 @@ func TestDNSRepo_ListExposuresByStack_LeavesOutEveryOtherStacks(t *testing.T) {
 		{ID: "other-machine", GatewayID: "gw-m2", Service: "shop-api"},
 		{ID: "other-stacks-container", GatewayID: "gw-m1", ServiceID: "ctr-web", Service: "shop-api"},
 		{ID: "web-by-name", GatewayID: "gw-m1", Service: "web"},
+		{ID: "left-on-the-old-machine", GatewayID: "gw-m1", Service: "worker"},
+		{ID: "name-of-two", GatewayID: "gw-m1", Service: "Twin"},
 	} {
 		e.Hostname, e.CreatedAt = e.ID+".example.com", now.Add(time.Duration(i)*time.Second)
 		require.NoError(t, store.DNS.SaveExposure(ctx, e))
@@ -166,6 +171,8 @@ func TestDNSRepo_ListExposuresByStack_LeavesOutEveryOtherStacks(t *testing.T) {
 		"same-name": {"other-machine"},
 		"renamed":   nil,
 		"web":       {"other-stacks-container", "web-by-name"},
+		"moved":     {"left-on-the-old-machine"},
+		"twin":      nil,
 	} {
 		exps, err := store.DNS.ListExposuresByStack(ctx, stack)
 		require.NoError(t, err)

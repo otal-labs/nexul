@@ -747,14 +747,14 @@ func (f *fakeContainerLookup) ContainerByID(_ context.Context, containerID strin
 	return &copied, nil
 }
 
-func (f *fakeContainerLookup) ContainerByStackName(_ context.Context, stackName, machine string) (*ExposureTarget, error) {
+func (f *fakeContainerLookup) ContainerByStackName(_ context.Context, stackName, _ string) (*ExposureTarget, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return nil, f.err
 	}
 	target, ok := f.byStackName[stackName]
-	if !ok || (machine != "" && target.Machine != machine) {
+	if !ok {
 		return nil, apperrs.ErrNotFound
 	}
 	copied := *target

@@ -65,8 +65,8 @@ type Repo interface {
 	// ListExposuresByServiceName returns exposures by the legacy name column, for the by-name alias route only: stacks on
 	// different machines can share the name.
 	ListExposuresByServiceName(ctx context.Context, serviceName string) ([]*Exposure, error)
-	// ListExposuresByStack returns a stack's own exposures, oldest first: those of its containers, and those on its
-	// machine that carry its name and no other stack's container.
+	// ListExposuresByStack returns a stack's own exposures, oldest first: those of its containers, and those of no container
+	// that carry its slug or name where no other stack's claim is as good.
 	ListExposuresByStack(ctx context.Context, stackID string) ([]*Exposure, error)
 	// DeleteExposure removes an exposure row and its outbox events in one transaction.
 	DeleteExposure(ctx context.Context, exposureID string, evts ...eventbus.OutboxEvent) error

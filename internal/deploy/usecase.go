@@ -536,8 +536,8 @@ func (s *Service) StackFor(ctx context.Context, id string, action permissions.Ac
 	return s.loadStack(ctx, id, action)
 }
 
-// StackNamed returns the one stack called name the caller reads, on machine when given. A name repeats across machines,
-// so several matches are refused, never picked from.
+// StackNamed returns the one stack called name the caller reads, the one on machine when several are. A name repeats
+// across machines, so several matches left are refused, never picked from.
 func (s *Service) StackNamed(ctx context.Context, name, machine string) (*Stack, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, fmt.Errorf("%w: stack name is required", apperrs.ErrInvalid)
@@ -546,7 +546,6 @@ func (s *Service) StackNamed(ctx context.Context, name, machine string) (*Stack,
 	if err != nil {
 		return nil, fmt.Errorf("get stack %s: %w", name, err)
 	}
-	stacks = slices.DeleteFunc(stacks, func(st *Stack) bool { return machine != "" && st.Machine != machine })
 	stacks, err = permissions.Filter(stacks, func(st *Stack) string { return st.ID }, func(id string) error {
 		_, err := s.loadStack(ctx, id, permissions.StacksRead)
 		return err
@@ -556,6 +555,9 @@ func (s *Service) StackNamed(ctx context.Context, name, machine string) (*Stack,
 	}
 	if len(stacks) == 0 {
 		return nil, fmt.Errorf("%w: stack %s", apperrs.ErrNotFound, name)
+	}
+	if slices.ContainsFunc(stacks, func(st *Stack) bool { return st.Machine == machine }) {
+		stacks = slices.DeleteFunc(stacks, func(st *Stack) bool { return st.Machine != machine })
 	}
 	if len(stacks) > 1 {
 		return nil, fmt.Errorf("%w: more than one stack is named %q; name the container by its service id instead", apperrs.ErrConflict, name)

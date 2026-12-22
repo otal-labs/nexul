@@ -139,4 +139,10 @@ func TestTwoStacksOfOneName_AnExposureByNameTakesTheGatewaysMachineOrIsRefused(t
 	e, err := dnsSvc.CreateExposure(t.Context(), in)
 	require.NoError(t, err)
 	assert.Equal(t, "ctr-stack-bob", e.ServiceID)
+
+	in.Service, in.Hostname, in.GatewayID = "web", "web.example.com", "gw-m2"
+	require.NoError(t, f.store.Services.Create(t.Context(), &deploy.Container{ID: "ctr-web", StackID: f.stack, Name: "web", ContainerName: "web"}))
+	_, err = dnsSvc.CreateExposure(t.Context(), in)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.ErrorContains(t, err, `runs on machine "m1", gateway gw-m2 is on "m2"`)
 }
