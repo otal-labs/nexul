@@ -201,9 +201,12 @@ SELECT ticket_id, label FROM ticket_labels ORDER BY label;
 
 -- name: ListReadableLabelNames :many
 -- The distinct labels on tickets in the readable projects, or in every project when all_projects is set.
-SELECT DISTINCT ticket_labels.label FROM ticket_labels JOIN tickets ON tickets.id = ticket_labels.ticket_id
-WHERE sqlc.arg(all_projects) OR tickets.project_id IN (SELECT value FROM json_each(sqlc.arg(readable)))
-ORDER BY ticket_labels.label;
+-- CROSS JOIN keeps the projects' tickets first, read from an index alone: a ticket's own row carries its body.
+SELECT label FROM ticket_labels WHERE sqlc.arg(all_projects)
+UNION
+SELECT ticket_labels.label FROM tickets CROSS JOIN ticket_labels ON ticket_labels.ticket_id = tickets.id
+WHERE tickets.project_id IN (SELECT value FROM json_each(sqlc.arg(readable)))
+ORDER BY 1;
 
 -- name: ListTicketLabelsByProject :many
 SELECT ticket_id, label FROM ticket_labels WHERE ticket_id IN (SELECT id FROM tickets WHERE project_id = ?) ORDER BY label;

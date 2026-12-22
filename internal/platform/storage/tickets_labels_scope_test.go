@@ -2,7 +2,10 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -104,4 +107,18 @@ func TestTicketsRepo_ListLabelNames_MatchesTheLabelsOfEveryReadableTicket(t *tes
 		require.NoError(t, err, name)
 		assert.Equal(t, want, got, name)
 	}
+}
+
+// A ticket's row carries its body, so naming the labels of a project with thousands of tickets must not open one.
+func TestTicketsRepo_ListLabelNames_ReadsIndexesAlone(t *testing.T) {
+	src, err := os.ReadFile("queries/tickets.sql")
+	require.NoError(t, err)
+	m := regexp.MustCompile(`(?s)-- name: ListReadableLabelNames :many\n(.*?);`).FindSubmatch(src)
+	require.NotNil(t, m)
+	query := regexp.MustCompile(`sqlc\.arg\((\w+)\)`).ReplaceAllString(string(m[1]), ":$1")
+
+	plan := queryPlan(t, newTestDB(t), query, sql.Named("all_projects", false), sql.Named("readable", `["p-a"]`))
+
+	assert.Contains(t, plan, "SEARCH tickets USING COVERING INDEX")
+	assert.Contains(t, plan, "SEARCH ticket_labels USING COVERING INDEX", "looked up by ticket, not scanned")
 }
