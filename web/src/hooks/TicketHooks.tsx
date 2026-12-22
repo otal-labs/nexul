@@ -338,10 +338,10 @@ const changedTopics = [
 
 export const ticketFollower: LiveFollower = {
   "ticket.created": ({ ticket }: TicketPayload, { client }) => ticketCreated(client, ticket),
-  ...followEach(changedTopics, ({ ticket }: TicketPayload, { client }) => ticketChanged(client, ticket)),
+  ...followEach(changedTopics, ({ ticket }: TicketPayload, { client, again }) => ticketChanged(client, ticket, undefined, again)),
   "ticket.project_changed": ({ ticket_id, project_id, previous_project_id }: { ticket_id: string; project_id: string; previous_project_id: string }, { client }) =>
     ticketProjectMoved(client, ticket_id, project_id, previous_project_id),
-  "ticket.category_changed": ({ ticket_id, category_id }: { ticket_id: string; category_id: string }, { client }) => ticketCategoryMoved(client, ticket_id, category_id),
+  "ticket.category_changed": ({ ticket_id, category_id }: { ticket_id: string; category_id: string }, { client, again }) => ticketCategoryMoved(client, ticket_id, category_id, again),
   "ticket.deleted": ({ id }: { id: string }, { client }) => ticketRemoved(client, id),
   // A column changing stage or going may add, drop or reorder the project's tickets on the viewer.
   "status.updated": ({ status, previous_kind }: StatusFrame, { client }) => previous_kind !== status.kind && ticketStagesMoved(client, status.project_id),

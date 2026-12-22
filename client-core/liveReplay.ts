@@ -1,18 +1,28 @@
-// What the rule needs of the query library: an app's QueryClient fits as it is (ADR 0139's adapter rule).
+// What the rule needs of the query library: each app passes its own QueryClient and helpers (ADR 0139's adapter rule).
 interface Read {
   readonly promise: Promise<unknown> | undefined;
   readonly state: { readonly data: unknown; readonly fetchStatus: string };
-  cancel(options: { silent: boolean }): unknown;
 }
 
 interface ReadCache {
+  get(queryHash: string): Read | undefined;
   findAll(filters?: object): Read[];
   subscribe(listener: (event: { type: string; query: Read; action?: { type: string } }) => void): () => void;
 }
 
 interface CacheClient {
   getQueryCache(): ReadCache;
-  invalidateQueries(): Promise<void>;
+}
+
+interface Library {
+  matchQuery(filters: Filters, query: Read): boolean;
+  hashKey(queryKey: readonly unknown[]): string;
+}
+
+interface Filters {
+  queryKey?: readonly unknown[];
+  exact?: boolean;
+  predicate?: (query: Read) => boolean;
 }
 
 // again is set when the frame is followed a second time; only the query cache takes it then, never a store or a toast.
@@ -21,16 +31,19 @@ type Follow<C> = (client: C, again: boolean) => unknown;
 interface Held<C> {
   follow: Follow<C>;
   // The queries the follow read or changed, as filters, so one that was not loaded yet counts too.
-  touched: object[];
-  // The reads still out from when the frame landed. A read that began since has another promise and already saw the write.
-  out: Map<Read, Promise<unknown> | undefined>;
+  touched: Filters[];
+  landing: number;
+  // The reads out when the frame landed that have not answered yet.
+  out: Set<Read>;
 }
 
-const filtersOf = (arg: unknown): object => {
+const filtersOf = (arg: unknown): Filters => {
   if (Array.isArray(arg)) return { queryKey: arg as unknown[], exact: true };
-  const { queryKey, exact } = (arg ?? {}) as { queryKey?: unknown[]; exact?: boolean };
-  return { ...(queryKey && { queryKey }), ...(exact && { exact }) };
+  const { queryKey, exact, predicate } = (arg ?? {}) as Filters;
+  return { ...(queryKey && { queryKey }), ...(exact && { exact }), ...(predicate && { predicate }) };
 };
+
+const narrowed = new Set<PropertyKey>(["invalidateQueries", "refetchQueries", "setQueriesData"]);
 
 export interface LiveReplay<C> {
   follow: (follow: Follow<C>) => void;
@@ -39,69 +52,95 @@ export interface LiveReplay<C> {
 
 // A read that was out when a frame landed can answer from before the frame's write, over the patch or refetch the frame
 // asked for. So once that read answers, the frame is followed again, if it touched that query.
-export const createLiveReplay = <C extends CacheClient>(client: C): LiveReplay<C> => {
+export const createLiveReplay = <C extends CacheClient & object>(client: C, { matchQuery, hashKey }: Library): LiveReplay<C> => {
   const cache = client.getQueryCache();
   let held: Held<C>[] = [];
-  let touched: object[] | null = null;
-  let replaying = false;
+  let following: { frame: Held<C>; again: boolean } | null = null;
+  let landings = 0;
+
+  // How many frames had landed when a read began: the one out by its promise, the one a query's data came from by the
+  // query. Every read out is noted as a frame lands, so one not noted yet began after it.
+  const began = new WeakMap<Promise<unknown>, number>();
+  const answered = new WeakMap<Read, number>();
+  const beganAt = (query: Read) => (query.promise ? (began.get(query.promise) ?? landings) : (answered.get(query) ?? 0));
+  const note = ({ promise }: Read) => {
+    if (promise && !began.has(promise)) began.set(promise, landings);
+  };
+  const sawWrite = (query: Read, { landing }: Held<C>) => beganAt(query) >= landing;
+
+  // A second follow leaves alone each query whose last read began after the frame: it already holds the write.
+  const callAgain = (call: (...args: unknown[]) => unknown, name: PropertyKey, args: unknown[], frame: Held<C>) => {
+    if (name === "setQueryData") {
+      const query = cache.get(hashKey(args[0] as unknown[]));
+      return query && sawWrite(query, frame) ? query.state.data : call(...args);
+    }
+    if (!narrowed.has(name)) return call(...args);
+    const { predicate, ...filters } = (args[0] ?? {}) as Filters;
+    const behind = { ...filters, predicate: (query: Read) => !sawWrite(query, frame) && (predicate?.(query) ?? true) };
+    // A read still out is held for itself, so it is joined, never started over.
+    if (name === "invalidateQueries") return call(behind, { ...(args[1] as object | undefined), cancelRefetch: false });
+    return call(behind, ...args.slice(1));
+  };
+
+  const run = (frame: Held<C>, again: boolean) => {
+    following = { frame, again };
+    try {
+      return frame.follow(watched, again);
+    } finally {
+      following = null;
+    }
+  };
+
+  const land = (follow: Follow<C>) => {
+    const out = cache.findAll({ fetchStatus: "fetching" });
+    out.forEach(note);
+    landings += 1;
+    const frame: Held<C> = { follow, touched: [], landing: landings, out: new Set(out) };
+    const result = run(frame, false);
+    if (out.length > 0 && frame.touched.length > 0) held.push(frame);
+    return result;
+  };
 
   // One proxy for the socket's life, so a follower may key what it remembers by its client.
-  const watched = new Proxy(client, {
+  const watched: C = new Proxy(client, {
     get: (target, name) => {
       const member: unknown = Reflect.get(target, name, target);
       if (typeof member !== "function") return member;
+      const call = (...args: unknown[]) => Reflect.apply(member, target, args) as unknown;
       // The cache itself names no query; a follower that looks one up there reads or changes it through the client too.
-      if (name === "getQueryCache") return member.bind(target) as unknown;
-      return (...args: unknown[]): unknown => {
-        touched?.push(filtersOf(args[0]));
-        // A read under way in a replay either began after the frame or is held itself, so several frames share one.
-        const shared = replaying && name === "invalidateQueries" ? [args[0], { cancelRefetch: false, ...(args[1] as object | undefined) }] : args;
-        return Reflect.apply(member, target, shared) as unknown;
+      if (name === "getQueryCache") return call;
+      return (...args: unknown[]) => {
+        if (following) {
+          following.frame.touched.push(filtersOf(args[0]));
+          return following.again ? callAgain(call, name, args, following.frame) : call(...args);
+        }
+        if (String(name).startsWith("get")) return call(...args);
+        // What a follower changes after an await lands on its own: other reads are out by then.
+        return land((late) => (late as Record<PropertyKey, typeof call>)[name]?.(...args));
       };
     },
   });
 
-  const run = (frame: Pick<Held<C>, "follow" | "touched">, again: boolean) => {
-    touched = frame.touched;
-    replaying = again;
-    try {
-      void frame.follow(watched, again);
-    } finally {
-      touched = null;
-      replaying = false;
-    }
-  };
-
   const unsubscribe = cache.subscribe(({ type, query, action }) => {
-    if (held.length === 0 || (type !== "removed" && (type !== "updated" || query.state.fetchStatus !== "idle"))) return;
-    const answered = action?.type === "success";
-    const landed = held.filter(({ out }) => answered && out.has(query) && out.get(query) === query.promise);
+    if (type !== "removed" && (type !== "updated" || query.state.fetchStatus !== "idle")) return;
+    // A failed or cancelled read leaves the older data, and a patch of an idle query is no read.
+    const isAnswer = action?.type === "success" && query.promise !== undefined;
+    if (isAnswer) answered.set(query, beganAt(query));
+    if (held.length === 0) return;
+    const landed = held.filter((frame) => isAnswer && frame.out.has(query) && !sawWrite(query, frame));
     for (const { out } of held) out.delete(query);
     held = held.filter(({ out }) => out.size > 0);
-    const first = landed.findIndex((frame) => frame.touched.some((filters) => cache.findAll(filters).includes(query)));
+    const first = landed.findIndex(({ touched }) => touched.some((filters) => matchQuery(filters, query)));
     if (first < 0) return;
     // Every later frame follows too, in order, or the replayed one would put its older copy over theirs.
     for (const frame of landed.slice(first)) run(frame, true);
   });
 
   return {
-    follow: (follow) => {
-      const out = new Map(cache.findAll({ fetchStatus: "fetching" }).map((read) => [read, read.promise]));
-      const frame: Held<C> = { follow, touched: [], out };
-      run(frame, false);
-      if (out.size > 0 && frame.touched.length > 0) held.push(frame);
-    },
+    follow: (follow) => void land(follow),
     stop: () => {
       unsubscribe();
       held = [];
     },
   };
-};
-
-// Refetches every open read, a first load included: an invalidation alone joins a first load already out, whose answer
-// can be from before the change.
-export const refetchEverything = (client: CacheClient): Promise<void> => {
-  const firstLoads = client.getQueryCache().findAll({ type: "active", fetchStatus: "fetching" });
-  for (const read of firstLoads) if (read.state.data === undefined) read.cancel({ silent: true });
-  return client.invalidateQueries();
 };

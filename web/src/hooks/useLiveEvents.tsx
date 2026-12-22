@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
-import { type QueryClient, type QueryFilters, useQueryClient } from "@tanstack/react-query";
+import { hashKey, matchQuery, type QueryClient, type QueryFilters, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
-import { createLiveReplay, type LiveReplay, refetchEverything } from "@nexul/client-core/liveReplay";
+import { createLiveReplay, type LiveReplay } from "@nexul/client-core/liveReplay";
 import { LiveEventsClient, type LiveEventsClientOptions, type ServerFrame } from "@nexul/client-core/liveSocket";
 import type { SocketAddress } from "@nexul/client-core/socketAddress";
 
@@ -85,15 +85,17 @@ import { followEach, type Live, type LiveFollower } from "@/lib/live";
 import { approvalFollower } from "@/hooks/ApprovalHooks";
 
 const viewersOwnChange = ({ user_id: userID }: { user_id?: string }, { client }: Live) =>
-  !!userID && userID === client.getQueryData<MeResponse>([getMeKey])?.user.id && refetchEverything(client);
+  !!userID && userID === client.getQueryData<MeResponse>([getMeKey])?.user.id && client.invalidateQueries();
 
 // The viewer's permissions that myRole matches are refetched with /api/auth/me, and every open read only if they moved.
-const refetchHeld = async (client: QueryClient, myRole: QueryFilters) => {
+const refetchHeld = async ({ client, again }: Live, myRole: QueryFilters) => {
+  // The first follow waited for the reads that were out, and refetched everything if they differ from what was held.
+  if (again) return;
   const held = () => JSON.stringify([client.getQueriesData<MyWorkspaceInfo>(myRole), client.getQueryData<MeResponse>([getMeKey])?.instance_permissions]);
   const before = held();
   await Promise.all([client.refetchQueries(myRole), client.refetchQueries({ queryKey: [getMeKey] })]);
   if (held() === before) return;
-  await refetchEverything(client);
+  await client.invalidateQueries();
 };
 
 // Every read is checked on the server, so once the viewer's permissions move, all open reads refetch through those checks.
@@ -102,11 +104,11 @@ const permissionFollower: LiveFollower = {
   // A rule for a role names no person and reaches the role's holders, so they refetch their permissions as on role.updated.
   "access.grant.changed": (payload: { user_id?: string }, live) => {
     if (payload.user_id) return viewersOwnChange(payload, live);
-    return refetchHeld(live.client, { queryKey: [getMyRoleKey] });
+    return refetchHeld(live, { queryKey: [getMyRoleKey] });
   },
   // A role frame names no holder, so the viewer's own permissions in that workspace are refetched and compared.
-  "role.updated": ({ workspace_id: workspaceId }: { workspace_id: string }, { client }) =>
-    refetchHeld(client, { queryKey: [getMyRoleKey, workspaceId], exact: true }),
+  "role.updated": ({ workspace_id: workspaceId }: { workspace_id: string }, live) =>
+    refetchHeld(live, { queryKey: [getMyRoleKey, workspaceId], exact: true }),
 };
 
 // Each domain follows its own topics next to its keys (ADR 0134); the socket only routes.
@@ -218,18 +220,18 @@ export const useLiveEvents = (url: string | SocketAddress | null, opts: LiveEven
 
   useEffect(() => {
     if (!url) return;
+    const replay = createLiveReplay(client, { hashKey, matchQuery });
     const events = new LiveEventsClient(url, {
       ...optsRef.current,
       // Frames sent while the socket was down are lost, so every open read refetches, as after an access change.
       onReconnect: () => {
         optsRef.current.onReconnect?.();
         void notifyIfServerUpdated(client);
-        void refetchEverything(client);
+        replay.follow((live) => live.invalidateQueries());
       },
       // A restart drops the socket first, so an open tab shows the start's progress before any read of its fails.
       onDrop: () => void pollServerStart(client),
     });
-    const replay = createLiveReplay(client);
     const unsubscribe = events.subscribe(dispatch(replay, () => routerRef.current));
     events.connect();
     return () => {

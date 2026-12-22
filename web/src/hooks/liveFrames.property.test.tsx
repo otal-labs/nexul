@@ -1,4 +1,4 @@
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { hashKey, matchQuery, QueryClient, QueryObserver } from "@tanstack/react-query";
 import * as fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -58,7 +58,7 @@ const openTab = () => {
   client.setQueryData(["getChatConversations", "ws-1"], [{ id: "c-1" }]);
   const board = new QueryObserver(client, { queryKey: ["getTicketsByProject", "p-1"], queryFn: readBoard });
   const thread = new QueryObserver(client, { queryKey: ["getChatMessages", "c-1", undefined], queryFn: readThread });
-  const replay = createLiveReplay(client);
+  const replay = createLiveReplay(client, { hashKey, matchQuery });
   const closers = [board.subscribe(() => undefined), thread.subscribe(() => undefined), replay.stop];
 
   let made = 0;
