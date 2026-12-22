@@ -2,6 +2,7 @@ import { HistoryIcon, ChevronDownIcon } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
+import type { PlayRunHealth } from "@nexul/client-core/plays";
 import { PLAY_STAGE_LABELS, PLAY_STAGES, PLAY_TOOLSET_HINTS, type PlayToolset } from "@nexul/client-core/plays";
 
 import { Input } from "@/components/ui/input";
@@ -75,7 +76,7 @@ const STAGE_OPTIONS = PLAY_STAGES.map((stage) => ({ value: stage, label: PLAY_ST
 const REPOSITORY_OPTIONS = PLAY_REPOSITORIES.map((repository) => ({ value: repository, label: PLAY_REPOSITORY_LABELS[repository] }));
 
 interface PlayEditorProps {
-  play: Play;
+  play: Play & Partial<PlayRunHealth>;
   onClose: () => void;
   onHistory: () => void;
 }

@@ -131,6 +131,7 @@ describe("a form over a record someone else renames while it is open", () => {
       asOwner((url) => {
         if (url.endsWith("/ticket-counts")) return ticketCounts({});
         if (url.endsWith("/stats")) throw new Error("no runs yet");
+        if (url === "/api/plays/cases") return { items: [], total: 0 };
         return [];
       }) as never,
     );
