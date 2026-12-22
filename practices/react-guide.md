@@ -747,6 +747,11 @@ Rules:
   old value back and toasts the error with a Retry action. A ticket field
   edit goes through `useTicketEdit` in `hooks/TicketHooks.tsx`, which patches
   through `ticketEdited`. A success toast stays for what happens out of view.
+- An optimistic change keeps older answers out with `pauseReads`
+  (`client-core/pausedReads.ts`) and calls what it returns from `onSettled`: a
+  refetch it cancelled may have been bringing someone else's change. An
+  `onSettled` that refetches the same keys itself may use `cancelQueries`;
+  `client-core/pausedReads.test.ts` fails a mutation, web or phone, with neither.
 - The server pushes changes over the socket ([Live events](#live-events-websocket-client)); never poll.
 - Do **not** default list data to `= []` when you render a length-based
   empty state (see the "React Query: don't over-guard" callout in F2).

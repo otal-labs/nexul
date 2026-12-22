@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { IntakeForm } from "@nexul/client-core/intakeForm";
 import { requires } from "@nexul/client-core/requires";
+import { pauseReads } from "@nexul/client-core/pausedReads";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
@@ -36,12 +37,13 @@ export const useSaveIntakeForm = (projectId: string) => {
       api.put<IntakeForm>(`/api/projects/${projectId}/intake-form`, input),
     ),
     onMutate: async (input) => {
-      await client.cancelQueries({ queryKey });
+      const askAgain = await pauseReads(client, { queryKey });
       const previous = client.getQueryData<IntakeForm>(queryKey);
       client.setQueryData<IntakeForm>(queryKey, (form) => form && { ...form, ...input });
-      return { previous };
+      return { previous, askAgain };
     },
     onError: (_error, _input, context) => client.setQueryData(queryKey, context?.previous),
     onSuccess: (form) => client.setQueryData(queryKey, form),
+    onSettled: (_form, _error, _input, context) => context?.askAgain(),
   });
 };

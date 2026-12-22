@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { applyReaction, conversationLabel, upsertMessage, type Conversation, type DMLabelContext, type UnreadCounts } from "@nexul/client-core/chat";
 import { linksNewTicket, renameMessageTicket } from "@nexul/client-core/messageTicket";
 import { requires } from "@nexul/client-core/requires";
+import { pauseReads } from "@nexul/client-core/pausedReads";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
@@ -182,7 +183,7 @@ export const usePostMessage = (conversationId: string) => {
     mutationFn: requires("channels:post", ({ body, queue, computerId }: PostMessageInput) =>
       api.post<Message>(`/api/chat/conversations/${conversationId}/messages`, { body, ...(queue && { queue }), ...(computerId && { computer_id: computerId }) })),
     onMutate: async ({ body }) => {
-      await client.cancelQueries({ queryKey: [getChatMessagesKey, conversationId] });
+      const askAgain = await pauseReads(client, { queryKey: [getChatMessagesKey, conversationId] });
       const now = new Date().toISOString();
       const pending: Message = {
         id: `pending-${now}`,
@@ -196,12 +197,13 @@ export const usePostMessage = (conversationId: string) => {
         pending: true,
       };
       upsertCachedMessage(client, pending);
-      return { pendingId: pending.id };
+      return { pendingId: pending.id, askAgain };
     },
     onSuccess: (message) => upsertCachedMessage(client, message),
     onError: (_error, _body, context) => {
       if (context) removeCachedMessage(client, conversationId, context.pendingId);
     },
+    onSettled: (_message, _error, _input, context) => context?.askAgain(),
   });
 };
 

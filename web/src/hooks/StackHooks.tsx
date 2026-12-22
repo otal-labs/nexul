@@ -9,6 +9,7 @@ import { requires } from "@nexul/client-core/requires";
 import type { Ownership, OwnershipView } from "@nexul/client-core/stackOwnership";
 import { isReferenceRefusal } from "@nexul/client-core/secretReference";
 import type { StackStats } from "@nexul/client-core/stackStats";
+import { pauseReads } from "@nexul/client-core/pausedReads";
 
 import { api, errorMessage } from "@/api/client";
 import { refetchDeployHistory, type DeployFrame } from "@/hooks/DeployHooks";
@@ -131,14 +132,16 @@ export const useSetStackWatching = (stackId: string) => {
       return (watching ? await api.put<{ watching: boolean }>(url) : await api.delete<{ watching: boolean }>(url)).data;
     }),
     onMutate: async (watching) => {
-      await client.cancelQueries({ queryKey: [getStackKey, stackId] });
+      const askAgain = await pauseReads(client, { queryKey: [getStackKey, stackId] });
       show(watching);
+      return askAgain;
     },
     onError: (error, watching) => {
       show(!watching);
       toast.error(errorMessage(error));
     },
     onSuccess: ({ watching }) => toast.success(watching ? "Watching this stack" : "Stopped watching this stack"),
+    onSettled: (_state, _error, _watching, askAgain) => askAgain?.(),
   });
 };
 

@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
@@ -132,4 +132,31 @@ test("a refused tick puts the shown body back at once", async () => {
   });
 
   expect(client.getQueryData<Ticket>([getTicketKey, "t-1", ""])?.body).toBe("- [ ] Tests added");
+});
+
+test("a ticket someone files during a move's refetch is on the board once the move settles", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const row = (id: string, status = "st-1") => ({ id, project_id: "p-1", title: id, status, updated_at: "2026-11-25T10:00:00Z" }) as Ticket;
+  let board = [row("t-1")];
+  const answers: (() => void)[] = [];
+  const queryFn = () => {
+    const read = board;
+    return new Promise<Ticket[]>((resolve) => void answers.push(() => resolve(read)));
+  };
+  const observer = new QueryObserver(client, { queryKey: [getTicketsByProjectKey, "p-1"], queryFn });
+  const close = observer.subscribe(() => undefined);
+  const settle = () => act(async () => { while (answers.length > 0) { answers.shift()?.(); await new Promise((r) => setImmediate(r)); } });
+  await settle();
+  board = [row("t-1"), row("t-2")];
+  void client.invalidateQueries();
+  patch.mockReset().mockImplementation(async () => {
+    board = [row("t-1", "st-2"), row("t-2")];
+    return board[0];
+  });
+  const { result } = await renderHook(() => useUpdateTicketStatus(), { wrapper: withClient(client) });
+  await act(async () => void (await result.current.mutateAsync({ id: "t-1", status: "st-2" })));
+  await settle();
+  expect(observer.getCurrentResult().data).toEqual(board);
+  close();
+  client.clear();
 });

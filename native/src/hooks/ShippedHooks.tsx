@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { requires } from "@nexul/client-core/requires";
 import type { Shipped, ShippedWindow } from "@nexul/client-core/shipped";
+import { pauseReads } from "@nexul/client-core/pausedReads";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
@@ -35,12 +36,13 @@ export const useSetShippedDigest = () => {
   return useMutation({
     mutationFn: requires("none", (on: boolean) => api.put<{ on: boolean }>("/api/notifications/shipped-digest", { on })),
     onMutate: async (on) => {
-      await client.cancelQueries({ queryKey: [getShippedDigestKey] });
+      const askAgain = await pauseReads(client, { queryKey: [getShippedDigestKey] });
       const previous = client.getQueryData<{ on: boolean }>([getShippedDigestKey]);
       client.setQueryData([getShippedDigestKey], { on });
-      return { previous };
+      return { previous, askAgain };
     },
     onError: (_error, _on, context) => client.setQueryData([getShippedDigestKey], context?.previous),
     onSuccess: (state) => client.setQueryData([getShippedDigestKey], state),
+    onSettled: (_state, _error, _on, context) => context?.askAgain(),
   });
 };
