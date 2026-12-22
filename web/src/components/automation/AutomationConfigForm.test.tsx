@@ -51,11 +51,13 @@ const automation = (): Automation => ({
 
 const renderForm = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const form = (shown: Automation) => (
     <QueryClientProvider client={client}>
-      <AutomationConfigForm automation={automation()} />
-    </QueryClientProvider>,
+      <AutomationConfigForm automation={shown} />
+    </QueryClientProvider>
   );
+  const { rerender } = render(form(automation()));
+  return { updated: (change: Partial<Automation>) => rerender(form({ ...automation(), ...change })) };
 };
 
 describe("AutomationConfigForm", () => {
@@ -70,6 +72,19 @@ describe("AutomationConfigForm", () => {
       }
       return Promise.resolve({ data: [] });
     });
+  });
+
+  it("keeps a typed value when a new version of the code or someone else's save arrives", async () => {
+    const user = userEvent.setup();
+    mocks.patch.mockResolvedValue({ data: automation() });
+    const { updated } = renderForm();
+    await user.type(await screen.findByLabelText("Note"), "half typed");
+    const properties = { note: { type: "string", title: "Note" }, limit: { type: "string", title: "Limit" } };
+    updated({ config_schema: { type: "object", properties }, config_values: { limit: "5" } });
+
+    expect(screen.getByLabelText("Note")).toHaveValue("half typed");
+    await user.click(screen.getByRole("button", { name: "Save configuration" }));
+    expect(mocks.patch.mock.calls[0]?.[1]).toEqual({ config_values: { note: "half typed", limit: "5" } });
   });
 
   it("maps status → dropdown, channel and project → pickers, string → input", () => {

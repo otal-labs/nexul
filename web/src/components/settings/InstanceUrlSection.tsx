@@ -24,7 +24,8 @@ export const InstanceUrlSection = ({ settings }: InstanceUrlSectionProps) => {
   const writable = useActionState({ permission: "instance:write" }).state === "live";
   const form = useForm<InstanceURLFormData>({
     disabled: !writable,
-    defaultValues: { instance_url: settings.instance_url },
+    values: { instance_url: settings.instance_url },
+    resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(InstanceURLFormSchema),
   });
 
@@ -55,7 +56,7 @@ export const InstanceUrlSection = ({ settings }: InstanceUrlSectionProps) => {
         />
       }
     >
-      <form id={FORM_ID} key={settings.settings_version} onSubmit={form.handleSubmit(onSubmit)}>
+      <form id={FORM_ID} onSubmit={form.handleSubmit(onSubmit)}>
         <SettingsRows>
           <SettingsRow
             label="Instance URL"

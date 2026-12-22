@@ -23,9 +23,11 @@ export const AutomationConfigForm = ({ automation }: AutomationConfigFormProps) 
   const writable = useActionState({ permission: "automations:write" }).state === "live";
   const form = useForm<Record<string, string>>({
     disabled: !writable,
-    defaultValues: Object.fromEntries(
+    // values, not a key: a new version of the code, or someone else's save, leaves what is typed here alone.
+    values: Object.fromEntries(
       fields.map((f) => [f.key, values[f.key] ?? f.default ?? (f.type === "boolean" ? "false" : "")]),
     ),
+    resetOptions: { keepDirtyValues: true },
   });
 
   const [saved, flash] = useFlash();

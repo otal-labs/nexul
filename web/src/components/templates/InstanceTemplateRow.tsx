@@ -67,7 +67,7 @@ export const InstanceTemplateRow = ({ template, onLeave }: InstanceTemplateRowPr
           </Button>
         )}
       </div>
-      {open && <InstanceTemplateEditor key={`${template.body}:${template.updated_at ?? ""}`} template={template} />}
+      {open && <InstanceTemplateEditor template={template} />}
     </li>
   );
 };

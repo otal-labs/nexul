@@ -11,10 +11,12 @@ interface WorkspaceTemplateHeadProps {
   description: string;
   // The permission a clone needs: the one the card's own Save needs.
   clonePermission: "memories:template" | "workspaces:write";
+  // Called once the text is the instance template's again, so the card drops what was typed over it.
+  onReset: () => void;
 }
 
 // A workspace template card's head: what it does, then where its text comes from as a meta line, with Clone to… the one action on the right.
-export const useWorkspaceTemplateHead = ({ kind, name, workspaceId, edited, description, clonePermission }: WorkspaceTemplateHeadProps) => {
+export const useWorkspaceTemplateHead = ({ kind, name, workspaceId, edited, description, clonePermission, onReset }: WorkspaceTemplateHeadProps) => {
   const openClone = useCloneTemplateDialog();
   const at = { scope: "workspace" as const, workspace_id: workspaceId };
   return {
@@ -25,7 +27,7 @@ export const useWorkspaceTemplateHead = ({ kind, name, workspaceId, edited, desc
         {edited && (
           <span className="flex flex-wrap items-center gap-x-3">
             <span>Edited here</span>
-            <TemplateResetButton kind={kind} templateKey="" at={at} className="text-foreground underline decoration-muted-foreground/50" />
+            <TemplateResetButton kind={kind} templateKey="" at={at} onReset={onReset} className="text-foreground underline decoration-muted-foreground/50" />
           </span>
         )}
       </span>

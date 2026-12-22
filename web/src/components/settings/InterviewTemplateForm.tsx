@@ -8,6 +8,7 @@ import { GatedSaveBar } from "@/components/settings/GatedSaveBar";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useWorkspaceTemplateHead } from "@/components/settings/WorkspaceTemplateHead";
 import { useSaveInterviewTemplate } from "@/hooks/MemoryHooks";
+import { useDraftText } from "@/hooks/useDraftText";
 import { useFlash } from "@/hooks/useFlash";
 import type { InterviewTemplate } from "@/models/InterviewTemplate";
 
@@ -25,11 +26,10 @@ interface InterviewTemplateFormProps {
 }
 
 export const InterviewTemplateForm = ({ template, canWrite }: InterviewTemplateFormProps) => {
-  const [body, setBody] = useState(template.body);
+  const { text: body, setText: setBody, dirty, discard, settle } = useDraftText(template.body);
   const [view, setView] = useState<"questions" | "markdown">("questions");
   const saveTemplate = useSaveInterviewTemplate();
   const [saved, flash] = useFlash();
-  const dirty = body !== template.body;
   const head = useWorkspaceTemplateHead({
     kind: "interview",
     name: "Interview",
@@ -37,11 +37,17 @@ export const InterviewTemplateForm = ({ template, canWrite }: InterviewTemplateF
     edited: template.edited,
     description: INTERVIEW_TEMPLATE_CARD.description,
     clonePermission: "memories:template",
+    onReset: () => settle(body),
   });
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    saveTemplate.mutate({ workspaceId: template.workspace_id, body }, { onSuccess: flash });
+    saveTemplate.mutate({ workspaceId: template.workspace_id, body }, {
+      onSuccess: () => {
+        settle(body);
+        flash();
+      },
+    });
   };
 
   return (
@@ -58,7 +64,7 @@ export const InterviewTemplateForm = ({ template, canWrite }: InterviewTemplateF
           dirty={dirty}
           saving={saveTemplate.isPending}
           saved={saved}
-          onDiscard={() => setBody(template.body)}
+          onDiscard={discard}
         />
       }
     >

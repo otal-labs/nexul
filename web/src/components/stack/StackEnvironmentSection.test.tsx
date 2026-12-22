@@ -29,15 +29,17 @@ const stack: Stack = {
 // The actions wait for the viewer's permissions, so a test settles every read before asserting what is absent.
 const renderSection = async (value: Stack = stack) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const section = (shown: Stack) => (
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <StackEnvironmentSection stack={value} image={undefined} />
+        <StackEnvironmentSection stack={shown} image={undefined} />
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(section(value));
   await vi.waitFor(() => expect(client.isFetching()).toBe(0));
   await act(() => Promise.resolve());
+  return { changedBySomeoneElse: (change: Partial<Stack>) => rerender(section({ ...value, updated_at: "2026-10-01T09:05:00Z", ...change })) };
 };
 
 describe("StackEnvironmentSection", () => {
@@ -85,6 +87,49 @@ describe("StackEnvironmentSection", () => {
       ...stack,
       env: { DATABASE_URL: "postgres://acme:hunter2@db.example.com/app", LOG_LEVEL: "" },
     });
+  });
+
+  it("keeps unsaved edits when someone else changes the stack, and saves both people's changes", async () => {
+    const user = userEvent.setup();
+    const { changedBySomeoneElse } = await renderSection();
+    await user.click(screen.getByRole("button", { name: "Add variable" }));
+    await user.type(screen.getByLabelText("Name of new variable"), "API_KEY");
+    await user.type(screen.getByLabelText("Value of API_KEY"), "k-1");
+    await user.type(screen.getByLabelText("Value of LOG_LEVEL"), "x");
+
+    const theirs = { ANALYTICS_URL: "https://example.com", DATABASE_URL: "postgres://db2.example.com/app", LOG_LEVEL: "info" };
+    changedBySomeoneElse({ name: "api 2", env: theirs });
+    expect(screen.getByLabelText("Value of API_KEY")).toHaveValue("k-1");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(mocks.patch).toHaveBeenCalledWith("/api/stacks/stack-1", expect.objectContaining({ name: "api 2", env: { ...theirs, LOG_LEVEL: "infox", API_KEY: "k-1" } }));
+  });
+
+  it("shows someone else's variables while nothing is being edited, and after a discard", async () => {
+    const user = userEvent.setup();
+    const { changedBySomeoneElse } = await renderSection();
+    changedBySomeoneElse({ env: { LOG_LEVEL: "warn" } });
+    expect(screen.getByLabelText("Value of LOG_LEVEL")).toHaveValue("warn");
+    expect(screen.queryByLabelText("Value of OLD_FLAG")).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Value of LOG_LEVEL"), "x");
+    changedBySomeoneElse({ env: { LOG_LEVEL: "debug" } });
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.getByLabelText("Value of LOG_LEVEL")).toHaveValue("debug");
+  });
+
+  it("keeps what is typed while a save is on its way", async () => {
+    const user = userEvent.setup();
+    let answer = () => {};
+    mocks.patch.mockImplementation((_url: string, sent: Stack) => new Promise((resolve) => (answer = () => resolve({ data: sent }))));
+    await renderSection();
+    await user.type(screen.getByLabelText("Value of LOG_LEVEL"), "x");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.type(screen.getByLabelText("Value of OLD_FLAG"), "2");
+    await act(async () => answer());
+
+    expect(await screen.findByRole("button", { name: "Save" })).toBeEnabled();
+    expect(screen.getByLabelText("Value of OLD_FLAG")).toHaveValue("12");
   });
 
   it("tags a value that is a secret reference, not a URL, and shows a refused one under its row", async () => {

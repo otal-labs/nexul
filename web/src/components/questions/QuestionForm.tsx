@@ -34,13 +34,15 @@ const sameAnswer = (a: AnswerValue | undefined, b: AnswerValue | undefined): boo
 export const QuestionForm = ({
   row, progress, whyLabel, initialDraft, onBack, onEdit, onSubmit, onClear, busy, drafted, note, multiline = false,
 }: QuestionFormProps) => {
-  const [draft, setDraft] = useState<AnswerValue | undefined>(answerValue(row.answer) ?? initialDraft);
+  // Only what this person changed is held, so a draft that lands later seeds an untouched form and never replaces typing.
+  const [edited, setEdited] = useState<AnswerValue | undefined>();
+  const draft = edited ?? answerValue(row.answer) ?? initialDraft;
   const idPrefix = useId();
   const canNext = hasAnswer(draft) && !busy;
   const answered = row.answer !== undefined && (row.answer.skipped || hasAnswer(row.answer));
 
   const edit = (value: AnswerValue) => {
-    setDraft(value);
+    setEdited(value);
     onEdit?.(hasAnswer(value));
   };
 

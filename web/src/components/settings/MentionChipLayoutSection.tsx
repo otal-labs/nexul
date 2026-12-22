@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from "react";
+import type { FormEvent } from "react";
 
 import { MentionChipField } from "@/components/settings/MentionChipField";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingsSaveBar } from "@/components/settings/SettingsSaveBar";
 import { useWorkspaceTemplateHead } from "@/components/settings/WorkspaceTemplateHead";
+import { useDraftText } from "@/hooks/useDraftText";
 import { useFlash } from "@/hooks/useFlash";
 import { useUpdateMentionChipTemplate } from "@/hooks/WorkspaceHooks";
 import type { Workspace } from "@/models/Workspace";
@@ -16,7 +17,7 @@ interface MentionChipLayoutSectionProps {
 const FORM_ID = "mention-chip-form";
 
 export const MentionChipLayoutSection = ({ workspace }: MentionChipLayoutSectionProps) => {
-  const [template, setTemplate] = useState(workspace.mention_chip_template);
+  const { text: template, setText: setTemplate, dirty, discard, settle } = useDraftText(workspace.mention_chip_template);
   const updateTemplate = useUpdateMentionChipTemplate();
   const [saved, flash] = useFlash();
   const head = useWorkspaceTemplateHead({
@@ -26,11 +27,13 @@ export const MentionChipLayoutSection = ({ workspace }: MentionChipLayoutSection
     edited: workspace.mention_chip_template_edited,
     description: "What a ticket mention shows in chat and docs.",
     clonePermission: "workspaces:write",
+    onReset: () => settle(template),
   });
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     await updateTemplate.mutateAsync({ id: workspace.id, template });
+    settle(template);
     flash();
   };
 
@@ -43,10 +46,10 @@ export const MentionChipLayoutSection = ({ workspace }: MentionChipLayoutSection
       footer={
         <SettingsSaveBar
           form={FORM_ID}
-          dirty={template !== workspace.mention_chip_template}
+          dirty={dirty}
           saving={updateTemplate.isPending}
           saved={saved}
-          onDiscard={() => setTemplate(workspace.mention_chip_template)}
+          onDiscard={discard}
         />
       }
     >

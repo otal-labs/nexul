@@ -1,10 +1,9 @@
-import { useState } from "react";
-
 import { TemplateBodyField } from "@/components/templates/TemplateBodyField";
 import { Button } from "@/components/ui/button";
 import { useResetInstanceTemplate, useSaveInstanceTemplate } from "@/hooks/TemplateHooks";
 import { useCloneTemplateDialog } from "@/hooks/useCloneTemplateDialog";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
+import { useDraftText } from "@/hooks/useDraftText";
 import { BELOW_SCOPE, INSTANCE, type Template } from "@/models/Template";
 
 interface InstanceTemplateEditorProps {
@@ -14,7 +13,7 @@ interface InstanceTemplateEditorProps {
 }
 
 export const InstanceTemplateEditor = ({ template, onSaved }: InstanceTemplateEditorProps) => {
-  const [body, setBody] = useState(template.body);
+  const { text: body, setText: setBody, dirty, settle } = useDraftText(template.body);
   const save = useSaveInstanceTemplate();
   const reset = useResetInstanceTemplate();
   const openClone = useCloneTemplateDialog();
@@ -27,7 +26,7 @@ export const InstanceTemplateEditor = ({ template, onSaved }: InstanceTemplateEd
       message: `The instance's ${name} template goes back to the text Nexul ships with.`,
       confirmLabel: "Reset",
     });
-    if (ok) reset.mutate({ kind, key });
+    if (ok) reset.mutate({ kind, key }, { onSuccess: () => settle(body) });
   };
 
   return (
@@ -54,9 +53,16 @@ export const InstanceTemplateEditor = ({ template, onSaved }: InstanceTemplateEd
         <Button
           type="button"
           size="sm"
-          disabled={body === template.body}
+          disabled={!dirty}
           loading={save.isPending}
-          onClick={() => save.mutate({ kind, key, body }, { onSuccess: () => onSaved?.() })}
+          onClick={() =>
+            save.mutate({ kind, key, body }, {
+              onSuccess: () => {
+                settle(body);
+                onSaved?.();
+              },
+            })
+          }
         >
           Save
         </Button>

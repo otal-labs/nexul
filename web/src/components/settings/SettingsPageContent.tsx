@@ -20,7 +20,7 @@ const MentionsPanel = ({ canManageWorkspace }: { canManageWorkspace: boolean }) 
   const workspace = useSelectedWorkspace();
   return (
     <>
-      {workspace && canManageWorkspace && <MentionChipLayoutSection key={`${workspace.id}:${workspace.mention_chip_template}`} workspace={workspace} />}
+      {workspace && canManageWorkspace && <MentionChipLayoutSection key={workspace.id} workspace={workspace} />}
     </>
   );
 };

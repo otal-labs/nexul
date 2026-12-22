@@ -28,3 +28,10 @@ export const envToRows = (env: Record<string, string> | undefined): StackEnvForm
 
 export const rowsToEnv = (rows: StackEnvFormData["rows"]): Record<string, string> =>
   Object.fromEntries(rows.filter((row) => row.key !== "").map((row) => [row.key, row.value]));
+
+// Puts the edits made to `opened` onto `latest`, so a save carries only what its person added, changed or removed.
+export const rebaseEnv = (opened: Record<string, string>, edited: Record<string, string>, latest: Record<string, string>): Record<string, string> =>
+  Object.fromEntries([
+    ...Object.entries(latest).filter(([key]) => Object.hasOwn(edited, key) || !Object.hasOwn(opened, key)),
+    ...Object.entries(edited).filter(([key, value]) => opened[key] !== value),
+  ]);

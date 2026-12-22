@@ -134,7 +134,12 @@ const tooltipJoinedVariable = {
   }),
 };
 
-const srcSyntax = [noElse, noBarrel, titleList, tooltipList, rawOverflowCount, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
+// A key that changes with every save rebuilds the form under it, and what someone is typing there is gone.
+const keyedByContent = {
+  selector: `JSXAttribute[name.name="key"] :matches(MemberExpression[property.name=/^(updated_at|settings_version|body|summary|edited|config_schema|config_values|mention_chip_template)$/]:not(MemberExpression > MemberExpression.object), CallExpression[callee.object.name="JSON"])`,
+  message: "Don't key by a record's content: anyone's save would drop unsaved typing. Use useDraftText for one text field, values with keepDirtyValues for a form.",
+};
+const srcSyntax = [noElse, noBarrel, keyedByContent, titleList, tooltipList, rawOverflowCount, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
   { selector: `Literal[value=${pattern}]`, message },
   { selector: `TemplateElement[value.raw=${pattern}]`, message },
 ])];
