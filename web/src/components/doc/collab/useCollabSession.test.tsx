@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode, type ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 
 import { Awareness, encodeAwarenessUpdate } from "y-protocols/awareness";
@@ -228,6 +229,31 @@ describe("useCollabSession", () => {
     await act(async () => reload({ data: { id: "doc-1", title: "Agent title", body: "{}" } }));
     await waitFor(() => expect(result.current?.doc).not.toBe(first.doc));
     expect(onRemoteTitle).toHaveBeenCalledWith("Agent title");
+  });
+
+  it("on a reset over text not saved yet, says so and offers that text, and says nothing to someone who only read", async () => {
+    const warning = vi.spyOn(toast, "warning");
+    const copied = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: copied } });
+    const { socket, factory } = makeSocket();
+    const { result } = renderHook(() => useCollabSession("doc-1", "edit", "Alice", "token-1", { wsFactory: factory }), { wrapper: withClient });
+    await flushConnect();
+    act(() => socket.onopen?.({}));
+    act(() => result.current!.setGetState(() => ({ title: "", body: "Half a sentence" })));
+    const first = result.current!.doc;
+    act(() => socket.dispatch(JSON.stringify({ type: "reset" })));
+    await waitFor(() => expect(result.current?.doc).not.toBe(first));
+    expect(warning).not.toHaveBeenCalled();
+
+    await flushConnect();
+    act(() => socket.onopen?.({}));
+    act(() => void result.current!.doc.getText("body").insert(0, "Half a sentence"));
+    act(() => socket.dispatch(JSON.stringify({ type: "reset" })));
+    expect(warning).toHaveBeenCalledWith("This text was replaced while you were typing", expect.anything());
+    const { action } = warning.mock.lastCall![1] as unknown as { action: { onClick: () => void } };
+    action.onClick();
+    expect(copied).toHaveBeenCalledWith("Half a sentence");
+    vi.unstubAllGlobals();
   });
 
   // A note's room reloads the note's own query on a reset; reloading the doc key would rejoin with the stale file.
