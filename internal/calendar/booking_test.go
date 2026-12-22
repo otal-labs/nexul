@@ -143,6 +143,25 @@ func TestSlots(t *testing.T) {
 	}
 }
 
+// TestSlots_ADayWithoutMidnightIsOneDay: where clocks go forward at midnight, that day starts at 01:00.
+func TestSlots_ADayWithoutMidnightIsOneDay(t *testing.T) {
+	for zone, sunday := range map[string]string{"America/Santiago": "2027-09-05", "America/Havana": "2027-03-14"} {
+		loc, err := time.LoadLocation(zone)
+		require.NoError(t, err)
+		day, err := time.ParseInLocation("2006-01-02 15:04", sunday+" 12:00", loc)
+		require.NoError(t, err)
+		p := &BookingPage{Timezone: zone, DurationMinutes: 60}
+		for d := range 7 {
+			p.Hours = append(p.Hours, Window{Day: d, Start: "09:00", End: "10:00"})
+		}
+		var got []string
+		for _, s := range p.Slots(day.AddDate(0, 0, -2).Add(-6*time.Hour), day.AddDate(0, 0, -2).Add(-6*time.Hour), day.AddDate(0, 0, 2), nil) {
+			got = append(got, s.In(loc).Format("Mon 15:04"))
+		}
+		assert.Equal(t, []string{"Fri 09:00", "Sat 09:00", "Sun 09:00", "Mon 09:00", "Tue 09:00"}, got, zone)
+	}
+}
+
 func TestBook_Refusals(t *testing.T) {
 	tests := []struct {
 		name string

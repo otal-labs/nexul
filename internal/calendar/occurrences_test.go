@@ -147,6 +147,8 @@ func TestDueReminderAt(t *testing.T) {
 		{"no timezone reported reads as UTC", "2026-11-05", "", "2026-11-04T09:00:00Z", "2026-11-06T00:00:00Z", true},
 		{"an unknown timezone reads as UTC", "2026-11-05", "Mars/Olympus", "2026-11-04T09:00:00Z", "2026-11-06T00:00:00Z", true},
 		{"in the developer's own timezone", "2026-11-05", "America/New_York", "2026-11-04T14:00:00Z", "2026-11-06T05:00:00Z", true},
+		{"at nine on the day clocks go forward", "2027-03-29", "Europe/London", "2027-03-28T08:00:00Z", "2027-03-29T23:00:00Z", true},
+		{"at nine on the day clocks go back", "2026-10-26", "Europe/London", "2026-10-25T09:00:00Z", "2026-10-27T00:00:00Z", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
