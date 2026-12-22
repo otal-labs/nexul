@@ -51,19 +51,34 @@ func (h *Host) startDocker(ctx context.Context) error {
 }
 
 // mendPackages has dpkg finish the packages an install that was cut short left half set up, and reports whether there were
-// any. apt refuses to install anything until then. It removes none.
+// any. apt refuses to install anything until then. Some may not be Nexul's, so it says which, removes none, and answers a
+// question about a config file its owner changed by keeping that file.
 func (h *Host) mendPackages(ctx context.Context) (bool, error) {
 	if _, err := h.LookPath("dpkg"); err != nil {
 		return false, nil //nolint:nilerr // another package manager, which has no such state
 	}
-	if left, _ := h.Exec.Run(ctx, "dpkg", "--audit"); left == "" { //nolint:errcheck // what it prints is the answer
+	left, _ := h.Exec.Run(ctx, "dpkg", "--audit") //nolint:errcheck // what it prints is the answer
+	if left == "" {
 		return false, nil
 	}
-	_, configured := h.Exec.Run(ctx, "dpkg", "--configure", "-a")
-	if _, err := h.Exec.Run(ctx, "apt-get", "install", "-y", "-qq", "--no-remove", "-f"); err != nil {
+	h.printf("\n  Finishing packages an earlier install left half set up: %s\n  ", strings.Join(auditedPackages(left), ", "))
+	_, configured := h.Exec.Run(ctx, "dpkg", "--force-confdef", "--force-confold", "--configure", "-a")
+	if _, err := h.Exec.Run(ctx, "apt-get", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
+		"install", "-y", "-qq", "--no-remove", "-f"); err != nil {
 		return true, fmt.Errorf("finish the packages an earlier install left half set up: %w", errors.Join(configured, err))
 	}
 	return true, nil
+}
+
+// auditedPackages is the packages dpkg --audit names: each on an indented line, before its description.
+func auditedPackages(audit string) []string {
+	var names []string
+	for line := range strings.Lines(audit) {
+		if name := strings.Fields(line); strings.HasPrefix(line, " ") && len(name) > 0 {
+			names = append(names, name[0])
+		}
+	}
+	return names
 }
 
 func (h *Host) installDocker(ctx context.Context) error {

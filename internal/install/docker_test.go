@@ -79,17 +79,26 @@ func TestEnsureDocker(t *testing.T) {
 
 // An install that ends while Docker is being set up leaves its packages unpacked and not configured, and apt then refuses
 // to install anything. This host is in that state until the two commands that finish it have run.
-func halfInstalledPackages(th *testHost) (mended func() bool) {
+func halfInstalledPackages(t *testing.T, th *testHost) (mended func() bool) {
+	t.Helper()
 	configured, done := false, false
 	refused := errors.New("dpkg was interrupted, you must manually run 'dpkg --configure -a' to correct the problem")
-	th.set("dpkg --audit", "The following packages have been unpacked but not yet configured:\n docker-ce", nil)
+	th.set("dpkg --audit", `The following packages have been unpacked but not yet configured.
+They must be configured using dpkg --configure or the configure
+menu option in dselect for them to work:
+ docker-ce            Docker: the open-source application container engine
+ libgdbm6t64:amd64    GNU dbm database routines (runtime version)
+`, nil)
 	th.set("docker info", "", errors.New("cannot connect to the docker daemon"))
 	th.set("systemctl enable --now docker", "", errors.New("unit docker.service not found"))
 	th.set("apt-get", "", refused)
 	th.set("sh ", "", refused)
 	th.exec.onRun = func(line string) {
-		configured = configured || line == "dpkg --configure -a"
-		if configured && line == "apt-get install -y -qq --no-remove -f" {
+		if line == "dpkg --force-confdef --force-confold --configure -a" {
+			configured = true
+			assert.Contains(t, th.out.String(), "Finishing packages an earlier install left half set up: docker-ce, libgdbm6t64:amd64\n", "said before it is done")
+		}
+		if configured && line == "apt-get -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold install -y -qq --no-remove -f" {
 			done = true
 			for _, command := range []string{"dpkg --audit", "docker info", "systemctl enable --now docker", "apt-get", "sh "} {
 				th.set(command, "", nil)
@@ -115,7 +124,7 @@ func TestEnsureDocker_AnInstallCutShortWhileItWasSetUp_IsFinished(t *testing.T) 
 			script := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 			t.Cleanup(script.Close)
 			th.DockerScriptURL = script.URL
-			mended := halfInstalledPackages(th)
+			mended := halfInstalledPackages(t, th)
 
 			v, err := th.ensureDocker(t.Context())
 
@@ -130,7 +139,7 @@ func TestEnsureDocker_AnInstallCutShortWhileItWasSetUp_IsFinished(t *testing.T) 
 func TestEnsurePackage_OverPackagesLeftHalfSetUp_FinishesThemFirst(t *testing.T) {
 	th := newTestHost(t)
 	th.missing("git")
-	mended := halfInstalledPackages(th)
+	mended := halfInstalledPackages(t, th)
 
 	_, err := th.ensurePackage(t.Context(), "git")
 
@@ -141,7 +150,7 @@ func TestEnsurePackage_OverPackagesLeftHalfSetUp_FinishesThemFirst(t *testing.T)
 
 func TestMendPackages_ThatCannotBeFinished_SaysSo(t *testing.T) {
 	th := newTestHost(t)
-	halfInstalledPackages(th)
+	halfInstalledPackages(t, th)
 	th.exec.onRun = nil
 
 	_, err := th.ensureDocker(t.Context())
