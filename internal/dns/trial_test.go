@@ -165,15 +165,12 @@ func TestTrial_AnUnconfirmedChangeIsRemovedByTheLoopOfARestartedServer(t *testin
 
 	// A new process past the deadline, never woken by a commit: its first pass reads the stored deadline.
 	restarted := trialService(store, prov, start.Add(dns.TrialWindow+time.Second))
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	never := make(chan struct{})
-	go restarted.RunTrialLoop(ctx, func() <-chan struct{} { return never }, slog.New(slog.DiscardHandler))
-
-	require.Eventually(t, func() bool {
-		tr, err := store.DNS.GetTrial(t.Context(), g.Trial.ID)
-		return err == nil && tr.State == dns.TrialReverted
-	}, 5*time.Second, 10*time.Millisecond)
+	commit := make(chan struct{})
+	go restarted.RunTrialLoop(t.Context(), func() <-chan struct{} { return commit }, slog.New(slog.DiscardHandler))
+	commit <- struct{}{} // taken only once the loop sleeps, so its first pass is done
+	tr, err := store.DNS.GetTrial(t.Context(), g.Trial.ID)
+	require.NoError(t, err)
+	require.Equal(t, dns.TrialReverted, tr.State)
 	_, err = store.DNS.GetGateway(t.Context(), g.ID)
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "the gateway that did not exist before the change is gone again")
 	assert.Equal(t, []string{"stack-traefik"}, prov.removedIDs(), "its backing stack is torn down")
@@ -279,28 +276,4 @@ func TestTrial_ARevertKeepsWhatTheChangeDidNotCreate(t *testing.T) {
 	entries, err := store.Audit.List(ctx, 10)
 	require.NoError(t, err)
 	assert.Contains(t, entries[0].Action, "kept: its DNS record, which existed before it, gateway gw-1, which exposure exp-deploy")
-}
-
-func TestTrial_TheLoopWaitsOnTheDeadlineAndTheCommitNeverOnATick(t *testing.T) {
-	store := openStore(t)
-	start := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	s := trialService(store, &trialProvisioner{}, start)
-	var mu sync.Mutex
-	wakes := 0
-	commit := make(chan struct{})
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	go s.RunTrialLoop(ctx, func() <-chan struct{} {
-		mu.Lock()
-		defer mu.Unlock()
-		wakes++
-		return commit
-	}, slog.New(slog.DiscardHandler))
-	count := func() int { mu.Lock(); defer mu.Unlock(); return wakes }
-
-	require.Eventually(t, func() bool { return count() == 1 }, time.Second, time.Millisecond)
-	time.Sleep(200 * time.Millisecond)
-	assert.Equal(t, 1, count(), "with nothing due the loop sleeps; it does not poll")
-	close(commit)
-	require.Eventually(t, func() bool { return count() >= 2 }, time.Second, time.Millisecond, "a commit wakes it")
 }

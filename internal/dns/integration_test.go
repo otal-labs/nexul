@@ -92,12 +92,7 @@ func TestIntegration_RecordChanged_ReachesOutboxAndRelay(t *testing.T) {
 	}()
 	defer cancel()
 
-	select {
-	case topic := <-bus.ch:
-		assert.Equal(t, dns.TopicRecordChanged, topic)
-	case <-time.After(2 * time.Second):
-		t.Fatal("relay never published the outbox row")
-	}
+	assert.Equal(t, dns.TopicRecordChanged, <-bus.ch)
 }
 
 type instanceSettings struct{}
