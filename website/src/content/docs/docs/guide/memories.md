@@ -95,7 +95,7 @@ Everyone who can write memories in the project gets an inbox item, and the top o
 
 The title, **When to use** and lesson can't hold invisible characters (zero-width characters, text-direction controls and the like), which a browser draws as nothing but an agent reads, and a title is at most 120 characters. In the evidence such characters show as `\u{…}`. The lesson and the evidence may come from text someone outside the team wrote, such as a log, an error message or a mailed ticket, so read both before you accept.
 
-Proposals steer an agent that follows its instructions toward your accept. They don't stop an agent whose person may write memories from writing one directly, with `memory_create` or `memory_update`, as it always could.
+A play run held to fewer **Nexul tools** can only propose: it is refused creating, changing and deleting memories until someone turns on **Writes memories** on [its play](/docs/guide/plays/#create-or-change-a-play). An agent with every tool, whose person may write memories, can still write one directly with `memory_create` or `memory_update`.
 
 To keep proposals from piling up, a ticket gets at most one, ever, so a failure that keeps happening or a dismissed lesson isn't proposed again; a project holds at most five open proposals at a time; and a proposal nobody decides expires after 14 days. Agents propose with `memory_create` and its `proposed_from_ticket` and `evidence` fields.
 

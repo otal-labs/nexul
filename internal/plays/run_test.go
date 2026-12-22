@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -484,6 +485,32 @@ func TestRun_TheRunKeepsItsPlaysToolsetOnTheTrailAndEveryTurn(t *testing.T) {
 			assert.Equal(t, tt.want, trail.Toolset)
 			assert.Equal(t, tt.want, f.turns.last().Toolset)
 		})
+	}
+}
+
+func TestRun_ANarrowedRunIsToldAndTokenedAsItsPlayMayWriteMemories(t *testing.T) {
+	for _, writes := range []bool{false, true} {
+		t.Run(strconv.FormatBool(writes), func(t *testing.T) {
+			f := newRunnerFixture()
+			f.plays.byID[fixPlayID].Toolset, f.plays.byID[fixPlayID].WritesMemories = mcptool.ToolsetTicketsDocs, writes
+
+			trail, err := f.runner.Run(ctxAs(starter), ticketRun())
+			require.NoError(t, err)
+			<-f.turns.done
+
+			assert.Equal(t, writes, trail.WritesMemories)
+			assert.Equal(t, writes, f.turns.lastWritesMemories(), "the token its turn mints reads it from here")
+			told := strings.Contains(strings.Join(f.turns.last().Play.Blocks, "\n"), "may not create, change or delete memories")
+			assert.Equal(t, !writes, told)
+		})
+	}
+}
+
+func TestBuiltins_EveryOneThatWritesMemoriesIsOptedIn(t *testing.T) {
+	for _, b := range Builtins() {
+		calls := strings.Contains(b.Instructions, "`memory_update`") ||
+			strings.Contains(b.Instructions, "`memory_create`") && !strings.Contains(b.Instructions, "`proposed_from_ticket`")
+		assert.Equal(t, calls, b.WritesMemories, b.Key)
 	}
 }
 

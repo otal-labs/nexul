@@ -824,15 +824,16 @@ func (f *fakeThreads) noteBodies() []string {
 
 // fakeTurns captures the turn request and drives the observer the way the pipeline would.
 type fakeTurns struct {
-	mu           sync.Mutex
-	reqs         []agent.TurnRequest
-	interrupted  []string
-	takenBack    []agent.TurnRequest
-	interruptErr error
-	answered     []harness.QuestionAnswer
-	answeredTo   []string
-	answerErr    error
-	done         chan struct{}
+	mu             sync.Mutex
+	writesMemories bool
+	reqs           []agent.TurnRequest
+	interrupted    []string
+	takenBack      []agent.TurnRequest
+	interruptErr   error
+	answered       []harness.QuestionAnswer
+	answeredTo     []string
+	answerErr      error
+	done           chan struct{}
 	// hold keeps RunTurn blocked until release, so the run stays live for Answer and Stop as a real turn would; a steer
 	// returns at once, as one is taken in or dropped within moments, unless holdSteers.
 	hold       bool
@@ -848,6 +849,7 @@ func newFakeTurns() *fakeTurns {
 func (f *fakeTurns) RunTurn(ctx context.Context, req agent.TurnRequest) {
 	f.mu.Lock()
 	f.reqs = append(f.reqs, req)
+	f.writesMemories = identity.MemoryWrites(ctx)
 	f.mu.Unlock()
 	f.done <- struct{}{}
 	if !f.hold || (req.SteerOnly != nil && !f.holdSteers) {
@@ -887,6 +889,12 @@ func (f *fakeTurns) Answer(_ context.Context, _, requestID string, answer harnes
 	}
 	f.answered, f.answeredTo = append(f.answered, answer), append(f.answeredTo, requestID)
 	return nil
+}
+
+func (f *fakeTurns) lastWritesMemories() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.writesMemories
 }
 
 func (f *fakeTurns) last() agent.TurnRequest {

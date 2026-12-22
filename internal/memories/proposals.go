@@ -122,7 +122,10 @@ func (s *Service) Propose(ctx context.Context, in ProposalInput, via string) (*P
 	if !ok || actor.ID == "" {
 		return nil, fmt.Errorf("%w: an authenticated user is required", apperrs.ErrUnauthorized)
 	}
-	workspaceID, err := s.projectForWrite(ctx, in.ProjectID, permissions.MemoriesWrite)
+	if err := s.mayInProject(ctx, in.ProjectID, permissions.MemoriesWrite); err != nil {
+		return nil, err
+	}
+	workspaceID, err := s.workspaceOf(ctx, in.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +200,7 @@ func (s *Service) ListProposals(ctx context.Context, projectID string) ([]*Propo
 	if projectID == "" {
 		return nil, fmt.Errorf("%w: project id is required", apperrs.ErrInvalid)
 	}
-	if err := s.requireProject(ctx, projectID, permissions.MemoriesWrite); err != nil {
+	if err := s.mayInProject(ctx, projectID, permissions.MemoriesWrite); err != nil {
 		return nil, err
 	}
 	ps, err := s.repo.ListOpenProposals(ctx, projectID, s.now().UTC())
@@ -220,7 +223,7 @@ func (s *Service) GetProposal(ctx context.Context, id string) (*Proposal, error)
 	if err != nil {
 		return nil, fmt.Errorf("get memory proposal %s: %w", id, err)
 	}
-	if err := s.requireProject(ctx, p.ProjectID, permissions.MemoriesWrite); err != nil {
+	if err := s.mayInProject(ctx, p.ProjectID, permissions.MemoriesWrite); err != nil {
 		return nil, err
 	}
 	return p, nil

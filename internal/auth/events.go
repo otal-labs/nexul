@@ -110,6 +110,8 @@ type TokenChangedEvent struct {
 	ComputerID string `json:"computer_id,omitempty"`
 	// Toolset is set on a play run's narrowed token (ADR 0228).
 	Toolset mcptool.Toolset `json:"toolset,omitempty" enum:"full,read_only,tickets_docs"`
+	// WritesMemories is set on a play run's token that may write memories (ADR 0340).
+	WritesMemories bool `json:"writes_memories,omitempty"`
 }
 
 // SessionChangedEvent is the payload for both session topics; it never carries the token or its hash.

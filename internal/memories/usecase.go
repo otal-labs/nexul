@@ -12,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
@@ -734,6 +735,10 @@ func (s *Service) projectForWrite(ctx context.Context, projectID string, action 
 	if err := s.requireProject(ctx, projectID, action); err != nil {
 		return "", err
 	}
+	return s.workspaceOf(ctx, projectID)
+}
+
+func (s *Service) workspaceOf(ctx context.Context, projectID string) (string, error) {
 	workspaceID, err := s.projects.WorkspaceForProject(ctx, projectID)
 	if err != nil {
 		return "", fmt.Errorf("resolve workspace for project %s: %w", projectID, err)
@@ -776,7 +781,26 @@ func (s *Service) require(ctx context.Context, workspaceID string, action permis
 	return s.access.Require(ctx, workspaceID, action)
 }
 
+// errProposeOnly refuses a memory write to a narrowed run whose play did not opt in, and says both ways on (ADR 0340).
+var errProposeOnly = fmt.Errorf("%w: this run may not write memories; propose the lesson instead, with memory_create and proposed_from_ticket, "+
+	"or ask a person to turn on Writes memories on its play", apperrs.ErrForbidden)
+
+// requireProject checks action on projectID; a run that may only propose is refused every memory write here, so a new
+// write path is covered without asking.
 func (s *Service) requireProject(ctx context.Context, projectID string, action permissions.Action) error {
+	if err := s.mayInProject(ctx, projectID, action); err != nil {
+		return err
+	}
+	actor, _ := identity.ActorFromCtx(ctx)
+	writes := action != permissions.MemoriesRead && action != permissions.MemoriesClone
+	if writes && mcptool.Toolset(actor.Toolset).Narrowed() && !actor.WritesMemories {
+		return errProposeOnly
+	}
+	return nil
+}
+
+// mayInProject is the permission check alone, which is all a proposal needs.
+func (s *Service) mayInProject(ctx context.Context, projectID string, action permissions.Action) error {
 	if s.access == nil {
 		return permissions.Ungated(ctx)
 	}

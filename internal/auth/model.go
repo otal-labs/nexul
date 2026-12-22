@@ -284,6 +284,8 @@ type PersonalAccessToken struct {
 	AskTools []string `json:"ask_tools"`
 	// Toolset narrows the MCP tools a run's token is served, and keeps it off every other endpoint (ADR 0228).
 	Toolset mcptool.Toolset `json:"toolset,omitempty"`
+	// WritesMemories lets a narrowed run's token write memories rather than only propose them (ADR 0340).
+	WritesMemories bool `json:"writes_memories,omitempty"`
 	// ProjectIDs hold the token to these projects, refusing it everything outside them; empty reaches every project its
 	// person can (ADR 0249).
 	ProjectIDs []string `json:"project_ids"`

@@ -154,8 +154,9 @@ type CreateInput struct {
 	Repository Repository
 	Needs      []string
 	// Toolset is full when empty.
-	Toolset mcptool.Toolset
-	Inputs  []Input
+	Toolset        mcptool.Toolset
+	WritesMemories bool
+	Inputs         []Input
 }
 
 // UpdateInput is the owner-edited surface of an existing play; type is immutable after create (not included here).
@@ -172,6 +173,8 @@ type UpdateInput struct {
 	Needs *[]string
 	// Toolset keeps the play's when empty.
 	Toolset mcptool.Toolset
+	// WritesMemories replaces the play's when set; nil keeps it.
+	WritesMemories *bool
 	// Inputs replaces the play's when set; nil keeps them.
 	Inputs *[]Input
 }
@@ -272,6 +275,7 @@ func (s *Service) Create(ctx context.Context, workspaceID string, in CreateInput
 		Repository:         cmp.Or(in.Repository, RepositoryApp),
 		Needs:              in.Needs,
 		Toolset:            cmp.Or(in.Toolset, mcptool.ToolsetFull),
+		WritesMemories:     in.WritesMemories,
 		Inputs:             in.Inputs,
 		CreatedBy:          actorID(ctx),
 		CreatedAt:          now,
@@ -329,6 +333,9 @@ func (s *Service) update(ctx context.Context, workspaceID, id string, in UpdateI
 		p.Needs = *in.Needs
 	}
 	p.Toolset = cmp.Or(in.Toolset, p.Toolset)
+	if in.WritesMemories != nil {
+		p.WritesMemories = *in.WritesMemories
+	}
 	if in.Inputs != nil {
 		p.Inputs = *in.Inputs
 	}
@@ -417,6 +424,8 @@ type Builtin struct {
 	Toolset mcptool.Toolset
 	// KeepsToolset seeds Toolset even under instance instructions an admin rewrote: the play reads text a stranger may write.
 	KeepsToolset bool
+	// WritesMemories opts its runs in to writing memories under a narrowed toolset: its instructions do (ADR 0340).
+	WritesMemories bool
 	// AutoPlays are seeded on the play switched off, so a workspace turns them on rather than composing them.
 	AutoPlays []AutoPlayInput
 }
@@ -433,13 +442,13 @@ func Builtins() []Builtin {
 			Instructions: toTicketsInstructions},
 		{Key: "interview", Label: "Interview", Type: TypeInterview,
 			Description:  "Asks follow-ups about what the Interview answers and the code leave open, then writes this project's rules for agents.",
-			Instructions: interviewInstructions},
+			Instructions: interviewInstructions, WritesMemories: true},
 		{Key: "test-with-ai", Label: "Test with AI", Type: TypeTicket, ShowWhenStage: &testingStage,
 			Description:  "Tests the ticket on its test environment against its acceptance criteria, then passes or fails it.",
 			Instructions: testWithAIInstructions, AutoPlays: testWithAIAutoPlays()},
 		{Key: DraftInterviewKey, Label: "Draft interview", Type: TypeInterview,
 			Description:  "Drafts answers to the Interview questions from this project's follow sources, for a person to confirm.",
-			Instructions: draftInterviewInstructions},
+			Instructions: draftInterviewInstructions, WritesMemories: true},
 		{Key: ClarifyKey, Label: "Clarify via AI", Type: TypeDoc,
 			Description:  "Asks the doc's authors about the gaps in what they need, a round at a time, then writes the answers into the doc.",
 			Instructions: clarifyInstructions},
@@ -448,9 +457,9 @@ func Builtins() []Builtin {
 			Instructions: updateDocInstructions},
 		{Key: AuditKey, Label: "Audit via AI", Type: TypeInterview,
 			Description:  "Audits a predecessor's code, or this project's own, against the interview memory and writes the findings as a doc.",
-			Instructions: auditInstructions},
+			Instructions: auditInstructions, WritesMemories: true},
 		{Key: DecisionsCheckKey, Label: decisionsCheckLabel, Type: TypeTicket, ShowWhenStage: &done,
-			Description: decisionsCheckDescription, Instructions: decisionsCheckInstructions, AutoPlays: []AutoPlayInput{decisionsCheckAutoPlay()}},
+			Description: decisionsCheckDescription, Instructions: decisionsCheckInstructions, WritesMemories: true, AutoPlays: []AutoPlayInput{decisionsCheckAutoPlay()}},
 		{Key: ReviewKey, Label: reviewLabel, Type: TypeTicket, ShowWhenStage: &review,
 			Description: reviewDescription, Instructions: reviewInstructions, AutoPlays: []AutoPlayInput{reviewAutoPlay()}},
 		{Key: InvestigateCrashKey, Label: investigateCrashLabel, Type: TypeStack,
@@ -469,6 +478,12 @@ func Builtins() []Builtin {
 		{Key: ClassifyKey, Label: classifyLabel, Type: TypeTicket, ShowWhenStage: &testingStage, Toolset: mcptool.ToolsetTicketsDocs,
 			KeepsToolset: true, Description: classifyDescription, Instructions: classifyInstructions},
 	}
+}
+
+// WroteMemories is whether a play stored before the switch may write memories on a narrowed toolset: a person's own play
+// keeps what it could do, and a built-in one gets what new workspaces are seeded with (ADR 0340).
+func WroteMemories(builtinKey string) bool {
+	return builtinKey == "" || slices.ContainsFunc(Builtins(), func(b Builtin) bool { return b.Key == builtinKey && b.WritesMemories })
 }
 
 // SeedDefaults creates the out-of-the-box plays for a fresh workspace (ticket 02), each with the instance's
@@ -493,7 +508,7 @@ func (s *Service) SeedDefaults(ctx context.Context, workspaceID string) error {
 		p := &Play{
 			ID: ids.New(), WorkspaceID: workspaceID, Label: b.Label, Type: b.Type, Description: b.Description,
 			Instructions: instructions, Enabled: true, ShowWhenStage: b.ShowWhenStage, BuiltinKey: b.Key, Repository: RepositoryApp,
-			Toolset: mcptool.ToolsetFull, CreatedAt: now, UpdatedAt: now,
+			Toolset: mcptool.ToolsetFull, WritesMemories: b.WritesMemories, CreatedAt: now, UpdatedAt: now,
 		}
 		// Instance instructions an admin wrote may call tools the built-in toolset leaves out.
 		if instructions == b.Instructions || b.KeepsToolset {

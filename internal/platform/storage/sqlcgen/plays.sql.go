@@ -11,8 +11,8 @@ import (
 )
 
 const createPlay = `-- name: CreatePlay :exec
-INSERT INTO plays (id, workspace_id, label, type, description, instructions, enabled, show_when_stage, excluded_project_ids, created_by, created_at, updated_at, builtin_key, repository, needs, toolset, inputs)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO plays (id, workspace_id, label, type, description, instructions, enabled, show_when_stage, excluded_project_ids, created_by, created_at, updated_at, builtin_key, repository, needs, toolset, inputs, writes_memories)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreatePlayParams struct {
@@ -33,6 +33,7 @@ type CreatePlayParams struct {
 	Needs              string
 	Toolset            string
 	Inputs             string
+	WritesMemories     sql.NullInt64
 }
 
 func (q *Queries) CreatePlay(ctx context.Context, arg CreatePlayParams) error {
@@ -54,6 +55,7 @@ func (q *Queries) CreatePlay(ctx context.Context, arg CreatePlayParams) error {
 		arg.Needs,
 		arg.Toolset,
 		arg.Inputs,
+		arg.WritesMemories,
 	)
 	return err
 }
@@ -71,7 +73,7 @@ func (q *Queries) DeletePlay(ctx context.Context, id string) (int64, error) {
 }
 
 const getPlay = `-- name: GetPlay :one
-SELECT id, workspace_id, label, type, description, instructions, enabled, show_when_stage, excluded_project_ids, created_by, created_at, updated_at, builtin_key, repository, needs, toolset, inputs FROM plays WHERE id = ?
+SELECT id, workspace_id, label, type, description, instructions, enabled, show_when_stage, excluded_project_ids, created_by, created_at, updated_at, builtin_key, repository, needs, toolset, inputs, writes_memories FROM plays WHERE id = ?
 `
 
 func (q *Queries) GetPlay(ctx context.Context, id string) (Play, error) {
@@ -95,12 +97,13 @@ func (q *Queries) GetPlay(ctx context.Context, id string) (Play, error) {
 		&i.Needs,
 		&i.Toolset,
 		&i.Inputs,
+		&i.WritesMemories,
 	)
 	return i, err
 }
 
 const getPlayByLabel = `-- name: GetPlayByLabel :one
-SELECT id, workspace_id, label, type, description, instructions, enabled, show_when_stage, excluded_project_ids, created_by, created_at, updated_at, builtin_key, repository, needs, toolset, inputs FROM plays WHERE workspace_id = ? AND label = ? COLLATE NOCASE
+SELECT id, workspace_id, label, type, description, instructions, enabled, show_when_stage, excluded_project_ids, created_by, created_at, updated_at, builtin_key, repository, needs, toolset, inputs, writes_memories FROM plays WHERE workspace_id = ? AND label = ? COLLATE NOCASE
 `
 
 type GetPlayByLabelParams struct {
@@ -129,6 +132,7 @@ func (q *Queries) GetPlayByLabel(ctx context.Context, arg GetPlayByLabelParams) 
 		&i.Needs,
 		&i.Toolset,
 		&i.Inputs,
+		&i.WritesMemories,
 	)
 	return i, err
 }
@@ -175,7 +179,7 @@ func (q *Queries) ListAutomationNamesByPlayLabel(ctx context.Context, arg ListAu
 }
 
 const listPlays = `-- name: ListPlays :many
-SELECT id, workspace_id, label, type, description, instructions, enabled, show_when_stage, excluded_project_ids, created_by, created_at, updated_at, builtin_key, repository, needs, toolset, inputs FROM plays WHERE workspace_id = ? ORDER BY label
+SELECT id, workspace_id, label, type, description, instructions, enabled, show_when_stage, excluded_project_ids, created_by, created_at, updated_at, builtin_key, repository, needs, toolset, inputs, writes_memories FROM plays WHERE workspace_id = ? ORDER BY label
 `
 
 func (q *Queries) ListPlays(ctx context.Context, workspaceID string) ([]Play, error) {
@@ -205,6 +209,7 @@ func (q *Queries) ListPlays(ctx context.Context, workspaceID string) ([]Play, er
 			&i.Needs,
 			&i.Toolset,
 			&i.Inputs,
+			&i.WritesMemories,
 		); err != nil {
 			return nil, err
 		}
@@ -220,7 +225,7 @@ func (q *Queries) ListPlays(ctx context.Context, workspaceID string) ([]Play, er
 }
 
 const updatePlay = `-- name: UpdatePlay :execrows
-UPDATE plays SET label = ?, description = ?, instructions = ?, enabled = ?, show_when_stage = ?, excluded_project_ids = ?, repository = ?, needs = ?, toolset = ?, inputs = ?, updated_at = ?
+UPDATE plays SET label = ?, description = ?, instructions = ?, enabled = ?, show_when_stage = ?, excluded_project_ids = ?, repository = ?, needs = ?, toolset = ?, inputs = ?, writes_memories = ?, updated_at = ?
 WHERE id = ?
 `
 
@@ -235,6 +240,7 @@ type UpdatePlayParams struct {
 	Needs              string
 	Toolset            string
 	Inputs             string
+	WritesMemories     sql.NullInt64
 	UpdatedAt          int64
 	ID                 string
 }
@@ -251,6 +257,7 @@ func (q *Queries) UpdatePlay(ctx context.Context, arg UpdatePlayParams) (int64, 
 		arg.Needs,
 		arg.Toolset,
 		arg.Inputs,
+		arg.WritesMemories,
 		arg.UpdatedAt,
 		arg.ID,
 	)

@@ -31,6 +31,12 @@ func ToolsetFromCtx(ctx context.Context) mcptool.Toolset {
 	return t
 }
 
+// WritesMemoriesFromCtx reports a run token whose play may write memories, not only propose them (ADR 0340).
+func WritesMemoriesFromCtx(ctx context.Context) bool {
+	p := tokenFromCtx(ctx)
+	return p != nil && p.WritesMemories
+}
+
 // tokenFromCtx returns the personal access token the request came in on; nil for a session or setup pass.
 func tokenFromCtx(ctx context.Context) *PersonalAccessToken {
 	p, _ := ctx.Value(tokenCtxKey).(*PersonalAccessToken)

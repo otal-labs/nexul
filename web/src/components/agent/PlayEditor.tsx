@@ -13,6 +13,7 @@ import { ComposerSection, InlineSelect } from "@/components/autoplay/ComposerCon
 import { EditorFooter, UnfoldedEditor } from "@/components/agent/UnfoldedEditor";
 import { PlayRunStatsSection } from "@/components/agent/PlayRunStatsSection";
 import { PlayInputsField } from "@/components/play/PlayInputsField";
+import { PlayMemoriesSwitch } from "@/components/play/PlayMemoriesSwitch";
 import { PlayNeedsField } from "@/components/play/PlayNeedsField";
 import { menuItemClass } from "@/components/MenuItem";
 import { playLabelError, useUpdatePlay } from "@/hooks/PlayHooks";
@@ -136,6 +137,7 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
       <ComposerSection title="Nexul tools">
         <InlineSelect label="Nexul tools" value={toolset} options={PLAY_TOOLSET_OPTIONS} onChange={(value) => setValue("toolset", value as PlayToolset, { shouldDirty: true })} disabled={formState.disabled} />
         <p className="text-xs text-muted-foreground">{PLAY_TOOLSET_HINTS[toolset]}</p>
+        {toolset === "tickets_docs" && <PlayMemoriesSwitch control={control} />}
       </ComposerSection>
       <ComposerSection title="Projects">
         <PlayProjectsPicker excluded={excluded} onChange={(next) => setValue("excluded_project_ids", next, { shouldDirty: true })} disabled={!!formState.disabled} />

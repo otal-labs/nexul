@@ -9,14 +9,15 @@ const FIELD_LABELS: Record<string, string> = {
   excluded_project_ids: "Excluded projects",
   repository: "Works in",
   toolset: "Nexul tools",
+  writes_memories: "Writes memories",
   inputs: "Inputs",
 };
 
-const ENABLED: Record<string, string> = { true: "On", false: "Off" };
+const ON_OFF: Record<string, string> = { true: "On", false: "Off" };
 
 // The server sends a value as stored: "true", a stage key, a comma-joined list of project ids.
 const readValue = (field: string, value: string, projectName: (id: string) => string): string => {
-  if (field === "enabled") return ENABLED[value] ?? value;
+  if (field === "enabled" || field === "writes_memories") return ON_OFF[value] ?? value;
   if (field === "show_when_stage") return PLAY_STAGE_LABELS[value as PlayStage] ?? value;
   if (field === "repository") return PLAY_REPOSITORY_LABELS[value as PlayRepository] ?? value;
   if (field === "toolset") return PLAY_TOOLSET_LABELS[value as PlayToolset] ?? value;

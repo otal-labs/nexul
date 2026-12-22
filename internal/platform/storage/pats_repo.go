@@ -34,21 +34,22 @@ func (r *PATsRepo) Create(ctx context.Context, p *auth.PersonalAccessToken, evts
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		err := r.q.WithTx(tx).CreatePAT(ctx, sqlcgen.CreatePATParams{
-			ID:            p.ID,
-			UserID:        p.UserID,
-			Name:          p.Name,
-			TokenHash:     p.TokenHash,
-			Prefix:        p.Prefix,
-			CreatedAt:     p.CreatedAt.Unix(),
-			ComputerID:    p.ComputerID,
-			OauthClientID: p.OAuthClientID,
-			RefreshHash:   sql.NullString{String: p.RefreshHash, Valid: p.RefreshHash != ""},
-			ExpiresAt:     nullUnixPtr(p.ExpiresAt),
-			Toolset:       cmp.Or(string(p.Toolset), string(mcptool.ToolsetFull)),
-			AskTools:      ask,
-			ProjectIds:    projects,
-			RunComputerID: p.RunComputerID,
-			RunTrailID:    p.RunTrailID,
+			ID:             p.ID,
+			UserID:         p.UserID,
+			Name:           p.Name,
+			TokenHash:      p.TokenHash,
+			Prefix:         p.Prefix,
+			CreatedAt:      p.CreatedAt.Unix(),
+			ComputerID:     p.ComputerID,
+			OauthClientID:  p.OAuthClientID,
+			RefreshHash:    sql.NullString{String: p.RefreshHash, Valid: p.RefreshHash != ""},
+			ExpiresAt:      nullUnixPtr(p.ExpiresAt),
+			Toolset:        cmp.Or(string(p.Toolset), string(mcptool.ToolsetFull)),
+			AskTools:       ask,
+			ProjectIds:     projects,
+			RunComputerID:  p.RunComputerID,
+			RunTrailID:     p.RunTrailID,
+			WritesMemories: boolToInt(p.WritesMemories),
 		})
 		if err != nil {
 			return fmt.Errorf("insert pat %s: %w", p.ID, classifyWriteErr(err))
@@ -217,18 +218,19 @@ func askToolsJSON(tools []string) (string, error) {
 
 func toPAT(row sqlcgen.PersonalAccessToken) (*auth.PersonalAccessToken, error) {
 	p := &auth.PersonalAccessToken{
-		ID:            row.ID,
-		UserID:        row.UserID,
-		Name:          row.Name,
-		TokenHash:     row.TokenHash,
-		Prefix:        row.Prefix,
-		CreatedAt:     time.Unix(row.CreatedAt, 0).UTC(),
-		ComputerID:    row.ComputerID,
-		OAuthClientID: row.OauthClientID,
-		RefreshHash:   row.RefreshHash.String,
-		Toolset:       mcptool.Toolset(row.Toolset),
-		RunComputerID: row.RunComputerID,
-		RunTrailID:    row.RunTrailID,
+		ID:             row.ID,
+		UserID:         row.UserID,
+		Name:           row.Name,
+		TokenHash:      row.TokenHash,
+		Prefix:         row.Prefix,
+		CreatedAt:      time.Unix(row.CreatedAt, 0).UTC(),
+		ComputerID:     row.ComputerID,
+		OAuthClientID:  row.OauthClientID,
+		RefreshHash:    row.RefreshHash.String,
+		Toolset:        mcptool.Toolset(row.Toolset),
+		RunComputerID:  row.RunComputerID,
+		RunTrailID:     row.RunTrailID,
+		WritesMemories: row.WritesMemories != 0,
 	}
 	// An unreadable list refuses the token rather than letting it skip its gate.
 	if err := json.Unmarshal([]byte(row.AskTools), &p.AskTools); err != nil {
