@@ -21,6 +21,7 @@
   "auto_play.sweep_finished",
   "auto_play.sweep_started",
   "auto_play.updated",
+  "automation.changed",
   "botwebhook.created",
   "botwebhook.deleted",
   "botwebhook.restored",

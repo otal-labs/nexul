@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/agent"
 	"github.com/otal-labs/nexul/internal/auth"
+	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/botwebhook"
 	"github.com/otal-labs/nexul/internal/calendar"
@@ -274,6 +275,7 @@ var liveRules = map[string]liveRule{
 	plays.TopicQueueResumed:              playRunFrame,
 	plays.TopicGoalUpdated:               goalFrame,
 	plays.TopicPipelineChanged:           pipelineFrame,
+	automations.TopicChanged:             automationFrame,
 	plays.TopicPipelineRunUpdated:        pipelineRunFrame,
 	plays.TopicPipelineGateWaiting:       pipelineRunFrame,
 	plays.TopicPipelineSentBack:          pipelineRunFrame,
@@ -1021,6 +1023,11 @@ var goalFrame = prepared(func(a liveAudience, p plays.GoalChangedEvent) liveChec
 // pipelineFrame reaches whoever reads the workspace's plays, as its pipelines do.
 var pipelineFrame = perPerson(func(ctx context.Context, a liveAudience, p plays.PipelineChangedEvent) bool {
 	return p.WorkspaceID != "" && a.access.Require(ctx, p.WorkspaceID, permissions.PlaysRead) == nil
+})
+
+// automationFrame reaches whoever reads the workspace's automations.
+var automationFrame = perPerson(func(ctx context.Context, a liveAudience, p automations.ChangedEvent) bool {
+	return p.WorkspaceID != "" && a.access.Require(ctx, p.WorkspaceID, permissions.AutomationsRead) == nil
 })
 
 // pipelineRunFrame reaches whoever reads the ticket the pipeline is on.

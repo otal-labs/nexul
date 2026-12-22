@@ -11,6 +11,7 @@ import type { SocketAddress } from "@nexul/client-core/socketAddress";
 import { accessReviewFollower } from "@/hooks/AccessReviewHooks";
 import { accessGridFollower } from "@/hooks/AccessGridHooks";
 import { authFollower, getMeKey } from "@/hooks/AuthHooks";
+import { automationFollower } from "@/hooks/AutomationVersionHooks";
 import { backupFollower } from "@/hooks/BackupHooks";
 import { botwebhookFollower } from "@/hooks/BotwebhookHooks";
 import { calendarFollower } from "@/hooks/CalendarHooks";
@@ -138,6 +139,7 @@ const followers: LiveFollower[] = [
   authFollower,
   passkeyFollower,
   gitHubLinkFollower,
+  automationFollower,
   botwebhookFollower,
   importFollower,
   invitationFollower,

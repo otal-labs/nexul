@@ -8,6 +8,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -43,11 +44,11 @@ type VersionsRepo interface {
 	// InsertActive inserts v as active — only valid for the very first version, with no history to repoint.
 	InsertActive(ctx context.Context, v *Version) error
 	// ReplacePending stores v as the one pending version, discarding whatever pending version preceded it.
-	ReplacePending(ctx context.Context, v *Version) error
+	ReplacePending(ctx context.Context, v *Version, events ...eventbus.OutboxEvent) error
 	// FillSource sets a version's source when it kept none, so shipped code that is unchanged still reads as its file.
 	FillSource(ctx context.Context, versionID, source string) error
 	// Activate repoints automationID's active version to versionID, moving the prior active version to inactive.
-	Activate(ctx context.Context, automationID, versionID string) (*Version, error)
+	Activate(ctx context.Context, automationID, versionID string, events ...eventbus.OutboxEvent) (*Version, error)
 	Get(ctx context.Context, automationID, versionID string) (*Version, error)
 	ListByAutomation(ctx context.Context, automationID string) ([]Version, error)
 	// ListSummaries is ListByAutomation without each version's code and source, newest first.
@@ -74,7 +75,8 @@ func NewVersionsService(repo VersionsRepo, automations Repo, perm PermissionGate
 
 // Push lands code as a pending version; it never activates itself, so the diff against active catches mistakes.
 func (s *VersionsService) Push(ctx context.Context, actorID, automationID, code, source, message string) (*Version, error) {
-	if _, err := requireOn(ctx, s.perm, s.automations, actorID, automationID, permissions.AutomationsWrite); err != nil {
+	a, err := requireOn(ctx, s.perm, s.automations, actorID, automationID, permissions.AutomationsWrite)
+	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(code) == "" {
@@ -90,7 +92,7 @@ func (s *VersionsService) Push(ctx context.Context, actorID, automationID, code,
 		Status:       VersionPending,
 		CreatedAt:    s.now().UTC(),
 	}
-	if err := s.repo.ReplacePending(ctx, v); err != nil {
+	if err := s.repo.ReplacePending(ctx, v, changed(a.WorkspaceID, a.ID, actorID)); err != nil {
 		return nil, fmt.Errorf("push version for automation %s: %w", automationID, err)
 	}
 	return v, nil
@@ -98,13 +100,14 @@ func (s *VersionsService) Push(ctx context.Context, actorID, automationID, code,
 
 // Activate repoints the active version to versionID, the one operation behind both the merge and rollback endpoints.
 func (s *VersionsService) Activate(ctx context.Context, actorID, automationID, versionID string) (*Version, error) {
-	if _, err := requireOn(ctx, s.perm, s.automations, actorID, automationID, permissions.AutomationsWrite); err != nil {
+	a, err := requireOn(ctx, s.perm, s.automations, actorID, automationID, permissions.AutomationsWrite)
+	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(versionID) == "" {
 		return nil, fmt.Errorf("%w: version id is required", apperrs.ErrInvalid)
 	}
-	v, err := s.repo.Activate(ctx, automationID, versionID)
+	v, err := s.repo.Activate(ctx, automationID, versionID, changed(a.WorkspaceID, a.ID, actorID))
 	if err != nil {
 		return nil, fmt.Errorf("activate version %s for automation %s: %w", versionID, automationID, err)
 	}

@@ -1525,6 +1525,26 @@
       "auto_play"
     ]
   },
+  "automation.changed": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string"
+      },
+      "automation_id": {
+        "type": "string",
+        "description": "The automation made, changed or deleted; empty when the workspace's secrets changed."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "Who changed it; empty when its own code did as it connected."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id"
+    ]
+  },
   "botwebhook.created": {
     "type": "object",
     "properties": {

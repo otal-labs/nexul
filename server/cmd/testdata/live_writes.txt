@@ -60,19 +60,19 @@ POST /api/automation-hosts/self/logs silent a report from a browser, a host or a
 POST /api/automation-hosts/self/managers silent a report from a browser, a host or a service; the pages read it when opened
 POST /api/automation-hosts/self/remove gap the automations pages keep the old automation, version, secret or host
 DELETE /api/automation-hosts/{id} gap the automations pages keep the old automation, version, secret or host
-DELETE /api/automation-secrets/{name} gap the automations pages keep the old automation, version, secret or host
-PUT /api/automation-secrets/{name} gap the automations pages keep the old automation, version, secret or host
-POST /api/automations gap the automations pages keep the old automation, version, secret or host
-DELETE /api/automations/{id} gap the automations pages keep the old automation, version, secret or host
-PATCH /api/automations/{id}/config gap the automations pages keep the old automation, version, secret or host
+DELETE /api/automation-secrets/{name} live automation.changed
+PUT /api/automation-secrets/{name} live automation.changed
+POST /api/automations live automation.changed
+DELETE /api/automations/{id} live automation.changed
+PATCH /api/automations/{id}/config live automation.changed
 POST /api/automations/{id}/dry-run silent a check: it answers what the code would do and saves nothing
-PATCH /api/automations/{id}/enabled gap the automations pages keep the old automation, version, secret or host
-PATCH /api/automations/{id}/host gap the automations pages keep the old automation, version, secret or host
-DELETE /api/automations/{id}/token gap the automations pages keep the old automation, version, secret or host
-POST /api/automations/{id}/token gap the automations pages keep the old automation, version, secret or host
-POST /api/automations/{id}/versions gap the automations pages keep the old automation, version, secret or host
-POST /api/automations/{id}/versions/{versionID}/merge gap the automations pages keep the old automation, version, secret or host
-POST /api/automations/{id}/versions/{versionID}/rollback gap the automations pages keep the old automation, version, secret or host
+PATCH /api/automations/{id}/enabled live automation.changed
+PATCH /api/automations/{id}/host live automation.changed
+DELETE /api/automations/{id}/token live automation.changed
+POST /api/automations/{id}/token live automation.changed
+POST /api/automations/{id}/versions live automation.changed
+POST /api/automations/{id}/versions/{versionID}/merge live automation.changed
+POST /api/automations/{id}/versions/{versionID}/rollback live automation.changed
 PATCH /api/booking-page gap the person's other tabs keep the old booking page
 POST /api/booking-pages/{slug}/bookings live meeting.created
 POST /api/bookings/{id}/cancel live meeting.cancelled

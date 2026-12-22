@@ -8,6 +8,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -22,25 +23,28 @@ type AutomationSecretsRepo struct {
 }
 
 // Set upserts name's value, encrypting before it reaches SQL; created_at is preserved across a replace.
-func (r *AutomationSecretsRepo) Set(ctx context.Context, workspaceID, name, value string, now time.Time) error {
+func (r *AutomationSecretsRepo) Set(ctx context.Context, workspaceID, name, value string, now time.Time, events ...eventbus.OutboxEvent) error {
 	enc, err := crypto.Encrypt(r.encKey, []byte(value))
 	if err != nil {
 		return fmt.Errorf("encrypt secret %s: %w", name, err)
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		return classifyWriteErr(r.q.WithTx(tx).SetAutomationSecret(ctx, sqlcgen.SetAutomationSecretParams{
+		if err := r.q.WithTx(tx).SetAutomationSecret(ctx, sqlcgen.SetAutomationSecretParams{
 			WorkspaceID: workspaceID, Name: name, Value: enc, CreatedAt: now.Unix(), UpdatedAt: now.Unix(),
-		}))
+		}); err != nil {
+			return classifyWriteErr(err)
+		}
+		return insertOutboxRows(ctx, tx, events)
 	})
 }
 
 // Delete removes name. Deleting a name that was never set is a no-op.
-func (r *AutomationSecretsRepo) Delete(ctx context.Context, workspaceID, name string) error {
+func (r *AutomationSecretsRepo) Delete(ctx context.Context, workspaceID, name string, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if err := r.q.WithTx(tx).DeleteAutomationSecret(ctx, sqlcgen.DeleteAutomationSecretParams{WorkspaceID: workspaceID, Name: name}); err != nil {
 			return fmt.Errorf("delete secret %s: %w", name, err)
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, events)
 	})
 }
 

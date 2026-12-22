@@ -9,6 +9,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/automations"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -20,7 +21,7 @@ type AutomationsRepo struct {
 	q  *sqlcgen.Queries
 }
 
-func (r *AutomationsRepo) Create(ctx context.Context, a *automations.Automation) error {
+func (r *AutomationsRepo) Create(ctx context.Context, a *automations.Automation, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		subs, err := json.Marshal(a.Subscriptions)
 		if err != nil {
@@ -30,7 +31,7 @@ func (r *AutomationsRepo) Create(ctx context.Context, a *automations.Automation)
 		if err != nil {
 			return err
 		}
-		return classifyWriteErr(r.q.WithTx(tx).CreateAutomation(ctx, sqlcgen.CreateAutomationParams{
+		err = r.q.WithTx(tx).CreateAutomation(ctx, sqlcgen.CreateAutomationParams{
 			ID:             a.ID,
 			WorkspaceID:    a.WorkspaceID,
 			Name:           a.Name,
@@ -48,7 +49,11 @@ func (r *AutomationsRepo) Create(ctx context.Context, a *automations.Automation)
 			HostID:         nullStringPtr(a.HostID),
 			CreatedAt:      a.CreatedAt.Unix(),
 			UpdatedAt:      a.UpdatedAt.Unix(),
-		}))
+		})
+		if err != nil {
+			return classifyWriteErr(err)
+		}
+		return insertOutboxRows(ctx, tx, events)
 	})
 }
 
@@ -109,7 +114,7 @@ func (r *AutomationsRepo) ListHealth(ctx context.Context, ids []string, since ti
 	return out, nil
 }
 
-func (r *AutomationsRepo) Update(ctx context.Context, a *automations.Automation) error {
+func (r *AutomationsRepo) Update(ctx context.Context, a *automations.Automation, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		subs, err := json.Marshal(a.Subscriptions)
 		if err != nil {
@@ -141,11 +146,11 @@ func (r *AutomationsRepo) Update(ctx context.Context, a *automations.Automation)
 		if n == 0 {
 			return apperrs.ErrNotFound
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, events)
 	})
 }
 
-func (r *AutomationsRepo) Delete(ctx context.Context, id string) error {
+func (r *AutomationsRepo) Delete(ctx context.Context, id string, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteAutomation(ctx, id)
 		if err != nil {
@@ -154,7 +159,7 @@ func (r *AutomationsRepo) Delete(ctx context.Context, id string) error {
 		if n == 0 {
 			return apperrs.ErrNotFound
 		}
-		return nil
+		return insertOutboxRows(ctx, tx, events)
 	})
 }
 

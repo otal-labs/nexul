@@ -5,7 +5,9 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { getAutomationsKey } from "@/hooks/AutomationHooks";
+import { getAutomationSecretsKey } from "@/hooks/AutomationSecretHooks";
 import { getHistoryKey } from "@/hooks/HistoryHooks";
+import type { LiveFollower } from "@/lib/live";
 import type { AutomationVersion, AutomationVersionDiff } from "@/models/AutomationVersion";
 
 export const getAutomationVersionDiffKey = "getAutomationVersionDiff";
@@ -52,4 +54,17 @@ export const useRollbackAutomationVersion = (automationId: string) => {
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
+};
+
+// The frame names the automation, or none for the workspace's secrets, so only what shows that one is read again.
+export const automationFollower: LiveFollower = {
+  "automation.changed": ({ workspace_id, automation_id }: { workspace_id: string; automation_id?: string }, { client }) => {
+    if (!automation_id) return client.invalidateQueries({ queryKey: [getAutomationSecretsKey, { workspace_id }] });
+    return Promise.all([
+      client.invalidateQueries({ queryKey: [getAutomationsKey, workspace_id] }),
+      client.invalidateQueries({ queryKey: ["getAutomation", automation_id] }),
+      client.invalidateQueries({ queryKey: [getAutomationVersionDiffKey, automation_id] }),
+      client.invalidateQueries({ queryKey: [getHistoryKey, automationHistoryUrl(automation_id)] }),
+    ]);
+  },
 };
