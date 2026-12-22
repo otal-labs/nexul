@@ -437,6 +437,7 @@ func TestUninstall_Purge_DeletesALeftoverCredentialAndSaysSo(t *testing.T) {
 func TestInstallHost_WhileAnotherCommandRuns_IsRefused(t *testing.T) {
 	th := newTestHost(t)
 	withVersion(t, "v0.2.1")
+	th.answerInMemory()
 	release, err := th.onlyOne(t.Context(), "nexul install runner")
 	require.NoError(t, err)
 	defer release()
