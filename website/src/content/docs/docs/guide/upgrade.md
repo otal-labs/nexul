@@ -9,7 +9,7 @@ An upgrade swaps the binary of every Nexul service on the machine and restarts e
 
 ## Before you upgrade
 
-- **Free disk.** An upgrade copies the database twice and compacts it once (see [below](#what-happens-to-the-database)), so it refuses to start unless three times the database's size plus 64 MB is free beside it, and says how much is missing. The five snapshots kept can take up to five times the database. `du -h /data/nexul/data/nexul.db` shows the size with the default install directory.
+- **Free disk.** An upgrade copies the database twice and compacts it once (see [below](#what-happens-to-the-database)), so it refuses to start unless three times the database's size plus 64 MB is free beside it, and says how much is missing. A `data/backups/` folder on another disk needs the same there. The five snapshots kept can take up to five times the database. `du -h /data/nexul/data/nexul.db` shows the size with the default install directory.
 - **Time.** The rehearsal, the snapshot, the migrations and the compaction each take seconds per gigabyte. On a 1.7 GB database the rehearsal took 9 seconds while the old release kept serving, and the new server served 14 seconds after the restart, 71 migrations and the compaction included; the file shrank to 956 MB.
 - **What changes.** Read the [upgrade notes](#upgrade-notes) below and the release's notes, linked from **Instance version**. A change to who may do what applies as soon as the new server starts.
 
@@ -69,6 +69,8 @@ Before it stops the running server, the upgrade has the new release migrate a co
 `nexul upgrade` then waits up to three minutes for the upgraded server to pass its readiness check, `GET /readyz`, which answers only once the server has read its migrated database. A server that shows the web app but can't read its database doesn't pass. When it doesn't, the upgrade goes back by itself: it stops the new server, puts the snapshot back if a migration had changed the database, starts the release from before, and fails naming what went wrong. The database it replaced stays in `data/backups/` as `failed-upgrade-<time>.db` to look into; nothing removes it, so delete it once you no longer need it. The other services stay on their release throughout. Only when going back fails too does the error give the snapshot folder and the `nexul upgrade --version` command to finish by hand.
 
 After the migrations, a server whose database is at least a quarter free space, and at least 64 MB of it, compacts the file before it serves. That gives the disk back after an upgrade that deleted much, and takes seconds per gigabyte.
+
+One server uses a database at a time. A second one, on another port or in a second container on the same data folder, stops and names the process that has it, and so does a second `nexul upgrade` while one is running. A crash never leaves the database locked.
 
 An older server refuses to start on a database a newer one has migrated. Its error names the snapshot to restore. There are no downgrade migrations: the snapshot is the way back. Everything written after the upgrade (tickets, messages, docs, settings) is not in the snapshot and is gone once you restore it, so roll back as soon as you know you need to.
 

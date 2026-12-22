@@ -1,6 +1,7 @@
 package install
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 )
 
 // The kinds of unit a machine runs.
@@ -101,6 +106,31 @@ func (u Unit) describe() string {
 	}
 	return "Nexul automations host " + u.Host
 }
+
+// onlyOne takes this machine's services for one nexul command, named as to whoever is refused meanwhile. The system
+// lets go of them with the process, so a command that was killed never keeps the next one out.
+func (h *Host) onlyOne(ctx context.Context, as string) (release func(), err error) {
+	if err := os.MkdirAll(h.Paths.UnitRoot, 0o755); err != nil {
+		return nil, fmt.Errorf("create %s: %w", h.Paths.UnitRoot, err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, onlyOneWait)
+	defer cancel()
+	lock, err := osfile.Acquire(ctx, h.lockPath(), as)
+	if held := (*osfile.HeldError)(nil); errors.As(err, &held) {
+		return nil, fmt.Errorf("%s is changing this machine's services; run this again when it is done", held.By)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return sync.OnceFunc(func() {
+		_ = lock.Release() //nolint:errcheck // closing a file; the process ending lets go of it anyway
+	}), nil
+}
+
+func (h *Host) lockPath() string { return filepath.Join(h.Paths.UnitRoot, "nexul.lock") }
+
+// onlyOneWait covers the moment a command that starts itself again outside its service still holds the services.
+const onlyOneWait = 5 * time.Second
 
 // saveUnit writes the unit's env file and record, both 0600 because the env holds its secrets.
 func (h *Host) saveUnit(u Unit) error {

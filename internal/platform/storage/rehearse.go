@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 )
 
 // Rehearsal is what migrating a copy of a database found: how many migrations ran, how long they took, and the
@@ -29,8 +31,10 @@ func Rehearse(ctx context.Context, dbPath, version string) (r Rehearsal, err err
 		return r, fmt.Errorf("no database at %s: %w", dbPath, err)
 	}
 	dir := filepath.Join(filepath.Dir(dbPath), "backups")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return r, fmt.Errorf("create %s: %w", dir, err)
+	if !exists(dir) { // root rehearses, and the server's own user writes its snapshot here next
+		if err := errors.Join(os.MkdirAll(dir, 0o700), osfile.CopyOwner(filepath.Dir(dbPath), dir)); err != nil {
+			return r, fmt.Errorf("create %s: %w", dir, err)
+		}
 	}
 	// A rehearsal killed halfway leaves a copy as large as the database; nothing else removes it.
 	stale, err := filepath.Glob(filepath.Join(dir, rehearsalPrefix+"*"))

@@ -28,12 +28,12 @@ func mustLoadConfig() *config.Config {
 
 // bootstrapStore swaps in a staged restore, opens the SQLite database, runs migrations, and derives the at-rest
 // encryption key. restored is how the swap went, nil when none was staged.
-func bootstrapStore(cfg *config.Config, logger *slog.Logger, gate *startGate) (store *storage.Store, encKey []byte, restored *backups.RestoreOutcome) {
+func bootstrapStore(cfg *config.Config, lock *storage.DatabaseLock, logger *slog.Logger, gate *startGate) (store *storage.Store, encKey []byte, restored *backups.RestoreOutcome) {
 	backupDir := filepath.Join(filepath.Dir(cfg.DBPath), "backups")
 	// Before the database is opened, so no connection holds the file a restore replaces (ADR 0229).
-	restored, err := storage.ApplyPendingRestore(context.Background(), cfg.DBPath, backupDir)
+	restored, err := storage.ApplyPendingRestore(context.Background(), lock, backupDir)
 	if err != nil {
-		fail(fmt.Errorf("apply the staged restore: %w", err))
+		fail(err)
 	}
 	db, err := storage.OpenDB(cfg.DBPath)
 	if err != nil {

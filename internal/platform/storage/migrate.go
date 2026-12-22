@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -59,8 +60,12 @@ func MigrateWithBackup(db *sql.DB, dir, version string, progress func(done, tota
 		return 0, err
 	}
 	if len(pending) == 0 {
-		// A kill after the last migration's commit leaves the marker, and the next upgrade would go back to this one's snapshot.
-		return 0, clearUpgradeMarker(dir)
+		// A kill after the last migration's commit leaves the marker, and the next upgrade would go back to this one's
+		// snapshot. A folder that can't be written to is no reason to keep a healthy server down.
+		if err := clearUpgradeMarker(dir); err != nil {
+			slog.Warn("a finished upgrade's marker stays; until it is gone, a later upgrade that fails goes back too far", "error", err)
+		}
+		return 0, nil
 	}
 	if progress == nil {
 		progress = func(int, int) {}
@@ -79,8 +84,13 @@ func MigrateWithBackup(db *sql.DB, dir, version string, progress func(done, tota
 // upgradeMarker names the snapshot an upgrade started from and how many migrations it held, until the upgrade ends.
 const upgradeMarker = "upgrade-in-progress"
 
+// clearUpgradeMarker removes the marker if there is one: on a read-only folder even removing nothing is refused.
 func clearUpgradeMarker(dir string) error {
-	if err := os.Remove(filepath.Join(dir, upgradeMarker)); err != nil && !os.IsNotExist(err) {
+	marker := filepath.Join(dir, upgradeMarker)
+	if !exists(marker) {
+		return nil
+	}
+	if err := os.Remove(marker); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("clear the upgrade marker: %w", err)
 	}
 	return nil

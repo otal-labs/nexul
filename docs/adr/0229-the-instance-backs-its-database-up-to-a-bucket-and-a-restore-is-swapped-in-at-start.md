@@ -49,6 +49,16 @@ server starts on the database it had. A start never opens an empty instance wher
 path and a `before-restore-*` or `failed-upgrade-*` file in the folder, it refuses and names the file.
 `nexul server restore <file>` stages a file the same way.
 
+**One process at a time.** Those rules hold for one start or one rollback, not for two at once: a start that has found
+the database in place opens an empty one if a rollback moves it a moment later. So a server takes a lock beside the
+database, `nexul.db.lock`, before it swaps anything and keeps it until it exits, and a rollback holds it while it runs.
+Whoever comes second waits ten seconds, then stops and names the holder. That also keeps a second server, on another
+port or in a second container, off the same database, which ADR 0013 assumes. The kernel drops the lock with the
+process, so a crash or a power cut never blocks a start; the file itself stays and means nothing. Staging a restore
+works beside a running server, so it takes a second lock, `nexul.db.restore-lock`, that a start holds only while it
+swaps. On a file system without locks the server logs that and runs. What root writes here for the service gets the
+owner of the folder, so a command killed halfway leaves nothing the service cannot open.
+
 **Confirmation and who.** A restore needs the backup's own name typed back, checked in the use-case, and a new
 permission, `instance:restore`, which only an Owner holds until a role is given it: changing the settings does not
 give the restore.

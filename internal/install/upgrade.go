@@ -71,12 +71,20 @@ func (h *Host) Upgrade(ctx context.Context, target string) error {
 	if len(units) == 0 {
 		return errors.New("nothing of Nexul is installed on this machine; run nexul install")
 	}
+	release, err := h.onlyOne(ctx, "nexul upgrade")
+	if err != nil {
+		return err
+	}
+	defer release()
+	if units, err = h.loadUnits(); err != nil { // as the command that had the services before this one left them
+		return err
+	}
 	tag, err := h.resolveTarget(ctx, target)
 	if err != nil {
 		return err
 	}
 	if tag != version.Version {
-		return h.switchBinary(ctx, tag)
+		return h.switchBinary(ctx, tag, release)
 	}
 
 	h.printf("Upgrading Nexul to %s\n\n", tag)
@@ -174,7 +182,7 @@ func (h *Host) upgradeServer(ctx context.Context, u Unit, tag string) (string, e
 
 // checkUpgradeRoom refuses an upgrade the disk cannot hold: the snapshot before the migrations, the rehearsal's copy
 // and the compaction after them each take up to the database's size, and running out halfway turns an upgrade into an
-// outage.
+// outage. A backups folder on another disk holds the first two there, and the database an upgrade that fails sets aside.
 func (h *Host) checkUpgradeRoom(dbPath string) error {
 	var size int64
 	for _, suffix := range []string{"", "-wal"} {
@@ -185,13 +193,20 @@ func (h *Host) checkUpgradeRoom(dbPath string) error {
 	if size == 0 {
 		return nil
 	}
-	free, err := h.DiskFree(filepath.Dir(dbPath))
-	if err != nil {
-		return fmt.Errorf("read the free space beside %s: %w", dbPath, err)
+	need := 3*size + 64<<20
+	dirs := []string{filepath.Dir(dbPath)}
+	if backups := filepath.Join(dirs[0], "backups"); fileExists(backups) {
+		dirs = append(dirs, backups)
 	}
-	if need := 3*size + 64<<20; free < need {
-		return fmt.Errorf("the upgrade needs %s free beside %s, for a snapshot, a rehearsal copy and a compaction of the database, and %s is free; nothing was changed",
-			humanBytes(need), filepath.Dir(dbPath), humanBytes(free))
+	for _, dir := range dirs {
+		free, err := h.DiskFree(dir)
+		if err != nil {
+			return fmt.Errorf("read the free space in %s: %w", dir, err)
+		}
+		if free < need {
+			return fmt.Errorf("the upgrade needs %s free in %s, for the copies of the database it makes, and %s is free; nothing was changed",
+				humanBytes(need), dir, humanBytes(free))
+		}
 	}
 	return nil
 }
@@ -350,8 +365,9 @@ func (h *Host) resolveTarget(ctx context.Context, target string) (string, error)
 	return rel.Tag, nil
 }
 
-// switchBinary replaces this binary with tag's and re-executes the upgrade under it.
-func (h *Host) switchBinary(ctx context.Context, tag string) error {
+// switchBinary replaces this binary with tag's and re-executes the upgrade under it, which takes the services again
+// for itself.
+func (h *Host) switchBinary(ctx context.Context, tag string, release func()) error {
 	exe, err := h.executable()
 	if err != nil {
 		return err
@@ -364,6 +380,7 @@ func (h *Host) switchBinary(ctx context.Context, tag string) error {
 	if h.upgradeReport != "" {
 		args = append(args, "--report", h.upgradeReport)
 	}
+	release()
 	return h.Reexec(exe, args)
 }
 
@@ -406,7 +423,11 @@ func (h *Host) Uninstall(ctx context.Context, purge, yes bool) error {
 		return err
 	}
 	h.printf("\n")
-
+	release, err := h.onlyOne(ctx, "nexul uninstall")
+	if err != nil {
+		return err
+	}
+	defer release()
 	// Hosts first, while the server they tell about their removal is still up.
 	for _, u := range slices.Backward(units) {
 		if err := h.step(u.Name, func() (string, error) { return h.removeUnit(ctx, u) }); err != nil {
@@ -469,6 +490,7 @@ func (h *Host) removeFiles(dir string, purge bool) (string, error) {
 		}
 	}
 	_ = os.Remove(filepath.Dir(h.Paths.Config)) //nolint:errcheck // removes the config directory only when nothing else lives in it
+	_ = os.Remove(h.lockPath())                 //nolint:errcheck // still held; whoever waits on it sees it gone and takes a new one
 	_ = os.Remove(h.Paths.UnitRoot)             //nolint:errcheck // removes the unit root only when nothing else lives in it
 	kept := ""
 	if h.GOOS == "windows" {

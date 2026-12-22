@@ -44,7 +44,7 @@ func rollbackCommand(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	keptAs, err := storage.RollBackUpgrade(dbPath, version.Version, since)
+	keptAs, err := storage.RollBackUpgrade(context.Background(), dbPath, version.Version, since)
 	if err != nil {
 		return err
 	}

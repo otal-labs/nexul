@@ -54,7 +54,7 @@ func restoreCommand(args []string, in io.Reader, out io.Writer) error {
 		}
 	}
 	req := backups.RestoreRequest{Name: filepath.Base(fs.Arg(0)), SHA256: cp.SHA256, RequestedAt: time.Now().UTC()}
-	if err := storage.StageRestore(*dbPath, cp.Path, req); err != nil {
+	if err := storage.StageRestore(context.Background(), *dbPath, cp.Path, req); err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintln(out, "Staged. The server swaps it in the next time it starts.") //nolint:errcheck // best-effort: the exit code says it worked

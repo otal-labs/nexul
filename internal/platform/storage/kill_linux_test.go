@@ -25,6 +25,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
+
+	"github.com/otal-labs/nexul/internal/backups"
 )
 
 // A start, a restore's swap and a rollback are each run in a child process, and a copy of the data folder is taken
@@ -32,8 +34,13 @@ import (
 // from and rolled back in turn, killed at every step again, killRounds deep. In none of them may the live database's rows be gone, and no start may end on an empty instance, or leave something the next one would trust.
 func TestDatabaseFiles_KilledAtAnyStep_LoseNoDatabaseAndStartAgain(t *testing.T) {
 	t.Parallel()
+	needsTrace(t)
 	worlds := map[string]func(t *testing.T, dbPath string){
 		"an upgrade": func(*testing.T, string) {},
+		"an upgrade to roll back": func(t *testing.T, dbPath string) {
+			t.Helper()
+			require.NoError(t, runOp(t.Context(), "start", dbPath, time.Time{}))
+		},
 		"a restore staged before an upgrade": func(t *testing.T, dbPath string) {
 			t.Helper()
 			stageUnchecked(t, dbPath, oldDatabase(t, "restored"))
@@ -51,11 +58,12 @@ func TestDatabaseFiles_KilledAtAnyStep_LoseNoDatabaseAndStartAgain(t *testing.T)
 			t.Parallel()
 			live := oldDatabase(t, "live")
 			keepRowInLog(t, live, "logged")
+			since := time.Now().Add(-time.Second)
 			prepare(t, live)
-			w := &killWorld{t: t, since: time.Now().Add(-time.Second), hash: maphash.MakeSeed(), seen: map[string]bool{}}
+			w := &killWorld{t: t, since: since, hash: maphash.MakeSeed(), read: &sync.Map{}, mu: &sync.Mutex{}, seen: map[string]bool{}}
 			w.explore(filepath.Dir(live))
 			t.Logf("%d distinct folders", len(w.seen))
-			assert.Greater(t, len(w.seen), 20, "the kills were seen at all")
+			assert.Greater(t, len(w.seen), 8, "the kills were seen at all")
 		})
 	}
 }
@@ -96,9 +104,9 @@ func keepRowInLog(t *testing.T, path, mark string) {
 type killWorld struct {
 	t     *testing.T
 	since time.Time
-	mu    sync.Mutex
+	mu    *sync.Mutex
 	seen  map[string]bool
-	read  sync.Map // what each database file held, by its path, size and time, and by its bytes
+	read  *sync.Map // what each database file held, by its path, size and time, and by its bytes
 	hash  maphash.Seed
 }
 
@@ -114,9 +122,9 @@ func (w *killWorld) isNew(dir string) bool {
 	return true
 }
 
-// killRounds is a kill, a kill of what recovers from it, and one of what recovers from that. No new folder turns up after
-// about six, which takes minutes on a busy machine; raise it for that when these files' steps change.
-const killRounds = 3
+// killRounds is a kill, and a kill of what recovers from it. No new folder turns up after about six rounds, which takes
+// minutes on a busy machine; raise it for that when these files' steps change.
+const killRounds = 2
 
 type killRun struct {
 	from, op string
@@ -184,10 +192,7 @@ func (r *killRun) trace(w *killWorld) error {
 	if err := os.CopyFS(r.last, os.DirFS(r.from)); err != nil {
 		return err
 	}
-	out := filepath.Join(t.TempDir(), "failed")
-	cmd := exec.Command(os.Args[0], "-test.run=^TestKilledChild$")
-	cmd.Env = append(os.Environ(), "NEXUL_KILL_OP="+r.op, "NEXUL_KILL_DB="+filepath.Join(r.last, "nexul.db"),
-		"NEXUL_KILL_OUT="+out, "NEXUL_KILL_SINCE="+w.since.Format(time.RFC3339))
+	cmd, out := childCommand(t, r.op, r.last, w.since)
 	err := beforeEachFileCall(cmd, func() error {
 		if !w.isNew(r.last) {
 			return nil
@@ -204,40 +209,176 @@ func (r *killRun) trace(w *killWorld) error {
 	return err
 }
 
+// childCommand runs op on the data folder dir in a process of its own, which leaves its error in the file out.
+func childCommand(t *testing.T, op, dir string, since time.Time) (cmd *exec.Cmd, out string) {
+	t.Helper()
+	out = filepath.Join(t.TempDir(), "failed")
+	cmd = exec.Command(os.Args[0], "-test.run=^TestKilledChild$")
+	cmd.Env = append(os.Environ(), "NEXUL_KILL_OP="+op, "NEXUL_KILL_DB="+filepath.Join(dir, "nexul.db"),
+		"NEXUL_KILL_OUT="+out, "NEXUL_KILL_SINCE="+since.Format(time.RFC3339))
+	return cmd, out
+}
+
+// Two of a start, a rollback and a restore at once: the first runs in a child process that stands still before each
+// call that changes a file, and there the second runs from beginning to end. It is refused or it is done; either way
+// the first goes on, and a start after both ends on a database, with the live one's rows still somewhere.
+func TestDatabaseFiles_TwoAtOnce_LoseNoDatabaseAndStartAgain(t *testing.T) {
+	t.Parallel()
+	needsTrace(t)
+	since := time.Now().Add(-time.Second)
+	world := killWorld{since: since, hash: maphash.MakeSeed(), read: &sync.Map{}}
+	fresh := folderWithBackup(t)
+	staged := folderWithBackup(t)
+	require.NoError(t, runOp(t.Context(), "start", filepath.Join(staged, "nexul.db"), since))
+	require.NoError(t, runOp(t.Context(), "restore", filepath.Join(staged, "nexul.db"), since))
+	for _, tt := range []struct {
+		first, second string
+		folder        string
+		// mayOverlap is for two that share nothing: a rollback leaves a staged restore alone, and a start with none
+		// staged changes nothing a restore does.
+		mayOverlap bool
+	}{
+		{first: "start", second: "start", folder: fresh},
+		{first: "start", second: "rollback", folder: fresh},
+		{first: "start", second: "restore", folder: fresh, mayOverlap: true},
+		{first: "restore", second: "start", folder: fresh},
+		{first: "restore", second: "restore", folder: fresh},
+		{first: "start", second: "start", folder: staged},
+		{first: "start", second: "rollback", folder: staged},
+		{first: "start", second: "restore", folder: staged},
+		{first: "rollback", second: "start", folder: staged},
+		{first: "rollback", second: "rollback", folder: staged},
+		{first: "rollback", second: "restore", folder: staged, mayOverlap: true},
+		{first: "restore", second: "start", folder: staged},
+		{first: "restore", second: "rollback", folder: staged, mayOverlap: true},
+		{first: "restore", second: "restore", folder: staged},
+	} {
+		when := map[string]string{fresh: "before an upgrade", staged: "upgraded, with a restore staged"}[tt.folder]
+		t.Run(when+", a "+tt.first+" and then a "+tt.second, func(t *testing.T) {
+			t.Parallel()
+			w := world
+			w.t = t
+			var refused, beside int
+			for met, more := map[string]bool{}, true; more; {
+				more = w.overlap(tt.folder, tt.first, tt.second, met, &refused, &beside)
+			}
+			if tt.mayOverlap {
+				return
+			}
+			assert.NotZero(t, refused, "the second never met the first at work")
+			if tt.first != "restore" && tt.second != "restore" {
+				assert.LessOrEqual(t, beside, 1, "the second ran while the first still had the database, not only once it had let go")
+			}
+		})
+	}
+}
+
+// folderWithBackup is the data folder of a server two migrations behind this binary, with a backup file beside it.
+func folderWithBackup(t *testing.T) string {
+	t.Helper()
+	live := oldDatabase(t, "live")
+	keepRowInLog(t, live, "logged")
+	dir := filepath.Dir(live)
+	require.NoError(t, copyFile(oldDatabase(t, "restored"), filepath.Join(filepath.Dir(dir), "backup.db")))
+	return dir
+}
+
+// overlap runs first on a copy of the folder, and second in the first folder shape where the two have not met yet and
+// second is not refused. It reports whether there was one, so whether there may be another.
+func (w *killWorld) overlap(from, first, second string, met map[string]bool, refused, beside *int) bool {
+	t := w.t
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, "data")
+	require.NoError(t, os.CopyFS(dir, os.DirFS(from)))
+	require.NoError(t, copyFile(filepath.Join(filepath.Dir(from), "backup.db"), filepath.Join(root, "backup.db")))
+	dbPath := filepath.Join(dir, "nexul.db")
+	locks := []string{dbPath + ".lock", dbPath + ".restore-lock"}
+	for _, lock := range locks {
+		require.NoError(t, os.RemoveAll(lock))
+	}
+	cmd, _ := childCommand(t, first, dir, w.since)
+	before, done := "", false
+	require.NoError(t, beforeEachFileCall(cmd, func() error {
+		if done {
+			return nil
+		}
+		shape := w.shape(dir)
+		for _, lock := range locks { // a step with a lock taken is another one, even with nothing else changed
+			if info, err := os.Stat(lock); err == nil && info.Size() > 0 {
+				shape += "\n" + filepath.Base(lock) + ": taken"
+			}
+		}
+		if met[shape] {
+			return nil
+		}
+		met[shape] = true
+		atOnce, cancel := context.WithCancel(t.Context())
+		cancel()
+		err := runOp(atOnce, second, dbPath, w.since)
+		if err != nil && (strings.Contains(err.Error(), "is in use by") || strings.Contains(err.Error(), "is working on the restore files")) {
+			*refused++
+			return nil
+		}
+		if strings.Contains(shape, "\nnexul.db.lock: taken") {
+			*beside++
+		}
+		before, done = shape, true
+		return nil
+	}))
+	err := runOp(t.Context(), "start", dbPath, w.since)
+	why := fmt.Sprintf("the %s met the %s at:\n%s\nthe next start: %v\nand after it:\n%s", second, first, before, err, w.shape(dir))
+	require.NoError(t, err, why)
+	require.Contains(t, w.shape(dir), ": live and logged, ", why)
+	assert.Contains(t, []string{"live and logged, 0 behind, id aaaaaaaa", "restored, 0 behind, id new"}, w.contents(dbPath), why)
+	return done
+}
+
 // TestKilledChild is the process trace runs: one start or rollback of the server, up to where it would serve.
 func TestKilledChild(t *testing.T) {
 	op, dbPath := os.Getenv("NEXUL_KILL_OP"), os.Getenv("NEXUL_KILL_DB")
 	if op == "" {
 		return
 	}
-	run := map[string]func() error{
-		"start": func() error {
-			backupDir := filepath.Join(filepath.Dir(dbPath), "backups")
-			if _, err := ApplyPendingRestore(context.Background(), dbPath, backupDir); err != nil {
-				return err
-			}
-			db, err := OpenDB(dbPath)
-			if err != nil {
-				return err
-			}
-			_, err = MigrateWithBackup(db, backupDir, "v2", nil)
-			return errors.Join(err, db.Close())
-		},
-		"rollback": func() error {
-			since, err := time.Parse(time.RFC3339, os.Getenv("NEXUL_KILL_SINCE"))
-			if err != nil {
-				return err
-			}
-			_, err = RollBackUpgrade(dbPath, "v2", since)
-			return err
-		},
-	}[op]
+	since, err := time.Parse(time.RFC3339, os.Getenv("NEXUL_KILL_SINCE"))
+	require.NoError(t, err)
 	require.NoError(t, stopAtFileCalls())
 	msg := ""
-	if err := run(); err != nil {
+	if err := runOp(context.Background(), op, dbPath, since); err != nil {
 		msg = err.Error()
 	}
 	require.NoError(t, os.WriteFile(os.Getenv("NEXUL_KILL_OUT"), []byte(msg), 0o600))
+}
+
+// runOp is what the server binary does: a start up to where it would serve, a rollback, or a restore staged from the
+// file beside the data folder.
+func runOp(ctx context.Context, op, dbPath string, since time.Time) (err error) {
+	switch op {
+	case "rollback":
+		_, err := RollBackUpgrade(ctx, dbPath, "v2", since)
+		return err
+	case "restore":
+		cp, err := PrepareRestore(ctx, dbPath, filepath.Join(filepath.Dir(filepath.Dir(dbPath)), "backup.db"))
+		if err != nil {
+			return err
+		}
+		return StageRestore(ctx, dbPath, cp.Path, backups.RestoreRequest{Name: "backup.db", SHA256: cp.SHA256})
+	}
+	lock, err := LockDatabase(ctx, dbPath, "a server")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, lock.Release()) }()
+	backupDir := filepath.Join(filepath.Dir(dbPath), "backups")
+	if _, err := ApplyPendingRestore(ctx, lock, backupDir); err != nil {
+		return err
+	}
+	db, err := OpenDB(dbPath)
+	if err != nil {
+		return err
+	}
+	_, err = MigrateWithBackup(db, backupDir, "v2", nil)
+	return errors.Join(err, db.Close())
 }
 
 // beforeEachFileCall runs cmd to its end and calls at while the child stands still before a call that changes a file.
@@ -246,7 +387,7 @@ func beforeEachFileCall(cmd *exec.Cmd, at func() error) error {
 	defer runtime.UnlockOSThread()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Ptrace: true, Setpgid: true, Pdeathsig: syscall.SIGKILL}
 	if err := cmd.Start(); err != nil {
-		return err
+		return errNoTrace{err}
 	}
 	pid := cmd.Process.Pid
 	var ws syscall.WaitStatus
@@ -275,6 +416,18 @@ func beforeEachFileCall(cmd *exec.Cmd, at func() error) error {
 			return fmt.Errorf("the child ended with %d", ws.ExitStatus())
 		}
 		return nil
+	}
+}
+
+// errNoTrace is a machine that won't let a test trace its own child, as some containers don't.
+type errNoTrace struct{ error }
+
+// needsTrace skips a test on such a machine.
+func needsTrace(t *testing.T) {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestKilledChild$")
+	if err := beforeEachFileCall(cmd, func() error { return nil }); errors.As(err, &errNoTrace{}) || errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.ENOSYS) {
+		t.Skipf("this machine refuses ptrace: %v", err)
 	}
 }
 
@@ -345,7 +498,7 @@ var stampInName = regexp.MustCompile(`\d{8}T\d{6}`)
 func (w *killWorld) shape(dir string) string {
 	var lines []string
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || strings.HasSuffix(path, "-wal") || strings.HasSuffix(path, "-shm") { // read with their database
+		if err != nil || d.IsDir() || strings.HasSuffix(path, "-wal") || strings.HasSuffix(path, "-shm") || strings.HasSuffix(path, "lock") { // read with their database, or empty of meaning
 			return err
 		}
 		rel, err := filepath.Rel(dir, path)

@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -8,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 )
 
 // failedUpgradePrefix names a database an upgrade was rolled back from, kept so the failure can be looked into. It is
@@ -21,8 +24,13 @@ const rollbackSuffix = ".rollback"
 // moved past it, and returns the name the database it replaced is kept under in the backups folder. The snapshot is
 // the one an interrupted start left its marker on, else the newest one version's start took since since (zero: none
 // counts), whose marker is gone once its migrations committed. It returns "" when the upgrade never committed a
-// migration, so there is nothing to undo. No server may have the database open.
-func RollBackUpgrade(dbPath, version string, since time.Time) (keptAs string, err error) {
+// migration, so there is nothing to undo. It refuses while a server or another rollback has the database.
+func RollBackUpgrade(ctx context.Context, dbPath, version string, since time.Time) (keptAs string, err error) {
+	lock, err := LockDatabase(ctx, dbPath, "nexul-server rollback")
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, lock.Release()) }()
 	dir := filepath.Join(filepath.Dir(dbPath), "backups")
 	staged := dbPath + rollbackSuffix
 	if err := refuseMidSwap(dbPath); err != nil {
@@ -41,7 +49,7 @@ func RollBackUpgrade(dbPath, version string, since time.Time) (keptAs string, er
 			return "", err
 		}
 	}
-	if err := copyFile(snapshot, staged); err != nil {
+	if err := errors.Join(copyFile(snapshot, staged), makeLike(dbPath, staged)); err != nil {
 		discardCopy(staged)
 		return "", err
 	}
@@ -73,13 +81,26 @@ func resumeRollBack(dbPath, dir string) (keptAs string, err error) {
 	return keptAs, finishRollBack(dbPath+rollbackSuffix, dbPath, dir)
 }
 
+// makeLike gives path the owner and mode of like, before it takes its place: root runs a rollback, and the service's
+// own user opens what it leaves, also when it is killed before anything hands the files over.
+func makeLike(like, path string) error {
+	info, err := os.Stat(like)
+	if err != nil {
+		return err
+	}
+	return errors.Join(os.Chmod(path, info.Mode().Perm()), osfile.CopyOwner(like, path))
+}
+
 // guardEmpty stops a start from making an empty database at dbPath while the real one sits beside it: it finishes a
 // rollback cut short between its renames, and refuses when a database was set aside and nothing took its place.
 func guardEmpty(dbPath, dir string) error {
 	staged := dbPath + rollbackSuffix
 	if exists(dbPath) {
 		// A rollback killed before its swap leaves a copy that no longer holds everything once this start serves.
-		if err := os.Remove(staged); err != nil && !os.IsNotExist(err) {
+		if !exists(staged) {
+			return nil
+		}
+		if err := os.Remove(staged); err != nil {
 			return fmt.Errorf("remove a rollback's unused copy: %w", err)
 		}
 		return nil
@@ -129,7 +150,7 @@ func startSnapshot(dir, version string, since time.Time, applied int) (string, e
 }
 
 func finishRollBack(staged, dbPath, dir string) error {
-	if err := os.Rename(staged, dbPath); err != nil {
+	if err := osfile.Rename(staged, dbPath); err != nil {
 		return fmt.Errorf("put the snapshot back: %w", err)
 	}
 	if err := syncDir(filepath.Dir(dbPath)); err != nil {

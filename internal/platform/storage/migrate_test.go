@@ -263,6 +263,21 @@ func TestPruneBackups_AcrossReleases_KeepsTheNewestByTheTimeInTheName(t *testing
 	assert.Equal(t, append(older[1:], newest), names, "the oldest by time goes, whatever its version sorts as")
 }
 
+// A server with nothing to migrate only reads the backups folder, which may be on a disk that is read-only by now.
+func TestMigrateWithBackup_NothingPendingAndTheMarkerCannotBeRemoved_StillStarts(t *testing.T) {
+	db := newTestDB(t)
+	dir := filepath.Join(t.TempDir(), "backups")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, upgradeMarker), []byte("nexul-v1.db\n1\n"), 0o600))
+	require.NoError(t, os.Chmod(dir, 0o555))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(dir, 0o755)) })
+
+	applied, err := MigrateWithBackup(db, dir, "v2", nil)
+
+	require.NoError(t, err)
+	assert.Zero(t, applied)
+}
+
 func TestFreeName_TakenThisSecond_IsNotHandedOutAgain(t *testing.T) {
 	dir := t.TempDir()
 	first := freeName(dir, failedUpgradePrefix)
