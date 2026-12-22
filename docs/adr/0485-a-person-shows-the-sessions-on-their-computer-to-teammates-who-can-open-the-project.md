@@ -43,4 +43,6 @@ laptop and a work one differ); showing a two-project session to readers of eithe
 (it knows nothing of the threads before it, needs a rule for what removes a row, and one missed write shows a private title,
 where the id can't be missed). Were T3 Code to name threads as Nexul does, theirs would be hidden, not Nexul's shown.
 
+`team_sessions` on `computer_list` adds 55 characters to `tools/list`, and the budget rises by them.
+
 Amends ADR 0401. Decided 2026-12-22.
