@@ -146,14 +146,14 @@ func (s *Service) view(ctx context.Context, st Settings) (View, error) {
 	}, nil
 }
 
-// Update saves the settings; it needs instance:write and a key that unlocks sso, and refuses a provider it cannot reach,
+// Update saves the settings; it needs instance:write and a key that unlocks sso, except to only turn SSO-only off, and refuses a provider it cannot reach,
 // a secret reference that does not resolve, a role nobody may join as, or SSO-only with no Owner passkey to fall back on.
 func (s *Service) Update(ctx context.Context, p Patch) (View, error) {
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return View{}, err
 	}
 	if !s.unlocked(ctx) {
-		return View{}, errNeedsLicense
+		return s.turnOnlyOff(ctx, p)
 	}
 	sm, err := s.cfg.SAML.GetSAML(ctx)
 	if err != nil {
@@ -185,6 +185,27 @@ func (s *Service) Update(ctx context.Context, p Patch) (View, error) {
 		return View{}, err
 	}
 	return s.view(ctx, next)
+}
+
+// turnOnlyOff is Update without a key that unlocks sso: it saves a patch that only turns a stored SSO-only off, checking
+// nothing about the provider, and refuses every other.
+func (s *Service) turnOnlyOff(ctx context.Context, p Patch) (View, error) {
+	if !p.onlyTurnsOff() {
+		return View{}, errNeedsLicense
+	}
+	st, err := s.cfg.Repo.Get(ctx)
+	if err != nil {
+		return View{}, err
+	}
+	if !st.Only {
+		return View{}, errNeedsLicense
+	}
+	st.Only, st.UpdatedBy, st.UpdatedAt = false, actorID(ctx), s.cfg.Now()
+	evt := s.changed(ChangedEvent{DisplayName: st.DisplayName, IssuerURL: st.IssuerURL, ChangedBy: st.UpdatedBy}, st.UpdatedAt)
+	if err := s.cfg.Repo.Set(ctx, st, evt); err != nil {
+		return View{}, err
+	}
+	return s.view(ctx, st)
 }
 
 // save stores next; turning SSO-only on also signs out everyone the switch now refuses: whoever did not sign in through

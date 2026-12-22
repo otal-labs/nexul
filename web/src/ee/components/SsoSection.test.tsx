@@ -72,7 +72,7 @@ beforeEach(() => {
 
 describe("SsoSection", () => {
   it("says it needs a license, keeps the saved settings in view and offers no way to change them, only to remove them", async () => {
-    serve(sso({ unlocked: false, active: false, only: true }));
+    serve(sso({ unlocked: false, active: false }));
     renderSection();
 
     expect(await screen.findByText(/saved settings stay/)).toBeInTheDocument();
@@ -81,6 +81,17 @@ describe("SsoSection", () => {
     expect(screen.queryByRole("button", { name: /^(Set up OpenID Connect|Set up SAML|Edit provider)$/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove provider" }), "a lapsed key never traps a provider in place").toBeInTheDocument();
+  });
+
+  it("keeps a switch that is stored on in view without a license, so it can be turned off", async () => {
+    serve(sso({ unlocked: false, active: false, only: true }));
+    mocks.put.mockResolvedValue({ data: sso({ unlocked: false, active: false, only: false }) });
+    const user = userEvent.setup();
+    renderSection();
+
+    await user.click(await screen.findByRole("switch", { name: "Only single sign-on" }));
+
+    expect(mocks.put).toHaveBeenCalledWith("/api/instance/sso", { only: false });
   });
 
   it("offers setup once the license unlocks it", async () => {

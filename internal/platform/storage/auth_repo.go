@@ -250,7 +250,7 @@ func (r *UsersRepo) SetAccountStatus(ctx context.Context, id string, status auth
 		if err := protectLastActiveOwner(ctx, q, user, status); err != nil {
 			return err
 		}
-		return keepOwnerPasskey(ctx, q, func() error { return setAccountStatus(ctx, tx, q, user, status, events) })
+		return keepOwnerPasskey(ctx, q, anotherOwnersNeeds, func() error { return setAccountStatus(ctx, tx, q, user, status, events) })
 	})
 }
 
@@ -561,7 +561,7 @@ func (r *SettingsRepo) Set(ctx context.Context, instanceURL string) (auth.Settin
 	return r.update(ctx, "set settings", func(q *sqlcgen.Queries) (int64, error) {
 		var n int64
 		// A passkey works on the domain it was made on, so moving the instance to another one leaves it without any.
-		err := keepOwnerPasskey(ctx, q, func() (err error) {
+		err := keepOwnerPasskey(ctx, q, turnSwitchOffFirst, func() (err error) {
 			n, err = q.SetInstanceURL(ctx, sqlcgen.SetInstanceURLParams{InstanceUrl: instanceURL, UpdatedAt: time.Now().Unix()})
 			return err
 		})

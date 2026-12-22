@@ -27,6 +27,7 @@ func TestSSORepo_SAMLSettings_SealTheKeyAndRoundTrip(t *testing.T) {
 		SPKey: "-----BEGIN PRIVATE KEY-----\nsecret\n-----END PRIVATE KEY-----\n", SPCertificate: "-----BEGIN CERTIFICATE-----",
 		UpdatedBy: "u-1", UpdatedAt: time.Unix(1_000, 0).UTC(),
 	}
+	ownerPasskey(t, s, "owner")
 	require.NoError(t, s.SSO.SetSAML(ctx, want, eventbus.OutboxEvent{ID: "e1", Topic: sso.TopicSAMLChanged, Payload: sso.SAMLChangedEvent{}}))
 
 	got, err = s.SSO.GetSAML(ctx)
@@ -65,6 +66,7 @@ func TestSSORepo_TurnOnSAMLOnly_EndsEverySessionOutsideSSOButTheKeptUsers(t *tes
 		require.NoError(t, s.Sessions.CreateSession(ctx, &ses))
 	}
 	st := sso.SAMLSettings{IdP: sso.IdPMetadata{EntityID: "https://idp.example.com"}, DisplayName: "Acme", Only: true, SPKey: "k"}
+	ownerPasskey(t, s, "owner")
 
 	require.NoError(t, s.SSO.TurnOnSAMLOnly(ctx, st, []string{"owner"}, eventbus.OutboxEvent{ID: "e1", Topic: sso.TopicSAMLChanged, Payload: sso.SAMLChangedEvent{Only: true}}))
 

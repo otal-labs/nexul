@@ -103,6 +103,11 @@ type SAMLPatch struct {
 	Only           *bool   `json:"only"`
 }
 
+// onlyTurnsOff is Patch.onlyTurnsOff for the SAML settings.
+func (p SAMLPatch) onlyTurnsOff() bool {
+	return p.Only != nil && !*p.Only && p == SAMLPatch{Only: p.Only}
+}
+
 const (
 	defaultEmailAttribute = "email"
 	// maxMetadata caps fetched and uploaded metadata; an IdP's own is a few tens of kilobytes.

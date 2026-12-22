@@ -81,7 +81,8 @@ func (s *Service) samlView(ctx context.Context, st SAMLSettings) (SAMLView, erro
 	return v, nil
 }
 
-// UpdateSAML saves the SAML provider; it needs instance:write and a key that unlocks sso, and refuses it while an OpenID
+// UpdateSAML saves the SAML provider; it needs instance:write and a key that unlocks sso, except to only turn SSO-only
+// off, and refuses it while an OpenID
 // Connect provider is saved, metadata that does not name a provider, a role nobody may join as, or SSO-only with no
 // Owner passkey to fall back on. The first save makes Nexul's key pair; a patch that changes nothing writes nothing.
 func (s *Service) UpdateSAML(ctx context.Context, p SAMLPatch) (SAMLView, error) {
@@ -89,7 +90,7 @@ func (s *Service) UpdateSAML(ctx context.Context, p SAMLPatch) (SAMLView, error)
 		return SAMLView{}, err
 	}
 	if !s.unlocked(ctx) {
-		return SAMLView{}, errNeedsLicense
+		return s.turnSAMLOnlyOff(ctx, p)
 	}
 	oidc, err := s.cfg.Repo.Get(ctx)
 	if err != nil {
@@ -123,6 +124,26 @@ func (s *Service) UpdateSAML(ctx context.Context, p SAMLPatch) (SAMLView, error)
 		return SAMLView{}, err
 	}
 	return s.samlView(ctx, next)
+}
+
+// turnSAMLOnlyOff is turnOnlyOff for the SAML settings.
+func (s *Service) turnSAMLOnlyOff(ctx context.Context, p SAMLPatch) (SAMLView, error) {
+	if !p.onlyTurnsOff() {
+		return SAMLView{}, errNeedsLicense
+	}
+	st, err := s.cfg.SAML.GetSAML(ctx)
+	if err != nil {
+		return SAMLView{}, err
+	}
+	if !st.Only {
+		return SAMLView{}, errNeedsLicense
+	}
+	st.Only, st.UpdatedBy, st.UpdatedAt = false, actorID(ctx), s.cfg.Now()
+	evt := s.samlChanged(SAMLChangedEvent{DisplayName: st.DisplayName, EntityID: st.IdP.EntityID, ChangedBy: st.UpdatedBy}, st.UpdatedAt)
+	if err := s.cfg.SAML.SetSAML(ctx, st, evt); err != nil {
+		return SAMLView{}, err
+	}
+	return s.samlView(ctx, st)
 }
 
 func (s *Service) spKeyPair(ctx context.Context, now time.Time) (string, string, error) {

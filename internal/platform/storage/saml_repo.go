@@ -72,11 +72,19 @@ func (r *SSORepo) SetSAML(ctx context.Context, s sso.SAMLSettings, evts ...event
 		return err
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		if err := r.q.WithTx(tx).SetSAMLSettings(ctx, params); err != nil {
-			return fmt.Errorf("set saml settings: %w", err)
+		q := r.q.WithTx(tx)
+		if err := needOwnerPasskey(ctx, q, func() error { return setSAML(ctx, q, params) }); err != nil {
+			return err
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
+}
+
+func setSAML(ctx context.Context, q *sqlcgen.Queries, params sqlcgen.SetSAMLSettingsParams) error {
+	if err := q.SetSAMLSettings(ctx, params); err != nil {
+		return fmt.Errorf("set saml settings: %w", err)
+	}
+	return nil
 }
 
 // TurnOnSAMLOnly saves the settings and ends every session not started through single sign-on outside keepUsers', with
@@ -88,8 +96,8 @@ func (r *SSORepo) TurnOnSAMLOnly(ctx context.Context, s sso.SAMLSettings, keepUs
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		if err := q.SetSAMLSettings(ctx, params); err != nil {
-			return fmt.Errorf("set saml settings: %w", err)
+		if err := needOwnerPasskey(ctx, q, func() error { return setSAML(ctx, q, params) }); err != nil {
+			return err
 		}
 		revoked, err := endSessionsOutsideSSO(ctx, q, keepUsers)
 		if err != nil {

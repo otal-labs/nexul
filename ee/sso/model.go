@@ -74,6 +74,10 @@ type Patch struct {
 	Only         *bool   `json:"only"`
 }
 
+// onlyTurnsOff reports a patch that switches SSO-only off and changes nothing else, the one save a lapsed license lets
+// through: the stored switch still holds an instance Owner to a passkey, so turning it off can't wait for a key.
+func (p Patch) onlyTurnsOff() bool { return p.Only != nil && !*p.Only && p == Patch{Only: p.Only} }
+
 // Account is the user an identity resolved to.
 type Account struct {
 	UserID string

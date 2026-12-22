@@ -23,7 +23,9 @@ Provisioning people from the provider and several providers at once are out; SAM
   Google and Discord callbacks, and passkeys other than an instance Owner's. It can be turned on only while an instance
   Owner holds a passkey, so a provider that breaks never locks the instance out. While it is on, no change takes the
   last one that works on the instance's domain: not deleting it, closing its account or moving that sign-in, nor moving
-  the instance to another domain. Invitations keep the provider the person
+  the instance to another domain; and each write that stores the switch as on asks for one again, in its transaction.
+  The stored switch counts while a lapsed license has it off, since a renewed one puts it back, so turning it off, and
+  nothing else, is saved without a license. Invitations keep the provider the person
   picks to create their account; their later sign-ins go through the provider, matched by email. Turning it on ends,
   in the same transaction, every session not started through single sign-on except the instance Owners'; a session
   records how it started, and a phone's inherits the mark from the session that issued its connect code. Personal

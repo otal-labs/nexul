@@ -73,7 +73,7 @@ func (r *PasskeysRepo) RenamePasskey(ctx context.Context, userID, id, name strin
 func (r *PasskeysRepo) DeletePasskey(ctx context.Context, userID, id string, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		return keepOwnerPasskey(ctx, q, func() error {
+		return keepOwnerPasskey(ctx, q, addAnotherPasskey, func() error {
 			n, err := q.DeletePasskey(ctx, sqlcgen.DeletePasskeyParams{ID: id, UserID: userID})
 			if err := affectedOne(n, err, "delete passkey "+id); err != nil {
 				return err
@@ -83,10 +83,18 @@ func (r *PasskeysRepo) DeletePasskey(ctx context.Context, userID, id string, eve
 	})
 }
 
+// What lets a refused change through. A new passkey only ever works on the domain the instance is on, so it never helps
+// a move to another one.
+const (
+	addAnotherPasskey  = "add another one, or turn off Only single sign-on first"
+	anotherOwnersNeeds = "another instance Owner needs one, or turn off Only single sign-on first"
+	turnSwitchOffFirst = "turn off Only single sign-on first"
+)
+
 // keepOwnerPasskey runs change, and refuses it when it takes away the last passkey an instance Owner could sign in with
 // while single sign-on is the only way in (ADR 0186): a provider that then breaks would lock everyone out. The stored
-// switch counts even while a lapsed license has it off, since a renewed one turns it back on.
-func keepOwnerPasskey(ctx context.Context, q *sqlcgen.Queries, change func() error) error {
+// switch counts even while a lapsed license has it off, since a renewed one turns it back on. wayOut ends the refusal.
+func keepOwnerPasskey(ctx context.Context, q *sqlcgen.Queries, wayOut string, change func() error) error {
 	only, err := q.CountSingleSignOnOnly(ctx)
 	if err != nil {
 		return fmt.Errorf("read the single sign-on switch: %w", err)
@@ -106,8 +114,35 @@ func keepOwnerPasskey(ctx context.Context, q *sqlcgen.Queries, change func() err
 		return err
 	}
 	if before > 0 && after == 0 {
-		return fmt.Errorf("%w: single sign-on is the only way in, and this would leave no instance Owner with a passkey that works; "+
-			"add another one, or turn off Only single sign-on first", apperrs.ErrConflict)
+		return fmt.Errorf("%w: single sign-on is the only way in, and this would leave no instance Owner with a passkey that works; %s", apperrs.ErrConflict, wayOut)
+	}
+	return nil
+}
+
+// needOwnerPasskey runs save, which stores the single sign-on settings, and refuses it when it turns the switch on with
+// no passkey an instance Owner could sign in with: the use-case asked before the write, and a save made from an older
+// read of the settings can turn it back on.
+func needOwnerPasskey(ctx context.Context, q *sqlcgen.Queries, save func() error) error {
+	before, err := q.CountSingleSignOnOnly(ctx)
+	if err != nil {
+		return fmt.Errorf("read the single sign-on switch: %w", err)
+	}
+	if err := save(); err != nil {
+		return err
+	}
+	after, err := q.CountSingleSignOnOnly(ctx)
+	if err != nil {
+		return fmt.Errorf("read the single sign-on switch: %w", err)
+	}
+	if before > 0 || after == 0 {
+		return nil
+	}
+	working, err := workingOwnerPasskeys(ctx, q)
+	if err != nil {
+		return err
+	}
+	if working == 0 {
+		return fmt.Errorf("%w: this would make single sign-on the only way in while no instance Owner has a passkey that works; add one under Profile, Passkeys first", apperrs.ErrConflict)
 	}
 	return nil
 }
