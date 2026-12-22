@@ -66,7 +66,8 @@ func (s *Service) ScheduleMessage(ctx context.Context, conversationID, authorID 
 	return m, nil
 }
 
-// PageScheduledMessages lists callerID's own scheduled messages in a conversation they read, soonest first.
+// PageScheduledMessages lists callerID's own scheduled messages in a conversation they read, soonest first; none to
+// someone viewing as them.
 func (s *Service) PageScheduledMessages(ctx context.Context, conversationID, callerID string, w paging.Window) ([]*ScheduledMessage, int, error) {
 	c, err := s.repo.GetConversation(ctx, conversationID)
 	if err != nil {
@@ -74,6 +75,9 @@ func (s *Service) PageScheduledMessages(ctx context.Context, conversationID, cal
 	}
 	if err := s.requireRead(ctx, c, callerID); err != nil {
 		return nil, 0, err
+	}
+	if identity.InView(ctx) {
+		return []*ScheduledMessage{}, 0, nil
 	}
 	return s.repo.PageScheduledMessages(ctx, c.ID, callerID, w)
 }

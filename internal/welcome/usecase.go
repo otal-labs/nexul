@@ -7,6 +7,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/welcomestep"
 )
 
@@ -22,10 +23,14 @@ func NewService(repo Repo, seams Seams) *Service {
 	return &Service{repo: repo, seams: seams, now: time.Now}
 }
 
-// Progress is userID's own progress, for the person themselves.
+// Progress is userID's own progress, for the person themselves; someone viewing as them gets no steps, and no wizard
+// that opens by itself.
 func (s *Service) Progress(ctx context.Context, userID string) (Progress, error) {
 	if userID == "" {
 		return Progress{}, apperrs.ErrUnauthorized
+	}
+	if identity.InView(ctx) {
+		return Progress{FirstRunDone: true, Steps: []Step{}}, nil
 	}
 	all, err := s.ProgressFor(ctx, []string{userID})
 	if err != nil {

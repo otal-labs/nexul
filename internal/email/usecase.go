@@ -245,8 +245,11 @@ func parseAddress(raw string) (string, error) {
 	return a.Address, nil
 }
 
-// Preference is the caller's own missed-item mail, off for someone who never set it.
+// Preference is the caller's own missed-item mail, off for someone who never set it and to someone viewing as them.
 func (s *Service) Preference(ctx context.Context, userID string) (Preference, error) {
+	if identity.InView(ctx) {
+		return Preference{Level: LevelOff, MailOn: s.Ready(ctx)}, nil
+	}
 	p, err := s.cfg.Repo.Preference(ctx, userID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return Preference{Level: LevelOff, MailOn: s.Ready(ctx)}, nil

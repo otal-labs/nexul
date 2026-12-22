@@ -10,6 +10,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -64,11 +65,15 @@ type BookingReceipt struct {
 	Link     string    `json:"link,omitempty"`
 }
 
-// MyBookingPage returns the caller's booking page, or the one they would start from, switched off, when they have none.
+// MyBookingPage returns the caller's booking page, or the one they would start from, switched off, when they have none
+// or when someone is viewing as them.
 func (s *Service) MyBookingPage(ctx context.Context) (*BookingPage, error) {
 	actor := actorID(ctx)
 	if actor == "" {
 		return nil, fmt.Errorf("%w: a booking page belongs to a person", apperrs.ErrUnauthorized)
+	}
+	if identity.InView(ctx) {
+		return s.defaultPage(ctx, actor)
 	}
 	p, err := s.repo.BookingPage(ctx, actor)
 	if errors.Is(err, apperrs.ErrNotFound) {

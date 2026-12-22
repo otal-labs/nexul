@@ -24,6 +24,12 @@ with enforcement.
 - **Personal things are not found.** Sign-in state, tokens and sessions (`/api/auth/` but `GET /api/auth/me`), personal
   computers (`/api/pairing/`, ADR 0146: no bypass reaches them, and `access` answers no computer permission to an
   actor with a viewer either), the inbox, and a connector's sign-in.
+- **What a person keeps to themselves is answered as if they had none**, where a page still asks for it: their
+  meetings, the messages they scheduled and have not sent, their booking page, their missed-item mail setting, their
+  Welcome steps, their GitHub account's repositories, a memory they have not published, and what names their computers.
+  In a view the caller's id is the member's, so a use-case never decides by comparing ids: it asks `identity.IsSelf`, or
+  `identity.InView` before it reads. A test sends every request the API has in a view of someone with one of each; none
+  may show it or write a row, and a read it cannot reach is listed there with why.
 - **One workspace.** Another workspace's routes are not found. In `access`, membership of any other workspace is not
   found and the person's workspace list holds only the viewed one, applied beside the request memo (ADR 0135), never
   written into it, because that memo also holds the check's own reads as the viewer. The switcher lists one

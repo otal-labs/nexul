@@ -36,13 +36,6 @@ func (e *CallNotesConflict) Unwrap() error { return apperrs.ErrConflict }
 // ErrorDetails gives the HTTP envelope the meeting as it is now, so the browser shows the other person's notes.
 func (e *CallNotesConflict) ErrorDetails() any { return e.Meeting }
 
-// inView says the caller is someone viewing Nexul as another member (ADR 0160), to whom a meeting, which only its
-// organiser and invitees see, is never shown (ADR 0232).
-func inView(ctx context.Context) bool {
-	a, ok := identity.ActorFromCtx(ctx)
-	return ok && a.Viewer != nil
-}
-
 // SaveCallNotes replaces a meeting's call notes; its organiser and everyone invited write them (ADR 0232). base is
 // the call_notes_at of the notes the saver read, nil when there were none: a save over notes saved since is refused
 // with a CallNotesConflict, so two people writing at once never lose each other's text. On a repeating meeting slot
@@ -147,7 +140,7 @@ func (s *Service) notesConflict(ctx context.Context, id string, slot *time.Time)
 // Find returns the meetings in a workspace the caller organises or is invited to whose title or call notes hold every
 // word, most recently changed first; a view as another member finds none.
 func (s *Service) Find(ctx context.Context, workspaceID string, words []string) ([]*Meeting, error) {
-	if len(words) == 0 || inView(ctx) {
+	if len(words) == 0 || identity.InView(ctx) {
 		return nil, nil
 	}
 	if err := s.gate.Require(ctx, workspaceID, permissions.Member); err != nil {

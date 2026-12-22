@@ -85,13 +85,12 @@ func (s *Service) Start(ctx context.Context, projectID string) (*Export, error) 
 	if err != nil {
 		return nil, fmt.Errorf("start export: %w", err)
 	}
-	return s.shaped(e, userID), nil
+	return s.shaped(e, true), nil
 }
 
 // Get is one export, for anyone who may export in its workspace; only its creator gets its download link.
 func (s *Service) Get(ctx context.Context, id string) (*Export, error) {
-	userID, err := callerID(ctx)
-	if err != nil {
+	if _, err := callerID(ctx); err != nil {
 		return nil, err
 	}
 	e, err := s.repo.Get(ctx, strings.TrimSpace(id))
@@ -101,13 +100,12 @@ func (s *Service) Get(ctx context.Context, id string) (*Export, error) {
 	if err := s.gate.Require(ctx, e.WorkspaceID, permissions.WorkspacesExport); err != nil {
 		return nil, fmt.Errorf("%w: export %s", apperrs.ErrNotFound, id)
 	}
-	return s.shaped(e, userID), nil
+	return s.shaped(e, identity.IsSelf(ctx, e.CreatedBy)), nil
 }
 
 // List is the workspace's latest exports, newest first.
 func (s *Service) List(ctx context.Context, workspaceID string) ([]*Export, error) {
-	userID, err := callerID(ctx)
-	if err != nil {
+	if _, err := callerID(ctx); err != nil {
 		return nil, err
 	}
 	if err := s.gate.Require(ctx, workspaceID, permissions.WorkspacesExport); err != nil {
@@ -118,7 +116,7 @@ func (s *Service) List(ctx context.Context, workspaceID string) ([]*Export, erro
 		return nil, fmt.Errorf("list exports: %w", err)
 	}
 	for i, e := range list {
-		list[i] = s.shaped(e, userID)
+		list[i] = s.shaped(e, identity.IsSelf(ctx, e.CreatedBy))
 	}
 	return list, nil
 }
@@ -157,11 +155,11 @@ func (s *Service) allowed(ctx context.Context, p Project) error {
 	return s.gate.Require(ctx, p.WorkspaceID, permissions.WorkspacesExport)
 }
 
-// shaped adds the download link for userID when the export is theirs and its file is still there.
-func (s *Service) shaped(e *Export, userID string) *Export {
+// shaped adds the download link when the reader is the export's creator and its file is still there.
+func (s *Service) shaped(e *Export, creator bool) *Export {
 	out := *e
 	out.DownloadURL = ""
-	if e.State == StateCompleted && e.CreatedBy == userID && e.ExpiresAt != nil && s.now().Before(*e.ExpiresAt) {
+	if creator && e.State == StateCompleted && e.ExpiresAt != nil && s.now().Before(*e.ExpiresAt) {
 		out.DownloadURL = "/api/exports/" + e.ID + "/download"
 	}
 	return &out

@@ -156,8 +156,7 @@ func readsDrafts(ctx context.Context) bool {
 
 // wrote says the caller saved the text, the one other reader an unpublished draft has.
 func wrote(ctx context.Context, authorID string) bool {
-	actor, _ := identity.ActorFromCtx(ctx)
-	return actor.ID != "" && actor.ID == authorID
+	return identity.IsSelf(ctx, authorID)
 }
 
 // asRead is m as the caller reads it: its published copy unless they read drafts, and a never-published draft for

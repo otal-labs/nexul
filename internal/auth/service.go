@@ -23,6 +23,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/freshdns"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/oauthx"
 	"github.com/otal-labs/nexul/internal/platform/opensocket"
@@ -684,7 +685,8 @@ func (s *Service) Me(ctx context.Context, userID string) (*OnboardingStatus, err
 		st.NeedsOwnerWizard = true
 		return st, nil
 	}
-	st.NeedsFirstLoginWizard = !user.FirstLoginDone
+	// Only the person finishes their first run: asked for in a view, it would hold the viewer in a wizard they can't save.
+	st.NeedsFirstLoginWizard = !user.FirstLoginDone && !identity.InView(ctx)
 	return st, nil
 }
 

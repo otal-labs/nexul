@@ -81,7 +81,7 @@ To see whether a person's roles give them too much or too little, view Nexul as 
 
 Viewing as someone needs the **View Nexul as another member** permission in that workspace. You can't view as yourself or as an Owner, who sees everything, and you can't view as someone who holds a permission you don't: Nexul says which one, since you couldn't tell what it gives them.
 
-A view is read only. A button the person can press is still there, but pressing it tells you changes are off, so nothing is done in their name. Live updates are off too: reload a page to see new changes. Their inbox, their devices and computers, and any direct message or private channel you aren't in yourself are never shown, and neither are their other workspaces; a page that depends on them comes up empty.
+A view is read only. A button the person can press is still there, but pressing it tells you changes are off, so nothing is done in their name. Live updates are off too: reload a page to see new changes. Their inbox, their devices and computers, and any direct message or private channel you aren't in yourself are never shown, and neither are their other workspaces, their meetings, the messages they've scheduled, their booking page or their email settings; a page that depends on them comes up empty.
 
 Press **Stop viewing** in the bar to leave. You land back on the page you started from. Nexul also ends the view by itself, and tells you why, if the person's roles change in a way that would no longer let you view them. Signing out ends it too.
 

@@ -22,7 +22,7 @@ type OpenEnrollment struct {
 
 // ListEnrollments returns the unused codes the caller may revoke: their own computers' codes and the runner codes
 // they made, plus those of a machine they manage and every runner code for the instance Owner. The server's own
-// calls, which are nobody, have none.
+// calls, which are nobody, have none, and someone viewing as them gets no code of their computers.
 func (s *Service) ListEnrollments(ctx context.Context) ([]OpenEnrollment, error) {
 	actor, ok := identity.ActorFromCtx(ctx)
 	if !ok || actor.ID == "" {
@@ -73,7 +73,7 @@ func (s *Service) RevokeEnrollment(ctx context.Context, id string) error {
 // server's own code, which has no maker, is nobody's to revoke.
 func (s *Service) mayRevoke(ctx context.Context, userID string, r reach, c *EnrollmentCode) bool {
 	if c.Personal() {
-		return c.OwnerUserID == userID
+		return identity.IsSelf(ctx, c.OwnerUserID)
 	}
 	if c.EnrolledBy == "" {
 		return false

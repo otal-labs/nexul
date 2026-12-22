@@ -38,7 +38,11 @@ func NewService(cfg Config) *Service {
 }
 
 // view is GitHub as the caller's own token shows it; a caller with no GitHub link gets the error saying how to connect.
+// Someone viewing as them never reads through their token.
 func (s *Service) view(ctx context.Context) (GitHubView, error) {
+	if identity.InView(ctx) {
+		return nil, fmt.Errorf("%w: another member's GitHub account is theirs alone", apperrors.ErrNotFound)
+	}
 	return s.cfg.People.GitHubView(ctx, actorID(ctx))
 }
 
@@ -130,7 +134,8 @@ func (s *Service) wizardWorkspaces(ctx context.Context, workspaceID string) ([]s
 }
 
 // ListRepos lists the repositories the caller's own GitHub account can open where the App is installed, whose
-// owner/name contains q; it never reads as the App or the connector (ADR 0147).
+// owner/name contains q; it never reads as the App or the connector (ADR 0147). Someone viewing as them gets none, and
+// their GitHub token is not read, since reading it may refresh and save it.
 func (s *Service) ListRepos(ctx context.Context, workspaceID, q string, refresh bool) ([]Repo, error) {
 	if _, err := s.wizardWorkspaces(ctx, workspaceID); err != nil {
 		return nil, err
@@ -138,6 +143,9 @@ func (s *Service) ListRepos(ctx context.Context, workspaceID, q string, refresh 
 	q = strings.ToLower(strings.TrimSpace(q))
 	if q != "" && utf8.RuneCountInString(q) < MinSearchLength {
 		return nil, fmt.Errorf("%w: q needs at least %d characters", apperrors.ErrInvalid, MinSearchLength)
+	}
+	if identity.InView(ctx) {
+		return []Repo{}, nil
 	}
 	v, err := s.view(ctx)
 	if err != nil {
@@ -241,8 +249,12 @@ func planSync(rows []Assignment, live []Installation) AccountSync {
 }
 
 // ListInstallations lists the installations the caller's own GitHub token sees, so another person's account never
-// appears, each with the caller's workspaces that use it: a project there attaches one of its repositories.
+// appears, each with the caller's workspaces that use it: a project there attaches one of its repositories. Someone
+// viewing as them gets none, as in ListRepos.
 func (s *Service) ListInstallations(ctx context.Context) ([]Installation, error) {
+	if identity.InView(ctx) {
+		return []Installation{}, nil
+	}
 	v, err := s.view(ctx)
 	if err != nil {
 		return nil, err
