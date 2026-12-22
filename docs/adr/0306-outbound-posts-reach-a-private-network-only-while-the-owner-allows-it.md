@@ -13,7 +13,11 @@ Decision:
 - **One rule for every outbound post a person aims.** `netguard.Outbound` decides each address: a public address
   always; link-local, where the cloud metadata service answers, never; this host (loopback), RFC 1918, unique local
   IPv6 and carrier-grade NAT space only while the Owner allows private-network targets; anything else (unspecified,
-  multicast, documentation and reserved space, IPv6 forms that embed an IPv4 address) never.
+  multicast, documentation and reserved space, IPv6 forms that embed an IPv4 address) never. The verdict is about the
+  address, not how it is written: a zone is dropped first, and an IPv6 address is public only inside 2000::/3.
+- **Metadata addresses outside link-local are refused by name.** AWS, Google Cloud, Scaleway, Oracle
+  Cloud and Akamai also answer on a unique local IPv6 address, Alibaba Cloud inside carrier-grade NAT space and Azure on
+  a public address, so `netguard` lists them; no setting opens them. A cloud missing from the list is a line to add.
 - **The address checked is the address connected to.** `netguard.OutboundDialer` checks in the dial's `Control`, after
   DNS and on every hop, so a name that answers a check with a public address and the dial with a private one is still
   refused. Neither client follows a redirect or uses a proxy, whose address would be the only one checked.
