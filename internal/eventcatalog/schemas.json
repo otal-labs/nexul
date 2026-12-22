@@ -2086,6 +2086,29 @@
       "removed_user_ids"
     ]
   },
+  "chat.conversation.read": {
+    "type": "object",
+    "properties": {
+      "user_id": {
+        "type": "string",
+        "description": "The person who read it, the only one it reaches."
+      },
+      "conversation_id": {
+        "type": "string"
+      },
+      "members_only": {
+        "type": "boolean",
+        "description": "Always true: what a person has read is never delivered to integrations or automations."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A person read a conversation up to its newest message. It reaches that person's own open apps alone; integrations and automations never receive it.",
+    "required": [
+      "user_id",
+      "conversation_id",
+      "members_only"
+    ]
+  },
   "chat.conversation.updated": {
     "type": "object",
     "properties": {
@@ -8886,6 +8909,25 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "required": [
       "notifications"
+    ]
+  },
+  "notification.read_changed": {
+    "type": "object",
+    "properties": {
+      "user_id": {
+        "type": "string",
+        "description": "The person whose inbox changed, the only one it reaches."
+      },
+      "members_only": {
+        "type": "boolean",
+        "description": "Always true: what a person has read is never delivered to integrations or automations."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A person marked notices in their inbox read or unread. It reaches that person's own open apps alone; integrations and automations never receive it.",
+    "required": [
+      "user_id",
+      "members_only"
     ]
   },
   "notification.shipped_digest_changed": {

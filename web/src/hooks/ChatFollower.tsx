@@ -13,6 +13,7 @@ import {
   markCachedMessageDeleted,
   renameCachedTicket,
   upsertCachedMessage,
+  zeroChatUnread,
 } from "@/hooks/ChatHooks";
 import { getScheduledMessagesKey } from "@/hooks/ScheduledMessageHooks";
 import { getActiveTrailsKey, type ActiveTargets } from "@/hooks/TrailHooks";
@@ -149,6 +150,8 @@ export const chatFollower: LiveFollower = {
     if (conversation.kind === "dm") return client.invalidateQueries({ queryKey: [getChatConversationsKey] });
     return refetch(client, [getChatConversationsKey, conversation.workspace_id]);
   },
+  // The viewer read it in another tab or on their phone.
+  "chat.conversation.read": ({ conversation_id }: { conversation_id: string }, { client }) => zeroChatUnread(client, conversation_id),
   "chat.conversation.updated": ({ workspace_id }: ConversationPlace, { client }) => refetch(client, [getChatConversationsKey, workspace_id]),
   "chat.conversation.members_changed": ({ workspace_id }: ConversationPlace, { client }) => refetchWorkspace(client, workspace_id),
   "chat.conversation.deleted": (deleted: ConversationDeleted, { client, navigate, location }) => {

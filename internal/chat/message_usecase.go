@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -691,6 +692,12 @@ func (s *Service) MarkRead(ctx context.Context, conversationID, userID string) e
 	}
 	if err := s.repo.MarkRead(ctx, conversationID, userID, s.now().UTC()); err != nil {
 		return fmt.Errorf("mark conversation %s read for user %s: %w", conversationID, userID, err)
+	}
+	if s.bus == nil {
+		return nil
+	}
+	if err := s.bus.Publish(ctx, TopicConversationRead, ConversationReadEvent{UserID: userID, ConversationID: conversationID, MembersOnly: true}); err != nil {
+		logging.FromCtx(ctx).Warn("publish conversation read", "conversation_id", conversationID, "error", err)
 	}
 	return nil
 }

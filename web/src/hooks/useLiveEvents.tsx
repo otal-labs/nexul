@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { hashKey, matchQuery, type QueryClient, type QueryFilters, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 
+import { cancelBursts } from "@nexul/client-core/afterBurst";
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 import { createLiveReplay, type LiveReplay } from "@nexul/client-core/liveReplay";
 import { LiveEventsClient, type LiveEventsClientOptions, type ServerFrame } from "@nexul/client-core/liveSocket";
@@ -237,6 +238,7 @@ export const useLiveEvents = (url: string | SocketAddress | null, opts: LiveEven
     return () => {
       unsubscribe();
       replay.stop();
+      cancelBursts();
       events.close();
     };
   }, [url, client]);

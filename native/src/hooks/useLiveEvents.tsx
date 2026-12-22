@@ -2,6 +2,7 @@ import { hashKey, matchQuery, useQueryClient, type QueryClient } from "@tanstack
 import { useEffect } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 
+import { cancelBursts } from "@nexul/client-core/afterBurst";
 import { createLiveReplay } from "@nexul/client-core/liveReplay";
 import { LiveEventsClient, type ServerFrame } from "@nexul/client-core/liveSocket";
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
@@ -81,6 +82,7 @@ export const useLiveEvents = () => {
       subscription.remove();
       close();
       replay.stop();
+      cancelBursts();
     };
   }, [host, client]);
 };

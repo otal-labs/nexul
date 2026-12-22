@@ -273,14 +273,14 @@ export const useDeleteMessage = (conversationId: string) => {
 };
 
 // Read now means none unread, so every cached list holding the conversation (a DM is in several) zeroes it in place.
+export const zeroChatUnread = (client: QueryClient, conversationId: string) =>
+  client.setQueriesData<UnreadCounts>({ queryKey: [getChatUnreadKey] }, (counts) => (counts?.[conversationId] ? { ...counts, [conversationId]: 0 } : counts));
+
 export const useMarkChatRead = () => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: requires("none", async (conversationId: string) => api.post(`/api/chat/conversations/${conversationId}/read`)),
-    onSuccess: (_result, conversationId) =>
-      client.setQueriesData<UnreadCounts>({ queryKey: [getChatUnreadKey] }, (counts) =>
-        counts && conversationId in counts ? { ...counts, [conversationId]: 0 } : counts,
-      ),
+    onSuccess: (_result, conversationId) => zeroChatUnread(client, conversationId),
   });
 };
 

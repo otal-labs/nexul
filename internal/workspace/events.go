@@ -20,6 +20,10 @@ const TopicNotificationCreated = "notification.created"
 // TopicNotificationPushRequested names the new rows and their recipients for the push sender; never bridged to the browser.
 const TopicNotificationPushRequested = "notification.push_requested"
 
+// TopicNotificationReadChanged is ephemeral: a person marked notices read or unread, so their other tabs and phone follow.
+// Like a conversation read, it is never stored.
+const TopicNotificationReadChanged = "notification.read_changed"
+
 // TopicDestinationChanged names a notification destination added, changed, removed or sent to, so its settings page
 // refetches (ADR 0227).
 const TopicDestinationChanged = "notification.destination_changed"
@@ -67,6 +71,7 @@ func Topics() []eventbus.Topic {
 	return []eventbus.Topic{
 		{Name: TopicNotificationCreated, Payload: NotificationCreatedEvent{}},
 		{Name: TopicNotificationPushRequested, Payload: NotificationPushRequestedEvent{}},
+		{Name: TopicNotificationReadChanged, Payload: NotificationReadChangedEvent{}, Description: "A person marked notices in their inbox read or unread. It reaches that person's own open apps alone; integrations and automations never receive it."},
 		{Name: TopicDestinationChanged, Payload: DestinationChangedEvent{}},
 		{Name: TopicShippedDigestChanged, Payload: ShippedDigestChangedEvent{}, Description: "A person turned their weekly shipped digest on or off."},
 		{Name: TopicCategoryCreated, Payload: CategoryEvent{}},
@@ -154,6 +159,13 @@ type NotificationCreatedEvent struct {
 	UserIDs     []string `json:"user_ids" jsonschema:"The people whose inbox gained or lifted a notice."`
 	WorkspaceID string   `json:"workspace_id" jsonschema:"The workspace whose inbox holds the notices; empty for a subject that belongs to no workspace."`
 	ProjectID   string   `json:"project_id,omitempty" jsonschema:"The subject's project, when it has one."`
+}
+
+// NotificationReadChangedEvent is the payload for notification.read_changed; it names no notice, since a client rereads its
+// inbox and count together.
+type NotificationReadChangedEvent struct {
+	UserID      string `json:"user_id" jsonschema:"The person whose inbox changed, the only one it reaches."`
+	MembersOnly bool   `json:"members_only" jsonschema:"Always true: what a person has read is never delivered to integrations or automations."`
 }
 
 // DestinationChangedEvent is the payload for notification.destination_changed; it names the destination, never its URL.

@@ -158,6 +158,18 @@ describe("requests a live frame sends", () => {
     ]);
   });
 
+  it("clears a conversation the viewer read elsewhere from every workspace's counts, without a request", async () => {
+    const { client, requestsAfter } = await mountLive(
+      view(() => {
+        useFetchChatUnread("ws-1");
+        useFetchChatUnread("ws-2");
+      }),
+      () => ({ "dm-1": 3, "c-2": 1 }),
+    );
+    expect(await requestsAfter("chat.conversation.read", { user_id: "u-me", conversation_id: "dm-1", members_only: true })).toEqual([]);
+    for (const workspace of ["ws-1", "ws-2"]) expect(client.getQueryData(["getChatUnread", workspace])).toEqual({ "dm-1": 0, "c-2": 1 });
+  });
+
   it("refetches only the unread counts of a deleted message's workspace", async () => {
     const { requestsAfter } = await mountLive(
       view(() => {

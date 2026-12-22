@@ -94,7 +94,7 @@ POST /api/chat/conversations/{id}/members live chat.conversation.members_changed
 DELETE /api/chat/conversations/{id}/members/{userID} live chat.conversation.members_changed
 POST /api/chat/conversations/{id}/messages live chat.message.created
 PUT /api/chat/conversations/{id}/private live chat.conversation.members_changed
-POST /api/chat/conversations/{id}/read gap the person's other tabs keep the old unread counts
+POST /api/chat/conversations/{id}/read live chat.conversation.read
 POST /api/chat/conversations/{id}/scheduled-messages live chat.scheduled_message.changed
 POST /api/chat/dms live chat.conversation.created
 POST /api/chat/docs/{docID}/thread live chat.conversation.created
@@ -271,10 +271,10 @@ POST /api/mentions/resolve silent a read sent as POST: its input is too long for
 DELETE /api/notification-destinations/{id} live notification.destination_changed
 PATCH /api/notification-destinations/{id} live notification.destination_changed
 POST /api/notification-destinations/{id}/test gap a destination's last delivery stays old
-POST /api/notifications/read-all gap the person's other tabs keep the old unread counts
+POST /api/notifications/read-all live notification.read_changed
 PUT /api/notifications/shipped-digest live notification.shipped_digest_changed
-POST /api/notifications/{id}/read gap the person's other tabs keep the old unread counts
-POST /api/notifications/{id}/unread gap the person's other tabs keep the old unread counts
+POST /api/notifications/{id}/read live notification.read_changed
+POST /api/notifications/{id}/unread live notification.read_changed
 POST /api/pairing/commands/{jobID}/cancel silent asks the runner; what it then does arrives as computer.shell_job_changed
 POST /api/pairing/computers gap a computer still being set up is not in the other tabs' list
 POST /api/pairing/computers/enrollments gap a computer still being set up is not in the other tabs' list

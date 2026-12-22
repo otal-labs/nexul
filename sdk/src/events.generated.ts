@@ -35,6 +35,7 @@ export interface EventPayloads {
   "chat.conversation.created": { "conversation": { "id": string; "workspace_id": string; "kind": string; "name"?: string; "ticket_id"?: string; "doc_id"?: string; "doc_title"?: string; "project_id"?: string; "stack_id"?: string; "parent_message_id"?: string; "created_by": string; "created_at": string; "updated_at": string; "general"?: boolean; "private": boolean; "participant_ids"?: string[]; }; "members_only"?: boolean; };
   "chat.conversation.deleted": { "conversation_id": string; "workspace_id": string; "kind": "channel" | "voice_channel"; "name": string; "actor_id"?: string; "private"?: boolean; "member_ids"?: string[]; "members_only"?: boolean; };
   "chat.conversation.members_changed": { "conversation_id": string; "workspace_id": string; "private": boolean; "added_user_ids": string[]; "removed_user_ids": string[]; "actor_id"?: string; "members_only"?: boolean; };
+  "chat.conversation.read": { "user_id": string; "conversation_id": string; "members_only": boolean; };
   "chat.conversation.updated": { "conversation_id": string; "workspace_id": string; "kind": "channel" | "voice_channel"; "name": string; "previous_name": string; "actor_id"?: string; "members_only"?: boolean; };
   "chat.message.created": { "message": { "id": string; "conversation_id": string; "author_id": string; "author_kind": string; "body": string; "mentions": { "kind": string; "handle": string; }[]; "attachment_id"?: string; "edited_at"?: string; "deleted_at"?: string; "created_at": string; "updated_at": string; "reactions"?: { "emoji": string; "user_ids": string[]; }[]; "handoffs"?: { "id": string; "driver": string; "model": string; "title": string; "prompt": string; "state": string; "reply": string; "steps": { "kind": string; "call_id"?: string; "tool"?: string; "summary": string; "detail"?: string; "at": string; }[]; }[]; "via"?: string; "author_name"?: string; "author_avatar_url"?: string; "embeds"?: unknown; "ticket_id"?: string; "ticket_key"?: string; "ticket_title"?: string; "anchor"?: string; "reply_to"?: string; "resolved_at"?: string; "resolved_by"?: string; "ask"?: { "target_id": string; "status": "asked" | "accepted" | "declined" | "replied" | "expired" | "failed"; "decided_at"?: string; "reply_message_id"?: string; }; }; "members_only"?: boolean; "workspace_id": string; "queue"?: boolean; "computer_id"?: string; "ask_id"?: string; };
   "chat.message.deleted": { "conversation_id": string; "message_id": string; "deleted_at": string; "members_only"?: boolean; "workspace_id": string; };
@@ -174,6 +175,7 @@ export interface EventPayloads {
   "notification.created": { "user_ids": string[]; "workspace_id": string; "project_id"?: string; };
   "notification.destination_changed": { "id": string; "workspace_id": string; "removed"?: boolean; };
   "notification.push_requested": { "notifications": { "id": string; "user_id": string; "workspace_id"?: string; }[]; };
+  "notification.read_changed": { "user_id": string; "members_only": boolean; };
   "notification.shipped_digest_changed": { "user_id": string; "on": boolean; };
   "passkey.added": { "user_id": string; "passkey_id": string; "name": string; };
   "passkey.removed": { "user_id": string; "passkey_id": string; "name": string; };
@@ -318,6 +320,7 @@ export const TOPICS: Topic[] = [
   "chat.conversation.created",
   "chat.conversation.deleted",
   "chat.conversation.members_changed",
+  "chat.conversation.read",
   "chat.conversation.updated",
   "chat.message.created",
   "chat.message.deleted",
@@ -457,6 +460,7 @@ export const TOPICS: Topic[] = [
   "notification.created",
   "notification.destination_changed",
   "notification.push_requested",
+  "notification.read_changed",
   "notification.shipped_digest_changed",
   "passkey.added",
   "passkey.removed",
@@ -599,6 +603,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "chat.conversation.created": {"conversation":{"id":"fixture-id","workspace_id":"fixture-workspace_id","kind":"fixture-kind","name":"fixture-name","ticket_id":"fixture-ticket_id","doc_id":"fixture-doc_id","doc_title":"fixture-doc_title","project_id":"fixture-project_id","stack_id":"fixture-stack_id","parent_message_id":"fixture-parent_message_id","created_by":"fixture-created_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","general":false,"private":false,"participant_ids":["fixture-participant_ids"]},"members_only":false},
   "chat.conversation.deleted": {"conversation_id":"fixture-conversation_id","workspace_id":"fixture-workspace_id","kind":"channel","name":"fixture-name","actor_id":"fixture-actor_id","private":false,"member_ids":["fixture-member_ids"],"members_only":false},
   "chat.conversation.members_changed": {"conversation_id":"fixture-conversation_id","workspace_id":"fixture-workspace_id","private":false,"added_user_ids":["fixture-added_user_ids"],"removed_user_ids":["fixture-removed_user_ids"],"actor_id":"fixture-actor_id","members_only":false},
+  "chat.conversation.read": {"user_id":"fixture-user_id","conversation_id":"fixture-conversation_id","members_only":false},
   "chat.conversation.updated": {"conversation_id":"fixture-conversation_id","workspace_id":"fixture-workspace_id","kind":"channel","name":"fixture-name","previous_name":"fixture-previous_name","actor_id":"fixture-actor_id","members_only":false},
   "chat.message.created": {"message":{"id":"fixture-id","conversation_id":"fixture-conversation_id","author_id":"fixture-author_id","author_kind":"fixture-author_kind","body":"fixture-body","mentions":[{"kind":"fixture-kind","handle":"fixture-handle"}],"attachment_id":"fixture-attachment_id","edited_at":"2026-01-01T00:00:00Z","deleted_at":"2026-01-01T00:00:00Z","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","reactions":[{"emoji":"fixture-emoji","user_ids":["fixture-user_ids"]}],"handoffs":[{"id":"fixture-id","driver":"fixture-driver","model":"fixture-model","title":"fixture-title","prompt":"fixture-prompt","state":"fixture-state","reply":"fixture-reply","steps":[{"kind":"fixture-kind","call_id":"fixture-call_id","tool":"fixture-tool","summary":"fixture-summary","detail":"fixture-detail","at":"2026-01-01T00:00:00Z"}]}],"via":"fixture-via","author_name":"fixture-author_name","author_avatar_url":"fixture-author_avatar_url","embeds":null,"ticket_id":"fixture-ticket_id","ticket_key":"fixture-ticket_key","ticket_title":"fixture-ticket_title","anchor":"fixture-anchor","reply_to":"fixture-reply_to","resolved_at":"2026-01-01T00:00:00Z","resolved_by":"fixture-resolved_by","ask":{"target_id":"fixture-target_id","status":"asked","decided_at":"2026-01-01T00:00:00Z","reply_message_id":"fixture-reply_message_id"}},"members_only":false,"workspace_id":"fixture-workspace_id","queue":false,"computer_id":"fixture-computer_id","ask_id":"fixture-ask_id"},
   "chat.message.deleted": {"conversation_id":"fixture-conversation_id","message_id":"fixture-message_id","deleted_at":"2026-01-01T00:00:00Z","members_only":false,"workspace_id":"fixture-workspace_id"},
@@ -738,6 +743,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "notification.created": {"user_ids":["fixture-user_ids"],"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id"},
   "notification.destination_changed": {"id":"fixture-id","workspace_id":"fixture-workspace_id","removed":false},
   "notification.push_requested": {"notifications":[{"id":"fixture-id","user_id":"fixture-user_id","workspace_id":"fixture-workspace_id"}]},
+  "notification.read_changed": {"user_id":"fixture-user_id","members_only":false},
   "notification.shipped_digest_changed": {"user_id":"fixture-user_id","on":false},
   "passkey.added": {"user_id":"fixture-user_id","passkey_id":"fixture-passkey_id","name":"fixture-name"},
   "passkey.removed": {"user_id":"fixture-user_id","passkey_id":"fixture-passkey_id","name":"fixture-name"},
