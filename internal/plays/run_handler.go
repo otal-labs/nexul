@@ -53,6 +53,10 @@ func (h *RunHandler) Routes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc("POST /api/plays/{id}/run", h.run)
 	mux.HandleFunc("POST /api/plays/{id}/assign", h.assign)
+	mux.HandleFunc("POST /api/plays/{id}/attempts", h.runAttempts)
+	mux.HandleFunc("GET /api/plays/attempts", h.listAttempts)
+	mux.HandleFunc("PUT /api/plays/attempts/{attemptsID}/kept", h.keepAttempt)
+	mux.HandleFunc("DELETE /api/plays/attempts/{attemptsID}/kept", h.unkeepAttempt)
 	mux.HandleFunc("GET /api/plays/runs", h.list)
 	mux.HandleFunc("GET /api/plays/runs/active", h.active)
 	mux.HandleFunc("GET /api/plays/runs/running", h.running)
@@ -292,13 +296,17 @@ func (h *RunHandler) run(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	trail, err := h.runner.Run(r.Context(), RunInput{
-		PlayID: r.PathValue("id"), TargetType: req.TargetType, TargetID: req.TargetID, MemoryIDs: req.MemoryIDs,
+	trail, err := h.runner.Run(r.Context(), req.input(r.PathValue("id")))
+	httpx.Reply(w, http.StatusAccepted, trail, err)
+}
+
+func (req runRequest) input(playID string) RunInput {
+	return RunInput{
+		PlayID: playID, TargetType: req.TargetType, TargetID: req.TargetID, MemoryIDs: req.MemoryIDs,
 		CustomInstructions: req.CustomInstructions,
 		ComputerID:         req.ComputerID, HarnessProjectID: req.HarnessProjectID, Provider: req.Provider, Model: req.Model,
 		ModelOptions: req.ModelOptions, Via: ViaWeb, DeployID: req.DeployID, Inputs: req.Inputs,
-	})
-	httpx.Reply(w, http.StatusAccepted, trail, err)
+	}
 }
 
 func (h *RunHandler) get(w http.ResponseWriter, r *http.Request) {

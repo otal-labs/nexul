@@ -9438,6 +9438,36 @@
       "user_ids"
     ]
   },
+  "play.attempts_changed": {
+    "type": "object",
+    "properties": {
+      "attempts_id": {
+        "type": "string"
+      },
+      "ticket_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "kept_trail_id": {
+        "type": "string",
+        "description": "The attempt kept; empty while none is."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Someone asked for several attempts at a ticket, kept one of them, or took that back.",
+    "required": [
+      "attempts_id",
+      "ticket_id",
+      "project_id",
+      "workspace_id",
+      "kept_trail_id"
+    ]
+  },
   "play.created": {
     "type": "object",
     "properties": {

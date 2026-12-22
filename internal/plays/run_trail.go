@@ -117,7 +117,7 @@ func (r *Runner) ListTrails(ctx context.Context, targetType TargetType, targetID
 	if err := r.requireThread(ctx, list[0].WorkspaceID, targetType, targetID); err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(list, func(t *Trail) bool { return playID != "" && t.PlayID != playID }), nil
+	return slices.DeleteFunc(list, func(t *Trail) bool { return t.Archived || playID != "" && t.PlayID != playID }), nil
 }
 
 // PageTrails is one window of ListTrails, with the plays and projects that decide what the caller reads applied in SQL

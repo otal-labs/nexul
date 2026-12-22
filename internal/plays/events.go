@@ -26,6 +26,7 @@ const (
 	TopicQueueUpdated          = "play.queue_updated"
 	TopicQueueResumed          = "play.queue_resumed"
 	TopicGoalUpdated           = "play.goal_updated"
+	TopicAttemptsChanged       = "play.attempts_changed"
 
 	TopicPipelineChanged     = "pipeline.changed"
 	TopicPipelineRunUpdated  = "pipeline.run_updated"
@@ -62,6 +63,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicPipelineRunUpdated, Payload: PipelineRunEvent{}, Description: "A pipeline on a ticket started, moved to another step, stopped, or is over."},
 		{Name: TopicPipelineGateWaiting, Payload: PipelineWaitEvent{}, Description: "A pipeline on a ticket reached a gate and waits for a person to approve it or send the work back."},
 		{Name: TopicPipelineSentBack, Payload: PipelineWaitEvent{}, Description: "Someone sent a pipeline's work back to an earlier play, which waits for the person whose computer it uses to start it again."},
+		{Name: TopicAttemptsChanged, Payload: AttemptsChangedEvent{}, Description: "Someone asked for several attempts at a ticket, kept one of them, or took that back."},
 		{Name: TopicSweepStarted, Payload: SweepEvent{}, Description: "A schedule auto play fired: its sweep queued the tickets its conditions held for, up to its cap. An automation can start what the runs need, such as a virtual machine."},
 		{Name: TopicSweepFinished, Payload: SweepEvent{}, Description: "Nothing of a sweep waits or works any more: its counts say how its runs ended, and its people hear of it. An automation can stop what the sweep needed."},
 		{Name: TopicCapsUpdated, Payload: RunCaps{}, Description: "A workspace's caps on automatic runs changed: its monthly cap or its loop breaker (ADR 0242)."},

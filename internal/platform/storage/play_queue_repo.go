@@ -72,7 +72,7 @@ func insertAssigned(ctx context.Context, q *sqlcgen.Queries, it *plays.QueueItem
 	n, err := q.InsertAssignedQueueItem(ctx, sqlcgen.InsertAssignedQueueItemParams{
 		ID: it.ID, WorkspaceID: it.WorkspaceID, ProjectID: it.ProjectID, TargetID: it.TargetID, PlayID: it.PlayID, PlayLabel: it.PlayLabel,
 		PersonID: it.PersonID, RunOn: string(it.RunOn), Moment: string(it.Moment), Via: string(it.Via), Priority: levelPriority[it.Priority],
-		QueuedAt: it.QueuedAt.Unix(), HeldTo: strings.Join(it.HeldTo, ","), Wake: it.Wake, OwnDevice: int64(boolInt(it.OwnDevice)),
+		QueuedAt: it.QueuedAt.Unix(), HeldTo: strings.Join(it.HeldTo, ","), Wake: it.Wake, OwnDevice: int64(boolInt(it.OwnDevice)), AttemptsID: it.AttemptsID,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("insert assigned queue item %s: %w", it.ID, classifyWriteErr(err))
@@ -258,5 +258,6 @@ func toQueueItem(row sqlcgen.PlayQueue) *plays.QueueItem {
 		ComputerIDs: []string{}, Service: row.Service, OutageID: row.OutageID, WaitingOn: decodePassedOver(row.WaitingOn),
 		SweepID: row.SweepID, SweepPosition: int(row.SweepPosition), StartBy: unixPtrFromNull(row.StartBy), LockKey: row.LockKey, Repository: row.Repository,
 		PullRequest: int(row.PullRequest), HeadSHA: row.HeadSha, Wake: row.Wake, HeldTo: splitHeldTo(row.HeldTo), DeployID: row.DeployID, OwnDevice: row.OwnDevice != 0, GoalID: row.GoalID, PipelineRunID: row.PipelineRunID,
+		AttemptsID: row.AttemptsID, Attempt: int(row.Attempt),
 	}
 }

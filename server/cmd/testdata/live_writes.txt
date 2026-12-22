@@ -306,6 +306,8 @@ PUT /api/pairing/defaults gap the person's other tabs keep the old computer orde
 DELETE /api/pairing/projects/{id} gap the person's other tabs keep the old computer order, defaults or project link
 PUT /api/pairing/projects/{id} gap the person's other tabs keep the old computer order, defaults or project link
 PUT /api/permissions live access.grant.changed
+DELETE /api/plays/attempts/{attemptsID}/kept live play.attempts_changed
+PUT /api/plays/attempts/{attemptsID}/kept live play.attempts_changed
 POST /api/plays/breakers/{breakerID}/reset live auto_play.breaker_reset
 PATCH /api/plays/caps live auto_play.caps_updated
 POST /api/plays/decisions-check live play.run
@@ -330,6 +332,7 @@ POST /api/plays/runs/{trailID}/continue live play.run
 POST /api/plays/runs/{trailID}/steer live play.run
 POST /api/plays/runs/{trailID}/stop live play.run
 POST /api/plays/{id}/assign live play.queued
+POST /api/plays/{id}/attempts live play.attempts_changed
 POST /api/plays/{id}/run live play.run
 POST /api/plays/{id}/versions/{n}/restore live play.updated
 POST /api/projects live project.created

@@ -23,6 +23,16 @@ type fakeLinks struct {
 	failingErr error
 }
 
+func (*fakeLinks) PullRequestOpen(context.Context, string, AttemptPR) (bool, error) {
+	return false, nil
+}
+
+func (*fakeLinks) OpenPullRequests(context.Context, string) ([]PullRequestHead, error) {
+	return nil, nil
+}
+
+func (*fakeLinks) SetPullRequestOpen(context.Context, string, AttemptPR, bool) error { return nil }
+
 func (f *fakeLinks) HealHeads(ctx context.Context, id string) ([]PullRequestHead, error) {
 	return f.PullRequestHeads(ctx, id)
 }

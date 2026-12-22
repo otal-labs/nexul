@@ -395,7 +395,7 @@ func (q *Queries) ListGoalsOfDeveloper(ctx context.Context, arg ListGoalsOfDevel
 }
 
 const listQueuedOfGoal = `-- name: ListQueuedOfGoal :many
-SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id, pipeline_run_id FROM play_queue WHERE goal_id = ?1 AND goal_id != '' AND status = 'queued'
+SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id, pipeline_run_id, attempts_id, attempt FROM play_queue WHERE goal_id = ?1 AND goal_id != '' AND status = 'queued'
 `
 
 func (q *Queries) ListQueuedOfGoal(ctx context.Context, goalID string) ([]PlayQueue, error) {
@@ -445,6 +445,8 @@ func (q *Queries) ListQueuedOfGoal(ctx context.Context, goalID string) ([]PlayQu
 			&i.OwnDevice,
 			&i.GoalID,
 			&i.PipelineRunID,
+			&i.AttemptsID,
+			&i.Attempt,
 		); err != nil {
 			return nil, err
 		}
@@ -460,7 +462,7 @@ func (q *Queries) ListQueuedOfGoal(ctx context.Context, goalID string) ([]PlayQu
 }
 
 const listQueuedOfOptIn = `-- name: ListQueuedOfOptIn :many
-SELECT q.id, q.workspace_id, q.project_id, q.target_type, q.target_id, q.play_id, q.play_label, q.auto_play_id, q.person_id, q.run_on, q.moment, q.via, q.priority, q.status, q.reason, q.trail_id, q.queued_at, q.decided_at, q.not_before, q.automation_id, q.harness_project_id, q.service, q.outage_id, q.waiting_on, q.sweep_id, q.sweep_position, q.start_by, q.lock_key, q.repository, q.pull_request, q.head_sha, q.wake, q.held_to, q.deploy_id, q.own_device, q.goal_id, q.pipeline_run_id FROM goal_run_pieces gp JOIN play_queue q ON q.id = gp.item_id
+SELECT q.id, q.workspace_id, q.project_id, q.target_type, q.target_id, q.play_id, q.play_label, q.auto_play_id, q.person_id, q.run_on, q.moment, q.via, q.priority, q.status, q.reason, q.trail_id, q.queued_at, q.decided_at, q.not_before, q.automation_id, q.harness_project_id, q.service, q.outage_id, q.waiting_on, q.sweep_id, q.sweep_position, q.start_by, q.lock_key, q.repository, q.pull_request, q.head_sha, q.wake, q.held_to, q.deploy_id, q.own_device, q.goal_id, q.pipeline_run_id, q.attempts_id, q.attempt FROM goal_run_pieces gp JOIN play_queue q ON q.id = gp.item_id
 WHERE gp.person_id = ? AND gp.play_id = ? AND gp.standing = 1 AND q.status = 'queued'
 `
 
@@ -517,6 +519,8 @@ func (q *Queries) ListQueuedOfOptIn(ctx context.Context, arg ListQueuedOfOptInPa
 			&i.OwnDevice,
 			&i.GoalID,
 			&i.PipelineRunID,
+			&i.AttemptsID,
+			&i.Attempt,
 		); err != nil {
 			return nil, err
 		}
@@ -532,7 +536,7 @@ func (q *Queries) ListQueuedOfOptIn(ctx context.Context, arg ListQueuedOfOptInPa
 }
 
 const listQueuedWithoutYes = `-- name: ListQueuedWithoutYes :many
-SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id, pipeline_run_id FROM play_queue q WHERE q.goal_id != '' AND q.status = 'queued'
+SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id, pipeline_run_id, attempts_id, attempt FROM play_queue q WHERE q.goal_id != '' AND q.status = 'queued'
   AND NOT EXISTS (SELECT 1 FROM goal_run_pieces gp WHERE gp.ticket_id = q.target_id AND gp.item_id = q.id)
 `
 
@@ -584,6 +588,8 @@ func (q *Queries) ListQueuedWithoutYes(ctx context.Context) ([]PlayQueue, error)
 			&i.OwnDevice,
 			&i.GoalID,
 			&i.PipelineRunID,
+			&i.AttemptsID,
+			&i.Attempt,
 		); err != nil {
 			return nil, err
 		}

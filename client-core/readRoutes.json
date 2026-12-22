@@ -169,6 +169,7 @@
   "GET /api/permissions/catalog",
   "GET /api/permissions/explain",
   "GET /api/permissions/users",
+  "GET /api/plays/attempts",
   "GET /api/plays/caps",
   "GET /api/plays/goals/{goalID}",
   "GET /api/plays/latest-choices",

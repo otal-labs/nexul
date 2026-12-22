@@ -638,7 +638,7 @@ func toPRs(prs []*githubapi.PullRequest) []*gitprovider.PR {
 }
 
 func toPR(p *githubapi.PullRequest) *gitprovider.PR {
-	return &gitprovider.PR{
+	pr := &gitprovider.PR{
 		Number:     p.GetNumber(),
 		Title:      gitprovider.ShownTitle(p),
 		Body:       p.GetBody(),
@@ -649,6 +649,11 @@ func toPR(p *githubapi.PullRequest) *gitprovider.PR {
 		Author:     p.GetUser().GetLogin(),
 		Fork:       gitprovider.FromFork(p),
 	}
+	// A fork's branch lives in another repository, so it is no branch of this one.
+	if !pr.Fork {
+		pr.HeadBranch = p.GetHead().GetRef()
+	}
+	return pr
 }
 
 // mapErr translates go-github errors into the platform sentinels so adapters can

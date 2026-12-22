@@ -122,6 +122,15 @@ func (r *Runner) ticketFree(ctx context.Context, actorID, ticketID string) (*Que
 				apperrs.ErrConflict, t.PlayLabel, r.login(ctx, t.StarterID))
 		}
 	}
+	if r.attempts != nil {
+		left, err := r.attempts.LeftOn(ctx, ticketID)
+		if err != nil {
+			return nil, err
+		}
+		if left {
+			return nil, ErrAttemptsGoing
+		}
+	}
 	items, err := r.queue.ListQueueByTarget(ctx, TargetTicket, ticketID)
 	if err != nil {
 		return nil, fmt.Errorf("list the queue of ticket %s: %w", ticketID, err)
@@ -131,7 +140,7 @@ func (r *Runner) ticketFree(ctx context.Context, actorID, ticketID string) (*Que
 		if it.Status != QueueQueued && it.Status != QueueDispatching {
 			continue
 		}
-		if it.Status == QueueQueued && it.Moment == MomentTicketAssigned && it.PersonID == actorID {
+		if it.Status == QueueQueued && it.Moment == MomentTicketAssigned && it.PersonID == actorID && it.AttemptsID == "" {
 			own = it
 			continue
 		}

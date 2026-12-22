@@ -5,10 +5,12 @@ import { DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { microheaderClass } from "@/components/Microheader";
 import { HarnessPickerPill, type HarnessPick } from "@/components/play/HarnessPickerPill";
+import { AttemptsPickSection } from "@/components/play/AttemptsPickSection";
 import { MemoryPickSection } from "@/components/play/MemoryPickSection";
 import { PlayRunInputsSection } from "@/components/play/PlayRunInputsSection";
 import { RunWhereForm, RunWhereSection, type RunWhere } from "@/components/play/RunWhereSection";
 import { SetupRefusalLink } from "@/components/pairing/SetupRefusalLink";
+import { useRunAttempts } from "@/hooks/AttemptHooks";
 import { useFetchHarnessProjects } from "@/hooks/PairingHooks";
 import { useRunPlay } from "@/hooks/TrailHooks";
 import { useConfirmBlockedRun } from "@/hooks/useConfirmBlockedRun";
@@ -71,6 +73,10 @@ export const PlayRunForm = ({
   onDone,
 }: PlayRunFormProps) => {
   const runPlay = useRunPlay();
+  const runAttempts = useRunAttempts();
+  const [attempts, setAttempts] = useState(1);
+  // Only a play that can open a pull request leaves something to compare.
+  const offersAttempts = targetType === "ticket" && (play.toolset ?? "full") === "full";
   const confirmBlocked = useConfirmBlockedRun(targetType, targetId);
   const [selected, setSelected] = useState<string[]>(() =>
     choices.memory_ids.filter((id) => memories?.some((m) => m.id === id && !m.always_included)),
@@ -98,6 +104,7 @@ export const PlayRunForm = ({
       current.computer_id === next.computer_id ? current : { computer_id: next.computer_id, provider: "", model: "", model_options: [] },
     );
   }, []);
+  const error = attempts > 1 ? runAttempts.error : runPlay.error;
   const regular = memories?.filter((m) => !m.footer);
   const footers = memories?.filter((m) => m.footer);
 
@@ -106,24 +113,23 @@ export const PlayRunForm = ({
 
   const submit = async () => {
     if (!(await confirmBlocked(play.label))) return;
-    runPlay.mutate(
-      {
-        playId: play.id,
-        input: {
-          target_type: targetType,
-          target_id: targetId,
-          memory_ids: selected,
-          custom_instructions: instructions,
-          ...(asking && { computer_id: where.computer_id, harness_project_id: where.harness_project_id }),
-          provider: harness.provider,
-          model: harness.model,
-          model_options: harness.model_options,
-          ...(deployId && { deploy_id: deployId }),
-          ...(inputs.length > 0 && { inputs: inputValues }),
-        },
-      },
-      { onSuccess: onDone },
-    );
+    const input = {
+      target_type: targetType,
+      target_id: targetId,
+      memory_ids: selected,
+      custom_instructions: instructions,
+      ...(asking && { computer_id: where.computer_id, harness_project_id: where.harness_project_id }),
+      provider: harness.provider,
+      model: harness.model,
+      model_options: harness.model_options,
+      ...(deployId && { deploy_id: deployId }),
+      ...(inputs.length > 0 && { inputs: inputValues }),
+    };
+    if (attempts > 1) {
+      runAttempts.mutate({ playId: play.id, input, attempts }, { onSuccess: onDone });
+      return;
+    }
+    runPlay.mutate({ playId: play.id, input }, { onSuccess: onDone });
   };
 
   return (
@@ -177,7 +183,9 @@ export const PlayRunForm = ({
         <RunWhereForm value={where} projectId={projectId} onChange={pickWhere} />
       </RunWhereSection>
 
-      {runPlay.error && <PlayRunError error={runPlay.error} />}
+      {offersAttempts && <AttemptsPickSection value={attempts} onChange={setAttempts} />}
+
+      {error && <PlayRunError error={error} />}
 
       <div className="flex justify-start">
         <HarnessPickerPill value={harness} onChange={setHarness} />
@@ -187,8 +195,8 @@ export const PlayRunForm = ({
         <Button variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <Button onClick={() => void submit()} loading={runPlay.isPending} disabled={whereUnready || !!missingInput(inputs, inputValues)}>
-          Run {play.label}
+        <Button onClick={() => void submit()} loading={runPlay.isPending || runAttempts.isPending} disabled={whereUnready || !!missingInput(inputs, inputValues)}>
+          {attempts > 1 ? `Run ${attempts} attempts` : `Run ${play.label}`}
         </Button>
       </DialogFooter>
     </>

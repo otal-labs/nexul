@@ -30,6 +30,18 @@ If the play can't run, the dialog says why instead: no computer paired, a pairin
 
 The agent decides where the ticket goes when it finishes. It reads your footer memories for that, so a footer memory that says "move the card to Review when the pull request is open" is how you get cards to move. With no such memory, **Fix with AI** leaves its pull request open and moves the card to the first review column.
 
+### Several attempts at a ticket
+
+For a hard ticket, pick **2** or **3** under **Attempts** in the run dialog before you press **Run**. The dialog says what that starts: that many full runs, on your computers and your tokens. They run one after another, never at the same time, so three attempts take about three times as long as one.
+
+Each attempt starts from scratch, on an agent thread, a worktree and a branch of its own, named like `ref-12-attempt-a1b2c3-1`, with what you picked in the dialog. It is told to open its own pull request, not to merge it, and to leave the ticket in its column. It isn't told that there are others, though an agent that reads the ticket's links can come across an earlier one.
+
+The ticket's **Attempts** section shows each one's state, how long it took and its pull request, and opens its run. A failed attempt goes on to the next. Stopping one, cancelling a queued one, or a ticket that is done, starts no more. Until the last one has started, no assigned play, pipeline or goal run takes the ticket in between.
+
+Once an attempt you like has ended, press **Keep** beside it. The others stop, their runs leave the ticket's **Trail**, and their open pull requests are closed on GitHub. Nexul closes only pull requests linked to the ticket, from an attempt's own branch, in the project's repositories; it merges nothing and deletes no branch, so merging the one you kept is still yours to do. It can't tell a person's work on such a branch from the agent's, so a pull request you pushed commits to closes too. When it can't close one, because the GitHub App may not write to issues or pull requests there, or can't find out whether it closed, it says so and you look at it on GitHub. **Take back** brings the runs back and reopens what it closed.
+
+Only the person who pressed keeps one, in the web app. A play whose **Nexul tools** are narrowed opens no pull request, so it runs once, and an auto play always starts one run. Agents ask for attempts with `play_run` and `attempts`, and read them with `trail_list` and `queue`.
+
 ## Assign a ticket to an agent
 
 To have an agent take a ticket without pressing its play when your computer is free, assign the play to it. Click the face on a board card, or **Developer** on the ticket, and pick a play under **Agent**. The list holds every ticket play you may run in the project, whatever stage the ticket is in.

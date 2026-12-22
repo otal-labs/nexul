@@ -322,6 +322,11 @@ type Trail struct {
 	// TeammatesSteer is whether its starter lets teammates steer the run while it runs; off until they turn it on, and
 	// again once it ends (ADR 0273).
 	TeammatesSteer bool `json:"teammates_steer"`
+	// AttemptsID and Attempt are the press of several attempts the run is one of, and its number, from 1 (ADR 0402).
+	AttemptsID string `json:"attempts_id,omitempty"`
+	Attempt    int    `json:"attempt,omitempty"`
+	// Archived is a run put away when another attempt was kept.
+	Archived bool `json:"archived,omitempty"`
 }
 
 // AppendActivity replaces the step sharing e's call id, else appends, keeping the newest MaxTrailActivityLines.

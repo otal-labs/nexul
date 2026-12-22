@@ -1699,6 +1699,27 @@ type Play struct {
 	WritesMemories     sql.NullInt64
 }
 
+type PlayAttempt struct {
+	ID          string
+	WorkspaceID string
+	TicketID    string
+	PlayID      string
+	PlayLabel   string
+	PersonID    string
+	Via         string
+	OwnDevice   int64
+	HeldTo      string
+	Branch      string
+	Press       string
+	Wanted      int64
+	Queued      int64
+	Open        int64
+	CreatedAt   int64
+	KeptTrailID string
+	ClosedPrs   string
+	Rev         int64
+}
+
 type PlayBreaker struct {
 	ID          string
 	WorkspaceID string
@@ -1775,6 +1796,8 @@ type PlayQueue struct {
 	OwnDevice        int64
 	GoalID           string
 	PipelineRunID    string
+	AttemptsID       string
+	Attempt          int64
 }
 
 type PlayTraceSetting struct {
@@ -1821,6 +1844,9 @@ type PlayTrail struct {
 	Inputs              string
 	WritesMemories      int64
 	TicketsFiled        int64
+	AttemptsID          string
+	Attempt             int64
+	Archived            int64
 }
 
 type PrivateNetworkSetting struct {

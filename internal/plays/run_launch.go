@@ -196,7 +196,7 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 	// Copied before the turn starts: from here on the observer's goroutine owns trail.
 	snapshot := *trail
 	r.startTurn(ctx, trail, targetTitle, agent.TurnRequest{
-		ConversationID: conversationID, ViaUserID: trail.StarterID, TurnID: trail.ID,
+		ConversationID: conversationID, ViaUserID: trail.StarterID, TurnID: trail.ID, NewThread: trail.AttemptsID != "",
 		Play:   &agent.PlayContext{Label: play.Label, Instructions: play.Instructions, Blocks: links, Memories: memories.read, Custom: trail.CustomInstructions, Conclude: memories.conclude},
 		Target: &agent.TargetOverride{ComputerID: choice.ComputerID, HarnessProjectID: choice.HarnessProjectID, Worktree: choice.Worktree, Provider: choice.Provider, Model: choice.Model, ModelOptions: choice.ModelOptions},
 	}, false)
@@ -241,6 +241,7 @@ func (r *Runner) runBlocks(ctx context.Context, play *Play, trail *Trail, tgt ta
 	links = append(links, retrospectiveBlocks(tgt)...)
 	links = append(links, ticketTextBlocks(play, trail, tgt)...)
 	links = append(links, memoryBlocks(play)...)
+	links = append(links, attemptBlocks(tgt)...)
 	return append(links, inputsBlocks(play.Inputs, trail.Inputs)...), nil
 }
 
@@ -302,6 +303,8 @@ func (r *Runner) resolveHarness(ctx context.Context, trail *Trail, targetTitle s
 	}
 	choice, err := resolve(ctx, trail.StarterID, trail.ProjectID, pick)
 	if err == nil {
+		// An attempt starts from a clean checkout of its own, never on what the one before it left in the project's folder.
+		choice.Worktree = choice.Worktree || trail.AttemptsID != ""
 		return choice, nil
 	}
 	var refusal *HarnessRefusal

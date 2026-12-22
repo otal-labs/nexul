@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +29,8 @@ type PRHead struct {
 	Number int    `json:"number"`
 	Base   string `json:"base"`
 	Head   string `json:"head"`
+	// Branch is the head's branch, "" when the host did not say.
+	Branch string `json:"-"`
 	Open   bool   `json:"-"`
 	// Fork and OutsideProject mark a head a play must not run or push from: a fork's, or one in a repository that is
 	// not one of the ticket's project's.
@@ -41,6 +44,10 @@ type PRHost interface {
 	RequireRepo(ctx context.Context, owner, repo string) error
 	PR(ctx context.Context, owner, repo string, number int) (PRHead, error)
 	Comment(ctx context.Context, owner, repo string, number int, body string) (url string, err error)
+	// SetOpen closes a pull request without merging it, or opens it again.
+	SetOpen(ctx context.Context, owner, repo string, number int, open bool) error
+	// OpenPRs reads the repository's newest open pull requests, up to 100, in one request.
+	OpenPRs(ctx context.Context, owner, repo string) ([]PRHead, error)
 }
 
 // PRReview is one head of a pull request reviewed, the ledger row that keeps a head from being reviewed twice.
@@ -107,6 +114,89 @@ func (s *Service) HealHeads(ctx context.Context, id string) ([]PRHead, error) {
 		heads[i].OutsideProject = !in
 	}
 	return heads, nil
+}
+
+// SetPullRequestOpen closes a pull request linked to the ticket, or opens it again, as Nexul's own git connection. The
+// caller changes tickets there and reads the repository's code, and it is one of the project's own (ADR 0402).
+func (s *Service) SetPullRequestOpen(ctx context.Context, id, owner, repo string, number int, open bool) error {
+	t, err := s.load(ctx, id, permissions.TicketsWrite)
+	if err != nil {
+		return err
+	}
+	if s.prHost == nil || s.repos == nil {
+		return fmt.Errorf("%w: no git connection changes the pull requests of ticket %s", apperrs.ErrInvalid, t.ID)
+	}
+	links, err := s.repo.ListPRLinks(ctx, t.ID)
+	if err != nil {
+		return fmt.Errorf("list pull requests of ticket %s: %w", t.ID, err)
+	}
+	if !slices.ContainsFunc(links, func(l PRLink) bool { return l.Owner == owner && l.Repo == repo && l.Number == number }) {
+		return fmt.Errorf("%w: %s/%s#%d is not linked to ticket %s", apperrs.ErrNotFound, owner, repo, number, t.ID)
+	}
+	in, err := s.repos.HasRepo(ctx, t.ProjectID, owner, repo)
+	if err != nil {
+		return fmt.Errorf("check repository %s/%s: %w", owner, repo, err)
+	}
+	if !in {
+		return fmt.Errorf("%w: %s/%s is not one of the project's repositories", apperrs.ErrForbidden, owner, repo)
+	}
+	if err := s.prHost.RequireRepo(ctx, owner, repo); err != nil {
+		return err
+	}
+	return s.prHost.SetOpen(ctx, owner, repo, number, open)
+}
+
+// PullRequestOpen asks its git host whether a pull request linked to the ticket is open.
+func (s *Service) PullRequestOpen(ctx context.Context, id, owner, repo string, number int) (bool, error) {
+	t, err := s.load(ctx, id, permissions.TicketsRead)
+	if err != nil {
+		return false, err
+	}
+	links, err := s.repo.ListPRLinks(ctx, t.ID)
+	if err != nil {
+		return false, fmt.Errorf("list pull requests of ticket %s: %w", t.ID, err)
+	}
+	if s.prHost == nil || !slices.ContainsFunc(links, func(l PRLink) bool { return l.Owner == owner && l.Repo == repo && l.Number == number }) {
+		return false, fmt.Errorf("%w: %s/%s#%d is not linked to ticket %s", apperrs.ErrNotFound, owner, repo, number, t.ID)
+	}
+	head, err := s.prHost.PR(ctx, owner, repo, number)
+	if err != nil {
+		return false, fmt.Errorf("read %s/%s#%d from its git host: %w", owner, repo, number, err)
+	}
+	return head.Open, nil
+}
+
+// OpenPullRequests reads the ticket's open linked pull requests with one request for each repository they are in.
+func (s *Service) OpenPullRequests(ctx context.Context, id string) ([]PRHead, error) {
+	t, err := s.load(ctx, id, permissions.TicketsRead)
+	if err != nil {
+		return nil, err
+	}
+	links, err := s.repo.ListPRLinks(ctx, t.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list pull requests of ticket %s: %w", t.ID, err)
+	}
+	out := []PRHead{}
+	if s.prHost == nil {
+		return out, nil
+	}
+	read := map[string]bool{}
+	for _, l := range links {
+		if l.State != PRStateOpen || read[l.Owner+"/"+l.Repo] {
+			continue
+		}
+		read[l.Owner+"/"+l.Repo] = true
+		heads, err := s.prHost.OpenPRs(ctx, l.Owner, l.Repo)
+		if err != nil {
+			return nil, fmt.Errorf("read the pull requests of %s/%s: %w", l.Owner, l.Repo, err)
+		}
+		for _, h := range heads {
+			if slices.ContainsFunc(links, func(l PRLink) bool { return l.Owner == h.Owner && l.Repo == h.Repo && l.Number == h.Number }) {
+				out = append(out, h)
+			}
+		}
+	}
+	return out, nil
 }
 
 // openHeads reads the open linked pull requests' heads. Strict, it skips a repository the caller may not read before
