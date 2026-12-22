@@ -1,11 +1,14 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -17,6 +20,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
@@ -390,6 +394,24 @@ func TestMachineShell_LosingRunCommandsStopsWhatRuns(t *testing.T) {
 	}
 }
 
+// lockedLog is a log a test reads while the code under test still writes it.
+type lockedLog struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
 // TestMachineShell_ACheckThatCannotBeReadStopsNothingAndIsMadeAgain: a failed read says nothing about the person, so
 // their command goes on, and the refusal behind it still arrives with no further commit.
 func TestMachineShell_ACheckThatCannotBeReadStopsNothingAndIsMadeAgain(t *testing.T) {
@@ -400,11 +422,15 @@ func TestMachineShell_ACheckThatCannotBeReadStopsNothingAndIsMadeAgain(t *testin
 		f.waitStarted(t)
 		f.gate.setUnread(true)
 		var changed wake.Broadcast
-		go f.svc.RunShellAccess(t.Context(), changed.Next)
+		var logged lockedLog
+		go f.svc.RunShellAccess(logging.CtxWithLogger(t.Context(), slog.New(slog.NewTextHandler(&logged, nil))), changed.Next)
 
-		time.Sleep(3 * shellAccessRetry)
+		synctest.Wait()
+		assert.Empty(t, logged.String(), "one failed read is retried in silence")
+		time.Sleep(time.Minute - time.Second)
 		synctest.Wait()
 		assert.Equal(t, shelljob.Running, f.jobs.job(job.ID).Status)
+		assert.Equal(t, 1, strings.Count(logged.String(), "database is locked"), "then a warning a minute: %s", logged.String())
 
 		f.gate.set("ops", permissions.MachinesSee)
 		f.gate.setUnread(false)
