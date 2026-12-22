@@ -175,7 +175,7 @@ describe("TicketLinksSection", () => {
     for (const name of ["Add a link", "Remove link to BKS-3", "Remove link to BKS-2", "Remove link to BKS-5"]) {
       const button = screen.getByRole("button", { name });
       expect(button).toHaveAttribute("aria-disabled", "true");
-      expect(button).toHaveAccessibleDescription("Merged into BKS-9. Un-merge it first to change its links.");
+      expect(button).toHaveAccessibleDescription("Merged into BKS-9. Un-merge it first.");
       await userEvent.click(button);
     }
     expect(api.delete).not.toHaveBeenCalled();

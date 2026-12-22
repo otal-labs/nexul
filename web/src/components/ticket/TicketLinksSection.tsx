@@ -35,7 +35,7 @@ export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
     !links.merge_proposed_into &&
     links.blocked_by.length + links.blocks.length + links.children.length + (links.merged_from?.length ?? 0) === 0;
   // The server refuses these until the ticket is un-merged; dropping it from another ticket's links still works.
-  const blocked = links?.merged_into ? `Merged into ${linkedTicketKey(links.merged_into)}. Un-merge it first to change its links.` : undefined;
+  const blocked = links?.merged_into ? `Merged into ${linkedTicketKey(links.merged_into)}. Un-merge it first.` : undefined;
   const childrenDone = links?.children.filter((t) => t.done).length ?? 0;
 
   return (
