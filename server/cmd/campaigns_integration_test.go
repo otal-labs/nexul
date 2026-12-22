@@ -206,3 +206,32 @@ func openStacksToTicketReaders(t *testing.T, f permFixture) {
 		WHERE is_owner_role = 0 AND permissions LIKE '%tickets:read%' AND permissions NOT LIKE '%stacks:read%'`)
 	require.NoError(t, err)
 }
+
+// TestCampaigns_ATicketMergedAwayIsOpenWhileItsSurvivorIs: a person folds the campaign's ticket into one that already
+// covers the gap, so the stack has its open ticket and the rule failing again files no second one.
+func TestCampaigns_ATicketMergedAwayIsOpenWhileItsSurvivorIs(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	d := f.svc.deploySvc
+	openStacksToTicketReaders(t, f)
+	require.NoError(t, d.LookAtScorecards(t.Context(), deploy.ScorecardScope{}))
+	on := true
+	_, err := d.SetCampaign(as(uOwner), pGeneral, deploy.RuleRunbook, deploy.CampaignChange{Enabled: &on})
+	require.NoError(t, err)
+	fails := func() []*tickets.Ticket {
+		raw, err := json.Marshal(deploy.RuleFailingEvent{ProjectID: pGeneral, StackID: f.stack, Rule: deploy.RuleRunbook})
+		require.NoError(t, err)
+		require.NoError(t, d.HandleRuleFailing(t.Context(), eventbus.Event{Topic: deploy.TopicRuleFailing, Payload: raw}))
+		return projectTickets(t, f)
+	}
+	filed := fails()
+	campaigns := filed[len(filed)-1]
+	require.Contains(t, campaigns.Title, "has no runbook")
+	_, err = f.svc.ticketsSvc.Merge(onDevice(uOwner), campaigns.ID, f.ticket.ID)
+	require.NoError(t, err)
+	assert.Len(t, fails(), len(filed), "the ticket it was merged into is still open")
+
+	_, err = f.db.Exec(`UPDATE tickets SET status = 'done' WHERE id = ?`, f.ticket.ID)
+	require.NoError(t, err)
+	assert.Len(t, fails(), len(filed)+1, "that one is done and the rule fails again")
+}
