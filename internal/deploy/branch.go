@@ -158,7 +158,8 @@ func (s *Service) deployBranchTarget(ctx context.Context, target, base *Stack, p
 		StackID:  target.ID,
 		RuleName: fmt.Sprintf("push:%s/%s@%s", p.Owner, p.Repo, p.Branch),
 	}
-	if base.BuildSource.Buildable() {
+	// A compose stack always runs from its repository, also when only the stack names its file.
+	if base.Strategy == StrategyCompose || base.BuildSource.Buildable() {
 		req.Ref = p.SHA
 		return s.deployUnlessConflict(ctx, target, req)
 	}
