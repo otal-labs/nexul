@@ -102,6 +102,7 @@ const rest = ({ plays, autoPlays = {}, canWrite = true, computers = [], renameIm
   if (url === "/api/workspaces") return [{ id: "ws-1", name: "Acme", slug: "acme" }];
   if (url === "/api/projects") return [{ id: "p-1", name: "Website" }];
   if (url.endsWith("/rename-impact")) return renameImpact;
+  if (url === "/api/plays/cases") return { items: [], total: 0 };
   if (url.endsWith("/stats")) return { week: noRuns(7), month: noRuns(30) };
   const auto = /\/plays\/([^/]+)\/auto-plays$/.exec(url);
   if (auto) return autoPlays[auto[1] ?? ""] ?? [];

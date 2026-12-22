@@ -23,12 +23,12 @@ import (
 // gate, with a sample request to prove it.
 var strangerRoutes = map[string]string{
 	`"/pub/"`:                                       "",
+	`deploy.AsleepPath + "{container}"`:             "GET /pub/asleep/zzz",
 	`"GET /pub/status/{site}"`:                      "",
 	`"/pub/feedback/"`:                              "",
 	`"GET /pub/intake/{site}"`:                      "",
 	`"POST /pub/intake/{site}"`:                     "",
 	`"GET /pub/intake/{site}/widget.js"`:            "",
-	`deploy.AsleepPath + "{container}"`:             "",
 	`"GET " + runner.ComputerStepsPath + "{token}"`: "GET /api/runners/computer-steps/zzz",
 	`"GET /api/booking-pages/{slug}"`:               "GET /api/booking-pages/zzz",
 	`"POST /api/booking-pages/{slug}/bookings"`:     "POST /api/booking-pages/zzz/bookings",
