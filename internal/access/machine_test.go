@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -393,4 +394,23 @@ func TestMachineManagers_AreWhoHoldManageOnTheMachineAndInstanceOwnersAreTheOwne
 	owners, err := s.InstanceOwners(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"alice"}, owners)
+}
+
+// lostUsers fails to list the accounts with an error that reads as not found.
+type lostUsers struct{ Users }
+
+func (lostUsers) ListUsers(context.Context) ([]*User, error) {
+	return nil, fmt.Errorf("%w: accounts", apperrs.ErrNotFound)
+}
+
+// Only a project that is gone means nobody manages it; the accounts not being read is a failure.
+func TestProjectManagers_AFailedAccountListIsNotNobody(t *testing.T) {
+	s, _ := projectsFixture(t)
+	managers, err := s.ProjectManagers(t.Context(), "p-gone")
+	require.NoError(t, err)
+	assert.Empty(t, managers)
+
+	s.users = lostUsers{}
+	_, err = s.ProjectManagers(t.Context(), "p-open")
+	require.Error(t, err)
 }

@@ -311,22 +311,13 @@ func (s *Service) noDeployTo(ctx context.Context, viewer machineViewer, targetTy
 
 // MachineViewers addresses a deleted machine's live frame, because its rules go with it.
 func (s *Service) MachineViewers(ctx context.Context, machineID string) ([]string, error) {
-	users, err := s.users.ListUsers(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list users: %w", err)
-	}
-	ctx, unread := WithUnread(s.memoized(ctx))
-	viewers := []string{}
-	for _, u := range users {
-		view, err := s.machineView(ctx, u.ID, machineID)
-		if err = cmp.Or(err, unread()); err != nil {
-			return nil, fmt.Errorf("read whether %s sees machine %s: %w", u.ID, machineID, err)
+	return s.peopleWho(ctx, func(ctx context.Context, userID string) (bool, error) {
+		view, err := s.machineView(ctx, userID, machineID)
+		if err != nil {
+			return false, err
 		}
-		if view(permissions.MachinesSee, false).seen {
-			viewers = append(viewers, u.ID)
-		}
-	}
-	return viewers, nil
+		return view(permissions.MachinesSee, false).seen, nil
+	})
 }
 
 // MachineManagers is who holds Manage on the machine called name: the people a notice about its runners and hosts
@@ -357,41 +348,44 @@ func (s *Service) MachineManagersByID(ctx context.Context, machineID string) ([]
 	if !slices.Contains(machineIDs, machineID) {
 		return nil, nil
 	}
-	users, err := s.users.ListUsers(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list users: %w", err)
-	}
-	ctx = s.memoized(ctx)
-	managers := []string{}
-	for _, u := range users {
-		if s.holdsOnMachine(ctx, u.ID, machineID, permissions.MachinesWrite) {
-			managers = append(managers, u.ID)
-		}
-	}
-	return managers, nil
+	return s.peopleWho(ctx, func(ctx context.Context, userID string) (bool, error) {
+		return s.holdsOnMachine(ctx, userID, machineID, permissions.MachinesWrite), nil
+	})
 }
 
 // ProjectManagers is who holds projects:write on projectID; a project that no longer exists has none.
 func (s *Service) ProjectManagers(ctx context.Context, projectID string) ([]string, error) {
+	ctx = s.memoized(ctx)
+	_, err := s.projectWorkspace(ctx, projectID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.peopleWho(ctx, func(ctx context.Context, userID string) (bool, error) {
+		return s.InProject(ctx, userID, projectID, permissions.ProjectsWrite)
+	})
+}
+
+// peopleWho is every account keep holds for, asked through one memo.
+func (s *Service) peopleWho(ctx context.Context, keep func(ctx context.Context, userID string) (bool, error)) ([]string, error) {
 	users, err := s.users.ListUsers(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)
 	}
-	ctx = s.memoized(ctx)
-	managers := []string{}
+	ctx, unread := WithUnread(s.memoized(ctx))
+	kept := []string{}
 	for _, u := range users {
-		held, err := s.InProject(ctx, u.ID, projectID, permissions.ProjectsWrite)
-		if errors.Is(err, apperrs.ErrNotFound) {
-			return nil, nil
+		ok, err := keep(ctx, u.ID)
+		if err = cmp.Or(err, unread()); err != nil {
+			return nil, fmt.Errorf("check %s: %w", u.ID, err)
 		}
-		if err != nil {
-			return nil, err
-		}
-		if held {
-			managers = append(managers, u.ID)
+		if ok {
+			kept = append(kept, u.ID)
 		}
 	}
-	return managers, nil
+	return kept, nil
 }
 
 // MachinesSeen is the ids of the machines userID sees, from one read of the rules reaching them however many machines
@@ -518,23 +512,13 @@ func (s *Service) explainRoleMachine(ctx context.Context, actorID, machineID, ro
 
 // roleMachineView reads only the role's bits and rules; a rule naming a person never reaches a role.
 func (s *Service) roleMachineView(ctx context.Context, machineID, roleID string) (machineView, error) {
-	workspaceID, err := s.roleWorkspace.WorkspaceIDForRole(ctx, roleID)
+	ws, own, err := s.roleAlone(ctx, resourceTypeMachine, machineID, roleID)
 	if err != nil {
-		return nil, fmt.Errorf("resolve role %s: %w", roleID, err)
+		return nil, err
 	}
-	held, err := s.roleWorkspace.HeldRole(ctx, roleID)
-	if err != nil {
-		return nil, fmt.Errorf("read role %s: %w", roleID, err)
-	}
-	own, err := s.repo.RoleRules(ctx, resourceTypeMachine, []string{machineID}, []string{roleID})
-	if err != nil {
-		return nil, fmt.Errorf("rules for role %s on machine %s: %w", roleID, machineID, err)
-	}
-	held.ID = roleID
-	ws := workspaceLayers{workspaceID: workspaceID, member: true, owner: held.IsOwner, roles: RolesHeld(held)}
-	h := machineHolder{targetType: TargetRole, targetID: roleID, roleIDs: []string{roleID}, bits: ws.granted, rules: &Rules{Roles: own[machineID]}, known: true}
-	if held.IsOwner && workspaceID == s.ownerWorkspace {
-		src := sourceOf(SourceOwner, resourceTypeWorkspace, workspaceID, TargetRole, roleID, true)
+	h := machineHolder{targetType: TargetRole, targetID: roleID, roleIDs: []string{roleID}, bits: ws.granted, rules: &Rules{Roles: own}, known: true}
+	if ws.owner && ws.workspaceID == s.ownerWorkspace {
+		src := sourceOf(SourceOwner, resourceTypeWorkspace, ws.workspaceID, TargetRole, roleID, true)
 		h.owner = &src
 	}
 	return func(action permissions.Action, fallback bool) machineAnswer {
