@@ -10,7 +10,7 @@ interface UnlinkButtonProps {
   onUnlink: () => void;
 }
 
-// Shown on hover and focus; locked or hidden for someone who may not edit the ticket's links.
+// Shown on hover and focus, always on touch; locked or hidden for someone who may not edit the ticket's links.
 export const UnlinkButton = ({ ticketId, subject, onUnlink }: UnlinkButtonProps) => {
   const { data: ticket } = useFetchTicket(ticketId);
   return (
@@ -24,7 +24,7 @@ export const UnlinkButton = ({ ticketId, subject, onUnlink }: UnlinkButtonProps)
       aria-label={`Unlink ${subject}`}
       title={`Unlink ${subject}`}
       onClick={onUnlink}
-      className="size-5 shrink-0 text-muted-foreground opacity-0 transition-[color,background-color,opacity] duration-150 ease-standard group-focus-within:opacity-100 group-hover:opacity-100 [&_svg]:size-3"
+      className="size-5 shrink-0 text-muted-foreground opacity-0 transition-[color,background-color,opacity] duration-150 ease-standard group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3"
     />
   );
 };

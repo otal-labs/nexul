@@ -5,12 +5,12 @@ import type { BranchLink } from "@/models/Ticket";
 
 interface BranchRowProps {
   branch: BranchLink;
-  /** What sits after the branch, such as its unlink button; it shows on the row's hover and focus. */
+  /** What sits after the branch, such as its unlink button; it shows on the row's hover and focus, always on touch. */
   children?: ReactNode;
 }
 
 export const BranchRow = ({ branch, children }: BranchRowProps) => (
-  <li className="group flex items-center gap-1">
+  <li className="group flex items-center gap-1 pointer-coarse:min-h-11">
     <a
       href={`https://github.com/${branch.owner}/${branch.repo}/tree/${branch.branch}`}
       target="_blank"

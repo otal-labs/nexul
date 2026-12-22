@@ -101,12 +101,12 @@ export const TicketLabelsRow = ({ ticket, onAddLabel, onRemoveLabel }: TicketLab
   const { data: labelColors } = useFetchLabelColors(ticket.project_id);
 
   return (
-    <div className={cn(rowClass, "items-start py-0.5")}>
+    <div className={cn(rowClass, "items-start py-0.5 pointer-coarse:py-3")}>
       <span className={cn(rowIconClass, "mt-1")}>
         <TagIcon className="size-3.5" aria-hidden />
       </span>
       <span className={cn(rowLabelClass, "mt-1")}>Labels</span>
-      <div className="flex flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
+      <div className="flex flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 pointer-coarse:gap-x-4 pointer-coarse:gap-y-6">
         {labels.length === 0 && <span className="text-xs text-muted-foreground">None</span>}
         {labels.map((label) => (
           <span key={label} className="group/chip inline-flex items-center gap-0.5">
@@ -120,7 +120,7 @@ export const TicketLabelsRow = ({ ticket, onAddLabel, onRemoveLabel }: TicketLab
               icon={XIcon}
               aria-label={`Remove label ${label}`}
               onClick={() => onRemoveLabel(ticket.id, label)}
-              className="size-4 w-0 rounded-sm text-muted-foreground opacity-0 transition-opacity duration-150 ease-standard focus-visible:w-4 focus-visible:opacity-100 group-hover/chip:w-4 group-hover/chip:opacity-100 [&_svg]:size-3"
+              className="size-4 w-0 rounded-sm text-muted-foreground opacity-0 transition-opacity duration-150 ease-standard focus-visible:w-4 focus-visible:opacity-100 group-hover/chip:w-4 group-hover/chip:opacity-100 pointer-coarse:w-4 pointer-coarse:opacity-100 [&_svg]:size-3"
             />
           </span>
         ))}
