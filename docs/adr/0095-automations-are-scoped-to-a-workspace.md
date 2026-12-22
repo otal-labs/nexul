@@ -43,3 +43,5 @@ is ambiguous for anyone in more than one workspace.
 Amends ADRs 0046, 0047, and 0087. Decided 2026-10-01.
 
 Amended: an archived workspace's automations are delivered nothing, handed no secrets or host assignment, and refused their tokens, the way a switched-off one is. A restore moves their cursors to the newest event, so what happened while it was archived is skipped, not replayed.
+
+Amended: the workspace line holds in what the server hands out, not between automations on one host. They run as threads of one process and one system user (ADR 0182), so code in one can reach the secrets and tokens of the others there, and on Linux the `instance` host runs as the server's own user. The guide says so and how to give a workspace a host on a machine of its own. Walling workspaces off inside one host needs a process and a system user for each, which is not built.

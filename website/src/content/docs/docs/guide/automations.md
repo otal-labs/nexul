@@ -147,7 +147,7 @@ Every push is kept as a version with its author, time, and message, and lands pe
 
 ## Secrets
 
-Set secrets on the **Secrets** tab of the Automations page. Every automation in the workspace reads them as `ctx.secrets.NAME`; no other workspace sees them. Once saved, a value can be replaced (**Replace** on its row) or deleted but never read back. A value can be a 1Password reference instead of a secret: see [External secrets](/docs/guide/external-secrets/).
+Set secrets on the **Secrets** tab of the Automations page. Every automation in the workspace reads them as `ctx.secrets.NAME`. Nexul hands them to no other workspace's automations, but automations on one host are not walled off from each other: see [What automations on one host share](#what-automations-on-one-host-share). Once saved, a value can be replaced (**Replace** on its row) or deleted but never read back. A value can be a 1Password reference instead of a secret: see [External secrets](/docs/guide/external-secrets/).
 
 ## Where automations run
 
@@ -162,6 +162,18 @@ To run automations on another machine, for example to reach services on its netw
 A host belongs to its machine, like a runner. You see it when you can see its machine, and its **Remove** button appears where you hold **Manage** on the machine; a host on a machine you can't see is not found. Placing an automation on a host takes **Deploy to** on the host's machine as well as `automations:write` in the automation's workspace, and the instance host is open to every automation. Taking someone off a machine leaves the automations already placed there running; their next move is checked. Agents add and remove hosts with `host_create` and `host_delete` and `kind: "automations"`, and place an automation with `automation_update` and `host_id`.
 
 Move an automation by picking another host in **Runs on** on its page. The list holds the instance host and the hosts on machines you hold **Deploy to** on. It stops on the old host as it starts on the new one, so two hosts never run the same automation. To retire a host, move its automations off, then **Remove** it; it uninstalls itself. Removing a host moves its automations to the instance host and stops its credential. Adding a host again makes a new one: its automations stay on the instance host until you move them back.
+
+### What automations on one host share
+
+A host runs all its automations in one process, as one system user. Code in any of them can reach what the others hold there, whichever workspace they belong to: their secrets and their tokens. The `instance` host runs every workspace's automations unless you move them, and on Linux it runs as the same system user as Nexul itself. Whoever can merge an automation there is trusted with the whole instance.
+
+With one workspace, or workspaces whose people trust each other, there is nothing to do. To keep a workspace's automations apart, give it a host of its own:
+
+1. Add an automations host as above, on a machine that runs no other automations host and not the Nexul server. Two hosts on one machine run as the same system user.
+2. On each of the workspace's automations, the built-in ones included, pick that host in **Runs on**. A new automation starts on `instance`, so move it before you merge its first version.
+3. Place no other workspace's automations on it. Only people who hold **Deploy to** on its machine can.
+
+This keeps that workspace's secrets off the shared host. It does not limit the code that stays on `instance`, so choose who may merge there: that takes **Create and update automations** in any workspace with an automation on it.
 
 ## Switching off
 
