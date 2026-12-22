@@ -10,6 +10,38 @@ import (
 	"database/sql"
 )
 
+const countInstanceOwnerPasskeys = `-- name: CountInstanceOwnerPasskeys :one
+SELECT COUNT(DISTINCT p.id) FROM user_passkeys p
+JOIN users u ON u.id = p.user_id AND u.account_status = 'active'
+JOIN member_roles mr ON mr.user_id = p.user_id AND mr.workspace_id = ?1
+JOIN roles r ON r.id = mr.role_id AND r.is_owner_role = 1
+WHERE p.rp_id = ?2
+`
+
+type CountInstanceOwnerPasskeysParams struct {
+	WorkspaceID string
+	RpID        string
+}
+
+// The passkeys that let an instance Owner in on one domain: an active account holding the Owner role of the workspace.
+func (q *Queries) CountInstanceOwnerPasskeys(ctx context.Context, arg CountInstanceOwnerPasskeysParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countInstanceOwnerPasskeys, arg.WorkspaceID, arg.RpID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countSingleSignOnOnly = `-- name: CountSingleSignOnOnly :one
+SELECT (SELECT COUNT(*) FROM sso_settings WHERE sso_only = 1) + (SELECT COUNT(*) FROM saml_settings WHERE saml_only = 1)
+`
+
+func (q *Queries) CountSingleSignOnOnly(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countSingleSignOnOnly)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deletePasskey = `-- name: DeletePasskey :execrows
 DELETE FROM user_passkeys WHERE id = ? AND user_id = ?
 `

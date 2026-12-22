@@ -63,11 +63,19 @@ func (r *SSORepo) Set(ctx context.Context, s sso.Settings, evts ...eventbus.Outb
 		return err
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		if err := r.q.WithTx(tx).SetSSOSettings(ctx, params); err != nil {
-			return fmt.Errorf("set sso settings: %w", err)
+		q := r.q.WithTx(tx)
+		if err := needOwnerPasskey(ctx, q, func() error { return setSSO(ctx, q, params) }); err != nil {
+			return err
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
+}
+
+func setSSO(ctx context.Context, q *sqlcgen.Queries, params sqlcgen.SetSSOSettingsParams) error {
+	if err := q.SetSSOSettings(ctx, params); err != nil {
+		return fmt.Errorf("set sso settings: %w", err)
+	}
+	return nil
 }
 
 // TurnOnOnly saves the settings and deletes every session not started through single sign-on outside keepUsers', with a
@@ -79,8 +87,8 @@ func (r *SSORepo) TurnOnOnly(ctx context.Context, s sso.Settings, keepUsers []st
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		if err := q.SetSSOSettings(ctx, params); err != nil {
-			return fmt.Errorf("set sso settings: %w", err)
+		if err := needOwnerPasskey(ctx, q, func() error { return setSSO(ctx, q, params) }); err != nil {
+			return err
 		}
 		revoked, err := endSessionsOutsideSSO(ctx, q, keepUsers)
 		if err != nil {
@@ -321,8 +329,15 @@ func (r *SSORepo) MoveSignIn(ctx context.Context, fromID, toID, actorID string) 
 			{ID: ids.New(), Topic: auth.TopicIdentityLinked, Payload: auth.IdentityChangedEvent{UserID: toID, Provider: auth.Provider(moved.Provider), Login: moved.Login}},
 		}
 		if from.AccountStatus == string(auth.AccountActive) {
-			if _, err := q.SetAccountStatus(ctx, sqlcgen.SetAccountStatusParams{AccountStatus: string(auth.AccountDisabled), UpdatedAt: time.Now().Unix(), ID: fromID}); err != nil {
-				return fmt.Errorf("disable account %s: %w", fromID, err)
+			err := keepOwnerPasskey(ctx, q, anotherOwnersNeeds, func() error {
+				_, err := q.SetAccountStatus(ctx, sqlcgen.SetAccountStatusParams{AccountStatus: string(auth.AccountDisabled), UpdatedAt: time.Now().Unix(), ID: fromID})
+				if err != nil {
+					return fmt.Errorf("disable account %s: %w", fromID, err)
+				}
+				return nil
+			})
+			if err != nil {
+				return err
 			}
 			evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: auth.TopicAccountDisabled, Payload: auth.AccountLifecycleEvent{AccountID: fromID, ActorID: actorID}})
 		}

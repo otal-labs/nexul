@@ -394,6 +394,48 @@ func patch(fields map[string]any) Patch {
 	return p
 }
 
+// Without a license the one save that passes is turning a stored SSO-only off by itself (ADR 0186).
+func TestUpdate_WithoutALicense_SavesOnlyTurningSSOOnlyOff(t *testing.T) {
+	t.Parallel()
+	on, off, name := true, false, "Acme Login"
+	for _, tt := range []struct {
+		label  string
+		stored bool
+		oidc   Patch
+		saml   SAMLPatch
+		passes bool
+	}{
+		{"off", true, Patch{Only: &off}, SAMLPatch{Only: &off}, true},
+		{"off, already off", false, Patch{Only: &off}, SAMLPatch{Only: &off}, false},
+		{"off with another field", true, Patch{Only: &off, DisplayName: &name}, SAMLPatch{Only: &off, DisplayName: &name}, false},
+		{"another field", true, Patch{DisplayName: &name}, SAMLPatch{DisplayName: &name}, false},
+		{"on", false, Patch{Only: &on}, SAMLPatch{Only: &on}, false},
+		{"nothing", true, Patch{}, SAMLPatch{}, false},
+	} {
+		t.Run(tt.label, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t, false)
+			h.repo.st.Only, h.saml.st = tt.stored, SAMLSettings{DisplayName: "Acme SSO", JoinRoleID: "member", SPKey: "key", Only: tt.stored}
+			oidc, saml := h.repo.st, h.saml.st
+			_, oidcErr := h.svc.Update(asActor(t), tt.oidc)
+			_, samlErr := h.svc.UpdateSAML(asActor(t), tt.saml)
+			if !tt.passes {
+				require.ErrorIs(t, oidcErr, errNeedsLicense)
+				require.ErrorIs(t, samlErr, errNeedsLicense)
+				assert.Equal(t, oidc, h.repo.st)
+				assert.Equal(t, saml, h.saml.st)
+				return
+			}
+			require.NoError(t, oidcErr)
+			require.NoError(t, samlErr)
+			oidc.Only, oidc.UpdatedBy, oidc.UpdatedAt = false, h.repo.st.UpdatedBy, h.repo.st.UpdatedAt
+			saml.Only, saml.UpdatedBy, saml.UpdatedAt = false, h.saml.st.UpdatedBy, h.saml.st.UpdatedAt
+			assert.Equal(t, oidc, h.repo.st, "only the switch moved")
+			assert.Equal(t, saml, h.saml.st, "only the switch moved")
+		})
+	}
+}
+
 func TestUpdate_Refusals_StoreNothing(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

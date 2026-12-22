@@ -82,7 +82,7 @@ export const SamlRows = ({ saml }: { saml: SamlSettings }) => {
       <SettingsRow label="New people join as" description="Their first sign-in makes an account in the default workspace with this role.">
         <SsoJoinRole roleId={saml.join_role_id} />
       </SettingsRow>
-      {saml.unlocked && <SsoOnlyRow only={saml.only} setOnly={setOnly} />}
+      {(saml.unlocked || saml.only) && <SsoOnlyRow only={saml.only} unlocked={saml.unlocked} setOnly={setOnly} />}
       <SamlCertificateRows saml={saml} />
     </SettingsRows>
   );

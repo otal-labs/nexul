@@ -26,7 +26,7 @@ export const SsoOidcRows = ({ sso }: { sso: SsoSettings }) => {
           <SettingsRow label="New people join as" description="Their first sign-in makes an account in the default workspace with this role.">
             <SsoJoinRole roleId={sso.join_role_id} />
           </SettingsRow>
-          {sso.unlocked && <SsoOnlyRow only={sso.only} setOnly={setOnly} />}
+          {(sso.unlocked || sso.only) && <SsoOnlyRow only={sso.only} unlocked={sso.unlocked} setOnly={setOnly} />}
         </>
       )}
     </SettingsRows>

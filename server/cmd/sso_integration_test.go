@@ -22,7 +22,10 @@ import (
 func TestSSORoutes_WithoutAUnlockingKey_ThroughTheRouter(t *testing.T) {
 	t.Parallel()
 	h, store, svc := newRouter(t)
-	_, token := signedInOwner(t, store, svc)
+	owner, token := signedInOwner(t, store, svc)
+	_, err := store.Settings.Set(t.Context(), "https://nexul.example.com")
+	require.NoError(t, err)
+	require.NoError(t, store.Passkeys.InsertPasskey(t.Context(), &auth.Passkey{ID: "pk-1", UserID: owner, RPID: "nexul.example.com", Credential: []byte(`{}`), CreatedAt: time.Now()}))
 	require.NoError(t, store.SSO.Set(t.Context(), sso.Settings{
 		IssuerURL: "https://login.example.com", ClientID: "client-1", ClientSecret: "never-in-a-response", DisplayName: "Acme SSO",
 		JoinRoleID: "role-member", Only: true, UpdatedAt: time.Now(),
@@ -49,6 +52,13 @@ func TestSSORoutes_WithoutAUnlockingKey_ThroughTheRouter(t *testing.T) {
 	saved, err := store.SSO.Get(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, "Acme SSO", saved.DisplayName, "the refused write left the saved settings alone")
+
+	rec = callAPI(t, h, http.MethodPut, "/api/instance/sso", token, `{"only":false}`)
+	require.Equal(t, http.StatusOK, rec.Code, "turning the stored switch off needs no key: %s", rec.Body.String())
+	saved, err = store.SSO.Get(t.Context())
+	require.NoError(t, err)
+	assert.False(t, saved.Only)
+	assert.Equal(t, "never-in-a-response", saved.ClientSecret, "the rest of the setup stays")
 }
 
 func TestSSORoutes_NeedInstancePermissions(t *testing.T) {

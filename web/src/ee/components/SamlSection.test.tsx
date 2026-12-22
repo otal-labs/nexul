@@ -79,6 +79,17 @@ describe("SsoSection with SAML", () => {
     expect(screen.getByRole("button", { name: "Remove provider" })).toBeInTheDocument();
   });
 
+  it("keeps a switch that is stored on in view without a key, so it can be turned off", async () => {
+    serve(savedSaml({ unlocked: false, active: false, only: true }), noOidc({ unlocked: false }));
+    mocks.put.mockResolvedValue({ data: savedSaml({ unlocked: false, active: false }) });
+    const user = userEvent.setup();
+    renderSection();
+
+    await user.click(await screen.findByRole("switch", { name: "Only single sign-on" }));
+
+    expect(mocks.put).toHaveBeenCalledWith("/api/instance/saml", { only: false });
+  });
+
   it("asks which protocol at setup, and saves SAML from a metadata URL once both checks pass", async () => {
     serve(unsetSaml());
     mocks.post.mockImplementation((_url: string, _data: unknown, config: { params: { check: string } }) =>

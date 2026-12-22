@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -89,8 +90,8 @@ func (c *passkeyCeremonies) take(now time.Time, id string) (passkeyCeremony, boo
 	return cer, ok && now.Before(cer.expires)
 }
 
-// passkeyHost is the RP ID for an origin, or "" where browsers refuse WebAuthn: plain http off localhost, or an IP.
-func passkeyHost(origin string) string {
+// PasskeyHost is the RP ID for an origin, or "" where browsers refuse WebAuthn: plain http off localhost, or an IP.
+func PasskeyHost(origin string) string {
 	u, err := url.Parse(origin)
 	if err != nil || u.Hostname() == "" || net.ParseIP(u.Hostname()) != nil {
 		return ""
@@ -103,11 +104,11 @@ func passkeyHost(origin string) string {
 
 // PasskeysAvailable reports whether a browser on origin can make and use passkeys here.
 func (s *Service) PasskeysAvailable(origin string) bool {
-	return s.cfg.Passkeys != nil && passkeyHost(origin) != ""
+	return s.cfg.Passkeys != nil && PasskeyHost(origin) != ""
 }
 
 func (s *Service) relyingParty(origin string) (*webauthn.WebAuthn, error) {
-	host := passkeyHost(origin)
+	host := PasskeyHost(origin)
 	if s.cfg.Passkeys == nil || host == "" {
 		return nil, errPasskeysOff
 	}
@@ -219,7 +220,7 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, userID, origin,
 	}
 	p := &Passkey{
 		ID: base64.RawURLEncoding.EncodeToString(cred.ID), UserID: userID, Name: deviceName(deviceFromCtx(ctx)),
-		RPID: passkeyHost(origin), Credential: blob, CreatedAt: s.cfg.Now(),
+		RPID: PasskeyHost(origin), Credential: blob, CreatedAt: s.cfg.Now(),
 	}
 	if err := s.cfg.Passkeys.InsertPasskey(ctx, p, passkeyEvent(TopicPasskeyAdded, p)); err != nil {
 		return nil, fmt.Errorf("store passkey: %w", err)
@@ -327,7 +328,11 @@ func (s *Service) DeletePasskey(ctx context.Context, userID, id string) error {
 	if err != nil || p.UserID != userID {
 		return fmt.Errorf("%w: no such passkey", apperrs.ErrNotFound)
 	}
-	if err := s.cfg.Passkeys.DeletePasskey(ctx, userID, id, passkeyEvent(TopicPasskeyRemoved, p)); err != nil {
+	err = s.cfg.Passkeys.DeletePasskey(ctx, userID, id, passkeyEvent(TopicPasskeyRemoved, p))
+	if errors.Is(err, apperrs.ErrConflict) {
+		return err
+	}
+	if err != nil {
 		return fmt.Errorf("delete passkey: %w", err)
 	}
 	return nil

@@ -40,6 +40,7 @@ func TestSSORepo_Settings_AreSealedAtRestAndRoundTrip(t *testing.T) {
 		JoinRoleID: "role-member", Only: true, UpdatedBy: "u-1", UpdatedAt: time.Unix(1_000, 0).UTC(),
 	}
 	evt := eventbus.OutboxEvent{ID: "e1", Topic: sso.TopicChanged, Payload: sso.ChangedEvent{}}
+	ownerPasskey(t, s, "owner")
 	require.NoError(t, s.SSO.Set(ctx, want, evt))
 
 	got, err = s.SSO.Get(ctx)
@@ -87,6 +88,7 @@ func TestSSORepo_TurnOnOnly_EndsEverySessionOutsideSSOButTheKeptUsers(t *testing
 		require.NoError(t, s.Sessions.CreateSession(ctx, &ses))
 	}
 	st := sso.Settings{IssuerURL: "https://login.example.com", ClientID: "c", ClientSecret: "s", DisplayName: "Acme", JoinRoleID: "r", Only: true}
+	ownerPasskey(t, s, "owner")
 
 	require.NoError(t, s.SSO.TurnOnOnly(ctx, st, []string{"owner"}, eventbus.OutboxEvent{ID: "e1", Topic: sso.TopicChanged, Payload: sso.ChangedEvent{Only: true}}))
 
