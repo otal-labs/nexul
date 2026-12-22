@@ -9,6 +9,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -91,7 +92,7 @@ func (r *Runner) ReadableRuns(ctx context.Context, runs map[string]RunOwner) map
 func (r *Runner) readable(ctx context.Context, list []*Trail) []*Trail {
 	out := readableRuns(ctx, r, list, func(t *Trail) runOwner { return runOwner{t.WorkspaceID, t.ProjectID, t.PlayID, t.StarterID} })
 	for _, t := range out {
-		if t.StarterID != actorID(ctx) {
+		if !identity.IsSelf(ctx, t.StarterID) {
 			t.PassedOver = nil
 		}
 	}
@@ -154,7 +155,7 @@ func (r *Runner) PageTrails(ctx context.Context, targetType TargetType, targetID
 		}
 	}
 	for _, t := range list {
-		if t.StarterID != actor {
+		if !identity.IsSelf(ctx, t.StarterID) {
 			t.PassedOver = nil
 		}
 	}

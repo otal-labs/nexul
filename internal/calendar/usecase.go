@@ -132,7 +132,7 @@ func (s *Service) Get(ctx context.Context, id string) (*Meeting, error) {
 	if err := s.gate.Require(ctx, m.WorkspaceID, permissions.Member); err != nil {
 		return nil, err
 	}
-	if !m.Sees(actorID(ctx)) || inView(ctx) {
+	if !m.Sees(actorID(ctx)) || identity.InView(ctx) {
 		return nil, fmt.Errorf("get meeting %s: %w", id, apperrs.ErrNotFound)
 	}
 	return m, nil
@@ -146,7 +146,7 @@ func (s *Service) Calendar(ctx context.Context, workspaceID string, from, to tim
 	if err := s.gate.Require(ctx, workspaceID, permissions.Member); err != nil {
 		return nil, nil, err
 	}
-	if inView(ctx) {
+	if identity.InView(ctx) {
 		return nil, nil, nil
 	}
 	ms, err := s.repo.ListVisible(ctx, workspaceID, actorID(ctx), RangeFilter{From: from, To: to})
@@ -178,7 +178,7 @@ func (s *Service) Page(ctx context.Context, workspaceID string, f RangeFilter, w
 	if err := s.gate.Require(ctx, workspaceID, permissions.Member); err != nil {
 		return nil, 0, err
 	}
-	if inView(ctx) {
+	if identity.InView(ctx) {
 		return []*Meeting{}, 0, nil
 	}
 	ms, total, err := s.repo.PageVisible(ctx, workspaceID, actorID(ctx), f, w.Clamped())

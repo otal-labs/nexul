@@ -9,6 +9,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -259,7 +260,7 @@ func (r *Runner) seenItems(ctx context.Context, workspaceID string, items []*Que
 // ownersOnly leaves why each computer can't take a run to the person whose computers they are (ADR 0165).
 func ownersOnly(ctx context.Context, items []*QueueItem) []*QueueItem {
 	for _, it := range items {
-		if it.PersonID != actorID(ctx) {
+		if !identity.IsSelf(ctx, it.PersonID) {
 			it.WaitingOn = nil
 		}
 	}

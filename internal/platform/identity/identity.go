@@ -59,6 +59,20 @@ func ActorFromCtx(ctx context.Context) (Actor, bool) {
 	return a, ok
 }
 
+// InView reports a request from someone viewing Nexul as another member (ADR 0160): what only that member may see, such
+// as a message they have not sent, is answered as if they had none.
+func InView(ctx context.Context) bool {
+	a, _ := ActorFromCtx(ctx)
+	return a.Viewer != nil
+}
+
+// IsSelf reports that the caller is userID themselves, not someone viewing as them, whose id matches too. A read that
+// leaves something to its owner alone asks it in place of comparing ids.
+func IsSelf(ctx context.Context, userID string) bool {
+	a, ok := ActorFromCtx(ctx)
+	return ok && userID != "" && a.ID == userID && a.Viewer == nil
+}
+
 // OnOwnDevice reports a person signed in to a device as themselves: never a token, a grant, an automation, a view-as
 // or a call over MCP.
 func (a Actor) OnOwnDevice() bool {

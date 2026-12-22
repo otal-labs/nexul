@@ -90,6 +90,23 @@ func TestListRepos_ListsOnlyTheCallersOwnGitHubViewWhateverIsLinkedToTheirWorksp
 	assert.Equal(t, []string{"alice", "carol"}, people.asked, "each list reads only the caller's own view, never another person's")
 }
 
+// Reading a person's token may refresh and save it, so a view of them never gets that far.
+func TestSomeoneViewingAsAPerson_NeverReadsTheirGitHubToken(t *testing.T) {
+	people, store, alice := aliceAndBob()
+	svc := NewService(Config{Gate: aliceWrites, People: people, Installations: alice, Accounts: &fakeAccounts{}, Store: store})
+	ctx := identity.WithActor(t.Context(), identity.Actor{ID: "alice", Viewer: &identity.ViewerRef{ID: "bob", WorkspaceID: "ws-a"}})
+
+	repos, err := svc.ListRepos(ctx, "ws-a", "", true)
+	require.NoError(t, err)
+	assert.Empty(t, repos)
+	installs, err := svc.ListInstallations(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, installs)
+	_, err = svc.Scan(ctx, "ws-a", "acme", "api", "")
+	assert.ErrorIs(t, err, apperrors.ErrNotFound)
+	assert.Empty(t, people.asked)
+}
+
 func TestScan_ReadsWithTheCallersOwnGitHubView(t *testing.T) {
 	people, store, alice := aliceAndBob()
 	alice.resolvedRef = "main"
