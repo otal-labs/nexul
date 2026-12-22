@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/mirrortest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/still"
 )
 
 var fixedNow = time.Date(2026, 8, 19, 9, 0, 0, 0, time.UTC)
@@ -478,10 +479,23 @@ func (g *fakeUserLookupGate) LoginForUserID(_ context.Context, userID string) (s
 // fakeAccountGate is a minimal stand-in for auth's registered accounts: every id resolves to an active account unless registered otherwise.
 type fakeAccountGate struct {
 	accounts map[string]*TeamAccount
+	pictures map[string]string
+}
+
+// upload makes picture the one userID uploaded, empty for none.
+func (g *fakeAccountGate) upload(userID, picture string) {
+	g.pictures[userID], g.accounts[userID].PictureLink = picture, ""
+	if picture != "" {
+		g.accounts[userID].PictureLink = still.PersonLink(userID, picture)
+	}
+}
+
+func (g *fakeAccountGate) Picture(_ context.Context, userID string) (string, error) {
+	return g.pictures[userID], nil
 }
 
 func newFakeAccountGate() *fakeAccountGate {
-	return &fakeAccountGate{accounts: map[string]*TeamAccount{}}
+	return &fakeAccountGate{accounts: map[string]*TeamAccount{}, pictures: map[string]string{}}
 }
 
 func (g *fakeAccountGate) ListAccounts(context.Context) ([]*TeamAccount, error) {

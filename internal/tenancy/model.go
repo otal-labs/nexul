@@ -195,8 +195,8 @@ type TeamAccount struct {
 	// Online is a live browser socket open right now; LastSeenAt is their latest session activity, nil once signed out everywhere.
 	Online     bool       `json:"online"`
 	LastSeenAt *time.Time `json:"last_seen_at"`
-	// AvatarOverride is the uploaded picture as a data URI; it leaves the server only through the avatar route.
-	AvatarOverride string `json:"-"`
+	// PictureLink is where the picture they uploaded is served, empty when they have none.
+	PictureLink string `json:"-"`
 }
 
 // Person is all any member of a workspace sees of another: never a role but Owner, an email, or account status.

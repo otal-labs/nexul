@@ -24,16 +24,19 @@ func (s *Service) UpdateProfileOverride(ctx context.Context, userID, displayName
 	if err != nil {
 		return nil, fmt.Errorf("get user %s: %w", userID, err)
 	}
+	link := deref(current.AvatarOverrideURL)
 	// A client sends back the link it was given for a picture it kept.
-	if kept := deref(current.AvatarOverrideURL); kept != "" && avatarOverrideURL == still.PersonLink(userID, kept) {
-		avatarOverrideURL = kept
+	if link != "" && avatarOverrideURL == link {
+		if avatarOverrideURL, err = s.cfg.Users.GetUserPicture(ctx, userID); err != nil {
+			return nil, fmt.Errorf("get picture of %s: %w", userID, err)
+		}
 	}
 	if avatarOverrideURL != "" {
 		if err := validateAvatarOverrideURL(avatarOverrideURL); err != nil {
 			return nil, err
 		}
 	}
-	if deref(current.DisplayName) == displayName && deref(current.AvatarOverrideURL) == avatarOverrideURL {
+	if deref(current.DisplayName) == displayName && link == pictureLink(userID, avatarOverrideURL) {
 		return current, nil
 	}
 	var namePtr, avatarPtr *string
@@ -60,6 +63,14 @@ func (s *Service) SetTimezone(ctx context.Context, userID, timezone string) erro
 		return fmt.Errorf("set timezone of %s: %w", userID, err)
 	}
 	return nil
+}
+
+// pictureLink is where picture is served once it is userID's, empty for none.
+func pictureLink(userID, picture string) string {
+	if picture == "" {
+		return ""
+	}
+	return still.PersonLink(userID, picture)
 }
 
 func deref(s *string) string {
@@ -91,6 +102,11 @@ func validateAvatarOverrideURL(raw string) error {
 // GetUserByID resolves a user record for consumers of the owner role.
 func (s *Service) GetUserByID(ctx context.Context, id string) (*User, error) {
 	return s.cfg.Users.GetUserByID(ctx, id)
+}
+
+// UserPicture is the picture the user uploaded, as a data URI, empty when they have none.
+func (s *Service) UserPicture(ctx context.Context, id string) (string, error) {
+	return s.cfg.Users.GetUserPicture(ctx, id)
 }
 
 // ListUsers returns every user record, for access's permissions modal user picker (via the access.Users interface).

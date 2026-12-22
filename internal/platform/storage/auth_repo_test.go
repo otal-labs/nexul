@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/auth"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/still"
 )
 
 func newTestUser(id, providerID, login string) *auth.Identity {
@@ -230,7 +231,10 @@ func TestUsersRepo_SetProfileOverride_RoundTrip(t *testing.T) {
 	require.NotNil(t, u.DisplayName)
 	require.NotNil(t, u.AvatarOverrideURL)
 	assert.Equal(t, name, *u.DisplayName)
-	assert.Equal(t, avatar, *u.AvatarOverrideURL)
+	assert.Equal(t, still.PersonLink("u1", avatar), *u.AvatarOverrideURL, "a person is read with their picture's link")
+	stored, err := s.Users.GetUserPicture(ctx, "u1")
+	require.NoError(t, err)
+	assert.Equal(t, avatar, stored)
 	// Provider-sourced columns are untouched by the override.
 	assert.Equal(t, "onik97", u.Login)
 	assert.Equal(t, "Name onik97", u.Name)
@@ -289,7 +293,10 @@ func TestUsersRepo_UpsertUser_NeverTouchesProfileOverride(t *testing.T) {
 	require.NotNil(t, u.DisplayName, "manual override must survive a re-login")
 	require.NotNil(t, u.AvatarOverrideURL, "manual override must survive a re-login")
 	assert.Equal(t, name, *u.DisplayName)
-	assert.Equal(t, avatar, *u.AvatarOverrideURL)
+	assert.Equal(t, still.PersonLink("u1", avatar), *u.AvatarOverrideURL, "a person is read with their picture's link")
+	stored, err := s.Users.GetUserPicture(ctx, "u1")
+	require.NoError(t, err)
+	assert.Equal(t, avatar, stored)
 }
 
 func TestAllowlistRepo_Add_Remove_Contains_List(t *testing.T) {

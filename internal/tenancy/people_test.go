@@ -19,7 +19,8 @@ func newPeopleFixture(t *testing.T) (*Handler, *Service, *fakeAccountGate) {
 		require.NoError(t, repo.AddMember(t.Context(), m))
 	}
 	accounts := newFakeAccountGate()
-	accounts.accounts["lewis"] = &TeamAccount{ID: "lewis", Login: "LewisWelch94", Name: "Lewis Welch", DisplayName: "Lewis", AvatarURL: "https://avatars.example/lewis", Status: "active", AvatarOverride: "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=", Providers: []string{"discord"}, Usernames: map[string]string{"discord": "lewis_w"}}
+	accounts.accounts["lewis"] = &TeamAccount{ID: "lewis", Login: "LewisWelch94", Name: "Lewis Welch", DisplayName: "Lewis", AvatarURL: "https://avatars.example/lewis", Status: "active", Providers: []string{"discord"}, Usernames: map[string]string{"discord": "lewis_w"}}
+	accounts.upload("lewis", "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=")
 	accounts.accounts["carol"] = &TeamAccount{ID: "carol", Login: "carol", Status: "disabled"}
 	accounts.accounts["bob"] = &TeamAccount{ID: "bob", Login: "bob", Status: "active"}
 	perm := newFakePermissionGate()
@@ -89,9 +90,9 @@ func TestListPeople_AvatarURLFollowsTheUploadedPicture(t *testing.T) {
 	}
 
 	first := avatarOf()
-	accounts.accounts["lewis"].AvatarOverride = "data:image/png;base64,aGVsbG8="
+	accounts.upload("lewis", "data:image/png;base64,aGVsbG8=")
 	second := avatarOf()
-	accounts.accounts["lewis"].AvatarOverride = ""
+	accounts.upload("lewis", "")
 	removed := avatarOf()
 
 	assert.Contains(t, first, "/api/people/lewis/avatar?v=")

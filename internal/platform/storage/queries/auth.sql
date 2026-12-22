@@ -5,8 +5,9 @@ SELECT COUNT(*) FROM users;
 INSERT INTO users (id, login, name, avatar_url, first_login_done, created_at, updated_at)
 VALUES (?, ?, ?, ?, 0, ?, ?);
 
+-- A person's row is read without their uploaded picture, which runs to megabytes: picture_bytes says whether there is one.
 -- name: GetUserByIdentity :one
-SELECT u.* FROM users u JOIN user_identities i ON i.user_id = u.id
+SELECT u.id, u.login, u.name, u.avatar_url, u.first_login_done, u.display_name, CAST(COALESCE(octet_length(u.avatar_override_url), -1) AS INTEGER) AS picture_bytes, u.account_status, u.created_at, u.updated_at, u.timezone FROM users u JOIN user_identities i ON i.user_id = u.id
 WHERE i.provider = ? AND i.provider_user_id = ?;
 
 -- name: InsertIdentity :exec
@@ -80,7 +81,7 @@ UPDATE invitations SET expires_at = sqlc.arg(now)
 WHERE invited_by = sqlc.arg(invited_by) AND redeemed_at IS NULL AND expires_at > sqlc.arg(now);
 
 -- name: GetUserByID :one
-SELECT * FROM users WHERE id = ?;
+SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE(octet_length(avatar_override_url), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users WHERE id = ?;
 
 -- name: MarkFirstLoginDone :execrows
 UPDATE users SET first_login_done = 1, updated_at = ? WHERE id = ?;
@@ -91,14 +92,17 @@ UPDATE users SET display_name = ?, avatar_override_url = ?, updated_at = ? WHERE
 -- name: SetUserTimezone :execrows
 UPDATE users SET timezone = ? WHERE id = ?;
 
+-- name: GetUserPicture :one
+SELECT avatar_override_url FROM users WHERE id = ?;
+
 -- name: GetUserByLogin :one
-SELECT * FROM users WHERE lower(login) = lower(?);
+SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE(octet_length(avatar_override_url), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users WHERE lower(login) = lower(?);
 
 -- name: ListUsers :many
-SELECT * FROM users ORDER BY login;
+SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE(octet_length(avatar_override_url), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users ORDER BY login;
 
 -- name: ListUsersByIDs :many
-SELECT * FROM users WHERE id IN (SELECT value FROM json_each(sqlc.arg(user_ids)));
+SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE(octet_length(avatar_override_url), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users WHERE id IN (SELECT value FROM json_each(sqlc.arg(user_ids)));
 
 -- name: AddAllowlistMember :exec
 INSERT INTO allowlist (login, added_at) VALUES (?, ?);

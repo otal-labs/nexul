@@ -11,7 +11,6 @@ import (
 
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/platform/paging"
-	"github.com/otal-labs/nexul/internal/platform/still"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -36,6 +35,13 @@ func (r *UsersRepo) AccessReview(ctx context.Context, now, cutoff, grantAfter ti
 	ids := make([]string, len(rows))
 	for i, row := range rows {
 		people[i] = toAccessReviewPerson(row)
+		link, err := r.pictures.of(ctx, r.q, row.ID, row.PictureBytes, row.UpdatedAt)
+		if err != nil {
+			return nil, 0, err
+		}
+		if link != "" {
+			people[i].AvatarURL = link
+		}
 		at[row.ID], ids[i] = &people[i], row.ID
 	}
 	if len(ids) == 0 {
@@ -134,9 +140,6 @@ func toAccessReviewPerson(row sqlcgen.ListAccessReviewPeopleRow) auth.AccessRevi
 		ID: row.ID, Login: row.Login, Name: row.Name, DisplayName: row.DisplayName, AvatarURL: row.AvatarUrl,
 		Status: auth.AccountStatus(row.AccountStatus), CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Stale: row.Stale != 0,
 		Roles: []auth.AccessReviewRole{}, Tokens: []auth.AccessReviewToken{},
-	}
-	if row.AvatarOverrideUrl != "" {
-		p.AvatarURL = still.PersonLink(row.ID, row.AvatarOverrideUrl)
 	}
 	if row.SignedInAt > 0 {
 		signedIn := time.Unix(row.SignedInAt, 0).UTC()

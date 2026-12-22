@@ -3,7 +3,7 @@
 -- its creation), or holding a live token unused since then. A token is live until revoked or expired, an MCP
 -- client's grant while its refresh token can still mint (grant_after); a run's own token is revoked when its run ends.
 SELECT u.id, u.login, u.name, COALESCE(u.display_name, '') AS display_name, u.avatar_url,
-    COALESCE(u.avatar_override_url, '') AS avatar_override_url, u.account_status, u.created_at,
+    CAST(COALESCE(octet_length(u.avatar_override_url), -1) AS INTEGER) AS picture_bytes, u.account_status, u.created_at, u.updated_at,
     CAST(COALESCE((SELECT MAX(ss.last_active_at) FROM sessions ss WHERE ss.user_id = u.id), 0) AS INTEGER) AS signed_in_at,
     CAST(u.account_status = 'active' AND ((
         COALESCE((SELECT MAX(ss.last_active_at) FROM sessions ss WHERE ss.user_id = u.id), u.created_at) < sqlc.arg(cutoff)

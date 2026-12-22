@@ -140,7 +140,7 @@ func (q *Queries) ListAccessReviewCredentials(ctx context.Context, arg ListAcces
 
 const listAccessReviewPeople = `-- name: ListAccessReviewPeople :many
 SELECT u.id, u.login, u.name, COALESCE(u.display_name, '') AS display_name, u.avatar_url,
-    COALESCE(u.avatar_override_url, '') AS avatar_override_url, u.account_status, u.created_at,
+    CAST(COALESCE(octet_length(u.avatar_override_url), -1) AS INTEGER) AS picture_bytes, u.account_status, u.created_at, u.updated_at,
     CAST(COALESCE((SELECT MAX(ss.last_active_at) FROM sessions ss WHERE ss.user_id = u.id), 0) AS INTEGER) AS signed_in_at,
     CAST(u.account_status = 'active' AND ((
         COALESCE((SELECT MAX(ss.last_active_at) FROM sessions ss WHERE ss.user_id = u.id), u.created_at) < ?1
@@ -166,16 +166,17 @@ type ListAccessReviewPeopleParams struct {
 }
 
 type ListAccessReviewPeopleRow struct {
-	ID                string
-	Login             string
-	Name              string
-	DisplayName       string
-	AvatarUrl         string
-	AvatarOverrideUrl string
-	AccountStatus     string
-	CreatedAt         int64
-	SignedInAt        int64
-	Stale             int64
+	ID            string
+	Login         string
+	Name          string
+	DisplayName   string
+	AvatarUrl     string
+	PictureBytes  int64
+	AccountStatus string
+	CreatedAt     int64
+	UpdatedAt     int64
+	SignedInAt    int64
+	Stale         int64
 }
 
 // Stale first: an active account with no live sign-in and no token used since the cutoff (one never seen counts from
@@ -202,9 +203,10 @@ func (q *Queries) ListAccessReviewPeople(ctx context.Context, arg ListAccessRevi
 			&i.Name,
 			&i.DisplayName,
 			&i.AvatarUrl,
-			&i.AvatarOverrideUrl,
+			&i.PictureBytes,
 			&i.AccountStatus,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 			&i.SignedInAt,
 			&i.Stale,
 		); err != nil {

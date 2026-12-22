@@ -113,6 +113,8 @@ type UserLookupGate interface {
 type AccountGate interface {
 	ListAccounts(ctx context.Context) ([]*TeamAccount, error)
 	Account(ctx context.Context, userID string) (*TeamAccount, error)
+	// Picture is the picture userID uploaded, as a data URI.
+	Picture(ctx context.Context, userID string) (string, error)
 	// Presence is who holds a live socket now and each account's latest session activity; absent means offline or signed out.
 	Presence(ctx context.Context) (online map[string]bool, lastSeen map[string]time.Time, err error)
 }

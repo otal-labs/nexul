@@ -165,7 +165,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		Outbox:                &OutboxRepo{db: db, w: w, q: q},
 		ProcessedEvents:       &ProcessedEventsRepo{db: db, w: w, q: q},
 		DeadLetters:           &DeadLettersRepo{db: db, w: w, q: q},
-		Users:                 &UsersRepo{db: db, w: w, q: q},
+		Users:                 &UsersRepo{db: db, w: w, q: q, pictures: &pictureLinks{users: w.watch([]TableWrite{Changes("users")}, true)}},
 		Allowlist:             &AllowlistRepo{db: db, w: w, q: q},
 		Settings:              &SettingsRepo{db: db, w: w, q: q, encKey: encKey},
 		License:               &LicenseRepo{db: db, w: w, q: q},
