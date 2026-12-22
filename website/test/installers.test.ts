@@ -7,10 +7,10 @@ import { spawnSync } from 'node:child_process';
 const script = new URL('../public/install.sh', import.meta.url).pathname;
 const directories: string[] = [];
 
-// The fake nexul records its arguments (joined, and one per line in argv) and the first line it reads, then exits
+// The fake nexul records its arguments (joined, and one per line in argv), who it installs for and the first line it reads, then exits
 // with installerExit.
 const fakeNexul = (installerExit: number) =>
-  `#!/bin/sh\nprintf '%s\\n' "$*" > "$NEXUL_TEST_DIR/args"\nprintf '%s\\n' "$@" > "$NEXUL_TEST_DIR/argv"\nread -r answer || true\nprintf '%s' "$answer" > "$NEXUL_TEST_DIR/installed"\nexit ${installerExit}\n`;
+  `#!/bin/sh\nprintf '%s\\n' "$*" > "$NEXUL_TEST_DIR/args"\nprintf '%s\\n' "$@" > "$NEXUL_TEST_DIR/argv"\nprintf '%s' "${'${SUDO_USER:-}'}" > "$NEXUL_TEST_DIR/user"\nread -r answer || true\nprintf '%s' "$answer" > "$NEXUL_TEST_DIR/installed"\nexit ${installerExit}\n`;
 
 interface Options {
   os?: string;
@@ -20,6 +20,8 @@ interface Options {
   installerExit?: number;
   latest?: string;
   releases?: string;
+  // api 'refuses' answers both release lookups the way a rate limit does.
+  api?: 'refuses';
 }
 
 // setup serves a fake release through a fake curl: /releases/<tag>/<file> reads from the release directory, and
@@ -40,7 +42,8 @@ function setup(options: Options = {}) {
   writeFileSync(join(directory, 'releases.json'), options.releases ?? '[{"tag_name": "v0.2.0-beta.4"}]');
   const executables: Record<string, string> = {
     uname: `#!/bin/sh\n[ "$1" = -s ] && echo ${options.os ?? 'Linux'} || echo ${options.machine ?? 'x86_64'}\n`,
-    id: `#!/bin/sh\necho ${options.uid ?? 0}\n`,
+    // Named, id knows alice, and toor, a second name for root.
+    id: `#!/bin/sh\ncase "$2" in '') echo ${options.uid ?? 0} ;; alice) echo 1000 ;; root | toor) echo 0 ;; *) exit 1 ;; esac\n`,
     sudo: '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$NEXUL_TEST_DIR/sudo"\nexec "$@"\n',
     getent: '#!/bin/sh\n[ "$2" = alice ] && printf \'alice:x:1000:1000::%s:/bin/sh\\n\' "$NEXUL_TEST_DIR/home"\n',
     curl: `#!/bin/sh
@@ -50,6 +53,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 printf '%s\\n' "$url" >> "$NEXUL_TEST_DIR/urls"
+case "$url" in
+  https://api.example.test/*) [ -z "${options.api ?? ''}" ] || { echo 'curl: (22) The requested URL returned error: 403' >&2; exit 22; } ;;
+esac
 case "$url" in
   */releases/latest) [ -n "$(sed -n '/tag_name/p' "$NEXUL_TEST_DIR/latest.json")" ] || exit 22; src="$NEXUL_TEST_DIR/latest.json" ;;
   *'/releases?per_page=30') src="$NEXUL_TEST_DIR/releases.json" ;;
@@ -164,6 +170,16 @@ test('piped with sh -s, a runner install reaches nexul install with every argume
   expect(await read(directory, 'argv')).toBe(['install', ...args].map((arg) => `${arg}\n`).join(''));
 });
 
+test('a refused release lookup says so and names NEXUL_VERSION, and installs nothing', async () => {
+  const { directory, env } = setup({ api: 'refuses' });
+  const result = run(env, ['--yes']);
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain('GitHub did not say which Nexul release is the newest');
+  expect(result.stderr).toContain('env NEXUL_VERSION=vX.Y.Z');
+  expect(await exists(directory, 'installed-bin/nexul')).toBe(false);
+  expect(run({ ...env, NEXUL_VERSION: 'v0.1.9' }, ['--yes']).status).toBe(0);
+});
+
 test('the newest stable release wins when one exists', async () => {
   const { directory, env } = setup({ latest: '{"tag_name": "v0.2.1", "name": "Nexul v0.2.1"}' });
   expect(run(env).status).toBe(0);
@@ -260,6 +276,45 @@ for (const [name, sudoUser] of [['a root login, with no SUDO_USER', undefined], 
     const result = spawnSync('/bin/sh', [computerScript, token], { env: { ...env, SUDO_USER: sudoUser }, input: '', encoding: 'utf8' });
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('from your own account with sudo, not logged in as root');
+    expect(await exists(directory, 'urls')).toBe(false);
+  });
+}
+
+for (const [name, sudoUser] of [['a root login', undefined], ['someone else with sudo', 'bob']] as const) {
+  test(`computer.sh --user installs for the account it names, run from ${name}`, async () => {
+    const { directory, env } = setup({ uid: 0 });
+    const result = spawnSync('/bin/sh', [computerScript, token, '--no-t3', '--user', 'alice', '--no-shell'], {
+      env: { ...env, SUDO_USER: sudoUser, NEXUL_BIN_DIR: undefined },
+      input: '',
+      encoding: 'utf8',
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(await exists(directory, 'home/.local/bin/nexul')).toBe(true);
+    expect(await read(directory, 'user')).toBe('alice');
+    // The installer reads SUDO_USER, so one from before --user takes the same command.
+    expect(await read(directory, 'argv')).toBe(['install', 'computer', '--token', token, '--no-t3', '--no-shell'].join('\n') + '\n');
+  });
+}
+
+for (const [name, args, uid, says] of [
+  ['no name', ['--user'], 0, '--user takes the name'],
+  ['an empty name', ['--user', ''], 0, 'is not a user name'],
+  ['another option for a name', ['--user', '--no-t3'], 0, 'is not a user name'],
+  ['a name that would run a command', ['--user', 'alice;id'], 0, 'is not a user name'],
+  ['a name of two lines', ['--user', 'alice\nbob'], 0, 'is not a user name'],
+  ['a path', ['--user', '../alice'], 0, 'is not a user name'],
+  ['a user id', ['--user', '1000'], 0, 'is not a user name'],
+  ['a user this computer does not have', ['--user', 'carol'], 0, 'has no user carol'],
+  ['root', ['--user', 'root'], 0, 'never as root'],
+  ['another name for root', ['--user', 'toor'], 0, 'never as root'],
+  ['no sudo', ['--user', 'alice'], 1000, '| sudo sh -s -- <token>'],
+  ['--foreground', ['--user', 'alice', '--foreground'], 0, 'run it as alice'],
+] as [string, string[], number, string][]) {
+  test(`computer.sh --user stops before downloading anything given ${name}`, async () => {
+    const { directory, env } = setup({ uid });
+    const result = spawnSync('/bin/sh', [computerScript, token, ...args], { env: asAlice(env), input: '', encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain(says);
     expect(await exists(directory, 'urls')).toBe(false);
   });
 }

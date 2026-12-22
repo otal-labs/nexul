@@ -56,7 +56,11 @@ main() {
   if [ -z "$tag" ]; then
     # releases/latest skips prereleases, so before the first stable release the newest beta is the answer.
     tag=$(curl -fsSL "$API/repos/$REPO/releases/latest" 2>/dev/null | tag_name || true)
-    [ -n "$tag" ] || tag=$(curl -fsSL "$API/repos/$REPO/releases?per_page=30" | newest_tag || true)
+    if [ -z "$tag" ]; then
+      list=$(curl -fsSL "$API/repos/$REPO/releases?per_page=30") ||
+        fail "GitHub did not say which Nexul release is the newest, often because too many requests came from this address. Try again in an hour, or pick one from https://github.com/$REPO/releases and put env NEXUL_VERSION=vX.Y.Z in front of sh in the command"
+      tag=$(printf '%s' "$list" | newest_tag || true)
+    fi
     [ -n "$tag" ] || fail "could not find a Nexul release"
   fi
   case "$tag" in v*) ;; *) tag="v$tag" ;; esac
