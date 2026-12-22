@@ -62,12 +62,12 @@ func TestAutomationHeld_ItsRunPlayOnAGatedCallsEventQueuesAHeldRun(t *testing.T)
 		require.NoError(t, c.db.QueryRowContext(ctx, `SELECT held_to FROM play_queue WHERE target_id = ? AND automation_id = ?`, ticketID, created.ID).Scan(&held))
 		return held
 	}
-	byAgent := toolJSON(t, c.h, c.alice, "ticket_create", `{"project_id":"`+project+`","title":"Filed by a gated agent"}`)["id"].(string)
-	assert.Equal(t, "ticket_delete", react(byAgent))
-
 	rec := callAPI(t, c.h, http.MethodPost, "/api/tickets", session, `{"project_id":"`+project+`","title":"Filed by alice"}`)
 	require.Less(t, rec.Code, 300, rec.Body.String())
 	assert.Empty(t, react(decodeBody[struct {
 		ID string `json:"id"`
 	}](t, rec).ID))
+
+	byAgent := toolJSON(t, c.h, c.alice, "ticket_create", `{"project_id":"`+project+`","title":"Filed by a gated agent"}`)["id"].(string)
+	assert.Equal(t, "ticket_delete", react(byAgent))
 }
