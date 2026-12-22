@@ -23,6 +23,7 @@ import (
 // gate, with a sample request to prove it.
 var strangerRoutes = map[string]string{
 	`"/pub/"`:                                       "",
+	`deploy.AsleepPath + "{container}"`:             "GET /pub/asleep/zzz",
 	`"GET /pub/status/{site}"`:                      "",
 	`"/pub/feedback/"`:                              "",
 	`"GET /pub/intake/{site}"`:                      "",
