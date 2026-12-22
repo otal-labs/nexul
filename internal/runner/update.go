@@ -10,10 +10,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
-// handleUpdate applies an update frame immediately when the runner is idle, or defers it until the running
-// job's result frame has been sent (a mid-job binary swap would kill the job).
+// handleUpdate applies an update frame when the runner is idle, or keeps it until its work has ended: replacing the binary
+// replaces the process, and the work with it.
 func (c *Client) handleUpdate(ctx context.Context, frame Frame) {
 	defer c.contained(frame, nil)
 	if c.cfg.Version == "dev" {
@@ -21,39 +22,42 @@ func (c *Client) handleUpdate(ctx context.Context, frame Frame) {
 		return
 	}
 	c.mu.Lock()
-	busy := c.jobCancel != nil || c.shellsRunning()
-	if busy {
-		fr := frame
-		c.pendingUpdate = &fr
-	}
-	c.mu.Unlock()
-	if busy {
-		c.log.Info("update deferred until the running job finishes", "runner", c.cfg.Name, "version", frame.Version)
-		return
-	}
-	c.applyUpdateFrame(ctx, frame)
-}
-
-// jobFinished marks the runner idle once id's job sent its result frame, and applies any update that arrived
-// while it was running. Guarded on id still matching the current job so a stale send from a job startJob already
-// superseded can't clear the new job's state (mirrors cancelJob's own id guard).
-func (c *Client) jobFinished(ctx context.Context, id string) {
-	c.mu.Lock()
-	if c.jobID != id {
-		c.mu.Unlock()
-		return
-	}
-	c.jobCancel = nil
-	c.jobID = ""
+	c.pendingUpdate = &frame
 	c.mu.Unlock()
 	c.applyDeferredUpdate(ctx)
 }
 
-// applyDeferredUpdate applies an update that waited for running work, once no deploy job and no shell job runs.
+// jobFinished marks the runner idle once id's job sent its result frame. Guarded on id still matching the current job so a
+// stale send from a job startJob already superseded can't clear the new job's state (mirrors cancelJob's own id guard).
+func (c *Client) jobFinished(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.jobID == id {
+		c.jobCancel = nil
+		c.jobID = ""
+	}
+}
+
+// jobRunning reports whether a job or a teardown runs, a cancelled job that has not returned included. Callers hold c.mu.
+func (c *Client) jobRunning() bool {
+	if c.jobDone == nil {
+		return c.jobCancel != nil
+	}
+	select {
+	case <-c.jobDone:
+		return c.jobCancel != nil
+	default:
+		return true
+	}
+}
+
+// applyDeferredUpdate applies the update that waits, once nothing runs; whatever ends work calls it.
 func (c *Client) applyDeferredUpdate(ctx context.Context) {
+	c.updateMu.Lock()
+	defer c.updateMu.Unlock()
 	c.mu.Lock()
 	pending := c.pendingUpdate
-	if pending == nil || c.jobCancel != nil || c.shellsRunning() {
+	if pending == nil || c.jobRunning() || c.shellsRunning() {
 		c.mu.Unlock()
 		return
 	}
@@ -74,11 +78,32 @@ func (c *Client) applyUpdateFrame(ctx context.Context, frame Frame) {
 		c.log.Error("update failed: resolve executable", "runner", c.cfg.Name, "error", err)
 		return
 	}
-	if err := applyUpdate(ctx, frame, c.cfg.Credential, exe); err != nil {
-		c.log.Error("update failed", "runner", c.cfg.Name, "version", frame.Version, "error", err)
-		return
+	newExe, err := downloadUpdate(ctx, frame, c.cfg.Credential, exe)
+	if err == nil {
+		err = c.replaceWith(frame, newExe, exe)
 	}
-	// applyUpdate re-execs the process in place on success; reaching this line means it didn't.
+	if err != nil {
+		c.log.Error("update failed", "runner", c.cfg.Name, "version", frame.Version, "error", err)
+	}
+	// The process is replaced in place on success; reaching this line means it wasn't.
+}
+
+// replaceWith swaps the downloaded binary in and re-execs, unless work started during the download: the update then waits
+// for it. Both locks are held to the end, so no job and no shell job starts under the swap.
+func (c *Client) replaceWith(frame Frame, newExe, exe string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.shellMu.Lock()
+	defer c.shellMu.Unlock()
+	if c.jobRunning() || len(c.shells) > 0 {
+		c.log.Info("update deferred until the running work ends", "runner", c.cfg.Name, "version", frame.Version)
+		if c.pendingUpdate == nil {
+			c.pendingUpdate = &frame
+		}
+		_ = os.Remove(newExe) //nolint:errcheck // a leftover is overwritten by the next download
+		return nil
+	}
+	return swapAndReexec(newExe, exe)
 }
 
 // runnerExecutableFn resolves the running binary's path; a package var so tests can point it at a temp file
@@ -103,42 +128,61 @@ func runnerExecutable() (string, error) {
 	return resolved, nil
 }
 
-// applyUpdate downloads frame's binary to "<exe>.new", verifies its checksum when frame.Sha256 is set, swaps it
-// in for exe (via "<exe>.old"), and re-execs the process. A checksum mismatch deletes the partial download and
-// returns an error without touching exe. Split out from the Client so it's testable with an httptest server and
-// a temp-dir exe.
-func applyUpdate(ctx context.Context, frame Frame, credential, exe string) (err error) {
+// downloadUpdate downloads frame's binary to "<exe>.new" and verifies its checksum when frame.Sha256 is set, deleting a
+// partial or wrong download. It never touches exe.
+func downloadUpdate(ctx context.Context, frame Frame, credential, exe string) (newExe string, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, frame.URL, nil)
 	if err != nil {
-		return fmt.Errorf("build update request: %w", err)
+		return "", fmt.Errorf("build update request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+credential)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("download update: %w", err)
+		return "", fmt.Errorf("download update: %w", err)
 	}
 	defer func() {
 		err = errors.Join(err, resp.Body.Close())
 	}()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download update: status %d", resp.StatusCode)
+		return "", fmt.Errorf("download update: status %d", resp.StatusCode)
 	}
 
-	newExe := exe + ".new"
-	if err := downloadTo(newExe, resp.Body, frame.Sha256); err != nil {
+	newExe = exe + ".new"
+	return newExe, downloadTo(newExe, resp.Body, frame.Sha256)
+}
+
+// swapAndReexec puts newExe in exe's place, keeping the old binary as "<exe>.old", and re-execs. When either step fails
+// the old binary is back at exe, where the service starts it.
+func swapAndReexec(newExe, exe string) error {
+	oldExe := exe + ".old"
+	if err := swapBinary(newExe, exe, oldExe); err != nil {
+		_ = os.Remove(newExe) //nolint:errcheck // best-effort: the swap's error is the one to report
 		return err
 	}
+	if err := reexecFn(exe, os.Args[1:], os.Environ()); err != nil {
+		return errors.Join(fmt.Errorf("start the new binary: %w", err), os.Rename(oldExe, exe))
+	}
+	return nil
+}
 
-	oldExe := exe + ".old"
+// swapBinary renames newExe over exe, so a binary is there at every moment. Windows cannot replace a running binary, and
+// some file systems have no hard links to keep the old one by: there the old one steps aside first, and comes back when
+// the new one cannot take its place.
+func swapBinary(newExe, exe, oldExe string) error {
+	_ = os.Remove(oldExe) //nolint:errcheck // absent before the first update
+	if runtime.GOOS != "windows" && os.Link(exe, oldExe) == nil {
+		if err := os.Rename(newExe, exe); err != nil {
+			return fmt.Errorf("rename new binary into place: %w", err)
+		}
+		return nil
+	}
 	if err := os.Rename(exe, oldExe); err != nil {
-		_ = os.Remove(newExe) //nolint:errcheck // best-effort: the rename error is the one to report
 		return fmt.Errorf("rename current binary: %w", err)
 	}
 	if err := os.Rename(newExe, exe); err != nil {
-		return fmt.Errorf("rename new binary into place: %w", err)
+		return errors.Join(fmt.Errorf("rename new binary into place: %w", err), os.Rename(oldExe, exe))
 	}
-
-	return reexecFn(exe, os.Args[1:], os.Environ())
+	return nil
 }
 
 // downloadTo streams body to path as an executable (0755), verifying its sha256 against want when want is

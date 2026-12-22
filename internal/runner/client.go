@@ -84,8 +84,9 @@ type Client struct {
 	jobDone chan struct{}
 	// stackDone is jobDone of the newest job of each stack, by slug.
 	stackDone map[string]chan struct{}
-	// pendingUpdate holds an update frame that arrived mid-job; applied once the job's result frame is sent.
+	// pendingUpdate holds an update frame until nothing runs. updateMu is held while one is downloaded and applied.
 	pendingUpdate *Frame
+	updateMu      sync.Mutex
 	// writeMu serializes writes: a websocket.Conn allows only one writer at a time.
 	writeMu sync.Mutex
 	// logsMu/logs hold the cancel of every open container log stream, keyed by stream id.
@@ -355,8 +356,7 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 	c.stackDone[f.StackSlug] = done
 	c.mu.Unlock()
 	run := func(job func()) {
-		logging.Go(c.log, "runner job", func() {
-			defer close(done)
+		c.work(ctx, "runner job", done, func() {
 			awaitJob(last)
 			job()
 		})
@@ -366,7 +366,7 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		send := func(fr Frame) error {
 			c.sendFrame(ctx, conn, fr)
 			if fr.Type == FrameUpgradeResult {
-				c.jobFinished(ctx, fr.ID)
+				c.jobFinished(fr.ID)
 			}
 			return nil
 		}
@@ -403,12 +403,11 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		SwapServices:     f.SwapServices,
 	}
 	// deploy_result is the job terminal even for a build (build_result is only a phase terminal, per
-	// handler.go's dispatchFrame comment) — that's the one point where the client can safely go idle and apply
-	// any update frame that arrived mid-job.
+	// handler.go's dispatchFrame comment): there the client goes idle.
 	send := func(fr Frame) {
 		c.sendFrame(ctx, conn, fr)
 		if fr.Type == FrameDeployResult {
-			c.jobFinished(ctx, fr.ID)
+			c.jobFinished(fr.ID)
 		}
 	}
 	switch f.Type {
@@ -446,11 +445,19 @@ func (c *Client) startTeardown(ctx context.Context, conn *websocket.Conn, f Fram
 	c.jobDone = done
 	c.stackDone[f.StackSlug] = done
 	c.mu.Unlock()
-	logging.Go(c.log, "runner teardown", func() {
-		defer close(done)
+	c.work(ctx, "runner teardown", done, func() {
 		awaitJob(own)
 		c.teardownStack(context.WithoutCancel(ctx), conn, f)
 		awaitJob(last)
+	})
+}
+
+// work runs fn in the background, closes done once it returned, and then applies an update that waited for it.
+func (c *Client) work(ctx context.Context, name string, done chan struct{}, fn func()) {
+	logging.Go(c.log, name, func() {
+		defer c.applyDeferredUpdate(ctx)
+		defer close(done)
+		fn()
 	})
 }
 
