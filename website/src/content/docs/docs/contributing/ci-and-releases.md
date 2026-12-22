@@ -7,57 +7,87 @@ sidebar:
 
 ## Continuous integration — `.github/workflows/ci.yml`
 
-CI runs on pushes and pull requests against `master`, and it only runs the
-jobs a change actually touches. A `dorny/paths-filter` step tags the diff
-against eight filters, and each job is gated on its own tag:
+CI runs on pushes and pull requests against `master`, and only runs the jobs
+a change touches. `scripts/ci.sh` holds both the mapping from paths to jobs
+and every job's steps, and the workflow only calls it. So `make ci` on your
+machine runs the same checks for the paths you changed against
+`origin/master`, and `scripts/ci.sh go web` runs the jobs you name. Each step
+prints PASS or FAIL and logs to `.ci/<step>.log`.
 
-| Filter | Paths | Job |
-|---|---|---|
-| `go` | `server/**`, `runner/**`, `internal/**`, root `*.go`, `go.mod`, `go.sum`, `sqlc.yaml`, `.goreleaser.yaml` | `go-test` |
-| `web` | `web/**`, `client-core/**` | `web-test` |
-| `desktop` | `desktop/**` | `desktop-test` |
-| `website` | `website/**` | `website-build` |
-| `sdk` | `sdk/**`, `internal/eventcatalog/schemas.json` | `sdk-test` |
-| `automations` | `automations/**` | `automations-test` |
-| `native` | `native/**`, `client-core/**`, `sdk/src/events.generated.ts` | `native-test` |
-| `crawl` | `web/src/**`, `client-core/**`, `web/e2e/crawl*`, `web/package.json`, `web/bun.lock`, `web/index.html` | `crawl` |
+| Job | Runs when these change |
+|---|---|
+| `repo-check` | anything |
+| `go-test` | `server/`, `runner/`, `internal/`, `cmd/`, `ee/`, root `*.go`, `go.mod`, `go.sum`, `sqlc.yaml`, `.goreleaser.yaml`, `scripts/deadcode-allow.txt`, the guide's MCP server page (a Go test reads its tool table) |
+| `web-test` | `web/`, `client-core/`, `knip.jsonc`, root `package.json` |
+| `desktop-test` | `desktop/` |
+| `website-build` | `website/` |
+| `sdk-test` | `sdk/`, `internal/eventcatalog/schemas.json` |
+| `automations-test` | `automations/` |
+| `native-test` | `native/`, `client-core/`, `sdk/src/events.generated.ts`, `knip.jsonc`, root `package.json` |
+| `crawl` | `web/src/`, `client-core/`, `web/e2e/crawl*`, `web/package.json`, `web/bun.lock`, `web/index.html` |
 
-- **`go-test`** — checks the committed `sqlcgen` output is current
-  (`sqlc vet` + `sqlc diff`), builds, vets, lints, checks dependencies for
-  known vulnerabilities (`govulncheck`), validates
-  `.goreleaser.yaml` with `goreleaser check`, then runs the coverage gate
-  (`make coverage`). Uploads `coverage.filtered.out` and
-  `coverage.html` as the `go-coverage` artifact.
-- **`web-test`** — installs with a frozen lockfile, type-checks, lints,
-  runs the test suite with coverage, then builds. `client-core/` is linted,
-  tested and counted toward the coverage gate here. Uploads
-  `web/coverage/lcov.info` as `web-coverage`.
-- **`desktop-test`** — same shape as `web-test`, with
-  `ELECTRON_SKIP_BINARY_DOWNLOAD=1` so CI never downloads the Electron
-  binary — the desktop unit tests never launch it.
-- **`website-build`** — installs with a frozen lockfile, runs `bun run test`,
-  then runs `bun run build`, so a broken page or frontmatter fails the check.
-  The build reads the GitHub releases for `/changelog/`, so it needs network
-  access to the GitHub API.
-- **`sdk-test`** — installs with a frozen lockfile, runs the SDK typecheck,
-  then runs its Vitest suite.
-- **`automations-test`** — installs with a frozen lockfile, runs the
-  automations host typecheck, then runs its Bun test suite.
-- **`native-test`** — installs with a frozen lockfile, type-checks, lints,
-  then runs the phone app's Jest suite. No APK is built in CI.
-- **`crawl`** — builds the server with the web app embedded, starts it on a
+A change to `scripts/ci.sh`, the `Makefile` or `ci.yml` itself runs every job.
+
+- **`repo-check`** runs `scripts/public-text.sh` over the commit messages, the
+  pull request's title and body, and the added lines. It fails on what a
+  public repository can't take back: a real home folder, a price, or a tool
+  credited as an author. It also fails on a tracked `node_modules` file.
+- **`go-test`** checks `.goreleaser.yaml` with `goreleaser check`, then runs
+  these side by side: `sqlc vet` and `sqlc diff` (the committed `sqlcgen` is
+  current), build and vet, `golangci-lint`, `govulncheck`, a dead-code check
+  (`scripts/deadcode-allow.txt` lists the functions only tests may reach), the
+  coverage gate (`make coverage`), the tests a `-race` build leaves out, and
+  the flake gate. Uploads `coverage.filtered.out` and `coverage.html` as
+  `go-coverage`.
+- **`web-test`** type-checks, lints, builds, and runs `knip`, which fails on a
+  file, export or dependency nothing uses. Then it runs the tests with
+  coverage and the flake gate. `client-core/` is linted, tested and counted
+  toward the coverage gate here. Uploads `web/coverage/lcov.info` as
+  `web-coverage`.
+- **`desktop-test`** type-checks, builds, and runs the tests with coverage.
+  `ELECTRON_SKIP_BINARY_DOWNLOAD=1` keeps CI from downloading Electron, which
+  the unit tests never launch.
+- **`website-build`** runs `bun run build` and `bun run test`, so a broken
+  page or frontmatter fails the check. The build reads the GitHub releases for
+  `/changelog/`, so it needs network access to the GitHub API.
+- **`sdk-test`** and **`automations-test`** type-check, then run `bun test`.
+- **`native-test`** type-checks, lints and runs `knip`, then the phone app's
+  Jest suite. It builds no app.
+- **`crawl`** builds the server with the web app embedded, starts it on a
   fresh database with the e2e seed, and crawls the app as an owner and a
-  member at 768, 1024 and 1440px, by mouse and touch, dark and light
-  (`web/e2e/crawl.ts`). It fails on a touch target, sideways scroll, covered
-  or cut control, contrast, missing name or focus ring, or off-token colour
-  that `web/e2e/crawl-baseline.txt` doesn't list, and on a listed line the
-  crawled pages no longer show, so the baseline only shrinks. Timing findings
-  (slow paint, layout shift, repeated requests) are reported, not gated. A
-  change that only some pages import crawls those pages' routes; anything in
-  the app shell crawls everything (about five minutes). Uploads the report as
-  `crawl-report`.
+  member: by mouse at 768, 1024 and 1440px, by touch at 768 and 1024, and in
+  light mode at 768 and 1440 (`web/e2e/crawl.ts`). It fails on a touch target,
+  sideways scroll, covered or cut control, contrast, missing name or focus
+  ring, or off-token colour that `web/e2e/crawl-baseline.txt` doesn't list,
+  and on a listed line the crawled pages no longer show, so the baseline only
+  shrinks. Timing findings (slow paint, layout shift, repeated requests) are
+  reported, not gated. A change that only some pages import crawls those
+  pages' routes; anything in the app shell crawls everything. Uploads the
+  report as `crawl-report`.
 
-A change that touches only `web/` never spins up a Go job, and vice versa.
+Every install uses the frozen lockfile.
+
+The flake gate runs the tests your change adds or touches many times: Go
+tests eight times under `-race` (`server/cmd` five times and storage eight
+times, both without it), web and `client-core` test files five times. A new
+flaky test fails its own pull request. `scripts/ci.sh stress` runs it alone.
+
+A run started by hand (`workflow_dispatch`) takes a `base` commit and checks
+everything merged since it.
+
+### Nightly
+
+`nightly.yml` runs what is too slow for a pull request, every night at 03:37
+UTC or by hand. `scripts/ci.sh nightly <part>` runs one part locally.
+
+- `invariants`: the Go suite with every test database checked against the
+  stored-data rules.
+- `fuzz`: every Go fuzz target for a minute; a new failing input is uploaded.
+- `gremlins`: mutation testing of the Go guard packages.
+- `web`: `client-core`'s property tests at 1,000 runs, then mutation testing
+  of `client-core`.
+
+Mutation scores are reported, not gated.
 
 ## Releases — `.github/workflows/release.yml`
 
@@ -75,9 +105,9 @@ Nexul has one version for the whole product, and git tags are that version
 - **Stable** is a manual run (`channel: stable`) with a `bump` input.
   `patch` releases the newest beta under its own number (`v0.3.12-beta`
   becomes `v0.3.12`); `minor` or `major` start a new line (`v0.4.0`), and
-  betas continue at `v0.4.1-beta`. It builds the commit of the newest beta, so stable only ever ships a commit a
-  beta has already carried, and it refuses when that commit is already
-  released. Pushing a bare `vX.Y.Z` tag by hand builds that tag as stable.
+  betas continue at `v0.4.1-beta`. It builds the commit of the newest beta, so
+  stable only ever ships a commit a beta has already carried, and it refuses
+  when that commit already has a stable release. Pushing a bare `vX.Y.Z` tag by hand builds that tag as stable.
 - **How a release is built:** the workflow builds the web UI into
   `server/webui/dist`, compiles the automations host for every target with
   `bun build --compile` (`bun run --cwd automations build:binaries`), tags
@@ -113,7 +143,8 @@ app ships on push or on a schedule.
   pre-release, `phone-v<version>-beta`, with `nexul-android-<version>.apk`
   and `nexul-ios-<version>.ipa` attached. The run asks for the version and
   refuses when it differs from `app.config.ts` or when the tag already
-  exists. There is no Apple Developer account: SideStore signs the IPA on the
+  exists. Untick `release` to build both files as artifacts without a tag or a
+  release. There is no Apple Developer account: SideStore signs the IPA on the
   iPhone with a free Apple ID at install time. The release is never marked
   latest, and the server's release client, `install.sh` and this site's
   changelog ignore every tag that does not start with `v` (the older
@@ -139,10 +170,10 @@ app ships on push or on a schedule.
   (`https://<update server>/manifest`), and `NEXUL_UPDATES_APP_ID`, the app's
   id in the update server's dashboard. Both are baked into every build and
   read by the publish step, so a build without them never receives updates.
-- **Code signing of updates:** once the update server's certificate is
-  committed as `native/certs/certificate.pem`, the app config adds it and
-  every update must be signed by the server. Builds work without it; the
-  first APK built with it is a new version.
+- **Code signing of updates:** the update server's certificate is committed as
+  `native/certs/certificate.pem`, and the app config adds it to every build,
+  so a phone only takes updates the server signed. Replacing it needs a new
+  app version.
 
 ## Merge policy
 

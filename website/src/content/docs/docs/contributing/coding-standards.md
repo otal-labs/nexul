@@ -29,6 +29,8 @@ and [`practices/architecture.md`](https://github.com/otal-labs/nexul/blob/master
 - Constructor injection, no global singletons, no DI framework.
 - Table-driven tests with `testify` (`require` for preconditions, `assert`
   for checks).
+- A function nothing reaches fails CI, and so does one only tests reach unless
+  `scripts/deadcode-allow.txt` lists it with the reason.
 - Queries are hand-written `.sql` files; `sqlc` generates the typed Go. See
   ADR [0009](https://github.com/otal-labs/nexul/blob/master/docs/adr/0009-sqlc-generates-the-storage-queries.md).
 - SQLite has one writer: every write goes through the storage serializer,
@@ -147,7 +149,8 @@ Coverage (80% gate, 90% target) is a floor, not a goal — error paths,
 state transitions, and idempotency come before happy paths. Mock at the
 interface boundary; prefer fakes over mocks for repos. A flaky test is a
 bug: fix it or delete it, never skip or retry-mask it, and async code is
-tested by draining, never by sleeping. A performance fix ships with a guard
+tested by draining, never by sleeping. CI runs every test you add or touch
+several times over, so a flaky one fails its own pull request. A performance fix ships with a guard
 test that fails when the fix is reverted, and its numbers come from a
 production or release build on realistic data. A test that only restates
 the types or the implementation, cannot fail, or duplicates another goes,
@@ -180,7 +183,8 @@ never a one-off colour.
 
 A rule a linter can check is checked by a linter. Go runs `golangci-lint`
 (config in `.golangci.yml`) and `govulncheck` in CI and through `make lint`
-and `make vuln`; the coverage gate is `make coverage`; `sqlc vet` and
+and `make vuln`; ESLint fails an `else` and a `console.log` in the web and
+phone apps, and `knip` a file or export nothing uses; the coverage gate is `make coverage`; `sqlc vet` and
 `sqlc diff` keep generated code honest. Every TypeScript package runs its
 `typecheck` and `test` scripts in CI, and Dependabot opens grouped weekly
 update pull requests per directory. Tests guard the rest: the live topic
@@ -208,7 +212,7 @@ These apply everywhere, regardless of surface:
   never a change-history note, one line, and no commented-out code.
 - **Tablet and desktop.** Build the web app at 768px first and verify at
   768 / 1024 / 1440px before calling web work done; phones are served by the
-  Android app. The website stays mobile-first at 320 / 375 / 414px.
+  phone app. The website stays mobile-first at 320 / 375 / 414px.
 - **Fast by default, kept fast by a test.** Lists page and filter by access
   in SQL, clients refresh only what a frame names, background loops wait on
   the commit broadcast instead of polling. A performance fix ships with a

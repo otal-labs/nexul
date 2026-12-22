@@ -19,7 +19,7 @@ its `_Avoid_` lists name the words that used to mean something different.
 
 ## `docs/adr/` — the decision log
 
-Every durable decision lives here as one file, numbered sequentially
+Every durable decision lives here as one file with its own number
 (`NNNN-slug.md`). An ADR records *that* a decision was made and *why* — the
 context, what was chosen, and what was rejected. Together they are the
 answer to "why is it built this way?", and they are the first thing to read
@@ -36,8 +36,8 @@ If it's easy to reverse, skip the ADR — it isn't earning its place.
 
 ### Adding one
 
-1. Pick the next sequential number and a short slug:
-   `docs/adr/NNNN-slug.md`.
+1. Take the number one above the highest and a short slug:
+   `docs/adr/NNNN-slug.md`. A test fails on a number taken twice.
 2. State the decision, the trade-off, and what was rejected and why. See
    [`0009-sqlc-generates-the-storage-queries.md`](https://github.com/otal-labs/nexul/blob/master/docs/adr/0009-sqlc-generates-the-storage-queries.md)
    for a worked example — a paragraph is enough. The format, from

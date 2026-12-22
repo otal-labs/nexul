@@ -6,7 +6,7 @@ sidebar:
   order: 0
 ---
 
-Nexul is one repository: a Go module for the server and runner, a React web app, an Electron shell, a TypeScript SDK, and this documentation site.
+Nexul is one repository: a Go module for the server, the runner and the `nexul` command, a React web app, an Expo phone app, an Electron shell, a TypeScript SDK with the automations host, and this documentation site.
 
 Start here:
 
