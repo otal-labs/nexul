@@ -142,7 +142,7 @@ func (r *DocsRepo) ListByProject(ctx context.Context, projectID string) ([]*docs
 	return out, nil
 }
 
-func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string, evts ...eventbus.OutboxEvent) error {
+func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string, events docs.SavedEvents) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		// Two saves that read the same version would both claim the next one; numbering inside the write keeps both.
@@ -153,19 +153,17 @@ func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string
 		if d.BasedOn != 0 && d.BasedOn != int(cur.Version) {
 			return fmt.Errorf("doc %s changed while edits were applied to version %d: %w", d.ID, d.BasedOn, apperrs.ErrConflict)
 		}
-		d.Version = int(cur.Version) + 1
-		if err := acceptChange(ctx, q, d, int(cur.Version)); err != nil {
-			return err
-		}
-		n, err := q.UpdateDoc(ctx, sqlcgen.UpdateDocParams{
+		keepStored(d, cur)
+		version, err := q.UpdateDoc(ctx, sqlcgen.UpdateDocParams{
 			Title: d.Title, Body: d.Body, BodyMd: richtext.SearchText(d.Body), Snippet: docSnippet(d.Body),
-			Version: int64(d.Version), UpdatedAt: d.UpdatedAt.Unix(), ID: d.ID,
+			UpdatedAt: d.UpdatedAt.Unix(), ID: d.ID,
 		})
 		if err != nil {
-			return fmt.Errorf("update doc %s: %w", d.ID, err)
+			return fmt.Errorf("update doc %s: %w", d.ID, notFoundIfNoRows(err))
 		}
-		if n == 0 {
-			return fmt.Errorf("update doc %s: %w", d.ID, apperrs.ErrNotFound)
+		d.Version = int(version)
+		if err := acceptChange(ctx, q, d, int(cur.Version)); err != nil {
+			return err
 		}
 		editors, via := savedBy(d, editorID, via)
 		if err := writeSaveVersion(ctx, q, d, editors, via); err != nil {
@@ -177,8 +175,19 @@ func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string
 		if err := openSettle(ctx, q, d, false); err != nil {
 			return err
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return enqueueDocsOutbox(ctx, tx, events.Of(d))
 	})
+}
+
+// keepStored fills in what the save leaves alone from the stored row; a restore that then holds something else than its
+// version did no longer names it.
+func keepStored(d *docs.Doc, cur sqlcgen.Doc) {
+	if d.KeepTitle && d.Title != cur.Title {
+		d.Title, d.RestoredFrom = cur.Title, 0
+	}
+	if d.KeepBody && d.Body != cur.Body {
+		d.Body, d.RestoredFrom = cur.Body, 0
+	}
 }
 
 // savedBy credits an accepted change request's version to its proposer, through the way they proposed it, before the
@@ -225,26 +234,24 @@ func (r *DocsRepo) SetLocked(ctx context.Context, id string, locked bool, evts .
 }
 
 // CommitBody writes converged state without a version row; FTS re-indexes on commit, not per keystroke.
-func (r *DocsRepo) CommitBody(ctx context.Context, d *docs.Doc, editorID string, evts ...eventbus.OutboxEvent) error {
+func (r *DocsRepo) CommitBody(ctx context.Context, d *docs.Doc, editorID string, events docs.SavedEvents) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		n, err := q.CommitDocBody(ctx, sqlcgen.CommitDocBodyParams{
-			Title: d.Title, Body: d.Body, BodyMd: richtext.SearchText(d.Body), Snippet: docSnippet(d.Body),
-			Version: int64(d.Version), UpdatedAt: d.UpdatedAt.Unix(), ID: d.ID,
+		stored, err := q.CommitDocBody(ctx, sqlcgen.CommitDocBodyParams{
+			Title: sql.NullString{String: d.Title, Valid: !d.KeepTitle}, Body: d.Body, BodyMd: richtext.SearchText(d.Body),
+			Snippet: docSnippet(d.Body), UpdatedAt: d.UpdatedAt.Unix(), ID: d.ID,
 		})
 		if err != nil {
-			return fmt.Errorf("commit body doc %s: %w", d.ID, err)
+			return fmt.Errorf("commit body doc %s: %w", d.ID, notFoundIfNoRows(err))
 		}
-		if n == 0 {
-			return fmt.Errorf("commit body doc %s: %w", d.ID, apperrs.ErrNotFound)
-		}
+		d.Title, d.Version = stored.Title, int(stored.Version)
 		if err := addAutoWatcher(ctx, q, d.ID, editorID, d.UpdatedAt); err != nil {
 			return err
 		}
 		if err := openSettle(ctx, q, d, false); err != nil {
 			return err
 		}
-		return enqueueDocsOutbox(ctx, tx, evts)
+		return enqueueDocsOutbox(ctx, tx, events.Of(d))
 	})
 }
 
@@ -263,10 +270,15 @@ func (r *DocsRepo) AppendSittingVersion(ctx context.Context, id string, editorID
 	})
 }
 
-// CreateNamedVersion snapshots the doc under a name/author and advances its version counter to a fresh key.
+// CreateNamedVersion snapshots the stored doc under v's name and author, on the number the doc's counter advances to.
 func (r *DocsRepo) CreateNamedVersion(ctx context.Context, v *docs.DocVersion) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
+		stored, err := q.BumpDocVersion(ctx, v.DocID)
+		if err != nil {
+			return fmt.Errorf("bump doc %s version: %w", v.DocID, notFoundIfNoRows(err))
+		}
+		v.Title, v.Body, v.Version = stored.Title, stored.Body, int(stored.Version)
 		size, err := docSizer(q, v.DocID).againstNewest(ctx, docVersionText(v.Title, v.Body))
 		if err != nil {
 			return fmt.Errorf("size named version %s v%d: %w", v.DocID, v.Version, err)
@@ -278,13 +290,6 @@ func (r *DocsRepo) CreateNamedVersion(ctx context.Context, v *docs.DocVersion) e
 		})
 		if err != nil {
 			return fmt.Errorf("insert named version %s v%d: %w", v.DocID, v.Version, classifyWriteErr(err))
-		}
-		n, err := q.BumpDocVersion(ctx, sqlcgen.BumpDocVersionParams{Version: int64(v.Version), ID: v.DocID})
-		if err != nil {
-			return fmt.Errorf("bump doc %s version: %w", v.DocID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("bump doc %s version: %w", v.DocID, apperrs.ErrNotFound)
 		}
 		return nil
 	})

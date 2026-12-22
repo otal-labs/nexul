@@ -377,7 +377,7 @@ func updateDoc(ctx context.Context, s *Service, in docUpdateIn) (*Doc, error) {
 		applied = append(applied, "locked")
 	}
 	if edited := editedFields(in); len(edited) > 0 {
-		if d, err = s.UpdateEdited(ctx, in.ID, deref(in.Title, d.Title), deref(in.Body, d.Body), in.basedOn); err != nil {
+		if d, err = s.UpdateEdited(ctx, in.ID, in.Title, in.Body, in.basedOn); err != nil {
 			return nil, stepErr(applied, "title and body", err)
 		}
 		applied = append(applied, edited...)

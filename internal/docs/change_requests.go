@@ -297,7 +297,7 @@ func (s *Service) AcceptChange(own identity.OwnDevice, docID, id string) (*Doc, 
 	accepting := &ChangeAcceptance{
 		RequestID: c.ID, AtVersion: d.Version, DecidedBy: actorID(ctx), DecidedAt: s.now().UTC(), ProposedBy: c.ProposedBy, ProposedVia: c.ProposedVia,
 	}
-	return s.update(ctx, d.ID, d.Title, body, saveOpts{accepting: accepting, events: []eventbus.OutboxEvent{evt}})
+	return s.update(ctx, d.ID, nil, &body, saveOpts{accepting: accepting, events: []eventbus.OutboxEvent{evt}})
 }
 
 // DeclineChange closes an open change request without touching the doc; the same person accepting could decline it.

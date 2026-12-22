@@ -144,12 +144,12 @@ type stallingShelf struct {
 	stalled bool
 }
 
-func (s *stallingShelf) SetDocBody(ctx context.Context, docID, title, body string) error {
+func (s *stallingShelf) SetDocBody(ctx context.Context, docID, body string) error {
 	if !s.stalled {
 		s.stalled = true
 		return fmt.Errorf("%w: database is busy", apperrs.ErrRetryable)
 	}
-	return s.importShelf.SetDocBody(ctx, docID, title, body)
+	return s.importShelf.SetDocBody(ctx, docID, body)
 }
 
 func TestImport_ACancelledNotionImportArchivesTheDocItNeverFilled_AndARerunBringsItBack(t *testing.T) {
@@ -178,6 +178,38 @@ func TestImport_ACancelledNotionImportArchivesTheDocItNeverFilled_AndARerunBring
 	require.NoError(t, err)
 	assert.False(t, onboarding.Archived, "a re-run brings it back")
 	md, err := richtext.ToMarkdown(onboarding.Body)
+	require.NoError(t, err)
+	assert.Contains(t, md, "/api/attachments/")
+}
+
+// renamingShelf runs meanwhile while a doc's file is copied: the instant someone works on a doc still being filled.
+type renamingShelf struct {
+	importShelf
+	meanwhile func(docID string)
+}
+
+func (s *renamingShelf) AttachToDoc(ctx context.Context, docID, name string, data []byte) (string, error) {
+	s.meanwhile(docID)
+	return s.importShelf.AttachToDoc(ctx, docID, name, data)
+}
+
+func TestImport_ADocRenamedWhileItsFilesCopy_KeepsTheNewTitle(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ctx, renamed := as(uOwner), ""
+	shelf := &renamingShelf{importShelf: importShelf{docs: f.svc.docsSvc, attachments: f.svc.attachmentsSvc}, meanwhile: func(docID string) {
+		d, err := f.svc.docsSvc.Get(ctx, docID)
+		require.NoError(t, err)
+		_, err = f.svc.docsSvc.Update(ctx, docID, "Welcome aboard", d.Body)
+		require.NoError(t, err)
+		renamed = docID
+	}}
+	runNotionImport(t, newNotionImportService(f, notionStub(t), shelf))
+
+	got, err := f.svc.docsSvc.Get(ctx, renamed)
+	require.NoError(t, err)
+	assert.Equal(t, "Welcome aboard", got.Title)
+	md, err := richtext.ToMarkdown(got.Body)
 	require.NoError(t, err)
 	assert.Contains(t, md, "/api/attachments/")
 }

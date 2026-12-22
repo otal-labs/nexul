@@ -294,7 +294,7 @@ func (f *fakeShelf) CreateDoc(_ context.Context, d NewDoc) error {
 	return nil
 }
 
-func (f *fakeShelf) SetDocBody(_ context.Context, docID, title, body string) error {
+func (f *fakeShelf) SetDocBody(_ context.Context, docID, body string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failBody != nil {
@@ -303,7 +303,7 @@ func (f *fakeShelf) SetDocBody(_ context.Context, docID, title, body string) err
 		return err
 	}
 	d := f.docs[docID]
-	d.Title, d.Body = title, body
+	d.Body = body
 	f.docs[docID] = d
 	return nil
 }

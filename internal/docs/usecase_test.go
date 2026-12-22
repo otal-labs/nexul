@@ -158,7 +158,7 @@ func (f *fakeRepo) ListByIDs(_ context.Context, ids []string) ([]*Doc, error) {
 	return out, nil
 }
 
-func (f *fakeRepo) Update(_ context.Context, d *Doc, _, via string, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) Update(_ context.Context, d *Doc, _, via string, events SavedEvents) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.updateErr != nil {
@@ -172,10 +172,11 @@ func (f *fakeRepo) Update(_ context.Context, d *Doc, _, via string, evts ...even
 			return err
 		}
 	}
+	d.Version++
 	f.docs[d.ID] = d
 	f.appendVersion(d)
 	f.versions[d.ID][len(f.versions[d.ID])-1].Via = via
-	f.events = append(f.events, evts...)
+	f.events = append(f.events, events.Of(d)...)
 	return nil
 }
 
@@ -312,7 +313,7 @@ func (f *fakeRepo) appendVersion(d *Doc) {
 	})
 }
 
-func (f *fakeRepo) CommitBody(_ context.Context, d *Doc, _ string, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) CommitBody(_ context.Context, d *Doc, _ string, events SavedEvents) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.commitErr != nil {
@@ -321,8 +322,9 @@ func (f *fakeRepo) CommitBody(_ context.Context, d *Doc, _ string, evts ...event
 	if _, ok := f.docs[d.ID]; !ok {
 		return apperrs.ErrNotFound
 	}
+	d.Version++
 	f.docs[d.ID] = d
-	f.events = append(f.events, evts...)
+	f.events = append(f.events, events.Of(d)...)
 	return nil
 }
 
@@ -356,8 +358,10 @@ func (f *fakeRepo) CreateNamedVersion(_ context.Context, v *DocVersion) error {
 	if _, ok := f.docs[v.DocID]; !ok {
 		return apperrs.ErrNotFound
 	}
+	d := f.docs[v.DocID]
+	d.Version++
+	v.Version, v.Title, v.Body = d.Version, d.Title, d.Body
 	f.versions[v.DocID] = append(f.versions[v.DocID], v)
-	f.docs[v.DocID].Version = v.Version
 	return nil
 }
 

@@ -33,6 +33,9 @@ type Doc struct {
 	DeletedBy string     `json:"-"`
 	// Accepting is the change request a save applies, decided in the save's own transaction.
 	Accepting *ChangeAcceptance `json:"-"`
+	// KeepTitle and KeepBody mark what a save leaves alone: it keeps the stored one, whatever landed since the read.
+	KeepTitle bool `json:"-"`
+	KeepBody  bool `json:"-"`
 	// BasedOn is the version a save's edits were applied to; the save refuses as a conflict once the doc moved past it.
 	BasedOn int `json:"-"`
 }

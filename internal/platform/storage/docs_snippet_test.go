@@ -38,14 +38,14 @@ func TestDocsRepo_ListByProject_SnippetMatchesTheBuilderOnEveryWrite(t *testing.
 				return err
 			}
 			d.Body = body
-			return s.Docs.Update(ctx, d, "", "")
+			return s.Docs.Update(ctx, d, "", "", nil)
 		},
 		"commit": func(d *docs.Doc, body string) error {
 			if err := s.Docs.Create(ctx, d); err != nil {
 				return err
 			}
 			d.Body = body
-			return s.Docs.CommitBody(ctx, d, "")
+			return s.Docs.CommitBody(ctx, d, "", nil)
 		},
 	}
 	want := map[string]string{}
