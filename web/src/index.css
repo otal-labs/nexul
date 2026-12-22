@@ -1621,6 +1621,10 @@ button.mention-chip:hover {
     0 0 0 1px var(--panel-ring),
     var(--shadow-elevated);
 }
+/* A wizard's action bar is pinned where toasts land, and a refusal must not cover the button that tries again. */
+:root:has([data-wizard-bar]) [data-sonner-toaster][data-y-position="bottom"] {
+  bottom: calc(4rem + var(--offset-bottom));
+}
 [data-sonner-toast][data-type="success"] [data-icon] {
   color: var(--success);
 }
