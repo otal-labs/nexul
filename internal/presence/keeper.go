@@ -45,7 +45,14 @@ type Keeper struct {
 	onlineChanged func(userID string)
 	// onSession hears every session change on a held computer whose harness reports them; nil holds without listening.
 	onSession func(userID, computerID string, u harness.SessionUpdate)
+	// noted are the state changes OnState has not heard yet, in the order they happened.
+	noted []stateChange
+	// telling is held while OnState hears them, so two changes can't pass each other; taken before mu, never inside it.
+	telling sync.Mutex
 }
+
+// stateChange is one computer's new state, "" once it is no longer held.
+type stateChange struct{ userID, computerID, state string }
 
 type presence struct {
 	refs   int
@@ -112,19 +119,34 @@ func (k *Keeper) SetOnSession(fn func(userID, computerID string, u harness.Sessi
 	k.onSession = fn
 }
 
-func (k *Keeper) setState(userID, computerID string, l *loop, state string) {
+// setState moves the computer l holds to state; a loop that was replaced says nothing more of it.
+func (k *Keeper) setState(userID, computerID string, p *presence, l *loop, state string) {
 	k.mu.Lock()
-	changed := l.state != state
+	if l.state != state && p.computers[computerID] == l {
+		k.note(userID, computerID, state)
+	}
 	l.state = state
 	k.mu.Unlock()
-	if changed {
-		k.announce(userID, computerID, state)
+	k.announce()
+}
+
+// note queues a change for announce; the caller holds mu, so the queue is in the order the states changed.
+func (k *Keeper) note(userID, computerID, state string) {
+	if k.cfg.OnState != nil {
+		k.noted = append(k.noted, stateChange{userID, computerID, state})
 	}
 }
 
-func (k *Keeper) announce(userID, computerID, state string) {
-	if k.cfg.OnState != nil {
-		k.cfg.OnState(userID, computerID, state)
+// announce tells OnState every change noted so far; whoever changes a state calls it after letting go of mu.
+func (k *Keeper) announce() {
+	k.telling.Lock()
+	defer k.telling.Unlock()
+	k.mu.Lock()
+	noted := k.noted
+	k.noted = nil
+	k.mu.Unlock()
+	for _, c := range noted {
+		k.cfg.OnState(c.userID, c.computerID, c.state)
 	}
 }
 
@@ -221,18 +243,16 @@ func (k *Keeper) reconcile(userID string) {
 		return
 	}
 
-	for id, state := range k.holdAll(userID, p, computers) {
-		k.announce(userID, id, state)
-	}
+	k.holdAll(userID, p, computers)
+	k.announce()
 }
 
-// holdAll starts and stops p's loops to match computers, returning each computer whose state changed.
-func (k *Keeper) holdAll(userID string, p *presence, computers []pairing.Computer) map[string]string {
-	changes := map[string]string{}
+// holdAll starts and stops p's loops to match computers, noting each computer whose state changed.
+func (k *Keeper) holdAll(userID string, p *presence, computers []pairing.Computer) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.users[userID] != p {
-		return changes // torn down while we were reading
+		return // torn down while we were reading
 	}
 	desired := make(map[string]pairing.Computer, len(computers))
 	for _, c := range computers {
@@ -242,7 +262,7 @@ func (k *Keeper) holdAll(userID string, p *presence, computers []pairing.Compute
 		if _, ok := desired[id]; !ok {
 			l.cancel()
 			delete(p.computers, id)
-			changes[id] = ""
+			k.note(userID, id, "")
 		}
 	}
 	for id, computer := range desired {
@@ -258,11 +278,10 @@ func (k *Keeper) holdAll(userID string, p *presence, computers []pairing.Compute
 		l := &loop{cancel: cancel, state: StateConnecting, kind: computer.Kind, session: computer.Session()}
 		p.computers[id] = l
 		if !ok || held.state != StateConnecting {
-			changes[id] = StateConnecting
+			k.note(userID, id, StateConnecting)
 		}
 		logging.Go(k.log, "presence maintain", func() { k.maintain(ctx, userID, p, l, computer) })
 	}
-	return changes
 }
 
 // logDialFailure logs a failed dial and reports whether a protocol refusal has been logged since the last connection.
@@ -294,14 +313,12 @@ func (k *Keeper) hold(ctx context.Context, client harness.Client, userID string,
 func (k *Keeper) maintain(ctx context.Context, userID string, p *presence, self *loop, computer pairing.Computer) {
 	defer func() {
 		k.mu.Lock()
-		removed := p.computers[computer.ID] == self
-		if removed {
+		if p.computers[computer.ID] == self {
 			delete(p.computers, computer.ID)
+			k.note(userID, computer.ID, "")
 		}
 		k.mu.Unlock()
-		if removed {
-			k.announce(userID, computer.ID, "")
-		}
+		k.announce()
 	}()
 	client, ok := k.cfg.Harnesses[computer.Kind]
 	if !ok {
@@ -314,12 +331,12 @@ func (k *Keeper) maintain(ctx context.Context, userID string, p *presence, self 
 		if !computer.TokenExpiresAt.After(time.Now()) {
 			return
 		}
-		k.setState(userID, computer.ID, self, StateConnecting)
+		k.setState(userID, computer.ID, p, self, StateConnecting)
 		conn, err := k.hold(ctx, client, userID, computer)
 		if err != nil {
 			if errors.Is(err, harness.ErrSessionRejected) {
 				k.log.Warn("presence: harness rejected session, giving up until re-pair", "user", userID, "computer", computer.Name)
-				k.setState(userID, computer.ID, self, StateRejected)
+				k.setState(userID, computer.ID, p, self, StateRejected)
 				<-ctx.Done()
 				return
 			}
@@ -327,7 +344,7 @@ func (k *Keeper) maintain(ctx context.Context, userID string, p *presence, self 
 		}
 		if err == nil {
 			k.log.Debug("presence: connected", "user", userID, "computer", computer.Name)
-			k.setState(userID, computer.ID, self, StateConnected)
+			k.setState(userID, computer.ID, p, self, StateConnected)
 			backoff = initialBackoff
 			refused = false
 			if conn == nil {
@@ -341,7 +358,7 @@ func (k *Keeper) maintain(ctx context.Context, userID string, p *presence, self 
 				return
 			case <-conn.Done():
 				_ = conn.Close() //nolint:errcheck // the connection is already done; this frees what it holds
-				k.setState(userID, computer.ID, self, StateConnecting)
+				k.setState(userID, computer.ID, p, self, StateConnecting)
 			}
 		}
 		select {
