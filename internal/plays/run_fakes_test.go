@@ -908,6 +908,10 @@ func (a *agentConvs) PostHarnessMessage(context.Context, string, string, string,
 	return nil
 }
 
+func (a *agentConvs) ConversationsWithOpenTurns(context.Context) ([]agent.Conversation, error) {
+	return nil, nil
+}
+
 func (a *agentConvs) MarkSeen(context.Context, string, string) error { return nil }
 
 func (a *agentConvs) ConversationByThread(context.Context, string) (agent.Conversation, error) {

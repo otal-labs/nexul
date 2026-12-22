@@ -510,7 +510,11 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	if err := svc.playsRunner.ResumeRunsAfterRestart(ctx); err != nil {
 		logger.Error("plays: resume runs after restart", "error", err)
 	}
-	// A chat turn is not followed again after a restart, so an ask one was answering would wait out its 15 minutes.
+	// Before any session update, which could take a cut turn's own work for news.
+	if err := agentSvc.ResumeTurnsAfterRestart(ctx); err != nil {
+		logger.Error("agent: resume the chat turns a restart cut off", "error", err)
+	}
+	// A turn answering an ask is not followed again after a restart, so the ask would wait out its 15 minutes.
 	if err := svc.chatSvc.FailInterruptedAsks(ctx); err != nil {
 		logger.Error("chat: end the asks a restart left unanswered", "error", err)
 	}

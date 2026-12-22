@@ -20,6 +20,8 @@ Decision: Nexul keeps the shell open on every computer it holds, and follows a t
   steered into the run going instead), never ran and is no news, since a catch-up's snapshot leaves it out and could
   never move the marker to it. A conversation from
   before markers takes the thread's newest run as seen and follows only work under way, so its past never replays.
+  A turn that failed on a thread it opened itself has no such past: the marker is then `start`, before every run there.
+  Chat turns under way are kept beside the marker, as JSON, for a restart to find (ADR 0119).
 - **How it catches up.** A `Watch` with `Since` set to the marker adopts the first run after it, or the marker's own
   run while it still runs, and follows on from there with the runs typed in T3 and the work handed off (ADR 0116,
   ADR 0126). It shows the snapshot's steps, which a restart's watch leaves out; each step replaces one the trail

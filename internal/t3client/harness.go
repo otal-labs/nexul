@@ -465,23 +465,46 @@ func (h *Harness) Watch(ctx context.Context, target harness.Target) (harness.Sta
 	if target.SessionID == "" {
 		return harness.StartResult{}, fmt.Errorf("%w: no session to watch", apperrs.ErrInvalid)
 	}
-	client, err := h.connect(ctx, target.Session, h.Options)
-	if err != nil {
-		return harness.StartResult{}, fmt.Errorf("connect t3: %w", err)
+	client, sub, empty, err := h.look(ctx, target)
+	for deadline := time.Now().Add(arrivesWithin); empty && time.Now().Before(deadline) && ctx.Err() == nil; {
+		select {
+		case <-ctx.Done():
+		case <-time.After(arrivesEvery):
+		}
+		client, sub, empty, err = h.look(ctx, target)
 	}
-	sub, err := client.ResumeThread(ctx, target.SessionID, &turnWatch{follow: true, own: target.TurnID, onlyOwn: target.OnlyTurn})
 	if err != nil {
-		_ = client.Close() //nolint:errcheck // the subscribe error is the one worth reporting
-		return harness.StartResult{}, fmt.Errorf("subscribe t3 thread: %w", err)
-	}
-	if err := sub.Ready(ctx); err != nil {
-		sub.Close()
-		_ = client.Close() //nolint:errcheck // the watch error is the one worth reporting
-		return harness.StartResult{}, fmt.Errorf("watch t3 thread %s: %w", target.SessionID, err)
+		return harness.StartResult{}, err
 	}
 	updates := make(chan harness.Update, 16)
 	logging.Go(logger(h.Options), "t3 pump", func() { h.pump(ctx, target.Session, client, target.SessionID, sub, updates) })
 	return harness.StartResult{SessionID: target.SessionID, Updates: updates}, nil
+}
+
+// A prompt had long enough to arrive while Nexul restarted, so an empty thread is looked at again only for so long.
+const (
+	arrivesWithin = 10 * time.Second
+	arrivesEvery  = time.Second
+)
+
+// look opens one watch of target's thread; empty is a thread without any message, so the turn looked for may be on its way.
+func (h *Harness) look(ctx context.Context, target harness.Target) (client rpcConn, sub threadSub, empty bool, err error) {
+	client, err = h.connect(ctx, target.Session, h.Options)
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("connect t3: %w", err)
+	}
+	w := &turnWatch{follow: true, own: target.TurnID, onlyOwn: target.OnlyTurn}
+	sub, err = client.ResumeThread(ctx, target.SessionID, w)
+	if err != nil {
+		_ = client.Close() //nolint:errcheck // the subscribe error is the one worth reporting
+		return nil, nil, false, fmt.Errorf("subscribe t3 thread: %w", err)
+	}
+	if err := sub.Ready(ctx); err != nil {
+		sub.Close()
+		_ = client.Close() //nolint:errcheck // the watch error is the one worth reporting
+		return nil, nil, errors.Is(err, errNeverPrompted) && w.empty, fmt.Errorf("watch t3 thread %s: %w", target.SessionID, err)
+	}
+	return client, sub, false, nil
 }
 
 // Interrupt aborts whatever turn is active on target's thread.

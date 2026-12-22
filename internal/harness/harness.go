@@ -412,6 +412,8 @@ type TurnResult struct {
 	Marker string
 	// SessionGone is a turn that never started because the session it had to keep is gone.
 	SessionGone bool
+	// Unreached is a turn whose computer was not connected, so the harness was asked nothing.
+	Unreached bool
 }
 
 // The states of a Handoff.

@@ -855,7 +855,6 @@ func TestWatch_RunAlreadyOver_EndsAtOnceWithItsFinalReply(t *testing.T) {
 			[]harness.Update{snapshotOf(codexMessage, "Hel", false), ended(harness.TurnInterrupted, "")}},
 		{"cancelled", []any{runOf("msg-1", "cancelled")}, nil, []harness.Update{ended(harness.TurnInterrupted, "")}},
 		{"failed", []any{runOf("msg-1", "failed")}, nil, []harness.Update{ended(harness.TurnError, noReason)}},
-		{"no run at all", []any{}, nil, []harness.Update{ended(harness.TurnDone, "")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1099,13 +1098,20 @@ func TestWatch_NamedTurn_FollowsThatTurnOrSaysItNeverCame(t *testing.T) {
 				steps = append(steps, shellStep("step-1", "ls"))
 			}
 			f.Write(t3rpctest.Chunk(subID, threadAt(tt.runs, nil, steps...)))
+			if len(tt.runs) == 0 {
+				select {
+				case <-done:
+					t.Fatal("the turn has not started before T3 shows it")
+				case <-time.After(20 * time.Millisecond):
+				}
+			}
+			f.Write(t3rpctest.Chunk(subID, tt.then...))
 			s := <-done
 			if tt.want == nil {
 				require.ErrorIs(t, s.err, harness.ErrSessionGone)
 				return
 			}
 			require.NoError(t, s.err)
-			f.Write(t3rpctest.Chunk(subID, tt.then...))
 			assert.Equal(t, tt.want, labels(drainUpdates(t, s.result.Updates)))
 		})
 	}

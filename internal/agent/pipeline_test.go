@@ -91,6 +91,17 @@ func (f *fakeConversations) AskLive(_ context.Context, messageID string) (bool, 
 	return f.liveAsks[messageID], nil
 }
 
+func (f *fakeConversations) ConversationsWithOpenTurns(context.Context) ([]Conversation, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(parseSeen(f.seen[f.conv.ID]).Turns) == 0 {
+		return nil, nil
+	}
+	conv := f.conv
+	conv.SeenMarker = f.seen[conv.ID]
+	return []Conversation{conv}, nil
+}
+
 func (f *fakeConversations) MarkSeen(_ context.Context, conversationID, marker string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -268,6 +279,10 @@ func (f *fakeTargets) ResolveTarget(ctx context.Context, _, _ string) (*pairing.
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}
+	return f.resolve()
+}
+
+func (f *fakeTargets) resolve() (*pairing.ResolvedTarget, error) {
 	f.resolves.Add(1)
 	if f.offlineFor.Add(-1) >= 0 {
 		return nil, &pairing.NotConfiguredError{Reason: pairing.ReasonOffline, Computer: "laptop", Why: "it isn't connected to Nexul"}
@@ -277,7 +292,7 @@ func (f *fakeTargets) ResolveTarget(ctx context.Context, _, _ string) (*pairing.
 
 func (f *fakeTargets) ResolveTargetOverride(_ context.Context, _, _, computerID, provider, model string, options []harness.OptionSetting) (*pairing.ResolvedTarget, error) {
 	f.override = &TargetOverride{ComputerID: computerID, Provider: provider, Model: model, ModelOptions: options}
-	return f.target, f.err
+	return f.resolve()
 }
 
 type fakeDocs struct {

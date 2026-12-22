@@ -84,7 +84,12 @@ func (s *Service) OnSessionUpdate(userID, computerID string, u harness.SessionUp
 	if !s.claimFollow(conv.ID) {
 		return
 	}
-	since, news := conv.SeenMarker, u.Working || (u.Latest != "" && u.Latest != conv.SeenMarker)
+	if s.hasCut(conv.ID) {
+		logging.Go(s.log, "agent resume turns", func() { s.resumeCut(context.Background(), conv.ID) })
+		return
+	}
+	since := parseSeen(conv.SeenMarker).Since
+	news := u.Working || (u.Latest != "" && u.Latest != since)
 	// A thread from before Nexul kept a marker starts from what is there now, so its past never replays.
 	if since == "" {
 		s.markSeen(ctx, conv.ID, &harness.TurnResult{Marker: u.Latest})

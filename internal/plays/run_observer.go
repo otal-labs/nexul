@@ -85,13 +85,20 @@ func (o *trailObserver) end(result harness.TurnResult, replyMessageID, note stri
 	}
 	if o.trail.State == TrailStarting && result.SessionGone {
 		o.trail.HarnessSessionID = o.priorThread
-		result, note = harness.TurnResult{State: harness.TurnInterrupted, LastError: restartedUnstarted}, restartedUnstarted+"."
+		reason := restartedUnstarted
+		if o.resumed {
+			reason = restartedUnsent
+		}
+		result, note = harness.TurnResult{State: harness.TurnInterrupted, LastError: reason}, reason+"."
 	}
 	o.r.finish(o.ctx, o.trail, o.targetTitle, result, replyMessageID, note)
 }
 
-// restartedUnstarted ends a run whose prompt had not reached the harness when Nexul restarted.
-const restartedUnstarted = "Nexul restarted before the run started"
+// The ends of a run whose prompt had not reached the harness when Nexul restarted: its first, or a message or an answer.
+const (
+	restartedUnstarted = "Nexul restarted before the run started"
+	restartedUnsent    = "Nexul restarted before the agent got the last message"
+)
 
 func (o *trailObserver) OnStarted(sessionID string) {
 	o.mu.Lock()

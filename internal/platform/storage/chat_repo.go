@@ -521,6 +521,14 @@ func (r *ChatRepo) SetAgentSyncedAt(ctx context.Context, conversationID string, 
 	return nil
 }
 
+func (r *ChatRepo) ConversationsWithOpenAgentTurns(ctx context.Context) ([]string, error) {
+	ids, err := r.q.ListConversationsWithOpenAgentTurns(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list conversations with open agent turns: %w", err)
+	}
+	return ids, nil
+}
+
 // SetAgentSeen records the newest harness turn Nexul saw end on a conversation's agent thread (ADR 0127).
 func (r *ChatRepo) SetAgentSeen(ctx context.Context, conversationID, marker string) error {
 	var n int64

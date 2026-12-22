@@ -108,6 +108,10 @@ UPDATE conversations SET agent_synced_at = ? WHERE id = ?;
 -- name: SetAgentSeen :execrows
 UPDATE conversations SET agent_seen = ? WHERE id = ?;
 
+-- name: ListConversationsWithOpenAgentTurns :many
+-- The agent keeps its open turns beside the marker as JSON; a marker alone is a plain id.
+SELECT id FROM conversations WHERE agent_seen LIKE '{%' ORDER BY id;
+
 -- name: GetConversationByAgentThread :one
 SELECT * FROM conversations WHERE agent_thread_id = ? AND agent_thread_id != ''
   AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = conversations.workspace_id AND w.archived_at IS NOT NULL)

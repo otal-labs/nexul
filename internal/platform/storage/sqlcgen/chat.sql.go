@@ -840,6 +840,34 @@ func (q *Queries) ListConversationsForUser(ctx context.Context, arg ListConversa
 	return items, nil
 }
 
+const listConversationsWithOpenAgentTurns = `-- name: ListConversationsWithOpenAgentTurns :many
+SELECT id FROM conversations WHERE agent_seen LIKE '{%' ORDER BY id
+`
+
+// The agent keeps its open turns beside the marker as JSON; a marker alone is a plain id.
+func (q *Queries) ListConversationsWithOpenAgentTurns(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listConversationsWithOpenAgentTurns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDocComments = `-- name: ListDocComments :many
 SELECT m.id, m.conversation_id, m.author_id, m.body, m.mentions, m.attachment_id, m.edited_at, m.deleted_at, m.created_at, m.updated_at, m.author_kind, m.handoffs, m.via, m.author_name, m.author_avatar_url, m.embeds, m.ticket_id, m.anchor, m.reply_to, m.resolved_at, m.resolved_by, m.ask_target_id, m.ask_status, m.ask_decided_at, m.ask_reply_id FROM messages m
 LEFT JOIN messages root ON root.id = m.reply_to

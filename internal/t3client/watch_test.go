@@ -235,6 +235,10 @@ func TestWatch_NamedTurn_FollowsThatTurnOrSaysItNeverCame(t *testing.T) {
 			}()
 			subID := t3rpctest.WaitFor(t, f.Subscribed, "subscription")
 			f.Write(t3rpctest.Chunk(subID, withSession(snapshotItem(10, tt.messages, nil, ""), "ready", nil, nil)))
+			if len(tt.messages) == 0 {
+				subID = t3rpctest.WaitFor(t, f.Subscribed, "the next look at an empty thread")
+				f.Write(t3rpctest.Chunk(subID, withSession(snapshotItem(10, []map[string]any{user("tr-1")}, nil, ""), "ready", nil, nil)))
+			}
 			got := <-done
 			if tt.gone {
 				require.ErrorIs(t, got.err, harness.ErrSessionGone)

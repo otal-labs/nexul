@@ -183,9 +183,8 @@ func (h *Harness) Watch(ctx context.Context, target harness.Target) (harness.Sta
 		t.close()
 		return harness.StartResult{}, fmt.Errorf("watch t3 thread %s: %w", t.threadID, err)
 	}
-	starting, err := t.awaited(w)
+	src, w, err = t.arrived(ctx, src, w)
 	if err != nil {
-		src.Close()
 		t.close()
 		return harness.StartResult{}, fmt.Errorf("watch t3 thread %s: %w", t.threadID, err)
 	}
@@ -198,7 +197,7 @@ func (h *Harness) Watch(ctx context.Context, target harness.Target) (harness.Sta
 			return u.Activity != nil && u.Activity.Kind != harness.ActivityNote && u.Activity.Kind != harness.ActivityUserMessage
 		})
 	}
-	if t.over == nil && (w.run.ID != "" || starting) {
+	if t.over == nil && w.run.ID != "" {
 		return harness.StartResult{SessionID: t.threadID, TurnID: t.messageID, Updates: t.follow(ctx, src, w, caught)}, nil
 	}
 	src.Close()
@@ -210,16 +209,51 @@ func (h *Harness) Watch(ctx context.Context, target harness.Target) (harness.Sta
 	return harness.StartResult{SessionID: t.threadID, Updates: finished(caught, over)}, nil
 }
 
-// awaited is whether a turn watched for by its id is yet to run: a thread launched with its prompt has no run until its
-// worktree is ready. Other runs without it there say the prompt never came.
-func (t *turn) awaited(w *watch) (bool, error) {
-	if t.target.TurnID == "" || w.run.ID != "" {
-		return false, nil
+// How long a turn looked for by its id may take to show up: T3 had long enough for its prompt while Nexul restarted, but
+// runs one launched with a worktree only once that is made.
+const (
+	arrivesWithin         = 10 * time.Second
+	arrivesWithinWorktree = 10 * time.Minute
+)
+
+// arrived is src and w once the thread shows the turn a Watch looks for, or errNeverPrompted: other runs without it say
+// the prompt never came, and so does a thread that stays empty.
+func (t *turn) arrived(ctx context.Context, src source, w *watch) (source, *watch, error) {
+	found := t.over != nil || w.run.ID != "" || t.target.Since != ""
+	if found && !t.unanswered(w) {
+		return src, w, nil
 	}
-	if len(t.snapshot.Runs) > 0 {
-		return false, errNeverPrompted
+	if found || len(t.snapshot.Runs) > 0 || t.target.TurnID == "" {
+		src.Close()
+		return nil, nil, errNeverPrompted
 	}
-	return true, nil
+	within := arrivesWithin
+	if t.target.Worktree {
+		within = arrivesWithinWorktree
+	}
+	bounded, cancel := context.WithTimeout(ctx, within)
+	defer cancel()
+	for w.run.ID == "" && t.over == nil {
+		if err := t.next(bounded, src, w); err != nil {
+			src.Close()
+			if bounded.Err() != nil && ctx.Err() == nil {
+				return nil, nil, errNeverPrompted
+			}
+			return nil, nil, err
+		}
+	}
+	return src, w, nil
+}
+
+// unanswered is whether the run a Watch settled for, because the turn it looks for delivers an answer and left no
+// message, is over without one: T3 resolves a question it takes an answer to, or runs the answer as its own message.
+func (t *turn) unanswered(w *watch) bool {
+	if t.target.TurnID == "" || w.run.ID == "" || w.run.UserMessageID == nexulMessagePrefix+t.target.TurnID || slices.Contains(liveRuns, w.run.Status) {
+		return false
+	}
+	return !strings.HasPrefix(w.run.UserMessageID, answerMessagePrefix) && !slices.ContainsFunc(t.snapshot.RuntimeRequests, func(r runtimeRequest) bool {
+		return r.Status == "resolved" && t.snapshot.runOf(r.NodeID) == w.run.ID
+	})
 }
 
 // adoptedSince is the message id of the run a Watch follows: with Since, the first run after it, or Since itself while
@@ -508,30 +542,9 @@ func (t *turn) subscribe(ctx context.Context) (source, *watch, error) {
 	w := newWatch(t.messageID)
 	w.adopted = t.adopt
 	for !w.synced {
-		values, err := src.Next(ctx)
-		var exit *t3rpc.ExitError
-		if errors.As(err, &exit) && exit.Failed(missingThread) {
-			src.Close()
-			return nil, nil, errThreadGone
-		}
-		if err != nil {
+		if err := t.next(ctx, src, w); err != nil {
 			src.Close()
 			return nil, nil, err
-		}
-		for _, raw := range values {
-			item := decodeItem(t.h.log(), raw)
-			if item.Kind == "snapshot" {
-				t.snapshot = item.Projection
-			}
-			if item.Kind == "snapshot" && t.adopt && !w.synced {
-				t.messageID = t.adoptedSince(item.Projection)
-				w.messageID = t.messageID
-			}
-			updates, end := w.apply(item)
-			t.caught = append(t.caught, updates...)
-			if end != nil {
-				t.over = end
-			}
 		}
 	}
 	// A deleted thread still takes a message, so only its snapshot or a delete event says it is gone.
@@ -540,6 +553,34 @@ func (t *turn) subscribe(ctx context.Context) (source, *watch, error) {
 		return nil, nil, errThreadGone
 	}
 	return src, w, nil
+}
+
+// next folds the stream's next items into w, keeping what the turn has to show; errThreadGone when there is no such thread.
+func (t *turn) next(ctx context.Context, src source, w *watch) error {
+	values, err := src.Next(ctx)
+	var exit *t3rpc.ExitError
+	if errors.As(err, &exit) && exit.Failed(missingThread) {
+		return errThreadGone
+	}
+	if err != nil {
+		return err
+	}
+	for _, raw := range values {
+		item := decodeItem(t.h.log(), raw)
+		if item.Kind == "snapshot" {
+			t.snapshot = item.Projection
+		}
+		if item.Kind == "snapshot" && t.adopt && !w.synced {
+			t.messageID = t.adoptedSince(item.Projection)
+			w.messageID = t.messageID
+		}
+		updates, end := w.apply(item)
+		t.caught = append(t.caught, updates...)
+		if end != nil {
+			t.over = end
+		}
+	}
+	return nil
 }
 
 // dispatch uploads the prompt's images, then sends the prompt the snapshot calls for once the thread is in full access or noted as not.
