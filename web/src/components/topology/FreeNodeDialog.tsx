@@ -58,7 +58,8 @@ export const FreeNodeDialog = ({ node, onClose }: FreeNodeDialogProps) => {
   const isNetwork = node?.type === NodeType.Network;
   const form = useForm<ExternalFormData>({
     resolver: zodResolver(externalSchema),
-    defaultValues: externalFormDefaults(node),
+    values: externalFormDefaults(node),
+    resetOptions: { keepDirtyValues: true },
   });
 
   if (!node) return null;

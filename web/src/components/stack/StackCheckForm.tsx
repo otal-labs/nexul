@@ -9,7 +9,7 @@ interface StackCheckFormProps {
   hostnames: string[];
   // Editing keeps the kind and the hostname, which never change.
   editing?: boolean;
-  onSave: (data: CheckFormData) => Promise<unknown>;
+  onSave: (data: CheckFormData, opened: CheckFormData) => Promise<unknown>;
 }
 
 const fieldLabel = "text-sm font-medium";
@@ -18,8 +18,8 @@ export const StackCheckForm = ({ hostnames, editing = false, onSave }: StackChec
   const { control, onSubmit, watch } = useFormDialogContext<CheckFormData>();
   const kind = watch("kind");
 
-  onSubmit(async (data) => {
-    await onSave(data);
+  onSubmit(async (data, opened) => {
+    await onSave(data, opened);
     return data;
   });
 

@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { useFetchPublishing } from "@/hooks/DocFolderHooks";
 import { useFetchIntakeForm, useSaveIntakeForm } from "@/hooks/IntakeFormHooks";
 import { useActionState } from "@/hooks/useActionState";
+import { useDraftText } from "@/hooks/useDraftText";
 
 interface ProjectIntakeFormCardProps {
   projectId: string;
@@ -22,9 +23,10 @@ export const ProjectIntakeFormCard = ({ projectId }: ProjectIntakeFormCardProps)
   const { data } = useFetchIntakeForm(projectId, read.state === "live");
   const save = useSaveIntakeForm(projectId);
   const reach = useFetchPublishing();
+  const title = data?.title || INTAKE_DEFAULT_TITLE;
+  const { text, setText, settle } = useDraftText(title);
   if (read.state === "hidden") return null;
   const locked = publish.state !== "live" || !data || save.isPending;
-  const title = data?.title || INTAKE_DEFAULT_TITLE;
 
   return (
     <SettingsCard
@@ -54,15 +56,15 @@ export const ProjectIntakeFormCard = ({ projectId }: ProjectIntakeFormCardProps)
         )}
         <SettingsRow label="Title" description={INTAKE_TITLE_HINT} htmlFor="intake-title">
           <Input
-            key={title}
             id="intake-title"
             className="@[27rem]:w-64"
-            defaultValue={title}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
             maxLength={120}
             disabled={locked}
-            onBlur={(e) => {
-              const next = e.currentTarget.value.trim();
-              if (next && next !== title) save.mutate({ title: next, public: data?.public ?? false });
+            onBlur={() => {
+              const next = text.trim();
+              if (next && next !== title) save.mutate({ title: next, public: data?.public ?? false }, { onSuccess: () => settle(text) });
             }}
           />
         </SettingsRow>

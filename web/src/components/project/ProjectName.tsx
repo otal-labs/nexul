@@ -16,7 +16,7 @@ interface ProjectNameProps {
 export const ProjectName = ({ project, onRename, className }: ProjectNameProps) => {
   const [editing, setEditing] = useState(false);
   const answer = useEntityActions("project", project.id);
-  const form = useForm<{ name: string }>({ defaultValues: { name: project.name } });
+  const form = useForm<{ name: string }>({ values: { name: project.name }, resetOptions: { keepDirtyValues: true } });
 
   const saveRename = () => {
     void form.handleSubmit(async ({ name }) => {
@@ -60,7 +60,10 @@ export const ProjectName = ({ project, onRename, className }: ProjectNameProps) 
           projectId={project.id}
           answer={answer("projects:write")}
           label="Rename project"
-          onEdit={() => setEditing(true)}
+          onEdit={() => {
+            form.reset({ name: project.name });
+            setEditing(true);
+          }}
           className={cn("flex-1 font-medium", className)}
         >
           {project.name}

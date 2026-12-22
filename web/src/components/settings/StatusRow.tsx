@@ -8,6 +8,7 @@ import { StatusIconPicker } from "@/components/settings/StatusIconPicker";
 import { useFetchProjectTicketCounts } from "@/hooks/ProjectHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useDeleteStatus, useRenameStatus } from "@/hooks/StatusHooks";
+import { useDraftText } from "@/hooks/useDraftText";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { statusStage, type BoardStatus } from "@/models/Status";
@@ -27,8 +28,8 @@ export const StatusRow = ({ projectId, status, first, last, onMoveUp, onMoveDown
   const renameStatus = useRenameStatus();
   const deleteStatus = useDeleteStatus();
   const [editing, setEditing] = useState(false);
-  const [nameDraft, setNameDraft] = useState(status.name);
-  const [iconDraft, setIconDraft] = useState(status.icon);
+  const name = useDraftText(status.name);
+  const icon = useDraftText(status.icon);
   const { data: counts } = useFetchProjectTicketCounts(projectId);
   const held = counts?.tickets_by_status[status.id] ?? 0;
   const draggable = useActionState({ permission: "projects:write", projectId }).state === "live";
@@ -39,16 +40,16 @@ export const StatusRow = ({ projectId, status, first, last, onMoveUp, onMoveDown
   });
 
   const startEditing = () => {
-    setNameDraft(status.name);
-    setIconDraft(status.icon);
+    name.discard();
+    icon.discard();
     setEditing(true);
   };
 
   // Full-replacement call so untouched fields aren't cleared; one atomic commit path.
   const commit = () => {
-    const name = nameDraft.trim();
-    if (name && (name !== status.name || iconDraft !== status.icon)) {
-      void renameStatus.mutateAsync({ id: status.id, name, kind: status.kind, icon: iconDraft });
+    const trimmed = name.text.trim();
+    if (trimmed && (trimmed !== status.name || icon.dirty)) {
+      void renameStatus.mutateAsync({ id: status.id, name: trimmed, kind: status.kind, icon: icon.text });
     }
     setEditing(false);
   };
@@ -93,12 +94,12 @@ export const StatusRow = ({ projectId, status, first, last, onMoveUp, onMoveDown
             <input
               className="min-w-0 flex-1 rounded-md border border-input px-2 py-1 text-sm"
               aria-label="Status name"
-              value={nameDraft}
+              value={name.text}
               autoFocus
-              onChange={(event) => setNameDraft(event.target.value)}
+              onChange={(event) => name.setText(event.target.value)}
               onKeyDown={handleNameKeyDown}
             />
-            <StatusIconPicker label="Icon" value={iconDraft} onChange={setIconDraft} />
+            <StatusIconPicker label="Icon" value={icon.text} onChange={icon.setText} />
           </div>
         </li>
       )}

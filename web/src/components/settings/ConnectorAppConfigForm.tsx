@@ -28,12 +28,13 @@ export const ConnectorAppConfigForm = ({ connectorId, onSaved, current }: Connec
   const editing = current?.configured ?? false;
 
   const form = useForm<ConnectorAppConfigFormData>({
-    defaultValues: {
+    values: {
       client_id: current?.client_id ?? "",
       client_secret: "",
       base_url: current?.base_url ?? "",
       app_slug: current?.app_slug ?? "",
     },
+    resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(connectorAppConfigFormSchema(githubApp, !editing)),
   });
 

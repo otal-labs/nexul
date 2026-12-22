@@ -2,6 +2,7 @@ import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { FormInput } from "@/components/FormInput";
 import { SettingsHint } from "@/components/settings/SettingsHint";
 import { useSetInbound } from "@/hooks/EmailHooks";
+import { sendChanges } from "@/lib/changes";
 import type { InboundMailFormData } from "@/models/Email";
 
 interface InboundMailFormProps {
@@ -12,8 +13,9 @@ export const InboundMailForm = ({ secretSet }: InboundMailFormProps) => {
   const { control, onSubmit } = useFormDialogContext<InboundMailFormData>();
   const setInbound = useSetInbound();
 
-  onSubmit(async (input) => {
-    await setInbound.mutateAsync({ inbound_address: input.address, ...(input.secret !== "" && { inbound_secret: input.secret }) });
+  onSubmit(async (input, opened) => {
+    await sendChanges({ inbound_address: opened.address, inbound_secret: "" }, { inbound_address: input.address, inbound_secret: input.secret }, (changes) =>
+      setInbound.mutateAsync(changes));
     return input;
   });
 

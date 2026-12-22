@@ -11,6 +11,6 @@ describe("checkInputOf", () => {
 
   it("sends an edit without the kind and hostname, which never change", () => {
     const form = { ...checkFormValues(["app.example.com"]), path: "/health" };
-    expect(checkInputOf(form, true)).toEqual({ path: "/health", interval_seconds: 60 });
+    expect(checkInputOf(form, true)).toEqual({ name: "", path: "/health", interval_seconds: 60 });
   });
 });

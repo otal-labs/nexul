@@ -18,7 +18,7 @@ const urlPlaceholder: Record<DestinationFormData["kind"], string> = {
 interface DestinationFormProps {
   // Editing keeps the kind and lets a blank URL keep the saved one.
   editing?: boolean;
-  onSave: (data: DestinationFormData) => Promise<unknown>;
+  onSave: (data: DestinationFormData, opened: DestinationFormData) => Promise<unknown>;
 }
 
 export const DestinationForm = ({ editing = false, onSave }: DestinationFormProps) => {
@@ -26,8 +26,8 @@ export const DestinationForm = ({ editing = false, onSave }: DestinationFormProp
   const { data: projects = [] } = useFetchProjects();
   const kind = watch("kind");
 
-  onSubmit(async (data) => {
-    await onSave(data);
+  onSubmit(async (data, opened) => {
+    await onSave(data, opened);
     return data;
   });
 

@@ -1,15 +1,18 @@
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { FormInput } from "@/components/FormInput";
 import { useUpdateRunCaps } from "@/hooks/RunCapsHooks";
+import { sendChanges } from "@/lib/changes";
 import { capValue, type RunCapsFormData } from "@/models/RunCaps";
 
 // The two caps on automatic runs, each empty for none; runs people start are never capped.
+const capsOf = (form: RunCapsFormData) => ({ monthly_runs: capValue(form.monthly_runs), breaker_runs: capValue(form.breaker_runs) });
+
 export const RunCapsForm = ({ workspaceId }: { workspaceId: string }) => {
   const { control, onSubmit } = useFormDialogContext<RunCapsFormData>();
   const update = useUpdateRunCaps();
 
-  onSubmit(async (input) => {
-    await update.mutateAsync({ workspace_id: workspaceId, monthly_runs: capValue(input.monthly_runs), breaker_runs: capValue(input.breaker_runs) });
+  onSubmit(async (input, opened) => {
+    await sendChanges(capsOf(opened), capsOf(input), (changes) => update.mutateAsync({ workspace_id: workspaceId, ...changes }));
     return input;
   });
 

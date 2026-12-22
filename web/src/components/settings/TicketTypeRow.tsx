@@ -1,4 +1,4 @@
-import { useState, type FocusEvent } from "react";
+import { useState } from "react";
 
 import { hasColor } from "@/components/board/ticketTypeColor";
 import { ColorSwatchButton } from "@/components/settings/ColorSwatchButton";
@@ -11,6 +11,7 @@ import { useFetchTemplates, useResetTemplate } from "@/hooks/TemplateHooks";
 import { useDeleteTicketType, useRenameTicketType } from "@/hooks/TicketTypeHooks";
 import { useCloneTemplateDialog } from "@/hooks/useCloneTemplateDialog";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
+import { useDraftText } from "@/hooks/useDraftText";
 import { useFormDialog } from "@/hooks/useFormDialog";
 import {
   SaveTicketTypeDoneChecklistFormSchema,
@@ -37,6 +38,7 @@ export const TicketTypeRow = ({ type, projectId }: TicketTypeRowProps) => {
   const renameTicketType = useRenameTicketType();
   const deleteTicketType = useDeleteTicketType();
   const [editing, setEditing] = useState(false);
+  const rename = useDraftText(type.name);
   const { open: openTemplate } = useFormDialog();
   const openClone = useCloneTemplateDialog();
   const { open: confirm } = useConfirmationDialog();
@@ -87,9 +89,14 @@ export const TicketTypeRow = ({ type, projectId }: TicketTypeRowProps) => {
     if (ok) deleteTicketType.mutate(type.id);
   };
 
+  const startRename = () => {
+    rename.discard();
+    setEditing(true);
+  };
+
   // Full-replacement PATCH — resend the untouched field so it isn't silently cleared.
-  const commitRename = (event: FocusEvent<HTMLInputElement>) => {
-    const name = event.target.value.trim();
+  const commitRename = () => {
+    const name = rename.text.trim();
     if (name && name !== type.name) {
       void renameTicketType.mutateAsync({ id: type.id, name, color: type.color });
     }
@@ -115,7 +122,8 @@ export const TicketTypeRow = ({ type, projectId }: TicketTypeRowProps) => {
           <input
             className="flex-1 rounded-md border border-input px-2 py-1 text-sm"
             aria-label="Ticket type name"
-            defaultValue={type.name}
+            value={rename.text}
+            onChange={(event) => rename.setText(event.target.value)}
             autoFocus
             onBlur={commitRename}
             onKeyDown={(event) => {
@@ -136,7 +144,7 @@ export const TicketTypeRow = ({ type, projectId }: TicketTypeRowProps) => {
               subject={type.name}
               projectId={projectId}
               actions={[
-                { label: "Rename", permission: "projects:write", verb: "rename ticket types", onSelect: () => setEditing(true) },
+                { label: "Rename", permission: "projects:write", verb: "rename ticket types", onSelect: startRename },
                 { label: "Edit template", permission: "projects:write", verb: "edit ticket type templates", onSelect: () => void editTemplate() },
                 { label: "Edit definition of done", permission: "projects:write", verb: "edit definitions of done", onSelect: () => void editDoneChecklist() },
                 ...(edited ? [{ label: "Reset to the instance template", permission: "templates:write" as const, verb: "reset templates", onSelect: () => void reset() }] : []),

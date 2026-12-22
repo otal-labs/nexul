@@ -30,7 +30,8 @@ export const WorkspaceGeneralSection = ({ workspace }: WorkspaceGeneralSectionPr
   const [saved, flash] = useFlash();
   const form = useForm<WorkspaceGeneralFormData>({
     mode: "onChange",
-    defaultValues: { name: workspace.name, slug: workspace.slug },
+    values: { name: workspace.name, slug: workspace.slug },
+    resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(WorkspaceGeneralFormSchema),
   });
   const { isDirty, isSubmitting, isValid } = form.formState;

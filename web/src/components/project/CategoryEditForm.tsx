@@ -22,7 +22,8 @@ interface CategoryEditValues {
 export const CategoryEditForm = ({ category, onDone }: CategoryEditFormProps) => {
   const renameCategory = useRenameCategory();
   const form = useForm<CategoryEditValues>({
-    defaultValues: { name: category.name, color: category.color, starts_on: category.starts_on, ends_on: category.ends_on },
+    values: { name: category.name, color: category.color, starts_on: category.starts_on, ends_on: category.ends_on },
+    resetOptions: { keepDirtyValues: true },
   });
 
   const save = form.handleSubmit(async ({ name, color, starts_on, ends_on }) => {

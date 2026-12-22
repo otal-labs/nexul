@@ -9,6 +9,7 @@ import { FormInput } from "@/components/FormInput";
 import { FormSelect } from "@/components/ticket/FormSelect";
 import { FormTextarea } from "@/components/ticket/FormTextarea";
 import { useCreateMeeting, useUpdateMeeting } from "@/hooks/CalendarHooks";
+import { sendChanges } from "@/lib/changes";
 import { meetingBody, type MeetingFormData, type MeetingScope } from "@/models/Meeting";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -35,13 +36,20 @@ export const MeetingForm = ({ editing, onSaved }: MeetingFormProps) => {
   // One occurrence on its own cannot repeat, so its repeat fields are not offered.
   const alone = editing?.scope === "this";
 
-  onSubmit(async (input) => {
+  onSubmit(async (input, opened) => {
     if (!editing) {
       onSaved(await create.mutateAsync(meetingBody(input, "create")));
       return input;
     }
     const named = editing.scope === "all" ? {} : { slot: editing.slot, scope: editing.scope };
-    onSaved(await update.mutateAsync({ id: editing.meeting.id, change: { ...meetingBody(input, alone ? "one" : "change"), ...named } }));
+    const kind = alone ? "one" : "change";
+    const saved = await sendChanges(
+      meetingBody(opened, kind),
+      meetingBody(input, kind),
+      (changes) => update.mutateAsync({ id: editing.meeting.id, change: { ...changes, ...named } }),
+      [["starts_at", "ends_at"], ["voice_channel_id", "link"], ["repeats", "repeat_until"]],
+    );
+    onSaved(saved ?? editing.meeting);
     return input;
   });
 

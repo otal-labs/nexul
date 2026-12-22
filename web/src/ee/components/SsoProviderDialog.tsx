@@ -39,7 +39,7 @@ export const SsoProviderDialog = ({ saved }: SsoProviderDialogProps) => {
   const verifyCheck = useVerifySsoCheck();
   const roles = useFetchWorkspaceRoles(INSTANCE_WORKSPACE_ID);
   const defaults = saved ? { ...emptyForm, issuer_url: saved.issuer_url, client_id: saved.client_id, display_name: saved.display_name, join_role_id: saved.join_role_id } : emptyForm;
-  const form = useForm<SsoFormData>({ defaultValues: defaults, resolver: zodResolver(ssoFormSchema(editing)) });
+  const form = useForm<SsoFormData>({ values: defaults, resetOptions: { keepDirtyValues: true }, resolver: zodResolver(ssoFormSchema(editing)) });
   const { fresh, verified, verifying, verify, reset, outcomeFor } = useTicker(ssoChecks, useWatch({ control: form.control }), verifyCheck);
 
   const roleOptions = (roles.data ?? []).filter((r) => !r.is_owner_role).map((r) => ({ value: r.id, label: r.name }));
@@ -47,6 +47,7 @@ export const SsoProviderDialog = ({ saved }: SsoProviderDialogProps) => {
   const onConfirm = async (data: SsoFormData) => {
     try {
       await save.mutateAsync(data);
+      form.reset({ ...data, client_secret: "" });
       setOpen(false);
       reset();
     } catch (err) {

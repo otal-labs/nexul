@@ -15,7 +15,8 @@ interface InterviewSourceEditFormProps {
 export const InterviewSourceEditForm = ({ source, onClose }: InterviewSourceEditFormProps) => {
   const form = useForm<EditTextSourceFormData>({
     resolver: zodResolver(EditTextSourceFormSchema),
-    defaultValues: { label: source.label, body: source.body ?? "" },
+    values: { label: source.label, body: source.body ?? "" },
+    resetOptions: { keepDirtyValues: true },
   });
   const edit = useEditTextSource(source.project_id);
   const submit = form.handleSubmit((values) => edit.mutate({ id: source.id, ...values }, { onSuccess: onClose }));

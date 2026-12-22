@@ -21,6 +21,7 @@ import { useConfirmPlayRename } from "@/hooks/useConfirmPlayRename";
 import { useEntityActions } from "@/hooks/useEntityActions";
 import { usePlayMenu } from "@/hooks/usePlayMenu";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
+import { changesBetween } from "@/lib/changes";
 import { PLAY_REPOSITORIES, PLAY_REPOSITORY_LABELS, PLAY_TOOLSET_OPTIONS, playToFormData, SavePlayFormSchema, type Play, type SavePlayFormData } from "@/models/Play";
 
 interface PlayProjectsPickerProps {
@@ -91,7 +92,9 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
   const toolset = watch("toolset");
   const excluded = watch("excluded_project_ids");
 
-  const save = form.handleSubmit(async (input) => {
+  const save = form.handleSubmit(async (data) => {
+    // The route replaces the whole play, so what this person left alone goes as it is now, not as it was on opening.
+    const input = { ...playToFormData(play), ...changesBetween(formState.defaultValues as SavePlayFormData, data) };
     if (!(await confirmRename(play, input.label))) {
       setValue("label", play.label);
       return;

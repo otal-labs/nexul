@@ -139,7 +139,7 @@ export const TopologyFlow = () => {
       {!isPending && nodes.length === 0 && <CanvasEmptyHint onAddNode={() => setAddingExternal(true)} />}
       </div>
       <AddNodeDialog kind={NodeType.External} open={addingExternal} onClose={() => setAddingExternal(false)} />
-      <FreeNodeDialog node={freeNode} onClose={() => selectNode(null)} />
+      <FreeNodeDialog key={freeNode?.id} node={freeNode} onClose={() => selectNode(null)} />
     </div>
   );
 };

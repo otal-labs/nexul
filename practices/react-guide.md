@@ -884,6 +884,11 @@ Form rules:
 - Compose big forms with `useFormContext` fragments.
 - Disable submit with `form.formState.isSubmitting`.
 - Surface server-side root errors via `setError("root", ...)` in `onError`.
+- A form writes back only what its person changed. `values` keeps the fields
+  they left alone current; a dialog opened on a record sends its edits through
+  `sendChanges` (`lib/changes.ts`), and an editor whose route replaces the
+  whole record puts them onto the latest one with `changesBetween`. Lint
+  rejects `defaultValues` read from a record outside the listed forms.
 - Someone else's save never drops unsaved typing. A form over a stored record
   takes `values` with `resetOptions: { keepDirtyValues: true }`, one text field
   takes `useDraftText`, and neither is keyed by the record's content (lint

@@ -60,7 +60,7 @@ export const FormDialog = ({
 }: ReactConfirmDialogProps<FormDialogProps, FormDialogResult>) => {
   const [isLoading, setIsLoading] = useState(false);
   const [blocked, setBlocked] = useState(false);
-  const submitHandlerRef = useRef<((data: FieldValues) => Promise<FieldValues>) | null>(null);
+  const submitHandlerRef = useRef<((data: FieldValues, opened: FieldValues) => Promise<FieldValues>) | null>(null);
   // "Create more": a form can flag via context to keep the dialog open and clean itself up via onAfterSubmit.
   const stayOpenRef = useRef(false);
   const afterSubmitHandlerRef = useRef<(() => void) | null>(null);
@@ -77,7 +77,7 @@ export const FormDialog = ({
     }
     methods.clearErrors("root.serverError");
     try {
-      const result = await submitHandlerRef.current(data);
+      const result = await submitHandlerRef.current(data, methods.formState.defaultValues ?? {});
       if (stayOpenRef.current) {
         afterSubmitHandlerRef.current?.();
         return;
@@ -103,7 +103,7 @@ export const FormDialog = ({
   };
 
   const contextValue = {
-    onSubmit: (handler: (data: FieldValues) => Promise<FieldValues>) => {
+    onSubmit: (handler: (data: FieldValues, opened: FieldValues) => Promise<FieldValues>) => {
       submitHandlerRef.current = handler;
     },
     setLoading: setIsLoading,

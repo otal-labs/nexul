@@ -21,7 +21,8 @@ export const OAuthProviderForm = ({ provider, clientId, onSaved }: OAuthProvider
   const writable = useActionState({ permission: "instance:write" }).state === "live";
   const form = useForm<OAuthProviderFormData>({
     disabled: !writable,
-    defaultValues: { client_id: clientId ?? "", client_secret: "" },
+    values: { client_id: clientId ?? "", client_secret: "" },
+    resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(oauthProviderFormSchema(editing)),
   });
 

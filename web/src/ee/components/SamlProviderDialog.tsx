@@ -39,13 +39,14 @@ export const SamlProviderDialog = ({ saved }: SamlProviderDialogProps) => {
   const verifyCheck = useVerifySamlCheck();
   const roles = useFetchWorkspaceRoles(INSTANCE_WORKSPACE_ID);
   const defaults = formFrom(saved);
-  const form = useForm<SamlFormData>({ defaultValues: defaults, resolver: zodResolver(samlFormSchema(saved.metadata_xml_set)) });
+  const form = useForm<SamlFormData>({ values: defaults, resetOptions: { keepDirtyValues: true }, resolver: zodResolver(samlFormSchema(saved.metadata_xml_set)) });
   const { fresh, verified, verifying, verify, reset, outcomeFor } = useTicker(samlChecks, useWatch({ control: form.control }), verifyCheck);
   const roleOptions = (roles.data ?? []).filter((r) => !r.is_owner_role).map((r) => ({ value: r.id, label: r.name }));
 
   const onConfirm = async (data: SamlFormData) => {
     try {
       await save.mutateAsync(data);
+      form.reset({ ...data, metadata_xml: "" });
       setOpen(false);
       reset();
     } catch (err) {

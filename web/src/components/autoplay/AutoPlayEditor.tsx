@@ -22,6 +22,7 @@ import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useLeaveGuard } from "@/hooks/useLeaveGuard";
 import { useCreateAutoPlay, useDeleteAutoPlay, useDryRunAutoPlay, useUpdateAutoPlay } from "@/hooks/PlayHooks";
 import { useFetchLastSweeps } from "@/hooks/SweepHooks";
+import { changesBetween } from "@/lib/changes";
 import { newDraft, toDraft, toSaveRequest, type AutoPlay, type AutoPlayDraft } from "@/models/AutoPlay";
 import type { Play } from "@/models/Play";
 import { countsPhrase, inSentence, type Sweep } from "@/models/Schedule";
@@ -85,15 +86,20 @@ export const AutoPlayEditor = ({ play, autoPlay, onClose }: AutoPlayEditorProps)
   const update = useUpdateAutoPlay(play.workspace_id, play.id);
   const remove = useDeleteAutoPlay(play.workspace_id, play.id);
   const dryRun = useDryRunAutoPlay(play.workspace_id, play.id);
-  const test = () => dryRun.mutate({ id: autoPlay?.id ?? null, input: toSaveRequest(form.getValues()) });
+  // The route replaces the whole auto play, so what this person left alone goes as it is now, not as it was on opening.
+  const input = () => {
+    const edited = form.getValues();
+    if (!autoPlay) return toSaveRequest(edited);
+    return toSaveRequest({ ...toDraft(autoPlay, subject), ...changesBetween(form.formState.defaultValues as AutoPlayDraft, edited) });
+  };
+  const test = () => dryRun.mutate({ id: autoPlay?.id ?? null, input: input() });
 
   useLeaveGuard(isDirty, pathname, () => undefined, DISCARD_MESSAGE);
 
   const save = useLatestCallback(async () => {
-    const input = toSaveRequest(form.getValues());
     try {
-      if (autoPlay) await update.mutateAsync({ id: autoPlay.id, input: { ...input, enabled: autoPlay.enabled } });
-      if (!autoPlay) await create.mutateAsync(input);
+      if (autoPlay) await update.mutateAsync({ id: autoPlay.id, input: { ...input(), enabled: autoPlay.enabled } });
+      if (!autoPlay) await create.mutateAsync(input());
       onClose();
     } catch {
       // The hook toasts why the server refused; the editor stays open with the edits.
