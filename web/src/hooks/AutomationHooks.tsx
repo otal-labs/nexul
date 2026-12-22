@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
 
 import { requires } from "@nexul/client-core/requires";
 
-import { api, errorMessage } from "@/api/client";
+import { api } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import type { Automation, AutomationTokenMint } from "@/models/Automation";
 import type { PermissionInfo } from "@/models/Permission";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -36,91 +36,56 @@ export const useFetchScopeCatalog = () =>
   });
 
 export const useCreateAutomation = () => {
-  const client = useQueryClient();
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
-  return useMutation({
+  return useChange({
     mutationFn: requires("automations:write", async (input: { name: string; scopes: string[] }) =>
       (await api.post<AutomationTokenMint>("/api/automations", { ...input, workspace_id: workspaceId })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getAutomationsKey] });
-      toast.success("Automation created");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getAutomationsKey]],
+    done: "Automation created",
   });
 };
 
-export const useUpdateAutomationConfig = (id: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useUpdateAutomationConfig = (id: string) =>
+  useChange({
     mutationFn: requires("automations:write", async (configValues: Record<string, string | number | boolean>) =>
       (await api.patch<Automation>(`/api/automations/${id}/config`, { config_values: configValues })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["getAutomation", id] });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [["getAutomation", id]],
   });
-};
 
-export const useSetAutomationEnabled = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useSetAutomationEnabled = () =>
+  useChange({
     mutationFn: requires("automations:write", async ({ id, enabled }: { id: string; enabled: boolean }) =>
       (await api.patch<Automation>(`/api/automations/${id}/enabled`, { enabled })).data),
-    onSuccess: async (automation) => {
-      await client.invalidateQueries({ queryKey: [getAutomationsKey] });
-      await client.invalidateQueries({ queryKey: ["getAutomation", automation.id] });
-      toast.success(automation.enabled ? "Automation enabled" : "Automation disabled");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (automation) => [[getAutomationsKey], ["getAutomation", automation.id]],
+    done: (automation) => automation.enabled ? "Automation enabled" : "Automation disabled",
   });
-};
 
 // hostId null places the automation back on the bundled instance host.
-export const useSetAutomationHost = (id: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useSetAutomationHost = (id: string) =>
+  useChange({
     mutationFn: requires("automations:write", async (hostId: string | null) =>
       (await api.patch<Automation>(`/api/automations/${id}/host`, { host_id: hostId })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["getAutomation", id] });
-      toast.success("Automation moved");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [["getAutomation", id]],
+    done: "Automation moved",
   });
-};
 
-export const useDeleteAutomation = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeleteAutomation = () =>
+  useChange({
     mutationFn: requires("automations:delete", async (id: string) => (await api.delete(`/api/automations/${id}`)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getAutomationsKey] });
-      toast.success("Automation deleted");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getAutomationsKey]],
+    done: "Automation deleted",
   });
-};
 
 // The new prefix and a cleared revocation show at once; the raw token is the caller's to reveal.
-export const useMintAutomationToken = (id: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useMintAutomationToken = (id: string) =>
+  useChange({
     mutationFn: requires("automations:write", async () => (await api.post<AutomationTokenMint>(`/api/automations/${id}/token`)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["getAutomation", id] });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [["getAutomation", id]],
   });
-};
 
-export const useRevokeAutomationToken = (id: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRevokeAutomationToken = (id: string) =>
+  useChange({
     mutationFn: requires("automations:write", async () => (await api.delete<Automation>(`/api/automations/${id}/token`)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["getAutomation", id] });
-      toast.success("Token revoked");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [["getAutomation", id]],
+    done: "Token revoked",
   });
-};

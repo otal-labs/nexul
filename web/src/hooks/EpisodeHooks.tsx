@@ -5,6 +5,7 @@ import { deployMovesEpisode, type EpisodeRetrospective } from "@nexul/client-cor
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import type { DeployFrame } from "@/hooks/DeployHooks";
 import { followEach, type LiveFollower } from "@/lib/live";
 import type { EpisodeTimeline } from "@/models/Episode";
@@ -23,12 +24,10 @@ export const useFetchEpisode = (stackId: string, episodeId: string) =>
 
 // Acknowledging needs the person's own browser session; withdrawing is the same call's DELETE.
 export const useAcknowledgeEpisode = (stackId: string, episodeId: string) => {
-  const client = useQueryClient();
   const url = `/api/stacks/${stackId}/episodes/${episodeId}/acknowledgement`;
-  return useMutation({
+  return useChange({
     mutationFn: requires("stacks:write", async (acknowledge: boolean) => (acknowledge ? api.put(url) : api.delete(url))),
-    onSuccess: () => client.invalidateQueries({ queryKey: [getEpisodeKey, stackId, episodeId] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getEpisodeKey, stackId, episodeId]],
   });
 };
 

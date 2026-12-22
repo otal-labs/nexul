@@ -6,6 +6,7 @@ import type { WelcomeStep } from "@nexul/client-core/welcome";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { getAccessGridKey } from "@/hooks/AccessGridHooks";
 import { useFetchPermissionCatalog } from "@/hooks/PermissionHooks";
 import { useFetchMyRole } from "@/hooks/WorkspaceHooks";
@@ -64,18 +65,13 @@ export const useCreateWorkspaceRole = (workspaceId: string) => {
   });
 };
 
-export const useUpdateWorkspaceRole = (workspaceId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useUpdateWorkspaceRole = (workspaceId: string) =>
+  useChange({
     mutationFn: requires("roles:write", async ({ roleId, ...input }: RoleInput & { roleId: string }) =>
       (await api.patch<Role>(`/api/workspaces/${workspaceId}/roles/${roleId}`, input)).data),
-    onSuccess: async (role) => {
-      await client.invalidateQueries({ queryKey: [getWorkspaceRolesKey, workspaceId] });
-      toast.success(`${role.name} saved`);
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getWorkspaceRolesKey, workspaceId]],
+    done: (role) => `${role.name} saved`,
   });
-};
 
 export const useDeleteWorkspaceRole = (workspaceId: string) => {
   const client = useQueryClient();

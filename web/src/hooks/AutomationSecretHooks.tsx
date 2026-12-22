@@ -5,6 +5,7 @@ import { requires } from "@nexul/client-core/requires";
 import { isReferenceRefusal } from "@nexul/client-core/secretReference";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import type { AutomationSecretMeta } from "@/models/AutomationSecret";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -41,14 +42,10 @@ export const useSetAutomationSecret = () => {
 };
 
 export const useDeleteAutomationSecret = () => {
-  const client = useQueryClient();
   const params = useSecretsParams();
-  return useMutation({
+  return useChange({
     mutationFn: requires("automations:write", async (name: string) => (await api.delete(`/api/automation-secrets/${name}`, { params })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getAutomationSecretsKey] });
-      toast.success("Secret deleted");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getAutomationSecretsKey]],
+    done: "Secret deleted",
   });
 };

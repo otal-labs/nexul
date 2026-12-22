@@ -7,6 +7,7 @@ import type { DryRun } from "@nexul/client-core/dryRun";
 import type { PlayStage } from "@nexul/client-core/plays";
 
 import { api, errorMessage, type ApiErrorBody } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import type { AutoPlay, SaveAutoPlayRequest } from "@/models/AutoPlay";
 import type { ListedPlay, Play, PlayRenameImpact, PlayType, SavePlayFormData, WorkspacePlay } from "@/models/Play";
@@ -87,10 +88,9 @@ export const useUpdateAutoPlay = (workspaceId: string, playId: string) => {
 
 // Tests an auto play, saved or as edited, without saving or starting anything; the answer lives on the mutation.
 export const useDryRunAutoPlay = (workspaceId: string, playId: string) =>
-  useMutation({
+  useChange({
     mutationFn: requires("autoplays:write", async ({ id, input }: { id: string | null; input: SaveAutoPlayRequest }) =>
       (await api.post<DryRun>("/api/plays/dry-run", { workspace_id: workspaceId, play_id: playId, auto_play_id: id ?? "", auto_play: input })).data),
-    onError: (error) => toast.error(errorMessage(error)),
   });
 
 export const useDeleteAutoPlay = (workspaceId: string, playId: string) => {
@@ -197,17 +197,12 @@ export const playRenameImpactQuery = (workspaceId: string, playId: string, label
     staleTime: 0,
   });
 
-export const useDeletePlay = (workspaceId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeletePlay = (workspaceId: string) =>
+  useChange({
     mutationFn: requires("plays:delete", async (playId: string) => api.delete(`/api/workspaces/${workspaceId}/plays/${playId}`)),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getWorkspacePlaysKey, workspaceId] });
-      toast.success("Play deleted");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getWorkspacePlaysKey, workspaceId]],
+    done: "Play deleted",
   });
-};
 
 // The plays page's list carries each play's auto plays and the count switched on, so an auto play's change refreshes it too.
 const refetchPlaysList = (client: QueryClient, workspaceId: string) =>

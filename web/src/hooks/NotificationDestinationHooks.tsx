@@ -5,6 +5,7 @@ import { testOutcome, type DestinationDelivery, type NotificationDestination } f
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import type { LiveFollower } from "@/lib/live";
 import type { DestinationInput, DestinationPatch } from "@/models/NotificationDestination";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -43,28 +44,20 @@ export const useCreateDestination = () => {
   });
 };
 
-export const useUpdateDestination = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useUpdateDestination = () =>
+  useChange({
     mutationFn: requires("destinations:write", async ({ id, patch }: { id: string; patch: DestinationPatch }) =>
       (await api.patch<NotificationDestination>(`/api/notification-destinations/${id}`, patch)).data,
     ),
-    onSuccess: () => client.invalidateQueries({ queryKey: [getDestinationsKey] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDestinationsKey]],
   });
-};
 
-export const useDeleteDestination = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeleteDestination = () =>
+  useChange({
     mutationFn: requires("destinations:write", async (id: string) => api.delete(`/api/notification-destinations/${id}`)),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDestinationsKey] });
-      toast.success("Destination deleted");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDestinationsKey]],
+    done: "Destination deleted",
   });
-};
 
 // A refused send is the delivery's own result, shown as the toast, not a failed request.
 export const useTestDestination = () => {

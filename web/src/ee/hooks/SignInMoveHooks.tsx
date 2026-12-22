@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import type { ExpectedSignIn, MovePair, MoveResult, SignInMoves } from "@/ee/models/SignInMove";
 import { followEach, type Live, type LiveFollower } from "@/lib/live";
 
@@ -46,14 +47,11 @@ export const useExpectSignIn = () => {
   });
 };
 
-export const useRemoveExpectedSignIn = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRemoveExpectedSignIn = () =>
+  useChange({
     mutationFn: requires("sign_ins:move", (accountId: string) => api.delete(`/api/instance/sso/expected/${accountId}`)),
-    onSuccess: () => client.invalidateQueries({ queryKey: [getSignInMovesKey] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getSignInMovesKey]],
   });
-};
 
 // Who is still on the other protocol changes with every expected sign-in, every account a first sign-in makes or links,
 // every duplicate a move disables, and the provider itself; none of those frames names a row the page keys by.

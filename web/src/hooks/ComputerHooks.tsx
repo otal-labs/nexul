@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { computersQuery, getComputersKey, getHarnessProjectsKey } from "@/hooks/PairingHooks";
 import { getRunnerEnrollmentsKey } from "@/hooks/RunnerHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
@@ -62,17 +63,13 @@ const runsGoing = (running: number) => `${running} play ${running === 1 ? "run i
 // Restarts the Nexul app on a computer, asking first while play runs are going on it; the row then reads Reconnecting
 // until the app is back, and the facts it reports refresh the row.
 export const useRestartApp = (computer: Computer) => {
-  const client = useQueryClient();
   const { open: confirm } = useConfirmationDialog();
-  const restart = useMutation({
+  const restart = useChange({
     mutationFn: requires("none", async () => {
       await api.post(`/api/pairing/computers/${computer.id}/restart`);
     }),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getComputersKey] });
-      toast.success(`Restarting the Nexul app on ${computer.name}`);
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getComputersKey]],
+    done: `Restarting the Nexul app on ${computer.name}`,
   });
   const ask = async () => {
     const ok =

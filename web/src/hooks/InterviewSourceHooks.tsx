@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { useFetchApplicablePlays, useFetchWorkspacePlays } from "@/hooks/PlayHooks";
 import { useFetchTrails } from "@/hooks/TrailHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -31,31 +32,21 @@ export const useFetchInterviewDrafts = (projectId: string) =>
     enabled: projectId !== "",
   });
 
-export const useAddInterviewSource = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useAddInterviewSource = () =>
+  useChange({
     mutationFn: requires("memories:write", async (input: AddInterviewSourceInput) =>
       (await api.post<InterviewSource>("/api/memories/interview-sources", input)).data),
-    onSuccess: async (source) => {
-      await client.invalidateQueries({ queryKey: [getInterviewSourcesKey, source.project_id] });
-      toast.success("Source added");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (source) => [[getInterviewSourcesKey, source.project_id]],
+    done: "Source added",
   });
-};
 
-export const useEditTextSource = (projectId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useEditTextSource = (projectId: string) =>
+  useChange({
     mutationFn: requires("memories:write", async ({ id, ...change }: { id: string } & EditTextSourceFormData) =>
       (await api.patch<InterviewSource>(`/api/memories/interview-sources/${id}`, change)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getInterviewSourcesKey, projectId] });
-      toast.success("Source saved");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getInterviewSourcesKey, projectId]],
+    done: "Source saved",
   });
-};
 
 // The segmented control moves at once; a refusal puts it back.
 export const useSetInterviewSourceStance = (projectId: string) => {
@@ -80,33 +71,23 @@ export const useSetInterviewSourceStance = (projectId: string) => {
   });
 };
 
-export const useRemoveInterviewSource = (projectId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRemoveInterviewSource = (projectId: string) =>
+  useChange({
     mutationFn: requires("memories:write", async (id: string) => {
       await api.delete(`/api/memories/interview-sources/${id}`);
     }),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getInterviewSourcesKey, projectId] });
-      toast.success("Source removed");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getInterviewSourcesKey, projectId]],
+    done: "Source removed",
   });
-};
 
-export const useDismissInterviewDraft = (projectId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDismissInterviewDraft = (projectId: string) =>
+  useChange({
     mutationFn: requires("memories:write", async (id: string) => {
       await api.delete(`/api/memories/interview-drafts/${id}`);
     }),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getInterviewDraftsKey, projectId] });
-      toast.success("Suggestion dismissed");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getInterviewDraftsKey, projectId]],
+    done: "Suggestion dismissed",
   });
-};
 
 // The project's two interview plays: the drafting run by its builtin key, the follow-up run as any other.
 export const useInterviewPlays = (projectId: string) => {

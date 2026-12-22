@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { followEach, type LiveFollower } from "@/lib/live";
 import { getInvitationPreviewKey, invitationRefusal } from "@/models/Invitation";
 import type {
@@ -34,30 +35,20 @@ export const invitationFollower: LiveFollower = followEach(
   (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getInvitationsKey], exact: true }),
 );
 
-export const useCreateInvitation = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateInvitation = () =>
+  useChange({
     mutationFn: requires("members:write", async (input: CreateInvitationFormData) =>
       (await api.post<CreatedInvitation>("/api/invitations", input)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getInvitationsKey] });
-      toast.success("Invitation created. Copy the link now.");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getInvitationsKey]],
+    done: "Invitation created. Copy the link now.",
   });
-};
 
-export const useRevokeInvitation = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRevokeInvitation = () =>
+  useChange({
     mutationFn: requires("members:write", async (id: string) => api.delete(`/api/invitations/${encodeURIComponent(id)}`)),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getInvitationsKey] });
-      toast.success("Invitation revoked");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getInvitationsKey]],
+    done: "Invitation revoked",
   });
-};
 
 export const useFetchInvitationPreview = (token: string) =>
   useQuery({
@@ -68,11 +59,10 @@ export const useFetchInvitationPreview = (token: string) =>
   });
 
 export const useStartInvitationOAuth = () =>
-  useMutation({
+  useChange({
     // An acceptance instead of the link starts another provider after a round trip ("Not you?").
     mutationFn: requires("none", async ({ provider, token, acceptanceToken }: { provider: InvitationProvider; token?: string; acceptanceToken?: string }) =>
       (await api.post<{ url: string }>("/api/invitations/oauth", acceptanceToken ? { provider, acceptance_token: acceptanceToken } : { provider, token })).data),
-    onError: (error) => toast.error(errorMessage(error)),
   });
 
 // A refusal is the invite page's own screen, so only other failures toast.

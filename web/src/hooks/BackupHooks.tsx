@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { followEach, type Live, type LiveFollower } from "@/lib/live";
 import { backupBucketPatch, type Backup, type BackupPage, type BackupSettings, type BackupSettingsPatch, type RestoreState } from "@/models/Backup";
 
@@ -56,14 +57,11 @@ export const useVerifyBackupCheck = () =>
   );
 
 // The row it starts arrives as a frame, so no success toast: the running row is the answer.
-export const useRunBackup = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRunBackup = () =>
+  useChange({
     mutationFn: requires("instance:write", async () => (await api.post<Backup>("/api/instance/backups")).data),
-    onSuccess: () => client.invalidateQueries({ queryKey: [getBackupsKey] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getBackupsKey]],
   });
-};
 
 export const useRestoreBackup = () => {
   const client = useQueryClient();

@@ -6,6 +6,7 @@ import { isReferenceRefusal } from "@nexul/client-core/secretReference";
 
 import { getInstallationsKey, getRepositoriesKey } from "@/hooks/RepositoryHooks";
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import type { AppConfigStatus, ConnectorStatus, CredentialStatus, SecretManagers } from "@/models/Connectors";
 
 const getConnectorsKey = "connectors";
@@ -38,10 +39,9 @@ export const useFetchConnectorStatus = (id: string) => {
 };
 
 export const useStartConnectorOAuth = () =>
-  useMutation({
+  useChange({
     mutationFn: async (id: string) =>
       (await api.get<{ url: string }>(`/api/connectors/${id}/oauth/start`)).data,
-    onError: (error) => toast.error(errorMessage(error)),
   });
 
 // Read live by the connector's OAuthClient next use; the list refetch only flips app_configured so Connect appears.
@@ -126,14 +126,9 @@ export const useSaveManualCredentials = () => {
   });
 };
 
-export const useDisconnectConnector = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDisconnectConnector = () =>
+  useChange({
     mutationFn: requires("connectors:write", async (id: string) => (await api.post(`/api/connectors/${id}/disconnect`)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getConnectorsKey] });
-      toast.success("Connector disconnected");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getConnectorsKey]],
+    done: "Connector disconnected",
   });
-};

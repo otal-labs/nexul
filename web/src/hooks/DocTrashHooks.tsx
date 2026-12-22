@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { toast } from "sonner";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { requires } from "@nexul/client-core/requires";
 import type { Doc, DocTrashPage } from "@/models/Doc";
 import { getDocsKey } from "@/hooks/DocHooks";
@@ -55,19 +56,14 @@ export const useDeleteDoc = () => {
   });
 };
 
-export const usePurgeDoc = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const usePurgeDoc = () =>
+  useChange({
     mutationFn: requires("docs:delete", async (id: string) => {
       await api.delete(`/api/docs/trash/${id}`);
     }),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDocTrashKey] });
-      toast.success("Doc deleted for good");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDocTrashKey]],
+    done: "Doc deleted for good",
   });
-};
 
 const refetchTrash = (_: unknown, { client }: { client: QueryClient }) => client.invalidateQueries({ queryKey: [getDocTrashKey] });
 

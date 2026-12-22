@@ -5,6 +5,7 @@ import type { DnsTrial } from "@nexul/client-core/dnsTrials";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import type {
   CreateGatewayFormData,
   DnsRecord,
@@ -30,24 +31,22 @@ export const useFetchDnsZones = (enabled = true) =>
   });
 
 export const useCreateInstanceRecord = () =>
-  useMutation({
+  useChange({
     mutationFn: requires("dns:write", async (input: {
       zone_id: string;
       zone: string;
       type: RecordType;
       target: string;
     }) => (await api.post<DnsRecord>("/api/dns/instance-record", input)).data),
-    onSuccess: () => toast.success("Instance record created"),
-    onError: (error) => toast.error(errorMessage(error)),
+    done: "Instance record created",
   });
 
 export const useDeleteDnsRecord = () =>
-  useMutation({
+  useChange({
     mutationFn: requires("dns:delete", async ({ zoneId, recordId }: { zoneId: string; recordId: string }) => {
       await api.delete(`/api/dns/zones/${encodeURIComponent(zoneId)}/records/${encodeURIComponent(recordId)}`);
     }),
-    onSuccess: () => toast.success("DNS record deleted"),
-    onError: (error) => toast.error(errorMessage(error)),
+    done: "DNS record deleted",
   });
 
 export const getDnsTunnelsKey = "dnsTunnels";
@@ -70,22 +69,16 @@ export const useFetchTunnelStatus = (tunnelId: string | undefined) =>
     refetchInterval: (query) => (query.state.data?.status === "healthy" ? false : 3000),
   });
 
-export const useCreateTunnel = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateTunnel = () =>
+  useChange({
     mutationFn: requires("dns:write", async (input: { name: string; account_id: string }) =>
       (await api.post<Tunnel>("/api/dns/tunnels", input)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDnsTunnelsKey] });
-      toast.success("Tunnel created");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDnsTunnelsKey]],
+    done: "Tunnel created",
   });
-};
 
-export const useRouteTunnelHostname = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRouteTunnelHostname = () =>
+  useChange({
     mutationFn: requires("dns:write", async (input: {
       tunnel_id: string;
       hostname: string;
@@ -93,31 +86,21 @@ export const useRouteTunnelHostname = () => {
       zone: string;
       service: string;
     }) => (await api.post<Tunnel>(`/api/dns/tunnels/${encodeURIComponent(input.tunnel_id)}/route`, input)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDnsTunnelsKey] });
-      toast.success("Hostname routed to tunnel");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDnsTunnelsKey]],
+    done: "Hostname routed to tunnel",
   });
-};
 
 // The server refuses while a gateway or hostname uses the tunnel and names them; the toast shows that message.
-export const useDeleteTunnel = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeleteTunnel = () =>
+  useChange({
     mutationFn: requires("dns:delete", async (tunnelId: string) =>
       (await api.delete(`/api/dns/tunnels/${encodeURIComponent(tunnelId)}`)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDnsTunnelsKey] });
-      toast.success("Tunnel deleted");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDnsTunnelsKey]],
+    done: "Tunnel deleted",
   });
-};
 
-export const useProvisionTunnelAgent = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useProvisionTunnelAgent = () =>
+  useChange({
     mutationFn: requires("dns:write", async (input: { tunnel_id: string; target: string; docker_network: string }) =>
       (
         await api.post<{ service_id: string }>(
@@ -125,29 +108,20 @@ export const useProvisionTunnelAgent = () => {
           input,
         )
       ).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDnsTunnelsKey] });
-      toast.success("cloudflared deployed");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDnsTunnelsKey]],
+    done: "cloudflared deployed",
   });
-};
 
-export const useProvisionReverseProxy = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useProvisionReverseProxy = () =>
+  useChange({
     mutationFn: requires("dns:write", async (input: {
       target: string;
       docker_network: string;
       image?: string;
     }) => (await api.post<{ service_id: string }>("/api/dns/reverse-proxy", input)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getServicesKey] });
-      toast.success("Reverse proxy deployed");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getServicesKey]],
+    done: "Reverse proxy deployed",
   });
-};
 
 export const getDnsGatewaysKey = "dnsGateways";
 
@@ -158,32 +132,20 @@ export const useFetchGateways = (enabled = true) =>
     enabled,
   });
 
-export const useCreateGateway = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateGateway = () =>
+  useChange({
     mutationFn: requires("dns:write", async (input: CreateGatewayFormData) => (await api.post<Gateway>("/api/dns/gateways", input)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDnsGatewaysKey] });
-      await client.invalidateQueries({ queryKey: [getDnsTrialsKey] });
-      await client.invalidateQueries({ queryKey: [getServicesKey] });
-      toast.success("Gateway created");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDnsGatewaysKey], [getDnsTrialsKey], [getServicesKey]],
+    done: "Gateway created",
   });
-};
 
-export const useDeleteGateway = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeleteGateway = () =>
+  useChange({
     mutationFn: requires("dns:delete", async (gatewayId: string) =>
       (await api.delete(`/api/dns/gateways/${encodeURIComponent(gatewayId)}`)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDnsGatewaysKey] });
-      toast.success("Gateway deleted");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDnsGatewaysKey]],
+    done: "Gateway deleted",
   });
-};
 
 export const getDnsTrialsKey = "dnsTrials";
 
@@ -194,30 +156,20 @@ export const useFetchTrials = (enabled: boolean) =>
     enabled,
   });
 
-export const useConfirmTrial = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useConfirmTrial = () =>
+  useChange({
     mutationFn: requires("dns:write", async (trialId: string) =>
       (await api.post<DnsTrial>(`/api/dns/trials/${encodeURIComponent(trialId)}/confirm`)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDnsTrialsKey] });
-      toast.success("Change kept");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDnsTrialsKey]],
+    done: "Change kept",
   });
-};
 
-export const useRetryTrial = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRetryTrial = () =>
+  useChange({
     mutationFn: requires("dns:delete", async (trialId: string) =>
       (await api.post<DnsTrial>(`/api/dns/trials/${encodeURIComponent(trialId)}/revert`)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDnsTrialsKey] });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDnsTrialsKey]],
   });
-};
 
 export const getDnsTrialSettingsKey = "dnsTrialSettings";
 
@@ -250,27 +202,20 @@ export const useFetchExposures = (enabled = true) =>
     enabled,
   });
 
-export const useCreateExposure = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateExposure = () =>
+  useChange({
     // gateway_id is optional: the backend reuses or provisions one for the target's machine when omitted (spec §7).
     mutationFn: requires("dns:write", async (input: ExposeServiceFormData & { gateway_id?: string }) =>
       (await api.post<Exposure>("/api/dns/exposures", input)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDnsExposuresKey] });
-      await client.invalidateQueries({ queryKey: [getDnsTrialsKey] });
-      toast.success("Service exposed");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDnsExposuresKey], [getDnsTrialsKey]],
+    done: "Service exposed",
   });
-};
 
 // The wizard's reach step targets a container directly (service_id) and lets the gateway be chosen for it
 // (spec §7: reuse a gateway on the target's machine, or provision one) — unlike useCreateExposure above, which
 // still carries the legacy gateway_id/service pair the settings-page dialog fills in explicitly.
-export const useCreateServiceExposure = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateServiceExposure = () =>
+  useChange({
     mutationFn: requires("dns:write", async (input: {
       hostname: string;
       service_id: string;
@@ -278,26 +223,17 @@ export const useCreateServiceExposure = () => {
       zone_id: string;
       zone: string;
     }) => (await api.post<Exposure>("/api/dns/exposures", input)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDnsExposuresKey] });
-      toast.success("Service exposed");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDnsExposuresKey]],
+    done: "Service exposed",
   });
-};
 
-export const useDeleteExposure = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeleteExposure = () =>
+  useChange({
     mutationFn: requires("dns:delete", async (exposureId: string) =>
       (await api.delete(`/api/dns/exposures/${encodeURIComponent(exposureId)}`)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDnsExposuresKey] });
-      toast.success("Service unexposed");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDnsExposuresKey]],
+    done: "Service unexposed",
   });
-};
 
 // One tunnel ticker check (ingress, record or reachable); resolves with what the server found.
 export const verifyTunnelCheck = requires("dns:read", async (tunnelId: string, check: string) =>

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { ticketMoveRequest } from "@/api/ticketMoveRequest";
 import { ticketChanged } from "@/hooks/TicketCache";
 import type { Category } from "@/models/Category";
@@ -26,19 +27,13 @@ export const useFetchProjectCategories = (projectId: string | undefined) =>
     enabled: !!projectId,
   });
 
-export const useCreateCategory = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateCategory = () =>
+  useChange({
     mutationFn: requires("projects:write", async ({ project_id, name, color }: { project_id: string; name: string; color?: string }) =>
       (await api.post<Category>("/api/categories", { project_id, name, color })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getCategoriesKey] });
-      await client.invalidateQueries({ queryKey: [getProjectCategoriesKey] });
-      toast.success("Category created");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getCategoriesKey], [getProjectCategoriesKey]],
+    done: "Category created",
   });
-};
 
 interface RenameCategoryInput {
   id: string;
@@ -50,19 +45,13 @@ interface RenameCategoryInput {
 }
 
 // Full-replacement PATCH: omitting color silently clears it, so a future color-picker caller must resend it.
-export const useRenameCategory = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRenameCategory = () =>
+  useChange({
     mutationFn: requires("projects:write", async ({ id, ...body }: RenameCategoryInput) =>
       (await api.patch<Category>(`/api/categories/${id}`, body)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getCategoriesKey] });
-      await client.invalidateQueries({ queryKey: [getProjectCategoriesKey] });
-      toast.success("Category saved");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getCategoriesKey], [getProjectCategoriesKey]],
+    done: "Category saved",
   });
-};
 
 export const useReorderCategories = () => {
   const client = useQueryClient();
@@ -86,18 +75,12 @@ export const useReorderCategories = () => {
   });
 };
 
-export const useDeleteCategory = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeleteCategory = () =>
+  useChange({
     mutationFn: requires("projects:delete", async (id: string) => api.delete(`/api/categories/${id}`)),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getCategoriesKey] });
-      await client.invalidateQueries({ queryKey: [getProjectCategoriesKey] });
-      toast.success("Category deleted. Its tickets are uncategorized now.");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getCategoriesKey], [getProjectCategoriesKey]],
+    done: "Category deleted. Its tickets are uncategorized now.",
   });
-};
 
 export const useMoveTicketToCategory = () => {
   const client = useQueryClient();

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { samlBody, type SamlSettings } from "@/ee/models/Saml";
 import type { SsoFormData, SsoPublic, SsoSettings } from "@/ee/models/Sso";
 import type { LiveFollower } from "@/lib/live";
@@ -143,8 +144,7 @@ export const ssoFollower: LiveFollower = {
 
 // Joins the account a first sign-in made onto the person's existing one; the Team refetches on the duplicate's account.disabled.
 export const useMoveSsoSignIn = () =>
-  useMutation({
+  useChange({
     mutationFn: requires("sign_ins:move", ({ from, to }: { from: string; to: string }) => api.post("/api/instance/sso/move", { from_account_id: from, to_account_id: to })),
-    onSuccess: () => toast.success("Single sign-on moved"),
-    onError: (error) => toast.error(errorMessage(error)),
+    done: "Single sign-on moved",
   });

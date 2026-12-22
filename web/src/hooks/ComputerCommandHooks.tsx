@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
 
 import { requires } from "@nexul/client-core/requires";
 
-import { api, errorMessage } from "@/api/client";
+import { api } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { TERMINAL_OPEN_SIZE, type ComputerCommand, type ComputerCommandPage } from "@/models/ComputerCommand";
 import type { LiveFollower } from "@/lib/live";
 
@@ -22,15 +22,12 @@ export const useFetchComputerCommands = (computerId: string) =>
     enabled: !!computerId,
   });
 
-export const useOpenComputerTerminal = (computerId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useOpenComputerTerminal = (computerId: string) =>
+  useChange({
     mutationFn: requires("none", async () =>
       (await api.post<ComputerCommand>(`/api/pairing/computers/${computerId}/terminals`, TERMINAL_OPEN_SIZE)).data),
-    onSuccess: () => client.invalidateQueries({ queryKey: [getComputerCommandsKey, computerId] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getComputerCommandsKey, computerId]],
   });
-};
 
 export const getCommandKey = "getCommand";
 
@@ -43,10 +40,9 @@ export const useFetchCommand = (command: ComputerCommand) =>
   });
 
 export const useCancelComputerCommand = () =>
-  useMutation({
+  useChange({
     mutationFn: requires("none", async (commandId: string) =>
       (await api.post<ComputerCommand>(`/api/pairing/commands/${commandId}/cancel`)).data),
-    onError: (error) => toast.error(errorMessage(error)),
   });
 
 // The frame names the command, its computer and its new status, never the command line or output.

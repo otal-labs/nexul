@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import type { LiveFollower } from "@/lib/live";
 import type { DocShareLink } from "@/models/DocShareLink";
 
@@ -15,14 +16,11 @@ export const useFetchDocShareLinks = (docId: string) =>
   });
 
 // The answer is the one time the link's address is shown; the caller keeps it on screen.
-export const useCreateDocShareLink = (docId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateDocShareLink = (docId: string) =>
+  useChange({
     mutationFn: requires("docs:publish", async (days: number) => (await api.post<DocShareLink>(`/api/docs/${docId}/share-links`, { expires_in_days: days })).data),
-    onSuccess: () => client.invalidateQueries({ queryKey: [getDocShareLinksKey, docId] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDocShareLinksKey, docId]],
   });
-};
 
 export const useRevokeDocShareLink = (docId: string) => {
   const client = useQueryClient();

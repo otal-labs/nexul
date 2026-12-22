@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { getMachinesKey } from "@/hooks/RunnerHooks";
 import { TERMINAL_OPEN_SIZE, type ComputerCommand, type ComputerCommandPage } from "@/models/ComputerCommand";
 import type { Machine } from "@/models/Runner";
@@ -23,25 +24,21 @@ export const useFetchMachineCommands = (machineId: string, enabled: boolean) =>
     enabled: !!machineId && enabled,
   });
 
-export const useOpenMachineTerminal = (machineId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useOpenMachineTerminal = (machineId: string) =>
+  useChange({
     mutationFn: requires(
       "machines:shell",
       async (runnerId: string) => (await api.post<ComputerCommand>(`/api/runners/${runnerId}/terminals`, TERMINAL_OPEN_SIZE)).data,
     ),
-    onSuccess: () => client.invalidateQueries({ queryKey: [getMachineCommandsKey, machineId] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getMachineCommandsKey, machineId]],
   });
-};
 
 export const useCancelMachineCommand = () =>
-  useMutation({
+  useChange({
     mutationFn: requires(
       "machines:shell",
       async (commandId: string) => (await api.post<ComputerCommand>(`/api/runners/commands/${commandId}/cancel`)).data,
     ),
-    onError: (error) => toast.error(errorMessage(error)),
   });
 
 // The switch is the feedback, so it sends no success toast.

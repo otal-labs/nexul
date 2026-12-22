@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 
 import { requires } from "@nexul/client-core/requires";
 
-import { api, errorMessage } from "@/api/client";
+import { api } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { followEach, type LiveFollower } from "@/lib/live";
 import type { StatusPage, StatusPageView } from "@/models/StatusPage";
 
@@ -28,19 +28,14 @@ export const useSaveStatusPage = (projectId: string) => {
 };
 
 // An empty summary puts the default back.
-export const useSaveIncidentSummary = (projectId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useSaveIncidentSummary = (projectId: string) =>
+  useChange({
     mutationFn: requires("stacks:publish", async ({ id, summary }: { id: string; summary: string }) =>
       api.put(`/api/projects/${projectId}/status-page/incidents/${id}`, { summary }),
     ),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getStatusPageKey, projectId] });
-      toast.success("Summary saved");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getStatusPageKey, projectId]],
+    done: "Summary saved",
   });
-};
 
 // A frame names the project, so only its page refetches.
 export const statusPageFollower: LiveFollower = followEach(["stack.status_page_changed"], ({ project_id }: { project_id: string }, { client }) =>

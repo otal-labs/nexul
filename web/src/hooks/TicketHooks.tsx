@@ -6,6 +6,7 @@ import { requires } from "@nexul/client-core/requires";
 import { isTrailActive } from "@nexul/client-core/trail";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { ticketMoveRequest } from "@/api/ticketMoveRequest";
 import {
   getTicketKey,
@@ -274,31 +275,21 @@ export const useFetchTicketLinks = (id: string | undefined) =>
     enabled: !!id,
   });
 
-export const useLinkBranch = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useLinkBranch = () =>
+  useChange({
     mutationFn: requires("tickets:write", async ({ id, input }: { id: string; input: LinkBranchFormData }) =>
       (await api.post<TicketLinks>(`/api/tickets/${id}/branches`, input)).data),
-    onSuccess: async (_, vars) => {
-      await client.invalidateQueries({ queryKey: [getTicketLinksKey, vars.id] });
-      toast.success("Branch linked");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (_, vars) => [[getTicketLinksKey, vars.id]],
+    done: "Branch linked",
   });
-};
 
-export const useLinkPR = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useLinkPR = () =>
+  useChange({
     mutationFn: requires("tickets:write", async ({ id, input }: { id: string; input: LinkPRFormData }) =>
       (await api.post<TicketLinks>(`/api/tickets/${id}/prs`, input)).data),
-    onSuccess: async (_, vars) => {
-      await client.invalidateQueries({ queryKey: [getTicketLinksKey, vars.id] });
-      toast.success("Pull request linked");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (_, vars) => [[getTicketLinksKey, vars.id]],
+    done: "Pull request linked",
   });
-};
 
 // The server answers with the ticket's links as they stand, so they replace the cached ones without a refetch.
 const useUnlinkMutation = <TInput extends { id: string }>(request: (input: TInput) => Promise<TicketLinks>, success: string) => {
