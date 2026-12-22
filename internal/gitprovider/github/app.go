@@ -98,7 +98,9 @@ func (a *App) appClient() (*githubapi.Client, error) {
 	return New(jwt, a.opts...).gh, nil
 }
 
-// InstallationToken returns a token for installation id, minted once and reused until shortly before it expires.
+// InstallationToken returns a token for installation id, minted once and reused until shortly before it expires. It never
+// carries Administration: GitHub hands out every permission granted unless asked for fewer, so one that has it is minted
+// again without (ADR 0495).
 func (a *App) InstallationToken(ctx context.Context, id int64) (string, error) {
 	a.mu.Lock()
 	cached, ok := a.tokens[id]
@@ -109,6 +111,11 @@ func (a *App) InstallationToken(ctx context.Context, id int64) (string, error) {
 	tok, err := a.mint(ctx, id, nil)
 	if err != nil {
 		return "", err
+	}
+	if less := withoutAdministration(tok.GetPermissions()); less != nil {
+		if tok, err = a.mint(ctx, id, &githubapi.InstallationTokenOptions{Permissions: less}); err != nil {
+			return "", err
+		}
 	}
 	minted := appToken{value: tok.GetToken(), expires: tok.GetExpiresAt().Time}
 	a.mu.Lock()

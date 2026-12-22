@@ -41,6 +41,7 @@ import (
 	"github.com/otal-labs/nexul/internal/issuesync"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/mentions"
+	"github.com/otal-labs/nexul/internal/newservice"
 	"github.com/otal-labs/nexul/internal/pairing"
 	"github.com/otal-labs/nexul/internal/platform/config"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
@@ -127,6 +128,7 @@ type coreServices struct {
 	issueSyncSvc        *issuesync.Service
 	secretScanSvc       *secretscan.Service
 	stackSyncSvc        *stacksync.Service
+	newServiceSvc       *newservice.Service
 	importsSvc          *imports.Service
 	exportsSvc          *exports.Service
 	voiceSvc            *voice.Service
@@ -490,9 +492,10 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Repo: store.ProjectExports, Reader: store.ProjectExports, Gate: accessSvc,
 		Dir: filepath.Join(filepath.Dir(cfg.DBPath), "exports"), Log: logger,
 	})
+	githubPeople := newGitHubPeople(authSvc, appConfigs)
 	repositorySvc := repository.NewService(repository.Config{
 		Gate:          accessSvc,
-		People:        newGitHubPeople(authSvc, appConfigs),
+		People:        githubPeople,
 		Installations: repoScanner,
 		Accounts:      repoScanner,
 		Store:         store.GitHubInstallations,
@@ -619,6 +622,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		crashIntakeSvc:      crashIntakeSvc,
 		issueSyncSvc:        issuesync.New(issueSyncDeps(store, ticketsSvc, chatSvc, workspaceSvc, accessSvc, gitRouter, appConfigs)),
 		stackSyncSvc:        stacksync.New(stackSyncDeps(store, accessSvc, workspaceSvc, gitRouter, deploySvc, dnsSvc)),
+		newServiceSvc:       newservice.New(newServiceDeps(store, accessSvc, workspaceSvc, repositorySvc, githubPeople, gitRouter, deploySvc, dnsSvc)),
 		secretScanSvc:       secretscan.New(secretScanDeps(store, accessSvc, workspaceSvc, gitRouter, crashDesk)),
 		voiceSvc:            voiceSvc,
 		voiceSweeps:         voiceSweeps{chat: store.Chat, projects: store.Projects, docs: store.Docs},

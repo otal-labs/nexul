@@ -559,6 +559,13 @@ GET /api/projects/{id}/issue-sync legacy
 PUT /api/projects/{id}/issue-sync legacy
 GET /api/projects/{id}/mail-address legacy
 PUT /api/projects/{id}/mail-address legacy
+GET /api/projects/{id}/new-services tool service_create
+POST /api/projects/{id}/new-services tool service_create
+GET /api/projects/{id}/new-services/accounts tool service_create
+POST /api/projects/{id}/new-services/plan tool service_create
+DELETE /api/projects/{id}/new-services/{new_service_id} tool service_create
+GET /api/projects/{id}/new-services/{new_service_id} tool service_create
+POST /api/projects/{id}/new-services/{new_service_id}/run tool service_create
 GET /api/projects/{id}/on-call tool project_get
 PUT /api/projects/{id}/on-call session SetOnCallRole takes identity.OwnDevice
 POST /api/projects/{id}/prefix tool project_update

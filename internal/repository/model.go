@@ -17,6 +17,8 @@ type Repo struct {
 	Provider string `json:"provider"`
 	// AccountID is GitHub's id of the account whose installation listed the repository; what assignment checks.
 	AccountID int64 `json:"-"`
+	// IsTemplate is whether GitHub lets new repositories be made from it.
+	IsTemplate bool `json:"is_template,omitempty"`
 }
 
 // Installation is one account or organisation the GitHub App is installed on, with the workspaces that list it.
@@ -40,6 +42,8 @@ type Installation struct {
 	Problem string `json:"problem,omitempty"`
 	// MissingPermissions names what the App asks for that the installation's owner has not accepted yet, such as "issues".
 	MissingPermissions []string `json:"missing_permissions"`
+	// MayCreateRepos is whether the owner let the App make repositories, which only a service made from a template needs.
+	MayCreateRepos bool `json:"-"`
 }
 
 // Assignment links an installation's account to a workspace whose project attached one of its repositories, so

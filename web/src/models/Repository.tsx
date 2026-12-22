@@ -9,6 +9,8 @@ export interface Repo {
   html_url: string;
   // The connector that listed it, "github" today; a provider the web has no mark for renders no icon.
   provider: string;
+  // GitHub lets new repositories be made from it.
+  is_template?: boolean;
 }
 
 // Fewer characters match too much of an installation; the server refuses a shorter q.

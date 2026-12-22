@@ -34,7 +34,7 @@ The page links to your new address. The link carries the setup code, so you land
 Two ways, switched at the top of the step:
 
 - **Create on GitHub** (the default): **Create App on GitHub** registers the [GitHub App](/docs/guide/github-app/) with the addresses and permissions filled in, and GitHub hands its credentials straight back.
-- **Use an existing App**: for an App you registered yourself. The page shows the **Homepage URL** and both **Callback URL**s to register on it, each with a copy button, and the repository permissions to give it, the same ones **Create App on GitHub** asks for ([what they are for](/docs/guide/github-app/#1-create-the-app)). Then it asks for:
+- **Use an existing App**: for an App you registered yourself. The page shows the **Homepage URL** and both **Callback URL**s to register on it, each with a copy button, and the repository permissions to give it, the same ones **Create App on GitHub** asks for ([what they are for](/docs/guide/github-app/#1-create-the-app)). **Create App on GitHub** also asks for **Administration**, which allows deleting repositories; Nexul uses it only to [make one from a template](/docs/guide/github-app/#administration-for-new-repositories). Then it asks for:
   - **GitHub OAuth client ID** and **GitHub OAuth client secret**, from the App's page.
   - **GitHub App slug**, the name after `github.com/apps/` in the App's URL.
 

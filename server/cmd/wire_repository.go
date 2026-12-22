@@ -79,7 +79,7 @@ func toRepositoryInstallations(installs []*gitprovider.Installation) []repositor
 		out = append(out, repository.Installation{
 			ID: i.ID, AccountID: i.AccountID, AccountLogin: i.AccountLogin, AccountType: i.AccountType,
 			AccountAvatarURL: i.AccountAvatarURL, RepositorySelection: i.RepositorySelection,
-			RepositoryCount: i.RepositoryCount, HTMLURL: i.HTMLURL, Problem: i.Problem, MissingPermissions: i.MissingPermissions,
+			RepositoryCount: i.RepositoryCount, HTMLURL: i.HTMLURL, Problem: i.Problem, MissingPermissions: i.MissingPermissions, MayCreateRepos: i.MayCreateRepos,
 		})
 	}
 	return out
@@ -111,13 +111,17 @@ func newGitHubPeople(tokens githubTokens, appConfigs connectors.AppConfigStore) 
 
 // GitHubView implements repository.People.
 func (p githubPeople) GitHubView(ctx context.Context, userID string) (repository.GitHubView, error) {
+	return p.personView(ctx, userID)
+}
+
+func (p githubPeople) personView(ctx context.Context, userID string) (personView, error) {
 	token, err := p.tokens.GitHubToken(ctx, userID)
 	if err != nil {
-		return nil, err
+		return personView{}, err
 	}
 	client, err := githubClientFor(ctx, p.appConfigs, token)
 	if err != nil {
-		return nil, err
+		return personView{}, err
 	}
 	return personView{userID: userID, client: client, repos: p.repos, appConfigs: p.appConfigs}, nil
 }
@@ -128,14 +132,23 @@ func githubClientFor(ctx context.Context, appConfigs connectors.AppConfigStore, 
 	if err != nil {
 		return nil, fmt.Errorf("github app config: %w", err)
 	}
+	opts, err := githubOptions(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return github.New(token, opts...), nil
+}
+
+// githubOptions point a client at the App's configured server, none for github.com.
+func githubOptions(cfg connectors.AppConfig) ([]github.Option, error) {
 	if cfg.BaseURL == "" {
-		return github.New(token), nil
+		return nil, nil
 	}
 	u, err := url.Parse(cfg.BaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse github base url: %w", err)
 	}
-	return github.New(token, github.WithBaseURL(u)), nil
+	return []github.Option{github.WithBaseURL(u)}, nil
 }
 
 // personView is GitHub as one person's token shows it: the intersection of what they can open and where the App is.
@@ -261,5 +274,6 @@ func toRepositoryRepo(r *gitprovider.Repo) repository.Repo {
 		HTMLURL:       r.HTMLURL,
 		Provider:      githubConnectorID,
 		AccountID:     r.AccountID,
+		IsTemplate:    r.IsTemplate,
 	}
 }

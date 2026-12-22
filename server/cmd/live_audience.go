@@ -28,6 +28,7 @@ import (
 	"github.com/otal-labs/nexul/internal/exports"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/memories"
+	"github.com/otal-labs/nexul/internal/newservice"
 	"github.com/otal-labs/nexul/internal/pairing"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -208,6 +209,7 @@ var liveRules = map[string]liveRule{
 	secretscan.TopicFound:              findingsFrame,
 	secretscan.TopicChanged:            repositoriesFrame,
 	stacksync.TopicChanged:             stackSyncFrame,
+	newservice.TopicChanged:            ownFrame,
 
 	docs.TopicCreated:                        docFrame,
 	docs.TopicUpdated:                        docFrame,

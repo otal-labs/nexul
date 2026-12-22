@@ -36,12 +36,12 @@ export const ProjectWizardTemplatePage = () => {
       >
         <WizardStepHeader
           title={template ? template.title : "Which service?"}
-          lead={template ? template.description : "Each is a compose file that ships with Nexul and deploys without a repository."}
+          lead={template ? template.description : "Your own code from a template repository, or one of the services that ship with Nexul."}
         />
         <div className="mt-8">
           {isPending && <LoadingDisplay />}
           {error && <ErrorDisplay error={error} title="Couldn't load the templates." />}
-          {templates && !template && <TemplatePickStep templates={templates} onPick={pick} onBack={() => void navigate(repositoryPath)} />}
+          {templates && !template && <TemplatePickStep templates={templates} onPick={pick} onOwnCode={() => void navigate(wsPath(`/wizard/project/new-service?project=${projectId}`))} onBack={() => void navigate(repositoryPath)} />}
           {template && <TemplateSettingsStep key={template.id} template={template} projectId={projectId} onBack={() => pick()} />}
         </div>
       </WizardShell>

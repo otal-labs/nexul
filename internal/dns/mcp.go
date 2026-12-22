@@ -98,8 +98,8 @@ func (in recordListIn) matches(r Record) bool {
 type recordCreateIn struct {
 	ZoneID  string     `json:"zone_id" jsonschema:"The zone's id, from dns_zone_list."`
 	Type    RecordType `json:"type" jsonschema:"The record type: A, AAAA, CNAME, or TXT."`
-	Name    string     `json:"name" jsonschema:"The record name, relative to the zone or in full, for example api or api.example.com; @ is the zone apex."`
-	Content string     `json:"content" jsonschema:"What the record answers: an IPv4 address for A, an IPv6 address for AAAA, a hostname for CNAME, text for TXT."`
+	Name    string     `json:"name" jsonschema:"The name, relative to the zone or in full, such as api or api.example.com; @ is the apex."`
+	Content string     `json:"content" jsonschema:"An IPv4 address for A, IPv6 for AAAA, a hostname for CNAME, text for TXT."`
 	TTL     int        `json:"ttl,omitzero" jsonschema:"Time to live in seconds, 60 to 86400. Defaults to 1, automatic."`
 	Proxied bool       `json:"proxied,omitempty" jsonschema:"Route traffic through Cloudflare's proxy. A CNAME to a tunnel (*.cfargotunnel.com) resolves only when proxied."`
 }
@@ -134,10 +134,8 @@ func recordTools(s *Service) []mcptool.Tool {
 				return mcptool.Paginate(zones, in.PageArgs), nil
 			}),
 		mcptool.New("dns_record_list", "List DNS records",
-			"Lists a zone's DNS records at Cloudflare, optionally narrowed by id, name, or type. check_propagation "+
-				"confirms a new or changed record is live; a proxied record never reports propagated, because public DNS "+
-				"answers with Cloudflare's own addresses. Records an exposure or tunnel created appear here too; change those "+
-				"through exposure_delete or dns_tunnel_update so Nexul's own view stays true.",
+			"Lists a zone's DNS records at Cloudflare. check_propagation says whether a record is live; a proxied one never "+
+				"reports propagated. Change a record an exposure or tunnel created through exposure_delete or dns_tunnel_update.",
 			mcptool.Hints{ReadOnly: true},
 			func(ctx context.Context, in recordListIn) (any, error) {
 				records, err := s.ListRecords(ctx, in.ZoneID)

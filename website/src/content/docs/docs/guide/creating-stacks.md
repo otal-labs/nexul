@@ -9,10 +9,11 @@ This page is about the [stack](/docs/guide/stacks-and-deploys/) itself: where it
 
 ## Creating a stack
 
-There are three ways:
+There are four ways:
 
 - **From a repository.** The project wizard picks the repository, finds its compose file or Dockerfile, asks for the machine, environment values, a hostname and branches, then deploys. See [Creating a project](/docs/guide/projects-and-repositories/#creating-a-project) for each step.
 - **From a template**, below, for a service you did not write.
+- **From a template repository**, [below](#a-service-from-a-template-repository), for a new service of your own that starts from your team's starter.
 - **From containers already running** on a machine. See [Importing what's already running](/docs/guide/runners/#importing-whats-already-running).
 
 ### From a template
@@ -34,6 +35,27 @@ If the stack was made but its first deploy could not start, the form says so and
 **Its data outlives it.** Deleting the stack leaves its volume on the machine, named after the stack, such as `my-db_data`. A new stack from a template never takes over such a volume: its first deploy is refused. Give the new stack another name, or have someone who knows the data is not needed run `docker volume rm my-db_data` on the machine, then deploy again.
 
 Agents list the templates with `stack_list` and `templates`, and create a stack with `stack_create` and `template`, with the values in `env`. The phone app shows these stacks but can't create or deploy them.
+
+### A service from a template repository
+
+When your team starts services from a starter kept as a [template repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-template-repository) on GitHub, one form makes the new repository, attaches it to the project, makes its stack, deploys it and gives it a hostname. Choose **New service** in the project's **Settings → Services**, then **Start from a template**, then **Your own code**.
+
+1. **Template**: search for the template repository, or type someone's public one as `owner/name`. It needs a compose file or a Dockerfile.
+2. **Settings**: the GitHub account and name of the new repository, private unless you pick **Public**, the machine, and a subdomain and zone if it should answer somewhere. The stack takes the repository's name.
+3. **Review**: what will be made, in order, and what stands in the way. Nothing exists yet.
+4. **Make it**: each step shows whether it waits, is done or failed, with the reason.
+
+**A step that fails stops it there.** What is ticked stays. Fix the reason and press **Carry on**: the rest is done with the same answers, and nothing is made twice. An unfinished one waits under **Not finished** on the first step, for you alone. **Dismiss** forgets it and deletes nothing. A finished one is forgotten when you start another; Nexul never deletes a repository.
+
+**What it takes.** Creating projects in the workspace, managing this one, changing and deploying its stacks, **Deploy to** on the machine, and DNS write for a hostname. All of them are checked before the first step. The repository is made with your own [GitHub sign-in](/docs/guide/github-app/#whose-repositories-you-see), so GitHub's own rules about who may make one in an organisation hold too, and only in an account the workspace already uses: one with a repository attached to a project there.
+
+**The GitHub App needs one more permission**, Administration, which also allows deleting repositories. The form says so when it is missing, who gives it and where; [what Nexul does with it](/docs/guide/github-app/#administration-for-new-repositories). Nothing else in Nexul needs it.
+
+- When the App sees only selected repositories of the account, you may have to add the new one there. The form links to the page.
+- When the template has an `.env.example` that names variables, the stack is made and not deployed. Set them under **Settings → Environment**, then deploy.
+- A repository of that name that exists already is never taken over. Pick another name, or add it as a service the usual way.
+
+Agents do the same with `service_create`: `plan` returns the review, and the `id` of a stopped one carries it on. It uses the GitHub sign-in of the person they act for. Automations can't. The phone app has no form for it.
 
 ## The stack page
 

@@ -10,8 +10,25 @@ type Repo struct {
 	FullName      string `json:"full_name"`
 	DefaultBranch string `json:"default_branch"`
 	HTMLURL       string `json:"html_url"`
+	// IsTemplate is whether the git host lets new repositories be made from it.
+	IsTemplate bool `json:"-"`
 	// AccountID is the id of the account whose installation listed the repository, set by installation reads.
 	AccountID int64 `json:"-"`
+}
+
+// RepoOrigin is a repository with where it came from.
+type RepoOrigin struct {
+	Repo
+	// From is the owner/name of the template repository it was made from, empty for one that was not.
+	From      string
+	CreatedAt time.Time
+}
+
+// FromTemplate asks for the repository Owner/Name made from a template repository.
+type FromTemplate struct {
+	TemplateOwner, TemplateName string
+	Owner, Name                 string
+	Private                     bool
 }
 
 // Installation is one account or organisation the git host's App is installed on, as the connected user sees it.
@@ -33,6 +50,9 @@ type Installation struct {
 	Problem string
 	// MissingPermissions names what the App asks for that this installation has not accepted, such as "issues".
 	MissingPermissions []string
+	// MayCreateRepos is whether its owner accepted the permission that making a repository takes. It is no part of
+	// MissingPermissions, since everything else works without it (ADR 0495).
+	MayCreateRepos bool
 }
 
 // PRState is the lifecycle state of a pull request.

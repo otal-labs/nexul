@@ -603,6 +603,7 @@ func toInstallation(inst *githubapi.Installation) *gitprovider.Installation {
 		RepositorySelection: inst.GetRepositorySelection(),
 		HTMLURL:             inst.GetHTMLURL(),
 		MissingPermissions:  missingPermissions(inst.GetPermissions()),
+		MayCreateRepos:      mayCreate(inst.GetPermissions()),
 	}
 }
 
@@ -626,6 +627,7 @@ func toRepo(r *githubapi.Repository) *gitprovider.Repo {
 		FullName:      r.GetFullName(),
 		DefaultBranch: r.GetDefaultBranch(),
 		HTMLURL:       r.GetHTMLURL(),
+		IsTemplate:    r.GetIsTemplate(),
 	}
 }
 

@@ -18,7 +18,7 @@ export const GitHubAppActions = ({ app }: GitHubAppActionsProps) => {
     const ok = await confirm({
       title: "Remove the private key?",
       message:
-        "Nexul goes back to reading GitHub as the connected account: every workspace lists what that account can open, and installations on accounts it cannot open stop listing.",
+        "Nexul goes back to reading GitHub as the connected account: every workspace lists what that account can open, and installations on accounts it cannot open stop listing. Making a service from a template repository stops. If the App has Administration, machines clone only with a token GitHub limits to one repository, and a build stops when GitHub won't give one.",
       confirmLabel: "Remove",
       destructive: true,
     });

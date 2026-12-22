@@ -9099,6 +9099,49 @@
       "at"
     ]
   },
+  "new_service.changed": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "user_id": {
+        "type": "string",
+        "description": "Whose it is, the only person who sees it."
+      },
+      "action": {
+        "type": "string",
+        "description": "What happened: it was started, a step began or ended, a step failed, every step is done, or its person dismissed it.",
+        "enum": [
+          "started",
+          "moved",
+          "failed",
+          "finished",
+          "dismissed"
+        ]
+      },
+      "done": {
+        "type": "integer",
+        "description": "How many of its steps are done."
+      },
+      "steps": {
+        "type": "integer",
+        "description": "How many steps it has."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "id",
+      "project_id",
+      "user_id",
+      "action",
+      "done",
+      "steps"
+    ]
+  },
   "notification.created": {
     "type": "object",
     "properties": {

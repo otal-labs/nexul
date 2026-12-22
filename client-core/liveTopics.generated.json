@@ -150,6 +150,7 @@
   "memory.updated",
   "memory_proposal.accepted",
   "memory_proposal.dismissed",
+  "new_service.changed",
   "notification.created",
   "notification.destination_changed",
   "notification.read_changed",

@@ -39,7 +39,7 @@ Give it these repository permissions and nothing else:
 | Webhooks | Read and write |
 | Metadata | Read (GitHub adds it) |
 
-[Docs in git](/docs/guide/projects-and-repositories/#docs-in-git) needs Contents: Read and write instead: change it on the App's page, then approve the change on the installation. Without Contents: Read, a runner cloning a private repository fails with "Write access to repository not granted". Checks: Read lets a ticket show its pull requests' CI checks, and lets a failing check [wake a play](/docs/guide/built-in-plays/#fix-a-pull-request). Issues: Read and write lets Nexul receive an attached repository's issues and their comments, and read and write them. **Create App on GitHub** asks for all of these. An App made before this version also asked for the organisation's Members: Read; Nexul no longer uses it, and you can take it off on the App's page.
+[Docs in git](/docs/guide/projects-and-repositories/#docs-in-git) needs Contents: Read and write instead: change it on the App's page, then approve the change on the installation. Without Contents: Read, a runner cloning a private repository fails with "Write access to repository not granted". Checks: Read lets a ticket show its pull requests' CI checks, and lets a failing check [wake a play](/docs/guide/built-in-plays/#fix-a-pull-request). Issues: Read and write lets Nexul receive an attached repository's issues and their comments, and read and write them. **Create App on GitHub** asks for all of these, and for [Administration](#administration-for-new-repositories). An App made before this version also asked for the organisation's Members: Read; Nexul no longer uses it, and you can take it off on the App's page.
 
 Generate a client secret on the App's page and copy it. GitHub shows it once.
 
@@ -82,6 +82,20 @@ An App made before Issues was asked for shows **Issues permission missing** on e
 An App made before checks were read is given **Checks: Read** the same way, and Nexul adds `check_run` to each repository's webhook the next time it starts.
 
 A connector's secret fields, like the client secret here, can be a 1Password reference instead: see [External secrets](/docs/guide/external-secrets/).
+
+### Administration, for new repositories
+
+GitHub lets an App make a repository from a template only with **Administration: Read and write**. The same permission lets it delete repositories, change their settings and add people to them. Nexul uses it for that one call, with the GitHub sign-in of the person who fills in the form. The tokens the App itself works with, and the ones runners clone with, are asked for without it. Each person's own sign-in token does carry it, within what they may do on GitHub; Nexul keeps that token encrypted on the server and gives it to no machine.
+
+Everything else works without it, so you can leave it out, or never accept it. **Create App on GitHub** asks for it; an App you registered by hand, or one made before this version, doesn't. To add it:
+
+1. Set the App's [private key](#3-connect-it-to-nexul) first.
+2. The App's owner opens its page on GitHub, **Permissions & events**, sets **Administration** to **Read and write** and saves.
+3. An owner of each account the App is installed on clicks **Manage** next to it under **Installations** and accepts the change.
+
+The [form](/docs/guide/creating-stacks/#a-service-from-a-template-repository) says which step is left and links to it.
+
+**Without the private key**, machines clone with the connected account's sign-in. When any account that sign-in reaches has given the App Administration, Nexul never hands it to a machine: it asks GitHub for a token that only reads the one repository, and refuses the build, asking for the private key, when GitHub won't give one. So set the key before you accept the permission. The same holds after **Remove key**.
 
 ## Which token does what
 

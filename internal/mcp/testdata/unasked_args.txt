@@ -45,6 +45,7 @@ project_update: categories.create categories.delete categories.update doc_folder
 release_update: archived date id name project_id state
 role_delete: id workspace_id
 role_update: description id name show_locked_actions welcome_steps workspace_id
+service_create: plan project_id
 stack_create: build_source.branch build_source.compose_path build_source.dockerfile build_source.repo_name build_source.repo_owner candidate.kind candidate.name candidate.path candidate.reachable candidate.services command compose_path docker_network env machine mounts name ports project_id ref strategy template
 stack_delete: id
 stack_deploy: id image ref retry rollback

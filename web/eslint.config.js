@@ -176,6 +176,7 @@ const seededOnceForms = {
   "src/components/topology/AddNodeDialog.tsx": createsForms,
   "src/components/wizard/BranchRulesForm.tsx": createsForms,
   "src/components/wizard/WizardEnvStep.tsx": createsForms,
+  "src/components/wizard/NewServiceSettingsStep.tsx": createsForms,
   "src/components/wizard/TemplateSettingsStep.tsx": createsForms,
   "src/components/wizard/WizardServiceStep.tsx": createsForms,
 };

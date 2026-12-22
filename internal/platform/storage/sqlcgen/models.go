@@ -1428,6 +1428,18 @@ type MessageReaction struct {
 	CreatedAt int64
 }
 
+type NewService struct {
+	ID        string
+	ProjectID string
+	UserID    string
+	Answers   string
+	Steps     string
+	AskedAt   int64
+	Finished  int64
+	CreatedAt int64
+	UpdatedAt int64
+}
+
 type Notification struct {
 	ID           string
 	UserID       string

@@ -357,6 +357,10 @@ POST /api/projects/{id}/feedback-board/requests/{request_id}/ticket live ticket.
 PUT /api/projects/{id}/intake-form live ticket.intake_form_changed
 PUT /api/projects/{id}/issue-sync gap the project's settings keep its old repositories, tests answer or switch
 PUT /api/projects/{id}/mail-address live project.mail_address_changed
+POST /api/projects/{id}/new-services live new_service.changed
+POST /api/projects/{id}/new-services/plan silent a check: it answers what would be made and makes nothing
+DELETE /api/projects/{id}/new-services/{new_service_id} live new_service.changed
+POST /api/projects/{id}/new-services/{new_service_id}/run live new_service.changed
 PUT /api/projects/{id}/on-call live stack.on_call_changed
 POST /api/projects/{id}/prefix live project.updated
 POST /api/projects/{id}/repos gap the project's settings keep its old repositories, tests answer or switch

@@ -210,11 +210,53 @@ func (g gitProviderRouter) RepoToken(ctx context.Context, fullName string) (runn
 		return runner.CloneCredentials{}, err
 	}
 	if app == nil {
-		token, err := g.connectors.AccessToken(ctx, githubConnectorID)
-		return runner.CloneCredentials{Token: token, AllowFallback: true}, err
+		return g.signInToken(ctx, owner, name)
 	}
 	token, err := app.CloneToken(ctx, owner, name)
 	return runner.CloneCredentials{Token: token}, err
+}
+
+// signInToken is the clone token before a key is set: the connected account's own sign-in, except one that carries
+// Administration, which never leaves the server (ADR 0495). That one is traded for a token of this repository alone, and
+// when GitHub won't, or won't say what it carries, there is none.
+func (g gitProviderRouter) signInToken(ctx context.Context, owner, name string) (runner.CloneCredentials, error) {
+	token, err := g.connectors.AccessToken(ctx, githubConnectorID)
+	signIn := runner.CloneCredentials{Token: token, AllowFallback: true}
+	if err != nil || token == "" {
+		return signIn, err
+	}
+	client, err := githubClientFor(ctx, g.appConfigs, token)
+	if err != nil {
+		return runner.CloneCredentials{}, err
+	}
+	wide, err := client.HoldsAdministration(ctx)
+	if err != nil {
+		return runner.CloneCredentials{}, cloneNeedsKey("GitHub won't say whether the connected account's sign-in may delete repositories", err)
+	}
+	if !wide {
+		return signIn, nil
+	}
+	cfg, err := g.appConfigs.GetAppConfig(ctx, githubConnectorID)
+	if err != nil {
+		return runner.CloneCredentials{}, fmt.Errorf("github app config: %w", err)
+	}
+	opts, err := githubOptions(cfg)
+	if err != nil {
+		return runner.CloneCredentials{}, err
+	}
+	scoped, err := github.ScopedToken(ctx, cfg.ClientID, cfg.ClientSecret, token, owner, name, opts...)
+	if err != nil {
+		return runner.CloneCredentials{}, cloneNeedsKey("the connected account's sign-in may delete repositories, and GitHub gave no narrower one", err)
+	}
+	return runner.CloneCredentials{Token: scoped, AllowFallback: true}, nil
+}
+
+// cloneNeedsKey says what ends a refused clone for good; an outage stays one, so the build waits and asks again.
+func cloneNeedsKey(why string, err error) error {
+	if errors.Is(err, apperrs.ErrRetryable) {
+		return err
+	}
+	return fmt.Errorf("%w: %s, so no machine is given it; add the App's private key in Settings → Connectors → GitHub App: %v", apperrs.ErrForbidden, why, err)
 }
 
 // cloneScope is RepoToken's check without the token: the App when it reads GitHub and owner/name is linked to a
