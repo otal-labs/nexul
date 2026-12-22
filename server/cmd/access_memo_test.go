@@ -815,7 +815,7 @@ UNION ALL SELECT 'stack', s.id, 'person', NULL, ?, '["stacks:read","deploys:read
 	// stacks hold env, so the two stack lists read one more statement for the stacks the reader may change, whose values they keep.
 	// stack_list pages in SQL, so it reads its count, its ids and its rows apart. Asked for, scorecards cost it two more:
 	// the runbooks in reach, whether the caller reads the instance's settings, and every stack's facts.
-	assert.Equal(t, map[string]int64{"stack_list": 12, "stack_list with scorecards": 14, "the phone's whole catalog": 12, "deploy_list": 11, "the topology canvas's stacks": 7, "a stack's read": 6,
+	assert.Equal(t, map[string]int64{"stack_list": 12, "stack_list with scorecards": 14, "the phone's whole catalog": 11, "deploy_list": 11, "the topology canvas's stacks": 7, "a stack's read": 6,
 		"a deploy's read": 7, "a stack's frame": 5}, none, "with no stack rules")
 	assert.Equal(t, none, cost(2, true), "a few stacks, each with rules")
 	assert.Equal(t, none, cost(12, true), "many stacks, each with rules")
