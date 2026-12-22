@@ -11,16 +11,14 @@ import (
 
 const scheduledMessageAdvance = `-- name: ScheduledMessageAdvance :execrows
 UPDATE scheduled_messages SET send_at = ?1, updated_at = ?2
-WHERE id = ?3 AND send_at = ?4 AND body = ?5 AND repeats = ?6
+WHERE id = ?3 AND updated_at = ?4
 `
 
 type ScheduledMessageAdvanceParams struct {
-	NextSendAt int64
-	UpdatedAt  int64
-	ID         string
-	SendAt     int64
-	Body       string
-	Repeats    string
+	NextSendAt    int64
+	UpdatedAt     int64
+	ID            string
+	ReadUpdatedAt int64
 }
 
 func (q *Queries) ScheduledMessageAdvance(ctx context.Context, arg ScheduledMessageAdvanceParams) (int64, error) {
@@ -28,9 +26,7 @@ func (q *Queries) ScheduledMessageAdvance(ctx context.Context, arg ScheduledMess
 		arg.NextSendAt,
 		arg.UpdatedAt,
 		arg.ID,
-		arg.SendAt,
-		arg.Body,
-		arg.Repeats,
+		arg.ReadUpdatedAt,
 	)
 	if err != nil {
 		return 0, err
@@ -51,23 +47,16 @@ func (q *Queries) ScheduledMessageDelete(ctx context.Context, id string) (int64,
 }
 
 const scheduledMessageDeleteSent = `-- name: ScheduledMessageDeleteSent :execrows
-DELETE FROM scheduled_messages WHERE id = ?1 AND send_at = ?2 AND body = ?3 AND repeats = ?4
+DELETE FROM scheduled_messages WHERE id = ?1 AND updated_at = ?2
 `
 
 type ScheduledMessageDeleteSentParams struct {
-	ID      string
-	SendAt  int64
-	Body    string
-	Repeats string
+	ID            string
+	ReadUpdatedAt int64
 }
 
 func (q *Queries) ScheduledMessageDeleteSent(ctx context.Context, arg ScheduledMessageDeleteSentParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, scheduledMessageDeleteSent,
-		arg.ID,
-		arg.SendAt,
-		arg.Body,
-		arg.Repeats,
-	)
+	result, err := q.db.ExecContext(ctx, scheduledMessageDeleteSent, arg.ID, arg.ReadUpdatedAt)
 	if err != nil {
 		return 0, err
 	}
@@ -161,23 +150,22 @@ func (q *Queries) ScheduledMessageSetSendAt(ctx context.Context, arg ScheduledMe
 const scheduledMessageUpdate = `-- name: ScheduledMessageUpdate :execrows
 UPDATE scheduled_messages SET body = ?1, starts_at = ?2, send_at = ?3,
     repeats = ?4, timezone = ?5, updated_at = ?6
-WHERE id = ?7 AND send_at = ?8 AND body = ?9 AND repeats = ?10
+WHERE id = ?7 AND updated_at = ?8
 `
 
 type ScheduledMessageUpdateParams struct {
-	Body        string
-	StartsAt    int64
-	SendAt      int64
-	Repeats     string
-	Timezone    string
-	UpdatedAt   int64
-	ID          string
-	ReadSendAt  int64
-	ReadBody    string
-	ReadRepeats string
+	Body          string
+	StartsAt      int64
+	SendAt        int64
+	Repeats       string
+	Timezone      string
+	UpdatedAt     int64
+	ID            string
+	ReadUpdatedAt int64
 }
 
-// Only while it is still as it was read, as the send does, or an edit writes back a send time that just went out.
+// Only while it is still as it was read, as the send does, or an edit writes back a send time that just went out. Every
+// write moves updated_at on, so it tells one state from the next.
 func (q *Queries) ScheduledMessageUpdate(ctx context.Context, arg ScheduledMessageUpdateParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, scheduledMessageUpdate,
 		arg.Body,
@@ -187,9 +175,7 @@ func (q *Queries) ScheduledMessageUpdate(ctx context.Context, arg ScheduledMessa
 		arg.Timezone,
 		arg.UpdatedAt,
 		arg.ID,
-		arg.ReadSendAt,
-		arg.ReadBody,
-		arg.ReadRepeats,
+		arg.ReadUpdatedAt,
 	)
 	if err != nil {
 		return 0, err

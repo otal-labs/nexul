@@ -108,11 +108,8 @@ func (s *Service) UpdateScheduledMessage(ctx context.Context, id, callerID strin
 		return nil, err
 	}
 	err = s.repo.UpdateScheduledMessage(ctx, m, &read, scheduledChanged(m, c, false))
-	if errors.Is(err, apperrs.ErrConflict) {
-		return nil, fmt.Errorf("%w: this scheduled message was just sent or changed; look at it again, then make your change", apperrs.ErrConflict)
-	}
 	if err != nil {
-		return nil, fmt.Errorf("update scheduled message %s: %w", id, err)
+		return nil, fmt.Errorf("update scheduled message %s: %w", id, scheduleMoved(err))
 	}
 	return m, nil
 }
@@ -129,11 +126,16 @@ func (s *Service) CancelScheduledMessage(ctx context.Context, id, callerID strin
 	return nil
 }
 
-// SendScheduledMessageNow posts callerID's scheduled message at once; a repeating one keeps its next send.
-func (s *Service) SendScheduledMessageNow(ctx context.Context, id, callerID string) (*Message, error) {
+// SendScheduledMessageNow posts callerID's scheduled message at once; a repeating one keeps its next send. Of two presses
+// at once, one posts and the other is refused. readAt is the updated_at the caller pressed on, so a press that comes after
+// another went out is refused too; zero checks nothing (ADR 0269).
+func (s *Service) SendScheduledMessageNow(ctx context.Context, id, callerID string, readAt time.Time) (*Message, error) {
 	m, c, err := s.ownScheduled(ctx, id, callerID)
 	if err != nil {
 		return nil, err
+	}
+	if !readAt.IsZero() && readAt.Unix() != m.UpdatedAt.Unix() {
+		return nil, scheduleMoved(apperrs.ErrConflict)
 	}
 	if err := s.requirePost(ctx, c, callerID); err != nil {
 		return nil, err
@@ -142,7 +144,16 @@ func (s *Service) SendScheduledMessageNow(ctx context.Context, id, callerID stri
 	if m.Repeats != RepeatNone {
 		next = m.SendAt
 	}
-	return s.sendScheduled(ctx, m, c, next)
+	msg, err := s.sendScheduled(ctx, m, c, next)
+	return msg, scheduleMoved(err)
+}
+
+// scheduleMoved tells a person whose change or press lost to another what happened.
+func scheduleMoved(err error) error {
+	if !errors.Is(err, apperrs.ErrConflict) {
+		return err
+	}
+	return fmt.Errorf("%w: this scheduled message was just sent or changed; look at it again, then try once more", apperrs.ErrConflict)
 }
 
 // RunScheduleLoop posts each scheduled message when it falls due, sleeping until the next one or a commit that may

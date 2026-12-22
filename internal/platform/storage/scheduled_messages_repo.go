@@ -37,12 +37,13 @@ func (r *ChatRepo) GetScheduledMessage(ctx context.Context, id string) (*chat.Sc
 }
 
 func (r *ChatRepo) UpdateScheduledMessage(ctx context.Context, m, read *chat.ScheduledMessage, evts ...eventbus.OutboxEvent) error {
+	m.UpdatedAt = time.Unix(movedOn(read, m.UpdatedAt), 0).UTC()
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := q.ScheduledMessageUpdate(ctx, sqlcgen.ScheduledMessageUpdateParams{
 			Body: m.Body, StartsAt: m.StartsAt.Unix(), SendAt: storedSendAt(m), Repeats: string(m.Repeats),
 			Timezone: m.Timezone, UpdatedAt: m.UpdatedAt.Unix(), ID: m.ID,
-			ReadSendAt: storedSendAt(read), ReadBody: read.Body, ReadRepeats: string(read.Repeats),
+			ReadUpdatedAt: read.UpdatedAt.Unix(),
 		})
 		if err != nil {
 			return fmt.Errorf("update scheduled message %s: %w", m.ID, classifyWriteErr(err))
@@ -152,7 +153,7 @@ func passMissedSchedules(ctx context.Context, q *sqlcgen.Queries, authorID strin
 	for _, m := range toScheduledMessages(rows) {
 		next, repeats := m.NextAfter(now)
 		m.SendAt, m.Missed = next, !repeats
-		err := q.ScheduledMessageSetSendAt(ctx, sqlcgen.ScheduledMessageSetSendAtParams{SendAt: storedSendAt(m), UpdatedAt: now.Unix(), ID: m.ID})
+		err := q.ScheduledMessageSetSendAt(ctx, sqlcgen.ScheduledMessageSetSendAtParams{SendAt: storedSendAt(m), UpdatedAt: movedOn(m, now), ID: m.ID})
 		if err != nil {
 			return fmt.Errorf("pass missed scheduled message %s: %w", m.ID, err)
 		}
@@ -168,14 +169,18 @@ func toScheduledMessages(rows []sqlcgen.ScheduledMessage) []*chat.ScheduledMessa
 	return out
 }
 
+// movedOn is updated_at after a write over read at at: always later than read's, though both are in whole seconds, so a
+// send that keeps its next send time still claims the message.
+func movedOn(read *chat.ScheduledMessage, at time.Time) int64 {
+	return max(at.Unix(), read.UpdatedAt.Unix()+1)
+}
+
 // moveScheduledMessage moves m to next, or removes it when next is zero, only while it is still as it was read.
 func moveScheduledMessage(ctx context.Context, q *sqlcgen.Queries, m *chat.ScheduledMessage, next, at time.Time) (int64, error) {
 	if next.IsZero() {
-		return q.ScheduledMessageDeleteSent(ctx, sqlcgen.ScheduledMessageDeleteSentParams{
-			ID: m.ID, SendAt: storedSendAt(m), Body: m.Body, Repeats: string(m.Repeats),
-		})
+		return q.ScheduledMessageDeleteSent(ctx, sqlcgen.ScheduledMessageDeleteSentParams{ID: m.ID, ReadUpdatedAt: m.UpdatedAt.Unix()})
 	}
 	return q.ScheduledMessageAdvance(ctx, sqlcgen.ScheduledMessageAdvanceParams{
-		NextSendAt: next.Unix(), UpdatedAt: at.Unix(), ID: m.ID, SendAt: storedSendAt(m), Body: m.Body, Repeats: string(m.Repeats),
+		NextSendAt: next.Unix(), UpdatedAt: movedOn(m, at), ID: m.ID, ReadUpdatedAt: m.UpdatedAt.Unix(),
 	})
 }

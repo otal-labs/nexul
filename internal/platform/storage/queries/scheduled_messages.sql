@@ -6,10 +6,11 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 SELECT * FROM scheduled_messages WHERE id = ?;
 
 -- name: ScheduledMessageUpdate :execrows
--- Only while it is still as it was read, as the send does, or an edit writes back a send time that just went out.
+-- Only while it is still as it was read, as the send does, or an edit writes back a send time that just went out. Every
+-- write moves updated_at on, so it tells one state from the next.
 UPDATE scheduled_messages SET body = sqlc.arg(body), starts_at = sqlc.arg(starts_at), send_at = sqlc.arg(send_at),
     repeats = sqlc.arg(repeats), timezone = sqlc.arg(timezone), updated_at = sqlc.arg(updated_at)
-WHERE id = sqlc.arg(id) AND send_at = sqlc.arg(read_send_at) AND body = sqlc.arg(read_body) AND repeats = sqlc.arg(read_repeats);
+WHERE id = sqlc.arg(id) AND updated_at = sqlc.arg(read_updated_at);
 
 -- name: ScheduledMessageDelete :execrows
 DELETE FROM scheduled_messages WHERE id = ?;
@@ -42,7 +43,7 @@ UPDATE scheduled_messages SET send_at = ?, updated_at = ? WHERE id = ?;
 
 -- name: ScheduledMessageAdvance :execrows
 UPDATE scheduled_messages SET send_at = sqlc.arg(next_send_at), updated_at = sqlc.arg(updated_at)
-WHERE id = sqlc.arg(id) AND send_at = sqlc.arg(send_at) AND body = sqlc.arg(body) AND repeats = sqlc.arg(repeats);
+WHERE id = sqlc.arg(id) AND updated_at = sqlc.arg(read_updated_at);
 
 -- name: ScheduledMessageDeleteSent :execrows
-DELETE FROM scheduled_messages WHERE id = sqlc.arg(id) AND send_at = sqlc.arg(send_at) AND body = sqlc.arg(body) AND repeats = sqlc.arg(repeats);
+DELETE FROM scheduled_messages WHERE id = sqlc.arg(id) AND updated_at = sqlc.arg(read_updated_at);

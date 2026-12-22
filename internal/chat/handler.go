@@ -93,6 +93,12 @@ type scheduleRequest struct {
 	Timezone *string    `json:"timezone,omitempty"`
 }
 
+// sendScheduledRequest's ExpectedUpdatedAt is the updated_at the press was made on, so a second one is refused; omitted
+// skips the check, and so does an empty body.
+type sendScheduledRequest struct {
+	ExpectedUpdatedAt time.Time `json:"expected_updated_at"`
+}
+
 type replaceNoteRequest struct {
 	Markdown string `json:"markdown"`
 }
@@ -519,7 +525,14 @@ func (h *Handler) cancelScheduled(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) sendScheduledNow(w http.ResponseWriter, r *http.Request) {
-	m, err := h.svc.SendScheduledMessageNow(r.Context(), r.PathValue("id"), identity.UserID(r.Context()))
+	var req sendScheduledRequest
+	if r.ContentLength != 0 {
+		if err := httpx.DecodeJSON(r, &req); err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
+	}
+	m, err := h.svc.SendScheduledMessageNow(r.Context(), r.PathValue("id"), identity.UserID(r.Context()), req.ExpectedUpdatedAt)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
