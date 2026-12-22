@@ -241,6 +241,11 @@ func (f *fakeTrailRepo) MarkQuestionReminded(_ context.Context, trailID string, 
 	return true, nil
 }
 
+// ListEndedTrailsWithRunningRound joins rounds to trails in SQL, so it is tested against SQLite.
+func (f *fakeTrailRepo) ListEndedTrailsWithRunningRound(context.Context) ([]*Trail, error) {
+	return nil, nil
+}
+
 func (f *fakeTrailRepo) ListRunningTrails(_ context.Context) ([]*Trail, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

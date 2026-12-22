@@ -13,6 +13,9 @@ SELECT * FROM docs WHERE id = ? AND deleted_at IS NULL;
 -- name: GetTrashedDoc :one
 SELECT * FROM docs WHERE id = ? AND deleted_at IS NOT NULL;
 
+-- name: GetDocOrTrashed :one
+SELECT * FROM docs WHERE id = ?;
+
 -- name: ListDocs :many
 SELECT * FROM docs WHERE deleted_at IS NULL ORDER BY created_at;
 

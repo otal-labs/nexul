@@ -328,6 +328,14 @@ func (r *DocsRepo) GetTrashed(ctx context.Context, id string) (*docs.Doc, error)
 	return toDoc(row), nil
 }
 
+func (r *DocsRepo) GetOrTrashed(ctx context.Context, id string) (*docs.Doc, error) {
+	row, err := r.q.GetDocOrTrashed(ctx, id)
+	if err != nil {
+		return nil, notFoundIfNoRows(err)
+	}
+	return toDoc(row), nil
+}
+
 func (r *DocsRepo) Trash(ctx context.Context, id, by string, at time.Time, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).TrashDoc(ctx, sqlcgen.TrashDocParams{ID: id, DeletedBy: by, DeletedAt: sql.NullInt64{Int64: at.Unix(), Valid: true}})

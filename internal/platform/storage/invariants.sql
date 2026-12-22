@@ -288,6 +288,11 @@ WHERE (state IN ('done', 'failed', 'interrupted') AND ended_at IS NULL)
    OR (state IN ('starting', 'running', 'waiting') AND ended_at IS NOT NULL)
    OR state NOT IN ('starting', 'running', 'waiting', 'done', 'failed', 'interrupted');
 
+-- name: clarification_round_ends_with_its_run
+-- why: A round whose run ended but still reads as running can't be answered or closed, and its doc stays locked.
+SELECT r.doc_id || '/' || r.round FROM doc_clarification_rounds r JOIN play_trails t ON t.id = r.trail_id
+WHERE r.running = 1 AND t.state IN ('done', 'failed', 'interrupted');
+
 -- name: play_queue_status_columns
 -- why: A started entry points at its run; a decided entry has a decision time; a waiting one has none.
 SELECT id FROM play_queue

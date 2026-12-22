@@ -169,6 +169,12 @@ describe("the doc follower", () => {
     expect(keys.map((key) => isStale(client, key))).toEqual([true, true, false, false, true]);
   });
 
+  it("refetches the clarification of a doc back from the trash, whose run may have ended there without a frame", async () => {
+    const client = views();
+    await followFrame(docFollower, "doc.restored", { doc: { ...doc, id: "d-1" }, folder_gone: false }, client);
+    expect([isStale(client, ["getDocClarification", "d-1"]), isStale(client, ["getDocClarification", "d-2"])]).toEqual([true, false]);
+  });
+
   it("ticks a doc whose questions closed in every list from the frame alone, and unticks it when a round starts", async () => {
     const client = views();
     const closed = (key: unknown[]) => client.getQueryData<DocListItem[]>(key)?.map((d) => d.clarification_closed ?? false);

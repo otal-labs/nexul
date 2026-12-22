@@ -289,6 +289,22 @@ func (r *PlayTrailsRepo) ListRunningTrails(ctx context.Context) ([]*plays.Trail,
 	return out, nil
 }
 
+func (r *PlayTrailsRepo) ListEndedTrailsWithRunningRound(ctx context.Context) ([]*plays.Trail, error) {
+	rows, err := r.q.ListEndedPlayTrailsWithRunningRound(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list ended trails with a running round: %w", err)
+	}
+	out := make([]*plays.Trail, 0, len(rows))
+	for _, row := range rows {
+		t, err := toTrail(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
 // ListWaitingQuestions reads only the waiting runs' questions, through idx_play_trails_waiting.
 func (r *PlayTrailsRepo) ListWaitingQuestions(ctx context.Context) ([]plays.WaitingQuestion, error) {
 	rows, err := r.q.ListWaitingPlayQuestions(ctx)

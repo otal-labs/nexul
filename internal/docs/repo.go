@@ -89,6 +89,8 @@ type Repo interface {
 	SetLocked(ctx context.Context, id string, locked bool, evts ...eventbus.OutboxEvent) error
 	// GetTrashed reads a doc in the trash, which GetByID reads as gone.
 	GetTrashed(ctx context.Context, id string) (*Doc, error)
+	// GetOrTrashed reads a doc wherever it is, for the server's own bookkeeping: no caller is ever shown it.
+	GetOrTrashed(ctx context.Context, id string) (*Doc, error)
 	// Trash moves a live doc to the trash, keeping everything it holds; ErrNotFound when none is live under id.
 	Trash(ctx context.Context, id, by string, at time.Time, evts ...eventbus.OutboxEvent) error
 	// RestoreFromTrash makes a trashed doc live again in folderID; ErrNotFound when none is in the trash under id.

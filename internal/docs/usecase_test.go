@@ -204,6 +204,13 @@ func (f *fakeRepo) GetTrashed(_ context.Context, id string) (*Doc, error) {
 	return d, nil
 }
 
+func (f *fakeRepo) GetOrTrashed(ctx context.Context, id string) (*Doc, error) {
+	if d, err := f.GetTrashed(ctx, id); err == nil {
+		return d, nil
+	}
+	return f.GetByID(ctx, id)
+}
+
 func (f *fakeRepo) Trash(_ context.Context, id, by string, at time.Time, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

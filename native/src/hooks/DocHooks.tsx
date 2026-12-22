@@ -59,6 +59,8 @@ const docClarificationQuery = defineQuery({
     "doc.clarification.answer_cleared": ofDoc,
     "doc.clarification.anything_else_saved": ofDoc,
     "doc.clarification.closed": ofDoc,
+    // A run that ended while the doc was in the trash sent no frame.
+    "doc.restored": ofDoc,
   },
 });
 

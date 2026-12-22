@@ -157,3 +157,91 @@ func TestIntegration_Clarification(t *testing.T) {
 		}
 	})
 }
+
+// TestIntegration_ARunEndingWhileItsDocIsInTheTrash_LeavesNothingRunning restores the doc after its run ended there.
+func TestIntegration_ARunEndingWhileItsDocIsInTheTrash_LeavesNothingRunning(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		lockedBefore, asks bool
+	}{
+		"a round that asked":          {asks: true},
+		"a round that asked nothing":  {},
+		"a doc locked before the run": {lockedBefore: true, asks: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newPermFixture(t)
+			s, ctx := f.svc.docsSvc, as(uOwner)
+			if tc.lockedBefore {
+				_, err := s.Lock(ctx, f.doc)
+				require.NoError(t, err)
+			}
+			tookLock, err := s.LockForPlay(context.Background(), f.doc)
+			require.NoError(t, err)
+			_, err = s.OpenRound(context.Background(), f.doc, uOwner, "trail-1", tookLock)
+			require.NoError(t, err)
+			if tc.asks {
+				require.NoError(t, s.PostRound(ctx, f.doc, []docs.ClarificationQuestion{{Question: "Who signs in?", Options: []docs.QuestionOption{{Label: "Staff"}, {Label: "Customers"}}}}, ""))
+			}
+			require.NoError(t, s.Delete(ctx, f.doc))
+			events := func() (n int) {
+				require.NoError(t, f.db.QueryRow(`SELECT COUNT(*) FROM outbox WHERE topic LIKE 'doc.%'`).Scan(&n))
+				return n
+			}
+			before := events()
+			assert.NoError(t, s.EndRound(context.Background(), f.doc, "trail-1"))
+			assert.Equal(t, before, events(), "an event would name a doc nobody may read")
+
+			_, err = s.RestoreFromTrash(ctx, f.doc)
+			require.NoError(t, err)
+			d, err := s.Get(ctx, f.doc)
+			require.NoError(t, err)
+			assert.Equal(t, tc.lockedBefore, d.Locked)
+			c, err := s.Clarification(ctx, f.doc)
+			require.NoError(t, err)
+			assert.False(t, c.Running)
+			assert.Equal(t, tc.asks, len(c.Rounds) == 1, "a round that asked nothing goes with its run")
+		})
+	}
+}
+
+// TestIntegration_Boot_EndsTheRoundsOfRunsThatEndedWithoutThem starts from what a crash between the two leaves behind.
+func TestIntegration_Boot_EndsTheRoundsOfRunsThatEndedWithoutThem(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	s, ctx, now := f.svc.docsSvc, as(uOwner), time.Now()
+	left := func(title string, state plays.TrailState) string {
+		d, err := s.Create(ctx, pGeneral, title, "body")
+		require.NoError(t, err)
+		trail := &plays.Trail{ID: "trail-" + title, WorkspaceID: wsDefault, PlayID: "play-1", PlayLabel: "Clarify via AI", TargetType: plays.TargetDoc, TargetID: d.ID,
+			ProjectID: pGeneral, StarterID: uOwner, Via: plays.ViaWeb, State: state, StartedAt: now}
+		if !state.Active() {
+			trail.EndedAt = &now
+		}
+		require.NoError(t, f.store.PlayTrails.CreateTrail(ctx, trail))
+		tookLock, err := s.LockForPlay(ctx, d.ID)
+		require.NoError(t, err)
+		_, err = s.OpenRound(ctx, d.ID, uOwner, trail.ID, tookLock)
+		require.NoError(t, err)
+		require.NoError(t, s.PostRound(ctx, d.ID, []docs.ClarificationQuestion{{Question: "Who signs in?", Options: []docs.QuestionOption{{Label: "Staff"}, {Label: "Customers"}}}}, ""))
+		return d.ID
+	}
+	stuck, trashed, going := left("stuck", plays.TrailDone), left("trashed", plays.TrailInterrupted), left("going", plays.TrailWaiting)
+	require.NoError(t, s.Delete(ctx, trashed))
+
+	runner := plays.NewRunner(plays.RunnerConfig{Plays: f.store.Plays, Trails: f.store.PlayTrails, Perm: f.svc.accessSvc, Rounds: s})
+	require.NoError(t, runner.ResumeRunsAfterRestart(context.Background()))
+
+	_, err := s.RestoreFromTrash(ctx, trashed)
+	require.NoError(t, err)
+	for id, running := range map[string]bool{stuck: false, trashed: false, going: true} {
+		d, err := s.Get(ctx, id)
+		require.NoError(t, err)
+		assert.Equal(t, running, d.Locked, d.Title)
+		c, err := s.Clarification(ctx, id)
+		require.NoError(t, err)
+		assert.Equal(t, running, c.Running, d.Title)
+		require.Len(t, c.Rounds, 1, d.Title)
+		assert.Len(t, c.Rounds[0].Questions, 1, d.Title)
+	}
+}

@@ -32,6 +32,11 @@ SELECT * FROM play_trails WHERE conversation_id = ? ORDER BY started_at DESC, id
 -- name: ListRunningPlayTrails :many
 SELECT * FROM play_trails WHERE state IN ('starting', 'running');
 
+-- name: ListEndedPlayTrailsWithRunningRound :many
+-- The rows the invariant clarification_round_ends_with_its_run reports.
+SELECT t.* FROM play_trails t JOIN doc_clarification_rounds r ON r.trail_id = t.id
+WHERE r.running = 1 AND t.state IN ('done', 'failed', 'interrupted');
+
 -- name: ListPlayRunsByIDs :many
 SELECT sqlc.embed(play_trails),
        CAST(COALESCE(tp.prefix || '-' || t.number, '') AS TEXT) AS target_key,

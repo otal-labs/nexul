@@ -367,6 +367,70 @@ func (q *Queries) ListActivePlayTrailsByTargets(ctx context.Context, arg ListAct
 	return items, nil
 }
 
+const listEndedPlayTrailsWithRunningRound = `-- name: ListEndedPlayTrailsWithRunningRound :many
+SELECT t.id, t.workspace_id, t.play_id, t.play_label, t.target_type, t.target_id, t.project_id, t.conversation_id, t.starter_id, t.via, t.selected_memory_ids, t.custom_instructions, t.harness_session_id, t.state, t.started_at, t.ended_at, t.last_error, t.reply_message_id, t.activity, t.computer_id, t.provider, t.model, t.question, t.failure_reason, t.model_options, t.harness_project_id, t.worktree, t.passed_over, t.instructions_version, t.toolset, t.held_to, t.question_reminded_at, t.teammates_steer, t.inputs FROM play_trails t JOIN doc_clarification_rounds r ON r.trail_id = t.id
+WHERE r.running = 1 AND t.state IN ('done', 'failed', 'interrupted')
+`
+
+// The rows the invariant clarification_round_ends_with_its_run reports.
+func (q *Queries) ListEndedPlayTrailsWithRunningRound(ctx context.Context) ([]PlayTrail, error) {
+	rows, err := q.db.QueryContext(ctx, listEndedPlayTrailsWithRunningRound)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlayTrail
+	for rows.Next() {
+		var i PlayTrail
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.PlayID,
+			&i.PlayLabel,
+			&i.TargetType,
+			&i.TargetID,
+			&i.ProjectID,
+			&i.ConversationID,
+			&i.StarterID,
+			&i.Via,
+			&i.SelectedMemoryIds,
+			&i.CustomInstructions,
+			&i.HarnessSessionID,
+			&i.State,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.LastError,
+			&i.ReplyMessageID,
+			&i.Activity,
+			&i.ComputerID,
+			&i.Provider,
+			&i.Model,
+			&i.Question,
+			&i.FailureReason,
+			&i.ModelOptions,
+			&i.HarnessProjectID,
+			&i.Worktree,
+			&i.PassedOver,
+			&i.InstructionsVersion,
+			&i.Toolset,
+			&i.HeldTo,
+			&i.QuestionRemindedAt,
+			&i.TeammatesSteer,
+			&i.Inputs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlayRunsByIDs = `-- name: ListPlayRunsByIDs :many
 SELECT play_trails.id, play_trails.workspace_id, play_trails.play_id, play_trails.play_label, play_trails.target_type, play_trails.target_id, play_trails.project_id, play_trails.conversation_id, play_trails.starter_id, play_trails.via, play_trails.selected_memory_ids, play_trails.custom_instructions, play_trails.harness_session_id, play_trails.state, play_trails.started_at, play_trails.ended_at, play_trails.last_error, play_trails.reply_message_id, play_trails.activity, play_trails.computer_id, play_trails.provider, play_trails.model, play_trails.question, play_trails.failure_reason, play_trails.model_options, play_trails.harness_project_id, play_trails.worktree, play_trails.passed_over, play_trails.instructions_version, play_trails.toolset, play_trails.held_to, play_trails.question_reminded_at, play_trails.teammates_steer, play_trails.inputs,
        CAST(COALESCE(tp.prefix || '-' || t.number, '') AS TEXT) AS target_key,

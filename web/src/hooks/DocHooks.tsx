@@ -307,7 +307,12 @@ export const docFollower: LiveFollower = {
   "doc.deleted": ({ id }: { id: string }, { client }) => docGone(client, id),
   "doc.trashed": ({ id }: { id: string }, { client }) => docGone(client, id),
   "doc.restored": ({ doc }: DocPayload, { client }) =>
-    Promise.all([client.invalidateQueries({ queryKey: [getDocsKey] }), refetch(client, [getDocKey, doc.id])]),
+    Promise.all([
+      client.invalidateQueries({ queryKey: [getDocsKey] }),
+      refetch(client, [getDocKey, doc.id]),
+      // A run that ended while the doc was in the trash sent no frame.
+      refetch(client, [getDocClarificationKey, doc.id]),
+    ]),
   "doc.folder.deleted": ({ folder, moved_to_folder_id: to }: { folder: { id: string }; moved_to_folder_id: string }, { client }) =>
     followFolderDeleted(client, folder.id, to),
   "doc.watchers.changed": ({ doc }: DocRefPayload, { client }) => refetch(client, [getDocWatchersKey, doc.id]),
