@@ -115,14 +115,21 @@ const keepTicketName = <M extends ChatMessage>(cached: M, message: M): M => {
   return { ...message, ticket_title: cached.ticket_title, ...(cached.ticket_key !== undefined && { ticket_key: cached.ticket_key }) };
 };
 
-// A server copy also retires the optimistic row it confirms (same author, same text), whichever of the POST reply or the
-// push lands first, and takes that row's id as its client_key so the row stays mounted.
+// A message's first server copy also retires the optimistic row it confirms (same author, same text), whichever of the
+// POST reply or the push lands first, and takes that row's id as its client_key so the row stays mounted. The oldest such
+// row, and only that one: the same text sent twice is two messages.
 export const upsertMessage = <M extends ChatMessage>(list: M[], message: M): M[] => {
-  const confirms = (m: M) => m.pending && m.author_id === message.author_id && m.body === message.body;
-  const retired = list.find(confirms);
-  const kept = list.filter((m) => !confirms(m));
-  if (kept.some((m) => m.id === message.id)) return kept.map((m) => (m.id === message.id ? { ...keepTicketName(m, message), client_key: m.client_key } : m));
-  return [...kept, { ...message, client_key: retired?.id }];
+  if (list.some((m) => m.id === message.id)) return list.map((m) => (m.id === message.id ? { ...keepTicketName(m, message), client_key: m.client_key } : m));
+  if (message.pending) return [...list, message];
+  const retired = list.find((m) => m.pending && m.author_id === message.author_id && m.body === message.body);
+  return [...list.filter((m) => m !== retired), { ...message, client_key: retired?.id }];
+};
+
+// Takes the optimistic row of a post that failed off the list. When another message with the same text was confirmed
+// first it took that row, so the one left waiting for it goes instead.
+export const dropUnsent = <M extends ChatMessage>(list: M[], pendingId: string, body: string): M[] => {
+  const unsent = list.find((m) => m.id === pendingId) ?? list.find((m) => m.pending && m.body === body);
+  return list.filter((m) => m !== unsent);
 };
 
 // A note is an Agent message carrying a markdown file (ADR 0108); it is left mid-turn, so it neither ends a turn nor answers one.

@@ -2,7 +2,7 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-import { applyReaction, conversationLabel, externalAuthor, isContinuation, mayOfferPages, splitHtmlPages, splitMessageBody, upsertMessage, type ChatMessage, type Conversation } from "@nexul/client-core/chat";
+import { applyReaction, conversationLabel, dropUnsent, externalAuthor, isContinuation, mayOfferPages, splitHtmlPages, splitMessageBody, upsertMessage, type ChatMessage, type Conversation } from "@nexul/client-core/chat";
 import { unknownPerson, type Person } from "@nexul/client-core/person";
 
 // Read from disk with the compiler's file system, as routePermissions.test.ts does: vitest runs from web/.
@@ -250,6 +250,26 @@ describe("upsertMessage", () => {
     const listed = sent({ ticket_id: "t-1", ticket_key: "ACME-1", ticket_title: "Login loops" });
     expect(upsertMessage([listed], sent({ ticket_id: "t-1", body: "edited" }))).toEqual([{ ...listed, body: "edited", client_key: undefined }]);
     expect(upsertMessage([listed], sent({ ticket_id: "t-2" }))).toEqual([{ ...sent({ ticket_id: "t-2" }), client_key: undefined }]);
+  });
+
+  it("shows the same text sent twice as two rows, each confirmed by its own copy however often that arrives", () => {
+    const second = sent({ id: "pending-2", pending: true });
+    const both = upsertMessage(upsertMessage([], pending), second);
+    expect(both.map((m) => m.id)).toEqual(["pending-1", "pending-2"]);
+
+    const pushed = upsertMessage(both, sent({ id: "s1" }));
+    const replied = upsertMessage(pushed, sent({ id: "s1" }));
+    expect(replied.map((m) => [m.id, m.client_key])).toEqual([["pending-2", undefined], ["s1", "pending-1"]]);
+    expect(upsertMessage(replied, sent({ id: "s2" })).map((m) => [m.id, m.client_key])).toEqual([["s1", "pending-1"], ["s2", "pending-2"]]);
+  });
+
+  it("a failed post takes its own row, or the one left waiting when its twin was confirmed in its place", () => {
+    const second = sent({ id: "pending-2", pending: true });
+    expect(dropUnsent([pending, second], "pending-2", "hello")).toEqual([pending]);
+
+    const secondLandedFirst = upsertMessage([pending, second], sent({ id: "s2" }));
+    expect(dropUnsent(secondLandedFirst, "pending-1", "hello").map((m) => m.id)).toEqual(["s2"]);
+    expect(dropUnsent([sent({})], "pending-1", "hello")).toEqual([sent({})]);
   });
 
   it("leaves someone else's message with the same text and an unconfirmed row alone", () => {
