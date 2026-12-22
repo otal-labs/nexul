@@ -35,6 +35,8 @@ beforeEach(() => {
     if (url === "/api/workspaces/ws-1/plays") return { data: plays };
     if (url === "/api/auth/me") return { data: { user: { id: "u-1" } } };
     if (url === "/api/plays/runs") return { data: trails };
+    if (url === "/api/pairing/resolve") return { data: { ok: false, reason: "unpaired" } };
+    if (url === "/api/pairing/presence") return { data: { computers: {} } };
     if (url === "/api/releases/r-1/tickets") return { data: { items: [], total: 3 } };
     return { data: [] };
   });
@@ -71,6 +73,13 @@ describe("ReleaseActions", () => {
     show({ notes_doc_id: "d-1" });
     expect(await screen.findByRole("link", { name: "Open notes" })).toHaveAttribute("href", expect.stringContaining("/docs/d-1"));
     expect(await screen.findByRole("button", { name: "Draft again" })).toBeVisible();
+  });
+
+  it("makes no doc and starts no draft while the viewer has no computer to run it on, and says why", async () => {
+    show();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Draft notes" })).toHaveAttribute("aria-description", "No computer is paired to run plays."));
+    await userEvent.click(screen.getByRole("button", { name: "Draft notes" }));
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it("deletes only after saying how many tickets it holds", async () => {
