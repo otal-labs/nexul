@@ -43,6 +43,22 @@ func (a deployProjectStore) RepoInProject(ctx context.Context, projectID, owner,
 	return false, nil
 }
 
+func (a deployProjectStore) RepoElsewhere(ctx context.Context, projectID, owner, name string) (bool, error) {
+	ref, err := a.projects.GetRepoByFullName(ctx, owner, name)
+	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && ref.ProjectID == projectID) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	theirs, err := a.WorkspaceOf(ctx, ref.ProjectID)
+	if err != nil {
+		return false, err
+	}
+	ours, err := a.WorkspaceOf(ctx, projectID)
+	return err == nil && theirs != ours, err
+}
+
 // IsTestsRepo reports whether owner/name is attached to a project as its tests repository; an unlinked repo is not.
 func (a deployProjectStore) IsTestsRepo(ctx context.Context, owner, name string) (bool, error) {
 	ref, err := a.projects.GetRepoByFullName(ctx, owner, name)

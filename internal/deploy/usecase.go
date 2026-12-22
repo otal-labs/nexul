@@ -29,6 +29,8 @@ type ProjectStore interface {
 	RepoInProject(ctx context.Context, projectID, owner, name string) (bool, error)
 	// LinkRepo attaches a repository to a project; linking one already attached is a no-op.
 	LinkRepo(ctx context.Context, projectID, owner, name string) error
+	// RepoElsewhere reports whether a repository is attached to a project of another workspace than projectID's.
+	RepoElsewhere(ctx context.Context, projectID, owner, name string) (bool, error)
 	// IsTestsRepo reports a project's tests repository, which never builds a stack or deploys.
 	IsTestsRepo(ctx context.Context, owner, name string) (bool, error)
 	// WorkspaceOf is the workspace a project belongs to.
@@ -386,6 +388,9 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 	if req.Ref != "" {
 		if err := s.requireBuild(ctx, stack); err != nil {
 			return nil, err
+		}
+		if err := s.checkRepoIsOurs(ctx, stack); err != nil {
+			return nil, fmt.Errorf("deploy %s: %w", stack.Name, err)
 		}
 		kind = KindBuild
 	}
@@ -1111,6 +1116,23 @@ func (s *Service) checkNotTestsRepo(ctx context.Context, stack *Stack) error {
 	}
 	if tests {
 		return fmt.Errorf("%w: repository %s/%s is a tests repository and is never deployed", apperrs.ErrInvalid, bs.RepoOwner, bs.RepoName)
+	}
+	return nil
+}
+
+// checkRepoIsOurs refuses a build from a repository that was detached and is another workspace's now: the clone is let
+// through as whoever it belongs to, so the stack would run that workspace's code.
+func (s *Service) checkRepoIsOurs(ctx context.Context, stack *Stack) error {
+	bs := stack.BuildSource
+	if s.projects == nil || stack.ProjectID == "" || bs == nil || bs.RepoOwner == "" {
+		return nil
+	}
+	elsewhere, err := s.projects.RepoElsewhere(ctx, stack.ProjectID, bs.RepoOwner, bs.RepoName)
+	if err != nil {
+		return fmt.Errorf("check repo %s/%s: %w", bs.RepoOwner, bs.RepoName, err)
+	}
+	if elsewhere {
+		return fmt.Errorf("%w: repository %s/%s belongs to another workspace now; give the stack a repository of its own project", apperrs.ErrInvalid, bs.RepoOwner, bs.RepoName)
 	}
 	return nil
 }

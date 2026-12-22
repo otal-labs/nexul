@@ -72,6 +72,10 @@ func (p *testProjects) RepoInProject(_ context.Context, _ string, _ string, _ st
 	return true, nil
 }
 
+func (p *testProjects) RepoElsewhere(context.Context, string, string, string) (bool, error) {
+	return false, nil
+}
+
 func (p *testProjects) IsTestsRepo(_ context.Context, _ string, _ string) (bool, error) {
 	return false, nil
 }
