@@ -40,7 +40,7 @@ func seedDueTickets(t *testing.T, s *Store) {
 		ticket.ProjectID = tk.project
 		ticket.DueOn = tk.due
 		ticket.Labels = []string{"urgent"}
-		require.NoError(t, s.Tickets.Create(t.Context(), ticket))
+		require.NoError(t, s.Tickets.Create(t.Context(), inFirstColumn(t, s, ticket)))
 		if tk.due != "" {
 			require.NoError(t, s.Tickets.UpdateDueOn(t.Context(), tk.id, tk.due, nil), "Create leaves the due date to UpdateDueOn")
 		}
@@ -257,9 +257,12 @@ INSERT INTO statuses (id, project_id, name, position, kind, icon, created_at, up
 		{"t-foreign-status", "st-foreign", "u-lena", "sam"},
 	} {
 		ticket := newTestTicket(tk.id, "")
-		ticket.Status, ticket.Developer, ticket.Tester = tickets.Status(tk.status), tk.developer, tk.tester
+		ticket.Developer, ticket.Tester = tk.developer, tk.tester
 		ticket.UpdatedAt = ticket.UpdatedAt.Add(time.Duration(i) * time.Minute)
 		require.NoError(t, s.Tickets.Create(t.Context(), ticket))
+		// Written past the check every save makes, so the list is read with rows older than it.
+		_, err := s.db.Exec(`UPDATE tickets SET status = ? WHERE id = ?`, tk.status, tk.id)
+		require.NoError(t, err)
 	}
 	all := tickets.TicketScope{All: true}
 

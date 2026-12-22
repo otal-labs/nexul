@@ -20,7 +20,7 @@ func TestLatestEvidenceInProject_ReadsABodyOnlyWhereItMentionsADefinitionOfDone(
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
 	checked := "Fix it.\n\n## Definition of done\n\n- [x] Tests added\n"
 	for id, body := range map[string]string{"t-done": checked, "t-plain": "A long body nobody needs on the board."} {
-		require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{ID: id, ProjectID: "p-1", Title: id, Body: body, Status: "open", CreatedAt: time.Now(), UpdatedAt: time.Now()}))
+		require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{ID: id, ProjectID: "p-1", Title: id, Body: body, Status: "open", CreatedAt: time.Now(), UpdatedAt: time.Now()})))
 		require.NoError(t, s.Tickets.RecordEvidence(ctx, tickets.EvidenceItem{
 			ID: "test-" + id, TicketID: id, Kind: tickets.EvidenceTest, Passed: true, Heads: []string{"aaa111"}, Attachments: []string{}, CreatedAt: time.Now(),
 		}, nil))

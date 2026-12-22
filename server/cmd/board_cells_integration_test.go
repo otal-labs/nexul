@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
@@ -21,6 +24,89 @@ func brokenRules(t *testing.T, f permFixture) map[string][]string {
 		out[v.Name] = v.Keys
 	}
 	return out
+}
+
+// cardsIn is the titles of a project's tickets in one lane, in the order the board shows them; an empty lane is the uncategorized one.
+func cardsIn(t *testing.T, f permFixture, projectID, laneID string) []string {
+	t.Helper()
+	ts, err := f.svc.ticketsSvc.ListByProject(as(uOwner), projectID)
+	require.NoError(t, err)
+	slices.SortFunc(ts, func(a, b *tickets.Ticket) int { return a.Position - b.Position })
+	var out []string
+	for _, tk := range ts {
+		if tk.CategoryID == laneID {
+			out = append(out, tk.Title)
+		}
+	}
+	return out
+}
+
+// The slot an un-merged card left may be another card's by then: it takes the slot back and pushes that card down.
+func TestUnmerge_IntoASlotTakenSince_KeepsOneCardPerSlot(t *testing.T) {
+	parallel(t)
+	f, _ := subFixture(t)
+	shop, err := f.svc.workspaceSvc.Create(as(uOwner), wsDefault, "Shop", "SHOP", "")
+	require.NoError(t, err)
+	keep, dup := newTicket(t, f, shop.ID, "Login times out"), newTicket(t, f, shop.ID, "Login timeout")
+	_, err = f.svc.ticketsSvc.Merge(signedIn(uOwner), dup.ID, keep.ID)
+	require.NoError(t, err)
+	newTicket(t, f, shop.ID, "Filed while merged")
+
+	device, ok := identity.OwnDeviceFrom(signedIn(uOwner))
+	require.True(t, ok)
+	require.NoError(t, f.svc.ticketsSvc.Unmerge(device, dup.ID))
+	assert.Equal(t, []string{"Login times out", "Login timeout", "Filed while merged"}, cardsIn(t, f, shop.ID, ""))
+	assert.Empty(t, brokenRules(t, f))
+}
+
+// A deleted lane's cards go below the uncategorized ones, in the order they had.
+func TestDeleteCategory_ItsCards_KeepOneCardPerSlot(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	shop, err := f.svc.workspaceSvc.Create(as(uOwner), wsDefault, "Shop", "SHOP", "")
+	require.NoError(t, err)
+	lane, err := f.svc.workspaceSvc.CreateCategory(as(uOwner), shop.ID, "Sprint 1", "", nil)
+	require.NoError(t, err)
+	for _, title := range []string{"lane one", "lane two"} {
+		newTicket(t, f, shop.ID, title, tickets.CreateOptions{CategoryID: lane.ID})
+	}
+	newTicket(t, f, shop.ID, "loose one")
+	newTicket(t, f, shop.ID, "loose two")
+
+	require.NoError(t, f.svc.workspaceSvc.DeleteCategory(as(uOwner), lane.ID))
+	assert.Equal(t, []string{"loose one", "loose two", "lane one", "lane two"}, cardsIn(t, f, shop.ID, ""))
+	assert.Empty(t, brokenRules(t, f))
+}
+
+// columnsThen runs once after the project's columns were read, before the ticket is written.
+type columnsThen struct {
+	tickets.StatusStore
+	run func()
+}
+
+func (c columnsThen) Columns(ctx context.Context, projectID string) ([]tickets.Column, error) {
+	cols, err := c.StatusStore.Columns(ctx, projectID)
+	c.run()
+	return cols, err
+}
+
+// A card moved into a column someone deletes at that moment is refused and stays where it was.
+func TestUpdateStatus_IntoAColumnBeingDeleted_IsRefused(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	col, err := f.svc.workspaceSvc.CreateStatus(as(uOwner), pGeneral, "Blocked", "progress", "")
+	require.NoError(t, err)
+	svc := tickets.NewService(f.store.Tickets, columnsThen{f.store.Statuses, func() {
+		require.NoError(t, f.svc.workspaceSvc.DeleteStatus(as(uOwner), col.ID))
+	}}, nil)
+	svc.SetGate(f.svc.accessSvc)
+
+	_, err = svc.UpdateStatus(as(uOwner), f.ticket.ID, tickets.Status(col.ID))
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	got, err := f.svc.ticketsSvc.Get(as(uOwner), f.ticket.ID)
+	require.NoError(t, err)
+	assert.Equal(t, f.ticket.Status, got.Status)
+	assert.Empty(t, brokenRules(t, f))
 }
 
 // Every way a ticket gets a lane or a type refuses another project's, and hands out nothing written in that project.

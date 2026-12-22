@@ -76,9 +76,9 @@ func TestCategoriesRepo_DeleteDoesNotDeleteTickets(t *testing.T) {
 	ctx := context.Background()
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
 	require.NoError(t, s.Categories.Create(ctx, newTestCategory("c-1", "p-1", "Sprint 1", 0)))
-	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{
 		ID: "t-1", ProjectID: "p-1", CategoryID: "c-1", Title: "x", Status: "open", CreatedAt: time.Now(), UpdatedAt: time.Now(),
-	}))
+	})))
 
 	require.NoError(t, s.Categories.Delete(ctx, "c-1"))
 	got, err := s.Tickets.GetByID(ctx, "t-1")
@@ -92,9 +92,9 @@ func TestCategoriesRepo_SetTicketCategory(t *testing.T) {
 	ctx := context.Background()
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
 	require.NoError(t, s.Categories.Create(ctx, newTestCategory("c-1", "p-1", "Sprint 1", 0)))
-	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{
 		ID: "t-1", ProjectID: "p-1", Title: "x", Status: "open", CreatedAt: time.Now(), UpdatedAt: time.Now(),
-	}))
+	})))
 
 	require.NoError(t, s.Categories.SetTicketCategory(ctx, "t-1", "c-1"))
 	got, err := s.Tickets.GetByID(ctx, "t-1")
@@ -113,12 +113,12 @@ func TestCategoriesRepo_SetTicketCategory_SameCategoryIsNoOpForPosition(t *testi
 	ctx := context.Background()
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
 	require.NoError(t, s.Categories.Create(ctx, newTestCategory("c-1", "p-1", "Sprint 1", 0)))
-	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{
 		ID: "t-1", ProjectID: "p-1", Title: "x", Status: "open", CategoryID: "c-1", CreatedAt: time.Now(), UpdatedAt: time.Now(),
-	}))
-	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
+	})))
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{
 		ID: "t-2", ProjectID: "p-1", Title: "y", Status: "open", CategoryID: "c-1", CreatedAt: time.Now(), UpdatedAt: time.Now(),
-	}))
+	})))
 	require.NoError(t, s.Tickets.SetPosition(ctx, "t-1", 7))
 
 	// Re-sending t-1's current category (a redundant move, e.g. a drop back
@@ -165,9 +165,9 @@ func TestTicketTypesRepo_CountTickets(t *testing.T) {
 	ctx := context.Background()
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
 	require.NoError(t, s.TicketTypes.Create(ctx, newTestTicketType("tt-bug", "p-1", "defect")))
-	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{
 		ID: "t-1", ProjectID: "p-1", TypeID: "tt-bug", Title: "x", Status: "open", CreatedAt: time.Now(), UpdatedAt: time.Now(),
-	}))
+	})))
 	count, err := s.TicketTypes.CountTickets(ctx, "tt-bug")
 	require.NoError(t, err)
 	assert.Equal(t, 1, count)
@@ -250,12 +250,30 @@ func TestStatusesRepo_CountTickets(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
-	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
-		ID: "t-1", ProjectID: "p-1", Title: "x", Status: "open", CreatedAt: time.Now(), UpdatedAt: time.Now(),
-	}))
-	count, err := s.Statuses.CountTickets(ctx, "open")
+	tk := inFirstColumn(t, s, &tickets.Ticket{ID: "t-1", ProjectID: "p-1", Title: "x", Status: "open", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	require.NoError(t, s.Tickets.Create(ctx, tk))
+	count, err := s.Statuses.CountTickets(ctx, string(tk.Status))
 	require.NoError(t, err)
 	assert.Equal(t, 1, count)
+}
+
+// A column and the cards moving into it are written by different people at once: whichever commits second is refused.
+func TestStatusesRepo_Delete_LeavesNoTicketWithoutAColumn(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	require.NoError(t, s.Statuses.Create(ctx, &workspace.Status{ID: "st-blocked", ProjectID: "project-general", Name: "Blocked", Position: 9, Kind: workspace.StatusKindProgress}))
+	require.NoError(t, s.Tickets.Create(ctx, newTestTicket("t-1", "")))
+	require.NoError(t, s.Tickets.UpdateStatus(ctx, "t-1", "st-blocked", nil, nil))
+
+	require.ErrorIs(t, s.Statuses.Delete(ctx, "st-blocked"), apperrs.ErrConflict)
+	require.NoError(t, s.Tickets.UpdateStatus(ctx, "t-1", "open", nil, nil))
+	require.NoError(t, s.Statuses.Delete(ctx, "st-blocked"))
+
+	require.ErrorIs(t, s.Tickets.UpdateStatus(ctx, "t-1", "st-blocked", nil, nil), apperrs.ErrInvalid)
+	filed := newTestTicket("t-2", "")
+	filed.Status = "st-blocked"
+	require.ErrorIs(t, s.Tickets.Create(ctx, filed), apperrs.ErrInvalid)
 }
 
 func TestTicketsRepo_TypeAndCategoryColumns(t *testing.T) {
@@ -266,10 +284,10 @@ func TestTicketsRepo_TypeAndCategoryColumns(t *testing.T) {
 	require.NoError(t, s.TicketTypes.Create(ctx, newTestTicketType("tt-bug", "p-1", "defect")))
 	require.NoError(t, s.TicketTypes.Create(ctx, newTestTicketType("tt-task", "p-1", "chore")))
 	require.NoError(t, s.Categories.Create(ctx, newTestCategory("c-1", "p-1", "Sprint 1", 0)))
-	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{
 		ID: "t-1", ProjectID: "p-1", CategoryID: "c-1", TypeID: "tt-bug", Title: "x", Status: "open",
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
-	}))
+	})))
 
 	got, err := s.Tickets.GetByID(ctx, "t-1")
 	require.NoError(t, err)
@@ -287,14 +305,14 @@ func TestTicketsRepo_Labels(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
-	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{
 		ID: "t-1", ProjectID: "p-1", Title: "x", Status: "open", Labels: []string{"bug", "urgent"},
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
-	}))
-	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
+	})))
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{
 		ID: "t-2", ProjectID: "p-1", Title: "y", Status: "open", Labels: []string{"bug"},
 		CreatedAt: time.Now(), UpdatedAt: time.Now(),
-	}))
+	})))
 
 	got, err := s.Tickets.GetByID(ctx, "t-1")
 	require.NoError(t, err)
@@ -353,9 +371,9 @@ func TestTicketsRepo_DeleteUnusedLabel(t *testing.T) {
 	ctx := context.Background()
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-2", "Mobile", 1)))
-	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{
 		ID: "t-1", ProjectID: "p-1", Title: "x", Status: "open", Labels: []string{"bug"}, CreatedAt: time.Now(), UpdatedAt: time.Now(),
-	}))
+	})))
 	for _, lc := range [][2]string{{"p-1", "bug"}, {"p-1", "spare"}, {"p-2", "bug"}} {
 		require.NoError(t, s.Tickets.SetLabelColor(ctx, lc[0], lc[1], colors.Cyan))
 	}
@@ -500,9 +518,9 @@ func TestCategoriesRepo_UpdateListCount(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, all, 2)
 
-	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{
 		ID: "t-1", ProjectID: "p-1", CategoryID: "c-1", Title: "x", Status: "open", CreatedAt: time.Now(), UpdatedAt: time.Now(),
-	}))
+	})))
 	count, err := s.Categories.CountTickets(ctx, "c-1")
 	require.NoError(t, err)
 	assert.Equal(t, 1, count)
@@ -521,6 +539,10 @@ func TestProjectsRepo_CountTicketUsage_GroupsOnlyTheProjectsTickets(t *testing.T
 	require.NoError(t, s.TicketTypes.Create(ctx, newTestTicketType("tt-bug", "p-1", "defect")))
 	require.NoError(t, s.TicketTypes.Create(ctx, newTestTicketType("tt-web-bug", "p-2", "defect")))
 	require.NoError(t, s.Categories.Create(ctx, newTestCategory("c-1", "p-1", "Sprint 1", 0)))
+	for _, st := range []workspace.Status{{ID: "st-todo", ProjectID: "p-1", Kind: "backlog"}, {ID: "st-shipped", ProjectID: "p-1", Kind: "done"}, {ID: "st-web", ProjectID: "p-2", Kind: "backlog"}} {
+		st.Name, st.Position = st.ID, 9
+		require.NoError(t, s.Statuses.Create(ctx, &st))
+	}
 	add := func(id, project, category, typeID, status string, labels ...string) {
 		require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{
 			ID: id, ProjectID: project, CategoryID: category, TypeID: typeID, Title: id, Status: tickets.Status(status),
@@ -530,14 +552,14 @@ func TestProjectsRepo_CountTicketUsage_GroupsOnlyTheProjectsTickets(t *testing.T
 			require.NoError(t, s.Tickets.AddLabel(ctx, id, label, nil))
 		}
 	}
-	add("t-1", "p-1", "c-1", "tt-bug", "open", "ui", "backend")
-	add("t-2", "p-1", "c-1", "tt-bug", "done", "ui")
-	add("t-3", "p-1", "", "", "open")
-	add("t-4", "p-2", "", "tt-web-bug", "open", "ui")
+	add("t-1", "p-1", "c-1", "tt-bug", "st-todo", "ui", "backend")
+	add("t-2", "p-1", "c-1", "tt-bug", "st-shipped", "ui")
+	add("t-3", "p-1", "", "", "st-todo")
+	add("t-4", "p-2", "", "tt-web-bug", "st-web", "ui")
 
 	got, err := s.Projects.CountTicketUsage(ctx, "p-1")
 	require.NoError(t, err)
-	assert.Equal(t, map[string]int{"open": 2, "done": 1}, got.ByStatus)
+	assert.Equal(t, map[string]int{"st-todo": 2, "st-shipped": 1}, got.ByStatus)
 	assert.Equal(t, map[string]int{"c-1": 2}, got.ByCategory)
 	assert.Equal(t, map[string]int{"c-1": 1}, got.DoneByCategory, "a cycle's progress counts its tickets at the done stage")
 	assert.Equal(t, map[string]int{"tt-bug": 2}, got.ByType)

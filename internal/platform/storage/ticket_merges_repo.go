@@ -537,8 +537,16 @@ func reopen(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src string, at 
 	if mv.ClosedIn == "" {
 		return nil
 	}
+	cell, err := q.GetTicketStatusAndCategory(ctx, src)
+	if err != nil || cell.Status != mv.ClosedIn {
+		return notFoundIfNoRows(err)
+	}
 	to, pos, err := reopenAt(ctx, tx, q, src, mv)
 	if err != nil {
+		return err
+	}
+	// A card filed since may hold the slot it left.
+	if err := q.MakeRoomAtTicketPosition(ctx, sqlcgen.MakeRoomAtTicketPositionParams{Status: to, CategoryID: cell.CategoryID, Position: pos, ID: src}); err != nil {
 		return err
 	}
 	return q.RestoreTicketStatus(ctx, sqlcgen.RestoreTicketStatusParams{Old: to, Position: pos, UpdatedAt: at.Unix(), ID: src, New: mv.ClosedIn})

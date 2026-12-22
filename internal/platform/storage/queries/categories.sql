@@ -16,6 +16,12 @@ SELECT * FROM categories ORDER BY project_id, position, id;
 -- name: UpdateCategory :execrows
 UPDATE categories SET name = ?, color = ?, starts_on = ?, ends_on = ?, updated_at = ? WHERE id = ?;
 
+-- name: AppendCategoryTicketsToUncategorized :exec
+-- Runs before the delete: its cards drop into the uncategorized lane, so each column's go after the last card there, in their order.
+UPDATE tickets SET position = position + 1 + COALESCE((
+    SELECT MAX(o.position) FROM tickets o WHERE o.status = tickets.status AND o.category_id IS NULL), -1)
+WHERE tickets.category_id = sqlc.arg(category_id);
+
 -- name: DeleteCategory :execrows
 DELETE FROM categories WHERE id = ?;
 

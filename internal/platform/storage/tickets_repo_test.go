@@ -24,6 +24,18 @@ func newTestTicket(id, docID string) *tickets.Ticket {
 	}
 }
 
+// inFirstColumn puts an open ticket in its own project's first column, since a ticket takes only a column of its project.
+func inFirstColumn(t *testing.T, s *Store, tk *tickets.Ticket) *tickets.Ticket {
+	t.Helper()
+	if tk.Status != tickets.StatusOpen {
+		return tk
+	}
+	first, err := s.Statuses.FirstStatus(t.Context(), tk.ProjectID)
+	require.NoError(t, err)
+	tk.Status = tickets.Status(first)
+	return tk
+}
+
 func TestTicketsRepo_ListByKey_RoundTrip(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
@@ -34,7 +46,7 @@ func TestTicketsRepo_ListByKey_RoundTrip(t *testing.T) {
 	require.NoError(t, s.Docs.Create(context.Background(), newTestDoc("doc-1")))
 	want := newTestTicket("t-1", "doc-1")
 	want.ProjectID = "p-erf"
-	require.NoError(t, s.Tickets.Create(context.Background(), want))
+	require.NoError(t, s.Tickets.Create(context.Background(), inFirstColumn(t, s, want)))
 
 	got, err := s.Tickets.ListByKey(context.Background(), "ERF", 1)
 	require.NoError(t, err)
@@ -233,15 +245,15 @@ func TestTicketsRepo_Create_AssignsSequentialNumberPerProject(t *testing.T) {
 
 	a1 := newTestTicket("a-1", "doc-1")
 	a1.ProjectID = "project-a"
-	require.NoError(t, s.Tickets.Create(context.Background(), a1))
+	require.NoError(t, s.Tickets.Create(context.Background(), inFirstColumn(t, s, a1)))
 
 	b1 := newTestTicket("b-1", "doc-1")
 	b1.ProjectID = "project-b"
-	require.NoError(t, s.Tickets.Create(context.Background(), b1))
+	require.NoError(t, s.Tickets.Create(context.Background(), inFirstColumn(t, s, b1)))
 
 	a2 := newTestTicket("a-2", "doc-1")
 	a2.ProjectID = "project-a"
-	require.NoError(t, s.Tickets.Create(context.Background(), a2))
+	require.NoError(t, s.Tickets.Create(context.Background(), inFirstColumn(t, s, a2)))
 
 	gotA1, err := s.Tickets.GetByID(context.Background(), "a-1")
 	require.NoError(t, err)
@@ -262,6 +274,7 @@ func TestTicketsRepo_Create_ConcurrentIntoSameProjectAssignsDistinctNumbers(t *t
 	s := newTestStore(t)
 	require.NoError(t, s.Docs.Create(context.Background(), newTestDoc("doc-1")))
 	require.NoError(t, s.Projects.Create(context.Background(), newTestProject("project-concurrent", "Concurrent", 0)))
+	column := inFirstColumn(t, s, &tickets.Ticket{ProjectID: "project-concurrent", Status: tickets.StatusOpen}).Status
 
 	const n = 8
 	var wg sync.WaitGroup
@@ -271,7 +284,7 @@ func TestTicketsRepo_Create_ConcurrentIntoSameProjectAssignsDistinctNumbers(t *t
 		go func(i int) {
 			defer wg.Done()
 			tk := newTestTicket(fmt.Sprintf("num-%d", i), "doc-1")
-			tk.ProjectID = "project-concurrent"
+			tk.ProjectID, tk.Status = "project-concurrent", column
 			errs[i] = s.Tickets.Create(context.Background(), tk)
 		}(i)
 	}
@@ -316,8 +329,8 @@ func TestTicketsRepo_ListByKey_MovedTicketKeepsItsNumber(t *testing.T) {
 	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
 	first, moved := newTestTicket("t-1", "doc-1"), newTestTicket("t-2", "doc-1")
 	first.ProjectID, moved.ProjectID = "p-erf", "p-oth"
-	require.NoError(t, s.Tickets.Create(ctx, first))
-	require.NoError(t, s.Tickets.Create(ctx, moved))
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, first)))
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, moved)))
 	require.NoError(t, s.Projects.MoveTicket(ctx, "t-2", "p-erf"))
 
 	got, err := s.Tickets.ListByKey(ctx, "ERF", 1)
