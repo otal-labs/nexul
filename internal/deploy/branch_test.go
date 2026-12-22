@@ -335,6 +335,44 @@ func TestHandleBranchDeleted_NothingToTearDown_IsNoop(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// Two branches can come down to one slug, and a stack made by hand can have a copy's name; a deleted branch takes only the
+// copy made for it, by that name or by the one it had before its base was renamed.
+func TestHandleBranchDeleted_RemovesOnlyTheBranchsOwnCopy(t *testing.T) {
+	for name, tt := range map[string]struct {
+		change  func(base, copied *Stack)
+		deleted string
+		gone    bool
+	}{
+		"its own copy":                               {change: func(_, _ *Stack) {}, deleted: "feature/a.b", gone: true},
+		"its own copy, its base renamed since":       {change: func(base, _ *Stack) { base.Name = "backend" }, deleted: "feature/a.b", gone: true},
+		"the copy of a branch with the same slug":    {change: func(_, _ *Stack) {}, deleted: "feature/a-b"},
+		"a stack made by hand under the copy's name": {change: func(_, c *Stack) { c.DerivedFrom, c.Branch = "", "" }, deleted: "feature/a.b"},
+		"another stack's copy of the same branch":    {change: func(_, c *Stack) { c.DerivedFrom = "svc-other" }, deleted: "feature/a.b"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, stacks, _ := newBranchTestService()
+			base := validRunStack()
+			base.BranchDeployRules = []BranchDeployRule{{Pattern: "feature/*", DockerNetwork: "app-net"}}
+			require.NoError(t, stacks.Create(t.Context(), &base))
+			require.NoError(t, s.HandlePush(t.Context(), pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/a.b", SHA: "sha1"})))
+			copied, err := stacks.GetBySlugAndMachine(t.Context(), "api-feature-a-b", base.Machine)
+			require.NoError(t, err)
+			tt.change(&base, copied)
+			require.NoError(t, stacks.Update(t.Context(), &base))
+			require.NoError(t, stacks.Update(t.Context(), copied))
+
+			require.NoError(t, s.HandleBranchDeleted(t.Context(), branchDeletedEvent(t, BranchDeletedTrigger{Owner: "acme", Repo: "api", Branch: tt.deleted})))
+
+			_, err = stacks.GetByID(t.Context(), copied.ID)
+			if tt.gone {
+				require.ErrorIs(t, err, apperrs.ErrNotFound)
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
+}
+
 func TestCheckBranchDeployRules_HostnameTemplateRequiresGateway(t *testing.T) {
 	s, _, _ := newBranchTestService()
 	s.SetGatewayLookup(fakeGatewayLookup{networks: map[string]bool{"app-net": true}})
