@@ -270,6 +270,45 @@ func (q *Queries) ExportProject(ctx context.Context, id string) (ExportProjectRo
 	return i, err
 }
 
+const exportTicketFieldValues = `-- name: ExportTicketFieldValues :many
+SELECT v.ticket_id, f.name, v.value FROM ticket_field_values v JOIN ticket_fields f ON f.id = v.field_id
+WHERE v.ticket_id IN (SELECT value FROM json_each(?1)) AND f.project_id = ?2 AND f.removed = 0
+`
+
+type ExportTicketFieldValuesParams struct {
+	TicketIds interface{}
+	ProjectID string
+}
+
+type ExportTicketFieldValuesRow struct {
+	TicketID string
+	Name     string
+	Value    string
+}
+
+func (q *Queries) ExportTicketFieldValues(ctx context.Context, arg ExportTicketFieldValuesParams) ([]ExportTicketFieldValuesRow, error) {
+	rows, err := q.db.QueryContext(ctx, exportTicketFieldValues, arg.TicketIds, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportTicketFieldValuesRow
+	for rows.Next() {
+		var i ExportTicketFieldValuesRow
+		if err := rows.Scan(&i.TicketID, &i.Name, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportTicketLabels = `-- name: ExportTicketLabels :many
 SELECT ticket_id, label FROM ticket_labels WHERE ticket_id IN (SELECT value FROM json_each(?1))
 ORDER BY ticket_id, label

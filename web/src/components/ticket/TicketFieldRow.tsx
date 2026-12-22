@@ -25,6 +25,8 @@ interface TicketFieldRowProps {
 export const TicketFieldRow = ({ ticket, field, value }: TicketFieldRowProps) => {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
+  // What the draft started from: someone else's save while it is open is not this person's edit to undo.
+  const [opened, setOpened] = useState(value);
   const setValue = useSetTicketFieldValue();
   const Icon = kindIcons[field.kind];
   const text = field.kind === "date" && value ? formatDay(value) : value;
@@ -36,8 +38,11 @@ export const TicketFieldRow = ({ ticket, field, value }: TicketFieldRowProps) =>
 
   const onOpenChange = (next: boolean) => {
     setOpen(next);
-    if (next) setDraft(value);
-    if (!next && field.kind !== "choice") save(draft.trim());
+    if (next) {
+      setDraft(value);
+      setOpened(value);
+    }
+    if (!next && field.kind !== "choice" && draft.trim() !== opened) save(draft.trim());
   };
 
   const pick = (next: string) => {

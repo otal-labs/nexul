@@ -250,15 +250,20 @@ func (s *Service) ticketField(ctx context.Context, projectID, ref string) (*Fiel
 		}
 		fs = all
 	}
-	names := []string{}
-	for _, f := range fs {
-		if f.Removed {
-			continue
+	fs = slices.DeleteFunc(fs, func(f *Field) bool { return f.Removed })
+	name := strings.TrimSpace(ref)
+	// The exact name first: two names may differ only in the case of a letter the store's index does not fold.
+	for _, matches := range []func(*Field) bool{
+		func(f *Field) bool { return f.ID == ref || f.Name == name },
+		func(f *Field) bool { return strings.EqualFold(f.Name, name) },
+	} {
+		if i := slices.IndexFunc(fs, matches); i >= 0 {
+			return fs[i], nil
 		}
-		if f.ID == ref || strings.EqualFold(f.Name, strings.TrimSpace(ref)) {
-			return f, nil
-		}
-		names = append(names, f.Name)
+	}
+	names := make([]string, len(fs))
+	for i, f := range fs {
+		names[i] = f.Name
 	}
 	if len(names) == 0 {
 		return nil, fmt.Errorf("%w: the ticket's project has no custom fields", apperrs.ErrInvalid)
@@ -338,5 +343,5 @@ func fieldChanged(f *Field) eventbus.OutboxEvent {
 // ErrFieldName is a name another shown field of the project has; ErrFieldsFull a project at MaxFields.
 var (
 	ErrFieldName  = fmt.Errorf("%w: another field of the project has that name", apperrs.ErrConflict)
-	ErrFieldsFull = fmt.Errorf("%w: a project keeps at most %d fields, removed ones included; restore and rename a removed one", apperrs.ErrConflict, MaxFields)
+	ErrFieldsFull = fmt.Errorf("%w: a project keeps at most %d fields, removed ones included", apperrs.ErrConflict, MaxFields)
 )

@@ -4,9 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { TicketFieldRows } from "@/components/ticket/TicketFieldRows";
+import { ticketFieldFollower } from "@/hooks/TicketFieldHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { followFrame } from "@/test/followFrame";
 import { makeTicket } from "@/test/makeTicket";
-import { renderWithClient } from "@/test/renderWithClient";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 import { withOwner } from "@/test/viewer";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(), patch: vi.fn() }, errorMessage: vi.fn() }));
@@ -20,7 +22,7 @@ const answer = (fields: unknown[], values: unknown[]) =>
     withOwner((url: string) => Promise.resolve({ data: { "/api/ticket-fields": fields, "/api/tickets/t-1/fields": values }[url] ?? [] })),
   );
 
-const renderRows = () => renderWithClient(<TicketFieldRows ticket={makeTicket({ id: "t-1", project_id: "p-1" })} />);
+const renderRows = (client = testClient()) => renderWithClient(<TicketFieldRows ticket={makeTicket({ id: "t-1", project_id: "p-1" })} />, client);
 
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
@@ -49,6 +51,21 @@ describe("TicketFieldRows", () => {
     await user.click(screen.getByRole("button", { name: "Area: Web" }));
     await user.click(screen.getByRole("button", { name: "API" }));
     expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/fields", { field: "f-1", value: "API" });
+  });
+
+  it("leaves alone a value someone else saved while the field was open", async () => {
+    answer([field("f-2", "Customer", "text")], [{ field_id: "f-2", name: "Customer", kind: "text", value: "Acme" }]);
+    const user = userEvent.setup();
+    const client = testClient();
+    renderRows(client);
+
+    await user.click(await screen.findByRole("button", { name: "Customer: Acme" }));
+    answer([field("f-2", "Customer", "text")], [{ field_id: "f-2", name: "Customer", kind: "text", value: "Globex" }]);
+    await followFrame(ticketFieldFollower, "ticket.field_changed", { ticket: { id: "t-1" } }, client);
+    await screen.findByText("Globex");
+    await user.keyboard("{Escape}");
+
+    expect(api.patch).not.toHaveBeenCalled();
   });
 
   it("saves a text once, when it is done", async () => {

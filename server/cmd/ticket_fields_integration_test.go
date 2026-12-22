@@ -96,6 +96,18 @@ func TestTicketFields_AValueIsAChangeAndHidesWithItsField(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, [4]string{"field:Area", "", "Web", uWriter}, [4]string{hist.Changes[0].Field, hist.Changes[0].From, hist.Changes[0].To, hist.Changes[0].Actor.UserID})
 
+	upper, err := s.CreateField(owner, pGeneral, "ÉTAT", tickets.FieldText, nil)
+	require.NoError(t, err)
+	lower, err := s.CreateField(owner, pGeneral, "état", tickets.FieldText, nil)
+	require.NoError(t, err)
+	other, err := s.Create(owner, pGeneral, "Named in another case", "", "", "")
+	require.NoError(t, err)
+	_, err = s.SetFieldValue(owner, other.ID, "état", "neuf")
+	require.NoError(t, err)
+	named, err := s.FieldValues(owner, other.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []tickets.FieldValue{{FieldID: lower.ID, Name: "état", Kind: tickets.FieldText, Value: "neuf"}}, named, "the exact name wins over %s", upper.Name)
+
 	again, err := s.SetFieldValue(owner, tk.ID, area.ID, "Web")
 	require.NoError(t, err)
 	assert.Equal(t, stored.Revision, again.Revision, "the same value is no change")

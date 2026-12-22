@@ -25,6 +25,8 @@ interface ColorSwatchButtonProps extends Pick<ActionGate, "permission" | "projec
 export const ColorSwatchButton = ({ label, value, onChange, allowNone = true, permission, projectId, verb, pill }: ColorSwatchButtonProps) => {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
+  // What the draft started from: someone else's color saved while it is open is not this person's change to undo.
+  const [opened, setOpened] = useState(value);
   // A drag only previews; the color saves once, when the popover closes or a quick color is picked.
   const close = (color: string) => {
     setOpen(false);
@@ -77,10 +79,11 @@ export const ColorSwatchButton = ({ label, value, onChange, allowNone = true, pe
           onOpenChange={(next) => {
             if (next) {
               setDraft(value);
+              setOpened(value);
               setOpen(true);
               return;
             }
-            close(draft);
+            close(draft === opened ? value : draft);
           }}
         >
           <PopoverTrigger asChild>

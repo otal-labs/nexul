@@ -22,6 +22,9 @@ Decision: a project defines its own fields, `ticket_fields`, and a ticket holds 
 - **A value is a change like a label.** It raises the ticket's `revision`, is in its history as `field:` and the field's
   name, so a field named Status never reads as the status, and publishes `ticket.field_changed`. A field added, changed,
   removed or restored publishes `ticket_field.changed`.
+- **A merge copies no values.** They stay on the duplicate, where an un-merge finds them: filling the kept ticket's empty
+  fields would need every other duplicate's say in them recorded, as labels do (ADR 0265). A project export carries each
+  ticket's values by name, a removed field's left out.
 - **Who.** `projects:write` shapes the fields, as it does ticket types; `tickets:write` sets a value. No new permission.
 - **Agents.** `project_get` lists the fields and `project_update` `ticket_fields` changes them; `ticket_get` returns a
   ticket's `fields` by name and `ticket_update` `fields` sets them by name. The text was paid for by shortening the two

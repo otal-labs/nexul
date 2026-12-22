@@ -19,13 +19,18 @@ interface TicketDueRowProps {
 export const TicketDueRow = ({ ticket }: TicketDueRowProps) => {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(ticket.due_on);
+  // What the draft started from: someone else's save while it is open is not this person's edit to undo.
+  const [opened, setOpened] = useState(ticket.due_on);
   const setDueOn = useSetTicketDueOn();
   const text = ticket.due_on ? formatDay(ticket.due_on) : "No due date";
 
   const onOpenChange = (next: boolean) => {
     setOpen(next);
-    if (next) setDraft(ticket.due_on);
-    if (!next && draft !== ticket.due_on) setDueOn.mutate({ id: ticket.id, dueOn: draft });
+    if (next) {
+      setDraft(ticket.due_on);
+      setOpened(ticket.due_on);
+    }
+    if (!next && draft !== opened && draft !== ticket.due_on) setDueOn.mutate({ id: ticket.id, dueOn: draft });
   };
 
   // A half-typed date reads as empty; clearing has its own button, so a gap never saves.
