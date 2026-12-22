@@ -41,6 +41,7 @@ var mints = map[string]string{
 	"internal/platform/crypto/crypto.go:Encrypt":                       learnedAtMint,
 
 	"internal/automations/usecase.go:mintToken":            "prefix dat_",
+	"internal/automations/dryrun.go:DryRunService.Run":     "prefix dat_",
 	"internal/integrations/usecase.go:Service.Install":     "prefix dit_",
 	"internal/tickets/cireports.go:Service.SetCIReportsOn": "prefix nxci_",
 
@@ -71,6 +72,7 @@ var mints = map[string]string{
 	"internal/platform/crypto/random.go:Random":                       "no secret yet: its callers are listed, since sources names it",
 	"internal/platform/redact/known.go:newKnownSet":                   "not shown anywhere: the mask's own key",
 	"internal/runner/enrollment.go:Service.CreatePersonalEnrollment":  "no secret: an enrollment's name",
+	"internal/deploy/preview_login.go:newPreviewToken":                "not shown anywhere: any visitor of a closed preview is given one, so learning them would push out real secrets",
 	"internal/runner/fingerprints.go:Fingerprints.makeKey":            "not the server: a runner's own key",
 }
 
