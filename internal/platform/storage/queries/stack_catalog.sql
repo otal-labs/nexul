@@ -1,5 +1,6 @@
 -- name: ListStackCatalog :many
--- One row per given stack with what its scorecard and the catalog read, each derived from the records that hold it.
+-- One row per given stack with what its scorecard and the catalog read, each derived from the records that hold it. A role
+-- owns a stack only in its own workspace: one moved to another leaves it behind.
 SELECT s.id,
     COALESCE(o.owner_id, '') AS owner_id,
     COALESCE(u.login, ro.name, '') AS owner_login,
@@ -22,6 +23,7 @@ SELECT s.id,
 FROM stacks s
 LEFT JOIN stack_ownership o ON o.stack_id = s.id
 LEFT JOIN users u ON u.id = o.owner_id
-LEFT JOIN roles ro ON ro.id = o.owner_role_id
+LEFT JOIN projects pj ON pj.id = s.project_id
+LEFT JOIN roles ro ON ro.id = o.owner_role_id AND ro.workspace_id = pj.workspace_id
 WHERE s.id IN (SELECT value FROM json_each(sqlc.arg(stack_ids)))
 ORDER BY s.name, s.id;

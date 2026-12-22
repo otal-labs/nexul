@@ -2,6 +2,7 @@ package deploy_test
 
 import (
 	"context"
+	"database/sql"
 	"slices"
 	"testing"
 
@@ -57,7 +58,11 @@ func (noInstanceRead) RequireAnywhere(_ context.Context, action permissions.Acti
 
 func newCatalogRig(t *testing.T) *deploy.Service {
 	t.Helper()
-	db := migrated.DB(t)
+	return newCatalogRigOn(t, migrated.DB(t))
+}
+
+func newCatalogRigOn(t *testing.T, db *sql.DB) *deploy.Service {
+	t.Helper()
 	store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
 	svc := newService(t, store)
 	svc.SetCatalog(store.Stacks)
@@ -134,6 +139,34 @@ func TestCatalog_ScoresEachStackFromTheRecordsThatHoldIt(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, failing, 1)
 	assert.Equal(t, "s-bare", failing[0].ID)
+}
+
+// TestCatalog_AStackMovedToAnotherWorkspaceLeavesItsOwnerRoleBehind: nobody there holds the role, so it owns nothing, and
+// its name is the other workspace's to know, in a filter and a search too.
+func TestCatalog_AStackMovedToAnotherWorkspaceLeavesItsOwnerRoleBehind(t *testing.T) {
+	db := migrated.DB(t)
+	svc := newCatalogRigOn(t, db)
+	_, err := db.Exec(`INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('ws-acme', 'Acme', 'acme', 1, 1);
+		INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES ('project-acme', 'Shop', 'SHOP', 0, 'ws-acme', 1, 1);
+		UPDATE stacks SET project_id = 'project-acme' WHERE id = 's-other'`)
+	require.NoError(t, err)
+
+	entries, err := svc.Catalog(t.Context(), deploy.StackFilter{ProjectID: "project-acme"})
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Empty(t, entries[0].Owner)
+	assert.Contains(t, entries[0].Scorecard.Failing, deploy.RuleOwner)
+	for name, want := range map[string]struct {
+		f     deploy.StackFilter
+		total int
+	}{
+		"fails the owner rule":     {deploy.StackFilter{ProjectID: "project-acme", Failing: deploy.RuleOwner}, 1},
+		"found by the role's name": {deploy.StackFilter{ProjectID: "project-acme", Query: "web team"}, 0},
+	} {
+		p, err := svc.PageCatalog(t.Context(), want.f, paging.Window{Limit: 50})
+		require.NoError(t, err)
+		assert.Equal(t, want.total, p.Total, name)
+	}
 }
 
 // TestCatalog_ShowsTheBackupsRuleOnlyToWhoeverReadsTheInstance: whether backups are on is instance:read's to know.
