@@ -1360,6 +1360,27 @@ func TestHandleBackupAndRestoreEvents_TellTheInstanceOwners(t *testing.T) {
 	}
 }
 
+// TestHandleChecksPaused_TellsTheInstanceOwnersOnce: held alerts reach every Owner and nobody else, once however
+// often the event is delivered, with how many hostnames did not answer.
+func TestHandleChecksPaused_TellsTheInstanceOwnersOnce(t *testing.T) {
+	repo := newFakeNotifRepo()
+	s := newTestNotifService(repo, newFakeNotifUsers()).WithTokenAudience(fakeTokenAudience{owners: []string{"u1", "u2"}})
+	require.ErrorIs(t, HandleChecksPaused(t.Context(), s, notifEvFor(t, "instance.checks_paused", map[string]any{})), apperrs.ErrFatal)
+	ev := notifEvFor(t, "instance.checks_paused", map[string]any{"hostnames": 4, "unreachable": 3})
+
+	require.NoError(t, HandleChecksPaused(t.Context(), s, ev))
+	require.NoError(t, HandleChecksPaused(t.Context(), s, ev))
+
+	assert.Empty(t, repo.notifsFor("u3"))
+	for _, id := range []string{"u1", "u2"} {
+		require.Len(t, repo.notifsFor(id), 1, id)
+		n := repo.notifsFor(id)[0]
+		assert.Equal(t, KindChecksPaused, n.Kind)
+		assert.Equal(t, SubjectInstance, n.SubjectType)
+		assert.Contains(t, n.SubjectTitle, "3 of 4 did not answer")
+	}
+}
+
 // TestHandleMailDropped_TellsTheProjectsManagersOnce: a dropped-mail notice reaches who may change the project, once
 // however often it is delivered, naming the cap and nothing from the mail.
 func TestHandleMailDropped_TellsTheProjectsManagersOnce(t *testing.T) {

@@ -103,6 +103,8 @@
   "instance.backup_settings_changed",
   "instance.backup_started",
   "instance.branding_changed",
+  "instance.checks_paused",
+  "instance.checks_resumed",
   "instance.license_auto_refresh_changed",
   "instance.license_changed",
   "instance.play_traces_changed",

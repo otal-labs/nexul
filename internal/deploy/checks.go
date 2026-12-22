@@ -132,6 +132,8 @@ type CheckSaved struct {
 type StackChecks struct {
 	Checks    []*Check `json:"checks"`
 	Hostnames []string `json:"hostnames"`
+	// PausedSince is set while the episodes of unreachable uptime checks are held back, on any stack (ADR 0360).
+	PausedSince *time.Time `json:"paused_since,omitempty"`
 }
 
 // CheckEvent is the stack.check_failed and stack.check_recovered payload: an episode of a check opening or closing.
@@ -202,6 +204,11 @@ type CheckRepo interface {
 	// ResumeChecks runs once at start: a heartbeat waits a full period and grace from now, since no ping could land
 	// while the server was down, and an overdue uptime check is spread over the next minute instead of all at once.
 	ResumeChecks(ctx context.Context, now time.Time) error
+	// UptimeReach is the newest result of every enabled uptime check, on every stack.
+	UptimeReach(ctx context.Context) ([]CheckReach, error)
+	// CheckPause is the stretch kept, nil outside one; SetCheckPause replaces it, or forgets it when p is nil.
+	CheckPause(ctx context.Context) (*CheckPause, error)
+	SetCheckPause(ctx context.Context, p *CheckPause, evts ...eventbus.OutboxEvent) error
 }
 
 // SetChecks wires check storage, the probe and the instance's address the ping URL starts with; unset, a stack has no
@@ -209,6 +216,7 @@ type CheckRepo interface {
 func (s *Service) SetChecks(repo CheckRepo, probe Prober, instanceURL func(context.Context) (string, error)) {
 	s.checks, s.probe, s.instanceURL = repo, probe, instanceURL
 	s.checkWake = make(chan struct{}, 1)
+	s.unanswered = map[string]bool{}
 }
 
 // nudgeChecks wakes the scheduler after a check was added or changed, which may make one due sooner; the scheduler's
@@ -259,7 +267,15 @@ func (s *Service) ListChecks(ctx context.Context, stackID string) (*StackChecks,
 	if err != nil {
 		return nil, err
 	}
-	return &StackChecks{Checks: checks, Hostnames: hosts}, nil
+	out := &StackChecks{Checks: checks, Hostnames: hosts}
+	pause, err := s.checks.CheckPause(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if pause != nil && pause.EndedAt == nil {
+		out.PausedSince = &pause.Since
+	}
+	return out, nil
 }
 
 // stackHostnames are the hostnames the instance routes to the stack's containers, which are all an HTTP check may probe.
@@ -543,7 +559,12 @@ func (s *Service) DeleteCheck(ctx context.Context, stackID, checkID string) erro
 	if err != nil {
 		return err
 	}
-	return s.checks.DeleteCheck(ctx, c.ID, s.now().UTC(), s.checksChanged(place))
+	if err := s.checks.DeleteCheck(ctx, c.ID, s.now().UTC(), s.checksChanged(place)); err != nil {
+		return err
+	}
+	// One check fewer may end a pause.
+	s.nudgeChecks()
+	return nil
 }
 
 // RecordHeartbeat notes a ping on the check token belongs to. An unknown token, a switched-off check and a ping inside

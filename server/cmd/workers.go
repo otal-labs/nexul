@@ -61,6 +61,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	svc.dnsSvc.SetRunnerJoin(dnsRunnerJoinAdapter{handler: wsHandler})
 	svc.deploySvc.SetLogSource(deployLogSourceAdapter{handler: wsHandler})
 	svc.deploySvc.SetJobs(store.StackJobs, stackJobRunner{handler: wsHandler})
+	svc.deploySvc.SetMachineOnline(wsHandler.MachineOnline)
 	releaseClient := release.New(release.Config{
 		TokenSource: func(ctx context.Context) (string, error) {
 			return svc.connectorsSvc.AccessToken(ctx, "github")

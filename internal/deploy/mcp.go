@@ -236,6 +236,7 @@ type stackDetail struct {
 	Checks               []*Check         `json:"checks,omitempty"`
 	CheckHostnames       []string         `json:"check_hostnames,omitempty"`
 	Jobs                 []*StackJob      `json:"jobs,omitempty"`
+	ChecksPausedSince    *time.Time       `json:"checks_paused_since,omitempty"`
 	RecentDeploys        []deployResult   `json:"recent_deploys"`
 	BranchDeployments    []stackSummary   `json:"branch_deployments,omitempty"`
 	Logs                 *serviceLogs     `json:"logs,omitempty"`
@@ -537,7 +538,7 @@ func addScheduled(ctx context.Context, s *Service, stack *Stack, out *stackDetai
 		if err != nil {
 			return err
 		}
-		out.Checks, out.CheckHostnames = checks.Checks, checks.Hostnames
+		out.Checks, out.CheckHostnames, out.ChecksPausedSince = checks.Checks, checks.Hostnames, checks.PausedSince
 	}
 	if s.jobs == nil {
 		return nil

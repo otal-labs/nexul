@@ -43,8 +43,12 @@ export const useDeleteStackCheck = (stackId: string) =>
     done: "Check removed",
   });
 
-// A frame names the stack, so only its checks refetch: an add, a change, a status flip, an episode opening or closing.
-export const stackCheckFollower: LiveFollower = followEach(
-  ["stack.checks_changed", "stack.check_failed", "stack.check_recovered", "stack.check_certificate_expiring", "stack.check_switched_off"],
-  ({ stack_id }: { stack_id: string }, { client }) => client.invalidateQueries({ queryKey: [getStackChecksKey, stack_id] }),
-);
+// A frame names the stack, so only its checks refetch: an add, a change, a status flip, an episode opening or closing. A
+// pause holds every stack's.
+export const stackCheckFollower: LiveFollower = {
+  ...followEach(
+    ["stack.checks_changed", "stack.check_failed", "stack.check_recovered", "stack.check_certificate_expiring", "stack.check_switched_off"],
+    ({ stack_id }: { stack_id: string }, { client }) => client.invalidateQueries({ queryKey: [getStackChecksKey, stack_id] }),
+  ),
+  ...followEach(["instance.checks_paused", "instance.checks_resumed"], (_, { client }) => client.invalidateQueries({ queryKey: [getStackChecksKey] })),
+};

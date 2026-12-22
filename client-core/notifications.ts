@@ -33,6 +33,8 @@ export const NotificationKind = {
   MachineThresholdRecovered: "machine.threshold_recovered",
   DestinationSwitchedOff: "notification.destination_switched_off",
   BackupFailed: "instance.backup_failed",
+  // Alerts of unreachable uptime checks are held back, the server itself being the likely cause; told to the instance Owners.
+  ChecksPaused: "instance.checks_paused",
   // A project's docs mirror started failing to push; told to who set it up.
   DocsMirrorFailed: "doc.mirror.push_failed",
   RestoreChanged: "instance.restore_changed",
@@ -70,6 +72,8 @@ export const SubjectType = {
   Destination: "destination",
   // The backup's name.
   Backups: "backups",
+  // What about the instance, such as "checks".
+  Instance: "instance",
   // The token's id.
   Approval: "approval",
   // The project's id.

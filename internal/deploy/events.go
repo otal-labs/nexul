@@ -44,6 +44,10 @@ const (
 	// TopicJobSucceeded and TopicJobFailed are a run of a stack's job ending (ADR 0361).
 	TopicJobSucceeded = "stack.job_succeeded"
 	TopicJobFailed    = "stack.job_failed"
+	// TopicChecksPaused is the episodes of unreachable uptime checks being held back because the server itself seems unable
+	// to reach them (ADR 0360), and TopicChecksResumed the end of that.
+	TopicChecksPaused  = "instance.checks_paused"
+	TopicChecksResumed = "instance.checks_resumed"
 	// TopicChecksChanged is a stack's checks added, changed or removed, or one's status flipping; only open pages follow it.
 	TopicChecksChanged = "stack.checks_changed"
 	// TopicRunbooksChanged is a doc linked to or unlinked from a stack as a runbook; only open pages follow it.
@@ -89,6 +93,8 @@ func Topics() []eventbus.Topic {
 		{Name: TopicCheckRecovered, Payload: CheckEvent{}},
 		{Name: TopicCertificateExpiring, Payload: CertificateEvent{}},
 		{Name: TopicCheckSwitchedOff, Payload: CheckOffEvent{}},
+		{Name: TopicChecksPaused, Payload: ChecksPauseEvent{}},
+		{Name: TopicChecksResumed, Payload: ChecksPauseEvent{}},
 		{Name: TopicChecksChanged, Payload: ChecksChangedEvent{}},
 		{Name: TopicJobsChanged, Payload: JobsChangedEvent{}},
 		{Name: TopicJobSucceeded, Payload: JobRunEvent{}},

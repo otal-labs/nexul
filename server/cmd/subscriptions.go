@@ -294,6 +294,8 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 		mustSubscribe(ctx, bus, "notifications", topic, "", handledBy(svc.notifSvc, workspace.HandleCheckAlert))
 	}
 
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicChecksPaused, "", handledBy(svc.notifSvc, workspace.HandleChecksPaused))
+
 	for _, topic := range []string{runner.TopicThresholdCrossed, runner.TopicThresholdRecovered} {
 		mustSubscribe(ctx, bus, "notifications", topic, "", handledBy(svc.notifSvc, workspace.HandleMachineThreshold))
 	}

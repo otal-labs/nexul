@@ -300,6 +300,8 @@ var liveRules = map[string]liveRule{
 	deploy.TopicJobsChanged:            outageFrame,
 	deploy.TopicJobSucceeded:           outageFrame,
 	deploy.TopicJobFailed:              outageFrame,
+	deploy.TopicChecksPaused:           anywhere(permissions.StacksRead),
+	deploy.TopicChecksResumed:          anywhere(permissions.StacksRead),
 	deploy.TopicStatusPageChanged:      statusPageFrame,
 	deploy.TopicRuleFailing:            outageFrame,
 	deploy.TopicCampaignChanged:        campaignFrame,

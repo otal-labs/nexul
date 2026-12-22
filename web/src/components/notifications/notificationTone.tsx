@@ -14,6 +14,7 @@ export const notificationToneText: Partial<Record<NotificationKind, string>> = {
   [NotificationKind.CheckRecovered]: "text-success",
   [NotificationKind.CertificateExpiring]: "text-warning",
   [NotificationKind.CheckSwitchedOff]: "text-warning",
+  [NotificationKind.ChecksPaused]: "text-warning",
   [NotificationKind.ServiceRecovered]: "text-success",
   [NotificationKind.ErrorRateRecovered]: "text-success",
   [NotificationKind.PlayRunWaiting]: "text-warning",

@@ -6928,6 +6928,54 @@
       "changed_at"
     ]
   },
+  "instance.checks_paused": {
+    "type": "object",
+    "properties": {
+      "paused_since": {
+        "type": "string",
+        "description": "When the hold began.",
+        "format": "date-time"
+      },
+      "hostnames": {
+        "type": "integer",
+        "description": "Hostnames the uptime checks probe."
+      },
+      "unreachable": {
+        "type": "integer",
+        "description": "How many of them could not be reached though their machine is up."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "paused_since",
+      "hostnames",
+      "unreachable"
+    ]
+  },
+  "instance.checks_resumed": {
+    "type": "object",
+    "properties": {
+      "paused_since": {
+        "type": "string",
+        "description": "When the hold began.",
+        "format": "date-time"
+      },
+      "hostnames": {
+        "type": "integer",
+        "description": "Hostnames the uptime checks probe."
+      },
+      "unreachable": {
+        "type": "integer",
+        "description": "How many of them could not be reached though their machine is up."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "paused_since",
+      "hostnames",
+      "unreachable"
+    ]
+  },
   "instance.license_auto_refresh_changed": {
     "type": "object",
     "properties": {

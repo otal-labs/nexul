@@ -10,6 +10,15 @@ import (
 	"database/sql"
 )
 
+const clearStackCheckPause = `-- name: ClearStackCheckPause :exec
+DELETE FROM stack_check_pause WHERE id = 1
+`
+
+func (q *Queries) ClearStackCheckPause(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, clearStackCheckPause)
+	return err
+}
+
 const countStackChecksInWorkspace = `-- name: CountStackChecksInWorkspace :one
 SELECT COUNT(*) FROM stack_checks c
 JOIN stacks s ON s.id = c.stack_id
@@ -208,6 +217,22 @@ func (q *Queries) GetStackCheckByToken(ctx context.Context, tokenHash string) (S
 	return i, err
 }
 
+const getStackCheckPause = `-- name: GetStackCheckPause :one
+SELECT paused_at, ended_at FROM stack_check_pause WHERE id = 1
+`
+
+type GetStackCheckPauseRow struct {
+	PausedAt int64
+	EndedAt  sql.NullInt64
+}
+
+func (q *Queries) GetStackCheckPause(ctx context.Context) (GetStackCheckPauseRow, error) {
+	row := q.db.QueryRowContext(ctx, getStackCheckPause)
+	var i GetStackCheckPauseRow
+	err := row.Scan(&i.PausedAt, &i.EndedAt)
+	return i, err
+}
+
 const listStackChecks = `-- name: ListStackChecks :many
 SELECT id, stack_id, kind, name, hostname, path, token_hash, interval_seconds, grace_seconds, enabled, status, status_code, checked_at, next_run_at, fail_streak, ok_streak, failing_since, episode_id, cert_expires_at, cert_warned, history, created_at, updated_at FROM stack_checks WHERE stack_id = ? ORDER BY created_at, id
 `
@@ -259,6 +284,53 @@ func (q *Queries) ListStackChecks(ctx context.Context, stackID string) ([]StackC
 	return items, nil
 }
 
+const listUptimeReach = `-- name: ListUptimeReach :many
+SELECT c.id, c.stack_id, s.machine, c.hostname, c.status, c.fail_streak, c.failing_since
+FROM stack_checks c JOIN stacks s ON s.id = c.stack_id
+WHERE c.enabled = 1 AND c.kind = 'http' ORDER BY c.id
+`
+
+type ListUptimeReachRow struct {
+	ID           string
+	StackID      string
+	Machine      string
+	Hostname     string
+	Status       string
+	FailStreak   int64
+	FailingSince sql.NullInt64
+}
+
+func (q *Queries) ListUptimeReach(ctx context.Context) ([]ListUptimeReachRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUptimeReach)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUptimeReachRow
+	for rows.Next() {
+		var i ListUptimeReachRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StackID,
+			&i.Machine,
+			&i.Hostname,
+			&i.Status,
+			&i.FailStreak,
+			&i.FailingSince,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextStackCheckDue = `-- name: NextStackCheckDue :one
 SELECT MIN(next_run_at) FROM stack_checks WHERE enabled = 1
 `
@@ -280,6 +352,21 @@ WHERE enabled = 1 AND (kind = 'heartbeat' OR next_run_at < ?1)
 
 func (q *Queries) ResumeStackChecks(ctx context.Context, now int64) error {
 	_, err := q.db.ExecContext(ctx, resumeStackChecks, now)
+	return err
+}
+
+const setStackCheckPause = `-- name: SetStackCheckPause :exec
+INSERT INTO stack_check_pause (id, paused_at, ended_at) VALUES (1, ?, ?)
+ON CONFLICT (id) DO UPDATE SET paused_at = excluded.paused_at, ended_at = excluded.ended_at
+`
+
+type SetStackCheckPauseParams struct {
+	PausedAt int64
+	EndedAt  sql.NullInt64
+}
+
+func (q *Queries) SetStackCheckPause(ctx context.Context, arg SetStackCheckPauseParams) error {
+	_, err := q.db.ExecContext(ctx, setStackCheckPause, arg.PausedAt, arg.EndedAt)
 	return err
 }
 

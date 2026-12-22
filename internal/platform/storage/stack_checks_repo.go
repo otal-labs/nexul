@@ -162,6 +162,48 @@ func (r *StackChecksRepo) ResumeChecks(ctx context.Context, now time.Time) error
 	})
 }
 
+func (r *StackChecksRepo) UptimeReach(ctx context.Context) ([]deploy.CheckReach, error) {
+	rows, err := r.q.ListUptimeReach(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list uptime checks' newest results: %w", err)
+	}
+	out := make([]deploy.CheckReach, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, deploy.CheckReach{
+			CheckID: row.ID, StackID: row.StackID, Machine: row.Machine, Hostname: row.Hostname, Status: deploy.CheckStatus(row.Status),
+			FailStreak: int(row.FailStreak), Failing: row.FailingSince.Valid,
+		})
+	}
+	return out, nil
+}
+
+func (r *StackChecksRepo) CheckPause(ctx context.Context) (*deploy.CheckPause, error) {
+	row, err := r.q.GetStackCheckPause(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get the checks' pause: %w", err)
+	}
+	return &deploy.CheckPause{Since: time.Unix(row.PausedAt, 0).UTC(), EndedAt: unixPtrFromNull(row.EndedAt)}, nil
+}
+
+func (r *StackChecksRepo) SetCheckPause(ctx context.Context, p *deploy.CheckPause, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		write := q.ClearStackCheckPause
+		if p != nil {
+			write = func(ctx context.Context) error {
+				return q.SetStackCheckPause(ctx, sqlcgen.SetStackCheckPauseParams{PausedAt: p.Since.Unix(), EndedAt: nullUnixPtr(p.EndedAt)})
+			}
+		}
+		if err := write(ctx); err != nil {
+			return fmt.Errorf("set the checks' pause: %w", err)
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+}
+
 func toChecks(rows []sqlcgen.StackCheck) ([]*deploy.Check, error) {
 	out := make([]*deploy.Check, 0, len(rows))
 	for _, row := range rows {

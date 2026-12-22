@@ -84,7 +84,7 @@ opens or closes; and the probes themselves, at most 50 a minute per workspace.
 
 The limit: when the server's own way out fails, every uptime check of a workspace reads unreachable together and each
 opens its own episode, ticket and notice within three minutes. Holding a pass where most probes failed and telling the
-owners once instead needs an owner notice and a pause state of its own; it is NEXUL-272.
+owners once instead needs an owner notice and a pause state of its own; it is NEXUL-272, built in ADR 0360.
 
 Rejected: a probe per runner (it would need a new frame, and a check from the stack's own machine proves less), a row
 per result kept for a week (a table that grows with the probes for a strip nobody reads past half an hour), TCP, DNS and

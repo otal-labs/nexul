@@ -130,6 +130,8 @@ export interface EventPayloads {
   "instance.backup_settings_changed": { "enabled": boolean; "bucket": string; "keep": number; "removed": boolean; "changed_by": string; "changed_at": string; };
   "instance.backup_started": { "id": string; "name": string; "status": "running" | "completed" | "failed"; "origin": "schedule" | "manual"; "size_bytes": number; "error": string; "started_by": string; "started_at": string; };
   "instance.branding_changed": { "cleared": boolean; "changed_by": string; "changed_at": string; };
+  "instance.checks_paused": { "paused_since": string; "hostnames": number; "unreachable": number; };
+  "instance.checks_resumed": { "paused_since": string; "hostnames": number; "unreachable": number; };
   "instance.license_auto_refresh_changed": { "enabled": boolean; "changed_by": string; "changed_at": string; };
   "instance.license_changed": { "licensee": string; "features": string[]; "expires_at"?: string; "removed": boolean; "changed_by": string; "changed_at": string; };
   "instance.play_traces_changed": { "enabled": boolean; "changed_by": string; };
@@ -430,6 +432,8 @@ export const TOPICS: Topic[] = [
   "instance.backup_settings_changed",
   "instance.backup_started",
   "instance.branding_changed",
+  "instance.checks_paused",
+  "instance.checks_resumed",
   "instance.license_auto_refresh_changed",
   "instance.license_changed",
   "instance.play_traces_changed",
@@ -728,6 +732,8 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "instance.backup_settings_changed": {"enabled":false,"bucket":"fixture-bucket","keep":1,"removed":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.backup_started": {"id":"fixture-id","name":"fixture-name","status":"running","origin":"schedule","size_bytes":1,"error":"fixture-error","started_by":"fixture-started_by","started_at":"2026-01-01T00:00:00Z"},
   "instance.branding_changed": {"cleared":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
+  "instance.checks_paused": {"paused_since":"2026-01-01T00:00:00Z","hostnames":1,"unreachable":1},
+  "instance.checks_resumed": {"paused_since":"2026-01-01T00:00:00Z","hostnames":1,"unreachable":1},
   "instance.license_auto_refresh_changed": {"enabled":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.license_changed": {"licensee":"fixture-licensee","features":["fixture-features"],"expires_at":"2026-01-01T00:00:00Z","removed":false,"changed_by":"fixture-changed_by","changed_at":"2026-01-01T00:00:00Z"},
   "instance.play_traces_changed": {"enabled":false,"changed_by":"fixture-changed_by"},

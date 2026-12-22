@@ -98,7 +98,12 @@ type Service struct {
 	jobRunner    JobRunner
 	jobWake      chan struct{}
 	// jobsFrom is when this process began to run jobs: one due earlier was missed by no fault of its runner.
-	jobsFrom time.Time
+	jobsFrom      time.Time
+	machineOnline func(machine string) bool
+	// unanswered and settleFrom are the scheduler's own: the uptime checks nothing answered since episodes were last
+	// settled, and when they are first settled after a start.
+	unanswered map[string]bool
+	settleFrom time.Time
 	// outageMu serializes outage changes with the recovery timers; recoveries are the steady-state waits in flight.
 	outageMu   sync.Mutex
 	recoveries map[string]*recovery
