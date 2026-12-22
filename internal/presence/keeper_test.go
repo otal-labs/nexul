@@ -2,8 +2,10 @@ package presence
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -487,6 +489,17 @@ func (l *stateLog) all() []string {
 	return slices.Clone(l.changes)
 }
 
+// of is what the listener was told of one computer, in order.
+func (l *stateLog) of(computerID string) []string {
+	var out []string
+	for _, change := range l.all() {
+		if state, ok := strings.CutPrefix(change, "u1/"+computerID+"="); ok {
+			out = append(out, state)
+		}
+	}
+	return out
+}
+
 func TestKeeper_StateChanges_ReachTheListenerOncePerChange(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		sessions := &sessionsFunc{}
@@ -509,6 +522,48 @@ func TestKeeper_StateChanges_ReachTheListenerOncePerChange(t *testing.T) {
 		k.Refresh("u1")
 		synctest.Wait()
 		assert.Equal(t, "u1/c1=", log.all()[len(log.all())-1], "an unpaired computer is no longer held")
+
+		k.Disconnected("u1")
+		time.Sleep(testLinger)
+	})
+}
+
+// TestKeeper_StatesReachTheListenerInTheOrderTheyHappened: a browser keeps the last state it is told, so a late
+// "connecting" would leave a connected computer reading as still connecting until its connection next drops.
+func TestKeeper_StatesReachTheListenerInTheOrderTheyHappened(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var held, repaired []pairing.Computer
+		for i := range 20 {
+			c := computer(fmt.Sprintf("c%d", i))
+			held = append(held, c)
+			c.BearerToken += "-new"
+			repaired = append(repaired, c)
+		}
+		sessions := &sessionsFunc{}
+		sessions.set(held...)
+		t3 := newFakeT3()
+		log := &stateLog{}
+		k := New(Config{Sessions: sessions.list, Harnesses: harnesstest.Registry(&harnesstest.Client{HoldFn: t3.hold}), Linger: testLinger, OnState: log.record})
+		k.Connected("u1")
+		synctest.Wait()
+		for _, c := range held {
+			require.Equal(t, []string{StateConnecting, StateConnected}, log.of(c.ID), c.ID)
+		}
+
+		// Each computer is paired again just as its old connection drops.
+		sessions.set(repaired...)
+		k.Refresh("u1")
+		for _, c := range held {
+			t3.conn(c.ID).dropServerSide()
+		}
+		synctest.Wait()
+		time.Sleep(initialBackoff)
+		synctest.Wait()
+		for _, c := range held {
+			told := log.of(c.ID)
+			require.Equal(t, StateConnected, k.Status("u1")[c.ID], c.ID)
+			require.Equal(t, StateConnected, told[len(told)-1], "%s: %v", c.ID, told)
+		}
 
 		k.Disconnected("u1")
 		time.Sleep(testLinger)
