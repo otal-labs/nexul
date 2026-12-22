@@ -162,6 +162,28 @@ func TestService_ReconcileExposures_RedeployedGatewayGetsItsRoutesBack(t *testin
 	assert.Contains(t, joiner.routes[0].Routes, "web.example.com")
 }
 
+// TestService_ReconcileExposures_RedeployedGatewayJoinsItsNetworksAgain: the new container is on its home network alone, so
+// every site on another network would answer 502 until its own next deploy.
+func TestService_ReconcileExposures_RedeployedGatewayJoinsItsNetworksAgain(t *testing.T) {
+	for _, kind := range []GatewayKind{GatewayProxy, GatewayTunnel} {
+		t.Run(string(kind), func(t *testing.T) {
+			repo, joiner := newFakeRepo(), &fakeRunnerJoiner{}
+			s := newGatewayServiceWithJoiner(repo, newFakeTunnelProvider(), &fakeProvisioner{}, newFakeContainerLookup(), joiner)
+			now := time.Now().UTC()
+			require.NoError(t, repo.SaveGateway(t.Context(), Gateway{
+				ID: "gw", Kind: kind, Machine: "host1", DockerNetwork: "web", Networks: []string{"web", "shop_default"}, ServiceID: "s-gw", CreatedAt: now, UpdatedAt: now,
+			}))
+
+			deployed := ExposureTarget{ContainerID: "gwc", Name: "gw-new", StackID: "s-gw", Machine: "host1", Networks: []string{"web"}, Running: true}
+			require.NoError(t, s.ReconcileExposures(t.Context(), []ExposureTarget{deployed}))
+
+			require.Len(t, joiner.calls, 1)
+			assert.Equal(t, "gw-new", joiner.calls[0].GatewayContainer)
+			assert.Equal(t, []string{"web", "shop_default"}, joiner.calls[0].Networks)
+		})
+	}
+}
+
 // TestService_SyncMachineRoutes_OneFramePerProxyGatewayOnTheMachine: a runner connecting gets the current routes of each
 // proxy gateway on its machine, none for a tunnel gateway, and nothing for a machine that has no gateway.
 func TestService_SyncMachineRoutes_OneFramePerProxyGatewayOnTheMachine(t *testing.T) {

@@ -124,17 +124,25 @@ func (s *Service) SyncMachineRoutes(ctx context.Context, machine string) error {
 	return nil
 }
 
-// syncGatewayOf re-sends the routes of the proxy gateway whose backing stack is target's, after a deploy replaced its
-// container with one that carries only the base config; the container is the one the deploy just reported.
+// syncGatewayOf gives the gateway whose backing stack is target's back what a deploy that replaced its container dropped:
+// the networks exposures had it join, and a proxy gateway's routes; the container is the one the deploy just reported.
 func (s *Service) syncGatewayOf(ctx context.Context, target *ExposureTarget) error {
 	gateways, err := s.repo.ListGateways(ctx)
 	if err != nil {
 		return fmt.Errorf("list gateways: %w", err)
 	}
 	for _, g := range gateways {
-		if g.Kind == GatewayProxy && g.ServiceID == target.StackID {
+		if g.ServiceID != target.StackID {
+			continue
+		}
+		if s.runnerJoin != nil && target.Name != "" {
+			//nolint:errcheck // Best-effort like every join: a network that is gone fails alone, and its stack's next deploy joins it.
+			_ = s.runnerJoin.JoinNetworks(ctx, g.Machine, target.Name, g.Networks)
+		}
+		if g.Kind == GatewayProxy {
 			return s.sendProxyRoutes(ctx, g, target.Name)
 		}
+		return nil
 	}
 	return nil
 }
