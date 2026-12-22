@@ -59,7 +59,7 @@ func stackFixture(t *testing.T) (*Service, *Stack, *fakeRepo) {
 	in.Mounts = []string{"/srv:/srv"}
 	in.Command = []string{"serve"}
 	in.BuildSource = &BuildSource{RepoOwner: "acme", RepoName: "api", Branch: "main", Dockerfile: "Dockerfile"}
-	in.BranchDeployRules = []BranchDeployRule{{Pattern: "dev", DockerNetwork: "qa", NameSuffix: "qa", Overrides: map[string]string{"DB": "postgres://qa"}}}
+	in.BranchDeployRules = []BranchDeployRule{{Pattern: "dev", DockerNetwork: "qa", NameSuffix: "qa", HostnameTemplate: "qa.example.com", Port: 8080, ExposeAll: true, Overrides: map[string]string{"DB": "postgres://qa"}}}
 	created, err := s.CreateStack(t.Context(), in, map[string]Declared{"api": {Image: "img"}})
 	require.NoError(t, err)
 	return s, created, repo
@@ -439,6 +439,16 @@ func TestStackUpdate_Patches(t *testing.T) {
 			require.Len(t, after.BranchDeployRules, 1)
 			assert.Equal(t, "qa2", after.BranchDeployRules[0].DockerNetwork)
 			assert.Equal(t, map[string]string{"DB": "postgres://qa"}, after.BranchDeployRules[0].Overrides)
+		}},
+		{"a rule without a port or expose_all keeps them", `"branch_deploy_rules":[{"pattern":"dev","docker_network":"qa","name_suffix":"qa","hostname_template":"new.example.com"}]`, func(t *testing.T, _, after *Stack) {
+			assert.Equal(t, 8080, after.BranchDeployRules[0].Port)
+			assert.True(t, after.BranchDeployRules[0].ExposeAll)
+		}},
+		{"expose_all false switches it off", `"branch_deploy_rules":[{"pattern":"dev","docker_network":"qa","name_suffix":"qa","hostname_template":"qa.example.com","expose_all":false}]`, func(t *testing.T, _, after *Stack) {
+			assert.False(t, after.BranchDeployRules[0].ExposeAll)
+		}},
+		{"a rule that gives up its hostname gives up expose_all", `"branch_deploy_rules":[{"pattern":"dev","docker_network":"qa","name_suffix":"qa"}]`, func(t *testing.T, _, after *Stack) {
+			assert.False(t, after.BranchDeployRules[0].ExposeAll)
 		}},
 		{"empty overrides clear them", `"branch_deploy_rules":[{"pattern":"dev","docker_network":"qa","name_suffix":"qa","overrides":{}}]`, func(t *testing.T, _, after *Stack) {
 			assert.Empty(t, after.BranchDeployRules[0].Overrides)

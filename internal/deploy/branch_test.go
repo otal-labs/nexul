@@ -409,6 +409,51 @@ func TestHandlePush_APortNobodyClaims_IsRefusedOnce(t *testing.T) {
 	}
 }
 
+// A person who gave the copy its hostname by hand knew the service; the push leaves it and does not fail over the port.
+func TestHandlePush_AHostnameTheCopyAlreadyHasAnswersForItsPort(t *testing.T) {
+	s, stacks, _ := newBranchTestService()
+	exposures := newFakeExposureManager()
+	s.SetExposureManager(exposures)
+	base, _ := shopStack(t, s, stacks, BranchDeployRule{Pattern: "feature/*", DockerNetwork: "edge", HostnameTemplate: "{branch}.example.com", Port: 3000})
+	push := pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/x", SHA: "sha1"})
+	require.ErrorIs(t, s.HandlePush(t.Context(), push), apperrs.ErrFatal, "nobody can say whose port it is")
+	copies, err := s.ListBranchDeployments(t.Context(), base.ID)
+	require.NoError(t, err)
+	services, err := s.services.ListByStack(t.Context(), copies[0].ID)
+	require.NoError(t, err)
+	for _, c := range services {
+		if c.Name == "web" {
+			exposures.exposures[copies[0].ID] = []HostnameRoute{{Hostname: "x.example.com", ContainerID: c.ID, Port: 8000}}
+		}
+	}
+
+	require.NoError(t, s.HandlePush(t.Context(), push))
+	assert.Equal(t, map[string]string{"x.example.com": "web:8000"}, routesByService(t, s, exposures, copies[0]))
+}
+
+// Two services can come down to one hostname; the first keeps it on every push, and the push names the clash once.
+func TestHandlePush_TwoServicesThatComeDownToOneHostname_TheFirstKeepsIt(t *testing.T) {
+	s, stacks, _ := newBranchTestService()
+	exposures := newFakeExposureManager()
+	s.SetExposureManager(exposures)
+	base, ids := shopStack(t, s, stacks, BranchDeployRule{Pattern: "feature/*", DockerNetwork: "edge", HostnameTemplate: "{branch}.example.com", Port: 3000, ExposeAll: true})
+	routes := []HostnameRoute{{Hostname: "shop.example.com", ContainerID: ids["web"], Port: 3000}}
+	for i, name := range []string{"admin_ui", "admin-ui", "admin.ui"} {
+		require.NoError(t, s.services.Create(t.Context(), &Container{ID: name, StackID: base.ID, Name: name, Status: ServiceStatusHealthy}))
+		routes = append(routes, HostnameRoute{Hostname: name + ".example.com", ContainerID: name, Port: 9000 + i})
+	}
+	exposures.exposures[base.ID] = routes
+	for _, sha := range []string{"sha1", "sha2"} {
+		err := s.HandlePush(t.Context(), pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/x", SHA: sha}))
+		require.ErrorIs(t, err, apperrs.ErrFatal)
+		assert.Equal(t, 1, strings.Count(err.Error(), "x-admin-ui.example.com"))
+		copies, lerr := s.ListBranchDeployments(t.Context(), base.ID)
+		require.NoError(t, lerr)
+		assert.Equal(t, map[string]string{"x.example.com": "web:3000", "x-admin-ui.example.com": "admin_ui:9000"}, routesByService(t, s, exposures, copies[0]))
+		assert.Len(t, exposures.exposures[copies[0].ID], 2)
+	}
+}
+
 func TestHandleBranchDeleted_TearsDownDerivedClone(t *testing.T) {
 	s, stacks, _ := newBranchTestService()
 	exposures := newFakeExposureManager()

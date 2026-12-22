@@ -620,7 +620,7 @@ type branchRuleIn struct {
 	DockerNetwork    string            `json:"docker_network" jsonschema:"The docker network it joins."`
 	HostnameTemplate string            `json:"hostname_template,omitempty" jsonschema:"Its hostname, such as {branch}.example.com, the branch as a label. Needs port and a gateway on the network."`
 	Port             int               `json:"port,omitzero" jsonschema:"The container port it exposes."`
-	ExposeAll        bool              `json:"expose_all,omitzero" jsonschema:"Clones: a hostname per exposed service, such as x-api."`
+	ExposeAll        *bool             `json:"expose_all,omitempty" jsonschema:"Clones: a hostname per exposed service, such as x-api."`
 	NameSuffix       string            `json:"name_suffix,omitempty" jsonschema:"Exact patterns: deploys a clone, <stack>-<suffix>, not in place."`
 	Overrides        map[string]string `json:"overrides,omitempty" jsonschema:"Env values that replace the stack's; clones only. On stack_update, omit to keep the rule's, {} clears them."`
 }
@@ -865,7 +865,7 @@ type stackUpdated struct {
 func stackUpdateTool(s *Service) mcptool.Tool {
 	return mcptool.New("stack_update", "Update stack",
 		"Changes a stack's definition. Env changes go through set and unset; branch_deploy_rules replaces the whole "+
-			"list, and a rule sent without overrides keeps the overrides of the rule with the same pattern. "+
+			"list, but a rule sent without overrides, port or expose_all keeps those of the rule with its pattern. "+
 			"crash_tickets, crash_notice_conversation_id and error_rate set up crash tickets, channel notices, and the "+
 			"5xx-rate rule; watching starts or stops your own notices and alone needs only read access. It does not "+
 			"redeploy: use stack_deploy.",
@@ -1069,25 +1069,33 @@ func patchBuildSource(cur *BuildSource, p *buildSourcePatchIn) *BuildSource {
 	return &bs
 }
 
-// toBranchRules converts rule inputs; a rule sent without overrides keeps those of the current rule with its pattern.
+// toBranchRules converts rule inputs; a rule sent without overrides, port or expose_all keeps those of the current rule
+// with its pattern, where they still apply.
 func toBranchRules(in []branchRuleIn, cur []BranchDeployRule) []BranchDeployRule {
 	if in == nil {
 		return nil
 	}
-	kept := make(map[string]map[string]string, len(cur))
+	kept := make(map[string]BranchDeployRule, len(cur))
 	for _, r := range cur {
-		kept[r.Pattern] = r.Overrides
+		kept[r.Pattern] = r
 	}
 	out := make([]BranchDeployRule, 0, len(in))
 	for _, r := range in {
-		rule := BranchDeployRule{
+		rule, was := BranchDeployRule{
 			Pattern: r.Pattern, DockerNetwork: r.DockerNetwork, HostnameTemplate: r.HostnameTemplate,
-			Port: r.Port, ExposeAll: r.ExposeAll, NameSuffix: r.NameSuffix, Overrides: r.Overrides,
+			Port: r.Port, NameSuffix: r.NameSuffix, Overrides: r.Overrides,
+		}, kept[r.Pattern]
+		if rule.Port == 0 && rule.HostnameTemplate != "" {
+			rule.Port = was.Port
 		}
-		// Only a rule that deploys its own copy can carry overrides, so an in-place rule drops the stored ones.
+		// Only a rule that deploys its own copy can carry the rest, so an in-place rule drops the stored ones.
 		if rule.Overrides == nil && rule.DerivesClone() {
-			rule.Overrides = kept[r.Pattern]
+			rule.Overrides = was.Overrides
 		}
+		if rule.HostnameTemplate != "" && rule.DerivesClone() {
+			rule.ExposeAll = was.ExposeAll
+		}
+		set(&rule.ExposeAll, r.ExposeAll)
 		out = append(out, rule)
 	}
 	return out

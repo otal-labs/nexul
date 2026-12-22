@@ -14,7 +14,12 @@ service and port the base has a hostname for gets one on the copy, named after t
   under `/api`.
 - **The name stays one label deep**, so the certificate and DNS that cover `x.example.com` cover its siblings. A branch
   named `x-api` can want the same name; the first keeps it and the other's push is refused by name.
-- **A port nobody claims is refused once**, not retried: a retry would deploy the copy again each time.
+- **A copy's address is offered to a tester only while the copy holds it.** The rule names a hostname, but the main stack or
+  another copy may have it, and a tester, an agent above all, must never be sent there. The ticket then has no address and
+  says why.
+- **Two services that come down to one hostname** leave it to the first, on every push, and the push names the clash.
+- **A port nobody claims is refused once**, not retried, since a retry would deploy the copy again each time, unless a
+  person has already given the copy the hostname.
 - **A person's own hostname on a copy is left alone**, and a copy made earlier has its dead hostname mended by its next
   push.
 

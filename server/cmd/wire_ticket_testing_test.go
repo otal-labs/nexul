@@ -10,6 +10,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
@@ -34,6 +35,16 @@ func TestIntegration_TicketTesting(t *testing.T) {
 		CreatedAt:         now, UpdatedAt: now,
 	}))
 
+	require.NoError(t, s.Stacks.Create(ctx, &deploy.Stack{
+		ID: "st-copy", ProjectID: "project-general", Name: "web-feature-login", Slug: "web-feature-login", Machine: "m1", Strategy: deploy.StrategyRun,
+		DockerNetwork: "qa_net", DerivedFrom: "st-1", Branch: "feature/login", CreatedAt: now, UpdatedAt: now,
+	}))
+	require.NoError(t, s.Services.Create(ctx, &deploy.Container{ID: "c-copy", StackID: "st-copy", Name: "web-feature-login"}))
+	require.NoError(t, s.DNS.SaveGateway(ctx, dns.Gateway{ID: "gw", Kind: dns.GatewayProxy, Machine: "m1", DockerNetwork: "qa_net", CreatedAt: now, UpdatedAt: now}))
+	exposure := dns.Exposure{ID: "e-login", GatewayID: "gw", Hostname: "login.example.com", ServiceID: "c-copy", Service: "web-feature-login", Port: 80, CreatedAt: now, UpdatedAt: now}
+	deploySvc := deploy.NewService(s.Deploys, s.Stacks, s.Services, deployProjectStore{projects: s.Projects})
+	deploySvc.SetExposureManager(deployExposureAdapter{dns: dns.NewService(dns.Config{Repo: s.DNS})})
+
 	chatSvc := chat.NewService(s.Chat, allowTickets{})
 	chatSvc.SetGate(allowTickets{})
 	svc := tickets.NewService(s.Tickets, s.Statuses, workspaceUserStore{users: s.Users})
@@ -41,13 +52,19 @@ func TestIntegration_TicketTesting(t *testing.T) {
 	svc.SetTesting(tickets.Testing{
 		Stages:  ticketStages{statuses: s.Statuses},
 		Threads: ticketThreads{chat: chatSvc, projects: s.Projects},
-		Targets: ticketTestTargets{deploy: deploy.NewService(s.Deploys, s.Stacks, s.Services, deployProjectStore{projects: s.Projects})},
+		Targets: ticketTestTargets{deploy: deploySvc},
 	})
 	tk, err := svc.Create(ctx, "project-general", "Login page", "", "", "")
 	require.NoError(t, err)
 	require.NoError(t, svc.LinkBranch(ctx, tk.ID, "otal", "app", "feature/login"))
 	_, err = svc.UpdateStatus(ctx, tk.ID, "qa")
 	require.NoError(t, err)
+
+	refused, err := svc.TestTarget(ctx, tk.ID)
+	require.NoError(t, err)
+	assert.Empty(t, refused.URL, "nothing leads there yet")
+	assert.Contains(t, refused.Reason, "login.example.com does not lead to the copy of feature/login")
+	require.NoError(t, s.DNS.SaveExposure(ctx, exposure))
 
 	target, err := svc.TestTarget(ctx, tk.ID)
 	require.NoError(t, err)

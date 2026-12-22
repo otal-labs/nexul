@@ -147,6 +147,8 @@ export interface TestTarget {
   branch?: string;
   deploy_id?: string;
   commit?: string;
+  // Why a branch rule's address is not offered, when there is no url.
+  reason?: string;
 }
 
 // Never a fallback to production; each surface ends it with where that rule is added.

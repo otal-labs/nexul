@@ -198,19 +198,55 @@ func (s *Service) ensureBranchExposure(ctx context.Context, base, target *Stack,
 	if err != nil {
 		return err
 	}
-	main := serviceOnPort(containers, routes, rule.Port)
+	hostname := strings.ReplaceAll(rule.HostnameTemplate, "{branch}", rule.HostnameLabel(branch))
+	main, port := serviceOnPort(containers, routes, rule.Port), rule.Port
+	if main == nil {
+		// Someone may have given the copy this hostname by hand, and knew which service it is for.
+		own, err := s.ownRoute(ctx, target, hostname)
+		if err != nil {
+			return err
+		}
+		if own != nil {
+			port = own.Port
+			main = containers[slices.IndexFunc(containers, func(c *Container) bool { return c.ID == own.ContainerID })]
+		}
+	}
 	if main == nil {
 		return apperrs.Fatal(fmt.Errorf("%w: cannot tell which service of %s listens on port %d; give that service a hostname on %s first", apperrs.ErrInvalid, target.Name, rule.Port, base.Name))
 	}
-	hostname := strings.ReplaceAll(rule.HostnameTemplate, "{branch}", rule.HostnameLabel(branch))
-	want := []HostnameRoute{{Hostname: hostname, ContainerID: main.ID, Port: rule.Port}}
+	want := []HostnameRoute{{Hostname: hostname, ContainerID: main.ID, Port: port}}
+	var clash error
 	if rule.ExposeAll && rule.DerivesClone() {
-		want = append(want, otherRoutes(containers, routes, main, rule.Port, hostname)...)
+		var others []HostnameRoute
+		others, clash = otherRoutes(containers, routes, main, port, hostname)
+		want = append(want, others...)
 	}
 	if err := s.exposures.EnsureExposures(ctx, target, rule.DockerNetwork, want); err != nil {
 		return fmt.Errorf("expose %s at %s: %w", target.Name, hostname, err)
 	}
-	return nil
+	return clash
+}
+
+// ownRoute is hostname's route to one of stack's services that runs, nil when it leads anywhere else.
+func (s *Service) ownRoute(ctx context.Context, stack *Stack, hostname string) (*HostnameRoute, error) {
+	if s.exposures == nil {
+		return nil, nil
+	}
+	routes, err := s.exposures.HostnamesOf(ctx, stack.ID)
+	if err != nil {
+		return nil, fmt.Errorf("hostnames of %s: %w", stack.Name, err)
+	}
+	containers, err := s.runnable(ctx, stack)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(routes, func(r HostnameRoute) bool {
+		return strings.EqualFold(r.Hostname, hostname) && slices.ContainsFunc(containers, func(c *Container) bool { return c.ID == r.ContainerID })
+	})
+	if i < 0 {
+		return nil, nil
+	}
+	return &routes[i], nil
 }
 
 // serviceRoute is a hostname's service and port on the base stack; a run stack's one service is "", since its copy's has
@@ -297,26 +333,41 @@ func listensOn(c *Container, port int) bool {
 	})
 }
 
+// maxServiceSuffix leaves room for the branch in a label that also names a service and a port.
+const maxServiceSuffix = 40
+
 // otherRoutes is a hostname for each service and port routes holds beside main's, named after hostname and the service.
-func otherRoutes(containers []*Container, routes []serviceRoute, main *Container, port int, hostname string) []HostnameRoute {
+// Where two come down to one, the first keeps it, and the error names each such hostname once.
+func otherRoutes(containers []*Container, routes []serviceRoute, main *Container, port int, hostname string) ([]HostnameRoute, error) {
 	var out []HostnameRoute
+	var clashes []string
 	taken := map[string]bool{main.Name: true}
 	for _, r := range routes {
 		c := containerNamed(containers, r.service)
 		if c == nil || (c.ID == main.ID && r.port == port) {
 			continue
 		}
-		suffix := Slug(c.Name, dnsLabelMaxLen)
+		suffix := Slug(c.Name, maxServiceSuffix)
 		if taken[c.Name] {
 			suffix = strconv.Itoa(r.port)
 			if c.ID != main.ID {
-				suffix = Slug(c.Name, dnsLabelMaxLen) + "-" + suffix
+				suffix = Slug(c.Name, maxServiceSuffix) + "-" + suffix
 			}
 		}
 		taken[c.Name] = true
-		out = append(out, HostnameRoute{Hostname: besideHostname(hostname, suffix), ContainerID: c.ID, Port: r.port})
+		beside := besideHostname(hostname, suffix)
+		if slices.ContainsFunc(out, func(o HostnameRoute) bool { return o.Hostname == beside }) {
+			if !slices.Contains(clashes, beside) {
+				clashes = append(clashes, beside)
+			}
+			continue
+		}
+		out = append(out, HostnameRoute{Hostname: beside, ContainerID: c.ID, Port: r.port})
 	}
-	return out
+	if len(clashes) > 0 {
+		return out, apperrs.Fatal(fmt.Errorf("%w: more than one service comes down to %s, which stays with the first; rename the others", apperrs.ErrConflict, strings.Join(clashes, ", ")))
+	}
+	return out, nil
 }
 
 // besideHostname puts suffix after hostname's first label, cut to fit one: x.example.com and api is x-api.example.com, which
@@ -324,7 +375,7 @@ func otherRoutes(containers []*Container, routes []serviceRoute, main *Container
 func besideHostname(hostname, suffix string) string {
 	label, rest, _ := strings.Cut(hostname, ".")
 	if room := dnsLabelMaxLen - len(suffix) - 1; len(label) > room {
-		label = strings.TrimRight(label[:max(room, 0)], "-")
+		label = strings.TrimRight(label[:room], "-")
 	}
 	return label + "-" + suffix + "." + rest
 }

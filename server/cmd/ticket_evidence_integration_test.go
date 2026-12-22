@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/codereview"
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/dns"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -352,7 +353,8 @@ func TestIntegration_TicketEvidence_ATestResultNamesTheDeployItWasMadeAgainst(t 
 		CreatedAt:         time.Now(), UpdatedAt: time.Now(),
 	}))
 	require.NoError(t, f.svc.ticketsSvc.LinkBranch(owner, id, "acme", "app", "feature/login"))
-	// The hostname step needs a gateway on the network, which has nothing to do with what was tested.
+	require.NoError(t, f.store.DNS.SaveGateway(ctx, dns.Gateway{ID: "gw", Kind: dns.GatewayProxy, Machine: "m1", DockerNetwork: "qa_net", CreatedAt: time.Now(), UpdatedAt: time.Now()}))
+	// This one makes no hostnames, which takes a DNS provider; push gives the copy its own as the provider step would.
 	deploys := deploy.NewService(f.store.Deploys, f.store.Stacks, f.store.Services, deployProjectStore{projects: f.store.Projects})
 	// push lands a commit on the branch and reports its preview deploy as the runner would.
 	push := func(sha, status string) string {
@@ -363,6 +365,9 @@ func TestIntegration_TicketEvidence_ATestResultNamesTheDeployItWasMadeAgainst(t 
 		pending, err := f.store.Deploys.ListByStatus(ctx, deploy.StatusPending)
 		require.NoError(t, err)
 		require.Len(t, pending, 1)
+		services, err := f.store.Services.ListByStack(ctx, pending[0].StackID)
+		require.NoError(t, err)
+		require.NoError(t, f.store.DNS.SaveExposure(ctx, dns.Exposure{ID: "e-login", GatewayID: "gw", Hostname: "login.example.com", ServiceID: services[0].ID, Service: services[0].Name, Port: 80, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 		landed, err := json.Marshal(deploy.DeployStatusChangedEvent{ID: pending[0].ID, Status: status, Commit: sha})
 		require.NoError(t, err)
 		require.NoError(t, deploys.HandleStatusChanged(ctx, eventbus.Event{ID: "landed-" + sha, Payload: landed}))

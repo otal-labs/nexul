@@ -8,10 +8,12 @@ interface PreviewLinkProps {
   ticketId: string;
 }
 
-// The linked branch's own copy, once a deploy of it is healthy; nothing while there is none that is safe to open.
+// The linked branch's own copy, once a deploy of it is healthy and its hostname leads to it, else why it can't be opened.
 export const PreviewLink = ({ ticketId }: PreviewLinkProps) => {
   const { data: target } = useFetchTestTarget(ticketId);
-  if (target?.kind !== TestTargetKind.Preview || !target.deploy_id) return null;
+  if (target?.kind !== TestTargetKind.Preview) return null;
+  if (target.reason) return <p className="px-2 text-xs text-pretty wrap-anywhere text-muted-foreground">No preview: {target.reason}</p>;
+  if (!target.deploy_id) return null;
   return (
     <a
       href={target.url}

@@ -72,6 +72,8 @@ type TestTarget struct {
 	Branch   string `json:"branch,omitempty"`
 	DeployID string `json:"deploy_id,omitempty"`
 	Commit   string `json:"commit,omitempty"`
+	// Reason is why a branch rule's address is not offered.
+	Reason string `json:"reason,omitempty"`
 }
 
 // TestReport is a test result's notes in the bug template's sections; Screenshots and Traces are ticket attachment ids,
