@@ -75,6 +75,8 @@ type MachineLookup interface {
 	MachineName(ctx context.Context, machineID string) (string, error)
 	// Machines lists every machine, past the machine checks DeployTargets applies.
 	Machines(ctx context.Context) ([]MachineRef, error)
+	// Named reports whether a machine has this name now, asking for that one alone.
+	Named(ctx context.Context, name string) (bool, error)
 }
 
 // DeployTargets lists the machines the caller may Deploy to, so a picker offers only what a stack can be aimed at.

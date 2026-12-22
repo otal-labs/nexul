@@ -280,6 +280,21 @@ func (q *Queries) RenameMachineInAutomationHosts(ctx context.Context, arg Rename
 	return err
 }
 
+const renameMachineInDeploys = `-- name: RenameMachineInDeploys :exec
+UPDATE deploys SET target = ?1 WHERE target = ?2
+`
+
+type RenameMachineInDeploysParams struct {
+	NewName string
+	OldName string
+}
+
+// A stack whose last deploy was on another machine than its own has moved and not deployed there yet.
+func (q *Queries) RenameMachineInDeploys(ctx context.Context, arg RenameMachineInDeploysParams) error {
+	_, err := q.db.ExecContext(ctx, renameMachineInDeploys, arg.NewName, arg.OldName)
+	return err
+}
+
 const renameMachineInGateways = `-- name: RenameMachineInGateways :exec
 UPDATE dns_gateways SET machine = ?1 WHERE machine = ?2
 `

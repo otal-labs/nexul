@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/otal-labs/nexul/internal/automations"
@@ -72,6 +73,14 @@ func (a deployMachineLookupAdapter) Machines(ctx context.Context) ([]deploy.Mach
 		out[i] = deploy.MachineRef{ID: m.ID, Name: m.Name}
 	}
 	return out, nil
+}
+
+func (a deployMachineLookupAdapter) Named(ctx context.Context, name string) (bool, error) {
+	_, err := a.machines.GetByName(ctx, name)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // deployMachineDiscovererAdapter adapts runner's discovery to deploy's MachineDiscoverer seam (ADR 0017); Import

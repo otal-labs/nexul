@@ -3,6 +3,8 @@ package deploy
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -31,6 +33,10 @@ func (f fakeMachineLookup) Machines(context.Context) ([]MachineRef, error) {
 		out = append(out, MachineRef{ID: id, Name: name})
 	}
 	return out, nil
+}
+
+func (f fakeMachineLookup) Named(_ context.Context, name string) (bool, error) {
+	return slices.Contains(slices.Collect(maps.Values(f.names)), name), nil
 }
 
 // fakeMachineDiscoverer is an in-memory deploy.MachineDiscoverer for import tests.

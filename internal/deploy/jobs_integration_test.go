@@ -339,6 +339,47 @@ func TestJobs_AStackMovedToAnotherMachineRunsNoneUntilItDeploysThere(t *testing.
 	assert.Empty(t, jobs[0].Blocked)
 }
 
+// knownMachines are the names of every machine there is.
+type knownMachines []string
+
+func (k knownMachines) MachineName(context.Context, string) (string, error) {
+	return "", apperrs.ErrNotFound
+}
+
+func (k knownMachines) Machines(context.Context) ([]deploy.MachineRef, error) {
+	out := make([]deploy.MachineRef, len(k))
+	for i, name := range k {
+		out[i] = deploy.MachineRef{ID: name, Name: name}
+	}
+	return out, nil
+}
+
+func (k knownMachines) Named(_ context.Context, name string) (bool, error) {
+	return slices.Contains(k, name), nil
+}
+
+// TestJobs_ARenamedMachineIsNoMove: the stack's last deploy names the machine as it was called then, also one renamed
+// before deploys followed a rename, and its containers never went anywhere.
+func TestJobs_ARenamedMachineIsNoMove(t *testing.T) {
+	rig := newJobRig(t)
+	rig.svc.SetMachineLookup(knownMachines{"box-2"})
+	rig.add(t, "* * * * *", "UTC", "true")
+	at := time.Date(2026, 12, 10, 9, 1, 0, 0, time.UTC)
+	require.NoError(t, rig.store.Deploys.Create(t.Context(), &deploy.Deploy{
+		ID: "d-1", StackID: "svc-1", ServiceID: "svc-1", Service: "api", Target: "box-1", Image: "acme/api:1", Status: deploy.StatusHealthy, CreatedAt: at.Add(-time.Hour), UpdatedAt: at,
+	}))
+	stack, err := rig.store.Stacks.GetByID(t.Context(), "svc-1")
+	require.NoError(t, err)
+	stack.Machine = "box-2"
+	require.NoError(t, rig.store.Stacks.Update(t.Context(), stack))
+
+	rig.pass(t, at)
+	require.Len(t, rig.runner.sent, 1)
+	jobs, err := rig.svc.ListJobs(t.Context(), "svc-1")
+	require.NoError(t, err)
+	assert.Empty(t, jobs[0].Blocked)
+}
+
 // TestJobs_HistoryOutlivesTheJobAndGoesAfter30Days deletes a job with a run behind it, then moves past the retention; a
 // deleted stack takes both at once and stops what is running.
 func TestJobs_HistoryOutlivesTheJobAndGoesAfter30Days(t *testing.T) {
