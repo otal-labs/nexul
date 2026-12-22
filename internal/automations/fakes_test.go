@@ -145,6 +145,10 @@ func allowAll(userID string) *fakePerm {
 	})
 }
 
+func readOnly(userID string) *fakePerm {
+	return newFakePerm(map[string][]permissions.Action{userID: {permissions.AutomationsRead}})
+}
+
 // fakeVersionsRepo is an in-memory VersionsRepo mirroring the real repo's
 // invariants (at most one pending, at most one active per automation) so
 // service-level tests catch the same bugs the SQLite repo's tests do.

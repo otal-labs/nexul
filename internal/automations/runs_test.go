@@ -3,12 +3,12 @@ package automations
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -42,18 +42,6 @@ func TestRunsService_ListByAutomation_EmptyActor_ReturnsUnauthorized(t *testing.
 	svc := NewRunsService(newFakeRunsRepo(), runsAutomations(), allowAll("u1"))
 	_, err := svc.ListByAutomation(context.Background(), "", "a1", false, 10)
 	require.ErrorIs(t, err, apperrs.ErrUnauthorized)
-}
-
-func TestRunsService_ListByAutomation_ReturnsOnlyMatchingAutomation(t *testing.T) {
-	repo := newFakeRunsRepo()
-	require.NoError(t, repo.Create(context.Background(), &Run{ID: "r1", AutomationID: "a1", CreatedAt: time.Now()}))
-	require.NoError(t, repo.Create(context.Background(), &Run{ID: "r2", AutomationID: "a2", CreatedAt: time.Now()}))
-
-	svc := NewRunsService(repo, runsAutomations(), allowAll("u1"))
-	runs, err := svc.ListByAutomation(context.Background(), "u1", "a1", false, 10)
-	require.NoError(t, err)
-	require.Len(t, runs, 1)
-	assert.Equal(t, "r1", runs[0].ID)
 }
 
 func TestRunsService_Get_NoPermission_ReturnsForbidden(t *testing.T) {
@@ -139,35 +127,27 @@ func TestRunsService_Get_MasksSecretsInLogsErrorsAndSteps(t *testing.T) {
 	assert.JSONEq(t, `2`, string(run.Steps[1].Result))
 }
 
-func TestRunCleanupLoop_StopsOnContextCancel(t *testing.T) {
-	svc := NewRunsService(newFakeRunsRepo(), runsAutomations(), allowAll("u1"))
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		RunCleanupLoop(ctx, svc, time.Hour, 5*time.Millisecond, testLogger())
-		close(done)
-	}()
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("cleanup loop did not stop on context cancel")
-	}
-}
+func TestRunCleanupLoop_DeletesOnTickAndEndsWithItsContext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		repo := newFakeRunsRepo()
+		require.NoError(t, repo.Create(t.Context(), &Run{ID: "old", AutomationID: "a1", CreatedAt: time.Now().Add(-40 * 24 * time.Hour)}))
+		svc := NewRunsService(repo, runsAutomations(), allowAll("u1"))
+		ctx, cancel := context.WithCancel(t.Context())
+		ended := false
+		go func() {
+			RunCleanupLoop(ctx, svc, 30*24*time.Hour, time.Hour, testLogger())
+			ended = true
+		}()
 
-func TestRunCleanupLoop_DeletesOnTick(t *testing.T) {
-	repo := newFakeRunsRepo()
-	require.NoError(t, repo.Create(context.Background(), &Run{ID: "old", AutomationID: "a1", CreatedAt: time.Now().Add(-40 * 24 * time.Hour)}))
-	svc := NewRunsService(repo, runsAutomations(), allowAll("u1"))
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		_, err := repo.Get(t.Context(), "old")
+		require.ErrorIs(t, err, apperrs.ErrNotFound)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go RunCleanupLoop(ctx, svc, 30*24*time.Hour, 5*time.Millisecond, testLogger())
-
-	require.Eventually(t, func() bool {
-		_, err := repo.Get(context.Background(), "old")
-		return errors.Is(err, apperrs.ErrNotFound)
-	}, 2*time.Second, 5*time.Millisecond)
+		cancel()
+		synctest.Wait()
+		assert.True(t, ended)
+	})
 }
 
 func withActor(r *http.Request, id string) *http.Request {

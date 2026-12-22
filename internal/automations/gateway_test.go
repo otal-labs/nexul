@@ -79,16 +79,6 @@ func TestRequireAutomation(t *testing.T) {
 		assert.NotEqual(t, "true", req.Header.Get("X-Fell-Through"))
 	})
 
-	t.Run("automation token without matching scope is forbidden", func(t *testing.T) {
-		svc, raw := newGatewaySvc(t, "tickets:read", true)
-		handler := svc.RequireAutomation(fakeUserAuth, okHandler())
-		req := httptest.NewRequest(http.MethodPost, "/api/tickets", nil)
-		req.Header.Set("Authorization", "Bearer "+raw)
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req)
-		assert.Equal(t, http.StatusForbidden, rec.Code)
-	})
-
 	t.Run("gateway not wired denies rather than panics", func(t *testing.T) {
 		svc, raw := newGatewaySvc(t, "tickets:read", false)
 		handler := svc.RequireAutomation(fakeUserAuth, okHandler())

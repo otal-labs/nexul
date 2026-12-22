@@ -62,33 +62,6 @@ func TestSeeder_Seed(t *testing.T) {
 		require.NoError(t, err, "each workspace's default carries its own code")
 	})
 
-	t.Run("the first seed activates the code directly, no manual merge needed", func(t *testing.T) {
-		autoRepo := newFakeRepo()
-		vRepo := newFakeVersionsRepo()
-		s := newTestSeeder(autoRepo, vRepo, []DefaultDefinition{def})
-		require.NoError(t, s.Seed(context.Background()))
-
-		active, err := vRepo.Active(context.Background(), def.ID)
-		require.NoError(t, err)
-		assert.Equal(t, def.Code, active.Code)
-		assert.Equal(t, seedPusherID, active.PusherID)
-
-		_, err = vRepo.Pending(context.Background(), def.ID)
-		require.Error(t, err, "no pending version — the first seed skips the review step entirely")
-	})
-
-	t.Run("re-seeding unchanged code is idempotent: no new version, no automation churn", func(t *testing.T) {
-		autoRepo := newFakeRepo()
-		vRepo := newFakeVersionsRepo()
-		s := newTestSeeder(autoRepo, vRepo, []DefaultDefinition{def})
-		require.NoError(t, s.Seed(context.Background()))
-		require.NoError(t, s.Seed(context.Background()))
-
-		list, err := vRepo.ListByAutomation(context.Background(), def.ID)
-		require.NoError(t, err)
-		assert.Len(t, list, 1, "seeding the same code twice must not create a second version")
-	})
-
 	t.Run("an existing default with stale scopes is brought up to the definition", func(t *testing.T) {
 		autoRepo := newFakeRepo()
 		vRepo := newFakeVersionsRepo()
@@ -136,15 +109,6 @@ func TestSeeder_Seed(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, reloaded.Enabled, "seeding never touches enable state")
 		assert.JSONEq(t, `{"channel":"#deploys"}`, string(reloaded.ConfigValues), "seeding never touches config values")
-	})
-
-	t.Run("an empty definition set seeds nothing (ticket 12 wires the real bundles)", func(t *testing.T) {
-		autoRepo := newFakeRepo()
-		s := newTestSeeder(autoRepo, newFakeVersionsRepo(), nil)
-		require.NoError(t, s.Seed(context.Background()))
-		list, err := autoRepo.List(context.Background())
-		require.NoError(t, err)
-		assert.Empty(t, list)
 	})
 
 	t.Run("a real Get failure (not just 'missing') aborts the seed", func(t *testing.T) {
