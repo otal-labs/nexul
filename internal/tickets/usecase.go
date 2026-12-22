@@ -1396,11 +1396,16 @@ func (s *Service) UnlinkPR(ctx context.Context, id string, ref PRRef) error {
 	if err := s.announceEvidence(ctx, t); err != nil {
 		return fmt.Errorf("unlink pr from ticket %s: %w", id, err)
 	}
-	return s.settleFinished(ctx, t)
+	return s.settleFinished(ctx, t.ID)
 }
 
 // settleFinished holds a ticket whose pull request links just changed to the rule of evaluateCompletion, either way.
-func (s *Service) settleFinished(ctx context.Context, t *Ticket) error {
+func (s *Service) settleFinished(ctx context.Context, id string) error {
+	// Read after the links changed: another pull request's merge may have finished the ticket since the caller read it.
+	t, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("settle ticket %s: %w", id, err)
+	}
 	if t.FinishedAt == nil {
 		return s.evaluateCompletion(ctx, t.ID)
 	}

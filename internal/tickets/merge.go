@@ -335,7 +335,7 @@ func (s *Service) Unmerge(own identity.OwnDevice, id string) error {
 		return fmt.Errorf("un-merge ticket %s: %w", id, err)
 	}
 	// The duplicate took its pull requests with it, which may have been the survivor's last open one or its only merged one.
-	return errors.Join(s.settleFinished(ctx, src), s.settleFinished(ctx, into))
+	return errors.Join(s.settleFinished(ctx, src.ID), s.settleFinished(ctx, into.ID))
 }
 
 // DismissMerge drops a proposed merge without merging; it takes tickets:write on the ticket.

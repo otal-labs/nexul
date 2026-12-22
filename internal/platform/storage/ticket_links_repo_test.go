@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -384,4 +385,23 @@ func TestTicketLinks_AParentLinkIsRefusedInsideTheWriteWhenEitherEndIsNested(t *
 	set, err := svc.Links(ctx, child)
 	require.NoError(t, err)
 	assert.Equal(t, other, set.Parent.ID)
+}
+
+// The use-case reads the pull requests before it writes the finish date; one unlinked or merged in between decides too.
+func TestTicketsRepo_FinishDate_FollowsThePullRequestsAtTheWrite(t *testing.T) {
+	t.Parallel()
+	ctx, s := t.Context(), newTestStore(t)
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, newTestTicket("t-1", ""))))
+	ref := tickets.PRRef{Owner: "acme", Repo: "web", Number: 1}
+	set, err := s.Tickets.SetFinishedAt(ctx, "t-1", time.Now(), nil, nil)
+	require.NoError(t, err)
+	assert.False(t, set, "its merged pull request was unlinked meanwhile")
+
+	require.NoError(t, s.Tickets.LinkPR(ctx, "t-1", ref, tickets.PRStateMerged))
+	set, err = s.Tickets.SetFinishedAt(ctx, "t-1", time.Now(), nil, nil)
+	require.NoError(t, err)
+	assert.True(t, set)
+	cleared, err := s.Tickets.ClearFinishedAt(ctx, "t-1", nil)
+	require.NoError(t, err)
+	assert.False(t, cleared, "a pull request of it merged meanwhile")
 }

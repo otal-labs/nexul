@@ -296,6 +296,7 @@ func TestTicketsRepo_Page_BlockedOnlyCountsTheBlockersTheReaderSees(t *testing.T
 		}
 		require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, ticket)))
 	}
+	require.NoError(t, s.Tickets.LinkPR(ctx, "merged", tickets.PRRef{Owner: "acme", Repo: "web", Number: 1}, tickets.PRStateMerged))
 	_, err := s.Tickets.SetFinishedAt(ctx, "merged", time.Now(), nil, nil)
 	require.NoError(t, err)
 	for blocked, blocker := range map[string]string{"waits-on-open": "open", "waits-on-hidden": "hidden", "waits-on-done": "done", "waits-on-merged": "merged"} {
