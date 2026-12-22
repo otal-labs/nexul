@@ -54,6 +54,14 @@ func (r *DocsRepo) Create(ctx context.Context, d *docs.Doc, evts ...eventbus.Out
 		if err := openSettle(ctx, q, d, true); err != nil {
 			return err
 		}
+		if len(d.CreatorHolds) > 0 {
+			_, err := q.UpsertOverwrite(ctx, sqlcgen.UpsertOverwriteParams{
+				ResourceType: "doc", ResourceID: d.ID, UserID: nullString(d.CreatedBy), Allow: setJSON(d.CreatorHolds), Deny: setJSON(nil), Now: d.CreatedAt.Unix(),
+			})
+			if err != nil {
+				return fmt.Errorf("give %s their rights on doc %s: %w", d.CreatedBy, d.ID, classifyWriteErr(err))
+			}
+		}
 		return enqueueDocsOutbox(ctx, tx, evts)
 	})
 }

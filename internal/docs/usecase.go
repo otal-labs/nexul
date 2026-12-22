@@ -25,7 +25,6 @@ type AccessChecker interface {
 	Can(ctx context.Context, userID, docID string, action permissions.Action) (bool, error)
 	// CanDocs answers Can for each of docIDs, all in projectID, at the cost of one check.
 	CanDocs(ctx context.Context, userID, projectID string, docIDs []string, action permissions.Action) map[string]bool
-	GrantCreator(ctx context.Context, docID, creatorID string) error
 	// RequireProject checks the caller holds action in projectID's workspace; permissions.Member asks for membership.
 	RequireProject(ctx context.Context, projectID string, action permissions.Action) error
 	// CallerProjects lists the projects RequireProject lets the caller act in with action; all is true for any project.
@@ -150,13 +149,12 @@ func (s *Service) CreateWithID(ctx context.Context, id, projectID, folderID, tit
 func (s *Service) persistNew(ctx context.Context, d *Doc, mentioned []string) error {
 	d.Settler = settler(ctx, true)
 	d.Via = viaOf(ctx)
-	if err := s.repo.Create(ctx, d, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Doc: *d, ActorID: d.CreatedBy, MentionedUserIDs: mentioned}}); err != nil {
-		return fmt.Errorf("create doc: %w", err)
-	}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCreated, Payload: CreatedEvent{Doc: *d, ActorID: d.CreatedBy, MentionedUserIDs: mentioned}}
 	if s.access != nil {
-		if err := s.access.GrantCreator(ctx, d.ID, d.CreatedBy); err != nil {
-			return fmt.Errorf("grant creator on doc %s: %w", d.ID, err)
-		}
+		d.CreatorHolds = permissions.CreatorGrant
+	}
+	if err := s.repo.Create(ctx, d, evt); err != nil {
+		return fmt.Errorf("create doc: %w", err)
 	}
 	return nil
 }

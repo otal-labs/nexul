@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -202,17 +201,6 @@ func (s *Service) folderScope(ctx context.Context, folderID string) DocScope {
 		return s.docWorkspace.FolderScope(ctx, folderID)
 	})
 	return scope
-}
-
-// GrantCreator grants the document creator CreatorGrant, called from the docs domain's Create use-case.
-func (s *Service) GrantCreator(ctx context.Context, docID, creatorID string) error {
-	if docID == "" || creatorID == "" {
-		return fmt.Errorf("%w: doc and creator are required", apperrs.ErrInvalid)
-	}
-	if err := s.repo.Set(ctx, resourceTypeDoc, docID, creatorID, permissions.CreatorGrant, nil); err != nil {
-		return fmt.Errorf("grant creator %s on %s: %w", creatorID, docID, err)
-	}
-	return nil
 }
 
 // DeleteByDoc has no FK to docs to rely on since resource_id spans every resource type.
