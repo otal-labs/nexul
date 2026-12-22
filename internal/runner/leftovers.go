@@ -15,7 +15,7 @@ const stackLabel = "io.nexul.stack"
 type ownedContainer struct{ id, name, owner string }
 
 func (e *ShellExecutor) ownedContainers(ctx context.Context, label string) ([]ownedContainer, error) {
-	out, err := e.output(ctx, "docker", "ps", "-a", "--no-trunc", "--format", `{{.ID}} {{.Names}} {{.Label "`+label+`"}}`)
+	out, err := e.output(ctx, "docker", "ps", "-a", "--format", `{{.ID}} {{.Names}} {{.Label "`+label+`"}}`)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,10 @@ func (e *ShellExecutor) runLeftovers(ctx context.Context, slug string) (own, oth
 }
 
 func (e *ShellExecutor) removeRunLeftovers(ctx context.Context, slug string) error {
-	own, _, err := e.runLeftovers(ctx, slug)
+	own, others, err := e.runLeftovers(ctx, slug)
+	if len(others) > 0 {
+		e.log.Warn("teardown left containers alone, not labelled as this stack's", "stack", slug, "containers", others)
+	}
 	if err != nil || len(own) == 0 {
 		return err
 	}
