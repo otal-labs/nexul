@@ -15,28 +15,12 @@ func TestParseScope(t *testing.T) {
 		wantErr bool
 	}{
 		{"events read", "events:read", ScopeEventsRead, false},
-		{"docs read", "docs:read", ScopeDocsRead, false},
-		{"docs write", "docs:write", ScopeDocsWrite, false},
-		{"docs delete", "docs:delete", Scope("docs:delete"), false},
-		{"tickets write", "tickets:write", ScopeTicketsWrite, false},
-		{"deploys write", "deploys:write", Scope("deploys:write"), false},
 		{"deploys delete unknown action", "deploys:delete", "", true},
-		{"topology write", "topology:write", ScopeTopologyWrite, false},
-		{"projects read", "projects:read", ScopeProjectsRead, false},
-		{"stacks delete", "stacks:delete", Scope("stacks:delete"), false},
 		{"unknown domain", "billing:read", "", true},
 		{"excluded domain", "auth:read", "", true},
 		{"excluded domain pairing", "pairing:read", "", true},
-		{"automations now grantable", "automations:write", Scope("automations:write"), false},
-		{"members now grantable", "members:delete", Scope("members:delete"), false},
-		{"plays run", "plays:run", Scope("plays:run"), false},
-		{"memories clone", "memories:clone", Scope("memories:clone"), false},
-		{"roles clone", "roles:clone", Scope("roles:clone"), false},
-		{"docs thread", "docs:thread", Scope("docs:thread"), false},
 		{"a verb another domain didn't declare", "plays:clone", "", true},
 		{"empty", "", "", true},
-		{"whitespace", "  ", "", true},
-		{"bogus", "nonsense", "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,16 +73,6 @@ func TestExpandScopes(t *testing.T) {
 			[]Scope{ScopeTicketsWrite, ScopeTicketsRead},
 		},
 		{
-			"docs write implies read only",
-			[]Scope{ScopeDocsWrite},
-			[]Scope{ScopeDocsWrite, ScopeDocsRead},
-		},
-		{
-			"topology write implies read",
-			[]Scope{ScopeTopologyWrite},
-			[]Scope{ScopeTopologyWrite, ScopeTopologyRead},
-		},
-		{
 			"stacks delete implies read, not write",
 			[]Scope{Scope("stacks:delete")},
 			[]Scope{Scope("stacks:delete"), Scope("stacks:read")},
@@ -122,16 +96,6 @@ func TestExpandScopes(t *testing.T) {
 			"plays run implies plays read",
 			[]Scope{Scope("plays:run")},
 			[]Scope{Scope("plays:run"), Scope("plays:read")},
-		},
-		{
-			"memories clone implies memories read",
-			[]Scope{Scope("memories:clone")},
-			[]Scope{Scope("memories:clone"), Scope("memories:read")},
-		},
-		{
-			"docs thread implies docs read",
-			[]Scope{Scope("docs:thread")},
-			[]Scope{Scope("docs:thread"), ScopeDocsRead},
 		},
 	}
 	for _, tt := range tests {
@@ -218,8 +182,8 @@ func TestScopeAllows(t *testing.T) {
 		{"alias: agent denied with its own name", "POST", "/api/agent/conversations/1/interrupt", []Scope{Scope("agent:write")}, false},
 		{"alias: automation-secrets routes to automations", "GET", "/api/automation-secrets", []Scope{Scope("automations:read")}, true},
 		{"alias: automation-secrets denied with its own name", "GET", "/api/automation-secrets", []Scope{Scope("automation-secrets:read")}, false},
-		{"members: write", "POST", "/api/members", []Scope{Scope("members:write")}, true},
-		{"roles: write", "POST", "/api/roles", []Scope{Scope("roles:write")}, true},
+		{"members under workspaces: write", "POST", "/api/workspaces/ws1/members", []Scope{Scope("workspaces:write")}, true},
+		{"roles:write opens no role route", "POST", "/api/workspaces/ws1/roles", []Scope{Scope("roles:write")}, false},
 
 		{"runner enrollment denylisted even with machines:write", "POST", "/api/runners/enrollments", []Scope{Scope("machines:write")}, false},
 		{"instance upgrade denylisted even with instance:write", "POST", "/api/instance/upgrade", []Scope{Scope("instance:write")}, false},

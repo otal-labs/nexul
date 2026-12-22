@@ -725,19 +725,6 @@ func newRenamingService(repo *fakeRepo) *Service {
 	return s
 }
 
-func TestSlugify(t *testing.T) {
-	for name, want := range map[string]string{
-		"Norwood Labs!": "norwood-labs",
-		"  OTAL  ":      "otal",
-		"Café Crème":    "caf-cr-me",
-		"!!!":           "workspace",
-		"a--b__c":       "a-b-c",
-		"Team 2":        "team-2",
-	} {
-		assert.Equal(t, want, Slugify(name), name)
-	}
-}
-
 func TestBindDefaultWorkspaceOwner(t *testing.T) {
 	t.Run("empty user id is invalid", func(t *testing.T) {
 		s := newTestService(newFakeRepo())

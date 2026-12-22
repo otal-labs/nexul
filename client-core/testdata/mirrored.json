@@ -104,6 +104,10 @@
       "want": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     },
     {
+      "text": "a--b__c",
+      "want": "a-b-c"
+    },
+    {
       "text": "!!",
       "want": "workspace"
     }
