@@ -308,6 +308,23 @@ describe("ChatThreadScreen", () => {
     expect(screen.getByLabelText("Message").props.value).toBe("lost?");
   });
 
+  test("a failed send comes back above what was typed since", async () => {
+    await renderThread();
+    await screen.findByText("newest");
+    let refuse = () => {};
+    post.mockImplementation((path: string) =>
+      path.endsWith("/read") ? Promise.resolve(null) : new Promise((_, reject) => (refuse = () => reject(new Error("send failed")))),
+    );
+
+    await userEvent.type(screen.getByLabelText("Message"), "first");
+    await userEvent.press(screen.getByRole("button", { name: "Send" }));
+    await userEvent.type(screen.getByLabelText("Message"), "second thought");
+    await act(async () => refuse());
+
+    expect(await screen.findByText("send failed")).toBeTruthy();
+    expect(screen.getByLabelText("Message").props.value).toBe("first\nsecond thought");
+  });
+
   test("messages render oldest to newest with the newest one shown", async () => {
     // IDs deliberately don't sort the same way as arrival order, so a future implementation that orders by
     // id instead of trusting the fetch order would fail this, instead of coincidentally passing anyway.

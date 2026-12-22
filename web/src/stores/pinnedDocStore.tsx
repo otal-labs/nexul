@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+import { followOtherTabs } from "@/lib/otherTabs";
+
 export type PinnedDocStore = {
   // Doc ids per workspace id, newest pin first; ids of docs that are gone are left to the list to skip.
   pinned: Record<string, string[]>;
@@ -21,3 +23,5 @@ export const usePinnedDocStore = create<PinnedDocStore>()(
     { name: "doc-pins", partialize: (s) => ({ pinned: s.pinned }) },
   ),
 );
+
+followOtherTabs(usePinnedDocStore);

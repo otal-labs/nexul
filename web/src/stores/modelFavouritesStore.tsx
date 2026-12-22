@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+import { followOtherTabs } from "@/lib/otherTabs";
+
 export type ModelFavouritesStore = {
   // modelKey(providerId, slug) of each starred model.
   favourites: string[];
@@ -17,3 +19,5 @@ export const useModelFavouritesStore = create<ModelFavouritesStore>()(
     { name: "model-favourites", partialize: (s) => ({ favourites: s.favourites }) },
   ),
 );
+
+followOtherTabs(useModelFavouritesStore);

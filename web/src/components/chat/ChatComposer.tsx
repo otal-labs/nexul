@@ -8,6 +8,7 @@ import {
   type MouseEvent,
 } from "react";
 
+import { handBack } from "@nexul/client-core/chat";
 import { findPlayTrigger } from "@nexul/client-core/mention";
 
 import { Textarea } from "@/components/ui/textarea";
@@ -115,14 +116,14 @@ export const ChatComposer = ({ workspaceId, conversationId, placeholder = "Messa
   const send = async (queue: boolean) => {
     const body = value.trim();
     if ((body === "" && pending.length === 0) || sending || isUploading) return;
-    // Clears on Enter like a chat app, not after the round-trip; a failed post hands the text back.
+    // Clears on Enter like a chat app, not after the round-trip; a failed post hands the text back, above what was typed since.
     const composed = composeMessageBody(body, pending.map((p) => p.attachment));
     setSending(true);
     clear();
     try {
       await onSend(composed, queue);
     } catch {
-      setValue(composed);
+      setValue(handBack(composed, useChatDraftStore.getState().drafts[conversationId] ?? ""));
     } finally {
       setSending(false);
     }

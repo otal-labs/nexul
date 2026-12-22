@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { handBack } from "@nexul/client-core/chat";
 import { findPlayTrigger } from "@nexul/client-core/mention";
 
 import { PlayMentionList } from "@/components/chat/PlayMentionList";
@@ -59,7 +60,7 @@ export const ChatComposer = ({ conversationId, editing = null }: ChatComposerPro
     setPinned({ start: before.length, end: before.length });
   };
 
-  // The draft clears at once because the optimistic row shows it; a failed send puts it back.
+  // The draft clears at once because the optimistic row shows it; a failed send puts it back above what was typed since.
   const send = (queue = false) => {
     const body = draft.trim();
     if (body === "") return;
@@ -68,7 +69,7 @@ export const ChatComposer = ({ conversationId, editing = null }: ChatComposerPro
       return;
     }
     changeDraft("");
-    post.mutate({ body, queue, computerId }, { onError: () => changeDraft(body) });
+    post.mutate({ body, queue, computerId }, { onError: () => setDraft((now) => handBack(body, now)) });
   };
 
   return (

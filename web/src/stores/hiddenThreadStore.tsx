@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+import { followOtherTabs } from "@/lib/otherTabs";
+
 export type HiddenThreadStore = {
   // Thread conversation ids removed from the sidebar, per workspace id; the threads themselves are untouched.
   hidden: Record<string, string[]>;
@@ -21,3 +23,5 @@ export const useHiddenThreadStore = create<HiddenThreadStore>()(
     { name: "sidebar-hidden-threads", partialize: (s) => ({ hidden: s.hidden }) },
   ),
 );
+
+followOtherTabs(useHiddenThreadStore);
