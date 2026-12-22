@@ -43,13 +43,16 @@ type dnsProvisioner struct {
 func (a dnsProvisioner) Provision(ctx context.Context, in dns.AgentSpec) (*dns.AgentProvisioned, error) {
 	// A retried entry-path step reuses the stack it already created, updates its container settings, and redeploys
 	// it; an already-running deploy is fine, the next one picks the settings up.
-	existing, err := a.deploy.GetServiceByName(ctx, in.Name)
+	existing, err := a.deploy.StackOn(ctx, in.Name, in.Target)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return nil, err
+	}
 	// Only the instance's own stacks, which belong to no project, are an earlier attempt's: a project's stack of the
 	// same name is someone's workload, which a gateway must never redeploy as its proxy.
 	if err == nil && existing.ProjectID != "" {
 		return nil, fmt.Errorf("%w: a project's stack is named %q already; give the gateway another name", apperrs.ErrConflict, in.Name)
 	}
-	if err == nil && existing.Machine == in.Target {
+	if err == nil {
 		if in.Image == "" {
 			return &dns.AgentProvisioned{ServiceID: existing.ID, Reused: true}, nil
 		}
@@ -144,9 +147,9 @@ func (a dnsContainerLookupAdapter) ContainerByID(ctx context.Context, containerI
 	return exposureTargetFor(stack, container), nil
 }
 
-// ContainerByStackName resolves the legacy "service" name — a stack's name — to its single container.
-func (a dnsContainerLookupAdapter) ContainerByStackName(ctx context.Context, stackName string) (*dns.ExposureTarget, error) {
-	stack, err := a.deploy.GetServiceByName(ctx, stackName)
+// ContainerByStackName resolves the legacy "service" name, a stack's name, to its single container.
+func (a dnsContainerLookupAdapter) ContainerByStackName(ctx context.Context, stackName, machine string) (*dns.ExposureTarget, error) {
+	stack, err := a.deploy.StackNamed(ctx, stackName, machine)
 	if err != nil {
 		return nil, err
 	}

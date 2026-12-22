@@ -32,9 +32,10 @@ type logsBus struct{ noopPublisher }
 func (logsBus) Subscribe(context.Context, string, eventbus.Handler) error { return nil }
 
 // fakeRunner is a runner connection driven by the test: it answers each logs_request with one line carrying
-// the stack's secret, ends a snapshot there, and reports every logs_cancel it receives.
+// the stack's secret, ends a snapshot there, and reports every logs_cancel and assigned deploy it receives.
 type fakeRunner struct {
 	requests  chan runner.Frame
+	assigned  chan runner.Frame
 	cancelled chan string
 }
 
@@ -57,7 +58,7 @@ func connectFakeRunner(t *testing.T, store *storage.Store, handler *runner.Handl
 	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	require.Eventually(t, func() bool { return len(handler.Runners()) == 1 }, loopWait, 10*time.Millisecond)
 
-	r := &fakeRunner{requests: make(chan runner.Frame, 8), cancelled: make(chan string, 8)}
+	r := &fakeRunner{requests: make(chan runner.Frame, 8), assigned: make(chan runner.Frame, 8), cancelled: make(chan string, 8)}
 	go func() {
 		for {
 			var f runner.Frame
@@ -73,6 +74,8 @@ func connectFakeRunner(t *testing.T, store *storage.Store, handler *runner.Handl
 				if !f.Follow {
 					_ = wsjson.Write(ctx, conn, runner.Frame{Type: runner.FrameLogsEnd, ID: f.ID}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 				}
+			case runner.FrameAssignDeploy:
+				r.assigned <- f
 			case runner.FrameLogsCancel:
 				r.cancelled <- f.ID
 			}

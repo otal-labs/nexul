@@ -859,7 +859,7 @@ func TestStackCRUD(t *testing.T) {
 			})
 		}
 	})
-	t.Run("delete releases every hostname via the exposure manager, by name and by container id", func(t *testing.T) {
+	t.Run("delete releases the stack's hostnames via the exposure manager", func(t *testing.T) {
 		repo := newFakeRepo()
 		stacks := newFakeStackRepo()
 		containers := newFakeContainerRepo()
@@ -875,15 +875,9 @@ func TestStackCRUD(t *testing.T) {
 		input.DockerNetwork = "net1"
 		created, err := s.CreateStack(context.Background(), input, nil)
 		require.NoError(t, err)
-		svcs, err := s.ListServices(context.Background(), created.ID)
-		require.NoError(t, err)
-		require.Len(t, svcs, 1, "a run stack with no declared services defaults to one container")
-
 		require.NoError(t, s.DeleteStack(context.Background(), created.ID))
 
-		require.Len(t, exposures.removes, 1)
-		assert.Equal(t, created.Name, exposures.removes[0].stackName)
-		assert.Equal(t, []string{svcs[0].ID}, exposures.removes[0].containerIDs)
+		assert.Equal(t, []string{created.ID}, exposures.removes)
 	})
 	t.Run("delete requires id", func(t *testing.T) {
 		s := newTestService(newFakeRepo())

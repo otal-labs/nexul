@@ -88,7 +88,7 @@ func (*world) ContainerByID(context.Context, string) (*dns.ExposureTarget, error
 	return &dns.ExposureTarget{ContainerID: "c-app", Name: "app", StackID: "stack-app", Machine: "host1", Networks: []string{"acme_net"}}, nil
 }
 
-func (w *world) ContainerByStackName(ctx context.Context, _ string) (*dns.ExposureTarget, error) {
+func (w *world) ContainerByStackName(ctx context.Context, _, _ string) (*dns.ExposureTarget, error) {
 	return w.ContainerByID(ctx, "")
 }
 

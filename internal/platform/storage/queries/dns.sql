@@ -84,6 +84,17 @@ SELECT * FROM dns_exposures WHERE service_id = ? ORDER BY created_at;
 -- name: ListExposuresByServiceName :many
 SELECT * FROM dns_exposures WHERE service = ? ORDER BY created_at;
 
+-- name: ListExposuresByStack :many
+-- A row whose container is gone names its stack by slug or name, which another machine's stack may share.
+SELECT e.* FROM dns_exposures e
+JOIN stacks s ON s.id = sqlc.arg(stack_id)
+LEFT JOIN dns_gateways g ON g.id = e.gateway_id
+WHERE e.service_id IN (SELECT c.id FROM services c WHERE c.stack_id = s.id)
+  OR (e.service IN (s.slug, s.name) AND g.machine = s.machine
+    AND NOT EXISTS (SELECT 1 FROM services c WHERE c.id = e.service_id)
+    AND NOT EXISTS (SELECT 1 FROM stacks o WHERE o.machine = s.machine AND o.slug = e.service AND o.id <> s.id))
+ORDER BY e.created_at;
+
 -- name: DeleteExposure :execrows
 DELETE FROM dns_exposures WHERE id = ?;
 

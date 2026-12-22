@@ -625,6 +625,53 @@ func (q *Queries) ListExposuresByServiceName(ctx context.Context, service string
 	return items, nil
 }
 
+const listExposuresByStack = `-- name: ListExposuresByStack :many
+SELECT e.id, e.gateway_id, e.hostname, e.service, e.port, e.zone_id, e.zone, e.record_id, e.created_at, e.updated_at, e.service_id FROM dns_exposures e
+JOIN stacks s ON s.id = ?1
+LEFT JOIN dns_gateways g ON g.id = e.gateway_id
+WHERE e.service_id IN (SELECT c.id FROM services c WHERE c.stack_id = s.id)
+  OR (e.service IN (s.slug, s.name) AND g.machine = s.machine
+    AND NOT EXISTS (SELECT 1 FROM services c WHERE c.id = e.service_id)
+    AND NOT EXISTS (SELECT 1 FROM stacks o WHERE o.machine = s.machine AND o.slug = e.service AND o.id <> s.id))
+ORDER BY e.created_at
+`
+
+// A row whose container is gone names its stack by slug or name, which another machine's stack may share.
+func (q *Queries) ListExposuresByStack(ctx context.Context, stackID string) ([]DnsExposure, error) {
+	rows, err := q.db.QueryContext(ctx, listExposuresByStack, stackID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DnsExposure
+	for rows.Next() {
+		var i DnsExposure
+		if err := rows.Scan(
+			&i.ID,
+			&i.GatewayID,
+			&i.Hostname,
+			&i.Service,
+			&i.Port,
+			&i.ZoneID,
+			&i.Zone,
+			&i.RecordID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ServiceID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGateways = `-- name: ListGateways :many
 SELECT id, kind, docker_network, service_id, service_name, tunnel_id, zone_id, zone, server_address, created_at, updated_at, networks, machine FROM dns_gateways ORDER BY created_at
 `

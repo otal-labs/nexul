@@ -182,7 +182,7 @@ func (s *Service) ensureBranchExposure(ctx context.Context, target *Stack, rule 
 		return nil
 	}
 	hostname := strings.ReplaceAll(rule.HostnameTemplate, "{branch}", rule.HostnameLabel(branch))
-	if err := s.exposures.EnsureExposure(ctx, hostname, target.Name, rule.Port, rule.DockerNetwork); err != nil {
+	if err := s.exposures.EnsureExposure(ctx, hostname, target, rule.Port, rule.DockerNetwork); err != nil {
 		return fmt.Errorf("expose %s at %s: %w", target.Name, hostname, err)
 	}
 	return nil

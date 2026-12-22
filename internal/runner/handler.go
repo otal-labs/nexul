@@ -42,9 +42,9 @@ type CloneCredentials struct {
 	AllowFallback bool
 }
 
-// EnvLookup resolves real env values at dispatch time; deploy.requested only carries redacted keys.
+// EnvLookup resolves a deploy's real env values at dispatch time; deploy.requested only carries redacted keys.
 type EnvLookup interface {
-	ResolveEnv(ctx context.Context, service string) (map[string]string, error)
+	ResolveEnv(ctx context.Context, deployID string) (map[string]string, error)
 }
 
 // HandlerConfig wires the server-side runner WS handler.
@@ -611,9 +611,9 @@ func (h *Handler) resolveEnv(ctx context.Context, req DeployRequestedEvent) (map
 	if h.cfg.Envs == nil || req.Service == "" {
 		return nil, nil
 	}
-	env, err := h.cfg.Envs.ResolveEnv(ctx, req.Service)
+	env, err := h.cfg.Envs.ResolveEnv(ctx, req.ID)
 	if err != nil {
-		return nil, fmt.Errorf("resolve env for service %s: %w", req.Service, err)
+		return nil, fmt.Errorf("resolve env for deploy %s of %s: %w", req.ID, req.Service, err)
 	}
 	return env, nil
 }

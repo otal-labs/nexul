@@ -26,6 +26,8 @@ type fakeRepo struct {
 	gatewayErr  error
 	exposures   map[string]*Exposure
 	exposureErr error
+	// stackExposures names each stack's own exposures by id; which ones those are is the storage tests' business.
+	stackExposures map[string][]string
 	// routesReadErr fails only the gateway's exposure list the route sync reads.
 	routesReadErr error
 	outbox        []eventbus.OutboxEvent
@@ -328,6 +330,20 @@ func (f *fakeRepo) ListExposuresByService(_ context.Context, serviceID string) (
 			copied := *e
 			out = append(out, &copied)
 		}
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) ListExposuresByStack(_ context.Context, stackID string) ([]*Exposure, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.exposureErr != nil {
+		return nil, f.exposureErr
+	}
+	var out []*Exposure
+	for _, id := range f.stackExposures[stackID] {
+		copied := *f.exposures[id]
+		out = append(out, &copied)
 	}
 	return out, nil
 }
@@ -731,14 +747,14 @@ func (f *fakeContainerLookup) ContainerByID(_ context.Context, containerID strin
 	return &copied, nil
 }
 
-func (f *fakeContainerLookup) ContainerByStackName(_ context.Context, stackName string) (*ExposureTarget, error) {
+func (f *fakeContainerLookup) ContainerByStackName(_ context.Context, stackName, machine string) (*ExposureTarget, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return nil, f.err
 	}
 	target, ok := f.byStackName[stackName]
-	if !ok {
+	if !ok || (machine != "" && target.Machine != machine) {
 		return nil, apperrs.ErrNotFound
 	}
 	copied := *target

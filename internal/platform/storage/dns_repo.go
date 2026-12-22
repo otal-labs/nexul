@@ -395,6 +395,14 @@ func (r *DNSRepo) ListExposuresByServiceName(ctx context.Context, serviceName st
 	return toExposures(rows), nil
 }
 
+func (r *DNSRepo) ListExposuresByStack(ctx context.Context, stackID string) ([]*dns.Exposure, error) {
+	rows, err := r.q.ListExposuresByStack(ctx, stackID)
+	if err != nil {
+		return nil, fmt.Errorf("list exposures: %w", err)
+	}
+	return toExposures(rows), nil
+}
+
 func (r *DNSRepo) DeleteExposure(ctx context.Context, exposureID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteExposure(ctx, exposureID)

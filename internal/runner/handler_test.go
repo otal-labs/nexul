@@ -306,7 +306,7 @@ func TestHandler_Dispatch_ReferencesReachOnlyAReadyRunner(t *testing.T) {
 	ready := []ManagerState{{Manager: "op", State: ManagerReady}}
 	rejected := []ManagerState{{Manager: "op", State: ManagerTokenRejected}}
 	withRefs := DeployRequestedEvent{ID: "d1", Kind: RequestDeploy, Service: "api", Target: "prod"}
-	refEnv := &fakeEnvLookup{values: map[string]map[string]string{"api": {"DB_PASSWORD": "op://vault/item/password"}}}
+	refEnv := &fakeEnvLookup{values: map[string]map[string]string{"d1": {"DB_PASSWORD": "op://vault/item/password"}}}
 	withEnvs := func(c *HandlerConfig) { c.Envs = refEnv }
 
 	t.Run("a deploy with references skips the runner that is not ready", func(t *testing.T) {
@@ -344,7 +344,7 @@ func TestHandler_Dispatch_ReferencesReachOnlyAReadyRunner(t *testing.T) {
 
 	// The request carries no managers: the stack's env gained its reference after the deploy was requested.
 	t.Run("a queued deploy whose env gained a reference meanwhile goes only to a ready runner", func(t *testing.T) {
-		envs := &fakeEnvLookup{values: map[string]map[string]string{"api": {"PORT": "8080"}}}
+		envs := &fakeEnvLookup{values: map[string]map[string]string{"d1": {"PORT": "8080"}}}
 		h := newTestHandler(newFakeBus(), newFakeRunnerRepo(), func(c *HandlerConfig) { c.Envs = envs })
 		busy := &runnerConn{id: "r-busy", machine: "prod", managers: ready}
 		busy.setJob(&DeployRequestedEvent{ID: "running"}, time.Time{})
@@ -352,7 +352,7 @@ func TestHandler_Dispatch_ReferencesReachOnlyAReadyRunner(t *testing.T) {
 		require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, withRefs)}))
 		require.Len(t, h.Queue(), 1)
 
-		envs.values["api"] = map[string]string{"PORT": "8080", "DB_PASSWORD": "op://vault/item/password"}
+		envs.values["d1"] = map[string]string{"PORT": "8080", "DB_PASSWORD": "op://vault/item/password"}
 		bad := &runnerConn{id: "r-bad", machine: "prod", managers: rejected}
 		_, _, taken := h.popFitting(t.Context(), bad)
 		assert.False(t, taken, "a runner without the token never takes the deploy")
@@ -412,10 +412,10 @@ func TestHandler_resolveEnv(t *testing.T) {
 		assert.Nil(t, env)
 	})
 
-	t.Run("resolves the real values by service name", func(t *testing.T) {
-		envs := &fakeEnvLookup{values: map[string]map[string]string{"api": {"DB_PASSWORD": "sup3rSecret"}}}
+	t.Run("resolves the real values of the deploy, not of its stack's name", func(t *testing.T) {
+		envs := &fakeEnvLookup{values: map[string]map[string]string{"d1": {"DB_PASSWORD": "sup3rSecret"}, "api": {"DB_PASSWORD": "another stack's"}}}
 		h := newTestHandler(newFakeBus(), newFakeRunnerRepo(), func(c *HandlerConfig) { c.Envs = envs })
-		env, err := h.resolveEnv(context.Background(), DeployRequestedEvent{Service: "api"})
+		env, err := h.resolveEnv(context.Background(), DeployRequestedEvent{ID: "d1", Service: "api"})
 		require.NoError(t, err)
 		assert.Equal(t, map[string]string{"DB_PASSWORD": "sup3rSecret"}, env)
 	})

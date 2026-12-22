@@ -32,7 +32,7 @@ func (f fakeGatewayJoin) RoutedContainerIDs(context.Context) ([]string, error) {
 	return f.routed, f.err
 }
 
-func (f fakeGatewayJoin) GatewayForStackNetwork(_ context.Context, network string) (string, bool, error) {
+func (f fakeGatewayJoin) GatewayForStackNetwork(_ context.Context, _, network string) (string, bool, error) {
 	if f.err != nil {
 		return "", false, f.err
 	}
@@ -47,49 +47,41 @@ type exposureState struct {
 	network  string
 }
 
-// removeExposuresCall records one RemoveExposures invocation, so tests can assert which stack name and
-// container ids it was called with.
-type removeExposuresCall struct {
-	stackName    string
-	containerIDs []string
-}
-
 // fakeExposureManager is an in-memory deploy.ExposureManager for use-case
-// tests: keyed by stack name, mirroring dns's own one-exposure-per-service
-// v1 assumption.
+// tests: keyed by stack id, one exposure per stack.
 type fakeExposureManager struct {
 	mu          sync.Mutex
 	exposures   map[string]exposureState
 	ensureCalls int
 	removeCalls int
-	removes     []removeExposuresCall
+	removes     []string
 }
 
 func newFakeExposureManager() *fakeExposureManager {
 	return &fakeExposureManager{exposures: map[string]exposureState{}}
 }
 
-func (f *fakeExposureManager) EnsureExposure(_ context.Context, hostname, service string, port int, network string) error {
+func (f *fakeExposureManager) EnsureExposure(_ context.Context, hostname string, stack *Stack, port int, network string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ensureCalls++
-	f.exposures[service] = exposureState{hostname: hostname, port: port, network: network}
+	f.exposures[stack.ID] = exposureState{hostname: hostname, port: port, network: network}
 	return nil
 }
 
-func (f *fakeExposureManager) RemoveExposures(_ context.Context, stackName string, containerIDs []string) error {
+func (f *fakeExposureManager) RemoveExposures(_ context.Context, stackID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.removeCalls++
-	f.removes = append(f.removes, removeExposuresCall{stackName: stackName, containerIDs: containerIDs})
-	delete(f.exposures, stackName)
+	f.removes = append(f.removes, stackID)
+	delete(f.exposures, stackID)
 	return nil
 }
 
-func (f *fakeExposureManager) get(service string) (exposureState, bool) {
+func (f *fakeExposureManager) get(stackID string) (exposureState, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	e, ok := f.exposures[service]
+	e, ok := f.exposures[stackID]
 	return e, ok
 }
 
@@ -284,7 +276,9 @@ func TestHandlePush_HostnameTemplate_EnsuresExposure(t *testing.T) {
 
 	require.NoError(t, s.HandlePush(context.Background(), pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/x", SHA: "sha1"})))
 
-	got, ok := exposures.get("api-feature-x")
+	branch, err := stacks.GetBySlugAndMachine(context.Background(), "api-feature-x", base.Machine)
+	require.NoError(t, err)
+	got, ok := exposures.get(branch.ID)
 	require.True(t, ok)
 	assert.Equal(t, "x.example.com", got.hostname)
 	assert.Equal(t, 8080, got.port)
@@ -294,7 +288,7 @@ func TestHandlePush_HostnameTemplate_EnsuresExposure(t *testing.T) {
 	// A second push to the same branch is idempotent: same hostname/port,
 	// no duplicate exposure call beyond the no-op check.
 	require.NoError(t, s.HandlePush(context.Background(), pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/x", SHA: "sha2"})))
-	_, ok = exposures.get("api-feature-x")
+	_, ok = exposures.get(branch.ID)
 	require.True(t, ok)
 }
 
@@ -306,7 +300,7 @@ func TestHandleBranchDeleted_TearsDownDerivedClone(t *testing.T) {
 	base.BranchDeployRules = []BranchDeployRule{{Pattern: "feature/*", DockerNetwork: "app-net", HostnameTemplate: "{branch}.example.com", Port: 8080}}
 	require.NoError(t, stacks.Create(context.Background(), &base))
 	require.NoError(t, s.HandlePush(context.Background(), pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/x", SHA: "sha1"})))
-	_, err := stacks.GetBySlugAndMachine(context.Background(), "api-feature-x", base.Machine)
+	branch, err := stacks.GetBySlugAndMachine(context.Background(), "api-feature-x", base.Machine)
 	require.NoError(t, err)
 
 	err = s.HandleBranchDeleted(context.Background(), branchDeletedEvent(t, BranchDeletedTrigger{Owner: "acme", Repo: "api", Branch: "feature/x"}))
@@ -314,7 +308,7 @@ func TestHandleBranchDeleted_TearsDownDerivedClone(t *testing.T) {
 
 	_, err = stacks.GetBySlugAndMachine(context.Background(), "api-feature-x", base.Machine)
 	assert.ErrorIs(t, err, apperrs.ErrNotFound)
-	_, ok := exposures.get("api-feature-x")
+	_, ok := exposures.get(branch.ID)
 	assert.False(t, ok, "teardown removes the exposure")
 	assert.Equal(t, 1, exposures.removeCalls)
 }

@@ -150,8 +150,8 @@ func (s *Service) savedExposure(ctx context.Context, hostname, containerID strin
 	return nil, nil
 }
 
-// resolveExposureTarget resolves the container an exposure targets: ServiceID directly, or the deprecated
-// Service name as a stack lookup falling back to that stack's single container.
+// resolveExposureTarget resolves the container an exposure targets: ServiceID directly, StackID's
+// single container, or the deprecated Service name's, on the asked gateway's machine when one is given.
 func (s *Service) resolveExposureTarget(ctx context.Context, in CreateExposureInput) (*ExposureTarget, error) {
 	if s.containers == nil {
 		return nil, apperrs.Fatal(fmt.Errorf("%w: container lookup is not wired", apperrs.ErrInvalid))
@@ -163,7 +163,22 @@ func (s *Service) resolveExposureTarget(ctx context.Context, in CreateExposureIn
 		}
 		return target, nil
 	}
-	target, err := s.containers.ContainerByStackName(ctx, in.Service)
+	if in.StackID != "" {
+		target, err := s.containers.ContainerByStackID(ctx, in.StackID)
+		if err != nil {
+			return nil, fmt.Errorf("resolve stack %s: %w", in.StackID, err)
+		}
+		return target, nil
+	}
+	machine := ""
+	if strings.TrimSpace(in.GatewayID) != "" {
+		g, err := s.repo.GetGateway(ctx, in.GatewayID)
+		if err != nil {
+			return nil, fmt.Errorf("get gateway %s: %w", in.GatewayID, err)
+		}
+		machine = g.Machine
+	}
+	target, err := s.containers.ContainerByStackName(ctx, in.Service, machine)
 	if err != nil {
 		return nil, fmt.Errorf("resolve service %s: %w", in.Service, err)
 	}
@@ -555,7 +570,7 @@ func (s *Service) GetExposure(ctx context.Context, exposureID string) (*Exposure
 }
 
 // ExposuresForService returns the hostname+port of every exposure routed to a service by its legacy name,
-// for the by-name alias route and the branch-deploy consumer.
+// for the by-name alias route.
 func (s *Service) ExposuresForService(ctx context.Context, serviceName string) ([]ExposureSummary, error) {
 	if err := s.require(ctx, permissions.DNSRead); err != nil {
 		return nil, err
@@ -590,20 +605,16 @@ func exposureSummaries(exps []*Exposure) []ExposureSummary {
 	return out
 }
 
-// GetExposureByService returns a service's exposure by its legacy name, or ErrNotFound, so a repeated push
-// can update, not duplicate (branch-deploy flow).
-func (s *Service) GetExposureByService(ctx context.Context, serviceName string) (*Exposure, error) {
-	if strings.TrimSpace(serviceName) == "" {
-		return nil, fmt.Errorf("%w: service is required", apperrs.ErrInvalid)
+// StackExposures returns the exposures that are a stack's own, oldest first.
+func (s *Service) StackExposures(ctx context.Context, stackID string) ([]*Exposure, error) {
+	if strings.TrimSpace(stackID) == "" {
+		return nil, fmt.Errorf("%w: stack id is required", apperrs.ErrInvalid)
 	}
-	exps, err := s.repo.ListExposuresByServiceName(ctx, serviceName)
+	exps, err := s.repo.ListExposuresByStack(ctx, stackID)
 	if err != nil {
-		return nil, fmt.Errorf("get exposure for service %s: %w", serviceName, err)
+		return nil, fmt.Errorf("list exposures for stack %s: %w", stackID, err)
 	}
-	if len(exps) == 0 {
-		return nil, apperrs.ErrNotFound
-	}
-	return exps[0], nil
+	return exps, nil
 }
 
 // DeleteExposure reverses CreateExposure: removes the ingress rule or A/AAAA record and drops the DNS record and row.
@@ -707,28 +718,13 @@ func (s *Service) deleteExposureRow(ctx context.Context, exposureID, trialID str
 	return s.repo.DeleteExposure(ctx, exposureID, evt)
 }
 
-// DeleteExposuresForStack releases every hostname a stack holds before the stack itself is torn down. Both
-// lookups are needed: a branch-deploy exposure still keys by the stack name (legacy), while a wizard/UI
-// exposure keys by one of the stack's container ids (service_id) — the two spaces don't overlap by name alone.
-func (s *Service) DeleteExposuresForStack(ctx context.Context, stackName string, containerIDs []string) error {
-	byName, err := s.repo.ListExposuresByServiceName(ctx, stackName)
+// DeleteExposuresForStack releases every hostname a stack holds before the stack itself is torn down.
+func (s *Service) DeleteExposuresForStack(ctx context.Context, stackID string) error {
+	exps, err := s.StackExposures(ctx, stackID)
 	if err != nil {
-		return fmt.Errorf("list exposures for stack %s: %w", stackName, err)
+		return err
 	}
-	seen := make(map[string]*Exposure, len(byName))
-	for _, e := range byName {
-		seen[e.ID] = e
-	}
-	for _, id := range containerIDs {
-		exps, err := s.repo.ListExposuresByService(ctx, id)
-		if err != nil {
-			return fmt.Errorf("list exposures for container %s: %w", id, err)
-		}
-		for _, e := range exps {
-			seen[e.ID] = e
-		}
-	}
-	for _, e := range seen {
+	for _, e := range exps {
 		if err := s.deleteExposure(ctx, e.ID); err != nil {
 			return fmt.Errorf("release hostname %s: %w", e.Hostname, err)
 		}

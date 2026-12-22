@@ -54,14 +54,13 @@ func (r *StacksRepo) GetBySlugAndMachine(ctx context.Context, slug, machine stri
 	return toStack(r.encKey, row)
 }
 
-// GetByName returns the first stack with this name (names are unique only per machine+slug).
-// ponytail: first match, not machine-disambiguated — fine for one machine per workspace; add a lookup if that changes.
-func (r *StacksRepo) GetByName(ctx context.Context, name string) (*deploy.Stack, error) {
-	row, err := r.q.GetStackByName(ctx, name)
+// ListByName lists every stack with this name, oldest first: a name repeats across machines.
+func (r *StacksRepo) ListByName(ctx context.Context, name string) ([]*deploy.Stack, error) {
+	rows, err := r.q.ListStacksByName(ctx, name)
 	if err != nil {
-		return nil, fmt.Errorf("get stack %s: %w", name, notFoundIfNoRows(err))
+		return nil, fmt.Errorf("list stacks named %s: %w", name, err)
 	}
-	return toStack(r.encKey, row)
+	return toStacks(r.encKey, rows)
 }
 
 func (r *StacksRepo) ListByProject(ctx context.Context, projectID string) ([]*deploy.Stack, error) {

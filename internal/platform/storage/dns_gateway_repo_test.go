@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -127,6 +128,53 @@ func TestDNSRepo_ExposureRoundTrip(t *testing.T) {
 	all, err := repo.ListExposures(ctx)
 	require.NoError(t, err)
 	assert.Len(t, all, 1)
+}
+
+// A stack's exposures are those of its containers and, among rows whose container is gone or was never named, those on
+// its machine under its name; every other row is another stack's.
+func TestDNSRepo_ListExposuresByStack_LeavesOutEveryOtherStacks(t *testing.T) {
+	store := newTestStore(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	for _, s := range []deploy.Stack{
+		{ID: "mine", Name: "Shop API", Slug: "shop-api", Machine: "m1"},
+		{ID: "same-name", Name: "Shop API", Slug: "shop-api", Machine: "m2"},
+		{ID: "renamed", Name: "web", Slug: "old-web", Machine: "m1"},
+		{ID: "web", Name: "web", Slug: "web", Machine: "m1"},
+	} {
+		s.Strategy, s.CreatedAt, s.UpdatedAt = deploy.StrategyRun, now, now
+		require.NoError(t, store.Stacks.Create(ctx, &s))
+		require.NoError(t, store.Services.Create(ctx, &deploy.Container{ID: "ctr-" + s.ID, StackID: s.ID, Name: s.Slug}))
+	}
+	for _, m := range []string{"m1", "m2"} {
+		require.NoError(t, store.DNS.SaveGateway(ctx, dns.Gateway{ID: "gw-" + m, Kind: dns.GatewayProxy, DockerNetwork: "edge-" + m, Machine: m}))
+	}
+	for i, e := range []dns.Exposure{
+		{ID: "container", GatewayID: "gw-m1", ServiceID: "ctr-mine", Service: "anything"},
+		{ID: "by-name", GatewayID: "gw-m1", Service: "Shop API"},
+		{ID: "by-slug-container-gone", GatewayID: "gw-m1", ServiceID: "ctr-gone", Service: "shop-api"},
+		{ID: "other-machine", GatewayID: "gw-m2", Service: "shop-api"},
+		{ID: "other-stacks-container", GatewayID: "gw-m1", ServiceID: "ctr-web", Service: "shop-api"},
+		{ID: "web-by-name", GatewayID: "gw-m1", Service: "web"},
+	} {
+		e.Hostname, e.CreatedAt = e.ID+".example.com", now.Add(time.Duration(i)*time.Second)
+		require.NoError(t, store.DNS.SaveExposure(ctx, e))
+	}
+
+	for stack, want := range map[string][]string{
+		"mine":      {"container", "by-name", "by-slug-container-gone"},
+		"same-name": {"other-machine"},
+		"renamed":   nil,
+		"web":       {"other-stacks-container", "web-by-name"},
+	} {
+		exps, err := store.DNS.ListExposuresByStack(ctx, stack)
+		require.NoError(t, err)
+		var got []string
+		for _, e := range exps {
+			got = append(got, e.ID)
+		}
+		assert.Equal(t, want, got, stack)
+	}
 }
 
 func TestDNSRepo_ExposureDelete(t *testing.T) {
