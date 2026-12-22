@@ -192,6 +192,9 @@ func (v plantedView) seedForWalk(t *testing.T) {
 		{"memories", map[string]any{"id": "memory-1", "workspace_id": wsDefault, "project_id": pGeneral, "title": "Tests", "body": "Run them.", "version": 1, "published_version": 1, "published_title": "Tests", "published_body": "Run them.", "published_by": uOwner, "published_at": now}},
 		{"memory_versions", map[string]any{"id": "memory-version-1", "memory_id": "memory-1", "version": 1, "title": "Tests", "body": "Run them."}},
 		{"attachments", map[string]any{"id": "file-1", "ticket_id": v.f.ticket.ID, "name": "notes.txt", "content_type": "text/plain", "size": 2, "data": []byte("hi")}},
+		{"visual_pages", map[string]any{"project_id": pGeneral, "path": "/", "position": 0}},
+		{"visual_pictures", map[string]any{"id": "picture-1", "project_id": pGeneral, "pixels": "hash-1", "width": 1, "height": 1, "size": 2, "data": []byte("hi")}},
+		{"visual_shots", map[string]any{"ticket_id": v.f.ticket.ID, "project_id": pGeneral, "path": "/", "width": 1024, "picture_id": "picture-1", "author": uOwner}},
 		{"automations", map[string]any{"id": "automation-1", "workspace_id": wsDefault, "name": "Nightly", "kind": "custom", "created_by": uOwner, "token_hash": "h-1"}},
 		{"automation_versions", map[string]any{"id": "automation-version-1", "automation_id": "automation-1", "sequence": 1, "code": "export {}", "status": "active"}},
 		{"automation_runs", map[string]any{"id": "run-1", "automation_id": "automation-1", "event_topic": "ticket.created", "event_id": "event-1", "outcome": "success", "started_at": now, "finished_at": now}},
@@ -239,7 +242,7 @@ func (v plantedView) walkPath(t *testing.T, path string) string {
 	ids := map[string]string{
 		"/api/tickets/{id}": v.f.ticket.ID, "/api/docs/{id}": v.f.doc, "/api/stacks/{id}": v.f.stack, "/api/deploys/{id}": v.f.deploy, "/api/projects/{id}": pGeneral,
 		"/api/chat/conversations/{id}": v.f.channel.ID, "/api/conversations/{id}": v.f.channel.ID, "/api/plays/{id}": v.play, "/api/reviews/{id}": v.f.review, "/api/connectors/{id}": "github",
-		"/api/chat/docs/{docID}": v.f.doc, "/api/chat/tickets/{ticketID}": v.f.ticket.ID, "/api/releases/{id}": "release-1", "/api/memories/{id}": "memory-1", "/api/attachments/{id}": "file-1",
+		"/api/chat/docs/{docID}": v.f.doc, "/api/chat/tickets/{ticketID}": v.f.ticket.ID, "/api/releases/{id}": "release-1", "/api/memories/{id}": "memory-1", "/api/attachments/{id}": "file-1", "/api/visual/pictures/{id}": "picture-1",
 		"/api/automations/{id}": "automation-1", "/api/categories/{id}": "category-1", "/api/dns/exposures/{exposureID}": "exposure-1", "/api/dns/gateways/{gatewayID}": "gateway-1",
 		"/api/dns/tunnels/{tunnelID}": "tunnel-1", "/api/integrations/{id}": "install-1", "/api/runners/commands/{jobID}": "job-1",
 		"/api/machines/{id}": machineM1, "/api/meetings/{id}": "meeting-1", "/api/exports/{id}": "export-1", "/api/dns/service-hostnames/{service}": "web", "/api/plays/sweeps/{sweepID}": "sweep-1", "/api/botwebhooks/{id}": bot, "/api/booking-pages/{slug}": "reader-page", "/api/templates/{kind}": "ticket_body",
