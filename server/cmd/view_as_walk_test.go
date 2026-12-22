@@ -25,7 +25,7 @@ import (
 // each thing the app keeps for a person alone, all named PRIVATE.
 type plantedView struct {
 	viewAsFixture
-	play string
+	play, dm string
 }
 
 func newPlantedView(t *testing.T) plantedView {
@@ -55,9 +55,26 @@ func newPlantedView(t *testing.T) plantedView {
 		{"memories", map[string]any{"id": "memory-draft", "workspace_id": wsDefault, "project_id": pGeneral, "title": "PRIVATE draft", "body": "PRIVATE words", "version": 1, "created_by": uReader, "updated_by": uReader}},
 		{"memory_versions", map[string]any{"id": "memory-draft-1", "memory_id": "memory-draft", "version": 1, "title": "PRIVATE draft", "body": "PRIVATE words", "author_id": uReader}},
 		{"ticket_views", map[string]any{"id": "view-1", "project_id": pGeneral, "owner_id": uReader, "name": "PRIVATE view", "filter": "{}"}},
+		{"pairing_computers", map[string]any{"id": "c-1", "user_id": uReader, "name": "PRIVATE laptop", "server_url": "http://PRIVATE:1", "bearer_token": "PRIVATE", "created_at": now, "updated_at": now}},
+		{"permission_overwrites", map[string]any{"resource_type": "computer", "resource_id": "c-1", "target": "person", "user_id": uWriter, "allow": `["computers:agents"]`, "deny": "[]"}},
+		{"pairing_project_links", map[string]any{"user_id": uReader, "project_id": pGeneral, "provider": "PRIVATE-provider", "model": "PRIVATE-model"}},
+		{"pairing_project_checkouts", map[string]any{"user_id": uReader, "project_id": pGeneral, "computer_id": "c-1", "repository": "acme/app", "harness_project_id": "PRIVATE-checkout"}},
+		{"pairing_project_computers", map[string]any{"user_id": uReader, "project_id": pGeneral, "computer_id": "c-1"}},
+		{"pairing_user_defaults", map[string]any{"user_id": uReader, "provider": "PRIVATE-provider"}},
+		{"runner_shell_jobs", map[string]any{"id": "job-own", "requester_id": uReader, "owner_id": uReader, "adapter": "web", "command": "echo PRIVATE", "output": "PRIVATE", "status": "succeeded", "timeout_seconds": 60, "started_at": now, "ended_at": now, "machine_id": "", "computer_id": "c-1"}},
+		{"personal_access_tokens", map[string]any{"id": "pat-1", "user_id": uReader, "name": "PRIVATE token", "token_hash": "h1", "prefix": "PRIVATE"}},
+		{"user_passkeys", map[string]any{"id": "pk-1", "user_id": uReader, "name": "PRIVATE key", "credential": "{}"}},
+		{"tool_approvals", map[string]any{"id": "approval-1", "token_id": "pat-1", "user_id": uReader, "tool": "doc_delete", "arguments": `{"id":"PRIVATE"}`, "status": "pending", "expires_at": now + 9999}},
+		{"notifications", map[string]any{"id": "notice-1", "user_id": uReader, "kind": "ticket_mentioned", "subject_type": "ticket", "subject_id": v.f.ticket.ID, "subject_title": "PRIVATE notice", "workspace_id": wsDefault}},
+		{"project_exports", map[string]any{"id": "export-own", "workspace_id": wsDefault, "project_id": pGeneral, "state": "completed", "created_by": uReader, "expires_at": now + 9999}},
 	} {
 		seedRow(t, v.f.db, row.table, row.values)
 	}
+	dm, err := v.f.svc.chatSvc.CreateDM(as(uReader), wsDefault, uReader, []string{uWriter})
+	require.NoError(t, err)
+	_, err = v.f.svc.chatSvc.PostMessage(as(uReader), dm.ID, uReader, "PRIVATE words in a DM")
+	require.NoError(t, err)
+	v.dm = dm.ID
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/user/installations", func(w http.ResponseWriter, _ *http.Request) {
@@ -120,11 +137,41 @@ func TestViewAs_WhatOnlyItsOwnerIsToldIsNotShown(t *testing.T) {
 		"where their missed mail goes":       "/api/email/preference",
 		"their meetings":                     "/api/meetings/meeting-1",
 		"a memory they have not published":   "/api/memories/memory-draft",
+		"their computers":                    "/api/pairing/computers",
+		"a command they ran on one":          "/api/pairing/commands/job-own",
+		"their tokens":                       "/api/auth/tokens",
+		"what waits on their approval":       "/api/auth/approvals",
+		"their inbox":                        "/api/notifications?workspace_id=" + wsDefault,
+		"a direct message":                   "/api/chat/conversations/" + v.dm + "/messages",
 	} {
 		own, viewed := v.do(t, uReader, http.MethodGet, path, ""), v.do(t, uOwner, http.MethodGet, path, "", asMember(uReader)...)
 		assert.Contains(t, own.Body.String(), "PRIVATE", "%s: planted, answered %d", name, own.Code)
 		assert.NotContains(t, viewed.Body.String(), "PRIVATE", name)
 	}
+}
+
+// TestViewAs_AnExportsDownloadIsItsCreatorsAlone: a view is refused the download, so it is not offered one.
+func TestViewAs_AnExportsDownloadIsItsCreatorsAlone(t *testing.T) {
+	t.Parallel()
+	v := newPlantedView(t)
+	for _, path := range []string{"/api/exports/export-own", "/api/exports?workspace_id=" + wsDefault} {
+		own, viewed := v.do(t, uReader, http.MethodGet, path, ""), v.do(t, uOwner, http.MethodGet, path, "", asMember(uReader)...)
+		assert.Contains(t, own.Body.String(), "/export-own/download", path)
+		assert.Contains(t, viewed.Body.String(), "export-own", path)
+		assert.NotContains(t, viewed.Body.String(), "/download", path)
+	}
+}
+
+// TestViewAs_SomeoneWhoNeverSignedInOpensTheApp: the web sends whoever /api/auth/me asks for the first-login wizard to
+// it, and a view, which saves nothing, could never leave it.
+func TestViewAs_SomeoneWhoNeverSignedInOpensTheApp(t *testing.T) {
+	t.Parallel()
+	v := newViewAsFixture(t)
+	needsWizard := func(rec *httptest.ResponseRecorder) bool {
+		return decodeBody[auth.OnboardingStatus](t, rec).NeedsFirstLoginWizard
+	}
+	assert.True(t, needsWizard(v.do(t, uReader, http.MethodGet, "/api/auth/me", "")), "they have not finished it")
+	assert.False(t, needsWizard(v.do(t, uOwner, http.MethodGet, "/api/auth/me", "", asMember(uReader)...)))
 }
 
 // seedForWalk adds one of each thing a read names by id, so the walk below answers 200 where it can.
@@ -246,11 +293,11 @@ func TestViewAs_NoRequestWritesOrShowsAPrivateThing(t *testing.T) {
 	waitForQuiet(commits)
 	before, reads, missed := rowsByTable(t, v.f.db), 0, map[string]int{}
 	for _, path := range slices.Sorted(maps.Keys(doc.Paths)) {
-		if path == "/api/runners/latest-version" {
-			continue // it asks GitHub for the newest release
-		}
 		for method := range doc.Paths[path] {
 			method = strings.ToUpper(method)
+			if _, outside := asksOutside[path]; outside && method == http.MethodGet {
+				continue
+			}
 			committed := commits.Next()
 			rec := v.do(t, uOwner, method, v.walkPath(t, path), `{}`, asMember(uReader)...)
 			body := strings.ReplaceAll(rec.Body.String(), "q=PRIVATE", "")
@@ -271,6 +318,14 @@ func TestViewAs_NoRequestWritesOrShowsAPrivateThing(t *testing.T) {
 			default:
 			}
 		}
+	}
+	for _, path := range []string{
+		"/api/permissions?resource_type=computer&resource_id=c-1", "/api/permissions/explain?resource_type=computer&resource_id=c-1&user_id=" + uReader,
+		"/api/permissions/explain?resource_type=computer&resource_id=c-1&user_id=" + uWriter, "/api/pairing/commands/job-own", "/api/exports/export-own",
+		"/api/chat/conversations/" + v.dm + "/messages", "/api/conversations/" + v.dm + "/botwebhooks", "/api/search?workspace_id=" + wsDefault + "&q=words",
+		"/api/mentions/search?workspace_id=" + wsDefault + "&q=laptop", "/api/memories/memory-draft/history", "/api/memories/memory-draft/versions/1",
+	} {
+		assert.NotContains(t, v.do(t, uOwner, http.MethodGet, path, "", asMember(uReader)...).Body.String(), "PRIVATE", path)
 	}
 	t.Logf("%d of %d reads answered 200", reads-len(missed), reads)
 	checkUnwalked(t, missed)
@@ -300,6 +355,14 @@ func checkUnwalked(t *testing.T, missed map[string]int) {
 			t.Errorf("unwalked lists %s, which answers 200 now or is gone: delete it", path)
 		}
 	}
+}
+
+// asksOutside is every read that goes to the internet, with whom it asks: a test never does.
+var asksOutside = map[string]string{
+	"/api/auth/members/lookup":    "GitHub, for accounts by name",
+	"/api/instance/upgrade":       "GitHub, for the newest release",
+	"/api/runners/latest-version": "GitHub, for the newest release",
+	"/api/setup/public-address":   "a public resolver, for the server's own address",
 }
 
 // unwalked is every read the walk gets no answer from, with why; the routes a view refuses as personal are left out.

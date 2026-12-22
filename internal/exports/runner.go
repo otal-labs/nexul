@@ -89,7 +89,7 @@ func (s *Service) write(ctx context.Context, e *Export) bool {
 	now := s.now().UTC()
 	expires := now.Add(KeepFor)
 	e.State, e.Counts, e.Size, e.UpdatedAt, e.ExpiresAt = StateCompleted, counts, size, now, &expires
-	moved, err := s.repo.Move(ctx, e, from, event(TopicCompleted, s.shaped(e, e.CreatedBy)))
+	moved, err := s.repo.Move(ctx, e, from, event(TopicCompleted, s.shaped(e, true)))
 	if err != nil || !moved {
 		log.ErrorContext(ctx, "record written export", "error", err, "moved", moved)
 		removeQuietly(s.path(e.ID))
