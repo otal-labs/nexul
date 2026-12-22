@@ -169,7 +169,10 @@ SELECT CAST(EXISTS (SELECT 1 FROM dns_trial_settings WHERE enabled = 1)
 SELECT * FROM dns_trials WHERE state IN ('pending', 'reverting') ORDER BY deadline, id;
 
 -- name: ListTrialsToShow :many
-SELECT * FROM dns_trials WHERE state IN ('pending', 'reverting', 'failed') ORDER BY deadline, id;
+-- A failed revert waits on a person only while something it left is still there; deleted by hand, it is settled.
+SELECT * FROM dns_trials t WHERE t.state IN ('pending', 'reverting') OR (t.state = 'failed' AND (
+    EXISTS (SELECT 1 FROM dns_gateways g WHERE g.id = t.gateway_id) OR EXISTS (SELECT 1 FROM dns_exposures e WHERE e.id = t.exposure_id)))
+ORDER BY t.deadline, t.id;
 
 -- name: GatewayOnTrial :one
 SELECT COUNT(*) FROM dns_trials WHERE gateway_id = ? AND id != ? AND state IN ('pending', 'reverting', 'failed');
