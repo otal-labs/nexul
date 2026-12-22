@@ -84,7 +84,8 @@ export const checkInputOf = (d: CheckFormData, editing: boolean): CheckInput => 
   const http = d.kind === "http";
   return {
     ...(!editing && { kind: d.kind }),
-    ...(d.name !== "" && { name: d.name }),
+    // On an edit an emptied name goes too, and the server gives the check its default one.
+    ...((editing || d.name !== "") && { name: d.name }),
     ...(http && !editing && { hostname: d.hostname }),
     ...(http && { path: d.path }),
     interval_seconds: d.interval_minutes * 60,

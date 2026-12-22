@@ -4,8 +4,9 @@ import { DestinationForm } from "@/components/notifications/DestinationForm";
 import type { RowAction } from "@/components/settings/RowActionsMenu";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useFormDialog } from "@/hooks/useFormDialog";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { useDeleteDestination, useTestDestination, useUpdateDestination } from "@/hooks/NotificationDestinationHooks";
-import { sendChanges } from "@/lib/changes";
+import { changesBetween } from "@/lib/changes";
 import {
   destinationFormSchema,
   destinationFormValues,
@@ -23,13 +24,20 @@ export const useDestinationActions = (destination: NotificationDestination, open
   const test = useTestDestination();
   const remove = useDeleteDestination();
 
+  // Whoever saves the events and project becomes the owner, so a save sends them even untouched, as they are now.
+  const save = useLatestCallback((data: DestinationFormData, opened: DestinationFormData) =>
+    update.mutateAsync({
+      id: destination.id,
+      patch: { ...destinationPatchOf(destinationFormValues(destination)), ...changesBetween(destinationPatchOf(opened), destinationPatchOf(data)) },
+    }));
+
   const edit = () =>
     void openForm<DestinationFormData>({
       title: `Edit ${destination.name}`,
       schema: destinationFormSchema(true),
       okLabel: "Save",
       formOptions: { defaultValues: destinationFormValues(destination) },
-      form: <DestinationForm editing onSave={(data, opened) => sendChanges(destinationPatchOf(opened), destinationPatchOf(data), (patch) => update.mutateAsync({ id: destination.id, patch }))} />,
+      form: <DestinationForm editing onSave={(data, opened) => save(data, opened)} />,
     });
 
   const rotate = async () => {
