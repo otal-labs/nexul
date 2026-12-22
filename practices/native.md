@@ -270,6 +270,8 @@ as written. In particular:
   is a `memo` fed stable props, so a ticket frame renders the changed row alone. `boardRenders.test.tsx` counts both.
 - The session token is read from the secure store once at launch into a
   module variable in `src/stores/sessionStore.tsx` and cleared on sign-out.
+  An answer that arrives after another account signed in never settles its call
+  (`src/api/client.ts`), so nothing of the earlier account reaches the cache.
   Every secure-store read decrypts on the JS thread, so reading it per
   request stalls each foreground.
 - Icons import by path, `lucide-react-native/icons/<name>`. The package root

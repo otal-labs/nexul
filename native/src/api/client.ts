@@ -50,13 +50,21 @@ export const requestJSON = async <T>(url: string, options: RequestOptions = {}):
   return body as T;
 };
 
+// Someone else signed in while the request was out.
+const replaced = (token: string): boolean => readSessionToken() !== null && readSessionToken() !== token;
+
+// Not a rejection: a write's onError puts the old value back, which would be the earlier account's data in the next one's cache.
+const unanswered = (): Promise<never> => new Promise(() => undefined);
+
 const call = async <T>(method: Method, path: string, body?: unknown, timeoutMs?: number): Promise<T> => {
   const { host } = useSessionStore.getState();
   const token = readSessionToken();
   if (!host || !token) throw new ApiError(401, null, `${method} ${path} failed: signed out`);
   try {
-    return await requestJSON<T>(`${host}${path}`, { method, body, token, timeoutMs: timeoutMs ?? requestTimeoutMs(path) });
+    const answer = await requestJSON<T>(`${host}${path}`, { method, body, token, timeoutMs: timeoutMs ?? requestTimeoutMs(path) });
+    return replaced(token) ? await unanswered() : answer;
   } catch (error) {
+    if (replaced(token)) return unanswered();
     // A 401 from any call means the session is gone: back to first-run, cache cleared.
     if (error instanceof ApiError && error.status === 401) useSessionStore.getState().signOut();
     throw error;

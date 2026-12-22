@@ -73,6 +73,16 @@ describe("sessionStore", () => {
     expect(relaunch()).toMatchObject({ host: null, signedIn: false, token: null });
   });
 
+  test("what a late answer wrote while signed out is gone for the next account", () => {
+    useSessionStore.getState().signIn("https://nexul.example.com", "ses_abc");
+    useSessionStore.getState().signOut();
+    queryClient.setQueryData(["getMailPreference"], { address: "alice@example.com" });
+
+    useSessionStore.getState().signIn("https://nexul.example.com", "ses_new");
+
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+  });
+
   test("a sign-in right after a sign-out is still there on the next launch", async () => {
     useSessionStore.getState().signIn("https://nexul.example.com", "ses_abc");
     useSessionStore.getState().signOut();
