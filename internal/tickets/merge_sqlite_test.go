@@ -194,6 +194,27 @@ func TestUnmerge_SettlesWhatTheSurvivorsRemainingPullRequestsSay(t *testing.T) {
 	}
 }
 
+// TestUnmerge_APullRequestMergedMeanwhile_FinishesTheDuplicate: the host reports to whichever ticket links the pull request,
+// so the duplicate takes it back merged, not as it was when the duplicate was folded in.
+func TestUnmerge_APullRequestMergedMeanwhile_FinishesTheDuplicate(t *testing.T) {
+	m := newMerges(t)
+	require.NoError(t, m.svc.LinkPR(person(), m.dup.ID, tickets.PRRef{Owner: "acme", Repo: "web", Number: 7}))
+	_, err := m.svc.Merge(person(), m.dup.ID, m.keep.ID)
+	require.NoError(t, err)
+	require.NoError(t, m.svc.HandlePRMerged(t.Context(), eventbus.Event{Payload: []byte(`{"owner":"acme","repo":"web","number":7,"pr":{"number":7}}`)}))
+
+	require.NoError(t, m.svc.Unmerge(identitytest.OwnDevice(person()), m.dup.ID))
+	prs, _, err := m.svc.ListLinks(person(), m.dup.ID)
+	require.NoError(t, err)
+	require.Len(t, prs, 1)
+	assert.Equal(t, tickets.PRStateMerged, prs[0].State)
+	for id, finished := range map[string]bool{m.dup.ID: true, m.keep.ID: false} {
+		got, err := m.svc.Get(person(), id)
+		require.NoError(t, err)
+		assert.Equal(t, finished, got.FinishedAt != nil)
+	}
+}
+
 // TestDelete_ATicketOthersWereMergedInto_IsRefusedUntilTheyAreUnmerged: deleting the survivor would take every merged
 // duplicate's thread, files and links with it and leave the duplicate a done ticket with nothing to un-merge.
 func TestDelete_ATicketOthersWereMergedInto_IsRefusedUntilTheyAreUnmerged(t *testing.T) {
