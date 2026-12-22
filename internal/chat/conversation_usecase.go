@@ -584,18 +584,11 @@ func checkKinds(kinds []Kind) error {
 // ListConversations returns a user's chat surface: every public channel plus their other conversations, of kinds alone
 // when any are named.
 func (s *Service) ListConversations(ctx context.Context, workspaceID, userID string, kinds ...Kind) ([]*Conversation, error) {
-	workspaceID = strings.TrimSpace(workspaceID)
-	if workspaceID == "" {
-		return nil, fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
-	}
-	userID = strings.TrimSpace(userID)
-	if userID == "" {
-		return nil, fmt.Errorf("%w: user id is required", apperrs.ErrInvalid)
-	}
 	if err := checkKinds(kinds); err != nil {
 		return nil, err
 	}
-	if err := s.require(ctx, workspaceID, permissions.Member); err != nil {
+	workspaceID, userID, err := s.lists(ctx, workspaceID, userID)
+	if err != nil {
 		return nil, err
 	}
 	cs, err := s.repo.ListConversationsForUser(ctx, workspaceID, userID, kinds...)
@@ -603,6 +596,18 @@ func (s *Service) ListConversations(ctx context.Context, workspaceID, userID str
 		return nil, fmt.Errorf("list conversations for user %s: %w", userID, err)
 	}
 	return s.listed(ctx, userID, cs)
+}
+
+// lists refuses a list of a workspace's conversations to anyone but its members, and returns the ids trimmed.
+func (s *Service) lists(ctx context.Context, workspaceID, userID string) (workspace, user string, err error) {
+	workspaceID, userID = strings.TrimSpace(workspaceID), strings.TrimSpace(userID)
+	if workspaceID == "" {
+		return "", "", fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
+	}
+	if userID == "" {
+		return "", "", fmt.Errorf("%w: user id is required", apperrs.ErrInvalid)
+	}
+	return workspaceID, userID, s.require(ctx, workspaceID, permissions.Member)
 }
 
 // PageConversations is one window of ListConversations. Doc and ticket threads, which grow with the workspace's docs
