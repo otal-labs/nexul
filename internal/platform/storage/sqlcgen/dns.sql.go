@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
 
 const addTrialRemoved = `-- name: AddTrialRemoved :exec
@@ -668,9 +669,9 @@ func (q *Queries) ListExposuresByServiceName(ctx context.Context, service string
 	return items, nil
 }
 
-const listExposuresByStack = `-- name: ListExposuresByStack :many
-SELECT e.id, e.gateway_id, e.hostname, e.service, e.port, e.zone_id, e.zone, e.record_id, e.created_at, e.updated_at, e.service_id FROM dns_exposures e
-JOIN stacks s ON s.id = ?1
+const listExposuresByStacks = `-- name: ListExposuresByStacks :many
+SELECT s.id AS stack_id, e.id, e.gateway_id, e.hostname, e.service, e.port, e.zone_id, e.zone, e.record_id, e.created_at, e.updated_at, e.service_id FROM dns_exposures e
+JOIN stacks s ON s.id IN (/*SLICE:stack_ids*/?)
 LEFT JOIN dns_gateways g ON g.id = e.gateway_id
 WHERE e.service_id IN (SELECT c.id FROM services c WHERE c.stack_id = s.id)
   OR (e.service IN (s.slug, s.name, s.slug || '-' || s.slug || '-1')
@@ -681,30 +682,46 @@ WHERE e.service_id IN (SELECT c.id FROM services c WHERE c.stack_id = s.id)
 ORDER BY e.created_at
 `
 
+type ListExposuresByStacksRow struct {
+	StackID     string
+	DnsExposure DnsExposure
+}
+
 // A row whose container is gone names its stack by slug or name. On the stack's machine a slug decides over a name; under
 // a gateway elsewhere, as after the stack moved machines, the row is the stack's only when no other stack has that name.
 // <slug>-<slug>-1 is a compose stack's placeholder, whose row an older server dropped on the first deploy.
-func (q *Queries) ListExposuresByStack(ctx context.Context, stackID string) ([]DnsExposure, error) {
-	rows, err := q.db.QueryContext(ctx, listExposuresByStack, stackID)
+func (q *Queries) ListExposuresByStacks(ctx context.Context, stackIds []string) ([]ListExposuresByStacksRow, error) {
+	query := listExposuresByStacks
+	var queryParams []interface{}
+	if len(stackIds) > 0 {
+		for _, v := range stackIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:stack_ids*/?", strings.Repeat(",?", len(stackIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:stack_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []DnsExposure
+	var items []ListExposuresByStacksRow
 	for rows.Next() {
-		var i DnsExposure
+		var i ListExposuresByStacksRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.GatewayID,
-			&i.Hostname,
-			&i.Service,
-			&i.Port,
-			&i.ZoneID,
-			&i.Zone,
-			&i.RecordID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.ServiceID,
+			&i.StackID,
+			&i.DnsExposure.ID,
+			&i.DnsExposure.GatewayID,
+			&i.DnsExposure.Hostname,
+			&i.DnsExposure.Service,
+			&i.DnsExposure.Port,
+			&i.DnsExposure.ZoneID,
+			&i.DnsExposure.Zone,
+			&i.DnsExposure.RecordID,
+			&i.DnsExposure.CreatedAt,
+			&i.DnsExposure.UpdatedAt,
+			&i.DnsExposure.ServiceID,
 		); err != nil {
 			return nil, err
 		}
@@ -791,6 +808,36 @@ func (q *Queries) ListGatewaysByMachine(ctx context.Context, machine string) ([]
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHostnamesInUse = `-- name: ListHostnamesInUse :many
+SELECT CAST(lower(hostname) AS TEXT) AS hostname FROM dns_exposures WHERE lower(hostname) IN (SELECT value FROM json_each(?1))
+UNION SELECT CAST(lower(hostname) AS TEXT) FROM dns_service_hostnames WHERE lower(hostname) IN (SELECT value FROM json_each(?1))
+UNION SELECT CAST(lower(hostname) AS TEXT) FROM dns_tunnels WHERE lower(hostname) IN (SELECT value FROM json_each(?1))
+`
+
+// The wanted hostnames that an exposure, a service or a tunnel has, in lower case.
+func (q *Queries) ListHostnamesInUse(ctx context.Context, hostnames interface{}) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listHostnamesInUse, hostnames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var hostname string
+		if err := rows.Scan(&hostname); err != nil {
+			return nil, err
+		}
+		items = append(items, hostname)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

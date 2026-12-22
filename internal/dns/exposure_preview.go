@@ -49,7 +49,7 @@ func (s *Service) PreviewExposures(ctx context.Context, ins []CreateExposureInpu
 	}
 	p := exposurePreviewer{Service: s, made: map[string]*Gateway{}, records: map[string]providerRead[Record]{}, routes: map[string]providerRead[TunnelRoute]{}}
 	var err error
-	if p.taken, err = s.hostnamesInUse(ctx); err != nil {
+	if p.taken, err = s.hostnamesInUse(ctx, ins); err != nil {
 		return nil, err
 	}
 	if p.closed, err = s.closedGateways(ctx); err != nil {
@@ -81,7 +81,7 @@ func (p *exposurePreviewer) preview(ctx context.Context, in CreateExposureInput,
 	if err := in.Validate(); err != nil {
 		return err
 	}
-	in.Hostname = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Hostname), "."))
+	in.Hostname = cleanHostname(in.Hostname)
 	if _, err := recordNameFor(in.Hostname, in.Zone); err != nil {
 		return err
 	}
@@ -207,34 +207,28 @@ func wildcardCovers(name, hostname string) bool {
 	return ok && strings.HasPrefix(suffix, ".") && strings.HasSuffix(hostname, suffix)
 }
 
-// hostnamesInUse is every hostname this instance answers at or keeps for a service, a tunnel's own and the instance's
-// included. A refusal never says whose, since it may be another project's.
-func (s *Service) hostnamesInUse(ctx context.Context) (map[string]bool, error) {
-	exposures, err := s.repo.ListExposures(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list exposures: %w", err)
+func cleanHostname(h string) string {
+	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(h), "."))
+}
+
+// hostnamesInUse is which of the inputs' hostnames this instance answers at or keeps for a service, a tunnel's own and
+// the instance's included. A refusal never says whose, since it may be another project's.
+func (s *Service) hostnamesInUse(ctx context.Context, ins []CreateExposureInput) (map[string]bool, error) {
+	wanted := make([]string, len(ins))
+	for i, in := range ins {
+		wanted[i] = cleanHostname(in.Hostname)
 	}
-	services, err := s.repo.ListServiceHostnames(ctx)
+	used, err := s.repo.ListHostnamesInUse(ctx, wanted)
 	if err != nil {
-		return nil, fmt.Errorf("list service hostnames: %w", err)
-	}
-	tunnels, err := s.repo.ListTunnels(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list tunnels: %w", err)
+		return nil, err
 	}
 	host, err := s.instanceHost(ctx)
 	if err != nil {
 		return nil, err
 	}
-	used := map[string]bool{host: true}
-	for _, e := range exposures {
-		used[strings.ToLower(e.Hostname)] = true
+	taken := map[string]bool{host: true}
+	for _, h := range used {
+		taken[h] = true
 	}
-	for _, h := range services {
-		used[strings.ToLower(h.Hostname)] = true
-	}
-	for _, t := range tunnels {
-		used[strings.ToLower(t.Hostname)] = true
-	}
-	return used, nil
+	return taken, nil
 }

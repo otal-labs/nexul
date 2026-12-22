@@ -54,7 +54,12 @@ const (
 // DNS; u-nodns reads stacks and sees m1 with no DNS access. Nobody but the instance Owner sees m3.
 func machinesFixture(t *testing.T) permFixture {
 	t.Helper()
-	f := newPermFixture(t)
+	return withMachines(t, newPermFixture(t))
+}
+
+// withMachines is machinesFixture over f, for a test that counts the statements it runs.
+func withMachines(t *testing.T, f permFixture) permFixture {
+	t.Helper()
 	ctx := context.Background()
 	now := time.Now()
 	for _, r := range []struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -80,7 +81,12 @@ type syncFixture struct {
 
 func newSyncFixture(t *testing.T) syncFixture {
 	t.Helper()
-	f := syncFixture{permFixture: machinesFixture(t), file: &repoFile{}, cf: &cloudflareState{}}
+	return syncOver(t, machinesFixture(t))
+}
+
+func syncOver(t *testing.T, over permFixture) syncFixture {
+	t.Helper()
+	f := syncFixture{permFixture: over, file: &repoFile{}, cf: &cloudflareState{}}
 	ctx := t.Context()
 	require.NoError(t, f.store.Projects.AddRepo(ctx, pGeneral, workspace.RepoRef{Owner: "acme", Name: "shop", FullName: "acme/shop", ConnectorID: "github", Role: workspace.RepoRoleApp}))
 	_, err := f.svc.authSvc.UpdateInstanceURL(as(uOwner), uOwner, "https://nexul.example.com")
@@ -531,4 +537,56 @@ func TestStackSync_AnImageOnlySourceStaysOne(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "release", got.BuildSource.Branch)
 	assert.False(t, got.BuildSource.Buildable())
+}
+
+// TestStackSync_APlanReadsNoMoreForAnotherProjectsStacks: the read-cost test has no git host to read a file from, so the
+// plan and the export are counted here. Stacks, hostnames and tunnels elsewhere add no statement and no row; the
+// project's own add rows and no statement.
+func TestStackSync_APlanReadsNoMoreForAnotherProjectsStacks(t *testing.T) {
+	t.Parallel()
+	perm, st := newCountedFixture(t)
+	f := syncOver(t, withMachines(t, perm))
+	theirs, err := f.svc.workspaceSvc.Create(as(uOwner), wsDefault, "Theirs", "THR", "")
+	require.NoError(t, err)
+	made := 0
+	add := func(projectID string, n int) {
+		now := time.Now().UTC()
+		for range n {
+			made++
+			name := fmt.Sprintf("more-%d", made)
+			require.NoError(t, f.store.Stacks.Create(t.Context(), &deploy.Stack{ID: name, ProjectID: projectID, Name: name, Slug: name, Machine: "m1", Strategy: deploy.StrategyCompose, CreatedAt: now, UpdatedAt: now}))
+			require.NoError(t, f.store.Services.Create(t.Context(), &deploy.Container{ID: "ctr-" + name, StackID: name, Name: "web"}))
+			require.NoError(t, f.store.DNS.SaveExposure(t.Context(), dns.Exposure{ID: "exp-" + name, GatewayID: "gw-m1", Hostname: name + ".example.com", ServiceID: "ctr-" + name, Port: 80, CreatedAt: now, UpdatedAt: now}))
+			require.NoError(t, f.store.DNS.SaveTunnel(t.Context(), dns.Tunnel{ID: "t-" + name, Name: name, Hostname: "own-" + name + ".example.com", CreatedAt: now, UpdatedAt: now}))
+		}
+	}
+	cost := func() (statements, rows int64) {
+		f.file.text = shopFile + onHostname("shop.example.com")
+		st.Reset()
+		p, err := f.sync.Plan(as(uShipper), pGeneral)
+		require.NoError(t, err)
+		require.False(t, p.Blocked, "%+v", p.Changes)
+		_, err = f.sync.Export(as(uShipper), pGeneral)
+		require.NoError(t, err)
+		return st.Count(), st.Rows()
+	}
+	add(theirs.ID, 2)
+	add(pGeneral, 2)
+	statements, rows := cost()
+	add(theirs.ID, 20)
+	s, r := cost()
+	assert.Equal(t, statements, s, "another project's stacks add no statement")
+	assert.Equal(t, rows, r, "nor a row")
+	add(pGeneral, 20)
+	s, _ = cost()
+	assert.Equal(t, statements, s, "the project's own stacks are read together")
+}
+
+// TestStackSync_NoGitHostIsNotAMissingFile: with GitHub not connected the plan says that, not that the file is gone.
+func TestStackSync_NoGitHostIsNotAMissingFile(t *testing.T) {
+	t.Parallel()
+	f := newSyncFixture(t)
+	_, err := f.svc.stackSyncSvc.Plan(as(uShipper), pGeneral)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Contains(t, err.Error(), "connect GitHub")
 }

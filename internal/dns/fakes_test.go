@@ -348,6 +348,20 @@ func (f *fakeRepo) ListExposuresByStack(_ context.Context, stackID string) ([]*E
 	return out, nil
 }
 
+func (f *fakeRepo) ListExposuresByStacks(ctx context.Context, stackIDs []string) (map[string][]*Exposure, error) {
+	out := map[string][]*Exposure{}
+	for _, id := range stackIDs {
+		exps, err := f.ListExposuresByStack(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = exps
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) ListHostnamesInUse(context.Context, []string) ([]string, error) { return nil, nil }
+
 func (f *fakeRepo) ListExposuresByServiceName(_ context.Context, serviceName string) ([]*Exposure, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

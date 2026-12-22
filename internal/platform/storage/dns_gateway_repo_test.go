@@ -168,6 +168,8 @@ func TestDNSRepo_ListExposuresByStack_LeavesOutEveryOtherStacks(t *testing.T) {
 		require.NoError(t, store.DNS.SaveExposure(ctx, e))
 	}
 
+	together, err := store.DNS.ListExposuresByStacks(ctx, []string{"mine", "same-name", "renamed", "web", "moved", "twin"})
+	require.NoError(t, err)
 	for stack, want := range map[string][]string{
 		"mine":      {"container", "by-name", "by-slug-container-gone", "of-its-dropped-placeholder"},
 		"same-name": {"other-machine"},
@@ -178,6 +180,7 @@ func TestDNSRepo_ListExposuresByStack_LeavesOutEveryOtherStacks(t *testing.T) {
 	} {
 		exps, err := store.DNS.ListExposuresByStack(ctx, stack)
 		require.NoError(t, err)
+		assert.Equal(t, exps, together[stack], "%s, asked with others", stack)
 		var got []string
 		for _, e := range exps {
 			got = append(got, e.ID)

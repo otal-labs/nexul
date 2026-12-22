@@ -642,6 +642,14 @@ func (s *Service) StackExposures(ctx context.Context, stackID string) ([]*Exposu
 	return exps, nil
 }
 
+// ExposuresOfStacks is StackExposures for several stacks in one read, by stack id.
+func (s *Service) ExposuresOfStacks(ctx context.Context, stackIDs []string) (map[string][]*Exposure, error) {
+	if len(stackIDs) == 0 {
+		return nil, nil
+	}
+	return s.repo.ListExposuresByStacks(ctx, stackIDs)
+}
+
 // RepairExposure points e at containerID, the one that should serve it, when its own is gone, was never named, or is the
 // stack's placeholder, and keeps the row.
 func (s *Service) RepairExposure(ctx context.Context, e *Exposure, containerID string) error {

@@ -68,6 +68,10 @@ type Repo interface {
 	// ListExposuresByStack returns a stack's own exposures, oldest first: those of its containers, and those of no container
 	// that carry its slug or name where no other stack's claim is as good.
 	ListExposuresByStack(ctx context.Context, stackID string) ([]*Exposure, error)
+	// ListExposuresByStacks is ListExposuresByStack for several stacks in one statement, by stack id.
+	ListExposuresByStacks(ctx context.Context, stackIDs []string) (map[string][]*Exposure, error)
+	// ListHostnamesInUse returns those of hostnames, given in lower case, that an exposure, a service or a tunnel has.
+	ListHostnamesInUse(ctx context.Context, hostnames []string) ([]string, error)
 	// DeleteExposure removes an exposure row and its outbox events in one transaction.
 	DeleteExposure(ctx context.Context, exposureID string, evts ...eventbus.OutboxEvent) error
 

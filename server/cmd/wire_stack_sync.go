@@ -42,6 +42,10 @@ type stackFiles struct {
 
 func (f stackFiles) Read(ctx context.Context, owner, repo, path string) ([]byte, error) {
 	p, err := f.git.resolve(ctx, owner, repo)
+	// Not found here is the host's sign-in, not the file, which the caller would say is missing from the branch.
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil, fmt.Errorf("%w: %s/%s can't be read: connect GitHub in Settings → Connectors", apperrs.ErrInvalid, owner, repo)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -56,21 +60,21 @@ type syncedStacks struct {
 }
 
 func (s syncedStacks) List(ctx context.Context, projectID string) ([]stacksync.Stack, error) {
-	stacks, err := s.deploy.ListStacks(ctx, projectID)
+	stacks, services, err := s.deploy.ListStacksWithServices(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	stackIDs := make([]string, len(stacks))
+	for i, st := range stacks {
+		stackIDs[i] = st.ID
+	}
+	exposures, err := s.dns.ExposuresOfStacks(ctx, stackIDs)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]stacksync.Stack, 0, len(stacks))
 	for _, st := range stacks {
-		containers, err := s.deploy.ListServices(ctx, st.ID)
-		if err != nil {
-			return nil, err
-		}
-		exposures, err := s.dns.StackExposures(ctx, st.ID)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, toSyncedStack(st, containers, exposures))
+		out = append(out, toSyncedStack(st, services[st.ID], exposures[st.ID]))
 	}
 	slices.SortFunc(out, func(a, b stacksync.Stack) int {
 		return strings.Compare(a.Name+"\x00"+a.Machine, b.Name+"\x00"+b.Machine)
