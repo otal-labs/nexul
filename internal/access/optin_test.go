@@ -170,6 +170,11 @@ func (c *countingRoles) MemberRole(ctx context.Context, workspaceID, userID stri
 	return c.fakeRoles.MemberRole(ctx, workspaceID, userID)
 }
 
+func (c *countingRoles) MemberRolesIn(ctx context.Context, userID string, workspaceIDs []string) (map[string]RoleInfo, error) {
+	c.calls++
+	return c.fakeRoles.MemberRolesIn(ctx, userID, workspaceIDs)
+}
+
 func TestCanDocs_AnswersAsASingleCheckDoes(t *testing.T) {
 	s, repo := projectsFixture(t)
 	docWorkspaces := &fakeDocWorkspace{
@@ -232,6 +237,13 @@ func (f failingRoles) MemberRole(ctx context.Context, workspaceID, userID string
 		return RoleInfo{}, errors.New("database is locked")
 	}
 	return f.fakeRoles.MemberRole(ctx, workspaceID, userID)
+}
+
+func (f failingRoles) MemberRolesIn(ctx context.Context, userID string, workspaceIDs []string) (map[string]RoleInfo, error) {
+	if userID == f.userID {
+		return nil, errors.New("database is locked")
+	}
+	return f.fakeRoles.MemberRolesIn(ctx, userID, workspaceIDs)
 }
 
 // A read that failed is never an answer: CanInProject reads it as a no, InProject says it failed.

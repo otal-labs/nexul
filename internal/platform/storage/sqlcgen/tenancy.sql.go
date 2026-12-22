@@ -239,7 +239,7 @@ func (q *Queries) ListArchivedWorkspaces(ctx context.Context) ([]Workspace, erro
 }
 
 const listMemberRoleGrants = `-- name: ListMemberRoleGrants :many
-SELECT m.user_id, r.id AS role_id, r.is_owner_role, r.permissions
+SELECT m.workspace_id, r.id AS role_id, r.is_owner_role, r.permissions
 FROM workspace_members m
 JOIN workspaces w ON w.id = m.workspace_id AND w.archived_at IS NULL
 LEFT JOIN member_roles mr ON mr.workspace_id = m.workspace_id AND mr.user_id = m.user_id
@@ -254,7 +254,7 @@ type ListMemberRoleGrantsParams struct {
 }
 
 type ListMemberRoleGrantsRow struct {
-	UserID      string
+	WorkspaceID string
 	RoleID      sql.NullString
 	IsOwnerRole sql.NullInt64
 	Permissions sql.NullString
@@ -270,7 +270,58 @@ func (q *Queries) ListMemberRoleGrants(ctx context.Context, arg ListMemberRoleGr
 	for rows.Next() {
 		var i ListMemberRoleGrantsRow
 		if err := rows.Scan(
-			&i.UserID,
+			&i.WorkspaceID,
+			&i.RoleID,
+			&i.IsOwnerRole,
+			&i.Permissions,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMemberRoleGrantsIn = `-- name: ListMemberRoleGrantsIn :many
+SELECT m.workspace_id, r.id AS role_id, r.is_owner_role, r.permissions
+FROM workspace_members m
+JOIN workspaces w ON w.id = m.workspace_id AND w.archived_at IS NULL
+LEFT JOIN member_roles mr ON mr.workspace_id = m.workspace_id AND mr.user_id = m.user_id
+LEFT JOIN roles r ON r.id = mr.role_id
+WHERE m.user_id = ?1 AND m.workspace_id IN (SELECT value FROM json_each(?2))
+ORDER BY m.workspace_id, mr.created_at, r.is_owner_role DESC, mr.role_id
+`
+
+type ListMemberRoleGrantsInParams struct {
+	UserID       string
+	WorkspaceIds interface{}
+}
+
+type ListMemberRoleGrantsInRow struct {
+	WorkspaceID string
+	RoleID      sql.NullString
+	IsOwnerRole sql.NullInt64
+	Permissions sql.NullString
+}
+
+// ListMemberRoleGrants for one person in each of workspace_ids.
+func (q *Queries) ListMemberRoleGrantsIn(ctx context.Context, arg ListMemberRoleGrantsInParams) ([]ListMemberRoleGrantsInRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMemberRoleGrantsIn, arg.UserID, arg.WorkspaceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMemberRoleGrantsInRow
+	for rows.Next() {
+		var i ListMemberRoleGrantsInRow
+		if err := rows.Scan(
+			&i.WorkspaceID,
 			&i.RoleID,
 			&i.IsOwnerRole,
 			&i.Permissions,

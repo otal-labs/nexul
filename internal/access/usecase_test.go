@@ -420,6 +420,16 @@ func (f *fakeRoles) MemberRole(_ context.Context, workspaceID, userID string) (R
 	return info, nil
 }
 
+func (f *fakeRoles) MemberRolesIn(ctx context.Context, userID string, workspaceIDs []string) (map[string]RoleInfo, error) {
+	out := map[string]RoleInfo{}
+	for _, id := range workspaceIDs {
+		if info, err := f.MemberRole(ctx, id, userID); err == nil {
+			out[id] = info
+		}
+	}
+	return out, nil
+}
+
 func newService(repo Repo, users Users) *Service {
 	return NewService(repo, users)
 }

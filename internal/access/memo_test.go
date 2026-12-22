@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -26,6 +27,30 @@ func (f *flakyRoles) MemberRole(ctx context.Context, workspaceID, userID string)
 		return RoleInfo{}, errors.New("database is locked")
 	}
 	return f.fakeRoles.MemberRole(ctx, workspaceID, userID)
+}
+
+func (f *flakyRoles) MemberRolesIn(ctx context.Context, userID string, workspaceIDs []string) (map[string]RoleInfo, error) {
+	if f.failing {
+		return nil, errors.New("database is locked")
+	}
+	return f.fakeRoles.MemberRolesIn(ctx, userID, workspaceIDs)
+}
+
+// Reading a person's roles ahead is only a shortcut: when that read fails, the check reads again for itself.
+func TestMemo_AFailedReadAheadGrantsAndRefusesNothing(t *testing.T) {
+	s, _ := projectsFixture(t)
+	roles := &flakyRoles{fakeRoles: newFakeRoles(), failing: true}
+	roles.set("ws", "team", RolesHeld(HeldRole{ID: "role-team", Permissions: permissions.SetOf(permissions.DNSRead)}))
+	s.SetRoles(roles)
+	ctx := WithMemo(t.Context(), s.NewMemo())
+
+	held, _ := s.HoldsAnywhere(ctx, "team", permissions.DNSRead) //nolint:errcheck // a failed read holds nothing, with or without an error
+	require.False(t, held)
+	roles.failing = false
+
+	held, err := s.HoldsAnywhere(ctx, "team", permissions.DNSRead)
+	require.NoError(t, err)
+	assert.True(t, held, "nothing was kept from the failed reads")
 }
 
 func TestMemo_AFailedReadIsNotRemembered(t *testing.T) {
@@ -261,6 +286,11 @@ func (c *countedRoles) MemberRole(ctx context.Context, workspaceID, userID strin
 	return c.fakeRoles.MemberRole(ctx, workspaceID, userID)
 }
 
+func (c *countedRoles) MemberRolesIn(ctx context.Context, userID string, workspaceIDs []string) (map[string]RoleInfo, error) {
+	c.reads++
+	return c.fakeRoles.MemberRolesIn(ctx, userID, workspaceIDs)
+}
+
 // memoOf wires a service whose memo follows two commit broadcasts, with the team's membership reads counted.
 func memoOf(t *testing.T) (*Service, *countedRoles, *wake.Broadcast, *wake.Broadcast) {
 	t.Helper()
@@ -289,6 +319,35 @@ func TestMemo_WhatAPersonHoldsOutlivesACommitElsewhereAndEndsAtOneToItsTables(t 
 	people.Notify()
 	check()
 	assert.Equal(t, 2, roles.reads, "a commit that wrote one")
+}
+
+// oneIn is a person in n workspaces.
+type oneIn struct {
+	Scopes
+	n int
+}
+
+func (o oneIn) WorkspaceIDsForUser(context.Context, string) ([]string, error) {
+	ids := make([]string, o.n)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("ws-%d", i)
+	}
+	return ids, nil
+}
+
+// Once a person's workspaces are in the memo, asking for them walks none of them, however many there are.
+func TestMemo_WorkspacesKeptCostTheSameAtAnyNumber(t *testing.T) {
+	cost := func(n int) float64 {
+		s, _ := projectsFixture(t)
+		s.SetScopes(oneIn{n: n})
+		ctx := WithMemo(t.Context(), s.NewMemo())
+		return testing.AllocsPerRun(100, func() {
+			ids, err := s.WorkspacesOf(ctx, "team")
+			require.NoError(t, err)
+			require.Len(t, ids, n)
+		})
+	}
+	assert.InDelta(t, cost(2), cost(90), 0)
 }
 
 func TestMemo_ForgetDropsOnePersonsAnswersAndNobodyElses(t *testing.T) {

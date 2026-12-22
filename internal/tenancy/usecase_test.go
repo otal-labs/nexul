@@ -367,6 +367,11 @@ func (g *fakePermissionGate) HoldsAnywhere(_ context.Context, _ string, _ permis
 	return g.allow, nil
 }
 
+// WorkspacesOf is none: ListTeam, which asks, is tested over the real access checks.
+func (g *fakePermissionGate) WorkspacesOf(context.Context, string) ([]string, error) {
+	return nil, g.err
+}
+
 // fakeRoleNameGate is a minimal stand-in for the roles domain's RoleNameGate seam (ticket 14): hands back a deterministic "role-name-<roleID>" name unless a specific one is registered, mirroring roles.Service.Get.
 type fakeRoleNameGate struct {
 	names   map[string]string

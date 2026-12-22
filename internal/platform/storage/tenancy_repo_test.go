@@ -2,14 +2,19 @@ package storage
 
 import (
 	"context"
+	"fmt"
+	"math/rand/v2"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/tenancy"
 )
 
@@ -343,4 +348,55 @@ func TestWorkspacesRepo_Update_WritesItsEventWithTheChange(t *testing.T) {
 	event.ID = "evt-2"
 	require.ErrorIs(t, s.Workspaces.Update(ctx, missing, event), apperrs.ErrNotFound)
 	assert.Equal(t, 1, countEvents(), "an update that changed nothing publishes nothing")
+}
+
+// One read of a person's roles in many workspaces answers what asking about each does, over random memberships: several
+// roles or none, the Owner's, a workspace they are not in, an archived one, one that does not exist.
+func TestWorkspaceMembersRepo_MemberRolesIn_AnswersAsEachMemberRole(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx, seed := t.Context(), uint64(time.Now().UnixNano())
+	t.Logf("seed %d", seed)
+	r := rand.New(rand.NewPCG(seed, 0))
+	ids := []string{"nowhere"}
+	users := []string{"u-1", "u-2", "u-3"}
+	for _, u := range users {
+		_, _, err := s.Users.UpsertUser(ctx, &auth.Identity{UserID: u, Provider: auth.ProviderGitHub, ProviderUserID: u, Login: u})
+		require.NoError(t, err)
+	}
+	at := time.Unix(1_800_000_000, 0)
+	for i := range 12 {
+		ws := newTestWorkspace(fmt.Sprintf("w-%d", i), fmt.Sprintf("W %d", i))
+		require.NoError(t, s.Workspaces.Create(ctx, ws))
+		ids = append(ids, ws.ID)
+		held := []string{}
+		for j, p := range []permissions.Set{nil, permissions.SetOf(permissions.DocsRead), permissions.SetOf(permissions.DocsRead, permissions.TicketsWrite)} {
+			role := &roles.Role{ID: fmt.Sprintf("%s-r%d", ws.ID, j), WorkspaceID: ws.ID, Name: fmt.Sprintf("R%d", j), IsOwnerRole: j == 0, Permissions: p, CreatedAt: at, UpdatedAt: at}
+			require.NoError(t, s.Roles.Create(ctx, role))
+			held = append(held, role.ID)
+		}
+		for _, u := range users {
+			if r.IntN(3) == 0 {
+				continue
+			}
+			r.Shuffle(len(held), func(a, b int) { held[a], held[b] = held[b], held[a] })
+			require.NoError(t, s.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: u, WorkspaceID: ws.ID, RoleIDs: held[:r.IntN(len(held)+1)], CreatedAt: at}))
+		}
+		if r.IntN(5) == 0 {
+			require.NoError(t, s.Workspaces.SetArchived(ctx, ws.ID, &at, at))
+		}
+	}
+	for _, u := range append(users, "u-nobody") {
+		got, err := s.WorkspaceMembers.MemberRolesIn(ctx, u, ids)
+		require.NoError(t, err)
+		for _, id := range ids {
+			want, err := s.WorkspaceMembers.MemberRole(ctx, id, u)
+			_, in := got[id]
+			require.Equal(t, err == nil, in, "%s in %s", u, id)
+			if err != nil {
+				require.ErrorIs(t, err, apperrs.ErrNotFound)
+			}
+			require.Equal(t, want, got[id], "%s in %s", u, id)
+		}
+	}
 }

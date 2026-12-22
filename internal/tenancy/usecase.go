@@ -671,13 +671,9 @@ func (s *Service) ListTeam(ctx context.Context, actorID string) (*Team, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list workspaces: %w", err)
 	}
-	// Reading every account is not managing a workspace (ADR 0024): each workspace answers for itself.
-	visible := make([]*TeamWorkspace, 0, len(workspaces))
-	for _, w := range workspaces {
-		w.CanManageMembers = s.requireManageWorkspaceMembers(ctx, actorID, w.ID) == nil
-		if everyone || w.CanManageMembers {
-			visible = append(visible, w)
-		}
+	visible, err := s.visibleWorkspaces(ctx, actorID, workspaces, everyone)
+	if err != nil {
+		return nil, err
 	}
 	if len(visible) == 0 && !everyone {
 		return nil, fmt.Errorf("%w: accounts:read or members:write in a workspace required", apperrs.ErrForbidden)
@@ -706,6 +702,23 @@ func (s *Service) ListTeam(ctx context.Context, actorID string) (*Team, error) {
 	}
 	slices.SortStableFunc(people, byPresence)
 	return &Team{People: people, Workspaces: visible, CanManageAccounts: manageAccounts}, nil
+}
+
+// visibleWorkspaces is workspaces as actorID may see them, every one when everyone, each marked with whether they manage
+// its members. Reading every account is not managing a workspace (ADR 0024): each one they are in answers for itself.
+func (s *Service) visibleWorkspaces(ctx context.Context, actorID string, workspaces []*TeamWorkspace, everyone bool) ([]*TeamWorkspace, error) {
+	mine, err := s.perm.WorkspacesOf(ctx, actorID)
+	if err != nil {
+		return nil, err
+	}
+	visible := make([]*TeamWorkspace, 0, len(workspaces))
+	for _, w := range workspaces {
+		w.CanManageMembers = slices.Contains(mine, w.ID) && s.requireManageWorkspaceMembers(ctx, actorID, w.ID) == nil
+		if everyone || w.CanManageMembers {
+			visible = append(visible, w)
+		}
+	}
+	return visible, nil
 }
 
 // addProgress gives each person their Welcome wizard progress and how they joined, read once for the whole list.

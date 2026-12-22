@@ -27,6 +27,10 @@ func (r storeRoles) MemberRole(ctx context.Context, workspaceID, userID string) 
 	return access.RoleInfo{IsOwnerRole: role.IsOwnerRole, Permissions: role.Permissions}, nil
 }
 
+func (r storeRoles) MemberRolesIn(ctx context.Context, userID string, workspaceIDs []string) (map[string]access.RoleInfo, error) {
+	return r.s.WorkspaceMembers.MemberRolesIn(ctx, userID, workspaceIDs)
+}
+
 type storeScopes struct{ s *Store }
 
 func (sc storeScopes) WorkspaceIDForProject(ctx context.Context, projectID string) (string, error) {

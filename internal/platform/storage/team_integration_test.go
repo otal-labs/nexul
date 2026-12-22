@@ -78,6 +78,10 @@ func (g testCreatorGate) HoldsAnywhere(ctx context.Context, userID string, actio
 	return g.access.HoldsAnywhere(ctx, userID, action)
 }
 
+func (g testCreatorGate) WorkspacesOf(ctx context.Context, userID string) ([]string, error) {
+	return g.access.WorkspacesOf(ctx, userID)
+}
+
 type teamFixture struct {
 	svc          *tenancy.Service
 	roles        *roles.Service

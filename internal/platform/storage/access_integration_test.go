@@ -301,6 +301,8 @@ func (testPermissionGate) HoldsAnywhere(context.Context, string, permissions.Act
 	return true, nil
 }
 
+func (testPermissionGate) WorkspacesOf(context.Context, string) ([]string, error) { return nil, nil }
+
 // testChannelGate mirrors server/cmd/main.go's channelGate adapter
 // (live-chat ticket 07), needed to construct a real tenancy.Service for this
 // test. This test exercises HasPermission's precedence chain, not chat, so

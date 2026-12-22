@@ -256,20 +256,38 @@ func (s *Service) workspacesOf(ctx context.Context, userID string) ([]string, er
 	return s.memberWorkspaces(ctx, userID)
 }
 
-// memberWorkspaces is the workspaces userID belongs to, from the memo; a view-as request is held to its one workspace
-// after the lookup, so the memoised list stays the person's own (ADR 0160).
+// memberWorkspaces is the workspaces userID belongs to, from the memo, with their roles in each read ahead when the list
+// is; a view-as request is held to its one workspace after the lookup, so the memoised list stays the person's own
+// (ADR 0160).
 func (s *Service) memberWorkspaces(ctx context.Context, userID string) ([]string, error) {
+	justRead := false
 	workspaceIDs, err := remember(ctx, membershipKey{userID}, func() ([]string, error) {
+		justRead = true
 		return s.scopes.WorkspaceIDsForUser(ctx, userID)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list workspaces of %s: %w", userID, err)
 	}
 	pinned, viewing := viewedWorkspace(ctx)
+	if !viewing && justRead {
+		s.readRolesAhead(ctx, userID, workspaceIDs)
+	}
 	if !viewing {
 		return workspaceIDs, nil
 	}
 	return slices.DeleteFunc(slices.Clone(workspaceIDs), func(id string) bool { return id != pinned }), nil
+}
+
+// readRolesAhead puts userID's roles in each of workspaceIDs in the memo, from one read, for the caller who asks about
+// each in turn. A failed read is made again by the check that needs it, which fails closed.
+func (s *Service) readRolesAhead(ctx context.Context, userID string, workspaceIDs []string) {
+	if _, kept := ctx.Value(memoKey{}).(*Memo); !kept || s.roles == nil {
+		return
+	}
+	//nolint:errcheck // memberRole reads again whatever is missing
+	_, _ = rememberEach(ctx, workspaceIDs, func(id string) any { return memberKey{id, userID} }, func(missing []string) (map[string]RoleInfo, error) {
+		return s.roles.MemberRolesIn(ctx, userID, missing)
+	})
 }
 
 // caller is the person a check is about; checked is false for the server's own calls and for a shipped default
