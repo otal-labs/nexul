@@ -19,6 +19,8 @@ import (
 	"github.com/otal-labs/nexul/internal/dns"
 )
 
+func copyFile(src, dst string) error { return copyMode(src, dst, 0o600) }
+
 // placeDB writes a migrated database that names itself in one row, closed, and returns its path.
 func placeDB(t *testing.T, label string, alter ...string) string {
 	t.Helper()

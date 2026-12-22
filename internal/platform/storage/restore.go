@@ -592,8 +592,6 @@ func sha256File(path string) (sum string, err error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func copyFile(src, dst string) error { return copyMode(src, dst, 0o600) }
-
 // copyLike copies src to dst, which gets the mode of the file it is going to stand for.
 func copyLike(src, dst, like string) error {
 	info, err := os.Stat(like)
