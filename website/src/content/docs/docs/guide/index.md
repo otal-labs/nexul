@@ -1,6 +1,6 @@
 ---
 title: Using Nexul
-description: Go from a fresh server to a deployed stack, then find your way around everything else.
+description: Go from a fresh server to your first project, ticket, agent run and deploy, then find your way around everything else.
 sidebar:
   label: Overview
   order: 0
@@ -8,17 +8,19 @@ sidebar:
 
 Nexul runs on your own server and keeps your projects, docs, tickets, chat and deploys in one place. You use it in the browser, agents use it through its MCP server, and scripts use its HTTP API.
 
-The first time, read these in order:
+The first time, go through these in order:
 
 1. [Install](/docs/guide/install/): one command on a Linux server, a Mac or a Windows PC.
-2. [Setup wizard](/docs/guide/setup-wizard/): give the instance its domain and sign in as the owner.
-3. [GitHub App](/docs/guide/github-app/): create the App Nexul signs people in and reads repositories with.
-4. [Runners](/docs/guide/runners/): add the services that build and deploy.
-5. [Stacks and deploys](/docs/guide/stacks-and-deploys/): ship a repository, then [its branches](/docs/guide/branch-deploys/).
-6. [Topology and DNS](/docs/guide/topology-and-dns/): put your services on the internet.
-7. [Logs](/docs/guide/logs/): read the instance's own logs.
+2. [Setup wizard](/docs/guide/setup-wizard/): give the instance its domain, connect GitHub and sign in as the owner.
+3. [Add your computer](/docs/guide/paired-computers/#add-a-computer): agents run there, not on the server.
+4. [Create a project](/docs/guide/projects-and-repositories/#creating-a-project) and pick its repository.
+5. [Write a ticket](/docs/guide/docs-tickets-and-board/#tickets) that says what to build.
+6. [Run a play on it](/docs/guide/plays/#your-first-run): an agent builds it and opens a pull request.
+7. [Deploy it](/docs/guide/stacks-and-deploys/#your-first-deploy), then [its branches](/docs/guide/branch-deploys/).
 
-Keep [Upgrade](/docs/guide/upgrade/) for later. The rest of the guide covers projects, docs and tickets, chat, agents and automations. [API and tokens](/docs/guide/api-and-tokens/) and the [desktop app](/docs/guide/desktop-app/) are for when you connect something else to the instance.
+You can skip 3 and 6 if you only want to deploy, and 7 if you only want agents.
+
+Before others rely on it, read [Backups](/docs/guide/backups/) and [People and access](/docs/guide/people-and-access/). [Upgrade](/docs/guide/upgrade/), [Logs](/docs/guide/logs/) and [Topology and DNS](/docs/guide/topology-and-dns/) can wait until you need them. [API and tokens](/docs/guide/api-and-tokens/) and the [desktop app](/docs/guide/desktop-app/) are for when you connect something else to the instance.
 
 ## Getting around
 

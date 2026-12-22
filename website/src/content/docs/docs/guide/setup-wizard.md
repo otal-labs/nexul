@@ -60,6 +60,7 @@ Everyone who signs in after you gets the [Welcome wizard](/docs/guide/welcome-wi
 
 ## If something goes wrong
 
+- **The setup page doesn't open**: your hosting provider's firewall may block port 5123. Open it until setup is done, or run `ssh -L 5123:localhost:5123 <server>` on your computer and open `http://localhost:5123/` there.
 - **"That code is wrong or has expired"**: the server restarted and wrote a new code, or yours is over a day old. Run `sudo nexul status` for the current one, or `sudo systemctl restart nexul-server` for a fresh one.
 - **"Too many wrong codes from this address"**: wait 10 minutes and try again.
 - **"Setup is already done on this instance"**: someone has signed in. Sign in instead.
