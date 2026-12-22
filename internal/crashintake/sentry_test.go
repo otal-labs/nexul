@@ -9,6 +9,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
+
+	"github.com/otal-labs/nexul/internal/platform/fence"
 )
 
 const envelopeHeader = `{"event_id":"9ec79c33ec9942ab8353589fcb2e04dc","sent_at":"2026-12-09T10:00:00Z"}` + "\n"
@@ -86,6 +89,40 @@ func TestSampleGroup_GroupsByWhatStaysTheSameAcrossRepeats(t *testing.T) {
 			assert.Equal(t, tt.wantCulprit, a.Culprit)
 		})
 	}
+}
+
+// TestErrorTitle_WhateverAnAppSends_IsOneVisibleLine: anyone holding a DSN names the exception, its frame and the message,
+// and a board or an Errors tab shows them as the group's title, its culprit and its ticket's title.
+func TestErrorTitle_WhateverAnAppSends_IsOneVisibleLine(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		text := func(label string) string {
+			odd := rapid.SampledFrom([]string{"", "\u202e", "\u200b", "\u2066", "\x1b[31m", "\n", "\r", "\t", "\x00", "\u2028"})
+			return odd.Draw(t, label+" starts with") + rapid.StringMatching(`[A-Za-z ]{0,12}`).Draw(t, label) + odd.Draw(t, label+" ends with")
+		}
+		event := map[string]any{"message": text("message")}
+		if rapid.Bool().Draw(t, "an exception") {
+			frame := map[string]any{"function": text("function"), "filename": text("file"), "in_app": true}
+			event = map[string]any{"exception": map[string]any{"values": []any{
+				map[string]any{"type": text("type"), "value": text("value"), "stacktrace": map[string]any{"frames": []any{frame}}}}}}
+		}
+		sent, err := json.Marshal(event)
+		if err != nil {
+			t.Fatal(err)
+		}
+		samples, err := ParseEnvelope([]byte("{}\n{\"type\":\"event\"}\n"+string(sent)+"\n"), 1)
+		if err != nil || len(samples) != 1 {
+			t.Fatalf("%d samples, %v", len(samples), err)
+		}
+		g := samples[0].Group()
+		for _, shown := range []string{g.Title, g.Culprit, errorTitle(&Group{Title: g.Title, Culprit: g.Culprit})} {
+			if strings.ContainsFunc(shown, fence.Hidden) || strings.ContainsAny(shown, "\n\t\u2028") {
+				t.Fatalf("%q holds a character no reader sees", shown)
+			}
+		}
+		if g.Title == "" {
+			t.Fatal("the group has no title")
+		}
+	})
 }
 
 func TestClip_HidesASecretInAURL(t *testing.T) {

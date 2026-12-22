@@ -38,7 +38,8 @@ const (
 	NewGroupsPerHour = 20
 	MaxStackGroups   = 500
 	Retention        = 30 * 24 * time.Hour
-	// Reporter names who files a new group's ticket, an automation of the instance's own rather than a person.
+	// Reporter names who files a new group's ticket, an automation of the instance's own rather than a person. Stored
+	// tickets carry it and are a stranger's by it (strangerBase in storage), so renaming it needs a migration.
 	Reporter      = "Error tracking"
 	noteEvery     = time.Minute
 	countNoteFile = "error-count.md"

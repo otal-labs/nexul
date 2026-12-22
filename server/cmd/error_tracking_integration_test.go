@@ -96,6 +96,9 @@ func TestErrorTracking_AnSDKsEventsOpenOneTicketPerGroupWithinTheDSNsLimits(t *t
 	assert.Equal(t, tickets.Reporter{Kind: tickets.ActorKindAutomation, AutomationName: crashintake.Reporter}, filed.Reporter,
 		"the instance's own automation files it, not a nameless person")
 	assert.Contains(t, filed.Body, "  at handler (app.py:10) [app]")
+	read, err := agentTicketReader{svc: f.svc.ticketsSvc, projects: f.store.Projects, statuses: f.store.Statuses}.Get(as(uOwner), filed.ID)
+	require.NoError(t, err)
+	assert.True(t, read.Mailed && read.Reported, "whoever holds the DSN wrote it, so a prompt fences it and says where it came from")
 	_, err = svc.Tracking(as(uReader), f.stack, false, paging.Window{})
 	assert.ErrorIs(t, err, apperrs.ErrForbidden, "an event carries what the app printed, so it takes stacks:logs")
 

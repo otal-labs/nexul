@@ -48,9 +48,15 @@ a resolved group on a new event yet.
 - **Stack permissions, no new area.** Reading a stack's errors takes `stacks:logs`, since an event carries what the app
   printed, as its container logs do; switching tracking and changing a group takes `stacks:write`. A new permission
   area would have needed every existing role backfilled before anyone could see the tab.
-- **Auto plays still see these tickets.** A `ticket.created` auto play set to run as a named person starts on a ticket
-  the error tracking automation filed, so anyone holding a DSN can start it; plays have no condition on the reporter
-  yet; a follow-up ticket adds one.
+- **Its text is a stranger's.** Whoever holds a DSN writes the exception's text, and a browser app's DSN is in its code.
+  So the ticket counts as written by a stranger, as a mailed one does (ADR 0253): no auto play, sweep or automation runs a play on
+  it at any moment, an agent or a token can't start one (ADR 0281), prompts fence its title, and a ticket it is merged
+  into counts as one too (ADR 0265). A person still runs a play on it by hand. It is told by its reporter, because the group behind it is
+  deleted after 30 days and the ticket stays. A container crash's ticket is not one: Nexul writes it from the service's
+  name and exit code. The first version let auto plays start on these tickets.
+- **A title is one plain line.** The type, the message and the top frame are the sender's, so the group's title and
+  culprit lose hidden characters and line breaks. The fingerprint still reads the text as sent, so stored groups keep
+  taking their events.
 - **Two tools.** `error_group_list` and `error_group_update`; the advertised MCP budget rises by what they cost after
   trimming their text, to 208,600 characters.
 

@@ -69,6 +69,9 @@ func mailedTicket(t Ticket) string {
 	if t.Submitted {
 		return fmt.Sprintf(mailedTicketLine, t.Key) + " " + fence.Submitted(t.Key, t.Title)
 	}
+	if t.Reported {
+		return fmt.Sprintf(mailedTicketLine, t.Key) + " " + fence.Reported(t.Key, t.Title)
+	}
 	if t.Posted {
 		return fmt.Sprintf(mailedTicketLine, t.Key) + " " + fence.Posted(t.Key, t.Title)
 	}

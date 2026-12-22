@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/otal-labs/nexul/internal/platform/fence"
 )
 
 // The caps on what one event keeps, the most the ticket and the Errors tab show; maxSampleBytes holds a group's
@@ -346,16 +348,20 @@ func (s Sample) Group() Grouping {
 		ex := s.Exceptions[n-1]
 		frame := topFrame(ex.Frames)
 		culprit := frameName(frame)
-		title := ex.Type
-		if ex.Value != "" {
-			title += ": " + ex.Value
-		}
-		return Grouping{Fingerprint: fingerprint("exception", ex.Type, culprit), Title: clip(cmp.Or(title, "Error"), maxTitle), Culprit: culprit}
+		title := strings.TrimSuffix(oneLine(ex.Type)+": "+oneLine(ex.Value), ": ")
+		return Grouping{Fingerprint: fingerprint("exception", ex.Type, culprit), Title: clip(cmp.Or(title, "Error"), maxTitle), Culprit: oneLine(culprit)}
 	}
+	const noMessage = "Event without a message"
 	if s.Message != "" {
-		return Grouping{Fingerprint: fingerprint("message", s.Level, maskIDs(s.Message)), Title: clip(s.Message, maxTitle)}
+		return Grouping{Fingerprint: fingerprint("message", s.Level, maskIDs(s.Message)), Title: clip(cmp.Or(oneLine(s.Message), noMessage), maxTitle)}
 	}
-	return Grouping{Fingerprint: fingerprint("event", s.Level), Title: "Event without a message"}
+	return Grouping{Fingerprint: fingerprint("event", s.Level), Title: noMessage}
+}
+
+// oneLine is text as a reader sees it, on one line: whoever holds a DSN writes it, and it names the group and its ticket.
+// Fingerprints read the text as sent, so a group stored before a change here keeps taking its events.
+func oneLine(s string) string {
+	return fence.Plain(strings.Join(strings.Fields(s), " "), maxText)
 }
 
 // CulpritFile is the file of the frame the group's culprit names, the newest app frame; "" for a message.

@@ -256,7 +256,7 @@ const syncedReporter = "github"
 
 // strangerSkip is why no auto play or automation runs a play on a ticket a stranger wrote; a person may still run one
 // on it (ADR 0253, ADR 0262).
-const strangerSkip = "a stranger wrote its text, in an email, a public form or a chat post no person wrote; run a play on it yourself to work on it"
+const strangerSkip = "a stranger wrote its text, in an email, a public form, an app's error event or a chat post no person wrote; run a play on it yourself to work on it"
 
 // quietReporters file tickets no ticket.created play waits for: an import's were filed long ago elsewhere (ADR 0201).
 var quietReporters = map[string]bool{"import": true, mailedReporter: true, "form": true}
