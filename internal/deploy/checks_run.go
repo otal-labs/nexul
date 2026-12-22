@@ -17,6 +17,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 const (
@@ -95,15 +96,9 @@ func (s *Service) RunChecks(ctx context.Context, logger *slog.Logger) {
 			logger.Warn("run checks", "error", err)
 			wait = checkRetry
 		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if !wake.Sleep(ctx, wait, s.checkWake) {
 			return
-		case <-s.checkWake:
-		case <-timer.C:
 		}
-		timer.Stop()
 	}
 }
 

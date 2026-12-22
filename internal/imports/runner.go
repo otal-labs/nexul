@@ -10,6 +10,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // retryAfter is how long a source that failed for a passing reason, such as a rate limit, waits to be read again.
@@ -22,11 +23,11 @@ var errStopped = errors.New("import stopped")
 // expiry. A restart resumes each import where it stopped.
 // shortcut: one import at a time across the instance, so a long one delays another workspace's; a worker per
 // workspace once two run at once.
-func (s *Service) Run(ctx context.Context, wake func() <-chan struct{}) {
+func (s *Service) Run(ctx context.Context, commits func() <-chan struct{}) {
 	for {
-		committed := wake()
+		committed := commits()
 		wait := s.Pass(ctx)
-		if !sleep(ctx, wait, committed) {
+		if !wake.Sleep(ctx, wait, committed) {
 			return
 		}
 	}
@@ -288,22 +289,4 @@ func (s *Service) write(ctx context.Context, src Source, imp *Import) error {
 		return err
 	}
 	return nil
-}
-
-// sleep waits out wait (forever when negative) or a commit, and reports false once ctx ends.
-func sleep(ctx context.Context, wait time.Duration, committed <-chan struct{}) bool {
-	var timeout <-chan time.Time
-	if wait >= 0 {
-		timer := time.NewTimer(wait)
-		defer timer.Stop()
-		timeout = timer.C
-	}
-	select {
-	case <-ctx.Done():
-		return false
-	case <-committed:
-		return true
-	case <-timeout:
-		return true
-	}
 }

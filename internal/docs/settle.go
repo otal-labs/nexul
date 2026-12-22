@@ -7,6 +7,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // SettleWindow is how long a person's edits to a doc must stop before doc.settled fires.
@@ -24,15 +25,15 @@ type SettleRepo interface {
 }
 
 // RunSettleLoop publishes doc.settled as windows close, sleeping until the earliest one or a commit, until ctx ends.
-func RunSettleLoop(ctx context.Context, repo SettleRepo, wake func() <-chan struct{}, logger *slog.Logger) {
+func RunSettleLoop(ctx context.Context, repo SettleRepo, commits func() <-chan struct{}, logger *slog.Logger) {
 	for {
-		committed := wake()
+		committed := commits()
 		wait, err := settle(ctx, repo)
 		if err != nil {
 			logger.Error("settle docs", "error", err)
 			wait = settleRetry
 		}
-		if !sleep(ctx, wait, committed) {
+		if !wake.Sleep(ctx, wait, committed) {
 			return
 		}
 	}
@@ -52,23 +53,6 @@ func settle(ctx context.Context, repo SettleRepo) (time.Duration, error) {
 		return due.Sub(now), nil
 	}
 	return 0, repo.SettleDue(ctx, now, settledEvents)
-}
-
-// sleep waits out wait (forever when negative) or a commit, and reports false once ctx ends.
-func sleep(ctx context.Context, wait time.Duration, committed <-chan struct{}) bool {
-	var timeout <-chan time.Time
-	if wait >= 0 {
-		timer := time.NewTimer(wait)
-		defer timer.Stop()
-		timeout = timer.C
-	}
-	select {
-	case <-ctx.Done():
-		return false
-	case <-timeout:
-	case <-committed:
-	}
-	return true
 }
 
 func settledEvents(settled []SettledEvent) []eventbus.OutboxEvent {

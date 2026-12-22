@@ -49,18 +49,7 @@ func NewLinearSource(endpoint string, client *http.Client) *LinearSource {
 	if client == nil {
 		client = &http.Client{Timeout: time.Minute}
 	}
-	return &LinearSource{endpoint: endpoint, client: client, wait: waitFor, now: time.Now}
-}
-
-func waitFor(ctx context.Context, d time.Duration) error {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
+	return &LinearSource{endpoint: endpoint, client: client, wait: sleepCtx, now: time.Now}
 }
 
 // Info implements Source.

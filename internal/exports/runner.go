@@ -9,6 +9,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 // retryAfter is how long the loop waits after it could not list the exports.
@@ -18,11 +19,11 @@ const retryAfter = time.Minute
 // take no write lock, so an export never holds the single writer; a restart rewrites a queued export from the start.
 // shortcut: one export at a time across the instance, so a large one delays another workspace's; a worker per
 // workspace once two often run at once.
-func (s *Service) Run(ctx context.Context, wake func() <-chan struct{}) {
+func (s *Service) Run(ctx context.Context, commits func() <-chan struct{}) {
 	for {
-		committed := wake()
+		committed := commits()
 		wait := s.Pass(ctx)
-		if !sleep(ctx, wait, committed) {
+		if !wake.Sleep(ctx, wait, committed) {
 			return
 		}
 	}
@@ -150,21 +151,4 @@ func failureReason(err error) string {
 // removeQuietly deletes a file that may not exist; a failure leaves it for the next sweep.
 func removeQuietly(path string) {
 	_ = os.Remove(path) //nolint:errcheck // a failure leaves the file for the next sweep
-}
-
-func sleep(ctx context.Context, wait time.Duration, committed <-chan struct{}) bool {
-	var timeout <-chan time.Time
-	if wait >= 0 {
-		timer := time.NewTimer(wait)
-		defer timer.Stop()
-		timeout = timer.C
-	}
-	select {
-	case <-ctx.Done():
-		return false
-	case <-committed:
-		return true
-	case <-timeout:
-		return true
-	}
 }

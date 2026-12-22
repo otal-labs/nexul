@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/wake"
 )
 
 const (
@@ -162,23 +163,17 @@ func scheduleMoved(err error) error {
 
 // RunScheduleLoop posts each scheduled message when it falls due, sleeping until the next one or a commit that may
 // plan an earlier one, until ctx ends.
-func (s *Service) RunScheduleLoop(ctx context.Context, wake func() <-chan struct{}, logger *slog.Logger) {
+func (s *Service) RunScheduleLoop(ctx context.Context, commits func() <-chan struct{}, logger *slog.Logger) {
 	for {
-		committed := wake()
+		committed := commits()
 		wait, err := s.SendDueScheduledMessages(ctx, logger)
 		if err != nil {
 			logger.Error("send scheduled messages", "error", err)
 			wait = scheduleRetry
 		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if !wake.Sleep(ctx, wait, committed) {
 			return
-		case <-committed:
-		case <-timer.C:
 		}
-		timer.Stop()
 	}
 }
 
