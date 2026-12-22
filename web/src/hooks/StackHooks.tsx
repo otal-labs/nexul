@@ -17,7 +17,7 @@ import { useChange } from "@/hooks/useChange";
 import { refetchDeployHistory, type DeployFrame } from "@/hooks/DeployHooks";
 import { useFetchGateways } from "@/hooks/DnsHooks";
 import type { ServiceTemplate } from "@/models/ServiceTemplate";
-import type { Container, CreateStackInput, CreateStackResponse, Deploy, Stack, StackRequests, StackWithBranches } from "@/models/Stack";
+import type { Container, CreateStackInput, CreateStackResponse, Deploy, Stack, StackRequests, StackSleep, StackWithBranches } from "@/models/Stack";
 import { machineNetworks, type MachineNetwork } from "@/utils/MachineNetworkUtility";
 import { followEach, type LiveFollower } from "@/lib/live";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -221,6 +221,13 @@ export const useRetryDeploy = () =>
     done: "Retry started",
   });
 
+// The answer says it is starting; stack.woke or stack.wake_failed refetches the stack once that is settled.
+export const useWakeStack = () =>
+  useChange({
+    mutationFn: requires("stacks:write", async (stackId: string) => (await api.post<StackSleep>(`/api/stacks/${stackId}/wake`)).data),
+    refresh: (_data, stackId) => [[getStackKey, stackId]],
+  });
+
 export const useRollbackStack = () =>
   useChange({
     mutationFn: requires("deploys:write", async (stackId: string) => (await api.post<Deploy>(`/api/stacks/${stackId}/rollback`)).data),
@@ -300,6 +307,10 @@ export const stackFollower: LiveFollower = {
   // the secrets whose value changed since the last deploy, and the runbooks the viewer may open.
   ...followEach(["service.container_stopped", "service.secrets_changed", "service.container_recovered", "stack.error_rate_crossed", "stack.error_rate_recovered", "stack.runbooks_changed", "stack.ownership_changed"], ({ stack_id }: { stack_id: string }, { client }) =>
     client.invalidateQueries({ queryKey: [getStackKey, stack_id] }),
+  ),
+  // A copy falling asleep or waking shows on its own page and in its base stack's list.
+  ...followEach(["stack.slept", "stack.woke", "stack.wake_failed"], ({ stack_id, base_stack_id }: { stack_id: string; base_stack_id: string }, { client }) =>
+    Promise.all([client.invalidateQueries({ queryKey: [getStackKey, stack_id] }), client.invalidateQueries({ queryKey: [getStackKey, base_stack_id] })]),
   ),
   // Someone gaining or losing a role can move whose week a role's rota is on, so an open ownership naming one refetches.
   // The turn itself passes on Monday with no frame; the page shows it on its next read.

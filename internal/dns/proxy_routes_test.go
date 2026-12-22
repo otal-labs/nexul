@@ -2,9 +2,14 @@ package dns
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
+	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -38,7 +43,7 @@ func parseRoutes(t *testing.T, raw string) routesFragment {
 }
 
 func TestProxyRoutes_RouteEachExposureToItsContainerOverTLS(t *testing.T) {
-	f := parseRoutes(t, proxyRoutes([]*Exposure{{ID: "e1", Hostname: "web.example.com", Service: "webby-web-1", Port: 8000}}))
+	f := parseRoutes(t, proxyRoutes([]*Exposure{{ID: "e1", Hostname: "web.example.com", Service: "webby-web-1", Port: 8000}}, nil, SleepRoutes{}, ""))
 
 	name := RouterName("e1")
 	require.Contains(t, f.Routers, name)
@@ -191,4 +196,90 @@ func TestService_SyncMachineRoutes_OneFramePerProxyGatewayOnTheMachine(t *testin
 	joiner.routes = nil
 	require.NoError(t, s.SyncMachineRoutes(t.Context(), "host3"))
 	assert.Empty(t, joiner.routes)
+}
+
+// TestProxyRoutes_ASleepingCopysHostnameGoesToTheWaitingPage: only its own hostname, with the path replaced so that nothing
+// else of the instance answers there; a copy that may sleep keeps the instance's own checks apart from its visitors.
+func TestProxyRoutes_ASleepingCopysHostnameGoesToTheWaitingPage(t *testing.T) {
+	exps := []*Exposure{
+		{ID: "e1", Hostname: "x.example.com", ServiceID: "c1", Service: "api-x-web-1", Port: 80},
+		{ID: "e2", Hostname: "y.example.com", ServiceID: "c2", Service: "api-y-web-1", Port: 80},
+		{ID: "e3", Hostname: "api.example.com", ServiceID: "c3", Service: "api-web-1", Port: 80},
+	}
+	raw := proxyRoutes(exps, map[string]RouteSleep{"c1": {May: true, Asleep: true}, "c2": {May: true}},
+		SleepRoutes{Path: "/pub/asleep/", AsleepSuffix: "-asleep", CheckSuffix: "-check", CheckAgent: "Nexul-Check/1"}, "https://nexul.example.com")
+	var f struct {
+		Routers map[string]struct {
+			Rule, Service string
+			Middlewares   []string
+		}
+		Services map[string]struct {
+			LoadBalancer struct {
+				PassHostHeader *bool
+				Servers        []struct{ URL string }
+			}
+		}
+		Middlewares map[string]struct{ ReplacePath struct{ Path string } }
+	}
+	require.NoError(t, json.Unmarshal([]byte(raw), &f))
+	assert.Equal(t, []string{"nexul-e1-asleep", "nexul-e2", "nexul-e2-check", "nexul-e3"}, slices.Sorted(maps.Keys(f.Routers)))
+	assert.Equal(t, []string{"nexul-e1-asleep"}, f.Routers["nexul-e1-asleep"].Middlewares)
+	assert.Equal(t, "/pub/asleep/c1", f.Middlewares["nexul-e1-asleep"].ReplacePath.Path)
+	asleep := f.Services["nexul-e1-asleep"].LoadBalancer
+	assert.Equal(t, "https://nexul.example.com", asleep.Servers[0].URL)
+	assert.False(t, *asleep.PassHostHeader)
+	assert.Equal(t, "Host(`y.example.com`) && Header(`User-Agent`, `Nexul-Check/1`)", f.Routers["nexul-e2-check"].Rule)
+	assert.Equal(t, "nexul-e2", f.Routers["nexul-e2-check"].Service)
+}
+
+// TestSyncMachineRoutes_TheLastOneSentIsTheLastOneRead: a sync that read who sleeps before it changed must not be the one the
+// gateway is left with, which would keep another hostname on the waiting page.
+func TestSyncMachineRoutes_TheLastOneSentIsTheLastOneRead(t *testing.T) {
+	s, _, joiner, g := proxyFixture(t)
+	in := webExposure
+	in.GatewayID = g.ID
+	_, err := s.CreateExposure(t.Context(), in)
+	require.NoError(t, err)
+	s.settings = &fakeSettings{instanceURL: "https://nexul.example.com"}
+
+	var asleep atomic.Bool
+	asleep.Store(true)
+	read, goOn := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	s.SetSleepRoutes(SleepRoutes{Path: "/pub/asleep/", AsleepSuffix: "-asleep", Sleeps: func(context.Context, []string) (map[string]RouteSleep, error) {
+		now := map[string]RouteSleep{"c-web": {May: true, Asleep: asleep.Load()}}
+		once.Do(func() { close(read); <-goOn })
+		return now, nil
+	}})
+	var syncs sync.WaitGroup
+	syncs.Go(func() { assert.NoError(t, s.SyncMachineRoutes(t.Context(), "host1")) })
+	<-read
+	asleep.Store(false)
+	second := make(chan struct{})
+	syncs.Go(func() { defer close(second); assert.NoError(t, s.SyncMachineRoutes(t.Context(), "host1")) })
+	select {
+	case <-second:
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(goOn)
+	syncs.Wait()
+	assert.NotContains(t, joiner.routes[len(joiner.routes)-1].Routes, "-asleep")
+}
+
+// TestSyncMachineRoutes_AnUnreadableInstanceAddressLeavesEveryRouteToItsContainer: one copy that sleeps must not take the
+// gateway's other hostnames down with it.
+func TestSyncMachineRoutes_AnUnreadableInstanceAddressLeavesEveryRouteToItsContainer(t *testing.T) {
+	s, _, joiner, g := proxyFixture(t)
+	in := webExposure
+	in.GatewayID = g.ID
+	_, err := s.CreateExposure(t.Context(), in)
+	require.NoError(t, err)
+	s.settings = &fakeSettings{instanceURL: "not an address"}
+	s.SetSleepRoutes(SleepRoutes{AsleepSuffix: "-asleep", Sleeps: func(context.Context, []string) (map[string]RouteSleep, error) {
+		return map[string]RouteSleep{"c-web": {Asleep: true}}, nil
+	}})
+	require.NoError(t, s.SyncMachineRoutes(t.Context(), "host1"))
+	last := joiner.routes[len(joiner.routes)-1].Routes
+	assert.Contains(t, last, "http://web-1:8000")
+	assert.NotContains(t, last, "-asleep")
 }

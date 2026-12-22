@@ -19,6 +19,7 @@ const BranchRowShape = z.object({
   overrides: z.string(),
   // Set on the stack's settings and kept here, since saving the rows replaces the rules.
   exposeAll: z.boolean(),
+  sleepAfter: z.number(),
 });
 
 export type BranchRow = z.infer<typeof BranchRowShape>;
@@ -61,6 +62,7 @@ export const ruleFromRow = (row: BranchRow, served: boolean): BranchDeployRule =
     ...(!pattern.endsWith("*") && { name_suffix: slugify(pattern) }),
     ...(hostname && { hostname_template: hostname.replaceAll("*", "{branch}"), port: Number(row.port), ...(row.exposeAll && { expose_all: true }) }),
     ...(Object.keys(overrides).length > 0 && { overrides }),
+    ...(row.sleepAfter > 0 && { sleep_after_minutes: row.sleepAfter }),
   };
 };
 
@@ -71,6 +73,7 @@ export const rowFromRule = (rule: BranchDeployRule, fallbackPort: string): Branc
   port: rule.port ? String(rule.port) : fallbackPort,
   overrides: formatEnv(rule.overrides),
   exposeAll: rule.expose_all ?? false,
+  sleepAfter: rule.sleep_after_minutes ?? 0,
 });
 
 // Testers are never sent to a row that reaches production's services: its network with nothing overridden.

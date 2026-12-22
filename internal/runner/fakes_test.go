@@ -671,6 +671,9 @@ type fakeExecutor struct {
 	joinCalls    []joinNetworksCall
 	routeCalls   []string
 	teardowns    []string
+	sleeps       []string
+	sleepErr     error
+	sleepGate    chan struct{}
 	buildFn      func(ctx context.Context, req DeployRequestedEvent, send func(Frame))
 	deployFn     func(ctx context.Context, req DeployRequestedEvent, send func(Frame))
 	discoverFn   func(ctx context.Context) (DiscoverReport, error)
@@ -776,6 +779,25 @@ func (f *fakeExecutor) Teardown(ctx context.Context, slug, strategy string, send
 	f.teardowns = append(f.teardowns, strategy+" "+slug)
 	f.mu.Unlock()
 	send(Frame{Type: FrameStackTeardownResult, StackSlug: slug, Status: BuildStatusSuccess})
+}
+
+// SleepStack and WakeStack record what they were asked, and wait for sleepGate when a test sets one.
+func (f *fakeExecutor) SleepStack(_ context.Context, slug, strategy string) error {
+	return f.slept("sleep " + strategy + " " + slug)
+}
+
+func (f *fakeExecutor) WakeStack(_ context.Context, req Frame) error {
+	return f.slept("wake " + req.Strategy + " " + req.StackSlug)
+}
+
+func (f *fakeExecutor) slept(what string) error {
+	if f.sleepGate != nil {
+		<-f.sleepGate
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sleeps = append(f.sleeps, what)
+	return f.sleepErr
 }
 
 func (f *fakeExecutor) Upgrade(ctx context.Context, req Frame, send func(Frame) error) error {

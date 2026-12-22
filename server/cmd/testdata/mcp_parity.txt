@@ -638,6 +638,7 @@ PUT /api/stacks/{id}/runbooks/{doc_id} tool stack_update
 GET /api/stacks/{id}/services tool stack_get
 GET /api/stacks/{id}/services/{name}/logs legacy
 GET /api/stacks/{id}/stats tool stack_get
+POST /api/stacks/{id}/wake tool stack_update
 DELETE /api/stacks/{id}/watchers/me tool stack_update
 PUT /api/stacks/{id}/watchers/me tool stack_update
 GET /api/statuses tool project_get

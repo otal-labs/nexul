@@ -43,6 +43,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("PATCH /api/stacks/{id}", h.updateStack)
 	mux.HandleFunc("DELETE /api/stacks/{id}", h.deleteStack)
 	mux.HandleFunc("POST /api/stacks/{id}/rollback", h.rollback)
+	mux.HandleFunc("POST /api/stacks/{id}/wake", h.wakeStack)
 	mux.HandleFunc("GET /api/stacks/{id}/deploys", h.listStackDeploys)
 	mux.HandleFunc("GET /api/stacks/{id}/services", h.listServices)
 	mux.HandleFunc("GET /api/stacks/{id}/services/{name}/logs", h.serviceLogs)
@@ -299,6 +300,8 @@ func (h *Handler) serviceTemplates(w http.ResponseWriter, _ *http.Request) {
 type stackResponse struct {
 	*Stack
 	BranchDeployments []BranchDeployment `json:"branch_deployments,omitempty"`
+	// Sleep is a branch copy's sleep; absent for a stack that is none, or whose rule never lets it sleep.
+	Sleep *StackSleep `json:"sleep,omitempty"`
 	// Outages are the services that are down now; a stack with none has an empty list.
 	Outages []*Outage `json:"outages"`
 	// ErrorRateEpisode is set while the stack's 5xx share is over its rule, and ErrorRateRecoveredAt when the last
@@ -353,7 +356,17 @@ func (h *Handler) getStack(w http.ResponseWriter, r *http.Request) {
 		}
 		resp.BranchDeployments = branches
 	}
+	if resp.Sleep, err = h.svc.SleepOf(r.Context(), stack); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
 	httpx.WriteJSON(w, http.StatusOK, resp)
+}
+
+// wakeStack starts a sleeping branch copy; the answer is how it stands, since starting takes a while.
+func (h *Handler) wakeStack(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.WakeStack(r.Context(), r.PathValue("id"))
+	httpx.Reply(w, http.StatusAccepted, out, err)
 }
 
 // requests is the stack's last hour of request counts, one slot a minute, null where nothing could count it.

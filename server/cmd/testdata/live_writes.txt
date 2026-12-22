@@ -394,6 +394,7 @@ POST /api/stacks/{id}/rollback gap a new deploy is not in an open history until 
 DELETE /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
 PUT /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
 DELETE /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch
+POST /api/stacks/{id}/wake live stack.woke stack.wake_failed
 PUT /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch
 POST /api/statuses live status.created
 POST /api/statuses/reorder live status.reordered

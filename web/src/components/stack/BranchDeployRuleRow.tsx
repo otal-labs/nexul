@@ -4,6 +4,7 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { SettingsHint } from "@/components/settings/SettingsHint";
 import { BranchDeployRuleOverridesForm } from "@/components/stack/BranchDeployRuleOverridesForm";
+import { BranchRuleSleep } from "@/components/stack/BranchRuleSleep";
 import { useUpdateStack } from "@/hooks/StackHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useStackActions } from "@/hooks/useStackActions";
@@ -99,6 +100,16 @@ export const BranchDeployRuleRow = ({ stack, rule, index }: BranchDeployRuleRowP
             aria-label={`${EXPOSE_ALL} for ${rule.pattern}`}
           />
         </div>
+      )}
+      {derivesClone(rule) && !!rule.hostname_template && (
+        <BranchRuleSleep
+          stack={stack}
+          rule={rule}
+          saving={updateStack.isPending}
+          onChange={(sleep_after_minutes) =>
+            updateStack.mutate({ ...stack, branch_deploy_rules: rules.map((r, i) => (i === index ? { ...r, sleep_after_minutes } : r)) })
+          }
+        />
       )}
       {editing && (
         <div className="settle-in">

@@ -158,6 +158,9 @@ func (s *Service) HandleContainerEvent(ctx context.Context, ev eventbus.Event) e
 	case containerOOM, containerKill, containerStop:
 		s.markContainer(p.Action, stack.ID, p.Container)
 	case containerDie:
+		if stopped, err := s.stoppedOnPurpose(ctx, stack.ID, s.now()); err != nil || stopped {
+			return err
+		}
 		return s.containerStopped(ctx, stack, service, p)
 	}
 	return nil
@@ -196,6 +199,7 @@ func (s *Service) HandleContainerStates(ctx context.Context, ev eventbus.Event) 
 	}
 	s.outageMu.Lock()
 	defer s.outageMu.Unlock()
+	copies, running := map[string]*Stack{}, map[string]bool{}
 	for _, st := range p.States {
 		stack, service, err := s.outageTarget(ctx, p.Machine, st.Project, st.Container, st.Service)
 		if err != nil {
@@ -204,11 +208,21 @@ func (s *Service) HandleContainerStates(ctx context.Context, ev eventbus.Event) 
 		if stack == nil {
 			continue
 		}
+		if stack.DerivedFrom != "" && st.State == snapshotRunning {
+			copies[stack.ID], running[st.Container] = stack, true
+		}
+		stopped, err := s.stoppedOnPurpose(ctx, stack.ID, time.Unix(st.FinishedAt, 0))
+		if err != nil {
+			return err
+		}
+		if stopped && st.State == snapshotExited {
+			continue
+		}
 		if err := s.settleState(ctx, stack, service, st); err != nil {
 			return err
 		}
 	}
-	return nil
+	return s.settleSleeps(ctx, copies, running)
 }
 
 // outageTarget finds the stack and service a container belongs to on a machine: by compose project, else by the

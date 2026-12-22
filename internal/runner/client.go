@@ -119,6 +119,8 @@ type Client struct {
 	logEvery time.Duration
 	// requestEvery is how often a proxy gateway's request counters are read.
 	requestEvery time.Duration
+	// routesSettle is how long a stop waits for the gateway to act on the routes sent before it.
+	routesSettle time.Duration
 }
 
 // NewClient wires the runner client with sane defaults for unset durations.
@@ -141,7 +143,7 @@ func NewClient(cfg ClientConfig) *Client {
 	if cfg.BackoffMax <= 0 {
 		cfg.BackoffMax = 30 * time.Second
 	}
-	c := &Client{cfg: cfg, log: cfg.Logger, hb: cfg.HeartbeatInterval, life: context.Background(), logs: map[string]context.CancelFunc{}, shells: map[string]context.CancelFunc{}, containerRuns: map[string]context.CancelFunc{}, stackDone: map[string]chan struct{}{}, dial: (&net.Dialer{}).DialContext, findT3: findT3, findT3Desktop: findT3Desktop, dockerFacts: dockerFacts, logEvery: logFlushEvery, requestEvery: requestCountsEvery}
+	c := &Client{cfg: cfg, log: cfg.Logger, hb: cfg.HeartbeatInterval, life: context.Background(), logs: map[string]context.CancelFunc{}, shells: map[string]context.CancelFunc{}, containerRuns: map[string]context.CancelFunc{}, stackDone: map[string]chan struct{}{}, dial: (&net.Dialer{}).DialContext, findT3: findT3, findT3Desktop: findT3Desktop, dockerFacts: dockerFacts, logEvery: logFlushEvery, requestEvery: requestCountsEvery, routesSettle: routesSettle}
 	c.t3 = newT3Keeper(c.t3Probe, c.restartT3, cfg.Logger)
 	c.t3.supervised = cfg.T3Supervised
 	return c
@@ -329,8 +331,8 @@ func (c *Client) handleFrame(streamCtx, ctx context.Context, conn *websocket.Con
 	case FrameGatewayRoutes:
 		// Inline, not a goroutine: two changes in a row must land in the order they were sent.
 		c.setRoutes(ctx, conn, frame)
-	case FrameStackTeardown:
-		c.startTeardown(ctx, conn, frame)
+	case FrameStackTeardown, FrameStackSleep, FrameStackWake:
+		c.changeStack(ctx, conn, frame)
 	case FrameUpdate:
 		go c.handleUpdate(frame)
 	case FrameLogsRequest:
@@ -346,6 +348,15 @@ func (c *Client) handleFrame(streamCtx, ctx context.Context, conn *websocket.Con
 	}
 }
 
+// changeStack starts what the server asks of a stack's containers outside a deploy.
+func (c *Client) changeStack(ctx context.Context, conn *websocket.Conn, f Frame) {
+	if f.Type == FrameStackTeardown {
+		c.startTeardown(ctx, conn, f)
+		return
+	}
+	c.startSleepOrWake(ctx, f, c.answerSleepOrWake(ctx, conn, f))
+}
+
 // startJob cancels any running job and launches the assigned one once that has returned, since both may work in the same
 // checkout; a connection drop aborts execution.
 func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
@@ -358,7 +369,7 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		logging.Go(c.log, "deploy log line", func() { c.sendFrame(ctx, conn, deployLine(f.ID, line)) })
 	}
 	c.job, c.jobID, c.jobSlug, c.jobStrategy = stop, f.ID, f.StackSlug, f.Strategy
-	last, done := c.jobDone, make(chan struct{})
+	own, last, done := c.stackDone[f.StackSlug], c.jobDone, make(chan struct{})
 	c.jobDone = done
 	c.stackDone[f.StackSlug] = done
 	c.mu.Unlock()
@@ -366,6 +377,7 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		c.work("runner job", done, func() {
 			defer c.jobFinished(f.ID)
 			awaitJob(last)
+			awaitJob(own)
 			job()
 		})
 	}

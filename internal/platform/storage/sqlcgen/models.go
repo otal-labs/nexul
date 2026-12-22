@@ -2286,6 +2286,14 @@ type StackScorecard struct {
 	CheckedAt int64
 }
 
+type StackSleep struct {
+	StackID       string
+	LastRequestAt int64
+	AsleepAt      sql.NullInt64
+	WakingAt      sql.NullInt64
+	WakeError     string
+}
+
 type StackUnwatcher struct {
 	StackID   string
 	UserID    string

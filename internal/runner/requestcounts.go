@@ -161,30 +161,31 @@ func (c *Client) watchRequests(ctx context.Context, conn *websocket.Conn) {
 }
 
 func (c *Client) sendRequestCounts(ctx context.Context, conn *websocket.Conn, reader *requestReader) {
-	counts, ok := c.readRequestCounts(ctx, reader)
-	if !ok {
+	counts, read, missed := c.readRequestCounts(ctx, reader)
+	if read == 0 {
 		return
 	}
-	c.sendFrame(ctx, conn, Frame{Type: FrameRequestCounts, Counts: counts})
+	c.sendFrame(ctx, conn, Frame{Type: FrameRequestCounts, Counts: counts, Partial: missed > 0})
 }
 
-// readRequestCounts reads every Traefik on the host that answers; ok is false when none did.
-func (c *Client) readRequestCounts(ctx context.Context, reader *requestReader) (counts []RouterCount, ok bool) {
+// readRequestCounts reads every Traefik on the host that answers, and says how many did and how many did not.
+func (c *Client) readRequestCounts(ctx context.Context, reader *requestReader) (counts []RouterCount, read, missed int) {
 	gateways, err := c.gatewayContainers(ctx)
 	if err != nil {
 		c.log.Debug("traefik metrics unavailable", "runner", c.cfg.Name, "error", err)
-		return nil, false
+		return nil, 0, 0
 	}
 	for _, id := range gateways {
 		text, err := c.fetchGatewayMetrics(ctx, id)
 		if err != nil {
 			c.log.Debug("traefik metrics unavailable", "runner", c.cfg.Name, "container", id, "error", err)
+			missed++
 			continue
 		}
-		ok = true
+		read++
 		counts = append(counts, reader.deltas(id, parseRouterCounters(id, text))...)
 	}
-	return counts, ok
+	return counts, read, missed
 }
 
 // gatewayContainers lists the running containers whose image is Traefik.

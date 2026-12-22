@@ -343,6 +343,16 @@ func (f *fakeStackRepo) GetByID(_ context.Context, id string) (*Stack, error) {
 	return &cp, nil
 }
 
+func (f *fakeStackRepo) ListByIDs(ctx context.Context, ids []string) ([]*Stack, error) {
+	var out []*Stack
+	for _, id := range ids {
+		if st, err := f.GetByID(ctx, id); err == nil {
+			out = append(out, st)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeStackRepo) GetBySlugAndMachine(_ context.Context, slug, machine string) (*Stack, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

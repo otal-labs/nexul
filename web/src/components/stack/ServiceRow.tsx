@@ -1,4 +1,4 @@
-import { ScrollTextIcon, XCircle } from "lucide-react";
+import { MoonIcon, ScrollTextIcon, XCircle } from "lucide-react";
 import { Link } from "react-router";
 
 import type { ServiceOutage } from "@nexul/client-core/episode";
@@ -19,6 +19,8 @@ interface ServiceRowProps {
   container: Container;
   hostnames: string[];
   outage?: ServiceOutage | undefined;
+  // Its stack is a sleeping branch copy, so the runner's last word on it is out of date.
+  asleep: boolean;
   deployNote: string;
 }
 
@@ -74,7 +76,7 @@ const LogsButton = ({ container }: { container: Container }) => {
 };
 
 // One line per service: name and status, the image, how it is reached, and its logs; an open outage adds why under it.
-export const ServiceRow = ({ container, hostnames, outage, deployNote }: ServiceRowProps) => {
+export const ServiceRow = ({ container, hostnames, outage, asleep, deployNote }: ServiceRowProps) => {
   const canReadLogs = useAreaAccess()?.("stackLogs") ?? false;
   const image = imageOf(container);
   const ports = (container.ports ?? []).map(parseContainerPort).filter((p): p is ContainerPort => p != null);
@@ -107,7 +109,12 @@ export const ServiceRow = ({ container, hostnames, outage, deployNote }: Service
               down
             </NoFillBadge>
           )}
-          {!outage && <ContainerStatusBadge status={container.status} />}
+          {!outage && asleep && (
+            <NoFillBadge icon={MoonIcon} color="text-muted-foreground">
+              asleep
+            </NoFillBadge>
+          )}
+          {!outage && !asleep && <ContainerStatusBadge status={container.status} />}
         </span>
         {canReadLogs && <LogsButton container={container} />}
       </div>

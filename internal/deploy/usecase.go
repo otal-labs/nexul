@@ -111,6 +111,8 @@ type Service struct {
 	// jobsFrom is when this process began to run jobs: one due earlier was missed by no fault of its runner.
 	jobsFrom      time.Time
 	machineOnline func(machine string) bool
+	// sleeps stops idle branch copies and wakes them (ADR 0420).
+	sleeps *sleepWiring
 	// unanswered and settleFrom are the scheduler's own: the uptime checks nothing answered since episodes were last
 	// settled, and when they are first settled after a start.
 	unanswered map[string]bool
@@ -790,13 +792,15 @@ func (s *Service) ListBranchDeployments(ctx context.Context, baseStackID string)
 	return readable, nil
 }
 
-// BranchDeployment is a copy of a stack with the hostnames that reach it, the rule's own first.
+// BranchDeployment is a copy of a stack with the hostnames that reach it, the rule's own first, and its sleep when its
+// rule lets it.
 type BranchDeployment struct {
 	*Stack
-	Hostnames []string `json:"hostnames,omitempty"`
+	Hostnames []string    `json:"hostnames,omitempty"`
+	Sleep     *StackSleep `json:"sleep,omitempty"`
 }
 
-// BranchDeploymentsWithHostnames is ListBranchDeployments with each copy's hostnames.
+// BranchDeploymentsWithHostnames is ListBranchDeployments with each copy's hostnames and sleep.
 func (s *Service) BranchDeploymentsWithHostnames(ctx context.Context, baseStackID string) ([]BranchDeployment, error) {
 	copies, err := s.ListBranchDeployments(ctx, baseStackID)
 	if err != nil {
@@ -806,9 +810,13 @@ func (s *Service) BranchDeploymentsWithHostnames(ctx context.Context, baseStackI
 	if err != nil {
 		return nil, fmt.Errorf("hostnames of the branch deployments of %s: %w", baseStackID, err)
 	}
+	sleeps, err := s.sleepsOf(ctx, baseStackID, copies)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]BranchDeployment, len(copies))
 	for i, c := range copies {
-		out[i] = BranchDeployment{Stack: c, Hostnames: hostnames[c.ID]}
+		out[i] = BranchDeployment{Stack: c, Hostnames: hostnames[c.ID], Sleep: sleeps[c.ID]}
 	}
 	return out, nil
 }
@@ -864,6 +872,7 @@ func (s *Service) UpdateStack(ctx context.Context, stack Stack) (*Stack, error) 
 	if s.stackMoved != nil && stack.ProjectID != existing.ProjectID {
 		s.stackMoved()
 	}
+	s.sleepRulesChanged(ctx, existing, &stack)
 	return &stack, nil
 }
 
@@ -1156,6 +1165,7 @@ func (s *Service) HandleStatusChanged(ctx context.Context, ev eventbus.Event) er
 	if status == StatusHealthy {
 		s.endOutagesAfterDeploy(ctx, p)
 		s.clearSecretsChanged(ctx, p.ID)
+		s.awakeAfterDeploy(ctx, p.ID)
 	}
 	return nil
 }

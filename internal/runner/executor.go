@@ -98,6 +98,9 @@ type Executor interface {
 	Uninstall(ctx context.Context, kind, name string) error
 	// Logs streams one logs_request's container output, ending with logs_end (containerlogs.go).
 	Logs(ctx context.Context, req Frame, send func(Frame))
+	// SleepStack stops a branch copy's containers and WakeStack starts them again (stacksleep.go).
+	SleepStack(ctx context.Context, slug, strategy string) error
+	WakeStack(ctx context.Context, req Frame) error
 	// RunInContainer runs one container_run and returns its shell_result (containerrun.go).
 	RunInContainer(ctx context.Context, req Frame, send func(Frame)) Frame
 }

@@ -46,6 +46,14 @@ func (r *StacksRepo) GetByID(ctx context.Context, id string) (*deploy.Stack, err
 	return toStack(r.encKey, row)
 }
 
+func (r *StacksRepo) ListByIDs(ctx context.Context, ids []string) ([]*deploy.Stack, error) {
+	rows, err := r.q.ListStacksByIDs(ctx, idsJSON(ids))
+	if err != nil {
+		return nil, fmt.Errorf("list %d stacks: %w", len(ids), err)
+	}
+	return toStacks(r.encKey, rows)
+}
+
 func (r *StacksRepo) GetBySlugAndMachine(ctx context.Context, slug, machine string) (*deploy.Stack, error) {
 	row, err := r.q.GetStackBySlugAndMachine(ctx, sqlcgen.GetStackBySlugAndMachineParams{Slug: slug, Machine: machine})
 	if err != nil {

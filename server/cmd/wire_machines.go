@@ -124,6 +124,24 @@ func (r stackJobRunner) StopRun(ctx context.Context, runID string) error {
 	return r.handler.CancelShell(ctx, runID)
 }
 
+// stackSleeper adapts the runner WS handler to deploy's StackSleeper seam (ADR 0017).
+type stackSleeper struct{ *runner.Handler }
+
+// sleepRoutes adapts deploy's sleeping copies to the routes dns gives a proxy gateway (ADR 0420).
+func sleepRoutes(svc *deploy.Service) dns.SleepRoutes {
+	return dns.SleepRoutes{
+		Sleeps: func(ctx context.Context, containerIDs []string) (map[string]dns.RouteSleep, error) {
+			sleeps, err := svc.RouteSleeps(ctx, containerIDs)
+			out := make(map[string]dns.RouteSleep, len(sleeps))
+			for id, r := range sleeps {
+				out[id] = dns.RouteSleep(r)
+			}
+			return out, err
+		},
+		Path: deploy.AsleepPath, AsleepSuffix: deploy.AsleepSuffix, CheckSuffix: deploy.CheckSuffix, CheckAgent: deploy.CheckAgent,
+	}
+}
+
 type runnerLogFeed struct {
 	feed *runner.LogFeed
 }

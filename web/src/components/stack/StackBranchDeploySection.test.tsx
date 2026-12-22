@@ -211,7 +211,26 @@ describe("StackBranchDeploySection removals", () => {
       branch_deployments: [{ ...makeStack({ id: "s-x", name: "api-feature-x", branch: "feature/x" }), hostnames: ["x.example.com", "x-api.example.com"] }],
     });
     expect(screen.getByRole("link", { name: "x-api.example.com" })).toHaveAttribute("href", "https://x-api.example.com");
-    await user.click(screen.getByRole("switch"));
+    await user.click(screen.getByRole("switch", { name: "A hostname for every exposed service for feature/*" }));
     expect(patchedRules()[1]).toEqual({ ...qa, expose_all: true });
+  });
+
+  it("lets the copies of a rule with a hostname sleep, four hours at first, and offers it on no rule in place", async () => {
+    const user = userEvent.setup();
+    const rules: BranchDeployRule[] = [
+      { pattern: "main", docker_network: "prod-net", hostname_template: "api.example.com", port: 80 },
+      { pattern: "feature/*", docker_network: "qa-net", hostname_template: "{branch}.example.com", port: 80 },
+    ];
+    await renderSection({ ...stack, branch_deploy_rules: rules });
+    expect(screen.queryByRole("switch", { name: "Sleep when idle for main" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("switch", { name: "Sleep when idle for feature/*" }));
+    expect(patchedRules()).toEqual([rules[0], { ...rules[1], sleep_after_minutes: 240 }]);
+  });
+
+  it("marks the copies that are asleep", async () => {
+    const copy = makeStack({ id: "copy-1", name: "api-x", branch: "feature/x", derived_from: "stack-1" });
+    const awake = makeStack({ id: "copy-2", name: "api-y", branch: "feature/y", derived_from: "stack-1" });
+    await renderSection({ ...stack, branch_deployments: [{ ...copy, sleep: { after_minutes: 240, asleep: true } }, { ...awake, sleep: { after_minutes: 240, asleep: false } }] });
+    expect(screen.getAllByText("Asleep")).toHaveLength(1);
   });
 });

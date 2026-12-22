@@ -78,16 +78,40 @@ func NewGate() *Gate {
 // by Timeout, and marks every answer uncached, unindexed and unable to run anything. The place is given back at the answer's first
 // byte, so a slow reader's download holds none.
 func (g *Gate) Wrap(next http.HandlerFunc) http.HandlerFunc {
-	return g.wrap(0, next)
+	return g.wrap(gated{next: next})
 }
 
 // WrapUpload is Wrap for a request with a body of at most maxBytes: the body is read whole within UploadWait before the
 // request takes a place or starts its Timeout, so stalled senders shut no other public route.
 func (g *Gate) WrapUpload(maxBytes int64, next http.HandlerFunc) http.HandlerFunc {
-	return g.wrap(maxBytes, next)
+	return g.wrap(gated{maxBytes: maxBytes, next: next})
 }
 
-func (g *Gate) wrap(maxBytes int64, next http.HandlerFunc) http.HandlerFunc {
+// WrapPage is Wrap for a page that asks again by itself: its addresses have a budget of their own, named by budget, and
+// refused, given the status, answers one that is over it or finds every place taken, so that the page can go on asking.
+func (g *Gate) WrapPage(budget string, refused func(w http.ResponseWriter, r *http.Request, status int), next http.HandlerFunc) http.HandlerFunc {
+	return g.wrap(gated{budget: budget + " ", refused: refused, next: next})
+}
+
+// gated is a route behind the gate.
+type gated struct {
+	maxBytes int64
+	// budget sets the route's addresses apart from the other routes'.
+	budget  string
+	refused func(w http.ResponseWriter, r *http.Request, status int)
+	next    http.HandlerFunc
+}
+
+func (t gated) refuse(w http.ResponseWriter, r *http.Request, retryAfter, msg string, status int) {
+	w.Header().Set("Retry-After", retryAfter)
+	if t.refused != nil {
+		t.refused(w, r, status)
+		return
+	}
+	RefuseUnread(w, r, msg, status)
+}
+
+func (g *Gate) wrap(t gated) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		hdr := w.Header()
 		hdr.Set("Cache-Control", "no-store")
@@ -97,12 +121,11 @@ func (g *Gate) wrap(maxBytes int64, next http.HandlerFunc) http.HandlerFunc {
 		hdr.Set("Referrer-Policy", "same-origin")
 		hdr.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 		addr := httpx.LimitKey(httpx.ClientAddr(r))
-		if !g.limits.Of(addr).Allow() {
-			hdr.Set("Retry-After", "10")
-			RefuseUnread(w, r, "Too many requests from here; try again in a moment.", http.StatusTooManyRequests)
+		if !g.limits.Of(t.budget + addr).Allow() {
+			t.refuse(w, r, "10", "Too many requests from here; try again in a moment.", http.StatusTooManyRequests)
 			return
 		}
-		if maxBytes > 0 && !g.readBody(w, r, addr, maxBytes) {
+		if t.maxBytes > 0 && !g.readBody(w, r, addr, t.maxBytes) {
 			return
 		}
 		wait := time.NewTimer(Wait)
@@ -112,15 +135,14 @@ func (g *Gate) wrap(maxBytes int64, next http.HandlerFunc) http.HandlerFunc {
 		case <-r.Context().Done():
 			return
 		case <-wait.C:
-			hdr.Set("Retry-After", "2")
-			http.Error(w, "Busy; try again in a moment.", http.StatusServiceUnavailable)
+			t.refuse(w, r, "2", "Busy; try again in a moment.", http.StatusServiceUnavailable)
 			return
 		}
 		held := &placeWriter{ResponseWriter: w, release: func() { <-g.busy }}
 		defer held.free()
 		ctx, cancel := context.WithTimeout(r.Context(), Timeout)
 		defer cancel()
-		next(held, r.WithContext(ctx))
+		t.next(held, r.WithContext(ctx))
 	}
 }
 

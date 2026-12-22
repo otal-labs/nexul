@@ -103,6 +103,8 @@ type ContainerStatesEvent struct {
 type RequestCountsEvent struct {
 	Machine string        `json:"machine"`
 	Counts  []RouterCount `json:"counts"`
+	// Partial is that a proxy on the machine did not answer, so Counts leaves out what it served.
+	Partial bool `json:"partial,omitempty"`
 }
 
 // SecretsChangedReport is one secret check's finding on a machine: its stacks, by slug, and the variable names that changed.

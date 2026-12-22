@@ -11992,6 +11992,10 @@
                   "additionalProperties": {
                     "type": "string"
                   }
+                },
+                "sleep_after_minutes": {
+                  "type": "integer",
+                  "description": "Idle minutes until a copy of this rule sleeps; absent for never."
                 }
               },
               "required": [
@@ -12355,6 +12359,10 @@
                   "additionalProperties": {
                     "type": "string"
                   }
+                },
+                "sleep_after_minutes": {
+                  "type": "integer",
+                  "description": "Idle minutes until a copy of this rule sleeps; absent for never."
                 }
               },
               "required": [
@@ -13539,6 +13547,48 @@
       "stack_id"
     ]
   },
+  "stack.slept": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The branch copy."
+      },
+      "stack_name": {
+        "type": "string",
+        "description": "The copy's name."
+      },
+      "base_stack_id": {
+        "type": "string",
+        "description": "The stack it is a copy of."
+      },
+      "branch": {
+        "type": "string",
+        "description": "The branch it was deployed for."
+      },
+      "error": {
+        "type": "string",
+        "description": "Why it could not be woken; only with stack.wake_failed."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id",
+      "stack_name",
+      "base_stack_id",
+      "branch"
+    ]
+  },
   "stack.stats_sampled": {
     "type": "object",
     "properties": {
@@ -13592,6 +13642,90 @@
       "project_id",
       "public",
       "actor_id"
+    ]
+  },
+  "stack.wake_failed": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The branch copy."
+      },
+      "stack_name": {
+        "type": "string",
+        "description": "The copy's name."
+      },
+      "base_stack_id": {
+        "type": "string",
+        "description": "The stack it is a copy of."
+      },
+      "branch": {
+        "type": "string",
+        "description": "The branch it was deployed for."
+      },
+      "error": {
+        "type": "string",
+        "description": "Why it could not be woken; only with stack.wake_failed."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id",
+      "stack_name",
+      "base_stack_id",
+      "branch"
+    ]
+  },
+  "stack.woke": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The branch copy."
+      },
+      "stack_name": {
+        "type": "string",
+        "description": "The copy's name."
+      },
+      "base_stack_id": {
+        "type": "string",
+        "description": "The stack it is a copy of."
+      },
+      "branch": {
+        "type": "string",
+        "description": "The branch it was deployed for."
+      },
+      "error": {
+        "type": "string",
+        "description": "Why it could not be woken; only with stack.wake_failed."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id",
+      "stack_name",
+      "base_stack_id",
+      "branch"
     ]
   },
   "status.created": {
