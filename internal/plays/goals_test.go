@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/tickets"
 )
 
 // goalRig is a goal with pieces on real SQLite; developer is a piece's, "" for none.
@@ -448,4 +449,32 @@ func TestGoalRuns_AStrangersPieceTakesAYesOnThePieceItself(t *testing.T) {
 	}
 	g.dispatch(t)
 	assert.Equal(t, map[string]string{"theirs": dev, "merged": dev}, g.runsOf(t, "theirs", "merged"))
+}
+
+// TestGoalRuns_AMergedGoalsYesesEnd: a merge hands the goal's pieces to the ticket it goes into, whose own approval and
+// yeses then decide; undoing it brings the pieces back and no yes, so nothing starts that nobody pressed for since.
+func TestGoalRuns_AMergedGoalsYesesEnd(t *testing.T) {
+	setup := func(t *testing.T) *goalRig {
+		g := newGoalRig(t, map[string]string{"a": tester, "b": dev})
+		g.piece(t, "other", "", "")
+		g.blockedBy(t, "b", "a")
+		g.approve(t, dev, 2, true)
+		require.NoError(t, g.store.Tickets.Merge(t.Context(), tickets.MergePlan{TicketID: "goal", IntoID: "other", ActorID: dev, At: g.clock}))
+		g.done(t, "a")
+		return g
+	}
+	t.Run("a standing yes counts on the goal they moved to", func(t *testing.T) {
+		g := setup(t)
+		require.NoError(t, g.Runner.SetGoalOptIn(person(t.Context(), dev), g.fix.ID, true))
+		_, err := g.Runner.ApproveGoal(person(t.Context(), dev), "other", plays.GoalApprovalInput{PlayID: g.fix.ID, MaxParallel: 2})
+		require.NoError(t, err)
+		g.dispatch(t)
+		assert.Equal(t, map[string]string{"b": dev}, g.runsOf(t, "b"))
+	})
+	t.Run("an un-merge starts nothing by itself", func(t *testing.T) {
+		g := setup(t)
+		require.NoError(t, g.store.Tickets.Unmerge(t.Context(), "goal", g.clock, nil))
+		g.dispatch(t)
+		assert.Empty(t, g.runsOf(t, "b"))
+	})
 }
