@@ -297,6 +297,27 @@ func TestSendMissed_NeverMailsWhatTheInboxNoLongerShows(t *testing.T) {
 	})
 }
 
+// Whoever may read connectors sees why the last mail failed; the address a person gave for their own mail is theirs.
+func TestSettings_TheMailServersAnswer_KeepsItsReasonAndLosesTheAddress(t *testing.T) {
+	f := newFixture(t)
+	f.mailing(t, email.LevelAll)
+	f.sink.Answer("alice@example.com", "550 5.1.1 <Alice@example.com>: Alice unknown, ask postmaster@mail.example.com")
+	f.notify(t, "mention", "ticket.mentioned", f.now.Add(time.Minute), false)
+	f.now = f.now.Add(20 * time.Minute)
+	_, err := f.svc.SendMissed(t.Context())
+	require.NoError(t, err)
+	shown := func() string {
+		st, err := f.svc.Settings(t.Context())
+		require.NoError(t, err)
+		return st.LastError
+	}
+	assert.Contains(t, shown(), `550 "5.1.1 <[address]>: [address] unknown, ask [address]"`)
+
+	_, err = f.db.Exec(`UPDATE email_settings SET last_error = 'rcpt to: 550 <alice@example.com>: no such user'`)
+	require.NoError(t, err)
+	assert.Equal(t, "rcpt to: 550 <[address]>: no such user", shown(), "one stored before addresses were cut out")
+}
+
 func TestSendMissed_AFailureShowsOnSettingsUntilAMailGoes(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
