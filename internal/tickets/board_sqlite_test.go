@@ -28,6 +28,7 @@ func boardService(t *testing.T) (*tickets.Service, string) {
 	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
 	svc := tickets.NewService(s.Tickets, s.Statuses, nil)
 	svc.SetGate(openGate{})
+	svc.SetMerges(s.Tickets)
 	svc.SetBoards(s.FeedbackBoards, []byte("board key"), nil)
 	b, err := svc.SaveFeedbackBoard(identitytest.OwnDevice(person()), "project-general", tickets.BoardInput{Title: "Acme ideas", Public: true})
 	require.NoError(t, err)
@@ -115,6 +116,35 @@ func TestBoard_PromotedRequestIsAStrangersTicket(t *testing.T) {
 	board, err := svc.PublicFeedbackBoard(t.Context(), site)
 	require.NoError(t, err)
 	require.Len(t, board.Requests, 1)
+}
+
+// TestBoard_AMergedRequestReadsTheTicketThatHoldsItsWork: a merge closes the request's ticket with nothing built, so the
+// public page follows the survivor, through a second merge too, and reads shipped only once that is done.
+func TestBoard_AMergedRequestReadsTheTicketThatHoldsItsWork(t *testing.T) {
+	svc, site := boardService(t)
+	id, err := svc.PostFeedbackRequest(t.Context(), site, "203.0.113.7", "Dark mode", "")
+	require.NoError(t, err)
+	filed, err := svc.PromoteFeedbackRequest(identitytest.OwnDevice(person()), "project-general", id)
+	require.NoError(t, err)
+	state := func() tickets.RequestState {
+		t.Helper()
+		page, err := svc.PublicFeedbackRequest(t.Context(), site, id)
+		require.NoError(t, err)
+		return page.Request.State
+	}
+	last := filed.ID
+	for _, title := range []string{"Dark theme", "Themes"} {
+		keep, err := svc.Create(person(), "project-general", title, "", "", "")
+		require.NoError(t, err)
+		_, err = svc.Merge(person(), last, keep.ID)
+		require.NoError(t, err)
+		assert.Equal(t, tickets.RequestPlanned, state(), "merged into %q, which nobody has built", title)
+		last = keep.ID
+	}
+
+	_, err = svc.UpdateStatus(person(), last, tickets.StatusDone)
+	require.NoError(t, err)
+	assert.Equal(t, tickets.RequestShipped, state())
 }
 
 // TestBoardHandler_StrangerForms answers a stranger's writes with a redirect, drops a honeypot and an oversized form
