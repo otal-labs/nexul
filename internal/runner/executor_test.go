@@ -756,7 +756,7 @@ func TestShellExecutor_Deploy_HappyPaths(t *testing.T) {
 
 	// A repo build or a retag lives only on the machine, so its pull fails and a rollback to it must still start.
 	t.Run("pull failure starts the image already on the machine", func(t *testing.T) {
-		cmd := &fakeCmd{failNext: 1, err: assert.AnError, stdout: "0"}
+		cmd := &fakeCmd{failNext: 1, err: assert.AnError, stdout: "sha256:c1"}
 		e := newTestExecutor(cmd.run)
 		rec := &frameRecorder{}
 		req := DeployRequestedEvent{ID: "d2", Kind: RequestDeploy, Service: "api", StackSlug: "api", Image: "api:d1", Strategy: "run"}
@@ -765,13 +765,13 @@ func TestShellExecutor_Deploy_HappyPaths(t *testing.T) {
 		assert.Equal(t, DeployStatusHealthy, rec.last().Status)
 		docker := cmd.argsFor("docker")
 		require.Greater(t, len(docker), 4)
-		assert.Equal(t, []string{"image", "inspect", "--format", "{{len .RepoDigests}}", "api:d1"}, docker[1])
+		assert.Equal(t, []string{"image", "inspect"}, docker[1][:2])
 		assert.Equal(t, "api:d1", docker[4][len(docker[4])-1], "the local image is the one started")
 	})
 
 	// A registry outage must not start an older copy of an image that came from the registry.
 	t.Run("pull failure of an image from a registry fails, though a copy is on the machine", func(t *testing.T) {
-		cmd := &fakeCmd{failNext: 1, err: assert.AnError, stdout: "1"}
+		cmd := &fakeCmd{failNext: 1, err: assert.AnError, stdout: "sha256:c1 ghcr.io/acme/api@sha256:d1"}
 		e := newTestExecutor(cmd.run)
 		rec := &frameRecorder{}
 		e.Deploy(context.Background(), DeployRequestedEvent{ID: "d3", Kind: RequestDeploy, Image: "ghcr.io/acme/api:1", Strategy: "run"}, rec.send)

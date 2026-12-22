@@ -12,7 +12,7 @@ A deploy builds or pulls a [stack](/docs/guide/stacks-and-deploys/)'s images on 
 **Deploy**, at the top right of the stack page, opens the one way to ship that fits the stack:
 
 - **A stack with a repository**: type a branch, tag or commit in **Build & deploy ref** and click **Build & deploy**. The runner builds it on the stack's machine, or on [another one](#build-on-another-machine), and deploys the result.
-- **A single container with no repository**: **Redeploy** pulls the same image again and restarts the container.
+- **A single container with no repository**: **Redeploy** pulls the same image again and restarts the container. An image that was built on the machine and that no registry has starts from the copy there; one from a registry that can't be pulled fails, so an old copy never starts by itself.
 - **A stack made from a template**: it deploys at once, with its own compose file and the environment as it is now.
 - **Any other compose stack with no repository**: attach a repository first. **Deploy** shows as unavailable and says why when you hover it.
 
