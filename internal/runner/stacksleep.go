@@ -131,8 +131,15 @@ func (c *Client) sleepOrWake(ctx context.Context, f Frame) error {
 
 // CanSleepOn reports whether a runner connected on machine stops and starts stacks on request.
 func (h *Handler) CanSleepOn(machine string) bool {
+	return h.connThatSleeps(machine) != nil
+}
+
+func (h *Handler) connThatSleeps(machine string) *runnerConn {
 	c := h.connOnMachine(machine)
-	return c != nil && c.version != "" && version.Newer(c.version, lastWithoutStackSleep)
+	if c == nil || c.version == "" || !version.Newer(c.version, lastWithoutStackSleep) {
+		return nil
+	}
+	return c
 }
 
 // SleepStack has the machine's runner stop the stack's containers, and returns once they are stopped.
@@ -146,13 +153,17 @@ func (h *Handler) WakeStack(ctx context.Context, machine, slug, strategy, gatewa
 }
 
 func (h *Handler) askSleep(ctx context.Context, machine string, f Frame, timeout time.Duration) error {
-	if !h.CanSleepOn(machine) {
+	c := h.connThatSleeps(machine)
+	if c == nil {
 		return fmt.Errorf("%w: no runner on %s that can stop and start a stack is connected", apperrs.ErrConflict, machine)
 	}
 	if err := f.Validate(); err != nil {
 		return err
 	}
-	answer, err := h.ask(ctx, h.connOnMachine(machine), f, timeout+15*time.Second)
+	answer, err := h.ask(ctx, c, f, timeout+15*time.Second)
+	if errors.Is(err, errRunnerGone) {
+		return fmt.Errorf("%w: the runner on %s disconnected before it answered", apperrs.ErrConflict, machine)
+	}
 	if err != nil {
 		return fmt.Errorf("%s on %s: %w", f.Type, machine, err)
 	}

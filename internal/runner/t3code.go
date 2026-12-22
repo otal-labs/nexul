@@ -144,7 +144,10 @@ func (h *Handler) PairingToken(ctx context.Context, computerID string) (string, 
 	return f.Token, nil
 }
 
-// ask sends c the request frame under a new id and waits up to timeout for the frame answering it.
+// errRunnerGone is a request whose connection dropped before its answer, which only comes over that connection.
+var errRunnerGone = errors.New("its runner disconnected")
+
+// ask sends c the request frame under a new id and waits up to timeout for the frame answering it, no longer than c lives.
 func (h *Handler) ask(ctx context.Context, c *runnerConn, request Frame, timeout time.Duration) (Frame, error) {
 	request.ID = ids.New()
 	w := replyWaiter{runnerID: c.id, result: make(chan Frame, 1)}
@@ -164,6 +167,13 @@ func (h *Handler) ask(ctx context.Context, c *runnerConn, request Frame, timeout
 	select {
 	case f := <-w.result:
 		return f, nil
+	case <-c.ctx.Done():
+		select {
+		case f := <-w.result:
+			return f, nil // a runner that restarts answers first
+		default:
+			return Frame{}, apperrs.Retryable(errRunnerGone)
+		}
 	case <-timer.C:
 		return Frame{}, apperrs.Retryable(fmt.Errorf("no answer within %s", timeout))
 	case <-ctx.Done():
