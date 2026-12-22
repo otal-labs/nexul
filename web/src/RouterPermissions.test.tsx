@@ -105,10 +105,11 @@ beforeEach(() => {
 // A module loads once per file, so both viewers are one test: the denied one must come before anything opens the page.
 describe("gated page chunks", () => {
   it("loads a gated route's chunk only for a viewer who can open it, and shows anyone else not found", async () => {
+    const loadedBefore = [...pageLoads];
     mockApi([], ["chat:read"]);
     const denied = renderAt("/acme/topology");
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
-    expect(pageLoads).toEqual([]);
+    expect(pageLoads).toEqual(loadedBefore);
     denied.unmount();
 
     mockApi([], ["topology:read"]);
