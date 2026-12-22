@@ -22,7 +22,6 @@ const learnedAtMint = "learned"
 var mints = map[string]string{
 	"ee/auditlog/usecase.go:newSecret":                                 learnedAtMint,
 	"internal/auth/connect.go:newConnectCode":                          learnedAtMint,
-	"internal/auth/invitations.go:newCredential":                       learnedAtMint,
 	"internal/auth/pats.go:newToken":                                   learnedAtMint,
 	"internal/botwebhook/usecase.go:newToken":                          learnedAtMint,
 	"internal/botwebhook/usecase.go:newMailToken":                      learnedAtMint,
@@ -40,7 +39,7 @@ var mints = map[string]string{
 	"internal/platform/crypto/crypto.go:Encrypt":                       learnedAtMint,
 
 	"internal/automations/usecase.go:mintToken":            "prefix dat_",
-	"internal/integrations/usecase.go:newToken":            "prefix dit_",
+	"internal/integrations/usecase.go:Service.Install":     "prefix dit_",
 	"internal/tickets/cireports.go:Service.SetCIReportsOn": "prefix nxci_",
 
 	"ee/sso/saml_metadata.go:newSPKeyPair":       "shape: a private key block",
@@ -57,16 +56,17 @@ var mints = map[string]string{
 	"internal/platform/storage/workspace_repo.go:seedProjectDefaults": "no secret: a row's id",
 	"internal/calendar/booking_guard.go:guard.challenge":              "no secret: a salt sent to the browser",
 	"internal/connectors/handler.go:newNonce":                         "no secret: an OAuth nonce checked once",
-	"internal/crashintake/groups.go:newKey":                           "no secret: a DSN key, public in every app that reports",
-	"internal/docs/publish.go:newSiteID":                              "no secret: a public site's id",
-	"internal/deploy/status_page.go:newStatusSite":                    "no secret: a public status page's address, meant to be linked",
-	"internal/tickets/board.go:newBoardSite":                          "no secret: a public feedback board's address, meant to be linked",
-	"internal/tickets/intake.go:newIntakeSite":                        "no secret: a public intake form's address, meant to be linked",
+	"internal/crashintake/groups.go:Service.SetTracking":              "no secret: a DSN key, public in every app that reports",
+	"internal/docs/publish.go:Service.PublishFolder":                  "no secret: a public site's id",
+	"internal/deploy/status_page.go:Service.SaveStatusPage":           "no secret: a public status page's address, meant to be linked",
+	"internal/tickets/board.go:Service.SaveFeedbackBoard":             "no secret: a public feedback board's address, meant to be linked",
+	"internal/tickets/intake.go:Service.SaveIntakeForm":               "no secret: a public intake form's address, meant to be linked",
 	"internal/email/inbound.go:Service.SetProjectAddress":             "no secret: a mail address given to senders",
 	"internal/exports/usecase.go:Service.Start":                       "no secret: an export's id",
 	"internal/install/detach.go:Host.detach":                          "no secret: a service unit's name",
 	"internal/install/stack.go:randomSecret":                          "not the server: the installer writes it to the host",
 	"internal/platform/mail/mail.go:messageID":                        "no secret: a Message-ID",
+	"internal/platform/crypto/random.go:Random":                       "no secret yet: its callers are listed, since sources names it",
 	"internal/platform/redact/known.go:newKnownSet":                   "not shown anywhere: the mask's own key",
 	"internal/runner/enrollment.go:Service.CreatePersonalEnrollment":  "no secret: an enrollment's name",
 	"internal/runner/fingerprints.go:Fingerprints.makeKey":            "not the server: a runner's own key",
@@ -122,6 +122,7 @@ func checkMint(t *testing.T, key string, learns bool) {
 var sources = map[string][]string{
 	"crypto/rand":            {"Read", "Text", "Reader"},
 	"github.com/google/uuid": {"New", "NewRandom", "NewString"},
+	"github.com/otal-labs/nexul/internal/platform/crypto": {"Random", "RandomToken", "RandomHex"},
 }
 
 // randFuncs names each function or package-level function value in path that draws randomness, and whether it calls
