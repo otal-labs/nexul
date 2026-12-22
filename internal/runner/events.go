@@ -256,8 +256,11 @@ type DeployRequestedEvent struct {
 	// SecretManagers are the managers whose references the deploy's env holds; only a runner ready for each takes it.
 	SecretManagers []string `json:"secret_managers,omitempty"`
 	// failingFor is how long the handler has tried in vain to prepare it, and failedAt when it last did.
-	failingFor time.Duration
-	failedAt   time.Time
+	// failingSince is the first of the tries in vain, retryAt the time the last one said to wait for, and said what the
+	// deploy's log was last told about it.
+	failingFor                      time.Duration
+	failedAt, failingSince, retryAt time.Time
+	said                            string
 }
 
 // StackDeletedEvent is the slice of the service.deleted payload the runner acts on.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -21,6 +22,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/release"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 	"github.com/otal-labs/nexul/internal/platform/version"
@@ -595,10 +597,12 @@ func (h *Handler) failDeploy(ctx context.Context, id, reason string) {
 }
 
 // preparePatience is how long a deploy whose environment or clone token cannot be read is tried again. Tries come with
-// every heartbeat; a longer gap than prepareGap is time in which nothing was tried, as during another job, and not counted.
+// every heartbeat; a longer gap than prepareGap is time in which nothing was tried, as during another job, and not counted,
+// nor is a wait the other end asked for. prepareLimit ends a deploy whose every try fails however far apart they are.
 const (
 	preparePatience = 15 * time.Minute
 	prepareGap      = 2 * time.Minute
+	prepareLimit    = 6 * time.Hour
 )
 
 // prepareFailed leaves a deploy that could not be prepared in the queue for the next try, or ends it when the error is
@@ -614,23 +618,101 @@ func (h *Handler) prepareFailed(ctx context.Context, req DeployRequestedEvent, e
 		return
 	}
 	waiting, now := &h.pending[i], h.cfg.Now()
-	if gap := now.Sub(waiting.failedAt); gap <= prepareGap {
+	if gap := now.Sub(waiting.failedAt); gap <= prepareGap && waiting.retryAt.IsZero() {
 		waiting.failingFor += gap
 	}
 	waiting.failedAt = now
-	final := errors.Is(err, apperrs.ErrFatal) || waiting.failingFor >= preparePatience
+	if waiting.failingSince.IsZero() {
+		waiting.failingSince = now
+	}
+	waiting.retryAt = time.Time{}
+	retry := "Trying again every few seconds."
+	var limited *apperrs.RetryAfterError
+	if errors.As(err, &limited) && limited.Wait > 0 {
+		waiting.retryAt = earlier(now.Add(limited.Wait), waiting.failingSince.Add(prepareLimit))
+		retry = "Trying again as soon as it allows."
+		// A short wait comes again and again, and naming each time would fill the log.
+		if limited.Wait > preparePatience {
+			retry = "Trying again at " + waiting.retryAt.UTC().Format("15:04:05 MST") + "."
+		}
+	}
+	final := errors.Is(err, apperrs.ErrFatal) || waiting.failingFor >= preparePatience || now.Sub(waiting.failingSince) >= prepareLimit
 	if final {
 		h.unqueue(req.ID)
 	}
 	h.mu.Unlock()
 	h.log.Warn("deploy could not be prepared", "id", req.ID, "final", final, "error", err)
 	if !final {
+		h.sayWaiting(ctx, req, "Not ready to deploy yet: "+whyNotReady(err)+".\n"+retry)
 		return
 	}
+	reason := whyNotReady(err)
 	if req.Kind == RequestBuild {
-		h.publish(context.WithoutCancel(ctx), TopicDeployBuildCompleted, BuildCompletedEvent{ID: req.ID, Status: BuildStatusFailed, Error: err.Error()})
+		h.publish(context.WithoutCancel(ctx), TopicDeployBuildCompleted, BuildCompletedEvent{ID: req.ID, Status: BuildStatusFailed, Error: reason})
 	}
-	h.failDeploy(ctx, req.ID, err.Error())
+	h.failDeploy(ctx, req.ID, reason)
+}
+
+func earlier(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
+// notReadyError is a passing failure to prepare a deploy, with what failed in words for the deploy's page.
+type notReadyError struct {
+	what string
+	err  error
+}
+
+func (e *notReadyError) Error() string { return e.what + ": " + e.err.Error() }
+func (e *notReadyError) Unwrap() error { return e.err }
+
+// whyNotReady is what a deploy's page may say of a failure to prepare it. A final refusal is worded for people; the text of
+// a passing one names this server's own addresses and changes with every try, so only its kind is said.
+func whyNotReady(err error) string {
+	if errors.Is(err, apperrs.ErrFatal) {
+		return err.Error()
+	}
+	what := "it could not be prepared"
+	var failed *notReadyError
+	if errors.As(err, &failed) {
+		what = failed.what
+	}
+	var limited *apperrs.RetryAfterError
+	if errors.As(err, &limited) {
+		return what + ", and asked to wait"
+	}
+	if errors.Is(err, netguard.ErrRefused) {
+		return what + ": this server may not connect to its address"
+	}
+	var network net.Error
+	if !errors.As(err, &network) {
+		return what
+	}
+	if network.Timeout() {
+		return what + ": no answer in time"
+	}
+	return what + ": it could not be reached"
+}
+
+// sayWaiting writes what a pending deploy waits for in its log, once until it waits for something else: its page has
+// nothing else to show, and would say it waits for a runner.
+func (h *Handler) sayWaiting(ctx context.Context, req DeployRequestedEvent, text string) {
+	h.mu.Lock()
+	i := h.queuedAt(req.ID)
+	if i < 0 || h.pending[i].said == text {
+		h.mu.Unlock()
+		return
+	}
+	h.pending[i].said = text
+	h.mu.Unlock()
+	phase := LogPhaseDeploy
+	if req.Kind == RequestBuild {
+		phase = LogPhaseCheckout
+	}
+	h.publish(ctx, TopicDeployLog, DeployLogEvent{ID: req.ID, Phase: phase, Log: text + "\n", TS: h.cfg.Now().UnixMilli()})
 }
 
 // dispatchOne assigns a pending request to a runner that looked free. The request stays pending when it cannot be
@@ -667,7 +749,8 @@ func (h *Handler) claim(c *runnerConn, req DeployRequestedEvent) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if i := h.queuedAt(req.ID); i >= 0 {
-		h.pending[i].failingFor, h.pending[i].failedAt = 0, time.Time{}
+		w := &h.pending[i]
+		w.failingFor, w.failedAt, w.failingSince, w.retryAt = 0, time.Time{}, time.Time{}, time.Time{}
 	}
 	if !h.free(c) || h.holds(c, req) || !h.unqueue(req.ID) {
 		return false
@@ -702,6 +785,9 @@ func (h *Handler) buildFrame(ctx context.Context, req DeployRequestedEvent, env 
 		return Frame{}, err
 	}
 	if req.Kind == RequestBuild && h.cfg.GitTokens != nil {
+		if req.failingSince.IsZero() {
+			h.sayWaiting(ctx, req, "Getting a clone token for "+req.Repo+".")
+		}
 		token, err := h.cloneToken(ctx, req.Repo)
 		if err != nil {
 			return Frame{}, err
@@ -721,11 +807,10 @@ func (h *Handler) cloneToken(ctx context.Context, repo string) (string, error) {
 		return credentials.Token, nil
 	}
 	if err != nil {
-		err = fmt.Errorf("authorize repository clone: %w", err)
 		if errors.Is(err, apperrs.ErrNotFound) || errors.Is(err, apperrs.ErrForbidden) || errors.Is(err, apperrs.ErrUnauthorized) || errors.Is(err, apperrs.ErrInvalid) || errors.Is(err, apperrs.ErrConflict) {
-			return "", apperrs.Fatal(err)
+			return "", apperrs.Fatal(fmt.Errorf("authorize repository clone: %w", err))
 		}
-		return "", err
+		return "", &notReadyError{"GitHub gave no clone token", err}
 	}
 	if credentials.Token == "" {
 		return "", apperrs.Fatal(fmt.Errorf("%w: the App returned no clone credential", apperrs.ErrUnauthorized))
@@ -760,7 +845,7 @@ func (h *Handler) resolveEnv(ctx context.Context, req DeployRequestedEvent) (map
 		return nil, apperrs.Fatal(fmt.Errorf("the stack was deleted: %w", err))
 	}
 	if err != nil {
-		return nil, fmt.Errorf("resolve env for deploy %s of %s: %w", req.ID, req.Service, err)
+		return nil, &notReadyError{"its environment could not be read", fmt.Errorf("resolve env for deploy %s of %s: %w", req.ID, req.Service, err)}
 	}
 	return env, nil
 }
@@ -842,7 +927,7 @@ func (h *Handler) nextFor(c *runnerConn, tried map[string]bool) (DeployRequested
 		return DeployRequestedEvent{}, false
 	}
 	i := slices.IndexFunc(h.pending, func(r DeployRequestedEvent) bool {
-		return !tried[r.ID] && !h.preparing[r.ID] && (r.Target == "" || r.Target == c.machine) && !h.holds(c, r)
+		return !tried[r.ID] && !h.preparing[r.ID] && !h.cfg.Now().Before(r.retryAt) && (r.Target == "" || r.Target == c.machine) && !h.holds(c, r)
 	})
 	if i < 0 {
 		return DeployRequestedEvent{}, false

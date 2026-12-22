@@ -88,6 +88,16 @@ describe("DeployScreen", () => {
     expect(mockListProps.current).toMatchObject({ initialScrollAtEnd: true, alignItemsAtEnd: true, maintainScrollAtEnd: true });
   });
 
+  test.each([
+    ["waits for a runner while its log is empty", [], "Waiting for a runner"],
+    ["is under way once its log has started", [{ seq: 1, ts: 0, phase: "checkout", text: "Getting a clone token for acme/api." }], "Deploying"],
+  ] satisfies [string, DeployLogLine[], string][])("a pending deploy %s", async (_name, log, title) => {
+    deploy = { ...deploy, status: "pending" };
+    lines = log;
+    await renderScreen();
+    expect(await screen.findByText(title)).toBeOnTheScreen();
+  });
+
   test("a live deploy.updated event fetches only the lines after the newest one held, appends them, and keeps following the tail", async () => {
     const client = await renderScreen();
     await screen.findByText("pulling image");
