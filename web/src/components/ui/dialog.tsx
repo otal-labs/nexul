@@ -1,10 +1,32 @@
 import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
+import { createContext, useContext, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+const OpenerContext = createContext<HTMLElement | null>(null);
+
+// What had focus, or the trigger of the menu or popover it is in: that is gone by the time the dialog closes.
+const openerOf = (from: Element | null): HTMLElement | null => {
+  const floating = from?.closest("[data-radix-popper-content-wrapper]")?.querySelector("[id]");
+  if (floating) return openerOf(document.querySelector(`[aria-controls="${CSS.escape(floating.id)}"]`));
+  return from instanceof HTMLElement && from !== document.body ? from : null;
+};
+
+// Radix hands focus back only to a DialogTrigger, and a dialog opened by state has none. The opener is read while
+// rendering, since a menu whose item opens a dialog leaves the page in that same commit.
+function Dialog({ open, ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
+  const [wasOpen, setWasOpen] = useState(false);
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  if (open !== undefined && open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpener(openerOf(document.activeElement));
+  }
+  return (
+    <OpenerContext value={opener}>
+      <DialogPrimitive.Root data-slot="dialog" {...(open !== undefined && { open })} {...props} />
+    </OpenerContext>
+  );
 }
 
 function DialogTrigger({
@@ -44,8 +66,10 @@ function DialogOverlay({
 function DialogContent({
   className,
   children,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content>) {
+  const opener = useContext(OpenerContext);
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -55,6 +79,12 @@ function DialogContent({
           "dialog-surface glass-popover fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-4rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-xl p-6 outline-none sm:max-w-lg",
           className,
         )}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (event.defaultPrevented || !opener?.isConnected) return;
+          event.preventDefault();
+          opener.focus();
+        }}
         {...props}
       >
         {children}
