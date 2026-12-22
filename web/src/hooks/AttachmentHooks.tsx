@@ -61,11 +61,12 @@ const fetchBlobUrl = async (src: string, type?: string): Promise<string> => {
 };
 
 // A bare <img src> can't send the Bearer token, so this renders from an object URL (ponytail: revoke on eviction).
-export const useAttachmentBlob = (src: string | null, type?: string) =>
+// Not wanted yet, it fetches nothing but still gives bytes already here.
+export const useAttachmentBlob = (src: string | null, type?: string, wanted = true) =>
   useQuery({
     queryKey: [getAttachmentBlobKey, src, type],
     queryFn: () => fetchBlobUrl(src ?? "", type),
-    enabled: !!src,
+    enabled: !!src && wanted,
     staleTime: Infinity,
     gcTime: Infinity,
   });

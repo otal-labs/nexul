@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -65,6 +65,39 @@ beforeEach(() => {
 });
 
 describe("AttachmentsSection", () => {
+  // A ticket can hold hundreds of screenshots, and a thumbnail downloads the whole picture.
+  it("fetches only the pictures near what its pane shows, one row at a time as they come near", async () => {
+    const pictures = Array.from({ length: 200 }, (_, i) => ({ ...image, id: `a-${i}`, name: `shot-${i}.png` }));
+    vi.mocked(api.get).mockImplementation(async (url: string) => ({ data: url === "/api/attachments" ? pictures : new Blob(["png"]) }));
+    const watched = new Map<Element, { near: () => void; root: unknown }>();
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(private readonly report: (entries: unknown[]) => void, private readonly options: IntersectionObserverInit) {}
+      observe(target: Element) {
+        watched.set(target, { near: () => this.report([{ target, isIntersecting: true }]), root: this.options.root });
+        this.report([{ target, isIntersecting: false }]);
+      }
+      disconnect() {}
+    });
+    const fetched = () => vi.mocked(api.get).mock.calls.map(([url]) => url).filter((url) => url.startsWith("/api/attachments/"));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <div data-testid="pane" style={{ overflowY: "auto" }}>
+          <AttachmentsSection owner={{ ticket_id: "t-1" }} />
+        </div>
+      </QueryClientProvider>,
+    );
+    await screen.findByText("shot-199.png");
+    expect(fetched()).toEqual([]);
+    expect(new Set([...watched.values()].map((row) => row.root))).toEqual(new Set([screen.getByTestId("pane")]));
+
+    const rows = screen.getAllByRole("listitem");
+    act(() => rows.slice(0, 3).forEach((row) => watched.get(row)?.near()));
+    await waitFor(() => expect(rows[2]?.querySelector("img")).not.toBeNull());
+    expect(fetched()).toEqual(["/api/attachments/a-0", "/api/attachments/a-1", "/api/attachments/a-2"]);
+    vi.unstubAllGlobals();
+  });
+
   it("lists files with size, a thumbnail for images, and a count", async () => {
     renderSection();
     expect(await screen.findByText("shot.png")).toBeInTheDocument();

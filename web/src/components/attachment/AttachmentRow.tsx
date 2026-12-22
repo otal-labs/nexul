@@ -6,6 +6,7 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { AttachmentPreviewDialog } from "@/components/attachment/AttachmentPreviewDialog";
 import { downloadAttachment, useAttachmentBlob, useDeleteAttachment } from "@/hooks/AttachmentHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
+import { useNearView } from "@/hooks/useNearView";
 import { attachmentPath, formatBytes, isInlineImage, type Attachment } from "@/models/Attachment";
 
 interface AttachmentRowProps {
@@ -24,7 +25,9 @@ const iconButtonClass =
 
 export const AttachmentRow = ({ attachment, permission, projectId }: AttachmentRowProps) => {
   const inline = isInlineImage(attachment.content_type);
-  const { data: thumb } = useAttachmentBlob(inline ? attachmentPath(attachment.id) : null);
+  // A thumb is the whole picture, and a ticket can hold hundreds, so each waits until its row is near the screen.
+  const [ref, near] = useNearView();
+  const { data: thumb } = useAttachmentBlob(inline ? attachmentPath(attachment.id) : null, undefined, near);
   const deleteAttachment = useDeleteAttachment();
   const { open: confirmDelete } = useConfirmationDialog();
 
@@ -34,7 +37,7 @@ export const AttachmentRow = ({ attachment, permission, projectId }: AttachmentR
   };
 
   return (
-    <li className="group/pill relative inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-card py-0.5 pr-1 pl-1 text-xs">
+    <li ref={ref} className="group/pill relative inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-card py-0.5 pr-1 pl-1 text-xs">
       <span className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted/60">
         {thumb && <img src={thumb} alt="" className="size-full object-cover" />}
         {!thumb && <FileIcon className="size-3 text-muted-foreground" aria-hidden />}
