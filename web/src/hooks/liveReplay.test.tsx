@@ -193,6 +193,21 @@ describe("a frame that lands while a read is out", () => {
     expect(findAll).not.toHaveBeenCalled();
   });
 
+  it("lets go of earlier frames whose read was started over, so a steady stream does not pile up", async () => {
+    const { client, replay } = openTab();
+    const board = openRead(client, ["board"]);
+    await board.answer(["first"]);
+    void client.invalidateQueries();
+    for (let i = 0; i < 50; i++) replay.follow((live) => live.invalidateQueries({ queryKey: ["board"] }));
+    const query = client.getQueryCache().find({ queryKey: ["board"] })!;
+    // Each frame still held is put in order against the read as it answers.
+    const compared = vi.spyOn(Object.getPrototypeOf(query) as typeof query, "promise", "get");
+    for (let i = 0; i < 51; i++) await board.answer([`${i}`]);
+    expect(client.getQueryData(["board"])).toEqual(["50"]);
+    expect(compared.mock.calls.length).toBeLessThan(10);
+    compared.mockRestore();
+  });
+
   it("protects what a follower changes after an await as if it had landed then", async () => {
     const { client, replay } = openTab();
     const log = openRead(client, ["log"]);

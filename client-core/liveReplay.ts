@@ -95,6 +95,8 @@ export const createLiveReplay = <C extends CacheClient & object>(client: C, { ma
     const out = cache.findAll({ fetchStatus: "fetching" });
     out.forEach(note);
     landings += 1;
+    // Frames that keep restarting a read faster than it answers would pile up, each waiting for a read long replaced.
+    held = held.filter((frame) => [...frame.out].some((read) => !sawWrite(read, frame)));
     const frame: Held<C> = { follow, touched: [], landing: landings, out: new Set(out) };
     const result = run(frame, false);
     if (out.length > 0 && frame.touched.length > 0) held.push(frame);
