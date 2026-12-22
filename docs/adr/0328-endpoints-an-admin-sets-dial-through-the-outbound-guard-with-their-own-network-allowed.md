@@ -14,8 +14,8 @@ Decision:
   the address each connection is made to, a redirect's included. A proxy the server's environment names (`HTTPS_PROXY`)
   is kept: whoever runs the server chose it, and dropping it would cut sign-in on upgrade for an instance that reaches
   its provider only through one. Through a proxy, the check sees the proxy's address, and the proxy decides the rest. `SetByAdmin` refuses link-local
-  (where the metadata service answers) and anything not routable, and allows public addresses, a private network and
-  this host.
+  (where the metadata service answers; its other addresses are refused by name, ADR 0306) and anything not routable, and
+  allows public addresses, a private network and this host.
 - **Why not the Owner's switch.** An identity provider or a log collector on the instance's own network is the usual
   self-hosted setup, and the switch is off on any instance that had no integration webhook (migration 0269). Reading it
   here would stop sign-in and the audit stream on upgrade with nothing to say why. Only an instance:write holder sets

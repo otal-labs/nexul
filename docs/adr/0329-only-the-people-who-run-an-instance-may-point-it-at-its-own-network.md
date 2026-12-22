@@ -15,8 +15,8 @@ Decision:
   carrier-grade NAT) and this host are all allowed. That covers a connector's server URL (LiveKit's, a GitHub
   Enterprise base URL), setup's instance URL, single sign-on and the audit stream (ADR 0328). These people already
   choose what the box runs and what it connects to; a refusal would only send them to a workaround.
-- **Link-local and unroutable space stay refused even for them.** The cloud metadata service answers on link-local,
-  and no service a team runs for Nexul lives there or in documentation, multicast or reserved space. Closing those
+- **Link-local and unroutable space stay refused even for them.** The cloud metadata service answers on link-local
+  (its other addresses are refused by name, ADR 0306), and no service a team runs for Nexul lives there or in documentation, multicast or reserved space. Closing those
   costs no real setup and keeps a mistyped or pasted URL from reading the host's cloud credentials.
 - **Everything anyone else supplies stays where it is.** A URL a member, an integration installer, a webhook, an
   automation or a remote server supplies (a redirect it answers with included) gets no such allowance: it dials under

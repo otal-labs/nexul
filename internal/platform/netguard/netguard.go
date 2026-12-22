@@ -17,7 +17,7 @@ import (
 var ErrRefused = errors.New("dial refused")
 
 // nonPublic are the ranges netip's own checks leave open: CGNAT, the documentation and benchmark nets, reserved
-// space, and IPv6 prefixes that embed an IPv4 address (IPv4-compatible and -translated, NAT64, Teredo, 6to4).
+// space, and what is special inside globalV6, such as the prefixes that embed an IPv4 address (Teredo, 6to4).
 var nonPublic = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"),
 	netip.MustParsePrefix("100.64.0.0/10"),
@@ -27,21 +27,35 @@ var nonPublic = []netip.Prefix{
 	netip.MustParsePrefix("198.51.100.0/24"),
 	netip.MustParsePrefix("203.0.113.0/24"),
 	netip.MustParsePrefix("240.0.0.0/4"),
-	netip.MustParsePrefix("::/96"),
-	netip.MustParsePrefix("::ffff:0:0:0/96"),
-	netip.MustParsePrefix("64:ff9b::/96"),
-	netip.MustParsePrefix("64:ff9b:1::/48"),
-	netip.MustParsePrefix("100::/64"),
 	netip.MustParsePrefix("2001::/23"),
 	netip.MustParsePrefix("2001:db8::/32"),
 	netip.MustParsePrefix("2002::/16"),
-	netip.MustParsePrefix("fec0::/10"),
+	netip.MustParsePrefix("3fff::/20"),
 }
 
-// PublicAddr is false for loopback, private (RFC 1918, ULA), link-local (cloud metadata), multicast, and nonPublic.
+// globalV6 is all the IPv6 space IANA hands out as public; the forms that spell an IPv4 address (IPv4-compatible,
+// IPv4-translated, NAT64) lie outside it.
+var globalV6 = netip.MustParsePrefix("2000::/3")
+
+// metadata are the addresses outside link-local where a cloud answers its machines, credentials included.
+var metadata = []netip.Addr{
+	netip.MustParseAddr("fd00:ec2::254"),      // AWS instance metadata
+	netip.MustParseAddr("fd00:ec2::23"),       // AWS EKS pod credentials
+	netip.MustParseAddr("fd20:ce::254"),       // Google Cloud
+	netip.MustParseAddr("fd00:42::42"),        // Scaleway
+	netip.MustParseAddr("fd00:c1::a9fe:a9fe"), // Oracle Cloud
+	netip.MustParseAddr("fd00:a9fe:a9fe::1"),  // Akamai (Linode)
+	netip.MustParseAddr("100.100.100.200"),    // Alibaba Cloud
+	netip.MustParseAddr("168.63.129.16"),      // Azure, inside public space
+}
+
+// judged is the one spelling every rule compares, since netip's checks tell apart spellings a dial does not.
+func judged(ap netip.AddrPort) netip.Addr { return ap.Addr().Unmap().WithZone("") }
+
+// PublicAddr is false for loopback, private (RFC 1918, ULA), link-local and metadata, multicast, and nonPublic.
 func PublicAddr(ap netip.AddrPort) bool {
-	ip := ap.Addr().Unmap()
-	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
+	ip := judged(ap)
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || slices.Contains(metadata, ip) || (ip.Is6() && !globalV6.Contains(ip)) {
 		return false
 	}
 	return !slices.ContainsFunc(nonPublic, func(p netip.Prefix) bool { return p.Contains(ip) })
@@ -63,16 +77,18 @@ func Dialer(timeout time.Duration, allow func(netip.AddrPort) bool) *net.Dialer 
 var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 
 // Outbound is the rule an outbound post a person aims dials by (ADR 0306): a public address always; a private
-// network's or this host's only while allowPrivate says so; link-local, where the cloud metadata service answers, and
-// anything else that is not a routable public address never. It names the rule that refuses an address, "" for none.
+// network's or this host's only while allowPrivate says so; link-local, where the cloud metadata service answers, its
+// other addresses, and anything else that is not a routable public address never. It names the rule that refuses an address, "" for none.
 func Outbound(allowPrivate func() bool) func(netip.AddrPort) string {
 	return func(ap netip.AddrPort) string {
-		ip := ap.Addr().Unmap()
+		ip := judged(ap)
 		switch {
 		case PublicAddr(ap):
 			return ""
 		case ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast():
 			return "link-local, where the cloud metadata service answers, which is never reachable"
+		case slices.Contains(metadata, ip):
+			return "where a cloud's metadata service answers, which is never reachable"
 		case ip.IsLoopback() || ip.IsPrivate() || cgnat.Contains(ip):
 			if allowPrivate() {
 				return ""
@@ -112,7 +128,7 @@ func OutboundDialer(timeout time.Duration, refuse func(netip.AddrPort) string) *
 			return fmt.Errorf("%w: %s is not an address", ErrRefused, address)
 		}
 		if why := refuse(ap); why != "" {
-			return &Refusal{Addr: ap.Addr().Unmap(), Rule: why}
+			return &Refusal{Addr: judged(ap), Rule: why}
 		}
 		return nil
 	}}

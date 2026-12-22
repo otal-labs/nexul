@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 )
 
 // Each class of address against the Owner's private-network setting: public always passes, link-local and the
@@ -37,6 +38,15 @@ func TestOutbound_EachAddressClassAgainstTheSetting(t *testing.T) {
 		{"unique local IPv6", "fd12:3456::1", false, true, "private network"},
 		{"carrier-grade NAT (an overlay network)", "100.100.1.1", false, true, "private network"},
 		{"cloud metadata", "169.254.169.254", false, false, "link-local"},
+		{"AWS metadata over IPv6, a unique local address", "fd00:ec2::254", false, false, "metadata"},
+		{"AWS EKS pod credentials", "fd00:ec2::23", false, false, "metadata"},
+		{"Google Cloud metadata over IPv6", "fd20:ce::254", false, false, "metadata"},
+		{"Scaleway metadata over IPv6", "fd00:42::42", false, false, "metadata"},
+		{"Oracle Cloud metadata over IPv6", "fd00:c1::a9fe:a9fe", false, false, "metadata"},
+		{"Akamai metadata over IPv6", "fd00:a9fe:a9fe::1", false, false, "metadata"},
+		{"Alibaba Cloud metadata, in CGNAT space", "100.100.100.200", false, false, "metadata"},
+		{"Azure's host endpoint, in public space", "168.63.129.16", false, false, "metadata"},
+		{"IPv6 space nobody was given", "4000::1", false, false, "not a routable"},
 		{"link-local IPv4", "169.254.1.1", false, false, "link-local"},
 		{"link-local IPv6", "fe80::1", false, false, "link-local"},
 		{"metadata written as mapped IPv6", "::ffff:169.254.169.254", false, false, "link-local"},
@@ -60,6 +70,62 @@ func TestOutbound_EachAddressClassAgainstTheSetting(t *testing.T) {
 			}
 		})
 	}
+}
+
+// inAny draws an address inside one of prefixes.
+func inAny(t *rapid.T, prefixes []netip.Prefix) netip.Addr {
+	p := rapid.SampledFrom(prefixes).Draw(t, "prefix")
+	raw := p.Addr().AsSlice()
+	for i, b := range rapid.SliceOfN(rapid.Byte(), len(raw), len(raw)).Draw(t, "rest") {
+		host := byte(0xff)
+		if fixed := p.Bits() - 8*i; fixed > 0 {
+			host >>= min(fixed, 8)
+		}
+		raw[i] |= b & host
+	}
+	ip, _ := netip.AddrFromSlice(raw)
+	return ip
+}
+
+// The verdict is about the address, never its spelling: a zone changes nothing, an IPv4 address written as IPv4-mapped
+// gets its own verdict, and no other IPv6 form that embeds an IPv4 address reaches it.
+func TestOutbound_HoweverAnAddressIsWritten_TheVerdictIsTheSame(t *testing.T) {
+	anywhere := append([]netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0"), netip.MustParsePrefix("2000::/3")}, special...)
+	for _, ip := range metadata {
+		anywhere = append(anywhere, netip.PrefixFrom(ip, ip.BitLen()))
+	}
+	for _, exact := range []string{"::/128", "::1/128", "0.0.0.0/32"} {
+		anywhere = append(anywhere, netip.MustParsePrefix(exact))
+	}
+	embedding := []string{"::", "::ffff:0:0:0", "64:ff9b::", "64:ff9b:1::", "2002::", "2001::"}
+	rapid.Check(t, func(t *rapid.T) {
+		ip := inAny(t, anywhere)
+		zone := rapid.StringMatching(`[a-z][a-z0-9]{0,7}`).Draw(t, "zone")
+		allowed := rapid.Bool().Draw(t, "private targets allowed")
+		refuse := Outbound(func() bool { return allowed })
+		verdict := func(a netip.Addr) string { return refuse(netip.AddrPortFrom(a, 443)) }
+
+		wide := netip.AddrFrom16(ip.As16())
+		for _, same := range []netip.Addr{wide, wide.WithZone(zone)} {
+			if verdict(same) != verdict(ip) || PublicAddr(netip.AddrPortFrom(same, 443)) != PublicAddr(netip.AddrPortFrom(ip, 443)) {
+				t.Fatalf("%s is judged %q, and written as %s %q", ip, verdict(ip), same, verdict(same))
+			}
+		}
+		if !ip.Is4() {
+			return
+		}
+		raw, v4 := netip.MustParseAddr(rapid.SampledFrom(embedding).Draw(t, "embedded in")).As16(), ip.As4()
+		at := 12
+		if raw[0] == 0x20 && raw[1] == 0x02 {
+			at = 2
+		}
+		copy(raw[at:], v4[:])
+		for _, embedded := range []netip.Addr{netip.AddrFrom16(raw), netip.AddrFrom16(raw).WithZone(zone)} {
+			if PublicAddr(netip.AddrPortFrom(embedded, 443)) || (!allowed && verdict(embedded) == "") {
+				t.Fatalf("%s, which embeds %s, is reachable", embedded, ip)
+			}
+		}
+	})
 }
 
 // fakeDNS answers every A query with the next address of answers, AAAA with none, the way a rebinding name answers a
