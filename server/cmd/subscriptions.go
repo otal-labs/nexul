@@ -337,8 +337,8 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	for _, topic := range []string{auth.TopicAccountDisabled, auth.TopicAccountRemoved} {
 		mustSubscribe(ctx, bus, "automations.creator_closed", topic, "", svc.automationsSvc.HandleAccountClosed)
 	}
-	// A disabled or removed account's computers lose their runners, which uninstall themselves, and its commands on
-	// machines stop.
+	// A disabled or removed account's agent turns stop, its computers lose their runners, which uninstall themselves, and
+	// its commands on machines stop.
 	for _, topic := range []string{auth.TopicAccountDisabled, auth.TopicAccountRemoved} {
 		mustSubscribe(ctx, bus, "runner.revoke_personal", topic, "", svc.computers.HandleAccountClosed)
 	}
@@ -428,6 +428,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	mustSubscribe(ctx, bus, "agent.shared_runs", access.TopicComputerGrantChanged, " to stop a turn whose computer share ended", agentSvc.HandleComputerGrantChanged)
 	mustSubscribe(ctx, bus, "agent.settle", tickets.TopicStatusChanged, " to settle a done ticket's harness session", agentSvc.HandleTicketStatusChanged)
 	mustSubscribe(ctx, bus, "agent.settle", docs.TopicClarificationClosed, " to settle a clarified doc's harness session", agentSvc.HandleClarificationClosed)
+	svc.computers.turns.Store(agentSvc)
 	agentHandler := agent.NewHandler(agentSvc)
 	// A play run is an Agent turn with a trail (ADR 0055), so the runner sits on the same pipeline the mentions use.
 	svc.playsRunner = plays.NewRunner(plays.RunnerConfig{

@@ -85,9 +85,11 @@ WHERE state = 'waiting' AND question IS NOT NULL
   AND (json_extract(question, '$.answer') IS NULL OR json_extract(question, '$.waits_for') IS NOT NULL);
 
 -- name: ListAnsweredWaitingPlayTrails :many
--- Served by idx_play_trails_waiting: the runs whose answer waits for the resource they share, longest asked first.
+-- Served by idx_play_trails_waiting: the runs whose answer waits for the resource they share, longest asked first. One
+-- whose person's account is closed stays out until it is active again, or the queue would retry it every minute.
 SELECT * FROM play_trails
 WHERE state = 'waiting' AND question IS NOT NULL AND json_extract(question, '$.answer') IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = starter_id AND u.account_status <> 'active')
 ORDER BY json_extract(question, '$.asked_at'), id;
 
 -- name: MarkPlayQuestionReminded :execrows
