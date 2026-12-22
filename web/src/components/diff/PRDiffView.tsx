@@ -16,6 +16,7 @@ interface PRDiffViewProps {
   workspaceId: string;
   pr: PRLink;
   diff: PRDiff;
+  onDirty: (composer: string, dirty: boolean) => void;
 }
 
 // Files open on their own until this many lines are drawn, so a huge pull request opens fast; the rest open on a click.
@@ -54,7 +55,7 @@ const place = (comments: Message[], pr: PRLink, diff: PRDiff) => {
   return { placed, apart };
 };
 
-export const PRDiffView = ({ ticket, workspaceId, pr, diff }: PRDiffViewProps) => {
+export const PRDiffView = ({ ticket, workspaceId, pr, diff, onDirty }: PRDiffViewProps) => {
   const { data } = useFetchLineComments(ticket.id);
   const { mutateAsync } = usePostLineComment(workspaceId, ticket.id);
   const canComment = useActionState({ permission: "channels:post", projectId: ticket.project_id }).state === "live";
@@ -96,8 +97,10 @@ export const PRDiffView = ({ ticket, workspaceId, pr, diff }: PRDiffViewProps) =
           file={file}
           comments={placed.get(file.path) ?? NO_COMMENTS}
           startsOpen={open.has(file.path)}
+          head={diff.head_sha}
           canComment={canComment}
           onComment={comment}
+          onDirty={onDirty}
         />
       ))}
     </div>

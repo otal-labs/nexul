@@ -296,7 +296,7 @@ func (g projectEntityGate) RequireTickets(ctx context.Context, ticketIDs []strin
 }
 
 // chatPullRequests answers whether a line comment may name a pull request: linked to the thread's ticket, in a repository
-// the caller may read.
+// whose source code the caller may read.
 type chatPullRequests struct {
 	gate projectEntityGate
 }
@@ -308,7 +308,7 @@ func (a chatPullRequests) Commentable(ctx context.Context, ticketID, repo string
 	}
 	for _, l := range links {
 		if l.Number == number && strings.EqualFold(l.Owner+"/"+l.Repo, repo) {
-			return a.gate.RequireRepo(ctx, l.Owner, l.Repo, permissions.ReposRead)
+			return a.gate.RequireRepo(ctx, l.Owner, l.Repo, permissions.ReposCode)
 		}
 	}
 	return fmt.Errorf("%w: pull request %s#%d is not linked to the ticket", apperrs.ErrInvalid, repo, number)

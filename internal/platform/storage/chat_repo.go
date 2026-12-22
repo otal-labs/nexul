@@ -765,8 +765,7 @@ func (r *ChatRepo) SetMessageResolved(ctx context.Context, id, by string, at *ti
 	})
 }
 
-// ListDocComments returns one window of a doc thread's live comments and replies oldest first, only the open ones when
-// openOnly, and how many there are.
+// ListLineComments returns a ticket thread's newest live comments on a diff's lines, oldest first, at most limit.
 func (r *ChatRepo) ListLineComments(ctx context.Context, conversationID string, limit int) ([]*chat.Message, error) {
 	rows, err := r.q.ListLineComments(ctx, sqlcgen.ListLineCommentsParams{ConversationID: conversationID, Limit: int64(limit)})
 	if err != nil {
@@ -780,6 +779,8 @@ func (r *ChatRepo) ListLineComments(ctx context.Context, conversationID string, 
 	return ms, r.attachReactions(ctx, ms)
 }
 
+// ListDocComments returns one window of a doc thread's live comments and replies oldest first, only the open ones when
+// openOnly, and how many there are.
 func (r *ChatRepo) ListDocComments(ctx context.Context, conversationID string, openOnly bool, w paging.Window) ([]*chat.Message, int, error) {
 	rows, err := r.q.ListDocComments(ctx, sqlcgen.ListDocCommentsParams{ConversationID: conversationID, OpenOnly: openOnly, MaxRows: int64(w.Limit), Skip: int64(w.Offset)})
 	if err != nil {

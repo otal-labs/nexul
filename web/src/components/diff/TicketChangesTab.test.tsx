@@ -1,13 +1,16 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ContextAwareConfirmation } from "react-confirm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { TicketChangesTab } from "@/components/diff/TicketChangesTab";
+import { diffFollower } from "@/hooks/DiffHooks";
 import type { PRLink } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { followFrame } from "@/test/followFrame";
 import { makeTicket } from "@/test/makeTicket";
-import { renderWithClient } from "@/test/renderWithClient";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
 import { withOwner } from "@/test/viewer";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(), post: vi.fn() }, errorMessage: (e: Error) => e.message }));
@@ -30,7 +33,14 @@ const answer = (diff: unknown, comments: unknown[] = []) =>
     }),
   );
 
-const renderTab = () => renderWithClient(<TicketChangesTab ticket={makeTicket({ id: "t-1", project_id: "p-1" })} workspaceId="ws-1" prs={[pr]} />);
+const renderTab = (client = testClient()) =>
+  renderWithClient(
+    <>
+      <ContextAwareConfirmation.ConfirmationRoot />
+      <TicketChangesTab ticket={makeTicket({ id: "t-1", project_id: "p-1" })} workspaceId="ws-1" prs={[pr]} />
+    </>,
+    client,
+  );
 
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
@@ -73,6 +83,54 @@ describe("TicketChangesTab", () => {
     expect(screen.getByText("From before")).toBeInTheDocument();
     expect(screen.getByText("0ff1ce0")).toBeInTheDocument();
     expect(screen.queryByText("Another pull request")).not.toBeInTheDocument();
+  });
+
+  const NEXT = "fed9876cba";
+  const other = { path: "web/other.ts", status: "added", additions: 1001, deletions: 0, patch: `@@ -0,0 +1,1001 @@\n${"+x\n".repeat(1000)}+last line` };
+
+  it("keeps a half-written comment and its diff through a push, and reloads when asked, with the open files still open", async () => {
+    answer({ head_sha: HEAD, files: [file, other] });
+    const user = userEvent.setup();
+    const client = testClient();
+    renderTab(client);
+    await user.click(await screen.findByRole("button", { name: /web\/other.ts/ }));
+    await user.click(screen.getByRole("button", { name: "Comment on line 2, removed" }));
+    await user.type(screen.getByLabelText("Your comment on line 2"), "Half a thou");
+
+    answer({ head_sha: NEXT, files: [{ ...file, patch: "@@ -1 +1 @@\n+pushed();" }, other] });
+    await followFrame(diffFollower, "ticket.evidence_changed", { ticket_id: "t-1", head_sha: NEXT }, client);
+    expect(await screen.findByText("New commit")).toBeInTheDocument();
+    expect(screen.getByLabelText("Your comment on line 2")).toHaveValue("Half a thou");
+    expect(screen.queryByText("pushed();")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    await user.click(await screen.findByRole("button", { name: "Drop and reload" }));
+    expect(await screen.findByText("pushed();")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Your comment on line 2")).not.toBeInTheDocument();
+    expect(screen.getByText("last line")).toBeInTheDocument();
+  });
+
+  it("follows a push at once when nobody is writing", async () => {
+    answer({ head_sha: HEAD, files: [file] });
+    const client = testClient();
+    renderTab(client);
+    await screen.findByText("const a = 1;");
+    answer({ head_sha: NEXT, files: [{ ...file, patch: "@@ -1 +1 @@\n+pushed();" }] });
+    await followFrame(diffFollower, "ticket.evidence_changed", { ticket_id: "t-1", head_sha: NEXT }, client);
+    expect(await screen.findByText("pushed();")).toBeInTheDocument();
+    expect(screen.queryByText("New commit")).not.toBeInTheDocument();
+  });
+
+  it("keeps the text when its file is folded, or another line is commented on", async () => {
+    answer({ head_sha: HEAD, files: [file] });
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(await screen.findByRole("button", { name: "Comment on line 2, removed" }));
+    await user.type(screen.getByLabelText("Your comment on line 2"), "Half a thou");
+    await user.click(screen.getByRole("button", { name: "Comment on line 1" }));
+    await user.click(screen.getByRole("button", { name: /web\/app.ts/ }));
+    await user.click(screen.getByRole("button", { name: /web\/app.ts/ }));
+    expect(screen.getByLabelText("Your comment on line 2")).toHaveValue("Half a thou");
   });
 
   it.each([

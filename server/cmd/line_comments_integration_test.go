@@ -52,6 +52,9 @@ func TestLineComments_RefuseWhatNoDiffOfTheTicketHas(t *testing.T) {
 	_, err = s.PostLineComment(as(uWriter), thread.ID, uWriter, "Rename this", with(func(l *chat.DiffLine) { l.Repo, l.Number = "acme/vault", 3 }), chat.AgentTurn{})
 	require.Error(t, err, "a linked pull request in a repository they cannot read takes no comment of theirs")
 
+	_, err = s.PostLineComment(as(uReader), thread.ID, uReader, "@Agent rename this", good, chat.AgentTurn{})
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "whoever may not read the source code does not comment on it, or send it to an agent")
+
 	got, err := s.LineComments(owner, f.ticket.ID, uOwner)
 	require.NoError(t, err)
 	assert.Empty(t, got.Comments, "a refused comment posts nothing")

@@ -37,7 +37,7 @@ var (
 
 // PullRequests is chat's seam onto ticket links and repositories (ADR 0017).
 type PullRequests interface {
-	// Commentable refuses a pull request that is not linked to the ticket, or whose repository the caller may not read.
+	// Commentable refuses a pull request that is not linked to the ticket, or whose source code the caller may not read.
 	Commentable(ctx context.Context, ticketID, repo string, number int) error
 }
 

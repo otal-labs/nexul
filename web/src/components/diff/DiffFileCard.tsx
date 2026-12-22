@@ -15,16 +15,25 @@ interface DiffFileCardProps {
   /** The file's comments made on the commit shown, each on one of its rows. */
   comments: Message[];
   startsOpen: boolean;
+  /** The commit shown; a composer belongs to the lines of the one it was opened on. */
+  head: string;
   canComment: boolean;
   onComment: (body: string, line: Pick<DiffLineRef, "path" | "side" | "line">) => Promise<unknown>;
+  /** Names a composer of this file, and whether it holds text. */
+  onDirty: (composer: string, dirty: boolean) => void;
 }
+
+const NONE: string[] = [];
 
 const emptyText = (file: DiffFile) => (file.cut ? "Too large to show here. Open the pull request to read it." : "No text changes to show.");
 
-export const DiffFileCard = memo(({ file, comments, startsOpen, canComment, onComment }: DiffFileCardProps) => {
+export const DiffFileCard = memo(({ file, comments, startsOpen, head, canComment, onComment, onDirty }: DiffFileCardProps) => {
   const [open, setOpen] = useState(startsOpen);
-  const [writing, setWriting] = useState<string>();
-  const rows = useMemo(() => (open ? patchRows(file.patch) : []), [open, file.patch]);
+  const [composers, setComposers] = useState({ head, lines: NONE });
+  const writing = composers.head === head ? composers.lines : NONE;
+  // Folded with a composer open, the rows stay mounted out of sight, so its text is there when the file is opened again.
+  const mounted = open || writing.length > 0;
+  const rows = useMemo(() => (mounted ? patchRows(file.patch) : []), [mounted, file.patch]);
   const byLine = useMemo(() => {
     const lines = new Map<string, Message[]>();
     for (const c of comments) {
@@ -34,6 +43,11 @@ export const DiffFileCard = memo(({ file, comments, startsOpen, canComment, onCo
     }
     return lines;
   }, [comments]);
+  const write = (key: string) => setComposers({ head, lines: writing.includes(key) ? writing : [...writing, key] });
+  const close = (key: string) => {
+    setComposers({ head, lines: writing.filter((k) => k !== key) });
+    onDirty(`${file.path}\n${key}`, false);
+  };
   const renamed = file.previous_path && file.previous_path !== file.path;
 
   return (
@@ -55,16 +69,16 @@ export const DiffFileCard = memo(({ file, comments, startsOpen, canComment, onCo
         </span>
       </button>
       {open && rows.length === 0 && <p className="border-t px-3 py-2 text-xs text-muted-foreground">{emptyText(file)}</p>}
-      {open && rows.length > 0 && (
-        <div className="grid grid-cols-[auto_auto_1.25rem_minmax(0,1fr)] border-t font-mono text-xs leading-5 [font-variant-ligatures:none]">
+      {rows.length > 0 && (
+        <div hidden={!open} className="grid grid-cols-[auto_auto_1.25rem_minmax(0,1fr)] border-t font-mono text-xs leading-5 [font-variant-ligatures:none]">
           {rows.map((row, i) => {
             const at = rowLine(row);
             const key = at && lineKey(at.side, at.line);
             const here = (key && byLine.get(key)) || [];
             return (
               <Fragment key={i}>
-                <DiffRow row={row} onComment={canComment && key ? () => setWriting(key) : undefined} />
-                {(here.length > 0 || (key !== undefined && writing === key)) && (
+                <DiffRow row={row} onComment={canComment && key ? () => write(key) : undefined} />
+                {(here.length > 0 || (key !== undefined && writing.includes(key))) && (
                   <div className="col-span-full space-y-2 border-y bg-surface-2 p-3 font-sans">
                     {here.length > 0 && (
                       <ul className="space-y-2">
@@ -73,11 +87,12 @@ export const DiffFileCard = memo(({ file, comments, startsOpen, canComment, onCo
                         ))}
                       </ul>
                     )}
-                    {at && writing === key && (
+                    {at && key && writing.includes(key) && (
                       <LineCommentComposer
                         label={`Your comment on line ${at.line}`}
                         onSubmit={(body) => onComment(body, { path: file.path, ...at })}
-                        onClose={() => setWriting(undefined)}
+                        onClose={() => close(key)}
+                        onDirty={(dirty) => onDirty(`${file.path}\n${key}`, dirty)}
                       />
                     )}
                   </div>

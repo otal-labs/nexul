@@ -10,10 +10,12 @@ interface LineCommentComposerProps {
   /** Resolves once posted; a refusal keeps the text for another try. */
   onSubmit: (body: string) => Promise<unknown>;
   onClose: () => void;
+  /** Says when there comes to be text, and when there is none again, so a push never takes the diff away under it. */
+  onDirty: (dirty: boolean) => void;
 }
 
 // Send to agent is the same comment with an @Agent mention, which is what starts or steers a turn in any thread.
-export const LineCommentComposer = ({ label, onSubmit, onClose }: LineCommentComposerProps) => {
+export const LineCommentComposer = ({ label, onSubmit, onClose, onDirty }: LineCommentComposerProps) => {
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const empty = body.trim() === "";
@@ -43,7 +45,11 @@ export const LineCommentComposer = ({ label, onSubmit, onClose }: LineCommentCom
         placeholder="Comment on this line"
         aria-label={label}
         className="min-h-14 text-sm"
-        onChange={(event) => setBody(event.target.value)}
+        onChange={(event) => {
+          const dirty = event.target.value.trim() !== "";
+          if (dirty === empty) onDirty(dirty);
+          setBody(event.target.value);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void post(false);
           if (event.key === "Escape") onClose();

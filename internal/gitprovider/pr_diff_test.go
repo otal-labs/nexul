@@ -3,6 +3,7 @@ package gitprovider
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,17 +25,25 @@ func (d diffProvider) PRFiles(context.Context, string, string, int) ([]PRFile, b
 	return d.files, d.more, nil
 }
 
-type refusingGate struct{}
+// holding is a gate for a person holding these actions on every repository.
+type holding []permissions.Action
 
-func (refusingGate) RequireRepo(context.Context, string, string, permissions.Action) error {
-	return apperrs.ErrForbidden
+func (h holding) RequireRepo(_ context.Context, _, _ string, action permissions.Action) error {
+	if !slices.Contains(h, action) {
+		return apperrs.ErrForbidden
+	}
+	return nil
 }
 
 func TestGetPRDiff_Refusals(t *testing.T) {
 	host := &fakeProvider{pr: &PR{Number: 7, HeadSHA: "abc1234"}}
 	files := diffProvider{fakeProvider: host, files: []PRFile{{Path: "a.go", Patch: "@@ -1 +1 @@"}}}
-	_, err := GetPRDiff(t.Context(), refusingGate{}, files, "acme", "app", 7, AllFiles, PageDiff)
-	require.ErrorIs(t, err, apperrs.ErrForbidden, "a diff takes the repository's read, as the pull request does")
+	for _, held := range []holding{{}, {permissions.ReposRead}, {permissions.ReposCode}} {
+		_, err := GetPRDiff(t.Context(), held, files, "acme", "app", 7, AllFiles, PageDiff)
+		require.ErrorIs(t, err, apperrs.ErrForbidden, "a diff is source code: it takes its own permission beside the pull request's read, not %v", held)
+	}
+	_, err := GetPRDiff(t.Context(), holding{permissions.ReposRead, permissions.ReposCode}, files, "acme", "app", 7, AllFiles, PageDiff)
+	require.NoError(t, err)
 	_, err = GetPRDiff(t.Context(), nil, host, "acme", "app", 7, AllFiles, PageDiff)
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "a host that cannot show one says so")
 	_, err = GetPRDiff(t.Context(), nil, files, "acme", "app", 7, "gone.go", PageDiff)

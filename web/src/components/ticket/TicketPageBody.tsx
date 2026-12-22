@@ -13,6 +13,7 @@ import { TicketThreadPreview } from "@/components/ticket/TicketThreadPreview";
 import { useFetchTicketNotes } from "@/hooks/NoteHooks";
 import { useFetchTicketLinks } from "@/hooks/TicketHooks";
 import { useTicketRunState } from "@/hooks/TrailHooks";
+import { useActionState } from "@/hooks/useActionState";
 import { useTabPath } from "@/hooks/useTabPath";
 import type { Project } from "@/models/Project";
 import type { Ticket } from "@/models/Ticket";
@@ -41,7 +42,8 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
   const waiting = useTicketRunState(ticket.project_id, ticket.id) === "waiting";
   const { current, tabPath } = useTabPath();
   const onNotes = hasNotes && current === "notes";
-  const onChanges = prs.length > 0 && current === "changes";
+  const showsChanges = useActionState({ permission: "repos:code", projectId: ticket.project_id }).state === "live" && prs.length > 0;
+  const onChanges = showsChanges && current === "changes";
   const wide = onNotes || onChanges;
   const onThread = hasThread && current === "thread";
   const body = ticketBodyLayout(onThread);
@@ -51,7 +53,7 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
   const tabs: PageTab[] = [
     { value: "ticket", label: "Ticket" },
     { value: "thread", label: "Thread", hidden: !hasThread, dot: waiting ? "needs your answer" : undefined },
-    { value: "changes", label: "Changes", hidden: prs.length === 0 },
+    { value: "changes", label: "Changes", hidden: !showsChanges },
     { value: "notes", label: "Notes", hidden: !hasNotes },
   ];
   return (
@@ -87,7 +89,7 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
                   <TicketThreadSection workspaceId={workspaceId} ticketId={ticket.id} pane />
                 </PageTabsContent>
               )}
-              {prs.length > 0 && (
+              {showsChanges && (
                 <PageTabsContent value="changes" className={layout.ticketTab}>
                   <TicketChangesTab ticket={ticket} workspaceId={workspaceId} prs={prs} />
                 </PageTabsContent>

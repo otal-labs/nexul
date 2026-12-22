@@ -335,7 +335,7 @@ func messagePostTool(s *Service) mcptool.Tool {
 			"Mentioning @Agent starts an agent turn on your own paired computer; while another is under way on the thread, the message steers into it unless queue is set. "+
 			"With file, the post is a note on a ticket's thread: it shows as the Agent on your behalf and starts no turn. "+
 			"With file.note_id it replaces that note's file instead; unsaved typing in it is dropped. "+
-			""+
+			"With reaction it adds or removes your emoji on a message instead. "+
 			"With schedule it posts later as you, if you may still post there; only you see it until then. "+
 			"Returns the posted, replaced, or reacted-to message and its conversation_id.",
 		mcptool.Hints{},
