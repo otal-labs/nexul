@@ -105,11 +105,7 @@ func (h *Handler) removeLogo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) reply(w http.ResponseWriter, st Settings, err error) {
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *Handler) look(w http.ResponseWriter, r *http.Request) {

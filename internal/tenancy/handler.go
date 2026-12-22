@@ -26,31 +26,19 @@ func NewHandler(svc *Service) *Handler {
 // listArchived answers the instance Owner, who restores them from instance settings.
 func (h *Handler) listArchived(w http.ResponseWriter, r *http.Request) {
 	workspaces, err := h.svc.ListArchived(r.Context(), identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, workspaces)
+	httpx.Reply(w, http.StatusOK, workspaces, err)
 }
 
 // archive needs workspaces:delete in the workspace; the caller's own list and /me stop finding it at once.
 func (h *Handler) archive(w http.ResponseWriter, r *http.Request) {
 	ws, err := h.svc.Archive(r.Context(), identity.UserID(r.Context()), r.PathValue("workspaceID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ws)
+	httpx.Reply(w, http.StatusOK, ws, err)
 }
 
 // restore needs instance:write, the instance Owner's, since the workspace's own members no longer reach it.
 func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
 	ws, err := h.svc.Restore(r.Context(), identity.UserID(r.Context()), r.PathValue("workspaceID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ws)
+	httpx.Reply(w, http.StatusOK, ws, err)
 }
 
 type createWorkspaceRequest struct {
@@ -157,29 +145,17 @@ func (h *Handler) avatar(w http.ResponseWriter, r *http.Request) {
 // team is scoped by the use-case: everything for a holder of accounts:read, else only the workspaces the caller manages.
 func (h *Handler) withoutOwner(w http.ResponseWriter, r *http.Request) {
 	left, err := h.svc.LeavesWithoutOwner(r.Context(), identity.UserID(r.Context()), r.PathValue("userID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, left)
+	httpx.Reply(w, http.StatusOK, left, err)
 }
 
 func (h *Handler) team(w http.ResponseWriter, r *http.Request) {
 	team, err := h.svc.ListTeam(r.Context(), identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, team)
+	httpx.Reply(w, http.StatusOK, team, err)
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	workspaces, err := h.svc.ListForUser(r.Context(), identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, workspaces)
+	httpx.Reply(w, http.StatusOK, workspaces, err)
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
@@ -189,11 +165,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ws, err := h.svc.Create(r.Context(), identity.UserID(r.Context()), req.Name)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, ws)
+	httpx.Reply(w, http.StatusCreated, ws, err)
 }
 
 // rename needs workspaces:write in the workspace: the owner wizard's finish step and workspace settings land here.
@@ -204,11 +176,7 @@ func (h *Handler) rename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ws, err := h.svc.Rename(r.Context(), identity.UserID(r.Context()), r.PathValue("workspaceID"), req.Name, req.Slug)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ws)
+	httpx.Reply(w, http.StatusOK, ws, err)
 }
 
 type setMentionChipTemplateRequest struct {
@@ -223,11 +191,7 @@ func (h *Handler) setMentionChipTemplate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	ws, err := h.svc.SetMentionChipTemplate(r.Context(), identity.UserID(r.Context()), r.PathValue("workspaceID"), req.MentionChipTemplate)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ws)
+	httpx.Reply(w, http.StatusOK, ws, err)
 }
 
 // meResponse is the /me wire shape the frontend's hasPermission(action) helper reads directly; Restricted is true for
@@ -304,11 +268,7 @@ type projectAccessPatch struct {
 // listMembers requires members:write.
 func (h *Handler) listMembers(w http.ResponseWriter, r *http.Request) {
 	list, err := h.svc.ListWorkspaceMembers(r.Context(), identity.UserID(r.Context()), r.PathValue("workspaceID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, list)
+	httpx.Reply(w, http.StatusOK, list, err)
 }
 
 // inviteMember requires an already-allowlisted login; the Owner role can't be assigned this way.
@@ -319,40 +279,24 @@ func (h *Handler) inviteMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	roleIDs, _ := req.roleIDs()
-	if err := h.svc.InviteMember(r.Context(), identity.UserID(r.Context()), r.PathValue("workspaceID"), req.Login, roleIDs...); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.InviteMember(r.Context(), identity.UserID(r.Context()), r.PathValue("workspaceID"), req.Login, roleIDs...))
 }
 
 func (h *Handler) removeMember(w http.ResponseWriter, r *http.Request) {
 	err := h.svc.RemoveMember(r.Context(), identity.UserID(r.Context()), r.PathValue("workspaceID"), r.PathValue("userID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, err)
 }
 
 // viewAs checks the caller may view Nexul as the member and names them; the audit row of this route is the record
 // of who viewed as whom (ADR 0160).
 func (h *Handler) viewAs(w http.ResponseWriter, r *http.Request) {
 	viewed, err := h.svc.StartViewAs(r.Context(), identity.UserID(r.Context()), r.PathValue("workspaceID"), r.PathValue("userID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, viewed)
+	httpx.Reply(w, http.StatusOK, viewed, err)
 }
 
 func (h *Handler) cancelInvite(w http.ResponseWriter, r *http.Request) {
 	err := h.svc.CancelInvite(r.Context(), identity.UserID(r.Context()), r.PathValue("workspaceID"), r.PathValue("login"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, err)
 }
 
 // addMember puts an existing account into the workspace; members:write there, never the Owner role.
@@ -364,11 +308,7 @@ func (h *Handler) addMember(w http.ResponseWriter, r *http.Request) {
 	}
 	roleIDs, _ := req.roleIDs()
 	err := h.svc.AddMember(r.Context(), identity.UserID(r.Context()), r.PathValue("workspaceID"), r.PathValue("userID"), roleIDs...)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, err)
 }
 
 func (h *Handler) changeMemberRole(w http.ResponseWriter, r *http.Request) {
@@ -377,11 +317,7 @@ func (h *Handler) changeMemberRole(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.patchMember(r.Context(), identity.UserID(r.Context()), r.PathValue("workspaceID"), r.PathValue("userID"), req); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.patchMember(r.Context(), identity.UserID(r.Context()), r.PathValue("workspaceID"), r.PathValue("userID"), req))
 }
 
 // patchMember replaces the roles; a body carrying only empty removed fields changes nothing, as it did before.

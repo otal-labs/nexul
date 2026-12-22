@@ -46,11 +46,7 @@ func (h *Handler) scan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := h.svc.Scan(r.Context(), req.WorkspaceID, req.Owner, req.Name, req.Ref)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, result)
+	httpx.Reply(w, http.StatusOK, result, err)
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
@@ -87,9 +83,5 @@ func (h *Handler) assign(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *Handler) unassign(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.UnassignInstallation(r.Context(), r.PathValue("account"), r.PathValue("workspaceID")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.UnassignInstallation(r.Context(), r.PathValue("account"), r.PathValue("workspaceID")))
 }

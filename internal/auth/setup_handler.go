@@ -45,11 +45,7 @@ func (h *Handler) unlockSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pass, err := h.svc.UnlockSetup(r.Context(), httpx.ClientAddr(r), req.Code)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, pass)
+	httpx.Reply(w, http.StatusOK, pass, err)
 }
 
 // SetupRoutes returns the first-run endpoints behind RequireAuth, mounted at /api/setup.
@@ -82,11 +78,7 @@ func (h *Handler) setSetupInstanceURL(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) publicAddress(w http.ResponseWriter, r *http.Request) {
 	addr, err := h.svc.PublicAddress(r.Context(), currentUserID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, addr)
+	httpx.Reply(w, http.StatusOK, addr, err)
 }
 
 type bootstrapRequest struct {
@@ -124,11 +116,7 @@ func (h *Handler) bootstrapVerify(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.runBootstrapCheck(r.Context(), currentUserID(r), r.URL.Query().Get("check"), req); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.runBootstrapCheck(r.Context(), currentUserID(r), r.URL.Query().Get("check"), req))
 }
 
 func (h *Handler) runBootstrapCheck(ctx context.Context, callerID, check string, req bootstrapRequest) error {

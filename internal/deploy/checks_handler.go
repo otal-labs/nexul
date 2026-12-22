@@ -9,11 +9,7 @@ import (
 
 func (h *Handler) listChecks(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.ListChecks(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *Handler) createCheck(w http.ResponseWriter, r *http.Request) {
@@ -23,11 +19,7 @@ func (h *Handler) createCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.CreateCheck(r.Context(), r.PathValue("id"), in)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, out)
+	httpx.Reply(w, http.StatusCreated, out, err)
 }
 
 func (h *Handler) updateCheck(w http.ResponseWriter, r *http.Request) {
@@ -37,19 +29,11 @@ func (h *Handler) updateCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.UpdateCheck(r.Context(), r.PathValue("id"), r.PathValue("check_id"), in)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *Handler) deleteCheck(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteCheck(r.Context(), r.PathValue("id"), r.PathValue("check_id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DeleteCheck(r.Context(), r.PathValue("id"), r.PathValue("check_id")))
 }
 
 // Each client address may ping 1 a second with a burst of 20, so one flooding address never crowds out another's job;

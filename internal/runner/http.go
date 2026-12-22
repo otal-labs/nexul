@@ -71,20 +71,12 @@ func (h *HTTPHandler) computerSteps(w http.ResponseWriter, r *http.Request) {
 
 func (h *HTTPHandler) list(w http.ResponseWriter, r *http.Request) {
 	rs, err := h.svc.ListRunners(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, rs)
+	httpx.Reply(w, http.StatusOK, rs, err)
 }
 
 func (h *HTTPHandler) queue(w http.ResponseWriter, r *http.Request) {
 	q, err := h.svc.ListQueue(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, q)
+	httpx.Reply(w, http.StatusOK, q, err)
 }
 
 func (h *HTTPHandler) latestVersion(w http.ResponseWriter, r *http.Request) {
@@ -109,28 +101,16 @@ func (h *HTTPHandler) createEnrollment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, err := h.svc.CreateEnrollment(r.Context(), req.Name, req.Machine)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, e)
+	httpx.Reply(w, http.StatusCreated, e, err)
 }
 
 func (h *HTTPHandler) listEnrollments(w http.ResponseWriter, r *http.Request) {
 	codes, err := h.svc.ListEnrollments(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, codes)
+	httpx.Reply(w, http.StatusOK, codes, err)
 }
 
 func (h *HTTPHandler) revokeEnrollment(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.RevokeEnrollment(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RevokeEnrollment(r.Context(), r.PathValue("id")))
 }
 
 func (h *HTTPHandler) enroll(w http.ResponseWriter, r *http.Request) {
@@ -140,36 +120,20 @@ func (h *HTTPHandler) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	enrolled, err := h.svc.Enroll(r.Context(), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, enrolled)
+	httpx.Reply(w, http.StatusCreated, enrolled, err)
 }
 
 func (h *HTTPHandler) remove(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.RemoveRunner(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RemoveRunner(r.Context(), r.PathValue("id")))
 }
 
 func (h *HTTPHandler) removeSelf(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.RemoveSelf(r.Context(), bearerToken(r)); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RemoveSelf(r.Context(), bearerToken(r)))
 }
 
 func (h *HTTPHandler) listMachines(w http.ResponseWriter, r *http.Request) {
 	ms, err := h.svc.ListMachineViews(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, ms)
+	httpx.Reply(w, http.StatusOK, ms, err)
 }
 
 // updateMachineRequest is the PATCH /api/machines/{id} wire shape; a field left out keeps its value.
@@ -186,11 +150,7 @@ func (h *HTTPHandler) updateMachine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.UpdateMachine(r.Context(), r.PathValue("id"), MachinePatch(req))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 // machineMetrics reads a machine's chart over the last hours, 24 when the query leaves it out.
@@ -205,29 +165,17 @@ func (h *HTTPHandler) machineMetrics(w http.ResponseWriter, r *http.Request) {
 		hours = n
 	}
 	m, err := h.svc.MachineMetrics(r.Context(), r.PathValue("id"), hours)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 func (h *HTTPHandler) deleteMachine(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteMachine(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DeleteMachine(r.Context(), r.PathValue("id")))
 }
 
 // discoverMachine dispatches a discover job to the machine and returns the report grouped for the wizard (spec §8).
 func (h *HTTPHandler) discoverMachine(w http.ResponseWriter, r *http.Request) {
 	grouped, err := h.svc.DiscoverForImport(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, grouped)
+	httpx.Reply(w, http.StatusOK, grouped, err)
 }
 
 // download authenticates with a runner's own credential and streams target's binary from the release.

@@ -57,32 +57,20 @@ func (h *InvitationHandler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	created, err := h.svc.Create(ctx, identity.UserID(r.Context()), CreateInvitationInput(req))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, created)
+	httpx.Reply(w, http.StatusCreated, created, err)
 }
 
 func (h *InvitationHandler) list(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := invitationRequestContext(r)
 	defer cancel()
 	list, err := h.svc.List(ctx, identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, list)
+	httpx.Reply(w, http.StatusOK, list, err)
 }
 
 func (h *InvitationHandler) revoke(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := invitationRequestContext(r)
 	defer cancel()
-	if err := h.svc.Revoke(ctx, identity.UserID(r.Context()), r.PathValue("invitationID")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Revoke(ctx, identity.UserID(r.Context()), r.PathValue("invitationID")))
 }
 
 func (h *InvitationHandler) send(w http.ResponseWriter, r *http.Request) {
@@ -93,11 +81,7 @@ func (h *InvitationHandler) send(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.Send(ctx, identity.UserID(r.Context()), r.PathValue("invitationID"), req.Token, req.Email); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Send(ctx, identity.UserID(r.Context()), r.PathValue("invitationID"), req.Token, req.Email))
 }
 
 func (h *InvitationHandler) preview(w http.ResponseWriter, r *http.Request) {
@@ -109,11 +93,7 @@ func (h *InvitationHandler) preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	preview, err := h.svc.Preview(ctx, req.Token)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, preview)
+	httpx.Reply(w, http.StatusOK, preview, err)
 }
 
 func invitationRequestContext(r *http.Request) (context.Context, context.CancelFunc) {

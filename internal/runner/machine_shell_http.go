@@ -31,11 +31,7 @@ func (h *HTTPHandler) runCommand(w http.ResponseWriter, r *http.Request) {
 		Command: req.Command, Shell: req.Shell, Cwd: req.Cwd, Timeout: time.Duration(req.TimeoutSeconds) * time.Second,
 		Adapter: shelljob.AdapterWeb,
 	})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusAccepted, job)
+	httpx.Reply(w, http.StatusAccepted, job, err)
 }
 
 func (h *HTTPHandler) listCommands(w http.ResponseWriter, r *http.Request) {
@@ -53,20 +49,12 @@ func (h *HTTPHandler) listCommands(w http.ResponseWriter, r *http.Request) {
 
 func (h *HTTPHandler) getCommand(w http.ResponseWriter, r *http.Request) {
 	job, err := h.svc.GetShellJob(r.Context(), r.PathValue("jobID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, job)
+	httpx.Reply(w, http.StatusOK, job, err)
 }
 
 func (h *HTTPHandler) cancelCommand(w http.ResponseWriter, r *http.Request) {
 	job, err := h.svc.CancelShellJob(r.Context(), r.PathValue("jobID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, job)
+	httpx.Reply(w, http.StatusOK, job, err)
 }
 
 type setShellRequest struct {
@@ -80,11 +68,7 @@ func (h *HTTPHandler) setShell(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.SetMachineShell(r.Context(), r.PathValue("id"), req.Enabled)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 // CommandOutputSocket streams one command on a machine's output from its first line, live while it runs, to a person
@@ -111,11 +95,7 @@ func (h *HTTPHandler) openTerminal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	job, err := h.svc.OpenTerminal(r.Context(), r.PathValue("id"), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, job)
+	httpx.Reply(w, http.StatusCreated, job, err)
 }
 
 // TerminalSocket carries a terminal on a machine's runner that the caller opened, until either end closes it.

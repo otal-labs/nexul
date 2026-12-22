@@ -36,38 +36,22 @@ func (h *Handler) test(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := h.svc.Test(r.Context(), p)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, res)
+	httpx.Reply(w, http.StatusOK, res, err)
 }
 
 func (h *Handler) retry(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.RetryFailed(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 func (h *Handler) rotate(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.RotateSecret(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.View(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -81,18 +65,10 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.svc.Update(own, p)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.Remove(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }

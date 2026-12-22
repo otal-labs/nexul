@@ -15,11 +15,7 @@ import (
 
 func (h *Handler) getStatusPage(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.StatusPage(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *Handler) saveStatusPage(w http.ResponseWriter, r *http.Request) {
@@ -33,11 +29,7 @@ func (h *Handler) saveStatusPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.SaveStatusPage(own, r.PathValue("id"), in)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *Handler) saveIncidentSummary(w http.ResponseWriter, r *http.Request) {
@@ -52,11 +44,7 @@ func (h *Handler) saveIncidentSummary(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.svc.SaveIncidentSummary(own, r.PathValue("id"), r.PathValue("incident_id"), in.Summary); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.SaveIncidentSummary(own, r.PathValue("id"), r.PathValue("incident_id"), in.Summary))
 }
 
 // StatusPageHandler serves a project's status page to anyone at StatusPath{site}, behind the gate every public route
