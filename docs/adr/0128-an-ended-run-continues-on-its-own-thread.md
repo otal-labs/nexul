@@ -13,8 +13,12 @@ Decision: an ended trail takes a message that continues it.
 - **Which trail.** The same one. It goes back to `running` and ends with the harness's outcome, announcing no second
   start. Continue is for an ended trail; a running or waiting one is stopped or answered instead, and a target with
   another run in progress refuses it.
+- **Which thread.** The run's own, recorded on its trail. A target's runs and mentions share one conversation, whose
+  thread moves on with each of them, so an older run's Continue, answer, steer and restart name the run's thread rather
+  than take the conversation's. The conversation then goes on from that thread. A run that never got a thread has
+  nothing to continue, whatever thread the conversation is on, so its play starts again.
 - **A gone thread.** The turn asks the harness to keep the thread (`harness.Target.KeepSession`) rather than start a
-  new one silently. When the thread was deleted in T3 Code, or the conversation never had one, the trail goes back to
+  new one silently. When the thread was deleted in T3 Code, or the run never had one, the trail goes back to
   how it ended with the note "This run's thread is gone from T3 Code; the play started again in a new run.", and the
   play starts again on the same target with the trail's choices, its instructions followed by the message. Continue
   answers with that new trail. The new run passes the play's own checks again, so a ticket that moved stage since can
