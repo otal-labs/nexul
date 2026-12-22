@@ -36,17 +36,22 @@ func (r *ChatRepo) GetScheduledMessage(ctx context.Context, id string) (*chat.Sc
 	return toScheduledMessage(row), nil
 }
 
-func (r *ChatRepo) UpdateScheduledMessage(ctx context.Context, m *chat.ScheduledMessage, evts ...eventbus.OutboxEvent) error {
+func (r *ChatRepo) UpdateScheduledMessage(ctx context.Context, m, read *chat.ScheduledMessage, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).ScheduledMessageUpdate(ctx, sqlcgen.ScheduledMessageUpdateParams{
+		q := r.q.WithTx(tx)
+		n, err := q.ScheduledMessageUpdate(ctx, sqlcgen.ScheduledMessageUpdateParams{
 			Body: m.Body, StartsAt: m.StartsAt.Unix(), SendAt: storedSendAt(m), Repeats: string(m.Repeats),
 			Timezone: m.Timezone, UpdatedAt: m.UpdatedAt.Unix(), ID: m.ID,
+			ReadSendAt: storedSendAt(read), ReadBody: read.Body, ReadRepeats: string(read.Repeats),
 		})
 		if err != nil {
 			return fmt.Errorf("update scheduled message %s: %w", m.ID, classifyWriteErr(err))
 		}
 		if n == 0 {
-			return fmt.Errorf("update scheduled message %s: %w", m.ID, apperrs.ErrNotFound)
+			if _, err := q.ScheduledMessageGet(ctx, m.ID); err != nil {
+				return fmt.Errorf("update scheduled message %s: %w", m.ID, notFoundIfNoRows(err))
+			}
+			return fmt.Errorf("update scheduled message %s: %w", m.ID, apperrs.ErrConflict)
 		}
 		return enqueueChatOutbox(ctx, tx, evts)
 	})

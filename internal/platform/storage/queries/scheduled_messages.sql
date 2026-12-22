@@ -6,7 +6,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 SELECT * FROM scheduled_messages WHERE id = ?;
 
 -- name: ScheduledMessageUpdate :execrows
-UPDATE scheduled_messages SET body = ?, starts_at = ?, send_at = ?, repeats = ?, timezone = ?, updated_at = ? WHERE id = ?;
+-- Only while it is still as it was read, as the send does, or an edit writes back a send time that just went out.
+UPDATE scheduled_messages SET body = sqlc.arg(body), starts_at = sqlc.arg(starts_at), send_at = sqlc.arg(send_at),
+    repeats = sqlc.arg(repeats), timezone = sqlc.arg(timezone), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id) AND send_at = sqlc.arg(read_send_at) AND body = sqlc.arg(read_body) AND repeats = sqlc.arg(read_repeats);
 
 -- name: ScheduledMessageDelete :execrows
 DELETE FROM scheduled_messages WHERE id = ?;

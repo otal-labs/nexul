@@ -39,11 +39,15 @@ func (f *fakeRepo) GetScheduledMessage(_ context.Context, id string) (*Scheduled
 	return &cp, nil
 }
 
-func (f *fakeRepo) UpdateScheduledMessage(_ context.Context, m *ScheduledMessage, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) UpdateScheduledMessage(_ context.Context, m, read *ScheduledMessage, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if _, ok := f.scheduled[m.ID]; !ok {
+	stored, ok := f.scheduled[m.ID]
+	if !ok {
 		return apperrs.ErrNotFound
+	}
+	if !stored.SendAt.Equal(read.SendAt) || stored.Body != read.Body || stored.Repeats != read.Repeats {
+		return apperrs.ErrConflict
 	}
 	cp := *m
 	f.scheduled[m.ID] = &cp
@@ -360,4 +364,47 @@ func TestRunScheduleLoop_PostsWhenItFallsDueAndStopsWithItsContext(t *testing.T)
 		cancel()
 		<-done
 	})
+}
+
+// sendsBetween sends what is due once a caller has read a scheduled message and before it writes.
+type sendsBetween struct {
+	*fakeRepo
+	send func()
+}
+
+func (r *sendsBetween) GetConversation(ctx context.Context, id string) (*Conversation, error) {
+	c, err := r.fakeRepo.GetConversation(ctx, id)
+	if send := r.send; send != nil {
+		r.send = nil
+		send()
+	}
+	return c, err
+}
+
+func TestService_UpdateScheduledMessage_AsItIsSent_PostsOncePerSendTime(t *testing.T) {
+	repo := newFakeRepo()
+	sender := newTestService(repo)
+	c, err := sender.CreateChannel(t.Context(), "ws-1", "u-1", "eng")
+	require.NoError(t, err)
+	m, err := sender.ScheduleMessage(t.Context(), c.ID, "u-1", ScheduleInput{Body: "Standup", SendAt: fixedNow.Add(time.Minute), Repeats: RepeatDaily})
+	require.NoError(t, err)
+	sender.now = func() time.Time { return fixedNow.Add(time.Minute) }
+	logger := slog.New(slog.DiscardHandler)
+	send := func() {
+		_, err := sender.SendDueScheduledMessages(context.Background(), logger)
+		require.NoError(t, err)
+	}
+	between := &sendsBetween{fakeRepo: repo, send: send}
+	editor := newTestService(repo)
+	editor.repo, editor.now = between, sender.now
+
+	body := "Standup, room 2"
+	_, err = editor.UpdateScheduledMessage(t.Context(), m.ID, "u-1", ScheduleChange{Body: &body})
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.ErrorContains(t, err, "just sent or changed")
+
+	send()
+	assert.Equal(t, [2]int{1, 1}, repo.sentAndWaiting(), "sent once, with tomorrow's waiting")
+	_, err = editor.UpdateScheduledMessage(t.Context(), m.ID, "u-1", ScheduleChange{Body: &body})
+	require.NoError(t, err, "the same edit lands on the next one")
 }

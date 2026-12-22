@@ -159,19 +159,25 @@ func (q *Queries) ScheduledMessageSetSendAt(ctx context.Context, arg ScheduledMe
 }
 
 const scheduledMessageUpdate = `-- name: ScheduledMessageUpdate :execrows
-UPDATE scheduled_messages SET body = ?, starts_at = ?, send_at = ?, repeats = ?, timezone = ?, updated_at = ? WHERE id = ?
+UPDATE scheduled_messages SET body = ?1, starts_at = ?2, send_at = ?3,
+    repeats = ?4, timezone = ?5, updated_at = ?6
+WHERE id = ?7 AND send_at = ?8 AND body = ?9 AND repeats = ?10
 `
 
 type ScheduledMessageUpdateParams struct {
-	Body      string
-	StartsAt  int64
-	SendAt    int64
-	Repeats   string
-	Timezone  string
-	UpdatedAt int64
-	ID        string
+	Body        string
+	StartsAt    int64
+	SendAt      int64
+	Repeats     string
+	Timezone    string
+	UpdatedAt   int64
+	ID          string
+	ReadSendAt  int64
+	ReadBody    string
+	ReadRepeats string
 }
 
+// Only while it is still as it was read, as the send does, or an edit writes back a send time that just went out.
 func (q *Queries) ScheduledMessageUpdate(ctx context.Context, arg ScheduledMessageUpdateParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, scheduledMessageUpdate,
 		arg.Body,
@@ -181,6 +187,9 @@ func (q *Queries) ScheduledMessageUpdate(ctx context.Context, arg ScheduledMessa
 		arg.Timezone,
 		arg.UpdatedAt,
 		arg.ID,
+		arg.ReadSendAt,
+		arg.ReadBody,
+		arg.ReadRepeats,
 	)
 	if err != nil {
 		return 0, err

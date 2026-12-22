@@ -87,6 +87,7 @@ func (s *Service) UpdateScheduledMessage(ctx context.Context, id, callerID strin
 	if err != nil {
 		return nil, err
 	}
+	read := *m
 	if ch.Body != nil {
 		m.Body = *ch.Body
 	}
@@ -106,7 +107,11 @@ func (s *Service) UpdateScheduledMessage(ctx context.Context, id, callerID strin
 	if err := s.validSchedule(m, ch.SendAt != nil); err != nil {
 		return nil, err
 	}
-	if err := s.repo.UpdateScheduledMessage(ctx, m, scheduledChanged(m, c, false)); err != nil {
+	err = s.repo.UpdateScheduledMessage(ctx, m, &read, scheduledChanged(m, c, false))
+	if errors.Is(err, apperrs.ErrConflict) {
+		return nil, fmt.Errorf("%w: this scheduled message was just sent or changed; look at it again, then make your change", apperrs.ErrConflict)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("update scheduled message %s: %w", id, err)
 	}
 	return m, nil
