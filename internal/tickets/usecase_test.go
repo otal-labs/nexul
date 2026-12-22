@@ -498,7 +498,7 @@ func (f fakeStatusStore) Columns(_ context.Context, projectID string) ([]Column,
 	return cols, nil
 }
 
-func (f *fakeRepo) UpdateType(_ context.Context, id, typeID string, _ []Change) error {
+func (f *fakeRepo) UpdateType(_ context.Context, id, typeID string, _ []Change, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	t, ok := f.tickets[id]
@@ -506,6 +506,7 @@ func (f *fakeRepo) UpdateType(_ context.Context, id, typeID string, _ []Change) 
 		return apperrs.ErrNotFound
 	}
 	t.TypeID = typeID
+	f.events = append(f.events, evts...)
 	return nil
 }
 

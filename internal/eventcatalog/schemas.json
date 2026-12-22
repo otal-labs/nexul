@@ -12795,6 +12795,31 @@
       "status"
     ]
   },
+  "status.reordered": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      },
+      "status_ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Every column of the project, in its new order."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "The user who moved them; empty for an automation."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A project's columns were put in a new order by hand.",
+    "required": [
+      "project_id",
+      "status_ids"
+    ]
+  },
   "status.updated": {
     "type": "object",
     "properties": {
@@ -17207,6 +17232,31 @@
       "ticket_type"
     ]
   },
+  "ticket_type.reordered": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      },
+      "ticket_type_ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Every ticket type of the project, in its new order."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "The user who moved them; empty for an automation."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A project's ticket types were put in a new order by hand.",
+    "required": [
+      "project_id",
+      "ticket_type_ids"
+    ]
+  },
   "ticket_type.updated": {
     "type": "object",
     "properties": {
@@ -17262,6 +17312,36 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "required": [
       "ticket_type"
+    ]
+  },
+  "ticket_view.changed": {
+    "type": "object",
+    "properties": {
+      "view_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "owner_id": {
+        "type": "string",
+        "description": "The user the view belongs to."
+      },
+      "shared": {
+        "type": "boolean",
+        "description": "Whether the project's readers saw it before or after the change; false for one only its owner ever saw."
+      },
+      "deleted": {
+        "type": "boolean"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A saved view of a project's board was made, changed or deleted. It names the view and never its name or filter, since a private view is its owner's alone.",
+    "required": [
+      "view_id",
+      "project_id",
+      "owner_id",
+      "shared"
     ]
   },
   "topology.updated": {

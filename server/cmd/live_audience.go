@@ -152,6 +152,7 @@ var liveRules = map[string]liveRule{
 	tickets.TopicFinished:                ticketFrame,
 	tickets.TopicLabelsChanged:           ticketFrame,
 	tickets.TopicPositionChanged:         projectTicketsFrame,
+	tickets.TopicViewChanged:             ticketViewFrame,
 	tickets.TopicClaimed:                 ticketFrame,
 	tickets.TopicClaimReleased:           ticketFrame,
 	tickets.TopicClaimExpired:            ticketFrame,
@@ -174,6 +175,8 @@ var liveRules = map[string]liveRule{
 	workspace.TopicCategoryUpdated:     boardFrame("category"),
 	workspace.TopicCategoryDeleted:     boardFrame("category"),
 	workspace.TopicCategoryReordered:   projectFrame,
+	workspace.TopicTicketTypeReordered: projectFrame,
+	workspace.TopicStatusReordered:     projectFrame,
 	workspace.TopicTicketTypeCreated:   boardFrame("ticket_type"),
 	workspace.TopicTicketTypeUpdated:   boardFrame("ticket_type"),
 	workspace.TopicTicketTypeDeleted:   boardFrame("ticket_type"),
@@ -608,12 +611,23 @@ func readsTicket(a liveAudience, id string) liveCheck {
 	return readsRow(a.tickets.ReadCheck, id)
 }
 
-// boardFrame reads a project's columns, types, or categories, which every member of its workspace sees; a delete
-// carries only the id, so it goes to everyone.
+// ticketViewFrame reaches a private view's owner alone, and a shared one's project as GET /api/ticket-views does.
+var ticketViewFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
+	projectPayload
+	OwnerID string `json:"owner_id"`
+	Shared  bool   `json:"shared"`
+}) bool {
+	if !p.Shared && (p.OwnerID == "" || p.OwnerID != actorID(ctx)) {
+		return false
+	}
+	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.TicketsRead) == nil
+})
+
+// boardFrame reads a project's columns, types, or categories, which every member who may open it sees.
 func boardFrame(key string) liveRule {
 	return perPerson(func(ctx context.Context, a liveAudience, p map[string]projectPayload) bool {
 		projectID := p[key].ProjectID
-		return projectID == "" || a.access.RequireProject(ctx, projectID, permissions.Member) == nil
+		return projectID != "" && a.access.RequireProject(ctx, projectID, permissions.Member) == nil
 	})
 }
 

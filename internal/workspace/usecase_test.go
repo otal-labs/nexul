@@ -490,7 +490,7 @@ func (f *fakeCategoryRepo) Update(_ context.Context, c *Category, _ ...eventbus.
 	return nil
 }
 
-func (f *fakeCategoryRepo) Delete(_ context.Context, id string, _ ...eventbus.OutboxEvent) error {
+func (f *fakeCategoryRepo) Delete(_ context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.deleteErr != nil {
@@ -500,6 +500,7 @@ func (f *fakeCategoryRepo) Delete(_ context.Context, id string, _ ...eventbus.Ou
 		return apperrs.ErrNotFound
 	}
 	delete(f.cats, id)
+	f.events = append(f.events, evts...)
 	return nil
 }
 
@@ -547,6 +548,7 @@ func (f fakeTicketProjects) ProjectOfTicket(_ context.Context, ticketID string) 
 
 // fakeTicketTypeRepo is an in-memory TicketTypeRepo for use-case tests.
 type fakeTicketTypeRepo struct {
+	events    []eventbus.OutboxEvent
 	mu        sync.Mutex
 	types     map[string]*TicketType
 	count     int
@@ -616,7 +618,7 @@ func (f *fakeTicketTypeRepo) Update(_ context.Context, t *TicketType, _ ...event
 	return nil
 }
 
-func (f *fakeTicketTypeRepo) Delete(_ context.Context, id string, _ ...eventbus.OutboxEvent) error {
+func (f *fakeTicketTypeRepo) Delete(_ context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.deleteErr != nil {
@@ -626,10 +628,11 @@ func (f *fakeTicketTypeRepo) Delete(_ context.Context, id string, _ ...eventbus.
 		return apperrs.ErrNotFound
 	}
 	delete(f.types, id)
+	f.events = append(f.events, evts...)
 	return nil
 }
 
-func (f *fakeTicketTypeRepo) Reorder(_ context.Context, _ string, ids []string) error {
+func (f *fakeTicketTypeRepo) Reorder(_ context.Context, _ string, ids []string, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for i, id := range ids {
@@ -639,6 +642,7 @@ func (f *fakeTicketTypeRepo) Reorder(_ context.Context, _ string, ids []string) 
 		}
 		t.Position = i
 	}
+	f.events = append(f.events, evts...)
 	return nil
 }
 
@@ -650,6 +654,7 @@ func (f *fakeTicketTypeRepo) CountTickets(_ context.Context, _ string) (int, err
 
 // fakeStatusRepo is an in-memory StatusRepo for use-case tests.
 type fakeStatusRepo struct {
+	events    []eventbus.OutboxEvent
 	mu        sync.Mutex
 	statuses  map[string]*Status
 	count     int
@@ -720,7 +725,7 @@ func (f *fakeStatusRepo) Update(_ context.Context, s *Status, evts ...eventbus.O
 	return nil
 }
 
-func (f *fakeStatusRepo) Delete(_ context.Context, id string, _ ...eventbus.OutboxEvent) error {
+func (f *fakeStatusRepo) Delete(_ context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.deleteErr != nil {
@@ -730,10 +735,11 @@ func (f *fakeStatusRepo) Delete(_ context.Context, id string, _ ...eventbus.Outb
 		return apperrs.ErrNotFound
 	}
 	delete(f.statuses, id)
+	f.events = append(f.events, evts...)
 	return nil
 }
 
-func (f *fakeStatusRepo) Reorder(_ context.Context, _ string, ids []string) error {
+func (f *fakeStatusRepo) Reorder(_ context.Context, _ string, ids []string, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for i, id := range ids {
@@ -743,6 +749,7 @@ func (f *fakeStatusRepo) Reorder(_ context.Context, _ string, ids []string) erro
 		}
 		s.Position = i
 	}
+	f.events = append(f.events, evts...)
 	return nil
 }
 

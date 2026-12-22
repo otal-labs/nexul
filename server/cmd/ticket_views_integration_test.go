@@ -186,3 +186,37 @@ func TestTicketViews_AFilterSavedWithSomeListsReadsBackWithEveryList(t *testing.
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"category_id":null,"status_ids":[],"labels":["bug"],"type_id":"","developers":[],"unblocked":false,"search":"","priorities":[]}`, string(raw))
 }
+
+// TestTicketViews_AChangeReachesThoseWhoListTheView: a private view's frame is its owner's alone, and one that was shared
+// until this change still reaches the people it leaves.
+func TestTicketViews_AChangeReachesThoseWhoListTheView(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	s := f.svc.ticketsSvc
+	a := liveAudience{access: f.svc.accessSvc}
+	view, err := s.CreateView(as(uWriter), pGeneral, "Mine", false, tickets.ViewFilter{})
+	require.NoError(t, err)
+	share := func(shared bool) func() error {
+		return func() error {
+			_, err := s.UpdateView(as(uWriter), view.ID, tickets.ViewPatch{Shared: &shared})
+			return err
+		}
+	}
+	for _, step := range []struct {
+		name  string
+		do    func() error
+		reads bool
+	}{
+		{"made private", func() error { return nil }, false},
+		{"shared", share(true), true},
+		{"unshared", share(false), true},
+		{"deleted while private", func() error { return s.DeleteView(as(uWriter), view.ID) }, false},
+	} {
+		require.NoError(t, step.do(), step.name)
+		raw := json.RawMessage(lastOutboxPayload(t, f, tickets.TopicViewChanged).Payload)
+		assert.NotContains(t, string(raw), "Mine", "%s: the frame leaves the name out", step.name)
+		for user, want := range map[string]bool{uWriter: true, uReader: step.reads, uPlain: false, uOutsider: false} {
+			assert.Equal(t, want, a.allows(as(user), tickets.TopicViewChanged, raw), "%s as %s", step.name, user)
+		}
+	}
+}

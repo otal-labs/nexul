@@ -201,7 +201,7 @@ func (s *Service) SetTicketTypeDoneChecklist(ctx context.Context, id string, lin
 }
 
 // ReorderTicketTypes sets a project's ticket type display order (projects:write); every type appears exactly once.
-func (s *Service) ReorderTicketTypes(ctx context.Context, projectID string, ids []string) error {
+func (s *Service) ReorderTicketTypes(ctx context.Context, projectID string, order []string) error {
 	if err := s.requireOn(ctx, projectID, permissions.ProjectsWrite); err != nil {
 		return err
 	}
@@ -217,10 +217,12 @@ func (s *Service) ReorderTicketTypes(ctx context.Context, projectID string, ids 
 	for i, t := range types {
 		existingIDs[i] = t.ID
 	}
-	if ids, err = cleanReorderIDs(ids, existingIDs, "ticket type"); err != nil {
+	if order, err = cleanReorderIDs(order, existingIDs, "ticket type"); err != nil {
 		return err
 	}
-	return s.types.Reorder(ctx, projectID, ids)
+	return s.types.Reorder(ctx, projectID, order, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTicketTypeReordered, Payload: TicketTypeReorderedEvent{
+		ProjectID: projectID, TicketTypeIDs: order, ActorID: actorID(ctx),
+	}})
 }
 
 // DeleteTicketType removes a ticket type (projects:delete); refused while tickets still use it, so none is left orphaned.
@@ -242,7 +244,7 @@ func (s *Service) DeleteTicketType(ctx context.Context, id string) error {
 	if count > 0 {
 		return fmt.Errorf("%w: ticket type %s has %d ticket(s); move them to another type first", apperrs.ErrConflict, id, count)
 	}
-	if err := s.types.Delete(ctx, id, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTicketTypeDeleted, Payload: TicketTypeEvent{TicketType: TicketType{ID: id}}}); err != nil {
+	if err := s.types.Delete(ctx, id, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTicketTypeDeleted, Payload: TicketTypeEvent{TicketType: TicketType{ID: id, ProjectID: current.ProjectID}}}); err != nil {
 		return fmt.Errorf("delete ticket type %s: %w", id, err)
 	}
 	return nil

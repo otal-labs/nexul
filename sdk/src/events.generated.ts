@@ -239,6 +239,7 @@ export interface EventPayloads {
   "stack.status_page_changed": { "workspace_id": string; "project_id": string; "public": boolean; "actor_id": string; };
   "status.created": { "status": { "id": string; "project_id": string; "name": string; "position": number; "kind": string; "icon": string; "created_at": string; "updated_at": string; }; "previous_kind"?: string; };
   "status.deleted": { "status": { "id": string; "project_id": string; "name": string; "position": number; "kind": string; "icon": string; "created_at": string; "updated_at": string; }; "previous_kind"?: string; };
+  "status.reordered": { "project_id": string; "status_ids": string[]; "actor_id"?: string; };
   "status.updated": { "status": { "id": string; "project_id": string; "name": string; "position": number; "kind": string; "icon": string; "created_at": string; "updated_at": string; }; "previous_kind"?: string; };
   "ticket.assignee_changed": { "ticket": { "id": string; "project_id": string; "category_id": string; "type_id": string; "title": string; "body": string; "status": string; "position": number; "number": number; "doc_id": string; "developer": string; "developer_id": string; "tester": string; "tester_id": string; "reporter": { "kind": "user" | "user:mcp" | "automation" | "github" | "import" | "email" | "public" | "form"; "login"?: string; "automation_id"?: string; "automation_name"?: string; "source"?: string; }; "due_on": string; "priority": "" | "urgent" | "high" | "normal" | "low"; "created_at": string; "updated_at": string; "finished_at"?: string; "labels": string[]; "claim"?: { "by": string; "until"?: string; }; "assignee": string; }; "from": string; "from_id": string; "to": string; "to_id": string; };
   "ticket.category_changed": { "ticket_id": string; "category_id": string; "project_id"?: string; };
@@ -274,7 +275,9 @@ export interface EventPayloads {
   "ticket.updated": { "ticket": { "id": string; "project_id": string; "category_id": string; "type_id": string; "title": string; "body": string; "status": string; "position": number; "number": number; "doc_id": string; "developer": string; "developer_id": string; "tester": string; "tester_id": string; "reporter": { "kind": "user" | "user:mcp" | "automation" | "github" | "import" | "email" | "public" | "form"; "login"?: string; "automation_id"?: string; "automation_name"?: string; "source"?: string; }; "due_on": string; "priority": "" | "urgent" | "high" | "normal" | "low"; "created_at": string; "updated_at": string; "finished_at"?: string; "labels": string[]; "claim"?: { "by": string; "until"?: string; }; "assignee": string; }; "actor_id"?: string; "mentioned_user_ids"?: string[]; };
   "ticket_type.created": { "ticket_type": { "id": string; "project_id": string; "name": string; "position": number; "color": string; "body_template": string; "done_checklist": string[]; "created_at": string; "updated_at": string; }; };
   "ticket_type.deleted": { "ticket_type": { "id": string; "project_id": string; "name": string; "position": number; "color": string; "body_template": string; "done_checklist": string[]; "created_at": string; "updated_at": string; }; };
+  "ticket_type.reordered": { "project_id": string; "ticket_type_ids": string[]; "actor_id"?: string; };
   "ticket_type.updated": { "ticket_type": { "id": string; "project_id": string; "name": string; "position": number; "color": string; "body_template": string; "done_checklist": string[]; "created_at": string; "updated_at": string; }; };
+  "ticket_view.changed": { "view_id": string; "project_id": string; "owner_id": string; "shared": boolean; "deleted"?: boolean; };
   "topology.updated": { "environment": string; "workspace_id"?: string; "canvas": { "schema_version": number; "nodes": { "id": string; "type": string; "position": { "x": number; "y": number; }; "data": { "service_id"?: string; "name"?: string; "runtime"?: string; "url"?: string; "status"?: string; "replicas"?: number; "volume"?: string; "address"?: string; "label"?: string; }; }[]; "edges": { "id": string; "source": string; "target": string; "type": string; "data": { "kind": string; }; }[]; "viewport"?: { "x": number; "y": number; "zoom": number; "width"?: number; }; "layout"?: number; }; };
   "voice.huddle.ended": { "conversation_id": string; "started_by": string; "started_at": string; "ended_at": string; "people": { "identity": string; "name": string; }[]; "members_only"?: boolean; };
   "voice.huddle.started": { "conversation_id": string; "started_by": string; "started_at": string; "members_only"?: boolean; };
@@ -527,6 +530,7 @@ export const TOPICS: Topic[] = [
   "stack.status_page_changed",
   "status.created",
   "status.deleted",
+  "status.reordered",
   "status.updated",
   "ticket.assignee_changed",
   "ticket.category_changed",
@@ -562,7 +566,9 @@ export const TOPICS: Topic[] = [
   "ticket.updated",
   "ticket_type.created",
   "ticket_type.deleted",
+  "ticket_type.reordered",
   "ticket_type.updated",
+  "ticket_view.changed",
   "topology.updated",
   "voice.huddle.ended",
   "voice.huddle.started",
@@ -813,6 +819,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "stack.status_page_changed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","public":false,"actor_id":"fixture-actor_id"},
   "status.created": {"status":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"kind":"fixture-kind","icon":"fixture-icon","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"previous_kind":"fixture-previous_kind"},
   "status.deleted": {"status":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"kind":"fixture-kind","icon":"fixture-icon","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"previous_kind":"fixture-previous_kind"},
+  "status.reordered": {"project_id":"fixture-project_id","status_ids":["fixture-status_ids"],"actor_id":"fixture-actor_id"},
   "status.updated": {"status":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"kind":"fixture-kind","icon":"fixture-icon","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"previous_kind":"fixture-previous_kind"},
   "ticket.assignee_changed": {"ticket":{"id":"fixture-id","project_id":"fixture-project_id","category_id":"fixture-category_id","type_id":"fixture-type_id","title":"fixture-title","body":"fixture-body","status":"fixture-status","position":1,"number":1,"doc_id":"fixture-doc_id","developer":"fixture-developer","developer_id":"fixture-developer_id","tester":"fixture-tester","tester_id":"fixture-tester_id","reporter":{"kind":"user","login":"fixture-login","automation_id":"fixture-automation_id","automation_name":"fixture-automation_name","source":"fixture-source"},"due_on":"fixture-due_on","priority":"","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:00:00Z","labels":["fixture-labels"],"claim":{"by":"fixture-by","until":"2026-01-01T00:00:00Z"},"assignee":"fixture-assignee"},"from":"fixture-from","from_id":"fixture-from_id","to":"fixture-to","to_id":"fixture-to_id"},
   "ticket.category_changed": {"ticket_id":"fixture-ticket_id","category_id":"fixture-category_id","project_id":"fixture-project_id"},
@@ -848,7 +855,9 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "ticket.updated": {"ticket":{"id":"fixture-id","project_id":"fixture-project_id","category_id":"fixture-category_id","type_id":"fixture-type_id","title":"fixture-title","body":"fixture-body","status":"fixture-status","position":1,"number":1,"doc_id":"fixture-doc_id","developer":"fixture-developer","developer_id":"fixture-developer_id","tester":"fixture-tester","tester_id":"fixture-tester_id","reporter":{"kind":"user","login":"fixture-login","automation_id":"fixture-automation_id","automation_name":"fixture-automation_name","source":"fixture-source"},"due_on":"fixture-due_on","priority":"","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:00:00Z","labels":["fixture-labels"],"claim":{"by":"fixture-by","until":"2026-01-01T00:00:00Z"},"assignee":"fixture-assignee"},"actor_id":"fixture-actor_id","mentioned_user_ids":["fixture-mentioned_user_ids"]},
   "ticket_type.created": {"ticket_type":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"color":"fixture-color","body_template":"fixture-body_template","done_checklist":["fixture-done_checklist"],"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
   "ticket_type.deleted": {"ticket_type":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"color":"fixture-color","body_template":"fixture-body_template","done_checklist":["fixture-done_checklist"],"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
+  "ticket_type.reordered": {"project_id":"fixture-project_id","ticket_type_ids":["fixture-ticket_type_ids"],"actor_id":"fixture-actor_id"},
   "ticket_type.updated": {"ticket_type":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"color":"fixture-color","body_template":"fixture-body_template","done_checklist":["fixture-done_checklist"],"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
+  "ticket_view.changed": {"view_id":"fixture-view_id","project_id":"fixture-project_id","owner_id":"fixture-owner_id","shared":false,"deleted":false},
   "topology.updated": {"environment":"fixture-environment","workspace_id":"fixture-workspace_id","canvas":{"schema_version":1,"nodes":[{"id":"fixture-id","type":"fixture-type","position":{"x":1,"y":1},"data":{"service_id":"fixture-service_id","name":"fixture-name","runtime":"fixture-runtime","url":"fixture-url","status":"fixture-status","replicas":1,"volume":"fixture-volume","address":"fixture-address","label":"fixture-label"}}],"edges":[{"id":"fixture-id","source":"fixture-source","target":"fixture-target","type":"fixture-type","data":{"kind":"fixture-kind"}}],"viewport":{"x":1,"y":1,"zoom":1,"width":1},"layout":1}},
   "voice.huddle.ended": {"conversation_id":"fixture-conversation_id","started_by":"fixture-started_by","started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z","people":[{"identity":"fixture-identity","name":"fixture-name"}],"members_only":false},
   "voice.huddle.started": {"conversation_id":"fixture-conversation_id","started_by":"fixture-started_by","started_at":"2026-01-01T00:00:00Z","members_only":false},

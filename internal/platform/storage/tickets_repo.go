@@ -860,7 +860,7 @@ func (r *TicketsRepo) ListBranchLinks(ctx context.Context, id string) ([]tickets
 }
 
 // UpdateType changes a ticket's type id in place, to a type of the project it is in at the write.
-func (r *TicketsRepo) UpdateType(ctx context.Context, id, typeID string, changes []tickets.Change) error {
+func (r *TicketsRepo) UpdateType(ctx context.Context, id, typeID string, changes []tickets.Change, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		cell, err := q.GetTicketStatusAndCategory(ctx, id)
@@ -876,7 +876,10 @@ func (r *TicketsRepo) UpdateType(ctx context.Context, id, typeID string, changes
 		if err != nil {
 			return fmt.Errorf("update ticket %s type: %w", id, classifyWriteErr(err))
 		}
-		return writeTicketChanges(ctx, q, id, changes)
+		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
+			return err
+		}
+		return enqueueTicketsOutbox(ctx, tx, evts)
 	})
 }
 

@@ -25,20 +25,22 @@ const (
 	TopicUnblocked        = "ticket.unblocked"
 	TopicLabelsChanged    = "ticket.labels_changed"
 	TopicPositionChanged  = "ticket.position_changed"
-	TopicEvidenceChanged  = "ticket.evidence_changed"
-	TopicTestRegressed    = "ticket.test_regressed"
-	TopicTestFlaky        = "ticket.test_flaky_marked"
-	TopicTestClassified   = "ticket.test_classified"
-	TopicReleaseCreated   = "release.created"
-	TopicReleaseUpdated   = "release.updated"
-	TopicReleaseShipped   = "release.shipped"
-	TopicClaimed          = "ticket.claimed"
-	TopicClaimReleased    = "ticket.claim_released"
-	TopicClaimExpired     = "ticket.claim_expired"
-	TopicMerged           = "ticket.merged"
-	TopicUnmerged         = "ticket.unmerged"
-	TopicMergeProposed    = "ticket.merge_proposed"
-	TopicMergeDismissed   = "ticket.merge_dismissed"
+	// TopicViewChanged is a saved board view made, changed or deleted, so the other boards it shows on list it anew.
+	TopicViewChanged     = "ticket_view.changed"
+	TopicEvidenceChanged = "ticket.evidence_changed"
+	TopicTestRegressed   = "ticket.test_regressed"
+	TopicTestFlaky       = "ticket.test_flaky_marked"
+	TopicTestClassified  = "ticket.test_classified"
+	TopicReleaseCreated  = "release.created"
+	TopicReleaseUpdated  = "release.updated"
+	TopicReleaseShipped  = "release.shipped"
+	TopicClaimed         = "ticket.claimed"
+	TopicClaimReleased   = "ticket.claim_released"
+	TopicClaimExpired    = "ticket.claim_expired"
+	TopicMerged          = "ticket.merged"
+	TopicUnmerged        = "ticket.unmerged"
+	TopicMergeProposed   = "ticket.merge_proposed"
+	TopicMergeDismissed  = "ticket.merge_dismissed"
 	// TopicFeedbackChanged is a feedback board saved, or a request on it posted, voted, commented, promoted, archived or restored.
 	TopicFeedbackChanged = "ticket.feedback_changed"
 	// TopicIntakeFormChanged is a project's intake form saved or switched on or off (ADR 0300).
@@ -63,6 +65,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicTestFailed, Payload: TestedEvent{}, Description: "A ticket failed testing and moved back to a progress-stage column; report is the bug report posted to its thread, and actor's kind ends in :mcp when an agent failed it. A fail labelled anything but product_bug leaves the ticket in its column (ADR 0284)."},
 		{Name: TopicLabelsChanged, Payload: LabelsChangedEvent{}, Description: "A label was added to a ticket or removed from it; a label already on it, or never on it, publishes nothing."},
 		{Name: TopicPositionChanged, Payload: PositionChangedEvent{}, Description: "A ticket was put at a place by hand within its column and category. When another ticket held that place, it and every one after it moved down one, which publishes nothing of its own. A ticket that changes column or category goes to the end there and publishes that change instead."},
+		{Name: TopicViewChanged, Payload: ViewChangedEvent{}, Description: "A saved view of a project's board was made, changed or deleted. It names the view and never its name or filter, since a private view is its owner's alone."},
 		{Name: TopicReviewPosted, Payload: ReviewPostedEvent{}, Description: "An advisory review comment was posted on a ticket's open linked pull request, pinned to head_sha; each head is reviewed once."},
 		{Name: TopicEvidenceChanged, Payload: EvidenceChangedEvent{}, Description: "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, a pull request was linked, unlinked or closed, a linked pull request's review moved, which moves its lane, or a CI test report landed on its head or linked branch."},
 		{Name: TopicTestRegressed, Payload: RegressedEvent{}, Description: "A ticket failed testing right after it passed, in the order the results were made: fail is the failed result and pass the one before it. A second fail in a row publishes nothing, so each regression is announced once (ADR 0251)."},
@@ -104,7 +107,7 @@ type CreatedEvent struct {
 	Quiet bool `json:"quiet,omitempty" jsonschema:"True when it was filed in bulk, such as a GitHub issue sync's first backfill of a repository; no ticket.created auto play starts on it."`
 }
 
-// UpdatedEvent is the payload for ticket.updated: a title, body, source doc or priority edit; Ticket reflects the post-edit state.
+// UpdatedEvent is the payload for ticket.updated: a title, body, source doc, type or priority edit; Ticket reflects the post-edit state.
 type UpdatedEvent struct {
 	Ticket Ticket `json:"ticket"`
 	// ActorID is the user who made the edit; empty for an automation.
@@ -177,6 +180,15 @@ type PositionChangedEvent struct {
 	Position   int       `json:"position" jsonschema:"Its place there, counted from 0; places may have gaps."`
 	UpdatedAt  time.Time `json:"updated_at"`
 	Actor      Actor     `json:"actor,omitzero" jsonschema:"Who moved it: a member, or an automation."`
+}
+
+// ViewChangedEvent is the payload for ticket_view.changed.
+type ViewChangedEvent struct {
+	ViewID    string `json:"view_id"`
+	ProjectID string `json:"project_id"`
+	OwnerID   string `json:"owner_id" jsonschema:"The user the view belongs to."`
+	Shared    bool   `json:"shared" jsonschema:"Whether the project's readers saw it before or after the change; false for one only its owner ever saw."`
+	Deleted   bool   `json:"deleted,omitempty"`
 }
 
 // LabelsChangedEvent is the payload for ticket.labels_changed; Ticket carries its labels after the change.

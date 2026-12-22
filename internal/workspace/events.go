@@ -42,16 +42,18 @@ const (
 
 // TicketType topics (ws-15) refetch the filter bar's type dimension via WS push.
 const (
-	TopicTicketTypeCreated = "ticket_type.created"
-	TopicTicketTypeUpdated = "ticket_type.updated"
-	TopicTicketTypeDeleted = "ticket_type.deleted"
+	TopicTicketTypeCreated   = "ticket_type.created"
+	TopicTicketTypeUpdated   = "ticket_type.updated"
+	TopicTicketTypeDeleted   = "ticket_type.deleted"
+	TopicTicketTypeReordered = "ticket_type.reordered"
 )
 
 // Status topics update every swimlane via WS push when a status column changes.
 const (
-	TopicStatusCreated = "status.created"
-	TopicStatusUpdated = "status.updated"
-	TopicStatusDeleted = "status.deleted"
+	TopicStatusCreated   = "status.created"
+	TopicStatusUpdated   = "status.updated"
+	TopicStatusDeleted   = "status.deleted"
+	TopicStatusReordered = "status.reordered"
 )
 
 // TopicTicketCategoryChanged re-renders the board's swimlane via WS push.
@@ -87,6 +89,8 @@ func Topics() []eventbus.Topic {
 		{Name: TopicTicketTypeCreated, Payload: TicketTypeEvent{}},
 		{Name: TopicTicketTypeUpdated, Payload: TicketTypeEvent{}},
 		{Name: TopicTicketTypeDeleted, Payload: TicketTypeEvent{}},
+		{Name: TopicTicketTypeReordered, Payload: TicketTypeReorderedEvent{}, Description: "A project's ticket types were put in a new order by hand."},
+		{Name: TopicStatusReordered, Payload: StatusReorderedEvent{}, Description: "A project's columns were put in a new order by hand."},
 		{Name: TopicStatusCreated, Payload: StatusEvent{}},
 		{Name: TopicStatusUpdated, Payload: StatusEvent{}},
 		{Name: TopicStatusDeleted, Payload: StatusEvent{}},
@@ -116,6 +120,20 @@ type CategoryReorderedEvent struct {
 	ProjectID   string   `json:"project_id"`
 	CategoryIDs []string `json:"category_ids" jsonschema:"Every category of the project, in its new order."`
 	ActorID     string   `json:"actor_id,omitempty" jsonschema:"The user who moved them; empty for an automation."`
+}
+
+// TicketTypeReorderedEvent is the payload for ticket_type.reordered.
+type TicketTypeReorderedEvent struct {
+	ProjectID     string   `json:"project_id"`
+	TicketTypeIDs []string `json:"ticket_type_ids" jsonschema:"Every ticket type of the project, in its new order."`
+	ActorID       string   `json:"actor_id,omitempty" jsonschema:"The user who moved them; empty for an automation."`
+}
+
+// StatusReorderedEvent is the payload for status.reordered.
+type StatusReorderedEvent struct {
+	ProjectID string   `json:"project_id"`
+	StatusIDs []string `json:"status_ids" jsonschema:"Every column of the project, in its new order."`
+	ActorID   string   `json:"actor_id,omitempty" jsonschema:"The user who moved them; empty for an automation."`
 }
 
 // TicketTypeEvent is the payload for ticket_type.created/updated/deleted.

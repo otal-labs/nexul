@@ -812,7 +812,8 @@ func (s *Service) listByProject(ctx context.Context, projectID string, read func
 	return ts, nil
 }
 
-// SetType changes a ticket's type id in place, keeping its identity; the ticket must exist.
+// SetType changes a ticket's type id in place, keeping its identity; the ticket must exist. It publishes ticket.updated,
+// as a priority does; the same type writes nothing.
 func (s *Service) SetType(ctx context.Context, id, typeID string) (*Ticket, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
@@ -825,13 +826,17 @@ func (s *Service) SetType(ctx context.Context, id, typeID string) (*Ticket, erro
 	if err != nil {
 		return nil, fmt.Errorf("set type on ticket %s: %w", id, err)
 	}
-	changes := s.changed(ActorOf(ctx), FieldType, s.typeName(ctx, current.TypeID), s.typeName(ctx, typeID))
-	if err := s.repo.UpdateType(ctx, id, typeID, changes); err != nil {
-		return nil, fmt.Errorf("set type on ticket %s: %w", id, err)
+	if current.TypeID == typeID {
+		return current, nil
 	}
 	updated := *current
 	updated.TypeID = typeID
 	updated.UpdatedAt = s.now().UTC()
+	actor := ActorOf(ctx)
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Ticket: updated, ActorID: actor.UserID}}
+	if err := s.repo.UpdateType(ctx, id, typeID, s.changed(actor, FieldType, s.typeName(ctx, current.TypeID), s.typeName(ctx, typeID)), evt); err != nil {
+		return nil, fmt.Errorf("set type on ticket %s: %w", id, err)
+	}
 	return &updated, nil
 }
 

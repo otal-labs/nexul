@@ -81,7 +81,7 @@ func (r *TicketTypesRepo) Delete(ctx context.Context, id string, evts ...eventbu
 	})
 }
 
-func (r *TicketTypesRepo) Reorder(ctx context.Context, projectID string, ids []string) error {
+func (r *TicketTypesRepo) Reorder(ctx context.Context, projectID string, ids []string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		for i, id := range ids {
@@ -95,7 +95,7 @@ func (r *TicketTypesRepo) Reorder(ctx context.Context, projectID string, ids []s
 				return fmt.Errorf("reorder ticket type %s: %w", id, apperrs.ErrNotFound)
 			}
 		}
-		return nil
+		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
 }
 

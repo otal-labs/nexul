@@ -101,7 +101,7 @@ type TicketTypeRepo interface {
 	ListByProject(ctx context.Context, projectID string) ([]*TicketType, error)
 	Update(ctx context.Context, t *TicketType, evts ...eventbus.OutboxEvent) error
 	Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
-	Reorder(ctx context.Context, projectID string, ids []string) error
+	Reorder(ctx context.Context, projectID string, ids []string, evts ...eventbus.OutboxEvent) error
 	CountTickets(ctx context.Context, typeID string) (int, error)
 }
 
@@ -112,7 +112,7 @@ type StatusRepo interface {
 	ListByProject(ctx context.Context, projectID string) ([]*Status, error)
 	Update(ctx context.Context, s *Status, evts ...eventbus.OutboxEvent) error
 	Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
-	Reorder(ctx context.Context, projectID string, ids []string) error
+	Reorder(ctx context.Context, projectID string, ids []string, evts ...eventbus.OutboxEvent) error
 	CountTickets(ctx context.Context, statusID string) (int, error)
 }
 

@@ -25,8 +25,10 @@ view can therefore never show anyone a ticket they cannot open, and two people s
   silently and showing more than the view asked for.
 - **Reading over MCP, writing in the browser.** `project_get` lists the views the caller sees and `ticket_list` runs
   one. Saving and changing views stays in the board: an agent states its filters in the call, and a writing field on
-  `project_update` would need `projects:write` for something a reader may save. Views emit no events and no live frames;
-  a view's count moves with the board's tickets.
+  `project_update` would need `projects:write` for something a reader may save. A view's count
+  moves with the board's tickets.
+- **A change sends `ticket_view.changed`** (amended; views first sent nothing, so another open tab kept a deleted or
+  renamed one). It names the view, never its name or filter, and a private view's frame reaches its owner alone.
 
 The cost: one table, one statement per `ticket_list` call with a view, and about 180 characters of tool text, paid for
 by dropping the filter list `ticket_list`'s description repeated from its parameters and a sentence `project_get`

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import type { LiveFollower } from "@/lib/live";
 import type { TicketView, TicketViewFilter } from "@nexul/client-core/ticketViews";
 
 export const getTicketViewsKey = "getTicketViews";
@@ -60,4 +61,9 @@ export const useDeleteTicketView = () => {
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
+};
+
+export const ticketViewFollower: LiveFollower = {
+  "ticket_view.changed": ({ project_id }: { project_id: string }, { client }) =>
+    client.invalidateQueries({ queryKey: [getTicketViewsKey, project_id], exact: true }),
 };

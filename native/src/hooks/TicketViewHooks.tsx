@@ -11,11 +11,11 @@ import { defineQuery } from "@/lib/liveQuery";
 
 export const getTicketViewsKey = "getTicketViews";
 
-// Saving a view publishes no topic (the views spec), so the list reads again when the board mounts or comes to the front.
+// A private view's frame reaches its owner alone, a shared one's everyone who reads the project's tickets.
 const ticketViewsQuery = defineQuery({
   key: getTicketViewsKey,
   fetch: (projectId: string | undefined) => api.get<TicketView[]>(`/api/ticket-views?project_id=${encodeURIComponent(projectId ?? "")}`),
-  refreshes: {},
+  refreshes: { "ticket_view.changed": { key: (p) => p.project_id } },
 });
 
 export const useFetchTicketViews = (projectId: string | undefined) =>

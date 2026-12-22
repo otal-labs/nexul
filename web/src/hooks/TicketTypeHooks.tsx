@@ -97,6 +97,8 @@ interface TicketTypePayload {
 export const ticketTypeFollower: LiveFollower = {
   "ticket_type.created": ({ ticket_type: type }: TicketTypePayload, { client }) =>
     client.invalidateQueries({ queryKey: [getProjectTicketTypesKey, type.project_id], exact: true }),
+  "ticket_type.reordered": ({ project_id }: { project_id: string }, { client }) =>
+    client.invalidateQueries({ queryKey: [getProjectTicketTypesKey, project_id], exact: true }),
   "ticket_type.updated": ({ ticket_type: type }: TicketTypePayload, { client }) => replaceRow(client, [getProjectTicketTypesKey, type.project_id], type),
   "ticket_type.deleted": ({ ticket_type: type }: TicketTypePayload, { client }) => dropRow(client, [getProjectTicketTypesKey, type.project_id], type.id),
 };

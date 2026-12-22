@@ -30,6 +30,8 @@ import { useFetchTicket, useFetchTicketsByProject } from "@/hooks/TicketHooks";
 import { useFetchLane } from "@/hooks/TicketLaneHooks";
 import { useFetchBlockers, useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";
 import { useFetchTicketRows, useFetchTicketsOnYou } from "@/hooks/TicketRowHooks";
+import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
+import { useFetchTicketViews } from "@/hooks/TicketViewHooks";
 import { useFetchActiveTrails } from "@/hooks/TrailHooks";
 import { useEntityActions } from "@/hooks/useEntityActions";
 import { useFetchMyRole, useFetchWorkspaces } from "@/hooks/WorkspaceHooks";
@@ -90,6 +92,14 @@ const view = (useHooks: () => void) => {
     return null;
   };
   return <View />;
+};
+
+const useBoardReads = (projectId: string) => {
+  useFetchTicketsByProject(projectId);
+  useFetchProjectStatuses(projectId);
+  useFetchProjectTicketTypes(projectId);
+  useFetchTicketViews(projectId);
+  useFetchProjectCategories(projectId);
 };
 
 describe("requests a live frame sends", () => {
@@ -519,6 +529,23 @@ describe("requests a live frame sends", () => {
       (url) => ({ "/api/projects/p-1": { id: "p-1", workspace_id: "ws-1" }, "/api/projects/p-2": { id: "p-2", workspace_id: "ws-2" } })[url] ?? respond(url),
     );
     expect((await requestsAfter(topic, payload)).sort()).toEqual(requests);
+  });
+
+  it.each([
+    ["status.reordered", { project_id: "p-1", status_ids: [] }, ["/api/statuses?project_id=p-1"]],
+    ["ticket_type.reordered", { project_id: "p-1", ticket_type_ids: [] }, ["/api/ticket-types?project_id=p-1"]],
+    ["ticket_view.changed", { view_id: "v-1", project_id: "p-1", owner_id: "u-me", shared: false }, ["/api/ticket-views?project_id=p-1"]],
+    ["category.deleted", { category: { id: "cat-1", project_id: "p-1" } }, ["/api/tickets?project_id=p-1&without=body"]],
+  ])("rereads only what %s names, and nothing of another project", async (topic, payload, requests) => {
+    const { client, requestsAfter } = await mountLive(
+      view(() => {
+        useBoardReads("p-1");
+        useBoardReads("p-2");
+      }),
+      (url, params) => (params?.project_id === "p-2" ? [] : respond(url)),
+    );
+    expect(await requestsAfter(topic, payload)).toEqual(requests);
+    expect(client.getQueryData(["getProjectCategories", "p-1"])).toHaveLength(topic === "category.deleted" ? 0 : 1);
   });
 
   it("refetches only the viewer's instance permissions when a role changes in another workspace", async () => {

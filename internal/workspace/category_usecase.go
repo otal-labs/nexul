@@ -170,7 +170,7 @@ func (s *Service) DeleteCategory(ctx context.Context, id string) error {
 	if err := s.requireOn(ctx, current.ProjectID, permissions.ProjectsDelete); err != nil {
 		return err
 	}
-	if err := s.cats.Delete(ctx, id, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCategoryDeleted, Payload: CategoryEvent{Category: Category{ID: id}}}); err != nil {
+	if err := s.cats.Delete(ctx, id, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCategoryDeleted, Payload: CategoryEvent{Category: Category{ID: id, ProjectID: current.ProjectID}}}); err != nil {
 		return fmt.Errorf("delete category %s: %w", id, err)
 	}
 	return nil
