@@ -452,6 +452,10 @@ func (f *fakeRepo) SetAgentSeen(_ context.Context, conversationID, marker string
 	return nil
 }
 
+func (f *fakeRepo) ConversationsWithOpenAgentTurns(context.Context) ([]string, error) {
+	return nil, nil
+}
+
 func (f *fakeRepo) GetConversationByAgentThread(_ context.Context, threadID string) (*Conversation, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

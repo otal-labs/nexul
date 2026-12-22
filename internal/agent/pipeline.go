@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -67,7 +68,8 @@ type Conversation struct {
 	Name        string
 	ThreadID    string
 	SyncedAt    time.Time
-	// SeenMarker is the newest harness turn a turn here saw end on ThreadID, a harness.TurnResult.Marker; "" before any.
+	// SeenMarker is the newest harness turn a turn here saw end on ThreadID, a harness.TurnResult.Marker, "" before any; with
+	// chat turns under way it holds those too (seenMark).
 	SeenMarker string
 }
 
@@ -113,6 +115,8 @@ type Conversations interface {
 	PostHarnessMessage(ctx context.Context, conversationID, userID, body, via, key string, at time.Time) error
 	// MarkSeen records the newest harness turn seen to end on the conversation's thread.
 	MarkSeen(ctx context.Context, conversationID, marker string) error
+	// ConversationsWithOpenTurns are those whose seen marker records chat turns under way, which a boot finds cut off.
+	ConversationsWithOpenTurns(ctx context.Context) ([]Conversation, error)
 	// ConversationByThread is the conversation whose harness thread is threadID; ErrNotFound for none.
 	ConversationByThread(ctx context.Context, threadID string) (Conversation, error)
 	// QuestionAsker is whom the Agent question requestID was asked for, from its card; ErrNotFound when none names it.
@@ -121,6 +125,9 @@ type Conversations interface {
 
 // Observer receives one turn's lifecycle; callers that keep their own record of a turn (a play's trail) implement it.
 type Observer interface {
+	// OnOpening names the harness session the prompt is about to go to, before the harness has it, and "" when the
+	// harness then refuses it.
+	OnOpening(sessionID string)
 	OnStarted(sessionID string)
 	OnActivity(a harness.Activity)
 	// OnSnapshot carries no payload: it is the heartbeat a silence timeout resets on.
@@ -134,6 +141,7 @@ type Observer interface {
 
 type nopObserver struct{}
 
+func (nopObserver) OnOpening(string)                      {}
 func (nopObserver) OnStarted(string)                      {}
 func (nopObserver) OnActivity(harness.Activity)           {}
 func (nopObserver) OnSnapshot()                           {}
@@ -229,6 +237,8 @@ type LivePublisher interface {
 
 // Config wires the agent pipeline.
 type Config struct {
+	// Shutdown closes as the server begins to stop, before it closes the way to any computer; nil never does.
+	Shutdown      <-chan struct{}
 	Conversations Conversations
 	Targets       TargetResolver
 	Harnesses     harness.Registry
@@ -260,6 +270,7 @@ type Service struct {
 	attachments   AttachmentReader
 	templates     Templates
 	live          LivePublisher
+	shutdown      <-chan struct{}
 	log           *slog.Logger
 	now           func() time.Time
 
@@ -270,8 +281,14 @@ type Service struct {
 	following map[string]bool
 	// background holds the ticket threads, by harness thread, the harness reports work running on past its turn.
 	background map[string]backgroundWork
-	follower   ThreadFollower
-	continuer  RunContinuer
+	// cutTurns are the chat turns a restart cut off that nobody has followed to their end yet, per conversation.
+	cutTurns  map[string][]openTurnRecord
+	follower  ThreadFollower
+	continuer RunContinuer
+
+	// openTurns is what each conversation's seen marker holds while chat turns are under way on it, under seenMu.
+	seenMu    sync.Mutex
+	openTurns map[string]seenMark
 }
 
 // NewService wires the agent pipeline.
@@ -293,12 +310,15 @@ func NewService(cfg Config) *Service {
 		attachments:   cfg.Attachments,
 		templates:     cfg.Templates,
 		live:          redact.Live{Publisher: cfg.Live},
+		shutdown:      cfg.Shutdown,
 		log:           cfg.Logger,
 		now:           cfg.Now,
 		active:        map[string][]*activeTurn{},
 		ended:         map[string]endedTurn{},
 		following:     map[string]bool{},
 		background:    map[string]backgroundWork{},
+		cutTurns:      map[string][]openTurnRecord{},
+		openTurns:     map[string]seenMark{},
 	}
 }
 
@@ -377,21 +397,10 @@ func (s *Service) answerMention(ctx context.Context, req TurnRequest) {
 	s.answerAsk(ctx, req)
 }
 
-// askOutcome records how the turn answering an ask ended.
-type askOutcome struct {
-	nopObserver
-	result  *harness.TurnResult
-	replyID string
-}
-
-func (o *askOutcome) OnFinished(result harness.TurnResult, replyMessageID string) {
-	o.result, o.replyID = &result, replyMessageID
-}
-
 // answerAsk runs the turn answering an agreed ask and, when it ends with no reply posted (no computer, an offline one,
 // a turn that failed or was stopped), ends the ask at once with the reason rather than leave it to expire (ADR 0302).
 func (s *Service) answerAsk(ctx context.Context, req TurnRequest) {
-	outcome := &askOutcome{}
+	outcome := &turnOutcome{}
 	req.Observer = outcome
 	s.runChatTurn(ctx, req)
 	if outcome.replyID != "" {
@@ -464,6 +473,11 @@ type TurnRequest struct {
 	Watch bool
 	// Since makes a Watch catch up from the first harness turn after this marker instead of following the newest.
 	Since string
+	// TurnID is the caller's own id for the turn, which a Watch after a restart finds it by, or ends SessionGone when the
+	// harness never got it; empty lets the harness name it.
+	TurnID string
+	// OnlyTurn ends a Watch SessionGone when TurnID's turn is not on the thread, rather than follow the newest one there.
+	OnlyTurn bool
 	// KeepThread continues Target's harness thread, or without a Target the conversation's, or nothing: one that is gone
 	// or was never there ends the turn SessionGone.
 	KeepThread bool
@@ -479,10 +493,9 @@ type TurnRequest struct {
 
 // RunTurn runs one Agent turn and blocks until it ends; every failure surfaces as a system message or a log line.
 func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
-	obs := req.Observer
-	if obs == nil {
-		obs = nopObserver{}
-	}
+	outcome := &turnOutcome{}
+	tracked := tracksOpen(req)
+	obs := cmp.Or[Observer](req.Observer, outcome)
 	failed := func(reason string) {
 		obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: reason}, "")
 	}
@@ -499,8 +512,11 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		return
 	}
 
-	ownSession, currentThread := req.AskID != "", conv.ThreadID
-	conv.ThreadID = threadFor(conv, req)
+	ownSession := req.AskID != ""
+	conv, currentThread := s.moveToThread(ctx, conv, req)
+	if tracked {
+		defer s.keepOpen(ctx, conv, &req, outcome, &currentThread)()
+	}
 
 	opened, takeBack := s.showWorking(ctx, conversationID, conv.TicketID)
 	defer takeBack()
@@ -516,7 +532,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 	target, err := s.resolveWithin(ctx, setupCtx, viaUserID, projectID, req)
 	if err != nil {
 		s.replyNotConfigured(ctx, conversationID, viaUserID, err)
-		failed(err.Error())
+		obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: err.Error(), Unreached: offline(err)}, "")
 		return
 	}
 	client, ok := s.harnesses[target.Computer.Kind]
@@ -547,7 +563,10 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		Worktree:     target.Worktree,
 		Since:        req.Since,
 		KeepSession:  req.KeepThread,
+		TurnID:       req.TurnID,
+		OnlyTurn:     req.OnlyTurn,
 	}}
+	turn.target.Opening = s.opening(ctx, conv, &currentThread, ownSession || turn.steer, obs)
 	if reason := s.steerRefusal(conversationID, viaUserID, target.Computer, turn); reason != "" {
 		failed(reason)
 		return
@@ -597,9 +616,7 @@ func (s *Service) markSeen(ctx context.Context, conversationID string, term *har
 	if term == nil || term.Marker == "" {
 		return
 	}
-	if err := s.conversations.MarkSeen(ctx, conversationID, term.Marker); err != nil {
-		s.log.Warn("agent: record the turn's end failed", "conversation", conversationID, "error", err)
-	}
+	s.updateSeen(ctx, conversationID, func(m *seenMark) { m.Since = term.Marker })
 }
 
 // noThread ends a turn that needs the conversation's harness thread on one that never had one.
@@ -613,11 +630,13 @@ func noThread(req TurnRequest) harness.TurnResult {
 // openFailed ends a turn the harness would not open; a caller that asked to keep the thread decides what a gone one
 // means, so the thread hears nothing then.
 func (s *Service) openFailed(ctx context.Context, req TurnRequest, err error, obs Observer) {
-	if req.KeepThread && errors.Is(err, harness.ErrSessionGone) {
+	if (req.KeepThread || req.Watch && req.TurnID != "") && errors.Is(err, harness.ErrSessionGone) {
 		obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: err.Error(), SessionGone: true}, "")
 		return
 	}
-	s.postSystemMessage(ctx, req.ConversationID, req.ViaUserID, fmt.Sprintf("Agent turn failed to %s: %v", startVerb(req), err))
+	if !s.shuttingDown() {
+		s.postSystemMessage(ctx, req.ConversationID, req.ViaUserID, fmt.Sprintf("Agent turn failed to %s: %v", startVerb(req), err))
+	}
 	obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: err.Error()}, "")
 }
 
@@ -1004,6 +1023,45 @@ func (s *Service) template(ctx context.Context, key, fallback string) string {
 	return body
 }
 
+// moveToThread is conv on the turn's thread, and the thread conv is recorded on. A followed turn's thread is recorded at
+// once, so news there finds it even if this follow fails (ADR 0127); any other's is once the harness has the turn.
+func (s *Service) moveToThread(ctx context.Context, conv Conversation, req TurnRequest) (Conversation, string) {
+	recorded := conv.ThreadID
+	conv.ThreadID = threadFor(conv, req)
+	if req.Watch && conv.ThreadID != recorded {
+		s.setThread(ctx, conv.ID, conv.ThreadID, true)
+		recorded = conv.ThreadID
+	}
+	return conv, recorded
+}
+
+// opening records the thread a prompt is about to go to as the conversation's, so a server that stops before the harness
+// answers still finds the agent's work there as news (ADR 0127). "" is the harness refusing it, which puts recorded back.
+func (s *Service) opening(ctx context.Context, conv Conversation, recorded *string, ownSession bool, obs Observer) func(string) {
+	before := *recorded
+	return func(threadID string) {
+		obs.OnOpening(threadID)
+		if threadID == "" {
+			threadID = before
+		}
+		if ownSession || threadID == *recorded {
+			return
+		}
+		s.setThread(ctx, conv.ID, threadID, threadID == conv.ThreadID)
+		*recorded = threadID
+	}
+}
+
+// shuttingDown is whether the server is stopping, when a lost harness says nothing about the turn on it.
+func (s *Service) shuttingDown() bool {
+	select {
+	case <-s.shutdown:
+		return true
+	default:
+		return false
+	}
+}
+
 // threadFor is the harness thread a turn goes on. An agreed ask is answered in a session of its own, since the
 // conversation's may carry the asker's run (ADR 0302), and a run's follow-up goes on that run's thread, since the
 // conversation's moves on with each run and mention (ADR 0128).
@@ -1029,32 +1087,27 @@ func (s *Service) recordStart(ctx context.Context, conversationID, priorThreadID
 // announceTurnStarted names the turn for Stop and makes its session the conversation's own, if keep.
 func (s *Service) announceTurnStarted(ctx context.Context, conversationID, priorThreadID string, turn *activeTurn, result harness.StartResult, keep bool) {
 	s.mu.Lock()
-	turn.target.TurnID = result.TurnID
+	// A Stop from here on falls back to the newest run, should the turn's own be over.
+	turn.target.TurnID, turn.target.OnlyTurn = result.TurnID, false
+	asked := turn.target.SessionID
+	turn.target.SessionID = cmp.Or(result.SessionID, asked)
 	s.mu.Unlock()
-	if result.SessionID == "" || result.SessionID == priorThreadID {
-		return
-	}
 	// keep is false for a turn in a session of its own, which the conversation's later turns never carry on in.
-	if keep {
-		if err := s.conversations.SetThread(ctx, conversationID, result.SessionID); err != nil {
-			s.log.Error("agent: persist thread id failed", "conversation", conversationID, "error", err)
-		}
-		s.forgetSeen(ctx, conversationID, result.SessionID, turn)
+	if keep && result.SessionID != "" && result.SessionID != priorThreadID {
+		s.setThread(ctx, conversationID, result.SessionID, result.SessionID == asked)
 	}
-	s.mu.Lock()
-	turn.target.SessionID = result.SessionID
-	s.mu.Unlock()
 }
 
-// forgetSeen clears the seen marker as the conversation goes back to an earlier run's thread: the marker names a turn of
-// the thread it left, which a catch-up would not find there and so replay that thread's whole past.
-func (s *Service) forgetSeen(ctx context.Context, conversationID, sessionID string, turn *activeTurn) {
-	if sessionID != turn.target.SessionID {
+// setThread makes threadID the conversation's own. Back on an earlier run's thread, the seen marker is cleared: it names a
+// turn of the thread left behind, which a catch-up would not find there and so replay that thread's whole past.
+func (s *Service) setThread(ctx context.Context, conversationID, threadID string, earlier bool) {
+	if err := s.conversations.SetThread(ctx, conversationID, threadID); err != nil {
+		s.log.Error("agent: persist thread id failed", "conversation", conversationID, "error", err)
+	}
+	if !earlier {
 		return
 	}
-	if err := s.conversations.MarkSeen(ctx, conversationID, ""); err != nil {
-		s.log.Warn("agent: clear the seen marker failed", "conversation", conversationID, "error", err)
-	}
+	s.updateSeen(ctx, conversationID, func(m *seenMark) { m.Since = "" })
 }
 
 // postFinalReply posts a turn's final reply; the turn answering an agreed ask closes that ask with it, and only that one.
@@ -1092,7 +1145,7 @@ func (s *Service) finishTurn(ctx context.Context, conversationID, viaUserID, fin
 			s.postSystemMessage(ctx, conversationID, viaUserID, "Agent turn interrupted.")
 		}
 	case harness.TurnError:
-		if !cancelledWithCause(ctx) {
+		if !cancelledWithCause(ctx) && !s.shuttingDown() {
 			s.postSystemMessage(ctx, conversationID, viaUserID, fmt.Sprintf("Agent turn failed: %s", term.LastError))
 		}
 	}
@@ -1154,6 +1207,9 @@ func (s *Service) askWithdrawn(ctx context.Context, req TurnRequest) bool {
 
 // replyNotConfigured turns a ResolveTarget failure into a specific, never-silent system reply.
 func (s *Service) replyNotConfigured(ctx context.Context, conversationID, viaUserID string, err error) {
+	if s.shuttingDown() {
+		return
+	}
 	msg := "Agent isn't configured to run yet — check Settings → Computers."
 	if errors.Is(err, harness.ErrProtocol) {
 		s.postSystemMessage(ctx, conversationID, viaUserID, err.Error())

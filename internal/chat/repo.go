@@ -85,6 +85,8 @@ type Repo interface {
 	SetAgentSyncedAt(ctx context.Context, conversationID string, at time.Time) error
 	// SetAgentSeen records the newest harness turn Nexul saw end on the conversation's agent thread.
 	SetAgentSeen(ctx context.Context, conversationID, marker string) error
+	// ConversationsWithOpenAgentTurns are the ids of the conversations whose agent marker records turns under way.
+	ConversationsWithOpenAgentTurns(ctx context.Context) ([]string, error)
 	// GetConversationByAgentThread is the conversation whose agent thread is threadID; ErrNotFound for none.
 	GetConversationByAgentThread(ctx context.Context, threadID string) (*Conversation, error)
 

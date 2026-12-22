@@ -28,6 +28,8 @@ type fakeObserver struct {
 	replyID   string
 }
 
+func (f *fakeObserver) OnOpening(string) {}
+
 func (f *fakeObserver) OnStarted(sessionID string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

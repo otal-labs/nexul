@@ -112,6 +112,8 @@ type Service struct {
 	// pairMu guards pairFailures: why each computer's last pairing through its runner failed, and folderScope.
 	pairMu       sync.Mutex
 	pairFailures map[string]string
+	// shutdown closes as the server begins to stop; nil never does.
+	shutdown <-chan struct{}
 	// folderScope is each computer's session end known to hold filesystem:read or all its T3 grants; ponytail: in memory, so a T3 too old for it re-pairs once per start.
 	folderScope map[string]time.Time
 }

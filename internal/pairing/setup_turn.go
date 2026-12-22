@@ -89,6 +89,9 @@ func (s *Service) UpdateSkills(ctx context.Context, userID, computerID string) (
 		defer logging.Recover(logging.FromCtx(runCtx), "setup run")
 		defer s.releaseSetup(session.ID, driver)
 		turn := s.runSkillsTurn(runCtx, userID, *run, p, pick, prompt)
+		if s.cutByShutdown(turn) {
+			return
+		}
 		s.saveSetupTurn(runCtx, turn, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicSetupFinished, Payload: SetupFinishedEvent{
 			ComputerID: session.ID, UserID: userID, RunID: run.RunID, Confirmed: s.computerConfirmed(runCtx, userID, session.ID),
 			Providers: []SetupTurnOutcome{{Provider: turn.Provider, State: turn.State, Status: turn.Status}}, MembersOnly: true,
@@ -449,6 +452,9 @@ func (s *Service) runSetup(ctx context.Context, userID string, run SetupRun, pro
 		wg.Go(func() {
 			defer logging.Recover(logging.FromCtx(ctx), "setup turn")
 			turn := s.runSetupTurn(ctx, userID, run, p, run.Providers[i], turnPrompt)
+			if s.cutByShutdown(turn) {
+				return
+			}
 			mu.Lock()
 			outcomes[i] = SetupTurnOutcome{Provider: turn.Provider, State: turn.State, Status: turn.Status}
 			left--
@@ -646,6 +652,20 @@ func (s *Service) endSetupTurn(turn SetupTurn, state SetupTurnState, status stri
 	now := s.now().UTC()
 	turn.State, turn.Status, turn.EndedAt = state, redact.Tokens(status), &now
 	return turn
+}
+
+// SetShutdown gives the channel that closes as the server begins to stop, before it closes the way to any computer.
+func (s *Service) SetShutdown(shutdown <-chan struct{}) { s.shutdown = shutdown }
+
+// cutByShutdown is a turn that failed because the server is stopping. Its row stays running, for the next boot to end with
+// the true reason.
+func (s *Service) cutByShutdown(turn SetupTurn) bool {
+	select {
+	case <-s.shutdown:
+		return turn.State == SetupTurnFailed
+	default:
+		return false
+	}
 }
 
 // EndSetupTurnsAfterRestart ends the setup and skills turns only the previous process watched, so their providers can run

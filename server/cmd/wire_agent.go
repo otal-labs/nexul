@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/memories"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -124,6 +126,25 @@ func (a agentConversations) PostUserMessage(ctx context.Context, conversationID,
 
 func (a agentConversations) MarkSeen(ctx context.Context, conversationID, marker string) error {
 	return a.svc.MarkAgentSeen(ctx, conversationID, marker)
+}
+
+func (a agentConversations) ConversationsWithOpenTurns(ctx context.Context) ([]agent.Conversation, error) {
+	ids, err := a.svc.ConversationsWithOpenAgentTurns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]agent.Conversation, 0, len(ids))
+	for _, id := range ids {
+		c, err := a.GetConversation(ctx, id)
+		if errors.Is(err, apperrs.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 func (a agentConversations) ConversationByThread(ctx context.Context, threadID string) (agent.Conversation, error) {

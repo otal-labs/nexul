@@ -28,7 +28,7 @@ func TestStartTurn_EncodesAttachmentsAsDataURLs(t *testing.T) {
 	c := connectFake(t, ctx, f)
 
 	png := []byte{0x89, 'P', 'N', 'G', 0, 1, 2}
-	require.NoError(t, c.StartTurn(ctx, "th-1", "look at this", "", []harness.Attachment{{Name: "shot.png", MIME: "image/png", Bytes: png}}))
+	require.NoError(t, c.StartTurn(ctx, "th-1", "", "look at this", "", []harness.Attachment{{Name: "shot.png", MIME: "image/png", Bytes: png}}))
 	cmd := t3rpctest.WaitFor(t, f.Dispatched, "thread.turn.start dispatch")
 	msg, ok := cmd["message"].(map[string]any)
 	require.True(t, ok)
@@ -80,7 +80,7 @@ func TestFullTurn_CumulativeSnapshotsThenDone(t *testing.T) {
 	require.NoError(t, err)
 	subID := t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread request")
 
-	require.NoError(t, c.StartTurn(ctx, "th-1", "hello agent", "", nil))
+	require.NoError(t, c.StartTurn(ctx, "th-1", "", "hello agent", "", nil))
 	cmd := t3rpctest.WaitFor(t, f.Dispatched, "thread.turn.start dispatch")
 	assert.Equal(t, "thread.turn.start", cmd["type"])
 	assert.Equal(t, "th-1", cmd["threadId"])
@@ -135,7 +135,7 @@ func TestFullTurn_SessionSettlesBeforeReply_WaitsForReplyClose(t *testing.T) {
 	sub, err := c.SubscribeThread(ctx, "th-1")
 	require.NoError(t, err)
 	subID := t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread request")
-	require.NoError(t, c.StartTurn(ctx, "th-1", "hello agent", "", nil))
+	require.NoError(t, c.StartTurn(ctx, "th-1", "", "hello agent", "", nil))
 	t3rpctest.WaitFor(t, f.Dispatched, "thread.turn.start dispatch")
 
 	f.Write(t3rpctest.Chunk(subID, sessionSet("th-1", "starting", nil, nil)))

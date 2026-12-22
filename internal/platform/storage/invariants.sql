@@ -298,6 +298,11 @@ WHERE (state IN ('done', 'failed', 'interrupted') AND ended_at IS NULL)
 SELECT r.doc_id || '/' || r.round FROM doc_clarification_rounds r JOIN play_trails t ON t.id = r.trail_id
 WHERE r.running = 1 AND t.state IN ('done', 'failed', 'interrupted');
 
+-- name: play_trails_one_going_per_target
+-- why: Two runs going on one ticket, doc, interview or stack are two agents changing the same work.
+SELECT MIN(id) FROM play_trails WHERE state IN ('starting', 'running', 'waiting')
+GROUP BY target_type, target_id HAVING COUNT(*) > 1;
+
 -- name: play_queue_status_columns
 -- why: A started entry points at its run; a decided entry has a decision time; a waiting one has none.
 SELECT id FROM play_queue

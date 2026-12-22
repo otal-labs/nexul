@@ -268,6 +268,8 @@ type UserReader interface {
 
 // RunnerConfig wires the run pipeline.
 type RunnerConfig struct {
+	// Shutdown closes as the server begins to stop, before it closes the way to any computer; nil never does.
+	Shutdown <-chan struct{}
 	Plays    Repo
 	Trails   TrailRepo
 	Perm     PermissionGate
@@ -349,6 +351,8 @@ type Runner struct {
 	targetStarts startLocks
 	// resumes holds a parked run from an answer's claim to its fresh turn's start, so a Stop closing it sees one or the other.
 	resumes startLocks
+	// shutdown is RunnerConfig.Shutdown.
+	shutdown <-chan struct{}
 
 	mu   sync.Mutex
 	runs map[string]*trailObserver // trail id -> the live run, so it can be stopped
@@ -376,7 +380,8 @@ func NewRunner(cfg RunnerConfig) *Runner {
 		harness: cfg.Harness, memories: cfg.Memories, threads: redactedThreads{cfg.Threads}, turns: cfg.Turns,
 		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts,
 		pulls: cfg.PullRequests, stacks: cfg.Stacks,
-		log: cfg.Logger, now: cfg.Now, silence: cfg.SilenceTimeout, kick: make(chan struct{}, 1), scheduleKick: make(chan struct{}, 1), questionKick: make(chan struct{}, 1),
+		shutdown: cfg.Shutdown,
+		log:      cfg.Logger, now: cfg.Now, silence: cfg.SilenceTimeout, kick: make(chan struct{}, 1), scheduleKick: make(chan struct{}, 1), questionKick: make(chan struct{}, 1),
 		runs: map[string]*trailObserver{},
 	}
 }
@@ -570,6 +575,16 @@ func stageName(s *Stage) string {
 		return "(none)"
 	}
 	return string(*s)
+}
+
+// shuttingDown is whether the server is stopping, when a lost harness says nothing about the run on it.
+func (r *Runner) shuttingDown() bool {
+	select {
+	case <-r.shutdown:
+		return true
+	default:
+		return false
+	}
 }
 
 func (r *Runner) setRun(trailID string, o *trailObserver) {

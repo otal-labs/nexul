@@ -105,7 +105,7 @@ func TestAnswer_TurnGone_ResumesAFreshTurnOnTheSameTrail(t *testing.T) {
 
 	got, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
 	require.NoError(t, err)
-	assert.Equal(t, TrailRunning, got.State)
+	assert.Equal(t, TrailStarting, got.State)
 	<-f.turns.done
 	req := f.turns.last()
 	assert.Equal(t, "Answered: Yes", req.RequestBody, "the answer is the fresh turn's request")

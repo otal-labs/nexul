@@ -20,6 +20,8 @@ Decision: Nexul keeps the shell open on every computer it holds, and follows a t
   steered into the run going instead), never ran and is no news, since a catch-up's snapshot leaves it out and could
   never move the marker to it. A conversation from
   before markers takes the thread's newest run as seen and follows only work under way, so its past never replays.
+  A turn that failed on a thread it opened itself has no such past: the marker is then `start`, before every run there.
+  Chat turns under way are kept beside the marker, as JSON, for a restart to find (ADR 0119).
 - **How it catches up.** A `Watch` with `Since` set to the marker adopts the first run after it, or the marker's own
   run while it still runs, and follows on from there with the runs typed in T3 and the work handed off (ADR 0116,
   ADR 0126). It shows the snapshot's steps, which a restart's watch leaves out; each step replaces one the trail
@@ -30,6 +32,10 @@ Decision: Nexul keeps the shell open on every computer it holds, and follows a t
   `play.run_finished` again. The catch-up reports a question answered in T3 Code with T3's recorded answer, which the
   waiting trail takes as its own. Otherwise a plain turn follows it as the computer's owner and posts the reply in the
   thread. One catch-up runs per conversation at a time, and none while a turn runs there.
+
+- **Beside a press, an answer or a Stop.** The trail reopens only from the state it was read in and only while no other
+  run of its target is going, checked under the lock every start takes. When someone moved the ticket on in that moment
+  the news is let go, and the thread's next news finds the ticket as it then is.
 
 Rejected: a "Follow again" button, which only helps once a person notices the trail stopped; polling every linked
 thread, which T3's push already makes unnecessary; and holding every computer at all times, which would show Nexul as

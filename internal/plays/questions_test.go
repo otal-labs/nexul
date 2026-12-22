@@ -99,7 +99,7 @@ func TestQuestions_AnsweredInTime_NeitherRemindsNorStops(t *testing.T) {
 	require.NoError(t, err)
 	got, err := f.trails.GetTrail(t.Context(), trail.ID)
 	require.NoError(t, err)
-	assert.Equal(t, TrailRunning, got.State)
+	assert.Equal(t, TrailStarting, got.State)
 	assert.Len(t, f.trails.eventsFor(TopicRunWaiting), waiting)
 	assert.Empty(t, f.trails.eventsFor(TopicRunFinished))
 }

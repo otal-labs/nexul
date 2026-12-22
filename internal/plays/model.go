@@ -2,8 +2,12 @@
 package plays
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -314,6 +318,23 @@ func (t *Trail) AppendActivity(e ActivityEntry) {
 	if len(t.Activity) > MaxTrailActivityLines {
 		t.Activity = t.Activity[len(t.Activity)-MaxTrailActivityLines:]
 	}
+}
+
+// promptID is the id the trail's latest prompt goes out under, read off the trail alone so the next boot looks for the same
+// one: the run's own for its first turn, else the answer's or the continue message's. answer says it is an answer's.
+func (t *Trail) promptID() (id string, answer bool) {
+	id = t.ID
+	var at time.Time
+	if q := t.Question; q != nil && q.Answer != nil {
+		sum := sha256.Sum256([]byte(q.RequestID))
+		id, at, answer = t.ID+"-"+hex.EncodeToString(sum[:8]), q.AskedAt, true
+	}
+	for _, e := range slices.Backward(t.Activity) {
+		if e.Kind == harness.ActivityUserMessage && e.Tool == "" && e.At.After(at) {
+			return t.ID + "-" + strconv.FormatInt(e.At.UnixNano(), 36), false
+		}
+	}
+	return id, answer
 }
 
 // Validate enforces ticket 02's column rule: a ticket play carries exactly one show-when stage, any other play none.

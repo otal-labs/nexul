@@ -572,6 +572,13 @@ func TestChatRepo_AgentThread_LooksUpTheConversationAndKeepsWhatWasSeen(t *testi
 	assert.Equal(t, "run-2", got.AgentSeen)
 	_, err = s.Chat.GetConversationByAgentThread(ctx, "")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "a conversation without a thread is never found by the empty id")
+	open, err := s.Chat.ConversationsWithOpenAgentTurns(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, open, "a marker alone")
+	require.NoError(t, s.Chat.SetAgentSeen(ctx, "conv-1", `{"since":"run-2","turns":[{"id":"m-1"}]}`))
+	open, err = s.Chat.ConversationsWithOpenAgentTurns(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"conv-1"}, open)
 	require.ErrorIs(t, s.Chat.SetAgentSeen(ctx, "missing", "run-1"), apperrs.ErrNotFound)
 }
 

@@ -553,6 +553,12 @@ func (s *Service) MarkAgentSeen(ctx context.Context, conversationID, marker stri
 	return nil
 }
 
+// ConversationsWithOpenAgentTurns are the ids of the conversations whose agent marker records turns under way, read by the
+// server at boot.
+func (s *Service) ConversationsWithOpenAgentTurns(ctx context.Context) ([]string, error) {
+	return s.repo.ConversationsWithOpenAgentTurns(ctx)
+}
+
 // ConversationByAgentThread is the conversation whose agent thread is threadID, read by the server, never a person.
 func (s *Service) ConversationByAgentThread(ctx context.Context, threadID string) (*Conversation, error) {
 	threadID = strings.TrimSpace(threadID)
