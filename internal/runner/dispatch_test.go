@@ -480,7 +480,7 @@ func TestWhyNotReady(t *testing.T) {
 		assert.Equal(t, want, whyNotReady(&notReadyError{"no token", err}))
 	}
 	assert.Equal(t, "it could not be prepared", whyNotReady(errors.New("database is locked")))
-	assert.Equal(t, "fatal: the stack was deleted", whyNotReady(apperrs.Fatal(errors.New("the stack was deleted"))))
+	assert.Equal(t, "the stack was deleted", whyNotReady(apperrs.Fatal(errors.New("the stack was deleted"))))
 }
 
 func TestHandler_Cancel_WhileItsCloneTokenIsRead_LeavesNothingBehind(t *testing.T) {
