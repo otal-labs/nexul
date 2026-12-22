@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -19,8 +18,25 @@ var byStackName = map[string]string{
 	"ListExposuresByServiceName": "the by-name route lists every hostname under the name; nothing acts on the answer",
 }
 
-// nameTables are the tables whose rows carry a stack's name, and the columns that hold it.
-var nameTables = map[string]string{"stacks": "name|slug", "deploys": "service", "dns_exposures": "service"}
+// nameTables read or change a table whose rows carry a stack's name, each with the columns that hold it.
+var nameTables = []struct {
+	table   string
+	use     *regexp.Regexp
+	columns string
+}{
+	{"stacks", tableUse("stacks"), "name|slug"},
+	{"deploys", tableUse("deploys"), "service"},
+	{"dns_exposures", tableUse("dns_exposures"), "service"},
+}
+
+var (
+	onMachine   = regexp.MustCompile(`(?i)\bmachine\s*=`)
+	startsMatch = regexp.MustCompile(`(?i)\b(?:where|on)\b`)
+)
+
+func tableUse(table string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)\b(?:from|join|update)\s+` + table + `\b(?:\s+(?:as\s+)?([a-z]\w*))?`)
+}
 
 // TestStackNames_NoStatementFindsAStackByNameAlone: a stack's name is unique on one machine only, so a statement that
 // matches it without the machine hands one stack another's environment, hostname or history.
@@ -66,20 +82,21 @@ func TestStackNames_NoStatementFindsAStackByNameAlone(t *testing.T) {
 }
 
 func matchesStackNameAlone(sql string) bool {
-	if regexp.MustCompile(`(?i)\bmachine\s*=`).MatchString(sql) {
-		return false
-	}
-	for table, columns := range nameTables {
-		aliases := []string{""}
-		for _, m := range regexp.MustCompile(`(?i)\b(?:from|join|update)\s+`+table+`\b(?:\s+(?:as\s+)?([a-z]\w*))?`).FindAllStringSubmatch(sql, -1) {
-			aliases = append(aliases, table+`\.`, regexp.QuoteMeta(m[1])+`\.`)
-		}
-		if len(aliases) == 1 {
+	for _, n := range nameTables {
+		// Nearly every string in the tree names no such table, and a pattern costs far more than a scan.
+		if !strings.Contains(sql, n.table) {
 			continue
 		}
-		slices.Sort(aliases)
-		_, where, _ := strings.Cut(regexp.MustCompile(`(?i)\b(where|on)\b`).ReplaceAllString(sql, "\x00"), "\x00")
-		if regexp.MustCompile(`(?i)(?:^|[\s(])(?:` + strings.Join(aliases, "|") + `)(?:` + columns + `)\s*(?:=|in\b)`).MatchString(where) {
+		uses := n.use.FindAllStringSubmatch(sql, -1)
+		at := startsMatch.FindStringIndex(sql)
+		if len(uses) == 0 || at == nil || onMachine.MatchString(sql) {
+			continue
+		}
+		prefixes := []string{"", n.table + `\.`}
+		for _, m := range uses {
+			prefixes = append(prefixes, m[1]+`\.`)
+		}
+		if regexp.MustCompile(`(?i)[\s(](?:` + strings.Join(prefixes, "|") + `)(?:` + n.columns + `)\s*(?:=|in\b)`).MatchString(sql[at[1]:]) {
 			return true
 		}
 	}
