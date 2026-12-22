@@ -13,12 +13,13 @@ type Payloads = EventPayloads & DirectPayloads;
 type Topic = keyof Payloads;
 
 // How a frame reaches a query's cache: every entry, the entry its first argument names, the record it names (by id,
-// or by the key a link opened it with), or a patch written from the payload with no request.
+// or by the key a link opened it with), or a patch written from the payload with no request. again is set when the frame
+// is followed a second time (client-core/liveReplay.ts), so a patch must hold when it is applied twice.
 type Refresh<T extends Topic> =
   | "all"
   | { key: (payload: Payloads[T]) => unknown }
   | { record: (payload: Payloads[T]) => unknown }
-  | { patch: (client: QueryClient, payload: Payloads[T]) => void };
+  | { patch: (client: QueryClient, payload: Payloads[T], again: boolean) => void };
 
 type Refreshes = { [T in Topic]?: Refresh<T> };
 
@@ -34,7 +35,7 @@ type LooseRefresh =
   | "all"
   | { key: (payload: never) => unknown }
   | { record: (payload: never) => unknown }
-  | { patch: (client: QueryClient, payload: never) => void };
+  | { patch: (client: QueryClient, payload: never, again: boolean) => void };
 
 interface LiveQuery {
   key: string;
@@ -68,9 +69,9 @@ const pick = (field: (payload: never) => unknown, payload: unknown): string | un
   }
 };
 
-export const applyRefresh = (client: QueryClient, key: string, refresh: LooseRefresh, payload: unknown) => {
+export const applyRefresh = (client: QueryClient, key: string, refresh: LooseRefresh, payload: unknown, again = false) => {
   if (refresh === "all") return void client.invalidateQueries({ queryKey: [key] });
-  if ("patch" in refresh) return refresh.patch(client, payload as never);
+  if ("patch" in refresh) return refresh.patch(client, payload as never, again);
   if ("key" in refresh) {
     const scope = pick(refresh.key, payload);
     return void client.invalidateQueries({ queryKey: scope ? [key, scope] : [key] });

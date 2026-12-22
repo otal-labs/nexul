@@ -167,6 +167,21 @@ describe("LiveEventsClient", () => {
     expect(onReconnect).toHaveBeenCalledTimes(2);
   });
 
+  it("fires onReconnect when the first try fails, whether the address or the handshake refuses", async () => {
+    const onReconnect = vi.fn();
+    const address = vi.fn().mockRejectedValueOnce(new Error("no connection")).mockResolvedValue("ws://test");
+    new LiveEventsClient(address, { wsFactory: factory, onReconnect }).connect();
+    await vi.advanceTimersByTimeAsync(1000);
+    sockets[0]?.open();
+    expect(onReconnect).toHaveBeenCalledTimes(1);
+
+    new LiveEventsClient("ws://test", { wsFactory: factory, onReconnect }).connect();
+    sockets[1]?.closeFromServer();
+    vi.advanceTimersByTime(1000);
+    sockets[2]?.open();
+    expect(onReconnect).toHaveBeenCalledTimes(2);
+  });
+
   it("fires onDrop when the server drops the socket, never when the app closes it", () => {
     const onDrop = vi.fn();
     const dropping = new LiveEventsClient("ws://test", { wsFactory: factory, onDrop });

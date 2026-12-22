@@ -3,7 +3,7 @@ import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } f
 import type { PlayRunStats } from "@nexul/client-core/playRunStats";
 import type { AnswerValue } from "@nexul/client-core/question";
 import { requires } from "@nexul/client-core/requires";
-import { isTrailActive, mergeLiveStep, type TrailState } from "@nexul/client-core/trail";
+import { isTrailActive, mergeLiveSteps, type TrailState } from "@nexul/client-core/trail";
 
 import { api } from "@/api/client";
 import { meQuery, useFetchMe } from "@/hooks/AuthHooks";
@@ -71,7 +71,7 @@ const trailQuery = defineQuery({
   refreshes: {
     "play.run": {
       patch: (client, frame) =>
-        void client.setQueryData<Trail>([getTrailKey, frame.trail_id], (trail) => trail && applyRunFrame(trail, frame, mergeLiveStep(trail.activity, frame.activity))),
+        void client.setQueryData<Trail>([getTrailKey, frame.trail_id], (trail) => trail && applyRunFrame(trail, frame, mergeLiveSteps(trail.activity, frame.activity ? [frame.activity] : []))),
     },
   },
 });

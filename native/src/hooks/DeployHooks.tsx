@@ -9,6 +9,7 @@ import type { Deploy, DeployLogLine } from "@/models/Stack";
 
 export const getDeployKey = "getDeploy";
 export const getDeployLogKey = "getDeployLog";
+const getDeployLogTailKey = "getDeployLogTail";
 
 const deployQuery = defineQuery({
   key: getDeployKey,
@@ -19,13 +20,16 @@ const deployQuery = defineQuery({
 export const useFetchDeploy = (id: string | undefined) => useQuery({ ...deployQuery.options(id), enabled: !!id });
 
 // An open log fetches only the lines after its newest one, up to four batches a second; a closed one loads whole on open.
-const appendDeployLog = async (client: QueryClient, id: string | undefined) => {
+const appendDeployLog = async (client: QueryClient, id: string | undefined, again: boolean) => {
   if (!id) return client.invalidateQueries({ queryKey: [getDeployLogKey] });
   const queryKey = [getDeployLogKey, id];
   const cached = client.getQueryData<DeployLogLine[]>(queryKey);
   if (!cached || !client.getQueryCache().find({ queryKey, exact: true })?.isActive()) return client.invalidateQueries({ queryKey, exact: true });
+  const after = lastLogSeq(cached);
+  const readTail = () => api.get<DeployLogLine[]>(`/api/deploys/${id}/log?after=${after}`);
   try {
-    const added = await api.get<DeployLogLine[]>(`/api/deploys/${id}/log?after=${lastLogSeq(cached)}`);
+    // Frames followed again arrive together, so they share one request.
+    const added = await (again ? client.fetchQuery({ queryKey: [getDeployLogTailKey, id, after], queryFn: readTail, staleTime: 0, gcTime: 0 }) : readTail());
     client.setQueryData<DeployLogLine[]>(queryKey, (lines) => appendLogLines(lines ?? [], added));
   } catch {
     await client.invalidateQueries({ queryKey, exact: true });
@@ -36,7 +40,7 @@ const appendDeployLog = async (client: QueryClient, id: string | undefined) => {
 const deployLogQuery = defineQuery({
   key: getDeployLogKey,
   fetch: (id: string | undefined) => api.get<DeployLogLine[]>(`/api/deploys/${id}/log`),
-  refreshes: { "deploy.updated": { patch: (client, p) => void appendDeployLog(client, p.id) } },
+  refreshes: { "deploy.updated": { patch: (client, p, again) => void appendDeployLog(client, p.id, again) } },
 });
 
 export const useFetchDeployLog = (id: string | undefined) => useQuery({ ...deployLogQuery.options(id), enabled: !!id });
