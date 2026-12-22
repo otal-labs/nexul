@@ -129,12 +129,12 @@ func LimitBody(maxBytes int64, next http.Handler) http.Handler {
 // Message is the text WriteError would send for err, "internal error" for one that is not a known sentinel; for a
 // result that carries a failure per item.
 func Message(err error) string {
-	_, _, message := mapSentinel(err)
+	_, _, message := Answer(err)
 	return message
 }
 
 func mapError(err error) (status int, code, message string) {
-	status, code, message = mapSentinel(err)
+	status, code, message = Answer(err)
 	var coded *apperrs.Coded
 	if status != http.StatusInternalServerError && errors.As(err, &coded) {
 		code = coded.Code
@@ -142,21 +142,26 @@ func mapError(err error) (status int, code, message string) {
 	return status, code, message
 }
 
-func mapSentinel(err error) (status int, code, message string) {
+// Answer is the status, code and text a failure is answered with by its class, 500 and "internal error" for one that has
+// none: the one mapping the HTTP gateway and the MCP adapter share, so neither hides a cause the other gives.
+func Answer(err error) (status int, code, message string) {
 	switch {
 	case errors.Is(err, apperrs.ErrNotFound):
 		return http.StatusNotFound, "NOT_FOUND", withoutClasses(err)
 	case errors.Is(err, apperrs.ErrConflict):
 		return http.StatusConflict, "CONFLICT", withoutClasses(err)
+	case errors.As(err, new(*apperrs.RefusedElsewhereError)):
+		return http.StatusForbidden, "FORBIDDEN", withoutClasses(err)
 	case errors.Is(err, apperrs.ErrUnauthorized):
 		return http.StatusUnauthorized, "UNAUTHORIZED", withoutClasses(err)
 	case errors.Is(err, apperrs.ErrForbidden):
 		return http.StatusForbidden, "FORBIDDEN", withoutClasses(err)
 	case errors.Is(err, apperrs.ErrInvalid):
 		return http.StatusBadRequest, "INVALID", withoutClasses(err)
-	case errors.Is(err, apperrs.ErrRateLimited), errors.Is(err, apperrs.ErrRetryable):
-		status, code, message, _ := Retry(err)
-		return status, code, message
+	case errors.Is(err, apperrs.ErrRateLimited):
+		return http.StatusTooManyRequests, "RATE_LIMITED", withoutClasses(err)
+	case errors.Is(err, apperrs.ErrRetryable):
+		return http.StatusServiceUnavailable, "RETRYABLE", withoutClasses(err)
 	case errors.Is(err, ErrTooLarge):
 		return http.StatusRequestEntityTooLarge, "TOO_LARGE", ErrTooLarge.Error()
 	case errors.Is(err, ErrBodyCut):
@@ -166,18 +171,6 @@ func mapSentinel(err error) (status int, code, message string) {
 	default:
 		return http.StatusInternalServerError, "INTERNAL", "internal error"
 	}
-}
-
-// Retry is how a failure worth retrying later is answered, a rate limit (429) or an outside service that did not
-// answer (503), and false for any other: the one mapping the HTTP gateway and the MCP adapter both answer it with.
-func Retry(err error) (status int, code, message string, ok bool) {
-	switch {
-	case errors.Is(err, apperrs.ErrRateLimited):
-		return http.StatusTooManyRequests, "RATE_LIMITED", withoutClasses(err), true
-	case errors.Is(err, apperrs.ErrRetryable):
-		return http.StatusServiceUnavailable, "RETRYABLE", withoutClasses(err), true
-	}
-	return 0, "", "", false
 }
 
 // ClientAddr is the client's IP: the peer's, or the one TrustProxies read from a trusted proxy's header.

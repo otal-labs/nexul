@@ -43,6 +43,21 @@ func (e *RetryAfterError) Error() string {
 
 func (e *RetryAfterError) Unwrap() []error { return []error{ErrRetryable, e.Err} }
 
+// RefusedElsewhereError is another service refusing the credential Nexul holds for it. It matches ErrUnauthorized, so a
+// caller can read a fresh credential and try again; an adapter answers it as forbidden, since a 401 signs the person
+// out of Nexul.
+type RefusedElsewhereError struct {
+	Service string
+	// Reason is the service's own words, "" when it gave none.
+	Reason string
+}
+
+func (e *RefusedElsewhereError) Error() string {
+	return strings.TrimSuffix(e.Service+" refused Nexul's request: "+e.Reason, ": ")
+}
+
+func (e *RefusedElsewhereError) Unwrap() error { return ErrUnauthorized }
+
 // Coded is an error carrying a stable machine code adapters report instead of the sentinel's generic one.
 type Coded struct {
 	Code string
