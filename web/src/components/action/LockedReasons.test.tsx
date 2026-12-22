@@ -9,6 +9,7 @@ import { api } from "@/api/client";
 import { BoardCreateMenu } from "@/components/board/BoardCreateMenu";
 import { TicketPropertiesPanel } from "@/components/ticket/TicketPropertiesPanel";
 import { TicketStatus, type Ticket } from "@/models/Ticket";
+import { useEmptyPropertiesStore } from "@/stores/emptyPropertiesStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asReader, settle } from "@/test/viewer";
 import { makeTicket } from "@/test/makeTicket";
@@ -61,6 +62,7 @@ const surfaces: Surface[] = [
 
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1", selectedProjectId: "p-1" });
+  useEmptyPropertiesStore.setState({ open: { "u-viewer": true } });
   vi.mocked(api.get).mockImplementation(
     asReader({ showLocked: true, permissions: ["tickets:read", "projects:read"] }, (url: string) => (url === "/api/ticket-types" ? ticketTypes : [])),
   );

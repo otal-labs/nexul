@@ -64,7 +64,7 @@ export const GoalRunsBar = ({ ticket, goal }: GoalRunsBarProps) => {
         )}
       </div>
       {approval && play && (
-        <label htmlFor="goal-opt-in" className="flex items-center justify-between gap-2 py-1">
+        <label htmlFor="goal-opt-in" className="flex w-fit items-center gap-3 py-1">
           <span>Always run {play.label} on my computer for sub-tickets I develop</span>
           <Switch id="goal-opt-in" checked={goal.opted_in} disabled={optIn.isPending} onCheckedChange={(on) => optIn.mutate({ play_id: play.id, on })} />
         </label>

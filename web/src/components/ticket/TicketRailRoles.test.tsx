@@ -10,6 +10,7 @@ import { TicketLinksSection } from "@/components/ticket/TicketLinksSection";
 import { TicketPropertiesPanel } from "@/components/ticket/TicketPropertiesPanel";
 import { TicketTestSection } from "@/components/ticket/TicketTestSection";
 import type { Ticket } from "@/models/Ticket";
+import { useEmptyPropertiesStore } from "@/stores/emptyPropertiesStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asViewer, memberWho } from "@/test/viewer";
 import { renderWithClient } from "@/test/renderWithClient";
@@ -90,6 +91,7 @@ const controls = [
 describe("a ticket's rail for a member who may read it and not write it", () => {
   beforeEach(() => {
     useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
+    useEmptyPropertiesStore.setState({ open: { "u-viewer": true } });
     vi.mocked(api.get).mockReset();
   });
 

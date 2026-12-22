@@ -39,7 +39,8 @@ const PANE: TicketPageLayout = {
 
 // Ticket and Notes scroll as one page with the rail, so the wheel moves the whole ticket wherever the pointer sits.
 const PAGE_BODY: TicketBodyLayout = {
-  body: "scroll-edge grid min-h-0 flex-1 grid-rows-[auto_max-content_minmax(max-content,1fr)] overflow-y-auto @min-[52rem]/main:-mt-6 @min-[52rem]/main:grid-cols-[minmax(0,1fr)_21rem] @min-[68rem]/main:grid-cols-[minmax(0,1fr)_24rem] @min-[52rem]/main:grid-rows-[minmax(max-content,1fr)] @min-[52rem]/main:gap-x-10",
+  // The 8px bleed is what a row's hover fill and a linked row's edge need, or the scroller cuts them.
+  body: "scroll-edge -mx-2 px-2 grid min-h-0 flex-1 grid-rows-[auto_max-content_minmax(max-content,1fr)] overflow-y-auto @min-[52rem]/main:-mt-6 @min-[52rem]/main:grid-cols-[minmax(0,1fr)_21rem] @min-[68rem]/main:grid-cols-[minmax(0,1fr)_24rem] @min-[52rem]/main:grid-rows-[minmax(max-content,1fr)] @min-[52rem]/main:gap-x-10",
   rail: "row-start-2 hidden min-w-0 @min-[52rem]/main:col-start-2 @min-[52rem]/main:row-start-1 @min-[52rem]/main:block @min-[52rem]/main:border-b-0 @min-[52rem]/main:border-l @min-[52rem]/main:border-border @min-[52rem]/main:pt-6 @min-[52rem]/main:pl-6",
   railScroll: "-mx-2 pt-3 pb-6 @min-[52rem]/main:mx-0 @min-[52rem]/main:-mt-3 @min-[52rem]/main:pt-[22.5px]",
   tabs: "row-start-3 min-w-0 @min-[52rem]/main:col-start-1 @min-[52rem]/main:row-start-1 @min-[52rem]/main:pt-6",

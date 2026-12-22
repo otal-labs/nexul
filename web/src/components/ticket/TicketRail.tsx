@@ -1,9 +1,7 @@
 import { ReviewPanel } from "@/components/codereview/ReviewPanel";
-import { TicketPipelineSection } from "@/components/pipeline/TicketPipelineSection";
 import { DecisionsCheckNotice } from "@/components/play/DecisionsCheckNotice";
 import { PlaysRailSection } from "@/components/play/PlaysRailSection";
 import { TrailSection } from "@/components/play/TrailSection";
-import { AttemptsSection } from "@/components/ticket/AttemptsSection";
 import { DevelopmentSection } from "@/components/ticket/DevelopmentSection";
 import { TicketAttachmentsSection } from "@/components/ticket/TicketAttachmentsSection";
 import { TicketBugsSection } from "@/components/ticket/TicketBugsSection";
@@ -37,11 +35,9 @@ export const TicketRail = ({ ticket, workspaceId, onTransition, onSetType, onAdd
     <TicketEvidenceSection ticketId={ticket.id} />
     <TicketTestSection ticket={ticket} />
     <PlaysRailSection ticket={ticket} />
-    <TicketPipelineSection ticket={ticket} />
     <DecisionsCheckNotice ticketId={ticket.id} />
     <TicketAttachmentsSection ticketId={ticket.id} projectId={ticket.project_id} workspaceId={workspaceId} />
     <TicketBugsSection ticket={ticket} />
-    <AttemptsSection ticketId={ticket.id} workspaceId={workspaceId} />
     {workspaceId !== "" && (
       <TrailSection
         workspaceId={workspaceId}

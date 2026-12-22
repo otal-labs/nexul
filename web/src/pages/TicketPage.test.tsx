@@ -392,6 +392,20 @@ describe("TicketPage sections", () => {
     const properties = rail.indexOf("Properties");
     expect(rail.slice(properties, properties + 5)).toEqual(["Properties", "Links", "Development", "Testing", "Plays"]);
   });
+
+  it("holds the pipeline under the body, and marks the Ticket tab while its gate waits on the viewer", async () => {
+    const run = {
+      id: "pr-1", pipeline_id: "pl-1", name: "Plan and build", ticket_id: "t-1", person_id: "u-1", step: 0, state: "waiting", log: [], rev: 1, started_at: "", can_decide: true,
+      steps: [{ kind: "gate", name: "Read the plan" }],
+    };
+    mockTicket({ "/api/plays/pipeline-runs": { run }, "/api/auth/me": { user: { id: "u-1", login: "alice", name: "Alice" } } });
+    renderPage();
+
+    const body = await screen.findByRole("tabpanel", { name: /Ticket/ });
+    expect(await within(body).findByRole("heading", { name: "Pipeline" })).toBeInTheDocument();
+    expect(within(body).getByText("Read the plan")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Ticket.*a gate waits for your decision/ })).toBeInTheDocument();
+  });
 });
 
 describe("TicketPage delete", () => {

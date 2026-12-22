@@ -47,7 +47,7 @@ For a hard ticket, pick **2** or **3** under **Attempts** in the run dialog befo
 
 Each attempt starts from scratch, on an agent thread, a worktree and a branch of its own, named like `ref-12-attempt-a1b2c3-1`, with what you picked in the dialog. It is told to open its own pull request, not to merge it, and to leave the ticket in its column. It isn't told that there are others, though an agent that reads the ticket's links can come across an earlier one.
 
-The ticket's **Attempts** section shows each one's state, how long it took and its pull request, and opens its run. A failed attempt goes on to the next. Stopping one, cancelling a queued one, or a ticket that is done, starts no more. Neither does merging in a ticket a stranger wrote, since you haven't read it here: press again to go on. Until the last one has started, no assigned play, pipeline or goal run takes the ticket in between.
+The **Attempts** section below the ticket's description shows each one's state, how long it took and its pull request, and opens its run. A failed attempt goes on to the next. Stopping one, cancelling a queued one, or a ticket that is done, starts no more. Neither does merging in a ticket a stranger wrote, since you haven't read it here: press again to go on. Until the last one has started, no assigned play, pipeline or goal run takes the ticket in between.
 
 Once an attempt you like has ended, press **Keep** beside it:
 

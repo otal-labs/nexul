@@ -145,11 +145,12 @@ describe("TicketLinksSection", () => {
     expect(await screen.findByText("Port the list to mobile.")).toBeInTheDocument();
   });
 
-  it("locks the × beside a sub-ticket merged into another ticket, whose own links wait for its un-merge", async () => {
-    mockApi({ ...emptySet, children: [{ ...linked("t-3", 3, "login timeout", true), merged: true }, linked("t-4", 4, "retry")] });
+  it("says how many sub-tickets are done, and leaves their list to the ticket's body", async () => {
+    mockApi({ ...emptySet, children: [linked("t-3", 3, "login timeout", true), linked("t-4", 4, "retry")] });
     renderSection();
-    expect(await screen.findByRole("button", { name: "Remove link to BKS-3" })).toHaveAccessibleDescription("BKS-3 is merged into another ticket. Un-merge it first.");
-    expect(screen.getByRole("button", { name: "Remove link to BKS-4" })).not.toHaveAttribute("aria-disabled");
+    expect(await screen.findByText("Sub-tickets · 1 of 2 done")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /BKS-3/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("No links yet.")).not.toBeInTheDocument();
   });
 
   it("locks what a merged ticket's links refuse, says why, and leaves un-merge and the links others hold", async () => {
