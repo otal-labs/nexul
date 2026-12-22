@@ -82,6 +82,26 @@ func (s Server) Check(ctx context.Context) error {
 	return c.Quit()
 }
 
+// Reply is a send the server answered no to once it had let the sender in, so it is about this mail. Any other error of a
+// send says only that the server could not be used, and nothing about the mail.
+type Reply struct {
+	// Final is a 5xx reply: the same mail gets the same answer again. A 4xx one asks for a later try.
+	Final bool
+	err   error
+}
+
+func (r *Reply) Error() string { return r.err.Error() }
+func (r *Reply) Unwrap() error { return r.err }
+
+func answered(step string, err error) error {
+	err = fmt.Errorf("smtp %s: %w", step, err)
+	var code *textproto.Error
+	if errors.As(err, &code) {
+		return &Reply{Final: code.Code >= 500, err: err}
+	}
+	return err
+}
+
 // Send delivers one message.
 func (s Server) Send(ctx context.Context, m Message) error {
 	from, err := netmail.ParseAddress(s.From)
@@ -102,22 +122,23 @@ func (s Server) Send(ctx context.Context, m Message) error {
 	}
 	defer closeQuietly(c)
 	if err := c.Mail(from.Address); err != nil {
-		return fmt.Errorf("smtp mail from: %w", err)
+		return answered("mail from", err)
 	}
 	if err := c.Rcpt(to.Address); err != nil {
-		return fmt.Errorf("smtp rcpt to: %w", err)
+		return answered("rcpt to", err)
 	}
 	w, err := c.Data()
 	if err != nil {
-		return fmt.Errorf("smtp data: %w", err)
+		return answered("data", err)
 	}
 	if _, err := w.Write(body); err != nil {
 		return fmt.Errorf("smtp write: %w", err)
 	}
 	if err := w.Close(); err != nil {
-		return fmt.Errorf("smtp end data: %w", err)
+		return answered("end data", err)
 	}
-	return c.Quit()
+	_ = c.Quit() //nolint:errcheck // the server has taken the mail; an error here would have it sent twice
+	return nil
 }
 
 // open connects, with TLS from the start on port 465 and through STARTTLS otherwise, and signs in.

@@ -3,6 +3,7 @@ package mailtest
 
 import (
 	"bufio"
+	"cmp"
 	"net"
 	"strconv"
 	"strings"
@@ -22,7 +23,9 @@ type Sink struct {
 	Port int
 	mu   sync.Mutex
 	got  []Mail
-	wg   sync.WaitGroup
+	// answers is what a recipient gets instead of 250, by address.
+	answers map[string]string
+	wg      sync.WaitGroup
 }
 
 // Start listens on loopback until the test ends.
@@ -55,6 +58,16 @@ func (s *Sink) Fields(from string) map[string]string {
 	return map[string]string{"host": s.Host, "port": strconv.Itoa(s.Port), "username": "alice", "password": "sink-secret", "from": from}
 }
 
+// Answer has the server say line, such as "451 try later", to mail for to; an empty line takes it again.
+func (s *Sink) Answer(to, line string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.answers == nil {
+		s.answers = map[string]string{}
+	}
+	s.answers[to] = line
+}
+
 // Mails is every mail taken so far.
 func (s *Sink) Mails() []Mail {
 	s.mu.Lock()
@@ -81,7 +94,10 @@ func (s *Sink) serve(conn net.Conn) {
 			say("235 ok")
 		case strings.HasPrefix(cmd, "RCPT TO:"):
 			to = strings.Trim(strings.TrimSpace(line)[len("RCPT TO:"):], "<>")
-			say("250 ok")
+			s.mu.Lock()
+			line := s.answers[to]
+			s.mu.Unlock()
+			say(cmp.Or(line, "250 ok"))
 		case cmd == "DATA":
 			say("354 go on")
 			var data strings.Builder

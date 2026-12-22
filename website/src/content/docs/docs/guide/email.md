@@ -37,7 +37,7 @@ Each person decides for themselves under **Settings → Notifications**, or in t
 - **Send**: **Off** (the default), **Mentions only**, or **Everything** that lands in your inbox.
 - **Address**: where it goes. Nexul doesn't know your address from a GitHub sign-in, so type it here.
 
-An inbox item still unread 15 minutes after it arrived is mailed once, with any others waiting, in one mail. The mail lists each item's title and links to your inbox; it never carries a ticket's or a doc's text. Reading an item before the 15 minutes are up keeps it out of the mail. Turning this on never mails what was already in your inbox.
+An inbox item still unread 15 minutes after it arrived is mailed once, with any others waiting, in one mail. The mail lists each item's title and links to your inbox; it never carries a ticket's or a doc's text. Reading an item before the 15 minutes are up keeps it out of the mail. If your mail server can't be reached or asks to try later, Nexul tries again after 5 minutes, then less often, up to once an hour; a mail it refuses for good isn't sent again. Turning this on never mails what was already in your inbox.
 
 Every one of these mails has a link to stop them. It opens a page with a **Stop these emails** button, which works without signing in, so whoever the mail reached can turn it off. Changing your address makes the old link stop working. An address that unsubscribed is never mailed again: nobody can set it for these mails afterwards.
 
