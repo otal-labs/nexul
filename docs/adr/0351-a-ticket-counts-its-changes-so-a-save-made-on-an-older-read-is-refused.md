@@ -20,6 +20,7 @@ Decision: `tickets.revision` starts at 1, goes up with each change, is returned 
   never held. A guard test reads every query and fails on one that updates a ticket and neither counts nor says why.
 - **An answer carries the revision after the caller's own change**, one past the one it read, not the stored one. When
   another write landed between the two, the caller never saw it, and its next save is refused instead of hiding it.
+  `ticket_update` reads the ticket again at its end and answers with that body and its revision together.
 - **Opt in, as before.** A client that sends neither field saves as it did. `expected_updated_at` stays for the clients
   that send it, the phone app among them.
 

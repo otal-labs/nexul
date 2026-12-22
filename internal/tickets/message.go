@@ -221,6 +221,7 @@ func (s *Service) copyFiles(ctx context.Context, t *Ticket, m SourceMessage) err
 		return err
 	}
 	t.Body = body
+	t.Revision++
 	return nil
 }
 
