@@ -69,7 +69,7 @@ The switch on a row turns a destination off and on. **Edit** changes its name, U
 
 ## Who can do what
 
-Reading the list and the log takes `destinations:read`; adding, changing, testing, rotating and deleting take `destinations:write`. The Owner role holds both. Give them to other roles on the workspace's **Access** page.
+Reading the list and the log takes `destinations:read`; adding, changing, testing, rotating and deleting take `destinations:write`. Adding, changing and rotating must also be done signed in as yourself, never with a token. The Owner role holds both. Give them to other roles on the workspace's **Access** page.
 
 ## On the phone
 
@@ -77,4 +77,4 @@ Reading the list and the log takes `destinations:read`; adding, changing, testin
 
 ## Over MCP
 
-`notification_list` with `workspace_id` and `destinations: true` lists a workspace's destinations, each with its last send, and with `destination_id` that destination's last 50 sends. `workspace_update` takes one of `add_destination` (`name`, `kind`, `url`, `events`, optional `project_id` and, for a webhook, `secret`), `update_destination` (with `rotate_secret`), `test_destination` or `remove_destination` per call. A URL is never returned; a signing secret Nexul makes comes back once, as `new_secret`, in the answer of the call that made it. An app signed in through the browser can't be handed one: it passes its own `secret`, and rotating is done on the web page or with a personal access token.
+`notification_list` with `workspace_id` and `destinations: true` lists a workspace's destinations, each with its last send, and with `destination_id` that destination's last 50 sends. `workspace_update` takes `test_destination` or `remove_destination`, one per call. A URL is never returned. Where alerts go is a person's decision, so adding a destination and changing its URL, events, project or secret take your own signed-in session: `add_destination` and `update_destination` are refused for every agent, and the same routes refuse a personal access token.
