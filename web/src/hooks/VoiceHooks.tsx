@@ -106,5 +106,9 @@ interface OccupancyChangedPayload {
 }
 
 export const voiceFollower: LiveFollower = {
-  "voice.occupancy.changed": (p: OccupancyChangedPayload) => useVoiceOccupancyStore.getState().setChannel(p.conversation_id, p.occupants),
+  // The fetch fills the store, so the cached copy is patched too: a frame that lands during one is then followed again after it.
+  "voice.occupancy.changed": ({ conversation_id: id, occupants }: OccupancyChangedPayload, { client }) => {
+    client.setQueryData<VoiceOccupancy>([getVoiceOccupancyKey], (known) => known && { ...known, [id]: occupants });
+    useVoiceOccupancyStore.getState().setChannel(id, occupants);
+  },
 };

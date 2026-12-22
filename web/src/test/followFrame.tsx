@@ -11,7 +11,7 @@ export const followFrame = async (follower: LiveFollower, topic: string, payload
   const follow = follower[topic];
   if (!follow) throw new Error(`the follower does not follow ${topic}`);
   const navigate = vi.fn();
-  await follow(payload as never, { client, navigate, location });
+  await follow(payload as never, { client, navigate, location, again: false });
   return { navigate };
 };
 

@@ -344,12 +344,14 @@ export const useDocRunState = (projectId: string, docId: string): TrailState | u
 export const trailFollower: LiveFollower = {
   // Activity only moves the store, and a memory read refetches the run too; a state change refetches the run, its target's
   // and its play's runs, its project's active set, the switcher's running counts, and the plays list whose rows read the play's run health.
-  "play.run": (run: RunFrame & RunPlace, { client }) => {
+  "play.run": (run: RunFrame & RunPlace, { client, again }) => {
     const previous = usePlayRunStore.getState().frames[run.trail_id]?.state;
-    usePlayRunStore.getState().applyFrame(run);
+    // The store took this frame the first time and may hold a later one, so a second follow only refetches.
+    if (!again) usePlayRunStore.getState().applyFrame(run);
+    const sameState = !again && previous === run.state;
     const readMemory = run.activity !== null && isMemoryRead(run.activity);
-    if (previous === run.state && readMemory) return client.invalidateQueries({ queryKey: [getTrailKey, run.trail_id], exact: true });
-    if (previous === run.state) return;
+    if (sameState && readMemory) return client.invalidateQueries({ queryKey: [getTrailKey, run.trail_id], exact: true });
+    if (sameState) return;
     return Promise.all([
       client.invalidateQueries({ queryKey: [getTrailsKey, run.target_type, run.target_id] }),
       client.invalidateQueries({ queryKey: [getTrailKey, run.trail_id], exact: true }),

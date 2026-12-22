@@ -3,6 +3,7 @@ import { type QueryClient, type QueryFilters, useQueryClient } from "@tanstack/r
 import { useLocation, useNavigate } from "react-router";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
+import { createLiveReplay, type LiveReplay, refetchEverything } from "@nexul/client-core/liveReplay";
 import { LiveEventsClient, type LiveEventsClientOptions, type ServerFrame } from "@nexul/client-core/liveSocket";
 import type { SocketAddress } from "@nexul/client-core/socketAddress";
 
@@ -84,7 +85,7 @@ import { followEach, type Live, type LiveFollower } from "@/lib/live";
 import { approvalFollower } from "@/hooks/ApprovalHooks";
 
 const viewersOwnChange = ({ user_id: userID }: { user_id?: string }, { client }: Live) =>
-  !!userID && userID === client.getQueryData<MeResponse>([getMeKey])?.user.id && client.invalidateQueries();
+  !!userID && userID === client.getQueryData<MeResponse>([getMeKey])?.user.id && refetchEverything(client);
 
 // The viewer's permissions that myRole matches are refetched with /api/auth/me, and every open read only if they moved.
 const refetchHeld = async (client: QueryClient, myRole: QueryFilters) => {
@@ -92,7 +93,7 @@ const refetchHeld = async (client: QueryClient, myRole: QueryFilters) => {
   const before = held();
   await Promise.all([client.refetchQueries(myRole), client.refetchQueries({ queryKey: [getMeKey] })]);
   if (held() === before) return;
-  await client.invalidateQueries();
+  await refetchEverything(client);
 };
 
 // Every read is checked on the server, so once the viewer's permissions move, all open reads refetch through those checks.
@@ -193,11 +194,15 @@ for (const follower of followers) {
 
 export const followedTopics: ReadonlySet<string> = new Set(routes.keys());
 
-const dispatch = (live: () => Live) => (frame: ServerFrame) => {
+type Router = Pick<Live, "navigate" | "location">;
+
+const dispatch = (replay: LiveReplay<QueryClient>, router: () => Router) => (frame: ServerFrame) => {
   const follows = routes.get(frame.topic);
   if (!follows) return;
-  const context = live();
-  for (const follow of follows) void follow(frame.payload as never, context);
+  replay.follow((client, again) => {
+    const live = { client, again, ...router() };
+    for (const follow of follows) void follow(frame.payload as never, live);
+  });
 };
 
 export const useLiveEvents = (url: string | SocketAddress | null, opts: LiveEventsClientOptions = {}) => {
@@ -219,15 +224,17 @@ export const useLiveEvents = (url: string | SocketAddress | null, opts: LiveEven
       onReconnect: () => {
         optsRef.current.onReconnect?.();
         void notifyIfServerUpdated(client);
-        void client.invalidateQueries();
+        void refetchEverything(client);
       },
       // A restart drops the socket first, so an open tab shows the start's progress before any read of its fails.
       onDrop: () => void pollServerStart(client),
     });
-    const unsubscribe = events.subscribe(dispatch(() => ({ client, ...routerRef.current })));
+    const replay = createLiveReplay(client);
+    const unsubscribe = events.subscribe(dispatch(replay, () => routerRef.current));
     events.connect();
     return () => {
       unsubscribe();
+      replay.stop();
       events.close();
     };
   }, [url, client]);
