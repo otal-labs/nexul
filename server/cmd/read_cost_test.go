@@ -6,6 +6,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -198,7 +199,9 @@ type costed struct {
 // costedServer is the whole server over a database whose every table can grow, with its people signed in.
 func costedServer(t *testing.T) *costed {
 	t.Helper()
-	p := newAccessProbe(t)
+	ctx, stopLoops := context.WithCancel(t.Context())
+	defer stopLoops()
+	p := accessProbeUntil(ctx, t)
 	migrated.PlantsBrokenRows(t) // a clone copies its row's place, state and version, which no two rows share
 	grow(t, p.f, 1)
 	var play string
@@ -211,6 +214,13 @@ func costedServer(t *testing.T) *costed {
 	// Someone still on the other single sign-on protocol.
 	_, err = p.f.db.ExecContext(t.Context(), `UPDATE user_identities SET provider = 'saml' WHERE user_id = ?`, uCopier)
 	require.NoError(t, err)
+	// Rows made up from the schema are due, expired or unsent, so a loop still running would send or delete them while
+	// the test counts. An event not sent yet is kept by every sweep, and so is each clone of one.
+	require.Eventually(t, func() bool {
+		var unsent int
+		return p.f.db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM outbox WHERE published = 0`).Scan(&unsent) == nil && unsent == 0
+	}, loopWait, 5*time.Millisecond, "the relay sends what the setup wrote")
+	stopLoops()
 	h := p.h
 	p.h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.ServeHTTP(w, r.WithContext(testutil.Counted(r.Context())))
@@ -228,6 +238,9 @@ func costedServer(t *testing.T) *costed {
 		require.NoError(t, err)
 		p.tokens[user] = session
 	}
+	// The relay that would send the sign-ins' events is stopped.
+	_, err = p.f.db.ExecContext(t.Context(), `UPDATE outbox SET published = 1`)
+	require.NoError(t, err)
 	calls := map[string]*rate.Limiter{}
 	for _, user := range []string{uOwner, uReader, uCloner, uManager} {
 		calls[user] = rate.NewLimiter(10, 38)

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"io"
@@ -67,7 +68,12 @@ func routerOver(t *testing.T, db *sql.DB) (http.Handler, *storage.Store, *coreSe
 // routerWith is routerOver with the config adjusted first, for a test of a setting.
 func routerWith(t *testing.T, db *sql.DB, adjust func(*config.Config)) (http.Handler, *storage.Store, *coreServices) {
 	t.Helper()
-	ctx := t.Context()
+	return routerUntil(t.Context(), t, db, adjust)
+}
+
+// routerUntil is routerWith whose background loops and event handling end with ctx.
+func routerUntil(ctx context.Context, t *testing.T, db *sql.DB, adjust func(*config.Config)) (http.Handler, *storage.Store, *coreServices) {
+	t.Helper()
 	key := []byte("0123456789abcdef0123456789abcdef")
 	store := storage.New(db, key)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
