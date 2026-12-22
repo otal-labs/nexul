@@ -23,7 +23,7 @@ func childPID(t *testing.T, file string) int {
 	t.Helper()
 	var pid int
 	eventually(t, 5*time.Second, func() bool {
-		data, _ := os.ReadFile(file) //nolint:errcheck // absent until the script gets there
+		data, _ := os.ReadFile(file)                           //nolint:errcheck // absent until the script gets there
 		pid, _ = strconv.Atoi(strings.TrimSpace(string(data))) //nolint:errcheck // half written is not there yet
 		return pid > 0
 	})
