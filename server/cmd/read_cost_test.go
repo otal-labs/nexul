@@ -36,15 +36,18 @@ const readClones = 51
 // joined is how many more workspaces the callers are put in.
 const joined = 8
 
-// readCost is what one read took: the statements it ran and the rows they handed back.
-type readCost struct{ status, statements, rows int }
+// longerBy is how many bytes a clone may add to a tool's answer before the answer counts as growing.
+const longerBy = 20
+
+// readCost is what one read took: the statements it ran, the rows they handed back and the bytes it answered.
+type readCost struct{ status, statements, rows, bytes int }
 
 // costLine is one row of testdata/read_cost.txt: what a read adds per clone of every row, or why it has no number.
 type costLine struct{ cost, why string }
 
 // TestReads_CostTheSameWhateverTheInstanceHolds grows every table at once and asks each GET route and each read-only tool
 // at n and at 3n rows, as an Owner and as a member whose access is checked per project: the statements and the rows are
-// the same, or grow by what testdata/read_cost.txt lists with why.
+// the same, or grow by what testdata/read_cost.txt lists with why. A tool's answer stays as long as it was, too.
 func TestReads_CostTheSameWhateverTheInstanceHolds(t *testing.T) {
 	t.Parallel()
 	listed := readCostLines(t)
@@ -116,6 +119,7 @@ func TestReads_CostTheSameWhateverTheInstanceHolds(t *testing.T) {
 // rows stop there and round to 0, while a statement per row of that page still shows between the few rows and n.
 func growth(read string, few, small, large []map[string]readCost) string {
 	var statements, rows int
+	var longer string
 	for i := range large {
 		b, c := small[i][read], large[i][read]
 		statements = max(statements, perClone(c.statements-b.statements, 2*readClones))
@@ -123,8 +127,12 @@ func growth(read string, few, small, large []map[string]readCost) string {
 			statements = max(statements, perClone(b.statements-a.statements, readClones))
 		}
 		rows = max(rows, (c.rows-b.rows+readClones)/(2*readClones))
+		// What a tool answers goes into an agent's context; ids and counts alone grow by a few bytes.
+		if strings.HasPrefix(read, "tool ") && c.bytes-b.bytes > 2*readClones*longerBy {
+			longer = " longer"
+		}
 	}
-	return fmt.Sprintf("%d %d", statements, rows)
+	return fmt.Sprintf("%d %d%s", statements, rows, longer)
 }
 
 // perWorkspace is the statements a read adds for each workspace the caller joins.
@@ -297,7 +305,7 @@ func (p *costed) ask(read, user string) readCost {
 	p.st.Reset()
 	if kind != "tool" {
 		rec := callAPI(p.t, p.h, kind, p.g.request(name), p.tokens[user], "")
-		return readCost{rec.Code, int(p.st.Count()), int(p.st.Rows())}
+		return readCost{rec.Code, int(p.st.Count()), int(p.st.Rows()), rec.Body.Len()}
 	}
 	tool, _, _ := strings.Cut(name, ":")
 	require.NoError(p.t, p.calls[user].Wait(p.t.Context()))
@@ -306,7 +314,7 @@ func (p *costed) ask(read, user string) readCost {
 	if strings.Contains(rec.Body.String(), `"isError":true`) {
 		status = http.StatusBadRequest
 	}
-	return readCost{status, int(p.st.Count()), int(p.st.Rows())}
+	return readCost{status, int(p.st.Count()), int(p.st.Rows()), rec.Body.Len()}
 }
 
 func callMCP(t *testing.T, h http.Handler, token, method, tool, args string) *httptest.ResponseRecorder {

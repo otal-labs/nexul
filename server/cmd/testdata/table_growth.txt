@@ -1,0 +1,203 @@
+# How each table's growth ends (table_growth_test.go): "one" row for good; "one-per" row of the tables its key names;
+# "person": people write the rows and can remove them; "swept" by age, which the test proves; "deleted:<query>" by the
+# query that drops them; "kept": the server adds rows nobody asked for one by one and nothing removes them.
+allowlist person # someone adds each one and can delete or archive it
+attachments person # someone adds each one and can delete or archive it
+audit_chain_checkpoint one # where the purged part of the audit chain ends
+audit_log swept # kept 45 days, or as long as the audit setting says
+audit_settings one # settings
+audit_stream_deliveries swept # goes with its audit row
+automation_cursors one-per # one per automation
+automation_host_credentials kept # one per time a host enrolled
+automation_host_enrollment_codes deleted:PruneAutomationHostEnrollmentCodes # each new code drops the expired ones
+automation_hosts person # someone adds each one and can delete or archive it
+automation_runs swept # kept 30 days
+automations person # someone adds each one and can delete or archive it
+automation_secrets person # someone adds each one and can delete or archive it
+automation_steps swept # kept 30 days
+automation_versions person # one per version its author pushed
+auto_plays person # someone adds each one and can delete or archive it
+auto_play_sweeps kept # one per firing of a schedule, for its digest
+auto_run_caps one-per # one per workspace
+backups person # someone sets how many are kept; the oldest file and its row go past that
+backup_settings one # settings
+booking_pages person # someone adds each one and can delete or archive it
+bookings kept # one per meeting a visitor booked, through the public gate
+botwebhooks person # someone adds each one and can delete or archive it
+calendar_feeds one-per # one per person
+categories person # someone adds each one and can delete or archive it
+ci_reports deleted:PruneCIReports # each report drops the old ones
+ci_report_tokens one-per # one per project
+ci_test_runs deleted:PruneCITestRuns # each report drops the old ones
+code_review_checks one-per # one per check a pull request runs, replaced by each report
+code_reviews kept # one per pull request linked, with its last state
+collab_sessions one-per # one per doc, or per folder shared
+collab_updates deleted:DeleteCollabUpdatesASnapshotHolds # a snapshot drops what it covers
+connect_codes deleted:DeleteConnectCodesByUser # a new code replaces the person's last
+connector_app_config one-per # one per connector registered in code
+connector_credentials one-per # one per connector registered in code
+conversation_participants one-per # one per person in each
+conversations person # someone adds each one and can delete or archive it
+conversation_unread_state one-per # one per person in each
+dead_letters kept # one per event a consumer gave up on, until someone replays or discards it
+deploy_log_lines swept # kept 45 days
+deploys kept # the stack's history; the log lines go after 45 days
+dns_access_service_token one # settings
+dns_exposures person # someone adds each one and can delete or archive it
+dns_gateways person # someone adds each one and can delete or archive it
+dns_service_hostnames person # someone adds each one and can delete or archive it
+dns_trials kept # one per gateway or exposure tried
+dns_trial_settings one # settings
+dns_tunnels person # someone adds each one and can delete or archive it
+doc_change_requests person # someone adds each one and can delete or archive it
+doc_clarification_questions kept # the questions of those rounds
+doc_clarification_rounds kept # one per round a person started on a doc
+doc_folders person # someone adds each one and can delete or archive it
+doc_publications one-per # one per doc, or per folder shared
+docs person # someone adds each one and can delete or archive it
+doc_settles deleted:DeleteDueDocSettles # goes as it is sent
+docs_git_mirrors one-per # one per project
+doc_share_links person # someone adds each one and can delete or archive it
+doc_versions deleted:PruneDocVersions # each save keeps the newest
+doc_watchers one-per # one per person in each
+email_channel_inbound kept # one per mail posted to a channel, so it posts once
+email_inbound kept # one per mail that filed a ticket, so it files once
+email_inbound_drops one-per # one per project
+email_preferences one-per # one per person
+email_project_addresses one-per # one per project
+email_reply_tokens deleted:DeleteExpiredEmailReplyTokens # each new token drops the expired ones
+email_settings one # settings
+email_unsubscribed kept # one per address that asked for no more mail
+error_dsns person # someone adds each one and can delete or archive it
+error_groups swept # kept until unseen for crashintake.Retention
+error_rate_episodes kept # one per stretch of errors, for the stack's page
+feedback_boards person # someone adds each one and can delete or archive it
+feedback_comments kept # one per comment a visitor sent, through the public gate
+feedback_requests kept # one per request a visitor sent, through the public gate
+feedback_votes kept # one per visitor and request, through the public gate
+github_comment_links kept # one per issue comment synced
+github_comment_pushes deleted:DeleteCommentPush # goes as it is sent
+github_installation_workspaces one-per # one per repository and workspace it is assigned to
+github_issue_links kept # one per issue synced
+github_issue_pushes deleted:DeleteIssuePush # goes as it is sent
+github_issue_sync person # someone adds each one and can delete or archive it
+github_manifest_requests deleted:DeleteExpiredGitHubManifests # each new request drops the expired ones
+github_user_links one-per # one per person
+import_items kept # one per record an import read
+imports person # someone adds each one and can delete or archive it
+import_source_ids kept # one per record an import brought in, so the next import of the same source skips it
+instance_branding one # settings
+instance_settings one # settings
+instance_templates person # someone adds each one and can delete or archive it
+instance_upgrades kept # one per upgrade of the instance
+intake_forms person # someone adds each one and can delete or archive it
+integration_deliveries kept # one per event sent to an installed integration; a sweep of finished ones after 45 days is proposed
+integration_installs person # someone adds each one and can delete or archive it
+integration_subscriptions person # someone adds each one and can delete or archive it
+integration_tokens person # someone adds each one and can delete or archive it
+interview_answers person # someone adds each one and can delete or archive it
+interview_sources person # someone adds each one and can delete or archive it
+interview_templates one-per # one per workspace
+invitation_grants person # someone adds each one and can delete or archive it
+invitation_mails kept # one per invitation mailed
+invitation_oauth_handoffs kept # one per sign-in begun from an invitation link
+invitations person # someone adds each one and can delete or archive it
+label_colors person # someone adds each one and can delete or archive it
+license_key one # settings
+license_settings one # settings
+machine_metrics deleted:PruneMachineMetrics # each sample drops the old ones
+machines person # someone adds each one and can delete or archive it
+meeting_invitees person # someone adds each one and can delete or archive it
+meetings person # someone adds each one and can delete or archive it
+member_roles one-per # one per person in each
+memories person # someone adds each one and can delete or archive it
+memory_proposals kept # at most one per ticket that failed
+memory_review_projects one-per # one per project
+memory_versions deleted:PruneMemoryVersions # each save keeps the newest
+message_reactions person # someone adds each one and can delete or archive it
+messages person # someone adds each one and can delete or archive it
+notification_deliveries swept # kept 30 days once finished
+notification_destinations person # someone adds each one and can delete or archive it
+notifications swept # kept 90 days once read, 180 unread
+oauth_clients deleted:DeleteUngrantedOAuthClients # each registration drops the ones nobody granted
+outbox swept # kept 45 days
+pairing_computers person # someone adds each one and can delete or archive it
+pairing_move_notices one-per # one per person
+pairing_order_shares one-per # one per person, project and computer
+pairing_project_checkouts one-per # one per person, project and computer
+pairing_project_computers one-per # one per person, project and computer
+pairing_project_links one-per # one per person, project and computer
+pairing_provider_setups one-per # one per person, project and computer
+pairing_setup_turns deleted:DeletePairingSetupTurnsForProvider # a new turn replaces the provider's last
+pairing_user_defaults one-per # one per person
+pending_stack_teardowns deleted:DeletePendingStackTeardown # goes once the runner has it
+permission_overwrites person # someone adds each one and can delete or archive it
+personal_access_tokens kept # one per token made, revoked ones included: the audit log names them
+play_breakers one-per # one per play and target
+play_changes deleted:PrunePlayChanges # each save keeps the newest
+play_instruction_versions deleted:PrunePlayInstructionVersions # each save keeps the newest
+play_queue kept # what was queued, skipped or refused, for the ticket and the play's page
+plays person # someone adds each one and can delete or archive it
+play_trace_settings one # settings
+play_trails kept # a run's record with its transcript, opened from the ticket or doc it ran on
+private_network_settings one # settings
+processed_events swept # kept 45 days
+project_exports kept # one per export a person asked for; its file goes after a day
+project_repos person # someone adds each one and can delete or archive it
+projects person # someone adds each one and can delete or archive it
+releases person # someone adds each one and can delete or archive it
+release_tickets one-per # one per ticket
+roles person # someone adds each one and can delete or archive it
+runner_credentials kept # one per time a runner enrolled
+runner_enrollment_codes deleted:PruneRunnerEnrollmentCodes # each new code drops the expired ones
+runners person # someone adds each one and can delete or archive it
+runner_shell_jobs kept # one per command run on a machine or computer; its output is emptied after shelljob.OutputRetention
+saml_requests deleted:DeleteExpiredSAMLRequests # each new request drops the expired ones
+saml_settings one # settings
+scheduled_messages deleted:ScheduledMessageDeleteSent # goes as it is sent, unless it repeats
+secret_findings kept # one per secret found in a repository, resolved ones included
+secret_scans one-per # one per repository of a project
+service_outages kept # one per stretch down, for the status page
+services one-per # a container of a stack, replaced by each deploy
+service_stats deleted:PruneServiceStats # each sample drops the old ones
+sessions deleted:DeleteExpiredSessions # a sign-in drops the person's expired ones
+setup_codes deleted:DeleteSetupCodes # setup ends them all
+shipped_digests one-per # one per person
+sso_expected_links one-per # one per person
+sso_grants one-per # one per person
+sso_settings one # settings
+stack_check_episodes kept # one per failed stretch of a check, for the status page
+stack_checks person # someone adds each one and can delete or archive it
+stack_crash_tickets one-per # one per crashing service of a stack
+stack_ownership one-per # one per stack
+stack_request_minutes deleted:PruneStackRequestMinutes # each count drops the old ones
+stack_runbooks one-per # one per pair of them
+stacks person # someone adds each one and can delete or archive it
+stack_unwatchers one-per # one per person in each
+statuses person # someone adds each one and can delete or archive it
+status_page_notes person # someone adds each one and can delete or archive it
+status_pages person # someone adds each one and can delete or archive it
+status_page_stacks one-per # one per pair of them
+ticket_branch_links kept # one per branch a ticket is linked to
+ticket_changes deleted:PruneTicketChanges # each change keeps the newest
+ticket_description_versions deleted:PruneTicketDescriptionVersions # each save keeps the newest
+ticket_due_reminders one-per # one per ticket
+ticket_evidence kept # a test's result on the ticket, its pictures counted against the file cap
+ticket_labels person # someone adds each one and can delete or archive it
+ticket_links person # someone adds each one and can delete or archive it
+ticket_merges person # someone adds each one and can delete or archive it
+ticket_pr_links kept # one per pull request a ticket is linked to
+ticket_pr_reviews kept # one per pull request head a review play commented on
+tickets person # someone adds each one and can delete or archive it
+ticket_types person # someone adds each one and can delete or archive it
+ticket_views person # someone adds each one and can delete or archive it
+tool_approvals kept # one per call a person was asked to allow
+topology one-per # one per environment name
+trail_memory_reads kept # which memories each run read, for the run's page
+user_identities one-per # one per person in each
+user_passkeys person # someone adds each one and can delete or archive it
+users person # someone adds each one and can delete or archive it
+welcome_step_states one-per # one per person in each
+workspace_invites person # someone adds each one and can delete or archive it
+workspace_members one-per # one per person in each
+workspaces person # someone adds each one and can delete or archive it
