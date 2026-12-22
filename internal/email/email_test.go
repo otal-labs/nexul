@@ -693,10 +693,10 @@ func TestSend_AMailThatWentIsWrittenDownThoughTheServerStops(t *testing.T) {
 	assert.Contains(t, strings.Join(f.outbox(t), "\n"), "mail.sent")
 }
 
-// TestSend_ARefusedFeedbackMailNamesNoStrangerInItsEvent: automations of whoever reads accounts hear mail.failed, and a
-// feedback board promises its visitors that nobody is shown their address.
-func TestSend_ARefusedFeedbackMailNamesNoStrangerInItsEvent(t *testing.T) {
-	for _, kind := range []string{"feedback_sign_in", "feedback_shipped"} {
+// TestSend_ARefusedMailNamesNobodyInItsEvent: automations of whoever reads accounts hear mail.failed, and no page shows
+// them any of these addresses: a visitor's, an invited person's, or the one a member gave for their own mail.
+func TestSend_ARefusedMailNamesNobodyInItsEvent(t *testing.T) {
+	for _, kind := range []string{"feedback_sign_in", "feedback_shipped", "booking", "invitation", "missed", "test"} {
 		f := newFixture(t)
 		f.mailing(t, email.LevelAll)
 		f.sink.Answer("bob@example.com", "550 5.1.1 <Bob@example.com>: bob unknown")

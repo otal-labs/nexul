@@ -8052,7 +8052,7 @@
       },
       "error": {
         "type": "string",
-        "description": "Why the server refused it or could not be reached, on mail.failed. It can quote the address, which is cut out of the feedback board kinds."
+        "description": "Why the server refused it or could not be reached, on mail.failed, with every address in its answer cut out."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -8102,7 +8102,7 @@
       },
       "error": {
         "type": "string",
-        "description": "Why the server refused it or could not be reached, on mail.failed. It can quote the address, which is cut out of the feedback board kinds."
+        "description": "Why the server refused it or could not be reached, on mail.failed, with every address in its answer cut out."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

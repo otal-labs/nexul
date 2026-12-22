@@ -167,7 +167,7 @@ var automationRules = map[string]automationRule{
 	"review.checks_changed":           reviewEvent,
 }
 
-// failedMailFrame reaches the person mailed and whoever reads accounts: the mail server's answer can quote the address.
+// failedMailFrame reaches the person mailed and whoever reads accounts: it says whose mail failed.
 var failedMailFrame = perPerson(func(ctx context.Context, a liveAudience, p userPayload) bool {
 	return p.UserID != "" && p.UserID == actorID(ctx) || passes(ctx, a.access.RequireAnywhere(ctx, permissions.AccountsRead))
 })

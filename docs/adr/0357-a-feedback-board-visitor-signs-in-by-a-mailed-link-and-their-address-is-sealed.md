@@ -74,6 +74,9 @@ origin.
 which can quote the address, to whoever holds `accounts:read` and, for a missed-item mail, its own person, and to their
 automations. That is unchanged here.
 
+Amended on 22 December 2026: every kind loses the address now. No page or tool shows it to anyone but the person who typed
+it, who still gets the server's whole answer to their own request.
+
 Rejected: showing addresses to the team (nobody asked, and it can be added), a password or an account (a stranger's
 password to guard), keeping the asked-for address before it is proven, and one-click unsubscribe on opening the link (mail
 scanners open links).

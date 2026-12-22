@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	netmail "net/mail"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -186,15 +185,12 @@ func (s *Service) Send(ctx context.Context, m mail.Message) error {
 // errNotSent is deliver's error when a mail did not go; a mail.Undelivered under it is about the mail itself.
 var errNotSent = errors.New("the SMTP server did not take the mail")
 
-// strangersMail are the kinds that go to someone with no account, who was told nobody is shown their address.
-var strangersMail = []string{"feedback_sign_in", "feedback_shipped"}
-
 // recordWait bounds writing down a send, which goes on when the server is told to stop: a mail that went and is not
 // written down is sent again.
 const recordWait = 10 * time.Second
 
-// deliver sends m and records mail.sent or mail.failed without its text. The mail server's answer in mail.failed can
-// quote the address, but for strangersMail.
+// deliver sends m and records mail.sent or mail.failed without its text or its address, which the mail server's answer
+// can quote: automations hear mail.failed, and no page shows anyone else who a mail of any kind went to.
 func (s *Service) deliver(ctx context.Context, m mail.Message, userID string) error {
 	fields, err := s.cfg.Connector.Fields(ctx)
 	if errors.Is(err, apperrs.ErrNotFound) {
@@ -218,12 +214,9 @@ func (s *Service) deliver(ctx context.Context, m mail.Message, userID string) er
 	sendErr := server.Send(ctx, m)
 	topic, failure := TopicMailSent, ""
 	if sendErr != nil {
-		topic, ev.Error = TopicMailFailed, sendErr.Error()
-		failure = withoutAddresses(ev.Error, m.To)
+		failure = withoutAddresses(sendErr.Error(), m.To)
+		topic, ev.Error = TopicMailFailed, failure
 		s.cfg.Logger.Warn("mail not sent", "kind", m.Kind, "message_id", ev.MessageID, "error", failure)
-		if slices.Contains(strangersMail, m.Kind) {
-			ev.Error = failure
-		}
 	}
 	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordWait)
 	defer cancel()
