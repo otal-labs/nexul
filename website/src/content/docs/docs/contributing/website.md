@@ -67,7 +67,10 @@ adds its content-signals block in front of the file rather than replacing it.
 `public/install.sh` (Linux and macOS) and `public/install.ps1` (Windows) are
 served directly at the site root. They only download the `nexul` binary, check
 its checksum and run `nexul install`; everything else lives in the binary
-(`internal/install/`). Run `bun run test` before changing `install.sh`.
+(`internal/install/`). `runner`, `automations` and `computer` have the same pair
+of files: each hands over to the install script to add a runner, an
+automations host or a computer. `bun run test` runs these scripts against a
+fake release; run it after changing one.
 
 ## Styling
 
@@ -115,11 +118,13 @@ The hero's beam is one fragment shader, `src/lib/beam.ts`, with plain WebGL:
 a shaft of light that falls onto the board's frame, flares above it and runs
 along its top edge and down its right side, in drifting ember haze. The canvas
 is screen-blended over the hero, so it only adds light. Below 1024px the shaft
-lands further right and starts under the header, so it stays clear of the
+lands further left and starts under the header, so it stays clear of the
 copy. It pauses off screen and in a hidden tab and is never started under
 reduced motion; before it draws, without WebGL and under reduced motion, a CSS
 beam drawn off the frame itself (`.hero-frame::before` and `::after`) stands
-in. The scroll reveals are in `src/lib/home-motion.ts`.
+in. Behind it, `src/lib/smoke.ts` is a small fluid simulation: a mouse moving
+over the hero stirs ember smoke. Touch screens and reduced motion get none. The
+scroll reveals are in `src/lib/home-motion.ts`.
 
 Fonts are bundled locally. Inter and JetBrains Mono come from their
 `@fontsource-variable` packages. The display face is one file,

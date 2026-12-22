@@ -10,14 +10,15 @@ source everywhere.
 
 ## The split
 
-- Everything **outside `ee/`** is **AGPL-3.0-or-later**. Anyone can run it,
+- Everything **outside `ee/` and `web/src/ee/`** is **AGPL-3.0-or-later**. Anyone can run it,
   modify it, and self-host it at any company size, as long as they honor the
   AGPL — including publishing modifications if you offer a modified copy of
   the software over a network.
-- Everything **inside `ee/`** is under a commercial license (`ee/LICENSE.md`).
+- Everything **inside `ee/` and `web/src/ee/`** is under a commercial license (`ee/LICENSE.md`).
   That code is public so you can read and patch it, but running it in
   production needs a valid Nexul subscription. It holds the license key
-  check, single sign-on and branding, which a per-instance key unlocks:
+  check, single sign-on, branding, and the audit log's longer retention and
+  streaming, which a per-instance key unlocks:
   see [Enterprise license](/docs/guide/enterprise-license/).
 
 ## Contributing

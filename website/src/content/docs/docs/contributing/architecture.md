@@ -7,8 +7,8 @@ sidebar:
 
 Nexul is one Go module (`github.com/otal-labs/nexul`) that builds the
 `nexul-server`, `nexul-runner` and `nexul` (install and upgrade) binaries. The
-repository also contains a React web app, a thin Electron desktop shell, a
-TypeScript SDK with its own Bun CLI, and a small automations host compiled into
+repository also contains a React web app, an Expo phone app, a thin Electron
+desktop shell, a TypeScript SDK with its own Bun CLI, and a small automations host compiled into
 `nexul-automations`. Keeping these surfaces in one repository
 makes the seams between them explicit.
 
@@ -17,10 +17,13 @@ makes the seams between them explicit.
 Business logic lives under `internal/<domain>/`, one directory per bounded
 context — `tickets`, `deploy`, `docs`, `topology`, and so on. A domain owns
 its model, its storage interface, its use-cases, and the events it produces
-and consumes, and it never imports another domain directly. Most domains
-follow a five-file shape: `model.go`, `repo.go`, `usecase.go`, `handler.go`,
-`events.go`. Domains with no events yet, or a thinner shape, are exempt until
-they need it. See [Repository layout](/docs/contributing/repository-layout/)
+and consumes. It does not import another domain: a test in
+`internal/platform/boundaries` fails on a new import between domains, and
+lists the few that already exist. Most domains follow a five-file shape:
+`model.go`, `repo.go`, `usecase.go`, `handler.go`, `events.go`, with an
+`mcp.go` beside the handler when the domain has MCP tools. Domains with no
+events yet, or a thinner shape, are exempt until they need it. The enterprise
+domains live in `ee/` and follow the same shape. See [Repository layout](/docs/contributing/repository-layout/)
 for the full directory map.
 
 ## Two adapters, one use-case layer
@@ -81,7 +84,8 @@ connection token and otherwise stays out of the way.
 
 `sdk/` is the TypeScript package automations are written against. It contains
 the API client, generated event types, config schema, testing surface, and a
-Bun CLI with `nexul init`, `nexul dev`, `nexul push`, and `nexul pull`.
+Bun CLI with `nexul init`, `nexul dev`, `nexul push`, `nexul pull` and
+`nexul types`.
 `automations/` is the automations host: a small service that runs the
 automations placed on it. Every instance installs one named `instance` for the
 Default automations, and more can be installed on other machines.
