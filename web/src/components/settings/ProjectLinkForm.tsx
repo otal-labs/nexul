@@ -38,7 +38,7 @@ export const ProjectLinkForm = ({ projectId, projectName, link, onSaved }: Proje
   const form = useForm<ProjectLinkFormData>({ defaultValues: projectLinkFormValues(link), resolver: zodResolver(ProjectLinkFormSchema) });
   const ids = useWatch({ control: form.control, name: "computers" });
   const modelComputer = useModelComputerId(ids);
-  useAutoSaveForm(form, async (values) => projectLinkFormValues(await setLink.mutateAsync(values)), onSaved);
+  useAutoSaveForm(form, projectLinkFormValues(link), async (values) => projectLinkFormValues(await setLink.mutateAsync(values)), onSaved);
 
   const onReset = async () => {
     const ok = await confirm({
