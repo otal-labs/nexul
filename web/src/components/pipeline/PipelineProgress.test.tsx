@@ -64,3 +64,17 @@ it("offers running a stopped step again only to the person whose computer it use
   renderWithClient(<PipelineProgress run={stopped} projectId="p-1" />);
   expect(screen.getByRole("button", { name: "Run it again on my computer" })).toBeInTheDocument();
 });
+
+it("says why a step's run waits in the queue instead of showing it as running", async () => {
+  const running = run({ steps: [{ kind: "play", name: "Plan", play_id: "pl-1" }], step: 0, state: "running", log: [] });
+  const item = { id: "q-1", target_type: "ticket", target_id: "t-1", play_id: "pl-1", person_id: "u-alice", priority: "normal", status: "queued", queued_at: "2026-12-22T10:00:00Z", waiting_on: [], reason: "no_computer_ready" };
+  mocks.get.mockResolvedValue({ data: { items: [item], breakers: [] } });
+  const { unmount } = renderWithClient(<PipelineProgress run={running} projectId="p-1" />);
+  expect(await screen.findByRole("img", { name: "Queued" })).toBeInTheDocument();
+  expect(screen.getByText("Queued: none of their computers can take it")).toBeInTheDocument();
+  expect(screen.queryByRole("img", { name: "Running" })).not.toBeInTheDocument();
+  unmount();
+  mocks.get.mockResolvedValue({ data: { items: [{ ...item, status: "started" }], breakers: [] } });
+  renderWithClient(<PipelineProgress run={running} projectId="p-1" />);
+  expect(await screen.findByRole("img", { name: "Running" })).toBeInTheDocument();
+});

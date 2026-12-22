@@ -8,7 +8,9 @@ import { SendBackDialog } from "@/components/pipeline/SendBackDialog";
 import { Button } from "@/components/ui/button";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useCancelPipeline, useDecideGate, useResumePipeline } from "@/hooks/PipelineHooks";
+import { useFetchPlayQueue } from "@/hooks/PlayQueueHooks";
 import { usePersonNamer } from "@/hooks/usePersonNamer";
+import { waitingRuns } from "@/utils/PlayQueueUtility";
 
 interface PipelineProgressProps {
   run: PipelineRun;
@@ -28,6 +30,8 @@ export const PipelineProgress = ({ run, projectId }: PipelineProgressProps) => {
   const decide = useDecideGate(run);
   const resume = useResumePipeline(run);
   const cancel = useCancelPipeline(run);
+  const { data: queue } = useFetchPlayQueue("ticket", run.state === "running" ? run.ticket_id : "");
+  const queued = waitingRuns(queue).find((it) => it.person_id === run.person_id && it.play_id === run.steps[run.step]?.play_id);
   const [sendingBack, setSendingBack] = useState(false);
   const mine = me?.user.id === run.person_id;
   const busy = decide.isPending || resume.isPending || cancel.isPending;
@@ -41,7 +45,7 @@ export const PipelineProgress = ({ run, projectId }: PipelineProgressProps) => {
       <ol aria-label={`Steps of ${run.name}`} className="space-y-1.5">
         {run.steps.map((step, i) => (
           // A pipeline's steps never move while it is on a ticket.
-          <PipelineStepRow key={i} run={run} step={step} index={i} />
+          <PipelineStepRow key={i} run={run} step={step} index={i} queued={i === run.step ? queued : undefined} />
         ))}
       </ol>
       {pipelineOpen(run) && (
