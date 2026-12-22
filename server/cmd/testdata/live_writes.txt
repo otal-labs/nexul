@@ -315,6 +315,13 @@ DELETE /api/plays/goals/{goalID} live play.goal_updated
 PUT /api/plays/goals/{goalID} live play.goal_updated
 DELETE /api/plays/goals/{goalID}/pieces/{ticketID} live play.goal_updated
 PUT /api/plays/goals/{goalID}/pieces/{ticketID} live play.goal_updated
+POST /api/plays/pipeline-runs live pipeline.run_updated
+POST /api/plays/pipeline-runs/{runID}/cancel live pipeline.run_updated
+POST /api/plays/pipeline-runs/{runID}/decision live pipeline.run_updated
+POST /api/plays/pipeline-runs/{runID}/resume live pipeline.run_updated
+POST /api/plays/pipelines live pipeline.changed
+DELETE /api/plays/pipelines/{pipelineID} live pipeline.changed
+PUT /api/plays/pipelines/{pipelineID} live pipeline.changed
 POST /api/plays/queue live play.queued
 POST /api/plays/queue/{itemID}/cancel live play.queue_updated
 PATCH /api/plays/runs/{trailID} live play.run

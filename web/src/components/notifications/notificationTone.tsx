@@ -22,6 +22,8 @@ export const notificationToneText: Partial<Record<NotificationKind, string>> = {
   [NotificationKind.PlayRunWaiting]: "text-warning",
   [NotificationKind.TicketDueSoon]: "text-warning",
   [NotificationKind.ApprovalRequested]: "text-warning",
+  [NotificationKind.PipelineGate]: "text-warning",
+  [NotificationKind.PipelineSentBack]: "text-warning",
   [NotificationKind.SecretsFound]: "text-destructive",
   [NotificationKind.DocsMirrorFailed]: "text-destructive",
   [NotificationKind.AgentAsked]: "text-warning",

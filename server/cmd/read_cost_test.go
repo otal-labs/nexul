@@ -369,6 +369,7 @@ var toolArgs = map[string]string{
 	"message_list":              `{"conversation_id":"{conversations}"}`,
 	"permission_overwrite_list": `{"resource_type":"project","resource_id":"project-general"}`,
 	"play_list":                 `{"workspace_id":"workspace-default"}`,
+	"pipeline_list":             `{"workspace_id":"workspace-default"}`,
 	"project_get":               `{"id":"project-general"}`,
 	"project_list":              `{"workspace_id":"workspace-default"}`,
 	"stack_get":                 `{"id":"{stacks}"}`,

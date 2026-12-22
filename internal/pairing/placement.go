@@ -398,7 +398,7 @@ func takesNo(c Computer, req RunRequest) (string, PassOverReason) {
 	}
 	shared := c.UserID != req.UserID
 	if req.OwnOnly && shared {
-		return " is shared with you, and a goal's pieces run only on your own computers", PassOverNoAutoPlays
+		return " is shared with you, and a goal's pieces and a pipeline's steps run only on your own computers", PassOverNoAutoPlays
 	}
 	if c.AutoPlaysOff && (req.Auto || req.Assigned && shared) {
 		return " takes no auto plays", PassOverNoAutoPlays

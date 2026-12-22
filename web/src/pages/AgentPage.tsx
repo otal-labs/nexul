@@ -5,6 +5,7 @@ import { AgentTabs } from "@/components/agent/AgentTabs";
 import { PlayTabFeed } from "@/components/agent/PlayTabFeed";
 import { Container } from "@/components/Container";
 import { NoDataDisplay } from "@/components/NoDataDisplay";
+import { PipelinesSection } from "@/components/pipeline/PipelinesSection";
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { agentTabPath, isAgentTab } from "@/models/Agent";
@@ -25,6 +26,7 @@ export const AgentPage = () => {
           <AgentTabs active={tab} />
           {can && !can("plays") && <NoDataDisplay message="You can't read plays here" />}
           {can?.("plays") && <PlayTabFeed tab={tab} />}
+          {can?.("plays") && tab === "ticket" && <PipelinesSection />}
         </div>
       )}
     </Container>

@@ -203,8 +203,10 @@ var toolRules = map[string]ToolRule{
 			// A dry run saves and starts nothing, whatever else it names (ADR 0252).
 			return when(!a.is("dry_run", "true") && a.given("instructions", "edits", "revert_to_version", "toolset", "writes_memories", "add_auto_plays", "update_auto_plays"), "play_run")
 		}},
-	"play_delete": {Class: Plain},
-	"play_run":    {Class: Always, Why: "starts an agent with the instructions the caller writes."},
+	"play_delete":     {Class: Plain},
+	"pipeline_update": {Class: Always, Why: "decides what runs, in what order and past which gates, on the computer of whoever starts it."},
+	"pipeline_delete": {Class: Plain},
+	"play_run":        {Class: Always, Why: "starts an agent with the instructions the caller writes."},
 	"trail_update": {Class: Mapped, Why: "continuing a run steers an agent; resetting a loop breaker lets a play run " +
 		"by itself again, which a run acting as its person could do for itself (ADR 0242).",
 		AskedWith: []string{"reset_breaker"},

@@ -54,6 +54,11 @@ func NewQueueRig(playsRepo Repo, trails TrailRepo, queue QueueRepo, workspaceID,
 	return q
 }
 
+// SetPipelines wires the store pipelines are kept in and who holds a gate's role.
+func (q *QueueRig) SetPipelines(p PipelineRepo, roles RoleReader) {
+	q.Runner.pipelines, q.Runner.roles = p, roles
+}
+
 // SetGoals wires the store split goals' approvals are kept in, and lets everyone granted approve one.
 func (q *QueueRig) SetGoals(g GoalRepo) {
 	q.Runner.goals = g
@@ -186,6 +191,11 @@ func (q *QueueRig) Grant(userID string) {
 	q.perm.grants[userID] = []permissions.Action{permissions.PlaysRead, permissions.PlaysRun}
 }
 
+// GrantAlso adds actions to userID's grants.
+func (q *QueueRig) GrantAlso(userID string, actions ...permissions.Action) {
+	q.perm.grants[userID] = append(q.perm.grants[userID], actions...)
+}
+
 // GrantWrite adds autoplays:write to userID's grants.
 func (q *QueueRig) GrantWrite(userID string) {
 	q.perm.grants[userID] = append(q.perm.grants[userID], permissions.AutoplaysWrite)
@@ -259,6 +269,13 @@ func (q *QueueRig) CountRunningWith(runsAtOnce int, running func(ctx context.Con
 
 // Refuse makes every computer refuse with reason, such as setup_required; "" answers again.
 func (q *QueueRig) Refuse(reason string) { q.harness.refuse(reason) }
+
+// FailStarts has every start fail with err, which is no refusal of a computer's.
+func (q *QueueRig) FailStarts(err error) {
+	q.harness.mu.Lock()
+	defer q.harness.mu.Unlock()
+	q.harness.broken = err
+}
 
 // ComputersGone removes or unshares the computers, as pairing then answers a rule that names only them.
 func (q *QueueRig) ComputersGone(ids ...string) {
@@ -361,6 +378,7 @@ type switchableHarness struct {
 	next       func()
 	last       HarnessChoice
 	gone       []string
+	broken     error
 }
 
 func (h *switchableHarness) lastChoice() HarnessChoice {
@@ -401,6 +419,9 @@ func (h *switchableHarness) ResolveTarget(_ context.Context, userID, _ string, c
 	h.last = choice
 	if ids := choice.ComputerRule.IDs; len(ids) > 0 && !slices.ContainsFunc(ids, func(id string) bool { return !slices.Contains(h.gone, id) }) {
 		return HarnessChoice{}, fmt.Errorf("%w: every computer the auto play's computer rule names was removed or is no longer shared", apperrs.ErrInvalid)
+	}
+	if h.broken != nil {
+		return HarnessChoice{}, h.broken
 	}
 	computerID := cmp.Or(choice.ComputerID, "c-"+userID)
 	if h.reason != "" {

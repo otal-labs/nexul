@@ -303,6 +303,9 @@ type RunnerConfig struct {
 	Retrospectives Retrospectives
 	// Goals is optional; nil queues no split goal's pieces.
 	Goals GoalRepo
+	// Pipelines and Roles are optional; without both a workspace has no pipelines.
+	Pipelines PipelineRepo
+	Roles     RoleReader
 	// Checkouts is optional; nil names every project source with no checkout on the run's computer.
 	Checkouts Checkouts
 	// Background is optional; nil means no ticket shows harness work left running past its turn.
@@ -336,6 +339,8 @@ type Runner struct {
 	releases  ReleaseNotes
 	retros    Retrospectives
 	goals     GoalRepo
+	pipelines PipelineRepo
+	roles     RoleReader
 	projects  ProjectLookup
 	harness   HarnessResolver
 	memories  MemoryReader
@@ -404,7 +409,7 @@ func NewRunner(cfg RunnerConfig) *Runner {
 		cfg.Answers = redactedAnswers{cfg.Answers}
 	}
 	return &Runner{
-		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, releases: cfg.Releases, retros: cfg.Retrospectives, goals: cfg.Goals, projects: cfg.Projects,
+		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, releases: cfg.Releases, retros: cfg.Retrospectives, goals: cfg.Goals, pipelines: cfg.Pipelines, roles: cfg.Roles, projects: cfg.Projects,
 		harness: cfg.Harness, memories: cfg.Memories, threads: redactedThreads{cfg.Threads}, turns: cfg.Turns,
 		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts,
 		pulls: cfg.PullRequests, stacks: cfg.Stacks,

@@ -82,6 +82,8 @@ type QueueItem struct {
 	OwnDevice bool `json:"-"`
 	// GoalID is the split goal whose approval queued the run; empty for any other (ADR 0344).
 	GoalID string `json:"-"`
+	// PipelineRunID is the pipeline whose step the run is; empty for any other (ADR 0391).
+	PipelineRunID string `json:"-"`
 }
 
 // Queue is a target's auto runs as its page shows them: every item newest first, and what stops them.

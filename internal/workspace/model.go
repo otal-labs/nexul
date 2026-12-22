@@ -319,7 +319,11 @@ const (
 	// KindOnCallOver is what a page's notice turns into once the stack is back.
 	KindOnCallOver Kind = "stack.on_call_over"
 	// KindOnCallAssigned tells someone a role put them on call for a project, and from when.
-	KindOnCallAssigned   Kind = "stack.on_call_assigned"
+	KindOnCallAssigned Kind = "stack.on_call_assigned"
+	// KindPipelineGate asks whoever may decide a pipeline's gate; KindPipelineSentBack tells the person whose computer its
+	// plays run on that work waits for them to start it again (ADR 0391).
+	KindPipelineGate     Kind = "pipeline.gate_waiting"
+	KindPipelineSentBack Kind = "pipeline.sent_back"
 	KindMeetingInvited   Kind = "meeting.invited"
 	KindMeetingCancelled Kind = "meeting.cancelled"
 	KindMeetingReminder  Kind = "meeting.reminder"

@@ -28,6 +28,10 @@ export const NotificationKind = {
   OnCallOver: "stack.on_call_over",
   // A role put the viewer on call for a project.
   OnCallAssigned: "stack.on_call_assigned",
+  // A pipeline on a ticket waits at a gate the viewer may decide.
+  PipelineGate: "pipeline.gate_waiting",
+  // Someone sent the work of the viewer's pipeline back; it runs again once they start it.
+  PipelineSentBack: "pipeline.sent_back",
   MeetingInvited: "meeting.invited",
   MeetingCancelled: "meeting.cancelled",
   MeetingReminder: "meeting.reminder",

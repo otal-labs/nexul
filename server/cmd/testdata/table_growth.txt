@@ -142,6 +142,8 @@ pairing_user_defaults one-per # one per person
 pending_stack_teardowns deleted:DeletePendingStackTeardown # goes once the runner has it
 permission_overwrites person # someone adds each one and can delete or archive it
 personal_access_tokens kept # one per token made, revoked ones included: the audit log names them
+pipelines person # someone makes each one and can delete it
+pipeline_runs person # a person starts each one; it goes with its ticket
 play_breakers one-per # one per play and target
 play_changes deleted:PrunePlayChanges # each save keeps the newest
 play_instruction_versions deleted:PrunePlayInstructionVersions # each save keeps the newest

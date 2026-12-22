@@ -298,6 +298,9 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	for _, topic := range []string{tenancy.TopicWorkspaceMemberAdded, tenancy.TopicWorkspaceMemberUpdated} {
 		mustSubscribe(ctx, bus, "deploy.on_call", topic, " for who a role puts on call", svc.deploySvc.HandleRolesGiven)
 	}
+	for _, topic := range []string{plays.TopicPipelineGateWaiting, plays.TopicPipelineSentBack} {
+		mustSubscribe(ctx, bus, "notifications", topic, "", handledBy(svc.notifSvc, workspace.HandlePipelineWaiting))
+	}
 
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicErrorRateCrossed, "", handledBy(svc.notifSvc, workspace.HandleErrorRateCrossed))
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicErrorRateRecovered, "", handledBy(svc.notifSvc, workspace.HandleErrorRateRecovered))
@@ -449,6 +452,8 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 		Rounds:    svc.docsSvc,
 		Releases:  playsReleaseNotes{tickets: svc.ticketsSvc, docs: svc.docsSvc},
 		Goals:     store.Goals,
+		Pipelines: store.Pipelines,
+		Roles:     gateRoles{store.Roles},
 		Projects:  playsProjectLookup{memoriesProjectLookup{projects: store.Projects}},
 		Harness:   playsHarnessResolver{svc: svc.pairingSvc},
 		Memories:  playsMemoryReader{svc: svc.memoriesSvc},

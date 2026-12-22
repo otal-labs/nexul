@@ -70,6 +70,7 @@ func (h *RunHandler) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/plays/goals/{goalID}/pieces/{ticketID}", h.agreeToPiece)
 	mux.HandleFunc("DELETE /api/plays/goals/{goalID}/pieces/{ticketID}", h.withdrawPiece)
 	mux.HandleFunc("PUT /api/plays/goal-opt-in", h.setGoalOptIn)
+	h.pipelineRoutes(mux)
 	mux.HandleFunc("GET /api/plays/queue", h.queue)
 	mux.HandleFunc("GET /api/plays/queued", h.queued)
 	mux.HandleFunc("POST /api/plays/queue", h.queuePlay)

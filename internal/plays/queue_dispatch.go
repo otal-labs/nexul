@@ -187,6 +187,8 @@ func (r *Runner) RunQueue(ctx context.Context) {
 type queuePass struct {
 	now  time.Time
 	next time.Time
+	// pipelineEnded is whether the pass ended a pipeline's run without starting it.
+	pipelineEnded bool
 }
 
 func (p *queuePass) wakeAt(t time.Time) {
@@ -201,6 +203,9 @@ func (r *Runner) dispatch(ctx context.Context) (time.Duration, error) {
 	if err := r.resumeAnswered(ctx, pass); err != nil {
 		return 0, err
 	}
+	if err := r.advancePipelines(ctx, pass); err != nil {
+		return 0, err
+	}
 	if err := r.queueGoalPieces(ctx); err != nil {
 		return 0, err
 	}
@@ -210,6 +215,11 @@ func (r *Runner) dispatch(ctx context.Context) (time.Duration, error) {
 	}
 	for _, person := range people {
 		if err := r.dispatchPerson(ctx, pass, person); err != nil {
+			return 0, err
+		}
+	}
+	if pass.pipelineEnded {
+		if err := r.advancePipelines(ctx, pass); err != nil {
 			return 0, err
 		}
 	}
@@ -245,6 +255,9 @@ func (r *Runner) dispatchPerson(ctx context.Context, pass *queuePass, person str
 	}
 	for _, it := range items {
 		r.dispatchItem(ctx, pass, it)
+		if it.PipelineRunID != "" && it.Status != QueueQueued && it.Status != QueueDispatching && it.Status != QueueStarted {
+			pass.pipelineEnded = true
+		}
 	}
 	return nil
 }
@@ -262,6 +275,9 @@ func (r *Runner) dispatchItem(ctx context.Context, pass *queuePass, it *QueueIte
 	}
 	if slices.ContainsFunc(trails, func(t *Trail) bool { return t.State.Active() }) {
 		r.hold(ctx, it, ReasonTicketBusy)
+		return
+	}
+	if r.pipelineHeld(ctx, it) {
 		return
 	}
 	standing, stop := r.goalHeld(ctx, it)
@@ -349,9 +365,9 @@ func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt
 		// The front of the queue asked already; a merge while the start picks a computer must still not start it.
 		RefuseStranger: it.TargetType == TargetTicket && !it.OwnDevice,
 	}
-	// A goal piece runs on the computers of the person who agreed, never one shared with them; a standing yes is no press,
+	// A goal piece or a pipeline's play runs on the computers of the person who agreed, never one shared with them; a standing yes is no press,
 	// so a computer that takes no auto plays does not take it.
-	pick := HarnessChoice{Repository: it.Repository, Auto: it.AutoPlayID != "" || standing, Assigned: it.Moment == MomentTicketAssigned, OwnOnly: it.GoalID != ""}
+	pick := HarnessChoice{Repository: it.Repository, Auto: it.AutoPlayID != "" || standing, Assigned: it.Moment == MomentTicketAssigned, OwnOnly: it.GoalID != "" || it.PipelineRunID != ""}
 	_, err := r.launch(runCtx, play, trail, tgt, pick, launchQueued)
 	if err == nil {
 		r.logDecide(ctx, it, QueueDispatching, QueueStarted, "")

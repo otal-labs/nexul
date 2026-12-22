@@ -780,6 +780,12 @@ such as private key blocks, bearer headers and cloud provider keys. A run shows
 how many it hid. It is always on and nothing can be revealed; older trails are
 left as they are. ADR 0267.
 
+### Pipelines
+
+A pipeline is an ordered list of ticket plays and gates. A person starts one on a ticket, its plays run one after the other
+as that person on their own computers, and a gate waits for a person, or a role's holders, to approve the work or send it
+back with a note. Branches, script steps, a file in the repository and starting one from a stage are later.
+
 ### Splitting a goal
 
 A built-in **Split with AI** play, pressed on a goal ticket in a backlog
