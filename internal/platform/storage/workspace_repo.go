@@ -158,6 +158,22 @@ func (r *ProjectsRepo) List(ctx context.Context, workspaceID string) ([]*workspa
 	return toProjects(rows)
 }
 
+// IDsByWorkspace returns the ids of each of workspaceIDs' projects in List's order, in one read; every workspace has an entry.
+func (r *ProjectsRepo) IDsByWorkspace(ctx context.Context, workspaceIDs []string) (map[string][]string, error) {
+	rows, err := r.q.ListProjectIDsByWorkspaces(ctx, idsJSON(workspaceIDs))
+	if err != nil {
+		return nil, fmt.Errorf("list the projects of %d workspaces: %w", len(workspaceIDs), err)
+	}
+	out := make(map[string][]string, len(workspaceIDs))
+	for _, id := range workspaceIDs {
+		out[id] = []string{}
+	}
+	for _, row := range rows {
+		out[row.WorkspaceID] = append(out[row.WorkspaceID], row.ID)
+	}
+	return out, nil
+}
+
 // ListByPrefix returns the projects with this prefix in every workspace; a prefix is unique only within one.
 func (r *ProjectsRepo) ListByPrefix(ctx context.Context, prefix string) ([]*workspace.Project, error) {
 	rows, err := r.q.ListProjectsByPrefix(ctx, prefix)

@@ -221,6 +221,10 @@ func (a accessScopes) ProjectIDs(ctx context.Context, workspaceID string) ([]str
 	return ids, nil
 }
 
+func (a accessScopes) ProjectIDsIn(ctx context.Context, workspaceIDs []string) (map[string][]string, error) {
+	return a.projects.IDsByWorkspace(ctx, workspaceIDs)
+}
+
 func (a accessScopes) WorkspaceIDsForUser(ctx context.Context, userID string) ([]string, error) {
 	return a.members.WorkspaceIDs(ctx, userID)
 }

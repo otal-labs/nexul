@@ -22,6 +22,7 @@ import (
 type WorkspaceService interface {
 	ListForUser(ctx context.Context, userID string) ([]*tenancy.Workspace, error)
 	MemberRoles(ctx context.Context, workspaceID, userID string) ([]*tenancy.TeamRole, error)
+	RolesEverywhere(ctx context.Context, userID string) (map[string][]*tenancy.TeamRole, error)
 	ListPeople(ctx context.Context, actorID, workspaceID string) ([]tenancy.Person, error)
 	Rename(ctx context.Context, userID, id string, name, slug *string) (*tenancy.Workspace, error)
 	Archive(ctx context.Context, actorID, id string) (*tenancy.Workspace, error)
@@ -302,13 +303,17 @@ func workspaceListTool(w WorkspaceService, r RoleReader, caps RunCaps) mcptool.T
 			if in.ID != "" {
 				return workspaceWithRoles(ctx, w, r, caps, ws, in, a.ID)
 			}
+			held, err := w.RolesEverywhere(ctx, a.ID)
+			if err != nil {
+				return nil, err
+			}
 			out := make([]workspaceResult, 0, len(ws))
 			for _, one := range ws {
-				held, err := w.MemberRoles(ctx, one.ID, a.ID)
-				if err != nil {
-					return nil, err
+				roles, still := held[one.ID]
+				if !still {
+					continue // left between the two reads
 				}
-				out = append(out, workspaceResult{ID: one.ID, Name: one.Name, Slug: one.Slug, YourRoles: held, AccessSetupFinished: one.AccessSetupFinished})
+				out = append(out, workspaceResult{ID: one.ID, Name: one.Name, Slug: one.Slug, YourRoles: roles, AccessSetupFinished: one.AccessSetupFinished})
 			}
 			return mcptool.Paginate(out, in.PageArgs), nil
 		})

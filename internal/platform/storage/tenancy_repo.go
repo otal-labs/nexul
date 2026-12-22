@@ -276,6 +276,24 @@ func rolesOf(rows []sqlcgen.ListMemberRoleGrantsRow) (access.RoleInfo, error) {
 	return access.RolesHeld(held...), nil
 }
 
+// TeamRolesEverywhere names the roles userID holds in every workspace they belong to, by workspace id, in one statement.
+func (r *WorkspaceMembersRepo) TeamRolesEverywhere(ctx context.Context, userID string) (map[string][]*tenancy.TeamRole, error) {
+	rows, err := r.q.ListTeamRolesOfPerson(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("roles of %s in every workspace: %w", userID, err)
+	}
+	out := map[string][]*tenancy.TeamRole{}
+	for _, row := range rows {
+		if out[row.WorkspaceID] == nil {
+			out[row.WorkspaceID] = []*tenancy.TeamRole{}
+		}
+		if row.RoleID.Valid {
+			out[row.WorkspaceID] = append(out[row.WorkspaceID], &tenancy.TeamRole{ID: row.RoleID.String, Name: row.Name.String, IsOwner: row.IsOwnerRole.Int64 != 0})
+		}
+	}
+	return out, nil
+}
+
 // RemoveMember also deletes the rules naming them on the workspace's projects, so coming back starts from nothing.
 func (r *WorkspaceMembersRepo) RemoveMember(ctx context.Context, workspaceID, userID string, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {

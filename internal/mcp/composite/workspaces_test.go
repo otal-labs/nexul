@@ -28,6 +28,8 @@ type fakeWorkspaces struct {
 	// renameErr is what Rename returns; renamed records the last call.
 	renameErr error
 	renamed   *renameCall
+	// left is the workspace whose membership ended between the two reads of workspace_list.
+	left string
 	// archiving records Archive and Restore calls in order; the errors are what they return and archived what ListArchived lists.
 	archiving                           []string
 	archiveErr, restoreErr, archivedErr error
@@ -40,6 +42,17 @@ func (f *fakeWorkspaces) ListForUser(_ context.Context, userID string) ([]*tenan
 
 func (f *fakeWorkspaces) MemberRoles(_ context.Context, workspaceID, _ string) ([]*tenancy.TeamRole, error) {
 	return []*tenancy.TeamRole{{ID: "role-owner-" + workspaceID, Name: "Owner", IsOwner: true}}, nil
+}
+
+func (f *fakeWorkspaces) RolesEverywhere(ctx context.Context, userID string) (map[string][]*tenancy.TeamRole, error) {
+	out := map[string][]*tenancy.TeamRole{}
+	for _, w := range f.byUser[userID] {
+		if w.ID == f.left {
+			continue
+		}
+		out[w.ID], _ = f.MemberRoles(ctx, w.ID, userID) //nolint:errcheck // this fake's never fails
+	}
+	return out, nil
 }
 
 func (f *fakeWorkspaces) ListPeople(_ context.Context, _, workspaceID string) ([]tenancy.Person, error) {
@@ -351,4 +364,15 @@ func (fakeCaps) GetRunCaps(context.Context, string) (plays.RunCaps, error) {
 
 func (fakeCaps) SetRunCaps(context.Context, string, plays.RunCapsPatch) (plays.RunCaps, error) {
 	return plays.RunCaps{}, apperrs.ErrForbidden
+}
+
+// Someone who leaves a workspace while the list is read gets it without that workspace, not with roles that are null.
+func TestWorkspaceList_AWorkspaceLeftBetweenTheTwoReadsIsLeftOut(t *testing.T) {
+	ws := fakeWorkspaces{byUser: map[string][]*tenancy.Workspace{"u-1": {{ID: "ws-1", Name: "Acme"}, {ID: "ws-2", Name: "Beta"}}}, left: "ws-2"}
+	out, err := WorkspaceTools(&ws, fakeRoles{}, &fakeAccounts{}, nil, nil, nil, fakeCaps{})[0].Call(actorCtx("u-1"), json.RawMessage(`{}`))
+	require.NoError(t, err)
+	page, ok := out.(mcptool.Page[workspaceResult])
+	require.True(t, ok)
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, "ws-1", page.Items[0].ID)
 }

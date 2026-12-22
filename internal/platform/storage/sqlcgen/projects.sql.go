@@ -269,6 +269,38 @@ func (q *Queries) ListAllProjectRepos(ctx context.Context) ([]ListAllProjectRepo
 	return items, nil
 }
 
+const listProjectIDsByWorkspaces = `-- name: ListProjectIDsByWorkspaces :many
+SELECT workspace_id, id FROM projects WHERE workspace_id IN (SELECT value FROM json_each(?1)) ORDER BY workspace_id, position, id
+`
+
+type ListProjectIDsByWorkspacesRow struct {
+	WorkspaceID string
+	ID          string
+}
+
+func (q *Queries) ListProjectIDsByWorkspaces(ctx context.Context, workspaceIds interface{}) ([]ListProjectIDsByWorkspacesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProjectIDsByWorkspaces, workspaceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProjectIDsByWorkspacesRow
+	for rows.Next() {
+		var i ListProjectIDsByWorkspacesRow
+		if err := rows.Scan(&i.WorkspaceID, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectRepos = `-- name: ListProjectRepos :many
 SELECT owner, name, full_name, connector_id, role FROM project_repos WHERE project_id = ? ORDER BY name
 `

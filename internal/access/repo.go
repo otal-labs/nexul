@@ -101,6 +101,8 @@ type Scopes interface {
 	WorkspaceIDForProject(ctx context.Context, projectID string) (string, error)
 	// ProjectIDs lists the projects in workspaceID.
 	ProjectIDs(ctx context.Context, workspaceID string) ([]string, error)
+	// ProjectIDsIn is ProjectIDs of each of workspaceIDs in one read; a workspace without projects has an empty list.
+	ProjectIDsIn(ctx context.Context, workspaceIDs []string) (map[string][]string, error)
 	// WorkspaceIDsForUser lists every workspace userID is a member of.
 	WorkspaceIDsForUser(ctx context.Context, userID string) ([]string, error)
 }

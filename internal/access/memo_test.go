@@ -215,6 +215,10 @@ func (failingProjectScopes) ProjectIDs(context.Context, string) ([]string, error
 	return nil, apperrs.ErrConflict
 }
 
+func (failingProjectScopes) ProjectIDsIn(context.Context, []string) (map[string][]string, error) {
+	return nil, apperrs.ErrConflict
+}
+
 func TestProjectsWith_FailsWhenTheProjectsCannotBeListed(t *testing.T) {
 	s, _ := projectsFixture(t)
 	s.SetScopes(failingProjectScopes{})
@@ -383,4 +387,43 @@ func TestMemo_PastItsBoundEveryAnswerAboutPeopleIsDropped(t *testing.T) {
 		require.NoError(t, s.RequireProject(WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: user}), memo), "p-open", permissions.TicketsRead))
 		assert.LessOrEqual(t, memo.Held(), 3)
 	}
+}
+
+// pausedProjects refuses the read of every workspace's projects while paused.
+type pausedProjects struct {
+	fakeScopes
+	paused *bool
+	reads  *int
+}
+
+func (p pausedProjects) ProjectIDsIn(ctx context.Context, workspaceIDs []string) (map[string][]string, error) {
+	*p.reads++
+	if *p.paused {
+		return nil, errors.New("database is locked")
+	}
+	return p.fakeScopes.ProjectIDsIn(ctx, workspaceIDs)
+}
+
+// TestReadProjectsAhead_WalksTheProjectsOnceUntilACommit: a list on a warm memo doesn't go through a person's projects
+// again, a commit makes it, and a read that failed is made again.
+func TestReadProjectsAhead_WalksTheProjectsOnceUntilACommit(t *testing.T) {
+	s, _, every, _ := memoOf(t)
+	projects := map[string]string{}
+	for i := range 1000 {
+		projects[fmt.Sprintf("p-%d", i)] = fmt.Sprintf("ws-%d", i%2)
+	}
+	paused, reads := true, 0
+	in := []string{"ws-0", "ws-1"}
+	s.SetScopes(pausedProjects{fakeScopes{projects: projects, workspaces: map[string][]string{"team": in}}, &paused, &reads})
+	ctx := WithMemo(context.Background(), s.NewMemo())
+
+	s.readProjectsAhead(ctx, "team", in)
+	paused = false
+	s.readProjectsAhead(ctx, "team", in)
+	require.Equal(t, 2, reads, "a failed read is not remembered")
+
+	assert.Less(t, testing.AllocsPerRun(10, func() { s.readProjectsAhead(ctx, "team", in) }), 10.0, "1,000 projects are not walked again")
+	every.Notify()
+	s.readProjectsAhead(ctx, "team", in)
+	assert.Equal(t, 3, reads, "a commit anywhere may have moved a project")
 }

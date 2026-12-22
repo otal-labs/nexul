@@ -22,6 +22,9 @@ SELECT * FROM projects WHERE id = ?;
 -- name: ListProjectsByWorkspace :many
 SELECT * FROM projects WHERE workspace_id = ? ORDER BY position, id;
 
+-- name: ListProjectIDsByWorkspaces :many
+SELECT workspace_id, id FROM projects WHERE workspace_id IN (SELECT value FROM json_each(sqlc.arg(workspace_ids))) ORDER BY workspace_id, position, id;
+
 -- name: ListProjectsByPrefix :many
 SELECT * FROM projects WHERE prefix = ? ORDER BY workspace_id, id;
 

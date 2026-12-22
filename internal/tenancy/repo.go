@@ -42,6 +42,9 @@ type MemberRepo interface {
 	OnlyOwnerOf(ctx context.Context, userID, actorID string) ([]OwnedAlone, error)
 	// Member returns userID's membership of workspaceID with their roles, or apperrs.ErrNotFound.
 	Member(ctx context.Context, workspaceID, userID string) (*Member, error)
+	// TeamRolesEverywhere names the roles userID holds in every workspace they belong to, by workspace id, in one read; a
+	// membership without a role has an empty list.
+	TeamRolesEverywhere(ctx context.Context, userID string) (map[string][]*TeamRole, error)
 	// ProjectMemberIDs lists the members of workspaceID who are in projectID, in membership order, in one read.
 	ProjectMemberIDs(ctx context.Context, workspaceID, projectID string) ([]string, error)
 	// ProjectRoleIDs lists the roles projectID's rules let in, in the order they were listed, in one read.
