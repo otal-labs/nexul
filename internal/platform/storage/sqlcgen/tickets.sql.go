@@ -616,9 +616,11 @@ func (q *Queries) ListProjectColoredLabels(ctx context.Context, projectID string
 }
 
 const listReadableLabelNames = `-- name: ListReadableLabelNames :many
-SELECT DISTINCT ticket_labels.label FROM ticket_labels JOIN tickets ON tickets.id = ticket_labels.ticket_id
-WHERE ?1 OR tickets.project_id IN (SELECT value FROM json_each(?2))
-ORDER BY ticket_labels.label
+SELECT label FROM ticket_labels WHERE ?1
+UNION
+SELECT ticket_labels.label FROM tickets CROSS JOIN ticket_labels ON ticket_labels.ticket_id = tickets.id
+WHERE tickets.project_id IN (SELECT value FROM json_each(?2))
+ORDER BY 1
 `
 
 type ListReadableLabelNamesParams struct {
@@ -627,6 +629,7 @@ type ListReadableLabelNamesParams struct {
 }
 
 // The distinct labels on tickets in the readable projects, or in every project when all_projects is set.
+// CROSS JOIN keeps the projects' tickets first, read from an index alone: a ticket's own row carries its body.
 func (q *Queries) ListReadableLabelNames(ctx context.Context, arg ListReadableLabelNamesParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listReadableLabelNames, arg.AllProjects, arg.Readable)
 	if err != nil {
