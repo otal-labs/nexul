@@ -58,6 +58,26 @@ const refetchMentions = (client: QueryClient, id: string, ticket: Ticket | undef
   ];
 };
 
+// The viewer's edits still being saved, by ticket: the fields each shows, and the server's newest copy as frames bring it.
+interface PendingEdit {
+  fields: Partial<Ticket>;
+  server: Ticket | undefined;
+}
+
+// Keyed by the cache, which a follower's client shares with the hooks' own.
+const pendingEdits = new WeakMap<object, Map<string, PendingEdit[]>>();
+
+const pendingOn = (client: QueryClient, id: string): PendingEdit[] => pendingEdits.get(client.getQueryCache())?.get(id) ?? [];
+
+const setPending = (client: QueryClient, id: string, edits: PendingEdit[]) => {
+  const byTicket = pendingEdits.get(client.getQueryCache()) ?? new Map<string, PendingEdit[]>();
+  pendingEdits.set(client.getQueryCache(), byTicket);
+  if (edits.length > 0) byTicket.set(id, edits);
+  if (edits.length === 0) byTicket.delete(id);
+};
+
+const pendingFields = (client: QueryClient, id: string): Partial<Ticket> => Object.assign({}, ...pendingOn(client, id).map(({ fields }) => fields)) as Partial<Ticket>;
+
 const settle = async (work: Promise<unknown>[]) => {
   await Promise.all(work);
 };
@@ -67,19 +87,22 @@ const settle = async (work: Promise<unknown>[]) => {
 // column or the merge changed whatever previous shows: a fresher read, or the frame's own first follow, may have it already.
 export const ticketChanged = (
   client: QueryClient,
-  ticket: Ticket | string,
-  previous = cachedTicket(client, typeof ticket === "string" ? ticket : ticket.id),
+  changed: Ticket | string,
+  previous = cachedTicket(client, typeof changed === "string" ? changed : changed.id),
   stageMoved = false,
 ): Promise<void> => {
-  if (typeof ticket === "string") {
-    const holders = cachedLists(client).filter(({ list }) => list?.some((t) => t.id === ticket));
-    const rows = rowViewsHolding(client, ticket).map((key) => refetch(client, key));
-    return settle([refetch(client, [getTicketKey, ticket]), ...holders.map(({ key }) => refetch(client, key)), ...rows, ...refetchMentions(client, ticket, undefined, false)]);
+  if (typeof changed === "string") {
+    const holders = cachedLists(client).filter(({ list }) => list?.some((t) => t.id === changed));
+    const rows = rowViewsHolding(client, changed).map((key) => refetch(client, key));
+    return settle([refetch(client, [getTicketKey, changed]), ...holders.map(({ key }) => refetch(client, key)), ...rows, ...refetchMentions(client, changed, undefined, false)]);
   }
   // Either a frame or a save's answer can be the older of the two, and the views can be of different ages: ask each.
-  const isNewer = (held: Ticket | undefined) => !!held && Date.parse(ticket.updated_at) < Date.parse(held.updated_at);
-  const held = cachedTicket(client, ticket.id);
-  if (isNewer(held)) return settle(refetchMentions(client, ticket.id, held, stageMoved));
+  const isNewer = (held: Ticket | undefined) => !!held && Date.parse(changed.updated_at) < Date.parse(held.updated_at);
+  const held = cachedTicket(client, changed.id);
+  if (isNewer(held)) return settle(refetchMentions(client, changed.id, held, stageMoved));
+  for (const edit of pendingOn(client, changed.id)) edit.server = changed;
+  // What the viewer just set stays on screen until the server answers it.
+  const ticket = { ...changed, ...pendingFields(client, changed.id) };
   client.setQueryData<Ticket>([getTicketKey, ticket.id], (old) => old && ticket);
   const work = rowViewsChanged(client, ticket);
   for (const { view, key, list } of cachedLists(client)) {
@@ -90,8 +113,8 @@ export const ticketChanged = (
     if (present && !belongs) client.setQueryData<Ticket[]>(key, list.filter((t) => t.id !== ticket.id));
     if (!present && belongs) work.push(refetch(client, key));
   }
-  const moved = stageMoved || previous?.status !== ticket.status || previous?.finished_at !== ticket.finished_at;
-  work.push(...refetchMentions(client, ticket.id, ticket, moved));
+  const moved = stageMoved || previous?.status !== changed.status || previous?.finished_at !== changed.finished_at;
+  work.push(...refetchMentions(client, changed.id, changed, moved));
   return settle(work);
 };
 
@@ -142,26 +165,45 @@ const patchViews = (client: QueryClient, id: string, fields: Partial<Ticket>) =>
 };
 
 export interface TicketEdit {
-  before: Ticket | undefined;
+  // Shows the server's answer, or the newer copy a frame brought while it was out.
+  saved: (answer: Ticket) => Promise<void>;
   undo: () => void;
   // Asks again for the reads the edit cancelled, once it has settled.
   askAgain: () => void;
 }
 
-// An edit shows in every view holding the ticket before the server answers. undo also asks for the ticket again, since
-// somebody else, or another edit still out, may have changed the same fields meanwhile.
+const pick = (ticket: Ticket | undefined, fields: Partial<Ticket>) =>
+  Object.fromEntries(Object.keys(fields).map((field) => [field, ticket?.[field as keyof Ticket]])) as Partial<Ticket>;
+
+// Times are whole seconds, so a copy that holds the edit counts as written at or after it, whatever its time.
+const newest = (answer: Ticket, { fields, server }: PendingEdit, before: Ticket | undefined) => {
+  if (!server || server === before) return answer;
+  const holdsEdit = JSON.stringify(pick(server, fields)) === JSON.stringify(pick(answer, fields));
+  return holdsEdit || Date.parse(server.updated_at) > Date.parse(answer.updated_at) ? server : answer;
+};
+
+// An edit shows in every view holding the ticket before the server answers. undo puts back what the server holds now, not
+// what it held before the edit, and asks for the ticket again.
 export const ticketEdited = async (client: QueryClient, id: string, edit: (before: Ticket | undefined) => Partial<Ticket>): Promise<TicketEdit> => {
   const holders = cachedLists(client).filter(({ list }) => list?.some((t) => t.id === id));
   const askAgain = await pauseReads(client, ...[[getTicketKey, id], ...holders.map(({ key }) => key)].map((queryKey) => ({ queryKey, exact: true })));
   const before = cachedTicket(client, id);
-  const fields = edit(before);
-  const undone = Object.fromEntries(Object.keys(fields).map((field) => [field, before?.[field as keyof Ticket]])) as Partial<Ticket>;
-  patchViews(client, id, fields);
-  const undo = () => {
-    patchViews(client, id, undone);
-    void ticketChanged(client, id);
+  const pending: PendingEdit = { fields: edit(before), server: before };
+  setPending(client, id, [...pendingOn(client, id), pending]);
+  patchViews(client, id, pending.fields);
+  const settled = () => setPending(client, id, pendingOn(client, id).filter((other) => other !== pending));
+  return {
+    saved: (answer) => {
+      settled();
+      return ticketChanged(client, newest(answer, pending, before), before);
+    },
+    undo: () => {
+      settled();
+      patchViews(client, id, { ...pick(pending.server, pending.fields), ...pendingFields(client, id) });
+      void ticketChanged(client, id);
+    },
+    askAgain,
   };
-  return { before, undo, askAgain };
 };
 
 // A category move appends the ticket to its column in the new category, as the server does; a ticket whose project
