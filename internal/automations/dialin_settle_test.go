@@ -31,8 +31,7 @@ func (s *dialinSetup) rowsPastCursor(t *testing.T, automationID string) int {
 	cursor, _, err := storage.New(s.db, []byte(settleStoreKey)).AutomationCursors.Get(context.Background(), automationID)
 	require.NoError(t, err)
 	var n int
-	require.NoError(t, s.db.QueryRow(`SELECT count(*) FROM outbox WHERE created_at > ? OR (created_at = ? AND id > ?)`,
-		cursor.CreatedAt.Unix(), cursor.CreatedAt.Unix(), cursor.ID).Scan(&n))
+	require.NoError(t, s.db.QueryRow(`SELECT count(*) FROM outbox WHERE rowid > COALESCE((SELECT rowid FROM outbox WHERE id = ?), 0)`, cursor.ID).Scan(&n))
 	return n
 }
 

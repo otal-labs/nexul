@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/deploy"
 )
 
@@ -55,6 +56,25 @@ func TestEventRetention_DeleteDeployLogBefore_DropsOnlyLinesBeforeTheCutoffInMil
 	require.NoError(t, err)
 	require.Len(t, kept, 1)
 	assert.Equal(t, "new", kept[0].Text)
+}
+
+func TestEventRetention_DeleteOutboxBefore_KeepsTheCursorsEventAndWhatCommittedAfterIt_WhateverTheClockSaid(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	old := retentionCutoff.Add(-time.Hour)
+	insertOutboxTestRowAt(t, s, "read", "t", []byte(`{}`), old)
+	insertOutboxTestRowAt(t, s, "cursor", "t", []byte(`{}`), old)
+	insertOutboxTestRowAt(t, s, "unread-after-the-clock-stepped-back", "t", []byte(`{}`), old.Add(-time.Hour))
+	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET published = 1`)
+	require.NoError(t, err)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO automations (id, name, kind, enabled, token_hash, created_at, updated_at) VALUES ('a1', 'a1', 'k', 1, 'h', 1, 1)`)
+	require.NoError(t, err)
+	require.NoError(t, s.AutomationCursors.Set(ctx, "a1", automations.Cursor{CreatedAt: old, ID: "cursor"}))
+
+	n, err := s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, 10)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), n)
+	assert.Equal(t, 0, countRows(t, s, `SELECT COUNT(*) FROM outbox WHERE id = 'read'`))
 }
 
 func TestEventRetention_DeleteOutboxBefore_KeepsUnpublishedAndWhatAnEnabledAutomationHasNotRead(t *testing.T) {

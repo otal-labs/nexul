@@ -441,7 +441,7 @@ func (h *DialinHandler) deliverPending(ctx context.Context, c *automationConn) (
 		return false, true
 	}
 	// Read before the log: a match committed after this point is past the settled position.
-	settled, hasSettled, err := h.cfg.EventLog.Settled(ctx)
+	settled, hasSettled, err := h.cfg.EventLog.Settled(ctx, cursor)
 	if err != nil {
 		h.log.Warn("read settled log position failed", "automation_id", c.id, "error", err)
 		return false, true
@@ -451,7 +451,7 @@ func (h *DialinHandler) deliverPending(ctx context.Context, c *automationConn) (
 		h.log.Warn("read event log failed", "automation_id", c.id, "error", err)
 		return false, true
 	}
-	if len(events) == 0 && hasSettled && cursor.Before(settled) {
+	if len(events) == 0 && hasSettled {
 		if err := h.cfg.Cursors.Set(ctx, c.id, settled); err != nil {
 			h.log.Warn("persist automation cursor failed", "automation_id", c.id, "error", err)
 		}

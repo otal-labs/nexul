@@ -2,11 +2,13 @@ package storage
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 
 	"github.com/otal-labs/nexul/internal/automations"
 )
@@ -70,8 +72,7 @@ func TestAutomationEventLogRepo_After(t *testing.T) {
 		{"only the subscribed topics", []row{{"e1", "ticket.created", minute(0)}, {"e2", "doc.created", minute(1)}}, []string{"ticket.created"}, automations.Cursor{}, 10, []string{"e1"}},
 		{"several subscribed topics past a cursor", []row{{"e1", "ticket.created", minute(0)}, {"e2", "git.pr_opened", minute(1)}, {"e3", "doc.created", minute(2)}, {"e4", "ticket.created", minute(3)}}, []string{"ticket.created", "git.pr_opened"}, automations.Cursor{CreatedAt: minute(0), ID: "e1"}, 10, []string{"e2", "e4"}},
 		{"nothing up to and including the cursor", []row{{"e1", "ticket.created", minute(0)}, {"e2", "ticket.created", minute(1)}, {"e3", "ticket.created", minute(2)}}, []string{"ticket.created"}, automations.Cursor{CreatedAt: minute(1), ID: "e2"}, 10, []string{"e3"}},
-		// ids in reverse insertion order: the tiebreak inside one second is the id, not the insertion order
-		{"rows of the cursor's second tiebreak by id", []row{{"b", "ticket.created", minute(0)}, {"a", "ticket.created", minute(0)}}, []string{"ticket.created"}, automations.Cursor{CreatedAt: minute(0), ID: "a"}, 10, []string{"b"}},
+		{"a cursor whose event is gone stands after the last row of its second", []row{{"e1", "ticket.created", minute(0)}, {"e2", "ticket.created", minute(1)}}, []string{"ticket.created"}, automations.Cursor{CreatedAt: minute(0), ID: "gone"}, 10, []string{"e2"}},
 		{"the limit caps the page", []row{{"e1", "ticket.created", minute(0)}, {"e2", "ticket.created", minute(1)}, {"e3", "ticket.created", minute(2)}}, []string{"ticket.created"}, automations.Cursor{}, 2, []string{"e1", "e2"}},
 	}
 	for _, tt := range tests {
@@ -109,24 +110,82 @@ func TestAutomationEventLogRepo_After_IncludesUnpublishedRows(t *testing.T) {
 	assert.Equal(t, "e1", got[0].ID)
 }
 
+// Whatever order ids were minted in and wherever the clock stood, an automation that reads from its stored cursor gets
+// every event once, in the order they committed, with commits landing between its reads.
+func TestAutomationEventLogRepo_AnyIdsAndClocks_EachEventIsReadOnceInCommitOrder(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	run := 0
+	rapid.Check(t, func(t *rapid.T) {
+		run++
+		automationID, topic := fmt.Sprintf("auto-%d", run), fmt.Sprintf("topic-%d", run)
+		_, err := s.db.Exec(`INSERT INTO automations (id, name, kind, enabled, token_hash, created_at, updated_at) VALUES (?, ?, 'k', 1, ?, 1, 1)`, automationID, automationID, automationID)
+		require.NoError(t, err)
+		_, err = s.db.Exec(`DELETE FROM outbox`)
+		require.NoError(t, err)
+		var committed, read []string
+		pass := func() {
+			cursor, _, err := s.AutomationCursors.Get(ctx, automationID)
+			require.NoError(t, err)
+			settled, ok, err := s.AutomationEventLog.Settled(ctx, cursor)
+			require.NoError(t, err)
+			events, err := s.AutomationEventLog.After(ctx, []string{topic}, cursor, 2)
+			require.NoError(t, err)
+			for _, ev := range events {
+				read = append(read, ev.ID)
+				require.NoError(t, s.AutomationCursors.Set(ctx, automationID, automations.Cursor{CreatedAt: ev.CreatedAt, ID: ev.ID}))
+			}
+			if len(events) == 0 && ok {
+				require.NoError(t, s.AutomationCursors.Set(ctx, automationID, settled))
+			}
+		}
+		ids := rapid.Permutation([]string{"a", "b", "c", "d", "e", "f"}).Draw(t, "ids in commit order")
+		for _, id := range ids {
+			rowTopic := rapid.SampledFrom([]string{topic, "other"}).Draw(t, "topic")
+			second := rapid.Int64Range(100, 102).Draw(t, "second")
+			_, err := s.db.Exec(`INSERT INTO outbox (id, topic, payload, created_at) VALUES (?, ?, x'7b7d', ?)`, id, rowTopic, second)
+			require.NoError(t, err)
+			if rowTopic == topic {
+				committed = append(committed, id)
+			}
+			for range rapid.IntRange(0, 2).Draw(t, "reads") {
+				pass()
+			}
+		}
+		for range len(ids) {
+			pass()
+		}
+		assert.Equal(t, committed, read)
+	})
+}
+
 func TestAutomationEventLogRepo_Settled_StopsBeforeTheNewestSecond(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	base := time.Unix(1_700_000_000, 0).UTC()
-	_, ok, err := s.AutomationEventLog.Settled(context.Background())
+	_, ok, err := s.AutomationEventLog.Settled(t.Context(), automations.Cursor{})
 	require.NoError(t, err)
 	assert.False(t, ok, "an empty log has nothing settled")
 
 	insertOutboxTestRowAt(t, s, "a", "ticket.created", []byte(`{}`), base)
 	insertOutboxTestRowAt(t, s, "b", "ticket.created", []byte(`{}`), base.Add(time.Second))
 	insertOutboxTestRowAt(t, s, "c", "ticket.created", []byte(`{}`), base.Add(time.Second))
-	got, ok, err := s.AutomationEventLog.Settled(context.Background())
+	got, ok, err := s.AutomationEventLog.Settled(t.Context(), automations.Cursor{})
 	require.NoError(t, err)
 	require.True(t, ok)
-	assert.Equal(t, "a", got.ID, "a row in the newest second may still gain a lower-id sibling")
+	assert.Equal(t, "a", got.ID, "the newest second is left for the next one to close")
 
 	insertOutboxTestRowAt(t, s, "d", "ticket.created", []byte(`{}`), base.Add(2*time.Second))
-	got, _, err = s.AutomationEventLog.Settled(context.Background())
+	got, _, err = s.AutomationEventLog.Settled(t.Context(), automations.Cursor{})
 	require.NoError(t, err)
 	assert.Equal(t, "c", got.ID, "the last row of the second before the newest")
+	_, ok, err = s.AutomationEventLog.Settled(t.Context(), got)
+	require.NoError(t, err)
+	assert.False(t, ok, "a cursor already there has nowhere to move")
+
+	insertOutboxTestRowAt(t, s, "e", "ticket.created", []byte(`{}`), base)
+	insertOutboxTestRowAt(t, s, "f", "ticket.created", []byte(`{}`), base)
+	got, _, err = s.AutomationEventLog.Settled(t.Context(), automations.Cursor{})
+	require.NoError(t, err)
+	assert.Equal(t, "d", got.ID, "with the clock set back, the newest second still waits for the next one")
 }
