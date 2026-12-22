@@ -385,7 +385,7 @@ func (r *Runner) mayDecide(ctx context.Context, run *PipelineRun) error {
 		if err != nil {
 			return fmt.Errorf("get ticket %s: %w", run.TicketID, err)
 		}
-		return r.requireGoalWrite(ctx, run.WorkspaceID, f.ProjectID)
+		return r.requireTicketWrite(ctx, f.ProjectID)
 	}
 	name, holders, err := r.roles.RoleOf(ctx, run.WorkspaceID, gate.RoleID)
 	if err != nil {
@@ -398,6 +398,16 @@ func (r *Runner) mayDecide(ctx context.Context, run *PipelineRun) error {
 		return fmt.Errorf("%w: only someone with the role %s decides this gate", apperrs.ErrForbidden, name)
 	}
 	return nil
+}
+
+// requireTicketWrite asks in the workspace the ticket's project is in now: a ticket moved to another takes its pipeline
+// with it, where only the people there can end it.
+func (r *Runner) requireTicketWrite(ctx context.Context, projectID string) error {
+	workspaceID, err := r.projects.WorkspaceForProject(ctx, projectID)
+	if err != nil {
+		return fmt.Errorf("resolve workspace for project %s: %w", projectID, err)
+	}
+	return r.requireGoalWrite(ctx, workspaceID, projectID)
 }
 
 // ResumePipeline starts the step a pipeline stopped at again, for the person whose computer it uses and nobody else.
@@ -425,7 +435,7 @@ func (r *Runner) CancelPipeline(own identity.OwnDevice, runID string) (*Pipeline
 		return nil, err
 	}
 	if run.PersonID != actorID(ctx) {
-		if err := r.requireGoalWrite(ctx, run.WorkspaceID, projectID); err != nil {
+		if err := r.requireTicketWrite(ctx, projectID); err != nil {
 			return nil, err
 		}
 	}
