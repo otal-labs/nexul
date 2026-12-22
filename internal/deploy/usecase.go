@@ -1204,7 +1204,7 @@ func (s *Service) endOutagesAfterDeploy(ctx context.Context, p DeployStatusChang
 		slog.Warn("outages after deploy: get deploy failed", "deploy_id", p.ID, "error", err)
 		return
 	}
-	if err := s.recoverAfterDeploy(ctx, d.StackID, p.Services); err != nil {
+	if err := s.recoverAfterDeploy(ctx, d.StackID, p); err != nil {
 		slog.Warn("outages after deploy failed", "deploy_id", p.ID, "stack_id", d.StackID, "error", err)
 	}
 }

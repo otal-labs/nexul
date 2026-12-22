@@ -850,6 +850,33 @@ func TestRecoverAfterDeploy(t *testing.T) {
 			assert.Equal(t, 1, env.repo.openCount(outageStack))
 		})
 	})
+	t.Run("a service the deploy took out of the stack is over at once, and its page with it", func(t *testing.T) {
+		env := newOutageEnv(t)
+		env.handle(t, dockerEvent(containerDie, 1))
+		env.repo.rows[0].PageCount, env.repo.rows[0].PagedUserID = 1, "alice"
+		healthy(t, env, ObservedService{Name: "worker", ContainerName: "api-worker-1", Status: "running"})
+
+		assert.Zero(t, env.repo.openCount(outageStack))
+		over := env.repo.events(t, TopicContainerRecovered)
+		require.Len(t, over, 1)
+		assert.True(t, over[0].Removed, "nothing came back, so nothing says it did")
+		assert.Len(t, env.repo.events(t, TopicOnCallOver), 1)
+	})
+	t.Run("a service missing from a report that is not whole stays open", func(t *testing.T) {
+		env := newOutageEnv(t)
+		env.handle(t, dockerEvent(containerDie, 1))
+		seedDeploy(t, env.deploys, &Deploy{ID: "d1", StackID: outageStack, Status: StatusRunning, CreatedAt: at(0), UpdatedAt: at(0)})
+		ev := busEvent(t, TopicDeployStatusChanged, DeployStatusChangedEvent{ID: "d1", Status: "healthy", ServicesPartial: true, Services: []ObservedService{{Name: "worker", Status: "running"}}})
+		require.NoError(t, env.svc.HandleStatusChanged(t.Context(), ev))
+		assert.Equal(t, 1, env.repo.openCount(outageStack))
+	})
+	t.Run("a service the deploy names otherwise is the same container", func(t *testing.T) {
+		env := newOutageEnv(t)
+		env.handle(t, dockerEvent(containerDie, 1))
+		healthy(t, env, ObservedService{Name: "frontend", ContainerName: "api-web-1", Status: "running"})
+		assert.Equal(t, 1, env.repo.openCount(outageStack))
+		assert.Len(t, env.svc.recoveries, 1, "it waits like any that came back")
+	})
 	t.Run("a failed outage read does not fail the deploy's own status", func(t *testing.T) {
 		env := newOutageEnv(t)
 		env.handle(t, dockerEvent(containerDie, 1))

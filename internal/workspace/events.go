@@ -300,6 +300,7 @@ type serviceOutageEvent struct {
 	Service     string `json:"service"`
 	ExitCode    int    `json:"exit_code"`
 	OOM         bool   `json:"oom"`
+	Removed     bool   `json:"removed"`
 }
 
 func (e serviceOutageEvent) stack() stackNotice {
@@ -327,6 +328,7 @@ type onCallOverEvent struct {
 	StackName   string `json:"stack_name"`
 	UserID      string `json:"user_id"`
 	Service     string `json:"service"`
+	Removed     bool   `json:"removed"`
 }
 
 // onCallAssignedEvent mirrors the deploy domain's stack.on_call_assigned payload.

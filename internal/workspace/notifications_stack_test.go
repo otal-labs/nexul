@@ -290,4 +290,11 @@ func TestHandleOnCallOver_ClosesThePageInPlaceOnce(t *testing.T) {
 	sent := len(repo.outbox)
 	require.NoError(t, HandleOnCallOver(t.Context(), s, notifEvFor(t, "stack.on_call_over", over)))
 	assert.Len(t, repo.outbox, sent)
+
+	repo = newFakeNotifRepo()
+	s = newStackNotifService(repo, &fakeAccessChecker{}, &fakeStackUnwatchers{})
+	over["removed"] = true
+	require.NoError(t, HandleOnCallPaged(t.Context(), s, notifEvFor(t, "stack.on_call_paged", page)))
+	require.NoError(t, HandleOnCallOver(t.Context(), s, notifEvFor(t, "stack.on_call_over", over)))
+	assert.Equal(t, "It's over: api was taken out of acme-web", repo.notifsFor("bob")[0].SubjectTitle, "nothing came back")
 }

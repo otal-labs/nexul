@@ -90,6 +90,9 @@ func recoveredNotice(p OutageEvent) string {
 	if p.RestartCount > 0 {
 		more = fmt.Sprintf(" It crashed %d more times meanwhile.", p.RestartCount)
 	}
+	if p.Removed {
+		return fmt.Sprintf("`%s` was taken out of `%s` by a deploy%s.%s", p.Service, p.StackName, down, more)
+	}
 	return fmt.Sprintf("`%s` came back on `%s`%s.%s", p.Service, p.StackName, down, more)
 }
 

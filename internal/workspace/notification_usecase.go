@@ -635,6 +635,9 @@ func (s *NotificationService) onServiceStopped(ctx context.Context, e serviceOut
 // onServiceRecovered tells a stack's watchers the service has stayed up.
 func (s *NotificationService) onServiceRecovered(ctx context.Context, e serviceOutageEvent) error {
 	message := fmt.Sprintf("%s came back on %s", e.Service, e.StackName)
+	if e.Removed {
+		message = fmt.Sprintf("%s was taken out of %s by a deploy", e.Service, e.StackName)
+	}
 	return s.notifyStackWatchers(ctx, e.stack(), KindServiceRecovered, message)
 }
 
@@ -647,7 +650,11 @@ func (s *NotificationService) onOnCallPaged(ctx context.Context, e onCallPagedEv
 
 // onOnCallOver closes the page in place rather than filing a second notice beside it; one already closed stays as it is.
 func (s *NotificationService) onOnCallOver(ctx context.Context, e onCallOverEvent) error {
-	n := notice{subjectType: SubjectStack, subjectID: e.StackID, subjectTitle: "It's over: " + e.Service + " is back on " + e.StackName, workspaceID: e.WorkspaceID, projectID: e.ProjectID}
+	how := " is back on "
+	if e.Removed {
+		how = " was taken out of "
+	}
+	n := notice{subjectType: SubjectStack, subjectID: e.StackID, subjectTitle: "It's over: " + e.Service + how + e.StackName, workspaceID: e.WorkspaceID, projectID: e.ProjectID}
 	if !s.canOpen(ctx, n, e.UserID) {
 		return nil
 	}
