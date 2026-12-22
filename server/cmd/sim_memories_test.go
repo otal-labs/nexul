@@ -79,6 +79,11 @@ func (w *simWorld) publish(mem *simMemory) {
 	}
 }
 
+// writesMemories is the model's answer to whether a may write memories: a narrowed run only proposes them (ADR 0340).
+func (w *simWorld) writesMemories(a simActor) bool {
+	return !mcptool.Toolset(a.actor.Toolset).Narrowed() && w.m.can(a, permissions.MemoriesWrite, w.project)
+}
+
 var simMemoryOps = []simOpDef{
 	{kind: "memory.create", weight: 4, run: func(w *simWorld, a simActor, op simOp) {
 		if len(w.m.memories) >= simMaxMemories {
@@ -88,7 +93,7 @@ var simMemoryOps = []simOpDef{
 		w.m.wordBy[word] = a.actor.ID
 		got, err := w.svc.memoriesSvc.Create(w.as(a), w.project, "Memory "+word, "Use when building.", word, op.B%2 == 0, a.via())
 		w.classified("memory create", err)
-		may := w.m.can(a, permissions.MemoriesWrite, w.project)
+		may := w.writesMemories(a)
 		if may != (err == nil) {
 			w.violate("a memory is created exactly by who may write memories", "%s: may=%v, got %v", a.name, may, err)
 			return
@@ -111,7 +116,7 @@ var simMemoryOps = []simOpDef{
 		w.m.wordBy[word] = a.actor.ID
 		_, err := w.svc.memoriesSvc.Update(w.as(a), mem.id, "Memory "+word, "Use when building.", strings.Join(append(slices.Clone(mem.working), word), " "), true, a.via())
 		w.classified("memory save", err)
-		if !w.m.can(a, permissions.MemoriesWrite, w.project) {
+		if !w.writesMemories(a) {
 			w.expect(simRefused(err), "a memory is saved only by who may write memories", "%s got %v", a.name, err)
 			return
 		}

@@ -404,6 +404,7 @@ var routeArgs = map[string]string{
 	"/api/runners/commands/{jobID}":                  "/api/runners/commands/{runner_shell_jobs}",
 	"/api/permissions":                               "?doc_id={docs}",
 	"/api/permissions/explain":                       "?resource_type=project&resource_id=project-general",
+	"/api/plays/goals/{goalID}":                      "/api/plays/goals/{tickets}",
 	"/api/plays/latest-choices":                      "?play_id={plays}&project_id=project-general",
 	"/api/plays/queue":                               "?target_type=ticket&target_id={tickets}",
 	"/api/plays/runs":                                "?target_type=ticket&target_id={tickets}",
