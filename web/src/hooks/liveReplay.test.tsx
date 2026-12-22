@@ -328,6 +328,36 @@ describe("with the app's socket", () => {
     expect(Object.fromEntries(sent)).toEqual({ '["getTicketsByProject","p-1"]': 1 });
   });
 
+  // A message goes through the outbox and a read does not, so the frame of a message already read can come second.
+  it.each([
+    ["the read's frame first", ["chat.conversation.read", "chat.message.created"]],
+    ["the message's frame first, its count still being read", ["chat.message.created", "chat.conversation.read"]],
+  ])("a message read elsewhere leaves no badge, %s", async (_, order) => {
+    const { client, push, pass } = openApp();
+    client.setQueryData(["getChatConversations", "ws-1"], [{ id: "c-1" }]);
+    let unread = 1;
+    const queryFn = () => {
+      const count = unread;
+      return new Promise((resolve) => setTimeout(() => resolve({ "c-1": count }), 100));
+    };
+    const observer = new QueryObserver(client, { queryKey: ["getChatUnread", "ws-1"], queryFn, staleTime: Infinity });
+    cleanups.push(observer.subscribe(() => undefined));
+    await pass(200);
+    const message = { id: "m-1", conversation_id: "c-1", author_id: "u-2", author_kind: "user", body: "hi", mentions: null, created_at: "", updated_at: "" };
+    const frames: Record<string, unknown> = {
+      "chat.message.created": { message, workspace_id: "ws-1" },
+      "chat.conversation.read": { user_id: "u-1", conversation_id: "c-1", members_only: true },
+    };
+    // The server counts the message as read before the read's frame leaves it.
+    for (const topic of order) {
+      if (topic === "chat.conversation.read") unread = 0;
+      push(topic, frames[topic]);
+      await pass(20);
+    }
+    await pass(1000);
+    expect(client.getQueryData(["getChatUnread", "ws-1"])).toEqual({ "c-1": 0 });
+  });
+
   it("many notices marked read elsewhere read the inbox and its count once", async () => {
     const { read, push, pass, sent } = openApp();
     read(["getNotifications", "ws-1"], 50);

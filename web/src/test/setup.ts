@@ -1,6 +1,8 @@
 import { configureGlobal } from "fast-check";
 import { afterEach, beforeEach, vi } from "vitest";
 
+import { cancelBursts } from "@nexul/client-core/afterBurst";
+
 // FAST_CHECK_NUM_RUNS raises every property's run count for a longer run; a pull request keeps fast-check's 100.
 configureGlobal({ numRuns: Number(import.meta.env.FAST_CHECK_NUM_RUNS) || 100 });
 
@@ -40,6 +42,7 @@ vi.mock("react-confirm", async (importOriginal) => {
 });
 
 afterEach(() => {
+  cancelBursts();
   for (const reset of storeResets) reset();
   for (const [key, unmount] of openDialogs) unmount(key);
   openDialogs.clear();
