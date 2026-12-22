@@ -373,7 +373,7 @@ func (s *Service) fileCampaignTicket(ctx context.Context, st SeenScorecard, rule
 	if stack, err := s.stacks.GetByID(ctx, st.StackID); err == nil {
 		owner = s.assignee(ctx, stack, "", "")
 	}
-	id, err := s.desk.File(ctx, st.ProjectID, campaignTitle(st, rule), campaignBody(st, rule, play)+owner.Reason, owner.Login)
+	id, err := s.desk.File(ctx, "campaign\x00"+st.StackID+"\x00"+string(rule)+"\x00"+last, st.ProjectID, campaignTitle(st, rule), campaignBody(st, rule, play)+owner.Reason, owner.Login)
 	if err != nil {
 		return fmt.Errorf("open the campaign ticket for %s on stack %s: %w", rule, st.StackID, err)
 	}

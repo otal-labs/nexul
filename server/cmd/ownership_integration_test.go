@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -37,7 +39,7 @@ func TestOwnership_CrashAndErrorTicketsTakeTheirDeveloperAndStartNoDeveloperSetM
 
 	require.NoError(t, d.HandleContainerStopped(context.Background(), crashEvent(t, deploy.TopicContainerStopped, f.stack, "o1")))
 	ts := projectTickets(t, f)
-	crash := ts[len(ts)-1]
+	crash := ts[slices.IndexFunc(ts, func(tk *tickets.Ticket) bool { return strings.Contains(tk.Title, "web crashed") })]
 	assert.Equal(t, uWriter, crash.Developer)
 	assert.Contains(t, crash.Body, "Developer u-writer, from this stack's ownership: the rule for service `web`.")
 	assert.Empty(t, crash.Reporter.Login, "filed by the instance, whose tickets start no auto play")
@@ -49,7 +51,7 @@ func TestOwnership_CrashAndErrorTicketsTakeTheirDeveloperAndStartNoDeveloperSetM
 	rec := postEnvelope(t, crashintake.NewEnvelopeHandler(f.svc.crashIntakeSvc).Routes(), tr.DSN, u.User.Username(), sentryEnvelope(t, "KeyError", 1))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	ts = projectTickets(t, f)
-	errTicket := ts[len(ts)-1]
+	errTicket := ts[slices.IndexFunc(ts, func(tk *tickets.Ticket) bool { return strings.Contains(tk.Title, "KeyError") })]
 	assert.Equal(t, uOwner, errTicket.Developer)
 	assert.Contains(t, errTicket.Body, "from this stack's ownership: the rule for path `*.py`, matched against the file this error's report names.")
 	assert.Equal(t, tickets.ActorKindAutomation, errTicket.Reporter.Kind)
