@@ -55,6 +55,32 @@ func TestHandleComputerGrantChanged_InterruptsOnlyTheTurnsTheShareNoLongerAllows
 	}
 }
 
+func TestHandleAccountClosed_StopsItsTurnsAndThoseOnItsComputers(t *testing.T) {
+	own, onTheirs, others := &fakeHarness{interruptCh: make(chan struct{})}, &fakeHarness{interruptCh: make(chan struct{})}, &fakeHarness{interruptCh: make(chan struct{})}
+	opening, giveUp := context.WithCancelCause(t.Context())
+	defer giveUp(nil)
+	s := &Service{log: slog.New(slog.DiscardHandler), active: map[string][]*activeTurn{
+		"conv-own":     {{client: own, computerID: "c-bob", ownerID: "u-bob", viaUserID: "u-bob"}},
+		"conv-opening": {{client: others, abort: giveUp, computerID: "c-bob", ownerID: "u-bob", viaUserID: "u-bob"}},
+		"conv-guest":   {{client: onTheirs, computerID: "c-bob", ownerID: "u-bob", viaUserID: "u-alice"}},
+		"conv-alice":   {{client: others, computerID: "c-alice", ownerID: "u-alice", viaUserID: "u-alice"}},
+	}}
+
+	require.Error(t, s.HandleAccountClosed(t.Context(), eventbus.Event{Topic: "account.disabled", Payload: []byte("not json")}))
+	require.NoError(t, s.HandleAccountClosed(t.Context(), eventbus.Event{Topic: "account.disabled", Payload: []byte(`{"account_id":"u-bob"}`)}))
+
+	stopped := func(h *fakeHarness) bool {
+		select {
+		case <-h.interruptCh:
+			return true
+		default:
+			return false
+		}
+	}
+	assert.Equal(t, []bool{true, true, false}, []bool{stopped(own), stopped(onTheirs), stopped(others)}, "bob's, alice's on bob's computer, alice's own")
+	assert.ErrorIs(t, context.Cause(opening), errStoppedOpening)
+}
+
 func TestRunTurn_OnSomeoneElsesComputer_RunsOnItsOwnInstanceAndSaysWhose(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		conv := newFakeConversations(Conversation{ID: "conv-1"})

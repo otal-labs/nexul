@@ -433,10 +433,12 @@ func (q *Queries) ListActiveRunTargets(ctx context.Context, targetType string) (
 const listAnsweredWaitingPlayTrails = `-- name: ListAnsweredWaitingPlayTrails :many
 SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs, writes_memories, tickets_filed FROM play_trails
 WHERE state = 'waiting' AND question IS NOT NULL AND json_extract(question, '$.answer') IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = starter_id AND u.account_status <> 'active')
 ORDER BY json_extract(question, '$.asked_at'), id
 `
 
-// Served by idx_play_trails_waiting: the runs whose answer waits for the resource they share, longest asked first.
+// Served by idx_play_trails_waiting: the runs whose answer waits for the resource they share, longest asked first. One
+// whose person's account is closed stays out until it is active again, or the queue would retry it every minute.
 func (q *Queries) ListAnsweredWaitingPlayTrails(ctx context.Context) ([]PlayTrail, error) {
 	rows, err := q.db.QueryContext(ctx, listAnsweredWaitingPlayTrails)
 	if err != nil {

@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"strings"
 	"sync/atomic"
+	"time"
 
+	"github.com/otal-labs/nexul/internal/agent"
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/pairing"
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
@@ -31,6 +33,7 @@ type computerDialer interface {
 type runnerComputers struct {
 	handler atomic.Pointer[runner.Handler]
 	svc     atomic.Pointer[runner.Service]
+	turns   atomic.Pointer[agent.Service]
 	tokens  cloneTokens
 }
 
@@ -141,11 +144,22 @@ func (r *runnerComputers) RetireComputerRunner(ctx context.Context, computerID s
 	return s.RetireComputerRunner(ctx, computerID)
 }
 
-// HandleAccountClosed revokes a closed account's personal runners, once the runner service has started.
+// stopTurnsWithin bounds stopping a closed account's turns, so a computer that never answers can't keep its runner.
+const stopTurnsWithin = 10 * time.Second
+
+// HandleAccountClosed revokes a closed account's personal runners, once the runner service has started. Its turns stop
+// first: Nexul reaches them only through those runners.
 func (r *runnerComputers) HandleAccountClosed(ctx context.Context, ev eventbus.Event) error {
 	s, err := r.service()
 	if err != nil {
 		return err
+	}
+	if turns := r.turns.Load(); turns != nil {
+		stopCtx, cancel := context.WithTimeout(ctx, stopTurnsWithin)
+		defer cancel()
+		if err := turns.HandleAccountClosed(stopCtx, ev); err != nil {
+			return err
+		}
 	}
 	return s.HandleAccountClosed(ctx, ev)
 }

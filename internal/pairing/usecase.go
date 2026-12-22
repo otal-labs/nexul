@@ -74,6 +74,8 @@ type Config struct {
 	Shells Shells
 	// RunTokens mints the token a run on someone else's computer reaches Nexul with; nil runs none there.
 	RunTokens RunTokens
+	// Active says whether a person's account may still act; nil takes every account as active.
+	Active func(ctx context.Context, userID string) (bool, error)
 }
 
 // Service is the pairing use-case layer (ADR 0019); bearer tokens never leave it except encrypted at rest.
@@ -98,6 +100,7 @@ type Service struct {
 	identities     GitIdentities
 	shells         Shells
 	runTokens      RunTokens
+	active         func(ctx context.Context, userID string) (bool, error)
 	shellQueue     *shelljob.Queue
 	terminals      *shelljob.Terminals
 	setupMu        sync.Mutex
@@ -130,7 +133,7 @@ func NewService(cfg Config) *Service {
 	}
 	s := &Service{
 		repo: cfg.Repo, harnesses: cfg.Harnesses, key: cfg.EncryptionKey, now: cfg.Now, changed: cfg.OnComputersChanged,
-		tunnels: cfg.Tunnels, bus: cfg.Bus, tokens: cfg.Tokens, instance: cfg.Instance, projects: cfg.Projects, runners: cfg.Runners, containers: cfg.Containers, computerAccess: cfg.ComputerAccess, repositories: cfg.Repositories, cloner: cfg.Cloner, restarter: cfg.Restarter, tools: cfg.Tools, identities: cfg.Identities, shells: cfg.Shells, runTokens: cfg.RunTokens, settingUp: map[string]context.CancelCauseFunc{},
+		tunnels: cfg.Tunnels, bus: cfg.Bus, tokens: cfg.Tokens, instance: cfg.Instance, projects: cfg.Projects, runners: cfg.Runners, containers: cfg.Containers, computerAccess: cfg.ComputerAccess, repositories: cfg.Repositories, cloner: cfg.Cloner, restarter: cfg.Restarter, tools: cfg.Tools, identities: cfg.Identities, shells: cfg.Shells, runTokens: cfg.RunTokens, active: cfg.Active, settingUp: map[string]context.CancelCauseFunc{},
 		pairFailures: map[string]string{}, folderScope: map[string]time.Time{}, usageAsked: map[string]time.Time{}, live: map[string]*heldSessions{},
 	}
 	s.shellQueue = newShellQueue(s)
@@ -982,7 +985,28 @@ func fillPick(pick, fallback modelPick) modelPick {
 	return pick
 }
 
+// ErrAccountClosed refuses a run for someone whose account is closed; it ends the run rather than letting it wait.
+var ErrAccountClosed = fmt.Errorf("%w: the account it would run for is disabled or removed", apperrs.ErrForbidden)
+
+// requireActive is asked wherever a run picks its computer: a closed account may keep its roles, plays and computers.
+func (s *Service) requireActive(ctx context.Context, userID string) error {
+	if s.active == nil {
+		return nil
+	}
+	active, err := s.active(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("read the account of %s: %w", userID, err)
+	}
+	if !active {
+		return ErrAccountClosed
+	}
+	return nil
+}
+
 func (s *Service) fetchTargetComputer(ctx context.Context, userID, computerID string) (*Computer, error) {
+	if err := s.requireActive(ctx, userID); err != nil {
+		return nil, err
+	}
 	computer, err := s.runComputer(ctx, userID, computerID)
 	if err != nil {
 		if errors.Is(err, apperrs.ErrNotFound) {

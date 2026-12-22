@@ -111,6 +111,9 @@ func (s *Service) place(ctx context.Context, req RunRequest, live bool) (*Resolv
 	if len(s.key) == 0 {
 		return nil, apperrs.Fatal(fmt.Errorf("%w: pairing encryption key is not configured", apperrs.ErrFatal))
 	}
+	if err := s.requireActive(ctx, req.UserID); err != nil {
+		return nil, err
+	}
 	req.ProjectID, req.HarnessProjectID = strings.TrimSpace(req.ProjectID), strings.TrimSpace(req.HarnessProjectID)
 	if req.HarnessProjectID != "" && len(req.ComputerIDs) != 1 {
 		return nil, fmt.Errorf("%w: a T3 project needs the one computer it is on", apperrs.ErrInvalid)
