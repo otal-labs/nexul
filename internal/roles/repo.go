@@ -32,6 +32,7 @@ type PermissionGate interface {
 	// GrantablePermissions is WorkspacePermissions without the instance-area actions userID does not hold at instance
 	// level, which an Owner of the workspace does not hold by being its Owner (ADR 0151).
 	GrantablePermissions(ctx context.Context, userID, workspaceID string) []string
-	// RequireRoleRules refuses giving, or with taking set taking away, roles whose rules open what userID doesn't hold.
+	// RequireRoleRules refuses giving, or with taking set taking away, roles whose rules reach beyond the workspace, or with
+	// it lift a Deny, where userID doesn't hold it.
 	RequireRoleRules(ctx context.Context, userID, workspaceID string, roleIDs []string, taking bool) error
 }

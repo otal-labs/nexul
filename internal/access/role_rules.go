@@ -9,9 +9,10 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
-// RequireRoleRules refuses giving any of workspaceID's roleIDs unless actorID holds every action the roles' rules allow,
-// where they allow it; taking one away also takes holding what its rules deny, since that hands it back (ADR 0148). The
-// workspace's Owner is never refused. The refusal names no resource, which the actor may not be allowed to see.
+// RequireRoleRules refuses giving any of workspaceID's roleIDs whose rules reach beyond the workspace, onto a machine, an
+// instance area or the internet, unless actorID holds there what they allow; what a role opens inside the workspace is
+// free to give. Taking one away also takes holding what its rules deny, on anything, since that hands it back (ADR 0148).
+// The workspace's Owner is never refused. The refusal names no resource, which the actor may not be allowed to see.
 func (s *Service) RequireRoleRules(ctx context.Context, actorID, workspaceID string, roleIDs []string, taking bool) error {
 	if len(roleIDs) == 0 {
 		return nil
@@ -28,18 +29,47 @@ func (s *Service) RequireRoleRules(ctx context.Context, actorID, workspaceID str
 	if err != nil {
 		return err
 	}
-	return opensNoMore(rules, taking, s.holdsOnEach(ctx, actorID, workspaceID, rules))
+	checked := checkedRules(rules, taking)
+	if len(checked) == 0 {
+		return nil
+	}
+	return opensNoMore(checked, s.holdsOnEach(ctx, actorID, workspaceID, checked))
 }
 
-// opensNoMore is the rule itself (ADR 0148), in one place: every action the roles' rules allow is held where the rule
-// sits, and to take the roles away every action they deny too.
-func opensNoMore(rules []*Overwrite, taking bool, holds holdsOn) error {
+// publishActions put what is in the workspace in front of anyone on the internet.
+var publishActions = []permissions.Action{permissions.DocsPublish, permissions.StacksPublish, permissions.TicketsPublish}
+
+// reachesOut is the part of what a rule on resourceType allows that reaches beyond the workspace: everything on a machine
+// or an instance area, and publishing on anything else. A stack's rule is the workspace's: starting its deploy asks Deploy
+// to on the machine of whoever starts it (ADR 0151), which the rule doesn't give.
+func reachesOut(resourceType string, allow permissions.Set) permissions.Set {
+	if resourceType == resourceTypeMachine || resourceType == resourceTypeInstanceArea {
+		return allow
+	}
+	return slices.DeleteFunc(slices.Clone(allow), func(a permissions.Action) bool { return !slices.Contains(publishActions, a) })
+}
+
+// checkedRules is what of the roles' rules giving them asks the giver to hold, and with taking set what they deny too; a
+// rule nothing is asked of is left out.
+func checkedRules(rules []*Overwrite, taking bool) []*Overwrite {
+	var out []*Overwrite
 	for _, r := range rules {
+		c := &Overwrite{ResourceType: r.ResourceType, ResourceID: r.ResourceID, Allow: reachesOut(r.ResourceType, r.Allow)}
+		if taking {
+			c.Deny = r.Deny
+		}
+		if len(c.Allow)+len(c.Deny) > 0 {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// opensNoMore refuses the first action the checked rules allow or deny that isn't held where the rule sits.
+func opensNoMore(checked []*Overwrite, holds holdsOn) error {
+	for _, r := range checked {
 		if a, missing := firstMissing(r.Allow, r.ResourceType, r.ResourceID, holds); missing {
 			return permissions.RuleNotHeldError{Action: a, On: oneOf(r.ResourceType)}
-		}
-		if !taking {
-			continue
 		}
 		if a, missing := firstMissing(r.Deny, r.ResourceType, r.ResourceID, holds); missing {
 			return permissions.RuleNotHeldError{Action: a, On: oneOf(r.ResourceType), Denies: true}

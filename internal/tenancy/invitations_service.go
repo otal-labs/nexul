@@ -96,7 +96,7 @@ func (s *InvitationService) SetRoleGrants(roleNames RoleNameGate, perms Workspac
 }
 
 // requireRolesHeld refuses an invitation giving a role that carries an instance-area action actorID does not hold at
-// instance level, whatever they own (ADR 0088, ADR 0151), or whose rules open what they don't hold (ADR 0148).
+// instance level, whatever they own (ADR 0088, ADR 0151), or whose rules reach beyond the workspace where they don't (ADR 0148).
 func (s *InvitationService) requireRolesHeld(ctx context.Context, actorID string, grants []*InvitationGrant) error {
 	if s.perms == nil || s.roleNames == nil {
 		return nil
@@ -397,7 +397,7 @@ func (s *InvitationService) byToken(ctx context.Context, tokenHash string) (*Inv
 	return s.stillGivable(ctx, invitation, err)
 }
 
-// stillGivable refuses a link whose roles open more than its creator holds now, the check Create makes. The
+// stillGivable refuses a link its creator could no longer make, the check Create makes. The
 // link is not ended, since a permission read that fails also answers not held; it works again if they hold it again.
 func (s *InvitationService) stillGivable(ctx context.Context, invitation *Invitation, err error) (*Invitation, error) {
 	if err != nil {

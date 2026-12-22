@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,34 +17,42 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/tenancy"
 )
 
-// roleGiving is a workspace where HR runs its people and Ops holds nothing by itself: its rules allow a project and a
-// machine, and Quiet's deny a doc.
+// roleGiving is a workspace where HR runs its people and reads the general project. Three roles hold nothing by
+// themselves: Ops's rules allow a machine, Inside's allow one of each thing in the workspace, none of which HR may open,
+// and Quiet's deny a doc.
 type roleGiving struct {
 	permFixture
 	hr string
 }
 
 const (
-	roleOps   = "role-ops"
-	roleQuiet = "role-quiet"
+	roleOps    = "role-ops"
+	roleInside = "role-inside"
+	roleQuiet  = "role-quiet"
 )
 
 func newRoleGiving(t *testing.T) roleGiving {
 	t.Helper()
-	f := newPermFixture(t)
+	return seedRoleGiving(t, newPermFixture(t))
+}
+
+func seedRoleGiving(t *testing.T, f permFixture) roleGiving {
+	t.Helper()
 	ctx, now, hr := t.Context(), time.Now(), "u-hr"
 	for _, id := range []string{hr, "u-new"} {
 		_, _, err := f.store.Users.UpsertUser(ctx, &auth.Identity{UserID: id, Provider: auth.ProviderGitHub, ProviderUserID: id, Login: id})
 		require.NoError(t, err)
 	}
-	require.NoError(t, f.store.Allowlist.Add(ctx, "u-new"))
+	require.NoError(t, f.store.Allowlist.Add(ctx, "later"))
 	for _, r := range []*roles.Role{
 		{ID: "role-hr", Name: "HR", Permissions: grant("members:read", "members:write", "roles:write", "roles:delete", "docs:read", "tickets:read")},
 		{ID: roleOps, Name: "Ops"},
+		{ID: roleInside, Name: "Inside"},
 		{ID: roleQuiet, Name: "Quiet"},
 	} {
 		r.WorkspaceID, r.CreatedAt, r.UpdatedAt = wsDefault, now, now
@@ -51,7 +61,31 @@ func newRoleGiving(t *testing.T) roleGiving {
 	require.NoError(t, f.store.WorkspaceMembers.AddMember(ctx, &tenancy.Member{UserID: hr, WorkspaceID: wsDefault, RoleID: "role-hr", CreatedAt: now}))
 	_, err := f.db.Exec(`INSERT INTO machines (id, name, stack_root, reported_hostname, first_seen, last_seen) VALUES ('m-1', 'edge', '/data/nexul', 'edge', 1, 1)`)
 	require.NoError(t, err)
+	for _, q := range []string{
+		`INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES ('p-far', 'Far', 'FAR', 9, 'workspace-default', 1, 1)`,
+		`INSERT INTO doc_folders (id, project_id, name, created_at, updated_at) VALUES ('f-far', 'p-far', 'Plans', 1, 1)`,
+		`INSERT INTO docs (id, project_id, folder_id, title, body, version, created_at, updated_at) VALUES ('d-far', 'p-far', 'f-far', 'Plan', '{"type":"doc","content":[]}', 1, 1, 1)`,
+		`INSERT INTO stacks (id, project_id, name, slug, machine, strategy, created_at, updated_at) VALUES ('s-far', 'p-far', 'far', 'far', 'edge', 'compose', 1, 1)`,
+		`INSERT INTO plays (id, workspace_id, label, type, created_at, updated_at) VALUES ('play-far', 'workspace-default', 'Nightly', 'ticket', 1, 1)`,
+		`INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at, updated_at) VALUES ('ch-far', 'workspace-default', 'channel', 'far', 'u-owner', 1, 1)`,
+	} {
+		_, err := f.db.Exec(q)
+		require.NoError(t, err)
+	}
 	rf := roleGiving{permFixture: f, hr: hr}
+	for kind, r := range map[string]struct {
+		id      string
+		actions []permissions.Action
+	}{
+		"project": {"p-far", []permissions.Action{permissions.ProjectsOpen, permissions.TicketsWrite, permissions.StacksWrite}},
+		"folder":  {"f-far", []permissions.Action{permissions.DocsWrite}},
+		"doc":     {"d-far", []permissions.Action{permissions.DocsRead, permissions.DocsDelete}},
+		"stack":   {"s-far", []permissions.Action{permissions.StacksRead, permissions.StacksWrite, permissions.DeploysWrite}},
+		"play":    {"play-far", []permissions.Action{permissions.PlaysRead, permissions.PlaysRun}},
+		"channel": {"ch-far", []permissions.Action{permissions.ChannelsPost}},
+	} {
+		rf.rule(t, kind, r.id, access.Targets{RoleIDs: []string{roleInside}}, access.StateAllow, r.actions...)
+	}
 	rf.rule(t, "project", pGeneral, access.Targets{RoleIDs: []string{"role-hr"}}, access.StateAllow, permissions.ProjectsOpen)
 	rf.rule(t, "machine", "m-1", access.Targets{RoleIDs: []string{roleOps}}, access.StateAllow, permissions.MachinesSee, permissions.MachinesShell)
 	rf.rule(t, "doc", f.doc, access.Targets{RoleIDs: []string{roleQuiet}}, access.StateDeny, permissions.DocsRead)
@@ -70,7 +104,7 @@ func (f roleGiving) doors(actor, roleID string) map[string]func() error {
 		"to themselves":       func() error { return s.UpdateMemberRoles(ctx, actor, wsDefault, actor, []string{roleID}, nil) },
 		"to a member":         func() error { return s.UpdateMemberRoles(ctx, actor, wsDefault, uPlain, []string{roleID}, nil) },
 		"to an account":       func() error { return s.AddMember(ctx, actor, wsDefault, "u-new", roleID) },
-		"to a pending invite": func() error { return s.InviteMember(ctx, actor, wsDefault, "u-new", roleID) },
+		"to a pending invite": func() error { return s.InviteMember(ctx, actor, wsDefault, "later", roleID) },
 		"through a link": func() error {
 			_, err := f.svc.invitationSvc.Create(ctx, actor, tenancy.CreateInvitationInput{Grants: []*tenancy.InvitationGrant{{WorkspaceID: wsDefault, RoleID: roleID}}})
 			return err
@@ -79,10 +113,11 @@ func (f roleGiving) doors(actor, roleID string) map[string]func() error {
 	}
 }
 
-// Nobody gives a role whose rules open what they don't hold there (ADR 0148), whichever way they give it.
-func TestRoles_WhoseRulesOpenMoreThanTheGiverHolds_AreNotGiven(t *testing.T) {
+// Whoever manages members gives a role whatever its rules open inside the workspace, and one whose rules reach onto a
+// machine only when they hold that there (ADR 0148), whichever way they give it.
+func TestRoles_AreHeldToWhatTheirRulesOpenBeyondTheWorkspace_AtEveryDoor(t *testing.T) {
 	t.Parallel()
-	for name := range newRoleGiving(t).doors("u-hr", roleOps) {
+	for name := range newRoleGiving(t).doors("", "") {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := newRoleGiving(t)
@@ -93,14 +128,107 @@ func TestRoles_WhoseRulesOpenMoreThanTheGiverHolds_AreNotGiven(t *testing.T) {
 			require.ErrorIs(t, err, apperrs.ErrForbidden)
 			assert.Contains(t, err.Error(), "machines:see on a machine", "it says what is missing")
 			assert.NotContains(t, err.Error(), "edge", "and never names what they can't see")
+			require.NoError(t, f.doors(f.hr, roleInside)[name](), "nothing in the workspace is asked of them")
 
-			require.NoError(t, f.doors(uOwner, roleOps)[name](), "the Owner is never refused")
-			f = newRoleGiving(t)
-			_, err = f.store.Settings.Set(t.Context(), "https://nexul.example.com")
-			require.NoError(t, err)
-			f.rule(t, "machine", "m-1", access.Targets{UserIDs: []string{f.hr}}, access.StateAllow, permissions.MachinesSee, permissions.MachinesShell)
-			require.NoError(t, f.doors(f.hr, roleOps)[name](), "someone who holds it there may")
+			for _, giver := range []string{f.hr, uOwner} {
+				f = newRoleGiving(t)
+				_, err = f.store.Settings.Set(t.Context(), "https://nexul.example.com")
+				require.NoError(t, err)
+				f.rule(t, "machine", "m-1", access.Targets{UserIDs: []string{f.hr}}, access.StateAllow, permissions.MachinesSee, permissions.MachinesShell)
+				require.NoError(t, f.doors(giver, roleOps)[name](), "someone who holds it there may, and the Owner always")
+			}
 		})
+	}
+}
+
+// Beside a machine, an instance area and publishing to the internet reach beyond the workspace; the refusal names both
+// the permission and the kind of thing.
+func TestRoles_WhoseRulesReachBeyondTheWorkspace_AreNotGiven(t *testing.T) {
+	t.Parallel()
+	f := newRoleGiving(t)
+	for _, tc := range []struct {
+		kind, id string
+		allows   permissions.Action
+		says     string
+	}{
+		{"instance_area", "accounts", permissions.AccountsRead, "accounts:read on an instance area"},
+		{"project", "p-far", permissions.TicketsPublish, "tickets:publish on a project"},
+		{"folder", "f-far", permissions.DocsPublish, "docs:publish on a folder"},
+		{"doc", "d-far", permissions.DocsPublish, "docs:publish on a doc"},
+		{"stack", "s-far", permissions.StacksPublish, "stacks:publish on a stack"},
+	} {
+		to := access.Targets{RoleIDs: []string{roleInside}}
+		f.rule(t, tc.kind, tc.id, to, access.StateAllow, tc.allows)
+		err := f.doors(f.hr, roleInside)["to a member"]()
+		require.ErrorIs(t, err, apperrs.ErrForbidden, tc.says)
+		require.ErrorContains(t, err, tc.says)
+		f.rule(t, tc.kind, tc.id, to, access.StateFallback, tc.allows)
+	}
+	require.NoError(t, f.doors(f.hr, roleInside)["to a member"]())
+}
+
+// Whatever credential HR's request comes in on, it gives the role that stays inside the workspace and not the one that
+// reaches a machine; an approval lets the call run and holds nothing for them, and a view gives neither.
+func TestRoles_AreHeldToWhatTheirRulesOpen_OnEveryCredential(t *testing.T) {
+	t.Parallel()
+	db := migrated.DB(t)
+	h, store, svc := routerOver(t, db)
+	svc.authSvc.SetApprovalHold(50 * time.Millisecond)
+	f := seedRoleGiving(t, seedPermFixture(t, db, svc, store))
+	ctx := t.Context()
+	session, err := svc.authSvc.CreateSession(ctx, f.hr)
+	require.NoError(t, err)
+	ownerSession, err := svc.authSvc.CreateSession(ctx, uOwner)
+	require.NoError(t, err)
+	token, _, err := svc.authSvc.MintPAT(ctx, f.hr, "script")
+	require.NoError(t, err)
+	gated, pat, err := svc.authSvc.MintPAT(ctx, f.hr, "Laptop agent")
+	require.NoError(t, err)
+	rec := callAPI(t, h, http.MethodPatch, "/api/auth/tokens/"+pat.ID, session, `{"ask_tools":["project_create"]}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	c := gatedCast{h: h, db: db, store: store, svc: svc, session: session}
+
+	const member = "/api/workspaces/workspace-default/members/" + uPlain
+	api := func(bearer string) func(string) string {
+		return func(roleID string) string {
+			return callAPI(t, h, http.MethodPatch, member, bearer, `{"role_ids":["role-plain","`+roleID+`"]}`).Body.String()
+		}
+	}
+	tool := func(bearer string) func(string) string {
+		return func(roleID string) string {
+			text, _ := c.call(t, h, bearer, "account_update", `{"id":"`+uPlain+`","workspaces":[{"workspace_id":"workspace-default","add_roles":["`+roleID+`"]}]}`)
+			return text
+		}
+	}
+	holds := func(roleID string) bool {
+		m, err := store.WorkspaceMembers.Member(ctx, wsDefault, uPlain)
+		require.NoError(t, err)
+		return slices.Contains(m.RoleIDs, roleID)
+	}
+	for name, give := range map[string]func(string) string{
+		"a session":         api(session),
+		"a personal token":  api(token),
+		"an agent":          tool(token),
+		"a session's agent": tool(session),
+		"an ask-first token, once approved": func(roleID string) string {
+			assert.Contains(t, tool(gated)(roleID), "waits for approval")
+			rec := callAPI(t, h, http.MethodPost, "/api/auth/approvals/"+c.waitingApproval(t, h)+"/approve", session, "")
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			return tool(gated)(roleID)
+		},
+	} {
+		assert.Contains(t, give(roleOps), "machines:see on a machine", name)
+		assert.False(t, holds(roleOps), name)
+		give(roleInside)
+		assert.True(t, holds(roleInside), name)
+		require.NoError(t, svc.tenancySvc.UpdateMemberRoles(as(uOwner), uOwner, wsDefault, uPlain, nil, []string{roleInside}))
+	}
+
+	view := viewAsFixture{h: h}
+	for _, roleID := range []string{roleOps, roleInside} {
+		rec := view.doWith(t, ownerSession, http.MethodPatch, member, `{"role_ids":["role-plain","`+roleID+`"]}`, asMember(f.hr)...)
+		assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+		assert.False(t, holds(roleID), "a view changes nothing")
 	}
 }
 
@@ -145,7 +273,7 @@ func TestRoles_WhoseRulesDenyWhatTheActorDoesNotHold_AreNotTaken(t *testing.T) {
 		return can
 	}
 	require.True(t, reads())
-	require.NoError(t, s.UpdateMemberRoles(as(f.hr), f.hr, wsDefault, uPlain, []string{roleQuiet}, nil), "a Deny opens nothing, so the role is freely given")
+	require.NoError(t, s.UpdateMemberRoles(as(f.hr), f.hr, wsDefault, uPlain, []string{roleQuiet}, nil), "a Deny is no reason to refuse giving it")
 	require.NoError(t, take(f.hr, uPlain), "and taken by someone who reads the doc")
 
 	require.NoError(t, s.UpdateMemberRoles(as(uOwner), uOwner, wsDefault, f.hr, []string{roleQuiet}, nil))
@@ -157,6 +285,10 @@ func TestRoles_WhoseRulesDenyWhatTheActorDoesNotHold_AreNotTaken(t *testing.T) {
 	require.NoError(t, take(uOwner, f.hr), "the Owner takes it")
 	require.True(t, reads())
 	require.NoError(t, f.svc.rolesSvc.Delete(as(f.hr), wsDefault, roleQuiet, f.hr), "a role nobody holds is taken from nobody")
+
+	require.NoError(t, s.UpdateMemberRoles(as(uOwner), uOwner, wsDefault, uPlain, []string{roleOps, roleInside}, nil))
+	require.ErrorContains(t, s.UpdateMemberRoles(as(f.hr), f.hr, wsDefault, uPlain, nil, []string{roleOps}), "machines:see on a machine", "what they couldn't give they can't take")
+	require.NoError(t, f.svc.rolesSvc.Delete(as(f.hr), wsDefault, roleInside, f.hr), "nor does what it opens in the workspace keep it")
 }
 
 // A trashed doc comes back with its rules, so a rule on one is judged as it was before the trash and blocks nobody who
@@ -164,13 +296,14 @@ func TestRoles_WhoseRulesDenyWhatTheActorDoesNotHold_AreNotTaken(t *testing.T) {
 func TestRoles_ARuleOnATrashedDoc_IsJudgedAsBeforeTheTrash(t *testing.T) {
 	t.Parallel()
 	f := newRoleGiving(t)
-	f.rule(t, "doc", f.doc, access.Targets{RoleIDs: []string{roleQuiet}}, access.StateAllow, permissions.DocsRead)
-	require.NoError(t, f.svc.docsSvc.Delete(as(uOwner), f.doc))
 	require.NoError(t, f.doors(f.hr, roleQuiet)["to a member"]())
+	require.NoError(t, f.svc.docsSvc.Delete(as(uOwner), f.doc))
+	require.NoError(t, f.svc.rolesSvc.Delete(as(f.hr), wsDefault, roleQuiet, f.hr))
 }
 
-// A role that acts on a play or a channel the giver can't see is not theirs to give, as a rule there is not theirs to write.
-func TestRoles_WhoseRulesActOnWhatTheGiverCannotSee_AreNotGiven(t *testing.T) {
+// A Deny on a play or a channel someone can't see is not theirs to lift by taking the role, as a rule there is not theirs
+// to write.
+func TestRoles_WhoseRulesDenyOnWhatTheActorCannotSee_AreNotTaken(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		kind, id string
@@ -179,36 +312,39 @@ func TestRoles_WhoseRulesActOnWhatTheGiverCannotSee_AreNotGiven(t *testing.T) {
 		show     string
 	}{
 		{"play", "play-1", permissions.PlaysWrite,
-			`UPDATE roles SET permissions = '["members:read","members:write","plays:write"]' WHERE id = 'role-hr'`,
-			`UPDATE roles SET permissions = '["members:read","members:write","plays:read","plays:write"]' WHERE id = 'role-hr'`},
+			`UPDATE roles SET permissions = '["docs:read","members:read","members:write","plays:write"]' WHERE id = 'role-hr'`,
+			`UPDATE roles SET permissions = '["docs:read","members:read","members:write","plays:read","plays:write"]' WHERE id = 'role-hr'`},
 		{"channel", "ch-1", permissions.ChannelsPost,
-			`UPDATE roles SET permissions = '["members:read","members:write","channels:post"]' WHERE id = 'role-hr'`,
+			`UPDATE roles SET permissions = '["docs:read","members:read","members:write","channels:post"]' WHERE id = 'role-hr'`,
 			`INSERT INTO conversation_participants (conversation_id, user_id, created_at) VALUES ('ch-1', 'u-hr', 1)`},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			t.Parallel()
 			f := newRoleGiving(t)
-			_, err := f.db.Exec(`INSERT INTO plays (id, workspace_id, label, type, created_at, updated_at) VALUES ('play-1', ?, 'Nightly', 'ticket', 1, 1)`, wsDefault)
+			_, err := f.db.Exec(`INSERT INTO plays (id, workspace_id, label, type, created_at, updated_at) VALUES ('play-1', ?, 'Hourly', 'ticket', 1, 1)`, wsDefault)
 			require.NoError(t, err)
 			_, err = f.db.Exec(`INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at, updated_at, private) VALUES ('ch-1', ?, 'channel', 'ops', ?, 1, 1, 1)`, wsDefault, uOwner)
 			require.NoError(t, err)
-			require.NoError(t, f.store.Access.SetRole(t.Context(), tc.kind, tc.id, roleQuiet, grant(string(tc.acts)), nil))
+			require.NoError(t, f.store.Access.SetRole(t.Context(), tc.kind, tc.id, roleQuiet, nil, grant(string(tc.acts))))
 			_, err = f.db.Exec(`INSERT INTO conversation_participants (conversation_id, user_id, created_at) VALUES ('ch-1', ?, 1)`, uOwner)
 			require.NoError(t, err)
-			give := f.doors(f.hr, roleQuiet)["to a member"]
+			require.NoError(t, f.doors(uOwner, roleQuiet)["to a member"]())
+			take := func() error {
+				return f.svc.tenancySvc.UpdateMemberRoles(as(f.hr), f.hr, wsDefault, uPlain, nil, []string{roleQuiet})
+			}
 			_, err = f.db.Exec(tc.hide)
 			require.NoError(t, err)
-			require.ErrorIs(t, give(), apperrs.ErrForbidden)
+			require.ErrorContains(t, take(), "on a "+tc.kind)
 
 			_, err = f.db.Exec(tc.show)
 			require.NoError(t, err)
-			require.NoError(t, give())
+			require.NoError(t, take())
 		})
 	}
 }
 
-// Giving a role reads the same number of statements however many things of each kind its rules open.
-func TestStatements_GivingARoleCostsTheSameAtAnyNumberOfRules(t *testing.T) {
+// Taking a role reads the same number of statements however many things of each kind its rules deny.
+func TestStatements_TakingARoleCostsTheSameAtAnyNumberOfRules(t *testing.T) {
 	t.Parallel()
 	kinds := []struct {
 		kind, insert string
@@ -233,7 +369,7 @@ func TestStatements_GivingARoleCostsTheSameAtAnyNumberOfRules(t *testing.T) {
 					id := fmt.Sprintf("X%d", i)
 					_, err := db.Exec(k.insert, id, i)
 					require.NoError(t, err)
-					require.NoError(t, f.store.Access.SetRole(t.Context(), k.kind, id, roleOps, grant(string(k.act)), nil))
+					require.NoError(t, f.store.Access.SetRole(t.Context(), k.kind, id, roleOps, nil, grant(string(k.act))))
 					require.NoError(t, f.store.Access.Set(t.Context(), k.kind, id, uManager, grant(string(k.act)), nil))
 				}
 				ctx := access.WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: uManager}), f.svc.accessSvc.NewMemo())

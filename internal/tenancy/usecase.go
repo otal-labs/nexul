@@ -472,8 +472,8 @@ func (s *Service) InviteMember(ctx context.Context, actorID, workspaceID, login 
 	return nil
 }
 
-// RequireGivable refuses giving any of roleIDs: the Owner role, or a role that opens more than actorID holds, through its
-// own permissions or the rules naming it (ADR 0088, ADR 0148).
+// RequireGivable refuses giving any of roleIDs: the Owner role, a role holding more than actorID holds (ADR 0088), or one
+// whose rules reach a machine, an instance area or the internet where actorID doesn't (ADR 0148).
 func (s *Service) RequireGivable(ctx context.Context, actorID, workspaceID string, roleIDs []string) error {
 	return s.requireMovable(ctx, actorID, workspaceID, roleIDs, false)
 }
