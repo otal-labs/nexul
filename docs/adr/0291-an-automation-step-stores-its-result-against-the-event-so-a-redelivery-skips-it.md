@@ -38,6 +38,10 @@ without calling `fn`.
   restart, a network blip, another host connecting), the server records the run and may deliver the event again, so
   the SDK aborts the run: a wait rejects, no step starts, and nothing is sent on the dead socket. Without this a
   handler woke from a sleep after being switched off, or two copies of it ran the same later step.
+- **A run that timed out has stopped.** The SDK aborts it the same way and also refuses its `ctx.api` requests, then
+  holds the next event until the handler has ended. Only ending its thread stops code that ignores this, so after 5
+  seconds the host's worker exits and the supervisor starts a new one. Otherwise a run shown as failed went on to do
+  its work, and a person who ran it by hand did that work twice.
 - **A new connection waits for the one it replaces.** The event goes to the new connection only after the old one
   has stored the frame it was handling and recorded its run. Otherwise a step saved a moment later is missing from the
   steps handed over and runs again, and a run that had just finished is delivered a second time. A finished run and

@@ -394,4 +394,103 @@ describe("DialinClient protocol", () => {
       globalThis.fetch = realFetch;
     }
   });
+
+  it("starts no step and no request for a run after its timeout, and cancels the request in flight", async () => {
+    const started: string[] = [];
+    let handlerEnded: () => void = () => {};
+    const ended = new Promise<void>((resolve) => (handlerEnded = resolve));
+    const outcomes: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = ((url: string, init?: RequestInit) => {
+      started.push(new URL(url).pathname);
+      return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("cancelled"))));
+    }) as typeof fetch;
+    const automation = defineAutomation({ name: "x", description: "y" });
+    automation.on("ticket.created", async (_p, ctx) => {
+      const attempt = (work: Promise<unknown>) => work.then(() => outcomes.push("done"), () => outcomes.push("refused"));
+      await attempt(ctx.api.request("GET", "/slow"));
+      await attempt(ctx.api.request("POST", "/late"));
+      await attempt(ctx.step.run("charge", () => started.push("charge")));
+      handlerEnded();
+      return true;
+    });
+    const client = new DialinClient(automation, { url: "http://instance", token: "dat_x", timeoutMs: 20 });
+    try {
+      const { ws } = await connect(client);
+      ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: {} });
+      await ended;
+
+      expect(ws.sent).toContainEqual({ type: "run_finished", run_id: "r1", outcome: "failure" });
+      expect(started).toEqual(["/slow"]);
+      expect(outcomes).toEqual(["refused", "refused", "refused"]);
+    } finally {
+      client.stop();
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it("holds the next event until a timed-out handler has ended, and keeps its late lines out of that run's log", async () => {
+    const real = console.log;
+    const order: string[] = [];
+    const states: boolean[] = [];
+    const automation = defineAutomation({ name: "x", description: "y" });
+    automation.on("ticket.created", async (payload) => {
+      const { n, ms } = payload as unknown as { n: number; ms: number };
+      order.push(`start ${n}`);
+      await new Promise((r) => setTimeout(r, ms));
+      console.log(`from run ${n}`);
+      order.push(`end ${n}`);
+      return true;
+    });
+    const client = new DialinClient(automation, { url: "http://instance", token: "dat_x", timeoutMs: 100, onRunState: (running) => states.push(running), logger: () => {} });
+    const { ws } = await connect(client);
+    ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: { n: 1, ms: 130 } });
+    await ws.sentFrame("run_finished");
+    ws.emit({ type: "event", run_id: "r2", event_id: "e2", topic: "ticket.created", payload: { n: 2, ms: 0 } });
+    while (states.length < 4) await tick();
+    client.stop();
+
+    expect(order).toEqual(["start 1", "end 1", "start 2", "end 2"]);
+    const lines = ws.sent.filter((f) => f.type === "run_log" && String(f.log).includes("from run"));
+    expect(lines).toEqual([expect.objectContaining({ run_id: "r2", log: expect.stringContaining("from run 2") })]);
+    expect(console.log).toBe(real);
+  });
+
+  it("stops for the host to end the thread when a handler goes on after its timeout, and starts no other event", async () => {
+    const started: string[] = [];
+    const automation = defineAutomation({ name: "x", description: "y" });
+    automation.on("ticket.created", (payload) => {
+      started.push((payload as unknown as { n: string }).n);
+      return new Promise<boolean>(() => {});
+    });
+    let stuck: () => void = () => {};
+    const told = new Promise<void>((resolve) => (stuck = resolve));
+    const client = new DialinClient(automation, { url: "http://instance", token: "dat_x", timeoutMs: 20, onStuckRun: stuck, logger: () => {} });
+    const { ws, runPromise } = await connect(client);
+    ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: { n: "hangs" } });
+    await ws.sentFrame("run_finished");
+    ws.emit({ type: "event", run_id: "r2", event_id: "e2", topic: "ticket.created", payload: { n: "next" } });
+
+    await told;
+    await runPromise;
+    expect(ws.sent.at(-1)).toEqual({ type: "run_finished", run_id: "r1", outcome: "failure" });
+    expect(started).toEqual(["hangs"]);
+  });
+
+  it("never runs an event whose connection closed while it waited", async () => {
+    let answer: (secrets: Record<string, string>) => void = () => {};
+    const resolveSecrets = () => new Promise<Record<string, string>>((resolve) => (answer = resolve));
+    let ran = false;
+    const automation = defineAutomation({ name: "x", description: "y" });
+    automation.on("ticket.created", async () => (ran = true));
+    const client = new DialinClient(automation, { url: "http://instance", token: "dat_x", resolveSecrets });
+    const { ws } = await connect(client);
+    ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: {} });
+
+    client.stop();
+    answer({});
+    await tick();
+
+    expect(ran).toBe(false);
+  });
 });

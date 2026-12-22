@@ -64,7 +64,7 @@ The **Decisions check** isn't here: it's a [play](/docs/guide/plays/#the-decisio
    export default automation;
    ```
 
-   Return `true` for success. A thrown error, a timeout (30 seconds by default), or any other value counts as a failed run. `payload` is typed from the event catalog, and a list in it is always an array, `[]` when empty. `ctx` gives you `ctx.api`, a typed client acting with the automation's token, plus `ctx.config`, `ctx.secrets`, `ctx.log`, and `ctx.runPlay` ([Start a play](#start-a-play)).
+   Return `true` for success. A thrown error, a timeout (30 seconds by default), or any other value counts as a failed run. At the timeout the run is over: requests through `ctx` are cancelled and no further step starts. Code that still goes on 5 seconds later is ended by restarting the automation, so the next event never runs beside it. `payload` is typed from the event catalog, and a list in it is always an array, `[]` when empty. `ctx` gives you `ctx.api`, a typed client acting with the automation's token, plus `ctx.config`, `ctx.secrets`, `ctx.log`, and `ctx.runPlay` ([Start a play](#start-a-play)).
 4. Run `bunx nexul dev`, pick a topic, and it fires a sample event at your handler. You see the outcome, the logs, and every API call it would have made. Nothing reaches your instance.
 5. Run `bunx nexul push <automation-id> "message"` to upload the code as a pending version.
 6. On the automation's **Versions** tab, read the new code against the active one and press **Merge**. The automation restarts on the new code.
