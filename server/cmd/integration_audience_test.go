@@ -1,0 +1,254 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/access"
+	"github.com/otal-labs/nexul/internal/calendar"
+	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/eventcatalog"
+	"github.com/otal-labs/nexul/internal/integrations"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
+)
+
+// hook is a service of someone's that keeps what it is posted.
+type hook struct {
+	*httptest.Server
+	mu   sync.Mutex
+	sent []string
+}
+
+func newHook(t *testing.T) *hook {
+	t.Helper()
+	h := &hook{}
+	h.Server = httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body) //nolint:errcheck // a cut body fails the test's checks on what arrived
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.sent = append(h.sent, string(body))
+	}))
+	t.Cleanup(h.Close)
+	return h
+}
+
+func (h *hook) all() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return strings.Join(h.sent, "\n")
+}
+
+// topics is each kind of event posted, once.
+func (h *hook) topics(t *testing.T) []string {
+	t.Helper()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []string
+	for _, body := range h.sent {
+		var envelope struct{ Topic string }
+		require.NoError(t, json.Unmarshal([]byte(body), &envelope))
+		out = append(out, envelope.Topic)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func (h *hook) waitFor(t *testing.T, text string) {
+	t.Helper()
+	require.Eventually(t, func() bool { return strings.Contains(h.all(), text) }, loopWait, 5*time.Millisecond, "%q never arrived", text)
+}
+
+// settle waits until every event went to its subscribers and every delivery was sent or given up.
+func (c privacyCast) settle(t *testing.T) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		var open int
+		err := c.db.QueryRow(`SELECT (SELECT COUNT(*) FROM outbox WHERE published = 0) + (SELECT COUNT(*) FROM integration_deliveries WHERE status IN ('pending', 'failed'))`).Scan(&open)
+		return err == nil && open == 0
+	}, loopWait, 5*time.Millisecond, "events or deliveries are still waiting")
+}
+
+// install registers an integration as userID from their own browser, with one scope that has nothing to do with topics.
+func install(t *testing.T, c privacyCast, userID string, h *hook, topics ...string) string {
+	t.Helper()
+	session, err := c.svc.authSvc.CreateSession(t.Context(), userID)
+	require.NoError(t, err)
+	rec := callAPI(t, c.h, http.MethodPost, "/api/integrations", session, `{"name":"Relay","trust_tier":"community","webhook_url":"`+h.URL+`","scopes":["dns:read"]}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var id string
+	require.NoError(t, c.db.QueryRow(`SELECT id FROM integration_installs WHERE created_by = ? ORDER BY rowid DESC LIMIT 1`, userID).Scan(&id))
+	for _, topic := range topics {
+		rec := callAPI(t, c.h, http.MethodPost, "/api/integrations/"+id+"/subscriptions", session, `{"topic":"`+topic+`"}`)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	}
+	return id
+}
+
+// newHookCast is the cast with posts to this machine allowed, and two of bob's projects: carol, who holds every
+// permission, is in the open one alone.
+func newHookCast(t *testing.T) (c privacyCast, hidden, open string) {
+	t.Helper()
+	c, _ = newPrivacyCast(t)
+	_, err := c.db.Exec(`INSERT INTO private_network_settings (id, enabled, by_upgrade, updated_by, updated_at) VALUES (1, 1, 0, '', 1) ON CONFLICT (id) DO UPDATE SET enabled = 1`)
+	require.NoError(t, err)
+	hidden = toolJSON(t, c.h, c.owner, "project_create", `{"workspace_id":"workspace-default","name":"Acquisition","prefix":"ACQ"}`)["id"].(string)
+	open = toolJSON(t, c.h, c.owner, "project_create", `{"workspace_id":"workspace-default","name":"Storefront","prefix":"STO"}`)["id"].(string)
+	callTool(t, c.h, c.owner, "permission_overwrite_update", `{"resource_type":"project","resource_ids":["`+open+`"],"role_ids":["role-everything"],"actions":["projects:open"],"state":"allow"}`)
+	require.Equal(t, http.StatusNotFound, callAPI(t, c.h, http.MethodGet, "/api/projects/"+hidden, c.everyBits, "").Code)
+	return c, hidden, open
+}
+
+// TestIntegration_ItsWebhook_IsSentWhatItsInstallerMayOpen: carol's hears of the project she is in and of what is her
+// own, bob's of both projects, and neither of a meeting, whoever is in it.
+func TestIntegration_ItsWebhook_IsSentWhatItsInstallerMayOpen(t *testing.T) {
+	t.Parallel()
+	c, hidden, open := newHookCast(t)
+	topics := []string{"ticket.created", "doc.created", "session.created", "mail.failed", "service.deleted", calendar.TopicMeetingCreated}
+	carols, bobs := newHook(t), newHook(t)
+	install(t, c, "u-carol", carols, topics...)
+	install(t, c, "u-bob", bobs, topics...)
+
+	rec := callAPI(t, c.h, http.MethodPost, "/api/workspaces/workspace-default/meetings", c.everyBits, `{"title":"Carol's one to one","starts_at":"2030-01-01T10:00:00Z","ends_at":"2030-01-01T11:00:00Z","timezone":"UTC"}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	for _, user := range []string{"u-alice", "u-carol"} {
+		_, err := c.svc.authSvc.CreateSession(t.Context(), user)
+		require.NoError(t, err)
+	}
+	require.NoError(t, c.store.Outbox.Record(t.Context(), "", eventbus.OutboxEvent{ID: "mail-1", Topic: "mail.failed", Payload: map[string]string{"kind": "missed", "user_id": "u-carol"}}))
+	now := time.Now()
+	for project, name := range map[string]string{hidden: "Globex", open: "Checkout"} {
+		toolJSON(t, c.h, c.owner, "ticket_create", `{"project_id":"`+project+`","title":"`+name+` ticket"}`)
+		toolJSON(t, c.h, c.owner, "doc_create", `{"project_id":"`+project+`","title":"`+name+` doc","body":"`+name+` text"}`)
+		require.NoError(t, c.store.Stacks.Create(t.Context(), &deploy.Stack{ID: "stack-" + name, ProjectID: project, Name: name + " stack", Slug: strings.ToLower(name), Machine: "m1", Strategy: deploy.StrategyRun, CreatedAt: now, UpdatedAt: now}))
+		require.NoError(t, c.svc.deploySvc.DeleteStack(as("u-bob"), "stack-"+name))
+	}
+	c.settle(t)
+	assert.Equal(t, []string{"doc.created", "mail.failed", "service.deleted", "session.created", "ticket.created"}, carols.topics(t))
+	for _, theirs := range []string{"Checkout ticket", "Checkout text", "stack-Checkout", open, `"user_id":"u-carol"`} {
+		assert.Contains(t, carols.all(), theirs)
+	}
+	for _, others := range []string{"Globex", hidden, `"user_id":"u-alice"`, "one to one"} {
+		assert.NotContains(t, carols.all(), others)
+	}
+	for _, his := range []string{"Checkout ticket", "Globex ticket", "Globex text", "stack-Globex", hidden, open} {
+		assert.Contains(t, bobs.all(), his)
+	}
+	assert.NotContains(t, bobs.all(), "one to one")
+}
+
+// TestIntegration_ItsWebhook_StopsWithItsInstaller: once carol's account is disabled nothing more is posted, a delivery
+// that was waiting included, while bob's goes on.
+func TestIntegration_ItsWebhook_StopsWithItsInstaller(t *testing.T) {
+	t.Parallel()
+	c, _, open := newHookCast(t)
+	carols, bobs := newHook(t), newHook(t)
+	id := install(t, c, "u-carol", carols, "ticket.created")
+	install(t, c, "u-bob", bobs, "ticket.created")
+	require.NoError(t, c.store.IntegrationDeliveries.Create(t.Context(), &integrations.Delivery{
+		ID: "waiting", InstallID: id, Topic: "ticket.created", EventID: "ev-old", URL: carols.URL, Status: integrations.DeliveryPending,
+		Payload: []byte(`{"event_id":"ev-old","topic":"ticket.created","data":{"ticket":{"project_id":"` + open + `"}}}`), NextAttemptAt: time.Now().Add(time.Hour), CreatedAt: time.Now(),
+	}))
+
+	require.NoError(t, c.svc.authSvc.DisableAccount(as("u-bob"), "u-bob", "u-carol"))
+	_, err := c.db.Exec(`UPDATE integration_deliveries SET next_attempt_at = 0 WHERE id = 'waiting'`)
+	require.NoError(t, err)
+	toolJSON(t, c.h, c.owner, "ticket_create", `{"project_id":"`+open+`","title":"After she left"}`)
+
+	bobs.waitFor(t, "After she left")
+	c.settle(t)
+	assert.Empty(t, carols.all())
+	var status, why string
+	require.NoError(t, c.db.QueryRow(`SELECT status, last_error FROM integration_deliveries WHERE id = 'waiting'`).Scan(&status, &why))
+	assert.Equal(t, "dead", status)
+	assert.Contains(t, why, "not active")
+}
+
+// TestIntegration_DeliveriesQueuedBefore_AreDecidedOnAsTheyAreSent: what was queued for carol when nobody asked goes out
+// only where she may read it, a deleted thing by the readers its stored event names.
+func TestIntegration_DeliveriesQueuedBefore_AreDecidedOnAsTheyAreSent(t *testing.T) {
+	t.Parallel()
+	c, hidden, open := newHookCast(t)
+	carols := newHook(t)
+	id := install(t, c, "u-carol", carols, "ticket.created")
+	for event, readers := range map[string][]string{"gone-hers": {"u-carol", "u-bob"}, "gone-not-hers": {"u-bob"}} {
+		require.NoError(t, c.store.Outbox.Record(t.Context(), "", eventbus.OutboxEvent{ID: event, Topic: "service.deleted", Payload: eventbus.ToPeople(map[string]string{"stack": event}, readers)}))
+	}
+	queued := map[string][2]string{
+		"ev-hidden": {"ticket.created", `{"ticket":{"project_id":"` + hidden + `","title":"Globex ticket"}}`}, "ev-open": {"ticket.created", `{"ticket":{"project_id":"` + open + `","title":"Checkout ticket"}}`},
+		"ev-meeting": {"meeting.created", `{"meeting":{"title":"one to one"},"user_ids":["u-carol"]}`},
+		"gone-hers":  {"service.deleted", `{"stack":"gone-hers"}`}, "gone-not-hers": {"service.deleted", `{"stack":"gone-not-hers"}`},
+	}
+	for event, q := range queued {
+		require.NoError(t, c.store.IntegrationDeliveries.Create(t.Context(), &integrations.Delivery{
+			ID: event, InstallID: id, Topic: q[0], EventID: event, URL: carols.URL, Status: integrations.DeliveryPending,
+			Payload: []byte(`{"event_id":"` + event + `","topic":"` + q[0] + `","data":` + q[1] + `}`), NextAttemptAt: time.Unix(1, 0), CreatedAt: time.Now(),
+		}))
+	}
+	c.settle(t)
+	assert.Contains(t, carols.all(), "Checkout ticket")
+	assert.Contains(t, carols.all(), "gone-hers")
+	for _, others := range []string{"Globex", "one to one", "gone-not-hers"} {
+		assert.NotContains(t, carols.all(), others)
+	}
+}
+
+// TestIntegration_ItsDeliveries_ShowAPayloadToWhoMayReadTheEvent: carol lists what bob's integration was sent, and reads
+// of the hidden project only ids.
+func TestIntegration_ItsDeliveries_ShowAPayloadToWhoMayReadTheEvent(t *testing.T) {
+	t.Parallel()
+	c, hidden, open := newHookCast(t)
+	bobs := newHook(t)
+	id := install(t, c, "u-bob", bobs, "ticket.created")
+	require.NoError(t, c.svc.accessSvc.SetRules(as("u-bob"), "u-bob", "instance_area", []string{"integrations"}, access.Targets{UserIDs: []string{"u-carol"}}, []permissions.Action{permissions.IntegrationsRead}, "allow"))
+	toolJSON(t, c.h, c.owner, "ticket_create", `{"project_id":"`+hidden+`","title":"Globex ticket"}`)
+	toolJSON(t, c.h, c.owner, "ticket_create", `{"project_id":"`+open+`","title":"Checkout ticket"}`)
+	bobs.waitFor(t, "Checkout ticket")
+	bobs.waitFor(t, "Globex ticket")
+
+	read := func(token string) (payloads string, withheld int) {
+		rec := callAPI(t, c.h, http.MethodGet, "/api/integrations/"+id+"/deliveries", token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		for _, d := range decodeBody[struct{ Deliveries []integrations.Delivery }](t, rec).Deliveries {
+			payloads += string(d.Payload)
+			if d.Withheld != "" {
+				withheld++
+			}
+		}
+		return payloads, withheld
+	}
+	carolSees, withheld := read(c.everyBits)
+	assert.Contains(t, carolSees, "Checkout ticket")
+	assert.NotContains(t, carolSees, "Globex")
+	assert.Contains(t, carolSees, hidden, "ids stay, to say what was sent")
+	assert.Equal(t, 1, withheld)
+	bobSees, withheld := read(c.owner)
+	assert.Contains(t, bobSees, "Globex ticket")
+	assert.Zero(t, withheld)
+}
+
+// Both kinds of code a person can make hear the same of every topic, but for a meeting, which neither hears: an
+// automation by its workspace rule, an integration by this one.
+func TestIntegrationAudience_HearsWhatAnAutomationDoes(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	a := audienceOf(f)
+	for topic, ev := range eventsAbout(t, f, eventcatalog.AllTopics(), subjects(t, f)) {
+		_, automation, err := a.Shown(t.Context(), uOwner, ev)
+		require.NoError(t, err, topic)
+		_, integration, err := integrationAudience{a}.Shown(t.Context(), uOwner, eventbus.Event{Topic: topic, Payload: ev.Payload})
+		require.NoError(t, err, topic)
+		want := automation && !same(scopeRules[topic], inviteesOnly) && !eventbus.MembersOnly(ev.Payload)
+		assert.Equal(t, want, integration, topic)
+	}
+}

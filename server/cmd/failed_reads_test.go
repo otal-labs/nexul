@@ -15,6 +15,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
+	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil"
 	"github.com/otal-labs/nexul/internal/runner"
@@ -62,28 +63,60 @@ func audienceOf(f permFixture) automationAudience {
 	return automationAudience{liveAudienceOf(f.svc), projectEntityGate{access: f.svc.accessSvc, projects: f.store.Projects, tickets: f.store.Tickets}}
 }
 
+// listener is whether one kind of code a person made is sent ev, as the server decides when it is about to send it.
+type listener func(ctx context.Context, userID string, ev automations.LogEvent) (bool, error)
+
+// listenersOf is an automation of a person's, and an integration they installed whose delivery of ev is due.
+func listenersOf(t *testing.T, f permFixture, users ...string) map[string]listener {
+	t.Helper()
+	a := audienceOf(f)
+	f.svc.integrationsSvc.SetAudience(integrationAudience{a}, nil)
+	for _, user := range users {
+		require.NoError(t, f.store.IntegrationInstalls.Create(t.Context(), &integrations.Install{
+			ID: "install-of-" + user, Name: "Relay", TrustTier: integrations.TrustCommunity, WebhookURL: "https://hooks.example.com", WebhookSecret: "s", CreatedBy: user, CreatedAt: time.Now(),
+		}))
+	}
+	return map[string]listener{
+		"an automation": func(ctx context.Context, userID string, ev automations.LogEvent) (bool, error) {
+			_, ok, err := a.Shown(ctx, userID, ev)
+			return ok, err
+		},
+		"an integration": func(ctx context.Context, userID string, ev automations.LogEvent) (bool, error) {
+			envelope, err := json.Marshal(map[string]any{"event_id": "ev-1", "topic": ev.Topic, "data": json.RawMessage(ev.Payload)})
+			if err != nil {
+				return false, err
+			}
+			refused, err := f.svc.integrationsSvc.Release(ctx, &integrations.Delivery{InstallID: "install-of-" + userID, EventID: "ev-1", Topic: ev.Topic, Payload: envelope})
+			return refused == "", err
+		},
+	}
+}
+
 // Whatever one read fails while the server decides, a wrong answer would pass an event over for good, so an answer that
 // comes without an error has to be the true one.
-func TestAutomationAudience_AnyOneReadFailing_GivesAnErrorOrTheTrueAnswer(t *testing.T) {
+func TestEventListeners_AnyOneReadFailing_GivesAnErrorOrTheTrueAnswer(t *testing.T) {
 	parallel(t)
 	f, statements, _ := newCountedFixtureDB(t)
-	a, events := audienceOf(f), eventsAbout(t, f, eventcatalog.AllTopics(), subjects(t, f))
-	failed := 0
-	for topic, ev := range events {
-		for _, user := range []string{uOwner, uReader} {
-			statements.FailAt(0)
-			_, truth, err := a.Shown(t.Context(), user, ev)
-			require.NoError(t, err, topic)
-			for nth := range statements.Count() {
-				failed++
-				statements.FailAt(nth + 1)
-				if _, got, err := a.Shown(t.Context(), user, ev); err == nil {
-					assert.Equal(t, truth, got, "%s for %s, read %d failing", topic, user, nth+1)
+	events := eventsAbout(t, f, eventcatalog.AllTopics(), subjects(t, f))
+	users := []string{uOwner, uReader}
+	for name, hears := range listenersOf(t, f, users...) {
+		failed := 0
+		for topic, ev := range events {
+			for _, user := range users {
+				statements.FailAt(0)
+				truth, err := hears(t.Context(), user, ev)
+				require.NoError(t, err, topic)
+				for nth := range statements.Count() {
+					failed++
+					statements.FailAt(nth + 1)
+					if got, err := hears(t.Context(), user, ev); err == nil {
+						assert.Equal(t, truth, got, "%s for %s of %s, read %d failing", topic, name, user, nth+1)
+					}
 				}
 			}
 		}
+		assert.Greater(t, failed, 500, "%s: the events no longer reach the database", name)
 	}
-	assert.Greater(t, failed, 500, "the events no longer reach the database")
 }
 
 // A deleted thing's list of readers is made once, just before its rules go, so a read that fails must fail the delete.
@@ -131,10 +164,11 @@ func TestDeletedReaders_AnyOneReadFailing_FailsTheDeleteInsteadOfLeavingSomeoneO
 }
 
 // Things are renamed and deleted before their events are read, and an error would hold every event behind this one.
-func TestAutomationAudience_WhateverIsGoneOrRenamed_IsAnAnswerNotAnError(t *testing.T) {
+func TestEventListeners_WhateverIsGoneOrRenamed_IsAnAnswerNotAnError(t *testing.T) {
 	parallel(t)
 	f := newPermFixture(t)
-	a, there := audienceOf(f), subjects(t, f)
+	there, users := subjects(t, f), []string{uOwner, uReader, uPlain}
+	listeners := listenersOf(t, f, users...)
 	fields, all := slices.Sorted(maps.Keys(there)), eventcatalog.AllTopics()
 	rapid.Check(t, func(rt *rapid.T) {
 		ids := maps.Clone(there)
@@ -144,15 +178,17 @@ func TestAutomationAudience_WhateverIsGoneOrRenamed_IsAnAnswerNotAnError(t *test
 			}
 			ids[field] = rapid.SampledFrom([]string{there[field], "gone", ""}).Draw(rt, field)
 		}
-		user := rapid.SampledFrom([]string{uOwner, uReader, uPlain}).Draw(rt, "creator")
+		user := rapid.SampledFrom(users).Draw(rt, "who made it")
 		// Every tenth topic a round: about ten rounds each, and many topics share a rule.
 		var topics []string
 		for i := rapid.IntRange(0, 9).Draw(rt, "topics from"); i < len(all); i += 10 {
 			topics = append(topics, all[i])
 		}
 		for topic, ev := range eventsAbout(t, f, topics, ids) {
-			if _, _, err := a.Shown(t.Context(), user, ev); err != nil {
-				rt.Fatalf("%s would hold the queue for good: %v\n%s", topic, err, ev.Payload)
+			for name, hears := range listeners {
+				if _, err := hears(t.Context(), user, ev); err != nil {
+					rt.Fatalf("%s would wait for good for %s: %v\n%s", topic, name, err, ev.Payload)
+				}
 			}
 		}
 	})

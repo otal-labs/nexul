@@ -4,13 +4,16 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 )
@@ -42,11 +45,17 @@ type Config struct {
 	DocTrashRetention time.Duration
 	Perms             PermissionGate
 	Now               func() time.Time
+	// Topics is every published topic, the only ones an install may subscribe to.
+	Topics []string
+	// Events reads an event again as its delivery is sent.
+	Events EventSource
 }
 
 // Service's installs mint tokens; the authenticator gates the HTTP surface (ADR 0019).
 type Service struct {
-	cfg Config
+	cfg      Config
+	audience Audience
+	reads    eventbus.PayloadReader
 }
 
 // NewService wires the integrations use-cases.
@@ -193,6 +202,9 @@ func (s *Service) Subscribe(own identity.OwnDevice, actorID, installID, topic st
 	if topic == "" {
 		return fmt.Errorf("%w: topic is required", apperrs.ErrInvalid)
 	}
+	if !slices.Contains(s.cfg.Topics, topic) {
+		return fmt.Errorf("%w: there is no event %q; did you mean %s? GET /api/events/catalog lists them all", apperrs.ErrInvalid, topic, strings.Join(nearest(topic, s.cfg.Topics), ", "))
+	}
 	if _, err := s.cfg.Installs.GetByID(ctx, installID); err != nil {
 		return fmt.Errorf("get install %s: %w", installID, err)
 	}
@@ -200,6 +212,23 @@ func (s *Service) Subscribe(own identity.OwnDevice, actorID, installID, topic st
 		return fmt.Errorf("subscribe %s: %w", topic, err)
 	}
 	return nil
+}
+
+// nearest is the five topics that share most of their start and end with topic.
+func nearest(topic string, topics []string) []string {
+	shared := func(a, b string) int {
+		n := 0
+		for n < len(a) && n < len(b) && a[n] == b[n] {
+			n++
+		}
+		for i, j := len(a)-1, len(b)-1; i >= n && j >= n && a[i] == b[j]; i, j = i-1, j-1 {
+			n++
+		}
+		return n
+	}
+	near := slices.Clone(topics)
+	slices.SortStableFunc(near, func(a, b string) int { return shared(topic, b) - shared(topic, a) })
+	return near[:min(5, len(near))]
 }
 
 // Unsubscribe removes a webhook topic registration.
@@ -225,7 +254,7 @@ func (s *Service) ListSubscriptions(ctx context.Context, actorID, installID stri
 	return subs, nil
 }
 
-// ListDeliveries returns the delivery history for an install.
+// ListDeliveries returns the delivery history for an install, each payload as far as the caller may read its event.
 func (s *Service) ListDeliveries(ctx context.Context, actorID, installID string) ([]*Delivery, error) {
 	if err := s.require(ctx, actorID, permissions.IntegrationsRead); err != nil {
 		return nil, err
@@ -233,6 +262,12 @@ func (s *Service) ListDeliveries(ctx context.Context, actorID, installID string)
 	deliveries, err := s.cfg.Deliveries.ListByInstall(ctx, installID)
 	if err != nil {
 		return nil, fmt.Errorf("list deliveries: %w", err)
+	}
+	read := s.reads.For(ctx)
+	for _, d := range deliveries {
+		if err := d.withhold(read); err != nil {
+			logging.FromCtx(ctx).Warn("a delivery's payload is withheld: the caller's access could not be read", "delivery", d.ID, "topic", d.Topic, "error", err)
+		}
 	}
 	return deliveries, nil
 }

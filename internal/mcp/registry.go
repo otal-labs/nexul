@@ -34,6 +34,7 @@ import (
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/mentions"
 	"github.com/otal-labs/nexul/internal/pairing"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
@@ -98,7 +99,7 @@ type RegistryOptions struct {
 	Pairing        *pairing.Service
 	DeadLetter     DeadLetterStore
 	// DeadLetterReads decides whose payloads dead_letter_list shows; nil shows none.
-	DeadLetterReads PayloadReader
+	DeadLetterReads eventbus.PayloadReader
 	Publisher       deadletter.Publisher
 	// InstanceURL is the configured public URL; a browser request from any other origin is refused.
 	InstanceURL func(context.Context) (string, error)

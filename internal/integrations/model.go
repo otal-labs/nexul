@@ -22,6 +22,8 @@ type Install struct {
 	CreatedBy     string     `json:"created_by"`
 	CreatedAt     time.Time  `json:"created_at"`
 	RevokedAt     *time.Time `json:"revoked_at,omitempty"`
+	// InstallerInactive is whoever installed it disabled or removed, which stops its token and its webhook.
+	InstallerInactive bool `json:"-"`
 }
 
 // IntegrationToken is a scoped credential minted at install (ADR 0043); only its hash is stored, the raw value shown once.
@@ -54,11 +56,13 @@ const (
 
 // Delivery is one signed webhook POST; URL is the install's webhook URL resolved at enqueue time, not read live.
 type Delivery struct {
-	ID            string         `json:"id"`
-	InstallID     string         `json:"install_id"`
-	Topic         string         `json:"topic"`
-	EventID       string         `json:"event_id"`
-	Payload       []byte         `json:"payload"`
+	ID        string `json:"id"`
+	InstallID string `json:"install_id"`
+	Topic     string `json:"topic"`
+	EventID   string `json:"event_id"`
+	Payload   []byte `json:"payload"`
+	// Withheld says why Payload is not all that was sent, on a list read by someone who may not read the event.
+	Withheld      string         `json:"withheld,omitempty"`
 	Signature     string         `json:"signature"`
 	URL           string         `json:"url"`
 	Status        DeliveryStatus `json:"status"`

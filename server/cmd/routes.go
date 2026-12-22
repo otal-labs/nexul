@@ -263,7 +263,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		PlayRuns:        svc.playsRunner,
 		Pairing:         svc.pairingSvc,
 		DeadLetter:      store.DeadLetters,
-		DeadLetterReads: deadLetterReader(svc, store),
+		DeadLetterReads: payloadReader(svc, store),
 		Publisher:       bus,
 		Logger:          logger,
 		InstanceURL:     dnsSettingsAdapter{store.Settings}.GetInstanceURL,
