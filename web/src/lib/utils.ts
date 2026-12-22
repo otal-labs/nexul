@@ -16,14 +16,5 @@ export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 // Ref callback for the highlighted option of a scrollable list: keeps it visible as the selection moves.
 export const keepInView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 
-// Up to two initials from a display name, e.g. "bob" -> "B", "Jane Doe" -> "JD".
-export const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0]?.toUpperCase() ?? "")
-    .join("");
-
 // A 64px still of a served picture covers a 32px box at 2x; an animated upload can weigh megabytes.
 export const stillPath = (src: string) => `${src}${src.includes("?") ? "&" : "?"}size=64`;

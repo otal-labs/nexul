@@ -32,9 +32,9 @@ export const formatCalendarTime = (iso: string, now: number = Date.now()): strin
 export const formatMessageTime = (iso: string): string => formatClockTime(new Date(iso));
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "June", "July", "Aug", "Sept", "Oct", "Nov", "Dec"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-// A chat day divider, as the web writes it: "Today", "Yesterday", "Mon 21 Sept", the year only when it is not this one;
+// A chat day divider, as the web writes it: "Today", "Yesterday", "Mon 21 Sep", the year only when it is not this one;
 // a day ahead, for a scheduled message, reads "Tomorrow".
 export const formatDayLabel = (iso: string, now: number = Date.now()): string => {
   const date = new Date(iso);
@@ -45,7 +45,7 @@ export const formatDayLabel = (iso: string, now: number = Date.now()): string =>
   return formatDate(iso, now);
 };
 
-// A day without the relative words, "Mon 21 Sept", for a range whose ends must read alike.
+// A day without the relative words, "Mon 21 Sep", for a range whose ends must read alike.
 export const formatDate = (iso: string, now: number = Date.now()): string => {
   const date = new Date(iso);
   const label = `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}`;

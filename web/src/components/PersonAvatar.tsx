@@ -2,7 +2,8 @@ import { useState } from "react";
 
 import { useAttachmentBlob } from "@/hooks/AttachmentHooks";
 import { avatarFill } from "@nexul/client-core/avatarFill";
-import { cn, initials, stillPath } from "@/lib/utils";
+import { initials } from "@nexul/client-core/person";
+import { cn, stillPath } from "@/lib/utils";
 
 interface PersonAvatarProps {
   login: string;
