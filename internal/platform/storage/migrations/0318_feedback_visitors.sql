@@ -1,7 +1,7 @@
 -- Signing in to a feedback board with a mailed link, and mail when a request ships (ADR 0357). Both off on every board.
 ALTER TABLE feedback_boards ADD COLUMN sign_in INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE feedback_boards ADD COLUMN ship_mail INTEGER NOT NULL DEFAULT 0;
--- When everyone on a request was queued their one mail; NULL until it ships with the board's mail on.
+-- When a request first shipped, whether or not anyone was mailed, so it is news once; NULL until then.
 ALTER TABLE feedback_requests ADD COLUMN shipped_mail_at INTEGER;
 
 -- A visitor who signed in: client is the keyed hash their votes and requests carry, address their email sealed with the
@@ -16,12 +16,13 @@ CREATE TABLE IF NOT EXISTS feedback_visitors (
 -- Serves the prune of visitors not seen for a year.
 CREATE INDEX IF NOT EXISTS idx_feedback_visitors_seen ON feedback_visitors(seen_at);
 
--- A mailed sign-in link, spent once and kept a day for the caps; both people in it are keyed hashes, never an address.
+-- An ask for a sign-in link, its link spent once, kept a day for the caps. asker and mailbox are keyed hashes, never an
+-- address; mailbox is empty for an ask past that mailbox's own cap, which mailed nothing.
 CREATE TABLE IF NOT EXISTS feedback_sign_ins (
     id         TEXT    PRIMARY KEY,
     project_id TEXT    NOT NULL REFERENCES feedback_boards(project_id) ON DELETE CASCADE,
     asker      TEXT    NOT NULL,
-    client     TEXT    NOT NULL,
+    mailbox    TEXT    NOT NULL,
     created_at INTEGER NOT NULL,
     used_at    INTEGER
 ) WITHOUT ROWID;

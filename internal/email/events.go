@@ -24,12 +24,12 @@ func Topics() []eventbus.Topic {
 	}
 }
 
-// MailEvent names one mail the SMTP server took or refused, never its address or text.
+// MailEvent names one mail the SMTP server took or refused, never its text; Error can quote its address.
 type MailEvent struct {
 	MessageID string `json:"message_id" jsonschema:"The mail's Message-ID header, without the angle brackets."`
-	Kind      string `json:"kind" jsonschema:"What the mail was for: test, invitation, missed or booking."`
+	Kind      string `json:"kind" jsonschema:"What the mail was for: test, invitation, missed, booking, feedback_sign_in or feedback_shipped."`
 	UserID    string `json:"user_id,omitempty" jsonschema:"The person a missed-item mail went to."`
-	Error     string `json:"error,omitempty" jsonschema:"Why the server refused it or could not be reached, on mail.failed."`
+	Error     string `json:"error,omitempty" jsonschema:"Why the server refused it or could not be reached, on mail.failed. It can quote the address, which is cut out of the feedback board kinds."`
 }
 
 // MailDroppedEvent names the project whose address dropped mail, and why, never a sender or the mail.

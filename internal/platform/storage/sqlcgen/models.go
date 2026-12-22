@@ -895,7 +895,7 @@ type FeedbackSignIn struct {
 	ID        string
 	ProjectID string
 	Asker     string
-	Client    string
+	Mailbox   string
 	CreatedAt int64
 	UsedAt    sql.NullInt64
 }

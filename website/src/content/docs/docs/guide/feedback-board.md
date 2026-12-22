@@ -43,11 +43,11 @@ Off until you switch **Sign-in by email link** on in the board's settings, and p
 
 Signing in stays optional: the board works as before without it, within the same daily bounds. A signed-in visitor's votes count once for their email address, whatever network they are on, and the bounds count for that address. A vote they cast before signing in stays counted for their network.
 
-Links are bounded too: 5 a day from one network address, 3 a day to one email address and 100 a day for the board. The form answers the same for every address.
+Links are bounded too: 5 a day from one network address, 3 a day to one mailbox (`bob+1@example.com` counts as `bob@example.com`), 100 a day for the board and 300 for the whole instance. Past one mailbox's limit the page still says to check the mail, but none goes, so nobody can find out whether an address asked today.
 
 ## Mail when a request ships
 
-With sign-in on, switch **Mail when a request ships** on as well. When a promoted request's ticket is done, everyone who posted it or voted on it while signed in gets one mail with the request's title and a link to it. It goes once per request, even if the ticket is reopened and done again. Someone who only commented gets none. Nothing goes out while the instance's mail is off, or while the board is, and turning either on again later doesn't send what was missed.
+With sign-in on, switch **Mail when a request ships** on as well. When a promoted request's ticket is done, everyone who posted it or voted on it while signed in gets one mail with the request's title and a link to it. It goes once per request, even if the ticket is reopened and done again. Someone who only commented gets none. Nothing goes out while the instance's mail, the board or this switch is off, and turning it on again later doesn't send what was missed. Each mail is checked again just before it goes, so archiving the request, reopening its ticket or a visitor stopping the mails holds back what hasn't been sent.
 
 Every mail ends with a link to stop these mails, which also deletes the visitor's address from the board.
 

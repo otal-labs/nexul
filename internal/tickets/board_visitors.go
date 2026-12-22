@@ -27,6 +27,9 @@ const (
 	SignInsPerClientDay  = 5
 	SignInsPerAddressDay = 3
 	SignInsPerBoardDay   = 100
+	SignInsPerDay        = 300
+	// shipMailWrite bounds the write after a send, which goes on when the server is told to stop.
+	shipMailWrite = 10 * time.Second
 	// shipMailTries is how often a mail the server asks to have later is sent, the waits doubling from shipMailRetry.
 	shipMailTries = 10
 	shipMailRetry = 5 * time.Minute
@@ -50,31 +53,39 @@ type BoardVisitor struct {
 	Address  string
 }
 
-// SignInAsk is one mailed link; Asker and Client are keyed hashes of who asked and of the address it went to.
+// SignInAsk is one ask for a link; Asker and Mailbox are keyed hashes of who asked and of the mailbox it is for.
 type SignInAsk struct {
-	ID, ProjectID, Asker, Client string
-	At                           time.Time
+	ID, ProjectID, Asker, Mailbox string
+	At                            time.Time
 }
+
+// ShipMailKey names one queued mail.
+type ShipMailKey struct{ RequestID, ProjectID, Client string }
 
 // ShipMail is one mail still to send about a shipped request, its address sealed.
 type ShipMail struct {
-	RequestID, ProjectID, Client, Title, BoardTitle, Site, Address string
-	Tries                                                          int
+	ShipMailKey
+	Title, BoardTitle, Site, Address string
+	Tries                            int
 }
 
 // VisitorRepo persists who signed in to a board, and the mail they are owed.
 type VisitorRepo interface {
-	// AskSignIn records a link about to be mailed, ErrConflict past a daily cap.
-	AskSignIn(ctx context.Context, a SignInAsk) error
+	// AskSignIn counts an ask and says whether its link may be mailed: not past the mailbox's own daily cap, which the
+	// asker is never told. Past the asker's, the board's or the instance's it is ErrConflict and counts nothing.
+	AskSignIn(ctx context.Context, a SignInAsk) (mailIt bool, err error)
 	// SignIn spends the link asked for since and keeps the visitor; ErrNotFound when it was spent or is too old.
 	SignIn(ctx context.Context, askID string, since time.Time, projectID, client, address string, at time.Time) error
 	// Visitor is a signed-in visitor's sealed address, ErrNotFound once it is gone.
 	Visitor(ctx context.Context, projectID, client string) (string, error)
 	ForgetVisitor(ctx context.Context, projectID, client string) error
-	// QueueShipped queues one mail for each visitor who posted or voted on a request that ticketID's stage ships, once
-	// a request, on boards that mail.
-	QueueShipped(ctx context.Context, ticketID string, at time.Time) error
-	DueShipMails(ctx context.Context, now time.Time, limit int) ([]ShipMail, error)
+	// QueueShipped marks each request ticketID's stage ships as told, once for good, and with mailOn queues a mail for
+	// each visitor who posted or voted on one, on boards that mail.
+	QueueShipped(ctx context.Context, ticketID string, mailOn bool, at time.Time) error
+	DueShipMails(ctx context.Context, now time.Time, limit int) ([]ShipMailKey, error)
+	// ShipMail reads a queued mail as it stands now, ErrNotFound once its visitor, its request or its board no longer
+	// wants it sent.
+	ShipMail(ctx context.Context, k ShipMailKey) (ShipMail, error)
 	DropShipMail(ctx context.Context, requestID, client string) error
 	DelayShipMail(ctx context.Context, requestID, client string, next time.Time) error
 	DropShipMails(ctx context.Context) error
@@ -190,7 +201,8 @@ func (s *Service) openAddress(sealed string) (string, error) {
 func signedIn(address string) string { return "mail:" + address }
 
 // AskFeedbackSignIn mails a one-use sign-in link to address. Nothing keeps the address: the link carries it, sealed.
-// The answer is the same for every address, and a mail that fails is told to the instance's admins, not the stranger.
+// The answer is the same for every address, one past its own limit too, and a mail that fails is told to the instance's
+// admins, not the stranger.
 func (s *Service) AskFeedbackSignIn(ctx context.Context, site, addr, address string) error {
 	b, err := s.signInBoard(ctx, site)
 	if err != nil {
@@ -205,23 +217,42 @@ func (s *Service) AskFeedbackSignIn(ctx context.Context, site, addr, address str
 	}
 	address = strings.ToLower(parsed.Address)
 	now := s.now().UTC()
-	ask := SignInAsk{ID: ids.New(), ProjectID: b.ProjectID, Asker: s.client(b.ProjectID, addr), Client: s.client(b.ProjectID, signedIn(address)), At: now}
-	token, err := s.seal(visitorToken{Use: useSignIn, ProjectID: b.ProjectID, Client: ask.Client, AskID: ask.ID, Address: address, Until: now.Add(SignInLinkLife)})
+	ask := SignInAsk{ID: ids.New(), ProjectID: b.ProjectID, Asker: s.client(b.ProjectID, addr), Mailbox: s.client(b.ProjectID, "mailbox:"+mailbox(address)), At: now}
+	token, err := s.seal(visitorToken{Use: useSignIn, ProjectID: b.ProjectID, Client: s.client(b.ProjectID, signedIn(address)), AskID: ask.ID, Address: address, Until: now.Add(SignInLinkLife)})
 	if err != nil {
-		return err
-	}
-	if err := s.boards.AskSignIn(ctx, ask); err != nil {
 		return err
 	}
 	m := mail.Message{To: address, Kind: "feedback_sign_in", Subject: "Sign in to " + b.Title,
 		Text: fmt.Sprintf("Open this link to sign in to the feedback board %s. It works once, for %d minutes:\n\n%s\n\nIf you didn't ask for it, ignore this mail: nothing is stored until the link is used.\n",
 			b.Title, int(SignInLinkLife.Minutes()), s.boardBase(ctx)+BoardPath+site+"/sign-in?t="+url.QueryEscape(token))}
-	select {
-	case s.boardLinks <- m:
-		return nil
-	default:
+	return s.queueLink(ctx, ask, m)
+}
+
+// queueLink counts the ask and hands its mail to RunBoardLinks. Only asks add to the queue and one at a time, so room
+// seen here is still there after the count, and an ask a full queue turns away counts nothing.
+func (s *Service) queueLink(ctx context.Context, ask SignInAsk, m mail.Message) error {
+	s.boardLinkMu.Lock()
+	defer s.boardLinkMu.Unlock()
+	if len(s.boardLinks) == cap(s.boardLinks) {
 		return fmt.Errorf("%w: too many links are on their way", apperrs.ErrConflict)
 	}
+	mailIt, err := s.boards.AskSignIn(ctx, ask)
+	if err != nil || !mailIt {
+		return err
+	}
+	s.boardLinks <- m
+	return nil
+}
+
+// mailbox is address without a +tag, so one inbox can't be sent a day's links for each tag. Only the limit on links
+// reads it: some providers give a + no meaning, so a visitor is still their whole address.
+func mailbox(address string) string {
+	at := strings.LastIndex(address, "@")
+	name, _, _ := strings.Cut(address[:at], "+")
+	if name == "" {
+		return address
+	}
+	return name + address[at:]
 }
 
 // signInBoard is a public board that takes sign-ins; any other reads as one that never existed.
@@ -348,7 +379,8 @@ func (s *Service) StopFeedbackMail(ctx context.Context, token string) error {
 }
 
 // HandleTicketShipped consumes ticket.status_changed and ticket.merged: a request whose ticket is now in a done stage
-// owes everyone who posted or voted on it signed in one mail, while the board and the instance mail.
+// owes everyone who posted or voted on it signed in one mail, while the board and the instance mail. One that ships while
+// they don't is marked as told, so it never goes out later as news.
 func (s *Service) HandleTicketShipped(ctx context.Context, ev eventbus.Event) error {
 	var p struct {
 		Ticket struct {
@@ -359,13 +391,13 @@ func (s *Service) HandleTicketShipped(ctx context.Context, ev eventbus.Event) er
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
 		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
 	}
-	if s.boards == nil || !s.boardMailOn(ctx) {
+	if s.boards == nil {
 		return nil
 	}
 	if p.IntoID == "" {
 		p.IntoID = p.Ticket.ID
 	}
-	return s.boards.QueueShipped(ctx, p.IntoID, s.now().UTC())
+	return s.boards.QueueShipped(ctx, p.IntoID, s.boardMailOn(ctx), s.now().UTC())
 }
 
 // RunBoardLinks hands sign-in links to the mail server until ctx ends, off the public request that asked, which holds
@@ -413,8 +445,12 @@ func (s *Service) SendShipMail(ctx context.Context) (time.Duration, error) {
 	if len(due) > 0 && !s.boardMailOn(ctx) {
 		return boardIdle, s.boards.DropShipMails(ctx)
 	}
-	for _, m := range due {
-		if err := s.sendShipMail(ctx, m, now); err != nil {
+	for _, k := range due {
+		// Told to stop, the rest wait for the next start.
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		if err := s.sendShipMail(ctx, k, now); err != nil {
 			return 0, err
 		}
 	}
@@ -429,8 +465,16 @@ func (s *Service) SendShipMail(ctx context.Context) (time.Duration, error) {
 }
 
 // sendShipMail sends one mail and takes it off the queue once it went or never will; one the server wants later waits,
-// and a server that can't be used fails the pass, for every other mail would fail too.
-func (s *Service) sendShipMail(ctx context.Context, m ShipMail, now time.Time) error {
+// and a server that can't be used fails the pass, for every other mail would fail too. The mail is read just before it
+// goes, so one stopped, archived or switched off since it was queued is dropped.
+func (s *Service) sendShipMail(ctx context.Context, k ShipMailKey, now time.Time) error {
+	m, err := s.boards.ShipMail(ctx, k)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return s.boards.DropShipMail(ctx, k.RequestID, k.Client)
+	}
+	if err != nil {
+		return err
+	}
 	address, err := s.openAddress(m.Address)
 	if err != nil {
 		return s.boards.ForgetVisitor(ctx, m.ProjectID, m.Client)
@@ -441,12 +485,12 @@ func (s *Service) sendShipMail(ctx context.Context, m ShipMail, now time.Time) e
 	}
 	base := s.boardBase(ctx) + BoardPath
 	stop = base + "unsubscribe?t=" + url.QueryEscape(stop)
-	text := fmt.Sprintf("A request you posted or voted on at %s has shipped:\n\n%s\n", m.BoardTitle, m.Title)
-	if m.Site != "" {
-		text += "\n" + base + m.Site + "/r/" + m.RequestID + "\n"
-	}
-	err = s.boardMail.Send(ctx, mail.Message{To: address, Kind: "feedback_shipped", Subject: "Shipped: " + m.Title, Unsubscribe: stop,
+	text := fmt.Sprintf("A request you posted or voted on at %s has shipped:\n\n%s\n\n%s\n", m.BoardTitle, m.Title, base+m.Site+"/r/"+m.RequestID)
+	err = s.boardMail.Send(ctx, mail.Message{To: address, Kind: "feedback_shipped", ID: shipMailID(k), Subject: "Shipped: " + m.Title, Unsubscribe: stop,
 		Text: text + "\nStop these mails and delete your address from the board:\n" + stop + "\n"})
+	// The mail may be gone, so what became of it is written down even as the server stops.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shipMailWrite)
+	defer cancel()
 	var undelivered *mail.Undelivered
 	if errors.As(err, &undelivered) && !undelivered.Final && m.Tries+1 < shipMailTries {
 		return s.boards.DelayShipMail(ctx, m.RequestID, m.Client, now.Add(shipMailRetry<<m.Tries))
@@ -455,4 +499,10 @@ func (s *Service) sendShipMail(ctx context.Context, m ShipMail, now time.Time) e
 		return err
 	}
 	return s.boards.DropShipMail(ctx, m.RequestID, m.Client)
+}
+
+// shipMailID is the mail's Message-ID, the same each time this request is mailed to this visitor, so a mail client can
+// tell a copy a killed server sent twice. It is a hash of both, since the mail events carry it.
+func shipMailID(k ShipMailKey) string {
+	return "feedback_shipped." + crypto.Digest(k.RequestID + "\x00" + k.Client)[:24]
 }

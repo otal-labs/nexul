@@ -52,6 +52,7 @@ type Service struct {
 	boards      BoardRepo
 	boardMail   BoardMailer
 	boardLinks  chan mail.Message
+	boardLinkMu sync.Mutex
 	boardKey    []byte
 	instanceURL func(context.Context) (string, error)
 

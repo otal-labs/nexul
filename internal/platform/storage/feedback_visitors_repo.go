@@ -12,25 +12,36 @@ import (
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
-// AskSignIn inserts only while the asker, the address and the board are under today's bounds, counted in the same statement.
-func (r *FeedbackBoardsRepo) AskSignIn(ctx context.Context, a tickets.SignInAsk) error {
+// AskSignIn inserts only while the asker, the board and the instance are under today's bounds, counted in the same
+// statement. An ask past its mailbox's bound is counted for the others alone, with no mailbox, so it holds nobody's bound
+// down for longer.
+func (r *FeedbackBoardsRepo) AskSignIn(ctx context.Context, a tickets.SignInAsk) (mailIt bool, err error) {
 	since := a.At.Unix() - boardDay
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		return capped(tx.ExecContext(ctx, `INSERT INTO feedback_sign_ins (id, project_id, asker, client, created_at)
+	err = r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		var asked int
+		err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM feedback_sign_ins WHERE project_id = ? AND created_at > ? AND mailbox = ?`, a.ProjectID, since, a.Mailbox).Scan(&asked)
+		if err != nil {
+			return fmt.Errorf("count sign-in links: %w", err)
+		}
+		mailIt = asked < tickets.SignInsPerAddressDay
+		if !mailIt {
+			a.Mailbox = ""
+		}
+		return capped(tx.ExecContext(ctx, `INSERT INTO feedback_sign_ins (id, project_id, asker, mailbox, created_at)
 SELECT ?, ?, ?, ?, ?
 WHERE (SELECT COUNT(*) FROM feedback_sign_ins WHERE project_id = ? AND created_at > ? AND asker = ?) < ?
-  AND (SELECT COUNT(*) FROM feedback_sign_ins WHERE project_id = ? AND created_at > ? AND client = ?) < ?
-  AND (SELECT COUNT(*) FROM feedback_sign_ins WHERE project_id = ? AND created_at > ?) < ?`,
-			a.ID, a.ProjectID, a.Asker, a.Client, a.At.Unix(),
-			a.ProjectID, since, a.Asker, tickets.SignInsPerClientDay, a.ProjectID, since, a.Client, tickets.SignInsPerAddressDay,
-			a.ProjectID, since, tickets.SignInsPerBoardDay))
+  AND (SELECT COUNT(*) FROM feedback_sign_ins WHERE project_id = ? AND created_at > ?) < ?
+  AND (SELECT COUNT(*) FROM feedback_sign_ins WHERE created_at > ?) < ?`,
+			a.ID, a.ProjectID, a.Asker, a.Mailbox, a.At.Unix(),
+			a.ProjectID, since, a.Asker, tickets.SignInsPerClientDay, a.ProjectID, since, tickets.SignInsPerBoardDay, since, tickets.SignInsPerDay))
 	})
+	return mailIt && err == nil, err
 }
 
 func (r *FeedbackBoardsRepo) SignIn(ctx context.Context, askID string, since time.Time, projectID, client, address string, at time.Time) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE feedback_sign_ins SET used_at = ? WHERE id = ? AND project_id = ? AND client = ? AND used_at IS NULL AND created_at >= ?`,
-			at.Unix(), askID, projectID, client, since.Unix())
+		res, err := tx.ExecContext(ctx, `UPDATE feedback_sign_ins SET used_at = ? WHERE id = ? AND project_id = ? AND used_at IS NULL AND created_at >= ?`,
+			at.Unix(), askID, projectID, since.Unix())
 		if err != nil {
 			return fmt.Errorf("spend a sign-in link: %w", classifyWriteErr(err))
 		}
@@ -55,18 +66,25 @@ func (r *FeedbackBoardsRepo) ForgetVisitor(ctx context.Context, projectID, clien
 	return r.exec(ctx, `DELETE FROM feedback_visitors WHERE project_id = ? AND client = ?`, projectID, client)
 }
 
+// owedShipMail is a request fr and a visitor v of its board b who is to hear that it shipped, as things stand now. The
+// queue and the sender both read it, so what is no longer owed at the send is not sent.
+var owedShipMail = `feedback_requests fr JOIN feedback_boards b ON b.project_id = fr.project_id
+JOIN projects p ON p.id = fr.project_id JOIN workspaces w ON w.id = p.workspace_id
+JOIN feedback_visitors v ON v.project_id = fr.project_id
+WHERE fr.archived_at IS NULL AND b.ship_mail = 1 AND b.site <> '' AND w.archived_at IS NULL AND ` + requestStage + ` = 'done'`
+
 // QueueShipped marks each request the ticket ships, through any ticket merged into it, and queues its mails in the same
 // transaction, so a ticket that leaves the done stage and comes back mails nobody again.
-func (r *FeedbackBoardsRepo) QueueShipped(ctx context.Context, ticketID string, at time.Time) error {
+func (r *FeedbackBoardsRepo) QueueShipped(ctx context.Context, ticketID string, mailOn bool, at time.Time) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		requests, err := markShipped(ctx, tx, ticketID, at)
-		if err != nil {
+		if err != nil || !mailOn {
 			return err
 		}
 		for _, id := range requests {
 			_, err := tx.ExecContext(ctx, `INSERT INTO feedback_ship_mails (request_id, project_id, client, next_at)
-SELECT fr.id, v.project_id, v.client, ? FROM feedback_requests fr JOIN feedback_visitors v ON v.project_id = fr.project_id
-WHERE fr.id = ? AND (v.client = fr.client OR v.client IN (SELECT client FROM feedback_votes WHERE request_id = fr.id))
+SELECT fr.id, v.project_id, v.client, ? FROM `+owedShipMail+`
+  AND fr.id = ? AND (v.client = fr.client OR v.client IN (SELECT client FROM feedback_votes WHERE request_id = fr.id))
 ON CONFLICT DO NOTHING`, at.Unix(), id)
 			if err != nil {
 				return fmt.Errorf("queue mail for feedback request %s: %w", id, classifyWriteErr(err))
@@ -76,14 +94,13 @@ ON CONFLICT DO NOTHING`, at.Unix(), id)
 	})
 }
 
+// markShipped marks the requests that ship now for the first time, mailed or not.
 func markShipped(ctx context.Context, tx *sql.Tx, ticketID string, at time.Time) (out []string, err error) {
 	rows, err := tx.QueryContext(ctx, `UPDATE feedback_requests SET shipped_mail_at = ?
-WHERE shipped_mail_at IS NULL AND archived_at IS NULL
+WHERE shipped_mail_at IS NULL
   AND ticket_id IN (WITH RECURSIVE held(id) AS (
     SELECT ? UNION SELECT m.ticket_id FROM ticket_merges m JOIN held h ON m.into_id = h.id WHERE m.state = 'merged') SELECT id FROM held)
   AND (SELECT `+ticketStage+` FROM tickets t WHERE t.id = ?) = 'done'
-  AND project_id IN (SELECT b.project_id FROM feedback_boards b JOIN projects p ON p.id = b.project_id JOIN workspaces w ON w.id = p.workspace_id
-    WHERE b.ship_mail = 1 AND b.site <> '' AND w.archived_at IS NULL)
 RETURNING id`, at.Unix(), ticketID, ticketID)
 	if err != nil {
 		return nil, fmt.Errorf("mark the requests ticket %s ships: %w", ticketID, classifyWriteErr(err))
@@ -99,23 +116,29 @@ RETURNING id`, at.Unix(), ticketID, ticketID)
 	return out, rows.Err()
 }
 
-func (r *FeedbackBoardsRepo) DueShipMails(ctx context.Context, now time.Time, limit int) (out []tickets.ShipMail, err error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT m.request_id, m.project_id, m.client, m.tries, fr.title, b.title, b.site, v.address
-FROM feedback_ship_mails m JOIN feedback_requests fr ON fr.id = m.request_id JOIN feedback_boards b ON b.project_id = m.project_id
-JOIN feedback_visitors v ON v.project_id = m.project_id AND v.client = m.client
-WHERE m.next_at <= ? ORDER BY m.next_at, m.request_id, m.client LIMIT ?`, now.Unix(), limit)
+func (r *FeedbackBoardsRepo) DueShipMails(ctx context.Context, now time.Time, limit int) (out []tickets.ShipMailKey, err error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT request_id, project_id, client FROM feedback_ship_mails
+WHERE next_at <= ? ORDER BY next_at, request_id, client LIMIT ?`, now.Unix(), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list feedback board mail: %w", err)
 	}
 	defer func() { err = errors.Join(err, rows.Close()) }()
 	for rows.Next() {
-		var m tickets.ShipMail
-		if err := rows.Scan(&m.RequestID, &m.ProjectID, &m.Client, &m.Tries, &m.Title, &m.BoardTitle, &m.Site, &m.Address); err != nil {
+		var k tickets.ShipMailKey
+		if err := rows.Scan(&k.RequestID, &k.ProjectID, &k.Client); err != nil {
 			return nil, err
 		}
-		out = append(out, m)
+		out = append(out, k)
 	}
 	return out, rows.Err()
+}
+
+func (r *FeedbackBoardsRepo) ShipMail(ctx context.Context, k tickets.ShipMailKey) (tickets.ShipMail, error) {
+	m := tickets.ShipMail{ShipMailKey: k}
+	err := r.db.QueryRowContext(ctx, `SELECT fr.title, b.title, b.site, v.address, (SELECT tries FROM feedback_ship_mails WHERE request_id = fr.id AND client = v.client)
+FROM `+owedShipMail+` AND fr.id = ? AND v.client = ? AND EXISTS (SELECT 1 FROM feedback_ship_mails WHERE request_id = fr.id AND client = v.client)`,
+		k.RequestID, k.Client).Scan(&m.Title, &m.BoardTitle, &m.Site, &m.Address, &m.Tries)
+	return m, notFoundIfNoRows(err)
 }
 
 func (r *FeedbackBoardsRepo) DropShipMail(ctx context.Context, requestID, client string) error {

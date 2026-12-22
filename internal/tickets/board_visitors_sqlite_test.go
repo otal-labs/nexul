@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -32,12 +33,18 @@ type outbox struct {
 	off  bool
 	err  error
 	sent chan mail.Message
+	// during runs once inside a send, before the server takes it.
+	during func()
 }
 
 func (o *outbox) Ready(context.Context) bool { return !o.off }
 func (o *outbox) Send(_ context.Context, m mail.Message) error {
 	if o.off {
 		return mail.ErrOff
+	}
+	if during := o.during; during != nil {
+		o.during = nil
+		during()
 	}
 	if o.err == nil {
 		o.sent <- m
@@ -227,12 +234,40 @@ func TestBoardSignIn_LinksAreBoundedPerAskerAndPerAddress(t *testing.T) {
 		require.NoError(t, b.svc.AskFeedbackSignIn(t.Context(), b.site, "203.0.113."+string(rune('1'+i)), "bob@example.com"))
 		b.mail.next(t)
 	}
-	require.ErrorIs(t, b.svc.AskFeedbackSignIn(t.Context(), b.site, "203.0.113.9", "BOB@example.com"), apperrs.ErrConflict, "a stranger can't fill someone's inbox")
 	for i := range tickets.SignInsPerClientDay {
-		require.NoError(t, b.svc.AskFeedbackSignIn(t.Context(), b.site, "198.51.100.1", string(rune('a'+i))+"@example.com"))
+		address := []string{"BOB@example.com", "bob+1@example.com"}[i%2]
+		require.NoError(t, b.svc.AskFeedbackSignIn(t.Context(), b.site, "198.51.100.1", address), "the answer never says someone asked for this address today")
+	}
+	require.ErrorIs(t, b.svc.AskFeedbackSignIn(t.Context(), b.site, "198.51.100.1", "bob@example.com"), apperrs.ErrConflict, "an ask that mails nothing still counts for its network, or the count would tell")
+	require.NoError(t, b.svc.AskFeedbackSignIn(t.Context(), b.site, "198.51.100.2", "carol@example.com"))
+	assert.Equal(t, "carol@example.com", b.mail.next(t).To, "nothing went to the address past its limit, tagged or not")
+}
+
+func TestBoardSignIn_TheInstanceHasALimitAndAFullQueueCountsNothing(t *testing.T) {
+	b := newMailedBoard(t)
+	held, release := make(chan struct{}), make(chan struct{})
+	b.mail.during = func() { close(held); <-release }
+	require.NoError(t, b.svc.AskFeedbackSignIn(t.Context(), b.site, "203.0.113.1", "a@example.com"))
+	<-held
+	asks := 1
+	for ; asks < 40; asks++ {
+		if err := b.svc.AskFeedbackSignIn(t.Context(), b.site, "203.0.113."+strconv.Itoa(10+asks), strconv.Itoa(asks)+"@example.com"); err != nil {
+			require.ErrorIs(t, err, apperrs.ErrConflict)
+			break
+		}
+	}
+	assert.Equal(t, asks, b.count(t, `SELECT COUNT(*) FROM feedback_sign_ins`), "the ask a full queue refused is not counted")
+	close(release)
+	for range asks {
 		b.mail.next(t)
 	}
-	require.ErrorIs(t, b.svc.AskFeedbackSignIn(t.Context(), b.site, "198.51.100.1", "z@example.com"), apperrs.ErrConflict)
+
+	_, err := b.db.Exec(`INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES ('p-other', 'Other', 'OTH', 1, 'workspace-default', 1, 1);
+		INSERT INTO feedback_boards (project_id, site, title, updated_by, updated_at) VALUES ('p-other', 'other', 'Other', 'alice', 1);
+		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
+		INSERT INTO feedback_sign_ins SELECT 'old-' || i, 'p-other', 'x' || i, 'y' || i, unixepoch(), NULL FROM n`)
+	require.NoError(t, err)
+	require.ErrorIs(t, b.svc.AskFeedbackSignIn(t.Context(), b.site, "203.0.113.200", "z@example.com"), apperrs.ErrConflict, "every board's links share one limit")
 }
 
 // TestBoardShipMail_TellsEachSignedInVisitorOnce: a poster and a voter hear once that their request shipped, an anonymous
@@ -285,12 +320,120 @@ func TestBoardShipMail_TellsEachSignedInVisitorOnce(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, b.post(tickets.BoardPath+"unsubscribe", "203.0.113.1", nil, url.Values{"t": {bob.Value}}).Code, "a session is no unsubscribe link")
 }
 
+// shipping is a mailed board whose request bob and carol voted on is a ticket.
+func shipping(t *testing.T) (b mailedBoard, requestID, ticketID string) {
+	t.Helper()
+	b = newMailedBoard(t)
+	rec := b.post(tickets.BoardPath+b.site, "203.0.113.1", b.signIn(t, "bob@example.com", "203.0.113.1"), url.Values{"title": {"Dark mode"}})
+	requestID = rec.Header().Get("Location")[len(tickets.BoardPath+b.site+"/r/"):]
+	require.Equal(t, http.StatusSeeOther, b.post(tickets.BoardPath+b.site+"/r/"+requestID+"/vote", "203.0.113.2", b.signIn(t, "carol@example.com", "203.0.113.2"), nil).Code)
+	tk, err := b.svc.PromoteFeedbackRequest(identitytest.OwnDevice(person()), "project-general", requestID)
+	require.NoError(t, err)
+	return b, requestID, tk.ID
+}
+
+func (b mailedBoard) move(t *testing.T, ticketID, status string) {
+	t.Helper()
+	_, err := b.db.Exec(`UPDATE tickets SET status = ? WHERE id = ?`, status, ticketID)
+	require.NoError(t, err)
+	raw, err := json.Marshal(map[string]any{"ticket": map[string]string{"id": ticketID}})
+	require.NoError(t, err)
+	require.NoError(t, b.svc.HandleTicketShipped(t.Context(), eventbus.Event{Topic: tickets.TopicStatusChanged, Payload: raw}))
+}
+
+func TestBoardShipMail_ARestartDuringASendRepeatsNothing(t *testing.T) {
+	b, _, ticketID := shipping(t)
+	b.move(t, ticketID, "done")
+	ctx, stop := context.WithCancel(t.Context())
+	b.mail.during = stop
+	_, _ = b.svc.SendShipMail(ctx) //nolint:errcheck // a stopping server may say so; what it left queued is asserted
+	first := b.mail.next(t)
+	assert.Equal(t, 1, b.count(t, `SELECT COUNT(*) FROM feedback_ship_mails`), "the mail that went is off the queue though the server was stopping")
+	_, err := b.svc.SendShipMail(t.Context())
+	require.NoError(t, err)
+	second := b.mail.next(t)
+	assert.NotEqual(t, first.To, second.To)
+	assert.Empty(t, b.mail.sent)
+
+	// A hard kill leaves the row, so the mail goes again under the id its first copy had.
+	require.NotEmpty(t, second.ID)
+	assert.NotEqual(t, first.ID, second.ID)
+	_, err = b.db.Exec(`INSERT INTO feedback_ship_mails (request_id, project_id, client, next_at) SELECT fr.id, v.project_id, v.client, 1 FROM feedback_requests fr, feedback_visitors v`)
+	require.NoError(t, err)
+	_, err = b.svc.SendShipMail(t.Context())
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{first.ID, second.ID}, []string{b.mail.next(t).ID, b.mail.next(t).ID})
+}
+
+func TestBoardShipMail_WhatChangedSinceItWasQueuedIsAskedAgainAtTheSend(t *testing.T) {
+	for name, change := range map[string]func(t *testing.T, b mailedBoard, requestID, ticketID string){
+		"the request was archived": func(t *testing.T, b mailedBoard, requestID, _ string) {
+			require.NoError(t, b.svc.ArchiveFeedbackRequest(identitytest.OwnDevice(person()), "project-general", requestID, true))
+		},
+		"the board went off": func(t *testing.T, b mailedBoard, _, _ string) {
+			_, err := b.svc.SaveFeedbackBoard(identitytest.OwnDevice(person()), "project-general", tickets.BoardInput{Title: "Acme ideas"})
+			require.NoError(t, err)
+		},
+		"mail on ship went off":   func(t *testing.T, b mailedBoard, _, _ string) { b.save(t, true, false) },
+		"the ticket was reopened": func(t *testing.T, b mailedBoard, _, ticketID string) { b.move(t, ticketID, "in_progress") },
+		"the workspace was archived": func(t *testing.T, b mailedBoard, _, _ string) {
+			_, err := b.db.Exec(`UPDATE workspaces SET archived_at = 1`)
+			require.NoError(t, err)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, requestID, ticketID := shipping(t)
+			b.move(t, ticketID, "done")
+			require.Equal(t, 2, b.count(t, `SELECT COUNT(*) FROM feedback_ship_mails`))
+			change(t, b, requestID, ticketID)
+			_, err := b.svc.SendShipMail(t.Context())
+			require.NoError(t, err)
+			assert.Empty(t, b.mail.sent)
+			assert.Zero(t, b.count(t, `SELECT COUNT(*) FROM feedback_ship_mails`))
+		})
+	}
+
+	t.Run("someone stopped the mails while the one before theirs went out", func(t *testing.T) {
+		b, _, ticketID := shipping(t)
+		b.move(t, ticketID, "done")
+		b.mail.during = func() {
+			_, err := b.db.Exec(`DELETE FROM feedback_visitors WHERE client = (SELECT client FROM feedback_ship_mails ORDER BY client DESC LIMIT 1)`)
+			require.NoError(t, err)
+		}
+		_, err := b.svc.SendShipMail(t.Context())
+		require.NoError(t, err)
+		assert.Len(t, b.mail.sent, 1)
+	})
+}
+
+func TestBoardShipMail_ARequestThatShippedUnmailedIsNoNewsLater(t *testing.T) {
+	for name, off := range map[string]func(t *testing.T, b mailedBoard) (on func()){
+		"the instance's mail was off": func(_ *testing.T, b mailedBoard) func() { b.mail.off = true; return func() { b.mail.off = false } },
+		"mail on ship was off": func(t *testing.T, b mailedBoard) func() {
+			b.save(t, true, false)
+			return func() { b.save(t, true, true) }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, _, ticketID := shipping(t)
+			on := off(t, b)
+			b.move(t, ticketID, "done")
+			on()
+			b.move(t, ticketID, "in_progress")
+			b.move(t, ticketID, "done")
+			_, err := b.svc.SendShipMail(t.Context())
+			require.NoError(t, err)
+			assert.Empty(t, b.mail.sent)
+		})
+	}
+}
+
 func TestBoardShipMail_WaitsForAServerAndDropsWhatMailOffLeavesBehind(t *testing.T) {
-	b := newMailedBoard(t)
-	b.signIn(t, "bob@example.com", "203.0.113.1")
+	b, _, ticketID := shipping(t)
+	b.move(t, ticketID, "done")
 	queue := func() {
-		_, err := b.db.Exec(`INSERT OR IGNORE INTO feedback_requests (id, project_id, title, body, client, created_at) VALUES ('r-1', 'project-general', 'Dark mode', '', 'x', 1);
-			INSERT INTO feedback_ship_mails (request_id, project_id, client, next_at) SELECT 'r-1', project_id, client, 1 FROM feedback_visitors`)
+		_, err := b.db.Exec(`DELETE FROM feedback_ship_mails;
+			INSERT INTO feedback_ship_mails (request_id, project_id, client, next_at) SELECT fr.id, v.project_id, v.client, 1 FROM feedback_requests fr, feedback_visitors v LIMIT 1`)
 		require.NoError(t, err)
 	}
 	left := func() int { return b.count(t, `SELECT COUNT(*) FROM feedback_ship_mails`) }

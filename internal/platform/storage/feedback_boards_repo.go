@@ -61,13 +61,16 @@ ON CONFLICT (project_id) DO UPDATE SET site = excluded.site, title = excluded.ti
 	})
 }
 
-// requestColumns reads a request with its comment count and its ticket's stage, as ticketStage does for a ticket. A merge
-// closes the ticket with nothing built, so a merged one reads the stage of the ticket that holds its work now (ADR 0265).
-var requestColumns = `fr.id, fr.title, fr.body, fr.votes, fr.ticket_id, fr.archived_at, fr.created_at,
-(SELECT COUNT(*) FROM feedback_comments c WHERE c.request_id = fr.id),
-COALESCE((WITH RECURSIVE held(id) AS (
+// requestStage is the stage of the ticket that holds request fr's work now, ” with none. A merge closes the ticket with
+// nothing built, so a merged one reads the stage of the ticket it went into (ADR 0265).
+var requestStage = `COALESCE((WITH RECURSIVE held(id) AS (
     SELECT fr.ticket_id UNION SELECT m.into_id FROM ticket_merges m JOIN held h ON m.ticket_id = h.id WHERE m.state = 'merged')
   SELECT ` + ticketStage + ` FROM tickets t JOIN held h ON h.id = t.id WHERE ` + notMergedAway("t") + `), '')`
+
+// requestColumns reads a request with its comment count and its requestStage.
+var requestColumns = `fr.id, fr.title, fr.body, fr.votes, fr.ticket_id, fr.archived_at, fr.created_at,
+(SELECT COUNT(*) FROM feedback_comments c WHERE c.request_id = fr.id),
+` + requestStage
 
 func (r *FeedbackBoardsRepo) BoardRequests(ctx context.Context, projectID string, withArchived bool, limit int) (out []tickets.BoardRequest, err error) {
 	query := `SELECT ` + requestColumns + ` FROM feedback_requests fr WHERE fr.project_id = ? AND fr.archived_at IS NULL

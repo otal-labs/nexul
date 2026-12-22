@@ -672,3 +672,38 @@ func onDevice(ctx context.Context) identity.OwnDevice {
 	a.Session = true
 	return identitytest.OwnDevice(identity.WithActor(ctx, a))
 }
+
+// stoppingRepo is a server told to stop once the mail has gone, before it is written down.
+type stoppingRepo struct {
+	email.Repo
+	stop func()
+}
+
+func (r stoppingRepo) Delivered(ctx context.Context, ev eventbus.OutboxEvent, failure string, at time.Time) error {
+	r.stop()
+	return r.Repo.Delivered(ctx, ev, failure, at)
+}
+
+func TestSend_AMailThatWentIsWrittenDownThoughTheServerStops(t *testing.T) {
+	f := newFixture(t)
+	f.mailing(t, email.LevelAll)
+	ctx, stop := context.WithCancel(t.Context())
+	svc := email.NewService(email.Config{Repo: stoppingRepo{storage.New(f.db, []byte("0123456789abcdef0123456789abcdef")).Email, stop}, Connector: f.conn, Gate: everyArea{}, Access: f.reach})
+	require.NoError(t, svc.Send(ctx, mail.Message{To: "bob@example.com", Kind: "test", Subject: "Hi", Text: "Hello"}), "an error here has the caller send it again")
+	assert.Contains(t, strings.Join(f.outbox(t), "\n"), "mail.sent")
+}
+
+// TestSend_ARefusedFeedbackMailNamesNoStrangerInItsEvent: automations of whoever reads accounts hear mail.failed, and a
+// feedback board promises its visitors that nobody is shown their address.
+func TestSend_ARefusedFeedbackMailNamesNoStrangerInItsEvent(t *testing.T) {
+	for _, kind := range []string{"feedback_sign_in", "feedback_shipped"} {
+		f := newFixture(t)
+		f.mailing(t, email.LevelAll)
+		f.sink.Answer("bob@example.com", "550 5.1.1 <Bob@example.com>: bob unknown")
+		require.Error(t, f.svc.Send(t.Context(), mail.Message{To: "bob@example.com", Kind: kind, Subject: "Hi", Text: "Hello"}))
+		var payload string
+		require.NoError(t, f.db.QueryRow(`SELECT payload FROM outbox WHERE topic = ? ORDER BY rowid DESC LIMIT 1`, email.TopicMailFailed).Scan(&payload))
+		assert.NotContains(t, strings.ToLower(payload), "bob", kind)
+		assert.Contains(t, payload, "[address]", "the reason stays")
+	}
+}
