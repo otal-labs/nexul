@@ -491,6 +491,8 @@ that their areas never cross (16px beside a 28px avatar).
 A text field can't hold a `::before`, so it is drawn 44px tall instead, a
 textarea that grows from one line included; a group that borders a borderless
 input is drawn 46px, so its border sits outside the input's 44px.
+A control that waits for a hover shows always on touch: at `opacity-0` it still
+takes the tap, so a finger on the label beside it removed the label.
 A field set under 16px reads at 16px, or iOS zooms the page on focus. There
 is no grey tap flash and no double-tap zoom, the page never bounces, and the
 shell keeps clear of the notch (`safe-area`). The status bar takes the

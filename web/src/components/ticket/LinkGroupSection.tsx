@@ -19,7 +19,7 @@ export const LinkRows = ({ children, cap = 5 }: LinkRowsProps) => {
         <button
           type="button"
           onClick={() => setAll(true)}
-          className="w-full rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground"
+          className="w-full rounded-md px-2 py-1.5 text-left text-xs pointer-coarse:py-3.5 text-muted-foreground transition-colors duration-150 ease-standard hover:bg-accent hover:text-foreground"
         >
           {`Show ${hidden} more`}
         </button>

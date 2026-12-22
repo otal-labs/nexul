@@ -65,7 +65,7 @@ export const InterviewSourceRow = ({ source, change, cites, readOnly }: Intervie
       ref={ref}
       {...handlers}
       className={cn(
-        "group/source relative flex min-h-9 items-center gap-2 rounded-md px-1.5 py-1 transition-colors duration-150 ease-standard",
+        "group/source relative flex min-h-9 items-center gap-2 pointer-coarse:min-h-12 rounded-md px-1.5 py-1 transition-colors duration-150 ease-standard",
         lit ? currentRowFillClass : "hover:bg-accent",
       )}
     >
@@ -116,7 +116,7 @@ export const InterviewSourceRow = ({ source, change, cites, readOnly }: Intervie
             </span>
           )}
           {!readOnly && !source.gone && (
-            <span className="flex w-0 items-center overflow-hidden group-focus-within/source:w-auto group-hover/source:w-auto">
+            <span className="flex w-0 items-center overflow-hidden group-focus-within/source:w-auto group-hover/source:w-auto pointer-coarse:w-auto pointer-coarse:gap-5 pointer-coarse:overflow-visible">
               <ActionButton
                 permission="memories:write"
                 projectId={source.project_id}

@@ -11,7 +11,7 @@ interface RemoveLinkButtonProps {
   blocked?: string | undefined;
 }
 
-// The × at the end of a link row in the ticket's rail, shown on the row's hover and focus.
+// The × at the end of a link row in the ticket's rail, shown on the row's hover and focus, always on touch.
 export const RemoveLinkButton = ({ projectId, label, onRemove, blocked }: RemoveLinkButtonProps) => (
   <ActionButton
     permission="tickets:write"
@@ -23,6 +23,6 @@ export const RemoveLinkButton = ({ projectId, label, onRemove, blocked }: Remove
     icon={XIcon}
     aria-label={label}
     onClick={onRemove}
-    className="size-7 shrink-0 text-muted-foreground opacity-0 transition-[color,background-color,opacity] duration-150 ease-standard group-focus-within:opacity-100 group-hover:opacity-100 [&_svg]:size-3.5"
+    className="size-7 shrink-0 text-muted-foreground opacity-0 transition-[color,background-color,opacity] duration-150 ease-standard group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5"
   />
 );

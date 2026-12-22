@@ -43,14 +43,14 @@ export const LinkedTicketRow = ({ ticket, waiting = false, onRemove, hostProject
   const wsPath = useWorkspacePath();
 
   return (
-    <li className="group flex flex-wrap items-start gap-x-2 rounded-md px-2 py-0.5 transition-colors duration-150 ease-standard hover:bg-accent has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-0 has-[a:focus-visible]:outline-[color:var(--focus)]">
-      <Icon className={cn("mt-1.5 size-3.5 shrink-0", color)} role="img" aria-label={label} />
+    <li className="group flex flex-wrap items-start gap-x-2 pointer-coarse:items-center rounded-md px-2 py-0.5 transition-colors duration-150 ease-standard hover:bg-accent has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-0 has-[a:focus-visible]:outline-[color:var(--focus)]">
+      <Icon className={cn("mt-1.5 size-3.5 shrink-0 pointer-coarse:mt-0", color)} role="img" aria-label={label} />
       <HoverCard openDelay={300} closeDelay={100}>
         <HoverCardTrigger asChild>
           <Link
             to={wsPath(`/tickets/${key}`)}
             aria-label={`${key} ${ticket.title}`}
-            className="quiet-focus flex min-w-0 flex-1 items-baseline gap-2 py-1 text-xs underline-offset-4 hover:underline"
+            className="quiet-focus flex min-w-0 flex-1 items-baseline gap-2 py-1 text-xs pointer-coarse:py-3.5 underline-offset-4 hover:underline"
           >
             <span className="shrink-0 font-mono">{key}</span>
             <span dir="auto" className="min-w-0 line-clamp-2 text-muted-foreground">
