@@ -182,6 +182,8 @@ func TestViewAs_SomeoneWhoNeverSignedInOpensTheApp(t *testing.T) {
 func (v plantedView) seedForWalk(t *testing.T) {
 	t.Helper()
 	now := time.Now().Unix()
+	goal, err := v.f.svc.ticketsSvc.Create(as(uOwner), pGeneral, "Checkout", "", "", "")
+	require.NoError(t, err)
 	for _, row := range []struct {
 		table  string
 		values map[string]any
@@ -204,10 +206,15 @@ func (v plantedView) seedForWalk(t *testing.T) {
 		{"auto_plays", map[string]any{"id": "auto-1", "workspace_id": wsDefault, "play_id": v.play, "created_by": uOwner, "run_as": uOwner}},
 		{"auto_play_sweeps", map[string]any{"id": "sweep-1", "workspace_id": wsDefault, "auto_play_id": "auto-1", "play_id": v.play, "play_label": "Fix", "fired_at": now, "finished_at": now, "counts": "{}"}},
 		{"service_outages", map[string]any{"id": "outage-1", "stack_id": v.f.stack, "service": "web", "container": "web-1", "started_at": now}},
+		{"stack_job_runs", map[string]any{"id": "job-run-1", "stack_id": v.f.stack, "job_id": "stack-job-1", "job_name": "Nightly", "service": "web", "status": "succeeded", "started_at": now, "ended_at": now}},
+		{"on_call_rotations", map[string]any{"project_id": pGeneral, "role_id": "role-reader"}},
+		// The ticket with the viewed person's own runs is a piece of this goal, whose answer names them.
+		{"goal_runs", map[string]any{"goal_id": goal.ID, "play_id": v.play, "max_parallel": 2, "approved_by": uOwner}},
+		{"ticket_links", map[string]any{"ticket_id": v.f.ticket.ID, "target_id": goal.ID, "kind": "parent"}},
 	} {
 		seedRow(t, v.f.db, row.table, row.values)
 	}
-	_, err := v.f.svc.botwebhookSvc.Create(as(uOwner), v.f.channel.ID, "CI", pngAvatar)
+	_, err = v.f.svc.botwebhookSvc.Create(as(uOwner), v.f.channel.ID, "CI", pngAvatar)
 	require.NoError(t, err)
 }
 
@@ -225,7 +232,8 @@ func (v plantedView) walkPath(t *testing.T, path string) string {
 		"/api/plays/runs": "&play_id=" + v.play, "/api/plays/queued": "&play_id=" + v.play,
 		"/api/tickets/due": "&from=2026-12-01&to=2026-12-31", "/api/tickets/lanes": "&lane=needs_you", "/api/repos/{owner}/{repo}/change-context": "&pr=7",
 		"/api/workspaces/{workspaceID}/meetings": "&from=2026-12-01T00:00:00Z&to=2026-12-31T00:00:00Z", "/api/projects/{id}/ci-tests": "&repository=acme/app&branch=main&suite=unit&name=TestA",
-		"/api/plays/sweeps": "&play_id=" + v.play, "/api/plays/latest-choices": "&play_id=" + v.play, "/api/templates/{kind}": "&key=task", "/api/automations/{id}/versions/diff": "&from=1&to=1",
+		"/api/workspaces/{workspaceID}/on-call": "&from=" + time.Now().UTC().Format(time.RFC3339) + "&to=" + time.Now().UTC().AddDate(0, 0, 21).Format(time.RFC3339),
+		"/api/plays/sweeps":                     "&play_id=" + v.play, "/api/plays/latest-choices": "&play_id=" + v.play, "/api/templates/{kind}": "&key=task", "/api/automations/{id}/versions/diff": "&from=1&to=1",
 	}[path]
 	bot := first(`SELECT id FROM botwebhooks LIMIT 1`)
 	ids := map[string]string{
@@ -235,7 +243,7 @@ func (v plantedView) walkPath(t *testing.T, path string) string {
 		"/api/automations/{id}": "automation-1", "/api/categories/{id}": "category-1", "/api/dns/exposures/{exposureID}": "exposure-1", "/api/dns/gateways/{gatewayID}": "gateway-1",
 		"/api/dns/tunnels/{tunnelID}": "tunnel-1", "/api/integrations/{id}": "install-1", "/api/runners/commands/{jobID}": "job-1",
 		"/api/machines/{id}": machineM1, "/api/meetings/{id}": "meeting-1", "/api/exports/{id}": "export-1", "/api/dns/service-hostnames/{service}": "web", "/api/plays/sweeps/{sweepID}": "sweep-1", "/api/botwebhooks/{id}": bot, "/api/booking-pages/{slug}": "reader-page", "/api/templates/{kind}": "ticket_body",
-		"/api/statuses/{id}": "statuses", "/api/ticket-types/{id}": "ticket_types",
+		"/api/statuses/{id}": "statuses", "/api/ticket-types/{id}": "ticket_types", "/api/plays/goals/{goalID}": first(`SELECT goal_id FROM goal_runs LIMIT 1`),
 	}
 	for prefix, id := range ids {
 		if path != prefix && !strings.HasPrefix(path, prefix+"/") {
@@ -247,7 +255,7 @@ func (v plantedView) walkPath(t *testing.T, path string) string {
 		path = prefix[:strings.Index(prefix, "{")] + id + path[len(prefix):]
 		break
 	}
-	path = strings.NewReplacer("{workspaceID}", wsDefault, "{projectID}", pGeneral, "{playID}", v.play, "{userID}", uReader, "{trailID}", "trail-1", "{roleID}", "role-reader", "{runID}", "run-1",
+	path = strings.NewReplacer("{workspaceID}", wsDefault, "{projectID}", pGeneral, "{playID}", v.play, "{userID}", uReader, "{trailID}", "trail-1", "{roleID}", "role-reader", "{runID}", "run-1", "{run_id}", "job-run-1",
 		"{versionID}", "automation-version-1", "{episode_id}", "outage-1", "{owner}", "acme", "{repo}", "app",
 		"{number}", "7", "{version}", "1", "{n}", "1", "{name}", "web").Replace(path)
 	for strings.Contains(path, "{") {
@@ -413,6 +421,7 @@ var unwalked = map[string]string{
 	"/api/repos/{owner}/{repo}/change-context":               "asks GitHub as the connected account, which is not connected",
 	"/api/repos/{owner}/{repo}/prs":                          "asks GitHub as the connected account, which is not connected",
 	"/api/repos/{owner}/{repo}/prs/{number}":                 "asks GitHub as the connected account, which is not connected",
+	"/api/repos/{owner}/{repo}/prs/{number}/diff":            "asks GitHub as the connected account, which is not connected",
 	"/api/runners/computer-steps/{token}":                    "public: the token in the path is the credential",
 	"/api/runners/download/{target}":                         "takes a runner's credential, never a session",
 	"/api/runners/streams/{id}":                              "takes a runner's credential, never a session",
