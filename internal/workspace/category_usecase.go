@@ -16,12 +16,9 @@ import (
 // CreateCategory adds a category to a project with the next display position (projects:write); with days it is a cycle,
 // refused in the same write when it overlaps another of the project's cycles.
 func (s *Service) CreateCategory(ctx context.Context, projectID, name string, color colors.Color, days *CycleDays) (*Category, error) {
-	if err := s.requireOn(ctx, projectID, permissions.ProjectsWrite); err != nil {
+	projectID, err := s.projectToChange(ctx, projectID)
+	if err != nil {
 		return nil, err
-	}
-	projectID = strings.TrimSpace(projectID)
-	if projectID == "" {
-		return nil, fmt.Errorf("%w: project id is required", apperrs.ErrInvalid)
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -31,7 +28,7 @@ func (s *Service) CreateCategory(ctx context.Context, projectID, name string, co
 	if color != "" && !colors.Valid(color) {
 		return nil, fmt.Errorf("%w: category color must be a suggested hue or a #rrggbb hex", apperrs.ErrInvalid)
 	}
-	days, err := cleanCycleDays(days)
+	days, err = cleanCycleDays(days)
 	if err != nil {
 		return nil, err
 	}
@@ -39,14 +36,8 @@ func (s *Service) CreateCategory(ctx context.Context, projectID, name string, co
 	if err != nil {
 		return nil, fmt.Errorf("list categories for project %s: %w", projectID, err)
 	}
-	position := len(cats)
-	for _, c := range cats {
-		if c.Position >= position {
-			position = c.Position + 1
-		}
-	}
 	now := s.now().UTC()
-	c := &Category{ID: ids.New(), ProjectID: projectID, Name: name, Position: position, Color: color, CreatedAt: now, UpdatedAt: now}
+	c := &Category{ID: ids.New(), ProjectID: projectID, Name: name, Position: nextPosition(cats), Color: color, CreatedAt: now, UpdatedAt: now}
 	if days != nil {
 		c.StartsOn, c.EndsOn = days.StartsOn, days.EndsOn
 	}
@@ -59,17 +50,7 @@ func (s *Service) CreateCategory(ctx context.Context, projectID, name string, co
 
 // GetCategory returns a category by id.
 func (s *Service) GetCategory(ctx context.Context, id string) (*Category, error) {
-	if strings.TrimSpace(id) == "" {
-		return nil, fmt.Errorf("%w: category id is required", apperrs.ErrInvalid)
-	}
-	c, err := s.cats.Get(ctx, id)
-	if err != nil {
-		return nil, fmt.Errorf("get category %s: %w", id, err)
-	}
-	if err := s.requireOn(ctx, c.ProjectID, permissions.Member); err != nil {
-		return nil, fmt.Errorf("get category %s: %w", id, err)
-	}
-	return c, nil
+	return boardRowByID(ctx, s, id, "category", s.cats.Get)
 }
 
 // ListCategories returns all categories ordered by project, position.
@@ -85,17 +66,7 @@ func (s *Service) ListCategories(ctx context.Context) ([]*Category, error) {
 
 // ListCategoriesByProject returns a project's categories ordered by position.
 func (s *Service) ListCategoriesByProject(ctx context.Context, projectID string) ([]*Category, error) {
-	if strings.TrimSpace(projectID) == "" {
-		return nil, fmt.Errorf("%w: project id is required", apperrs.ErrInvalid)
-	}
-	if err := s.requireOn(ctx, projectID, permissions.Member); err != nil {
-		return nil, err
-	}
-	cats, err := s.cats.ListByProject(ctx, projectID)
-	if err != nil {
-		return nil, fmt.Errorf("list categories for project %s: %w", projectID, err)
-	}
-	return cats, nil
+	return boardRowsIn(ctx, s, projectID, "categories", s.cats.ListByProject)
 }
 
 // UpdateCategory sets a category's name and color and, given days, sets or clears its cycle days (projects:write), in one
@@ -136,21 +107,15 @@ func (s *Service) UpdateCategory(ctx context.Context, id, name string, color col
 
 // ReorderCategories sets a project's category display order (projects:write); every category appears exactly once.
 func (s *Service) ReorderCategories(ctx context.Context, projectID string, order []string) error {
-	if err := s.requireOn(ctx, projectID, permissions.ProjectsWrite); err != nil {
+	projectID, err := s.projectToChange(ctx, projectID)
+	if err != nil {
 		return err
-	}
-	if strings.TrimSpace(projectID) == "" {
-		return fmt.Errorf("%w: project id is required", apperrs.ErrInvalid)
 	}
 	cats, err := s.cats.ListByProject(ctx, projectID)
 	if err != nil {
 		return fmt.Errorf("list categories for project %s: %w", projectID, err)
 	}
-	existingIDs := make([]string, len(cats))
-	for i, c := range cats {
-		existingIDs[i] = c.ID
-	}
-	if order, err = cleanReorderIDs(order, existingIDs, "category"); err != nil {
+	if order, err = newOrder(order, cats, "category"); err != nil {
 		return err
 	}
 	return s.cats.Reorder(ctx, projectID, order, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCategoryReordered, Payload: CategoryReorderedEvent{
