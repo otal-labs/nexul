@@ -112,6 +112,8 @@ type Repo interface {
 	QuestionAsker(ctx context.Context, conversationID, requestID string) (string, error)
 	// SetMessageResolved resolves a live comment as by at, or reopens it when at is nil, enqueueing evts in the same transaction.
 	SetMessageResolved(ctx context.Context, id, by string, at *time.Time, updatedAt time.Time, evts ...eventbus.OutboxEvent) error
+	// ListLineComments returns a ticket thread's newest live comments on a diff's lines, oldest first, at most limit.
+	ListLineComments(ctx context.Context, conversationID string, limit int) ([]*Message, error)
 	// ListDocComments returns a doc thread's live comments and replies oldest first, only the open ones when openOnly.
 	ListDocComments(ctx context.Context, conversationID string, openOnly bool, w paging.Window) ([]*Message, int, error)
 	// DecideAsk moves an asked ask to status and returns the message, enqueueing evt in the same transaction; ErrConflict

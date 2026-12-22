@@ -27,6 +27,7 @@ GET /api/calendar-feeds/{file} answers 404 # a feed's secret file name only
 GET /api/categories 0 1 # answers the project's categories
 GET /api/chat/conversations 0 6 # reads the caller's channels and direct messages and those conversations' people without answering them; reads the workspace's projects to find the ones the caller sees
 GET /api/chat/tickets/thread-status 0 1 # answers which of the project's tickets have a thread
+GET /api/chat/tickets/{ticketID}/line-comments 0 1 # answers the ticket's newest 500 line comments
 GET /api/chat/tickets/{ticketID}/notes 0 1 # reads the ticket's labels without answering them
 GET /api/connectors/{id}/oauth/start answers 404 # no connector has an app registered
 GET /api/conversations/{id}/botwebhooks 1 2 # answers the conversation's bots; a statement per bot for the instance settings
@@ -107,6 +108,7 @@ GET /api/repos/{owner}/{repo} answers 404 # no GitHub token
 GET /api/repos/{owner}/{repo}/change-context answers 404 # no GitHub token
 GET /api/repos/{owner}/{repo}/prs answers 404 # no GitHub token
 GET /api/repos/{owner}/{repo}/prs/{number} answers 404 # no GitHub token
+GET /api/repos/{owner}/{repo}/prs/{number}/diff answers 404 # no GitHub token
 GET /api/repositories uncalled # asks another server
 GET /api/repositories/install-url answers 404 # no GitHub App registered
 GET /api/repositories/installations uncalled # asks another server

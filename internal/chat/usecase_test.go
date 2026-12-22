@@ -503,6 +503,10 @@ func (f *fakeRepo) SetMessageResolved(_ context.Context, id, by string, at *time
 	return nil
 }
 
+func (f *fakeRepo) ListLineComments(context.Context, string, int) ([]*Message, error) {
+	return nil, nil
+}
+
 func (f *fakeRepo) ListDocComments(_ context.Context, conversationID string, openOnly bool, w paging.Window) ([]*Message, int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

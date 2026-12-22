@@ -555,6 +555,31 @@ func (c *Client) Compare(ctx context.Context, owner, name, base, head string) ([
 	return out, nil
 }
 
+// PRFiles implements gitprovider.PRFilesReader, a page of 100 files at a time.
+func (c *Client) PRFiles(ctx context.Context, owner, name string, number int) ([]gitprovider.PRFile, bool, error) {
+	if err := githubapp.ValidateRepository(owner, name); err != nil {
+		return nil, false, err
+	}
+	opts := &githubapi.ListOptions{PerPage: 100}
+	var out []gitprovider.PRFile
+	for {
+		files, resp, err := c.gh.PullRequests.ListFiles(ctx, owner, name, number, opts)
+		if err != nil {
+			return nil, false, fmt.Errorf("list files of PR %s/%s#%d: %w", owner, name, number, mapErr(err))
+		}
+		for _, f := range files {
+			out = append(out, gitprovider.PRFile{
+				Path: f.GetFilename(), PreviousPath: f.GetPreviousFilename(), Status: f.GetStatus(),
+				Additions: f.GetAdditions(), Deletions: f.GetDeletions(), Patch: f.GetPatch(),
+			})
+		}
+		if resp.NextPage == 0 || len(out) >= gitprovider.MaxDiffFiles {
+			return out[:min(len(out), gitprovider.MaxDiffFiles)], resp.NextPage != 0 || len(out) > gitprovider.MaxDiffFiles, nil
+		}
+		opts.Page = resp.NextPage
+	}
+}
+
 // resolveRef returns ref as-is, or the repo's default branch when ref is empty.
 func (c *Client) resolveRef(ctx context.Context, owner, name, ref string) (string, error) {
 	if ref != "" {

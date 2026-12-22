@@ -12,7 +12,7 @@ import { EmbeddedCrumbsContext } from "@/hooks/useEmbeddedCrumbs";
 import { TicketPage } from "@/pages/TicketPage";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import { withOwner as asOwner } from "@/test/viewer";
+import { memberWho, settle, withOwner as asOwner } from "@/test/viewer";
 
 // Every read here falls back to [], which no evidence read answers; null is what a server without the block returns.
 const withOwner = (get: (url: string) => unknown) =>
@@ -106,6 +106,25 @@ beforeEach(() => {
 });
 
 describe("TicketPage", () => {
+  it.each([
+    ["shows", ["repos:read", "repos:code"]],
+    ["leaves out", ["repos:read"]],
+  ])("%s the Changes tab for a member holding %j, and asks for the diff only when it is shown", async (what, held) => {
+    mockTicket({
+      "/api/workspaces/ws-1/me": memberWho(["tickets:read", ...held], false),
+      "/api/tickets/t-1/links": { prs: [{ owner: "acme", repo: "app", number: 7, title: "Fix login", sha: "abc1234", state: "open" }], branches: [] },
+      "/api/repos/acme/app/prs/7/diff": { head_sha: "abc1234", files: [] },
+      "/api/chat/tickets/t-1/line-comments": { conversation_id: "", comments: [] },
+    });
+    renderPage("/tickets/t-1/changes");
+    await screen.findByRole("tab", { name: "Thread" });
+    await screen.findByText("Fix login");
+    await settle();
+    const shown = what === "shows";
+    expect(screen.queryAllByRole("tab", { name: "Changes" })).toHaveLength(shown ? 1 : 0);
+    expect(vi.mocked(api.get).mock.calls.some(([url]) => url === "/api/repos/acme/app/prs/7/diff")).toBe(shown);
+  });
+
   it("renders the ticket with its PREFIX-number id and moves its status from the status control", async () => {
     const user = userEvent.setup();
     mockTicket();

@@ -16,10 +16,14 @@ type Gate interface {
 }
 
 func requireRead(ctx context.Context, g Gate, owner, name string) error {
+	return requireAction(ctx, g, owner, name, permissions.ReposRead)
+}
+
+func requireAction(ctx context.Context, g Gate, owner, name string, action permissions.Action) error {
 	if g == nil {
 		return permissions.Ungated(ctx)
 	}
-	return g.RequireRepo(ctx, owner, name, permissions.ReposRead)
+	return g.RequireRepo(ctx, owner, name, action)
 }
 
 // ListPRs lists pull requests for a repository, validating caller input first

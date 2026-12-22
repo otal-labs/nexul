@@ -294,6 +294,19 @@ func (g gitProviderRouter) GetPR(ctx context.Context, owner, name string, number
 	return p.GetPR(ctx, owner, name, number)
 }
 
+// PRFiles implements gitprovider.PRFilesReader where the repository's git host does.
+func (g gitProviderRouter) PRFiles(ctx context.Context, owner, name string, number int) ([]gitprovider.PRFile, bool, error) {
+	p, err := g.resolve(ctx, owner, name)
+	if err != nil {
+		return nil, false, err
+	}
+	reader, ok := p.(gitprovider.PRFilesReader)
+	if !ok {
+		return nil, false, fmt.Errorf("%w: %s/%s's git host cannot show a pull request's diff", apperrs.ErrInvalid, owner, name)
+	}
+	return reader.PRFiles(ctx, owner, name, number)
+}
+
 func (g gitProviderRouter) PRsForCommit(ctx context.Context, owner, name, sha string) ([]*gitprovider.PR, error) {
 	p, err := g.resolve(ctx, owner, name)
 	if err != nil {

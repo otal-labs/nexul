@@ -345,6 +345,7 @@ type messageCreatedPayload struct {
 		Body           string           `json:"body"`
 		Mentions       []mentionPayload `json:"mentions"`
 		DeletedAt      *time.Time       `json:"deleted_at,omitempty"`
+		DiffLine       *fence.DiffLine  `json:"diff_line"`
 	} `json:"message"`
 	Queue      bool   `json:"queue"`
 	ComputerID string `json:"computer_id"`
@@ -380,7 +381,7 @@ func (s *Service) HandleMessageCreated(ctx context.Context, ev eventbus.Event) e
 		return nil
 	}
 	// ponytail: fire-and-forget, a turn runs minutes and must not block the bus handler.
-	req := TurnRequest{ConversationID: p.Message.ConversationID, ViaUserID: p.Message.AuthorID, RequestBody: p.Message.Body,
+	req := TurnRequest{ConversationID: p.Message.ConversationID, ViaUserID: p.Message.AuthorID, RequestBody: p.Message.DiffLine.Above(p.Message.Body),
 		RequestMessageID: p.Message.ID, Queue: p.Queue, AskID: p.AskID}
 	if p.ComputerID != "" {
 		req.Target = &TargetOverride{ComputerID: p.ComputerID}

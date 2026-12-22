@@ -165,6 +165,7 @@ DELETE /api/chat/scheduled-messages/{id} tool message_post
 PATCH /api/chat/scheduled-messages/{id} tool message_post
 POST /api/chat/scheduled-messages/{id}/send tool message_post
 GET /api/chat/tickets/thread-status legacy
+GET /api/chat/tickets/{ticketID}/line-comments tool message_list
 GET /api/chat/tickets/{ticketID}/notes legacy
 POST /api/chat/tickets/{ticketID}/thread tool message_post
 GET /api/chat/unread legacy
@@ -516,8 +517,8 @@ GET /api/projects/{id} tool project_get
 PATCH /api/projects/{id} tool project_update
 GET /api/projects/{id}/access legacy
 GET /api/projects/{id}/campaigns tool campaign_update
-GET /api/projects/{id}/ci-reports legacy
 PUT /api/projects/{id}/campaigns/{rule} tool campaign_update
+GET /api/projects/{id}/ci-reports legacy
 PUT /api/projects/{id}/ci-reports legacy
 GET /api/projects/{id}/ci-tests legacy
 GET /api/projects/{id}/detail tool project_get
@@ -560,6 +561,7 @@ GET /api/repos/{owner}/{repo} legacy
 GET /api/repos/{owner}/{repo}/change-context tool pull_request_get
 GET /api/repos/{owner}/{repo}/prs tool pull_request_list
 GET /api/repos/{owner}/{repo}/prs/{number} tool pull_request_get
+GET /api/repos/{owner}/{repo}/prs/{number}/diff tool pull_request_get
 GET /api/repositories tool repository_list
 GET /api/repositories/install-url legacy
 GET /api/repositories/installations tool repository_list
@@ -601,12 +603,6 @@ GET /api/stacks/{id}/checks tool stack_get
 POST /api/stacks/{id}/checks tool stack_update
 DELETE /api/stacks/{id}/checks/{check_id} tool stack_update
 PATCH /api/stacks/{id}/checks/{check_id} tool stack_update
-GET /api/stacks/{id}/jobs tool stack_get
-POST /api/stacks/{id}/jobs tool stack_update
-DELETE /api/stacks/{id}/jobs/{job_id} tool stack_update
-PATCH /api/stacks/{id}/jobs/{job_id} tool stack_update
-GET /api/stacks/{id}/job-runs tool stack_get
-GET /api/stacks/{id}/job-runs/{run_id} tool stack_get
 GET /api/stacks/{id}/deploys tool deploy_list
 GET /api/stacks/{id}/episodes/{episode_id} tool stack_get
 DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement session UnacknowledgeEpisode takes identity.OwnDevice
@@ -614,6 +610,12 @@ PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement session AcknowledgeEp
 POST /api/stacks/{id}/episodes/{episode_id}/retrospective legacy
 GET /api/stacks/{id}/errors tool error_group_list
 PUT /api/stacks/{id}/errors tool error_group_update
+GET /api/stacks/{id}/job-runs tool stack_get
+GET /api/stacks/{id}/job-runs/{run_id} tool stack_get
+GET /api/stacks/{id}/jobs tool stack_get
+POST /api/stacks/{id}/jobs tool stack_update
+DELETE /api/stacks/{id}/jobs/{job_id} tool stack_update
+PATCH /api/stacks/{id}/jobs/{job_id} tool stack_update
 GET /api/stacks/{id}/ownership tool stack_get
 PUT /api/stacks/{id}/ownership tool stack_update
 GET /api/stacks/{id}/requests tool stack_get

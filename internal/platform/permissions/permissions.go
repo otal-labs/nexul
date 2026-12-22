@@ -52,12 +52,14 @@ const (
 	MachinesDelete Action = "machines:delete"
 	MachinesCreate Action = "machines:create"
 	// MachinesShell runs commands on a machine's runners, as the user each runs as: root on Linux (ADR 0209).
-	MachinesShell    Action = "machines:shell"
-	DNSRead          Action = "dns:read"
-	DNSWrite         Action = "dns:write"
-	DNSDelete        Action = "dns:delete"
-	ReviewsRead      Action = "reviews:read"
-	ReposRead        Action = "repos:read"
+	MachinesShell Action = "machines:shell"
+	DNSRead       Action = "dns:read"
+	DNSWrite      Action = "dns:write"
+	DNSDelete     Action = "dns:delete"
+	ReviewsRead   Action = "reviews:read"
+	ReposRead     Action = "repos:read"
+	// ReposCode reads the source code a pull request changes: its diff (ADR 0381).
+	ReposCode        Action = "repos:code"
 	RepositoriesRead Action = "repositories:read"
 	// RepositoriesFindings reads and dismisses what a secret scan found in a project's repositories: file names and lines.
 	RepositoriesFindings Action = "repositories:findings"
@@ -171,6 +173,7 @@ const (
 	export   = "export"
 	publish  = "publish"
 	findings = "findings"
+	code     = "code"
 	scan     = "scan"
 )
 
@@ -207,6 +210,7 @@ var verbLabel = map[Action]string{
 	// One permission adds, changes, tests and deletes a destination, since each one decides what leaves the instance.
 	DestinationsWrite:    "Add, change and delete notification destinations",
 	InstanceRestore:      "Restore the instance from a backup",
+	ReposCode:            "Read source code in pull requests",
 	RepositoriesFindings: "See and dismiss secret findings",
 	RepositoriesScan:     "Turn secret scanning on and off",
 }
@@ -241,7 +245,7 @@ var domainTable = []domainInfo{
 	{"stacks", "stacks", []string{read, write, delete, logs, publish}, AreaProject},
 	{"topology", "topology", []string{read, write, delete}, AreaInstance},
 	{"reviews", "code reviews", []string{read}, AreaProject},
-	{"repos", "pull requests", []string{read}, AreaProject},
+	{"repos", "pull requests", []string{read, code}, AreaProject},
 	{"repositories", "repositories", []string{read, write, findings, scan}, AreaProject},
 	{"permissions", "permissions", []string{read, write}, AreaProject},
 	{"mentions", "mentions", []string{read, write}, AreaWorkspace},

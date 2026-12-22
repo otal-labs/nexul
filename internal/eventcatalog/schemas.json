@@ -2366,6 +2366,46 @@
           "anchor": {
             "type": "string"
           },
+          "diff_line": {
+            "type": "object",
+            "properties": {
+              "repo": {
+                "type": "string",
+                "description": "owner/name."
+              },
+              "number": {
+                "type": "integer",
+                "description": "The pull request's number."
+              },
+              "path": {
+                "type": "string",
+                "description": "The changed file."
+              },
+              "line": {
+                "type": "integer",
+                "description": "The line's number."
+              },
+              "side": {
+                "type": "string",
+                "description": "old for a removed line; new by default.",
+                "enum": [
+                  "new",
+                  "old"
+                ]
+              },
+              "commit": {
+                "type": "string",
+                "description": "The head commit read, diff's head_sha."
+              }
+            },
+            "required": [
+              "repo",
+              "number",
+              "path",
+              "line",
+              "commit"
+            ]
+          },
           "reply_to": {
             "type": "string"
           },
@@ -2686,6 +2726,46 @@
           },
           "anchor": {
             "type": "string"
+          },
+          "diff_line": {
+            "type": "object",
+            "properties": {
+              "repo": {
+                "type": "string",
+                "description": "owner/name."
+              },
+              "number": {
+                "type": "integer",
+                "description": "The pull request's number."
+              },
+              "path": {
+                "type": "string",
+                "description": "The changed file."
+              },
+              "line": {
+                "type": "integer",
+                "description": "The line's number."
+              },
+              "side": {
+                "type": "string",
+                "description": "old for a removed line; new by default.",
+                "enum": [
+                  "new",
+                  "old"
+                ]
+              },
+              "commit": {
+                "type": "string",
+                "description": "The head commit read, diff's head_sha."
+              }
+            },
+            "required": [
+              "repo",
+              "number",
+              "path",
+              "line",
+              "commit"
+            ]
           },
           "reply_to": {
             "type": "string"

@@ -73,6 +73,8 @@ type postMessageRequest struct {
 	// Anchor makes the post a doc comment on that quoted text, ReplyTo a reply to one (ADR 0286).
 	Anchor  string `json:"anchor,omitempty"`
 	ReplyTo string `json:"reply_to,omitempty"`
+	// DiffLine makes the post a comment on that line of a pull request linked to the thread's ticket (ADR 0381).
+	DiffLine *DiffLine `json:"diff_line,omitempty"`
 	// Ask is a member's user id: the body is posted as the poster's agent's question to that member's agent (ADR 0302).
 	Ask string `json:"ask,omitempty"`
 }
@@ -114,6 +116,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/chat/tickets/{ticketID}/thread", h.getOrCreateTicketThread)
 	mux.HandleFunc("GET /api/chat/tickets/thread-status", h.hasTicketThreads)
 	mux.HandleFunc("GET /api/chat/tickets/{ticketID}/notes", h.ticketNotes)
+	mux.HandleFunc("GET /api/chat/tickets/{ticketID}/line-comments", h.lineComments)
 	mux.HandleFunc("POST /api/chat/docs/{docID}/thread", h.getOrCreateDocThread)
 	mux.HandleFunc("POST /api/chat/projects/{projectID}/interview-thread", h.getOrCreateInterviewThread)
 	mux.HandleFunc("PATCH /api/chat/conversations/{id}", h.renameConversation)
@@ -345,6 +348,9 @@ func (h *Handler) post(ctx context.Context, conversationID string, req postMessa
 	if req.Anchor != "" || req.ReplyTo != "" {
 		return h.svc.PostComment(ctx, Comment{ConversationID: conversationID, AuthorID: identity.UserID(ctx), Body: req.Body, Anchor: req.Anchor, ReplyTo: req.ReplyTo})
 	}
+	if req.DiffLine != nil {
+		return h.svc.PostLineComment(ctx, conversationID, identity.UserID(ctx), req.Body, *req.DiffLine, AgentTurn{Queue: req.Queue, ComputerID: req.ComputerID})
+	}
 	if req.File == nil {
 		return h.svc.PostMessageFor(ctx, conversationID, identity.UserID(ctx), req.Body, AgentTurn{Queue: req.Queue, ComputerID: req.ComputerID})
 	}
@@ -384,6 +390,11 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) docComments(w http.ResponseWriter, r *http.Request) {
 	ms, err := h.svc.CommentsOfDoc(r.Context(), r.PathValue("docID"), identity.UserID(r.Context()), r.URL.Query().Get("open") == "true")
+	httpx.Reply(w, http.StatusOK, ms, err)
+}
+
+func (h *Handler) lineComments(w http.ResponseWriter, r *http.Request) {
+	ms, err := h.svc.LineComments(r.Context(), r.PathValue("ticketID"), identity.UserID(r.Context()))
 	httpx.Reply(w, http.StatusOK, ms, err)
 }
 
