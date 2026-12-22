@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { CheckIcon, ChevronDownIcon, UsersIcon } from "lucide-react";
 
+import type { RoleRota } from "@nexul/client-core/stackOwnership";
+
 import { PersonPickerList } from "@/components/ticket/PersonPickerList";
 import { menuItemClass } from "@/components/ticket/ticketFormPillStyles";
 import { Button } from "@/components/ui/button";
@@ -18,17 +20,19 @@ interface StackOwnerPickerProps {
   id?: string;
   projectId: string;
   value: StackOwner;
+  // The roles the ownership names, so a role in use reads by its name before the workspace's list has loaded.
+  rotas?: RoleRota[] | undefined;
   onChange: (owner: StackOwner) => void;
   disabled?: boolean;
   "aria-label": string;
 }
 
 // A member of the stack's project, as a ticket's developer is picked, or a role whose holders take a week each.
-export const StackOwnerPicker = ({ id, projectId, value, onChange, disabled, "aria-label": label }: StackOwnerPickerProps) => {
+export const StackOwnerPicker = ({ id, projectId, value, rotas, onChange, disabled, "aria-label": label }: StackOwnerPickerProps) => {
   const [open, setOpen] = useState(false);
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   const { data: roles } = useFetchWorkspaceRoles(workspaceId);
-  const role = roles?.find((r) => r.id === value.role);
+  const roleName = (rotas ?? roles)?.find((r) => r.id === value.role)?.name;
   const pick = (next: StackOwner) => {
     setOpen(false);
     onChange(next);
@@ -37,7 +41,7 @@ export const StackOwnerPicker = ({ id, projectId, value, onChange, disabled, "ar
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button id={id} variant="outline" size="sm" disabled={disabled} aria-label={label} className="min-w-32 justify-between">
-          <span className="truncate">{value.role ? (role?.name ?? "Deleted role") : value.owner || "No one"}</span>
+          <span className="truncate">{value.role ? roleName || "Deleted role" : value.owner || "No one"}</span>
           <ChevronDownIcon aria-hidden className="text-muted-foreground" />
         </Button>
       </PopoverTrigger>

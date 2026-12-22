@@ -21,6 +21,8 @@ says why.
 - **Stored** as `stack_ownership.owner_role_id` (migration 0315) and `role_id` and `team` in the rules' JSON. A role
   deleted later leaves its id behind: the settings say it no longer exists, tickets pass it over, and the scorecard's
   owner rule fails.
+- **Only a newly named owner is checked.** A person who left or a role that was deleted stays where the ownership
+  already names it, since the settings save the whole ownership for each change and two dead owners would lock it.
 - **A client that sends no `owner_role`** keeps the stack's role unless it names a person, so a page opened before the
   upgrade clears nothing.
 

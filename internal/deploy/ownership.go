@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -145,8 +146,9 @@ func (s *Service) Ownership(ctx context.Context, stackID string) (OwnershipView,
 	return s.ownershipView(ctx, stack, o)
 }
 
-// UpdateOwnership replaces a base stack's ownership, needing stacks:write; every person named must be able to open
-// its project.
+// UpdateOwnership replaces a base stack's ownership, needing stacks:write; every person newly named must be able to
+// open its project, and every role be one of its workspace. One it already names may stay after leaving or being
+// deleted, so changing one part never waits on another.
 func (s *Service) UpdateOwnership(ctx context.Context, stackID string, o Ownership) (OwnershipView, error) {
 	stack, err := s.loadStack(ctx, stackID, permissions.StacksWrite)
 	if err != nil {
@@ -162,6 +164,46 @@ func (s *Service) UpdateOwnership(ctx context.Context, stackID string, o Ownersh
 	return s.ownershipView(ctx, stack, o)
 }
 
+// named is who an ownership already names, by id.
+type named struct {
+	people, roles map[string]bool
+	// gone are the rules whose person's account is no longer active, which a client sends back with no owner.
+	gone []OwnerRule
+}
+
+func (s *Service) alreadyNamed(ctx context.Context, stackID string) (named, error) {
+	o, err := s.ownership.Ownership(ctx, stackID)
+	if err != nil {
+		return named{}, fmt.Errorf("read ownership of stack %s: %w", stackID, err)
+	}
+	was := named{people: map[string]bool{o.OwnerID: true}, roles: map[string]bool{o.OwnerRole: true}}
+	for _, r := range o.Rules {
+		was.people[r.OwnerID], was.roles[r.Role] = true, true
+	}
+	delete(was.people, "")
+	logins, err := s.people.Logins(ctx, slices.Collect(maps.Keys(was.people)))
+	if err != nil {
+		return named{}, err
+	}
+	for _, r := range o.Rules {
+		if r.OwnerID != "" && logins[r.OwnerID] == "" {
+			was.gone = append(was.gone, r)
+		}
+	}
+	return was, nil
+}
+
+// takeGone is the person of the first rule left in gone that matches what r does.
+func (n *named) takeGone(r OwnerRule) string {
+	i := slices.IndexFunc(n.gone, func(g OwnerRule) bool { return g.Service == r.Service && g.Path == r.Path && g.Team == r.Team })
+	if i < 0 {
+		return ""
+	}
+	id := n.gone[i].OwnerID
+	n.gone = slices.Delete(n.gone, i, i+1)
+	return id
+}
+
 func (s *Service) checkOwnership(ctx context.Context, stack *Stack, o *Ownership) error {
 	if s.ownership == nil {
 		return fmt.Errorf("%w: ownership is not available on this server", apperrs.ErrInvalid)
@@ -175,11 +217,14 @@ func (s *Service) checkOwnership(ctx context.Context, stack *Stack, o *Ownership
 	if o.CodeOwners && repoOf(stack) == "" {
 		return fmt.Errorf("%w: CODEOWNERS needs a stack that builds from a repository", apperrs.ErrInvalid)
 	}
-	var err error
-	if o.Owner, o.OwnerID, err = s.ownerMember(ctx, stack.ProjectID, o.Owner); err != nil {
+	was, err := s.alreadyNamed(ctx, stack.ID)
+	if err != nil {
 		return err
 	}
-	if o.OwnerRole, err = s.ownerRole(ctx, stack.ProjectID, o.OwnerID, o.OwnerRole); err != nil {
+	if o.Owner, o.OwnerID, err = s.ownerMember(ctx, stack.ProjectID, o.Owner, was); err != nil {
+		return err
+	}
+	if o.OwnerRole, err = s.ownerRole(ctx, stack.ProjectID, o.OwnerID, o.OwnerRole, was); err != nil {
 		return err
 	}
 	if o.Rules == nil {
@@ -187,16 +232,19 @@ func (s *Service) checkOwnership(ctx context.Context, stack *Stack, o *Ownership
 	}
 	for i := range o.Rules {
 		if strings.TrimSpace(o.Rules[i].Owner+o.Rules[i].Role) == "" {
+			if o.Rules[i].OwnerID = was.takeGone(o.Rules[i]); o.Rules[i].OwnerID != "" {
+				continue
+			}
 			return fmt.Errorf("%w: rule %d has no owner, or its owner's account was removed: pick another or remove the rule", apperrs.ErrInvalid, i+1)
 		}
-		if err := s.checkOwnerRule(ctx, stack.ProjectID, &o.Rules[i]); err != nil {
+		if err := s.checkOwnerRule(ctx, stack.ProjectID, &o.Rules[i], was); err != nil {
 			return fmt.Errorf("%w (rule %d)", err, i+1)
 		}
 	}
 	return nil
 }
 
-func (s *Service) checkOwnerRule(ctx context.Context, projectID string, r *OwnerRule) error {
+func (s *Service) checkOwnerRule(ctx context.Context, projectID string, r *OwnerRule, was named) error {
 	r.Service, r.Path, r.Team = strings.TrimSpace(r.Service), strings.TrimSpace(r.Path), strings.TrimSpace(r.Team)
 	if named := slices.DeleteFunc([]string{r.Service, r.Path, r.Team}, func(m string) bool { return m == "" }); len(named) != 1 {
 		return fmt.Errorf("%w: a rule names a service, a path or a CODEOWNERS team, one of them", apperrs.ErrInvalid)
@@ -213,10 +261,10 @@ func (s *Service) checkOwnerRule(ctx context.Context, projectID string, r *Owner
 		}
 	}
 	var err error
-	if r.Owner, r.OwnerID, err = s.ownerMember(ctx, projectID, r.Owner); err != nil {
+	if r.Owner, r.OwnerID, err = s.ownerMember(ctx, projectID, r.Owner, was); err != nil {
 		return err
 	}
-	if r.Role, err = s.ownerRole(ctx, projectID, r.OwnerID, r.Role); err != nil {
+	if r.Role, err = s.ownerRole(ctx, projectID, r.OwnerID, r.Role, was); err != nil {
 		return err
 	}
 	if r.OwnerID == "" && r.Role == "" {
@@ -226,13 +274,16 @@ func (s *Service) checkOwnerRule(ctx context.Context, projectID string, r *Owner
 }
 
 // ownerRole checks a role named as an owner is one of the project's workspace; a person and a role together are refused.
-func (s *Service) ownerRole(ctx context.Context, projectID, ownerID, roleID string) (string, error) {
+func (s *Service) ownerRole(ctx context.Context, projectID, ownerID, roleID string, was named) (string, error) {
 	roleID = strings.TrimSpace(roleID)
 	if roleID == "" {
 		return "", nil
 	}
 	if ownerID != "" {
 		return "", fmt.Errorf("%w: an owner is a member or a role, one of them", apperrs.ErrInvalid)
+	}
+	if was.roles[roleID] {
+		return roleID, nil
 	}
 	name, _, err := s.people.Rota(ctx, projectID, roleID)
 	if err != nil {
@@ -245,7 +296,7 @@ func (s *Service) ownerRole(ctx context.Context, projectID, ownerID, roleID stri
 }
 
 // ownerMember resolves a typed login to a member of the project; empty stays nobody.
-func (s *Service) ownerMember(ctx context.Context, projectID, login string) (string, string, error) {
+func (s *Service) ownerMember(ctx context.Context, projectID, login string, was named) (string, string, error) {
 	login = strings.TrimPrefix(strings.TrimSpace(login), "@")
 	if login == "" {
 		return "", "", nil
@@ -254,7 +305,7 @@ func (s *Service) ownerMember(ctx context.Context, projectID, login string) (str
 	if err != nil {
 		return "", "", fmt.Errorf("check owner %s: %w", login, err)
 	}
-	if !ok {
+	if !ok && !was.people[id] {
 		return "", "", fmt.Errorf("%w: %s cannot open this stack's project, so they cannot own it", apperrs.ErrInvalid, login)
 	}
 	return own, id, nil

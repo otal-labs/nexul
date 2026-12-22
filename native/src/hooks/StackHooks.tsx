@@ -116,7 +116,8 @@ export const useFetchStackChecks = (stackId: string | undefined) =>
 const stackOwnershipQuery = defineQuery({
   key: getStackOwnershipKey,
   fetch: (stackId: string | undefined) => api.get<OwnershipView>(`/api/stacks/${stackId}/ownership`),
-  refreshes: { "stack.ownership_changed": { key: (p) => p.stack_id } },
+  // Someone gaining or losing a role can move whose week its rota is on.
+  refreshes: { "stack.ownership_changed": { key: (p) => p.stack_id }, "role.updated": "all", "workspace.member.updated": "all", "workspace.member.removed": "all" },
 });
 
 export const useFetchStackOwnership = (stackId: string | undefined) =>

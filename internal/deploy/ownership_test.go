@@ -187,6 +187,34 @@ func TestUpdateOwnership_Refuses(t *testing.T) {
 	})
 }
 
+// The settings card saves the whole ownership for each change, so one dead owner must not hold back a change to another.
+func TestUpdateOwnership_ChangesOnePartWhileAnotherNamesSomeoneGone(t *testing.T) {
+	f := newOwnershipFixture(t)
+	f.people.rotas["r-gone"] = []string{"Old team", "alice"}
+	web, worker := OwnerRule{Service: "web", Role: "r-gone"}, OwnerRule{Service: "worker", Role: "r-gone"}
+	left, removed := OwnerRule{Path: "src/", Owner: "bob"}, OwnerRule{Path: "docs/", Owner: "carol"}
+	f.own(t, Ownership{OwnerRole: "r-gone", Rules: []OwnerRule{web, worker, left, removed}})
+	delete(f.people.rotas, "r-gone")
+	delete(f.people.logins, "u-carol")
+	f.people.members["bob"] = false
+
+	v, err := f.s.Ownership(t.Context(), "svc-1")
+	require.NoError(t, err)
+	shown := func(r OwnerRule) OwnerRule { r.OwnerID = ""; return r }
+	rules := []OwnerRule{shown(v.Rules[1]), shown(v.Rules[2]), shown(v.Rules[3])}
+	assert.Empty(t, rules[2].Owner, "an account no longer active has no login to send back")
+
+	f.own(t, Ownership{OwnerRole: "r-gone", Rules: rules})
+	assert.Len(t, f.repo.rows["svc-1"].Rules, 3, "one of two rules for a deleted role goes")
+	assert.Equal(t, "u-carol", f.repo.rows["svc-1"].Rules[2].OwnerID, "a removed person's rule stays theirs")
+
+	f.own(t, Ownership{Rules: rules})
+	assert.Empty(t, f.repo.rows["svc-1"].OwnerRole, "the deleted owner role clears while its rule stays")
+
+	_, err = f.s.UpdateOwnership(t.Context(), "svc-1", Ownership{Rules: append(rules, OwnerRule{Service: "api", Owner: "dave"})})
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "someone outside the project still can't be newly named")
+}
+
 func TestUpdateOwnership_KeepsPeopleByIDSoALoginChangeFollowsThem(t *testing.T) {
 	f := newOwnershipFixture(t)
 	v, err := f.s.UpdateOwnership(t.Context(), "svc-1", Ownership{Owner: "@Alice", Rules: []OwnerRule{{Service: " web ", Owner: "bob"}}})

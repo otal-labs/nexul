@@ -57,6 +57,13 @@ export const roleRotaLabel = (roles: RoleRota[] | undefined, id: string) => {
 export const ruleOwnerLabel = (rule: OwnerRule, roles?: RoleRota[]) =>
   rule.owner || (rule.role ? roleRotaLabel(roles, rule.role) : "an account no longer active");
 
+// What a rule matches: a service, a path, or a CODEOWNERS team.
+export const ruleMatch = (rule: OwnerRule): { kind: "Service" | "Path" | "Team"; match: string } => {
+  if (rule.service) return { kind: "Service", match: rule.service };
+  if (rule.team) return { kind: "Team", match: rule.team };
+  return { kind: "Path", match: rule.path ?? "" };
+};
+
 export const codeOwnersWhere = (file: CodeOwnersFile) => `${file.repository}${file.branch ? ` on ${file.branch}` : ""}`;
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

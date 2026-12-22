@@ -192,4 +192,15 @@ describe("StackAlertsSection", () => {
     expect(mocks.put).toHaveBeenCalledWith("/api/stacks/stack-1/ownership", { owner: "", owner_role: "r-web", codeowners: true, rules: ownership.rules });
     expect(await screen.findByText("Web team (bob this week)")).toBeInTheDocument();
   });
+  it("names a role in use while the workspace's roles can't be read", async () => {
+    const answer = mocks.get.getMockImplementation();
+    mocks.get.mockImplementation(async (url: string) => {
+      if (url === "/api/workspaces/ws-1/roles") throw new Error("roles down");
+      if (url === "/api/stacks/stack-1/ownership") return { data: { ...ownership, owner: "", owner_role: "r-web", roles: [{ id: "r-web", name: "Web team", on_now: "bob" }] } };
+      return answer?.(url);
+    });
+    await renderSection();
+
+    expect(screen.getByRole("button", { name: "Stack owner" })).toHaveTextContent("Web team");
+  });
 });

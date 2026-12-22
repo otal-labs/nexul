@@ -1,6 +1,6 @@
 import { FolderIcon, ServerIcon, UserCheckIcon, UsersIcon, XIcon } from "lucide-react";
 
-import { roleRotaLabel, ruleOwnerLabel, type OwnerRule, type Ownership } from "@nexul/client-core/stackOwnership";
+import { roleRotaLabel, ruleMatch, ruleOwnerLabel, type Ownership } from "@nexul/client-core/stackOwnership";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ActionSwitch } from "@/components/action/ActionSwitch";
@@ -18,11 +18,7 @@ interface StackOwnershipCardProps {
   stack: StackWithBranches;
 }
 
-const ruleKind = (rule: OwnerRule) => {
-  if (rule.service) return { Icon: ServerIcon, name: "Service", match: rule.service };
-  if (rule.team) return { Icon: UsersIcon, name: "Team", match: rule.team };
-  return { Icon: FolderIcon, name: "Path", match: rule.path ?? "" };
-};
+const ruleIcon = { Service: ServerIcon, Path: FolderIcon, Team: UsersIcon };
 
 // Every change saves at once, like the alert switches beside it; the server checks each person may open the project.
 export const StackOwnershipCard = ({ stack }: StackOwnershipCardProps) => {
@@ -52,7 +48,7 @@ export const StackOwnershipCard = ({ stack }: StackOwnershipCardProps) => {
         <>
           <SettingsRows>
             <SettingsRow label="Owner" description={view?.owner_role ? roleRotaLabel(view.roles, view.owner_role) : "When no rule and no CODEOWNERS line names anyone"} htmlFor="stack-owner">
-              <StackOwnerPicker id="stack-owner" projectId={projectId} value={{ owner: view?.owner ?? "", role: view?.owner_role ?? "" }} onChange={({ owner, role }) => save({ owner, owner_role: role })} disabled={disabled} aria-label="Stack owner" />
+              <StackOwnerPicker id="stack-owner" projectId={projectId} value={{ owner: view?.owner ?? "", role: view?.owner_role ?? "" }} rotas={view?.roles} onChange={({ owner, role }) => save({ owner, owner_role: role })} disabled={disabled} aria-label="Stack owner" />
             </SettingsRow>
             <SettingsRow label="CODEOWNERS" description={repository ? `Read ${repository}'s CODEOWNERS for an error's file` : "Needs a repository to build from"}>
               <ActionSwitch
@@ -75,12 +71,13 @@ export const StackOwnershipCard = ({ stack }: StackOwnershipCardProps) => {
             {!!view?.rules.length && (
               <ul className={settingsListClass} aria-label="Owner rules">
                 {view.rules.map((rule, i) => {
-                  const { Icon, name, match } = ruleKind(rule);
+                  const { kind, match } = ruleMatch(rule);
+                  const Icon = ruleIcon[kind];
                   return (
                     <li key={`${match}-${rule.owner ?? rule.role}-${i}`} className="flex min-w-0 items-center gap-3 py-1.5">
                       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 flex-1 truncate text-sm">
-                        <span className="text-muted-foreground">{name} </span>
+                        <span className="text-muted-foreground">{kind} </span>
                         <span className="font-mono">{match}</span>
                         <span className="text-muted-foreground"> → </span>
                         {ruleOwnerLabel(rule, view.roles)}
