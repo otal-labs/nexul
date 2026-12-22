@@ -46,6 +46,10 @@ const (
 	TopicFeedbackChanged = "ticket.feedback_changed"
 	// TopicIntakeFormChanged is a project's intake form saved or switched on or off (ADR 0300).
 	TopicIntakeFormChanged = "ticket.intake_form_changed"
+	// TopicFieldChanged is a ticket's value in one of its project's custom fields set, changed or cleared (ADR 0380).
+	TopicFieldChanged = "ticket.field_changed"
+	// TopicFieldsChanged is a project's custom field added, changed, removed or restored.
+	TopicFieldsChanged = "ticket_field.changed"
 )
 
 // Topics returns every topic the tickets domain publishes.
@@ -85,6 +89,8 @@ func Topics() []eventbus.Topic {
 		{Name: TopicMergeDismissed, Payload: MergeEvent{}, Description: "A proposed merge was dismissed without merging."},
 		{Name: TopicFeedbackChanged, Payload: FeedbackChangedEvent{}},
 		{Name: TopicIntakeFormChanged, Payload: IntakeFormChangedEvent{}, Description: "A project's intake form was saved, or switched on or off. A submission files a ticket, which publishes ticket.created with reporter kind form."},
+		{Name: TopicFieldChanged, Payload: FieldChangedEvent{}, Description: "A ticket's value in one of its project's custom fields was set, changed or cleared; the same value again publishes nothing."},
+		{Name: TopicFieldsChanged, Payload: FieldsChangedEvent{}, Description: "A custom field of a project's tickets was added, renamed, given other options, removed or restored. A removed field hides its values from every ticket without an event of their own."},
 		{Name: TopicUnblocked, Payload: UnblockedEvent{}, Description: "A ticket not in a done stage lost its last open blocked-by ticket: the blocker finished (its pull request merged), entered a done-stage column, had its link removed, or was deleted. A finished blocker stays cleared; an unfinished one unblocks again on each entry into done. A column redefined as done publishes nothing."},
 	}
 }
@@ -199,6 +205,22 @@ type LabelsChangedEvent struct {
 	Added   []string `json:"added" jsonschema:"Labels this change added."`
 	Removed []string `json:"removed" jsonschema:"Labels this change removed."`
 	Actor   Actor    `json:"actor,omitzero" jsonschema:"Who changed the labels: a member, or an automation."`
+}
+
+// FieldChangedEvent is the payload for ticket.field_changed; an empty From or To is no value.
+type FieldChangedEvent struct {
+	Ticket  Ticket `json:"ticket"`
+	FieldID string `json:"field_id"`
+	Field   string `json:"field" jsonschema:"The field's name when the value changed."`
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Actor   Actor  `json:"actor,omitzero" jsonschema:"Who changed the value: a member, or an automation."`
+}
+
+// FieldsChangedEvent is the payload for ticket_field.changed; readers fetch the project's fields again.
+type FieldsChangedEvent struct {
+	ProjectID string `json:"project_id"`
+	FieldID   string `json:"field_id"`
 }
 
 // DeletedEvent's ticket is already gone (hard delete), so consumers get identity only.

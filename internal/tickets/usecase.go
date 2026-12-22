@@ -44,6 +44,7 @@ type Service struct {
 	reviews  ReviewLedger
 	runs     RunningPlays
 	views    ViewRepo
+	fields   FieldRepo
 	releases ReleaseRepo
 	notes    NotesDocs
 	merges   MergeRepo

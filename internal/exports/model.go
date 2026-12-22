@@ -70,9 +70,11 @@ type Ticket struct {
 	Reporter Person    `json:"reporter"`
 	DueOn    string    `json:"due_on,omitempty"`
 	// Priority is urgent, high, normal or low, left out for none.
-	Priority  string   `json:"priority,omitempty"`
-	BlockedBy []string `json:"blocked_by"`
-	FoundIn   string   `json:"found_in,omitempty"`
+	Priority string `json:"priority,omitempty"`
+	// Fields are the values of the project's own fields by name, left out for none; a removed field's are not exported.
+	Fields    map[string]string `json:"fields,omitempty"`
+	BlockedBy []string          `json:"blocked_by"`
+	FoundIn   string            `json:"found_in,omitempty"`
 	// Parent is the source id of the ticket this one is a sub-ticket of.
 	Parent       string    `json:"parent,omitempty"`
 	Files        []File    `json:"files"`

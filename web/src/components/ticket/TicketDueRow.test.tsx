@@ -74,6 +74,17 @@ describe("TicketDueRow", () => {
     expect(api.patch).not.toHaveBeenCalled();
   });
 
+  it("leaves alone a date someone else saved while it was open", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderRow("2026-10-30");
+
+    await user.click(await screen.findByRole("button", { name: /^Due: / }));
+    rerender(<TicketDueRow ticket={{ ...ticket, due_on: "2026-11-05" }} />);
+    await user.keyboard("{Escape}");
+
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
   it("clears the date with the clear button, and offers it only while there is one", async () => {
     const user = userEvent.setup();
     const { unmount } = renderRow("2026-10-30");

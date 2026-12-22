@@ -41,6 +41,10 @@ LIMIT sqlc.arg(page_size);
 SELECT ticket_id, label FROM ticket_labels WHERE ticket_id IN (SELECT value FROM json_each(sqlc.arg(ticket_ids)))
 ORDER BY ticket_id, label;
 
+-- name: ExportTicketFieldValues :many
+SELECT v.ticket_id, f.name, v.value FROM ticket_field_values v JOIN ticket_fields f ON f.id = v.field_id
+WHERE v.ticket_id IN (SELECT value FROM json_each(sqlc.arg(ticket_ids))) AND f.project_id = sqlc.arg(project_id) AND f.removed = 0;
+
 -- name: ExportTicketLinks :many
 SELECT ticket_id, kind, CAST(COALESCE(target_id, '') AS TEXT) AS target_id FROM ticket_links
 WHERE ticket_id IN (SELECT value FROM json_each(sqlc.arg(ticket_ids))) AND kind IN ('blocked_by', 'found_in', 'parent')

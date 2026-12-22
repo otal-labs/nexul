@@ -57,6 +57,8 @@ type ticketDetail struct {
 	Reviews        []reviewResult        `json:"reviews"`
 	TestTarget     tickets.TestTarget    `json:"test_target"`
 	Evidence       *tickets.Evidence     `json:"evidence"`
+	// Fields are the custom fields holding a value, by name.
+	Fields map[string]string `json:"fields,omitempty"`
 }
 
 type pullRequestResult struct {
@@ -118,6 +120,14 @@ func ticketGetTool(t *tickets.Service, w *workspace.Service, r *codereview.Servi
 			}
 			if d.TestTarget, err = t.TestTarget(ctx, tk.ID); err != nil {
 				return nil, err
+			}
+			values, err := t.FieldValues(ctx, tk.ID)
+			if err != nil {
+				return nil, err
+			}
+			d.Fields = make(map[string]string, len(values))
+			for _, v := range values {
+				d.Fields[v.Name] = v.Value
 			}
 			e, err := t.Evidence(ctx, tk.ID)
 			if err != nil {

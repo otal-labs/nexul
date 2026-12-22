@@ -326,6 +326,12 @@ board marks Urgent and High cards beside their key, filters and saves views by
 priority, and can list each column highest priority first; `ticket_list` filters
 and orders by it in SQL. Linear imports and returning crashes set it. ADR 0246.
 
+### Ticket fields
+
+A project adds its own text, choice and date fields to its tickets, set in the
+properties or by an agent, kept in the history, and hidden with their values
+when removed until someone restores them. ADR 0380.
+
 ### Ticket claims
 
 An agent claims a ticket before it works it, for a lease it renews, so two agents

@@ -318,7 +318,7 @@ type StatusFrame = { status: { id: string; project_id: string; kind: string }; p
 
 const changedTopics = [
   "ticket.updated", "ticket.developer_changed", "ticket.tester_changed", "ticket.due_date_changed",
-  "ticket.claimed", "ticket.claim_released", "ticket.claim_expired", "ticket.labels_changed",
+  "ticket.claimed", "ticket.claim_released", "ticket.claim_expired", "ticket.labels_changed", "ticket.field_changed",
 ];
 
 interface PositionPayload {

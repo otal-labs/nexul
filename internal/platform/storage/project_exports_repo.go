@@ -96,6 +96,30 @@ func (r *ProjectExportsRepo) Project(ctx context.Context, id string) (exports.Pr
 	return exports.Project{ID: row.ID, Name: row.Name, Prefix: row.Prefix, WorkspaceID: row.WorkspaceID, WorkspaceName: row.WorkspaceName}, nil
 }
 
+// addLabelsAndFields fills in out, where at places each of ids.
+func (r *ProjectExportsRepo) addLabelsAndFields(ctx context.Context, projectID string, ids []string, out []exports.Ticket, at map[string]int) error {
+	labels, err := r.q.ExportTicketLabels(ctx, idsJSON(ids))
+	if err != nil {
+		return fmt.Errorf("read ticket labels: %w", err)
+	}
+	for _, l := range labels {
+		t := &out[at[l.TicketID]]
+		t.Labels = append(t.Labels, l.Label)
+	}
+	fields, err := r.q.ExportTicketFieldValues(ctx, sqlcgen.ExportTicketFieldValuesParams{TicketIds: idsJSON(ids), ProjectID: projectID})
+	if err != nil {
+		return fmt.Errorf("read ticket fields: %w", err)
+	}
+	for _, f := range fields {
+		t := &out[at[f.TicketID]]
+		if t.Fields == nil {
+			t.Fields = map[string]string{}
+		}
+		t.Fields[f.Name] = f.Value
+	}
+	return nil
+}
+
 // Tickets reads one page, then its labels, links and people's names in one statement each.
 func (r *ProjectExportsRepo) Tickets(ctx context.Context, projectID string, after exports.Cursor, n int) ([]exports.Ticket, exports.Cursor, error) {
 	rows, err := r.q.ExportTicketsPage(ctx, sqlcgen.ExportTicketsPageParams{
@@ -108,10 +132,6 @@ func (r *ProjectExportsRepo) Tickets(ctx context.Context, projectID string, afte
 	for _, row := range rows {
 		ids = append(ids, row.ID)
 		logins = append(logins, row.Developer, row.Tester, row.ReporterLogin)
-	}
-	labels, err := r.q.ExportTicketLabels(ctx, idsJSON(ids))
-	if err != nil {
-		return nil, after, fmt.Errorf("read ticket labels: %w", err)
 	}
 	links, err := r.q.ExportTicketLinks(ctx, idsJSON(ids))
 	if err != nil {
@@ -147,9 +167,8 @@ func (r *ProjectExportsRepo) Tickets(ctx context.Context, projectID string, afte
 			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(), Conversation: row.ConversationID,
 		})
 	}
-	for _, l := range labels {
-		t := &out[at[l.TicketID]]
-		t.Labels = append(t.Labels, l.Label)
+	if err := r.addLabelsAndFields(ctx, projectID, ids, out, at); err != nil {
+		return nil, after, err
 	}
 	for _, l := range links {
 		addLink(&out[at[l.TicketID]], l.Kind, l.TargetID)

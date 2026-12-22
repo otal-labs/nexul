@@ -68,6 +68,9 @@ INSERT INTO tickets (id, title, body, status, project_id, number, developer, pri
     ('t-1', 'Fix the login page', 'It loops.', 'open', 'project-general', 1, 'u-alice', 4, 10, 10),
     ('t-2', 'Ship the release', '', 'done', 'project-general', 2, '', 0, 20, 20);
 INSERT INTO ticket_labels (ticket_id, label) VALUES ('t-1', 'ui'), ('t-1', 'backend');
+INSERT INTO ticket_fields (id, project_id, name, kind, removed, created_at) VALUES
+    ('f-1', 'project-general', 'Customer', 'text', 0, 0), ('f-2', 'project-general', 'Old', 'text', 1, 0);
+INSERT INTO ticket_field_values (ticket_id, field_id, value) VALUES ('t-1', 'f-1', 'Acme'), ('t-1', 'f-2', 'SECRET-REMOVED-FIELD');
 INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES ('t-1', 'blocked_by', 't-2', 0), ('t-1', 'parent', 't-2', 0);
 INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at) VALUES
     ('c-1', 'workspace-default', 'ticket_thread', 't-1', 'u-alice', 0, 0),
@@ -199,6 +202,7 @@ func TestExport_HoldsWhatItsCreatorMayReadAndNothingElse(t *testing.T) {
 	assert.Equal(t, "GEN-1", first.Key)
 	assert.Equal(t, exports.StatusRef{Name: "Open", Kind: "backlog"}, first.Status)
 	assert.Equal(t, []string{"backend", "ui"}, first.Labels)
+	assert.Equal(t, map[string]string{"Customer": "Acme"}, first.Fields)
 	assert.Equal(t, []string{"t-2"}, first.BlockedBy)
 	assert.Equal(t, "t-2", first.Parent, "a sub-ticket names its parent")
 	assert.Equal(t, "urgent", first.Priority, "priority is written by name, as an import reads it")

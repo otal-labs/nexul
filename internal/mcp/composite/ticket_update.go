@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -18,38 +19,39 @@ import (
 )
 
 type ticketUpdateIn struct {
-	ID               string        `json:"id,omitempty" jsonschema:"The ticket's id or key, such as REF-102."`
-	IDs              []string      `json:"ids,omitempty" jsonschema:"Instead of id, up to 100 ids or keys to change alike."`
-	Workspace        string        `json:"workspace,omitempty" jsonschema:"Workspace id or slug, when a key is in several of yours; link keys resolve there, else in the ticket's own."`
-	Title            *string       `json:"title,omitempty" jsonschema:"A new title."`
-	Body             *string       `json:"body,omitempty" jsonschema:"The ticket's spec, as markdown; empty clears it. Change it only when a person asks; put what you learn later in a note (message_post's file), and if the spec looks wrong, say so."`
-	ProjectID        *string       `json:"project_id,omitempty" jsonschema:"Move it to this project, from project_list; set status_id to one of its columns too."`
-	StatusID         *string       `json:"status_id,omitempty" jsonschema:"Move it to this column, from project_get; it lands at the bottom."`
-	Position         *int          `json:"position,omitempty" jsonschema:"The ticket's place in its column, 0 for the top."`
-	TypeID           *string       `json:"type_id,omitempty" jsonschema:"The ticket type's id, from project_get."`
-	CategoryID       *string       `json:"category_id,omitempty" jsonschema:"From project_get; empty uncategorizes it."`
-	Developer        *string       `json:"developer,omitempty" jsonschema:"The member login who builds it, or me; empty clears it."`
-	Tester           *string       `json:"tester,omitempty" jsonschema:"The member login who tests it, or me; empty clears it."`
-	DueOn            *string       `json:"due_on,omitempty" jsonschema:"YYYY-MM-DD such as 2026-10-30; empty clears it."`
-	Priority         *string       `json:"priority,omitempty" jsonschema:"urgent, high, normal or low; empty clears it."`
-	DocID            *string       `json:"doc_id,omitempty" jsonschema:"The source doc, from doc_list; empty clears it."`
-	AddLabels        []string      `json:"add_labels,omitempty" jsonschema:"Labels to attach."`
-	RemoveLabels     []string      `json:"remove_labels,omitempty" jsonschema:"Labels to detach."`
-	FoundInID        string        `json:"found_in_id,omitempty" jsonschema:"The ticket this bug was found in; replaces any earlier one."`
-	FoundInUnknown   bool          `json:"found_in_unknown,omitzero" jsonschema:"true marks the found-in ticket as unknown."`
-	ClearFoundIn     bool          `json:"clear_found_in,omitzero" jsonschema:"true removes the found-in link or unknown marker."`
-	ParentID         *string       `json:"parent_id,omitempty" jsonschema:"The parent ticket; empty detaches it."`
-	ReleaseID        *string       `json:"release_id,omitempty" jsonschema:"A release from project_get; empty takes it out of its release."`
-	AddBlockerIDs    []string      `json:"add_blocker_ids,omitempty" jsonschema:"Tickets that must merge a pull request or reach a done column first."`
-	RemoveBlockerIDs []string      `json:"remove_blocker_ids,omitempty" jsonschema:"Ids or keys of blockers to remove."`
-	LinkPR           *prLinkIn     `json:"link_pr,omitempty" jsonschema:"A pull request to link to the ticket."`
-	LinkBranch       *branchLinkIn `json:"link_branch,omitempty" jsonschema:"A branch to link to the ticket."`
-	UnlinkPR         *prRefIn      `json:"unlink_pr,omitempty" jsonschema:"A linked pull request to unlink."`
-	UnlinkBranch     *branchLinkIn `json:"unlink_branch,omitempty" jsonschema:"A linked branch to unlink."`
-	RevertToVersion  *int          `json:"revert_to_version,omitempty" jsonschema:"Restore this version from ticket_get as a new one; send it alone."`
-	ClaimMinutes     *int          `json:"claim_minutes,omitempty" jsonschema:"Claim it for 1 to 1440 minutes, out of ready; 0 releases it."`
-	ClaimID          string        `json:"claim_id,omitempty" jsonschema:"Your claim's claim_id, to renew it."`
-	MergeInto        string        `json:"merge_into,omitempty" jsonschema:"Fold this duplicate into that id or key, in its project; from an agent, a person confirms it."`
+	ID               string            `json:"id,omitempty" jsonschema:"The ticket's id or key, such as REF-102."`
+	IDs              []string          `json:"ids,omitempty" jsonschema:"Instead of id, up to 100 ids or keys to change alike."`
+	Workspace        string            `json:"workspace,omitempty" jsonschema:"Workspace id or slug, when a key is in several of yours; link keys resolve there, else in the ticket's own."`
+	Title            *string           `json:"title,omitempty" jsonschema:"A new title."`
+	Body             *string           `json:"body,omitempty" jsonschema:"The ticket's spec, as markdown; empty clears it. Change it only when a person asks; put what you learn later in a note (message_post's file), and if the spec looks wrong, say so."`
+	ProjectID        *string           `json:"project_id,omitempty" jsonschema:"Move it to this project, from project_list; set status_id to one of its columns too."`
+	StatusID         *string           `json:"status_id,omitempty" jsonschema:"Move it to this column, from project_get; it lands at the bottom."`
+	Position         *int              `json:"position,omitempty" jsonschema:"The ticket's place in its column, 0 for the top."`
+	TypeID           *string           `json:"type_id,omitempty" jsonschema:"The ticket type's id, from project_get."`
+	CategoryID       *string           `json:"category_id,omitempty" jsonschema:"From project_get; empty uncategorizes it."`
+	Developer        *string           `json:"developer,omitempty" jsonschema:"The member login who builds it, or me; empty clears it."`
+	Tester           *string           `json:"tester,omitempty" jsonschema:"The member login who tests it, or me; empty clears it."`
+	DueOn            *string           `json:"due_on,omitempty" jsonschema:"YYYY-MM-DD such as 2026-10-30; empty clears it."`
+	Priority         *string           `json:"priority,omitempty" jsonschema:"urgent, high, normal or low; empty clears it."`
+	DocID            *string           `json:"doc_id,omitempty" jsonschema:"The source doc, from doc_list; empty clears it."`
+	Fields           map[string]string `json:"fields,omitempty" jsonschema:"Values by custom field name, from project_get; empty clears one."`
+	AddLabels        []string          `json:"add_labels,omitempty" jsonschema:"Labels to attach."`
+	RemoveLabels     []string          `json:"remove_labels,omitempty" jsonschema:"Labels to detach."`
+	FoundInID        string            `json:"found_in_id,omitempty" jsonschema:"The ticket this bug was found in; replaces any earlier one."`
+	FoundInUnknown   bool              `json:"found_in_unknown,omitzero" jsonschema:"true marks the found-in ticket as unknown."`
+	ClearFoundIn     bool              `json:"clear_found_in,omitzero" jsonschema:"true removes the found-in link or unknown marker."`
+	ParentID         *string           `json:"parent_id,omitempty" jsonschema:"The parent ticket; empty detaches it."`
+	ReleaseID        *string           `json:"release_id,omitempty" jsonschema:"A release from project_get; empty takes it out of its release."`
+	AddBlockerIDs    []string          `json:"add_blocker_ids,omitempty" jsonschema:"Tickets that must merge a pull request or reach a done column first."`
+	RemoveBlockerIDs []string          `json:"remove_blocker_ids,omitempty" jsonschema:"Ids or keys of blockers to remove."`
+	LinkPR           *prLinkIn         `json:"link_pr,omitempty" jsonschema:"A pull request to link to the ticket."`
+	LinkBranch       *branchLinkIn     `json:"link_branch,omitempty" jsonschema:"A branch to link to the ticket."`
+	UnlinkPR         *prRefIn          `json:"unlink_pr,omitempty" jsonschema:"A linked pull request to unlink."`
+	UnlinkBranch     *branchLinkIn     `json:"unlink_branch,omitempty" jsonschema:"A linked branch to unlink."`
+	RevertToVersion  *int              `json:"revert_to_version,omitempty" jsonschema:"Restore this version from ticket_get as a new one; send it alone."`
+	ClaimMinutes     *int              `json:"claim_minutes,omitempty" jsonschema:"Claim it for 1 to 1440 minutes, out of ready; 0 releases it."`
+	ClaimID          string            `json:"claim_id,omitempty" jsonschema:"Your claim's claim_id, to renew it."`
+	MergeInto        string            `json:"merge_into,omitempty" jsonschema:"Fold this duplicate into that id or key, in its project; from an agent, a person confirms it."`
 
 	Edits []textedit.Edit `json:"edits,omitempty" jsonschema:"Replace text in the body instead of resending it."`
 	// ExpectedUpdatedAt guards title, body and edits only; ids refuses it like them, since one read time fits one ticket.
@@ -328,6 +330,9 @@ func (u ticketUpdate) steps(in ticketUpdateIn) []step {
 		if f.sent {
 			steps = append(steps, f.step)
 		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(in.Fields)) {
+		steps = append(steps, step{"fields." + name, "", func(ctx context.Context) error { return discard(u.t.SetFieldValue(ctx, u.id, name, in.Fields[name])) }})
 	}
 	steps = append(steps, u.labelSteps(in)...)
 	steps = append(steps, u.linkSteps(in)...)

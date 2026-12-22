@@ -1497,6 +1497,12 @@ How soon a ticket needs doing: urgent, high, normal or low, or none, which every
 edit the ticket sets it; a change publishes `ticket.updated`. A `priority:*` label is only a label.
 _Avoid_: Severity, importance, run priority (an auto play's own)
 
+**Ticket field**:
+A property a project adds to its own tickets: a text, a choice or a date. Whoever may change the project defines it,
+whoever may edit a ticket sets its value there, and a removed one keeps its values hidden until it is restored. A value
+publishes `ticket.field_changed`, the field itself `ticket_field.changed`. ADR 0380.
+_Avoid_: Custom property, attribute, label
+
 **Claim** (ticket):
 A lease on a ticket that an agent or a person takes before working it, so nobody else picks it up: its holder renews
 it with the claim's id, and it lapses by itself when the lease ends, leaving the ticket ready again and in the holder's

@@ -176,6 +176,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/tickets/{id}/parent", h.setParent)
 	mux.HandleFunc("GET /api/tickets/{id}/release", h.ticketRelease)
 	mux.HandleFunc("PUT /api/tickets/{id}/release", h.setRelease)
+	mux.HandleFunc("GET /api/tickets/{id}/fields", h.fieldValues)
+	mux.HandleFunc("PATCH /api/tickets/{id}/fields", h.setFieldValue)
 	mux.HandleFunc("DELETE /api/tickets/{id}/parent", h.removeParent)
 	mux.HandleFunc("POST /api/tickets/{id}/merge", h.merge)
 	mux.HandleFunc("DELETE /api/tickets/{id}/merge", h.unmerge)
