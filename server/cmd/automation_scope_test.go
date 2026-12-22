@@ -2,8 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"reflect"
+	"slices"
 	"testing"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,6 +21,64 @@ func TestAutomationScope_EveryPublishedTopicHasARule(t *testing.T) {
 	for _, topic := range eventcatalog.AllTopics() {
 		_, ok := scopeRules[topic]
 		assert.True(t, ok, "topic %s has no workspace rule for automations", topic)
+	}
+}
+
+// filled is a payload with every field its schema names, optional ones included, so nothing an event can carry is left out.
+func filled(t *testing.T, topic string) json.RawMessage {
+	t.Helper()
+	var schema jsonschema.Schema
+	require.NoError(t, json.Unmarshal([]byte(eventcatalog.Schemas()[topic]), &schema), topic)
+	raw, err := json.Marshal(fill(&schema))
+	require.NoError(t, err, topic)
+	return raw
+}
+
+func fill(s *jsonschema.Schema) any {
+	// A field whose schema allows anything takes an object.
+	if s == nil {
+		return map[string]any{}
+	}
+	kind := append(slices.Clone(s.Types), s.Type)
+	switch {
+	case len(s.Enum) > 0:
+		return s.Enum[0]
+	case slices.Contains(kind, "object"):
+		object := map[string]any{}
+		for name, field := range s.Properties {
+			object[name] = fill(field)
+		}
+		return object
+	case slices.Contains(kind, "array"):
+		return []any{fill(s.Items)}
+	case slices.Contains(kind, "string"):
+		if s.Format == "date-time" {
+			return "2026-12-01T09:00:00Z"
+		}
+		return "x"
+	case slices.Contains(kind, "integer"), slices.Contains(kind, "number"):
+		return 1
+	case slices.Contains(kind, "boolean"):
+		return true
+	}
+	return map[string]any{}
+}
+
+func same(a, b any) bool { return reflect.ValueOf(a).Pointer() == reflect.ValueOf(b).Pointer() }
+
+// An automation waits at an event its rule cannot read, and a live rule sends one to nobody (the check is then never).
+func TestEventRules_APayloadWithEveryFieldFilled_IsReadByBothRules(t *testing.T) {
+	t.Parallel()
+	store := storage.New(migrated.DB(t), []byte("0123456789abcdef0123456789abcdef"))
+	scope := automationScope{lookup: store.EventWorkspaces}
+	for _, topic := range eventcatalog.AllTopics() {
+		payload := filled(t, topic)
+		_, _, err := scope.Workspaces(t.Context(), topic, payload)
+		assert.NoError(t, err, "automations")
+		rule, pushed := liveRules[topic]
+		if pushed && !same(rule, audienceOnly) {
+			assert.False(t, same(rule(liveAudience{}, payload), never), "%s reaches no open page", topic)
+		}
 	}
 }
 
@@ -49,6 +110,7 @@ INSERT INTO deploys (id, stack_id, service, target, image, status, strategy, cre
 		every       bool
 	}{
 		{"a ticket event is its project's workspace", "ticket.finished", map[string]any{"ticket": map[string]any{"id": "t-b", "project_id": "p-b"}}, []string{"ws-b"}, false},
+		{"a plain field beside the ticket changes nothing", "ticket.status_changed", map[string]any{"from": "Open", "quiet": true, "ticket": map[string]any{"project_id": "p-b"}}, []string{"ws-b"}, false},
 		{"a doc folder event is its project's workspace", "doc.folder.deleted", map[string]any{"folder": map[string]any{"id": "f-b", "project_id": "p-b"}}, []string{"ws-b"}, false},
 		{"a folder's rule is its project's workspace", "access.grant.changed", map[string]any{"resource_type": "folder", "resource_id": "f-b"}, []string{"ws-b"}, false},
 		{"a deleted ticket names its project", "ticket.deleted", map[string]any{"id": "t-gone", "project_id": "p-a"}, []string{"workspace-default"}, false},
