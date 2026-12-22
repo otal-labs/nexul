@@ -56,6 +56,26 @@ describe.each<[string, Switch, string[]]>([
     await waitFor(() => expect(shown()).toEqual([true, true]));
   });
 
+  // A read sent when the first save settles is answered before the second one is saved, and would show it switched back.
+  test.each([
+    ["the same switch flipped back", row("a", true), false, [false, false]],
+    ["another switch", row("b", false), true, [true, true]],
+  ])("reads the list again only once %s is saved too", async (_case, next, enabled, ends) => {
+    const [first, second] = [later<unknown>(), later<unknown>()];
+    jest.mocked(api.patch).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { reads, result, shown } = await start();
+    await act(async () => result.current.set.mutate({ row: row("a", false), enabled: true }));
+    await act(async () => result.current.set.mutate({ row: next, enabled }));
+
+    await act(async () => first.resolve({}));
+    expect(reads).toHaveLength(1);
+    expect(shown()).toEqual(ends);
+
+    await act(async () => second.resolve({}));
+    await waitFor(() => expect(reads).toHaveLength(2));
+    expect(shown()).toEqual(ends);
+  });
+
   test("puts back only its own row when the server refuses", async () => {
     const [first, second] = [later<unknown>(), later<unknown>()];
     jest.mocked(api.patch).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);

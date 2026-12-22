@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { hashKey, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import type { DryRun } from "@nexul/client-core/dryRun";
 import type { PlayStage } from "@nexul/client-core/plays";
@@ -93,13 +93,19 @@ const showEnabled = (client: QueryClient, queryKey: string[], id: string, enable
   client.setQueryData<{ id: string; enabled: boolean }[]>(queryKey, (rows) => rows?.map((row) => (row.id === id ? { ...row, enabled } : row)));
 
 // The switch answers at once. A read already out would put the old value back, so it is dropped, and the list is read again after the save.
-const switching = <T extends { id: string; enabled: boolean }>(client: QueryClient, keyOf: (row: T) => string[]) => ({
+const switching = <T extends { id: string; enabled: boolean }>(client: QueryClient, mutationKey: string[], keyOf: (row: T) => string[]) => ({
+  mutationKey,
   onMutate: async ({ row, enabled }: { row: T; enabled: boolean }) => {
     await client.cancelQueries({ queryKey: keyOf(row), exact: true });
     showEnabled(client, keyOf(row), row.id, enabled);
   },
   onError: (_error: Error, { row }: { row: T }) => showEnabled(client, keyOf(row), row.id, row.enabled),
-  onSettled: (_answer: unknown, _error: Error | null, { row }: { row: T }) => void client.invalidateQueries({ queryKey: keyOf(row), exact: true }),
+  // Only the list's last save out reads it again: a read sent sooner would answer without the ones still on their way.
+  onSettled: (_answer: unknown, _error: Error | null, { row }: { row: T }) => {
+    const list = hashKey(keyOf(row));
+    const saving = client.isMutating({ mutationKey, predicate: (m) => hashKey(keyOf((m.state.variables as { row: T }).row)) === list });
+    if (saving === 1) void client.invalidateQueries({ queryKey: keyOf(row), exact: true });
+  },
 });
 
 export const useSetPlayEnabled = () => {
@@ -108,7 +114,7 @@ export const useSetPlayEnabled = () => {
     mutationFn: requires("plays:write", ({ row: play, enabled }: { row: WorkspacePlay; enabled: boolean }) =>
       api.patch<unknown>(`/api/workspaces/${play.workspace_id}/plays/${play.id}`, playRequest(play, enabled)),
     ),
-    ...switching<WorkspacePlay>(client, (play) => [getWorkspacePlaysKey, play.workspace_id]),
+    ...switching<WorkspacePlay>(client, [getWorkspacePlaysKey], (play) => [getWorkspacePlaysKey, play.workspace_id]),
   });
 };
 
@@ -118,7 +124,7 @@ export const useSetAutoPlayEnabled = () => {
     mutationFn: requires("autoplays:write", ({ row: autoPlay, enabled }: { row: AutoPlay; enabled: boolean }) =>
       api.patch<AutoPlay>(`/api/workspaces/${autoPlay.workspace_id}/plays/${autoPlay.play_id}/auto-plays/${autoPlay.id}`, autoPlayRequest(autoPlay, enabled)),
     ),
-    ...switching<AutoPlay>(client, (autoPlay) => [getAutoPlaysKey, autoPlay.workspace_id, autoPlay.play_id]),
+    ...switching<AutoPlay>(client, [getAutoPlaysKey], (autoPlay) => [getAutoPlaysKey, autoPlay.workspace_id, autoPlay.play_id]),
   });
 };
 
