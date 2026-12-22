@@ -148,7 +148,7 @@ func (c compaction) tooSlow(live int64, dir string, upgraded bool) string {
 // writeSpeed is how many bytes a second the disk under dir takes, flushed, from at most 32 MB and about a second of it.
 func writeSpeed(dir string) (float64, error) {
 	path := filepath.Join(dir, "speed")
-	f, err := createNew(path)
+	f, err := osfile.Create(path, 0o600)
 	if err != nil {
 		return 0, err
 	}
@@ -170,10 +170,10 @@ func leaveMarker(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(path), err)
 	}
-	if err := writeFileSynced(path, nil); err != nil {
+	if err := osfile.WriteFile(path, nil, 0o600); err != nil {
 		return fmt.Errorf("mark the compaction: %w", err)
 	}
-	return syncDir(filepath.Dir(path))
+	return nil
 }
 
 // rewrite copies the database without its free pages, by way of the scratch folder, and says whether something reading it
