@@ -22,7 +22,9 @@ Decision: roles are the only grouping, projects are opt-in, and things carry rul
   workspace's Owner is never refused. The check is one read of the roles' rules in the use-case, for a member, an
   account, a pending invite, a link, the role a first single sign-on gives, and deleting a role someone holds. The
   refusal names the permission and the kind of thing, never the thing. An invitation gives at least one role and nothing
-  per person.
+  per person. Two known limits: a role's own permissions are compared with what the giver holds in the workspace, not in
+  each project the role is in, and removing a member and adding them again lifts a Deny on a role they held, since
+  removing someone is never refused.
 - **Three states, two targets.** A rule holds each permission as Allow, Fallback or Deny, stored as ADR 0010's string
   sets with Fallback in neither. It names a role or a person: `permission_overwrites` gains `target` and a nullable
   `role_id` beside `user_id`, each cascading. There is no Everyone target and no rule on the workspace itself.

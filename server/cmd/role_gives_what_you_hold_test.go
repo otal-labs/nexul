@@ -12,7 +12,6 @@ import (
 
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/auth"
-	"github.com/otal-labs/nexul/internal/docs"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -164,27 +163,77 @@ func TestRoles_ARuleOnATrashedDoc_IsJudgedAsBeforeTheTrash(t *testing.T) {
 	require.NoError(t, f.doors(f.hr, roleQuiet)["to a member"]())
 }
 
-// Giving a role reads the same number of statements however many projects and docs its rules open.
+// A role that acts on a play or a channel the giver can't see is not theirs to give, as a rule there is not theirs to write.
+func TestRoles_WhoseRulesActOnWhatTheGiverCannotSee_AreNotGiven(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		kind, id string
+		acts     permissions.Action
+		hide     string
+		show     string
+	}{
+		{"play", "play-1", permissions.PlaysWrite,
+			`UPDATE roles SET permissions = '["members:read","members:write","plays:write"]' WHERE id = 'role-hr'`,
+			`UPDATE roles SET permissions = '["members:read","members:write","plays:read","plays:write"]' WHERE id = 'role-hr'`},
+		{"channel", "ch-1", permissions.ChannelsPost,
+			`UPDATE roles SET permissions = '["members:read","members:write","channels:post"]' WHERE id = 'role-hr'`,
+			`INSERT INTO conversation_participants (conversation_id, user_id, created_at) VALUES ('ch-1', 'u-hr', 1)`},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			t.Parallel()
+			f := newRoleGiving(t)
+			_, err := f.db.Exec(`INSERT INTO plays (id, workspace_id, label, type, created_at, updated_at) VALUES ('play-1', ?, 'Nightly', 'ticket', 1, 1)`, wsDefault)
+			require.NoError(t, err)
+			_, err = f.db.Exec(`INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at, updated_at, private) VALUES ('ch-1', ?, 'channel', 'ops', ?, 1, 1, 1)`, wsDefault, uOwner)
+			require.NoError(t, err)
+			require.NoError(t, f.store.Access.SetRole(t.Context(), tc.kind, tc.id, roleQuiet, grant(string(tc.acts)), nil))
+			give := f.doors(f.hr, roleQuiet)["to a member"]
+			_, err = f.db.Exec(tc.hide)
+			require.NoError(t, err)
+			require.ErrorIs(t, give(), apperrs.ErrForbidden)
+
+			_, err = f.db.Exec(tc.show)
+			require.NoError(t, err)
+			require.NoError(t, give())
+		})
+	}
+}
+
+// Giving a role reads the same number of statements however many things of each kind its rules open.
 func TestStatements_GivingARoleCostsTheSameAtAnyNumberOfRules(t *testing.T) {
 	t.Parallel()
-	cost := func(n int) int64 {
-		f, st, db := newCountedFixtureDB(t)
-		now := time.Now()
-		require.NoError(t, f.store.Roles.Create(t.Context(), &roles.Role{ID: roleOps, WorkspaceID: wsDefault, Name: "Ops", CreatedAt: now, UpdatedAt: now}))
-		for i := range n {
-			project, doc := fmt.Sprintf("p-%d", i), fmt.Sprintf("d-%d", i)
-			_, err := db.Exec(`INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, 1)`, project, project, fmt.Sprintf("P%d", i), i+50, wsDefault)
-			require.NoError(t, err)
-			require.NoError(t, f.store.Docs.Create(t.Context(), &docs.Doc{ID: doc, ProjectID: pGeneral, Title: doc, Body: `{"type":"doc","content":[]}`, Version: 1, CreatedAt: now, UpdatedAt: now}))
-			require.NoError(t, f.store.Access.SetRole(t.Context(), "project", project, roleOps, grant("projects:open"), nil))
-			require.NoError(t, f.store.Access.SetRole(t.Context(), "doc", doc, roleOps, grant("docs:read"), nil))
-			require.NoError(t, f.store.Access.Set(t.Context(), "project", project, uManager, grant("projects:open"), nil))
-			require.NoError(t, f.store.Access.Set(t.Context(), "doc", doc, uManager, grant("docs:read"), nil))
-		}
-		ctx := access.WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: uManager}), f.svc.accessSvc.NewMemo())
-		st.Reset()
-		require.NoError(t, f.svc.accessSvc.RequireRoleRules(ctx, uManager, wsDefault, []string{roleOps}, true))
-		return st.Count()
+	kinds := []struct {
+		kind, insert string
+		act          permissions.Action
+	}{
+		{"project", `INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES (?1, ?1, ?1, 50 + ?2, '` + wsDefault + `', 1, 1)`, permissions.ProjectsOpen},
+		{"doc", `INSERT INTO docs (id, project_id, title, body, version, created_at, updated_at) VALUES (?1, '` + pGeneral + `', ?1, '{"type":"doc","content":[]}', 1, 1, 1 + ?2)`, permissions.DocsRead},
+		{"folder", `INSERT INTO doc_folders (id, project_id, name, created_at, updated_at) VALUES (?1, '` + pGeneral + `', ?1, 1, 1 + ?2)`, permissions.DocsRead},
+		{"stack", `INSERT INTO stacks (id, project_id, name, slug, machine, strategy, created_at, updated_at) VALUES (?1, '` + pGeneral + `', ?1, ?1, '', 'compose', 1, 1 + ?2)`, permissions.StacksRead},
+		{"play", `INSERT INTO plays (id, workspace_id, label, type, created_at, updated_at) VALUES (?1, '` + wsDefault + `', ?1, 'ticket', 1, 1 + ?2)`, permissions.PlaysRead},
+		{"channel", `INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at, updated_at) VALUES (?1, '` + wsDefault + `', 'channel', ?1, '` + uOwner + `', 1, 1 + ?2)`, permissions.ChannelsRead},
 	}
-	assert.Equal(t, cost(2), cost(20))
+	for _, k := range kinds {
+		t.Run(k.kind, func(t *testing.T) {
+			t.Parallel()
+			cost := func(n int) int64 {
+				f, st, db := newCountedFixtureDB(t)
+				now := time.Now()
+				require.NoError(t, f.store.Roles.Create(t.Context(), &roles.Role{ID: roleOps, WorkspaceID: wsDefault, Name: "Ops", CreatedAt: now, UpdatedAt: now}))
+				require.NoError(t, f.store.Access.Set(t.Context(), "project", pGeneral, uManager, grant("projects:open"), nil))
+				for i := range n {
+					id := fmt.Sprintf("X%d", i)
+					_, err := db.Exec(k.insert, id, i)
+					require.NoError(t, err)
+					require.NoError(t, f.store.Access.SetRole(t.Context(), k.kind, id, roleOps, grant(string(k.act)), nil))
+					require.NoError(t, f.store.Access.Set(t.Context(), k.kind, id, uManager, grant(string(k.act)), nil))
+				}
+				ctx := access.WithMemo(identity.WithActor(context.Background(), identity.Actor{ID: uManager}), f.svc.accessSvc.NewMemo())
+				st.Reset()
+				require.NoError(t, f.svc.accessSvc.RequireRoleRules(ctx, uManager, wsDefault, []string{roleOps}, true))
+				return st.Count()
+			}
+			assert.Equal(t, cost(2), cost(20))
+		})
+	}
 }

@@ -79,6 +79,8 @@ Roles are given from the role. Open **Access → Roles and people** and pick a r
 
 Each change saves at once and says so. If one is refused, the message names the person and the role. You can't give a role holding more than you hold, or take one you couldn't give: its page says why, with a lock, instead of offering Add people. What a role holds includes the rules naming it: to give one that a rule lets into a project, a doc or a machine, you hold there what that rule allows, and to take one away you also hold what its rules deny, since taking it lifts them. The same goes for an invitation link, the role a first [single sign-on](/docs/guide/single-sign-on/) gives, and deleting a role someone holds. The message says which permission is missing, on what kind of thing. The workspace's Owner is never refused. The Owner role is never given or taken here.
 
+The Administrator role is not the Owner, so this reaches it too: an Administrator can't give a role that a rule lets into a project they aren't in, or onto a machine, a private channel or an instance area they don't hold, and can't take that role away or delete it while someone holds it. An Owner does it instead, or lets the Administrator in there, for example by listing their role on that project; then the Administrator can.
+
 **People without a role**, under the roles, lists the members holding none, who see no projects or plays until they get one: **Give a role** beside each picks one of the roles you may give. Giving and taking roles takes `members:write` in the workspace.
 
 ## Check what someone can see

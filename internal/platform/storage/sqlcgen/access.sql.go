@@ -415,6 +415,47 @@ func (q *Queries) ListAccessGridRules(ctx context.Context, workspaceID string) (
 	return items, nil
 }
 
+const listChannelRuleScopes = `-- name: ListChannelRuleScopes :many
+SELECT c.id, c.workspace_id, c.private,
+  CAST((SELECT json_group_array(cp.user_id) FROM conversation_participants cp WHERE c.private = 1 AND cp.conversation_id = c.id) AS TEXT) AS member_ids
+FROM conversations c WHERE c.kind IN ('channel', 'voice_channel') AND c.id IN (SELECT value FROM json_each(?1))
+`
+
+type ListChannelRuleScopesRow struct {
+	ID          string
+	WorkspaceID string
+	Private     int64
+	MemberIds   string
+}
+
+func (q *Queries) ListChannelRuleScopes(ctx context.Context, ids interface{}) ([]ListChannelRuleScopesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listChannelRuleScopes, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChannelRuleScopesRow
+	for rows.Next() {
+		var i ListChannelRuleScopesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Private,
+			&i.MemberIds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDocChainRules = `-- name: ListDocChainRules :many
 WITH RECURSIVE chain AS (
   SELECT d.id AS doc_id, d.folder_id AS folder_id, 0 AS depth FROM docs d WHERE d.id IN (SELECT value FROM json_each(?1))
@@ -663,6 +704,54 @@ func (q *Queries) ListEveryRoleOverwrite(ctx context.Context, roleIds interface{
 			&i.Deny,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFolderChains = `-- name: ListFolderChains :many
+WITH RECURSIVE up AS (
+  SELECT f.id AS leaf, f.id AS id, f.parent_id AS parent_id, 0 AS depth FROM doc_folders f WHERE f.id IN (SELECT value FROM json_each(?1))
+  UNION ALL
+  SELECT up.leaf, f.id, f.parent_id, up.depth + 1 FROM up JOIN doc_folders f ON f.id = up.parent_id WHERE up.depth < 100
+)
+SELECT up.leaf, up.id, up.depth, f.project_id, p.workspace_id FROM up JOIN doc_folders f ON f.id = up.leaf JOIN projects p ON p.id = f.project_id
+ORDER BY up.leaf, up.depth DESC
+`
+
+type ListFolderChainsRow struct {
+	Leaf        string
+	ID          string
+	Depth       int64
+	ProjectID   string
+	WorkspaceID string
+}
+
+// Each folder with every folder it sits inside, outermost first, and where it lives.
+func (q *Queries) ListFolderChains(ctx context.Context, ids interface{}) ([]ListFolderChainsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listFolderChains, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFolderChainsRow
+	for rows.Next() {
+		var i ListFolderChainsRow
+		if err := rows.Scan(
+			&i.Leaf,
+			&i.ID,
+			&i.Depth,
+			&i.ProjectID,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -946,6 +1035,38 @@ func (q *Queries) ListOwnOverwritesInProject(ctx context.Context, arg ListOwnOve
 	return items, nil
 }
 
+const listPlayWorkspaces = `-- name: ListPlayWorkspaces :many
+SELECT id, workspace_id FROM plays WHERE id IN (SELECT value FROM json_each(?1))
+`
+
+type ListPlayWorkspacesRow struct {
+	ID          string
+	WorkspaceID string
+}
+
+func (q *Queries) ListPlayWorkspaces(ctx context.Context, ids interface{}) ([]ListPlayWorkspacesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPlayWorkspaces, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPlayWorkspacesRow
+	for rows.Next() {
+		var i ListPlayWorkspacesRow
+		if err := rows.Scan(&i.ID, &i.WorkspaceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRoleOverwrites = `-- name: ListRoleOverwrites :many
 SELECT resource_type, resource_id, target, user_id, role_id, allow, deny, created_at, updated_at FROM permission_overwrites
 WHERE role_id IN (SELECT value FROM json_each(?1)) AND resource_type = ?2
@@ -1021,6 +1142,48 @@ func (q *Queries) ListRoleOverwritesInResource(ctx context.Context, arg ListRole
 			&i.Deny,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStackRuleScopes = `-- name: ListStackRuleScopes :many
+SELECT s.id, COALESCE(s.project_id, '') AS project_id, s.derived_from, s.machine, COALESCE(p.workspace_id, '') AS workspace_id
+FROM stacks s LEFT JOIN projects p ON p.id = s.project_id WHERE s.id IN (SELECT value FROM json_each(?1))
+`
+
+type ListStackRuleScopesRow struct {
+	ID          string
+	ProjectID   string
+	DerivedFrom string
+	Machine     string
+	WorkspaceID string
+}
+
+func (q *Queries) ListStackRuleScopes(ctx context.Context, ids interface{}) ([]ListStackRuleScopesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listStackRuleScopes, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStackRuleScopesRow
+	for rows.Next() {
+		var i ListStackRuleScopesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.DerivedFrom,
+			&i.Machine,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
