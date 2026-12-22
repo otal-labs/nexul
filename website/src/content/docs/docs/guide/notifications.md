@@ -26,8 +26,8 @@ The events are:
 | Event | Sent when | Example |
 | --- | --- | --- |
 | Deploy failed | A deploy of a stack ends failed | `Deploy failed on web` |
-| Service down | A service's container crashes, or a [check](/docs/guide/stacks-and-deploys/#checks) fails; see [outages](/docs/guide/stacks-and-deploys/#watching-a-stack) | `api crashed on web: exit 137, out of memory` |
-| Error rate over its rule | A stack's [error-rate rule](/docs/guide/stacks-and-deploys/#error-rate) trips | `5xx at 12% on web over the last 5 minutes, above 5%` |
+| Service down | A service's container crashes, or a [check](/docs/guide/stack-health/#checks) fails; see [outages](/docs/guide/outages/#watching-a-stack) | `api crashed on web: exit 137, out of memory` |
+| Error rate over its rule | A stack's [error-rate rule](/docs/guide/stack-health/#error-rate) trips | `5xx at 12% on web over the last 5 minutes, above 5%` |
 | Play waiting on an answer | A [play](/docs/guide/plays/) stops to ask a question | `Fix with AI is waiting on an answer` |
 
 Each message is that line and a link to the page in Nexul. It never carries logs, ticket or doc titles, or secrets, so a Slack channel shared with people outside a project learns only that something needs a look. Links need the instance's address, set in **Settings → Instance**; without one the message is the line alone.

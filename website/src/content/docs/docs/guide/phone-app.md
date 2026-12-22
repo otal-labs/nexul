@@ -75,7 +75,7 @@ The gear beside the project's name opens the project's settings: its [releases](
 
 ### A ticket
 
-**Assign to me**, **Open thread**, [assign an agent](/docs/guide/plays/#on-the-phone) under **Agent**, or [run a play](/docs/guide/plays/#on-the-phone) and follow it. Set or clear the priority under **Priority**.
+**Assign to me**, **Open thread**, [assign an agent](/docs/guide/running-plays/#on-the-phone) under **Agent**, or [run a play](/docs/guide/running-plays/#on-the-phone) and follow it. Set or clear the priority under **Priority**.
 
 - **A play at work.** While a play runs on a ticket or doc, a line above its text names the play, who started it and how long ago, or says it waits for an answer. Tap it to open the run. It goes away when the run ends.
 - **Claims.** The **Claimed** row shows which agent holds the ticket and until when, and **Release** frees it for anyone who can edit the ticket.
@@ -88,21 +88,21 @@ The gear beside the project's name opens the project's settings: its [releases](
 
 ### Deploys
 
-Your stacks and their deploys, with the deploy log and each service's live logs. **Catalog**, at the top of the tab, scores every stack on the [scorecard rules](/docs/guide/stacks-and-deploys/#catalog-and-scorecards).
+Your stacks and their deploys, with the deploy log and each service's live logs. **Catalog**, at the top of the tab, scores every stack on the [scorecard rules](/docs/guide/stack-catalog/#catalog-and-scorecards).
 
 - **Cancel deploy** is under the title of a deploy that is waiting or running, for whoever may deploy the stack. The confirm names the stack, and the runner stops the deploy where it is.
-- [**Diagnose**](/docs/guide/plays/#investigate-a-crash) is on a failed one, for whoever may run Investigate a crash on the stack's project, and starts that play on the deploy.
+- [**Diagnose**](/docs/guide/built-in-plays/#investigate-a-crash) is on a failed one, for whoever may run Investigate a crash on the stack's project, and starts that play on the deploy.
 - **Redeploy** works for a stack that runs an image; one built from a compose file redeploys from the web. It and **Cancel deploy** follow the same rule as the Board: hidden without the permission, or dimmed for a role set to show locked actions, where a tap says why.
 
 A stack's page also shows:
 
-- its [CPU and memory](/docs/guide/stacks-and-deploys/#resources) over the last hour, day or week, every service together or one picked, with a dashed line at each deploy;
-- its [runbooks](/docs/guide/stacks-and-deploys/#runbooks), each opening its doc;
-- its services. One that is down reads **down**, with when it went down and why under it. Tap that line for its [episode](/docs/guide/stacks-and-deploys/#the-episode-page): whether it is still open or how long it lasted, its crash ticket, the deploy live before it, and its timeline, newest first, with **Show older** for the rest. The episode link in a crash ticket opens the same screen;
+- its [CPU and memory](/docs/guide/stack-health/#resources) over the last hour, day or week, every service together or one picked, with a dashed line at each deploy;
+- its [runbooks](/docs/guide/outages/#runbooks), each opening its doc;
+- its services. One that is down reads **down**, with when it went down and why under it. Tap that line for its [episode](/docs/guide/outages/#the-episode-page): whether it is still open or how long it lasted, its crash ticket, the deploy live before it, and its timeline, newest first, with **Show older** for the rest. The episode link in a crash ticket opens the same screen;
 - with **Read container logs**, its [errors](/docs/guide/error-tracking/#groups-and-tickets), each with its count and when it was last seen, to resolve, archive or reopen;
-- its [ownership](/docs/guide/stacks-and-deploys/#ownership), read-only: the owner, the rules in order, whether CODEOWNERS is on and which of its owners map to nobody.
+- its [ownership](/docs/guide/stack-catalog/#ownership), read-only: the owner, the rules in order, whether CODEOWNERS is on and which of its owners map to nobody.
 
-A resolved episode has **Write retrospective** for whoever may write docs in the stack's project, which writes its [retrospective](/docs/guide/stacks-and-deploys/#retrospective) and opens it. Once written, **Open retrospective** opens it for anyone who can read it.
+A resolved episode has **Write retrospective** for whoever may write docs in the stack's project, which writes its [retrospective](/docs/guide/outages/#retrospective) and opens it. Once written, **Open retrospective** opens it for anyone who can read it.
 
 ### More
 
@@ -110,7 +110,7 @@ A resolved episode has **Write retrospective** for whoever may write docs in the
 - **Calendar** lists the next 30 days of your meetings and the tickets due, by day and in the phone's own time zone. Open a meeting to see who is invited, accept or decline, and read and write its [call notes](/docs/guide/calendar/#call-notes), on a repeating meeting once its occurrence has started, with the tickets and docs they link (linking those stays on the web). **Subscribe** makes, resets or turns off your [calendar link](/docs/guide/calendar/#subscribe-from-another-calendar). Creating and changing meetings stays on the web.
 - **Docs** are there to read, with the project's [trash](/docs/guide/docs-tickets-and-board/#trash) at the foot of the list. On a doc you can answer its [questions](/docs/guide/docs-tickets-and-board/#clarify-a-doc), read, answer and resolve its comment threads, accept or decline its [change requests](/docs/guide/docs-tickets-and-board/#change-requests), [make, copy and revoke](/docs/guide/public-docs/#share-one-doc-by-link) its read-only links with **Share link**, and send feedback to its board with [**Report a problem**](/docs/guide/docs-tickets-and-board/#report-a-problem). A doc in a [published folder](/docs/guide/public-docs/#publish-a-folder) has a **Public** row under its title, with its public address.
 - **Memories**, for whoever may read them: each one with the line that says which copy agents read, as in [Review memory changes](/docs/guide/memories/#review-memory-changes). Publishing stays on the web.
-- [**Plays**](/docs/guide/plays/#on-the-phone), with what runs now, and [**Automations**](/docs/guide/automations/#on-the-phone), read-only, with their runs and steps.
+- [**Plays**](/docs/guide/running-plays/#on-the-phone), with what runs now, and [**Automations**](/docs/guide/automations/#on-the-phone), read-only, with their runs and steps.
 - **Computers** lists your [computers](/docs/guide/paired-computers/#add-a-computer) and has **Add a computer**, with its command and its line for an agent to copy.
 - **Runners** lists the machines you are on.
 - [**Notification destinations**](/docs/guide/notifications/), [**Exports**](/docs/guide/exporting/#on-the-phone), [**Backups**](/docs/guide/backups/#on-the-phone) and [**Play traces**](/docs/guide/logs/), each for whoever may use it on the web. Setting up a destination, an export or a backup stays there.

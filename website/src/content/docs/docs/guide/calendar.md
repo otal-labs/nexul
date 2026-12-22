@@ -26,7 +26,7 @@ Creating meetings takes **Create meetings** (`calendar:write`). In a new workspa
 
 In the month, tickets due sit in small boxes above the day's meetings. When a day has more than fits, the count beside its date (such as **+1 due · +3**) says what is hidden and opens that week. In the week, a dot marks a meeting that overlaps another, and **+1** one that runs past midnight.
 
-A project with an [on-call rotation](/docs/guide/stacks-and-deploys/#on-call) shows who takes over on the day their week starts, from this week on, to everyone who can open the project's stacks.
+A project with an [on-call rotation](/docs/guide/outages/#on-call) shows who takes over on the day their week starts, from this week on, to everyone who can open the project's stacks.
 
 Select a meeting to open it beside the calendar. It shows where it takes place, who is coming, who declined and who hasn't replied yet, then the notes and the [call notes](#call-notes).
 

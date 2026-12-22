@@ -1,0 +1,96 @@
+import { expect, test } from 'bun:test';
+
+// Released servers and saved links still point at these sections, which have moved to pages of their own.
+const moved = {
+	plays: [
+		'run-a-play',
+		'run-on-a-chosen-computer',
+		'several-attempts-at-a-ticket',
+		'assign-a-ticket-to-an-agent',
+		'follow-a-run',
+		'ask-before-a-risky-call',
+		'on-the-phone',
+		'the-built-in-plays',
+		'the-interview-play',
+		'the-draft-interview-play',
+		'the-test-with-ai-play',
+		'review-with-ai',
+		'fix-a-pull-request',
+		'heal-a-failing-test',
+		'plan-tests',
+		'triage-new-tickets',
+		'investigate-a-crash',
+		'the-decisions-check',
+		'create-or-change-a-play',
+		'configure-a-play',
+		'inputs',
+		'history',
+		'evals',
+		'who-can-do-what',
+		'permissions',
+		'auto-plays',
+		'the-flows-auto-plays',
+		'on-a-schedule',
+		'one-at-a-time',
+		'limits-on-automatic-runs',
+		'test-an-auto-play',
+		'run-as-a-person',
+		'pipelines',
+		'split-a-goal',
+		'run-a-goals-pieces',
+		'secrets-in-a-trail',
+	],
+	'stacks-and-deploys': [
+		'creating-a-stack',
+		'three-ways-to-create-a-stack',
+		'the-new-stack-wizard-step-by-step',
+		'from-a-template',
+		'the-stack-page',
+		'containers',
+		'environment',
+		'who-can-see-and-deploy-a-stack',
+		'which-machines-a-stack-can-use',
+		'deleting-a-stack',
+		'deploying',
+		'deploying-one-action-per-stack-shape',
+		'next-steps',
+		'retrying-a-failed-deploy',
+		'deploys-without-downtime',
+		'build-on-another-machine',
+		'branch-deploys',
+		'what-a-copy-starts',
+		'let-idle-copies-sleep',
+		'when-a-copy-goes-away',
+		'keeping-stacks-in-a-file',
+		'jobs',
+		'logs',
+		'requests',
+		'resources',
+		'error-rate',
+		'checks',
+		'when-a-machines-disk-fills',
+		'when-a-service-goes-down',
+		'watching-a-stack',
+		'crash-tickets',
+		'crash-notices',
+		'on-call',
+		'the-episode-page',
+		'retrospective',
+		'draft-the-narrative',
+		'runbooks',
+		'catalog-and-scorecards',
+		'ownership',
+		'campaigns',
+	],
+};
+
+const guide = `${import.meta.dir}/../src/content/docs/docs/guide`;
+
+for (const [page, anchors] of Object.entries(moved)) {
+	test(`every section that left ${page} is still an anchor beside a link to where it went`, async () => {
+		const text = await Bun.file(`${guide}/${page}.md`).text();
+		const lost = anchors.filter((anchor) => !new RegExp(`<a id="${anchor}"></a>(<a id="[^"]+"></a>)*\\[[^\\]]+\\]\\(/docs/guide/`).test(text));
+
+		expect(lost).toEqual([]);
+	});
+}

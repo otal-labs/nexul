@@ -41,7 +41,7 @@ The notes are posted on behalf of the workspace's Owner. Each report's **Runs** 
 
 Whoever holds the bot's address can write a report, so each bug is linked to the message it came from and is treated like a mailed ticket: its text is a stranger's. No auto play, sweep or automation starts a play on it, an agent can't start one, and an agent's prompt marks its title as a stranger's text. To work on it, open the ticket and run the play yourself. If someone already made a ticket from that message, no second one is filed. This came with a new version of the automation: where it was already running, merge it on the **Versions** tab.
 
-The **Decisions check** isn't here: it's a [play](/docs/guide/plays/#the-decisions-check) with an auto play, switched on from the play.
+The **Decisions check** isn't here: it's a [play](/docs/guide/built-in-plays/#the-decisions-check) with an auto play, switched on from the play.
 
 ## Write your own
 
@@ -90,7 +90,7 @@ Two events mark a moment rather than one change. `ticket.unblocked` fires when a
 
 ## When the error rate trips
 
-`stack.error_rate_crossed` fires when a stack's [error-rate rule](/docs/guide/stacks-and-deploys/#error-rate) trips: the share of 5xx answers went above its limit with enough requests. `stack.error_rate_recovered` fires once every minute of a window has stayed under the limit. Both carry the stack, an `episode_id` that pairs the two, the worst share the episode reached (`peak_percent`) with its `requests` and `errors`, and the rule's `limit_percent`, `window_minutes` and `min_requests` as they were when it tripped. They carry no request lines, since Nexul keeps none. Switching the rule off ends an episode without sending the recovery.
+`stack.error_rate_crossed` fires when a stack's [error-rate rule](/docs/guide/stack-health/#error-rate) trips: the share of 5xx answers went above its limit with enough requests. `stack.error_rate_recovered` fires once every minute of a window has stayed under the limit. Both carry the stack, an `episode_id` that pairs the two, the worst share the episode reached (`peak_percent`) with its `requests` and `errors`, and the rule's `limit_percent`, `window_minutes` and `min_requests` as they were when it tripped. They carry no request lines, since Nexul keeps none. Switching the rule off ends an episode without sending the recovery.
 
 ## When a machine's disk fills
 
@@ -108,7 +108,7 @@ automation.on("ticket.test_failed", async (payload, ctx) => {
 });
 ```
 
-- The run waits in a person's queue exactly like an [auto play](/docs/guide/plays/#auto-plays)'s: on the ticket's developer, or its tester with `runOn: "tester"`, at `priority` `"high"`, `"normal"` (the default) or `"low"`. The play's show-when stage doesn't apply.
+- The run waits in a person's queue exactly like an [auto play](/docs/guide/auto-plays/#turn-one-on)'s: on the ticket's developer, or its tester with `runOn: "tester"`, at `priority` `"high"`, `"normal"` (the default) or `"low"`. The play's show-when stage doesn't apply.
 - It answers with `{ id, state, reason }`. `state` is `"queued"`, or `"didnt_run"` with why, such as the ticket having no developer. Either way the ticket shows it.
 - When the event came from a call by a token with [ask-first tools](/docs/guide/mcp-server/#ask-before-a-risky-call) or held to projects, the run asks before the same tools and reaches only the same projects. On a ticket of another project it is skipped, and the ticket says why. This lasts until five minutes after your handler returns, and covers the handler's next event in that time. While it is held to projects, what your handler changes on a ticket starts no auto play.
 - The automation's token needs the `plays:run` scope, and whoever created the automation must be able to run that play on that ticket. The default automations have no creator, so they can't start plays.

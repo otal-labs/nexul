@@ -19,7 +19,7 @@ Press **New project** in the sidebar. A new workspace shows the same button on i
 6. **Environment.** Only if the repository has a `.env.example`: fill in its values. Revisiting a service that already exists offers **Continue** until you change a value, then **Save & deploy**.
 7. **Domain.** Optional: give the service a hostname now, or later from the stack page. With no domains connected yet, **Skip for now** is the way on.
 8. **Branches.** Optional: deploy other branches, such as `feature/*`, as their own copies. See [Stacks and deploys](/docs/guide/stacks-and-deploys/).
-9. **Finish.** Start the project's [interview](/docs/guide/interview/), check what's left for later, then press **Finish**. A project set up without a service lists deploying as one **Deploy** row, **Open Repository** or **Deploy now** (left out once every attached repository already deploys), and offers **Docs**, **Board** and **Invite people** under **Where to next**; each finishes setup on the way there. **Test tickets as they reach Testing** switches on [Test with AI's auto play](/docs/guide/plays/#the-flows-auto-plays) for the whole workspace, for whoever can change auto plays.
+9. **Finish.** Start the project's [interview](/docs/guide/interview/), check what's left for later, then press **Finish**. A project set up without a service lists deploying as one **Deploy** row, **Open Repository** or **Deploy now** (left out once every attached repository already deploys), and offers **Docs**, **Board** and **Invite people** under **Where to next**; each finishes setup on the way there. **Test tickets as they reach Testing** switches on [Test with AI's auto play](/docs/guide/auto-plays/#the-flows-auto-plays) for the whole workspace, for whoever can change auto plays.
 
 Skipping the interview asks if you're sure. Agents still work, but without the project's rules, and the board shows a banner until the interview is done.
 
@@ -37,7 +37,7 @@ A project made over [MCP](/docs/guide/mcp-server/) or the API is set up straight
 
 From an existing project:
 
-- **New service**, in the project's **Settings → Services**, reopens the wizard at the repository step to deploy something else, or a ready-made service [from a template](/docs/guide/stacks-and-deploys/#from-a-template). If exactly one attached repository has no service yet, it skips the pick and opens **Service** for that repository.
+- **New service**, in the project's **Settings → Services**, reopens the wizard at the repository step to deploy something else, or a ready-made service [from a template](/docs/guide/creating-stacks/#from-a-template). If exactly one attached repository has no service yet, it skips the pick and opens **Service** for that repository.
 - **Deploy** sits in **Settings → Services** under **Not deployed**, beside each attached repository no service builds from, marked **Attached, not deployed yet**. It opens **Service** for that repository, and the row goes once a service deploys it. Only people who can read the project's stacks and add services see it.
 - **Add repo**, in **Settings → Repositories**, attaches a repository without deploying it.
 - **Import from this machine**, on the [Runners](/docs/guide/runners/) page next to a machine, adopts what's already running there as unmanaged stacks. Press **Attach repository** on one to give it a repository and make it deployable.
@@ -62,7 +62,7 @@ Each GitHub repository in **Settings → Repositories** has an **Issues** switch
 - **Comments** on the issue appear on the ticket's thread under the commenter's GitHub name and picture, and their edits and deletions follow.
 - **Removing the label** pauses the issue: nothing more changes until the label is back. A **deleted or transferred** issue stops syncing, and its ticket stays.
 
-Turning the switch on brings the matching open issues in at once, and that first batch starts no [auto play](/docs/guide/plays/#auto-plays) on **Ticket created**, so a repository with hundreds of issues doesn't queue hundreds of runs. An issue that arrives later starts them as any new ticket does. The ticket's reporter shows the issue's author on GitHub. Changes the GitHub App makes itself are skipped, and Nexul catches anything a lost webhook missed within 15 minutes. When both sides change the same field, GitHub's change wins.
+Turning the switch on brings the matching open issues in at once, and that first batch starts no [auto play](/docs/guide/auto-plays/#turn-one-on) on **Ticket created**, so a repository with hundreds of issues doesn't queue hundreds of runs. An issue that arrives later starts them as any new ticket does. The ticket's reporter shows the issue's author on GitHub. Changes the GitHub App makes itself are skipped, and Nexul catches anything a lost webhook missed within 15 minutes. When both sides change the same field, GitHub's change wins.
 
 Changes made in Nexul go back to the issue, written by the GitHub App:
 

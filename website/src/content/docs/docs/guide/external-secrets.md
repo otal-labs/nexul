@@ -92,7 +92,7 @@ Every automation on a host runs in the host's own process, as the same operating
 - **An automation.** The host reads the workspace's pool when the automation connects. If a reference fails, the automation still starts with every secret that did resolve; the failed name is missing from `ctx.secrets`, and the automation's log and page say `NAME: field not found`.
 - **The server.** It reads connector and sign-in references when it starts and when you save them, then keeps them in memory. If a provider answers 401 or 403, it reads that credential again once (at most every 5 minutes) and retries. A restart reads everything again.
 
-Once the server has read a value, a play's trail and an agent's reply mask it where it appears as a word of its own, unless it is too short or plain to tell from ordinary text ([Secrets in a trail](/docs/guide/plays/#secrets-in-a-trail) lists what is not caught).
+Once the server has read a value, a play's trail and an agent's reply mask it where it appears as a word of its own, unless it is too short or plain to tell from ordinary text ([Secrets in a trail](/docs/guide/secrets-in-trails/#what-it-masks) lists what is not caught).
 
 If 1Password can't be reached when the server starts, it still starts. The connector or sign-in button shows **1Password unreachable** and retries with backoff, and passkeys and signed-in sessions keep working.
 
@@ -138,4 +138,4 @@ A batch is one read whatever its size, so a deploy costs one read however many r
 
 ## See also
 
-[Stacks and deploys](/docs/guide/stacks-and-deploys/#environment), [Runners](/docs/guide/runners/#a-1password-token), [Automations](/docs/guide/automations/#secrets) and [GitHub App and connectors](/docs/guide/github-app/).
+[Stacks and deploys](/docs/guide/creating-stacks/#environment), [Runners](/docs/guide/runners/#a-1password-token), [Automations](/docs/guide/automations/#secrets) and [GitHub App and connectors](/docs/guide/github-app/).

@@ -5,7 +5,7 @@ sidebar:
   order: 8
 ---
 
-`nexul install` bundles [OpenObserve](https://openobserve.ai). Four sources write to it. Your stacks' container output is not here; read it on the stack's [Logs section](/docs/guide/stacks-and-deploys/#logs).
+`nexul install` bundles [OpenObserve](https://openobserve.ai). Four sources write to it. Your stacks' container output is not here; read it on the stack's [Logs section](/docs/guide/stack-health/#logs).
 
 ## Where the lines come from
 
@@ -44,7 +44,7 @@ The answer also carries the `until` it read up to. A first page pins `until` to 
 
 The same read is `GET /api/instance/logs`, with those fields as query strings, for the browser, an integration token with `logs:read`, or `curl`.
 
-Before a line leaves the server, any field whose name holds `token`, `secret`, `password`, `key`, `auth`, `cookie`, `credential` or `env` is dropped, every token Nexul made (such as `dep_` or `ses_`) and `token=` value is replaced by `[redacted token]`, every other secret a trail masks by `[masked secret]` ([Secrets in a trail](/docs/guide/plays/#secrets-in-a-trail)), and a message or field value is cut at 2000 characters.
+Before a line leaves the server, any field whose name holds `token`, `secret`, `password`, `key`, `auth`, `cookie`, `credential` or `env` is dropped, every token Nexul made (such as `dep_` or `ses_`) and `token=` value is replaced by `[redacted token]`, every other secret a trail masks by `[masked secret]` ([Secrets in a trail](/docs/guide/secrets-in-trails/#what-it-masks)), and a message or field value is cut at 2000 characters.
 
 When the instance has no log store (a server run by hand), the call is refused with "this instance keeps no logs". When OpenObserve does not answer, it fails with a conflict naming the log store and telling you to retry, never an empty list.
 
