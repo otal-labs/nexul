@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -269,20 +268,24 @@ func TestIntegration_StatusChanged_FansOutToAllConsumers(t *testing.T) {
 	})
 	defer func() { require.NoError(t, bus.Close()) }()
 
-	var live, automations, integrations atomic.Int32
+	handled := make(chan string, 4)
 	require.NoError(t, bus.SubscribeWithConsumer(ctx, "deploy.live_status", deploy.TopicDeployStatusChanged, func(ctx context.Context, ev eventbus.Event) error {
-		return svc.HandleStatusChanged(ctx, ev)
+		if err := svc.HandleStatusChanged(ctx, ev); err != nil {
+			return err
+		}
+		handled <- "deploy.live_status"
+		return nil
 	}))
 	require.NoError(t, bus.SubscribeWithConsumer(ctx, "live.push", deploy.TopicDeployStatusChanged, func(ctx context.Context, ev eventbus.Event) error {
-		live.Add(1)
+		handled <- "live.push"
 		return nil
 	}))
 	require.NoError(t, bus.SubscribeWithConsumer(ctx, "automations", deploy.TopicDeployStatusChanged, func(ctx context.Context, ev eventbus.Event) error {
-		automations.Add(1)
+		handled <- "automations"
 		return nil
 	}))
 	require.NoError(t, bus.SubscribeWithConsumer(ctx, "integrations.fanout", deploy.TopicDeployStatusChanged, func(ctx context.Context, ev eventbus.Event) error {
-		integrations.Add(1)
+		handled <- "integrations.fanout"
 		return nil
 	}))
 
@@ -290,13 +293,11 @@ func TestIntegration_StatusChanged_FansOutToAllConsumers(t *testing.T) {
 		ID: got.ID, Status: string(deploy.StatusHealthy),
 	}))
 
-	require.Eventually(t, func() bool {
-		if live.Load() != 1 || automations.Load() != 1 || integrations.Load() != 1 {
-			return false
-		}
-		stored, err := store.Deploys.GetByID(ctx, got.ID)
-		return err == nil && stored.Status == deploy.StatusHealthy
-	}, 2*time.Second, 10*time.Millisecond, "all four consumers must process the event")
+	require.ElementsMatch(t, []string{"deploy.live_status", "live.push", "automations", "integrations.fanout"}, []string{<-handled, <-handled, <-handled, <-handled},
+		"all four consumers must process the event")
+	stored, err := store.Deploys.GetByID(ctx, got.ID)
+	require.NoError(t, err)
+	assert.Equal(t, deploy.StatusHealthy, stored.Status)
 }
 
 // GET /api/stacks?workspace_id= lists only that workspace's stacks, so a workspace-scoped client never shows another's.

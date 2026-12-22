@@ -32,18 +32,14 @@ func TestBus_Publish_DeliversEnvelope(t *testing.T) {
 	type payload struct{ Name string }
 	require.NoError(t, bus.Publish(context.Background(), topic, payload{Name: "spec"}))
 
-	select {
-	case ev := <-got:
-		assert.Equal(t, topic, ev.Topic)
-		assert.NotEmpty(t, ev.ID)
-		assert.NotEmpty(t, ev.TraceID)
-		assert.False(t, ev.Timestamp.IsZero())
-		var p payload
-		require.NoError(t, json.Unmarshal(ev.Payload, &p))
-		assert.Equal(t, "spec", p.Name)
-	case <-time.After(time.Second):
-		t.Fatal("event not delivered")
-	}
+	ev := <-got
+	assert.Equal(t, topic, ev.Topic)
+	assert.NotEmpty(t, ev.ID)
+	assert.NotEmpty(t, ev.TraceID)
+	assert.False(t, ev.Timestamp.IsZero())
+	var p payload
+	require.NoError(t, json.Unmarshal(ev.Payload, &p))
+	assert.Equal(t, "spec", p.Name)
 }
 
 func TestBus_Publish_PropagatesTraceID(t *testing.T) {
@@ -58,12 +54,7 @@ func TestBus_Publish_PropagatesTraceID(t *testing.T) {
 
 	ctx := logging.CtxWithTraceID(context.Background(), "trace-abc")
 	require.NoError(t, bus.Publish(ctx, "t", "x"))
-	select {
-	case ev := <-got:
-		assert.Equal(t, "trace-abc", ev.TraceID)
-	case <-time.After(time.Second):
-		t.Fatal("event not delivered")
-	}
+	assert.Equal(t, "trace-abc", (<-got).TraceID)
 }
 
 func TestBus_Publish_NoSubscribersIsNoop(t *testing.T) {
@@ -90,13 +81,14 @@ func TestBus_RetryableHandler_SucceedsAfterTransientFailure(t *testing.T) {
 	})
 	defer func() { require.NoError(t, bus.Close()) }()
 	var calls atomic.Int32
+	succeeded := make(chan struct{})
 	require.NoError(t, bus.Subscribe(context.Background(), "t", func(ctx context.Context, ev eventbus.Event) error {
-		calls.Add(1)
-		if calls.Load() < 3 {
+		if calls.Add(1) < 3 {
 			return errBoom
 		}
+		close(succeeded)
 		return nil
 	}))
 	require.NoError(t, bus.Publish(context.Background(), "t", "x"))
-	require.Eventually(t, func() bool { return calls.Load() == 3 }, time.Second, 10*time.Millisecond)
+	<-succeeded
 }
