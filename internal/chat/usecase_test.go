@@ -669,7 +669,9 @@ func (f *fakeRepo) UnreadCounts(_ context.Context, workspaceID, userID string) (
 				count++
 			}
 		}
-		out = append(out, UnreadCount{ConversationID: c.ID, Count: count})
+		if count > 0 {
+			out = append(out, UnreadCount{Conversation: c, Count: count})
+		}
 	}
 	return out, nil
 }
@@ -1865,8 +1867,7 @@ func TestUnreadCounts(t *testing.T) {
 		s := newTestServiceWithDocAccess(repo, newFakeDocAccess("owner:doc-1"))
 		thread, err := s.GetOrCreateDocThread(context.Background(), "w-1", "doc-1", "owner")
 		require.NoError(t, err)
-		_, err = s.PostMessage(context.Background(), thread.ID, "owner", "hi")
-		require.NoError(t, err)
+		require.NoError(t, repo.CreateMessage(context.Background(), &Message{ID: "m-1", ConversationID: thread.ID, AuthorID: "someone", Body: "hi", CreatedAt: fixedNow}))
 
 		ownerCounts, err := s.UnreadCounts(context.Background(), "w-1", "owner")
 		require.NoError(t, err)

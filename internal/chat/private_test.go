@@ -124,6 +124,14 @@ func newPrivateFixture(t *testing.T) privateFixture {
 	return privateFixture{repo: repo, s: s, eng: eng, secret: secret}
 }
 
+// speak puts a message of someone who left into both channels, so everyone who sees one has something unread in it.
+func (f privateFixture) speak(t *testing.T) {
+	t.Helper()
+	for _, c := range []*Conversation{f.eng, f.secret} {
+		require.NoError(t, f.repo.CreateMessage(t.Context(), &Message{ID: "m-" + c.ID, ConversationID: c.ID, AuthorID: "u-left", Body: "hi", CreatedAt: fixedNow.Add(time.Minute)}))
+	}
+}
+
 func (f privateFixture) membersChanged(t *testing.T) []ConversationMembersChangedEvent {
 	t.Helper()
 	var out []ConversationMembersChangedEvent
@@ -349,6 +357,7 @@ func TestPrivateChannel_ANonMemberReadsNothingAndTheOwnerReadsAll(t *testing.T) 
 	}
 	assert.NotContains(t, listedIDs(t, f.s, "u-3"), f.secret.ID)
 	assert.Contains(t, listedIDs(t, f.s, "u-owner"), f.secret.ID)
+	f.speak(t)
 	counts, err := f.s.UnreadCounts(as("u-3"), "w-1", "u-3")
 	require.NoError(t, err)
 	assert.NotContains(t, counts, f.secret.ID)
@@ -367,6 +376,7 @@ func TestChannelRules_ADeniedChannelIsNotFoundAndAFailedReadFails(t *testing.T) 
 		require.ErrorIs(t, err, apperrs.ErrNotFound, "denied to a member, public or private")
 	}
 	assert.NotContains(t, listedIDs(t, f.s, "u-2"), f.eng.ID)
+	f.speak(t)
 	counts, err := f.s.UnreadCounts(as("u-2"), "w-1", "u-2")
 	require.NoError(t, err)
 	assert.NotContains(t, counts, f.eng.ID)
@@ -426,6 +436,7 @@ func TestMember_ReadsPublicChannelsDMsAndOnlyThreadsOfProjectsTheyAreIn(t *testi
 	_, err = f.s.GetOrCreateTicketThread(as("u-2"), "w-1", "ticket-new", "u-2")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "a ticket in a project they are not in starts no thread")
 
+	f.speak(t)
 	counts, err := f.s.UnreadCounts(as("u-2"), "w-1", "u-2")
 	require.NoError(t, err)
 	assert.Contains(t, counts, f.eng.ID)

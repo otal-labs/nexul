@@ -147,7 +147,7 @@ type Repo interface {
 
 	// MarkRead advances userID's read cursor on conversationID to at (upsert).
 	MarkRead(ctx context.Context, conversationID, userID string, at time.Time) error
-	// UnreadCounts includes a conversation with zero unread rather than omitting it.
+	// UnreadCounts leaves out a conversation with nothing unread, so a person's quiet ones cost no row.
 	UnreadCounts(ctx context.Context, workspaceID, userID string) ([]UnreadCount, error)
 
 	CreateScheduledMessage(ctx context.Context, m *ScheduledMessage, evts ...eventbus.OutboxEvent) error
@@ -168,8 +168,8 @@ type Repo interface {
 	SendScheduledMessage(ctx context.Context, m *ScheduledMessage, msg *Message, next time.Time, evts ...eventbus.OutboxEvent) error
 }
 
-// UnreadCount is one conversation's unread state.
+// UnreadCount is a conversation with messages its reader has not seen, and how many.
 type UnreadCount struct {
-	ConversationID string
-	Count          int
+	Conversation *Conversation
+	Count        int
 }

@@ -797,15 +797,19 @@ func (r *ChatRepo) MarkRead(ctx context.Context, conversationID, userID string, 
 	})
 }
 
-// UnreadCounts counts messages newer than the read cursor per conversation; every conversation is present, even at 0.
+// UnreadCounts counts messages newer than the read cursor per conversation that has any.
 func (r *ChatRepo) UnreadCounts(ctx context.Context, workspaceID, userID string) ([]chat.UnreadCount, error) {
 	rows, err := r.q.UnreadCounts(ctx, sqlcgen.UnreadCountsParams{UserID: userID, WorkspaceID: workspaceID})
 	if err != nil {
 		return nil, fmt.Errorf("unread counts for user %s: %w", userID, err)
 	}
-	out := make([]chat.UnreadCount, 0, len(rows))
+	out, cs := make([]chat.UnreadCount, 0, len(rows)), make([]*chat.Conversation, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, chat.UnreadCount{ConversationID: row.ID, Count: int(row.Count)})
+		c := toConversation(row.Conversation)
+		out, cs = append(out, chat.UnreadCount{Conversation: c, Count: int(row.Count)}), append(cs, c)
+	}
+	if err := r.attachParticipants(ctx, cs); err != nil {
+		return nil, fmt.Errorf("attach participants: %w", err)
 	}
 	return out, nil
 }

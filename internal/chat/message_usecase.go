@@ -706,25 +706,29 @@ func (s *Service) MarkRead(ctx context.Context, conversationID, userID string) e
 	return nil
 }
 
-// UnreadCounts returns userID's unread message count per conversation their list shows, the nav badge's data source.
+// UnreadCounts returns userID's unread message count per conversation their list shows that has any, the nav badge's
+// data source.
 func (s *Service) UnreadCounts(ctx context.Context, workspaceID, userID string) (map[string]int, error) {
-	listed, err := s.ListConversations(ctx, workspaceID, userID)
+	workspaceID, userID, err := s.lists(ctx, workspaceID, userID)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.repo.UnreadCounts(ctx, strings.TrimSpace(workspaceID), strings.TrimSpace(userID))
+	rows, err := s.repo.UnreadCounts(ctx, workspaceID, userID)
 	if err != nil {
 		return nil, fmt.Errorf("unread counts for user %s: %w", userID, err)
 	}
-	shown := make(map[string]bool, len(listed))
-	for _, c := range listed {
-		shown[c.ID] = true
-	}
-	counts := make(map[string]int, len(rows))
+	cs, unread := make([]*Conversation, 0, len(rows)), make(map[string]int, len(rows))
 	for _, r := range rows {
-		if shown[r.ConversationID] {
-			counts[r.ConversationID] = r.Count
-		}
+		cs = append(cs, r.Conversation)
+		unread[r.Conversation.ID] = r.Count
+	}
+	shown, err := s.listed(ctx, userID, cs)
+	if err != nil {
+		return nil, err
+	}
+	counts := make(map[string]int, len(shown))
+	for _, c := range shown {
+		counts[c.ID] = unread[c.ID]
 	}
 	return counts, nil
 }

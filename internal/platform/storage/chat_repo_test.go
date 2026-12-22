@@ -530,13 +530,13 @@ func TestChatRepo_MarkRead_UnreadCounts(t *testing.T) {
 	require.NoError(t, s.Chat.MarkRead(context.Background(), "conv-1", "u-1", chatFixedNow.Add(time.Hour)), "marking read again moves the mark")
 	counts, err = s.Chat.UnreadCounts(context.Background(), "workspace-default", "u-1")
 	require.NoError(t, err)
-	assert.Zero(t, unreadCountsMap(counts)["conv-1"])
+	assert.Empty(t, counts, "a conversation with nothing unread is no row")
 }
 
 func unreadCountsMap(rows []chat.UnreadCount) map[string]int {
 	out := make(map[string]int, len(rows))
 	for _, r := range rows {
-		out[r.ConversationID] = r.Count
+		out[r.Conversation.ID] = r.Count
 	}
 	return out
 }

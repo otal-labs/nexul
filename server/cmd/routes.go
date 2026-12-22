@@ -683,7 +683,7 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("DELETE", "/api/chat/scheduled-messages/{id}", "Cancel your scheduled message", "chat")
 	spec.Register("POST", "/api/chat/scheduled-messages/{id}/send", "Post your scheduled message now", "chat")
 	spec.Register("POST", "/api/chat/conversations/{id}/read", "Mark a conversation read", "chat")
-	spec.Register("GET", "/api/chat/unread", "Per-conversation unread counts", "chat")
+	spec.Register("GET", "/api/chat/unread", "Unread message counts by conversation; one with nothing unread is left out", "chat")
 	spec.Register("POST", "/api/chat/voice-channels", "Create a voice channel", "chat")
 	spec.Register("PATCH", "/api/chat/conversations/{id}", "Rename a channel or voice channel", "chat")
 	spec.Register("DELETE", "/api/chat/conversations/{id}", "Delete a channel or voice channel and its messages", "chat")
