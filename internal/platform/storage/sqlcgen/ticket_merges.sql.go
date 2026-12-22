@@ -324,6 +324,39 @@ func (q *Queries) GetTicketThreadID(ctx context.Context, ticketID sql.NullString
 	return id, err
 }
 
+const listMergesNaming = `-- name: ListMergesNaming :many
+SELECT ticket_id, moved FROM ticket_merges WHERE state = 'merged' AND instr(lower(moved), lower(?1)) > 0
+`
+
+type ListMergesNamingRow struct {
+	TicketID string
+	Moved    string
+}
+
+// The merge records that may name something, by its name in their JSON.
+func (q *Queries) ListMergesNaming(ctx context.Context, name string) ([]ListMergesNamingRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMergesNaming, name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMergesNamingRow
+	for rows.Next() {
+		var i ListMergesNamingRow
+		if err := rows.Scan(&i.TicketID, &i.Moved); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOtherMergesInto = `-- name: ListOtherMergesInto :many
 SELECT m.ticket_id, m.moved, t.priority, t.doc_id, t.reporter_kind = 'email' AS mailed,
        t.reporter_kind, t.reporter_login, t.reporter_automation_id, t.reporter_automation_name, t.reporter_source,

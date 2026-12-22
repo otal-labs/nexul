@@ -184,6 +184,10 @@ UPDATE ticket_merges SET moved = json_insert(moved, '$.settled[#]', CAST(sqlc.ar
 WHERE into_id = sqlc.arg(into_id) AND state = 'merged'
   AND NOT EXISTS (SELECT 1 FROM json_each(ticket_merges.moved, '$.settled') s WHERE s.value = CAST(sqlc.arg(what) AS TEXT));
 
+-- name: ListMergesNaming :many
+-- The merge records that may name something, by its name in their JSON.
+SELECT ticket_id, moved FROM ticket_merges WHERE state = 'merged' AND instr(lower(moved), lower(sqlc.arg(name))) > 0;
+
 -- name: SetTicketMergeMoved :exec
 UPDATE ticket_merges SET moved = ? WHERE ticket_id = ?;
 

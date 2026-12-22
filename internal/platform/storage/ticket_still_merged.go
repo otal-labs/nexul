@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
@@ -273,4 +274,57 @@ func putBackReporter(ctx context.Context, q *sqlcgen.Queries, into string, befor
 		}
 	}
 	return q.RestoreTicketReporter(ctx, to)
+}
+
+// renameRepoInMerges renames a repository in what merges moved, or an un-merge would look for its pull requests and branches
+// under a name nothing has any more, and lose them.
+func renameRepoInMerges(ctx context.Context, q *sqlcgen.Queries, from, to string) error {
+	_, name, _ := strings.Cut(from, "/")
+	rows, err := q.ListMergesNaming(ctx, name)
+	if err != nil {
+		return err
+	}
+	owner, repo, _ := strings.Cut(to, "/")
+	for _, row := range rows {
+		var mv mergeMoved
+		if err := json.Unmarshal([]byte(row.Moved), &mv); err != nil {
+			return fmt.Errorf("read what merging %s moved: %w", row.TicketID, err)
+		}
+		for _, prs := range [][]sqlcgen.TicketPrLink{mv.PRs, mv.PRsAdded} {
+			for i := range prs {
+				if strings.EqualFold(prs[i].PrOwner+"/"+prs[i].PrRepo, from) {
+					prs[i].PrOwner, prs[i].PrRepo = owner, repo
+				}
+			}
+		}
+		for _, branches := range [][]sqlcgen.TicketBranchLink{mv.Branches, mv.BranchesAdded} {
+			for i := range branches {
+				if strings.EqualFold(branches[i].BranchOwner+"/"+branches[i].BranchRepo, from) {
+					branches[i].BranchOwner, branches[i].BranchRepo = owner, repo
+				}
+			}
+		}
+		for i, key := range mv.Settled {
+			mv.Settled[i] = renameRepoInKey(key, from, to)
+		}
+		moved, err := json.Marshal(mv)
+		if err != nil {
+			return err
+		}
+		if err := q.SetTicketMergeMoved(ctx, sqlcgen.SetTicketMergeMovedParams{Moved: string(moved), TicketID: row.TicketID}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// renameRepoInKey renames the repository a prKey or branchKey names; any other key stays.
+func renameRepoInKey(key, from, to string) string {
+	for prefix, end := range map[string]string{"pr ": "#", "branch ": " "} {
+		old := prefix + from + end
+		if len(key) >= len(old) && strings.EqualFold(key[:len(old)], old) {
+			return prefix + to + end + key[len(old):]
+		}
+	}
+	return key
 }
