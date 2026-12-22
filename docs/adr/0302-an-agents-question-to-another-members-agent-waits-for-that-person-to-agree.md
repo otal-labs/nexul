@@ -22,8 +22,11 @@ Decision:
   busy channel would expire unseen. The open-ask rule keeps it to one live alert per member per asker and conversation.
 - **An ask is fixed once posted.** Its asker cannot edit it, before or after agreement, so the answering turn reads only
   what the member agreed to; to change it they delete it and ask again. The request agreeing posts carries the ask's
-  id, and the answering turn checks the question is still there before it opens: one deleted in the meantime starts no
-  turn, and the thread says it was withdrawn, so the turn never answers another question above it.
+  id, and the answering turn checks before it opens that the ask still waits for its answer: one deleted in the meantime
+  starts no turn, and the thread says it was withdrawn, so the turn never answers another question above it; one a
+  restart already ended starts none either, since the thread says it failed.
+- **Agreeing and its request are one write.** A connection lost, or a stop, between the two would leave an agreed ask
+  that nothing answers.
 - **Only the member asked agrees, from their own device.** `PUT /api/chat/messages/{id}/ask` checks
   `identity.Actor.OnOwnDevice()` in the use-case and the caller is the member asked; their own token cannot agree for
   them, so their agent never volunteers itself. Agreeing posts that member's own `@Agent` request in the conversation, so
@@ -32,7 +35,8 @@ Decision:
   chose to answer in. There is no MCP way to agree.
 - **The reply closes it.** The answering member's next Agent message in that conversation is marked via `ask_reply` and
   set as the ask's `reply_message_id`, in the same transaction as the reply's insert, so a failed reply leaves the ask
-  open rather than pointing at nothing. The asking agent reads it with `message_list`.
+  open rather than pointing at nothing. The asking agent reads it with `message_list`. An answer posted after its
+  question was withdrawn closes nothing and is still marked `ask_reply`, so it is fenced like any other.
 - **Text no person wrote.** The question and the reply reach every agent between fresh markers, said to be another
   member's agent's text, in `message_list` and in the turn prompt, like a mailed comment (ADR 0253); the answering
   member's own later turns name the reply their own agent's. No automation acts on either: the dial-in's check for a

@@ -301,17 +301,16 @@ func TestAskLive_IsFalseOnceTheAskerDeletesIt(t *testing.T) {
 	q := a.ask(t, "alice", "bob")
 	_, err := a.svc.DecideAsk(identitytest.OwnDevice(onDevice("bob")), q.ID, "bob", true)
 	require.NoError(t, err)
-	live, err := a.svc.AskLive(t.Context(), q.ID)
+	live, withdrawn, err := a.svc.AskLive(t.Context(), q.ID)
 	require.NoError(t, err)
-	assert.True(t, live)
+	assert.Equal(t, []bool{true, false}, []bool{live, withdrawn})
 
 	require.NoError(t, a.svc.DeleteMessage(token("alice"), q.ID, "alice"))
-	live, err = a.svc.AskLive(t.Context(), q.ID)
-	require.NoError(t, err)
-	assert.False(t, live)
-	live, err = a.svc.AskLive(t.Context(), "no-such-message")
-	require.NoError(t, err)
-	assert.False(t, live)
+	for _, gone := range []string{q.ID, "no-such-message"} {
+		live, withdrawn, err = a.svc.AskLive(t.Context(), gone)
+		require.NoError(t, err)
+		assert.Equal(t, []bool{false, true}, []bool{live, withdrawn})
+	}
 }
 
 // TestAskAgent_FiveADayFromOneMemberToAnother is the floor that needs no setting: after five asks to bob in a day,

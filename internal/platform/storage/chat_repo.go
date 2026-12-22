@@ -856,7 +856,7 @@ func enqueueChatOutbox(ctx context.Context, tx *sql.Tx, evts []eventbus.OutboxEv
 	return nil
 }
 
-func (r *ChatRepo) DecideAsk(ctx context.Context, id, status string, at time.Time, evt func(*chat.Message) eventbus.OutboxEvent) (*chat.Message, error) {
+func (r *ChatRepo) DecideAsk(ctx context.Context, id, status string, at time.Time, evt func(*chat.Message) eventbus.OutboxEvent, request *chat.Message, requested ...eventbus.OutboxEvent) (*chat.Message, error) {
 	var out *chat.Message
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
@@ -870,7 +870,12 @@ func (r *ChatRepo) DecideAsk(ctx context.Context, id, status string, at time.Tim
 		if out, err = askMessage(ctx, q, id); err != nil {
 			return err
 		}
-		return enqueueChatOutbox(ctx, tx, []eventbus.OutboxEvent{evt(out)})
+		if request != nil {
+			if err := insertMessage(ctx, q, request); err != nil {
+				return err
+			}
+		}
+		return enqueueChatOutbox(ctx, tx, append([]eventbus.OutboxEvent{evt(out)}, requested...))
 	})
 	return out, err
 }

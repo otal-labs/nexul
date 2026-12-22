@@ -105,8 +105,8 @@ type Conversations interface {
 	// PostAskReply is PostAgentReply for the final reply of the turn answering ask askID, which it closes, and no other.
 	PostAskReply(ctx context.Context, conversationID, viaUserID, askID, body string, handoffs []harness.Handoff) (string, error)
 	PostSystemMessage(ctx context.Context, conversationID, viaUserID, body string) error
-	// AskLive reports whether an ask's question is still there, not deleted.
-	AskLive(ctx context.Context, messageID string) (bool, error)
+	// AskLive reports whether an agreed ask still waits for its answer, and whether its question was deleted.
+	AskLive(ctx context.Context, messageID string) (live, withdrawn bool, err error)
 	// PostUserMessage posts as userID themselves: the answer to an Agent question is the user's own message.
 	PostUserMessage(ctx context.Context, conversationID, userID, body string) error
 	// PostHarnessMessage relays a message userID wrote in the harness itself, at the time written; once per key.
@@ -1141,12 +1141,15 @@ func (s *Service) askWithdrawn(ctx context.Context, req TurnRequest) bool {
 	if req.AskID == "" {
 		return false
 	}
-	live, err := s.conversations.AskLive(ctx, req.AskID)
+	live, withdrawn, err := s.conversations.AskLive(ctx, req.AskID)
 	if err != nil {
 		s.log.Error("agent: read ask failed", "ask", req.AskID, "error", err)
 	}
-	if err == nil && live {
+	if live {
 		return false
+	}
+	if !withdrawn {
+		return true
 	}
 	s.postSystemMessage(ctx, req.ConversationID, req.ViaUserID, "The agent's question was withdrawn before the Agent read it, so there is nothing to answer.")
 	return true
