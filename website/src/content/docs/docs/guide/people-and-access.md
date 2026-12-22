@@ -127,7 +127,7 @@ Five roles ship with Nexul as templates. Every new workspace, a fresh install's 
 | Junior Developer | The same, plus read pull requests, code reviews, repositories, stacks and deploys with their logs, and see and run plays | Your computer, Your projects |
 | Senior Developer | Delete in most project areas, write repositories, stacks and deploys, create projects, edit plays and auto plays, edit the Interview template, and read the topology | Connect GitHub, Your computer |
 | DevOps | Write tickets, docs, repositories, stacks and deploys, delete stacks, and deploy to, manage and delete machines, and edit the topology | Add a deploy server |
-| Administrator | Every project and workspace permission plus deploying to, managing and deleting machines and editing the topology, except making or removing a workspace and the instance's own administration, which stay with the Owner | Connect GitHub |
+| Administrator | Every project and workspace permission plus deploying to, managing and deleting machines and editing the topology, except what stays with the Owner: making or removing a workspace, exporting projects, putting docs, a status page, an intake form or a feedback board on the internet, publishing memories to agents, secret scanning and its findings, source code in pull requests, and the instance's own administration | Connect GitHub |
 
 All five can chat and use channels, voice, mentions, and notifications, and each ships with a one-line description, such as Client's "Reads and writes the tickets and docs of the projects you're added to." Show locked actions is on for every template role except Client, so a new workspace's developers see what they can't do and its clients see only what they can.
 
@@ -144,7 +144,7 @@ To hand out one part of the instance without a custom role, such as letting bob 
 | The instance itself: its URL, upgrades, failed events, public address, [backups](/docs/guide/backups/) | `instance` | `instance:read`, `instance:write`, `instance:restore`, `events:read` |
 | Sign-in providers | `sign_in_providers` | `instance:read`, `instance:write` |
 | Moving sign-ins between accounts ([single sign-on](/docs/guide/single-sign-on/#move-people-to-the-new-provider)) | `sign_ins` | `sign_ins:move` |
-| Each connector | `connector:github`, `connector:cloudflare`, `connector:livekit` | `connectors:read`, `connectors:write` |
+| Each connector | `connector:github`, `connector:cloudflare`, `connector:livekit`, `connector:email`, `connector:turnstile` | `connectors:read`, `connectors:write` |
 | DNS and gateways | `dns` | `dns:read`, `dns:write`, `dns:delete` |
 | Instance templates | `templates` | `templates:read`, `templates:write` |
 | Accounts | `accounts` | `accounts:read`, `accounts:write`, `accounts:delete` |
@@ -152,11 +152,12 @@ To hand out one part of the instance without a custom role, such as letting bob 
 | The topology registry | `topology` | `topology:read`, `topology:write`, `topology:delete` |
 | Integrations | `integrations` | `integrations:read`, `integrations:write`, `integrations:delete` |
 | The audit log | `audit` | `audit:read` |
+| [Computer activity](/docs/guide/paired-computers/#commands-on-the-computer) | `computer_activity` | `computer_activity:read` |
 | The instance's logs | `logs` | `logs:read` |
 
 A person holds an area's permission when one of their roles in any workspace grants it, unless a rule there says otherwise: between the rules for their roles Allow wins, and a rule naming them beats those. The instance Owner is never denied, so nobody can lock the instance away from them; the Owner of another workspace has no such protection here, and an area's rules apply to them as to anyone. A rule on one area says nothing about another, so allowing `connectors:read` on GitHub leaves Cloudflare as their roles have it.
 
-Only the instance Owner sees or changes these rules. In **Settings**, each instance entry ends with an **Access** card listing its areas: Instance, Team (accounts), Sign-in providers (with moving sign-ins), DNS and Templates each show their own, Connectors has one row per connector on its **Access** tab, and the areas without an entry of their own (adding machines, the topology registry, integrations, the audit log, the instance's logs) sit under Instance. Each row says whose rules it carries, and opens the permissions panel on that area: the roles of every workspace, each named with its workspace ("Member in Northwind"), and every account, with **Check access** showing a person's answer for each permission and the rule or role it came from. A Deny on a read that a person or role holds today asks first, since a rule beats every role they hold and it may be their last way in.
+Only the instance Owner sees or changes these rules. In **Settings**, each instance entry ends with an **Access** card listing its areas: Instance, Team (accounts), Sign-in providers (with moving sign-ins), DNS and Templates each show their own, Connectors has one row per connector on its **Access** tab, and the areas without an entry of their own (adding machines, the topology registry, integrations, the audit log, computer activity, the instance's logs) sit under Instance. Each row says whose rules it carries, and opens the permissions panel on that area: the roles of every workspace, each named with its workspace ("Member in Northwind"), and every account, with **Check access** showing a person's answer for each permission and the rule or role it came from. A Deny on a read that a person or role holds today asks first, since a rule beats every role they hold and it may be their last way in.
 
 To let sam manage DNS but not connectors: open **Settings → DNS**, then **DNS and gateways** in its Access card, add sam, set **Read** and **Create and update** to Allow, and save. Sam now sees DNS under Settings and nothing under Connectors, and **Check access** on sam reads "Allowed on DNS and gateways for sam" for both, and "Not allowed: role Member doesn't grant it" for Delete. With the API:
 
@@ -170,7 +171,7 @@ The `PUT` answers with each rule it changed, as it now stands, and `"changed": 0
 
 ### Machines
 
-A machine carries rules of its own, like a project: a role of any workspace or a person, with **See**, **Deploy to**, **Manage** and **Delete** each at Allow, Fallback or Deny. See is held only through those rules, so a machine nobody has a rule on is seen by the instance Owner alone. The instance Owner and anyone holding Manage on a machine write its rules, from the people on its band on the [Runners page](/docs/guide/runners/#people-on-this-machine). **Add machines** stays an instance permission, handed out on the `machines` area above. A machine's automations hosts follow its rules too: you see a host when you see its machine, add or remove one with **Manage**, and place an automation on one with **Deploy to**, on top of `automations:write` in the automation's workspace. See [Where automations run](/docs/guide/automations/#where-automations-run).
+A machine carries rules of its own, like a project: a role of any workspace or a person, with **See**, **Deploy to**, **Manage**, **Delete** and **Run commands** each at Allow, Fallback or Deny. See is held only through those rules, so a machine nobody has a rule on is seen by the instance Owner alone. The instance Owner and anyone holding Manage on a machine write its rules, from the people on its band on the [Runners page](/docs/guide/runners/#people-on-this-machine). **Add machines** stays an instance permission, handed out on the `machines` area above. A machine's automations hosts follow its rules too: you see a host when you see its machine, add or remove one with **Manage**, and place an automation on one with **Deploy to**, on top of `automations:write` in the automation's workspace. See [Where automations run](/docs/guide/automations/#where-automations-run).
 
 ## Who's in each project
 
@@ -208,7 +209,7 @@ The project wizard's **Who's in it** step sets the same roles when you create a 
 
 ## Permissions on a project, a folder, a doc or a play
 
-Right-click a project in the sidebar's switcher, a folder or a doc in the Docs list, or a play in **Plays** and pick **Permissions…**; a doc's settings menu has it too, and each row of a project's **People in this project** opens it. It shows only to someone who can change that project's, folder's, doc's or play's rules. The list on the left holds the roles, then the people, with a rule here; **Add role or person** lists another. A folder or a doc refuses a role or person who isn't in its project, and says to add them to the project first.
+Right-click a project in the sidebar's switcher, a folder or a doc in the Docs list, or a play on the **Agent** page and pick **Permissions…**; a doc's settings menu has it too, and each row of a project's **People in this project** opens it. It shows only to someone who can change that project's, folder's, doc's or play's rules. The list on the left holds the roles, then the people, with a rule here; **Add role or person** lists another. A folder or a doc refuses a role or person who isn't in its project, and says to add them to the project first.
 
 Pick a role or a person to set its rule, one row per permission, each with three buttons:
 
