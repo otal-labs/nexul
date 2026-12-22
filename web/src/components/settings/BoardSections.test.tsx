@@ -58,6 +58,9 @@ const sections = {
   labels: <BoardLabelColorsSection projectId={PROJECT_ID} />,
 };
 
+// Answers one list with data and every other with nothing.
+const answer = (list: string, data: unknown[]) => mocks.get.mockImplementation(async (url: string) => ({ data: url === list ? data : [] }));
+
 const renderSection = (section: keyof typeof sections = "columns") => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -77,10 +80,7 @@ describe("Statuses, Ticket types and Labels", () => {
     mocks.patch.mockReset();
     mocks.del.mockReset();
     mocks.errorMessage.mockClear();
-    mocks.get.mockImplementation((url: string) => {
-      if (url === "/api/statuses") return Promise.resolve({ data: [] });
-      return Promise.resolve({ data: [] });
-    });
+    mocks.get.mockResolvedValue({ data: [] });
   });
 
   it("shows an error when the status list fails to load", async () => {
@@ -164,12 +164,7 @@ describe("Statuses, Ticket types and Labels", () => {
 
   it("removes a status column", async () => {
     mocks.del.mockResolvedValue({ data: undefined });
-    mocks.get.mockImplementation((url: string) => {
-      if (url === "/api/statuses") {
-        return Promise.resolve({ data: [statusColumn({ id: "blocked", name: "Blocked", position: 4 })] });
-      }
-      return Promise.resolve({ data: [] });
-    });
+    answer("/api/statuses", [statusColumn({ id: "blocked", name: "Blocked", position: 4 })]);
     const user = userEvent.setup();
     renderSection();
 
@@ -181,17 +176,10 @@ describe("Statuses, Ticket types and Labels", () => {
 
   it("reorders status columns within their stage with the arrows, disabled at the stage's edges", async () => {
     mocks.post.mockResolvedValue({ data: undefined });
-    mocks.get.mockImplementation((url: string) => {
-      if (url === "/api/statuses") {
-        return Promise.resolve({
-          data: [
-            statusColumn(),
-            statusColumn({ id: "review", name: "Review", position: 1 }),
-          ],
-        });
-      }
-      return Promise.resolve({ data: [] });
-    });
+    answer("/api/statuses", [
+      statusColumn(),
+      statusColumn({ id: "review", name: "Review", position: 1 }),
+    ]);
     const user = userEvent.setup();
     renderSection();
 
@@ -212,17 +200,10 @@ describe("Statuses, Ticket types and Labels", () => {
 
   it("renames a status column inline, resending its current icon", async () => {
     mocks.patch.mockResolvedValue({ data: statusColumn({ icon: "Circle" }) });
-    mocks.get.mockImplementation((url: string) => {
-      if (url === "/api/statuses") {
-        return Promise.resolve({
-          data: [
-            statusColumn({ icon: "Circle" }),
-            statusColumn({ id: "done", name: "Done", position: 1, kind: "done" }),
-          ],
-        });
-      }
-      return Promise.resolve({ data: [] });
-    });
+    answer("/api/statuses", [
+      statusColumn({ icon: "Circle" }),
+      statusColumn({ id: "done", name: "Done", position: 1, kind: "done" }),
+    ]);
     const user = userEvent.setup();
     renderSection();
 
@@ -242,10 +223,7 @@ describe("Statuses, Ticket types and Labels", () => {
 
   it("changes a status icon inline without clearing the name", async () => {
     mocks.patch.mockResolvedValue({ data: statusColumn({ icon: "CircleX" }) });
-    mocks.get.mockImplementation((url: string) => {
-      if (url === "/api/statuses") return Promise.resolve({ data: [statusColumn()] });
-      return Promise.resolve({ data: [] });
-    });
+    answer("/api/statuses", [statusColumn()]);
     const user = userEvent.setup();
     renderSection();
 
@@ -263,10 +241,7 @@ describe("Statuses, Ticket types and Labels", () => {
   });
 
   it("keeps the icon picker reachable when tabbing out of the name field", async () => {
-    mocks.get.mockImplementation((url: string) => {
-      if (url === "/api/statuses") return Promise.resolve({ data: [statusColumn()] });
-      return Promise.resolve({ data: [] });
-    });
+    answer("/api/statuses", [statusColumn()]);
     const user = userEvent.setup();
     renderSection();
 
@@ -293,10 +268,7 @@ describe("Statuses, Ticket types and Labels", () => {
 
   it("removes a ticket type", async () => {
     mocks.del.mockResolvedValue({ data: undefined });
-    mocks.get.mockImplementation((url: string) => {
-      if (url === "/api/ticket-types") return Promise.resolve({ data: [ticketType()] });
-      return Promise.resolve({ data: [] });
-    });
+    answer("/api/ticket-types", [ticketType()]);
     const user = userEvent.setup();
     renderSection("types");
 
@@ -309,10 +281,7 @@ describe("Statuses, Ticket types and Labels", () => {
 
   it("renames a ticket type inline", async () => {
     mocks.patch.mockResolvedValue({ data: ticketType() });
-    mocks.get.mockImplementation((url: string) => {
-      if (url === "/api/ticket-types") return Promise.resolve({ data: [ticketType()] });
-      return Promise.resolve({ data: [] });
-    });
+    answer("/api/ticket-types", [ticketType()]);
     const user = userEvent.setup();
     renderSection("types");
 
@@ -328,10 +297,7 @@ describe("Statuses, Ticket types and Labels", () => {
 
   it("sets a ticket type's color without touching its name", async () => {
     mocks.patch.mockResolvedValue({ data: ticketType({ color: "#009583" }) });
-    mocks.get.mockImplementation((url: string) => {
-      if (url === "/api/ticket-types") return Promise.resolve({ data: [ticketType()] });
-      return Promise.resolve({ data: [] });
-    });
+    answer("/api/ticket-types", [ticketType()]);
     const user = userEvent.setup();
     renderSection("types");
 
@@ -343,10 +309,7 @@ describe("Statuses, Ticket types and Labels", () => {
 
   it("saves a label's color once, when its picker closes, however far it was dragged", async () => {
     mocks.put.mockResolvedValue({ data: { label: "bug", color: "#ff0000" } });
-    mocks.get.mockImplementation((url: string) => {
-      if (url === "/api/tickets/labels") return Promise.resolve({ data: ["bug"] });
-      return Promise.resolve({ data: [] });
-    });
+    answer("/api/tickets/labels", ["bug"]);
     mocks.post.mockResolvedValue({ data: {} });
     const user = userEvent.setup();
     renderSection("labels");
@@ -368,10 +331,7 @@ describe("Statuses, Ticket types and Labels", () => {
 
   it("makes a label no ticket carries yet, refusing one that already exists", async () => {
     mocks.put.mockResolvedValue({ data: { label: "urgent", color: "emerald" } });
-    mocks.get.mockImplementation((url: string) => {
-      if (url === "/api/tickets/labels") return Promise.resolve({ data: ["bug"] });
-      return Promise.resolve({ data: [] });
-    });
+    answer("/api/tickets/labels", ["bug"]);
     mocks.post.mockResolvedValue({ data: {} });
     const user = userEvent.setup();
     renderSection("labels");
@@ -391,10 +351,7 @@ describe("Statuses, Ticket types and Labels", () => {
 
   it("deletes a label no ticket carries", async () => {
     mocks.del.mockResolvedValue({ data: undefined });
-    mocks.get.mockImplementation((url: string) => {
-      if (url === "/api/tickets/labels") return Promise.resolve({ data: ["spare"] });
-      return Promise.resolve({ data: [] });
-    });
+    answer("/api/tickets/labels", ["spare"]);
     mocks.post.mockResolvedValue({ data: {} });
     const user = userEvent.setup();
     renderSection("labels");
