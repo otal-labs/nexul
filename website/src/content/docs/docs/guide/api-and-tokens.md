@@ -21,7 +21,7 @@ The list shows each token as **Active** with when it was last used, or **Revoked
 
 Each paired computer also gets a token of its own, "Nexul MCP on <computer>", listed here and marked as the computer's. Un-confirming the computer's setup or removing the computer revokes it. It works only with MCP: the API answers it `401`, as it does a play run's own token, so a script that used it needs a personal access token instead.
 
-Some settings take you, signed in to the web app, and answer a token `403`: a connector's credentials and app, the mail server and where backups go are among them. A token can still read whether they are set.
+Some settings take you, signed in to the web app, and answer a token `403`: a connector's credentials and app, the mail server, where backups go, notification destinations and integrations are among them. A token can still read whether they are set.
 
 A token with [ask-first tools](/docs/guide/mcp-server/#ask-before-a-risky-call) works only with MCP; the API answers it `401`.
 
@@ -70,7 +70,7 @@ To copy a custom role into another workspace, choose **Clone to workspace…** i
 
 ## Integrations and outgoing webhooks
 
-An integration is a service of yours that receives events and calls the API back. Register one with `POST /api/integrations`. It gets a scoped token (`dit_`) with only the permissions you grant, from the same values as the catalog. A message it posts never starts an agent: its `@Agent` stays plain text, so it neither starts a chat turn nor names a play to run.
+An integration is a service of yours that receives events and calls the API back. Register one with `POST /api/integrations` from your own signed-in session: a personal access token, an agent's sign-in and viewing as someone are refused with `403`, here and when you subscribe it to events. It gets a scoped token (`dit_`) with only the permissions you grant, from the same values as the catalog. A message it posts never starts an agent: its `@Agent` stays plain text, so it neither starts a chat turn nor names a play to run.
 
 ```
 GET /api/integrations/scopes
