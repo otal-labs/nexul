@@ -124,7 +124,7 @@ A new name changes nothing else. A new slug moves every link: old links stop wor
 
 ## Archive a workspace
 
-An Owner can archive a workspace in **Configuration → Danger zone**, with `workspaces:delete`, which Owner holds and the Administrator template role does not. The confirmation says how many people lose the workspace and how many projects go with it. Nothing is deleted: the workspace leaves every list, search, inbox and live update for everyone in it, its address stops resolving, and anyone with it open moves to the next workspace they can open.
+An Owner can archive a workspace in **Configuration → Danger zone**, with `workspaces:delete`, which Owner holds and the Administrator template role does not. The confirmation says how many people lose the workspace and how many projects go with it. Nothing is deleted: the workspace leaves every list, search, inbox and live update for everyone in it, its address stops resolving, and anyone with it open moves to the next workspace they can open. What strangers could reach closes with it: its public pages, the booking pages of its members and the mail addresses of its projects.
 
 The instance Owner brings it back from **Settings → Instance → Archived workspaces** with **Restore**, which takes `instance:write`. Its projects, tickets, docs, people and roles return exactly as they were. There is no permanent delete yet. The instance's own workspace, the one whose Owner is the instance Owner, can't be archived.
 

@@ -316,9 +316,13 @@ func (q *Queries) GetEmailProjectAddress(ctx context.Context, projectID string) 
 }
 
 const getEmailProjectByToken = `-- name: GetEmailProjectByToken :one
-SELECT project_id FROM email_project_addresses WHERE token = ?
+SELECT a.project_id FROM email_project_addresses a
+JOIN projects p ON p.id = a.project_id
+JOIN workspaces w ON w.id = p.workspace_id AND w.archived_at IS NULL
+WHERE a.token = ?
 `
 
+// An archived workspace's projects take no mail: nobody would see the ticket.
 func (q *Queries) GetEmailProjectByToken(ctx context.Context, token string) (string, error) {
 	row := q.db.QueryRowContext(ctx, getEmailProjectByToken, token)
 	var project_id string

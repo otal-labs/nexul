@@ -100,11 +100,12 @@ func (q *Queries) BookingOfMeeting(ctx context.Context, meetingID string) (Booki
 }
 
 const bookingPageBySlug = `-- name: BookingPageBySlug :one
-SELECT user_id, workspace_id, slug, enabled, timezone, hours, duration_minutes, buffer_minutes, notice_minutes, link, email, created_at, updated_at FROM booking_pages WHERE slug = ?
+SELECT user_id, workspace_id, slug, enabled, timezone, hours, duration_minutes, buffer_minutes, notice_minutes, link, email, created_at, updated_at FROM booking_pages WHERE booking_pages.slug = ?
   AND EXISTS (SELECT 1 FROM users u WHERE u.id = user_id AND u.account_status = 'active')
+  AND EXISTS (SELECT 1 FROM workspaces w WHERE w.id = booking_pages.workspace_id AND w.archived_at IS NULL)
 `
 
-// The page is open only while its member's account is active.
+// The page is open only while its member's account is active and its workspace, which the meeting goes to, is not archived.
 func (q *Queries) BookingPageBySlug(ctx context.Context, slug string) (BookingPage, error) {
 	row := q.db.QueryRowContext(ctx, bookingPageBySlug, slug)
 	var i BookingPage

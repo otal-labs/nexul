@@ -2,9 +2,10 @@
 SELECT * FROM booking_pages WHERE user_id = ?;
 
 -- name: BookingPageBySlug :one
--- The page is open only while its member's account is active.
-SELECT * FROM booking_pages WHERE slug = ?
-  AND EXISTS (SELECT 1 FROM users u WHERE u.id = user_id AND u.account_status = 'active');
+-- The page is open only while its member's account is active and its workspace, which the meeting goes to, is not archived.
+SELECT * FROM booking_pages WHERE booking_pages.slug = ?
+  AND EXISTS (SELECT 1 FROM users u WHERE u.id = user_id AND u.account_status = 'active')
+  AND EXISTS (SELECT 1 FROM workspaces w WHERE w.id = booking_pages.workspace_id AND w.archived_at IS NULL);
 
 -- name: BookingPageUpsert :exec
 INSERT INTO booking_pages (

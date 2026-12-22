@@ -71,7 +71,11 @@ ON CONFLICT (id) DO UPDATE SET inbound_enabled = excluded.inbound_enabled, inbou
 SELECT token FROM email_project_addresses WHERE project_id = ?;
 
 -- name: GetEmailProjectByToken :one
-SELECT project_id FROM email_project_addresses WHERE token = ?;
+-- An archived workspace's projects take no mail: nobody would see the ticket.
+SELECT a.project_id FROM email_project_addresses a
+JOIN projects p ON p.id = a.project_id
+JOIN workspaces w ON w.id = p.workspace_id AND w.archived_at IS NULL
+WHERE a.token = ?;
 
 -- name: SetEmailProjectAddress :exec
 INSERT INTO email_project_addresses (project_id, token, created_by, created_at) VALUES (?, ?, ?, ?)

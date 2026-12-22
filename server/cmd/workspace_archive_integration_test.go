@@ -2,9 +2,15 @@ package main
 
 import (
 	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,7 +18,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/roles"
@@ -247,4 +255,40 @@ func TestIntegration_ArchivedWorkspace_RefusesWhatPeopleAndSendersStartThere(t *
 	require.NoError(t, err)
 	assert.True(t, pressPlay())
 	assert.Equal(t, http.StatusNoContent, postAs(routes, botPath(bot), `{"content":"build passed"}`).Code)
+}
+
+// TestIntegration_ArchivedWorkspace_ClosesWhatStrangersReach: a call booked on a member's page, or a mail to a project's
+// address, would land where nobody can open it while the stranger is told it arrived. Restoring opens both again.
+func TestIntegration_ArchivedWorkspace_ClosesWhatStrangersReach(t *testing.T) {
+	parallel(t)
+	f := newArchiveFixture(t)
+	secret := "0123456789abcdef0123456789abcdef"
+	_, err := f.svc.emailSvc.Update(identitytest.OwnDevice(signedIn(uOwner)), email.Patch{InboundAddress: new("tickets@example.com"), InboundSecret: new(secret), InboundEnabled: new(true)})
+	require.NoError(t, err)
+	addr, err := f.svc.emailSvc.SetProjectAddress(as(uOwner), f.ticket.ProjectID, true)
+	require.NoError(t, err)
+	seedRow(t, f.db, "booking_pages", map[string]any{"user_id": uClerk, "workspace_id": f.acme.ID, "slug": "clerk", "enabled": 1, "timezone": "UTC", "hours": `[]`, "duration_minutes": 30})
+	mails := 0
+	mailed := func() email.Outcome {
+		mails++
+		raw := fmt.Sprintf("From: bob@example.com\r\nMessage-ID: <%d@example.com>\r\nSubject: Help\r\n\r\nIt broke.\r\n", mails)
+		ts := strconv.FormatInt(time.Now().Unix(), 10)
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write([]byte(ts + "\n" + addr.Address + "\n" + raw))
+		got, err := f.svc.emailSvc.Receive(t.Context(), email.Delivery{Timestamp: ts, Recipient: addr.Address, Signature: "sha256=" + hex.EncodeToString(mac.Sum(nil)), Body: strings.NewReader(raw)})
+		require.NoError(t, err)
+		return got.Outcome
+	}
+
+	_, err = f.svc.tenancySvc.Archive(as(uClerk), uClerk, f.acme.ID)
+	require.NoError(t, err)
+	_, err = f.svc.calendarSvc.PublicBookingPage(t.Context(), "clerk")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	assert.Equal(t, email.OutcomeDropped, mailed())
+
+	_, err = f.svc.tenancySvc.Restore(as(uOwner), uOwner, f.acme.ID)
+	require.NoError(t, err)
+	_, err = f.svc.calendarSvc.PublicBookingPage(t.Context(), "clerk")
+	require.NoError(t, err)
+	assert.Equal(t, email.OutcomeFiled, mailed())
 }
