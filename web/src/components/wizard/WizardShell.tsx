@@ -33,7 +33,7 @@ export const WizardShell = ({ rail, exit, children }: WizardShellProps) => {
               <WizardBarContext value={bar}>{children}</WizardBarContext>
             </div>
           </div>
-          <div className="border-t border-border">
+          <div data-wizard-bar className="border-t border-border">
             <div className="mr-2 h-full overflow-hidden [scrollbar-gutter:stable]">
               <div ref={setBar} className={cn(column, "flex h-full items-center")} />
             </div>
