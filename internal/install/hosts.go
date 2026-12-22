@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 )
 
 // HostOptions are the choices a runner or automations host is installed with.
@@ -127,6 +129,9 @@ func (h *Host) installHost(ctx context.Context, o HostOptions, tag string) (stri
 	if err != nil {
 		return "", err
 	}
+	if existing != nil && existing.Pending {
+		return u.Name + ", finished", h.startHost(ctx, *existing)
+	}
 	if existing != nil {
 		return "", fmt.Errorf("a %s named %s is already installed here; remove it first with: nexul uninstall %s %s", o.Kind, o.Name, o.Kind, o.Name)
 	}
@@ -163,18 +168,25 @@ func (h *Host) setUpHost(ctx context.Context, u *Unit, o HostOptions, tag string
 	if o.Kind == kindAutomations && h.GOOS == "linux" {
 		u.User = serviceUser
 	}
-	if err := h.saveUnit(*u); err != nil {
+	return h.startHost(ctx, *u)
+}
+
+// startHost does what is left once a host holds its credential, whose code is spent by then: every step may be run
+// again, so an install that was cut short is finished from its record.
+func (h *Host) startHost(ctx context.Context, u Unit) error {
+	u.Pending = true
+	if err := h.saveUnit(u); err != nil {
 		return err
 	}
 	if u.User != "" {
 		if err := h.giveToServiceUser(ctx, u.Dir); err != nil {
 			return err
 		}
-		if err := h.writeSudoers(ctx, o.Name); err != nil {
+		if err := h.writeSudoers(ctx, u.Host); err != nil {
 			return err
 		}
 	}
-	return h.services().install(ctx, *u)
+	return h.apply(ctx, u)
 }
 
 // hostEnv is the env contract a runner or automations host reads.
@@ -219,7 +231,7 @@ type enrollResponse struct {
 // writeCredential stores a host's credential in its directory, readable by its owner alone.
 func writeCredential(dir, credential string) (string, error) {
 	path := filepath.Join(dir, "credential")
-	if err := os.WriteFile(path, []byte(credential+"\n"), 0o600); err != nil {
+	if err := osfile.WriteFile(path, []byte(credential+"\n"), 0o600); err != nil {
 		return "", fmt.Errorf("write %s: %w", path, err)
 	}
 	return path, nil
@@ -439,7 +451,7 @@ func (h *Host) writeSudoers(ctx context.Context, name string) error {
 	rule := fmt.Sprintf("%s ALL=(root) NOPASSWD: %s uninstall automations %s --detach\n", serviceUser, h.ctlPath(), name)
 	// sudo skips drop-in names containing a dot, so the file is inert until visudo has passed it.
 	tmp := path + ".new"
-	if err := os.WriteFile(tmp, []byte(rule), 0o440); err != nil {
+	if err := osfile.WriteFile(tmp, []byte(rule), 0o440); err != nil {
 		return fmt.Errorf("write %s: %w", tmp, err)
 	}
 	if _, err := h.Exec.Run(ctx, "visudo", "-cf", tmp); err != nil {

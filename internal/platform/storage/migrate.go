@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 )
 
 //go:embed migrations/*.sql
@@ -125,7 +127,7 @@ func snapshotBeforeUpgrade(db *sql.DB, dir, version string) (string, error) {
 		return "", fmt.Errorf("prune backups: %w", err)
 	}
 	marker := fmt.Sprintf("%s\n%d\n", filepath.Base(snapshot), applied)
-	if err := writeWhole(filepath.Join(dir, upgradeMarker), []byte(marker)); err != nil {
+	if err := osfile.WriteFile(filepath.Join(dir, upgradeMarker), []byte(marker), 0o600); err != nil {
 		return "", fmt.Errorf("write the upgrade marker: %w", err)
 	}
 	return snapshot, syncDir(dir)

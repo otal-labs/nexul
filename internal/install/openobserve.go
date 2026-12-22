@@ -10,6 +10,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 )
 
 // OpenObserve is a log store build: where its archives are published, the version, and each archive's sha256 by
@@ -83,12 +85,12 @@ func extractBinary(archive string, isZip bool, name, dest string) error {
 		return err
 	}
 	defer closeSrc()
-	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	out, err := osfile.Create(dest, 0o755)
 	if err != nil {
 		return fmt.Errorf("create %s: %w", dest, err)
 	}
 	_, copyErr := io.Copy(out, src)
-	if err := errors.Join(copyErr, out.Close()); err != nil {
+	if err := errors.Join(copyErr, out.Sync(), out.Close()); err != nil {
 		return fmt.Errorf("extract %s: %w", name, err)
 	}
 	return nil

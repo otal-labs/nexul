@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 )
 
 // installSelf copies the running binary to the bin directory, so `nexul upgrade` and `nexul status` are on the PATH
@@ -68,12 +70,12 @@ func copyFile(src, dest string) error {
 	}
 	defer func() { _ = in.Close() }() //nolint:errcheck // a file opened only to read has nothing to flush on close
 	tmp := dest + ".download"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	out, err := osfile.Create(tmp, 0o755)
 	if err != nil {
 		return fmt.Errorf("create %s: %w", tmp, err)
 	}
 	_, copyErr := io.Copy(out, in)
-	if err := errors.Join(copyErr, out.Close()); err != nil {
+	if err := errors.Join(copyErr, out.Sync(), out.Close()); err != nil {
 		return errors.Join(fmt.Errorf("copy to %s: %w", tmp, err), os.Remove(tmp))
 	}
 	return replaceFile(tmp, dest)

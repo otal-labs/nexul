@@ -146,7 +146,7 @@ func (h *Host) saveUnit(u Unit) error {
 	if err != nil {
 		return fmt.Errorf("encode %s: %w", u.Name, err)
 	}
-	if err := os.WriteFile(filepath.Join(u.Dir, "unit.json"), data, 0o600); err != nil {
+	if err := osfile.WriteFile(filepath.Join(u.Dir, "unit.json"), data, 0o600); err != nil {
 		return fmt.Errorf("write %s record: %w", u.Name, err)
 	}
 	return nil
