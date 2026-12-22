@@ -15,16 +15,11 @@ type ctxKey string
 
 const automationCtxKey ctxKey = "automation_auth"
 
-// AutomationAuth is the resolved credential for an automation-token request, attributed by the audit middleware.
-type AutomationAuth struct {
-	Automation *Automation
-}
-
-// AutomationFromCtx returns the automation auth for this request, or nil when
+// AutomationFromCtx returns the automation whose token authenticated this request, for the audit log, or nil when
 // the request was authenticated some other way (session, PAT, integration).
-func AutomationFromCtx(ctx context.Context) *AutomationAuth {
-	auth, _ := ctx.Value(automationCtxKey).(*AutomationAuth)
-	return auth
+func AutomationFromCtx(ctx context.Context) *Automation {
+	a, _ := ctx.Value(automationCtxKey).(*Automation)
+	return a
 }
 
 // ScopeGate enforces the shared /api scope vocabulary; injected to avoid a cross-import (ADR 0017).
@@ -57,7 +52,7 @@ func (s *Service) RequireAutomation(userAuth func(http.Handler) http.Handler, ne
 			httpx.WriteError(w, apperrs.ErrForbidden)
 			return
 		}
-		ctx := context.WithValue(r.Context(), automationCtxKey, &AutomationAuth{Automation: a})
+		ctx := context.WithValue(r.Context(), automationCtxKey, a)
 		ctx = identity.WithActor(ctx, identity.Actor{
 			ID:         a.CreatedBy,
 			Automation: &identity.AutomationRef{ID: a.ID, Name: a.Name, WorkspaceID: a.WorkspaceID},

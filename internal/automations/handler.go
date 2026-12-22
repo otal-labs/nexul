@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
-	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
 // Handler adapts the automations use-cases to the HTTP gateway (ADR 0019); versions is nil until wired via WithVersions.
@@ -173,9 +172,4 @@ func (h *Handler) revokeToken(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, a)
 }
 
-func actorID(r *http.Request) string {
-	if a, ok := identity.ActorFromCtx(r.Context()); ok {
-		return a.ID
-	}
-	return ""
-}
+func actorID(r *http.Request) string { return actorIDFromCtx(r.Context()) }

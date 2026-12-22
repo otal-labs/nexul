@@ -181,8 +181,8 @@ func requireUserID(next http.Handler) http.Handler {
 
 // resolveAuditActor prefers a token identity over a user id; unauthenticated requests aren't audited.
 func resolveAuditActor(ctx context.Context) integrations.AuditActor {
-	if aa := automations.AutomationFromCtx(ctx); aa != nil {
-		return integrations.AuditActor{Type: "automation", ID: aa.Automation.ID, TokenID: aa.Automation.TokenPrefix, Via: "automation"}
+	if a := automations.AutomationFromCtx(ctx); a != nil {
+		return integrations.AuditActor{Type: "automation", ID: a.ID, TokenID: a.TokenPrefix, Via: "automation"}
 	}
 	if ia := integrations.IntegrationFromCtx(ctx); ia != nil {
 		return integrations.AuditActor{Type: "integration", ID: ia.Install.ID, TokenID: ia.Token.ID, Via: "integration"}

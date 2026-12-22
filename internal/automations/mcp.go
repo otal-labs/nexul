@@ -203,6 +203,7 @@ func MCPTools(s *Service, runs *RunsService) []mcptool.Tool {
 func updateAutomation(ctx context.Context, s *Service, in automationUpdateIn) (*Automation, error) {
 	actor := actorIDFromCtx(ctx)
 	var a *Automation
+	var err error
 	var applied []string
 	partial := func(err error) error {
 		if len(applied) == 0 {
@@ -212,28 +213,24 @@ func updateAutomation(ctx context.Context, s *Service, in automationUpdateIn) (*
 	}
 	if in.ConfigValues != nil {
 		raw, _ := json.Marshal(in.ConfigValues) //nolint:errcheck // re-encoding decoded JSON cannot fail
-		var err error
 		if a, err = s.UpdateConfigValues(ctx, actor, in.ID, raw); err != nil {
 			return nil, err
 		}
 		applied = append(applied, "config_values")
 	}
 	if in.Enabled != nil {
-		var err error
 		if a, err = s.SetEnabled(ctx, actor, in.ID, *in.Enabled); err != nil {
 			return nil, partial(err)
 		}
 		applied = append(applied, "enabled")
 	}
 	if in.HostID != nil {
-		var err error
 		if a, err = s.SetHost(ctx, actor, in.ID, *in.HostID); err != nil {
 			return nil, partial(err)
 		}
 		applied = append(applied, "host_id")
 	}
 	if in.RevokeToken {
-		var err error
 		if a, err = s.RevokeToken(ctx, actor, in.ID); err != nil {
 			return nil, partial(err)
 		}
@@ -252,8 +249,6 @@ func notFoundHint(err error) error {
 }
 
 func actorIDFromCtx(ctx context.Context) string {
-	if a, ok := identity.ActorFromCtx(ctx); ok {
-		return a.ID
-	}
-	return ""
+	a, _ := identity.ActorFromCtx(ctx)
+	return a.ID
 }

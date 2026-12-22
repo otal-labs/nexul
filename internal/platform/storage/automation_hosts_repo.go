@@ -42,11 +42,7 @@ func (r *AutomationHostsRepo) ListHosts(ctx context.Context) ([]automations.Host
 	if err != nil {
 		return nil, fmt.Errorf("list automations hosts: %w", err)
 	}
-	out := make([]automations.Host, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, *toHost(row))
-	}
-	return out, nil
+	return toHosts(rows), nil
 }
 
 func (r *AutomationHostsRepo) ListHostsOn(ctx context.Context, machineIDs []string) ([]automations.Host, error) {
@@ -54,11 +50,7 @@ func (r *AutomationHostsRepo) ListHostsOn(ctx context.Context, machineIDs []stri
 	if err != nil {
 		return nil, fmt.Errorf("list automations hosts on machines: %w", err)
 	}
-	out := make([]automations.Host, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, *toHost(row))
-	}
-	return out, nil
+	return toHosts(rows), nil
 }
 
 func (r *AutomationHostsRepo) TouchHost(ctx context.Context, id string, at time.Time, version string) error {
@@ -202,6 +194,14 @@ func (r *AutomationHostsRepo) RemoveHost(ctx context.Context, id string, at time
 		}
 		return nil
 	})
+}
+
+func toHosts(rows []sqlcgen.AutomationHost) []automations.Host {
+	out := make([]automations.Host, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, *toHost(row))
+	}
+	return out
 }
 
 func toHost(row sqlcgen.AutomationHost) *automations.Host {

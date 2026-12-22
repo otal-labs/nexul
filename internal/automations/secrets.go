@@ -96,8 +96,8 @@ func (s *SecretsService) List(ctx context.Context, actorID, workspaceID string) 
 	return list, nil
 }
 
-// Secrets returns workspaceID's secrets decrypted as name->value; ungated, an internal call the dial-in host makes.
-func (s *SecretsService) Secrets(ctx context.Context, workspaceID string) (map[string]string, error) {
+// AllSecrets returns workspaceID's secrets decrypted as name->value; ungated, an internal call the dial-in host makes.
+func (s *SecretsService) AllSecrets(ctx context.Context, workspaceID string) (map[string]string, error) {
 	all, err := s.repo.All(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("load secrets: %w", err)
@@ -110,12 +110,6 @@ func (s *SecretsService) Secrets(ctx context.Context, workspaceID string) (map[s
 type SecretsProvider interface {
 	// AllSecrets returns workspaceID's plaintext secret name/value pairs.
 	AllSecrets(ctx context.Context, workspaceID string) (map[string]string, error)
-}
-
-// AllSecrets satisfies SecretsProvider so the dial-in layer consumes the
-// real pool directly.
-func (s *SecretsService) AllSecrets(ctx context.Context, workspaceID string) (map[string]string, error) {
-	return s.Secrets(ctx, workspaceID)
 }
 
 // require refuses an empty workspace, then checks action in it.

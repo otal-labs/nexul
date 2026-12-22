@@ -14,8 +14,8 @@ func (h *Handler) versionRoutes(mux *httpx.ServeMux) {
 	mux.HandleFunc("GET /api/automations/{id}/versions", h.listVersions)
 	mux.HandleFunc("GET /api/automations/{id}/versions/diff", h.diffVersions)
 	mux.HandleFunc("GET /api/automations/{id}/versions/{versionID}", h.getVersion)
-	mux.HandleFunc("POST /api/automations/{id}/versions/{versionID}/merge", h.mergeVersion)
-	mux.HandleFunc("POST /api/automations/{id}/versions/{versionID}/rollback", h.rollbackVersion)
+	mux.HandleFunc("POST /api/automations/{id}/versions/{versionID}/merge", h.activateVersion)
+	mux.HandleFunc("POST /api/automations/{id}/versions/{versionID}/rollback", h.activateVersion)
 }
 
 type pushVersionRequest struct {
@@ -91,16 +91,8 @@ func (h *Handler) diffVersions(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, diffResponse{Active: active, Pending: pending})
 }
 
-func (h *Handler) mergeVersion(w http.ResponseWriter, r *http.Request) {
-	v, err := h.versions.Activate(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("versionID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
-}
-
-func (h *Handler) rollbackVersion(w http.ResponseWriter, r *http.Request) {
+// activateVersion is both a merge and a rollback: each makes the version it names the active one.
+func (h *Handler) activateVersion(w http.ResponseWriter, r *http.Request) {
 	v, err := h.versions.Activate(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("versionID"))
 	if err != nil {
 		httpx.WriteError(w, err)
