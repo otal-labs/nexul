@@ -25,18 +25,27 @@ LIMIT ? OFFSET ?;
 SELECT COUNT(*) FROM scheduled_messages WHERE conversation_id = ? AND author_id = ?;
 
 -- name: ScheduledMessagesDue :many
--- A send_at of 0 is a message missed while its author's account was closed: it waits for them to pick a time.
+-- A send_at of 0 is a message missed while its author's account was closed or its workspace archived: it waits for them to
+-- pick a time. One in an archived workspace is not due, where nobody may post and the send would drop it.
 SELECT * FROM scheduled_messages WHERE send_at > 0 AND send_at <= ?
   AND EXISTS (SELECT 1 FROM users u WHERE u.id = author_id AND u.account_status = 'active')
+  AND NOT EXISTS (SELECT 1 FROM conversations c JOIN workspaces w ON w.id = c.workspace_id
+    WHERE c.id = scheduled_messages.conversation_id AND w.archived_at IS NOT NULL)
 ORDER BY send_at, id LIMIT ?;
 
 -- name: ScheduledMessageNext :one
 SELECT send_at FROM scheduled_messages WHERE send_at > 0
   AND EXISTS (SELECT 1 FROM users u WHERE u.id = author_id AND u.account_status = 'active')
+  AND NOT EXISTS (SELECT 1 FROM conversations c JOIN workspaces w ON w.id = c.workspace_id
+    WHERE c.id = scheduled_messages.conversation_id AND w.archived_at IS NOT NULL)
 ORDER BY send_at, id LIMIT 1;
 
 -- name: ScheduledMessagesMissedBy :many
 SELECT * FROM scheduled_messages WHERE author_id = ? AND send_at > 0 AND send_at <= ?;
+
+-- name: ScheduledMessagesMissedIn :many
+SELECT m.* FROM scheduled_messages m JOIN conversations c ON c.id = m.conversation_id
+WHERE c.workspace_id = sqlc.arg(workspace_id) AND m.send_at > 0 AND m.send_at <= sqlc.arg(send_at);
 
 -- name: ScheduledMessageSetSendAt :exec
 UPDATE scheduled_messages SET send_at = ?, updated_at = ? WHERE id = ?;

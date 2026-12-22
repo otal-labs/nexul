@@ -122,6 +122,8 @@ func (q *Queries) ScheduledMessageInsert(ctx context.Context, arg ScheduledMessa
 const scheduledMessageNext = `-- name: ScheduledMessageNext :one
 SELECT send_at FROM scheduled_messages WHERE send_at > 0
   AND EXISTS (SELECT 1 FROM users u WHERE u.id = author_id AND u.account_status = 'active')
+  AND NOT EXISTS (SELECT 1 FROM conversations c JOIN workspaces w ON w.id = c.workspace_id
+    WHERE c.id = scheduled_messages.conversation_id AND w.archived_at IS NOT NULL)
 ORDER BY send_at, id LIMIT 1
 `
 
@@ -202,6 +204,8 @@ func (q *Queries) ScheduledMessagesCount(ctx context.Context, arg ScheduledMessa
 const scheduledMessagesDue = `-- name: ScheduledMessagesDue :many
 SELECT id, conversation_id, author_id, body, starts_at, send_at, repeats, timezone, created_at, updated_at FROM scheduled_messages WHERE send_at > 0 AND send_at <= ?
   AND EXISTS (SELECT 1 FROM users u WHERE u.id = author_id AND u.account_status = 'active')
+  AND NOT EXISTS (SELECT 1 FROM conversations c JOIN workspaces w ON w.id = c.workspace_id
+    WHERE c.id = scheduled_messages.conversation_id AND w.archived_at IS NOT NULL)
 ORDER BY send_at, id LIMIT ?
 `
 
@@ -210,7 +214,8 @@ type ScheduledMessagesDueParams struct {
 	Limit  int64
 }
 
-// A send_at of 0 is a message missed while its author's account was closed: it waits for them to pick a time.
+// A send_at of 0 is a message missed while its author's account was closed or its workspace archived: it waits for them to
+// pick a time. One in an archived workspace is not due, where nobody may post and the send would drop it.
 func (q *Queries) ScheduledMessagesDue(ctx context.Context, arg ScheduledMessagesDueParams) ([]ScheduledMessage, error) {
 	rows, err := q.db.QueryContext(ctx, scheduledMessagesDue, arg.SendAt, arg.Limit)
 	if err != nil {
@@ -256,6 +261,50 @@ type ScheduledMessagesMissedByParams struct {
 
 func (q *Queries) ScheduledMessagesMissedBy(ctx context.Context, arg ScheduledMessagesMissedByParams) ([]ScheduledMessage, error) {
 	rows, err := q.db.QueryContext(ctx, scheduledMessagesMissedBy, arg.AuthorID, arg.SendAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ScheduledMessage
+	for rows.Next() {
+		var i ScheduledMessage
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversationID,
+			&i.AuthorID,
+			&i.Body,
+			&i.StartsAt,
+			&i.SendAt,
+			&i.Repeats,
+			&i.Timezone,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const scheduledMessagesMissedIn = `-- name: ScheduledMessagesMissedIn :many
+SELECT m.id, m.conversation_id, m.author_id, m.body, m.starts_at, m.send_at, m.repeats, m.timezone, m.created_at, m.updated_at FROM scheduled_messages m JOIN conversations c ON c.id = m.conversation_id
+WHERE c.workspace_id = ?1 AND m.send_at > 0 AND m.send_at <= ?2
+`
+
+type ScheduledMessagesMissedInParams struct {
+	WorkspaceID string
+	SendAt      int64
+}
+
+func (q *Queries) ScheduledMessagesMissedIn(ctx context.Context, arg ScheduledMessagesMissedInParams) ([]ScheduledMessage, error) {
+	rows, err := q.db.QueryContext(ctx, scheduledMessagesMissedIn, arg.WorkspaceID, arg.SendAt)
 	if err != nil {
 		return nil, err
 	}

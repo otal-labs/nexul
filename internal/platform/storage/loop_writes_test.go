@@ -149,7 +149,7 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _, _ = s.Destinations.NextAttempt(ctx)
 			_, _ = s.Destinations.GetDestination(ctx, "dest-1")
 		}},
-		{"scheduled messages", ScheduleWrites, nil, func(ctx context.Context, s *Store) {
+		{"scheduled messages", ScheduleWrites, []string{"conversations"}, func(ctx context.Context, s *Store) {
 			_, _ = s.Chat.ScheduledMessagesDue(ctx, now, 50)
 			_, _, _ = s.Chat.NextScheduledMessage(ctx)
 		}},
