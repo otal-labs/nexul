@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -85,14 +84,23 @@ func (h *Handler) DialComputer(ctx context.Context, computerID string) (net.Conn
 	if err != nil {
 		return nil, err
 	}
-	id := ids.New()
+	conn, err := h.openStream(ctx, c, Frame{Type: FrameHarnessDial})
+	if err != nil {
+		return nil, fmt.Errorf("reach computer %s: %w", computerID, err)
+	}
+	return conn, nil
+}
+
+// openStream has c open a stream of bytes with request, which gets the stream's id.
+func (h *Handler) openStream(ctx context.Context, c *runnerConn, request Frame) (net.Conn, error) {
+	request.ID = ids.New()
 	w := &streamWaiter{runnerID: c.id, result: make(chan dialResult), done: make(chan struct{})}
-	if err := h.addWaiter(id, w); err != nil {
+	if err := h.addWaiter(request.ID, w); err != nil {
 		return nil, err
 	}
-	defer h.dropWaiter(id, w)
-	if err := h.sendFrame(ctx, c, Frame{Type: FrameHarnessDial, ID: id}); err != nil {
-		return nil, apperrs.Retryable(fmt.Errorf("ask the runner of computer %s to dial: %w", computerID, err))
+	defer h.dropWaiter(request.ID, w)
+	if err := h.sendFrame(ctx, c, request); err != nil {
+		return nil, apperrs.Retryable(fmt.Errorf("ask the runner to open a stream: %w", err))
 	}
 	timer := time.NewTimer(streamTTL)
 	defer timer.Stop()
@@ -100,7 +108,7 @@ func (h *Handler) DialComputer(ctx context.Context, computerID string) (net.Conn
 	case r := <-w.result:
 		return r.conn, r.err
 	case <-timer.C:
-		return nil, apperrs.Retryable(fmt.Errorf("the runner of computer %s opened no stream within %s", computerID, streamTTL))
+		return nil, apperrs.Retryable(fmt.Errorf("the runner opened no stream within %s", streamTTL))
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -298,11 +306,7 @@ func (c *Client) dialT3(ctx context.Context) (net.Conn, error) {
 // stream opens stream id to the server and copies bytes between it and local until either side closes.
 func (c *Client) stream(ctx context.Context, id string, local net.Conn) {
 	defer func() { _ = local.Close() }() //nolint:errcheck // the stream is over either way
-	dialCtx, cancel := context.WithTimeout(ctx, c.cfg.ConnectTimeout)
-	ws, _, err := websocket.Dial(dialCtx, c.cfg.StreamURL+"/"+url.PathEscape(id), &websocket.DialOptions{
-		HTTPHeader: http.Header{"Authorization": {"Bearer " + c.cfg.Credential}},
-	})
-	cancel()
+	ws, err := c.dialStream(ctx, id)
 	if err != nil {
 		c.log.Warn("stream dial failed", "runner", c.cfg.Name, "stream", id, "error", err)
 		return
@@ -360,6 +364,8 @@ func refusal(f Frame) (Frame, bool) {
 		return Frame{Type: FrameStackTeardownResult, StackSlug: f.StackSlug, Status: BuildStatusFailed, Error: reason}, true
 	case FrameStackSleep, FrameStackWake:
 		return Frame{Type: FrameStackSleepResult, ID: f.ID, Error: reason}, true
+	case FrameImageBuild:
+		return Frame{Type: FrameImageBuilt, ID: f.ID, Error: reason}, true
 	case FrameContainerRun:
 		return Frame{Type: FrameShellResult, ID: f.ID, Status: ShellStatusRefused, Error: reason}, true
 	case FrameDiscover:

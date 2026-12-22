@@ -247,6 +247,10 @@ type DeployRequestedEvent struct {
 	// NewVolumes are volumes the stack with StackID has never had up here, so one that exists is someone else's.
 	NewVolumes []string `json:"new_volumes,omitempty"`
 	StackID    string   `json:"stack_id,omitempty"`
+	// BuildOn is the machine that builds a repo-driven deploy's images, when that is not Target.
+	BuildOn string `json:"build_on,omitempty"`
+	// remote is how the runner that runs the stack gets them; nil builds here.
+	remote remoteBuild
 	// StackSlug names the compose project / run container and the checkout under StackRoot.
 	StackSlug string `json:"stack_slug,omitempty"`
 	// StackRoot is the machine-wide checkout root the persistent checkout lives under.
@@ -322,6 +326,7 @@ func (r DeployRequestedEvent) toFrame(env map[string]string) (Frame, error) {
 			StackSlug:    r.StackSlug,
 			StackRoot:    r.StackRoot,
 			SwapServices: r.SwapServices,
+			BuildOn:      r.BuildOn,
 		}, nil
 	case RequestDeploy:
 		return Frame{

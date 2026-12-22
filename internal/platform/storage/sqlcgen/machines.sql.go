@@ -135,7 +135,7 @@ func (q *Queries) ListMachineGatewayNetworks(ctx context.Context, machine string
 }
 
 const listMachineStackNames = `-- name: ListMachineStackNames :many
-SELECT name FROM stacks WHERE machine = ? ORDER BY name
+SELECT name FROM stacks WHERE machine = ?1 OR build_machine = ?1 ORDER BY name
 `
 
 func (q *Queries) ListMachineStackNames(ctx context.Context, machine string) ([]string, error) {
@@ -233,6 +233,20 @@ func (q *Queries) ListMachinesIn(ctx context.Context, ids interface{}) ([]Machin
 		return nil, err
 	}
 	return items, nil
+}
+
+const renameBuildMachineInStacks = `-- name: RenameBuildMachineInStacks :exec
+UPDATE stacks SET build_machine = ?1 WHERE build_machine = ?2
+`
+
+type RenameBuildMachineInStacksParams struct {
+	NewName string
+	OldName string
+}
+
+func (q *Queries) RenameBuildMachineInStacks(ctx context.Context, arg RenameBuildMachineInStacksParams) error {
+	_, err := q.db.ExecContext(ctx, renameBuildMachineInStacks, arg.NewName, arg.OldName)
+	return err
 }
 
 const renameMachine = `-- name: RenameMachine :execrows

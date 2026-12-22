@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -34,6 +35,9 @@ func ShellCommandRunner(ctx context.Context, dir string, logf func(string), name
 	return runStoppable(ctx, commandStopWait, dir, logf, name, args...)
 }
 
+// stdoutAloneKey marks a command whose output is parsed: what it warns of on stderr goes into its error, not into the output.
+type stdoutAloneKey struct{}
+
 // commandStopWait is how long a cancelled command may take to stop, and a child of a finished one to let go of its output:
 // the next job waits for this one, so neither may take forever.
 const commandStopWait = 10 * time.Second
@@ -46,9 +50,12 @@ func runStoppable(ctx context.Context, stopWait time.Duration, dir string, logf 
 		stopGit(cmd)
 	}
 	cmd.WaitDelay = stopWait
-	var buf bytes.Buffer
+	var buf, warned bytes.Buffer
 	cmd.Stdout = &lineWriter{linef: logf, buf: &buf}
-	cmd.Stderr = &lineWriter{linef: logf, buf: &buf}
+	cmd.Stderr = cmd.Stdout
+	if ctx.Value(stdoutAloneKey{}) != nil {
+		cmd.Stderr = &warned
+	}
 	err := cmd.Run()
 	// It ended well, and only something it left behind still holds its output.
 	if errors.Is(err, exec.ErrWaitDelay) && ctx.Err() == nil {
@@ -58,7 +65,7 @@ func runStoppable(ctx context.Context, stopWait time.Duration, dir string, logf 
 		if ctx.Err() != nil {
 			return fmt.Errorf("cancelled: %w", ctx.Err())
 		}
-		tail := tailString(buf.String(), maxLogLen)
+		tail := tailString(buf.String()+warned.String(), maxLogLen)
 		// A binary that never ran (missing docker, bad path) produces no output; the exec error is all there is.
 		if strings.TrimSpace(tail) == "" {
 			tail = err.Error()
@@ -101,6 +108,10 @@ type Executor interface {
 	// SleepStack stops a branch copy's containers and WakeStack starts them again (stacksleep.go).
 	SleepStack(ctx context.Context, slug, strategy string) error
 	WakeStack(ctx context.Context, req Frame) error
+	// BuildImages builds a deploy's images for another machine and SaveImages writes them to w (imagebuild.go).
+	BuildImages(ctx context.Context, req DeployRequestedEvent, platform string, send func(Frame)) ([]ImageTag, error)
+	SaveImages(ctx context.Context, images []ImageTag, w io.Writer) error
+	DropImages(ctx context.Context, images []ImageTag)
 	// RunInContainer runs one container_run and returns its shell_result (containerrun.go).
 	RunInContainer(ctx context.Context, req Frame, send func(Frame)) Frame
 }
@@ -128,6 +139,7 @@ type ShellExecutor struct {
 	// rawCmd hands its callback unmasked output, for callers that parse it; its errors are masked like cmd's.
 	rawCmd    CommandRunner
 	streams   StreamRunner
+	pipe      pipeRunner
 	gitToken  string
 	stackRoot string
 	ctl       string
@@ -154,7 +166,7 @@ func NewShellExecutor(cmd CommandRunner, cfg ExecutorConfig, log *slog.Logger) *
 		streams = ShellStreamRunner
 	}
 	return &ShellExecutor{
-		cmd: cmd, rawCmd: cmd, streams: streams, gitToken: cfg.GitToken, stackRoot: cfg.StackRoot, ctl: cfg.Ctl,
+		cmd: cmd, rawCmd: cmd, streams: streams, pipe: shellPipe, gitToken: cfg.GitToken, stackRoot: cfg.StackRoot, ctl: cfg.Ctl,
 		tempDir: os.TempDir(), reportPoll: 2 * time.Second, healthyTimeout: healthyTimeout, healthyPoll: healthyPoll, log: log, registry: cfg.Registry,
 		fingerprints: cfg.Fingerprints,
 	}
@@ -244,11 +256,11 @@ func stampCommit(send func(Frame), commit *string) func(Frame) {
 
 // headCommit is the checkout's HEAD; empty when git cannot say, which leaves the deploy without a recorded commit.
 func (e *ShellExecutor) headCommit(ctx context.Context, checkout string) string {
-	var out strings.Builder
-	if err := e.rawCmd(ctx, checkout, func(s string) { out.WriteString(s) }, "git", "rev-parse", "HEAD"); err != nil {
+	out, err := e.outputIn(ctx, checkout, "git", "rev-parse", "HEAD")
+	if err != nil {
 		return ""
 	}
-	return strings.TrimSpace(out.String())
+	return out
 }
 
 // checkoutPath resolves the persistent checkout dir for a repo-driven request: "<stack_root>/stacks/<slug>/repo",
@@ -272,6 +284,9 @@ func (e *ShellExecutor) buildSteps(req DeployRequestedEvent, checkout, tag strin
 		return nil, fmt.Errorf("create stack root: %w", err)
 	}
 	steps := []buildStep{e.checkoutStep(req, checkout)}
+	if req.BuildOn != "" && req.remote != nil {
+		return append(steps, e.remoteStep(req, checkout)), nil
+	}
 	switch req.Strategy {
 	case "compose":
 		args := composeArgs(req, "build")
@@ -731,8 +746,13 @@ func primaryAddress(services []ObservedService, network string) string {
 
 // output runs a command through the same CommandRunner seam as everything else, collecting stdout instead of streaming it.
 func (e *ShellExecutor) output(ctx context.Context, name string, args ...string) (string, error) {
+	return e.outputIn(ctx, "", name, args...)
+}
+
+// outputIn is what a command run in dir prints on stdout, for callers that parse it.
+func (e *ShellExecutor) outputIn(ctx context.Context, dir, name string, args ...string) (string, error) {
 	var buf bytes.Buffer
-	if err := e.rawCmd(ctx, "", func(s string) { buf.WriteString(s) }, name, args...); err != nil {
+	if err := e.rawCmd(context.WithValue(ctx, stdoutAloneKey{}, true), dir, func(s string) { buf.WriteString(s) }, name, args...); err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(buf.String()), nil

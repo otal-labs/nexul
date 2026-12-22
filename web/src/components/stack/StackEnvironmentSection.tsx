@@ -1,3 +1,4 @@
+import { StackBuildMachineCard } from "@/components/stack/StackBuildMachineCard";
 import { StackEnvironmentForm } from "@/components/stack/StackEnvironmentForm";
 import { StackEnvironmentKeys } from "@/components/stack/StackEnvironmentKeys";
 import { StackSecretReaderWarning } from "@/components/stack/StackSecretReaderWarning";
@@ -30,6 +31,7 @@ export const StackEnvironmentSection = ({ stack, image }: StackEnvironmentSectio
         <StackEnvironmentKeys keys={keys} description="You can see which variables are set. Their values are hidden from you." />
       )}
       {editable && <StackEnvironmentForm stack={stack} image={image} />}
+      {editable && !!stack.build_source && <StackBuildMachineCard stack={stack} />}
     </>
   );
 };

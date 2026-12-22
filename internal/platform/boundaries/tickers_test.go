@@ -30,6 +30,7 @@ var tickers = map[string]string{
 	"internal/runner/executor.go:ShellExecutor.awaitUpgradeReport": "waits, bounded, for a file a detached upgrade writes on the runner's host; nothing announces it",
 	"internal/runner/handler.go:Handler.watchdog":                  "heartbeat: drops a runner that missed its beats; reads memory only",
 	"internal/runner/hostmetrics.go:Client.watchMetrics":           "a per-minute time series of the runner's host, sampled by the clock",
+	"internal/runner/imagebuild.go:imageWriter.beat":               "heartbeat: an image stream with nothing to send says so, before a proxy takes it for dead",
 	"internal/runner/requestcounts.go:Client.watchRequests":        "external API with no push: the runner reads Traefik's metrics page on its own host",
 	"internal/runner/secretcheck.go:SecretCheck.run":               "external API with no push: secret managers are asked whether a deployed value changed",
 	"internal/runner/swap.go:ShellExecutor.waitHealthy":            "waits, bounded, for Docker to report a container healthy; Docker has no push for it here",

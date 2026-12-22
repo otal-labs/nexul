@@ -100,6 +100,12 @@ type Client struct {
 	shells  map[string]context.CancelFunc
 	// containerRuns is shells for the commands running inside containers, which have a limit of their own.
 	containerRuns map[string]context.CancelFunc
+	// imageBuilds holds the cancel of each build for another machine and imageSends where it hears that its images are wanted,
+	// both by deploy; imageWaits the deploys here that wait for images; imageTurn is held by the one build that runs. mu guards the maps.
+	imageBuilds map[string]context.CancelFunc
+	imageSends  map[string]chan Frame
+	imageWaits  map[string]chan Frame
+	imageTurn   chan struct{}
 	// streams joins every stream, openStreams counts them against maxStreams, and dial reaches T3 Code.
 	streams     sync.WaitGroup
 	openStreams atomic.Int32
@@ -143,7 +149,7 @@ func NewClient(cfg ClientConfig) *Client {
 	if cfg.BackoffMax <= 0 {
 		cfg.BackoffMax = 30 * time.Second
 	}
-	c := &Client{cfg: cfg, log: cfg.Logger, hb: cfg.HeartbeatInterval, life: context.Background(), logs: map[string]context.CancelFunc{}, shells: map[string]context.CancelFunc{}, containerRuns: map[string]context.CancelFunc{}, stackDone: map[string]chan struct{}{}, dial: (&net.Dialer{}).DialContext, findT3: findT3, findT3Desktop: findT3Desktop, dockerFacts: dockerFacts, logEvery: logFlushEvery, requestEvery: requestCountsEvery, routesSettle: routesSettle}
+	c := &Client{cfg: cfg, log: cfg.Logger, hb: cfg.HeartbeatInterval, life: context.Background(), logs: map[string]context.CancelFunc{}, shells: map[string]context.CancelFunc{}, containerRuns: map[string]context.CancelFunc{}, stackDone: map[string]chan struct{}{}, imageBuilds: map[string]context.CancelFunc{}, imageSends: map[string]chan Frame{}, imageWaits: map[string]chan Frame{}, imageTurn: make(chan struct{}, 1), dial: (&net.Dialer{}).DialContext, findT3: findT3, findT3Desktop: findT3Desktop, dockerFacts: dockerFacts, logEvery: logFlushEvery, requestEvery: requestCountsEvery, routesSettle: routesSettle}
 	c.t3 = newT3Keeper(c.t3Probe, c.restartT3, cfg.Logger)
 	c.t3.supervised = cfg.T3Supervised
 	return c
@@ -344,7 +350,7 @@ func (c *Client) handleFrame(streamCtx, ctx context.Context, conn *websocket.Con
 	case FrameT3PairTokenRequest, FrameGitClone, FrameRestart, FrameInstallTool, FrameGitIdentity, FrameShellRun, FrameShellCancel, FrameContainerRun:
 		c.answerForComputer(ctx, conn, frame)
 	default:
-		c.log.Warn("unexpected server frame", "runner", c.cfg.Name, "type", frame.Type)
+		c.handleImage(ctx, conn, frame)
 	}
 }
 
@@ -451,7 +457,10 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 	}
 	switch f.Type {
 	case FrameAssignBuild:
-		req.Kind = RequestBuild
+		req.Kind, req.BuildOn = RequestBuild, f.BuildOn
+		if f.BuildOn != "" {
+			req.remote = c.buildElsewhere(conn, f.ID)
+		}
 		runDeploy(func() { c.cfg.Executor.Build(jobCtx, req, send) })
 	case FrameAssignDeploy:
 		req.Kind = RequestDeploy

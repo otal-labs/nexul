@@ -123,6 +123,7 @@ func (s *Service) upsertBranchDeployment(ctx context.Context, base *Stack, rule 
 			ProjectID:     base.ProjectID,
 			Name:          name,
 			Machine:       base.Machine,
+			BuildMachine:  base.BuildMachine,
 			Strategy:      base.Strategy,
 			ComposePath:   base.ComposePath,
 			Env:           rule.ApplyOverrides(base.Env),
@@ -143,7 +144,7 @@ func (s *Service) upsertBranchDeployment(ctx context.Context, base *Stack, rule 
 	existing.ComposePath = base.ComposePath
 	existing.Env = rule.ApplyOverrides(base.Env)
 	existing.DockerNetwork = rule.DockerNetwork
-	existing.BuildSource = base.BuildSource
+	existing.BuildSource, existing.BuildMachine = base.BuildSource, base.BuildMachine
 	updated, err := s.UpdateStack(ctx, *existing)
 	if err != nil {
 		return nil, fmt.Errorf("update branch deployment %s: %w", name, err)

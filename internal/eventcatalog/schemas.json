@@ -3694,7 +3694,11 @@
       },
       "stack_id": {
         "type": "string",
-        "description": "The deploying stack's id, sent with new_volumes."
+        "description": "The deploying stack's id, sent with new_volumes and build_on."
+      },
+      "build_on": {
+        "type": "string",
+        "description": "The machine that builds the images, when that is not the one the stack runs on."
       },
       "network": {
         "type": "string"
@@ -11965,6 +11969,10 @@
           "machine": {
             "type": "string"
           },
+          "build_machine": {
+            "type": "string",
+            "description": "The machine that builds its images, when that is not the one it runs on."
+          },
           "strategy": {
             "type": "string"
           },
@@ -12331,6 +12339,10 @@
           },
           "machine": {
             "type": "string"
+          },
+          "build_machine": {
+            "type": "string",
+            "description": "The machine that builds its images, when that is not the one it runs on."
           },
           "strategy": {
             "type": "string"

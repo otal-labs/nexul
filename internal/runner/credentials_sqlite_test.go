@@ -99,6 +99,16 @@ func (e *recordingExecutor) SleepStack(context.Context, string, string) error { 
 
 func (e *recordingExecutor) WakeStack(context.Context, runner.Frame) error { return nil }
 
+func (e *recordingExecutor) BuildImages(context.Context, runner.DeployRequestedEvent, string, func(runner.Frame)) ([]runner.ImageTag, error) {
+	return nil, nil
+}
+
+func (e *recordingExecutor) DropImages(context.Context, []runner.ImageTag) {}
+
+func (e *recordingExecutor) SaveImages(context.Context, []runner.ImageTag, io.Writer) error {
+	return nil
+}
+
 func (e *recordingExecutor) Upgrade(context.Context, runner.Frame, func(runner.Frame) error) error {
 	return nil
 }

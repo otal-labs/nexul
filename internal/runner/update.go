@@ -39,8 +39,11 @@ func (c *Client) jobFinished(id string) {
 	}
 }
 
-// jobRunning reports whether a job or a teardown runs, a cancelled job that has not returned included. Callers hold c.mu.
+// jobRunning reports whether a job, a teardown or a build for another machine runs, a cancelled job that has not returned included. Callers hold c.mu.
 func (c *Client) jobRunning() bool {
+	if len(c.imageBuilds) > 0 {
+		return true
+	}
 	if c.jobDone == nil {
 		return c.job != nil
 	}
