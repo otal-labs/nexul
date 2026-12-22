@@ -20,7 +20,7 @@ import (
 const compactMarker = "compaction-tried"
 
 // compactScratch is the folder beside the database that a compaction writes its temporary files in.
-const compactScratch = "compacting"
+const compactScratch = ".nexul-compacting"
 
 // compaction is when a start rewrites the database without its free pages.
 type compaction struct {
@@ -152,7 +152,7 @@ func writeSpeed(dir string) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	chunk := make([]byte, 4<<20)
+	chunk := make([]byte, 1<<20)
 	_, _ = rand.Read(chunk) // random, so a disk that compresses gains nothing
 	at, wrote := time.Now(), 0
 	for wrote < 32<<20 && time.Since(at) < time.Second {

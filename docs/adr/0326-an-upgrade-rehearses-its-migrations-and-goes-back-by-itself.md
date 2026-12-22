@@ -53,7 +53,9 @@ Neither the systemd unit nor the image sets a limit of its own. Every start chec
 copy, for the log beside the database and for 1 GB more. The copy goes to a folder beside the database, not to SQLite's
 own choice, since `/tmp` may be memory that a container's limit counts; the server uses SQLite's choice again before it
 serves. A file in the backups folder marks a try until it has done its work, so one that was killed, that failed or that
-found the disk too slow is not begun again for a week, or until the next upgrade. None of this fails a start: each reason is one line in the log.
+found the disk too slow is not begun again for a week, or until the next upgrade. A disk that is fast for a second and
+slow afterwards, such as a cloud disk with burst credits, can still hold a start for minutes, and the start then
+succeeds. None of this fails a start: each reason is one line in the log.
 `TestDatabaseFiles_KilledAtAnyStep_LoseNoDatabaseAndStartAgain` kills such a start before every system call that
 changes a file.
 
