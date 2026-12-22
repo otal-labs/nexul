@@ -461,11 +461,12 @@ describe("requests a session sends", () => {
     }
   });
 
-  // A moved ticket's old key may soon name another ticket, so only a thread linking it rereads.
+  // A moved ticket's old key may soon name another ticket, so a thread linking it rereads; the unread counts always do,
+  // since the ticket's own thread may now count in another workspace.
   test.each([
-    ["tk-7", ["/api/chat/conversations/c1/messages?limit=100"]],
-    ["tk-other", []],
-  ])("a ticket moving project (%s) rereads only the threads that link it", async (ticketId, expected) => {
+    ["tk-7", ["/api/chat/conversations/c1/messages?limit=100", unreadPath]],
+    ["tk-other", [unreadPath]],
+  ])("a ticket moving project (%s) rereads the unread counts and only the threads that link it", async (ticketId, expected) => {
     const THREAD = "/api/chat/conversations/c1/messages?limit=100";
     const saved = responses[THREAD];
     responses[THREAD] = (saved as Message[]).map((m) => (m.id === "m7" ? { ...m, ticket_id: "tk-7", ticket_key: "OLD-4", ticket_title: "Ticket 7" } : m));
@@ -476,7 +477,7 @@ describe("requests a session sends", () => {
         dispatch(client)({ topic: "ticket.project_changed", type: "event", payload: { ticket_id: ticketId, project_id: "p-2", previous_project_id: "p-1" } }),
       );
 
-      expect(gets.filter((path) => path.startsWith("/api/chat/"))).toEqual(expected);
+      expect(gets.filter((path) => path.startsWith("/api/chat/")).sort()).toEqual(expected);
     } finally {
       responses[THREAD] = saved;
     }

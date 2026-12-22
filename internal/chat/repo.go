@@ -40,12 +40,14 @@ type ReviewFolders interface {
 	ReviewRequired(ctx context.Context, docID string) (bool, error)
 }
 
+// ConversationEvent builds an event about a new conversation from the row as written, called inside its transaction.
+type ConversationEvent func(Conversation) eventbus.OutboxEvent
+
 // Repo is the consumer-side persistence contract for chat; mutations carry outbox events.
 type Repo interface {
 	// CreateConversation surfaces a duplicate channel/thread as ErrConflict; callers re-fetch instead of failing.
-	// ThreadWorkspace is the workspace c belongs in: that of the ticket, doc or project it is a thread of, else c's own.
-	ThreadWorkspace(ctx context.Context, c *Conversation) (string, error)
-	CreateConversation(ctx context.Context, c *Conversation, participantIDs []string, evts ...eventbus.OutboxEvent) error
+	// A thread is written into the workspace of the ticket, doc or project it is about, which c then names.
+	CreateConversation(ctx context.Context, c *Conversation, participantIDs []string, evts ...ConversationEvent) error
 	GetConversation(ctx context.Context, id string) (*Conversation, error)
 	// RenameConversation surfaces a duplicate channel name as ErrConflict, the same as CreateConversation.
 	RenameConversation(ctx context.Context, id, name string, at time.Time, evts ...eventbus.OutboxEvent) error

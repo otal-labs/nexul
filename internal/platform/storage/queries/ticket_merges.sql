@@ -43,9 +43,10 @@ SELECT id FROM statuses WHERE project_id = ? AND kind = 'done' ORDER BY position
 SELECT id FROM conversations WHERE ticket_id = ?;
 
 -- name: CopyTicketThread :exec
--- The survivor's thread when it had none: the folded thread's workspace, kind and creator.
+-- The survivor's thread when it had none: its own project's workspace, the folded thread's kind and creator.
 INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at)
-SELECT sqlc.arg(id), workspace_id, kind, sqlc.arg(ticket_id), created_by, sqlc.arg(at), sqlc.arg(at) FROM conversations WHERE conversations.id = sqlc.arg(from_id);
+SELECT sqlc.arg(id), COALESCE((SELECT p.workspace_id FROM tickets t JOIN projects p ON p.id = t.project_id WHERE t.id = sqlc.arg(ticket_id)), c.workspace_id),
+       c.kind, sqlc.arg(ticket_id), c.created_by, sqlc.arg(at), sqlc.arg(at) FROM conversations c WHERE c.id = sqlc.arg(from_id);
 
 -- name: MoveThreadMessages :many
 UPDATE messages SET conversation_id = sqlc.arg(to_id) WHERE conversation_id = sqlc.arg(from_id) RETURNING id;

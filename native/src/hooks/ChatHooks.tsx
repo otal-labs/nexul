@@ -79,6 +79,8 @@ const unreadQuery = defineQuery({
       },
     },
     "chat.message.deleted": "all",
+    // A moved ticket's thread counts in the workspace it moves to; the frame names projects only, so every count rereads.
+    "ticket.project_changed": "all",
   },
 });
 

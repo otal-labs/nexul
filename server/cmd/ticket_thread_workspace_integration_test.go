@@ -56,6 +56,10 @@ func TestTicketThread_IsInItsTicketsWorkspace(t *testing.T) {
 		opened, err := f.svc.chatSvc.GetOrCreateTicketThread(owner, wsDefault, tk.ID, uOwner)
 		require.NoError(t, err)
 		assert.Equal(t, globex.ID, opened.WorkspaceID)
+		var told string
+		require.NoError(t, f.db.QueryRow(`SELECT json_extract(payload, '$.conversation.workspace_id') FROM outbox
+			WHERE topic = ? AND json_extract(payload, '$.conversation.id') = ?`, chat.TopicConversationCreated, opened.ID).Scan(&told))
+		assert.Equal(t, globex.ID, told, "the workspace whose automations hear it opened")
 		requireIn(t, globex.ID, tk.ID)
 	})
 }

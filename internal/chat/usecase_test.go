@@ -39,7 +39,6 @@ type fakeRepo struct {
 	audits        []string
 
 	createConversationErr error
-	threadWorkspaceErr    error
 	createMessageErr      error
 	updateMessageErr      error
 	deleteMessageErr      error
@@ -60,11 +59,7 @@ func newFakeRepo() *fakeRepo {
 	}
 }
 
-func (f *fakeRepo) ThreadWorkspace(_ context.Context, c *Conversation) (string, error) {
-	return c.WorkspaceID, f.threadWorkspaceErr
-}
-
-func (f *fakeRepo) CreateConversation(_ context.Context, c *Conversation, participantIDs []string, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) CreateConversation(_ context.Context, c *Conversation, participantIDs []string, evts ...ConversationEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.createConversationErr != nil {
@@ -82,7 +77,9 @@ func (f *fakeRepo) CreateConversation(_ context.Context, c *Conversation, partic
 		set[uid] = true
 	}
 	f.participants[c.ID] = set
-	f.events = append(f.events, evts...)
+	for _, evt := range evts {
+		f.events = append(f.events, evt(*c))
+	}
 	return nil
 }
 
@@ -1113,13 +1110,6 @@ func TestGetOrCreateInterviewThread(t *testing.T) {
 		repo.createConversationErr = errors.New("disk full")
 		_, err := newTestService(repo).GetOrCreateInterviewThread(context.Background(), "w-1", "p-1", "u-1")
 		require.ErrorContains(t, err, "disk full")
-	})
-	t.Run("a workspace that cannot be read opens no thread", func(t *testing.T) {
-		repo := newFakeRepo()
-		repo.threadWorkspaceErr = errors.New("db down")
-		_, err := newTestService(repo).GetOrCreateInterviewThread(context.Background(), "w-1", "p-1", "u-1")
-		require.ErrorContains(t, err, "db down")
-		assert.Empty(t, repo.conversations)
 	})
 }
 

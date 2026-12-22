@@ -166,9 +166,13 @@ export const chatFollower: LiveFollower = {
   "chat.message.updated": followMessage,
   "ticket.updated": ({ ticket }: { ticket: { id: string; title: string } }, { client }) => renameCachedTicket(client, ticket.id, ticket.title),
   "ticket.deleted": ({ id }: { id: string }, { client }) => renameCachedTicket(client, id, undefined),
-  // A moved ticket's old key may soon name another ticket, so the threads linking it reread its new key.
+  // A moved ticket's old key may soon name another ticket, so the threads linking it reread its new key. Its own thread
+  // counts in the workspace it moves to; the frame names projects only, so every workspace's counts reread.
   "ticket.project_changed": ({ ticket_id: id }: { ticket_id: string }, { client }) =>
-    refetchHolding<Message[]>(client, [getChatMessagesKey], (list) => list.some((m) => m.ticket_id === id)),
+    Promise.all([
+      refetchHolding<Message[]>(client, [getChatMessagesKey], (list) => list.some((m) => m.ticket_id === id)),
+      client.invalidateQueries({ queryKey: [getChatUnreadKey] }),
+    ]),
   "chat.message.deleted": ({ conversation_id: conversationId, message_id: messageId, deleted_at: deletedAt, workspace_id: workspaceId }: MessageDeletedPayload, { client }) => {
     markCachedMessageDeleted(client, conversationId, messageId, deletedAt);
     return refetchUnread(client, [workspaceId, ...holdingWorkspaces(client, conversationId)]);
