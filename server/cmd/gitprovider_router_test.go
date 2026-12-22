@@ -125,6 +125,13 @@ func TestGitProviderRouter_ResolvesCorrectConnectorPerRepo(t *testing.T) {
 	_, err = router.GetRepo(t.Context(), "acme", "widgets")
 	assert.ErrorContains(t, err, "connector github has no live token: credentials revoked")
 	assert.Len(t, seen, 1, "nothing is asked of a host without a token")
+
+	tokens.errs = map[string]error{"github": fmt.Errorf("get credentials github: %w", apperrs.ErrNotFound)}
+	_, err = router.GetRepo(t.Context(), "acme", "widgets")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	var coded *apperrs.Coded
+	require.ErrorAs(t, err, &coded, "an instance nobody connected is told apart from a missing pull request")
+	assert.Equal(t, "git_host_not_connected", coded.Code)
 }
 
 func TestGitProviderRouter_BadBaseURLFailsClearly(t *testing.T) {

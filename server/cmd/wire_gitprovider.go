@@ -273,6 +273,10 @@ func (g gitProviderRouter) resolve(ctx context.Context, owner, name string) (git
 // resolveConnector builds a fresh GitProvider for connectorID directly, skipping the per-repo workspace lookup.
 func (g gitProviderRouter) resolveConnector(ctx context.Context, connectorID string) (gitprovider.GitProvider, error) {
 	token, err := g.connectors.AccessToken(ctx, connectorID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		// Nobody connected it yet, which an app says in its own words by this code.
+		return nil, apperrs.WithCode("git_host_not_connected", fmt.Errorf("connector %s is not connected: %w", connectorID, err))
+	}
 	if err != nil {
 		return nil, fmt.Errorf("connector %s has no live token: %w", connectorID, err)
 	}
