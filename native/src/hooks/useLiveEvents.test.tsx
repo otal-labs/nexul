@@ -155,7 +155,7 @@ describe("dispatch", () => {
     ["meeting.replied", { meeting_id: "rec-1", workspace_id: "ws-1" }, [getMeetingKey]],
     ["doc.updated", { doc: { id: "rec-1", title: "Spec", version: 2 } }, [getDocKey]],
     ["doc.trashed", { id: "rec-1", project_id: "p-1", purge_at: "2027-01-09T00:00:00Z" }, [getDocKey]],
-    ["doc.restored", { doc: { id: "rec-1", project_id: "p-1" }, folder_gone: false }, [getDocKey]],
+    ["doc.restored", { doc: { id: "rec-1", project_id: "p-1" }, folder_gone: false }, [getDocKey, getDocClarificationKey]],
     ["doc.clarification.answer_saved", { doc: { id: "rec-1", project_id: "p-1", title: "Spec" }, round: 1, question_id: "q-1" }, [getDocClarificationKey]],
     ["doc.change_proposed", { doc: { id: "rec-1", project_id: "p-1", title: "Spec" }, change_request_id: "cr-1", state: "open", proposed_by: "u1" }, [getDocChangeRequestsKey]],
     ["doc.change_accepted", { doc: { id: "rec-1", project_id: "p-1", title: "Spec" }, change_request_id: "cr-1", state: "accepted", proposed_by: "u1" }, [getDocChangeRequestsKey]],

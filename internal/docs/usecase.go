@@ -659,10 +659,19 @@ func (s *Service) LockForPlay(ctx context.Context, id string) (bool, error) {
 
 func (s *Service) persistLocked(ctx context.Context, d *Doc, locked bool) error {
 	d.Locked = locked
-	if err := s.repo.SetLocked(ctx, d.ID, locked, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: *d, ActorID: actorID(ctx), LockChanged: true}}); err != nil {
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: *d, ActorID: actorID(ctx), LockChanged: true}}
+	if err := s.repo.SetLocked(ctx, d.ID, locked, unlessTrashed(d, evt)...); err != nil {
 		return fmt.Errorf("lock doc %s: %w", d.ID, err)
 	}
 	return nil
+}
+
+// unlessTrashed keeps a doc in the trash silent, since an event names it (ADR 0248); doc.restored brings what changed.
+func unlessTrashed(d *Doc, evts ...eventbus.OutboxEvent) []eventbus.OutboxEvent {
+	if d.DeletedAt != nil {
+		return nil
+	}
+	return evts
 }
 
 // Locked reports whether a doc refuses edits; the collab relay asks per update, having checked access at join.

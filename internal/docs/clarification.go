@@ -418,9 +418,10 @@ func (s *Service) OpenRound(ctx context.Context, docID, starterID, trailID strin
 }
 
 // EndRound ends the round trailID opened, at any end of its run: it unlocks the doc if the run locked it, and removes
-// a round that asked nothing and found no gaps. A round already ended is left as it is.
+// a round that asked nothing and found no gaps. A round already ended is left as it is. A doc deleted during the run is
+// ended too, in the trash, or its restore would bring it back locked with a round that runs for ever.
 func (s *Service) EndRound(ctx context.Context, docID, trailID string) error {
-	d, err := s.repo.GetByID(ctx, docID)
+	d, err := s.repo.GetOrTrashed(ctx, docID)
 	if err != nil {
 		return fmt.Errorf("get doc %s: %w", docID, err)
 	}
@@ -446,12 +447,12 @@ func (s *Service) endRound(ctx context.Context, d *Doc, r *ClarificationRound, k
 	evt := roundEvent(TopicClarificationRoundEnded, d, r, r.StartedBy)
 	if len(r.Questions) == 0 && r.NoGapsAt == nil {
 		evt.Payload = ClarificationRoundEvent{Doc: docRef(d), Round: r.Round, StartedBy: r.StartedBy, ActorID: r.StartedBy, Removed: true}
-		if err := s.repo.DeleteClarificationRound(ctx, d.ID, r.Round, evt); err != nil {
+		if err := s.repo.DeleteClarificationRound(ctx, d.ID, r.Round, unlessTrashed(d, evt)...); err != nil {
 			return fmt.Errorf("remove empty round %d of doc %s: %w", r.Round, d.ID, err)
 		}
 		return nil
 	}
-	if err := s.repo.SaveClarification(ctx, []*ClarificationRound{r}, nil, evt); err != nil {
+	if err := s.repo.SaveClarification(ctx, []*ClarificationRound{r}, nil, unlessTrashed(d, evt)...); err != nil {
 		return fmt.Errorf("end round %d of doc %s: %w", r.Round, d.ID, err)
 	}
 	return nil

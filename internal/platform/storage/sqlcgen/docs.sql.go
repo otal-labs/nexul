@@ -180,6 +180,33 @@ func (q *Queries) GetDoc(ctx context.Context, id string) (Doc, error) {
 	return i, err
 }
 
+const getDocOrTrashed = `-- name: GetDocOrTrashed :one
+SELECT id, title, body, version, created_at, updated_at, archived, body_md, project_id, created_by, locked, folder_id, snippet, deleted_at, deleted_by FROM docs WHERE id = ?
+`
+
+func (q *Queries) GetDocOrTrashed(ctx context.Context, id string) (Doc, error) {
+	row := q.db.QueryRowContext(ctx, getDocOrTrashed, id)
+	var i Doc
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Body,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Archived,
+		&i.BodyMd,
+		&i.ProjectID,
+		&i.CreatedBy,
+		&i.Locked,
+		&i.FolderID,
+		&i.Snippet,
+		&i.DeletedAt,
+		&i.DeletedBy,
+	)
+	return i, err
+}
+
 const getDocVersion = `-- name: GetDocVersion :one
 SELECT doc_id, version, title, body, name, author_id, editor_ids, via, created_at FROM doc_versions WHERE doc_id = ? AND version = ?
 `
