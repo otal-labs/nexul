@@ -228,6 +228,57 @@ func TestImport_ReImport_UpdatesObservedFactsWithoutDuplicating(t *testing.T) {
 	assert.Equal(t, "nginx:1.26", svcsAfter[0].Image)
 }
 
+// A machine is shared by projects, so what another project's stack has there is never taken into this one, by the stack's
+// name or by a container's, and a refused import leaves nothing behind.
+func TestImport_TakesNothingAnotherProjectHas(t *testing.T) {
+	project := func(project string, names ...string) ImportStackGroup {
+		return ImportStackGroup{Project: project, Containers: names}
+	}
+	tests := []struct {
+		name string
+		req  ImportRequest
+		want error
+	}{
+		{"its stack's name", ImportRequest{Stacks: []ImportStackGroup{project("free", "free-1"), project("api", "new-1")}}, apperrs.ErrConflict},
+		{"its stack's name, by a lone container", ImportRequest{Standalone: []string{"api"}}, apperrs.ErrConflict},
+		{"its container, in a stack of another name", ImportRequest{Stacks: []ImportStackGroup{project("mine", "api-web-1")}}, apperrs.ErrConflict},
+		{"its container, alone", ImportRequest{Standalone: []string{"api-web-1"}}, apperrs.ErrConflict},
+		{"its container, as a gateway", ImportRequest{Gateways: []string{"api-web-1"}}, apperrs.ErrConflict},
+		{"the instance's gateway, into a project", ImportRequest{Standalone: []string{"edge"}}, apperrs.ErrConflict},
+		{"the instance's gateway, as a gateway again", ImportRequest{Gateways: []string{"edge"}}, nil},
+		{"its own container and stack again", ImportRequest{Stacks: []ImportStackGroup{project("own", "own-1")}}, nil},
+		{"the names another machine's stack has", ImportRequest{Stacks: []ImportStackGroup{project("far", "far-1")}}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, stacks, containers := newImportTestService(nil)
+			for _, st := range []Stack{
+				{ID: "s-api", ProjectID: "proj-2", Name: "api", Slug: "api", Machine: "prod"}, {ID: "s-edge", Name: "edge", Slug: "edge", Machine: "prod"},
+				{ID: "s-own", ProjectID: "proj-1", Name: "own", Slug: "own", Machine: "prod"}, {ID: "s-far", ProjectID: "proj-2", Name: "far", Slug: "far", Machine: "staging"},
+			} {
+				require.NoError(t, stacks.Create(t.Context(), &st))
+			}
+			for stack, name := range map[string]string{"s-api": "api-web-1", "s-edge": "edge", "s-own": "own-1", "s-far": "far-1"} {
+				require.NoError(t, containers.Upsert(t.Context(), &Container{ID: "c-" + name, StackID: stack, Name: name, ContainerName: name}))
+			}
+			tt.req.ProjectID = "proj-1"
+
+			_, err := s.Import(t.Context(), "m-1", tt.req)
+
+			require.ErrorIs(t, err, tt.want)
+			if tt.want == nil {
+				return
+			}
+			all, err := stacks.ListByProject(t.Context(), "")
+			require.NoError(t, err)
+			assert.Len(t, all, 4, "no stack is made before the refusal")
+			theirs, err := containers.ListByStack(t.Context(), "s-api")
+			require.NoError(t, err)
+			assert.Len(t, theirs, 1)
+		})
+	}
+}
+
 func TestImport_MissingProjectID_ReturnsInvalid(t *testing.T) {
 	s, _, _ := newImportTestService(nil)
 	_, err := s.Import(context.Background(), "m-1", ImportRequest{})

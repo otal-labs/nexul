@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -157,6 +158,10 @@ func (s *Service) Import(ctx context.Context, machineID string, req ImportReques
 		byName[c.Name] = c
 	}
 
+	if err := s.requireUnclaimed(ctx, machineName, req); err != nil {
+		return nil, err
+	}
+
 	stacks := make([]*Stack, 0, len(req.Stacks)+len(req.Standalone))
 	for _, group := range req.Stacks {
 		stack, err := s.importStack(ctx, req.ProjectID, machineName, group.Project, group.Containers, byName)
@@ -204,6 +209,66 @@ func (s *Service) requireImport(ctx context.Context, machineID string, req Impor
 		return err
 	}
 	return s.gate.RequireAnywhere(ctx, permissions.DNSWrite)
+}
+
+// requireUnclaimed refuses a selection that names a stack or a container another project has on the machine, before
+// anything is written: a slug is unique per machine, whatever the project, and joining theirs would hand it over. A
+// gateway may join the instance's own stack. A stack the caller already has there still takes stacks:write on it.
+func (s *Service) requireUnclaimed(ctx context.Context, machineName string, req ImportRequest) error {
+	bySlug, byContainer, err := s.claimsOn(ctx, machineName)
+	if err != nil {
+		return err
+	}
+	picks := slices.Clone(req.Stacks)
+	for _, name := range slices.Concat(req.Standalone, req.Gateways) {
+		picks = append(picks, ImportStackGroup{Project: name, Containers: []string{name}})
+	}
+	firstGateway := len(req.Stacks) + len(req.Standalone)
+	for i, pick := range picks {
+		foreign := func(st *Stack) bool {
+			return st != nil && st.ProjectID != req.ProjectID && (i < firstGateway || st.ProjectID != "")
+		}
+		holder := bySlug[Slug(pick.Project, dnsLabelMaxLen)]
+		if foreign(holder) {
+			return fmt.Errorf("%w: a stack outside this project is named %q on %s already", apperrs.ErrConflict, pick.Project, machineName)
+		}
+		if j := slices.IndexFunc(pick.Containers, func(name string) bool { return foreign(byContainer[name]) }); j >= 0 {
+			return fmt.Errorf("%w: container %q on %s belongs to a stack outside this project", apperrs.ErrConflict, pick.Containers[j], machineName)
+		}
+		if holder == nil {
+			continue
+		}
+		if err := s.requireStack(ctx, holder, permissions.StacksWrite); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// claimsOn is every stack on the machine, by its slug and by the names of the containers it tracks.
+func (s *Service) claimsOn(ctx context.Context, machineName string) (bySlug, byContainer map[string]*Stack, err error) {
+	stacks, err := s.stacks.ListByProject(ctx, "")
+	if err != nil {
+		return nil, nil, fmt.Errorf("list stacks on %s: %w", machineName, err)
+	}
+	bySlug, byContainer = map[string]*Stack{}, map[string]*Stack{}
+	byID, stackIDs := map[string]*Stack{}, []string{}
+	for _, st := range stacks {
+		if st.Machine == machineName {
+			bySlug[st.Slug], byID[st.ID] = st, st
+			stackIDs = append(stackIDs, st.ID)
+		}
+	}
+	rows, err := s.services.ListByStacks(ctx, stackIDs)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list containers on %s: %w", machineName, err)
+	}
+	for _, r := range rows {
+		if r.ContainerName != "" {
+			byContainer[r.ContainerName] = byID[r.StackID]
+		}
+	}
+	return bySlug, byContainer, nil
 }
 
 // adoptGateway turns a ticked cloudflared container into a dns gateway with one exposure per routed hostname.
