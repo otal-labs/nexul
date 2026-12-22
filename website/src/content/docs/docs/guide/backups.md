@@ -100,7 +100,7 @@ If `data/backups/` is on another disk, that disk needs room for one more copy of
 
 The restored instance writes under a new id and lists every earlier backup as **Found**. So the same steps are safe as a drill on a second machine while the original still runs: neither overwrites nor deletes the other's backups, even in one folder.
 
-A gateway or exposure that was [on trial](/docs/guide/topology-and-dns/#changes-on-trial) when the backup was taken counts as kept in the restored instance, whose own countdown would otherwise undo a change someone has kept since. Delete it there if you don't want it. Other work that was waiting in the backup, such as webhook deliveries and mail, still goes out from the restored instance.
+A gateway or exposure that was [on trial](/docs/guide/topology-and-dns/#changes-on-trial) when the backup was taken counts as kept in the restored instance, whose own countdown would otherwise undo a change someone has kept since; its audit log has a row for each. Delete it there if you don't want it. Other work that was waiting in the backup, such as webhook deliveries and mail, still goes out from the restored instance.
 
 ## Stop or remove
 

@@ -365,14 +365,33 @@ func (q *Queries) JoinTrial(ctx context.Context, arg JoinTrialParams) (int64, er
 	return result.RowsAffected()
 }
 
-const keepOpenTrials = `-- name: KeepOpenTrials :exec
-UPDATE dns_trials SET state = 'confirmed', settled_at = ? WHERE state IN ('pending', 'reverting')
+const keepOpenTrials = `-- name: KeepOpenTrials :many
+UPDATE dns_trials SET state = 'confirmed', settled_at = ? WHERE state IN ('pending', 'reverting') RETURNING id
 `
 
-// In a restored copy, before a server opens it: nobody settled these there, so settled_by stays empty.
-func (q *Queries) KeepOpenTrials(ctx context.Context, settledAt int64) error {
-	_, err := q.db.ExecContext(ctx, keepOpenTrials, settledAt)
-	return err
+// In a restored copy, before a server opens it: nobody settled these there, so settled_by stays empty. The copy may be
+// on an older schema, so it returns no column added since.
+func (q *Queries) KeepOpenTrials(ctx context.Context, settledAt int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, keepOpenTrials, settledAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const keepPendingTrials = `-- name: KeepPendingTrials :many

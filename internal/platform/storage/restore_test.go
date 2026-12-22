@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -654,6 +655,46 @@ func TestApplyPendingRestore_ChangesOnTrialInTheCopy_AreKeptAndNeverReverted(t *
 		require.NoError(t, err)
 		assert.Equal(t, want, trial.State, id)
 	}
+	assert.Equal(t, []string{"system: dns trial kept by a restore half undone", "system: dns trial kept by a restore waiting"}, trialAudit(t, db))
+	var offChain int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action LIKE 'dns trial%' AND chain_hash IS NULL`).Scan(&offChain))
+	assert.Zero(t, offChain)
+}
+
+// trialAudit is the audit log's rows about trials, by what they say.
+func trialAudit(t *testing.T, db *sql.DB) []string {
+	t.Helper()
+	rows, err := db.QueryContext(t.Context(), `SELECT actor_type || ': ' || action FROM audit_log WHERE action LIKE 'dns trial%' ORDER BY action`)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, rows.Close()) }()
+	var out []string
+	for rows.Next() {
+		var action string
+		require.NoError(t, rows.Scan(&action))
+		out = append(out, action)
+	}
+	require.NoError(t, rows.Err())
+	return out
+}
+
+// The swap writes to the copy before any migration of this release has run on it.
+func TestApplyPendingRestore_ACopyFromTheReleaseThatBroughtTrials_KeepsThem(t *testing.T) {
+	t.Parallel()
+	old := migrateBefore(t, "0263")
+	_, err := old.ExecContext(t.Context(), `INSERT INTO dns_trials (id, exposure_id, label, state, deadline, created_at) VALUES ('waiting', 'e1', 'shop.example.com', 'pending', 1700000060, 1700000000)`)
+	require.NoError(t, err)
+	src := dbFile(t, old)
+	require.NoError(t, old.Close())
+	live := placeDB(t, "live")
+	stageUnchecked(t, live, src)
+
+	_, err = ApplyPendingRestore(t.Context(), unlocked(live), filepath.Join(filepath.Dir(live), "backups"))
+
+	require.NoError(t, err)
+	db, err := OpenDB(live)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, db.Close()) }()
+	assert.Equal(t, []string{"system: dns trial kept by a restore waiting"}, trialAudit(t, db))
 }
 
 // A backup can be older than either table.

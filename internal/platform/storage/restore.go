@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/backups"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/osfile"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
@@ -396,6 +397,21 @@ func swapIn(staged, dbPath string) error {
 	return syncDir(filepath.Dir(dbPath))
 }
 
+// keepTrials ends every DNS trial still open as kept, each with its audit row, as every trial's end has.
+func keepTrials(ctx context.Context, q *sqlcgen.Queries, at time.Time) error {
+	kept, err := q.KeepOpenTrials(ctx, at.Unix())
+	if err != nil {
+		return err
+	}
+	for _, id := range kept {
+		row := sqlcgen.AppendAuditParams{ID: ids.New(), ActorType: "system", Action: "dns trial kept by a restore " + id, CreatedAt: at.Unix()}
+		if err := appendAudit(ctx, q, row, false); err != nil {
+			return fmt.Errorf("audit trial %s kept: %w", id, err)
+		}
+	}
+	return nil
+}
+
 // disown makes the restored database an instance of its own before any server opens it. The copy carries its source's
 // id, its backup rows and the DNS changes that were on trial when it was taken, and the source may still be running, as
 // in a restore drill on a second machine. So it gets a new instance id and every backup row is found, or the two would
@@ -427,7 +443,7 @@ func disown(ctx context.Context, dbPath string) (err error) {
 		err = errors.Join(q.SetBackupInstanceID(ctx, id), q.MarkBackupsFound(ctx))
 	}
 	if hasTrials {
-		err = errors.Join(err, q.KeepOpenTrials(ctx, time.Now().Unix()))
+		err = errors.Join(err, keepTrials(ctx, q, time.Now()))
 	}
 	if err != nil {
 		return errors.Join(fmt.Errorf("disown the restored database: %w", err), tx.Rollback())
