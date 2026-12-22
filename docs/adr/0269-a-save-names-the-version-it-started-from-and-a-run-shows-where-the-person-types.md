@@ -23,10 +23,9 @@ Decision: a save may name what it started from, and is refused with a conflict (
   at once from one read leave exactly one landing whether or not anyone has the ticket open; `ticket_update` also
   checks it once before its first step, so a stale call takes no claim either. A live edit counts once the editor
   has sent it: the room's commits write the ticket. Typing the editor has not sent yet is not seen, and the reset that
-  follows the write drops it, as before (ADR 0109). Tickets have no revision counter and `updated_at` is whole
-  seconds, so when the ticket's previous save fell in the same second as the read, a save made after the read gets
-  through. A revision counter bumped by every ticket write is the follow-up; description versions cannot stand in,
-  since live-room commits and title-only saves write none.
+  follows the write drops it, as before (ADR 0109). `updated_at` is whole seconds, so
+  when the ticket's previous save fell in the same second as the read, a save made after the read gets through;
+  `expected_revision` closes that (ADR 0351).
 - **Opt in, never required.** Without the field a save behaves as before, so the phone app, imports, issue sync and
   every existing agent keep working. `edits` already fail when their find text no longer matches; the version check
   is the stronger guard for an agent that resends a whole body.

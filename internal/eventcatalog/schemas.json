@@ -13030,6 +13030,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -13084,6 +13088,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -13238,6 +13243,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -13292,6 +13301,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -13461,6 +13471,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -13515,6 +13529,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -13684,6 +13699,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -13738,6 +13757,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -13907,6 +13927,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -13961,6 +13985,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -14107,6 +14132,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -14161,6 +14190,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -14328,6 +14358,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -14382,6 +14416,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -14602,6 +14637,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -14656,6 +14695,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -14800,6 +14840,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -14854,6 +14898,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -15416,6 +15461,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -15470,6 +15519,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -15629,6 +15679,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -15683,6 +15737,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -15849,6 +15904,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -15903,6 +15962,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -16154,6 +16214,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -16208,6 +16272,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -16408,6 +16473,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -16462,6 +16531,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -16750,6 +16820,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -16804,6 +16878,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]
@@ -17095,6 +17170,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "revision": {
+            "type": "integer",
+            "description": "Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."
+          },
           "finished_at": {
             "type": "string",
             "format": "date-time"
@@ -17149,6 +17228,7 @@
           "priority",
           "created_at",
           "updated_at",
+          "revision",
           "labels",
           "assignee"
         ]

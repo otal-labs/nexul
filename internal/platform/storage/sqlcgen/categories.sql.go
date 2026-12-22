@@ -11,7 +11,7 @@ import (
 )
 
 const appendCategoryTicketsToUncategorized = `-- name: AppendCategoryTicketsToUncategorized :exec
-UPDATE tickets SET position = position + 1 + COALESCE((
+UPDATE tickets SET revision = revision + 1, position = position + 1 + COALESCE((
     SELECT MAX(o.position) FROM tickets o WHERE o.status = tickets.status AND o.category_id IS NULL), -1)
 WHERE tickets.category_id = ?1
 `

@@ -1168,7 +1168,7 @@ func (q *Queries) RepointTicketLink(ctx context.Context, arg RepointTicketLinkPa
 }
 
 const restoreTicketDoc = `-- name: RestoreTicketDoc :execrows
-UPDATE tickets SET doc_id = ?1 WHERE id = ?2 AND doc_id = ?3
+UPDATE tickets SET revision = revision + 1, doc_id = ?1 WHERE id = ?2 AND doc_id = ?3
 `
 
 type RestoreTicketDocParams struct {
@@ -1186,7 +1186,7 @@ func (q *Queries) RestoreTicketDoc(ctx context.Context, arg RestoreTicketDocPara
 }
 
 const restoreTicketPriority = `-- name: RestoreTicketPriority :execrows
-UPDATE tickets SET priority = ?1 WHERE id = ?2 AND priority = ?3
+UPDATE tickets SET revision = revision + 1, priority = ?1 WHERE id = ?2 AND priority = ?3
 `
 
 type RestoreTicketPriorityParams struct {
@@ -1205,7 +1205,7 @@ func (q *Queries) RestoreTicketPriority(ctx context.Context, arg RestoreTicketPr
 }
 
 const restoreTicketReporter = `-- name: RestoreTicketReporter :exec
-UPDATE tickets SET reporter_kind = ?, reporter_login = ?, reporter_automation_id = ?, reporter_automation_name = ?, reporter_source = ?
+UPDATE tickets SET revision = revision + 1, reporter_kind = ?, reporter_login = ?, reporter_automation_id = ?, reporter_automation_name = ?, reporter_source = ?
 WHERE id = ? AND reporter_kind = 'email'
 `
 
@@ -1231,7 +1231,7 @@ func (q *Queries) RestoreTicketReporter(ctx context.Context, arg RestoreTicketRe
 }
 
 const restoreTicketStatus = `-- name: RestoreTicketStatus :exec
-UPDATE tickets SET status = ?1, position = ?2, updated_at = ?3
+UPDATE tickets SET revision = revision + 1, status = ?1, position = ?2, updated_at = ?3
 WHERE id = ?4 AND status = ?5
 `
 
@@ -1269,7 +1269,7 @@ func (q *Queries) RetagTicketNotes(ctx context.Context, arg RetagTicketNotesPara
 }
 
 const setMergedTicketFields = `-- name: SetMergedTicketFields :exec
-UPDATE tickets SET priority = ?, doc_id = ?, reporter_kind = ?, reporter_login = ?, reporter_automation_id = ?,
+UPDATE tickets SET revision = revision + 1, priority = ?, doc_id = ?, reporter_kind = ?, reporter_login = ?, reporter_automation_id = ?,
   reporter_automation_name = ?, reporter_source = ?, updated_at = ? WHERE id = ?
 `
 

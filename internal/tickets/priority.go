@@ -31,6 +31,7 @@ func (s *Service) SetPriority(ctx context.Context, id, priority string) (*Ticket
 	updated := *current
 	updated.Priority = p
 	updated.UpdatedAt = s.now().UTC()
+	updated.Revision++
 	actor := ActorOf(ctx)
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Ticket: updated, ActorID: actor.UserID}}
 	if err := s.repo.UpdatePriority(ctx, id, p, s.changed(actor, FieldPriority, string(current.Priority), string(p)), evt); err != nil {

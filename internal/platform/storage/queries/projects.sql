@@ -83,5 +83,5 @@ UPDATE tickets SET
 WHERE tickets.id = sqlc.arg(id) AND tickets.project_id IS NOT sqlc.arg(project_id);
 
 -- name: MoveTicketProject :execrows
-UPDATE tickets SET project_id = ? WHERE id = ?;
+UPDATE tickets SET revision = revision + 1, project_id = ? WHERE id = ?;
 

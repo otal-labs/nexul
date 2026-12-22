@@ -425,7 +425,7 @@ func (q *Queries) ListProjectsByWorkspace(ctx context.Context, workspaceID strin
 }
 
 const moveTicketProject = `-- name: MoveTicketProject :execrows
-UPDATE tickets SET project_id = ? WHERE id = ?
+UPDATE tickets SET revision = revision + 1, project_id = ? WHERE id = ?
 `
 
 type MoveTicketProjectParams struct {

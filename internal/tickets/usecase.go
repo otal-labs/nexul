@@ -339,6 +339,7 @@ func (s *Service) Create(ctx context.Context, projectID, title, body, docID, dev
 		Priority:    opt.Priority,
 		CreatedAt:   now,
 		UpdatedAt:   now,
+		Revision:    1,
 	}
 	t.imported(opt.Import)
 	if opt.ViaMCP {
@@ -865,6 +866,7 @@ func (s *Service) SetType(ctx context.Context, id, typeID string) (*Ticket, erro
 	updated := *current
 	updated.TypeID = typeID
 	updated.UpdatedAt = s.now().UTC()
+	updated.Revision++
 	actor := ActorOf(ctx)
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Ticket: updated, ActorID: actor.UserID}}
 	if err := s.repo.UpdateType(ctx, id, typeID, s.changed(actor, FieldType, s.typeName(ctx, current.TypeID), s.typeName(ctx, typeID)), evt); err != nil {
@@ -904,6 +906,7 @@ func (s *Service) SetPerson(ctx context.Context, id string, role Role, login str
 	}
 	*heldLogin, *heldID = next.Login, next.ID
 	updated.UpdatedAt = s.now().UTC()
+	updated.Revision++
 	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: personTopic(role), Payload: PersonChangedEvent{
 		Ticket: updated, From: previous.Login, FromID: previous.ID, To: next.Login, ToID: next.ID, Actor: ActorOf(ctx),
 	}}}
@@ -940,12 +943,6 @@ func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Ed
 // UpdateTicket keeps title non-empty like Create; body may be cleared.
 func (s *Service) UpdateTicket(ctx context.Context, id, title, body string) (*Ticket, error) {
 	return s.updateTicket(ctx, id, &title, &body, 0, SaveGuard{})
-}
-
-// UpdateTicketFrom is UpdateTicket refused with a conflict when the ticket was saved after readAt, the updated_at the
-// caller read; a zero readAt skips the check (ADR 0269).
-func (s *Service) UpdateTicketFrom(ctx context.Context, id, title, body string, readAt time.Time) (*Ticket, error) {
-	return s.updateTicket(ctx, id, &title, &body, 0, SaveGuard{ReadAt: readAt})
 }
 
 // UpdateTicketGuarded is UpdateTicket refused with a conflict, inside the write, once the ticket moved on from guard. A
@@ -1005,6 +1002,8 @@ func (s *Service) titleChanged(ctx context.Context, current *Ticket, title *stri
 func (s *Service) saved(ctx context.Context, current *Ticket, body *string, updated *Ticket) SavedEvents {
 	return func(storedTitle, storedBody string) []eventbus.OutboxEvent {
 		updated.Title, updated.Body, updated.UpdatedAt = storedTitle, storedBody, s.now().UTC()
+		// One past the read, never the stored one: a write that landed between them was not seen, so the next save is refused.
+		updated.Revision = current.Revision + 1
 		evt := UpdatedEvent{Ticket: *updated, ActorID: ActorOf(ctx).UserID}
 		if body == nil {
 			return []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicUpdated, Payload: evt}}
@@ -1069,6 +1068,9 @@ func (s *Service) AddLabel(ctx context.Context, id, label string) (*Ticket, erro
 	}
 	updated := *current
 	updated.Labels = append(slices.Clone(current.Labels), label)
+	if !slices.Contains(current.Labels, label) {
+		updated.Revision++
+	}
 	evt := s.labelsChanged(ctx, updated, []string{label}, nil)
 	if err := s.repo.AddLabel(ctx, id, label, s.changed(ActorOf(ctx), FieldLabels, "", label), evt); err != nil {
 		return nil, fmt.Errorf("add label to ticket %s: %w", id, err)
@@ -1097,6 +1099,9 @@ func (s *Service) RemoveLabel(ctx context.Context, id, label string) (*Ticket, e
 	}
 	updated := *current
 	updated.Labels = labels
+	if len(labels) != len(current.Labels) {
+		updated.Revision++
+	}
 	evt := s.labelsChanged(ctx, updated, nil, []string{label})
 	if err := s.repo.RemoveLabel(ctx, id, label, s.changed(ActorOf(ctx), FieldLabels, label, ""), evt); err != nil {
 		return nil, fmt.Errorf("remove label from ticket %s: %w", id, err)
@@ -1296,6 +1301,7 @@ func (s *Service) SetPosition(ctx context.Context, id string, position int) (*Ti
 	updated.Position = position
 	// The row keeps seconds, so the frame carries what a fresh read shows.
 	updated.UpdatedAt = s.now().UTC().Truncate(time.Second)
+	updated.Revision++
 	moved := func(at Cell) eventbus.OutboxEvent {
 		return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicPositionChanged, Payload: PositionChangedEvent{
 			TicketID: current.ID, ProjectID: at.ProjectID, Status: at.Status, CategoryID: at.CategoryID, Position: position, UpdatedAt: updated.UpdatedAt, Actor: ActorOf(ctx),
@@ -1597,6 +1603,7 @@ func (s *Service) planMove(ctx context.Context, current *Ticket, to Status, acto
 	updated := *current
 	updated.Status = to
 	updated.UpdatedAt = s.now().UTC()
+	updated.Revision++
 	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicStatusChanged, Payload: StatusChangedEvent{Ticket: updated, From: current.Status, To: to, Actor: actor, RunID: runID}}}
 	for _, build := range extra {
 		evts = append(evts, build(updated))

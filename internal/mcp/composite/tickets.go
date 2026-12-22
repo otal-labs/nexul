@@ -80,6 +80,7 @@ type ticketResult struct {
 	Why         string           `json:"why,omitempty"`
 	CreatedAt   time.Time        `json:"created_at"`
 	UpdatedAt   time.Time        `json:"updated_at"`
+	Revision    int              `json:"revision"`
 	FinishedAt  *time.Time       `json:"finished_at,omitempty"`
 	Claim       *tickets.Claim   `json:"claim,omitempty"`
 }
@@ -147,7 +148,7 @@ func (n *names) ticket(ctx context.Context, t *tickets.Ticket) (ticketResult, er
 		StatusID: string(t.Status), Status: pn.statuses[string(t.Status)],
 		TypeID: t.TypeID, Type: pn.types[t.TypeID], CategoryID: t.CategoryID, Category: pn.categories[t.CategoryID],
 		Developer: t.Developer, DeveloperID: t.DeveloperID, Tester: t.Tester, TesterID: t.TesterID, DueOn: t.DueOn, Priority: t.Priority, Reporter: t.Reporter, Labels: t.Labels, DocID: t.DocID,
-		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, Claim: t.Claim,
+		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Revision: t.Revision, FinishedAt: t.FinishedAt, Claim: t.Claim,
 	}, nil
 }
 
