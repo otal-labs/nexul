@@ -9,6 +9,7 @@ import { useBoardStore } from "@/stores/boardStore";
 import type { BoardStatus } from "@/models/Status";
 import type { Ticket, TicketStatus } from "@/models/Ticket";
 import { renderWithClient, testClient } from "@/test/renderWithClient";
+import { makeTicket } from "@/test/makeTicket";
 
 // TicketCard fetches ticket types and label colors via TanStack Query hooks,
 // so every render needs a QueryClient ancestor. Empty-array responses are
@@ -65,26 +66,13 @@ const dropTargets = () =>
     .queryAllByRole("listitem")
     .map((item) => item.textContent ?? "");
 
-const ticket = (id: string, title: string, status: string, categoryId: string = ""): Ticket => ({
+const ticket = (id: string, title: string, status: string, categoryId: string = ""): Ticket => makeTicket({
   id,
   project_id: "p-1",
   category_id: categoryId,
-  type_id: "ticket-type-task",
   title,
-  body: "",
   status: status as TicketStatus,
-  position: 0,
-  number: 1,
-  doc_id: "",
   developer: "onik97",
-  tester: "",
-  developer_id: "",
-  tester_id: "",
-  reporter: { kind: "user", login: "onik97" },
-  due_on: "",
-  created_at: "2026-08-02T12:00:00Z",
-  updated_at: "2026-08-02T12:00:00Z",
-  labels: [],
 });
 
 const columns: BoardStatus[] = [

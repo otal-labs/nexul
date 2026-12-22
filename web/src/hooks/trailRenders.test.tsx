@@ -13,6 +13,7 @@ import type { RunFrame, Trail } from "@/models/Trail";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { renderWithClient, testClient } from "@/test/renderWithClient";
+import { makeTrail } from "@/test/makeTrail";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -39,7 +40,7 @@ const play: ListedPlay = {
   can_run: true,
 };
 
-const trail = (overrides: Partial<Trail>): Trail => ({
+const trail = (overrides: Partial<Trail>): Trail => makeTrail({
   id: "tr-mine",
   workspace_id: "ws-1",
   play_id: "play-1",
@@ -49,20 +50,8 @@ const trail = (overrides: Partial<Trail>): Trail => ({
   project_id: "p-1",
   conversation_id: "c-mine",
   starter_id: "u-1",
-  via: "web",
-  selected_memory_ids: [],
-  custom_instructions: "",
-  computer_id: "",
-  provider: "",
-  model: "",
-  harness_session_id: "",
   state: "done",
-  started_at: "2026-09-17T10:00:00Z",
   ended_at: "2026-09-17T10:05:00Z",
-  last_error: "",
-  failure_reason: "",
-  reply_message_id: "",
-  activity: [],
   ...overrides,
 });
 

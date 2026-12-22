@@ -12,6 +12,7 @@ import { useFetchTicketsByProject } from "@/hooks/TicketHooks";
 import type { Ticket, TicketStatus } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { renderWithClient } from "@/test/renderWithClient";
+import { makeTicket } from "@/test/makeTicket";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -34,27 +35,14 @@ vi.mock("@/hooks/useConfirmationDialog", () => ({
   useConfirmationDialog: () => ({ open: confirmDialog.open }),
 }));
 
-const ticket: Ticket = {
+const ticket: Ticket = makeTicket({
   id: "t-1",
   project_id: "p-1",
-  category_id: "",
-  type_id: "",
   title: "Fix login",
-  body: "",
   status: "open" as TicketStatus,
-  position: 0,
   number: 142,
-  doc_id: "",
-  developer: "",
-  developer_id: "",
-  tester: "",
-  tester_id: "",
-  reporter: { kind: "user", login: "alice" },
-  due_on: "",
-  created_at: "2026-08-02T12:00:00Z",
-  updated_at: "2026-08-02T12:00:00Z",
   labels: ["Backend"],
-};
+});
 
 const statuses = [
   { id: "open", name: "Open", kind: "backlog", icon: "Circle", position: 0 },

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WizardEnvStep } from "@/components/wizard/WizardEnvStep";
 import { useProjectWizardStore } from "@/stores/projectWizardStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { makeStack } from "@/test/makeStack";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), post: vi.fn(), errorMessage: vi.fn(() => "") }));
 
@@ -16,18 +17,7 @@ vi.mock("@/api/client", async () => {
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const stack = {
-  id: "stack-1",
-  project_id: "p-1",
-  name: "api",
-  slug: "api",
-  machine: "prod",
-  strategy: "compose" as const,
-  managed: true,
-  build_source: { branch: "main" },
-  created_at: "",
-  updated_at: "",
-};
+const stack = makeStack({ id: "stack-1", name: "api", slug: "api", machine: "prod", build_source: { branch: "main" } });
 
 const machines = [{ id: "m-1", name: "prod", stack_root: "/data/nexul", first_seen: "", last_seen: "", actions: ["machines:see", "machines:deploy"] }];
 

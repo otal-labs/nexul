@@ -8,6 +8,7 @@ import { StackBranchDeploySection } from "@/components/stack/StackBranchDeploySe
 import { asOwner } from "@/test/viewer";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { BranchDeployRule, StackWithBranches } from "@/models/Stack";
+import { makeStack } from "@/test/makeStack";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), _delete: vi.fn() }));
 
@@ -16,21 +17,15 @@ vi.mock("@/api/client", () => ({
   errorMessage: (e: Error) => e.message,
 }));
 
-const stack: StackWithBranches = {
+const stack: StackWithBranches = makeStack({
   id: "stack-1",
-  project_id: "proj-1",
   name: "api",
   slug: "api",
-  machine: "instance",
-  strategy: "compose",
-  managed: true,
-  created_at: "2026-08-12T09:00:00Z",
-  updated_at: "2026-08-12T09:00:00Z",
   branch_deploy_rules: [
     { pattern: "main", docker_network: "prod-net" },
     { pattern: "feature/*", docker_network: "qa-net", overrides: { DATABASE_URL: "postgres://qa", REDIS_URL: "redis://qa" } },
   ],
-};
+});
 
 // The actions wait for the viewer's permissions, so the section is drawn once Add rule is.
 const renderSection = async (s: StackWithBranches = stack) => {

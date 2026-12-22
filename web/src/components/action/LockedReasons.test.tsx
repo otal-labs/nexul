@@ -11,31 +11,19 @@ import { TicketPropertiesPanel } from "@/components/ticket/TicketPropertiesPanel
 import { TicketStatus, type Ticket } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asReader, settle } from "@/test/viewer";
+import { makeTicket } from "@/test/makeTicket";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() }, errorMessage: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const ticket: Ticket = {
-  id: "t-1",
+const ticket: Ticket = makeTicket({
   project_id: "p-1",
-  category_id: "",
   type_id: "ticket-type-task",
   title: "Write migrations",
-  body: "",
   status: TicketStatus.InProgress,
-  position: 0,
-  number: 1,
-  doc_id: "",
   developer: "alice",
-  tester: "",
-  developer_id: "",
-  tester_id: "",
-  reporter: { kind: "user", login: "alice" },
-  due_on: "",
   labels: ["backend"],
-  created_at: "2026-08-02T12:00:00Z",
-  updated_at: "2026-08-02T12:00:00Z",
-};
+});
 
 const ticketTypes = [{ id: "ticket-type-task", name: "task", position: 0, color: "", created_at: "", updated_at: "" }];
 

@@ -9,6 +9,7 @@ import { asOwner } from "@/test/viewer";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { Stack } from "@/models/Stack";
 import { renderWithClient } from "@/test/renderWithClient";
+import { makeStack } from "@/test/makeStack";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), _delete: vi.fn() }));
 
@@ -17,17 +18,7 @@ vi.mock("@/api/client", () => ({
   errorMessage: () => "boom",
 }));
 
-const stack: Stack = {
-  id: "stack-1",
-  project_id: "proj-1",
-  name: "edge",
-  slug: "edge",
-  machine: "instance",
-  strategy: "run",
-  managed: true,
-  created_at: "2026-08-12T09:00:00Z",
-  updated_at: "2026-08-12T09:00:00Z",
-};
+const stack: Stack = makeStack({ name: "edge", slug: "edge", strategy: "run", managed: true });
 
 const openConfirm = async (s: Stack) => {
   const user = userEvent.setup();

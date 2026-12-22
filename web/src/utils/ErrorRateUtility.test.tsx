@@ -5,21 +5,11 @@ import type { ErrorRateEpisode } from "@nexul/client-core/episode";
 
 import type { StackWithBranches } from "@/models/Stack";
 import { errorRateHealth, errorRateOf, recoveryText, ruleText } from "@/utils/ErrorRateUtility";
+import { makeStack } from "@/test/makeStack";
 
 const on = { enabled: true, percent: 5, minutes: 5, min_requests: 20 };
 
-const stack = (change: Partial<StackWithBranches> = {}): StackWithBranches => ({
-  id: "stack-1",
-  project_id: "proj-1",
-  name: "api",
-  slug: "api",
-  machine: "box",
-  strategy: "compose",
-  managed: true,
-  created_at: "2026-10-01T09:00:00Z",
-  updated_at: "2026-10-01T09:00:00Z",
-  ...change,
-});
+const stack = (change: Partial<StackWithBranches> = {}): StackWithBranches => makeStack({ id: "stack-1", ...change });
 
 const episode: ErrorRateEpisode = {
   id: "ep-1",

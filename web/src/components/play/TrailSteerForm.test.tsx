@@ -8,38 +8,22 @@ import { TrailSteerForm } from "@/components/play/TrailSteerForm";
 import type { Trail } from "@/models/Trail";
 import { usePlayRunStore } from "@/stores/playRunStore";
 import { renderWithClient } from "@/test/renderWithClient";
+import { makeTrail } from "@/test/makeTrail";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() }, errorMessage: vi.fn(() => "Refused") }));
 vi.mock("@/hooks/AuthHooks", () => ({ useFetchMe: () => ({ data: { user: { id: "u-bob" } } }) }));
 vi.mock("@/hooks/useCanActOnTrail", () => ({ useCanActOnTrail: () => false }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const running: Trail = {
+const running: Trail = makeTrail({
   id: "tr-1",
-  workspace_id: "ws-1",
   play_id: "play-1",
-  play_label: "Fix with AI",
   target_type: "ticket",
   target_id: "t-1",
-  project_id: "p-1",
-  conversation_id: "c-1",
-  starter_id: "u-alice",
-  via: "web",
-  selected_memory_ids: [],
-  custom_instructions: "",
-  computer_id: "c-1",
-  provider: "",
-  model: "",
-  harness_session_id: "th-1",
   state: "running",
   started_at: "2026-10-10T10:00:00Z",
-  ended_at: null,
-  last_error: "",
-  failure_reason: "",
-  reply_message_id: "",
-  activity: [],
   teammates_steer: false,
-};
+});
 
 beforeEach(() => {
   vi.mocked(api.post).mockReset();

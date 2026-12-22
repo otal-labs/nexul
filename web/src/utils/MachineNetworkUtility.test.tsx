@@ -3,18 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import type { Container, Stack } from "@/models/Stack";
 import { machineNetworks, networkLabel } from "@/utils/MachineNetworkUtility";
+import { makeStack } from "@/test/makeStack";
 
-const stack = (id: string, machine: string): Stack => ({
-  id,
-  project_id: "p-1",
-  name: id,
-  slug: id,
-  machine,
-  strategy: "compose",
-  managed: true,
-  created_at: "",
-  updated_at: "",
-});
+const stack = (id: string, machine: string): Stack => makeStack({ id, name: id, slug: id, machine });
 
 const container = (stackId: string, name: string, networks: string[]): Container => ({
   id: `${stackId}-${name}`,

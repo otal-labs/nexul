@@ -10,30 +10,20 @@ import type { Conversation } from "@nexul/client-core/chat";
 import type { Doc } from "@/models/Doc";
 import type { Ticket } from "@/models/Ticket";
 import { mountLive } from "@/test/liveHarness";
+import { makeTicket } from "@/test/makeTicket";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() }, errorMessage: vi.fn() }));
 
-const ticket: Ticket = {
-  id: "t-1",
+const ticket: Ticket = makeTicket({
   project_id: "p-1",
-  category_id: "",
-  type_id: "",
   title: "Login times out",
   body: "first draft",
   status: "open",
-  position: 0,
-  number: 1,
   doc_id: "doc-1",
-  developer: "",
-  tester: "",
-  developer_id: "",
-  tester_id: "",
   reporter: { kind: "user", login: "alice" },
-  due_on: "",
   created_at: "2026-10-01T10:00:00Z",
   updated_at: "2026-10-01T10:00:00Z",
-  labels: [],
-};
+});
 
 const doc: Doc = {
   id: "d-1",

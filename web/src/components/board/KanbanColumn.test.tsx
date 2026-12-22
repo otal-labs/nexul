@@ -10,6 +10,7 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { asViewer, memberWho } from "@/test/viewer";
 import type { Ticket, TicketStatus } from "@/models/Ticket";
 import { renderWithClient } from "@/test/renderWithClient";
+import { makeTicket } from "@/test/makeTicket";
 
 // TicketCard (T10) fetches ticket types and label colors via TanStack Query, so every render
 // needs a QueryClient ancestor; empty-array responses suffice since this file doesn't assert on badge colors (see TicketCard.test.tsx).
@@ -35,26 +36,14 @@ const column: BoardStatus = {
   updated_at: "",
 };
 
-const ticket = (id: string, title: string, status: string, position = 0): Ticket => ({
+const ticket = (id: string, title: string, status: string, position = 0): Ticket => makeTicket({
   id,
   project_id: "p-1",
   category_id: "c-1",
-  type_id: "ticket-type-task",
   title,
-  body: "",
   status: status as TicketStatus,
   position,
-  number: 1,
-  doc_id: "",
   developer: "onik97",
-  tester: "",
-  developer_id: "",
-  tester_id: "",
-  reporter: { kind: "user", login: "onik97" },
-  due_on: "",
-  created_at: "2026-08-02T12:00:00Z",
-  updated_at: "2026-08-02T12:00:00Z",
-  labels: [],
 });
 
 const renderColumn = (props: Partial<Parameters<typeof KanbanColumn>[0]> = {}) =>
