@@ -156,4 +156,28 @@ describe("a form over a record someone else renames while it is open", () => {
     expect(api.patch).not.toHaveBeenCalled();
     expect(onRename).not.toHaveBeenCalled();
   });
+
+  it("says so when the text being edited is a play's instructions, before Save puts theirs away, and loads theirs when asked", async () => {
+    const said = "Someone else saved this text while you were editing";
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = (instructions: string) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <PlayEditor play={{ ...play("Mine"), instructions }} onClose={vi.fn()} onHistory={vi.fn()} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page("Fix it"));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    const field = screen.getByRole("textbox", { name: "Instructions" });
+    fireEvent.change(field, { target: { value: "Fix it well" } });
+    expect(screen.queryByText(said)).not.toBeInTheDocument();
+
+    rerender(page("Fix it, then write a test"));
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(field).toHaveValue("Fix it well");
+    press("Load theirs");
+    await waitFor(() => expect(field).toHaveValue("Fix it, then write a test"));
+    expect(screen.queryByText(said)).not.toBeInTheDocument();
+  });
 });
