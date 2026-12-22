@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,6 +38,24 @@ func TestOutboxRepo_Pending_ReturnsUnpublishedInOrder(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, first, 1, "the limit caps the page")
 	assert.Equal(t, "evt-1", first[0].ID)
+}
+
+func TestOutboxRepo_Pending_LeavesOutTopicsAndKeepsOneSecondInCommitOrder(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	now := time.Now()
+	for _, id := range []string{"evt-9", "evt-1", "evt-5"} {
+		insertOutboxTestRowAt(t, s, id, "ticket.created", []byte(`{}`), now)
+		insertOutboxTestRowAt(t, s, "slow-"+id, "deploy.updated", []byte(`{}`), now)
+	}
+
+	got, err := s.Outbox.Unpublished(t.Context(), 10, "deploy.updated")
+	require.NoError(t, err)
+	ids := []string{}
+	for _, e := range got {
+		ids = append(ids, e.ID)
+	}
+	assert.Equal(t, []string{"evt-9", "evt-1", "evt-5"}, ids)
 }
 
 func TestOutboxRepo_MarkPublished_RemovesFromPending(t *testing.T) {

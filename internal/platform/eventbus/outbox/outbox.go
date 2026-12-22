@@ -20,8 +20,8 @@ type Entry struct {
 
 // Storer exposes the unpublished rows and the publish mark.
 type Storer interface {
-	// Unpublished returns up to limit rows with published = 0, oldest first.
-	Unpublished(ctx context.Context, limit int) ([]Entry, error)
+	// Unpublished returns up to limit rows with published = 0, oldest first, leaving out the topics in except.
+	Unpublished(ctx context.Context, limit int, except ...string) ([]Entry, error)
 	// MarkPublished flags the row as relayed. Idempotent.
 	MarkPublished(ctx context.Context, id string) error
 }

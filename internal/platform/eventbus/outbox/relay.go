@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // Publisher delivers an entry onto the bus under the row's ID, so a redelivered row dedupes, and calls settled once
@@ -26,19 +27,48 @@ type Relay struct {
 	interval  time.Duration
 	batchSize int
 	wake      func() <-chan struct{}
+	behind    func(topic string) []string
 	log       *slog.Logger
 
 	mu sync.Mutex
-	// inflight holds the rows handed to the bus until the first flush after their handlers have all returned.
+	// inflight holds the rows handed to the bus until the first read after their handlers have all returned.
 	inflight map[string]*flight
+	lanes    map[string]*lane
 	// failed carries a delivery that failed after its publish returned, which no commit announces.
 	failed chan struct{}
-	// passedOver carries a settled row that a flush read as unpublished and left alone, as it was still in flight.
-	passedOver chan struct{}
+	// again carries a settled row that a read passed over since its mark, which no commit announces.
+	again chan struct{}
+	// room asks for the rows of a lane that was full and has room again.
+	room chan struct{}
 }
 
-// flight is one row between its publish and the first flush after it settled.
-type flight struct{ settled, passedOver bool }
+// laneSize is how many rows of one topic may be in flight. Each subscriber takes one topic, so none is handed more rows
+// than it buffers, and a publish does not wait for a slow one while other topics' rows stand behind it. A few events
+// share that buffer without going through the outbox: gitprovider's pr_merged and pr_closed caught up when a repository
+// is attached, secretref's token_rejected, and a replay whose row is gone. Enough of those can still make one wait.
+const laneSize = eventbus.SubscriberBuffer
+
+// stuckAfter is how long a lane stays full before the log says which handler it waits on.
+const stuckAfter = 5 * time.Minute
+
+// lane counts a topic's rows in flight. A full one is left out of reads until it is half empty, so a long backlog is
+// read in stretches and not once per row.
+type lane struct {
+	inflight int
+	full     bool
+	// reopened marks a lane with room again until a read takes it into its flush.
+	reopened bool
+	// stuck warns once the lane has been full for stuckAfter.
+	stuck *time.Timer
+}
+
+// flight is one row between its publish and the first read after it settled, or after it failed the first flush.
+type flight struct {
+	lane *lane
+	// marking is set before the row's mark, so a read that finds the row unpublished after it may have found a replay.
+	marking, passedOver bool
+	settled, failed     bool
+}
 
 // RelayConfig tunes the outbox relay. Zero values get the documented
 // defaults.
@@ -50,7 +80,10 @@ type RelayConfig struct {
 	// Wake returns a channel that closes at the next commit, which is when a row gets queued. Optional; nil reads only at
 	// start and on a retry.
 	Wake func() <-chan struct{}
-	// Logger for failed flushes. Default slog.Default().
+	// Behind names the handlers of a topic with the most events waiting, for the warning about one that stays full.
+	// Optional.
+	Behind func(topic string) []string
+	// Logger for failed flushes and stuck topics. Default slog.Default().
 	Logger *slog.Logger
 }
 
@@ -65,6 +98,9 @@ func NewRelay(store Storer, p Publisher, cfg RelayConfig) *Relay {
 	if cfg.Wake == nil {
 		cfg.Wake = func() <-chan struct{} { return nil }
 	}
+	if cfg.Behind == nil {
+		cfg.Behind = func(string) []string { return nil }
+	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
@@ -74,24 +110,32 @@ func NewRelay(store Storer, p Publisher, cfg RelayConfig) *Relay {
 		interval:  cfg.Interval,
 		batchSize: cfg.BatchSize,
 		wake:      cfg.Wake,
+		behind:    cfg.Behind,
 		log:       cfg.Logger,
 		inflight:  map[string]*flight{},
+		lanes:     map[string]*lane{},
 		failed:    make(chan struct{}, 1),
-
-		passedOver: make(chan struct{}, 1),
+		again:     make(chan struct{}, 1),
+		room:      make(chan struct{}, 1),
 	}
 }
 
-// Run flushes at start and after every commit until ctx is cancelled, so an idle relay reads nothing. A failed flush
-// or delivery reads again once the interval passes, so a transient error never loses a row.
+// Run flushes at start and after every commit that queues a row until ctx is cancelled, so an idle relay reads nothing.
+// A failed flush or delivery reads again once the interval passes, so a transient error never loses a row.
 func (r *Relay) Run(ctx context.Context) error {
 	var retry <-chan time.Time
+	var committed <-chan struct{}
+	refill := false
 	for {
-		committed := r.wake()
-		if err := r.flush(ctx); err != nil {
+		// A refill does not read everything, so a commit that landed before it still asks for a flush that does.
+		if !refill {
+			committed = r.wake()
+		}
+		if err := r.flush(ctx, refill); err != nil {
 			r.log.Error("outbox relay flush", "err", err)
 			retry = r.retryAfter(retry)
 		}
+		refill = false
 		for waiting := true; waiting; {
 			select {
 			case <-ctx.Done():
@@ -102,8 +146,10 @@ func (r *Relay) Run(ctx context.Context) error {
 				retry, waiting = nil, false
 			case <-committed:
 				waiting = false
-			case <-r.passedOver:
+			case <-r.again:
 				waiting = false
+			case <-r.room:
+				refill, waiting = true, false
 			}
 		}
 	}
@@ -117,22 +163,82 @@ func (r *Relay) retryAfter(set <-chan time.Time) <-chan time.Time {
 	return time.After(r.interval)
 }
 
-// flush hands each unpublished row to the bus once; the row is marked published only after every handler returned
-// for it, so a crash or a failed handler chain leaves it for the next flush. Rows settled since the last flush are
-// forgotten before the read, so a stale read cannot hand a row out twice.
-func (r *Relay) flush(ctx context.Context) error {
-	r.mu.Lock()
-	maps.DeleteFunc(r.inflight, func(_ string, f *flight) bool { return f.settled })
-	// Rows in flight widen the read by as many, so a topic whose handlers are slow holds back none of the rows behind it.
-	limit := r.batchSize + len(r.inflight)
-	r.mu.Unlock()
-
-	batch, err := r.store.Unpublished(ctx, limit)
-	if err != nil {
-		return fmt.Errorf("outbox next batch: %w", err)
+// flush hands each unpublished row to the bus once, reading on until nothing it may hand out is left. A row is marked
+// published only after every handler returned for it, so a crash or a failed handler chain leaves it for a later flush.
+// A refill stops once the lanes that reopened are full: an earlier flush handed out what stands behind them, and reading
+// past a long backlog for each stretch of it would slow the backlog down.
+func (r *Relay) flush(ctx context.Context, refill bool) error {
+	r.forget(!refill)
+	filling := map[*lane]bool{}
+	for {
+		limit, full := r.window(filling)
+		batch, err := r.store.Unpublished(ctx, limit, full...)
+		if err != nil {
+			return fmt.Errorf("outbox next batch: %w", err)
+		}
+		if err := r.hand(ctx, batch); err != nil {
+			return err
+		}
+		if len(batch) < limit || refill && r.filled(filling) {
+			return nil
+		}
+		r.forget(false)
 	}
+}
+
+// forget drops the rows that settled, before a read, so a stale read cannot hand one out twice. One that failed is kept
+// until the next whole flush, or a row that keeps failing would be handed out over and over.
+func (r *Relay) forget(failed bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	maps.DeleteFunc(r.inflight, func(_ string, f *flight) bool { return f.settled && (failed || !f.failed) })
+}
+
+// filled reports whether every lane in filling is full.
+func (r *Relay) filled(filling map[*lane]bool) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for l := range filling {
+		if !l.full {
+			return false
+		}
+	}
+	return true
+}
+
+// window is the next read: how many rows, and which topics to leave out as their lanes are full. Rows in flight widen
+// it by as many, so they hold back none behind them. A lane that reopened joins filling, the lanes this flush is to fill,
+// and gives its mark up: one that then drains with nothing left to fill it would have every later refill read on past it.
+func (r *Relay) window(filling map[*lane]bool) (limit int, full []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	limit = r.batchSize
+	for _, f := range r.inflight {
+		if !f.lane.full {
+			limit++
+		}
+	}
+	for topic, l := range r.lanes {
+		if l.reopened {
+			filling[l], l.reopened = true, false
+		}
+		if l.full {
+			full = append(full, topic)
+		}
+	}
+	return limit, full
+}
+
+func (r *Relay) hand(ctx context.Context, batch []Entry) error {
+	// Passed by once, a topic is passed by for the whole batch: a lane that empties meanwhile would take a later row first.
+	passed := map[string]bool{}
 	for _, e := range batch {
-		if !r.take(e.ID) {
+		if passed[e.Topic] {
+			continue
+		}
+		taken, room := r.take(e)
+		passed[e.Topic] = !room
+		if !taken {
 			continue
 		}
 		if err := r.publisher.PublishTracked(eventbus.WithNarrowed(eventbus.WithHeldTo(ctx, e.HeldTo), e.Narrowed), e.ID, e.Topic, json.RawMessage(e.Payload), r.settle(ctx, e.ID)); err != nil {
@@ -142,20 +248,35 @@ func (r *Relay) flush(ctx context.Context) error {
 	return nil
 }
 
-// take puts the row in flight, or reports false when it already is.
-func (r *Relay) take(id string) bool {
+// take puts the row in flight unless it already is or its topic's lane is full; room is false for the full lane.
+func (r *Relay) take(e Entry) (taken, room bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	f, busy := r.inflight[id]
-	if !busy {
-		r.inflight[id] = &flight{}
-		return true
+	if f, busy := r.inflight[e.ID]; busy {
+		f.passedOver = f.passedOver || f.marking
+		if f.settled && !f.failed {
+			signal(r.again)
+		}
+		return false, true
 	}
-	f.passedOver = true
-	if f.settled {
-		signal(r.passedOver)
+	l := r.lanes[e.Topic]
+	if l == nil {
+		l = &lane{}
+		r.lanes[e.Topic] = l
 	}
-	return false
+	if l.full {
+		return false, false
+	}
+	l.inflight++
+	if l.inflight == laneSize {
+		l.full, l.reopened = true, false
+		l.stuck = time.AfterFunc(stuckAfter, func() {
+			defer logging.Recover(r.log, "outbox stuck topic")
+			r.warnStuck(e.Topic)
+		})
+	}
+	r.inflight[e.ID] = &flight{lane: l}
+	return true, true
 }
 
 // settle marks the row once its handlers all returned without error; either way the next flush may read it again.
@@ -167,6 +288,9 @@ func (r *Relay) settle(ctx context.Context, id string) func(error) {
 			signal(r.failed)
 			return
 		}
+		r.mu.Lock()
+		r.inflight[id].marking = true
+		r.mu.Unlock()
 		// The handlers are done whether or not the server is stopping, and an unmarked row would run them again.
 		if err := r.store.MarkPublished(context.WithoutCancel(ctx), id); err != nil {
 			r.log.Error("outbox mark", "id", id, "err", err)
@@ -178,16 +302,27 @@ func (r *Relay) settle(ctx context.Context, id string) func(error) {
 	}
 }
 
-// land ends the row's flight. A marked row that a flush passed over may have been replayed since its mark, whose commit
-// is spent, so it is read again; a failed one waits out the interval.
+// land ends the row's flight. A marked row that a read passed over since may have been replayed, and the replay's
+// commit is spent, so it is read again. A failed row waits out the interval.
 func (r *Relay) land(id string, marked bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	f := r.inflight[id]
-	f.settled = true
+	f.settled, f.failed = true, !marked
+	f.lane.inflight--
 	if marked && f.passedOver {
-		signal(r.passedOver)
+		signal(r.again)
 	}
+	if f.lane.full && f.lane.inflight <= laneSize/2 {
+		f.lane.full, f.lane.reopened = false, true
+		f.lane.stuck.Stop()
+		signal(r.room)
+	}
+}
+
+// warnStuck names the handler a topic waits on, which nothing else would show: a handler that hangs fails nothing.
+func (r *Relay) warnStuck(topic string) {
+	r.log.Warn("events of one topic are held back, its handler is slow or hangs", "topic", topic, "handlers", r.behind(topic), "waiting", laneSize, "for", stuckAfter)
 }
 
 // signal asks Run to read again; one request already waiting covers this one.

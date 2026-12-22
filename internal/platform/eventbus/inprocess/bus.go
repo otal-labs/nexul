@@ -17,10 +17,6 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
-// defaultChannelBuffer is the per-subscription delivery buffer size. Nothing
-// in this codebase needs a different buffer depth, so it isn't an Option.
-const defaultChannelBuffer = 256
-
 // Options configures the in-process bus. Zero values get documented defaults.
 type Options struct {
 	// Logger for lifecycle and failure logs. Defaults to slog.Default().
@@ -252,12 +248,30 @@ func (b *Bus) Close() error {
 	}
 }
 
+// Behind names topic's consumers with the most events not yet handled, none when nothing waits.
+func (b *Bus) Behind(topic string) []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var names []string
+	most := int64(1)
+	for _, s := range b.topics[topic] {
+		n := s.waiting.Load()
+		if n > most {
+			names, most = nil, n
+		}
+		if n == most {
+			names = append(names, s.consumer)
+		}
+	}
+	return names
+}
+
 // addSubscriber builds the subscriber's own chain; a shared dedupe scope would make the first to run skip the rest.
 func (b *Bus) addSubscriber(topic, consumer string, h eventbus.Handler, cfg subscribeConfig) *subscriber {
 	b.wg.Add(1)
 	return &subscriber{
-		topic: topic,
-		ch:    make(chan delivery, defaultChannelBuffer),
+		topic: topic, consumer: consumer,
+		ch:    make(chan delivery, eventbus.SubscriberBuffer),
 		stop:  make(chan struct{}),
 		chain: b.buildChain(h, consumer, cfg),
 		bus:   b,
@@ -308,12 +322,15 @@ func (b *Bus) buildEvent(ctx context.Context, topic string, payload any) (eventb
 // deliver sends ev to one subscriber, honoring ctx cancellation and the
 // subscriber's stop signal so a concurrent Close never deadlocks a publish.
 func (b *Bus) deliver(ctx context.Context, s *subscriber, d delivery) error {
+	s.waiting.Add(1)
 	select {
 	case s.ch <- d:
 		return nil
 	case <-ctx.Done():
+		s.waiting.Add(-1)
 		return ctx.Err()
 	case <-s.stop:
+		s.waiting.Add(-1)
 		return nil
 	}
 }

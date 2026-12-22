@@ -33,8 +33,15 @@ func (q *Queries) EnqueueOutbox(ctx context.Context, arg EnqueueOutboxParams) er
 }
 
 const listUnpublishedOutbox = `-- name: ListUnpublishedOutbox :many
-SELECT id, topic, payload, created_at, held_to, narrowed FROM outbox WHERE published = 0 ORDER BY created_at LIMIT ?
+SELECT id, topic, payload, created_at, held_to, narrowed FROM outbox
+WHERE published = 0 AND topic NOT IN (SELECT value FROM json_each(?1))
+ORDER BY created_at, rowid LIMIT ?2
 `
+
+type ListUnpublishedOutboxParams struct {
+	Except interface{}
+	Limit  int64
+}
 
 type ListUnpublishedOutboxRow struct {
 	ID        string
@@ -45,8 +52,9 @@ type ListUnpublishedOutboxRow struct {
 	Narrowed  int64
 }
 
-func (q *Queries) ListUnpublishedOutbox(ctx context.Context, limit int64) ([]ListUnpublishedOutboxRow, error) {
-	rows, err := q.db.QueryContext(ctx, listUnpublishedOutbox, limit)
+// rowid keeps the rows of one second in the order they committed.
+func (q *Queries) ListUnpublishedOutbox(ctx context.Context, arg ListUnpublishedOutboxParams) ([]ListUnpublishedOutboxRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUnpublishedOutbox, arg.Except, arg.Limit)
 	if err != nil {
 		return nil, err
 	}

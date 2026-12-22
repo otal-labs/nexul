@@ -21,8 +21,8 @@ type OutboxRepo struct {
 }
 
 // Unpublished satisfies outbox.Storer directly; the entry shape is owned by outbox, this repo just persists it.
-func (r *OutboxRepo) Unpublished(ctx context.Context, limit int) ([]outbox.Entry, error) {
-	rows, err := r.q.ListUnpublishedOutbox(ctx, int64(limit))
+func (r *OutboxRepo) Unpublished(ctx context.Context, limit int, except ...string) ([]outbox.Entry, error) {
+	rows, err := r.q.ListUnpublishedOutbox(ctx, sqlcgen.ListUnpublishedOutboxParams{Except: idsJSON(except), Limit: int64(limit)})
 	if err != nil {
 		return nil, fmt.Errorf("list pending outbox: %w", err)
 	}
