@@ -22,6 +22,7 @@ func TestAsksBefore_ATickedToolGatesEveryCallDoingItsWork(t *testing.T) {
 		{"stack_update adding a branch rule deploys on a push", "stack_deploy", "stack_update", `{"id":"s","branch_deploy_rules":[{"pattern":"x"}]}`, true},
 		{"stack_update renaming does not", "stack_deploy", "stack_update", `{"id":"s","name":"api"}`, false},
 		{"a tunnel hostname exposes a service", "exposure_create", "dns_tunnel_update", `{"id":"t","hostname":"app.example.com"}`, true},
+		{"a build machine runs the repository's build on another machine", "stack_deploy", "stack_update", `{"id":"s","build_machine":"build-1"}`, true},
 		{"a tunnel origin redeploys it", "stack_deploy", "dns_tunnel_update", `{"id":"t","origin_url":"http://x:80"}`, true},
 		{"rotating a tunnel's credentials does not", "stack_deploy", "dns_tunnel_update", `{"id":"t","rotate_credentials":true}`, false},
 		{"a gateway deploys its stack", "stack_deploy", "gateway_create", `{"kind":"proxy"}`, true},

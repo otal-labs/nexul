@@ -106,7 +106,7 @@ var toolRules = map[string]ToolRule{
 			"requests on a schedule, and a job runs a command in a container on one.",
 		AskedWith: []string{"add_check", "update_check", "job"},
 		StandsFor: func(a CallArgs) []string {
-			return when(a.given("command", "mounts", "env", "build_source", "branch_deploy_rules", "ports", "machine", "docker_network",
+			return when(a.given("command", "mounts", "env", "build_source", "branch_deploy_rules", "ports", "machine", "build_machine", "docker_network",
 				"compose_path", "strategy", "project_id"), "stack_deploy")
 		}},
 	"campaign_update": {Class: Mapped, Why: "switched on, it files a ticket for each stack failing the rule, now and later.",
