@@ -1,6 +1,6 @@
 import { api } from "@/api/client";
 import { ApiError, errorMessage } from "@/api/errors";
-import { useSessionStore } from "@/stores/sessionStore";
+import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
 
 jest.mock("expo-secure-store", () => {
   const secrets = new Map<string, string>();
@@ -42,6 +42,26 @@ describe("api", () => {
 
     await expect(api.get("/api/auth/me")).rejects.toMatchObject({ status: 401 });
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  // Settling would run the write's onSuccess or onError, and both put the earlier account's data into the cache.
+  test.each([
+    ["an answer", 200],
+    ["a 401", 401],
+    ["a failure", 500],
+  ])("%s for an earlier session reaches nobody and keeps the new one signed in", async (_, status) => {
+    let finish: (response: unknown) => void = () => undefined;
+    mockFetch.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const settled = jest.fn();
+    api.put("/api/email/preference", { address: "alice@example.com" }).then(settled, settled);
+    useSessionStore.getState().signOut();
+    useSessionStore.getState().signIn("https://acme.example.com", "ses_new");
+
+    finish({ ok: status < 300, status, text: async () => "{}" });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(settled).not.toHaveBeenCalled();
+    expect({ host: useSessionStore.getState().host, token: readSessionToken() }).toEqual({ host: "https://acme.example.com", token: "ses_new" });
   });
 
   describe("a call given a deadline", () => {

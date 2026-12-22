@@ -38,6 +38,8 @@ export const useSessionStore = create<SessionStore>((set) => ({
     SecureStore.setItem(HOST_KEY, host);
     SecureStore.setItem(TOKEN_KEY, token);
     sessionToken = token;
+    // A request answered while signed out may have written the last account's data after signOut cleared it.
+    queryClient.getQueryCache().clear();
     set({ host, signedIn: true });
   },
   signOut: () => {
