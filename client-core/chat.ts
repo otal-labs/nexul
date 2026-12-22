@@ -429,3 +429,6 @@ export const agentAskStatusText = (ask: AgentAsk, name: string): string =>
     expired: "Expired after 15 minutes",
     failed: "The Agent couldn't answer",
   })[ask.status];
+
+// The composer's text once a post failed: what didn't go out, above anything typed since.
+export const handBack = (unsent: string, typedSince: string): string => (typedSince === "" ? unsent : `${unsent}\n${typedSince}`);

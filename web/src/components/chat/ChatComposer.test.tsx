@@ -83,6 +83,18 @@ describe("ChatComposer", () => {
     await waitFor(() => expect(onSend).toHaveBeenCalledWith("@Agent after that", true));
   });
 
+  it("a failed send hands the text back above what was typed since", async () => {
+    let refuse = () => {};
+    const { onSend } = renderComposer(vi.fn(() => new Promise<void>((_, reject) => (refuse = () => reject(new Error("offline"))))));
+    const box = screen.getByLabelText("Message");
+    fireEvent.change(box, { target: { value: "first" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onSend).toHaveBeenCalled();
+    fireEvent.change(box, { target: { value: "second thought" } });
+    await act(async () => refuse());
+    expect(box).toHaveValue("first\nsecond thought");
+  });
+
   it("says Enter steers and the shortcut queues only while the Agent works in the thread", () => {
     renderComposer();
     expect(screen.queryByText(/steers the Agent/)).not.toBeInTheDocument();
