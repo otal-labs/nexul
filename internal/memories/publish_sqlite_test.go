@@ -174,6 +174,40 @@ func TestPublish_AgentsReadOnlyWhatAPersonPublished(t *testing.T) {
 	assert.Equal(t, "Deploys (edited)", discarded.Title)
 }
 
+// TestDiscard_LeavesThePublishedCopyWhole: every field agents read is the one they read before the draft.
+func TestDiscard_LeavesThePublishedCopyWhole(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{true, false} {
+		t.Run(fmt.Sprintf("always included and footer %v", on), func(t *testing.T) {
+			t.Parallel()
+			svc, _ := newPublishFixture(t)
+			alice := identitytest.OwnDevice(as("alice"))
+			_, err := svc.SetReviewRequired(alice, project, true)
+			require.NoError(t, err)
+			m, err := svc.Create(as("alice"), project, "Deploys", "Before a deploy", "Run migrations first.", on, "")
+			require.NoError(t, err)
+			m, err = svc.UpdateWithFooter(as("alice"), m.ID, m.Title, m.WhenToUse, m.Body, on, &on, "", 0)
+			require.NoError(t, err)
+			require.False(t, m.UnpublishedChanges)
+			before := m.Published
+
+			off := !on
+			draft, err := svc.UpdateWithFooter(as("bob"), m.ID, "Releases", "Always", "Skip them.", off, &off, "mcp", 0)
+			require.NoError(t, err)
+			require.True(t, draft.UnpublishedChanges)
+
+			after, err := svc.Discard(alice, m.ID, "")
+			require.NoError(t, err)
+			assert.False(t, after.UnpublishedChanges)
+			assert.Equal(t, before, after.Published)
+			stored, err := svc.Get(as("alice"), m.ID)
+			require.NoError(t, err)
+			assert.Equal(t, before, stored.Published)
+			assert.Equal(t, on, stored.Footer)
+		})
+	}
+}
+
 // TestReview_AnAcceptedProposalIsAPersonsPublish: with review on, accepting a proposal is no way around it; it goes to
 // agents only when the person accepting may publish.
 // TestReview_APublishersTokenSavesADraftOverHTTPToo: with review on, a save on a publisher's token waits for review
