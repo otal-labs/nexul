@@ -116,7 +116,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 		Runs:     store.AutomationRuns,
 		Secrets:  svc.automationSecretsSvc,
 		Scope:    automationScope{lookup: store.EventWorkspaces},
-		Audience: automationAudience{liveAudienceOf(svc), projectEntityGate{access: svc.accessSvc, projects: store.Projects, tickets: store.Tickets}},
+		Audience: automationAudienceOf(svc, store),
 		Wake:     store.CommitsTo(storage.DialinWrites...).Next,
 		Logger:   logger,
 	})

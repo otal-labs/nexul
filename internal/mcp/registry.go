@@ -97,7 +97,9 @@ type RegistryOptions struct {
 	PlayRuns       *plays.Runner
 	Pairing        *pairing.Service
 	DeadLetter     DeadLetterStore
-	Publisher      deadletter.Publisher
+	// DeadLetterReads decides whose payloads dead_letter_list shows; nil shows none.
+	DeadLetterReads PayloadReader
+	Publisher       deadletter.Publisher
 	// InstanceURL is the configured public URL; a browser request from any other origin is refused.
 	InstanceURL func(context.Context) (string, error)
 	// Audit records a call to a tool that changes state.
@@ -189,7 +191,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		pairing.MCPTools(opts.Pairing),
 		plays.MCPTools(opts.Plays),
 		plays.RunMCPTools(opts.PlayRuns),
-		deadLetterTools(opts.DeadLetter, opts.Publisher, opts.Access),
+		deadLetterTools(opts.DeadLetter, opts.Publisher, opts.Access, opts.DeadLetterReads),
 	)
 }
 

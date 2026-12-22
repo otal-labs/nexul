@@ -192,7 +192,7 @@ func TestAutomationEvents_AboutADeletedThing_ReachWhoseCreatorCouldReadIt(t *tes
 func TestAutomationAudience_AnEventWithNoFrameFollowsItsSubjectsRead(t *testing.T) {
 	parallel(t)
 	f := newPermFixture(t)
-	a := automationAudience{liveAudienceOf(f.svc), projectEntityGate{access: f.svc.accessSvc, projects: f.store.Projects, tickets: f.store.Tickets}}
+	a := automationAudienceOf(f.svc, f.store)
 	_, err := f.db.Exec(`INSERT INTO project_repos (project_id, owner, name, added_at) VALUES ('project-general', 'acme', 'web', 1)`)
 	require.NoError(t, err)
 	paragraphDoc(t, f, "doc-quoted", "project-general", "Plan", "Quoted.")

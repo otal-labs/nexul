@@ -11,9 +11,11 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/codereview"
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/mcp"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/storage"
 )
 
 // automationAudience holds an event to what an automation's creator may read of its subject (ADR 0095): the rule an open
@@ -26,19 +28,23 @@ type automationAudience struct {
 // Shown implements automations.EventAudience. An event a frame would carry in two versions, such as a doc comment with
 // and without the text it quotes, is delivered in the one its creator is shown.
 func (a automationAudience) Shown(ctx context.Context, creatorID string, ev automations.LogEvent) ([]byte, bool, error) {
+	return a.shownTo(identity.WithActor(ctx, identity.Actor{ID: creatorID}), ev)
+}
+
+// shownTo is Shown for the person on ctx, held to whatever their token is held to.
+func (a automationAudience) shownTo(ctx context.Context, ev automations.LogEvent) ([]byte, bool, error) {
 	ctx, unread := access.WithUnread(ctx)
-	shown, ok := a.shown(ctx, creatorID, ev)
+	shown, ok := a.shown(ctx, ev)
 	if err := unread(); err != nil || !ok {
 		return nil, false, err
 	}
 	return shown, true, nil
 }
 
-func (a automationAudience) shown(ctx context.Context, creatorID string, ev automations.LogEvent) ([]byte, bool) {
-	ctx = identity.WithActor(ctx, identity.Actor{ID: creatorID})
+func (a automationAudience) shown(ctx context.Context, ev automations.LogEvent) ([]byte, bool) {
 	// What the event is about is gone, and with it the rules on it, so only the people it names could read it.
 	if ev.Audience != nil {
-		return ev.Payload, slices.Contains(ev.Audience, creatorID)
+		return ev.Payload, slices.Contains(ev.Audience, actorID(ctx))
 	}
 	if rule, ok := automationRules[ev.Topic]; ok {
 		return ev.Payload, rule(a, ev.Payload)(ctx)
@@ -54,6 +60,25 @@ func (a automationAudience) shown(ctx context.Context, creatorID string, ev auto
 		return shown, err == nil
 	}
 	return nil, false
+}
+
+func automationAudienceOf(svc *coreServices, store *storage.Store) automationAudience {
+	return automationAudience{liveAudienceOf(svc), projectEntityGate{access: svc.accessSvc, projects: store.Projects, tickets: store.Tickets}}
+}
+
+// deadLetterReader shows of a failed event what an automation of the caller's would be sent of it. What is for its
+// members only is shown to nobody.
+func deadLetterReader(svc *coreServices, store *storage.Store) mcp.PayloadReader {
+	audience := automationAudienceOf(svc, store)
+	return func(ctx context.Context) func(string, json.RawMessage) (json.RawMessage, bool, error) {
+		ctx = access.WithMemo(ctx, svc.accessSvc.NewMemo())
+		return func(topic string, payload json.RawMessage) (json.RawMessage, bool, error) {
+			if eventbus.MembersOnly(payload) {
+				return nil, false, nil
+			}
+			return audience.shownTo(ctx, automations.LogEvent{Topic: topic, Payload: payload})
+		}
+	}
 }
 
 // automationRule is a liveRule for an event no open client is sent.
