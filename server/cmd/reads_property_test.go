@@ -29,7 +29,7 @@ type doorPair struct {
 	routes     []string
 }
 
-func doorPairs(w offeredWorld) []doorPair {
+func doorPairs(w *offeredWorld) []doorPair {
 	stackPage := []string{"/api/stacks/" + w.stack.ID, "/api/stacks/" + w.stack.ID + "/services", "/api/stacks/" + w.stack.ID + "/deploys"}
 	return []doorPair{
 		{"project_list", `{"workspace_id":"workspace-default"}`, []string{"/api/projects?workspace_id=workspace-default"}},
