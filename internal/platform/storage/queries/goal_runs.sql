@@ -53,17 +53,19 @@ SELECT EXISTS (SELECT 1 FROM goal_run_opt_ins WHERE user_id = ? AND play_id = ?)
 -- The pieces of approved goals whose run may be queued now, each on the one person whose yes stands: one given for the
 -- piece and not spent, or, where none was, its developer's standing opt-in on a piece nothing has run on. A run started
 -- since a yes was given spends it, whoever started it; a closed account's never counts. ListGoalPieces shows the same.
--- Never a piece done, blocked, claimed, or with a run waiting or going. ticket_id narrows it to one.
+-- Never a piece done, blocked, claimed, or with a run waiting or going, nor one of a goal that is done. ticket_id narrows it to one.
 SELECT t.id AS ticket_id, t.project_id, g.goal_id, g.play_id, pl.workspace_id, pl.label AS play_label, u.id AS person_id,
     CAST(gp.ticket_id IS NULL AS INTEGER) AS standing, CAST(COALESCE(gp.on_piece, 0) AS INTEGER) AS on_piece
 FROM goal_runs g
 JOIN plays pl ON pl.id = g.play_id
 JOIN ticket_links l ON l.target_id = g.goal_id AND l.kind = 'parent'
 JOIN tickets t ON t.id = l.ticket_id
+JOIN tickets gt ON gt.id = g.goal_id AND gt.finished_at IS NULL
+LEFT JOIN statuses gs ON gs.id = gt.status
 LEFT JOIN statuses s ON s.id = t.status
 LEFT JOIN goal_run_pieces gp ON gp.ticket_id = t.id
 JOIN users u ON u.id = COALESCE(gp.person_id, t.developer) AND u.account_status = 'active'
-WHERE (sqlc.arg(ticket_id) = '' OR t.id = sqlc.arg(ticket_id))
+WHERE (sqlc.arg(ticket_id) = '' OR t.id = sqlc.arg(ticket_id)) AND COALESCE(gs.kind, '') != 'done'
   AND COALESCE(s.kind, '') != 'done' AND t.finished_at IS NULL AND t.claim_id = ''
   AND ((gp.item_id = '' AND gp.goal_id = g.goal_id AND gp.play_id = g.play_id
       AND NOT EXISTS (SELECT 1 FROM play_trails ran WHERE ran.target_type = 'ticket' AND ran.target_id = t.id AND ran.started_at >= gp.agreed_at))
@@ -84,6 +86,7 @@ UPDATE play_queue SET goal_id = ? WHERE id = ?;
 -- What the front of the queue asks of a piece's run: no row once its approval, the yes it was queued on, or its person's
 -- account is gone, or another run started on the piece since; else whether it must wait.
 SELECT g.max_parallel, gp.standing,
+    CAST(COALESCE(gs.kind, '') = 'done' OR gt.finished_at IS NOT NULL AS INTEGER) AS goal_done,
     CAST(COALESCE(s.kind, '') = 'done' OR t.finished_at IS NOT NULL AS INTEGER) AS done,
     EXISTS (SELECT 1 FROM ticket_links bl JOIN tickets b ON b.id = bl.target_id LEFT JOIN statuses bs ON bs.id = b.status
       WHERE bl.ticket_id = t.id AND bl.kind = 'blocked_by' AND COALESCE(bs.kind, '') != 'done' AND b.finished_at IS NULL) AS blocked,
@@ -91,6 +94,8 @@ SELECT g.max_parallel, gp.standing,
       WHERE gl.target_id = g.goal_id AND gl.kind = 'parent' AND tr.state IN ('starting', 'running', 'waiting')) AS going
 FROM goal_run_pieces gp
 JOIN goal_runs g ON g.goal_id = gp.goal_id AND g.play_id = gp.play_id
+JOIN tickets gt ON gt.id = g.goal_id
+LEFT JOIN statuses gs ON gs.id = gt.status
 JOIN tickets t ON t.id = gp.ticket_id
 JOIN ticket_links l ON l.ticket_id = t.id AND l.kind = 'parent' AND l.target_id = g.goal_id
 JOIN users u ON u.id = gp.person_id AND u.account_status = 'active'
@@ -103,8 +108,10 @@ WHERE gp.item_id = sqlc.arg(item_id) AND gp.ticket_id = sqlc.arg(ticket_id)
 -- Every piece of a goal with whose yes stands, as ListDueGoalPieces reads it, its newest run that is not put away and its
 -- waiting one, in one statement however many there are.
 SELECT t.id AS ticket_id, t.developer, CAST(COALESCE(s.kind, '') = 'done' OR t.finished_at IS NOT NULL AS INTEGER) AS done,
+    CAST(COALESCE(gs.kind, '') = 'done' OR gt.finished_at IS NOT NULL AS INTEGER) AS goal_done,
     COALESCE(gp.person_id, '') AS giver_id, COALESCE(gp.item_id, '') AS item_id,
     CAST(COALESCE(CASE
+      WHEN COALESCE(gs.kind, '') = 'done' OR gt.finished_at IS NOT NULL THEN NULL
       WHEN gp.item_id = '' AND gp.goal_id = g.goal_id AND gp.play_id = g.play_id
         AND NOT EXISTS (SELECT 1 FROM play_trails ran WHERE ran.target_type = 'ticket' AND ran.target_id = t.id AND ran.started_at >= gp.agreed_at) THEN u.id
       WHEN gp.ticket_id IS NULL
@@ -118,6 +125,8 @@ SELECT t.id AS ticket_id, t.developer, CAST(COALESCE(s.kind, '') = 'done' OR t.f
       WHERE bl.ticket_id = t.id AND bl.kind = 'blocked_by' AND COALESCE(bs.kind, '') != 'done' AND b.finished_at IS NULL), '[]') AS TEXT) AS blocked_by
 FROM ticket_links l
 JOIN tickets t ON t.id = l.ticket_id
+JOIN tickets gt ON gt.id = l.target_id
+LEFT JOIN statuses gs ON gs.id = gt.status
 LEFT JOIN goal_runs g ON g.goal_id = l.target_id
 LEFT JOIN statuses s ON s.id = t.status
 LEFT JOIN goal_run_pieces gp ON gp.ticket_id = t.id

@@ -28,7 +28,7 @@ const (
 )
 
 // GoalTopics are the ticket changes that may free or claim a goal's next piece; HandleSlotsFreed is subscribed to each.
-var GoalTopics = []string{"ticket.unblocked", "ticket.developer_changed", "ticket.link_created", "ticket.link_deleted", "ticket.claim_released", "ticket.claim_expired"}
+var GoalTopics = []string{"ticket.unblocked", "ticket.developer_changed", "ticket.link_created", "ticket.link_deleted", "ticket.claim_released", "ticket.claim_expired", "ticket.status_changed"}
 
 // GoalApproval is a person's approval to run a split goal's pieces (ADR 0344).
 type GoalApproval struct {
@@ -79,7 +79,7 @@ type GoalRuns struct {
 // was spent on, its newest run, its waiting one, and what blocks it.
 type GoalPieceRow struct {
 	TicketID, Developer              string
-	Done                             bool
+	Done, GoalDone                   bool
 	AgreedBy, GiverID, ItemID        string
 	TrailID, TrailPlayID, StarterID  string
 	TrailState                       TrailState
@@ -108,6 +108,7 @@ type GoalAgreement struct {
 type QueuedGoalPiece struct {
 	MaxParallel, Going      int
 	Standing, Done, Blocked bool
+	GoalDone                bool
 }
 
 // GoalRepo persists the approvals of split goals and who agreed to run which piece (ADR 0344).
@@ -148,6 +149,7 @@ type GoalChangedEvent struct {
 
 var (
 	errApproveGoalOnDevice = fmt.Errorf("%w: a person approves a goal's pieces for running, in Nexul's web app, signed in as themselves", apperrs.ErrForbidden)
+	errGoalDone            = fmt.Errorf("%w: the goal is done; move it back to a column of open work first", apperrs.ErrConflict)
 	errAgreePieceOnDevice  = fmt.Errorf("%w: only a person agrees to spend their own computer and tokens, in Nexul's web app, signed in as themselves", apperrs.ErrForbidden)
 )
 
@@ -274,6 +276,9 @@ func (r *Runner) ApproveGoal(own identity.OwnDevice, goalID string, in GoalAppro
 	if len(rows) == 0 {
 		return nil, fmt.Errorf("%w: this ticket has no sub-tickets to run; split it first", apperrs.ErrInvalid)
 	}
+	if rows[0].GoalDone {
+		return nil, errGoalDone
+	}
 	a := &GoalApproval{GoalID: goalID, PlayID: in.PlayID, MaxParallel: in.MaxParallel, ApprovedBy: actorID(ctx), ApprovedAt: r.now().UTC()}
 	agreed := func([]GoalPieceRow) []GoalAgreement { return nil }
 	if in.Mine {
@@ -357,6 +362,9 @@ func (r *Runner) AgreeToPiece(own identity.OwnDevice, goalID, ticketID string) (
 
 // freeFor refuses a piece that needs no run or is another person's to run.
 func (p GoalPieceRow) freeFor(personID string) error {
+	if p.GoalDone {
+		return errGoalDone
+	}
 	if p.Done {
 		return fmt.Errorf("%w: this piece is done", apperrs.ErrConflict)
 	}
@@ -528,6 +536,10 @@ func (r *Runner) goalHeld(ctx context.Context, it *QueueItem) (standing, stop bo
 	}
 	if err != nil {
 		r.log.Error("plays: check a goal piece's queued run", "item", it.ID, "error", err)
+		return false, true
+	}
+	if p.GoalDone {
+		r.logDecide(ctx, it, QueueQueued, QueueSkipped, "the goal is done")
 		return false, true
 	}
 	if p.Done {

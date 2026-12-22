@@ -45,7 +45,7 @@ func goalPieces(ctx context.Context, q *sqlcgen.Queries, goalID string) ([]plays
 	out := make([]plays.GoalPieceRow, 0, len(rows))
 	for _, row := range rows {
 		p := plays.GoalPieceRow{
-			TicketID: row.TicketID, Developer: row.Developer, Done: row.Done != 0, AgreedBy: row.AgreedBy, GiverID: row.GiverID, ItemID: row.ItemID,
+			TicketID: row.TicketID, Developer: row.Developer, Done: row.Done != 0, GoalDone: row.GoalDone != 0, AgreedBy: row.AgreedBy, GiverID: row.GiverID, ItemID: row.ItemID,
 			TrailID: row.TrailID, TrailPlayID: row.TrailPlayID, StarterID: row.TrailStarterID, TrailState: plays.TrailState(row.TrailState),
 			QueueItemID: row.QueueItemID, QueuePlayID: row.QueuePlayID, QueuePersonID: row.QueuePersonID, Reason: row.QueueReason,
 		}
@@ -263,5 +263,5 @@ func (r *GoalRunsRepo) Queued(ctx context.Context, itemID, ticketID string) (*pl
 		return nil, fmt.Errorf("get the goal piece of queue item %s: %w", itemID, notFoundIfNoRows(err))
 	}
 	return &plays.QueuedGoalPiece{MaxParallel: int(row.MaxParallel), Going: int(row.Going), Standing: row.Standing != 0,
-		Done: row.Done != 0, Blocked: row.Blocked}, nil
+		Done: row.Done != 0, GoalDone: row.GoalDone != 0, Blocked: row.Blocked}, nil
 }
