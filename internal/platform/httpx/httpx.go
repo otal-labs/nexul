@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"slices"
+	"regexp"
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -189,18 +189,25 @@ func ClientAddr(r *http.Request) string {
 	return host
 }
 
-// classes are the sentinels' words a wrapped error leads its message with, such as "fatal: retryable: ".
+// classes are the sentinels' words a wrapped error carries before its cause, such as "fatal: retryable: ".
 var classes = []error{apperrs.ErrNotFound, apperrs.ErrConflict, apperrs.ErrUnauthorized, apperrs.ErrForbidden,
 	apperrs.ErrInvalid, apperrs.ErrRetryable, apperrs.ErrFatal, apperrs.ErrRateLimited}
 
-// withoutClasses drops every class word leading the message, since the code already names the class.
+// lostName is a not-found cause that only names a thing, such as `project p1`: without its class word it says nothing.
+var lostName = regexp.MustCompile(`: not found: ((?:[a-z]+ ){1,2}(?:"[^"]*"|\S+))$`)
+
+// withoutClasses drops every class word a cause follows, wherever a caller wrapped it, since the code already names the
+// class. One that ends the message is all it says, so it stays, and a name nobody found says so after it.
 func withoutClasses(err error) string {
-	msg := err.Error()
-	for {
-		i := slices.IndexFunc(classes, func(c error) bool { return strings.HasPrefix(msg, c.Error()+": ") })
-		if i < 0 {
-			return msg
-		}
-		msg = msg[len(classes[i].Error())+2:]
+	msg := ": " + err.Error()
+	if m := lostName.FindStringSubmatch(msg); m != nil && !strings.HasPrefix(m[1], "no ") && !strings.HasPrefix(m[1], "unknown ") {
+		msg += " not found"
 	}
+	for before := ""; before != msg; {
+		before = msg
+		for _, c := range classes {
+			msg = strings.ReplaceAll(msg, ": "+c.Error()+": ", ": ")
+		}
+	}
+	return msg[len(": "):]
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -69,6 +70,40 @@ type detailedErr struct{ err error }
 func (e detailedErr) Error() string     { return e.err.Error() }
 func (e detailedErr) Unwrap() error     { return e.err }
 func (e detailedErr) ErrorDetails() any { return map[string]string{"computer_id": "c-1"} }
+
+// TestMessage_HoweverACauseWasWrapped_KeepsItUnderItsStatusWithNoClassWord wraps a cause the ways the use-cases do, in
+// any order and depth. A name nobody found keeps saying that it was not.
+func TestMessage_HoweverACauseWasWrapped_KeepsItUnderItsStatusWithNoClassWord(t *testing.T) {
+	statuses := map[error]int{
+		apperrs.ErrNotFound: http.StatusNotFound, apperrs.ErrConflict: http.StatusConflict, apperrs.ErrUnauthorized: http.StatusUnauthorized,
+		apperrs.ErrForbidden: http.StatusForbidden, apperrs.ErrInvalid: http.StatusBadRequest, apperrs.ErrRateLimited: http.StatusTooManyRequests,
+		apperrs.ErrRetryable: http.StatusServiceUnavailable, apperrs.ErrFatal: http.StatusUnprocessableEntity,
+	}
+	words := []error{apperrs.ErrNotFound, apperrs.ErrConflict, apperrs.ErrUnauthorized, apperrs.ErrForbidden, apperrs.ErrInvalid,
+		apperrs.ErrRateLimited, apperrs.ErrRetryable, apperrs.ErrFatal}
+	rapid.Check(t, func(t *rapid.T) {
+		class := rapid.SampledFrom(words).Draw(t, "class")
+		cause := rapid.SampledFrom([]string{`machine "big box"`, "public channel c1", "no such passkey", "unknown webhook", "the stack is deploying"}).Draw(t, "cause")
+		err := fmt.Errorf("%w: %s", class, cause)
+		want := cause
+		if names := strings.HasPrefix(cause, "machine") || strings.HasPrefix(cause, "public"); names && errors.Is(class, apperrs.ErrNotFound) {
+			want += " not found"
+		}
+		for range rapid.IntRange(0, 4).Draw(t, "wraps") {
+			switch rapid.SampledFrom([]string{"class", "code", "call"}).Draw(t, "wrap") {
+			case "class":
+				err = fmt.Errorf("%w: %w", class, err)
+			case "code":
+				err = apperrs.WithCode("code", err)
+			case "call":
+				err, want = fmt.Errorf("deploy api: %w", err), "deploy api: "+want
+			}
+		}
+		if status, _, message := mapError(err); status != statuses[class] || message != want {
+			t.Fatalf("%q answered %d %q, want %d %q", err, status, message, statuses[class], want)
+		}
+	})
+}
 
 func TestWriteError_Details(t *testing.T) {
 	tests := []struct {
