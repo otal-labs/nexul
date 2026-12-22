@@ -52,6 +52,7 @@ var mints = map[string]string{
 	"internal/auth/service.go:newUserID":                              "no secret: a user's id",
 	"internal/platform/ids/ids.go:New":                                "no secret: a row's id",
 	"internal/platform/logging/trace.go:NewTraceID":                   "no secret: a trace id",
+	"internal/platform/storage/compact.go:writeSpeed":                 "no secret: bytes written to time the disk, then deleted",
 	"internal/platform/storage/workspace_repo.go:seedMemory":          "no secret: a row's id",
 	"internal/platform/storage/workspace_repo.go:seedProjectDefaults": "no secret: a row's id",
 	"internal/calendar/booking_guard.go:guard.challenge":              "no secret: a salt sent to the browser",
