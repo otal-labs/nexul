@@ -23,10 +23,12 @@ const rollbackSuffix = ".rollback"
 
 // RollBackUpgrade puts back the snapshot an upgrade took before its first migration when the database at dbPath has
 // moved past it, and returns the name the database it replaced is kept under in the backups folder. The snapshot is
-// the one an interrupted start left its marker on, else the newest one version's start took since since (zero: none
-// counts), whose marker is gone once its migrations committed. It returns "" when the upgrade never committed a
-// migration, so there is nothing to undo. It refuses while a server or another rollback has the database.
-func RollBackUpgrade(ctx context.Context, dbPath, version string, since time.Time) (keptAs string, err error) {
+// the one with the fewest migrations taken since since (zero: none counts), else the one an interrupted start left its
+// marker on. Whichever release took it: an upgrade cut short and then made again to a later release has one snapshot for
+// each, and the release from before opens only the first, while the marker names the last. It returns "" when the
+// upgrade never committed a migration, so there is nothing to undo. It refuses while a server or another rollback has
+// the database.
+func RollBackUpgrade(ctx context.Context, dbPath string, since time.Time) (keptAs string, err error) {
 	lock, err := LockDatabase(ctx, dbPath, "nexul-server rollback")
 	if err != nil {
 		return "", err
@@ -44,11 +46,15 @@ func RollBackUpgrade(ctx context.Context, dbPath, version string, since time.Tim
 	if err != nil {
 		return "", err
 	}
-	snapshot := interruptedUpgradeSnapshot(dir, applied)
+	snapshot, err := snapshotSince(dir, since, applied)
+	if err != nil {
+		return "", err
+	}
 	if snapshot == "" {
-		if snapshot, err = startSnapshot(dir, version, since, applied); snapshot == "" {
-			return "", err
-		}
+		snapshot = interruptedUpgradeSnapshot(dir, applied)
+	}
+	if snapshot == "" {
+		return "", nil
 	}
 	if err := copyLike(snapshot, staged, dbPath); err != nil {
 		discardCopy(staged)
@@ -111,30 +117,33 @@ func guardEmpty(dbPath, dir string) error {
 		dbPath, aside, beforeRestorePrefix, failedUpgradePrefix, dir)
 }
 
-// startSnapshot is the newest snapshot version's start took at or after since, when it holds fewer migrations than
-// the database's applied.
-func startSnapshot(dir, version string, since time.Time, applied int) (string, error) {
+// snapshotSince is, of the snapshots taken at or after since, the one with the fewest migrations, and of several the
+// newest: what a restore in between put in service, not what it replaced. It is "" unless it holds fewer than applied.
+// When one was taken is the time in its name, since a file copied into the folder later is no newer for it.
+func snapshotSince(dir string, since time.Time, applied int) (string, error) {
 	if since.IsZero() {
 		return "", nil
 	}
-	names, err := filepath.Glob(filepath.Join(dir, backupPrefix+version+"-*.db"))
+	names, err := snapshotNames(dir)
 	if err != nil {
 		return "", err
 	}
-	newest, newestAt := "", since
+	oldest, held, takenAt := "", applied, time.Time{}
 	for _, name := range names {
-		if info, err := os.Stat(name); err == nil && !info.ModTime().Before(newestAt) {
-			newest, newestAt = name, info.ModTime()
+		path := filepath.Join(dir, name)
+		info, err := os.Stat(path)
+		if err != nil || stampOf(name).Before(since.Truncate(time.Second)) {
+			continue
+		}
+		n, err := countApplied(path)
+		if err != nil {
+			return "", err
+		}
+		if n < held || (oldest != "" && n == held && info.ModTime().After(takenAt)) {
+			oldest, held, takenAt = path, n, info.ModTime()
 		}
 	}
-	if newest == "" {
-		return "", nil
-	}
-	held, err := countApplied(newest)
-	if err != nil || held >= applied {
-		return "", err
-	}
-	return newest, nil
+	return oldest, nil
 }
 
 func finishRollBack(staged, dbPath, dir string) error {

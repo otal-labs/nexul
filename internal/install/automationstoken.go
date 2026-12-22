@@ -131,8 +131,7 @@ func (h *Host) RemoveAutomationsToken(ctx context.Context, name string) error {
 		}
 	}
 	if len(keys) == 0 {
-		h.printf("The automations host %s has no 1Password token.\n", name)
-		return nil
+		return h.setUnitToken(ctx, u, workspaceTokenPrefix, "the automations host "+name, "")
 	}
 	for _, key := range keys[1:] {
 		delete(u.Env, key)

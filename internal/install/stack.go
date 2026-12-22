@@ -178,6 +178,26 @@ func (h *Host) waitHealthyFor(ctx context.Context, port int, u Unit, timeout tim
 	}
 }
 
+// runningVersion is the release the server on port says it is, "" when none answers.
+func (h *Host) runningVersion(ctx context.Context, port int) string {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/api/about", port), nil)
+	if err != nil {
+		return ""
+	}
+	resp, err := h.HTTP.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // read-only response body
+	var about struct {
+		Version string `json:"version"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<10)).Decode(&about); err != nil || resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	return about.Version
+}
+
 // readiness is what GET /readyz answers; a page or an empty body reads as neither ready nor a reason.
 type readiness struct {
 	Ready  bool   `json:"ready"`

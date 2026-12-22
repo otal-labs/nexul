@@ -1,6 +1,7 @@
 package install
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -104,43 +105,58 @@ func (h *Host) Upgrade(ctx context.Context, target string) error {
 // upgradeUnit replaces a unit's binary with the target's and restarts it; a unit already there is left running.
 // Each release binary is downloaded once and copied to every further unit of its kind.
 func (h *Host) upgradeUnit(ctx context.Context, u Unit, tag string, fetched map[string]string) (string, error) {
+	if u.Kind == kindServer {
+		return h.upgradeServer(ctx, u, tag)
+	}
 	want := tag
 	if u.Kind == kindLogs {
 		want = h.OpenObserve.Version
 	}
-	if u.Version == want {
+	if u.Version == want && !u.Pending {
 		return want + ", already", nil
-	}
-	if u.Kind == kindServer {
-		return h.upgradeServer(ctx, u, tag)
 	}
 	if err := h.fetchBinary(ctx, u, tag, fetched); err != nil {
 		return "", err
 	}
 	u.Version = want
-	if err := h.saveUnit(u); err != nil {
-		return "", err
-	}
-	if err := h.services().install(ctx, u); err != nil {
-		return "", err
-	}
-	return u.Version, nil
+	return want, h.apply(ctx, u)
 }
+
+const (
+	// previousSuffix names the release before beside the server's binary, from just before the swap until the new one answers.
+	previousSuffix = ".previous"
+	// goingBackSuffix is what that file is renamed to once the upgrade has decided to go back to it.
+	goingBackSuffix = ".going-back"
+)
+
+// unconfirmed is how the record of a server left for a person to put right names its release: without the v. An installer
+// that reads there the very release it is told to install calls the server already done, and released ones never look
+// further. They repeat it in the command they advise, which takes a release either way.
+func unconfirmed(release string) string { return strings.TrimPrefix(release, "v") }
+
+// goBackWithin bounds how long after its first start an upgrade that was cut short still goes back by itself. Past it
+// people may have worked on the new release, and going back would take what they wrote out of service.
+const goBackWithin = time.Hour
 
 // upgradeServer puts tag's server in service only once it has migrated a copy of the database cleanly, so a
 // migration that fails leaves the running release serving. A new server that still never answers is replaced by the
-// release and the database from before, without anyone at the host.
+// release and the database from before, without anyone at the host. The record names the release before until the new
+// one answers, and the binary before stays beside it, so the next run can tell where this one was cut short.
 func (h *Host) upgradeServer(ctx context.Context, u Unit, tag string) (string, error) {
 	if err := h.refreshServerEnv(&u); err != nil {
 		return "", err
 	}
-	dbPath := u.Env["NEXUL_DB_PATH"]
-	if err := h.checkUpgradeRoom(dbPath); err != nil {
+	resumed, err := h.settleServer(ctx, &u)
+	if err != nil {
 		return "", err
 	}
+	if u.Version == tag && !resumed {
+		return h.serverAlready(ctx, u)
+	}
+	dbPath := u.Env["NEXUL_DB_PATH"]
 	next := u.Exec + ".next"
-	if err := h.releaseAsset(ctx, tag, h.assetName(binaryFor(u.Kind)), next); err != nil {
-		return "", err
+	if err := h.fetchNext(ctx, tag, dbPath, next); err != nil {
+		return "", h.stopped(ctx, u, resumed, err)
 	}
 	defer func() { _ = os.Remove(next) }() //nolint:errcheck // already renamed into place unless the upgrade stopped before
 	started := time.Now()
@@ -148,36 +164,165 @@ func (h *Host) upgradeServer(ctx context.Context, u Unit, tag string) (string, e
 	// The start snapshots, migrates and compacts what the rehearsal copied and migrated: a database whose start
 	// rightly takes longer than the usual wait must not be rolled back for it.
 	wait := max(h.HealthTimeout, 3*time.Since(started))
-	if err != nil {
+	if err != nil && !resumed {
 		return "", fmt.Errorf("%w\nNothing was changed; %s is still running", err, u.Version)
 	}
-	previous := u.Exec + ".previous"
-	if err := copyFile(u.Exec, previous); err != nil {
-		return "", err
+	if err != nil {
+		return "", h.goBack(ctx, u, err)
 	}
-	if err := replaceFile(next, u.Exec); err != nil {
-		return "", err
-	}
-	from := u.Version
-	swapped := time.Now()
-	failed := func(err error) error {
-		if rehearsed == "" { // a release from before rehearsals has no rollback, and may still be migrating
-			return fmt.Errorf("%w. %s", err, byHand(dbPath, from))
+	if !resumed {
+		if err := copyFile(u.Exec, u.Exec+previousSuffix); err != nil {
+			return "", err
 		}
-		return h.rollBack(ctx, u, from, swapped, err)
 	}
-	u.Version = tag
+	err = h.startServer(ctx, u, next, wait)
+	if err != nil && rehearsed == "" { // a release from before rehearsals has no rollback, and may still be migrating
+		return "", fmt.Errorf("%w. %s", err, h.byHand(ctx, u, u.Version))
+	}
+	if err != nil {
+		return "", h.goBack(ctx, u, err)
+	}
+	return tag + rehearsed, h.settled(u, tag)
+}
+
+// fetchNext downloads tag's server to next, on a disk that has room for the whole upgrade.
+func (h *Host) fetchNext(ctx context.Context, tag, dbPath, next string) error {
+	if err := h.checkUpgradeRoom(dbPath); err != nil {
+		return err
+	}
+	return h.releaseAsset(ctx, tag, h.assetName(binaryFor(kindServer)), next)
+}
+
+// stopped is err for an upgrade that ended before it touched the server. Over one that was cut short that is no comfort,
+// so there it says what state the server is in and both ways out of it.
+func (h *Host) stopped(ctx context.Context, u Unit, resumed bool, err error) error {
+	if !resumed {
+		return fmt.Errorf("%w; nothing was changed", err)
+	}
+	return fmt.Errorf("%w\nThe server is halfway through an upgrade that was cut short: %s is in place, but the server does not answer as it. "+
+		"Once that is put right, run nexul upgrade again to finish it. %s",
+		err, cmp.Or(h.binaryVersion(ctx, u.Exec), "the new release"), h.byHand(ctx, u, u.Version))
+}
+
+// startServer puts the binary at next in the server's place, restarts the service on it and waits until it answers.
+func (h *Host) startServer(ctx context.Context, u Unit, next string, wait time.Duration) error {
+	if err := replaceFile(next, u.Exec); err != nil {
+		return err
+	}
 	if err := h.saveUnit(u); err != nil {
-		return "", failed(err)
+		return err
 	}
 	if err := h.services().install(ctx, u); err != nil {
-		return "", failed(err)
+		return err
 	}
-	if err := h.serverAnswers(ctx, u, wait); err != nil {
-		return "", failed(err)
+	return h.serverAnswers(ctx, u, wait)
+}
+
+// settled records the release the server answered on. The binary before goes last: left behind, the next upgrade finds
+// the server answering on the recorded release and clears it.
+func (h *Host) settled(u Unit, version string) error {
+	u.Version, u.Pending = version, false
+	if err := h.saveUnit(u); err != nil {
+		return err
 	}
-	_ = os.Remove(previous) //nolint:errcheck // best-effort: only a rollback reads it, and the next upgrade overwrites it
-	return tag + rehearsed, nil
+	return forgetBefore(u)
+}
+
+// forgetBefore removes the release from before an upgrade, once the server answers on what is in place: left there, a
+// later upgrade that finds the server down would take it for one that was cut short.
+func forgetBefore(u Unit) error {
+	for _, suffix := range []string{previousSuffix, goingBackSuffix} {
+		if err := os.Remove(u.Exec + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove the release from before: %w", err)
+		}
+	}
+	return nil
+}
+
+// serverAlready is the answer for a server recorded on the target: it is only true of one that answers.
+func (h *Host) serverAlready(ctx context.Context, u Unit) (string, error) {
+	if u.Pending {
+		if err := h.apply(ctx, u); err != nil {
+			return "", err
+		}
+	}
+	if err := h.serverAnswers(ctx, u, h.HealthTimeout); err != nil {
+		return "", fmt.Errorf("%s is installed, but %w", u.Version, err)
+	}
+	return u.Version + ", already", nil
+}
+
+// settleServer finishes what an upgrade that was cut short left, which the binary kept beside the server's gives away.
+// A server that answers as the binary in place only lacked its record. One on its way back goes all the way back. For
+// any other it reports resumed: u names the release before, and the upgrade is made again over the one cut short.
+func (h *Host) settleServer(ctx context.Context, u *Unit) (resumed bool, err error) {
+	if u.Version != "" && u.Version[0] >= '0' && u.Version[0] <= '9' {
+		u.Version, u.Pending = "v"+u.Version, true
+	}
+	kept, goingBack := u.Exec+previousSuffix, false
+	if fileExists(u.Exec + goingBackSuffix) {
+		kept, goingBack = u.Exec+goingBackSuffix, true
+	}
+	if !fileExists(kept) {
+		return false, nil
+	}
+	inPlace := h.binaryVersion(ctx, u.Exec)
+	if inPlace != "" && h.answersAs(ctx, *u, inPlace) {
+		u.Version, u.Pending = inPlace, false
+		return false, h.settled(*u, inPlace)
+	}
+	if before := h.binaryVersion(ctx, kept); before != "" {
+		u.Version = before
+	}
+	// A rollback by an earlier installer left no such name, only the snapshot it was about to rename into place.
+	dbPath := u.Env["NEXUL_DB_PATH"]
+	swapping := !fileExists(dbPath) && fileExists(dbPath+".rollback")
+	if goingBack && !swapping {
+		if goingBack, err = h.stillGoesBack(ctx, *u, kept); err != nil {
+			return false, err
+		}
+	}
+	if goingBack || swapping {
+		return false, h.rollBack(ctx, *u, errors.New("an earlier upgrade was cut short while it went back"))
+	}
+	return true, nil
+}
+
+// stillGoesBack reports whether a rollback that was cut short may be finished without asking: within the hour, or with
+// the database put back already. An older one still on the new release's database may have been put in service since.
+func (h *Host) stillGoesBack(ctx context.Context, u Unit, before string) (bool, error) {
+	began, err := h.upgradeBegan(u)
+	if err != nil {
+		return false, err
+	}
+	if time.Since(began) <= goBackWithin {
+		return true, nil
+	}
+	opened, err := h.rehearse(ctx, u, before, u.Env["NEXUL_DB_PATH"])
+	return err == nil && opened != "", nil //nolint:nilerr // a release that can't open the database is the answer
+}
+
+// binaryVersion asks a server binary which release it is, "" when it does not say.
+func (h *Host) binaryVersion(ctx context.Context, bin string) string {
+	out, err := h.Exec.Run(ctx, bin, "version")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
+}
+
+// answersAs reports whether the running server is release version and ready. The process may be older than the binary
+// on disk, when an upgrade was cut short before the restart, so the server itself is asked.
+func (h *Host) answersAs(ctx context.Context, u Unit, version string) bool {
+	prev, err := h.loadInstall()
+	if err != nil || prev == nil {
+		return false
+	}
+	port := prev.intEnv("NEXUL_PORT", defaultPort)
+	if h.runningVersion(ctx, port) != version {
+		return false
+	}
+	return h.waitHealthyFor(ctx, port, u, min(h.HealthTimeout, 5*time.Second)) == nil
 }
 
 // checkUpgradeRoom refuses an upgrade the disk cannot hold: the snapshot before the migrations, the rehearsal's copy
@@ -204,7 +349,7 @@ func (h *Host) checkUpgradeRoom(dbPath string) error {
 			return fmt.Errorf("read the free space in %s: %w", dir, err)
 		}
 		if free < need {
-			return fmt.Errorf("the upgrade needs %s free in %s, for the copies of the database it makes, and %s is free; nothing was changed",
+			return fmt.Errorf("the upgrade needs %s free in %s, for the copies of the database it makes, and %s is free",
 				humanBytes(need), dir, humanBytes(free))
 		}
 	}
@@ -220,18 +365,11 @@ func (h *Host) rehearse(ctx context.Context, u Unit, bin, dbPath string) (string
 	if help, _ := h.Exec.Run(ctx, bin, "help"); !strings.Contains(help, "rehearse") { //nolint:errcheck // help's exit code says nothing
 		return "", nil
 	}
-	// The rehearsal runs as the server's user, whom a release from before that left files of root's here.
-	give := func() error {
-		if u.User == "" {
-			return nil
-		}
-		return h.giveExisting(ctx, dbPath+"-wal", dbPath+"-shm", filepath.Join(filepath.Dir(dbPath), "backups"))
-	}
-	if err := give(); err != nil {
+	if err := h.giveServerFiles(ctx, u); err != nil {
 		return "", err
 	}
 	out, err := h.Exec.Run(ctx, bin, "rehearse", "--db", dbPath)
-	if cerr := give(); cerr != nil { // an older release, going back to one, rehearses as root
+	if cerr := h.giveServerFiles(ctx, u); cerr != nil { // an older release, going back to one, rehearses as root
 		return "", errors.Join(err, cerr)
 	}
 	if err != nil {
@@ -249,12 +387,47 @@ func (h *Host) serverAnswers(ctx context.Context, u Unit, wait time.Duration) er
 	return h.waitHealthyFor(ctx, prev.intEnv("NEXUL_PORT", defaultPort), u, wait)
 }
 
-// rollBack puts back the server release and the database from before an upgrade whose new server failed, and says
-// so in the error it returns. When it cannot, the error says how to do it by hand.
-func (h *Host) rollBack(ctx context.Context, u Unit, from string, swapped time.Time, cause error) error {
+// goBack goes back after the new server failed with cause, unless the upgrade was first started too long ago for that
+// to be safe without asking.
+func (h *Host) goBack(ctx context.Context, u Unit, cause error) error {
+	began, err := h.upgradeBegan(u)
+	if err != nil {
+		return errors.Join(cause, err)
+	}
+	if time.Since(began) > goBackWithin {
+		return fmt.Errorf("%w\nThis upgrade was first started on %s and people may have used the instance since, so it did not go back to %s by itself. %s",
+			cause, began.UTC().Format("2 January 15:04 MST"), u.Version, h.byHand(ctx, u, u.Version))
+	}
+	return h.rollBack(ctx, u, cause)
+}
+
+// upgradeBegan is when the upgrade first set the release before aside, just before it swapped the new one in.
+func (h *Host) upgradeBegan(u Unit) (time.Time, error) {
+	for _, suffix := range []string{goingBackSuffix, previousSuffix} {
+		if info, err := os.Stat(u.Exec + suffix); err == nil {
+			return info.ModTime(), nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("the release from before is missing beside %s", u.Exec)
+}
+
+// rollBack puts back the server release u names and the database from before an upgrade whose new server failed, and
+// says so in the error it returns. When it cannot, the error says how to do it by hand. Each step may be run again:
+// the binary before keeps the name that says the upgrade is on its way back until its service is installed.
+func (h *Host) rollBack(ctx context.Context, u Unit, cause error) error {
 	dbPath := u.Env["NEXUL_DB_PATH"]
+	from, previous, goingBack := u.Version, u.Exec+previousSuffix, u.Exec+goingBackSuffix
 	fail := func(err error) error {
-		return fmt.Errorf("%w\nGoing back to %s failed too: %w\n%s", cause, from, err, byHand(dbPath, from))
+		return fmt.Errorf("%w\nGoing back to %s failed too: %w\n%s", cause, from, err, h.byHand(ctx, u, from))
+	}
+	began, err := h.upgradeBegan(u)
+	if err != nil {
+		return fail(err)
+	}
+	if !fileExists(goingBack) {
+		if err := os.Rename(previous, goingBack); err != nil {
+			return fail(err)
+		}
 	}
 	if err := h.services().remove(ctx, u); err != nil {
 		return fail(err)
@@ -262,37 +435,58 @@ func (h *Host) rollBack(ctx context.Context, u Unit, from string, swapped time.T
 	if state := h.services().state(ctx, u); state == "active" || state == "running" {
 		return fail(fmt.Errorf("%s did not stop, and its database cannot be swapped under it", u.Name))
 	}
-	// Saved before the database step, which takes a while: a rerun cut short there then reinstalls the service.
-	u.Version = from
 	if err := h.saveUnit(u); err != nil {
 		return fail(err)
 	}
-	undone, err := h.Exec.Run(ctx, u.Exec, "rollback", "--db", dbPath, "--since", strconv.FormatInt(swapped.Unix(), 10))
+	if err := h.giveServerFiles(ctx, u); err != nil {
+		return fail(err)
+	}
+	undone, err := h.Exec.Run(ctx, u.Exec, "rollback", "--db", dbPath, "--since", strconv.FormatInt(began.Unix(), 10))
+	if gerr := h.giveServerFiles(ctx, u); gerr != nil {
+		return fail(errors.Join(err, gerr))
+	}
 	if err != nil {
 		// The new release goes back in service, so the host is no worse off than before the attempt.
-		return errors.Join(fail(err), h.services().install(ctx, u))
+		return errors.Join(fail(err), os.Rename(goingBack, previous), h.services().install(ctx, u))
 	}
-	if u.User != "" {
-		if err := h.giveExisting(ctx, dbPath); err != nil {
-			return fail(err)
-		}
-	}
-	if err := replaceFile(u.Exec+".previous", u.Exec); err != nil {
+	if err := copyFile(goingBack, u.Exec); err != nil {
 		return fail(err)
 	}
 	if err := h.services().install(ctx, u); err != nil {
 		return fail(err)
 	}
+	if err := h.settled(u, from); err != nil {
+		return fail(err)
+	}
 	if err := h.serverAnswers(ctx, u, h.HealthTimeout); err != nil {
-		return fmt.Errorf("%w\nWent back to %s (%s), but it does not answer either: %w\n%s", cause, from, undone, err, byHand(dbPath, from))
+		return fmt.Errorf("%w\nWent back to %s (%s), but it does not answer either: %w\n%s", cause, from, undone, err, h.byHand(ctx, u, from))
 	}
 	return fmt.Errorf("%w\nRolled back: %s is running again (%s)", cause, from, undone)
 }
 
-// byHand says how to go back to from when the upgrade could not do it itself.
-func byHand(dbPath, from string) string {
-	return fmt.Sprintf("To go back, copy the newest snapshot in %s over the database and run nexul upgrade --version %s (see the Upgrade guide)",
-		filepath.Join(filepath.Dir(dbPath), "backups"), from)
+// byHand says how to go back to from when the upgrade could not do it itself, and makes the record one that lets it.
+func (h *Host) byHand(ctx context.Context, u Unit, from string) string {
+	dbPath, own := u.Env["NEXUL_DB_PATH"], ""
+	if u.User != "" { // root's copy would be read-only to the server
+		own = fmt.Sprintf(", run chown %s:%s %s", u.User, u.User, dbPath)
+	}
+	advice := fmt.Sprintf("To go back, copy the newest snapshot in %s over the database%s and run nexul upgrade --version %s (see the Upgrade guide)",
+		filepath.Join(filepath.Dir(dbPath), "backups"), own, from)
+	u.Version = unconfirmed(cmp.Or(h.binaryVersion(ctx, u.Exec), from))
+	if err := h.saveUnit(u); err != nil {
+		return fmt.Sprintf("%s. That command may answer \"already\", because the server's record could not be written: %v", advice, err)
+	}
+	return advice
+}
+
+// giveServerFiles hands the database and what is beside it to the server's user. The commands that work on them run as
+// that user, but a release from before that ran them as root, and may have been cut short before it handed them over.
+func (h *Host) giveServerFiles(ctx context.Context, u Unit) error {
+	if u.User == "" {
+		return nil
+	}
+	dbPath := u.Env["NEXUL_DB_PATH"]
+	return h.giveExisting(ctx, dbPath, dbPath+"-wal", dbPath+"-shm", dbPath+".rollback", filepath.Join(filepath.Dir(dbPath), "backups"))
 }
 
 // giveExisting hands the paths that are on disk to the service user.

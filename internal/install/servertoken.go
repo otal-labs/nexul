@@ -66,7 +66,7 @@ func (h *Host) SetServerToken(ctx context.Context, token string) error {
 	if prev == nil || u == nil {
 		return errNoServer
 	}
-	if token == "" && !holdsToken(prev.Env) && !holdsToken(u.Env) {
+	if token == "" && !holdsToken(prev.Env) && !holdsToken(u.Env) && !u.Pending {
 		h.printf("The server has no 1Password token.\n")
 		return nil
 	}
@@ -75,10 +75,7 @@ func (h *Host) SetServerToken(ctx context.Context, token string) error {
 	if err := writeEnvFile(filepath.Join(prev.Dir, ".env"), prev.Env); err != nil {
 		return err
 	}
-	if err := h.saveUnit(*u); err != nil {
-		return err
-	}
-	if err := h.services().install(ctx, *u); err != nil {
+	if err := h.apply(ctx, *u); err != nil {
 		return err
 	}
 	if token == "" {

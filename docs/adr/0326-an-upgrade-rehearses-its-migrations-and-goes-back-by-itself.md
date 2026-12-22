@@ -59,6 +59,29 @@ and then never answers, and it would have the release that failed decide what to
 snapshot through the restore path (ADR 0229). A restore gives the database a new instance id for a drill on a second
 machine, which a rollback on the same machine must not do.
 
+**Run again after it was cut short.** An upgrade that Ctrl-C, a dropped connection or a reboot ends is finished by
+running the command again, so nothing may say a step is done before it is. A unit's record is marked pending until its
+service has restarted on it. The server's record names the release before until the new one answers, and the binary
+before stays beside it as `.previous`. The next run works out where the last one stopped from those files and from the
+release the running server says it is (`GET /api/about`), not from the record: a server that answers as the binary in
+place only lacked its record; any other is upgraded over, and goes back to the release before if it fails. Going back
+renames `.previous` to `.going-back` first, so a rollback that was cut short is finished and not started over.
+
+`rollback` therefore takes, of the snapshots since the upgrade first began, the one with the fewest migrations, and the
+marker's only when there is none: an upgrade cut short and then made again to a later release leaves a snapshot for
+each, and the release before opens only the first. Only the names an upgrade gives its own snapshot count, by the time in
+the name: a backup downloaded into the folder is none of its snapshots, however new the file is.
+
+An upgrade first started more than an hour ago does not go back by itself. The person may have given up on a slow
+migration that then came up, and people may have worked on it for days; going back would put their work aside. The
+error says how to do it by hand, and the binary before is kept. The same hour holds for a rollback that was cut short,
+unless the release before can open the database: then it was put back already, and only the binary is missing. An
+install that ends with a server answering forgets both files, so no later upgrade takes up an old one.
+
+Wherever the error sends a person to do it by hand, the server's record names the release in place without its `v`.
+An installer told to install the release its record names calls the server already done, and the ones released before
+this look no further.
+
 Not covered: a downgrade after a successful upgrade, and an upgrade without downtime.
 
 Decided: 2026-12-11

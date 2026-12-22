@@ -449,9 +449,9 @@ func TestSetAside_BackupsOnAnotherDisk_ARestoreAndARollbackStillSwap(t *testing.
 		backupDir := filepath.Join(filepath.Dir(live), "backups")
 		require.NoError(t, os.Symlink(elsewhere(t), backupDir))
 		older := placeDB(t, "before", `DELETE FROM schema_migrations WHERE version = '0202_instance_backups'`)
-		require.NoError(t, copyFile(older, filepath.Join(backupDir, "nexul-v2-20260301T020000.db")))
+		require.NoError(t, copyFile(older, filepath.Join(backupDir, "nexul-v2-"+time.Now().UTC().Format("20060102T150405")+".db")))
 
-		keptAs, err := RollBackUpgrade(t.Context(), live, "v2", time.Now().Add(-time.Minute))
+		keptAs, err := RollBackUpgrade(t.Context(), live, time.Now().Add(-time.Minute))
 
 		require.NoError(t, err)
 		assert.Equal(t, "before", markOf(t, live))
@@ -551,7 +551,7 @@ func TestLockDatabase_HeldByAnother_RefusesAndNamesTheHolder(t *testing.T) {
 	cancel()
 
 	_, second := LockDatabase(atOnce, live, "nexul-server v0.3.2")
-	_, rollback := RollBackUpgrade(atOnce, live, "v0.3.2", time.Now().Add(-time.Hour))
+	_, rollback := RollBackUpgrade(atOnce, live, time.Now().Add(-time.Hour))
 
 	require.ErrorContains(t, second, fmt.Sprintf("is in use by nexul-server v0.3.1 (pid %d) since", os.Getpid()))
 	require.ErrorContains(t, rollback, "is in use by nexul-server v0.3.1")

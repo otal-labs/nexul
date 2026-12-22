@@ -123,7 +123,7 @@ func (h *Host) SetRunnerToken(ctx context.Context, name, token string) error {
 // subject names the holder in the messages.
 func (h *Host) setUnitToken(ctx context.Context, u *Unit, key, subject, token string) error {
 	_, had := u.Env[key]
-	if token == "" && !had {
+	if token == "" && !had && !u.Pending {
 		h.printf("%s has no 1Password token.\n", strings.ToUpper(subject[:1])+subject[1:])
 		return nil
 	}
@@ -136,10 +136,7 @@ func (h *Host) setUnitToken(ctx context.Context, u *Unit, key, subject, token st
 	if token != "" {
 		u.Env[key] = token
 	}
-	if err := h.saveUnit(*u); err != nil {
-		return err
-	}
-	if err := h.services().install(ctx, *u); err != nil {
+	if err := h.apply(ctx, *u); err != nil {
 		return err
 	}
 	if token == "" {

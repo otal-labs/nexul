@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -13,6 +14,16 @@ import (
 
 // backupPrefix names every snapshot Backup writes, so PruneBackups and the downgrade guard can find them.
 const backupPrefix = "nexul-"
+
+// snapshotName is the name Backup gives a snapshot. A backup downloaded from the bucket has the instance's id before its
+// version, and putting one in the same folder does not make it a snapshot of this database.
+var snapshotName = regexp.MustCompile(`^nexul-(v[^/]*|dev)-\d{8}T\d{6}\.db$`)
+
+// snapshotNames lists the snapshots Backup wrote to dir, oldest first.
+func snapshotNames(dir string) ([]string, error) {
+	names, err := databaseNames(dir, backupPrefix)
+	return slices.DeleteFunc(names, func(name string) bool { return !snapshotName.MatchString(name) }), err
+}
 
 // Backup snapshots db to <dir>/nexul-<version>-<UTC yyyymmddTHHMMSS>.db via VACUUM INTO, written to a
 // ".tmp" path and renamed into place on success so a crash mid-snapshot never leaves a partial file at the final
@@ -40,7 +51,7 @@ func Backup(db *sql.DB, dir, version string) (string, error) {
 // PruneBackups deletes every backup in dir except the newest keep, by the time each was taken. latest is the one just
 // taken: it counts as the newest even when the clock has been set back since the others.
 func PruneBackups(dir string, keep int, latest string) error {
-	names, err := databaseNames(dir, backupPrefix)
+	names, err := snapshotNames(dir)
 	if err != nil {
 		return err
 	}
@@ -60,7 +71,7 @@ func PruneBackups(dir string, keep int, latest string) error {
 
 // newestBackupPath returns the newest backup's full path, or "" when dir has none.
 func newestBackupPath(dir string) string {
-	names, err := databaseNames(dir, backupPrefix)
+	names, err := snapshotNames(dir)
 	if err != nil || len(names) == 0 {
 		return ""
 	}
@@ -107,14 +118,21 @@ func freeName(dir, prefix string) string {
 	}
 }
 
+// stampOf is the UTC stamp that ends a database's name, zero for a name that carries none.
+func stampOf(name string) time.Time {
+	stem := strings.TrimSuffix(name, ".db")
+	at, err := time.Parse("20060102T150405", stem[strings.LastIndex(stem, "-")+1:])
+	if err != nil {
+		return time.Time{}
+	}
+	return at
+}
+
 // snapshotTime is when a snapshot was taken: the UTC stamp that ends its name, or the file's modification time for
 // a name that carries none.
 func snapshotTime(e os.DirEntry) time.Time {
-	stem := strings.TrimSuffix(e.Name(), ".db")
-	if i := strings.LastIndex(stem, "-"); i >= 0 {
-		if at, err := time.Parse("20060102T150405", stem[i+1:]); err == nil {
-			return at
-		}
+	if at := stampOf(e.Name()); !at.IsZero() {
+		return at
 	}
 	info, err := e.Info()
 	if err != nil {
