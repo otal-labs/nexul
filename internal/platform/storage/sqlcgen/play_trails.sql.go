@@ -882,12 +882,12 @@ func (q *Queries) ListPlayTrailsByTarget(ctx context.Context, arg ListPlayTrails
 	return items, nil
 }
 
-const listRunningPlayTrails = `-- name: ListRunningPlayTrails :many
-SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs, writes_memories, tickets_filed FROM play_trails WHERE state IN ('starting', 'running')
+const listRecentPlayTrails = `-- name: ListRecentPlayTrails :many
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs, writes_memories, tickets_filed FROM play_trails WHERE harness_session_id <> '' AND (ended_at IS NULL OR ended_at >= ?1)
 `
 
-func (q *Queries) ListRunningPlayTrails(ctx context.Context) ([]PlayTrail, error) {
-	rows, err := q.db.QueryContext(ctx, listRunningPlayTrails)
+func (q *Queries) ListRecentPlayTrails(ctx context.Context, since sql.NullInt64) ([]PlayTrail, error) {
+	rows, err := q.db.QueryContext(ctx, listRecentPlayTrails, since)
 	if err != nil {
 		return nil, err
 	}
@@ -946,12 +946,12 @@ func (q *Queries) ListRunningPlayTrails(ctx context.Context) ([]PlayTrail, error
 	return items, nil
 }
 
-const listStoppedPlayTrails = `-- name: ListStoppedPlayTrails :many
-SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs, writes_memories, tickets_filed FROM play_trails WHERE state = 'interrupted' AND harness_session_id <> '' AND ended_at >= ?1
+const listRunningPlayTrails = `-- name: ListRunningPlayTrails :many
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs, writes_memories, tickets_filed FROM play_trails WHERE state IN ('starting', 'running')
 `
 
-func (q *Queries) ListStoppedPlayTrails(ctx context.Context, since sql.NullInt64) ([]PlayTrail, error) {
-	rows, err := q.db.QueryContext(ctx, listStoppedPlayTrails, since)
+func (q *Queries) ListRunningPlayTrails(ctx context.Context) ([]PlayTrail, error) {
+	rows, err := q.db.QueryContext(ctx, listRunningPlayTrails)
 	if err != nil {
 		return nil, err
 	}

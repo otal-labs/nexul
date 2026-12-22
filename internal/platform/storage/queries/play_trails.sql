@@ -42,8 +42,8 @@ SELECT * FROM play_trails WHERE state IN ('starting', 'running') OR (state = 'wa
 SELECT t.* FROM play_trails t JOIN doc_clarification_rounds r ON r.trail_id = t.id
 WHERE r.running = 1 AND t.state IN ('done', 'failed', 'interrupted');
 
--- name: ListStoppedPlayTrails :many
-SELECT * FROM play_trails WHERE state = 'interrupted' AND harness_session_id <> '' AND ended_at >= sqlc.arg(since);
+-- name: ListRecentPlayTrails :many
+SELECT * FROM play_trails WHERE harness_session_id <> '' AND (ended_at IS NULL OR ended_at >= sqlc.arg(since));
 
 -- name: ListPlayRunsByIDs :many
 SELECT sqlc.embed(play_trails),

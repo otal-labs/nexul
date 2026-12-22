@@ -304,12 +304,12 @@ func (f *fakeTrailRepo) ListCutTrails(ctx context.Context) ([]*Trail, error) {
 	return out, err
 }
 
-func (f *fakeTrailRepo) ListStoppedTrails(_ context.Context, since time.Time) ([]*Trail, error) {
+func (f *fakeTrailRepo) ListRecentTrails(_ context.Context, since time.Time) ([]*Trail, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []*Trail
 	for _, t := range f.byID {
-		if t.State == TrailInterrupted && t.HarnessSessionID != "" && t.EndedAt != nil && !t.EndedAt.Before(since) {
+		if t.HarnessSessionID != "" && (t.EndedAt == nil || !t.EndedAt.Before(since)) {
 			cp := *t
 			out = append(out, &cp)
 		}

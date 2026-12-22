@@ -120,8 +120,9 @@ type TrailRepo interface {
 	ListCutTrails(ctx context.Context) ([]*Trail, error)
 	// ListEndedTrailsWithRunningRound returns the ended trails whose Clarify round still reads as running.
 	ListEndedTrailsWithRunningRound(ctx context.Context) ([]*Trail, error)
-	// ListStoppedTrails returns the trails across every workspace that were stopped at since or later and have a thread.
-	ListStoppedTrails(ctx context.Context, since time.Time) ([]*Trail, error)
+	// ListRecentTrails returns the trails across every workspace that have a thread and are going, or ended at since or
+	// later.
+	ListRecentTrails(ctx context.Context, since time.Time) ([]*Trail, error)
 	// ListAnsweredWaiting returns the runs whose answer is kept until what they share is free, longest asked first.
 	ListAnsweredWaiting(ctx context.Context) ([]*Trail, error)
 	// ListWaitingQuestions returns every run waiting on a question nobody has answered, or on a computer to take the answer

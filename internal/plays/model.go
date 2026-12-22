@@ -357,6 +357,34 @@ func (t *Trail) promptID() (id string, answer bool) {
 	return id, answer
 }
 
+// stoppedNote starts the run's note of a Stop, a person's or its unanswered question's, which is how a boot knows of one the
+// run went on after.
+const stoppedNote = "Run stopped "
+
+// stoppedBefore are the ids of the turns stopped before the run went on, by each continue message at since or later.
+func (t *Trail) stoppedBefore(since time.Time) (stopped []string) {
+	asked := false // whether a later entry is such a message, with none between
+	for i, e := range slices.Backward(t.Activity) {
+		if e.Kind == harness.ActivityUserMessage && e.Tool == "" {
+			asked = !e.At.Before(since)
+			continue
+		}
+		if !asked || e.Kind != ActivityNote || !strings.HasPrefix(e.Summary, stoppedNote) {
+			continue
+		}
+		asked = false
+		then := *t
+		then.Activity = t.Activity[:i]
+		// A question of a turn after the Stop says nothing of the ones before it.
+		if t.Question != nil && t.Question.AskedAt.After(e.At) {
+			then.Question = nil
+		}
+		id, _ := then.promptID()
+		stopped = append(stopped, id)
+	}
+	return stopped
+}
+
 // Validate enforces ticket 02's column rule: a ticket play carries exactly one show-when stage, any other play none.
 func (p *Play) Validate() error {
 	if strings.TrimSpace(p.Label) == "" {
