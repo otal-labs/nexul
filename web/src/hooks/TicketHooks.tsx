@@ -168,7 +168,7 @@ const useTicketEdit = <V extends { id: string; silent?: boolean }>(
       vars.silent ? undefined : ticketEdited(client, vars.id, (before) => fields(vars, before)),
     onSuccess: async (ticket, vars, edited) => {
       if (vars.silent) return;
-      await ticketChanged(client, ticket, edited?.before);
+      await (edited ? edited.saved(ticket) : ticketChanged(client, ticket));
       await saved?.();
     },
     onError: (error, vars, edited) => {
