@@ -105,7 +105,8 @@ type Shelf interface {
 	// Folder is the id of the project's doc folder of that name, ignoring case, made when there is none.
 	Folder(ctx context.Context, projectID, name string) (string, error)
 	CreateDoc(ctx context.Context, d NewDoc) error
-	SetDocBody(ctx context.Context, docID, title, body string) error
+	// SetDocBody replaces the body alone: the doc is live by then, so its title may already be someone's rename.
+	SetDocBody(ctx context.Context, docID, body string) error
 	AttachToDoc(ctx context.Context, docID, name string, data []byte) (string, error)
 	ArchiveDoc(ctx context.Context, docID string) error
 }

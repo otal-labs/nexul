@@ -408,7 +408,7 @@ func (k *sink) Doc(ctx context.Context, d Doc) error {
 		return k.s.shelf.AttachToDoc(ctx, item.NexulID, name, data)
 	})
 	if len(copied) > 0 {
-		if err := k.s.shelf.SetDocBody(ctx, item.NexulID, docTitle(d), rewriteLinks(d.Body, copied)); err != nil {
+		if err := k.s.shelf.SetDocBody(ctx, item.NexulID, rewriteLinks(d.Body, copied)); err != nil {
 			return k.failed(ctx, KindDoc, d.SourceID, d.Title, item.NexulID, fmt.Errorf("point the body at its files: %w", err))
 		}
 	}

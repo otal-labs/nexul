@@ -29,13 +29,18 @@ SELECT d.id, COALESCE(d.project_id, '') AS project_id, COALESCE(p.workspace_id, 
 FROM docs d LEFT JOIN projects p ON p.id = d.project_id
 WHERE d.id IN (SELECT value FROM json_each(sqlc.arg(ids)));
 
--- name: UpdateDoc :execrows
-UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, version = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL;
+-- name: UpdateDoc :one
+-- This and the two writes below number past both the doc's counter and its versions, so a counter left behind catches up.
+UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, updated_at = ?,
+    version = MAX(version, COALESCE((SELECT MAX(v.version) FROM doc_versions v WHERE v.doc_id = docs.id), 0)) + 1
+WHERE id = ? AND deleted_at IS NULL
+RETURNING version;
 
 -- name: CommitDocBody :one
 -- An editing session still open on a doc moved to the trash writes nothing into it; a NULL title keeps the stored one.
 UPDATE docs SET title = COALESCE(sqlc.narg(title), title), body = sqlc.arg(body), body_md = sqlc.arg(body_md), snippet = sqlc.arg(snippet),
-    version = version + 1, updated_at = sqlc.arg(updated_at)
+    version = MAX(version, COALESCE((SELECT MAX(v.version) FROM doc_versions v WHERE v.doc_id = docs.id), 0)) + 1,
+    updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL
 RETURNING title, version;
 
@@ -98,7 +103,9 @@ WHERE doc_versions.doc_id = sqlc.arg(for_doc) AND doc_versions.name = ''
   );
 
 -- name: BumpDocVersion :one
-UPDATE docs SET version = version + 1 WHERE id = ? AND deleted_at IS NULL RETURNING title, body, version;
+UPDATE docs SET version = MAX(version, COALESCE((SELECT MAX(v.version) FROM doc_versions v WHERE v.doc_id = docs.id), 0)) + 1
+WHERE id = ? AND deleted_at IS NULL
+RETURNING title, body, version;
 
 -- name: ListDocHeadsByIDs :many
 -- What a search hit shows of each doc, for many in one read; never the body.

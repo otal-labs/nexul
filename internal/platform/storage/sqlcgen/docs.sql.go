@@ -12,7 +12,9 @@ import (
 )
 
 const bumpDocVersion = `-- name: BumpDocVersion :one
-UPDATE docs SET version = version + 1 WHERE id = ? AND deleted_at IS NULL RETURNING title, body, version
+UPDATE docs SET version = MAX(version, COALESCE((SELECT MAX(v.version) FROM doc_versions v WHERE v.doc_id = docs.id), 0)) + 1
+WHERE id = ? AND deleted_at IS NULL
+RETURNING title, body, version
 `
 
 type BumpDocVersionRow struct {
@@ -40,7 +42,8 @@ func (q *Queries) ClearTicketsSourceDoc(ctx context.Context, docID sql.NullStrin
 
 const commitDocBody = `-- name: CommitDocBody :one
 UPDATE docs SET title = COALESCE(?1, title), body = ?2, body_md = ?3, snippet = ?4,
-    version = version + 1, updated_at = ?5
+    version = MAX(version, COALESCE((SELECT MAX(v.version) FROM doc_versions v WHERE v.doc_id = docs.id), 0)) + 1,
+    updated_at = ?5
 WHERE id = ?6 AND deleted_at IS NULL
 RETURNING title, version
 `
@@ -818,8 +821,11 @@ func (q *Queries) TrashDoc(ctx context.Context, arg TrashDocParams) (int64, erro
 	return result.RowsAffected()
 }
 
-const updateDoc = `-- name: UpdateDoc :execrows
-UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, version = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL
+const updateDoc = `-- name: UpdateDoc :one
+UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, updated_at = ?,
+    version = MAX(version, COALESCE((SELECT MAX(v.version) FROM doc_versions v WHERE v.doc_id = docs.id), 0)) + 1
+WHERE id = ? AND deleted_at IS NULL
+RETURNING version
 `
 
 type UpdateDocParams struct {
@@ -827,23 +833,21 @@ type UpdateDocParams struct {
 	Body      string
 	BodyMd    string
 	Snippet   string
-	Version   int64
 	UpdatedAt int64
 	ID        string
 }
 
+// This and the two writes below number past both the doc's counter and its versions, so a counter left behind catches up.
 func (q *Queries) UpdateDoc(ctx context.Context, arg UpdateDocParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateDoc,
+	row := q.db.QueryRowContext(ctx, updateDoc,
 		arg.Title,
 		arg.Body,
 		arg.BodyMd,
 		arg.Snippet,
-		arg.Version,
 		arg.UpdatedAt,
 		arg.ID,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+	var version int64
+	err := row.Scan(&version)
+	return version, err
 }

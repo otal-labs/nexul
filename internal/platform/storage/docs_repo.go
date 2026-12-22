@@ -153,25 +153,17 @@ func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string
 		if d.BasedOn != 0 && d.BasedOn != int(cur.Version) {
 			return fmt.Errorf("doc %s changed while edits were applied to version %d: %w", d.ID, d.BasedOn, apperrs.ErrConflict)
 		}
-		d.Version = int(cur.Version) + 1
-		if d.KeepTitle {
-			d.Title = cur.Title
-		}
-		if d.KeepBody {
-			d.Body = cur.Body
-		}
-		if err := acceptChange(ctx, q, d, int(cur.Version)); err != nil {
-			return err
-		}
-		n, err := q.UpdateDoc(ctx, sqlcgen.UpdateDocParams{
+		keepStored(d, cur)
+		version, err := q.UpdateDoc(ctx, sqlcgen.UpdateDocParams{
 			Title: d.Title, Body: d.Body, BodyMd: richtext.SearchText(d.Body), Snippet: docSnippet(d.Body),
-			Version: int64(d.Version), UpdatedAt: d.UpdatedAt.Unix(), ID: d.ID,
+			UpdatedAt: d.UpdatedAt.Unix(), ID: d.ID,
 		})
 		if err != nil {
-			return fmt.Errorf("update doc %s: %w", d.ID, err)
+			return fmt.Errorf("update doc %s: %w", d.ID, notFoundIfNoRows(err))
 		}
-		if n == 0 {
-			return fmt.Errorf("update doc %s: %w", d.ID, apperrs.ErrNotFound)
+		d.Version = int(version)
+		if err := acceptChange(ctx, q, d, int(cur.Version)); err != nil {
+			return err
 		}
 		editors, via := savedBy(d, editorID, via)
 		if err := writeSaveVersion(ctx, q, d, editors, via); err != nil {
@@ -185,6 +177,17 @@ func (r *DocsRepo) Update(ctx context.Context, d *docs.Doc, editorID, via string
 		}
 		return enqueueDocsOutbox(ctx, tx, events.Of(d))
 	})
+}
+
+// keepStored fills in what the save leaves alone from the stored row; a restore that then holds something else than its
+// version did no longer names it.
+func keepStored(d *docs.Doc, cur sqlcgen.Doc) {
+	if d.KeepTitle && d.Title != cur.Title {
+		d.Title, d.RestoredFrom = cur.Title, 0
+	}
+	if d.KeepBody && d.Body != cur.Body {
+		d.Body, d.RestoredFrom = cur.Body, 0
+	}
 }
 
 // savedBy credits an accepted change request's version to its proposer, through the way they proposed it, before the

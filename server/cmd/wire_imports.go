@@ -190,8 +190,8 @@ func (f importShelf) CreateDoc(ctx context.Context, d imports.NewDoc) error {
 	return apperrs.ErrConflict
 }
 
-func (f importShelf) SetDocBody(ctx context.Context, docID, title, body string) error {
-	_, err := f.docs.Update(ctx, docID, title, body)
+func (f importShelf) SetDocBody(ctx context.Context, docID, body string) error {
+	_, err := f.docs.UpdateEdited(ctx, docID, nil, &body, 0)
 	return err
 }
 
