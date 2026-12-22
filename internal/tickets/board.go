@@ -251,9 +251,14 @@ func (s *Service) PromoteFeedbackRequest(own identity.OwnDevice, projectID, id s
 	if r.TicketID != "" {
 		return nil, fmt.Errorf("%w: request %s is already a ticket", apperrs.ErrConflict, id)
 	}
-	t, err := s.Create(ctx, projectID, r.Title, r.Body, "", "", CreateOptions{
-		Reporter: &Reporter{Kind: ReporterKindPublic, Source: "feedback board"}, Quiet: true,
-	})
+	// Filed and linked in two writes, so the ticket's id is the request's own: a try that stopped between them is taken up.
+	ticketID := ids.From("feedback-request\x00" + id)
+	t, err := s.load(ctx, ticketID, permissions.TicketsRead)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		t, err = s.Create(ctx, projectID, r.Title, r.Body, "", "", CreateOptions{
+			ID: ticketID, Reporter: &Reporter{Kind: ReporterKindPublic, Source: "feedback board"}, Quiet: true,
+		})
+	}
 	if err != nil {
 		return nil, err
 	}
