@@ -212,9 +212,6 @@ func computerListTool(s *Service) mcptool.Tool {
 			if in.ID != "" && len(computers) == 0 {
 				return nil, fmt.Errorf("%w: computer %s is not one of yours; computer_list without id lists them", apperrs.ErrNotFound, in.ID)
 			}
-			if in.ID == "" && (in.ContainerLogs != nil || in.RunnerLogs != nil || in.Commands != nil) {
-				return nil, fmt.Errorf("%w: container_logs, runner_logs and commands need the computer's id", apperrs.ErrInvalid)
-			}
 			out := make([]computerResult, 0, len(computers))
 			for _, c := range computers {
 				r, err := listedComputer(ctx, s, userID, c, in.ID != "")
@@ -229,7 +226,13 @@ func computerListTool(s *Service) mcptool.Tool {
 				}
 			}
 			return mcptool.Paginate(out, in.PageArgs), nil
-		})
+		}).With(
+		mcptool.Only("project_id", "needs"),
+		mcptool.Needs("needs", "project_id"),
+		mcptool.Needs("container_logs", "id"),
+		mcptool.Needs("runner_logs", "id"),
+		mcptool.Needs("commands", "id"),
+	)
 }
 
 // addComputerReads adds the logs and commands asked for alongside one computer.
@@ -441,7 +444,13 @@ func computerPairTool(s *Service) mcptool.Tool {
 				return listedComputer(ctx, s, mcpActorID(ctx), *c, false)
 			}
 			return toComputerResult(*c), nil
-		})
+		}).With(
+		mcptool.Only("restart"),
+		mcptool.Only("install_tool"),
+		mcptool.Only("git_identity"),
+		mcptool.Only("checkout"),
+		mcptool.Only("in_order", "position"),
+	)
 }
 
 func pairComputer(ctx context.Context, s *Service, in computerPairIn) (*Computer, error) {

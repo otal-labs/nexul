@@ -150,7 +150,7 @@ func accountListTool(a AccountStatusSetter, t Team, m SignInMover) mcptool.Tool 
 				out = append(out, toAccountResult(p, manageable(team)))
 			}
 			return mcptool.Paginate(out, in.PageArgs), nil
-		})
+		}).With(mcptool.Only("old_sign_in"), mcptool.Only("sign_offs"))
 }
 
 func accountUpdateTool(a AccountStatusSetter, t Team, m SignInMover) mcptool.Tool {

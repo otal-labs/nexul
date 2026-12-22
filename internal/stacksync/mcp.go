@@ -39,6 +39,6 @@ func MCPTools(s *Service) []mcptool.Tool {
 				}
 				p, err := s.Plan(ctx, in.ProjectID)
 				return syncResult{Sync: sy, Plan: &p}, err
-			}),
+			}).With(mcptool.Only("export"), mcptool.Only("apply")),
 	}
 }

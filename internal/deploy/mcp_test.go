@@ -100,7 +100,7 @@ func TestMCPTools_Errors(t *testing.T) {
 		{"stack_delete of a missing stack", "stack_delete", `{"id":"nope"}`, apperrs.ErrNotFound, "stack_list"},
 		{"stack_deploy needs ref, image, or rollback", "stack_deploy", `{"id":"` + stack.ID + `"}`, apperrs.ErrInvalid, "rollback"},
 		{"stack_deploy rollback takes no ref", "stack_deploy", `{"id":"` + stack.ID + `","rollback":true,"ref":"main"}`, apperrs.ErrInvalid, ""},
-		{"stack_deploy retry takes no ref", "stack_deploy", `{"id":"` + stack.ID + `","retry":"done","ref":"main"}`, apperrs.ErrInvalid, "retry takes none"},
+		{"stack_deploy retry takes no ref", "stack_deploy", `{"id":"` + stack.ID + `","retry":"done","ref":"main"}`, apperrs.ErrInvalid, "ref goes alone"},
 		{"stack_deploy retry of a missing deploy", "stack_deploy", `{"id":"` + stack.ID + `","retry":"nope"}`, apperrs.ErrNotFound, "deploy_list"},
 		{"stack_deploy retry of another stack's deploy", "stack_deploy", `{"id":"other","retry":"done"}`, apperrs.ErrInvalid, "not a deploy of stack"},
 		{"stack_deploy retry of a deploy that did not fail", "stack_deploy", `{"id":"` + stack.ID + `","retry":"done"}`, apperrs.ErrConflict, "only a failed deploy"},

@@ -152,7 +152,7 @@ func MCPTools(s *Service) []mcptool.Tool {
 					return nil, err
 				}
 				return page, nil
-			}),
+			}).With(mcptool.Needs("case_id", "id"), mcptool.Needs("version", "id")),
 		mcptool.New("play_create", "Create play",
 			"Creates a play: a button that starts a pre-configured Agent turn on a ticket, a doc, a project's "+
 				"interview, or a stack. Returns the created play; change it later with play_update, and start it "+
@@ -196,9 +196,6 @@ func MCPTools(s *Service) []mcptool.Tool {
 }
 
 func listPlays(ctx context.Context, s *Service, in playListIn) ([]Listed, error) {
-	if in.Version != 0 {
-		return nil, fmt.Errorf("%w: version reads one play's older instructions, so send it with id", apperrs.ErrInvalid)
-	}
 	if in.Type == "" && (in.ProjectID != "" || in.Stage != "") {
 		return nil, fmt.Errorf("%w: project_id and stage narrow the list only together with type (ticket, doc, interview, or stack)", apperrs.ErrInvalid)
 	}

@@ -78,7 +78,7 @@ func deployListTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			return mcptool.PageOf(toDeployResults(ds), total, in.Window()), nil
-		})
+		}).With(mcptool.Only("id", "log_lines", "stack_id"), mcptool.Needs("log_lines", "id"))
 }
 
 func deployDetailOf(ctx context.Context, s *Service, id string, logLines int) (deployDetail, error) {
@@ -143,7 +143,7 @@ func stackListTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			return mcptool.PageOf(toStackSummaries(stacks), total, w), nil
-		})
+		}).With(mcptool.Only("templates"))
 }
 
 // stackFilter narrows to a project when given, else to a workspace.
@@ -720,7 +720,7 @@ func stackCreateTool(s *Service) mcptool.Tool {
 				out.Deploy = &dr
 			}
 			return out, nil
-		})
+		}).With(mcptool.Only("template", "project_id", "name", "env", "deploy"), mcptool.Needs("ref", "deploy"))
 }
 
 // stackFromCreate builds the stack and its declared services from explicit fields or, when given, a candidate.
@@ -1176,13 +1176,15 @@ func stackDeployTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			return toDeployResult(d), nil
-		})
+		}).With(
+		mcptool.Only("ref"),
+		mcptool.Only("image"),
+		mcptool.Only("rollback"),
+		mcptool.Only("retry"),
+	)
 }
 
 func startDeploy(ctx context.Context, s *Service, in stackDeployIn) (*Deploy, error) {
-	if in.Rollback && (in.Ref != "" || in.Image != "") {
-		return nil, fmt.Errorf("%w: rollback takes neither ref nor image", apperrs.ErrInvalid)
-	}
 	if in.Retry != "" {
 		return retryDeploy(ctx, s, in)
 	}
@@ -1199,9 +1201,6 @@ func startDeploy(ctx context.Context, s *Service, in stackDeployIn) (*Deploy, er
 
 // retryDeploy retries in.Retry, which must be a deploy of the stack in.ID.
 func retryDeploy(ctx context.Context, s *Service, in stackDeployIn) (*Deploy, error) {
-	if in.Rollback || in.Ref != "" || in.Image != "" {
-		return nil, fmt.Errorf("%w: retry takes none of ref, image or rollback", apperrs.ErrInvalid)
-	}
 	failed, err := s.Get(ctx, in.Retry)
 	if err != nil {
 		return nil, withHint(err, "deploy_list with stack_id lists a stack's deploys")

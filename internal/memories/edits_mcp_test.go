@@ -30,7 +30,7 @@ func TestMemoryUpdate_Edits_WhenRefused_SaveNothing(t *testing.T) {
 		{"a find that matches twice", `"edits":[{"find":"the","replace":"a"}]`, "edit 1: find matches 2 places"},
 		{"an empty find", `"edits":[{"find":"","replace":"x"}]`, "edit 1: find is empty"},
 		{"the body beside them", `"body":"new","edits":[{"find":"Run","replace":"Start"}]`, "not both"},
-		{"a revert beside them", `"revert_to_version":1,"edits":[{"find":"Run","replace":"Start"}]`, "send it alone"},
+		{"a revert beside them", `"revert_to_version":1,"edits":[{"find":"Run","replace":"Start"}]`, "revert_to_version goes alone"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

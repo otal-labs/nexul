@@ -47,13 +47,10 @@ func releaseUpdateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 				return nil, fmt.Errorf("release %s was saved, but draft_notes failed: %w", r.ID, err)
 			}
 			return drafted, err
-		})
+		}).With(mcptool.Only("project_id", "name", "date", "state", "archived", "draft_notes"), mcptool.Only("delete", "id"), mcptool.Needs("delete", "id"))
 }
 
 func deleteRelease(ctx context.Context, t *tickets.Service, in releaseUpdateIn) (any, error) {
-	if in.ID == "" || in.ProjectID != "" || in.changes() || in.DraftNotes {
-		return nil, fmt.Errorf("%w: delete takes id alone", apperrs.ErrInvalid)
-	}
 	if err := t.DeleteRelease(ctx, in.ID); err != nil {
 		return nil, err
 	}

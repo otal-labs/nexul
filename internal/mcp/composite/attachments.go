@@ -103,7 +103,11 @@ func attachmentCreateTool(a *attachments.Service, t *tickets.Service) mcptool.To
 				return nil, err
 			}
 			return toAttachmentResult(created), nil
-		})
+		}).With(
+		mcptool.Only("visual_page", "ticket_id", "workspace", "visual_width", "name", "content", "from_attachment_id"),
+		mcptool.Needs("visual_page", "ticket_id"),
+		mcptool.Needs("visual_width", "visual_page"),
+	)
 }
 
 func attachmentSource(ctx context.Context, a *attachments.Service, in attachmentCreateInput) ([]byte, string, error) {

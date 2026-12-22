@@ -90,7 +90,7 @@ func tunnelTools(s *Service) []mcptool.Tool {
 					return nil, err
 				}
 				return mcptool.Paginate(shapeAll(tunnels, toTunnelResult), in.PageArgs), nil
-			}),
+			}).With(mcptool.Needs("verify", "id")),
 		mcptool.New("dns_tunnel_create", "Create tunnel",
 			"Creates a Cloudflare tunnel and stores its token encrypted; the token is never returned. A name Nexul "+
 				"already tracks returns that tunnel instead of a second one, so a retry is safe. Next, run cloudflared for it "+

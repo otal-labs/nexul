@@ -261,7 +261,7 @@ func memoryCreateTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			return memoryOut(ctx, s, m)
-		})
+		}).With(mcptool.Needs("evidence", "proposed_from_ticket"))
 }
 
 func createMemory(ctx context.Context, s *Service, in memoryCreateIn) (*Memory, error) {
@@ -323,7 +323,7 @@ func memoryUpdateTool(s *Service) mcptool.Tool {
 				}
 				return memoryOut(ctx, s, m)
 			}
-		})
+		}).With(mcptool.Only("revert_to_version"))
 }
 
 // editAttempts bounds how often edits are applied again after another save landed between their read and their save.
@@ -331,9 +331,6 @@ const editAttempts = 5
 
 func updateMemory(ctx context.Context, s *Service, in memoryUpdateIn) (*Memory, error) {
 	if in.RevertToVersion != nil {
-		if in.Title != nil || in.WhenToUse != nil || in.Body != nil || in.AlwaysIncluded != nil || in.Footer != nil || in.hasInterview() {
-			return nil, fmt.Errorf("%w: revert_to_version restores that version's whole content; send it alone, then update again", apperrs.ErrInvalid)
-		}
 		return s.Revert(ctx, in.ID, *in.RevertToVersion, viaMCP)
 	}
 	m, err := s.SaveBase(ctx, in.ID)
