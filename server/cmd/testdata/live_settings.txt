@@ -28,6 +28,7 @@ PUT /api/notifications/shipped-digest notification.shipped_digest_changed
 PUT /api/pairing/defaults open
 PUT /api/pairing/projects/{id} open
 PUT /api/permissions access.grant.changed
+PUT /api/plays/goals/{goalID} play.goal_updated
 PUT /api/projects/{id}/ci-reports open
 PUT /api/projects/{id}/feedback-board ticket.feedback_changed
 PUT /api/projects/{id}/intake-form ticket.intake_form_changed

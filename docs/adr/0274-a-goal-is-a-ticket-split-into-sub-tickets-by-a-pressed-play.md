@@ -10,7 +10,8 @@ files the missing pieces as sub-tickets under the goal, each with acceptance cri
 between them where one cannot start before another lands. They land in the project's first column with nobody
 assigned. A person reviews them on the board and starts each the usual way.
 
-This is the planning half of the feature. The rest of its first version is not built:
+This is the planning half of the feature. Running the pieces, each with its own person's consent, and their run state came
+later (ADR 0344). This play itself still starts nothing:
 
 - **No run starts on a sub-ticket.** Queuing a play per sub-ticket in blocked-by order would let one press fan out into
   many runs, on several people's computers and agent tokens, none of whom pressed. Each sub-ticket starts when someone

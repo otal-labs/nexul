@@ -79,6 +79,7 @@ import { ticketMergeFollower } from "@/hooks/TicketMergeHooks";
 import { ticketTypeFollower } from "@/hooks/TicketTypeHooks";
 import { ticketViewFollower } from "@/hooks/TicketViewHooks";
 import { topologyFollower } from "@/hooks/TopologyHooks";
+import { goalRunFollower } from "@/hooks/GoalRunHooks";
 import { playQueueFollower } from "@/hooks/PlayQueueHooks";
 import { runCapsFollower } from "@/hooks/RunCapsHooks";
 import { trailFollower } from "@/hooks/TrailHooks";
@@ -195,6 +196,7 @@ const followers: LiveFollower[] = [
   topologyFollower,
   trailFollower,
   playQueueFollower,
+  goalRunFollower,
   runCapsFollower,
   voiceFollower,
   welcomeFollower,

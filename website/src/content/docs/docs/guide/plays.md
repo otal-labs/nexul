@@ -329,7 +329,7 @@ A ticket's text or a pull request may come from outside your team. The ticket's 
 - a piece that can't start before another lands is blocked by it;
 - a product decision the goal leaves open becomes a piece of its own whose body opens with "Needs a person: ...".
 
-The pieces land in the project's first column with nobody assigned, filed by "Nexul on behalf of" you, and **nothing starts**. Read them under **Sub-tickets** on the goal, change or delete what you disagree with, then start each piece the usual way: move it to In progress, press a play on it, or let an agent take the next one with `ticket_list` `ready`. Running it again files only what the existing sub-tickets don't cover, so editing the plan and pressing it again adds the gaps.
+The pieces land in the project's first column with nobody assigned, filed by "Nexul on behalf of" you, and **nothing starts**. Read them under **Sub-tickets** on the goal, change or delete what you disagree with, then start each piece the usual way: move it to In progress, press a play on it, [approve running them all](#run-a-goals-pieces), or let an agent take the next one with `ticket_list` `ready`. Running it again files only what the existing sub-tickets don't cover, so editing the plan and pressing it again adds the gaps.
 
 Nexul caps the split: a play run on a narrowed toolset may leave at most 20 sub-tickets under one ticket, counting those already there, even when it sends calls in parallel, and sub-tickets always live in their goal's project. You can add more by hand. What the run files in all is [capped too](#create-or-change-a-play). It has no auto play.
 
@@ -341,7 +341,21 @@ A goal's text may come from outside your team. It reaches the run marked as text
 - write docs, propose memories, or attach files;
 - post a message to any conversation it can see.
 
-It doesn't yet start runs on the pieces in blocked-by order, or show each piece's run state on the goal.
+### Run a goal's pieces
+
+Once you have read the plan, **Run the sub-tickets** under the goal's **Sub-tickets** approves running them: pick a ticket play and how many may run at once, 1 to 10. It needs permission to change tickets in the project and to run the play. Each piece is then queued as soon as nothing blocks it.
+
+**Approving pays for nobody but you, and only if you say so.** A run spends the computer and agent tokens of the person it runs as, so a piece starts only for someone who agreed to run it:
+
+- its developer presses **Run on my computer** on it. A piece with a developer takes only that person's yes; one with none takes anyone's who may run the play;
+- or its developer turned on **Always run … on my computer for sub-tickets I develop**. It is off until you turn it on yourself, covers the one play it names, in any goal approved with that play, and only pieces nothing has run on yet. A computer you switched off for auto plays doesn't take these runs;
+- **Run mine and the unassigned ones on my computer**, in the approval, is your own yes to the pieces that are yours to run.
+
+A yes starts one run. It never lands on a computer someone shared with you, and it counts as an automatic run for the workspace's [limits](#limits-on-automatic-runs).
+
+Each piece shows its run: queued and why it waits, running, waiting on an answer, failed, or finished, and opens it when pressed. A finished run is not a finished piece: what a piece blocks starts once its pull request merges or it reaches a done column. When a run fails or stands on a question, the pieces it blocks say **Paused by** it and stay put; **Run again on my computer** tries it again.
+
+To take it back, press **Don't run it** on a piece, turn the switch off, or press **Withdraw** on the goal, which cancels every run still queued for it. A run already going goes on until its starter stops it. Agents see all of this with `trail_list`, the goal's `target_id` and `queue` true, and can cancel a queued run with `trail_update`; approving and agreeing are a person's, in the web app.
 
 ## Heal a failing test
 

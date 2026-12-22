@@ -25,6 +25,7 @@ export const onlyComputersFull = (item: WaitingRun) =>
 export const waitingWhy = (item: WaitingRun): string => {
   if (item.status === "dispatching") return "starting";
   if (item.reason === "ticket busy") return `${item.target_type} busy`;
+  if (item.reason === "blocked" || item.reason === "goal at its limit") return item.reason;
   if (onlyComputersFull(item)) return "computers busy";
   return SETUP_GAPS[item.reason]?.why ?? "next in line";
 };

@@ -54,7 +54,7 @@ type QueueItem struct {
 	Moment        Moment       `json:"moment" enum:"ticket.unblocked,ticket.entered_stage,ticket.created,ticket.developer_set,ticket.tester_set,ticket.test_failed,ticket.ci_failed,ticket.changes_requested,doc.created,doc.changed,stack.service_crashed,stack.service_recovered,stack.error_rate_crossed,stack.deploy_failed,schedule,automation,ticket.assigned"`
 	Priority      Level        `json:"priority" enum:"high,normal,low"`
 	Status        QueueStatus  `json:"status" enum:"queued,dispatching,started,skipped,didnt_run,cancelled"`
-	Reason        string       `json:"reason" jsonschema:"While queued: ticket busy, paused, one at a time, or why none of its person's computers can take it (unpaired, expired_token, setup_required, offline, no_computer_ready), or empty until first tried. Once skipped or didn't run: why."`
+	Reason        string       `json:"reason" jsonschema:"While queued: ticket busy, paused, one at a time, blocked or goal at its limit for a split goal's piece, or why none of its person's computers can take it (unpaired, expired_token, setup_required, offline, no_computer_ready), or empty until first tried. Once skipped or didn't run: why."`
 	TrailID       string       `json:"trail_id" jsonschema:"The run's trail once started, or the failed trail of a run that didn't run."`
 	Via           Via          `json:"via" enum:"web,mcp,automation,mention"`
 	QueuedAt      time.Time    `json:"queued_at"`
@@ -80,6 +80,8 @@ type QueueItem struct {
 	HeldTo []string `json:"-"`
 	// OwnDevice marks a run a person assigned from their own browser session, which may start on a stranger's ticket.
 	OwnDevice bool `json:"-"`
+	// GoalID is the split goal whose approval queued the run; empty for any other (ADR 0344).
+	GoalID string `json:"-"`
 }
 
 // Queue is a target's auto runs as its page shows them: every item newest first, and what stops them.

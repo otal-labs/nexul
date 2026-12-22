@@ -1,4 +1,5 @@
 import { Ban, CheckCircle2, Circle, GitMerge, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { linkedTicketKey, linkedTicketState, type LinkedTicket, type LinkedTicketState } from "@nexul/client-core/ticketLinks";
@@ -20,6 +21,8 @@ interface LinkedTicketRowProps {
   removeLabel?: string;
   /** Why this link can't go now, which locks the remove. */
   blocked?: string | undefined;
+  /** A second line under the ticket, such as its run. */
+  footer?: ReactNode;
 }
 
 const MARKS: Record<LinkedTicketState, { Icon: LucideIcon; color: string }> = {
@@ -34,13 +37,13 @@ const stateOf = (ticket: LinkedTicket, waiting: boolean) => {
   return { ...MARKS[state], label };
 };
 
-export const LinkedTicketRow = ({ ticket, waiting = false, onRemove, hostProjectId, removeLabel, blocked }: LinkedTicketRowProps) => {
+export const LinkedTicketRow = ({ ticket, waiting = false, onRemove, hostProjectId, removeLabel, blocked, footer }: LinkedTicketRowProps) => {
   const { Icon, color, label } = stateOf(ticket, waiting);
   const key = linkedTicketKey(ticket);
   const wsPath = useWorkspacePath();
 
   return (
-    <li className="group flex items-start gap-2 rounded-md px-2 py-0.5 transition-colors duration-150 ease-standard hover:bg-accent has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-0 has-[a:focus-visible]:outline-[color:var(--focus)]">
+    <li className="group flex flex-wrap items-start gap-x-2 rounded-md px-2 py-0.5 transition-colors duration-150 ease-standard hover:bg-accent has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-0 has-[a:focus-visible]:outline-[color:var(--focus)]">
       <Icon className={cn("mt-1.5 size-3.5 shrink-0", color)} role="img" aria-label={label} />
       <HoverCard openDelay={300} closeDelay={100}>
         <HoverCardTrigger asChild>
@@ -62,6 +65,7 @@ export const LinkedTicketRow = ({ ticket, waiting = false, onRemove, hostProject
       {onRemove && (
         <RemoveLinkButton projectId={hostProjectId} label={removeLabel ?? `Remove link to ${key}`} onRemove={onRemove} blocked={blocked} />
       )}
+      {footer && <div className="basis-full pb-1 pl-5.5">{footer}</div>}
     </li>
   );
 };
