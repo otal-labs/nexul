@@ -276,6 +276,7 @@ export const authFollower: LiveFollower = {
   },
   "session.revoked": (_payload: unknown, { client }) => refetch(client, getSessionsKey),
   ...followEach(["personal_access_token.minted", "personal_access_token.revoked"], (_payload: unknown, { client }) => refetch(client, getPATsKey)),
+  "identity.unlinked": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getIdentitiesKey] }),
   // Someone else's new name or picture changes nothing in the viewer's own account.
   "account.profile_updated": ({ account_id }: { account_id: string }, { client }) =>
     account_id === client.getQueryData<MeResponse>([getMeKey])?.user.id && refetch(client, getMeKey),
