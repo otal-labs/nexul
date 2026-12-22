@@ -1195,3 +1195,25 @@ func TestEndSetupTurnsAfterRestart_ListFails_ReturnsTheError(t *testing.T) {
 	f.repo.listTurnsErr = errors.New("db down")
 	require.ErrorContains(t, f.svc.EndSetupTurnsAfterRestart(t.Context()), "db down")
 }
+
+// A stopping server loses every computer before the setup turn's end, so what the turn says then is not how it ended.
+func TestStartSetup_CutByTheServersShutdown_LeavesTheTurnForTheNextBoot(t *testing.T) {
+	f := newSetupFixture(t)
+	stopping := make(chan struct{})
+	f.svc.SetShutdown(stopping)
+	f.exch.StartTurnFn = func(context.Context, harness.Target, string, harness.TurnPrompts) (harness.StartResult, error) {
+		return harness.StartResult{}, errors.New("T3 connection lost")
+	}
+	close(stopping)
+	run := f.start(t)
+
+	for _, turn := range f.turns(run.RunID) {
+		assert.Equal(t, SetupTurnRunning, turn.State)
+	}
+	assert.Empty(t, f.outboxTopic(TopicSetupFinished))
+	require.NoError(t, f.svc.EndSetupTurnsAfterRestart(t.Context()))
+	for _, turn := range f.turns(run.RunID) {
+		assert.Equal(t, "Nexul restarted before this finished", turn.Status)
+	}
+	assert.Len(t, f.outboxTopic(TopicSetupFinished), 1)
+}

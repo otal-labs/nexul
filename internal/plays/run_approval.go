@@ -44,7 +44,7 @@ func (r *Runner) HandleApproval(_ context.Context, ev eventbus.Event) error {
 func (o *trailObserver) approval(userID, approvalID string, pending bool) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.done || o.trail.StarterID != userID {
+	if o.done.Load() || o.trail.StarterID != userID {
 		return
 	}
 	if pending {

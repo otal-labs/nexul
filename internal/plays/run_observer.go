@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/agent"
@@ -21,12 +22,15 @@ type trailObserver struct {
 	resumed     bool
 	// reopened is a turn a restart cut off while it was opening, followed by the id it was sent under.
 	reopened bool
-	ctx      context.Context // detached, so the terminal state is saved even after the turn is cancelled
-	cancel   context.CancelCauseFunc
+	// priorThread is the thread a run's earlier turns were on when this one started, "" for its first.
+	priorThread string
+	ctx         context.Context // detached, so the terminal state is saved even after the turn is cancelled
+	cancel      context.CancelCauseFunc
 
-	mu         sync.Mutex
-	timer      *time.Timer
-	done       bool
+	mu    sync.Mutex
+	timer *time.Timer
+	// done is written under mu and read without it by whoever may not wait out a harness that hangs.
+	done       atomic.Bool
 	stopReason string
 	// opened hears, once, whether a continued turn found its harness thread gone (true) or got going (false); nil otherwise.
 	opened chan bool
@@ -59,28 +63,28 @@ func (o *trailObserver) signalOpen(gone bool) {
 func (o *trailObserver) OnOpening(sessionID string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.done {
+	if o.done.Load() {
 		return
+	}
+	if sessionID == "" {
+		sessionID = o.priorThread
 	}
 	o.trail.HarnessSessionID = sessionID
 	o.r.save(o.ctx, o.trail)
 }
 
-// ended is whether the turn is over, its goroutine still on the way out.
-func (o *trailObserver) ended() bool {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.done
-}
-
-// end finishes the run. One whose turn never opened has no session of its own to continue, except a turn followed after a
-// restart, whose agent may be at work all the same.
+// end finishes the run, except one the server's own shutdown cut: that shutdown closes the way to every computer first, so
+// the agent works on, and the next boot follows the run from its trail as it stands. One whose turn never opened goes
+// back to the thread it was on before, "" for a first turn, unless its agent may be at work on the new one all the same.
 func (o *trailObserver) end(result harness.TurnResult, replyMessageID, note string) {
+	if o.r.shuttingDown() && result.State == harness.TurnError && !result.SessionGone {
+		return
+	}
 	if o.trail.State == TrailStarting && !o.reopened {
-		o.trail.HarnessSessionID = ""
+		o.trail.HarnessSessionID = o.priorThread
 	}
 	if o.trail.State == TrailStarting && result.SessionGone {
-		o.trail.HarnessSessionID = ""
+		o.trail.HarnessSessionID = o.priorThread
 		result, note = harness.TurnResult{State: harness.TurnInterrupted, LastError: restartedUnstarted}, restartedUnstarted+"."
 	}
 	o.r.finish(o.ctx, o.trail, o.targetTitle, result, replyMessageID, note)
@@ -92,7 +96,7 @@ const restartedUnstarted = "Nexul restarted before the run started"
 func (o *trailObserver) OnStarted(sessionID string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.done {
+	if o.done.Load() {
 		return
 	}
 	o.timer.Reset(o.r.silence)
@@ -110,7 +114,7 @@ func (o *trailObserver) OnStarted(sessionID string) {
 func (o *trailObserver) OnActivity(a harness.Activity) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.done {
+	if o.done.Load() {
 		return
 	}
 	o.resetSilence()
@@ -122,7 +126,7 @@ func (o *trailObserver) OnActivity(a harness.Activity) {
 func (o *trailObserver) OnSnapshot() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.done {
+	if o.done.Load() {
 		return
 	}
 	o.resetSilence()
@@ -162,7 +166,7 @@ func (o *trailObserver) window() time.Duration {
 func (o *trailObserver) OnQuestion(q harness.Question) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.done {
+	if o.done.Load() {
 		return
 	}
 	o.timer.Stop()
@@ -177,7 +181,7 @@ func (o *trailObserver) OnAnswered(a harness.AnsweredQuestion) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	q := o.trail.Question
-	if o.done || q == nil || q.RequestID != a.RequestID || q.Answer != nil {
+	if o.done.Load() || q == nil || q.RequestID != a.RequestID || q.Answer != nil {
 		return
 	}
 	q.Answer = &a.Answer
@@ -191,7 +195,7 @@ func (o *trailObserver) OnAnswered(a harness.AnsweredQuestion) {
 func (o *trailObserver) answer(ctx context.Context, answer harness.QuestionAnswer) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.done || o.trail.Question == nil {
+	if o.done.Load() || o.trail.Question == nil {
 		return errTurnGone
 	}
 	err := o.r.turns.Answer(ctx, o.trail.ConversationID, o.trail.Question.RequestID, answer)
@@ -212,10 +216,10 @@ func (o *trailObserver) answer(ctx context.Context, answer harness.QuestionAnswe
 func (o *trailObserver) OnFinished(result harness.TurnResult, replyMessageID string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.done {
+	if o.done.Load() {
 		return
 	}
-	o.done = true
+	o.done.Store(true)
 	o.timer.Stop()
 	if result.SessionGone && o.before != nil {
 		o.putBack()
@@ -254,10 +258,10 @@ func (o *trailObserver) putBack() {
 func (o *trailObserver) onSilence() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.done {
+	if o.done.Load() {
 		return
 	}
-	o.done = true
+	o.done.Store(true)
 	reason := stalledError + formatDuration(o.window())
 	if o.answered {
 		reason += " after its question was answered"
@@ -278,14 +282,14 @@ func (o *trailObserver) onSilence() {
 func (o *trailObserver) stop(ctx context.Context, reason string) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.done {
+	if o.done.Load() {
 		return fmt.Errorf("%w: the run has already ended", apperrs.ErrConflict)
 	}
 	o.stopReason = reason
 	o.r.note(ctx, o.trail, "Run "+reason+".")
 	if err := o.r.turns.Interrupt(ctx, o.trail.ConversationID); err != nil {
 		o.r.log.Warn("plays: harness interrupt failed, closing the trail", "trail", o.trail.ID, "error", err)
-		o.done = true
+		o.done.Store(true)
 		o.timer.Stop()
 		o.end(harness.TurnResult{State: harness.TurnInterrupted, LastError: reason}, "", "")
 		o.cancel(errors.New(reason))
@@ -382,12 +386,17 @@ func (r *Runner) ResumeRunsAfterRestart(ctx context.Context) error {
 		r.note(ctx, trail, "Nexul restarted; following the run in T3 Code again.")
 		r.save(ctx, trail)
 		req := agent.TurnRequest{ConversationID: trail.ConversationID, ViaUserID: trail.StarterID, Watch: true, Target: trailTarget(trail)}
-		// Its prompt was on the way: the turn is found by its own id, and announces the start nobody has heard of.
-		opening := trail.State == TrailStarting
-		if opening {
-			req.TurnID = trail.ID
+		// Its prompt was on the way: the turn is found by its own id, and a first turn announces the start nobody has heard of.
+		o := &trailObserver{trail: trail, targetTitle: tgt.title, resumed: true}
+		if trail.State == TrailStarting {
+			id, answer := trail.promptID()
+			req.TurnID, req.OnlyTurn = id, !answer
+			o.reopened, o.resumed, o.priorThread = true, id != trail.ID, trail.HarnessSessionID
 		}
-		r.start(ctx, &trailObserver{trail: trail, targetTitle: tgt.title, resumed: !opening, reopened: opening}, req)
+		if !o.resumed {
+			o.priorThread = ""
+		}
+		r.start(ctx, o, req)
 	}
 	return r.endLeftoverRounds(ctx)
 }

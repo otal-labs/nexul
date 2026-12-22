@@ -201,12 +201,15 @@ type Target struct {
 	// SessionID is the harness-side thread; empty means create one.
 	SessionID string
 	// TurnID is the StartResult.TurnID of the turn Interrupt stops; empty means whatever runs on SessionID. On StartTurn
-	// it is an id of the caller's own for the new turn, and on Watch the one to follow: ErrSessionGone when its prompt
-	// never got there. Protocol 1 names no turns and ignores it on both.
+	// it is an id of the caller's own for the new turn, and on Watch the one to follow. A Watch waits for it on a session
+	// that has run nothing yet; elsewhere it follows the newest turn instead, or with OnlyTurn fails with ErrSessionGone,
+	// since that prompt never got there.
 	TurnID string
-	// Opening hears the session StartTurn is about to send its prompt to, so a caller can record it before the harness works on it.
+	// Opening hears the session StartTurn is about to send its prompt to, so a caller can record it before the harness
+	// works on it, and "" when the harness refuses the prompt.
 	Opening func(sessionID string)
-	// OnlyTurn makes Interrupt stop TurnID's own run or nothing, never the newest run instead (a dropped steer).
+	// OnlyTurn makes Interrupt stop TurnID's own run or nothing, never the newest run instead (a dropped steer), and Watch
+	// follow TurnID's or nothing.
 	OnlyTurn bool
 	// Worktree creates a new thread in a fresh git worktree of the project rather than in its folder.
 	Worktree bool

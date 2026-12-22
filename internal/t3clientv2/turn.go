@@ -177,7 +177,7 @@ func (h *Harness) Watch(ctx context.Context, target harness.Target) (harness.Sta
 	if err != nil {
 		return harness.StartResult{}, err
 	}
-	t := &turn{h: h, target: target, conn: c, threadID: target.SessionID, messageID: nexulMessagePrefix + target.TurnID, adopt: target.TurnID == ""}
+	t := &turn{h: h, target: target, conn: c, threadID: target.SessionID, adopt: true}
 	src, w, err := t.subscribe(ctx)
 	if err != nil {
 		t.close()
@@ -190,10 +190,10 @@ func (h *Harness) Watch(ctx context.Context, target harness.Target) (harness.Sta
 		return harness.StartResult{}, fmt.Errorf("watch t3 thread %s: %w", t.threadID, err)
 	}
 	// After a restart the snapshot's steps were shown before; a catch-up from Since shows them, as does a turn followed
-	// from its start, and its replies, open questions and typed messages belong to the turn either way. A step shown
-	// before replaces itself by its call id.
+	// by its id from its start, and its replies, open questions and typed messages belong to the turn either way. A step
+	// shown before replaces itself by its call id.
 	caught := t.caught
-	if target.Since == "" && t.adopt {
+	if target.Since == "" && target.TurnID == "" {
 		caught = slices.DeleteFunc(caught, func(u harness.Update) bool {
 			return u.Activity != nil && u.Activity.Kind != harness.ActivityNote && u.Activity.Kind != harness.ActivityUserMessage
 		})
@@ -213,7 +213,7 @@ func (h *Harness) Watch(ctx context.Context, target harness.Target) (harness.Sta
 // awaited is whether a turn watched for by its id is yet to run: a thread launched with its prompt has no run until its
 // worktree is ready. Other runs without it there say the prompt never came.
 func (t *turn) awaited(w *watch) (bool, error) {
-	if t.adopt || w.run.ID != "" {
+	if t.target.TurnID == "" || w.run.ID != "" {
 		return false, nil
 	}
 	if len(t.snapshot.Runs) > 0 {
@@ -225,6 +225,10 @@ func (t *turn) awaited(w *watch) (bool, error) {
 // adoptedSince is the message id of the run a Watch follows: with Since, the first run after it, or Since itself while
 // it still runs, or the oldest the snapshot holds once Since fell out of it; "" when none is left to catch up on.
 func (t *turn) adoptedSince(p projection) string {
+	if own := nexulMessagePrefix + t.target.TurnID; t.target.TurnID != "" && (t.target.OnlyTurn || len(p.Runs) == 0 ||
+		slices.ContainsFunc(p.Runs, func(r run) bool { return r.UserMessageID == own })) {
+		return own
+	}
 	since := t.target.Since
 	if since == "" {
 		return adopted(p)
@@ -432,8 +436,7 @@ func (t *turn) launch(ctx context.Context, title, base string, selection modelSe
 	if err != nil {
 		return nil, err
 	}
-	t.opening()
-	_, err = t.conn.Call(ctx, launchThread, threadLaunch{
+	err = t.send(ctx, launchThread, threadLaunch{
 		CommandID: ids.New(), CreationSource: "web", ThreadID: t.threadID, ProjectID: t.target.ProjectID, Title: title,
 		ModelSelection: selection, RuntimeMode: fullAccess, InteractionMode: "default",
 		WorkspaceStrategy: workspaceStrategy{Type: "worktree", BaseRef: base, Branch: worktreeBranch(title, t.threadID)},
@@ -547,7 +550,8 @@ func (t *turn) dispatch(ctx context.Context, w *watch, fresh bool, prompts harne
 	}
 	text, images := prompts.Incremental, prompts.IncrementalAttachments
 	// T3 gives a new provider instance only a summary of the thread, as it gives an imported thread an excerpt.
-	if fresh || switched || w.imported() {
+	// Nor has a thread any of its own that ran nothing: an earlier start was given up on it.
+	if fresh || switched || w.imported() || len(w.runs) == 0 {
 		text, images = prompts.Full, prompts.Attachments
 	}
 	// Uploaded before anything touches the thread, so a refused upload leaves it as it was.
@@ -559,8 +563,7 @@ func (t *turn) dispatch(ctx context.Context, w *watch, fresh bool, prompts harne
 	if err != nil {
 		return nil, err
 	}
-	t.opening()
-	_, err = t.conn.Call(ctx, dispatchCommand, messageDispatch{
+	err = t.send(ctx, dispatchCommand, messageDispatch{
 		Type: "message.dispatch", CreatedBy: "user", CreationSource: "web", CommandID: ids.New(), ThreadID: t.threadID,
 		MessageID: t.messageID, Text: text, Attachments: refs, ModelSelection: selection, DispatchMode: dispatchMode{Type: "queue_after_active"},
 	})
@@ -571,11 +574,21 @@ func (t *turn) dispatch(ctx context.Context, w *watch, fresh bool, prompts harne
 	return append(notes, more...), nil
 }
 
-// opening tells the caller which thread the prompt is about to go to.
-func (t *turn) opening() {
-	if t.target.Opening != nil {
-		t.target.Opening(t.threadID)
+// send makes the call that carries the prompt, once the caller knows which thread it goes to.
+func (t *turn) send(ctx context.Context, method string, payload any) error {
+	if err := ctx.Err(); err != nil {
+		return err
 	}
+	opening := t.target.Opening
+	if opening == nil {
+		opening = func(string) {}
+	}
+	opening(t.threadID)
+	_, err := t.conn.Call(ctx, method, payload)
+	if errors.As(err, new(*t3rpc.ExitError)) {
+		opening("")
+	}
+	return err
 }
 
 // selection is what a reused thread must switch to for the target, nil if it already runs on it; switched is another provider instance.

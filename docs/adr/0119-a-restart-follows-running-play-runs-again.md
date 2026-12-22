@@ -9,13 +9,19 @@ gains `Watch`, which subscribes to the trail's harness thread and streams the tu
 anything; a thread with nothing in flight ends at once with its last outcome and reply. The pipeline drains it like a
 started turn, so the trail records the real steps, reply and outcome, and Stop and answers work as before.
 
-- A `starting` trail is one whose agent may already be at work: T3 Code takes the prompt before it answers, and a new
-  worktree can take it seconds. So a run's prompt goes out under the run's own id, and the thread it goes to is saved on
-  the trail right before it does. At boot the turn is looked for on that thread by that id. Found, or on a thread that
-  has run nothing yet, whose worktree may still be in the making, it is followed like any other and announces its start.
-  With no thread saved, the thread missing, or only other turns on it, the prompt never arrived, and the trail ends
-  `interrupted` ("Nexul restarted before the run started"). Protocol 1 names no turns, so there the thread's newest turn
-  is followed.
+- A `starting` trail is one whose agent may already be at work: T3 Code takes a prompt before it answers, and a new
+  worktree can take it seconds. So a trail is `starting` whenever a prompt of its own is on the way (its first turn, a
+  Continue, an answer resuming it), and the thread the prompt goes to is saved on the trail and its conversation right
+  before it does. The prompt goes out under an id read off the trail itself: the run's for its first turn, else its
+  answered question's or its continue message's. At boot the turn is looked for on that thread by that id. Found, or on
+  a thread that has run nothing yet, whose worktree may still be in the making, it is followed like any other, a first
+  turn announcing its start. With no thread saved, the thread missing, or only other turns on it, the prompt never
+  arrived, and the trail ends `interrupted` ("Nexul restarted before the run started"). An answer is the exception: T3
+  Code may take it into the run that asked, so without a turn of its own the newest there is followed.
+- A stopping server ends nothing it did not hear end. It closes every runner first, which is the only way to T3 Code, so
+  each open turn loses its harness while the server still runs, for up to ten seconds. A turn that fails once the
+  shutdown has begun leaves its trail, its conversation and its computer setup row as they are, and says nothing in the
+  thread, for the next boot to settle. A deploy does fail then: its runner ends the job with the connection.
 - A `waiting` trail is left alone: its answer already resumes the run as a fresh turn on the same thread.
 - A thread the harness refuses to follow (computer offline, thread deleted) ends the trail `failed` with the reason,
   and the thread says the reconnect failed.
@@ -28,4 +34,5 @@ started turn, so the trail records the real steps, reply and outcome, and Stop a
   the silence window ends it if nobody answers in T3.
 
 Until 2026-12-22 every `starting` trail ended `interrupted`, since its thread id was saved only once T3 Code had
-answered. An agent that had its prompt by then worked on unseen, and a second press put a second agent on the ticket.
+answered, and an ordinary restart saved the runs it cut while opening as failed. An agent that had its prompt by then
+worked on unseen, and a second press put a second agent on the ticket.

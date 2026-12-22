@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -121,7 +122,8 @@ type Conversations interface {
 
 // Observer receives one turn's lifecycle; callers that keep their own record of a turn (a play's trail) implement it.
 type Observer interface {
-	// OnOpening names the harness session the prompt is about to go to, before the harness has it.
+	// OnOpening names the harness session the prompt is about to go to, before the harness has it, and "" when the
+	// harness then refuses it.
 	OnOpening(sessionID string)
 	OnStarted(sessionID string)
 	OnActivity(a harness.Activity)
@@ -232,6 +234,8 @@ type LivePublisher interface {
 
 // Config wires the agent pipeline.
 type Config struct {
+	// Shutdown closes as the server begins to stop, before it closes the way to any computer; nil never does.
+	Shutdown      <-chan struct{}
 	Conversations Conversations
 	Targets       TargetResolver
 	Harnesses     harness.Registry
@@ -263,6 +267,7 @@ type Service struct {
 	attachments   AttachmentReader
 	templates     Templates
 	live          LivePublisher
+	shutdown      <-chan struct{}
 	log           *slog.Logger
 	now           func() time.Time
 
@@ -296,6 +301,7 @@ func NewService(cfg Config) *Service {
 		attachments:   cfg.Attachments,
 		templates:     cfg.Templates,
 		live:          redact.Live{Publisher: cfg.Live},
+		shutdown:      cfg.Shutdown,
 		log:           cfg.Logger,
 		now:           cfg.Now,
 		active:        map[string][]*activeTurn{},
@@ -470,6 +476,8 @@ type TurnRequest struct {
 	// TurnID is the caller's own id for the turn, which a Watch after a restart finds it by, or ends SessionGone when the
 	// harness never got it; empty lets the harness name it.
 	TurnID string
+	// OnlyTurn ends a Watch SessionGone when TurnID's turn is not on the thread, rather than follow the newest one there.
+	OnlyTurn bool
 	// KeepThread continues Target's harness thread, or without a Target the conversation's, or nothing: one that is gone
 	// or was never there ends the turn SessionGone.
 	KeepThread bool
@@ -554,8 +562,9 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		Since:        req.Since,
 		KeepSession:  req.KeepThread,
 		TurnID:       req.TurnID,
-		Opening:      obs.OnOpening,
+		OnlyTurn:     req.OnlyTurn,
 	}}
+	turn.target.Opening = s.opening(ctx, conv, &currentThread, ownSession || turn.steer, obs)
 	if reason := s.steerRefusal(conversationID, viaUserID, target.Computer, turn); reason != "" {
 		failed(reason)
 		return
@@ -625,7 +634,9 @@ func (s *Service) openFailed(ctx context.Context, req TurnRequest, err error, ob
 		obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: err.Error(), SessionGone: true}, "")
 		return
 	}
-	s.postSystemMessage(ctx, req.ConversationID, req.ViaUserID, fmt.Sprintf("Agent turn failed to %s: %v", startVerb(req), err))
+	if !s.shuttingDown() {
+		s.postSystemMessage(ctx, req.ConversationID, req.ViaUserID, fmt.Sprintf("Agent turn failed to %s: %v", startVerb(req), err))
+	}
 	obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: err.Error()}, "")
 }
 
@@ -1024,6 +1035,33 @@ func (s *Service) moveToThread(ctx context.Context, conv Conversation, req TurnR
 	return conv, recorded
 }
 
+// opening records the thread a prompt is about to go to as the conversation's, so a server that stops before the harness
+// answers still finds the agent's work there as news (ADR 0127). "" is the harness refusing it, which puts recorded back.
+func (s *Service) opening(ctx context.Context, conv Conversation, recorded *string, ownSession bool, obs Observer) func(string) {
+	before := *recorded
+	return func(threadID string) {
+		obs.OnOpening(threadID)
+		if threadID == "" {
+			threadID = before
+		}
+		if ownSession || threadID == *recorded {
+			return
+		}
+		s.setThread(ctx, conv.ID, threadID, threadID == conv.ThreadID)
+		*recorded = threadID
+	}
+}
+
+// shuttingDown is whether the server is stopping, when a lost harness says nothing about the turn on it.
+func (s *Service) shuttingDown() bool {
+	select {
+	case <-s.shutdown:
+		return true
+	default:
+		return false
+	}
+}
+
 // threadFor is the harness thread a turn goes on. An agreed ask is answered in a session of its own, since the
 // conversation's may carry the asker's run (ADR 0302), and a run's follow-up goes on that run's thread, since the
 // conversation's moves on with each run and mention (ADR 0128).
@@ -1049,18 +1087,15 @@ func (s *Service) recordStart(ctx context.Context, conversationID, priorThreadID
 // announceTurnStarted names the turn for Stop and makes its session the conversation's own, if keep.
 func (s *Service) announceTurnStarted(ctx context.Context, conversationID, priorThreadID string, turn *activeTurn, result harness.StartResult, keep bool) {
 	s.mu.Lock()
-	turn.target.TurnID = result.TurnID
+	// A Stop from here on falls back to the newest run, should the turn's own be over.
+	turn.target.TurnID, turn.target.OnlyTurn = result.TurnID, false
+	asked := turn.target.SessionID
+	turn.target.SessionID = cmp.Or(result.SessionID, asked)
 	s.mu.Unlock()
-	if result.SessionID == "" || result.SessionID == priorThreadID {
-		return
-	}
 	// keep is false for a turn in a session of its own, which the conversation's later turns never carry on in.
-	if keep {
-		s.setThread(ctx, conversationID, result.SessionID, result.SessionID == turn.target.SessionID)
+	if keep && result.SessionID != "" && result.SessionID != priorThreadID {
+		s.setThread(ctx, conversationID, result.SessionID, result.SessionID == asked)
 	}
-	s.mu.Lock()
-	turn.target.SessionID = result.SessionID
-	s.mu.Unlock()
 }
 
 // setThread makes threadID the conversation's own. Back on an earlier run's thread, the seen marker is cleared: it names a
@@ -1112,7 +1147,7 @@ func (s *Service) finishTurn(ctx context.Context, conversationID, viaUserID, fin
 			s.postSystemMessage(ctx, conversationID, viaUserID, "Agent turn interrupted.")
 		}
 	case harness.TurnError:
-		if !cancelledWithCause(ctx) {
+		if !cancelledWithCause(ctx) && !s.shuttingDown() {
 			s.postSystemMessage(ctx, conversationID, viaUserID, fmt.Sprintf("Agent turn failed: %s", term.LastError))
 		}
 	}
@@ -1174,6 +1209,9 @@ func (s *Service) askWithdrawn(ctx context.Context, req TurnRequest) bool {
 
 // replyNotConfigured turns a ResolveTarget failure into a specific, never-silent system reply.
 func (s *Service) replyNotConfigured(ctx context.Context, conversationID, viaUserID string, err error) {
+	if s.shuttingDown() {
+		return
+	}
 	msg := "Agent isn't configured to run yet — check Settings → Computers."
 	if errors.Is(err, harness.ErrProtocol) {
 		s.postSystemMessage(ctx, conversationID, viaUserID, err.Error())

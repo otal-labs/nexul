@@ -1,6 +1,7 @@
 package plays
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"testing"
@@ -602,7 +603,7 @@ func TestFollowThread_TheTicketMovedOnSinceItWasRead_LeavesItAsItIs(t *testing.T
 		{"its question was answered", asked, func(f *runnerFixture) error {
 			_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), "tr-1", yesAnswer())
 			return err
-		}, TrailRunning, 1},
+		}, TrailStarting, 1},
 		{"it was stopped", asked, func(f *runnerFixture) error { _, err := f.runner.Stop(ctxAs(starter), "tr-1"); return err }, TrailInterrupted, 0},
 	}
 	for _, tt := range tests {
@@ -721,4 +722,165 @@ func TestResumeRunsAfterRestart_WhileARunWasOpening_FollowsTheAgentItMayHaveStar
 		assert.Equal(t, "th-new", got.HarnessSessionID, "the agent may be at work there")
 		assert.Equal(t, "th-new", convs.thread, "so news on its thread finds the run again")
 	})
+}
+
+// A stopping server closes every runner first, which is the only way to T3 Code, so each open turn loses its connection.
+// None of them failed: the agents work on, and the next boot follows each by the id its prompt went out under.
+func TestShutdown_TurnsItCuts_AreFollowedByTheNextBoot(t *testing.T) {
+	lost := errors.New("T3 connection lost")
+	begin := map[string]struct {
+		state  TrailState
+		start  func(f *runnerFixture) error
+		thread string
+		// newest is a turn that may carry on another one there: an answer T3 takes as its own.
+		newest bool
+	}{
+		"a first turn opening": {"", func(f *runnerFixture) error { _, err := f.runner.Run(ctxAs(starter), ticketRun()); return err }, "th-new", false},
+		"a continue opening": {TrailDone, func(f *runnerFixture) error {
+			_, err := f.runner.Continue(ctxAs(starter), "tr-1", "One more thing.", ViaWeb)
+			return err
+		}, "th-own", false},
+		"an answer opening": {TrailWaiting, func(f *runnerFixture) error {
+			_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), "tr-1", yesAnswer())
+			return err
+		}, "th-own", true},
+	}
+	for name, tt := range begin {
+		t.Run(name, func(t *testing.T) {
+			f := newRunnerFixture()
+			if tt.state != "" {
+				seedTrail(f, "tr-1", tt.state, "th-own")
+			}
+			if tt.state == TrailWaiting {
+				f.trails.byID["tr-1"].Question = &TrailQuestion{Question: askedQuestion(), AskedAt: fixedNow}
+			}
+			convs := &threadConvs{agentConvs: &agentConvs{ticketID: ticketID}}
+			shutdown := make(chan struct{})
+			sent, watched := make(chan harness.Target, 1), make(chan harness.Target, 1)
+			client := &harnesstest.Client{
+				StartTurnFn: func(_ context.Context, tgt harness.Target, _ string, _ harness.TurnPrompts) (harness.StartResult, error) {
+					tgt.Opening(cmp.Or(tgt.SessionID, "th-new"))
+					close(shutdown)
+					sent <- tgt
+					return harness.StartResult{}, lost
+				},
+				WatchFn: func(_ context.Context, tgt harness.Target) (harness.StartResult, error) {
+					watched <- tgt
+					ch := make(chan harness.Update, 1)
+					ch <- harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}}
+					close(ch)
+					return harness.StartResult{SessionID: tgt.SessionID, Updates: ch}, nil
+				},
+			}
+			service := func(shutdown <-chan struct{}) *agent.Service {
+				return agent.NewService(agent.Config{Conversations: convs, Targets: agentTargets{}, Harnesses: harnesstest.Registry(client), Tickets: agentTickets{}, Live: agentLive{}, Shutdown: shutdown})
+			}
+			f.runner.turns, f.runner.shutdown = service(shutdown), shutdown
+			require.NoError(t, tt.start(f))
+			prompt := <-sent
+			require.Eventually(t, func() bool { return f.runner.run(f.trails.all()[0].ID) == nil }, 5*time.Second, time.Millisecond)
+
+			cut := f.trails.all()[0]
+			assert.Equal(t, TrailStarting, cut.State, "nothing about it failed")
+			assert.Equal(t, tt.thread, cut.HarnessSessionID)
+			assert.Empty(t, f.trails.eventsFor(TopicRunFinished))
+			assert.Empty(t, convs.notes, "and the thread is told nothing false")
+
+			next := NewRunner(RunnerConfig{Plays: f.plays, Trails: f.trails, Perm: f.perm, Targets: f.targets, Docs: f.locks, Rounds: f.rounds,
+				Projects: f.runner.projects, Harness: f.harness, Memories: f.mems, Threads: f.threads, Turns: service(nil), Live: f.live, Users: fakeUsers{}})
+			require.NoError(t, next.ResumeRunsAfterRestart(t.Context()))
+			assert.Equal(t, TrailDone, (<-f.trails.terminal).State)
+			follow := <-watched
+			assert.Equal(t, prompt.TurnID, follow.TurnID)
+			assert.Equal(t, tt.thread, follow.SessionID)
+			assert.Equal(t, !tt.newest, follow.OnlyTurn)
+			wantStarted := 0
+			if tt.state == "" {
+				wantStarted = 1
+			}
+			assert.Len(t, f.trails.eventsFor(TopicRunStarted), wantStarted)
+		})
+	}
+}
+
+// The thread is recorded before the prompt goes out and once more as the harness answers, on the run and its conversation.
+func TestRun_OpenedThroughThePipeline_KeepsItsThread(t *testing.T) {
+	f := newRunnerFixture()
+	convs := &threadConvs{agentConvs: &agentConvs{ticketID: ticketID}, thread: "th-earlier"}
+	client := &harnesstest.Client{StartTurnFn: func(_ context.Context, tgt harness.Target, _ string, _ harness.TurnPrompts) (harness.StartResult, error) {
+		tgt.Opening("th-new")
+		ch := make(chan harness.Update, 1)
+		ch <- harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}}
+		close(ch)
+		return harness.StartResult{SessionID: "th-new", TurnID: "msg-1", Updates: ch}, nil
+	}}
+	f.runner.turns = agent.NewService(agent.Config{Conversations: convs, Targets: agentTargets{}, Harnesses: harnesstest.Registry(client), Tickets: agentTickets{}, Live: agentLive{}})
+	_, err := f.runner.Run(ctxAs(starter), ticketRun())
+	require.NoError(t, err)
+	assert.Equal(t, "th-new", (<-f.trails.terminal).HarnessSessionID)
+	assert.Equal(t, "th-new", convs.thread)
+}
+
+func TestShutdown_AnOpenTurnThatLosesItsHarness_StaysRunning(t *testing.T) {
+	f := newRunnerFixture()
+	shutdown := make(chan struct{})
+	f.runner.shutdown = shutdown
+	trail, obs := driveTurn(t, f, ticketRun())
+	obs.OnStarted("th-1")
+	close(shutdown)
+	obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: "Lost the connection to T3 Code"}, "")
+	got, err := f.trails.GetTrail(t.Context(), trail.ID)
+	require.NoError(t, err)
+	assert.Equal(t, TrailRunning, got.State)
+
+	f.targets.tickets["t-2"] = TicketTarget{ProjectID: projectID, Key: "NEX-3", Stage: StageProgress}
+	in := ticketRun()
+	in.TargetID = "t-2"
+	done, end := driveTurn(t, f, in)
+	end.OnStarted("th-2")
+	end.OnFinished(harness.TurnResult{State: harness.TurnDone}, "reply-1")
+	got, err = f.trails.GetTrail(t.Context(), done.ID)
+	require.NoError(t, err)
+	assert.Equal(t, TrailDone, got.State, "a real end is still written")
+}
+
+// A silent run's stop is sent to a T3 Code that hangs. Whoever looks at the run meanwhile waits for nothing.
+func TestContinue_WhileASilentRunsStopHangs_DoesNotHoldUpThePersonsOtherTickets(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := heldFixture(t)
+		f.runner.silence = time.Minute
+		hung := make(chan struct{})
+		f.runner.turns = &hangingTurns{fakeTurns: f.turns, interrupt: hung}
+		trail, obs := driveTurn(t, f, ticketRun())
+		obs.OnStarted("th-1")
+		time.Sleep(time.Minute)
+		synctest.Wait()
+
+		go func() { _, _ = f.runner.Continue(ctxAs(starter), trail.ID, "Go on.", ViaWeb) }() //nolint:errcheck // only what it holds meanwhile matters
+		synctest.Wait()
+		pressed := time.Now()
+		f.targets.tickets["t-2"] = TicketTarget{ProjectID: projectID, Key: "NEX-3", Stage: StageProgress}
+		in := ticketRun()
+		in.TargetID = "t-2"
+		_, err := f.runner.Run(ctxAs(starter), in)
+		require.NoError(t, err)
+		assert.Zero(t, time.Since(pressed))
+		close(hung)
+		f.turns.releaseAll()
+		synctest.Wait()
+		time.Sleep(continueWait)
+	})
+}
+
+type hangingTurns struct {
+	*fakeTurns
+	interrupt chan struct{}
+}
+
+func (h *hangingTurns) Interrupt(ctx context.Context, conversationID string) error {
+	select {
+	case <-h.interrupt:
+	case <-ctx.Done():
+	}
+	return h.fakeTurns.Interrupt(ctx, conversationID)
 }

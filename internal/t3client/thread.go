@@ -1,6 +1,7 @@
 package t3client
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -233,14 +234,15 @@ func (c *conn) CreateThread(ctx context.Context, t3ProjectID, title, providerIns
 	return threadID, nil
 }
 
-// StartTurn sends one user message; watch the reply via a SubscribeThread opened before this call.
-func (c *conn) StartTurn(ctx context.Context, threadID, text, runtimeMode string, attachments []harness.Attachment) error {
+// StartTurn sends one user message under messageID, or an id of its own when that is empty; watch the reply via a
+// SubscribeThread opened before this call.
+func (c *conn) StartTurn(ctx context.Context, threadID, messageID, text, runtimeMode string, attachments []harness.Attachment) error {
 	return c.dispatch(ctx, threadTurnStartCommand{
 		Type:      "thread.turn.start",
 		CommandID: ids.New(),
 		ThreadID:  threadID,
 		Message: turnMessage{
-			MessageID:   ids.New(),
+			MessageID:   cmp.Or(messageID, ids.New()),
 			Role:        "user",
 			Text:        text,
 			Attachments: encodeAttachments(attachments),
@@ -387,6 +389,10 @@ func (c *conn) runSubscription(ctx context.Context, stream *t3rpc.Stream, sub *S
 		}
 		for _, raw := range values {
 			updates, terminal := c.streamItemUpdates(raw, w)
+			if w.missing {
+				sub.markReady(errNeverPrompted)
+				return
+			}
 			// Synced first: a followed thread that is idle ends on its first snapshot, and that is still a ready watch.
 			if w.synced {
 				if !sub.isReady {
@@ -432,6 +438,11 @@ type turnWatch struct {
 	seen      map[string]bool
 	// follow takes the first snapshot's turn in flight as the one to watch, since another watcher started it.
 	follow bool
+	// own is the message id of the turn to follow, looked for in the first snapshot; onlyOwn takes no other instead.
+	own     string
+	onlyOwn bool
+	// missing is a first snapshot that holds other turns than own.
+	missing bool
 }
 
 func (w *turnWatch) see(id string) {
@@ -744,6 +755,10 @@ func (c *conn) snapshotUpdates(raw json.RawMessage, w *turnWatch) ([]Update, *Tu
 		for _, a := range s.Thread.Activities {
 			w.see(a.ID)
 		}
+		if w.follow && w.awaitsOwn(s) {
+			w.lastSeq = max(w.lastSeq, s.SnapshotSequence)
+			return nil, nil
+		}
 		if w.follow {
 			return c.followSnapshot(s, w)
 		}
@@ -758,6 +773,24 @@ func (c *conn) snapshotUpdates(raw json.RawMessage, w *turnWatch) ([]Update, *Tu
 		return missed, nil
 	}
 	return missed, c.sessionTerminal(sessionSetPayload{Session: *s.Thread.Session}, w)
+}
+
+// errNeverPrompted is a turn looked for by its message on a thread that only ever held others.
+var errNeverPrompted = fmt.Errorf("the prompt never reached the T3 thread: %w", harness.ErrSessionGone)
+
+// awaitsOwn is whether the turn named by own is yet to begin in s: its message is the last one there, or none is, and
+// nothing runs. A thread of other turns without it sets missing when only that turn will do.
+func (w *turnWatch) awaitsOwn(s threadSnapshot) bool {
+	if w.own == "" {
+		return false
+	}
+	last, held := "", false
+	for _, m := range s.Thread.Messages {
+		last, held = m.ID, held || m.ID == w.own
+	}
+	w.missing = last != "" && !held && w.onlyOwn
+	busy := s.Thread.Session != nil && (s.Thread.Session.ActiveTurnID != nil || s.Thread.Session.Status == "running" || s.Thread.Session.Status == "starting")
+	return w.missing || (!busy && (last == "" || last == w.own))
 }
 
 // followSnapshot picks up the turn s shows in flight with its reply so far, or ends at once with the thread's last reply.

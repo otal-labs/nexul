@@ -229,16 +229,18 @@ func (r *Runner) runBlocks(ctx context.Context, play *Play, trail *Trail, tgt ta
 // insertTrail writes the run's trail; a queued run whose computer filled up since placement counted it is refused as full,
 // so it waits for room as any full computer's run does. The caller holds the run until its turn is registered, as takeUp's does.
 func (r *Runner) insertTrail(ctx context.Context, play *Play, trail *Trail, choice HarnessChoice) (hold func(), err error) {
-	hold, err = r.resumes.acquire(ctx, trail.ID)
+	release, err := r.resumes.acquire(ctx, trail.ID)
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		if hold == nil {
+			release()
+		}
+	}()
 	trail.Toolset = cmp.Or(play.Toolset, mcptool.ToolsetFull)
 	trail.HeldTo = eventbus.HeldTo(ctx)
 	err = r.trails.CreateTrail(ctx, trail)
-	if err != nil {
-		hold()
-	}
 	if errors.Is(err, ErrComputerFull) {
 		pass := PassedOver{ComputerID: choice.ComputerID, Name: choice.ComputerName, Why: "full", Text: choice.ComputerName + " is full"}
 		return nil, &HarnessRefusal{Reason: "no_computer_ready", PassedOver: append(slices.Clone(choice.PassedOver), pass), Err: err}
@@ -246,7 +248,7 @@ func (r *Runner) insertTrail(ctx context.Context, play *Play, trail *Trail, choi
 	if err != nil {
 		return nil, fmt.Errorf("create trail for play %s: %w", play.ID, err)
 	}
-	return hold, nil
+	return release, nil
 }
 
 // keeps reports whether a refusal other than the harness's is kept as a failed trail.
@@ -516,7 +518,7 @@ func (r *Runner) resumeParked(ctx context.Context, trail *Trail, actor, body str
 	}
 	defer release()
 	// A Stop or another answer may have moved the run since it was read; only the one that claims it goes on.
-	claimed, err := r.trails.ClaimTrail(ctx, trailID, TrailWaiting, TrailRunning)
+	claimed, err := r.trails.ClaimTrail(ctx, trailID, TrailWaiting, TrailStarting)
 	if err != nil {
 		return nil, err
 	}
@@ -525,12 +527,13 @@ func (r *Runner) resumeParked(ctx context.Context, trail *Trail, actor, body str
 	}
 	ctx = context.WithoutCancel(ctx) // the run is going again, whatever becomes of the request
 	trail.Question.Answer = &answer
-	trail.State = TrailRunning
+	trail.State = TrailStarting
 	r.save(ctx, trail)
+	turnID, _ := trail.promptID()
 	r.recordFollowUps(ctx, trail, actor, answer)
 	snapshot := *trail
 	r.startTurn(ctx, trail, tgt.title, agent.TurnRequest{
-		ConversationID: snapshot.ConversationID, ViaUserID: snapshot.StarterID, RequestBody: body,
+		ConversationID: snapshot.ConversationID, ViaUserID: snapshot.StarterID, RequestBody: body, TurnID: turnID,
 		Answer: &harness.PendingAnswer{RequestID: snapshot.Question.RequestID, Answer: answer},
 		Play:   play,
 		Target: trailTarget(&snapshot),
@@ -634,12 +637,13 @@ func (r *Runner) resume(ctx context.Context, trail *Trail, message string, via V
 	defer hold()
 	ctx = context.WithoutCancel(ctx) // the run is going again, and a gone thread's play starts again, whatever becomes of the request
 	trail.AppendActivity(ActivityEntry{Kind: harness.ActivityUserMessage, Summary: harness.Preview(message, 160), Detail: harness.CapDetail(message), At: r.now().UTC()})
-	trail.State, trail.EndedAt, trail.LastError = TrailRunning, nil, ""
+	trail.State, trail.EndedAt, trail.LastError = TrailStarting, nil, ""
 	r.save(ctx, trail)
+	turnID, _ := trail.promptID()
 	snapshot := *trail
 	o := &trailObserver{trail: trail, targetTitle: tgt.title, resumed: true, opened: make(chan bool, 1), before: &before}
 	r.start(ctx, o, agent.TurnRequest{
-		ConversationID: trail.ConversationID, ViaUserID: trail.StarterID, RequestBody: message, KeepThread: true,
+		ConversationID: trail.ConversationID, ViaUserID: trail.StarterID, RequestBody: message, KeepThread: true, TurnID: turnID,
 		Target: trailTarget(trail),
 	})
 	hold()
@@ -652,6 +656,7 @@ func (r *Runner) resume(ctx context.Context, trail *Trail, message string, via V
 			r.noteStartedAgain(ctx, trail, err)
 			return next, err
 		}
+		snapshot.State = TrailRunning
 	case <-wait.C:
 	}
 	return &snapshot, nil
@@ -669,22 +674,26 @@ func (r *Runner) takeUp(ctx context.Context, read *Trail) (trail *Trail, hold fu
 	if err := r.refuseIfActive(ctx, read.TargetType, read.TargetID, read.ID); err != nil {
 		return nil, nil, err
 	}
-	hold, err = r.resumes.acquire(ctx, read.ID)
+	releaseRun, err := r.resumes.acquire(ctx, read.ID)
 	if err != nil {
 		return nil, nil, err
 	}
+	defer func() {
+		if hold == nil {
+			releaseRun()
+		}
+	}()
 	trail, err = r.claimIdle(ctx, read)
 	if err != nil {
-		hold()
 		return nil, nil, err
 	}
-	return trail, hold, nil
+	return trail, releaseRun, nil
 }
 
 // claimIdle is takeUp's compare-and-set, under both locks.
 func (r *Runner) claimIdle(ctx context.Context, read *Trail) (*Trail, error) {
 	moved := fmt.Errorf("%w: the run moved on meanwhile; look at it again", apperrs.ErrConflict)
-	if o := r.run(read.ID); o != nil && !o.ended() {
+	if o := r.run(read.ID); o != nil && !o.done.Load() {
 		return nil, moved
 	}
 	trail, err := r.trails.GetTrail(ctx, read.ID)
@@ -1055,6 +1064,9 @@ func (r *Runner) start(ctx context.Context, o *trailObserver, req agent.TurnRequ
 	// token minted for it records the run (ADR 0257).
 	runCtx, cancel := context.WithCancelCause(identity.WithTrail(eventbus.WithHeldTo(context.WithoutCancel(ctx), trail.HeldTo), trail.ID))
 	o.r, o.ctx, o.cancel = r, context.WithoutCancel(runCtx), cancel
+	if !o.reopened {
+		o.priorThread = trail.HarnessSessionID
+	}
 	o.timer = time.AfterFunc(r.silence, func() {
 		defer logging.Recover(r.log, "play run silence timer")
 		o.onSilence()

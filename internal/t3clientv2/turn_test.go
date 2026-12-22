@@ -139,8 +139,10 @@ func TestStartTurn_WaitsForSnapshotBeforeDispatch(t *testing.T) {
 		text     string
 		noted    bool
 	}{
-		{"a native thread gets what is new", nil, nil,
+		{"a native thread gets what is new", nil, []any{runOf("msg-0", runCompleted)},
 			[]string{"message.dispatch"}, "what is new", false},
+		{"a thread an earlier start left empty gets the full prompt", nil, nil,
+			[]string{"message.dispatch"}, "full prompt", false},
 		{"an imported thread with no finished run gets the full prompt", map[string]any{"historyOrigin": "v1_import"}, nil,
 			[]string{"message.dispatch"}, "full prompt", false},
 		{"an imported thread that finished a run gets what is new", map[string]any{"historyOrigin": "v1_import"},
@@ -252,7 +254,7 @@ func TestStartTurn_ReusedThread_SendsTheSelectionOnlyWhenTheTargetAsksForAnother
 			f, h := newFake(t, 2)
 			done := beginAs(t, h, harness.Target{Session: laptop(f), ProjectID: "pr-1", Provider: "claudeAgent", Model: tt.model,
 				ModelOptions: tt.options, SessionID: "th-1"}, testPrompts)
-			f.Write(t3rpctest.Chunk(t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread"), snapshotWith(t, tt.thread)))
+			f.Write(t3rpctest.Chunk(t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread"), snapshotWith(t, tt.thread, runOf("msg-0", runCompleted))))
 
 			dispatch := t3rpctest.WaitFor(t, f.Dispatched, "message.dispatch")
 			require.NoError(t, (<-done).err)
@@ -341,7 +343,11 @@ func TestStartTurn_Images_OnlyWhatTheSentPromptRefersToAndT3Takes(t *testing.T) 
 			prompts.Attachments = tt.images
 			prompts.IncrementalAttachments = tt.request
 			done := beginWith(t, h, laptop(f), tt.sessionID, prompts)
-			f.Write(t3rpctest.Chunk(t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread"), snapshotWith(t, tt.thread)))
+			var ran []any
+			if tt.sessionID != "" && tt.thread["historyOrigin"] == nil {
+				ran = []any{runOf("msg-0", runCompleted)}
+			}
+			f.Write(t3rpctest.Chunk(t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread"), snapshotWith(t, tt.thread, ran...)))
 			commands := commandsUntil(t, f, "message.dispatch")
 			dispatch := commands[len(commands)-1]
 
@@ -1066,11 +1072,17 @@ func TestWatch_NamedTurn_FollowsThatTurnOrSaysItNeverCame(t *testing.T) {
 		runs []any
 		then []any
 		want []string
+		// orNewest is a turn that may have set another run going: an answer T3 took as its own.
+		orNewest bool
 	}{
-		{"running, with the steps nobody has seen", []any{runOf(ours, "running")}, []any{event(3, "run.updated", runOf(ours, runWaiting))}, []string{"tool_result ls", "end done"}},
-		{"already over", []any{runOf(ours, runCompleted)}, nil, []string{"tool_result ls", "end done"}},
-		{"its worktree still being made", []any{}, []any{event(3, "run.created", runOf(ours, "running")), event(4, "run.updated", runOf(ours, runWaiting))}, []string{"end done"}},
-		{"only an earlier turn on the thread", []any{runOf("msg-1", runCompleted)}, nil, nil},
+		{"running, with the steps nobody has seen", []any{runOf(ours, "running")}, []any{event(3, "run.updated", runOf(ours, runWaiting))}, []string{"tool_result ls", "end done"}, false},
+		{"already over", []any{runOf(ours, runCompleted)}, nil, []string{"tool_result ls", "end done"}, false},
+		{"its worktree still being made", []any{}, []any{event(3, "run.created", runOf(ours, "running")), event(4, "run.updated", runOf(ours, runWaiting))}, []string{"end done"}, false},
+		{"only an earlier turn on the thread", []any{runOf("msg-1", runCompleted)}, nil, nil, false},
+		{"an answer that set the asking run going again", []any{runOf("msg-1", "running")}, []any{event(3, "run.updated", runOf("msg-1", runWaiting))},
+			[]string{"tool_result ls", "end done"}, true},
+		{"an answer whose new thread has run nothing", []any{}, []any{event(3, "run.created", runOf(ours, "running")), event(4, "run.updated", runOf(ours, runWaiting))},
+			[]string{"end done"}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1078,7 +1090,7 @@ func TestWatch_NamedTurn_FollowsThatTurnOrSaysItNeverCame(t *testing.T) {
 			f, h := newFake(t, 2)
 			done := make(chan started, 1)
 			go func() {
-				r, err := h.Watch(t.Context(), harness.Target{Session: laptop(f), SessionID: "th-1", TurnID: "tr-1"})
+				r, err := h.Watch(t.Context(), harness.Target{Session: laptop(f), SessionID: "th-1", TurnID: "tr-1", OnlyTurn: !tt.orNewest})
 				done <- started{r, err}
 			}()
 			subID := t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread")

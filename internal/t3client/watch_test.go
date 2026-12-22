@@ -198,3 +198,61 @@ func TestHarness_Watch_ConnectionDropsMidFollow_ResumesAfterTheSnapshot(t *testi
 	}, drain(t, updates))
 	assert.Empty(t, f.Dispatched)
 }
+
+// A restart looks for a turn by the id its message went out under.
+func TestWatch_NamedTurn_FollowsThatTurnOrSaysItNeverCame(t *testing.T) {
+	user := func(id string) map[string]any {
+		return map[string]any{"id": id, "role": "user", "text": "go", "streaming": false, "turnId": nil, "updatedAt": "2026-10-04T08:00:00Z"}
+	}
+	oldReply := reply("m-old", "turn-old", "From before.", false)
+	begins := []any{sequenced(11, sessionSet("th-1", "running", "turn-1", nil)), sequenced(12, sessionSet("th-1", "stopped", nil, nil))}
+	tests := []struct {
+		name     string
+		messages []map[string]any
+		orNewest bool
+		then     []any
+		gone     bool
+		want     []string
+	}{
+		{"its message is there and T3 has not begun", []map[string]any{user("m-1"), oldReply, user("tr-1")}, false, begins, false, []string{""}},
+		{"the thread holds nothing yet", nil, false, begins, false, []string{""}},
+		{"only earlier turns are there", []map[string]any{user("m-1"), oldReply}, false, nil, true, nil},
+		{"an answer T3 took without a message", []map[string]any{user("m-1"), oldReply}, true, nil, false, []string{"From before.", ""}},
+		{"it is over", []map[string]any{user("tr-1"), oldReply}, false, nil, false, []string{"From before.", ""}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := t3rpctest.New(t)
+			h := NewHarness(Options{HTTPClient: f.Client(), RPCTimeout: 5 * time.Second})
+			type answer struct {
+				result harness.StartResult
+				err    error
+			}
+			done := make(chan answer, 1)
+			go func() {
+				r, err := h.Watch(testCtx(t), harness.Target{Session: f.Session(), SessionID: "th-1", TurnID: "tr-1", OnlyTurn: !tt.orNewest})
+				done <- answer{r, err}
+			}()
+			subID := t3rpctest.WaitFor(t, f.Subscribed, "subscription")
+			f.Write(t3rpctest.Chunk(subID, withSession(snapshotItem(10, tt.messages, nil, ""), "ready", nil, nil)))
+			got := <-done
+			if tt.gone {
+				require.ErrorIs(t, got.err, harness.ErrSessionGone)
+				return
+			}
+			require.NoError(t, got.err)
+			for _, item := range tt.then {
+				f.Write(t3rpctest.Chunk(subID, item))
+			}
+			var texts []string
+			for u := range got.result.Updates {
+				text := ""
+				if u.Snapshot != nil {
+					text = u.Snapshot.Text
+				}
+				texts = append(texts, text)
+			}
+			assert.Equal(t, tt.want, texts)
+		})
+	}
+}

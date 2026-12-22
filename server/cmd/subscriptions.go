@@ -458,6 +458,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 
 	// In-progress reply text pushes to liveHub as ephemeral frames; only the final reply is durable, via PostAgentReply.
 	agentSvc := agent.NewService(agent.Config{
+		Shutdown:      ctx.Done(),
 		Conversations: agentConversations{svc: svc.chatSvc, projects: svc.workspaceSvc},
 		Targets:       svc.pairingSvc,
 		Harnesses:     svc.harnesses,
@@ -477,6 +478,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	agentHandler := agent.NewHandler(agentSvc)
 	// A play run is an Agent turn with a trail (ADR 0055), so the runner sits on the same pipeline the mentions use.
 	svc.playsRunner = plays.NewRunner(plays.RunnerConfig{
+		Shutdown:  ctx.Done(),
 		Plays:     store.Plays,
 		Trails:    store.PlayTrails,
 		Perm:      svc.accessSvc,
@@ -512,6 +514,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	if err := svc.chatSvc.FailInterruptedAsks(ctx); err != nil {
 		logger.Error("chat: end the asks a restart left unanswered", "error", err)
 	}
+	svc.pairingSvc.SetShutdown(ctx.Done())
 	if err := svc.pairingSvc.EndSetupTurnsAfterRestart(ctx); err != nil {
 		logger.Error("pairing: end the setup turns a restart left running", "error", err)
 	}

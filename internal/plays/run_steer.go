@@ -133,7 +133,7 @@ func (o *trailObserver) queues(fromID string) error {
 
 // takes is mayTake under o.mu.
 func (o *trailObserver) takes(fromID string) error {
-	if o.done || o.trail.State != TrailRunning {
+	if o.done.Load() || o.trail.State != TrailRunning {
 		return fmt.Errorf("%w: the run is no longer running", apperrs.ErrConflict)
 	}
 	if fromID != o.trail.StarterID && !o.trail.TeammatesSteer {
@@ -219,7 +219,7 @@ func (s steerObserver) OnFinished(result harness.TurnResult, _ string) {
 func (o *trailObserver) noteLive(body string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.done {
+	if o.done.Load() {
 		if err := o.r.threads.PostSystemMessage(o.ctx, o.trail.ConversationID, o.trail.StarterID, body); err != nil {
 			o.r.log.Error("plays: post system message failed", "trail", o.trail.ID, "error", err)
 		}
@@ -257,7 +257,7 @@ func (r *Runner) SetTeammatesSteer(ctx context.Context, trailID string, on bool,
 func (o *trailObserver) setTeammatesSteer(ctx context.Context, on bool, by string) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.done {
+	if o.done.Load() {
 		return fmt.Errorf("%w: the run has ended", apperrs.ErrConflict)
 	}
 	if o.trail.TeammatesSteer == on {

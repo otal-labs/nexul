@@ -90,7 +90,7 @@ func (f *fakeT3Client) CreateThread(_ context.Context, _, _, _, model string, op
 	return f.nextThreadID, nil
 }
 
-func (f *fakeT3Client) StartTurn(_ context.Context, _, text, _ string, attachments []harness.Attachment) error {
+func (f *fakeT3Client) StartTurn(_ context.Context, _, _, text, _ string, attachments []harness.Attachment) error {
 	f.startTurnCalls++
 	f.sentPrompts = append(f.sentPrompts, text)
 	f.sentAttachments = append(f.sentAttachments, attachments)

@@ -35,7 +35,7 @@ type threadSub interface {
 // rpcConn is the slice of *conn Harness needs; clientAdapter narrows SubscribeThread's return type.
 type rpcConn interface {
 	CreateThread(ctx context.Context, t3ProjectID, title, providerInstanceID, model string, options []harness.OptionSetting, runtimeMode string) (string, error)
-	StartTurn(ctx context.Context, threadID, text, runtimeMode string, attachments []harness.Attachment) error
+	StartTurn(ctx context.Context, threadID, messageID, text, runtimeMode string, attachments []harness.Attachment) error
 	Interrupt(ctx context.Context, threadID string) error
 	Settle(ctx context.Context, threadID string) error
 	RespondApproval(ctx context.Context, threadID, requestID, decision string) error
@@ -232,7 +232,7 @@ func (h *Harness) StartTurn(ctx context.Context, target harness.Target, title st
 		return answeredTurn(threadID), nil
 	}
 
-	sub, err := h.subscribeAndStart(ctx, client, threadID, checkedProject(target, usedStored, prompts), prompt, attachments, target.Opening)
+	sub, err := h.subscribeAndStart(ctx, client, threadID, checkedProject(target, usedStored, prompts), prompt, attachments, target)
 	if err != nil && usedStored {
 		// A stored thread id may be stale server-side; any failure on reuse gets exactly one retry with a fresh thread.
 		logger(h.Options).Info("t3client: reused thread failed, creating a new one", "thread", threadID, "error", err)
@@ -242,7 +242,7 @@ func (h *Harness) StartTurn(ctx context.Context, target harness.Target, title st
 			return harness.StartResult{}, err
 		}
 		// The fresh replacement thread has no context: send the full prompt.
-		sub, err = h.subscribeAndStart(ctx, client, threadID, "", prompts.Full, prompts.Attachments, target.Opening)
+		sub, err = h.subscribeAndStart(ctx, client, threadID, "", prompts.Full, prompts.Attachments, target)
 	}
 	if err != nil {
 		_ = client.Close() //nolint:errcheck // the start error is the one worth reporting
@@ -313,7 +313,7 @@ func answeredTurn(threadID string) harness.StartResult {
 
 // subscribeAndStart opens the subscription and reads the thread's snapshot before starting the turn, so no events are
 // missed and a thread T3 no longer has fails here instead of mid-turn.
-func (h *Harness) subscribeAndStart(ctx context.Context, client rpcConn, threadID, projectID, prompt string, attachments []harness.Attachment, opening func(string)) (threadSub, error) {
+func (h *Harness) subscribeAndStart(ctx context.Context, client rpcConn, threadID, projectID, prompt string, attachments []harness.Attachment, target harness.Target) (threadSub, error) {
 	sub, err := client.SubscribeThread(ctx, threadID)
 	if err != nil {
 		return nil, fmt.Errorf("subscribe t3 thread: %w", err)
@@ -326,11 +326,16 @@ func (h *Harness) subscribeAndStart(ctx context.Context, client rpcConn, threadI
 		sub.Close()
 		return nil, fmt.Errorf("%w: the stored thread belongs to another T3 project", apperrs.ErrInvalid)
 	}
-	if opening != nil {
-		opening(threadID)
+	opening := target.Opening
+	if opening == nil {
+		opening = func(string) {}
 	}
-	if err := client.StartTurn(ctx, threadID, prompt, RuntimeModeFullAccess, attachments); err != nil {
+	opening(threadID)
+	if err := client.StartTurn(ctx, threadID, target.TurnID, prompt, RuntimeModeFullAccess, attachments); err != nil {
 		sub.Close()
+		if errors.As(err, new(*t3rpc.ExitError)) {
+			opening("")
+		}
 		return nil, fmt.Errorf("start t3 turn: %w", err)
 	}
 	return sub, nil
@@ -464,7 +469,7 @@ func (h *Harness) Watch(ctx context.Context, target harness.Target) (harness.Sta
 	if err != nil {
 		return harness.StartResult{}, fmt.Errorf("connect t3: %w", err)
 	}
-	sub, err := client.ResumeThread(ctx, target.SessionID, &turnWatch{follow: true})
+	sub, err := client.ResumeThread(ctx, target.SessionID, &turnWatch{follow: true, own: target.TurnID, onlyOwn: target.OnlyTurn})
 	if err != nil {
 		_ = client.Close() //nolint:errcheck // the subscribe error is the one worth reporting
 		return harness.StartResult{}, fmt.Errorf("subscribe t3 thread: %w", err)
