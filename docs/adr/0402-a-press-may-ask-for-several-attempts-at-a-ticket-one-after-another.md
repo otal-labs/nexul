@@ -17,6 +17,8 @@ Decision: **attempts**. Pressing a ticket play may ask for two or three (`POST /
   still take its turn between two, and a person may press one.
 - **The presser pays, for a number they saw.** Every attempt runs as them on computers they may use. At most three, counted
   in the row the press wrote. An automation cannot ask for them, and an auto play starts one run.
+- **The press is a yes to the ticket as its person read it.** A stranger's ticket merged in later starts no further attempt,
+  as it holds a pipeline's next play (ADR 0391); pressing again does. A ticket a stranger wrote all along runs each one.
 - **Stopping means stop.** Stopping an attempt, cancelling a queued one, or one the queue refused (a cap, a rule) starts no
   more, and neither does a ticket that is done: in a done column, or finished by a merge. A failed one goes on to the next,
   which is what they are for.

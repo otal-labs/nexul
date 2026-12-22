@@ -547,3 +547,27 @@ func TestKeepAttempt_TheTicketsThreadGoesOnInIt(t *testing.T) {
 	session, seen, _ = thread()
 	assert.Equal(t, []string{"thread-chat", "run-3"}, []string{session, seen}, "a session started since stays the thread's")
 }
+
+// TestRunAttempts_AStrangersTicketMergedInTakesANewPress: the press was a yes to the ticket as its person read it, so text a
+// stranger wrote that came later starts no further attempt; on a ticket a stranger wrote all along each one starts.
+func TestRunAttempts_AStrangersTicketMergedInTakesANewPress(t *testing.T) {
+	stranger := func(f *plays.Facts) { f.Stranger = true }
+	for name, tt := range map[string]struct {
+		before []func(*plays.Facts)
+		want   []string
+	}{
+		"merged in after the press": {nil, []string{"done", "skipped"}},
+		"there at the press":        {[]func(*plays.Facts){stranger}, []string{"done", "starting"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newAttemptRig(t)
+			a.ticket("t-1", tt.before...)
+			_, err := a.Runner.RunAttempts(person(t.Context(), dev).Context(), a.input(), 2)
+			require.NoError(t, err)
+			a.dispatch(t)
+			a.ticket("t-1", stranger)
+			a.next(t)
+			assert.Equal(t, tt.want, states(a.one(t)))
+		})
+	}
+}
