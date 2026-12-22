@@ -8,6 +8,7 @@ import {
   KeyRoundIcon,
   MailXIcon,
   MessageCircleQuestionIcon,
+  RadarIcon,
   ServerIcon,
   UserRoundCheckIcon,
   type LucideIcon,
@@ -64,6 +65,13 @@ const noticeLinks: Partial<Record<SubjectType, NoticeLink>> = {
     message: "The Backups card lists every backup with its state, and is where one is taken or restored.",
     label: "Open backups",
     path: () => "/settings/instance#backups",
+  },
+  // The server's own way out is what an Owner can fix; no stack is at fault.
+  [SubjectType.Instance]: {
+    icon: RadarIcon,
+    message: "Look at the server's DNS and its way out to the internet, or at the proxy in front of those hostnames. What still doesn't answer after 10 minutes is reported like any outage.",
+    label: "Open instance settings",
+    path: () => "/settings/instance",
   },
   // A cap notice opens on what happened; Limits on the Agent page raises or removes the cap.
   [SubjectType.RunCaps]: {

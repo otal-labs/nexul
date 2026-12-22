@@ -732,6 +732,13 @@ func (s *NotificationService) onAccessReviewDue(ctx context.Context, _ accessRev
 	return s.tellOwners(ctx, KindAccessReviewDue, notice{subjectType: SubjectAccessReview, subjectID: "access_review", subjectTitle: "This month's access review is due"})
 }
 
+// onChecksPaused tells the instance Owners alerts are held back; whoever watches one stack cannot fix the server's
+// way out.
+func (s *NotificationService) onChecksPaused(ctx context.Context, e checksPausedEvent) error {
+	return s.tellOwners(ctx, KindChecksPaused, notice{subjectType: SubjectInstance, subjectID: "checks",
+		subjectTitle: fmt.Sprintf("This server may be unable to reach its own hostnames: %d of %d did not answer, though their machines are up. Alerts about them wait 10 minutes at most.", e.Unreachable, e.Hostnames)})
+}
+
 // onRestoreChanged tells the instance Owners a restore replaced the database, or was refused; whoever asked is left
 // out, as for every notice, and a restore still being prepared tells nobody.
 func (s *NotificationService) onRestoreChanged(ctx context.Context, e restoreChangedEvent) error {

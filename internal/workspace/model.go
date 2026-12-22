@@ -326,6 +326,9 @@ const (
 	// KindDestinationOff tells a notification destination's owner it was switched off after its sends kept failing.
 	KindDestinationOff Kind = "notification.destination_switched_off"
 	KindBackupFailed   Kind = "instance.backup_failed"
+	// KindChecksPaused tells the instance Owners the alerts of unreachable uptime checks are held back for ten minutes at
+	// most, most hostnames being unreachable while their machines are up (ADR 0360).
+	KindChecksPaused Kind = "instance.checks_paused"
 	// KindDocsMirrorFailed tells whoever set up a project's docs mirror that its pushes started failing.
 	KindDocsMirrorFailed  Kind = "doc.mirror.push_failed"
 	KindRestoreChanged    Kind = "instance.restore_changed"
@@ -375,6 +378,8 @@ const (
 	SubjectDestination SubjectType = "destination"
 	// SubjectBackups opens Settings, Instance, Backups; its id is the backup's name.
 	SubjectBackups SubjectType = "backups"
+	// SubjectInstance opens Settings, Instance; its id says what about the instance the notice is on.
+	SubjectInstance SubjectType = "instance"
 	// SubjectApproval opens the calls one of the recipient's tokens asked before; its id is the token's.
 	SubjectApproval SubjectType = "approval"
 	// SubjectMemoryProposals opens a project's open memory proposals; its id is the project's.

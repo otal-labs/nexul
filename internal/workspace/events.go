@@ -821,6 +821,17 @@ func HandleAccessReviewDue(ctx context.Context, svc *NotificationService, ev eve
 	return onEvent(ctx, ev, "its month", func(e accessReviewDueEvent) bool { return e.Month != "" }, svc.onAccessReviewDue)
 }
 
+// checksPausedEvent is the slice of instance.checks_paused the notifier reads.
+type checksPausedEvent struct {
+	Hostnames   int `json:"hostnames"`
+	Unreachable int `json:"unreachable"`
+}
+
+// HandleChecksPaused tells the instance Owners that alerts of unreachable uptime checks are held back.
+func HandleChecksPaused(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "its count", func(e checksPausedEvent) bool { return e.Hostnames > 0 }, svc.onChecksPaused)
+}
+
 // restoreChangedEvent is the slice of instance.restore_changed the notifier reads.
 type restoreChangedEvent struct {
 	Name        string `json:"name"`

@@ -2111,6 +2111,12 @@ type StackCheckEpisode struct {
 	EndedAt   int64
 }
 
+type StackCheckPause struct {
+	ID       int64
+	PausedAt int64
+	EndedAt  sql.NullInt64
+}
+
 type StackCrashTicket struct {
 	StackID  string
 	Subject  string

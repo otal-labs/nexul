@@ -105,6 +105,7 @@ func (s *Service) RunChecks(ctx context.Context, logger *slog.Logger) {
 // ResumeChecks moves each heartbeat's deadline a full period and grace past now, since its job could not ping while
 // the server was down, and spreads overdue uptime checks over the next minute.
 func (s *Service) ResumeChecks(ctx context.Context) error {
+	s.settleFrom = s.now().UTC().Add(runnersBack)
 	return s.checks.ResumeChecks(ctx, s.now().UTC())
 }
 
@@ -123,15 +124,19 @@ func (s *Service) RunDueChecks(ctx context.Context) (time.Duration, error) {
 			break
 		}
 	}
+	ends, err := s.settleEpisodes(ctx)
+	if err != nil {
+		return 0, err
+	}
 	next, ok, err := s.checks.NextCheckDue(ctx)
 	if err != nil || !ok {
-		return checkIdle, err
+		return min(ends, checkIdle), err
 	}
-	return min(max(next.Sub(s.now()), 0), checkIdle), nil
+	return min(max(next.Sub(s.now()), 0), ends, checkIdle), nil
 }
 
 // runChecks switches off an uptime check whose hostname no longer routes to its stack, probes the rest in parallel,
-// then stores every result in turn, a heartbeat's miss included.
+// then stores every result in turn, a heartbeat's miss included, and notes the uptime checks nothing answered.
 func (s *Service) runChecks(ctx context.Context, due []*Check, now time.Time) error {
 	routed, err := s.routedHostnames(ctx, due)
 	if err != nil {
@@ -166,6 +171,9 @@ func (s *Service) runChecks(ctx context.Context, due []*Check, now time.Time) er
 	}
 	wg.Wait()
 	for i, c := range probing {
+		if results[i].Status == CheckUnreachable {
+			s.unanswered[c.ID] = true
+		}
 		if err := s.storeRun(ctx, c, results[i], now); err != nil {
 			errs = append(errs, fmt.Errorf("check %s: %w", c.ID, err))
 		}
@@ -278,7 +286,8 @@ func (s *Service) updateCheck(ctx context.Context, read *Check, change func(*Che
 }
 
 // applyResult records r on c and opens or closes its episode: a heartbeat on its first miss and first ping, an HTTP
-// check on FailuresToOpen failures and SuccessesToClose passes in a row. It answers the events the change makes, or
+// check on FailuresToOpen failures and SuccessesToClose passes in a row, except that a hostname nothing answered on waits
+// for settleEpisodes to tell its outage from the server's own. It answers the events the change makes, or
 // errNeedStack while info is nil and it makes some.
 func (s *Service) applyResult(c *Check, r CheckResult, info *checkInfo) ([]eventbus.OutboxEvent, error) {
 	before := c.Status
@@ -298,8 +307,8 @@ func (s *Service) applyResult(c *Check, r CheckResult, info *checkInfo) ([]event
 	}
 	topic := ""
 	switch {
-	case c.FailingSince == nil && c.FailStreak >= toOpen:
-		c.FailingSince, c.EpisodeID, topic = &r.At, ids.New(), TopicCheckFailed
+	case c.FailingSince == nil && c.FailStreak >= toOpen && r.Status != CheckUnreachable:
+		topic = c.openEpisode()
 	case c.FailingSince != nil && c.OkStreak >= toClose:
 		topic = TopicCheckRecovered
 	}
@@ -313,16 +322,30 @@ func (s *Service) applyResult(c *Check, r CheckResult, info *checkInfo) ([]event
 	if topic == "" {
 		return evts, nil
 	}
-	e := CheckEvent{
-		WorkspaceID: info.place.WorkspaceID, ProjectID: info.place.ProjectID, StackID: info.stack.ID, StackName: info.stack.Name,
-		CheckID: c.ID, CheckName: c.Name, Kind: c.Kind, Hostname: c.Hostname, EpisodeID: c.EpisodeID, Status: c.Status,
-		StatusCode: c.StatusCode, StartedAt: *c.FailingSince,
-	}
+	e := c.episodeEvent(info)
 	if topic == TopicCheckRecovered {
 		e.EndedAt = &r.At
 		c.FailingSince, c.EpisodeID = nil, ""
 	}
 	return append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: e}), nil
+}
+
+// openEpisode opens an episode from the failure that was enough for one, which is not the newest when it was held back.
+func (c *Check) openEpisode() string {
+	since := *c.CheckedAt
+	if i := len(c.History) - c.FailStreak + FailuresToOpen - 1; c.Kind == CheckHTTP && i >= 0 && i < len(c.History) {
+		since = c.History[i].At
+	}
+	c.FailingSince, c.EpisodeID = &since, ids.New()
+	return TopicCheckFailed
+}
+
+func (c *Check) episodeEvent(info *checkInfo) CheckEvent {
+	return CheckEvent{
+		WorkspaceID: info.place.WorkspaceID, ProjectID: info.place.ProjectID, StackID: info.stack.ID, StackName: info.stack.Name,
+		CheckID: c.ID, CheckName: c.Name, Kind: c.Kind, Hostname: c.Hostname, EpisodeID: c.EpisodeID, Status: c.Status,
+		StatusCode: c.StatusCode, StartedAt: *c.FailingSince,
+	}
 }
 
 // certificateWarning warns once when a certificate comes within 21 days of expiry and once more within 7, and forgets

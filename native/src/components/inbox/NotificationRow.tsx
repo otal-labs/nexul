@@ -53,6 +53,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.ApprovalRequested]: "Needs your approval",
   [NotificationKind.AutoRunCapCrossed]: "Run cap",
   [NotificationKind.BackupFailed]: "Backup failed",
+  [NotificationKind.ChecksPaused]: "Alerts on hold",
   [NotificationKind.DestinationSwitchedOff]: "Destination switched off",
   [NotificationKind.RestoreChanged]: "Restore",
   [NotificationKind.ShippedDigest]: "Weekly digest",

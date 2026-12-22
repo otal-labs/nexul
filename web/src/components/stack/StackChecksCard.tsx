@@ -5,6 +5,7 @@ import { ActionButton } from "@/components/action/ActionButton";
 import { EmptyRow } from "@/components/EmptyRow";
 import { EnterList } from "@/components/EnterList";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { InlineNotice } from "@/components/InlineNotice";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { settingsListClass } from "@/components/settings/SettingsRow";
@@ -16,6 +17,7 @@ import { useFormDialog } from "@/hooks/useFormDialog";
 import { useStackActions } from "@/hooks/useStackActions";
 import type { Stack } from "@/models/Stack";
 import { checkFormSchema, checkFormValues, checkInputOf, type CheckFormData } from "@/models/StackCheck";
+import { formatClockTime } from "@/utils/TimeUtility";
 
 const DESCRIPTION =
   "Probe a hostname of this stack over HTTPS from the instance, with a warning 21 and 7 days before its certificate expires, or give a job a URL to ping. Three failures in a row tell the stack's watchers once, and open its crash ticket and channel notice when those are on; two passes close it.";
@@ -66,6 +68,11 @@ export const StackChecksCard = ({ stack }: StackChecksCardProps) => {
         )
       }
     >
+      {data?.paused_since && data.checks.some((c) => c.kind === "http" && c.enabled) && (
+        <InlineNotice tone="warning" title={`Alerts on hold since ${formatClockTime(data.paused_since)}`}>
+          Most of this instance's hostnames don't answer though their machines are up, so the server itself may be unable to reach them. What still doesn't answer after 10 minutes is reported.
+        </InlineNotice>
+      )}
       {pingURL && <PingURLNotice url={pingURL} />}
       {isPending && <LoadingDisplay />}
       {error && <ErrorDisplay error={error} />}

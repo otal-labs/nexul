@@ -42,6 +42,8 @@ export interface StackChecks {
   checks: StackCheck[];
   // The stack's own hostnames, which are all an uptime check may probe.
   hostnames: string[];
+  // Set while alerts of unreachable uptime checks are held back, on any stack: the server itself is the likely cause.
+  paused_since?: string;
 }
 
 export interface CheckInput {

@@ -8,6 +8,7 @@ import CalendarPlus from "lucide-react-native/icons/calendar-plus";
 import CalendarX from "lucide-react-native/icons/calendar-x";
 import CircleCheck from "lucide-react-native/icons/circle-check";
 import CircleHelp from "lucide-react-native/icons/circle-question-mark";
+import CirclePause from "lucide-react-native/icons/circle-pause";
 import CircleX from "lucide-react-native/icons/circle-x";
 import DatabaseBackup from "lucide-react-native/icons/database-backup";
 import FilePenLine from "lucide-react-native/icons/file-pen-line";
@@ -56,6 +57,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.CheckRecovered]: CircleCheck,
   [NotificationKind.CertificateExpiring]: KeyRound,
   [NotificationKind.CheckSwitchedOff]: CircleX,
+  [NotificationKind.ChecksPaused]: CirclePause,
   [NotificationKind.MachineThresholdCrossed]: CircleX,
   [NotificationKind.MachineThresholdRecovered]: CircleCheck,
   [NotificationKind.MeetingInvited]: CalendarPlus,
@@ -89,6 +91,7 @@ export const notificationKindTone: Partial<Record<NotificationKind, "destructive
   [NotificationKind.CheckRecovered]: "success",
   [NotificationKind.CertificateExpiring]: "warning",
   [NotificationKind.CheckSwitchedOff]: "warning",
+  [NotificationKind.ChecksPaused]: "warning",
   [NotificationKind.DestinationSwitchedOff]: "warning",
   [NotificationKind.PlayRunWaiting]: "warning",
   [NotificationKind.TicketDueSoon]: "warning",

@@ -41,3 +41,18 @@ UPDATE stack_checks SET next_run_at = CASE
     ELSE sqlc.arg(now) + abs(random()) % 60
 END
 WHERE enabled = 1 AND (kind = 'heartbeat' OR next_run_at < sqlc.arg(now));
+
+-- name: ListUptimeReach :many
+SELECT c.id, c.stack_id, s.machine, c.hostname, c.status, c.fail_streak, c.failing_since
+FROM stack_checks c JOIN stacks s ON s.id = c.stack_id
+WHERE c.enabled = 1 AND c.kind = 'http' ORDER BY c.id;
+
+-- name: GetStackCheckPause :one
+SELECT paused_at, ended_at FROM stack_check_pause WHERE id = 1;
+
+-- name: SetStackCheckPause :exec
+INSERT INTO stack_check_pause (id, paused_at, ended_at) VALUES (1, ?, ?)
+ON CONFLICT (id) DO UPDATE SET paused_at = excluded.paused_at, ended_at = excluded.ended_at;
+
+-- name: ClearStackCheckPause :exec
+DELETE FROM stack_check_pause WHERE id = 1;
