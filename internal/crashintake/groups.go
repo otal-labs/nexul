@@ -249,7 +249,8 @@ func (s *Service) liveDeploy(ctx context.Context, stackID string, at time.Time) 
 }
 
 // regress reopens a resolved group whose event came under a deploy that went live after it was resolved, the fix
-// deploy that didn't fix it, and puts its ticket back on the board; under the deploy it was resolved in, an event only
+// deploy that didn't fix it, and puts its ticket back on the board, or files one when the group has none left, as after its
+// stack moved to another project; under the deploy it was resolved in, an event only
 // counts. The conditional write makes it once per deploy per group, however many events race.
 func (s *Service) regress(ctx context.Context, stack StackRef, g *Group, now time.Time) error {
 	d, err := s.liveDeploy(ctx, stack.ID, now)
@@ -264,7 +265,11 @@ func (s *Service) regress(ctx context.Context, stack StackRef, g *Group, now tim
 	}
 	*g = back
 	if g.TicketID == "" {
-		return nil
+		s.fileTicket(ctx, stack, g, "\n\n"+regressionComment(g, d))
+		if g.TicketID == "" {
+			return nil
+		}
+		return s.groups.SetTicket(ctx, g.ID, g.TicketID, groupEvent(TopicGroupUpdated, g, stack.ProjectID, ""))
 	}
 	if err := s.desk.Reopen(ctx, g.TicketID, Reporter, noMentions(regressionComment(g, d))); err != nil {
 		s.log.WarnContext(ctx, "error tracking: couldn't reopen a regressed group's ticket", "group", g.ID, "ticket", g.TicketID, "error", err)
@@ -272,17 +277,23 @@ func (s *Service) regress(ctx context.Context, stack StackRef, g *Group, now tim
 	return nil
 }
 
-// openGroup files the new group's ticket when its stack has a project, then announces the group; a ticket that fails
-// to file leaves the group without one rather than refusing the event.
-func (s *Service) openGroup(ctx context.Context, stack StackRef, g *Group) error {
-	if stack.ProjectID != "" {
-		developer, why := s.assignee(ctx, stack, g)
-		id, err := s.desk.File(ctx, Bug{ProjectID: stack.ProjectID, Title: noMentions(errorTitle(g)), Body: noMentions(errorBody(stack, g) + why), Reporter: Reporter, Developer: developer})
-		if err != nil {
-			s.log.WarnContext(ctx, "error tracking: couldn't open a ticket", "group", g.ID, "stack", stack.ID, "error", err)
-		}
-		g.TicketID = id
+// fileTicket files the group's ticket when its stack has a project; one that fails to file leaves the group without one
+// rather than refusing the event.
+func (s *Service) fileTicket(ctx context.Context, stack StackRef, g *Group, more string) {
+	if stack.ProjectID == "" {
+		return
 	}
+	developer, why := s.assignee(ctx, stack, g)
+	id, err := s.desk.File(ctx, Bug{ProjectID: stack.ProjectID, Title: noMentions(errorTitle(g)), Body: noMentions(errorBody(stack, g) + why + more), Reporter: Reporter, Developer: developer})
+	if err != nil {
+		s.log.WarnContext(ctx, "error tracking: couldn't open a ticket", "group", g.ID, "stack", stack.ID, "error", err)
+	}
+	g.TicketID = id
+}
+
+// openGroup files the new group's ticket, then announces the group.
+func (s *Service) openGroup(ctx context.Context, stack StackRef, g *Group) error {
+	s.fileTicket(ctx, stack, g, "")
 	return s.groups.SetTicket(ctx, g.ID, g.TicketID, groupEvent(TopicGroupCreated, g, stack.ProjectID, ""))
 }
 

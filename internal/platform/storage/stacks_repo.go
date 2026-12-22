@@ -175,6 +175,9 @@ func forgetTicketsOfMoved(ctx context.Context, q *sqlcgen.Queries, stack *deploy
 	if err == nil {
 		err = q.ForgetCampaignTicketsOfMovedStack(ctx, sqlcgen.ForgetCampaignTicketsOfMovedStackParams{StackID: stack.ID, ProjectID: projectID})
 	}
+	if err == nil {
+		err = q.ForgetErrorTicketsOfMovedStack(ctx, sqlcgen.ForgetErrorTicketsOfMovedStackParams{StackID: stack.ID, ProjectID: projectID})
+	}
 	if err != nil {
 		return fmt.Errorf("forget the tickets of moved stack %s: %w", stack.ID, err)
 	}
