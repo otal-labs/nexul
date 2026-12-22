@@ -9,6 +9,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -59,13 +60,13 @@ type RunTokens interface {
 // playRunInstanceLabel names the provider instance a narrowed play run uses on its starter's own computer.
 const playRunInstanceLabel = "Nexul play run"
 
-// OpenGuestRun readies a turn userID starts on a computer someone else owns, or one held to a narrowed toolset: it runs
+// OpenGuestRun readies a turn userID starts on a computer someone else owns, or one held to a narrowed toolset or using outside MCP servers: it runs
 // on a provider instance of its own there, whose Nexul MCP token is one minted for userID for this run, never the
 // owner's. The returned close removes both, and a full turn on one's own computer is left as it is (ADR 0210, ADR 0228).
 func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Computer, client harness.Client, target *harness.Target, toolset mcptool.Toolset) (func(context.Context), error) {
 	noop := func(context.Context) {}
 	own := computer.UserID == userID
-	if OwnTokenRun(own, toolset, eventbus.HeldTo(ctx)) {
+	if OwnTokenRun(ctx, own, toolset) {
 		return noop, nil
 	}
 	if !own {
@@ -75,7 +76,7 @@ func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Comp
 	}
 	guests, ok := client.(harness.GuestInstances)
 	if !ok {
-		return nil, wayOut(own, fmt.Errorf("%w: T3 Code on %s runs on a token of the run's own only on its newer orchestrator; it moves to it once updated", apperrs.ErrConflict, computer.Name))
+		return nil, wayOut(ctx, own, fmt.Errorf("%w: T3 Code on %s runs on a token of the run's own only on its newer orchestrator; it moves to it once updated", apperrs.ErrConflict, computer.Name))
 	}
 	if s.runTokens == nil {
 		return nil, apperrs.Fatal(fmt.Errorf("%w: run tokens are not wired", apperrs.ErrFatal))
@@ -94,7 +95,7 @@ func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Comp
 	}
 	instance, err := guests.OpenGuest(ctx, target.Session, target.Provider, mcpURL, token, label)
 	if err != nil {
-		return nil, wayOut(own, errors.Join(err, s.runTokens.RevokeRunToken(context.WithoutCancel(ctx), userID, tokenID)))
+		return nil, wayOut(ctx, own, errors.Join(err, s.runTokens.RevokeRunToken(context.WithoutCancel(ctx), userID, tokenID)))
 	}
 	target.Provider = instance
 	session := target.Session
@@ -110,15 +111,19 @@ func (s *Service) OpenGuestRun(ctx context.Context, userID string, computer Comp
 }
 
 // OwnTokenRun is whether a run goes on its computer's own token rather than one minted for it: a full run on one's own
-// computer that no held call set off; a run held to ask-first tools needs a token holding them there too (ADR 0236).
-func OwnTokenRun(own bool, toolset mcptool.Toolset, heldTo []string) bool {
-	return own && !toolset.Narrowed() && len(heldTo) == 0
+// computer that no held call set off and whose play lists no outside MCP server; a run held to ask-first tools needs a
+// token holding them there too (ADR 0236), and an outside tool answers only a token that names its run (ADR 0530).
+func OwnTokenRun(ctx context.Context, own bool, toolset mcptool.Toolset) bool {
+	return own && !toolset.Narrowed() && len(eventbus.HeldTo(ctx)) == 0 && !identity.OutsideTools(ctx)
 }
 
-// wayOut names the other way out of a narrowed run its own computer cannot open, which is never widened silently.
-func wayOut(own bool, err error) error {
+// wayOut names the other way out of a run its own computer cannot open, which is never widened silently.
+func wayOut(ctx context.Context, own bool, err error) error {
 	if !own || !errors.Is(err, apperrs.ErrConflict) {
 		return err
+	}
+	if identity.OutsideTools(ctx) {
+		return fmt.Errorf("%w; or untick this play's MCP servers", err)
 	}
 	return fmt.Errorf("%w; or set this play's Nexul tools to Every tool", err)
 }

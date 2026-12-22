@@ -9776,6 +9776,27 @@
       "workspace_id"
     ]
   },
+  "play.mcp_servers_changed": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string"
+      },
+      "server_id": {
+        "type": "string",
+        "description": "The server; empty when a play's list changed."
+      },
+      "play_id": {
+        "type": "string",
+        "description": "The play whose list changed; empty for a server."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A workspace's outside MCP servers, or the ones a play lists, changed.",
+    "required": [
+      "workspace_id"
+    ]
+  },
   "play.queue_resumed": {
     "type": "object",
     "properties": {

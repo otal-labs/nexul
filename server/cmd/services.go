@@ -39,6 +39,7 @@ import (
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/issuesync"
+	"github.com/otal-labs/nexul/internal/mcp/outbound"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/mentions"
 	"github.com/otal-labs/nexul/internal/newservice"
@@ -67,6 +68,7 @@ import (
 	"github.com/otal-labs/nexul/internal/templates"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
+	"github.com/otal-labs/nexul/internal/toolservers"
 	"github.com/otal-labs/nexul/internal/topology"
 	"github.com/otal-labs/nexul/internal/voice"
 	"github.com/otal-labs/nexul/internal/welcome"
@@ -156,6 +158,7 @@ type coreServices struct {
 	integrationsSvc *integrations.Service
 	// privateTargets is the Owner's switch every outbound post a person aims dials by (ADR 0306).
 	privateTargets *integrations.PrivateTargets
+	mcpServersSvc  *toolservers.Service
 
 	notifSvc   *workspace.NotificationService
 	pushSender *push.Sender
@@ -565,6 +568,8 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	})
 	out := &coreServices{
 		backupsSvc: backupsSvc,
+		mcpServersSvc: toolservers.NewService(store.MCPServers, accessSvc, playWorkspaces{store.Plays}, secretCache,
+			outbound.New(netguard.Outbound(privateTargets.DestinationsAllowed))),
 		traceSvc: traces.NewService(traces.Config{
 			Repo: store.PlayTraces, Trails: store.PlayTrails, Gate: accessSvc, Store: logStore(cfg), Log: logger,
 		}),

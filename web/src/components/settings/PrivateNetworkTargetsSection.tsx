@@ -29,7 +29,7 @@ export const PrivateNetworkTargetsSection = () => {
               data.by_upgrade
                 ? "On since the upgrade, for integration webhooks only: they reached this network before. Notification destinations stay public until you set this yourself."
                 : data.enabled
-                  ? "On: anyone who can add a webhook or a destination can make this server post to this host and to its private network. Turn it off unless a receiver lives there."
+                  ? "On: anyone who can add a webhook, a destination or an MCP server for plays can make this server reach this host and its private network. Turn it off unless something it calls lives there."
                   : "Off: posts go to public addresses only. The cloud metadata service and other link-local addresses are never reachable."
             }
           >

@@ -27,6 +27,8 @@ type playResult struct {
 	Toolset            mcptool.Toolset `json:"toolset"`
 	WritesMemories     bool            `json:"writes_memories"`
 	Inputs             []Input         `json:"inputs,omitzero"`
+	// MCPServers are the outside MCP servers its runs may use, set for one play read by id; a person picks them.
+	MCPServers []OutsideServer `json:"mcp_servers,omitempty"`
 	// CanRun is set on a listed play only: whether the caller may run it, from its own rules and their roles.
 	CanRun *bool `json:"can_run,omitempty"`
 	// Runs is set on a list without type only: what the runs the caller can see say about the play.
@@ -228,6 +230,9 @@ func getPlay(ctx context.Context, s *Service, in playListIn) (any, error) {
 		if res.Cases, err = s.runner.casesForAgent(ctx, p.ID, in.CaseID); err != nil {
 			return nil, err
 		}
+	}
+	if res.MCPServers, err = s.outsideServers(ctx, p.ID); err != nil {
+		return nil, err
 	}
 	if in.Version != 0 {
 		v, err := s.Version(ctx, p.ID, in.Version)

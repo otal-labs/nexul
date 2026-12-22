@@ -86,6 +86,7 @@ var credentialColumns = map[string]string{
 	"instance_settings.github_oauth_client_secret":  sentOut,
 	"instance_settings.google_oauth_client_secret":  sentOut,
 	"integration_installs.webhook_secret":           sentOut,
+	"mcp_servers.secret":                            sentOut,
 	"notification_destinations.secret":              sentOut,
 	"saml_settings.sp_key":                          sentOut,
 	"sso_settings.client_secret":                    sentOut,

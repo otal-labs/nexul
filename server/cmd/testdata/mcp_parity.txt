@@ -374,6 +374,10 @@ POST /api/machines/{id}/discover legacy
 POST /api/machines/{id}/import tool machine_import
 GET /api/machines/{id}/metrics tool machine_list
 PUT /api/machines/{id}/shell legacy
+DELETE /api/mcp-servers/{id} session Delete takes identity.OwnDevice
+PATCH /api/mcp-servers/{id} session Update takes identity.OwnDevice
+POST /api/mcp-servers/{id}/check session Check takes identity.OwnDevice
+PUT /api/mcp-servers/{id}/tools session SaveTools takes identity.OwnDevice
 GET /api/me/welcome legacy
 POST /api/me/welcome/first-run legacy
 DELETE /api/me/welcome/{step}/skip legacy
@@ -785,6 +789,9 @@ GET /api/workspaces/{workspaceID}/access legacy
 PUT /api/workspaces/{workspaceID}/access legacy
 POST /api/workspaces/{workspaceID}/archive legacy
 DELETE /api/workspaces/{workspaceID}/invites/{login} legacy
+GET /api/workspaces/{workspaceID}/mcp-servers tool play_list
+POST /api/workspaces/{workspaceID}/mcp-servers session Create takes identity.OwnDevice
+PUT /api/workspaces/{workspaceID}/mcp-servers/plays/{playID} session SetPlayServers takes identity.OwnDevice
 GET /api/workspaces/{workspaceID}/me legacy
 GET /api/workspaces/{workspaceID}/meetings legacy
 POST /api/workspaces/{workspaceID}/meetings tool meeting_create

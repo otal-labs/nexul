@@ -696,6 +696,11 @@ only, or tickets and docs. A narrowed run reaches Nexul on a token of its own
 that lists and runs only those tools and ends with the run (ADR 0228).
 _Avoid_: Tool profile, scope
 
+**Outside MCP server**:
+Another tool's MCP server that a workspace's plays may use through Nexul, which keeps its key and passes each call on
+(ADR 0530). A person adds it, reads its tools and ticks it on a play; only that play's runs reach it.
+_Avoid_: Connector (a connector is the instance's), integration, plugin
+
 **Pipeline**:
 A workspace's named, ordered list of ticket plays and gates (ADR 0391). A person starts one on a ticket; its plays run one
 after the other as that person, on their own computers, and it keeps the steps it started with. A ticket has one open at a

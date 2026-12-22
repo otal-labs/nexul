@@ -106,6 +106,7 @@ type Store struct {
 	Notifications         *NotificationsRepo
 	Shipped               *ShippedRepo
 	Destinations          *NotificationDestinationsRepo
+	MCPServers            *MCPServersRepo
 	Collab                *CollabRepo
 	IntegrationInstalls   *IntegrationInstallsRepo
 	IntegrationTokens     *IntegrationTokensRepo
@@ -232,6 +233,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		Notifications:         &NotificationsRepo{db: db, w: w, q: q},
 		Shipped:               &ShippedRepo{db: db, w: w, q: q},
 		Destinations:          &NotificationDestinationsRepo{db: db, w: w, q: q, encKey: encKey},
+		MCPServers:            &MCPServersRepo{db: db, w: w, q: q, encKey: encKey},
 		Collab:                &CollabRepo{db: db, w: w, q: q},
 		IntegrationInstalls:   &IntegrationInstallsRepo{db: db, w: w, q: q},
 		IntegrationTokens:     &IntegrationTokensRepo{db: db, w: w, q: q},

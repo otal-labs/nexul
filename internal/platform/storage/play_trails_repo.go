@@ -57,6 +57,10 @@ func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts .
 			return fmt.Errorf("encode inputs for trail %s: %w", t.ID, err)
 		}
 	}
+	serverIDs, err := marshalStringList(t.MCPServerIDs)
+	if err != nil {
+		return fmt.Errorf("encode the MCP servers of trail %s: %w", t.ID, err)
+	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		if err := r.requireRoom(ctx, tx, t); err != nil {
 			return err
@@ -75,7 +79,7 @@ func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts .
 			StartedAt: t.StartedAt.Unix(), EndedAt: trailEnd(t), LastError: t.LastError,
 			ReplyMessageID: t.ReplyMessageID, Activity: activity, ComputerID: t.ComputerID, Provider: t.Provider, Model: t.Model, ModelOptions: options,
 			Question: question, FailureReason: t.FailureReason, HarnessProjectID: t.HarnessProjectID, Worktree: boolToInt(t.Worktree),
-			PassedOver: string(passedOver), Toolset: cmp.Or(string(t.Toolset), string(mcptool.ToolsetFull)), WritesMemories: boolToInt(t.WritesMemories), HeldTo: strings.Join(t.HeldTo, ","), Inputs: string(inputs), AttemptsID: t.AttemptsID, Attempt: int64(t.Attempt), VersionPlayID: t.PlayID,
+			PassedOver: string(passedOver), Toolset: cmp.Or(string(t.Toolset), string(mcptool.ToolsetFull)), WritesMemories: boolToInt(t.WritesMemories), HeldTo: strings.Join(t.HeldTo, ","), Inputs: string(inputs), AttemptsID: t.AttemptsID, Attempt: int64(t.Attempt), McpServerIds: serverIDs, VersionPlayID: t.PlayID,
 		})
 		if err != nil {
 			return fmt.Errorf("insert trail %s: %w", t.ID, classifyWriteErr(err))
@@ -461,7 +465,7 @@ func toTrail(row sqlcgen.PlayTrail) (*plays.Trail, error) {
 		StartedAt: time.Unix(row.StartedAt, 0).UTC(), EndedAt: endedAt, LastError: row.LastError, FailureReason: row.FailureReason,
 		ReplyMessageID: row.ReplyMessageID, Activity: activity, Question: question,
 		InstructionsVersion: optionalIntPtr(row.InstructionsVersion), Masked: redact.Count(row.Activity), TeammatesSteer: row.TeammatesSteer != 0,
-		AttemptsID: row.AttemptsID, Attempt: int(row.Attempt), Archived: row.Archived != 0,
+		AttemptsID: row.AttemptsID, Attempt: int(row.Attempt), Archived: row.Archived != 0, MCPServerIDs: decodeJSON(row.McpServerIds, []string{}),
 	}, nil
 }
 

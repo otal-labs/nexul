@@ -40,6 +40,7 @@ import (
 	"github.com/otal-labs/nexul/internal/templates"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
+	"github.com/otal-labs/nexul/internal/toolservers"
 	"github.com/otal-labs/nexul/internal/topology"
 	"github.com/otal-labs/nexul/internal/voice"
 	"github.com/otal-labs/nexul/internal/welcome"
@@ -68,6 +69,7 @@ func declared() []eventbus.Topic {
 		docs.Topics(),
 		auth.Topics(),
 		memories.Topics(),
+		toolservers.Topics(),
 		tickets.Topics(),
 		deploy.Topics(),
 		crashintake.Topics(),

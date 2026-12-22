@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { OutsideCall } from "@nexul/client-core/mcpServers";
 import type { PlayToolset } from "@nexul/client-core/plays";
 import type { TrailState } from "@nexul/client-core/trail";
 
@@ -78,6 +79,8 @@ export interface Trail {
   instructions_version?: number;
   // The memories it read that it wasn't told to, in read order; sent on one trail to a reader of its project's memories.
   found_memories?: FoundMemory[];
+  // The calls it made to outside MCP servers, oldest first; sent on one trail.
+  outside_calls?: OutsideCall[];
   // The play's Nexul tools when it started; absent from an older server, whose runs got every tool.
   toolset?: PlayToolset;
   // How many secrets its saved steps hide, counted from their placeholders; absent when none.

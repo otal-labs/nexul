@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/skills"
 	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/toolservers"
 )
 
 // The rules below are practices/mcp.md sections 4 to 6, checked so they cannot drift.
@@ -56,6 +57,7 @@ func TestSurface_NamesAreObjectVerbAndUnique(t *testing.T) {
 		assert.Regexp(t, toolName, tool.Name)
 		assert.False(t, seen[tool.Name], "duplicate tool %s", tool.Name)
 		seen[tool.Name] = true
+		assert.False(t, strings.HasPrefix(tool.Name, toolservers.AgentPrefix), "%s would shadow, or be shadowed by, an outside server's tool", tool.Name)
 		verb := tool.Name[strings.LastIndex(tool.Name, "_")+1:]
 		assert.Contains(t, verbs, verb, "%s does not end in a known verb", tool.Name)
 	}

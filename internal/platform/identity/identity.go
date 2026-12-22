@@ -178,3 +178,17 @@ func MemoryWrites(ctx context.Context) bool {
 	allowed, _ := ctx.Value(memoryWritesKey{}).(bool)
 	return allowed
 }
+
+type outsideToolsKey struct{}
+
+// WithOutsideTools marks a run whose play lists outside MCP servers: it reaches Nexul on a token of its own, which is
+// how a call names its run (ADR 0530).
+func WithOutsideTools(ctx context.Context, has bool) context.Context {
+	return context.WithValue(ctx, outsideToolsKey{}, has)
+}
+
+// OutsideTools reports such a run.
+func OutsideTools(ctx context.Context) bool {
+	has, _ := ctx.Value(outsideToolsKey{}).(bool)
+	return has
+}

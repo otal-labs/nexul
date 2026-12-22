@@ -203,7 +203,7 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 	return &snapshot, nil
 }
 
-// takeInputs settles what the run works from: its press's inputs and, for a notes or a retrospective run, what it writes
+// takeInputs settles what the run works from: its press's inputs, the outside MCP servers its play lists and, for a notes or a retrospective run, what it writes
 // from and the hold on it.
 func (r *Runner) takeInputs(ctx context.Context, play *Play, trail *Trail, tgt *target) (context.Context, error) {
 	inputs, err := resolveInputs(play.Inputs, tgt.inputs)
@@ -211,6 +211,9 @@ func (r *Runner) takeInputs(ctx context.Context, play *Play, trail *Trail, tgt *
 		return nil, err
 	}
 	trail.Inputs = inputs
+	if tgt.outside, err = r.takeOutsideServers(ctx, trail); err != nil {
+		return nil, err
+	}
 	ctx, err = r.readRelease(ctx, play, trail, tgt)
 	if err != nil {
 		return nil, err
@@ -242,6 +245,7 @@ func (r *Runner) runBlocks(ctx context.Context, play *Play, trail *Trail, tgt ta
 	links = append(links, ticketTextBlocks(play, trail, tgt)...)
 	links = append(links, memoryBlocks(play)...)
 	links = append(links, attemptBlocks(tgt)...)
+	links = append(links, tgt.outside...)
 	return append(links, inputsBlocks(play.Inputs, trail.Inputs)...), nil
 }
 
@@ -1135,8 +1139,8 @@ func (r *Runner) start(ctx context.Context, o *trailObserver, req agent.TurnRequ
 	r.narrowLook(trail.ID)
 	// Every turn of a run, its first and each answer or follow, is held to the ask-first tools it started under, and a
 	// token minted for it records the run (ADR 0257) and whether it may write memories (ADR 0340).
-	runCtx, cancel := context.WithCancelCause(identity.WithMemoryWrites(
-		identity.WithTrail(eventbus.WithHeldTo(context.WithoutCancel(ctx), trail.HeldTo), trail.ID), trail.WritesMemories))
+	runCtx, cancel := context.WithCancelCause(identity.WithOutsideTools(identity.WithMemoryWrites(
+		identity.WithTrail(eventbus.WithHeldTo(context.WithoutCancel(ctx), trail.HeldTo), trail.ID), trail.WritesMemories), len(trail.MCPServerIDs) > 0))
 	o.r, o.ctx, o.cancel = r, context.WithoutCancel(runCtx), cancel
 	if !o.reopened {
 		o.priorThread = trail.HarnessSessionID

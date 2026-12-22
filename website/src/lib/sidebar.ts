@@ -64,6 +64,7 @@ export const guideGroups = [
 			guide('interview'),
 			guide('memories'),
 			guide('mcp-server'),
+			guide('outside-mcp-servers'),
 			guide('triage'),
 		],
 	},

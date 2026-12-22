@@ -1,0 +1,116 @@
+package toolservers
+
+import (
+	"cmp"
+	"encoding/base64"
+	"encoding/json"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/otal-labs/nexul/internal/platform/redact"
+)
+
+const (
+	// shortestPart is the shortest piece of a key hidden by itself; a shorter one is an ordinary word.
+	shortestPart = 8
+	// shortestRandom is the shortest part of an address taken for a key by its look alone.
+	shortestRandom = 20
+)
+
+// credential is what a call to a server carries, with what hides it in anything that comes back.
+type credential struct {
+	value string
+	mask  *strings.Replacer
+	// keys are the key's own spellings, without the address's parts: a tool whose name holds one is left out.
+	keys []string
+}
+
+// credential hides key as it is sent, without its scheme, and as base64, JSON or an address would spell it, and a key
+// inside the server's address. Run transcripts mask the same from here on.
+func (s *Server) credential(key string) credential {
+	parts := []string{key}
+	scheme, rest, typed := strings.Cut(key, " ")
+	if rest = strings.TrimSpace(rest); typed {
+		parts = append(parts, rest)
+	}
+	if plain, err := base64.StdEncoding.DecodeString(rest); err == nil && strings.EqualFold(scheme, "Basic") {
+		// Some services take the key as the user name, with no password.
+		user, password, _ := strings.Cut(string(plain), ":")
+		parts = append(parts, string(plain), cmp.Or(password, user))
+	}
+	own := len(parts)
+	parts = append(parts, addressSecrets(s.URL)...)
+	var keys []string
+	var hidden []string
+	for i, p := range parts {
+		if p == "" || i > 0 && len(p) < shortestPart {
+			continue
+		}
+		hidden = append(hidden, p)
+		if i < own {
+			keys = append(keys, p)
+		}
+		if len(p) < shortestPart {
+			continue
+		}
+		hidden = append(hidden, base64.StdEncoding.EncodeToString([]byte(p)), base64.RawStdEncoding.EncodeToString([]byte(p)),
+			base64.URLEncoding.EncodeToString([]byte(p)), base64.RawURLEncoding.EncodeToString([]byte(p)), url.QueryEscape(p), url.PathEscape(p))
+		if escaped, err := json.Marshal(p); err == nil {
+			hidden = append(hidden, string(escaped[1:len(escaped)-1]))
+		}
+	}
+	redact.Learn(hidden...)
+	// The longest first, so a part never leaves the rest of the whole behind.
+	slices.SortFunc(hidden, func(a, b string) int { return cmp.Or(cmp.Compare(len(b), len(a)), strings.Compare(a, b)) })
+	pairs := make([]string, 0, 2*len(hidden))
+	for _, h := range slices.Compact(hidden) {
+		pairs = append(pairs, h, redact.Masked)
+	}
+	return credential{value: key, mask: strings.NewReplacer(pairs...), keys: keys}
+}
+
+// addressSecrets are the parts of an address that are a key: a query value under a secret's name, and any part that
+// looks like one. A project's name, a slug or an id is an ordinary word of the server's answers, so it stays.
+func addressSecrets(address string) []string {
+	u, err := url.Parse(address)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for name, values := range u.Query() {
+		for _, v := range values {
+			if redact.SecretName(name) && len(v) >= shortestPart || random(v) {
+				out = append(out, v)
+			}
+		}
+	}
+	for segment := range strings.SplitSeq(u.Path, "/") {
+		if random(segment) {
+			out = append(out, segment)
+		}
+	}
+	return out
+}
+
+var unbroken = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+
+// random is a long unbroken run of small and capital letters and digits, which no slug, word or UUID is.
+func random(v string) bool {
+	return len(v) >= shortestRandom && unbroken.MatchString(v) && strings.ContainsAny(v, "0123456789") && strings.ToLower(v) != v && strings.ToUpper(v) != v
+}
+
+// clean hides the credential in what a server says of its tools.
+func (c credential) clean(offers []Offer) []Offer {
+	out := make([]Offer, 0, len(offers))
+	for _, o := range offers {
+		if slices.ContainsFunc(c.keys, func(key string) bool { return strings.Contains(o.Name, key) }) {
+			continue
+		}
+		out = append(out, Offer{Name: o.Name, Definition: Definition{
+			Title: c.mask.Replace(o.Title), Description: c.mask.Replace(o.Description), InputSchema: json.RawMessage(c.mask.Replace(string(o.InputSchema))),
+		}})
+	}
+	return out
+}
