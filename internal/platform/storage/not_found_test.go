@@ -57,7 +57,7 @@ func TestRepos_AnIdNobodyStoredIsNotFound(t *testing.T) {
 		{"MachinesRepo.Touch", func(ctx context.Context) error { return s.Machines.Touch(ctx, "missing", "x", time.Now()) }},
 		{"MemoriesRepo.GetByID", func(ctx context.Context) error { return ign(s.Memories.GetByID(ctx, "missing")) }},
 		{"MemoriesRepo.Update", func(ctx context.Context) error {
-			return s.Memories.Update(ctx, newTestMemory("missing", "project-general"), "", 0)
+			return s.Memories.Update(ctx, newTestMemory("missing", "project-general"), "", 0, nil)
 		}},
 		{"MemoriesRepo.Delete", func(ctx context.Context) error { return s.Memories.Delete(ctx, "missing") }},
 		{"OutagesRepo.GetOpen", func(ctx context.Context) error { return ign(s.Outages.GetOpen(ctx, "stack-1", "web")) }},

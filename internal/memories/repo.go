@@ -8,6 +8,9 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
+// SavedEvents builds a save's events from the memory as the write stored it; nil enqueues none.
+type SavedEvents func(saved *Memory) []eventbus.OutboxEvent
+
 // Repo is the consumer-side persistence contract for memories; mutations carry events for the outbox write.
 // Create and Update each append a memory_versions row in the same transaction, tagged with authorVia, unless the
 // save leaves the newest version's content as it was; they then prune the memory to its KeptVersions (ticket 17).
@@ -25,8 +28,9 @@ type Repo interface {
 	ListByProject(ctx context.Context, projectID string) ([]*Memory, error)
 	// PageByProject reads one window of a project's memories, oldest first, and how many it has.
 	PageByProject(ctx context.Context, projectID string, w paging.Window) ([]*Memory, int, error)
-	// Update refuses with ErrConflict, inside its write, when expectedVersion is set and the stored version differs.
-	Update(ctx context.Context, m *Memory, authorVia string, expectedVersion int, evts ...eventbus.OutboxEvent) error
+	// Update refuses with ErrConflict, inside its write, when expectedVersion is set and the stored version differs. It
+	// writes m onto the stored row (Memory.Onto), numbers it, and builds the events from what it stored.
+	Update(ctx context.Context, m *Memory, authorVia string, expectedVersion int, events SavedEvents) error
 	Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
 	// ReviewRequired says whether the project's memory changes wait for a person to publish them.
 	ReviewRequired(ctx context.Context, projectID string) (bool, error)

@@ -190,7 +190,7 @@ func (r *MemoriesRepo) PageByProject(ctx context.Context, projectID string, w pa
 	return ms, int(total), err
 }
 
-func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia string, expectedVersion int, evts ...eventbus.OutboxEvent) error {
+func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia string, expectedVersion int, events memories.SavedEvents) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		// Two saves that read the same version would both claim the next one; numbering inside the write keeps both.
@@ -201,6 +201,7 @@ func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia
 		if err := admitSave(cur.Memory, m, expectedVersion); err != nil {
 			return err
 		}
+		m.Onto(toMemory(cur.Memory))
 		holdForReview(ctx, q, m)
 		m.Version = int(cur.Memory.Version) + 1
 		n, err := q.UpdateMemory(ctx, sqlcgen.UpdateMemoryParams{
@@ -227,7 +228,10 @@ func (r *MemoriesRepo) Update(ctx context.Context, m *memories.Memory, authorVia
 		if err := publishOnSave(ctx, q, m); err != nil {
 			return err
 		}
-		return enqueueMemoriesOutbox(ctx, tx, evts)
+		if events == nil {
+			return nil
+		}
+		return enqueueMemoriesOutbox(ctx, tx, events(m))
 	})
 }
 

@@ -55,8 +55,45 @@ type Memory struct {
 	// MayPublish marks a save that publishes whatever the review switch says: a person holding memories:publish in their
 	// own browser session, or a memory review never holds. The write reads the switch again and holds back any other.
 	MayPublish bool `json:"-"`
+	// Keep marks the fields this save leaves as stored, whatever landed since the read.
+	Keep KeptFields `json:"-"`
 	// Discard drops the versions above the published copy and publishes this save, which restores that copy, in its write.
 	Discard bool `json:"-"`
+}
+
+// KeptFields names the fields a save does not write.
+type KeptFields struct{ Title, WhenToUse, Body, AlwaysIncluded, Footer bool }
+
+// Content is what a save sends; a nil field is not written.
+type Content struct {
+	Title, WhenToUse, Body *string
+	AlwaysIncluded, Footer *bool
+}
+
+// Onto fills in from the stored row, inside the write, what the save does not set: the fields it keeps, the published
+// copy, and for a discard every field from that copy. A restore left holding other text no longer names its version.
+func (m *Memory) Onto(stored *Memory) {
+	sent, p := m.working(), stored.Published
+	m.PublishedVersion, m.PublishedBy, m.PublishedAt, m.Published = stored.PublishedVersion, stored.PublishedBy, stored.PublishedAt, p
+	if m.Discard {
+		m.Title, m.WhenToUse, m.Body, m.AlwaysIncluded, m.Footer = p.Title, p.WhenToUse, p.Body, p.AlwaysIncluded, p.Footer
+		return
+	}
+	keep(&m.Title, stored.Title, m.Keep.Title)
+	keep(&m.WhenToUse, stored.WhenToUse, m.Keep.WhenToUse)
+	keep(&m.Body, stored.Body, m.Keep.Body)
+	keep(&m.AlwaysIncluded, stored.AlwaysIncluded, m.Keep.AlwaysIncluded)
+	keep(&m.Footer, stored.Footer, m.Keep.Footer)
+	sent.Footer = m.Footer
+	if m.working() != sent {
+		m.RestoredFrom = 0
+	}
+}
+
+func keep[T any](field *T, stored T, on bool) {
+	if on {
+		*field = stored
+	}
 }
 
 // Memory states (ADR 0294): a draft has never been published; a published memory is what agents read.
