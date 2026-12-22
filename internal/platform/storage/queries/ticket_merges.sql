@@ -140,12 +140,12 @@ FROM tickets WHERE id = ?;
 UPDATE tickets SET priority = ?, doc_id = ?, reporter_kind = ?, reporter_login = ?, reporter_automation_id = ?,
   reporter_automation_name = ?, reporter_source = ?, updated_at = ? WHERE id = ?;
 
--- name: RestoreTicketPriority :exec
+-- name: RestoreTicketPriority :execrows
 -- Only a value nobody changed since the merge goes back.
 UPDATE tickets SET priority = sqlc.arg(old) WHERE id = sqlc.arg(id) AND priority = sqlc.arg(new);
 
--- name: RestoreTicketDoc :exec
-UPDATE tickets SET doc_id = NULL WHERE id = sqlc.arg(id) AND doc_id = sqlc.arg(doc_id);
+-- name: RestoreTicketDoc :execrows
+UPDATE tickets SET doc_id = sqlc.arg(new_doc_id) WHERE id = sqlc.arg(id) AND doc_id = sqlc.arg(doc_id);
 
 -- name: RestoreTicketReporter :exec
 UPDATE tickets SET reporter_kind = ?, reporter_login = ?, reporter_automation_id = ?, reporter_automation_name = ?, reporter_source = ?
@@ -167,11 +167,18 @@ DELETE FROM ticket_branch_links WHERE ticket_id = ? AND branch_owner = ? AND bra
 -- name: CountTicketBranchLink :one
 SELECT COUNT(*) FROM ticket_branch_links WHERE ticket_id = ? AND branch_owner = ? AND branch_repo = ? AND branch_name = ?;
 
--- name: OtherMailedMergeInto :one
--- Another mailed duplicate still merged into the survivor, which keeps its mailed mark while it is there.
-SELECT m.ticket_id, m.moved FROM ticket_merges m JOIN tickets t ON t.id = m.ticket_id
-WHERE m.into_id = sqlc.arg(into_id) AND m.state = 'merged' AND m.ticket_id != sqlc.arg(ticket_id) AND t.reporter_kind = 'email'
-ORDER BY m.merged_at, m.ticket_id LIMIT 1;
+-- name: ListOtherMergesInto :many
+-- The duplicates besides ticket_id still merged into the survivor, the earliest first, with what each has of its own that
+-- a merge shares out; labels and people, those of its thread, are JSON arrays.
+SELECT m.ticket_id, m.moved, t.priority, t.doc_id, t.reporter_kind = 'email' AS mailed,
+       t.reporter_kind, t.reporter_login, t.reporter_automation_id, t.reporter_automation_name, t.reporter_source,
+       CAST(COALESCE((SELECT r.release_id FROM release_tickets r WHERE r.ticket_id = t.id), '') AS TEXT) AS release_id,
+       CAST((SELECT json_group_array(l.label) FROM ticket_labels l WHERE l.ticket_id = t.id) AS TEXT) AS labels,
+       CAST((SELECT json_group_array(p.user_id) FROM conversation_participants p JOIN conversations c ON c.id = p.conversation_id
+             WHERE c.ticket_id = t.id) AS TEXT) AS people
+FROM ticket_merges m JOIN tickets t ON t.id = m.ticket_id
+WHERE m.into_id = sqlc.arg(into_id) AND m.state = 'merged' AND m.ticket_id != sqlc.arg(ticket_id)
+ORDER BY m.merged_at, m.ticket_id;
 
 -- name: SetTicketMergeMoved :exec
 UPDATE ticket_merges SET moved = ? WHERE ticket_id = ?;
@@ -183,5 +190,5 @@ SELECT COUNT(*) FROM statuses WHERE id = ? AND project_id = ?;
 -- Where an un-merged ticket goes when the column it left is gone: the first backlog column, else the first column.
 SELECT id FROM statuses WHERE project_id = ? ORDER BY kind != 'backlog', position, id LIMIT 1;
 
--- name: DeleteTicketReleaseIf :exec
+-- name: DeleteTicketReleaseIf :execrows
 DELETE FROM release_tickets WHERE ticket_id = ? AND release_id = ?;

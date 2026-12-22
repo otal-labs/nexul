@@ -341,7 +341,8 @@ func ticketProject(ctx context.Context, q *sqlcgen.Queries, id string) (string, 
 }
 
 // Unmerge reverses what the record says the merge moved, in one transaction, and drops the record. What was added to
-// either ticket since stays; a value changed since on the survivor keeps its new value.
+// either ticket since stays; a value changed since on the survivor keeps its new value; and what another duplicate still
+// merged in brought too stays on the survivor.
 func (r *TicketsRepo) Unmerge(ctx context.Context, ticketID string, at time.Time, changes map[string][]tickets.Change, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
@@ -360,7 +361,14 @@ func (r *TicketsRepo) Unmerge(ctx context.Context, ticketID string, at time.Time
 		if err := json.Unmarshal([]byte(row.Moved), &mv); err != nil {
 			return fmt.Errorf("un-merge ticket %s: read what moved: %w", ticketID, err)
 		}
-		if err := putBack(ctx, tx, q, row.TicketID, row.IntoID, at, mv); err != nil {
+		others, err := othersMerged(ctx, q, row.TicketID, row.IntoID)
+		if err != nil {
+			return fmt.Errorf("un-merge ticket %s: %w", ticketID, err)
+		}
+		if err := putBack(ctx, tx, q, row.TicketID, row.IntoID, at, mv, others); err != nil {
+			return fmt.Errorf("un-merge ticket %s: %w", ticketID, err)
+		}
+		if err := saveTaken(ctx, q, others); err != nil {
 			return fmt.Errorf("un-merge ticket %s: %w", ticketID, err)
 		}
 		if _, err := q.DeleteTicketMerge(ctx, ticketID); err != nil {
@@ -375,8 +383,8 @@ func (r *TicketsRepo) Unmerge(ctx context.Context, ticketID string, at time.Time
 	})
 }
 
-func putBack(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src, into string, at time.Time, mv mergeMoved) error {
-	if err := putBackThread(ctx, q, src, mv); err != nil {
+func putBack(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src, into string, at time.Time, mv mergeMoved, others []*stillMerged) error {
+	if err := putBackThread(ctx, q, src, mv, others); err != nil {
 		return err
 	}
 	if err := q.MoveTicketFilesBack(ctx, sqlcgen.MoveTicketFilesBackParams{ToID: nullString(src), Ids: idsJSON(mv.Files)}); err != nil {
@@ -393,18 +401,16 @@ func putBack(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src, into stri
 	if err := q.MoveErrorGroupsBack(ctx, sqlcgen.MoveErrorGroupsBackParams{ToID: nullString(src), Ids: idsJSON(mv.ErrorGroups), FromID: nullString(into)}); err != nil {
 		return err
 	}
-	if err := putBackDevelopment(ctx, q, src, into, mv); err != nil {
+	if err := putBackDevelopment(ctx, q, src, into, mv, others); err != nil {
 		return err
 	}
-	for _, m := range mv.Links {
-		if _, err := q.RepointTicketLink(ctx, repoint(m.To, m.From)); err != nil {
-			return err
-		}
+	if err := putBackLinks(ctx, q, into, mv, others); err != nil {
+		return err
 	}
-	return putBackFields(ctx, tx, q, src, into, at, mv)
+	return putBackFields(ctx, tx, q, src, into, at, mv, others)
 }
 
-func putBackThread(ctx context.Context, q *sqlcgen.Queries, src string, mv mergeMoved) error {
+func putBackThread(ctx context.Context, q *sqlcgen.Queries, src string, mv mergeMoved, others []*stillMerged) error {
 	if mv.FromThread == "" {
 		return nil
 	}
@@ -417,14 +423,16 @@ func putBackThread(ctx context.Context, q *sqlcgen.Queries, src string, mv merge
 	if err := q.RetagTicketNotes(ctx, sqlcgen.RetagTicketNotesParams{TicketID: src, Ids: idsJSON(mv.ThreadFiles)}); err != nil {
 		return err
 	}
-	return q.DeleteThreadParticipants(ctx, sqlcgen.DeleteThreadParticipantsParams{ConversationID: mv.IntoThread, Ids: idsJSON(mv.Participants)})
+	gone := slices.DeleteFunc(mv.Participants, func(userID string) bool { return takesPerson(others, userID) })
+	return q.DeleteThreadParticipants(ctx, sqlcgen.DeleteThreadParticipantsParams{ConversationID: mv.IntoThread, Ids: idsJSON(gone)})
 }
 
 // putBackDevelopment returns the duplicate's pull request and branch links the survivor still holds, taking off the
 // survivor those the merge added; a link someone removed from the survivor since stays removed.
-func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into string, mv mergeMoved) error {
+func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into string, mv mergeMoved, others []*stillMerged) error {
 	for _, pr := range mv.PRs {
-		held, err := prHeld(ctx, q, into, pr, slices.ContainsFunc(mv.PRsAdded, func(a sqlcgen.TicketPrLink) bool { return samePR(a, pr) }))
+		added := slices.ContainsFunc(mv.PRsAdded, func(a sqlcgen.TicketPrLink) bool { return samePR(a, pr) }) && !takesPR(others, into, pr)
+		held, err := prHeld(ctx, q, into, pr, added)
 		if err != nil {
 			return err
 		}
@@ -437,7 +445,8 @@ func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into strin
 		}
 	}
 	for _, b := range mv.Branches {
-		held, err := branchHeld(ctx, q, into, b, slices.ContainsFunc(mv.BranchesAdded, func(a sqlcgen.TicketBranchLink) bool { return sameBranch(a, b) }))
+		added := slices.ContainsFunc(mv.BranchesAdded, func(a sqlcgen.TicketBranchLink) bool { return sameBranch(a, b) }) && !takesBranch(others, into, b)
+		held, err := branchHeld(ctx, q, into, b, added)
 		if err != nil {
 			return err
 		}
@@ -449,7 +458,8 @@ func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into strin
 			return err
 		}
 	}
-	return q.DeleteTicketLabelsIn(ctx, sqlcgen.DeleteTicketLabelsInParams{TicketID: into, Labels: idsJSON(mv.Labels)})
+	labels := slices.DeleteFunc(mv.Labels, func(label string) bool { return takesLabel(others, label) })
+	return q.DeleteTicketLabelsIn(ctx, sqlcgen.DeleteTicketLabelsInParams{TicketID: into, Labels: idsJSON(labels)})
 }
 
 // prHeld reports whether the survivor still links pr, taking the link off it when the merge added it.
@@ -479,57 +489,20 @@ func sameBranch(a, b sqlcgen.TicketBranchLink) bool {
 	return a.BranchOwner == b.BranchOwner && a.BranchRepo == b.BranchRepo && a.BranchName == b.BranchName
 }
 
-func putBackFields(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src, into string, at time.Time, mv mergeMoved) error {
-	if p := mv.Priority; p != nil {
-		if err := q.RestoreTicketPriority(ctx, sqlcgen.RestoreTicketPriorityParams{Old: p[0], ID: into, New: p[1]}); err != nil {
-			return err
-		}
+func putBackFields(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src, into string, at time.Time, mv mergeMoved, others []*stillMerged) error {
+	if err := putBackPriority(ctx, q, into, mv.Priority, others); err != nil {
+		return err
 	}
-	if mv.DocID != "" {
-		if err := q.RestoreTicketDoc(ctx, sqlcgen.RestoreTicketDocParams{ID: into, DocID: nullString(mv.DocID)}); err != nil {
-			return err
-		}
+	if err := putBackDoc(ctx, q, into, mv.DocID, others); err != nil {
+		return err
 	}
-	if mv.ReleaseID != "" {
-		if err := q.DeleteTicketReleaseIf(ctx, sqlcgen.DeleteTicketReleaseIfParams{TicketID: into, ReleaseID: mv.ReleaseID}); err != nil {
-			return err
-		}
+	if err := putBackRelease(ctx, q, into, mv.ReleaseID, at, others); err != nil {
+		return err
 	}
-	if err := putBackReporter(ctx, q, src, into, mv.ReporterBefore); err != nil {
+	if err := putBackReporter(ctx, q, into, mv.ReporterBefore, others); err != nil {
 		return err
 	}
 	return reopen(ctx, tx, q, src, at, mv)
-}
-
-// putBackReporter gives the survivor its own reporter back, unless another mailed duplicate is still merged into it:
-// then the survivor keeps the mailed mark and that duplicate's record carries the reporter to restore (ADR 0243).
-func putBackReporter(ctx context.Context, q *sqlcgen.Queries, src, into string, before *sqlcgen.GetTicketMergeFieldsRow) error {
-	if before == nil {
-		return nil
-	}
-	other, err := q.OtherMailedMergeInto(ctx, sqlcgen.OtherMailedMergeIntoParams{IntoID: into, TicketID: src})
-	if errors.Is(err, sql.ErrNoRows) {
-		return q.RestoreTicketReporter(ctx, sqlcgen.RestoreTicketReporterParams{
-			ReporterKind: before.ReporterKind, ReporterLogin: before.ReporterLogin, ReporterAutomationID: before.ReporterAutomationID,
-			ReporterAutomationName: before.ReporterAutomationName, ReporterSource: before.ReporterSource, ID: into,
-		})
-	}
-	if err != nil {
-		return err
-	}
-	var mv mergeMoved
-	if err := json.Unmarshal([]byte(other.Moved), &mv); err != nil {
-		return fmt.Errorf("read what merging %s moved: %w", other.TicketID, err)
-	}
-	if mv.ReporterBefore != nil {
-		return nil
-	}
-	mv.ReporterBefore = before
-	moved, err := json.Marshal(mv)
-	if err != nil {
-		return err
-	}
-	return q.SetTicketMergeMoved(ctx, sqlcgen.SetTicketMergeMovedParams{Moved: string(moved), TicketID: other.TicketID})
 }
 
 // reopen moves the duplicate back to the column it left, or to its project's first backlog column once that is gone.

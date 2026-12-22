@@ -1,0 +1,226 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
+	"github.com/otal-labs/nexul/internal/tickets"
+)
+
+// stillMerged is a duplicate that stays merged into the survivor another one leaves. An un-merge leaves the survivor as
+// if only these had been merged: what the leaving one takes off it and one of these brought too stays, under its record.
+type stillMerged struct {
+	own            sqlcgen.ListOtherMergesIntoRow
+	labels, people []string
+	mv             mergeMoved
+	took           bool
+}
+
+// othersMerged reads the duplicates still merged into the survivor besides src, the earliest merge first.
+func othersMerged(ctx context.Context, q *sqlcgen.Queries, src, into string) ([]*stillMerged, error) {
+	rows, err := q.ListOtherMergesInto(ctx, sqlcgen.ListOtherMergesIntoParams{IntoID: into, TicketID: src})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*stillMerged, len(rows))
+	for i, row := range rows {
+		o := &stillMerged{own: row}
+		err := errors.Join(json.Unmarshal([]byte(row.Moved), &o.mv), json.Unmarshal([]byte(row.Labels), &o.labels), json.Unmarshal([]byte(row.People), &o.people))
+		if err != nil {
+			return nil, fmt.Errorf("read what merging %s moved: %w", row.TicketID, err)
+		}
+		out[i] = o
+	}
+	return out, nil
+}
+
+// saveTaken writes the records that took something over, so their own un-merge gives it back.
+func saveTaken(ctx context.Context, q *sqlcgen.Queries, others []*stillMerged) error {
+	for _, o := range others {
+		if !o.took {
+			continue
+		}
+		moved, err := json.Marshal(o.mv)
+		if err != nil {
+			return err
+		}
+		if err := q.SetTicketMergeMoved(ctx, sqlcgen.SetTicketMergeMovedParams{Moved: string(moved), TicketID: o.own.TicketID}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// firstOf is the earliest merged of others that match accepts, nil when none does, marked as taking something over.
+func firstOf(others []*stillMerged, match func(*stillMerged) bool) *stillMerged {
+	i := slices.IndexFunc(others, match)
+	if i < 0 {
+		return nil
+	}
+	others[i].took = true
+	return others[i]
+}
+
+// takesPR reports whether another duplicate brought pr too and now holds it on the survivor.
+func takesPR(others []*stillMerged, into string, pr sqlcgen.TicketPrLink) bool {
+	o := firstOf(others, func(o *stillMerged) bool {
+		return slices.ContainsFunc(o.mv.PRs, func(b sqlcgen.TicketPrLink) bool { return samePR(b, pr) })
+	})
+	if o == nil {
+		return false
+	}
+	pr.TicketID = into
+	o.mv.PRsAdded = append(o.mv.PRsAdded, pr)
+	return true
+}
+
+func takesBranch(others []*stillMerged, into string, branch sqlcgen.TicketBranchLink) bool {
+	o := firstOf(others, func(o *stillMerged) bool {
+		return slices.ContainsFunc(o.mv.Branches, func(b sqlcgen.TicketBranchLink) bool { return sameBranch(b, branch) })
+	})
+	if o == nil {
+		return false
+	}
+	branch.TicketID = into
+	o.mv.BranchesAdded = append(o.mv.BranchesAdded, branch)
+	return true
+}
+
+func takesLabel(others []*stillMerged, label string) bool {
+	o := firstOf(others, func(o *stillMerged) bool { return slices.Contains(o.labels, label) })
+	if o == nil {
+		return false
+	}
+	o.mv.Labels = append(o.mv.Labels, label)
+	return true
+}
+
+// takesPerson reports whether another duplicate's thread had this person too.
+func takesPerson(others []*stillMerged, userID string) bool {
+	o := firstOf(others, func(o *stillMerged) bool { return slices.Contains(o.people, userID) })
+	if o == nil {
+		return false
+	}
+	o.mv.Participants = append(o.mv.Participants, userID)
+	return true
+}
+
+// putBackLinks points each link back at the duplicate, then points the same link another duplicate still holds of its own
+// at the survivor, which had only room for one.
+func putBackLinks(ctx context.Context, q *sqlcgen.Queries, into string, mv mergeMoved, others []*stillMerged) error {
+	for _, m := range mv.Links {
+		n, err := q.RepointTicketLink(ctx, repoint(m.To, m.From))
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			continue
+		}
+		for _, o := range others {
+			own := m.To
+			if own.TicketID == into {
+				own.TicketID = o.own.TicketID
+			}
+			if own.TargetID == into {
+				own.TargetID = o.own.TicketID
+			}
+			n, err := q.RepointTicketLink(ctx, repoint(own, m.To))
+			if err != nil {
+				return err
+			}
+			if n == 1 {
+				o.mv.Links, o.took = append(o.mv.Links, tickets.LinkMove{From: own, To: m.To}), true
+				break
+			}
+		}
+	}
+	return nil
+}
+
+// putBackPriority takes the survivor down to the highest priority still merged in, or its own.
+func putBackPriority(ctx context.Context, q *sqlcgen.Queries, into string, p *[2]int64, others []*stillMerged) error {
+	if p == nil {
+		return nil
+	}
+	own, raised := p[0], p[1]
+	// One that raised it further did so from this one's priority, which now goes: it goes back to what was there before.
+	if above := firstOf(others, func(o *stillMerged) bool { return o.mv.Priority != nil && o.mv.Priority[0] == raised }); above != nil {
+		above.mv.Priority[0] = own
+		return nil
+	}
+	var next *stillMerged
+	for _, o := range others {
+		if o.own.Priority > own && o.own.Priority <= raised && (next == nil || o.own.Priority > next.own.Priority) {
+			next = o
+		}
+	}
+	to := own
+	if next != nil {
+		to = next.own.Priority
+	}
+	n, err := q.RestoreTicketPriority(ctx, sqlcgen.RestoreTicketPriorityParams{Old: to, ID: into, New: raised})
+	if err == nil && n == 1 && next != nil {
+		next.mv.Priority, next.took = &[2]int64{own, to}, true
+	}
+	return err
+}
+
+// putBackDoc takes the source doc the merge gave off the survivor, giving it the next duplicate's instead.
+func putBackDoc(ctx context.Context, q *sqlcgen.Queries, into, docID string, others []*stillMerged) error {
+	if docID == "" {
+		return nil
+	}
+	next := slices.IndexFunc(others, func(o *stillMerged) bool { return o.own.DocID.Valid })
+	var to sql.NullString
+	if next >= 0 {
+		to = others[next].own.DocID
+	}
+	n, err := q.RestoreTicketDoc(ctx, sqlcgen.RestoreTicketDocParams{NewDocID: to, ID: into, DocID: nullString(docID)})
+	if err == nil && n == 1 && next >= 0 {
+		others[next].mv.DocID, others[next].took = to.String, true
+	}
+	return err
+}
+
+// putBackRelease takes the survivor out of the release the merge put it in, and into the next duplicate's.
+func putBackRelease(ctx context.Context, q *sqlcgen.Queries, into, releaseID string, at time.Time, others []*stillMerged) error {
+	if releaseID == "" {
+		return nil
+	}
+	n, err := q.DeleteTicketReleaseIf(ctx, sqlcgen.DeleteTicketReleaseIfParams{TicketID: into, ReleaseID: releaseID})
+	if err != nil || n == 0 {
+		return err
+	}
+	next := firstOf(others, func(o *stillMerged) bool { return o.own.ReleaseID != "" })
+	if next == nil {
+		return nil
+	}
+	next.mv.ReleaseID = next.own.ReleaseID
+	return q.SetTicketRelease(ctx, sqlcgen.SetTicketReleaseParams{TicketID: into, ReleaseID: next.own.ReleaseID, AddedAt: at.Unix()})
+}
+
+// putBackReporter gives the survivor its own reporter back, unless another mailed duplicate is still merged into it: then
+// that one's sender is who a reply goes to, and its record carries the reporter to restore (ADR 0243).
+func putBackReporter(ctx context.Context, q *sqlcgen.Queries, into string, before *sqlcgen.GetTicketMergeFieldsRow, others []*stillMerged) error {
+	if before == nil {
+		return nil
+	}
+	to := sqlcgen.RestoreTicketReporterParams{
+		ReporterKind: before.ReporterKind, ReporterLogin: before.ReporterLogin, ReporterAutomationID: before.ReporterAutomationID,
+		ReporterAutomationName: before.ReporterAutomationName, ReporterSource: before.ReporterSource, ID: into,
+	}
+	if next := firstOf(others, func(o *stillMerged) bool { return o.own.Mailed }); next != nil {
+		next.mv.ReporterBefore = before
+		to = sqlcgen.RestoreTicketReporterParams{
+			ReporterKind: next.own.ReporterKind, ReporterLogin: next.own.ReporterLogin, ReporterAutomationID: next.own.ReporterAutomationID,
+			ReporterAutomationName: next.own.ReporterAutomationName, ReporterSource: next.own.ReporterSource, ID: into,
+		}
+	}
+	return q.RestoreTicketReporter(ctx, to)
+}

@@ -269,7 +269,7 @@ func (q *Queries) DeleteTicketPRLinks(ctx context.Context, ticketID string) erro
 	return err
 }
 
-const deleteTicketReleaseIf = `-- name: DeleteTicketReleaseIf :exec
+const deleteTicketReleaseIf = `-- name: DeleteTicketReleaseIf :execrows
 DELETE FROM release_tickets WHERE ticket_id = ? AND release_id = ?
 `
 
@@ -278,9 +278,12 @@ type DeleteTicketReleaseIfParams struct {
 	ReleaseID string
 }
 
-func (q *Queries) DeleteTicketReleaseIf(ctx context.Context, arg DeleteTicketReleaseIfParams) error {
-	_, err := q.db.ExecContext(ctx, deleteTicketReleaseIf, arg.TicketID, arg.ReleaseID)
-	return err
+func (q *Queries) DeleteTicketReleaseIf(ctx context.Context, arg DeleteTicketReleaseIfParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteTicketReleaseIf, arg.TicketID, arg.ReleaseID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const firstBacklogStatus = `-- name: FirstBacklogStatus :one
@@ -371,6 +374,78 @@ func (q *Queries) GetTicketThreadID(ctx context.Context, ticketID sql.NullString
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listOtherMergesInto = `-- name: ListOtherMergesInto :many
+SELECT m.ticket_id, m.moved, t.priority, t.doc_id, t.reporter_kind = 'email' AS mailed,
+       t.reporter_kind, t.reporter_login, t.reporter_automation_id, t.reporter_automation_name, t.reporter_source,
+       CAST(COALESCE((SELECT r.release_id FROM release_tickets r WHERE r.ticket_id = t.id), '') AS TEXT) AS release_id,
+       CAST((SELECT json_group_array(l.label) FROM ticket_labels l WHERE l.ticket_id = t.id) AS TEXT) AS labels,
+       CAST((SELECT json_group_array(p.user_id) FROM conversation_participants p JOIN conversations c ON c.id = p.conversation_id
+             WHERE c.ticket_id = t.id) AS TEXT) AS people
+FROM ticket_merges m JOIN tickets t ON t.id = m.ticket_id
+WHERE m.into_id = ?1 AND m.state = 'merged' AND m.ticket_id != ?2
+ORDER BY m.merged_at, m.ticket_id
+`
+
+type ListOtherMergesIntoParams struct {
+	IntoID   string
+	TicketID string
+}
+
+type ListOtherMergesIntoRow struct {
+	TicketID               string
+	Moved                  string
+	Priority               int64
+	DocID                  sql.NullString
+	Mailed                 bool
+	ReporterKind           string
+	ReporterLogin          string
+	ReporterAutomationID   string
+	ReporterAutomationName string
+	ReporterSource         string
+	ReleaseID              string
+	Labels                 string
+	People                 string
+}
+
+// The duplicates besides ticket_id still merged into the survivor, the earliest first, with what each has of its own that
+// a merge shares out; labels and people, those of its thread, are JSON arrays.
+func (q *Queries) ListOtherMergesInto(ctx context.Context, arg ListOtherMergesIntoParams) ([]ListOtherMergesIntoRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOtherMergesInto, arg.IntoID, arg.TicketID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOtherMergesIntoRow
+	for rows.Next() {
+		var i ListOtherMergesIntoRow
+		if err := rows.Scan(
+			&i.TicketID,
+			&i.Moved,
+			&i.Priority,
+			&i.DocID,
+			&i.Mailed,
+			&i.ReporterKind,
+			&i.ReporterLogin,
+			&i.ReporterAutomationID,
+			&i.ReporterAutomationName,
+			&i.ReporterSource,
+			&i.ReleaseID,
+			&i.Labels,
+			&i.People,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listTicketBranchLinkRows = `-- name: ListTicketBranchLinkRows :many
@@ -840,30 +915,6 @@ func (q *Queries) MoveTicketFilesBack(ctx context.Context, arg MoveTicketFilesBa
 	return err
 }
 
-const otherMailedMergeInto = `-- name: OtherMailedMergeInto :one
-SELECT m.ticket_id, m.moved FROM ticket_merges m JOIN tickets t ON t.id = m.ticket_id
-WHERE m.into_id = ?1 AND m.state = 'merged' AND m.ticket_id != ?2 AND t.reporter_kind = 'email'
-ORDER BY m.merged_at, m.ticket_id LIMIT 1
-`
-
-type OtherMailedMergeIntoParams struct {
-	IntoID   string
-	TicketID string
-}
-
-type OtherMailedMergeIntoRow struct {
-	TicketID string
-	Moved    string
-}
-
-// Another mailed duplicate still merged into the survivor, which keeps its mailed mark while it is there.
-func (q *Queries) OtherMailedMergeInto(ctx context.Context, arg OtherMailedMergeIntoParams) (OtherMailedMergeIntoRow, error) {
-	row := q.db.QueryRowContext(ctx, otherMailedMergeInto, arg.IntoID, arg.TicketID)
-	var i OtherMailedMergeIntoRow
-	err := row.Scan(&i.TicketID, &i.Moved)
-	return i, err
-}
-
 const proposeTicketMerge = `-- name: ProposeTicketMerge :execrows
 INSERT INTO ticket_merges (ticket_id, into_id, state, proposed_by, created_at) VALUES (?, ?, 'proposed', ?, ?)
 ON CONFLICT (ticket_id) DO UPDATE SET into_id = excluded.into_id, proposed_by = excluded.proposed_by, created_at = excluded.created_at
@@ -1006,21 +1057,25 @@ func (q *Queries) RepointTicketLink(ctx context.Context, arg RepointTicketLinkPa
 	return result.RowsAffected()
 }
 
-const restoreTicketDoc = `-- name: RestoreTicketDoc :exec
-UPDATE tickets SET doc_id = NULL WHERE id = ?1 AND doc_id = ?2
+const restoreTicketDoc = `-- name: RestoreTicketDoc :execrows
+UPDATE tickets SET doc_id = ?1 WHERE id = ?2 AND doc_id = ?3
 `
 
 type RestoreTicketDocParams struct {
-	ID    string
-	DocID sql.NullString
+	NewDocID sql.NullString
+	ID       string
+	DocID    sql.NullString
 }
 
-func (q *Queries) RestoreTicketDoc(ctx context.Context, arg RestoreTicketDocParams) error {
-	_, err := q.db.ExecContext(ctx, restoreTicketDoc, arg.ID, arg.DocID)
-	return err
+func (q *Queries) RestoreTicketDoc(ctx context.Context, arg RestoreTicketDocParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restoreTicketDoc, arg.NewDocID, arg.ID, arg.DocID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const restoreTicketPriority = `-- name: RestoreTicketPriority :exec
+const restoreTicketPriority = `-- name: RestoreTicketPriority :execrows
 UPDATE tickets SET priority = ?1 WHERE id = ?2 AND priority = ?3
 `
 
@@ -1031,9 +1086,12 @@ type RestoreTicketPriorityParams struct {
 }
 
 // Only a value nobody changed since the merge goes back.
-func (q *Queries) RestoreTicketPriority(ctx context.Context, arg RestoreTicketPriorityParams) error {
-	_, err := q.db.ExecContext(ctx, restoreTicketPriority, arg.Old, arg.ID, arg.New)
-	return err
+func (q *Queries) RestoreTicketPriority(ctx context.Context, arg RestoreTicketPriorityParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restoreTicketPriority, arg.Old, arg.ID, arg.New)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const restoreTicketReporter = `-- name: RestoreTicketReporter :exec
