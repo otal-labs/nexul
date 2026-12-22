@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
@@ -202,6 +203,9 @@ func (s *Service) SetMachineShell(ctx context.Context, machineID string, enabled
 // shellAccessRetry is how soon a check of Run commands that could not be read is made again.
 const shellAccessRetry = 5 * time.Second
 
+// shellAccessWarnEvery is how many failed tries lie between two warnings, a minute of them.
+const shellAccessWarnEvery = 12
+
 // stopShells stops the live commands and terminals on machines that match picks, saying why.
 func (s *Service) stopShells(ctx context.Context, match func(shelljob.Job) bool, why string) {
 	if s.shellQueue == nil {
@@ -214,11 +218,21 @@ func (s *Service) stopShells(ctx context.Context, match func(shelljob.Job) bool,
 // RunShellAccess stops what a person runs on a machine once they no longer hold Run commands there, as a computer's
 // share does. It asks after each commit changed announces, until ctx ends, and reads nothing while no command runs.
 func (s *Service) RunShellAccess(ctx context.Context, changed func() <-chan struct{}) {
+	unread := 0
 	for {
 		next := changed()
 		wait := time.Duration(-1)
-		if !s.stopRefusedShells(ctx) {
+		err := s.stopRefusedShells(ctx)
+		if err == nil {
+			unread = 0
+		}
+		if err != nil {
+			unread++
 			wait = shellAccessRetry
+		}
+		// One failed read is retried in silence; while they go on, someone may be running commands they lost the right to.
+		if unread%shellAccessWarnEvery == 2 {
+			logging.FromCtx(ctx).Warn("whether people may still run commands on machines cannot be read; their commands go on", "tries", unread, "error", err)
 		}
 		if !wake.Sleep(ctx, wait, next) {
 			return
@@ -226,11 +240,11 @@ func (s *Service) RunShellAccess(ctx context.Context, changed func() <-chan stru
 	}
 }
 
-// stopRefusedShells reports false when a check could not be read: that stops nothing, since the person may well still
-// hold Run commands, and is asked again.
-func (s *Service) stopRefusedShells(ctx context.Context) bool {
+// stopRefusedShells returns the last check it could not read: that stops nothing, since the person may well still hold
+// Run commands, and is asked again.
+func (s *Service) stopRefusedShells(ctx context.Context) error {
 	if s.shellQueue == nil {
-		return true
+		return nil
 	}
 	type hold struct{ requester, machine string }
 	ran := map[hold][]string{}
@@ -241,19 +255,19 @@ func (s *Service) stopRefusedShells(ctx context.Context) bool {
 	}
 	s.shellQueue.Matching(note)
 	s.terminals.Matching(note)
-	answered := true
+	var unread error
 	for h, jobs := range ran {
-		end, ok := machineRunners{s}.StillAllowed(ctx, shelljob.Job{RequesterID: h.requester, MachineID: h.machine})
-		if end.Status == shelljob.Failed {
-			answered = false
-		}
-		if ok || end.Status == shelljob.Failed {
+		why, err := s.shellRefusal(ctx, h.requester, h.machine)
+		if err != nil {
+			unread = err
 			continue
 		}
-		// Only what ran before the read: a newer rule may allow what started since.
-		s.stopShells(ctx, func(job shelljob.Job) bool { return slices.Contains(jobs, job.ID) }, end.Error)
+		if why != "" {
+			// Only what ran before the read: a newer rule may allow what started since.
+			s.stopShells(ctx, func(job shelljob.Job) bool { return slices.Contains(jobs, job.ID) }, why)
+		}
 	}
-	return answered
+	return unread
 }
 
 // machineRunners hands queued commands to their machines' runners.
@@ -270,28 +284,39 @@ func (r machineRunners) Cancel(ctx context.Context, jobID string) error {
 // StillAllowed checks again, as a queued command reaches the front, that its machine takes commands and that whoever
 // ran it still holds Run commands there.
 func (r machineRunners) StillAllowed(ctx context.Context, job shelljob.Job) (shelljob.End, bool) {
-	s := r.s
-	m, err := s.machines.Get(ctx, job.MachineID)
-	if errors.Is(err, apperrs.ErrNotFound) {
-		return shelljob.End{Status: shelljob.Cancelled, Error: "the machine was deleted"}, false
-	}
+	why, err := r.s.shellRefusal(ctx, job.RequesterID, job.MachineID)
 	if err != nil {
 		return shelljob.End{Status: shelljob.Failed, Error: "could not check the machine before running"}, false
 	}
-	if !m.ShellEnabled {
-		return shelljob.End{Status: shelljob.Cancelled, Error: "commands from Nexul were turned off for this machine"}, false
-	}
-	if s.creators == nil || job.RequesterID == "" {
-		return shelljob.End{}, true
-	}
-	held, err := s.creators.MachinePermissions(ctx, job.RequesterID, job.MachineID)
-	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
-		return shelljob.End{Status: shelljob.Failed, Error: "could not check the machine before running"}, false
-	}
-	if !slices.Contains(held, permissions.MachinesShell) {
-		return shelljob.End{Status: shelljob.Cancelled, Error: "access revoked"}, false
+	if why != "" {
+		return shelljob.End{Status: shelljob.Cancelled, Error: why}, false
 	}
 	return shelljob.End{}, true
+}
+
+// shellRefusal is why requesterID may run nothing on machineID now, "" when they may; an error answers neither.
+func (s *Service) shellRefusal(ctx context.Context, requesterID, machineID string) (string, error) {
+	m, err := s.machines.Get(ctx, machineID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return "the machine was deleted", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("get machine %s: %w", machineID, err)
+	}
+	if !m.ShellEnabled {
+		return "commands from Nexul were turned off for this machine", nil
+	}
+	if s.creators == nil || requesterID == "" {
+		return "", nil
+	}
+	held, err := s.creators.MachinePermissions(ctx, requesterID, machineID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return "", fmt.Errorf("read who may run commands on machine %s: %w", machineID, err)
+	}
+	if !slices.Contains(held, permissions.MachinesShell) {
+		return "access revoked", nil
+	}
+	return "", nil
 }
 
 // machineShellStartError is what a command that never reached its runner says.
