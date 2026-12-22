@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/harness/harnesstest"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -514,4 +515,72 @@ func TestFollowThread_NotThisRunsToFollow_LeavesItToAPlainTurn(t *testing.T) {
 			assert.Equal(t, tt.state, got.State, "the trail is left as it was")
 		})
 	}
+}
+
+// A closed tab or a sleeping phone ends the request right after its first trail write; what that write began still completes.
+func TestRunner_RequestEndsAfterTheTrailIsWritten_TheRunGoesOnOrEnds(t *testing.T) {
+	asked := func(f *runnerFixture) {
+		seedTrail(f, "tr-1", TrailWaiting, "th-1")
+		f.trails.byID["tr-1"].Question = &TrailQuestion{Question: askedQuestion(), AskedAt: fixedNow}
+	}
+	cut := func(f *runnerFixture, ctx context.Context) context.Context {
+		ctx, cancel := context.WithCancel(ctx)
+		f.trails.afterWrite = cancel
+		return ctx
+	}
+
+	t.Run("a pressed run starts its turn", func(t *testing.T) {
+		f := heldFixture(t)
+		trail, err := f.runner.Run(cut(f, ctxAs(starter)), ticketRun())
+		require.NoError(t, err)
+		<-f.turns.done
+		assert.Len(t, f.threads.snapshot(), 1, "the thread says who started it")
+		assert.Equal(t, trail.ConversationID, f.turns.last().ConversationID)
+	})
+	t.Run("a pressed run that cannot start ends", func(t *testing.T) {
+		f := newRunnerFixture()
+		f.threads.postErr = errors.New("db down")
+		_, err := f.runner.Run(cut(f, ctxAs(starter)), ticketRun())
+		require.ErrorContains(t, err, "db down")
+		assert.Equal(t, TrailFailed, f.trails.all()[0].State)
+		f.threads.postErr = nil
+		_, err = f.runner.Run(ctxAs(starter), ticketRun())
+		require.NoError(t, err, "the ticket is free again")
+	})
+	t.Run("an answer reaches the thread and keeps its record", func(t *testing.T) {
+		f := heldFixture(t)
+		asked(f)
+		_, err := f.runner.Answer(identitytest.OwnDevice(cut(f, onDevice(starter))), "tr-1", yesAnswer())
+		require.NoError(t, err)
+		<-f.turns.done
+		got, err := f.trails.GetTrail(t.Context(), "tr-1")
+		require.NoError(t, err)
+		assert.NotNil(t, got.Question.Answer)
+		assert.Len(t, f.threads.snapshot(), 1)
+	})
+	t.Run("a stop says it ended the run", func(t *testing.T) {
+		f := newRunnerFixture()
+		asked(f)
+		_, err := f.runner.Stop(cut(f, ctxAs(starter)), "tr-1")
+		require.NoError(t, err)
+		got, err := f.trails.GetTrail(t.Context(), "tr-1")
+		require.NoError(t, err)
+		assert.Equal(t, "stopped by login-"+starter, got.LastError)
+		assert.Len(t, f.trails.eventsFor(TopicRunFinished), 1, "the queue hears the ticket is free")
+	})
+	t.Run("a continue whose thread is gone starts the play again", func(t *testing.T) {
+		f := newRunnerFixture()
+		seedTrail(f, "tr-1", TrailFailed, "th-1")
+		ctx := cut(f, ctxAs(starter))
+		out := make(chan continued, 1)
+		go func() {
+			trail, err := f.runner.Continue(ctx, "tr-1", "Keep two threads.", ViaWeb)
+			out <- continued{trail, err}
+		}()
+		<-f.turns.done
+		f.turns.last().Observer.OnFinished(harness.TurnResult{State: harness.TurnError, SessionGone: true}, "")
+		got := <-out
+		require.NoError(t, got.err)
+		assert.NotEqual(t, "tr-1", got.trail.ID)
+	})
 }

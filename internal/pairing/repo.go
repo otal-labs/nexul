@@ -87,6 +87,8 @@ type SetupStore interface {
 	SaveSetupTurn(ctx context.Context, t SetupTurn, evts ...eventbus.OutboxEvent) error
 	// ListLatestSetupTurns returns each provider's newest setup turn on a computer, ordered by provider.
 	ListLatestSetupTurns(ctx context.Context, computerID string) ([]SetupTurnSummary, error)
+	// ListRunningSetupTurns returns every computer's setup turns saved as running, whole, oldest first.
+	ListRunningSetupTurns(ctx context.Context) ([]SetupTurn, error)
 	// SetSetupMCPToken stores one of userID's own computers' encrypted setup MCP token, or ErrNotFound.
 	SetSetupMCPToken(ctx context.Context, userID, computerID, sealed string) error
 }

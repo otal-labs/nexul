@@ -508,6 +508,9 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	if err := svc.chatSvc.FailInterruptedAsks(ctx); err != nil {
 		logger.Error("chat: end the asks a restart left unanswered", "error", err)
 	}
+	if err := svc.pairingSvc.EndSetupTurnsAfterRestart(ctx); err != nil {
+		logger.Error("pairing: end the setup turns a restart left running", "error", err)
+	}
 	// News on a harness thread nobody here watches is caught up: a play's trail first, else a plain turn (ADR 0127).
 	agentSvc.SetFollower(svc.playsRunner)
 	agentSvc.SetContinuer(svc.playsRunner)

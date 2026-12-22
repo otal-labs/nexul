@@ -3,6 +3,7 @@ package pairing
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -1157,4 +1158,40 @@ func TestSetupHandlers_ModelChoice(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	rec = doRequest(routes, http.MethodPost, "/api/pairing/computers/"+f.computer.ID+"/setup/providers/codex/retry", "u1", map[string]any{"model": 7})
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestEndSetupTurnsAfterRestart_EndsWhatNobodyWatchesAndClosesItsRun(t *testing.T) {
+	f := newSetupFixture(t)
+	ended := testNow.Add(-time.Minute)
+	seed := func(id, provider string, state SetupTurnState, endedAt *time.Time) {
+		require.NoError(t, f.repo.SaveSetupTurn(t.Context(), SetupTurn{ID: id, RunID: "r1", ComputerID: f.computer.ID, UserID: "u1", Provider: provider,
+			State: state, Status: string(state), Transcript: []harness.Activity{{Summary: "step"}}, StartedAt: testNow.Add(-time.Hour), EndedAt: endedAt}))
+	}
+	seed("t1", "codex", SetupTurnConfirmed, &ended)
+	seed("t2", "claudeagent", SetupTurnRunning, nil)
+	seed("t3", "pi", SetupTurnRunning, nil)
+
+	require.NoError(t, f.svc.EndSetupTurnsAfterRestart(t.Context()))
+
+	const reason = "Nexul restarted before this finished"
+	turns := f.turns("r1")
+	assert.Equal(t, &ended, turns["codex"].EndedAt, "a turn that had ended is left alone")
+	for _, provider := range []string{"claudeagent", "pi"} {
+		assert.Equal(t, SetupTurnFailed, turns[provider].State)
+		assert.Equal(t, reason, turns[provider].Status)
+		assert.NotNil(t, turns[provider].EndedAt)
+		assert.Len(t, turns[provider].Transcript, 1, "its transcript stays")
+	}
+	assert.Len(t, f.outboxTopic(TopicSetupTurnChanged), 2, "open pages hear of both")
+	require.Len(t, f.outboxTopic(TopicSetupFinished), 1, "the run ends once")
+	assert.ElementsMatch(t, []SetupTurnOutcome{
+		{Provider: "codex", State: SetupTurnConfirmed, Status: "confirmed"},
+		{Provider: "claudeagent", State: SetupTurnFailed, Status: reason}, {Provider: "pi", State: SetupTurnFailed, Status: reason},
+	}, f.finished(t, "r1").Providers)
+}
+
+func TestEndSetupTurnsAfterRestart_ListFails_ReturnsTheError(t *testing.T) {
+	f := newSetupFixture(t)
+	f.repo.listTurnsErr = errors.New("db down")
+	require.ErrorContains(t, f.svc.EndSetupTurnsAfterRestart(t.Context()), "db down")
 }

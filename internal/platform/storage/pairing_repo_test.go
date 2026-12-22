@@ -628,6 +628,23 @@ func TestPairingRepo_ListLatestSetupTurns_NewestPerProvider(t *testing.T) {
 	assert.Empty(t, none)
 }
 
+func TestPairingRepo_ListRunningSetupTurns_ReadsThemWholeWithTheirOwner(t *testing.T) {
+	t.Parallel()
+	s := newSetupTestStore(t)
+	at := time.Unix(1_700_000_000, 0).UTC()
+	running := pairing.SetupTurn{ID: "t1", RunID: "r1", ComputerID: "c1", UserID: "u1", Provider: "codex", ProviderName: "Codex", Model: "gpt",
+		Kind: pairing.SetupTurnSkills, State: pairing.SetupTurnRunning, Status: "Updating skills", Transcript: []harness.Activity{{Kind: harness.ActivityText, Summary: "step", At: at}},
+		StartedAt: at, UpdatedAt: at}
+	ended := running
+	ended.ID, ended.State, ended.EndedAt = "t2", pairing.SetupTurnFailed, &at
+	require.NoError(t, s.Pairing.SaveSetupTurn(t.Context(), running))
+	require.NoError(t, s.Pairing.SaveSetupTurn(t.Context(), ended))
+
+	got, err := s.Pairing.ListRunningSetupTurns(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []pairing.SetupTurn{running}, got)
+}
+
 func TestPairingRepo_ForgetSetupProvider_DeletesOnlyThatProvidersRows(t *testing.T) {
 	t.Parallel()
 	s := newSetupTestStore(t)

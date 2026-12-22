@@ -648,6 +648,46 @@ func (s *Service) endSetupTurn(turn SetupTurn, state SetupTurnState, status stri
 	return turn
 }
 
+// EndSetupTurnsAfterRestart ends the setup and skills turns only the previous process watched, so their providers can run
+// again; call it at boot, before any setup starts.
+func (s *Service) EndSetupTurnsAfterRestart(ctx context.Context) error {
+	turns, err := s.repo.ListRunningSetupTurns(ctx)
+	if err != nil {
+		return fmt.Errorf("list running setup turns: %w", err)
+	}
+	for i, turn := range turns {
+		turn = s.endSetupTurn(turn, SetupTurnFailed, "Nexul restarted before this finished")
+		if slices.ContainsFunc(turns[i+1:], func(t SetupTurn) bool { return t.RunID == turn.RunID }) {
+			s.saveSetupTurn(ctx, turn)
+			continue
+		}
+		outcomes, err := s.runOutcomes(ctx, turn)
+		if err != nil {
+			return err
+		}
+		s.saveSetupTurn(ctx, turn, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicSetupFinished, Payload: SetupFinishedEvent{
+			ComputerID: turn.ComputerID, UserID: turn.UserID, RunID: turn.RunID, Confirmed: s.computerConfirmed(ctx, turn.UserID, turn.ComputerID),
+			Providers: outcomes, MembersOnly: true,
+		}})
+	}
+	return nil
+}
+
+// runOutcomes is how each provider of last's run ended, last being the one not saved yet.
+func (s *Service) runOutcomes(ctx context.Context, last SetupTurn) ([]SetupTurnOutcome, error) {
+	saved, err := s.repo.ListLatestSetupTurns(ctx, last.ComputerID)
+	if err != nil {
+		return nil, fmt.Errorf("list setup turns for %s: %w", last.ComputerID, err)
+	}
+	var out []SetupTurnOutcome
+	for _, t := range saved {
+		if t.RunID == last.RunID && t.TurnID != last.ID {
+			out = append(out, SetupTurnOutcome{Provider: t.Provider, State: t.State, Status: t.Status})
+		}
+	}
+	return append(out, SetupTurnOutcome{Provider: last.Provider, State: last.State, Status: last.Status}), nil
+}
+
 // saveSetupTurn writes the turn with its changed event; a failed write is logged, the run carries on.
 func (s *Service) saveSetupTurn(ctx context.Context, turn SetupTurn, evts ...eventbus.OutboxEvent) {
 	turn.Status, turn.UpdatedAt = redact.Tokens(turn.Status), s.now().UTC()

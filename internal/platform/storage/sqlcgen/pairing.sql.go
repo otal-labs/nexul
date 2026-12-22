@@ -909,6 +909,54 @@ func (q *Queries) ListPairingTunnelComputers(ctx context.Context) ([]PairingComp
 	return items, nil
 }
 
+const listRunningPairingSetupTurns = `-- name: ListRunningPairingSetupTurns :many
+SELECT t.id, t.run_id, t.computer_id, t.provider, t.provider_name, t.state, t.status, t.transcript, t.started_at, t.updated_at, t.ended_at, t.model, t.kind, c.user_id FROM pairing_setup_turns t JOIN pairing_computers c ON c.id = t.computer_id
+WHERE t.state = 'running' ORDER BY t.started_at, t.id
+`
+
+type ListRunningPairingSetupTurnsRow struct {
+	PairingSetupTurn PairingSetupTurn
+	UserID           string
+}
+
+func (q *Queries) ListRunningPairingSetupTurns(ctx context.Context) ([]ListRunningPairingSetupTurnsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listRunningPairingSetupTurns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRunningPairingSetupTurnsRow
+	for rows.Next() {
+		var i ListRunningPairingSetupTurnsRow
+		if err := rows.Scan(
+			&i.PairingSetupTurn.ID,
+			&i.PairingSetupTurn.RunID,
+			&i.PairingSetupTurn.ComputerID,
+			&i.PairingSetupTurn.Provider,
+			&i.PairingSetupTurn.ProviderName,
+			&i.PairingSetupTurn.State,
+			&i.PairingSetupTurn.Status,
+			&i.PairingSetupTurn.Transcript,
+			&i.PairingSetupTurn.StartedAt,
+			&i.PairingSetupTurn.UpdatedAt,
+			&i.PairingSetupTurn.EndedAt,
+			&i.PairingSetupTurn.Model,
+			&i.PairingSetupTurn.Kind,
+			&i.UserID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsersWithReadyComputer = `-- name: ListUsersWithReadyComputer :many
 SELECT DISTINCT user_id FROM pairing_computers
 WHERE token_expires_at > 0 AND setup_confirmed_at IS NOT NULL AND user_id IN (SELECT value FROM json_each(?1))

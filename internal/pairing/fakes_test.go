@@ -468,6 +468,21 @@ func (f *fakeRepo) ListLatestSetupTurns(_ context.Context, computerID string) ([
 	return out, nil
 }
 
+func (f *fakeRepo) ListRunningSetupTurns(context.Context) ([]SetupTurn, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.listTurnsErr != nil {
+		return nil, f.listTurnsErr
+	}
+	var out []SetupTurn
+	for _, t := range f.turns {
+		if t.State == SetupTurnRunning {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeRepo) SetSetupMCPToken(_ context.Context, userID, computerID, sealed string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
