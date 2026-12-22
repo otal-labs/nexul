@@ -49,6 +49,8 @@ type Ticket struct {
 	Reporter    Reporter `json:"reporter"`
 	// IntakeCap is a create's daily cap, checked inside its write; never stored.
 	IntakeCap *IntakeCap `json:"-"`
+	// FiledByRun is the trail of the capped run filing it, counted inside its write; never stored on the ticket.
+	FiledByRun string `json:"-"`
 	// FromMessage is the chat message a create files, linked to the ticket inside its write; never stored here.
 	FromMessage string    `json:"-"`
 	DueOn       string    `json:"due_on"`

@@ -109,3 +109,6 @@ SELECT r.target_id FROM play_trails r
 WHERE +r.target_type = sqlc.arg(target_type) AND r.rowid IN (SELECT a.rowid FROM play_trails a WHERE a.state IN ('starting', 'running', 'waiting'))
 UNION
 SELECT q.target_id FROM play_queue q WHERE q.status = 'queued' AND +q.target_type = sqlc.arg(target_type);
+
+-- name: CountTicketFiledByRun :execrows
+UPDATE play_trails SET tickets_filed = tickets_filed + 1 WHERE id = ? AND tickets_filed < sqlc.arg(most);

@@ -18,6 +18,23 @@ import (
 // cannot fan a goal out into a board's worth of work (ADR 0274).
 const MaxRunChildren = 20
 
+// MaxRunTickets is the most tickets a run held to a narrowed toolset may file in all, sub-tickets included, so a run
+// talked round by a ticket's text cannot flood a board (ADR 0341).
+const MaxRunTickets = 50
+
+// ErrRunTickets is a ticket past MaxRunTickets.
+var ErrRunTickets = fmt.Errorf("%w: this run has filed %d tickets, the most a play run held to a narrowed toolset may file; stop here and say what is left for a person to file",
+	apperrs.ErrConflict, MaxRunTickets)
+
+// cappedRun is the trail of the narrowed play run behind ctx, whose tickets are counted; empty for anyone else.
+func cappedRun(ctx context.Context) string {
+	actor, _ := identity.ActorFromCtx(ctx)
+	if !mcptool.Toolset(actor.Toolset).Narrowed() {
+		return ""
+	}
+	return actor.Trail
+}
+
 // SetParent makes a ticket a sub-ticket of parentID, replacing any parent it had. Both sit in one project and the tree is
 // one level deep, so a parent is never a sub-ticket and a sub-ticket never a parent, which also rules out a cycle.
 func (s *Service) SetParent(ctx context.Context, id, parentID string) (*LinkSet, error) {

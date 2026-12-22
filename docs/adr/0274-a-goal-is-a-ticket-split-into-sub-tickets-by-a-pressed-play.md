@@ -41,9 +41,8 @@ Choices:
 - **Existing workspaces get it by migration**, under the next free label, as Triage and Plan tests did; an upgrade
   never changes an existing play's toolset or text.
 
-The cap covers sub-tickets only. A run talked round by a goal's text can still file top-level tickets without limit (100
-per `ticket_create` call, any number of calls); they start no auto play and notify nobody unless assigned or mentioned.
-Capping what one narrowed run files in all is its own ticket.
+This cap covers sub-tickets only. What one narrowed run files in all, top-level tickets included, has a cap of its own
+(ADR 0341).
 
 What Tickets and docs still allows, which only the instructions forbid: changing the goal or any ticket's status,
 developer, tester or project, setting blockers on tickets outside the goal, deleting tickets, doc and memory writes,

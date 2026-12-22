@@ -58,6 +58,9 @@ func (r *TicketsRepo) insertTicket(ctx context.Context, tx *sql.Tx, t *tickets.T
 	if err := underIntakeCap(ctx, r.q.WithTx(tx), t.ProjectID, t.IntakeCap); err != nil {
 		return err
 	}
+	if err := countForRun(ctx, r.q.WithTx(tx), t.FiledByRun); err != nil {
+		return err
+	}
 	if err := laneInProject(ctx, r.q.WithTx(tx), t.CategoryID, t.ProjectID); err != nil {
 		return fmt.Errorf("insert ticket %s: %w", t.ID, err)
 	}
@@ -109,6 +112,22 @@ func (r *TicketsRepo) insertTicket(ctx context.Context, tx *sql.Tx, t *tickets.T
 		return err
 	}
 	return recordCreated(ctx, q, t)
+}
+
+// countForRun counts a ticket against the capped run filing it, inside the ticket's own write so parallel calls cannot
+// pass the cap together; the count never goes down, so deleting tickets makes no room (ADR 0341).
+func countForRun(ctx context.Context, q *sqlcgen.Queries, trailID string) error {
+	if trailID == "" {
+		return nil
+	}
+	n, err := q.CountTicketFiledByRun(ctx, sqlcgen.CountTicketFiledByRunParams{ID: trailID, Most: tickets.MaxRunTickets})
+	if err != nil {
+		return fmt.Errorf("count the tickets of run %s: %w", trailID, err)
+	}
+	if n == 0 {
+		return tickets.ErrRunTickets
+	}
+	return nil
 }
 
 // linkSourceMessage ties a ticket made from a chat message to it in the ticket's own write: a second ticket from the

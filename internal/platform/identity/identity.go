@@ -29,6 +29,8 @@ type Actor struct {
 	MCP bool
 	// Run is set when the request came in on a play run's own token, whose access ends with the run (ADR 0257).
 	Run bool
+	// Trail is that run's trail id, empty for a run no play started.
+	Trail string
 	// Scopes are the actions an integration or automation token was given, which narrow what its person may do; nil for
 	// any other credential. A use-case that guards more than one route's scope checks them itself.
 	Scopes []string
