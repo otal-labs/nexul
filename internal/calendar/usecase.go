@@ -296,13 +296,13 @@ func (s *Service) changeWhole(ctx context.Context, m *Meeting, c Change) (*Meeti
 		if err != nil {
 			return nil, fmt.Errorf("read changed occurrences of meeting %s: %w", m.ID, err)
 		}
-		shift := m.StartsAt.Sub(before.StartsAt)
 		for _, r := range rs {
-			if shift != 0 && r.ReplacesAt != nil {
-				// ponytail: a moved series shifts its changed occurrences by the same amount, which a new repeat rule can leave off its slots.
-				at := r.ReplacesAt.Add(shift)
-				r.ReplacesAt = &at
-				r.UpdatedAt = now
+			if r.ReplacesAt == nil {
+				continue
+			}
+			at := movedSlot(before, m, *r.ReplacesAt)
+			if !at.Equal(*r.ReplacesAt) {
+				r.ReplacesAt, r.UpdatedAt = &at, now
 				saved = append(saved, r)
 			}
 		}
@@ -321,7 +321,7 @@ func (s *Service) changeWhole(ctx context.Context, m *Meeting, c Change) (*Meeti
 		return m, nil
 	}
 	writes := []NotesWrite{{Meeting: moved}, {Meeting: m, Base: before.CallNotesAt, Checked: true}}
-	if err := s.repo.SaveCallNotes(ctx, saved, moved, writes, evts...); err != nil {
+	if err := s.repo.SaveCallNotes(ctx, saved, writes, evts...); err != nil {
 		return nil, fmt.Errorf("update meeting %s and move its call notes to its first occurrence: %w", m.ID, err)
 	}
 	return m, nil
@@ -394,7 +394,6 @@ func (s *Service) changeFollowing(ctx context.Context, m *Meeting, slot time.Tim
 	m.RepeatUntil, m.UpdatedAt = &until, now
 
 	saved := []*Meeting{m, rest}
-	shift := rest.StartsAt.Sub(slot)
 	kept, moved := map[int64]bool{}, map[int64]bool{}
 	for _, r := range replacements {
 		if r.ReplacesAt == nil {
@@ -404,7 +403,7 @@ func (s *Service) changeFollowing(ctx context.Context, m *Meeting, slot time.Tim
 			kept[r.ReplacesAt.Unix()] = true
 			continue
 		}
-		at := r.ReplacesAt.Add(shift)
+		at := movedSlot(restBefore, rest, *r.ReplacesAt)
 		r.SeriesID, r.ReplacesAt, r.UpdatedAt = rest.ID, &at, now
 		moved[at.Unix()] = true
 		saved = append(saved, r)

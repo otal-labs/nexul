@@ -107,7 +107,7 @@ func (r *MeetingsRepo) Save(ctx context.Context, meetings []*calendar.Meeting, e
 	})
 }
 
-func (r *MeetingsRepo) SaveCallNotes(ctx context.Context, meetings []*calendar.Meeting, split *calendar.Meeting, writes []calendar.NotesWrite, evts ...eventbus.OutboxEvent) error {
+func (r *MeetingsRepo) SaveCallNotes(ctx context.Context, meetings []*calendar.Meeting, writes []calendar.NotesWrite, evts ...eventbus.OutboxEvent) error {
 	links := make([][]byte, len(writes))
 	for i, w := range writes {
 		b, err := json.Marshal(w.Meeting.CallNoteLinks)
@@ -118,16 +118,6 @@ func (r *MeetingsRepo) SaveCallNotes(ctx context.Context, meetings []*calendar.M
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		// Checked inside the write lock, so two saves at once never both split one occurrence.
-		if split != nil {
-			taken, err := q.MeetingSlotTaken(ctx, sqlcgen.MeetingSlotTakenParams{SeriesID: split.SeriesID, ReplacesAt: nullUnixPtr(split.ReplacesAt)})
-			if err != nil {
-				return fmt.Errorf("check occurrence of meeting %s: %w", split.SeriesID, err)
-			}
-			if taken > 0 {
-				return fmt.Errorf("occurrence of meeting %s already stands on its own: %w", split.SeriesID, apperrs.ErrConflict)
-			}
-		}
 		if err := saveMeetings(ctx, q, meetings); err != nil {
 			return err
 		}
@@ -228,8 +218,26 @@ func meetingFindQuery(workspaceID, userID string, words []string, limit int) (st
 }
 
 // saveMeetings upserts each meeting with its invitees inside the caller's transaction, keeping a reply already stored.
+// refuseTakenSlot runs inside the write, so two people changing one occurrence at once never both split it off.
+func refuseTakenSlot(ctx context.Context, q *sqlcgen.Queries, m *calendar.Meeting) error {
+	if m.SeriesID == "" || m.ReplacesAt == nil {
+		return nil
+	}
+	taken, err := q.MeetingSlotTaken(ctx, sqlcgen.MeetingSlotTakenParams{SeriesID: m.SeriesID, ReplacesAt: nullUnixPtr(m.ReplacesAt), ID: m.ID})
+	if err != nil {
+		return fmt.Errorf("check occurrence of meeting %s: %w", m.SeriesID, err)
+	}
+	if taken != 0 {
+		return fmt.Errorf("%w: this occurrence of meeting %s was just changed on its own; read it again and change that one", apperrs.ErrConflict, m.SeriesID)
+	}
+	return nil
+}
+
 func saveMeetings(ctx context.Context, q *sqlcgen.Queries, meetings []*calendar.Meeting) error {
 	for _, m := range meetings {
+		if err := refuseTakenSlot(ctx, q, m); err != nil {
+			return err
+		}
 		if err := q.MeetingUpsert(ctx, meetingParams(m)); err != nil {
 			return fmt.Errorf("save meeting %s: %w", m.ID, classifyWriteErr(err))
 		}

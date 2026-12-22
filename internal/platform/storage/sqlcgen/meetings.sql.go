@@ -480,16 +480,19 @@ func (q *Queries) MeetingReplySave(ctx context.Context, arg MeetingReplySavePara
 }
 
 const meetingSlotTaken = `-- name: MeetingSlotTaken :one
-SELECT COUNT(*) FROM meetings WHERE series_id = ? AND replaces_at = ?
+SELECT COUNT(*) FROM meetings m WHERE m.series_id = ?1 AND m.replaces_at = ?2
+  AND NOT EXISTS (SELECT 1 FROM meetings stored WHERE stored.id = ?3)
 `
 
 type MeetingSlotTakenParams struct {
 	SeriesID   string
 	ReplacesAt sql.NullInt64
+	ID         string
 }
 
+// For a meeting not stored yet: a stored one keeps its slot, beside a double an earlier release let in.
 func (q *Queries) MeetingSlotTaken(ctx context.Context, arg MeetingSlotTakenParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, meetingSlotTaken, arg.SeriesID, arg.ReplacesAt)
+	row := q.db.QueryRowContext(ctx, meetingSlotTaken, arg.SeriesID, arg.ReplacesAt, arg.ID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err

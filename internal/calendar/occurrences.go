@@ -83,6 +83,43 @@ func (m *Meeting) HasSlot(slot time.Time, replaced map[int64]bool) bool {
 	return len(got) == 1 && got[0].Slot.Equal(slot)
 }
 
+// movedSlot is where the occurrence the series before had at slot sits once the series reads as after: the same one
+// counted from the start, or under a new repeat rule as many days later at the changed time of day.
+func movedSlot(before, after *Meeting, slot time.Time) time.Time {
+	from, to := before.StartsAt.In(before.location()), after.StartsAt.In(after.location())
+	if before.Repeats == after.Repeats {
+		if k, ok := before.stepAt(slot); ok {
+			if moved, ok := after.slot(to, k); ok {
+				return moved.UTC()
+			}
+		}
+	}
+	// shortcut: a new repeat rule can leave the result off its slots, beside the series; match it to the nearest new slot if that is ever missed.
+	at := slot.In(before.location())
+	days := int(utcDate(to).Sub(utcDate(from)) / (24 * time.Hour))
+	return time.Date(at.Year(), at.Month(), at.Day()+days, at.Hour()+to.Hour()-from.Hour(), at.Minute()+to.Minute()-from.Minute(),
+		at.Second()+to.Second()-from.Second(), 0, after.location()).UTC()
+}
+
+func utcDate(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// stepAt is which occurrence, counted from the start, the series puts at slot.
+func (m *Meeting) stepAt(slot time.Time) (int, bool) {
+	start := m.StartsAt.In(m.location())
+	for k, steps := m.firstStep(slot), 0; steps < maxSteps; k, steps = k+1, steps+1 {
+		s, ok := m.slot(start, k)
+		if s.After(slot) {
+			return 0, false
+		}
+		if ok && s.Equal(slot) {
+			return k, true
+		}
+	}
+	return 0, false
+}
+
 // planReminder sets when m's next reminder goes: before the first occurrence that starts after after, or none for a
 // cancelled meeting or one with nothing left to remind of.
 func (m *Meeting) planReminder(after time.Time, replaced map[int64]bool) {

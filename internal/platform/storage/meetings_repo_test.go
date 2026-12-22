@@ -233,7 +233,7 @@ func TestMeetingsRepo_CallNotes_OutliveAnOrganisersSaveAndRefuseAStaleSave(t *te
 	noted := *m
 	noted.CallNotes, noted.CallNoteLinks, noted.CallNotesBy, noted.CallNotesAt = "Ship the Acme release", []calendar.NoteLink{{Type: "ticket", ID: "REF-7"}}, "u-bob", &at
 	write := []calendar.NotesWrite{{Meeting: &noted, Checked: true}}
-	require.NoError(t, s.Meetings.SaveCallNotes(ctx, nil, nil, write, eventbus.OutboxEvent{ID: "evt-notes", Topic: calendar.TopicCallNotesSaved, Payload: calendar.CallNotesEvent{}}))
+	require.NoError(t, s.Meetings.SaveCallNotes(ctx, nil, write, eventbus.OutboxEvent{ID: "evt-notes", Topic: calendar.TopicCallNotesSaved, Payload: calendar.CallNotesEvent{}}))
 	assert.Equal(t, 1, count(t, s.db, `SELECT COUNT(*) FROM outbox WHERE id = 'evt-notes'`))
 
 	stale.Title = "Sync"
@@ -248,7 +248,7 @@ func TestMeetingsRepo_CallNotes_OutliveAnOrganisersSaveAndRefuseAStaleSave(t *te
 
 	over := noted
 	over.CallNotes = "Bob owns the release"
-	require.ErrorIs(t, s.Meetings.SaveCallNotes(ctx, nil, nil, []calendar.NotesWrite{{Meeting: &over, Checked: true}}, eventbus.OutboxEvent{ID: "evt-stale", Topic: calendar.TopicCallNotesSaved, Payload: calendar.CallNotesEvent{}}),
+	require.ErrorIs(t, s.Meetings.SaveCallNotes(ctx, nil, []calendar.NotesWrite{{Meeting: &over, Checked: true}}, eventbus.OutboxEvent{ID: "evt-stale", Topic: calendar.TopicCallNotesSaved, Payload: calendar.CallNotesEvent{}}),
 		apperrs.ErrConflict, "the save read no notes, but some were saved")
 	assert.Zero(t, count(t, s.db, `SELECT COUNT(*) FROM outbox WHERE id = 'evt-stale'`), "a refused save sends nothing")
 	got, err = s.Meetings.Get(ctx, "m-1")
@@ -260,15 +260,38 @@ func TestMeetingsRepo_CallNotes_OutliveAnOrganisersSaveAndRefuseAStaleSave(t *te
 		return newTestMeeting(id, "2026-11-09T10:00:00Z", func(o *calendar.Meeting) { o.SeriesID, o.ReplacesAt = "m-1", &slot })
 	}
 	first := split("m-first")
-	require.NoError(t, s.Meetings.SaveCallNotes(ctx, []*calendar.Meeting{first}, first, []calendar.NotesWrite{{Meeting: first, Checked: true}}))
+	require.NoError(t, s.Meetings.SaveCallNotes(ctx, []*calendar.Meeting{first}, []calendar.NotesWrite{{Meeting: first, Checked: true}}))
 	second := split("m-second")
-	require.ErrorIs(t, s.Meetings.SaveCallNotes(ctx, []*calendar.Meeting{second}, second, []calendar.NotesWrite{{Meeting: second, Checked: true}}), apperrs.ErrConflict)
+	require.ErrorIs(t, s.Meetings.SaveCallNotes(ctx, []*calendar.Meeting{second}, []calendar.NotesWrite{{Meeting: second, Checked: true}}), apperrs.ErrConflict)
 	_, err = s.Meetings.Get(ctx, "m-second")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "an occurrence splits off once")
 
 	gone := *m
 	gone.ID = "m-gone"
-	require.ErrorIs(t, s.Meetings.SaveCallNotes(ctx, nil, nil, []calendar.NotesWrite{{Meeting: &gone, Checked: true}}), apperrs.ErrNotFound)
+	require.ErrorIs(t, s.Meetings.SaveCallNotes(ctx, nil, []calendar.NotesWrite{{Meeting: &gone, Checked: true}}), apperrs.ErrNotFound)
+}
+
+// TestMeetingsRepo_Save_OneMeetingPerOccurrence: a second new stand-in is refused, while the ones stored still move.
+func TestMeetingsRepo_Save_OneMeetingPerOccurrence(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	standIn := func(id, slot string) *calendar.Meeting {
+		at := meetingAt(slot)
+		return newTestMeeting(id, slot, func(m *calendar.Meeting) { m.SeriesID, m.ReplacesAt = "m-1", &at })
+	}
+	series := newTestMeeting("m-1", "2026-11-02T10:00:00Z", func(m *calendar.Meeting) { m.Repeats = calendar.RepeatWeekly })
+	ninth, sixteenth := standIn("m-9", "2026-11-09T10:00:00Z"), standIn("m-16", "2026-11-16T10:00:00Z")
+	require.NoError(t, s.Meetings.Save(ctx, []*calendar.Meeting{series, ninth, sixteenth}))
+
+	series.Title = "Renamed"
+	again := standIn("m-9-again", "2026-11-09T10:00:00Z")
+	require.ErrorIs(t, s.Meetings.Save(ctx, []*calendar.Meeting{series, again}, eventbus.OutboxEvent{ID: "evt-again", Topic: calendar.TopicMeetingUpdated, Payload: calendar.MeetingEvent{}}), apperrs.ErrConflict)
+	assert.Zero(t, count(t, s.db, `SELECT COUNT(*) FROM meetings WHERE id = 'm-9-again' OR title = 'Renamed'`), "a refused save stores nothing")
+	assert.Zero(t, count(t, s.db, `SELECT COUNT(*) FROM outbox WHERE id = 'evt-again'`), "nor sends anything")
+
+	ninth.ReplacesAt, sixteenth.ReplacesAt = sixteenth.ReplacesAt, new(meetingAt("2026-11-23T10:00:00Z"))
+	require.NoError(t, s.Meetings.Save(ctx, []*calendar.Meeting{series, ninth, sixteenth}), "each passes over the other's old slot")
 }
 
 // TestMeetingsRepo_FindVisible_ReadsOnlyThePersonsOwnMeetings: in a workspace of 300 meetings, all holding the word,
@@ -294,7 +317,7 @@ func TestMeetingsRepo_FindVisible_ReadsOnlyThePersonsOwnMeetings(t *testing.T) {
 		m.CallNotes = "Decided: ship the release on Friday"
 		notes[i] = calendar.NotesWrite{Meeting: m}
 	}
-	require.NoError(t, s.Meetings.SaveCallNotes(ctx, nil, nil, notes))
+	require.NoError(t, s.Meetings.SaveCallNotes(ctx, nil, notes))
 
 	found, err := s.Meetings.FindVisible(ctx, "workspace-default", "u-alice", []string{"friday"}, 200)
 	require.NoError(t, err)

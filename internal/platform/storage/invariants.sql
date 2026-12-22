@@ -365,6 +365,11 @@ SELECT p.user_id || '/' || p.project_id || '/' || p.computer_id FROM pairing_pro
 JOIN pairing_computers c ON c.id = p.computer_id
 WHERE c.user_id <> p.user_id AND NOT EXISTS (SELECT 1 FROM pairing_order_shares s WHERE s.user_id = p.user_id AND s.computer_id = p.computer_id);
 
+-- name: meetings_occurrence_single
+-- why: Two meetings standing in for one occurrence show it twice and remind everyone invited twice.
+SELECT series_id || '/' || replaces_at FROM meetings WHERE series_id <> '' AND replaces_at IS NOT NULL
+GROUP BY series_id, replaces_at HAVING COUNT(*) > 1;
+
 -- name: meetings_end_after_start
 -- why: A meeting that ends before it starts is never on a calendar.
 SELECT id FROM meetings WHERE ends_at < starts_at;

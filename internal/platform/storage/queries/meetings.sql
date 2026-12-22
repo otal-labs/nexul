@@ -80,4 +80,6 @@ WHERE id = sqlc.arg(id) AND call_notes_at IS sqlc.arg(base);
 SELECT COUNT(*) FROM meetings WHERE id = ?;
 
 -- name: MeetingSlotTaken :one
-SELECT COUNT(*) FROM meetings WHERE series_id = ? AND replaces_at = ?;
+-- For a meeting not stored yet: a stored one keeps its slot, beside a double an earlier release let in.
+SELECT COUNT(*) FROM meetings m WHERE m.series_id = sqlc.arg(series_id) AND m.replaces_at = sqlc.arg(replaces_at)
+  AND NOT EXISTS (SELECT 1 FROM meetings stored WHERE stored.id = sqlc.arg(id));

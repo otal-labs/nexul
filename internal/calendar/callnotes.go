@@ -83,7 +83,7 @@ func (s *Service) SaveCallNotes(ctx context.Context, id string, slot, base *time
 		saved = []*Meeting{m, split}
 	}
 	ev := CallNotesEvent{Meeting: refOf(target), ActorID: actor, UserIDs: target.Audience(), Cleared: cleared}
-	err = s.repo.SaveCallNotes(ctx, saved, split, []NotesWrite{{Meeting: target, Base: base, Checked: true}}, outboxEvent(TopicCallNotesSaved, ev))
+	err = s.repo.SaveCallNotes(ctx, saved, []NotesWrite{{Meeting: target, Base: base, Checked: true}}, outboxEvent(TopicCallNotesSaved, ev))
 	if errors.Is(err, apperrs.ErrConflict) {
 		return nil, s.notesConflict(ctx, id, slot)
 	}
