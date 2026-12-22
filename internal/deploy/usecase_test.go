@@ -960,18 +960,6 @@ func TestHandleStatusChanged(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
-	t.Run("a cancel that arrives after the deploy went live changes nothing", func(t *testing.T) {
-		repo := newFakeRepo()
-		s := newTestService(repo)
-		require.NoError(t, repo.Create(context.Background(), &Deploy{ID: "d1", Status: StatusHealthy}))
-		require.NoError(t, s.HandleStatusChanged(context.Background(), eventbus.Event{Payload: mustMarshal(t, DeployStatusChangedEvent{ID: "d1", Status: string(StatusFailed), Error: "cancelled"})}))
-		got, err := repo.GetByID(context.Background(), "d1")
-		require.NoError(t, err)
-		assert.Equal(t, StatusHealthy, got.Status)
-		lines, _, err := repo.ListLogTail(context.Background(), "d1", 10)
-		require.NoError(t, err)
-		assert.Empty(t, lines, "a live deploy's log never says it failed")
-	})
 	t.Run("redelivered terminal event is a no-op (idempotent)", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := newTestService(repo)

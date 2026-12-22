@@ -253,6 +253,8 @@ type DeployRequestedEvent struct {
 	RequestedAt time.Time `json:"requested_at,omitzero"`
 	// SecretManagers are the managers whose references the deploy's env holds; only a runner ready for each takes it.
 	SecretManagers []string `json:"secret_managers,omitempty"`
+	// failingSince is when the handler first could not prepare it, while it waits in the queue.
+	failingSince time.Time
 }
 
 // StackDeletedEvent is the slice of the service.deleted payload the runner acts on.

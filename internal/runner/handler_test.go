@@ -266,19 +266,17 @@ func TestHandler_idleConnected_TargetRouting(t *testing.T) {
 	}
 }
 
-// A runner skips jobs targeted at someone else's machine and takes the first it fits, leaving the rest in order.
-func TestHandler_popFitting_SkipsToFirstMatchingJob(t *testing.T) {
+// A runner skips jobs targeted at someone else's machine and takes the first it fits.
+func TestHandler_nextFitting_SkipsToFirstMatchingJob(t *testing.T) {
 	h := newTestHandler(newFakeBus(), newFakeRunnerRepo())
 	prodJob := DeployRequestedEvent{ID: "d-prod", Kind: RequestDeploy, Target: "prod"}
 	anyJob := DeployRequestedEvent{ID: "d-any", Kind: RequestDeploy}
 	h.pending = []DeployRequestedEvent{prodJob, anyJob}
 	qa := &runnerConn{id: "r-qa", name: "qa", machine: "qa"}
 
-	got, _, ok := h.popFitting(t.Context(), qa)
+	got, _, ok := h.nextFitting(t.Context(), qa, map[string]bool{})
 	require.True(t, ok)
 	assert.Equal(t, "d-any", got.ID)
-	require.Len(t, h.pending, 1)
-	assert.Equal(t, "d-prod", h.pending[0].ID)
 }
 
 // Two runners can share one machine (a pool); a job targeted at that machine goes to whichever is idle, and a
@@ -336,9 +334,9 @@ func TestHandler_Dispatch_ReferencesReachOnlyAReadyRunner(t *testing.T) {
 		require.Len(t, h.Queue(), 1)
 		assert.Nil(t, bad.jobSnapshot())
 
-		_, _, taken := h.popFitting(t.Context(), bad)
+		_, _, taken := h.nextFitting(t.Context(), bad, map[string]bool{})
 		assert.False(t, taken, "a runner that is not ready never takes it from the queue")
-		_, _, taken = h.popFitting(t.Context(), &runnerConn{id: "r-ok", machine: "prod", managers: ready})
+		_, _, taken = h.nextFitting(t.Context(), &runnerConn{id: "r-ok", machine: "prod", managers: ready}, map[string]bool{})
 		assert.True(t, taken)
 	})
 
@@ -354,11 +352,11 @@ func TestHandler_Dispatch_ReferencesReachOnlyAReadyRunner(t *testing.T) {
 
 		envs.values["d1"] = map[string]string{"PORT": "8080", "DB_PASSWORD": "op://vault/item/password"}
 		bad := &runnerConn{id: "r-bad", machine: "prod", managers: rejected}
-		_, _, taken := h.popFitting(t.Context(), bad)
+		_, _, taken := h.nextFitting(t.Context(), bad, map[string]bool{})
 		assert.False(t, taken, "a runner without the token never takes the deploy")
 		require.Len(t, h.Queue(), 1)
 
-		got, env, taken := h.popFitting(t.Context(), &runnerConn{id: "r-ok", machine: "prod", managers: ready})
+		got, env, taken := h.nextFitting(t.Context(), &runnerConn{id: "r-ok", machine: "prod", managers: ready}, map[string]bool{})
 		require.True(t, taken)
 		assert.Equal(t, "d1", got.ID)
 		assert.Equal(t, "op://vault/item/password", env["DB_PASSWORD"], "the managers were read from the env the frame carries")
@@ -1054,16 +1052,12 @@ func TestHandler_DispatchRefusesAppAuthorizationAndOnlyPermitsExplicitLegacyFall
 	t.Cleanup(func() { require.NoError(t, client.CloseNow()) })
 	connection := &runnerConn{id: "r-1", ws: <-connections}
 	req := DeployRequestedEvent{ID: "b1", Kind: RequestBuild, Repo: "acme/api", Ref: "main"}
-	for _, deny := range []error{apperrs.ErrNotFound, apperrs.ErrForbidden, apperrs.ErrUnauthorized} {
+	for _, deny := range []error{apperrs.ErrNotFound, apperrs.ErrForbidden, apperrs.ErrUnauthorized, apperrs.ErrConflict} {
 		bus := newFakeBus()
 		h := newTestHandler(bus, newFakeRunnerRepo(), func(c *HandlerConfig) { c.GitTokens = fakeGitTokens{err: deny} })
-		err := h.dispatchOne(t.Context(), connection, req, nil)
-		assert.ErrorIs(t, err, deny)
-		assert.Nil(t, connection.jobSnapshot(), "a denied build never acquires or dispatches work to the runner")
-		connection.clearJob(req.ID)
 		h.conns[connection.id] = connection
 		require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, req)}))
-		assert.Nil(t, connection.jobSnapshot())
+		assert.Nil(t, connection.jobSnapshot(), "a denied build never acquires or dispatches work to the runner")
 		assert.Empty(t, h.pending)
 		failed := bus.topicEvents(TopicDeployBuildCompleted)
 		require.Len(t, failed, 1)
@@ -1078,7 +1072,8 @@ func TestHandler_DispatchRefusesAppAuthorizationAndOnlyPermitsExplicitLegacyFall
 		c.GitTokens = fakeGitTokens{err: errors.New("legacy connector not configured"), allowFallback: true}
 	})
 	h.conns[connection.id] = connection
-	require.NoError(t, h.dispatchOne(t.Context(), connection, req, nil))
+	h.queue(req)
+	h.dispatchOne(t.Context(), connection, req, nil)
 	var frame Frame
 	require.NoError(t, wsjson.Read(t.Context(), client, &frame))
 	assert.Equal(t, FrameAssignBuild, frame.Type)
