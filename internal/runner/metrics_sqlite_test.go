@@ -173,31 +173,26 @@ func TestMachineMetrics_ReadsTheRangeAsSlotsOfTheirWorstMinute(t *testing.T) {
 // TestMachineMetricsHTTP_ReadsTheChartAndSwitchesTheRule drives the two routes the web app uses.
 func TestMachineMetricsHTTP_ReadsTheChartAndSwitchesTheRule(t *testing.T) {
 	f := newMetricsFixture(t, "box")
-	f.sample(t, "box", 70)
-	srv := httptest.NewServer(runner.NewHTTPHandler(f.svc).Routes())
-	t.Cleanup(srv.Close)
+	routes := runner.NewHTTPHandler(f.svc).Routes()
+	send := func(method, path, body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		routes.ServeHTTP(rec, httptest.NewRequest(method, path, strings.NewReader(body)))
+		return rec
+	}
+	// The bubble's clock stands still, so no minute turns between the sample and the chart read after it.
+	synctest.Test(t, func(t *testing.T) {
+		f.sample(t, "box", 70)
+		assert.Equal(t, http.StatusBadRequest, send(http.MethodGet, "/api/machines/box/metrics?hours=week", "").Code)
 
-	resp, err := http.Get(srv.URL + "/api/machines/box/metrics?hours=week")
-	require.NoError(t, err)
-	require.NoError(t, resp.Body.Close())
-	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+		var m runner.Machine
+		require.NoError(t, json.NewDecoder(send(http.MethodPatch, "/api/machines/box", `{"disk_alert":true}`).Body).Decode(&m))
+		assert.True(t, m.DiskAlert)
+		assert.Equal(t, "box", m.Name, "a patch of the switch alone keeps the name")
 
-	req, err := http.NewRequest(http.MethodPatch, srv.URL+"/api/machines/box", strings.NewReader(`{"disk_alert":true}`))
-	require.NoError(t, err)
-	resp, err = http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	var m runner.Machine
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&m))
-	require.NoError(t, resp.Body.Close())
-	assert.True(t, m.DiskAlert)
-	assert.Equal(t, "box", m.Name, "a patch of the switch alone keeps the name")
-
-	resp, err = http.Get(srv.URL + "/api/machines/box/metrics")
-	require.NoError(t, err)
-	var chart runner.MachineMetrics
-	require.NoError(t, json.NewDecoder(resp.Body).Decode(&chart))
-	require.NoError(t, resp.Body.Close())
-	assert.Len(t, chart.DiskUsedPercent, 24*60, "a day when the query names no range")
-	assert.Equal(t, 70.0, *chart.DiskUsedPercent[len(chart.DiskUsedPercent)-1])
-	assert.True(t, chart.DiskAlert)
+		var chart runner.MachineMetrics
+		require.NoError(t, json.NewDecoder(send(http.MethodGet, "/api/machines/box/metrics", "").Body).Decode(&chart))
+		assert.Len(t, chart.DiskUsedPercent, 24*60, "a day when the query names no range")
+		assert.Equal(t, 70.0, *chart.DiskUsedPercent[len(chart.DiskUsedPercent)-1])
+		assert.True(t, chart.DiskAlert)
+	})
 }

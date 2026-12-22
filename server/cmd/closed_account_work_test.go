@@ -79,7 +79,8 @@ func TestClosedAccount_BookingPageTakesNoBookings(t *testing.T) {
 		}
 		return calendar.BookingRequest{StartsAt: slot, Name: "Sam", Email: "sam@example.com", Timezone: "UTC", Challenge: c.Token, Nonce: strconv.Itoa(nonce)}
 	}
-	booked, err := s.Book(t.Context(), slug, "192.0.2.1", request(page.Challenge, page.Slots[0]))
+	// The first slot can pass between the page and the booking, so the next two are used.
+	booked, err := s.Book(t.Context(), slug, "192.0.2.1", request(page.Challenge, page.Slots[1]))
 	require.NoError(t, err)
 	again, err := s.PublicBookingPage(t.Context(), slug)
 	require.NoError(t, err)
@@ -88,9 +89,9 @@ func TestClosedAccount_BookingPageTakesNoBookings(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.PublicBookingPage(t.Context(), slug)
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
-	_, err = s.Book(t.Context(), slug, "192.0.2.1", request(again.Challenge, page.Slots[1]))
+	_, err = s.Book(t.Context(), slug, "192.0.2.1", request(again.Challenge, page.Slots[2]))
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "a form opened before the account was disabled books nothing")
-	_, err = s.RescheduleBooking(t.Context(), booked.ID, booked.Token, page.Slots[1])
+	_, err = s.RescheduleBooking(t.Context(), booked.ID, booked.Token, page.Slots[2])
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 	view, err := s.CancelBooking(t.Context(), booked.ID, booked.Token)
 	require.NoError(t, err, "the visitor can still call it off")

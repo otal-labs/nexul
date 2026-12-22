@@ -349,7 +349,10 @@ describe("BoardScreen", () => {
 });
 
 describe("BoardScreen cycles", () => {
-  // Days around the real UTC today, the day the board and the server read a cycle by.
+  // Noon, so no day turns while a test runs. Days are UTC, the day the board and the server read a cycle by.
+  beforeEach(() => void jest.useFakeTimers({ now: new Date("2026-11-04T12:00:00Z"), advanceTimers: true }));
+  afterEach(() => void jest.useRealTimers());
+
   const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
   const sprint = (starts: number, ends: number) => ({ id: "c-1", project_id: "p-1", name: "Sprint 12", starts_on: day(starts), ends_on: day(ends) });
   const inSprint = (ids: string[]) => tickets.map((t) => (ids.includes(t.id) ? { ...t, category_id: "c-1" } : t));
