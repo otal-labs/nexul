@@ -108,6 +108,19 @@ describe("CommandPalette", () => {
     expect(screen.getByTestId("location")).toHaveTextContent("/settings/security");
   });
 
+  it.each([
+    ["releases", /Releases/, "/acme/releases"],
+    ["catalog", /Catalog/, "/acme/catalog"],
+    ["on call", /Services/, "/acme/projects/BE/settings/services"],
+  ])("finds %s and opens it", async (query, name, path) => {
+    const user = userEvent.setup();
+    renderPalette(["stacks:read"]);
+    await user.keyboard("{Control>}k{/Control}");
+    await user.type(await screen.findByRole("combobox"), query);
+    await user.click(await screen.findByRole("option", { name }));
+    expect(screen.getByTestId("location")).toHaveTextContent(path);
+  });
+
   it("offers the Roles tab only to someone who can write roles", async () => {
     const user = userEvent.setup();
     const { unmount } = renderPalette();
