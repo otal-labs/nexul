@@ -53,6 +53,7 @@ import (
 	"github.com/otal-labs/nexul/internal/templates"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
+	"github.com/otal-labs/nexul/internal/toolservers"
 	"github.com/otal-labs/nexul/internal/topology"
 	"github.com/otal-labs/nexul/internal/welcome"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -194,6 +195,9 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	destinationRoutes := workspace.NewDestinationHandler(svc.notifSvc).Routes()
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/notification-destinations", destinationRoutes)
 	mountGateway(apiMux, "/api/notification-destinations", destinationRoutes)
+	mcpServerRoutes := toolservers.NewHandler(svc.mcpServersSvc).Routes()
+	mountGateway(apiMux, "/api/workspaces/{workspaceID}/mcp-servers", mcpServerRoutes)
+	mountGateway(apiMux, "/api/mcp-servers", mcpServerRoutes)
 	mountGateway(apiMux, "/api/chat", requireUserID(chat.NewHandler(svc.chatSvc, svc.ticketsSvc).Routes()))
 	mountGateway(apiMux, "/api/voice", requireUserID(svc.voiceHandler.Routes()))
 	botwebhookRoutes := botwebhook.NewHandler(svc.botwebhookSvc).Routes()
@@ -287,8 +291,11 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		InstanceURL:        dnsSettingsAdapter{store.Settings}.GetInstanceURL,
 		Audit:              svc.integrationsSvc.AuditTool(resolveAuditActor),
 		Gate:               svc.authSvc.Gate,
+		Outside:            svc.mcpServersSvc,
 	}
-	svc.authSvc.SetAskableTools(mcp.AskableTools(mcpOptions))
+	// A token asking before any tool asks before every outside one (auth's gate knows none of them), so one name is
+	// enough for someone who wants to be asked about those alone.
+	svc.authSvc.SetAskableTools(append(mcp.AskableTools(mcpOptions), outsideToolsName))
 	mcpServer := mcp.New(mcpOptions)
 
 	httpMux := httpx.NewServeMux()
@@ -714,6 +721,13 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("GET", "/api/connectors/{id}/oauth/start", "Start a connector's OAuth consent flow", "connectors")
 	spec.Register("POST", "/api/connectors/{id}/disconnect", "Disconnect a connector", "connectors")
 	spec.Register("GET", "/api/notifications", "List the notification inbox", "notifications")
+	spec.Register("GET", "/api/workspaces/{workspaceID}/mcp-servers", "List a workspace's MCP servers outside Nexul and which plays list them (plays:read); addresses and tools only for whoever may change them, a key never", "plays")
+	spec.Register("POST", "/api/workspaces/{workspaceID}/mcp-servers", "Add an MCP server outside Nexul once it answers, with its key or a secret reference (plays:servers and plays:write, on your own device); its tools stay off until saved", "plays")
+	spec.Register("PATCH", "/api/mcp-servers/{id}", "Switch an outside MCP server on or off, or replace its key (plays:servers and plays:write, on your own device)", "plays")
+	spec.Register("DELETE", "/api/mcp-servers/{id}", "Remove an outside MCP server and its key (plays:servers and plays:write, on your own device); a play that lists it says so at its next run", "plays")
+	spec.Register("POST", "/api/mcp-servers/{id}/check", "Read an outside MCP server's tools now; last_error says why it could not (plays:servers and plays:write, on your own device)", "plays")
+	spec.Register("PUT", "/api/mcp-servers/{id}/tools", "Choose the tools runs may use, each with the hash of the text you read; 409 when it changed since (plays:servers and plays:write, on your own device)", "plays")
+	spec.Register("PUT", "/api/workspaces/{workspaceID}/mcp-servers/plays/{playID}", "Replace the outside MCP servers a play's runs may use (plays:write on the play, on your own device)", "plays")
 	spec.Register("GET", "/api/workspaces/{workspaceID}/notification-destinations", "List a workspace's notification destinations, each with its last delivery, never its URL or secret (destinations:read)", "notifications")
 	spec.Register("POST", "/api/workspaces/{workspaceID}/notification-destinations", "Add a Slack, Discord or signed webhook destination for chosen events (destinations:write); a webhook's server-made signing secret is returned once as new_secret", "notifications")
 	spec.Register("PATCH", "/api/notification-destinations/{id}", "Change a destination's name, URL, events, project or enabled (destinations:write)", "notifications")

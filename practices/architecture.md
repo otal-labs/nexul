@@ -74,7 +74,7 @@ Which domains this covers, as the tree stands:
 
 - Full five-file shape: `access`, `botwebhook`, `chat`, `codereview`, `deploy`, `dns`, `ee/license`,
   `docs`, `memories`, `pairing`, `plays`, `repository`, `roles`, `runner`,
-  `templates`, `tenancy`, `tickets`, `topology`, `workspace`.
+  `templates`, `tenancy`, `tickets`, `toolservers`, `topology`, `workspace`.
 - No `events.go` yet: `attachments`, `automations`, `connectors`,
   `integrations`. The file is added with the
   domain's first published event, never before, because an empty catalog entry

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { isTrailActive } from "@nexul/client-core/trail";
 import { personLabel } from "@nexul/client-core/person";
+import { groupOutsideCalls } from "@nexul/client-core/mcpServers";
 import { OWN_TOKEN_LINE, PLAY_TOOLSET_LABELS } from "@nexul/client-core/plays";
 
 import { microheaderClass } from "@/components/Microheader";
@@ -192,6 +193,22 @@ export const TrailFacts = ({ trail }: TrailFactsProps) => {
       {trail.found_memories && trail.found_memories.length > 0 && (
         <Fact label="Read by itself" className="col-span-full">
           <TrailFoundMemories projectId={trail.project_id} memories={trail.found_memories} />
+        </Fact>
+      )}
+      {trail.outside_calls && trail.outside_calls.length > 0 && (
+        <Fact label="MCP server calls" className="col-span-full">
+          <ul className="space-y-0.5">
+            {groupOutsideCalls(trail.outside_calls).map((call) => (
+              <li key={call.key} className="break-words">
+                {call.server} <span className="technical">{call.tool}</span>
+                <span className="text-xs text-muted-foreground">
+                  {" "}
+                  {call.times === 1 ? "once" : `${call.times} times`}
+                  {call.failed > 0 && `, ${call.failed} did not work`}
+                </span>
+              </li>
+            ))}
+          </ul>
         </Fact>
       )}
     </dl>

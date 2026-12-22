@@ -4,6 +4,7 @@ import { AgentHeader } from "@/components/agent/AgentHeader";
 import { AgentTabs } from "@/components/agent/AgentTabs";
 import { PlayTabFeed } from "@/components/agent/PlayTabFeed";
 import { Container } from "@/components/Container";
+import { McpServersSection } from "@/components/mcp/McpServersSection";
 import { NoDataDisplay } from "@/components/NoDataDisplay";
 import { PipelinesSection } from "@/components/pipeline/PipelinesSection";
 import { useAreaAccess } from "@/hooks/AccessHooks";
@@ -27,6 +28,7 @@ export const AgentPage = () => {
           {can && !can("plays") && <NoDataDisplay message="You can't read plays here" />}
           {can?.("plays") && <PlayTabFeed tab={tab} />}
           {can?.("plays") && tab === "ticket" && <PipelinesSection />}
+          {can?.("plays") && <McpServersSection />}
         </div>
       )}
     </Container>

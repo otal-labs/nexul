@@ -116,6 +116,7 @@ license_key one # settings
 license_settings one # settings
 machine_metrics deleted:PruneMachineMetrics # each sample drops the old ones
 machines person # someone adds each one and can delete or archive it
+mcp_servers person # someone adds each one, 50 at most in a workspace, and can remove it
 meeting_invitees person # someone adds each one and can delete or archive it
 meetings person # someone adds each one and can delete or archive it
 member_roles one-per # one per person in each
@@ -152,7 +153,9 @@ play_case_turns deleted:DeleteCaseTurn # one per agent of a case that may be goi
 play_cases person # someone saves each one, 50 live a play, and can archive or delete it; an archived one goes after a year
 play_changes deleted:PrunePlayChanges # each save keeps the newest
 play_instruction_versions deleted:PrunePlayInstructionVersions # each save keeps the newest
+play_mcp_servers person # someone ticks each one on a play
 play_queue kept # what was queued, skipped or refused, for the ticket and the play's page
+play_trail_mcp_calls kept # what a run called outside Nexul, 500 at most a run, for the run's page
 plays person # someone adds each one and can delete or archive it
 play_trace_settings one # settings
 play_trails kept # a run's record with its transcript, opened from the ticket or doc it ran on

@@ -46,6 +46,7 @@ import { releaseFollower } from "@/hooks/ReleaseHooks";
 import { noteFollower } from "@/hooks/NoteHooks";
 import { diffFollower } from "@/hooks/DiffHooks";
 import { docCommentFollower } from "@/hooks/DocCommentHooks";
+import { mcpServersFollower } from "@/hooks/McpServerHooks";
 import { notificationDestinationFollower } from "@/hooks/NotificationDestinationHooks";
 import { notificationFollower } from "@/hooks/NotificationHooks";
 import { pairingFollower } from "@/hooks/PairingHooks";
@@ -168,6 +169,7 @@ const followers: LiveFollower[] = [
   signInMoveFollower,
   brandingFollower,
   auditLogFollower,
+  mcpServersFollower,
   notificationDestinationFollower,
   backupFollower,
   interviewSourceFollower,

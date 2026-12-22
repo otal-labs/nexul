@@ -14,6 +14,7 @@ import { ComposerSection, InlineSelect } from "@/components/autoplay/ComposerCon
 import { EditorFooter, UnfoldedEditor } from "@/components/agent/UnfoldedEditor";
 import { PlayCasesSection } from "@/components/agent/PlayCasesSection";
 import { PlayRunStatsSection } from "@/components/agent/PlayRunStatsSection";
+import { PlayMcpServers } from "@/components/mcp/PlayMcpServers";
 import { PlayInputsField } from "@/components/play/PlayInputsField";
 import { PlayMemoriesSwitch } from "@/components/play/PlayMemoriesSwitch";
 import { PlayNeedsField } from "@/components/play/PlayNeedsField";
@@ -142,6 +143,7 @@ export const PlayEditor = ({ play, onClose, onHistory }: PlayEditorProps) => {
         <p className="text-xs text-muted-foreground">{PLAY_TOOLSET_HINTS[toolset]}</p>
         {toolset === "tickets_docs" && <PlayMemoriesSwitch control={control} />}
       </ComposerSection>
+      <PlayMcpServers play={play} disabled={!!formState.disabled} />
       <ComposerSection title="Projects">
         <PlayProjectsPicker excluded={excluded} onChange={(next) => setValue("excluded_project_ids", next, { shouldDirty: true })} disabled={!!formState.disabled} />
         <p className="text-xs text-muted-foreground">Leave a project out and its button disappears there</p>

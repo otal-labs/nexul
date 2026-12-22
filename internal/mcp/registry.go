@@ -114,8 +114,10 @@ type RegistryOptions struct {
 	// Audit records a call to a tool that changes state.
 	Audit func(ctx context.Context, tool string)
 	// Gate holds a call its token asks before until its owner approves it; nil lets every call through.
-	Gate   Gate
-	Logger *slog.Logger
+	Gate Gate
+	// Outside serves the tools of the outside MCP servers a run's play lists; nil serves none.
+	Outside OutsideTools
+	Logger  *slog.Logger
 }
 
 // New assembles the MCP endpoint: every domain's tools, the resources and prompts, behind the SDK's stateless handler.
@@ -131,6 +133,7 @@ func New(opts RegistryOptions) http.Handler {
 		audit:        opts.Audit,
 		projectID:    projectResolver(opts.Workspace),
 		gate:         opts.Gate,
+		outside:      opts.Outside,
 	}.handler(opts.InstanceURL)
 }
 

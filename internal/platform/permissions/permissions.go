@@ -95,14 +95,16 @@ const (
 	PlaysWrite        Action = "plays:write"
 	PlaysDelete       Action = "plays:delete"
 	PlaysRun          Action = "plays:run"
-	AutoplaysRead     Action = "autoplays:read"
-	AutoplaysWrite    Action = "autoplays:write"
-	AutoplaysDelete   Action = "autoplays:delete"
-	MemoriesRead      Action = "memories:read"
-	MemoriesWrite     Action = "memories:write"
-	MemoriesDelete    Action = "memories:delete"
-	MemoriesClone     Action = "memories:clone"
-	MemoriesTemplate  Action = "memories:template"
+	// PlaysServers adds and removes the outside MCP servers plays may use, which only an Owner holds until a role is given it.
+	PlaysServers     Action = "plays:servers"
+	AutoplaysRead    Action = "autoplays:read"
+	AutoplaysWrite   Action = "autoplays:write"
+	AutoplaysDelete  Action = "autoplays:delete"
+	MemoriesRead     Action = "memories:read"
+	MemoriesWrite    Action = "memories:write"
+	MemoriesDelete   Action = "memories:delete"
+	MemoriesClone    Action = "memories:clone"
+	MemoriesTemplate Action = "memories:template"
 	// MemoriesPublish makes a memory's draft the copy agents read, which only an Owner holds until a role is given it.
 	MemoriesPublish Action = "memories:publish"
 	InstanceRead    Action = "instance:read"
@@ -175,11 +177,13 @@ const (
 	findings = "findings"
 	code     = "code"
 	scan     = "scan"
+	servers  = "servers"
 )
 
 // verbLabel is the owner-facing text for a domain-declared verb (ADR 0057): one line per verb, no per-domain switch.
 var verbLabel = map[Action]string{
-	PlaysRun: "Run plays",
+	PlaysRun:     "Run plays",
+	PlaysServers: "Add and remove the outside MCP servers plays use",
 	// The grid names a row after its read label, and the Interview page follows this row.
 	MemoriesRead:     "Read memories and interview",
 	MemoriesClone:    "Clone memories to another project",
@@ -237,7 +241,7 @@ type domainInfo struct {
 var domainTable = []domainInfo{
 	{"docs", "docs", []string{read, write, delete, thread, clone, lock, publish}, AreaProject},
 	{"attachments", "attachments", []string{read, write, delete}, AreaProject},
-	{"plays", "plays", []string{read, write, delete, run}, AreaWorkspace},
+	{"plays", "plays", []string{read, write, delete, run, servers}, AreaWorkspace},
 	{"autoplays", "auto plays", []string{read, write, delete}, AreaWorkspace},
 	{"memories", "memories", []string{read, write, delete, clone, template, publish}, AreaProject},
 	{"tickets", "tickets", []string{read, write, delete, publish}, AreaProject},

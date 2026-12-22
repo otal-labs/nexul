@@ -27,6 +27,7 @@ A play has:
 - **Inputs**, the [values a run asks for](#inputs).
 - **Works in**, the repository its runs use: **App repository**, or **Tests repository** for a project that keeps its tests in a separate one. A project without one runs it in the app's. A run an automation starts from a git event works in that event's repository instead.
 - **Nexul tools**, [what its runs may do in Nexul](#nexul-tools).
+- **MCP servers**, [the tools outside Nexul its runs may use](/docs/guide/outside-mcp-servers/).
 - **Projects**, the ones its button shows in.
 - **Needs**, the [labels](/docs/guide/paired-computers/#your-computers-in-order) a computer must have to take its runs, such as `gpu` or `windows-vm`. A computer missing one is passed over with "laptop doesn't have gpu". With none, any computer can take it.
 

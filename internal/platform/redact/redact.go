@@ -150,6 +150,9 @@ func unset(v string) bool {
 	return v == "" || v == "undefined" || v == "null" || v == "none" || v == "changeme"
 }
 
+// SecretName reports a name whose value is a secret, as an address's query parameter spells one; a bare key counts there.
+func SecretName(name string) bool { return strings.EqualFold(name, "key") || secretName(name) }
+
 // secretName reports whether a variable or field name marks its value secret: its last word is one, as DB_PASSWORD,
 // clientSecret or api-key, but not a paging token or a word that only ends in one, as BYPASS or SSH_ASKPASS.
 func secretName(name string) bool {

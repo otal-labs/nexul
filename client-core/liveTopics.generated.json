@@ -168,6 +168,7 @@
   "play.created",
   "play.deleted",
   "play.goal_updated",
+  "play.mcp_servers_changed",
   "play.queue_resumed",
   "play.queue_updated",
   "play.queued",

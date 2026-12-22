@@ -34,6 +34,11 @@ func (r *Runner) GetTrail(ctx context.Context, id string) (*Trail, error) {
 	if err := r.withFoundMemories(ctx, t); err != nil {
 		return nil, fmt.Errorf("list the memories trail %s read: %w", id, err)
 	}
+	if len(t.MCPServerIDs) > 0 && r.outside != nil {
+		if t.OutsideCalls, err = r.outside.CallsOf(ctx, t.ID); err != nil {
+			return nil, fmt.Errorf("list the outside calls of trail %s: %w", id, err)
+		}
+	}
 	return t, nil
 }
 

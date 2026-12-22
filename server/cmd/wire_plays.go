@@ -19,7 +19,6 @@ import (
 	"github.com/otal-labs/nexul/internal/pairing"
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
-	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -146,7 +145,7 @@ func (a playsRunAsks) RunAsks(ctx context.Context, userID, computerID string, to
 	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 		return nil, err
 	}
-	if !pairing.OwnTokenRun(err == nil, toolset, eventbus.HeldTo(ctx)) {
+	if !pairing.OwnTokenRun(ctx, err == nil, toolset) {
 		return a.auth.RunAskTools(ctx, userID)
 	}
 	pat, err := a.auth.ComputerPAT(ctx, userID, computerID)

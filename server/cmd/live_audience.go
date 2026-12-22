@@ -45,6 +45,7 @@ import (
 	"github.com/otal-labs/nexul/internal/templates"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
+	"github.com/otal-labs/nexul/internal/toolservers"
 	"github.com/otal-labs/nexul/internal/voice"
 	"github.com/otal-labs/nexul/internal/welcome"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -93,6 +94,7 @@ var liveRules = map[string]liveRule{
 	topicPresenceChanged:                   everyone,
 	workspace.TopicNotificationCreated:     recipientFrame,
 	workspace.TopicDestinationChanged:      destinationFrame,
+	toolservers.TopicChanged:               mcpServersFrame,
 	workspace.TopicShippedDigestChanged:    ownFrame,
 	workspace.TopicNotificationReadChanged: ownFrame,
 	chat.TopicConversationRead:             ownFrame,
@@ -593,6 +595,11 @@ var welcomeFrame = perPerson(func(ctx context.Context, a liveAudience, p userPay
 // destinationFrame reaches whoever may read the workspace's notification destinations.
 var destinationFrame = perPerson(func(ctx context.Context, a liveAudience, p workspacePayload) bool {
 	return a.access.Require(ctx, p.WorkspaceID, permissions.DestinationsRead) == nil
+})
+
+// mcpServersFrame reaches whoever reads the workspace's plays, as the list of its servers does.
+var mcpServersFrame = perPerson(func(ctx context.Context, a liveAudience, p workspacePayload) bool {
+	return a.access.Require(ctx, p.WorkspaceID, permissions.PlaysRead) == nil
 })
 
 // workspaceFrame carries the workspace's new name and slug, which only its members may see.

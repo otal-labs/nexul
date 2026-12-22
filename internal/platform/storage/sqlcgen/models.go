@@ -1283,6 +1283,23 @@ type MachineMetric struct {
 	MemoryTotal int64
 }
 
+type McpServer struct {
+	ID          string
+	WorkspaceID string
+	Name        string
+	Url         string
+	Header      string
+	Secret      string
+	Enabled     int64
+	Tools       string
+	LeftOut     int64
+	LastError   string
+	CheckedAt   int64
+	AddedBy     string
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
 type Meeting struct {
 	ID             string
 	WorkspaceID    string
@@ -1818,6 +1835,12 @@ type PlayInstructionVersion struct {
 	RestoredFrom   sql.NullInt64
 }
 
+type PlayMcpServer struct {
+	PlayID     string
+	ServerID   string
+	ServerName string
+}
+
 type PlayQueue struct {
 	ID               string
 	WorkspaceID      string
@@ -1907,6 +1930,17 @@ type PlayTrail struct {
 	AttemptsID          string
 	Attempt             int64
 	Archived            int64
+	McpServerIds        string
+}
+
+type PlayTrailMcpCall struct {
+	ID         int64
+	TrailID    string
+	ServerName string
+	Tool       string
+	Outcome    string
+	DurationMs int64
+	CalledAt   int64
 }
 
 type PreviewSession struct {

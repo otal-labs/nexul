@@ -472,6 +472,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 		Links:     playsLinkReader{tickets: svc.ticketsSvc},
 		Answers:   playsInterviewAnswers{svc: svc.memoriesSvc},
 		Checkouts: playsCheckouts{svc: svc.pairingSvc},
+		Outside:   playsOutsideServers{svc: svc.mcpServersSvc},
 		Queue:     store.PlayQueue,
 		Facts:     playsFacts{store: store},
 		Logger:    logger,

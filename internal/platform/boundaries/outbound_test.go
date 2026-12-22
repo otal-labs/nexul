@@ -31,6 +31,7 @@ var fixedDestinations = map[string]string{
 	"internal/imports/source_linear.go:NewLinearSource":              "dials only Linear's API, LinearAPI, the only endpoint production passes",
 	"internal/install/host.go:NewHost":                               "the install CLI, run by the operator on their own machine, dials release and installer hosts and the instance they type",
 	"internal/install/host.go:Host.PublicIP":                         "opens a UDP socket toward 1.1.1.1, set in code, to read the host's own address; it sends nothing",
+	"internal/mcp/outbound/outbound.go:Dialer.Dial":                  "dials through netguard.OutboundDialer by the Owner's private-network switch, its own transport since it follows no redirect (ADR 0530)",
 	"internal/platform/freshdns/freshdns.go:New":                     "dials only the public resolvers, publicServers, set in code; what it resolves is dialled through netguard",
 	"internal/platform/githubapp/manifest.go:ManifestClient.Convert": "dials only api.github.com, DefaultAPIBase, set in code",
 	"internal/platform/logging/otlp.go:newOTLPHandler":               "dials the OTLP endpoint the server's environment names, never the app (ADR 0328)",

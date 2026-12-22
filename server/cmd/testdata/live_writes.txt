@@ -245,6 +245,10 @@ PATCH /api/machines/{id} gap the machines page keeps the old name or shell switc
 POST /api/machines/{id}/discover silent a check: it answers whether the values work and saves nothing
 POST /api/machines/{id}/import live service.created
 PUT /api/machines/{id}/shell gap the machines page keeps the old name or shell switch
+DELETE /api/mcp-servers/{id} live play.mcp_servers_changed
+PATCH /api/mcp-servers/{id} live play.mcp_servers_changed
+POST /api/mcp-servers/{id}/check live play.mcp_servers_changed
+PUT /api/mcp-servers/{id}/tools live play.mcp_servers_changed
 POST /api/me/welcome/first-run live welcome.progress_changed
 DELETE /api/me/welcome/{step}/skip live welcome.progress_changed
 POST /api/me/welcome/{step}/skip live welcome.progress_changed
@@ -493,6 +497,8 @@ PATCH /api/workspaces/{workspaceID} live workspace.updated
 PUT /api/workspaces/{workspaceID}/access live access.grant.changed
 POST /api/workspaces/{workspaceID}/archive live workspace.archived workspace.restored
 DELETE /api/workspaces/{workspaceID}/invites/{login} gap the lists of open invitations stay old
+POST /api/workspaces/{workspaceID}/mcp-servers live play.mcp_servers_changed
+PUT /api/workspaces/{workspaceID}/mcp-servers/plays/{playID} live play.mcp_servers_changed
 POST /api/workspaces/{workspaceID}/meetings live meeting.created
 POST /api/workspaces/{workspaceID}/members gap the lists of open invitations stay old
 DELETE /api/workspaces/{workspaceID}/members/{userID} live workspace.member.removed

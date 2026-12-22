@@ -55,6 +55,7 @@ type trailDetail struct {
 	ModelOptions       []harness.OptionSetting `json:"model_options,omitempty"`
 	ReplyMessageID     string                  `json:"reply_message_id,omitempty"`
 	FoundMemories      []FoundMemory           `json:"found_memories"`
+	OutsideCalls       []OutsideCall           `json:"outside_calls,omitempty"`
 	Question           *TrailQuestion          `json:"question,omitempty"`
 	Steps              []trailStep             `json:"steps"`
 	StepsTotal         int                     `json:"steps_total"`
@@ -84,7 +85,7 @@ func toTrailDetail(t *Trail, steps int) trailDetail {
 	out := trailDetail{
 		trailSummary: toTrailSummary(t), SelectedMemoryIDs: t.SelectedMemoryIDs, CustomInstructions: t.CustomInstructions, Inputs: t.Inputs,
 		ComputerID: t.ComputerID, PassedOver: t.PassedOver, Provider: t.Provider, Model: t.Model, ModelOptions: t.ModelOptions,
-		ReplyMessageID: t.ReplyMessageID, FoundMemories: t.FoundMemories, Question: t.Question, Steps: make([]trailStep, 0, len(tail)), StepsTotal: len(t.Activity),
+		ReplyMessageID: t.ReplyMessageID, FoundMemories: t.FoundMemories, OutsideCalls: t.OutsideCalls, Question: t.Question, Steps: make([]trailStep, 0, len(tail)), StepsTotal: len(t.Activity),
 		Masked: t.Masked,
 	}
 	for _, e := range tail {

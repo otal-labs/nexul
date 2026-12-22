@@ -308,6 +308,8 @@ type RunnerConfig struct {
 	Roles     RoleReader
 	// Attempts is optional; nil refuses a press that asks for several attempts.
 	Attempts AttemptRepo
+	// Outside is optional; nil means no play uses an outside MCP server.
+	Outside OutsideServers
 	// Checkouts is optional; nil names every project source with no checkout on the run's computer.
 	Checkouts Checkouts
 	// Background is optional; nil means no ticket shows harness work left running past its turn.
@@ -361,6 +363,7 @@ type Runner struct {
 	users      UserReader
 	links      LinkReader
 	answers    InterviewAnswers
+	outside    OutsideServers
 	checkouts  Checkouts
 	queue      QueueRepo
 	facts      FactReader
@@ -422,7 +425,7 @@ func NewRunner(cfg RunnerConfig) *Runner {
 	return &Runner{
 		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, releases: cfg.Releases, retros: cfg.Retrospectives, goals: cfg.Goals, attempts: cfg.Attempts, pipelines: cfg.Pipelines, roles: cfg.Roles, projects: cfg.Projects,
 		harness: cfg.Harness, memories: cfg.Memories, threads: redactedThreads{cfg.Threads}, turns: cfg.Turns,
-		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts,
+		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, outside: cfg.Outside, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts,
 		pulls: cfg.PullRequests, stacks: cfg.Stacks,
 		shutdown: cfg.Shutdown, booted: cfg.Now(),
 		log: cfg.Logger, now: cfg.Now, silence: cfg.SilenceTimeout, kick: make(chan struct{}, 1), scheduleKick: make(chan struct{}, 1), questionKick: make(chan struct{}, 1),
@@ -464,6 +467,8 @@ type Choices struct {
 // target is what the runner read about a ticket, doc, interview, or stack at press time; service and outageID are what
 // a queued stack run carries from the moment that matched.
 type target struct {
+	// outside is what the prompt says of the outside MCP servers the run may use.
+	outside       []string
 	projectID     string
 	stage         Stage
 	title         string

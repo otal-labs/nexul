@@ -58,6 +58,8 @@ type server struct {
 	projectID func(ctx context.Context, idOrKey string) (string, error)
 	// gate holds a call its token asks before until its owner approves it (ADR 0236); nil lets every call through.
 	gate Gate
+	// outside serves the tools of the MCP servers a run's play lists (ADR 0530); nil serves none.
+	outside OutsideTools
 }
 
 // Gate decides whether a call runs now: nil runs it, an error answers it instead and it does not run.
@@ -105,7 +107,11 @@ func (s server) sdkServer(toolset mcptool.Toolset, limits *ratelimit.Keyed, logg
 		},
 		SetCacheable: setCacheable,
 	})
-	srv.AddReceivingMiddleware(recoverPanics(logger), memoize(s.memo), keptToolList())
+	outside := func(next sdk.MethodHandler) sdk.MethodHandler { return next }
+	if s.outside != nil && (toolset == "" || toolset.Valid()) {
+		outside = outsideCalls{tools: s.outside, limits: limits, audit: s.audit, gate: s.gate, logger: logger}.middleware
+	}
+	srv.AddReceivingMiddleware(recoverPanics(logger), memoize(s.memo), outside, keptToolList())
 	for _, t := range s.tools {
 		if !toolset.Allows(t) {
 			continue

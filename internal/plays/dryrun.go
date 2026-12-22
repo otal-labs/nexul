@@ -10,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/agent"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -313,7 +314,7 @@ func (r *Runner) dryStarted(ctx context.Context, line DryRunLine, rec *dryRecord
 		line.Prompt = agent.ComposeIncrementalPrompt(agent.PromptInput{Play: req.Play, Memories: req.Play.Memories, RequestAuthor: line.Person})
 	}
 	if r.asks != nil {
-		asks, err := r.asks.RunAsks(eventbus.WithHeldTo(ctx, trail.HeldTo), trail.StarterID, trail.ComputerID, trail.Toolset)
+		asks, err := r.asks.RunAsks(identity.WithOutsideTools(eventbus.WithHeldTo(ctx, trail.HeldTo), len(trail.MCPServerIDs) > 0), trail.StarterID, trail.ComputerID, trail.Toolset)
 		if err != nil {
 			r.log.Warn("plays: read a dry run's ask-first tools", "error", err)
 		}

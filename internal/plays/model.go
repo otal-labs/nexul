@@ -305,6 +305,11 @@ type Trail struct {
 	Toolset mcptool.Toolset `json:"toolset"`
 	// WritesMemories is the play's when the run started (ADR 0340).
 	WritesMemories bool `json:"writes_memories,omitempty"`
+	// MCPServerIDs are the outside MCP servers the play listed when the run started; a run with any reaches Nexul on a
+	// token of its own (ADR 0530).
+	MCPServerIDs []string `json:"mcp_server_ids,omitempty"`
+	// OutsideCalls are the calls it made to them, oldest first, filled on one trail.
+	OutsideCalls []OutsideCall `json:"outside_calls,omitempty"`
 	// HeldTo are the ask-first tools of the call that set the run off; every turn's token asks before them (ADR 0236).
 	HeldTo         []string        `json:"-"`
 	ReplyMessageID string          `json:"reply_message_id"`
