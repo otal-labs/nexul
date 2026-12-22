@@ -45,25 +45,26 @@ func (q *Queries) CountMCPServers(ctx context.Context, workspaceID string) (int6
 }
 
 const createMCPServer = `-- name: CreateMCPServer :exec
-INSERT INTO mcp_servers (id, workspace_id, name, url, header, secret, enabled, tools, left_out, last_error, checked_at, added_by, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO mcp_servers (id, workspace_id, name, url, header, secret, enabled, tools, left_out, last_error, checked_at, added_by, created_at, updated_at, sign_in_secret)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateMCPServerParams struct {
-	ID          string
-	WorkspaceID string
-	Name        string
-	Url         string
-	Header      string
-	Secret      string
-	Enabled     int64
-	Tools       string
-	LeftOut     int64
-	LastError   string
-	CheckedAt   int64
-	AddedBy     string
-	CreatedAt   int64
-	UpdatedAt   int64
+	ID           string
+	WorkspaceID  string
+	Name         string
+	Url          string
+	Header       string
+	Secret       string
+	Enabled      int64
+	Tools        string
+	LeftOut      int64
+	LastError    string
+	CheckedAt    int64
+	AddedBy      string
+	CreatedAt    int64
+	UpdatedAt    int64
+	SignInSecret string
 }
 
 func (q *Queries) CreateMCPServer(ctx context.Context, arg CreateMCPServerParams) error {
@@ -82,6 +83,7 @@ func (q *Queries) CreateMCPServer(ctx context.Context, arg CreateMCPServerParams
 		arg.AddedBy,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.SignInSecret,
 	)
 	return err
 }
@@ -99,7 +101,7 @@ func (q *Queries) DeleteMCPServer(ctx context.Context, id string) (int64, error)
 }
 
 const getMCPServer = `-- name: GetMCPServer :one
-SELECT id, workspace_id, name, url, header, secret, enabled, tools, left_out, last_error, checked_at, added_by, created_at, updated_at FROM mcp_servers WHERE id = ?
+SELECT id, workspace_id, name, url, header, secret, enabled, tools, left_out, last_error, checked_at, added_by, created_at, updated_at, sign_in_secret, signed_in_by, signed_in_at FROM mcp_servers WHERE id = ?
 `
 
 func (q *Queries) GetMCPServer(ctx context.Context, id string) (McpServer, error) {
@@ -120,6 +122,9 @@ func (q *Queries) GetMCPServer(ctx context.Context, id string) (McpServer, error
 		&i.AddedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SignInSecret,
+		&i.SignedInBy,
+		&i.SignedInAt,
 	)
 	return i, err
 }
@@ -165,7 +170,7 @@ func (q *Queries) ListMCPCalls(ctx context.Context, arg ListMCPCallsParams) ([]P
 }
 
 const listMCPServers = `-- name: ListMCPServers :many
-SELECT id, workspace_id, name, url, header, secret, enabled, tools, left_out, last_error, checked_at, added_by, created_at, updated_at FROM mcp_servers WHERE workspace_id = ? ORDER BY name
+SELECT id, workspace_id, name, url, header, secret, enabled, tools, left_out, last_error, checked_at, added_by, created_at, updated_at, sign_in_secret, signed_in_by, signed_in_at FROM mcp_servers WHERE workspace_id = ? ORDER BY name
 `
 
 func (q *Queries) ListMCPServers(ctx context.Context, workspaceID string) ([]McpServer, error) {
@@ -192,6 +197,9 @@ func (q *Queries) ListMCPServers(ctx context.Context, workspaceID string) ([]Mcp
 			&i.AddedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SignInSecret,
+			&i.SignedInBy,
+			&i.SignedInAt,
 		); err != nil {
 			return nil, err
 		}
@@ -207,7 +215,7 @@ func (q *Queries) ListMCPServers(ctx context.Context, workspaceID string) ([]Mcp
 }
 
 const listMCPServersByPlay = `-- name: ListMCPServersByPlay :many
-SELECT s.id, s.workspace_id, s.name, s.url, s.header, s.secret, s.enabled, s.tools, s.left_out, s.last_error, s.checked_at, s.added_by, s.created_at, s.updated_at FROM play_mcp_servers p JOIN mcp_servers s ON s.id = p.server_id WHERE p.play_id = ?
+SELECT s.id, s.workspace_id, s.name, s.url, s.header, s.secret, s.enabled, s.tools, s.left_out, s.last_error, s.checked_at, s.added_by, s.created_at, s.updated_at, s.sign_in_secret, s.signed_in_by, s.signed_in_at FROM play_mcp_servers p JOIN mcp_servers s ON s.id = p.server_id WHERE p.play_id = ?
 `
 
 func (q *Queries) ListMCPServersByPlay(ctx context.Context, playID string) ([]McpServer, error) {
@@ -234,6 +242,9 @@ func (q *Queries) ListMCPServersByPlay(ctx context.Context, playID string) ([]Mc
 			&i.AddedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SignInSecret,
+			&i.SignedInBy,
+			&i.SignedInAt,
 		); err != nil {
 			return nil, err
 		}
@@ -276,7 +287,7 @@ func (q *Queries) ListMCPServersOfPlay(ctx context.Context, playID string) ([]Pl
 }
 
 const listMCPServersOfRun = `-- name: ListMCPServersOfRun :many
-SELECT s.id, s.workspace_id, s.name, s.url, s.header, s.secret, s.enabled, s.tools, s.left_out, s.last_error, s.checked_at, s.added_by, s.created_at, s.updated_at FROM play_trails t
+SELECT s.id, s.workspace_id, s.name, s.url, s.header, s.secret, s.enabled, s.tools, s.left_out, s.last_error, s.checked_at, s.added_by, s.created_at, s.updated_at, s.sign_in_secret, s.signed_in_by, s.signed_in_at FROM play_trails t
 JOIN play_mcp_servers p ON p.play_id = t.play_id
 JOIN mcp_servers s ON s.id = p.server_id AND s.workspace_id = t.workspace_id
 WHERE t.id = ?1 AND t.state IN ('starting', 'running', 'waiting') AND s.enabled = 1
@@ -309,6 +320,9 @@ func (q *Queries) ListMCPServersOfRun(ctx context.Context, trailID string) ([]Mc
 			&i.AddedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SignInSecret,
+			&i.SignedInBy,
+			&i.SignedInAt,
 		); err != nil {
 			return nil, err
 		}
@@ -381,18 +395,21 @@ func (q *Queries) RecordMCPCall(ctx context.Context, arg RecordMCPCallParams) er
 }
 
 const updateMCPServer = `-- name: UpdateMCPServer :execrows
-UPDATE mcp_servers SET secret = ?, enabled = ?, tools = ?, left_out = ?, last_error = ?, checked_at = ?, updated_at = ? WHERE id = ?
+UPDATE mcp_servers SET secret = ?, enabled = ?, tools = ?, left_out = ?, last_error = ?, checked_at = ?, updated_at = ?, sign_in_secret = ?, signed_in_by = ?, signed_in_at = ? WHERE id = ?
 `
 
 type UpdateMCPServerParams struct {
-	Secret    string
-	Enabled   int64
-	Tools     string
-	LeftOut   int64
-	LastError string
-	CheckedAt int64
-	UpdatedAt int64
-	ID        string
+	Secret       string
+	Enabled      int64
+	Tools        string
+	LeftOut      int64
+	LastError    string
+	CheckedAt    int64
+	UpdatedAt    int64
+	SignInSecret string
+	SignedInBy   string
+	SignedInAt   int64
+	ID           string
 }
 
 func (q *Queries) UpdateMCPServer(ctx context.Context, arg UpdateMCPServerParams) (int64, error) {
@@ -404,6 +421,9 @@ func (q *Queries) UpdateMCPServer(ctx context.Context, arg UpdateMCPServerParams
 		arg.LastError,
 		arg.CheckedAt,
 		arg.UpdatedAt,
+		arg.SignInSecret,
+		arg.SignedInBy,
+		arg.SignedInAt,
 		arg.ID,
 	)
 	if err != nil {

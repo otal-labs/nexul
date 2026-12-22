@@ -1,9 +1,9 @@
 -- name: CreateMCPServer :exec
-INSERT INTO mcp_servers (id, workspace_id, name, url, header, secret, enabled, tools, left_out, last_error, checked_at, added_by, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO mcp_servers (id, workspace_id, name, url, header, secret, enabled, tools, left_out, last_error, checked_at, added_by, created_at, updated_at, sign_in_secret)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateMCPServer :execrows
-UPDATE mcp_servers SET secret = ?, enabled = ?, tools = ?, left_out = ?, last_error = ?, checked_at = ?, updated_at = ? WHERE id = ?;
+UPDATE mcp_servers SET secret = ?, enabled = ?, tools = ?, left_out = ?, last_error = ?, checked_at = ?, updated_at = ?, sign_in_secret = ?, signed_in_by = ?, signed_in_at = ? WHERE id = ?;
 
 -- name: DeleteMCPServer :execrows
 DELETE FROM mcp_servers WHERE id = ?;

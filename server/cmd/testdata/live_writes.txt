@@ -245,9 +245,11 @@ PATCH /api/machines/{id} gap the machines page keeps the old name or shell switc
 POST /api/machines/{id}/discover silent a check: it answers whether the values work and saves nothing
 POST /api/machines/{id}/import live service.created
 PUT /api/machines/{id}/shell gap the machines page keeps the old name or shell switch
+POST /api/mcp-servers/sign-in live play.mcp_servers_changed
 DELETE /api/mcp-servers/{id} live play.mcp_servers_changed
 PATCH /api/mcp-servers/{id} live play.mcp_servers_changed
 POST /api/mcp-servers/{id}/check live play.mcp_servers_changed
+POST /api/mcp-servers/{id}/sign-in silent answers with the page to open and stores nothing a page lists
 PUT /api/mcp-servers/{id}/tools live play.mcp_servers_changed
 POST /api/me/welcome/first-run live welcome.progress_changed
 DELETE /api/me/welcome/{step}/skip live welcome.progress_changed

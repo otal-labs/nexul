@@ -36,6 +36,10 @@ export interface McpServer {
   left_out: number;
   last_error: string;
   checked_at: string | null;
+  // A server a person signs in to in the browser; signed_in_by is who did, absent while nobody is.
+  sign_in: boolean;
+  signed_in_by?: string;
+  signed_in_at?: string;
 }
 
 // One server a play lists; name is what it was called, for one removed since.
@@ -62,9 +66,12 @@ export interface OutsideCall {
 
 const toolCount = (n: number) => (n === 1 ? "1 tool on" : `${n} tools on`);
 
+export const needsSignIn = (s: McpServer) => s.sign_in && !s.signed_in_by;
+
 // A server's state in a few words, the thing to act on first.
 export const mcpServerStatus = (s: McpServer): { text: string; needsLook: boolean } => {
   if (!s.enabled) return { text: "Off", needsLook: false };
+  if (needsSignIn(s)) return { text: s.last_error === "" ? "Not signed in" : "Signed out", needsLook: true };
   if (s.last_error !== "") return { text: `Last check: it ${s.last_error}`, needsLook: true };
   if (s.to_review > 0) return { text: `${toolCount(s.tools_on)}, ${s.to_review} to look at`, needsLook: true };
   return { text: toolCount(s.tools_on), needsLook: s.tools_on === 0 };

@@ -697,8 +697,8 @@ that lists and runs only those tools and ends with the run (ADR 0228).
 _Avoid_: Tool profile, scope
 
 **Outside MCP server**:
-Another tool's MCP server that a workspace's plays may use through Nexul, which keeps its key and passes each call on
-(ADR 0530). A person adds it, reads its tools and ticks it on a play; only that play's runs reach it.
+Another tool's MCP server that a workspace's plays may use through Nexul, which keeps its key or a person's sign-in there
+and passes each call on (ADR 0530, ADR 0531). A person adds it, reads its tools and ticks it on a play; only that play's runs reach it.
 _Avoid_: Connector (a connector is the instance's), integration, plugin
 
 **Pipeline**:

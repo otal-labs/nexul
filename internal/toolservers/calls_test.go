@@ -2,12 +2,14 @@ package toolservers
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
@@ -42,6 +44,7 @@ func (openGate) Require(context.Context, string, permissions.Action) error { ret
 
 // unlisted is a server whose list cannot be read while broken.
 type unlisted struct {
+	Dialer
 	broken       bool
 	lists, calls int
 	onList       func()
@@ -71,7 +74,7 @@ func TestCallTool_AListThatCannotBeReadGivesNoMoreTimeAndIsLeftAlone(t *testing.
 	srv.merge([]Offer{offer("find", "Finds.")})
 	require.NoError(t, srv.choose(choices(srv, true)))
 	there := &unlisted{broken: true}
-	s := NewService(&oneServer{srv: srv}, openGate{}, nil, nil, there)
+	s := NewService(&oneServer{srv: srv}, openGate{}, nil, nil, there, nil)
 	s.now = func() time.Time { return now }
 	call := func() error {
 		_, _, err := s.CallTool(t.Context(), "tr-1", "outside_sentry_find", nil)
@@ -110,23 +113,57 @@ func TestCallTool_AListThatCannotBeReadGivesNoMoreTimeAndIsLeftAlone(t *testing.
 
 func TestListed_OnlyToolsNamedWithTheKeyIsNoList(t *testing.T) {
 	srv := &Server{ID: "s-1", Name: "sentry", Key: "find"}
-	_, err := NewService(&oneServer{srv: srv}, openGate{}, nil, nil, &unlisted{}).offers(t.Context(), srv)
+	_, err := NewService(&oneServer{srv: srv}, openGate{}, nil, nil, &unlisted{}, nil).offers(t.Context(), srv)
 	require.ErrorContains(t, err, "lists no tools", "or it would drop every choice a person made")
 }
 
-func TestSlot_IsBoundedForOneServerAndForAll(t *testing.T) {
-	s := NewService(nil, nil, nil, nil, nil)
-	var last func()
-	for i := range maxInAll {
-		release, ok := s.slot(string(rune('a' + i/maxAtOnce)))
-		require.True(t, ok, i)
-		last = release
+func TestSlot_IsBoundedForAServerAWorkspaceAndTheInstance(t *testing.T) {
+	s := NewService(nil, nil, nil, nil, nil, nil)
+	at := func(workspace, server int) *Server {
+		return &Server{ID: fmt.Sprintf("s-%d-%d", workspace, server), WorkspaceID: fmt.Sprintf("w-%d", workspace)}
 	}
-	_, ok := s.slot("z")
-	assert.False(t, ok)
-	last()
-	_, ok = s.slot("a")
-	assert.False(t, ok, "its own are all taken")
-	_, ok = s.slot("z")
-	assert.True(t, ok)
+	var releases []func()
+	take := func(srv *Server, n int) {
+		t.Helper()
+		for range n {
+			release, ok := s.slot(srv)
+			require.True(t, ok)
+			releases = append(releases, release)
+		}
+	}
+	refused := func(srv *Server, why string) {
+		t.Helper()
+		_, ok := s.slot(srv)
+		assert.False(t, ok, why)
+	}
+	take(at(1, 1), maxAtOnce)
+	refused(at(1, 1), "one server")
+	take(at(1, 2), maxPerWorkspace-maxAtOnce)
+	refused(at(1, 3), "one workspace")
+	take(at(2, 1), maxAtOnce)
+	take(at(2, 2), maxAtOnce)
+	refused(at(3, 1), "the instance")
+	for _, release := range releases {
+		release()
+	}
+	assert.Empty(t, s.busy)
+	take(at(3, 1), 1)
+}
+
+func TestCheck_OnABusyInstanceIsRefusedNotTheServersFault(t *testing.T) {
+	srv := &Server{ID: "s-1", WorkspaceID: "w-1", Name: "sentry"}
+	s := NewService(&oneServer{srv: srv}, openGate{}, nil, nil, &unlisted{}, nil)
+	for range maxAtOnce {
+		_, ok := s.slot(srv)
+		require.True(t, ok)
+	}
+	_, err := s.Check(identitytest.OwnDevice(identity.WithActor(t.Context(), identity.Actor{ID: "u-alice", Session: true})), "s-1")
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Empty(t, srv.LastError)
+}
+
+func TestMayHaveRun_TellsAnAgentNotToRepeatACallThatWrites(t *testing.T) {
+	assert.ErrorContains(t, mayHaveRun(&Failure{Why: "did not answer in time"}), "may already have run")
+	assert.ErrorContains(t, mayHaveRun(&Failure{Why: "answered with too much", TooMuch: true}), "ask for less")
+	assert.Equal(t, "refused the key", mayHaveRun(&Failure{Why: "refused the key", Unauthorized: true}).Error(), "that one never ran")
 }

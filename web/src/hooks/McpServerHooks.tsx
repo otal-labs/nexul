@@ -7,7 +7,7 @@ import { requires } from "@nexul/client-core/requires";
 import { api, errorMessage } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
 import type { LiveFollower } from "@/lib/live";
-import type { McpServerInput, McpServerPatch, McpToolChoice } from "@/models/McpServer";
+import type { McpServerInput, McpServerPatch, McpSignInBack, McpToolChoice } from "@/models/McpServer";
 
 const getMcpServersKey = "mcpServers";
 
@@ -64,6 +64,22 @@ export const useRemoveMcpServer = () =>
     refresh: [[getMcpServersKey]],
     done: "MCP server removed",
   });
+
+// Leaves the app for the server's own sign-in page, which sends the person back to /login/mcp-server.
+export const useStartMcpSignIn = () =>
+  useMutation({
+    mutationFn: requires("plays:servers", async (id: string) => (await api.post<{ url: string }>(`/api/mcp-servers/${id}/sign-in`)).data),
+    onSuccess: ({ url }) => window.location.assign(url),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+export const useFinishMcpSignIn = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("plays:servers", async (back: McpSignInBack) => (await api.post<McpServer>("/api/mcp-servers/sign-in", back)).data),
+    onSuccess: () => client.invalidateQueries({ queryKey: [getMcpServersKey] }),
+  });
+};
 
 export const useSetPlayMcpServers = (workspaceId: string, playId: string) =>
   useChange({

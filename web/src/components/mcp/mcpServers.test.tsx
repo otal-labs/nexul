@@ -27,6 +27,7 @@ const server: McpServer = {
   left_out: 0,
   last_error: "",
   checked_at: null,
+  sign_in: false,
   tools: [
     { name: "close", agent_name: "outside_sentry_close", on: false, state: "seen", hash: "h-close", description: "Closes one.", input_schema: schema },
     { name: "find", agent_name: "outside_sentry_find", on: false, state: "changed", hash: "h-find", title: "Find now", description: "Finds more.", input_schema: schema, before: { title: "Find", description: "Finds.", input_schema: schema } },

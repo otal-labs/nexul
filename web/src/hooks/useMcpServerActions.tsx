@@ -4,7 +4,7 @@ import type { McpServer } from "@nexul/client-core/mcpServers";
 
 import { McpKeyForm } from "@/components/mcp/McpKeyForm";
 import type { RowAction } from "@/components/settings/RowActionsMenu";
-import { useCheckMcpServer, useRemoveMcpServer, useUpdateMcpServer } from "@/hooks/McpServerHooks";
+import { useCheckMcpServer, useRemoveMcpServer, useStartMcpSignIn, useUpdateMcpServer } from "@/hooks/McpServerHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useFormDialog } from "@/hooks/useFormDialog";
 
@@ -17,6 +17,7 @@ export const useMcpServerActions = (server: McpServer, playCount: number): RowAc
   const check = useCheckMcpServer();
   const update = useUpdateMcpServer();
   const remove = useRemoveMcpServer();
+  const signIn = useStartMcpSignIn();
 
   const replaceKey = () =>
     void openForm<{ key: string }>({
@@ -32,7 +33,7 @@ export const useMcpServerActions = (server: McpServer, playCount: number): RowAc
     const used = playCount === 1 ? "1 play lists it and will not start until you untick it there." : `${playCount} plays list it and will not start until you untick it there.`;
     const ok = await confirm({
       title: `Remove ${server.name}?`,
-      message: `Its key and your choice of its tools are deleted.${playCount > 0 ? ` ${used}` : ""} Turning it off instead keeps both.`,
+      message: `Its ${server.sign_in ? "sign-in" : "key"} and your choice of its tools are deleted.${playCount > 0 ? ` ${used}` : ""} Turning it off instead keeps both.`,
       confirmLabel: "Remove",
       destructive: true,
     });
@@ -41,7 +42,9 @@ export const useMcpServerActions = (server: McpServer, playCount: number): RowAc
 
   return [
     { label: "Check now", ...manage, verb: "check MCP servers", disabled: check.isPending, onSelect: () => check.mutate(server.id) },
-    { label: "Replace key", ...manage, verb: "replace an MCP server's key", onSelect: replaceKey },
+    ...(server.sign_in
+      ? [{ label: "Sign in again", ...manage, verb: "sign in to MCP servers", disabled: signIn.isPending, onSelect: () => signIn.mutate(server.id) }]
+      : [{ label: "Replace key", ...manage, verb: "replace an MCP server's key", onSelect: replaceKey }]),
     { label: "Remove", destructive: true, ...manage, verb: "remove MCP servers", onSelect: () => void del() },
   ];
 };

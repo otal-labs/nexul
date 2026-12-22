@@ -16,6 +16,7 @@ const server = (patch: Partial<McpServer>): McpServer => ({
   left_out: 0,
   last_error: "",
   checked_at: null,
+  sign_in: false,
   ...patch,
 });
 
@@ -25,6 +26,9 @@ describe("mcpServerStatus", () => {
     [{ last_error: "could not be reached", to_review: 1 }, "Last check: it could not be reached", true],
     [{ to_review: 1, tools_on: 1 }, "1 tool on, 1 to look at", true],
     [{ tools_on: 0 }, "0 tools on", true],
+    [{ sign_in: true, tools_on: 0 }, "Not signed in", true],
+    [{ sign_in: true, last_error: "needs a person to sign in again" }, "Signed out", true],
+    [{ sign_in: true, signed_in_by: "u-1" }, "2 tools on", false],
     [{}, "2 tools on", false],
   ])("%o reads %s", (patch, text, needsLook) => {
     expect(mcpServerStatus(server(patch))).toEqual({ text, needsLook });

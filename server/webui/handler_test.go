@@ -66,6 +66,7 @@ func TestHandler_CacheHeaders(t *testing.T) {
 		{"fingerprinted asset is cached for a year", "/assets/app.js", "public, max-age=31536000, immutable"},
 		{"index is revalidated on every load", "/", "no-cache"},
 		{"client route serves the revalidated index", "/docs/guide", "no-cache"},
+		{"the page an outside MCP server sends a person back to is the app's", "/login/mcp-server", "no-cache"},
 		{"index by name serves the revalidated index", "/index.html", "no-cache"},
 	}
 	for _, tt := range tests {

@@ -102,14 +102,16 @@ func TestAgentName_FitsEveryClientAndNeverMeetsAnother(t *testing.T) {
 func TestNewServer_RefusesWhatCannotCarryAKeySafely(t *testing.T) {
 	good := CreateInput{Name: "sentry", URL: "https://mcp.example.com/mcp", Key: "k-1"}
 	for name, change := range map[string]func(*CreateInput){
-		"an underscore in the name":  func(in *CreateInput) { in.Name = "sen_try" },
-		"no name":                    func(in *CreateInput) { in.Name = " " },
-		"a password in the address":  func(in *CreateInput) { in.URL = "https://u:p@mcp.example.com/" },
-		"a file":                     func(in *CreateInput) { in.URL = "file:///etc/passwd" },
-		"no host":                    func(in *CreateInput) { in.URL = "https:///mcp" },
-		"a header the protocol sets": func(in *CreateInput) { in.Header = "mcp-session-id" },
-		"the host header":            func(in *CreateInput) { in.Header = "host" },
-		"a line break in the key":    func(in *CreateInput) { in.Key = "a\r\nX-Evil: 1" },
+		"an underscore in the name":   func(in *CreateInput) { in.Name = "sen_try" },
+		"no name":                     func(in *CreateInput) { in.Name = " " },
+		"a password in the address":   func(in *CreateInput) { in.URL = "https://u:p@mcp.example.com/" },
+		"a file":                      func(in *CreateInput) { in.URL = "file:///etc/passwd" },
+		"no host":                     func(in *CreateInput) { in.URL = "https:///mcp" },
+		"a header the protocol sets":  func(in *CreateInput) { in.Header = "mcp-session-id" },
+		"the host header":             func(in *CreateInput) { in.Header = "host" },
+		"a sign-in and a key":         func(in *CreateInput) { in.SignIn = true },
+		"a secret without its client": func(in *CreateInput) { in.SignIn, in.Key, in.ClientSecret = true, "", "s" },
+		"a line break in the key":     func(in *CreateInput) { in.Key = "a\r\nX-Evil: 1" },
 	} {
 		in := good
 		change(&in)
@@ -138,10 +140,11 @@ func TestMerge_OfTwoToolsThatShortenToOneNameKeepsTheFirst(t *testing.T) {
 func TestCredential_IsHiddenHoweverAServerSpellsIt(t *testing.T) {
 	const token = `acme-outside-key-"0123456789`
 	b64 := base64.StdEncoding.EncodeToString
-	s := &Server{Name: "sentry", URL: "https://mcp.example.com/acme-website-2026/7f3a9c0d-1e2b-4f56-8a90-0123456789ab/k9Xw2LmQ8rTz5VbN1cYd/mcp?token=query-secret-1&project=acme-production-web&tools=web_search_acme", Header: authorization}
+	s := &Server{Name: "sentry", URL: "https://mcp.example.com/acme-website-2026/Acme_Website_Launch_2026/7f3a9c0d-1e2b-4f56-8a90-0123456789ab/k9Xw2LmQ8rTz5VbN1cYd/mcp?token=query-secret-1&project=acme-production-web&tools=web_search_acme", Header: authorization}
 	for typed, echoes := range map[string][]string{
 		token: {token, "Bearer " + token, b64([]byte(token)), base64.RawURLEncoding.EncodeToString([]byte(token)), `acme-outside-key-\"0123456789`, "acme-outside-key-%220123456789"},
-		"Basic " + b64([]byte("user-name-as-key-7:")): {"user-name-as-key-7", "user-name-as-key-7:"},
+		"Basic " + b64([]byte("user-name-as-key-7:")):  {"user-name-as-key-7", "user-name-as-key-7:"},
+		"Basic " + b64([]byte("user-name-as-key-8:x")): {"user-name-as-key-8"},
 		"Bearer " + token: {token, "Bearer " + token, b64([]byte(token))},
 		"Basic " + b64([]byte("alice:pass-word-99")): {"alice:pass-word-99", "pass-word-99", b64([]byte("alice:pass-word-99"))},
 	} {
@@ -153,7 +156,7 @@ func TestCredential_IsHiddenHoweverAServerSpellsIt(t *testing.T) {
 			saved, _ := redact.Secrets("denied for <" + echo + ">")
 			assert.NotContains(t, saved, echo, "a saved transcript hides it too")
 		}
-		ordinary := "web_search_acme for alice in acme-production-web, acme-website-2026 and 7f3a9c0d-1e2b-4f56-8a90-0123456789ab"
+		ordinary := "web_search_acme for alice in acme-production-web, acme-website-2026, Acme_Website_Launch_2026 and 7f3a9c0d-1e2b-4f56-8a90-0123456789ab"
 		assert.Equal(t, ordinary, held.mask.Replace(ordinary), "the rest of the address is ordinary text")
 		saved, _ := redact.Secrets(ordinary)
 		assert.Equal(t, ordinary, saved)

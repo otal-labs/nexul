@@ -13,6 +13,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
 
@@ -30,16 +31,24 @@ type Service struct {
 	now     func() time.Time
 
 	mu sync.Mutex
-	// busy counts the sessions open with each server, inAll with every one.
+	// busy counts the sessions open with each server and by each workspace, inAll every one.
 	busy  map[string]int
 	inAll int
 	// restUntil is when a server whose list failed to read is asked for it again.
 	restUntil map[string]time.Time
+	// signIns are the sign-ins under way, by their state.
+	signIns map[string]signInUnderWay
+	// refreshes holds each server's grant while it is read and refreshed, since a second refresh with a spent token
+	// makes a server end the sign-in.
+	refreshes sync.Map
+	// instanceURL is where a person comes back to from a sign-in.
+	instanceURL func(context.Context) (string, error)
 }
 
 // NewService wires the use-cases.
-func NewService(repo Repo, gate Gate, plays Plays, secrets Secrets, dialer Dialer) *Service {
-	return &Service{repo: repo, gate: gate, plays: plays, secrets: secrets, dialer: dialer, now: time.Now, busy: map[string]int{}, restUntil: map[string]time.Time{}}
+func NewService(repo Repo, gate Gate, plays Plays, secrets Secrets, dialer Dialer, instanceURL func(context.Context) (string, error)) *Service {
+	return &Service{repo: repo, gate: gate, plays: plays, secrets: secrets, dialer: dialer, now: time.Now, busy: map[string]int{}, restUntil: map[string]time.Time{},
+		signIns: map[string]signInUnderWay{}, instanceURL: instanceURL}
 }
 
 // ToolView is one tool as the settings page shows it: the newest text, and the one read before when it changed.
@@ -73,6 +82,10 @@ type View struct {
 	LastError   string     `json:"last_error"`
 	CheckedAt   *time.Time `json:"checked_at"`
 	Tools       []ToolView `json:"tools,omitzero"`
+	// SignIn is a server a person signs in to; SignedInBy is who did, empty while nobody is signed in.
+	SignIn     bool       `json:"sign_in"`
+	SignedInBy string     `json:"signed_in_by,omitempty"`
+	SignedInAt *time.Time `json:"signed_in_at,omitempty"`
 }
 
 // Listing is a workspace's servers and which plays list which.
@@ -86,6 +99,12 @@ type Listing struct {
 func view(s *Server, manages bool) View {
 	v := View{ID: s.ID, WorkspaceID: s.WorkspaceID, Name: s.Name, Host: s.Host(), Header: s.Header, HasKey: s.Key != "", Enabled: s.Enabled,
 		Problem: s.Problem(), LeftOut: s.LeftOut, LastError: s.LastError}
+	if s.SignIn != nil {
+		v.SignIn = true
+		if s.SignIn.Grant != nil {
+			v.SignedInBy, v.SignedInAt = s.SignedInBy, &s.SignedInAt
+		}
+	}
 	if !s.CheckedAt.IsZero() {
 		v.CheckedAt = &s.CheckedAt
 	}
@@ -166,15 +185,21 @@ func (s *Service) Create(own identity.OwnDevice, workspaceID string, in CreateIn
 	if err := s.checkReference(ctx, srv.Key); err != nil {
 		return nil, err
 	}
-	offers, err := s.offers(ctx, srv)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %s %w, so nothing was saved", apperrs.ErrInvalid, srv.Name, err)
-	}
 	now := s.now().UTC()
 	srv.ID, srv.WorkspaceID, srv.AddedBy, srv.CreatedAt, srv.UpdatedAt, srv.CheckedAt = ids.New(), workspaceID, actorID(ctx), now, now, now
-	srv.merge(offers)
+	// One with a sign-in lists its tools only to whoever signed in, so it is asked then.
+	if srv.SignIn == nil {
+		offers, err := s.offers(ctx, srv)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s %w, so nothing was saved", apperrs.ErrInvalid, srv.Name, err)
+		}
+		srv.merge(offers)
+	}
 	if err := s.repo.Create(ctx, srv, changed(ChangedEvent{WorkspaceID: workspaceID, ServerID: srv.ID})); err != nil {
 		return nil, err
+	}
+	if srv.SignIn != nil {
+		redact.Learn(srv.SignIn.ClientSecret)
 	}
 	v := view(srv, true)
 	return &v, nil
@@ -216,6 +241,9 @@ func (s *Service) Update(own identity.OwnDevice, id string, p Patch) (*View, err
 	srv, err := s.managed(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if p.Key != nil && srv.SignIn != nil {
+		return nil, fmt.Errorf("%w: %s has a sign-in, not a key", apperrs.ErrInvalid, srv.Name)
 	}
 	if p.Key != nil {
 		key := strings.TrimSpace(*p.Key)
@@ -269,6 +297,9 @@ func (s *Service) Check(own identity.OwnDevice, id string) (*View, error) {
 		return nil, err
 	}
 	offers, failed := s.offers(ctx, srv)
+	if errors.Is(failed, errBusy) {
+		return nil, fmt.Errorf("%w: %s %w", apperrs.ErrConflict, srv.Name, errBusy)
+	}
 	return s.save(ctx, srv, func(now *Server) error {
 		if failed != nil {
 			now.LastError = failed.Error()
@@ -288,7 +319,11 @@ func (s *Service) Delete(own identity.OwnDevice, id string) error {
 	if err != nil {
 		return err
 	}
-	return s.repo.Delete(ctx, srv.ID, changed(ChangedEvent{WorkspaceID: srv.WorkspaceID, ServerID: srv.ID}))
+	if err := s.repo.Delete(ctx, srv.ID, changed(ChangedEvent{WorkspaceID: srv.WorkspaceID, ServerID: srv.ID})); err != nil {
+		return err
+	}
+	s.endSignIn(ctx, srv)
+	return nil
 }
 
 // managed is a server the caller may change; one of a workspace they cannot see is not found.

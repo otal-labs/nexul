@@ -50,6 +50,29 @@ func (r *MCPServersRepo) open(sealed string) (string, error) {
 	return string(plain), nil
 }
 
+func (r *MCPServersRepo) sealSignIn(s *toolservers.Server) (string, error) {
+	if s.SignIn == nil {
+		return "", nil
+	}
+	raw, err := json.Marshal(s.SignIn)
+	if err != nil {
+		return "", fmt.Errorf("encode the sign-in of MCP server %s: %w", s.ID, err)
+	}
+	return r.seal(string(raw))
+}
+
+func (r *MCPServersRepo) openSignIn(row sqlcgen.McpServer) (*toolservers.SignIn, error) {
+	raw, err := r.open(row.SignInSecret)
+	if err != nil || raw == "" {
+		return nil, err
+	}
+	in := &toolservers.SignIn{}
+	if err := json.Unmarshal([]byte(raw), in); err != nil {
+		return nil, fmt.Errorf("decode the sign-in of MCP server %s: %w", row.ID, err)
+	}
+	return in, nil
+}
+
 // Create implements toolservers.Repo.
 func (r *MCPServersRepo) Create(ctx context.Context, s *toolservers.Server, evts ...eventbus.OutboxEvent) error {
 	sealedURL, err := r.seal(s.URL)
@@ -57,6 +80,10 @@ func (r *MCPServersRepo) Create(ctx context.Context, s *toolservers.Server, evts
 		return err
 	}
 	key, err := r.seal(s.Key)
+	if err != nil {
+		return err
+	}
+	signIn, err := r.sealSignIn(s)
 	if err != nil {
 		return err
 	}
@@ -76,7 +103,7 @@ func (r *MCPServersRepo) Create(ctx context.Context, s *toolservers.Server, evts
 		err = classifyWriteErr(q.CreateMCPServer(ctx, sqlcgen.CreateMCPServerParams{
 			ID: s.ID, WorkspaceID: s.WorkspaceID, Name: s.Name, Url: sealedURL, Header: s.Header, Secret: key, Enabled: boolToInt(s.Enabled),
 			Tools: string(tools), LeftOut: int64(s.LeftOut), LastError: s.LastError, CheckedAt: s.CheckedAt.Unix(), AddedBy: s.AddedBy,
-			CreatedAt: s.CreatedAt.Unix(), UpdatedAt: s.UpdatedAt.Unix(),
+			CreatedAt: s.CreatedAt.Unix(), UpdatedAt: s.UpdatedAt.Unix(), SignInSecret: signIn,
 		}))
 		if errors.Is(err, apperrs.ErrConflict) {
 			return fmt.Errorf("%w: this workspace already has an MCP server named %s", apperrs.ErrConflict, s.Name)
@@ -107,13 +134,17 @@ func (r *MCPServersRepo) Update(ctx context.Context, id string, change func(*too
 		if err != nil {
 			return err
 		}
+		signIn, err := r.sealSignIn(s)
+		if err != nil {
+			return err
+		}
 		tools, err := json.Marshal(s.Tools)
 		if err != nil {
 			return fmt.Errorf("encode the tools of %s: %w", s.Name, err)
 		}
 		if _, err := q.UpdateMCPServer(ctx, sqlcgen.UpdateMCPServerParams{
 			Secret: key, Enabled: boolToInt(s.Enabled), Tools: string(tools), LeftOut: int64(s.LeftOut), LastError: s.LastError,
-			CheckedAt: s.CheckedAt.Unix(), UpdatedAt: s.UpdatedAt.Unix(), ID: s.ID,
+			CheckedAt: s.CheckedAt.Unix(), UpdatedAt: s.UpdatedAt.Unix(), SignInSecret: signIn, SignedInBy: s.SignedInBy, SignedInAt: s.SignedInAt.Unix(), ID: s.ID,
 		}); err != nil {
 			return fmt.Errorf("update MCP server %s: %w", id, err)
 		}
@@ -260,6 +291,10 @@ func (r *MCPServersRepo) toServer(row sqlcgen.McpServer) (*toolservers.Server, e
 	if err != nil {
 		return nil, err
 	}
+	signIn, err := r.openSignIn(row)
+	if err != nil {
+		return nil, err
+	}
 	var tools []toolservers.Tool
 	if err := json.Unmarshal([]byte(row.Tools), &tools); err != nil {
 		return nil, fmt.Errorf("decode the tools of MCP server %s: %w", row.ID, err)
@@ -268,5 +303,6 @@ func (r *MCPServersRepo) toServer(row sqlcgen.McpServer) (*toolservers.Server, e
 		ID: row.ID, WorkspaceID: row.WorkspaceID, Name: row.Name, URL: address, Header: row.Header, Key: key, Enabled: row.Enabled != 0, Tools: tools,
 		LeftOut: int(row.LeftOut), LastError: row.LastError, CheckedAt: time.Unix(row.CheckedAt, 0).UTC(), AddedBy: row.AddedBy,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
+		SignIn: signIn, SignedInBy: row.SignedInBy, SignedInAt: time.Unix(row.SignedInAt, 0).UTC(),
 	}, nil
 }

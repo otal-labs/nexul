@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -92,10 +93,14 @@ type Server struct {
 	URL  string
 	// Header carries Key on every request.
 	Header string
-	// Key is the credential or the secret reference naming it; empty for a server that asks for none.
-	Key     string
-	Enabled bool
-	Tools   []Tool
+	// Key is the credential or the secret reference naming it; empty for a server that asks for none or has a sign-in.
+	Key string
+	// SignIn is set for a server a person signs in to in the browser, in place of a key.
+	SignIn     *SignIn
+	SignedInBy string
+	SignedInAt time.Time
+	Enabled    bool
+	Tools      []Tool
 	// LeftOut counts the tools of its last answer that were too large or malformed to keep.
 	LeftOut int
 	// LastError is why the last check failed, "" after one that worked.
@@ -110,6 +115,9 @@ type Server struct {
 func (s *Server) Problem() string {
 	if !s.Enabled {
 		return "is switched off"
+	}
+	if s.SignIn != nil && s.SignIn.Grant == nil {
+		return "needs a person to sign in"
 	}
 	if !slices.ContainsFunc(s.Tools, Tool.Usable) {
 		return "has no tool switched on that a person has looked at"
@@ -234,6 +242,11 @@ type CreateInput struct {
 	Header string `json:"header,omitempty"`
 	// Key is write-only: the key itself or a secret reference such as op://vault/item/field.
 	Key string `json:"key,omitempty"`
+	// SignIn is a server a person signs in to in the browser, once it is saved; it takes no key or header.
+	SignIn bool `json:"sign_in,omitempty"`
+	// ClientID and ClientSecret name the app Nexul is there, for a server that registers none by itself.
+	ClientID     string `json:"client_id,omitempty"`
+	ClientSecret string `json:"client_secret,omitempty"`
 }
 
 func newServer(in CreateInput) (*Server, error) {
@@ -251,7 +264,19 @@ func newServer(in CreateInput) (*Server, error) {
 	if err := checkHeader(s.Header); err != nil {
 		return nil, err
 	}
+	if in.SignIn {
+		return s, s.setSignIn(strings.TrimSpace(in.ClientID), strings.TrimSpace(in.ClientSecret))
+	}
 	return s, checkKey(s.Key)
+}
+
+// setSignIn makes it a server a person signs in to, with nobody signed in yet.
+func (s *Server) setSignIn(clientID, clientSecret string) error {
+	if s.Key != "" || s.Header != authorization || clientID == "" && clientSecret != "" {
+		return fmt.Errorf("%w: a server with a browser sign-in takes no key or header, and a client secret only beside its client ID", apperrs.ErrInvalid)
+	}
+	s.SignIn = &SignIn{ClientID: clientID, ClientSecret: clientSecret}
+	return errors.Join(checkKey(clientID), checkKey(clientSecret))
 }
 
 const authorization = "Authorization"

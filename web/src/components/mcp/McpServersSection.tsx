@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { EmptyRow } from "@/components/EmptyRow";
@@ -7,9 +7,9 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { McpServerForm } from "@/components/mcp/McpServerForm";
 import { McpServerRow } from "@/components/mcp/McpServerRow";
 import { McpToolsDialog } from "@/components/mcp/McpToolsDialog";
-import { useAddMcpServer, useFetchMcpServers } from "@/hooks/McpServerHooks";
+import { useAddMcpServer, useFetchMcpServers, useStartMcpSignIn } from "@/hooks/McpServerHooks";
 import { useFormDialog } from "@/hooks/useFormDialog";
-import { McpServerFormSchema, mcpServerFormValues, type McpServerInput } from "@/models/McpServer";
+import { McpServerFormSchema, mcpServerFormValues, mcpServerInputOf, type McpServerFormData } from "@/models/McpServer";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 // The workspace's MCP servers outside Nexul, which a play ticks in its own settings.
@@ -17,23 +17,38 @@ export const McpServersSection = () => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   const { data, error, isPending } = useFetchMcpServers(workspaceId);
   const add = useAddMcpServer(workspaceId);
+  const signIn = useStartMcpSignIn();
   const { open } = useFormDialog();
-  const [reviewing, setReviewing] = useState<string>();
+  // A person back from a server's sign-in page lands on its tools.
+  const [params, setParams] = useSearchParams();
+  const reviewing = params.get("mcp") ?? undefined;
+  const setReviewing = (id: string | undefined) =>
+    setParams(
+      (now) => {
+        now.delete("mcp");
+        if (id) now.set("mcp", id);
+        return now;
+      },
+      { replace: true },
+    );
   const server = data?.servers.find((s) => s.id === reviewing);
 
   const onAdd = () =>
-    void open<McpServerInput>({
+    void open<McpServerFormData>({
       title: "Add an MCP server",
-      description: "Every play that ticks it acts there as this key's account. What its runs send leaves Nexul, and what it answers reaches the agent as outside text.",
+      description: "Every play that ticks it acts there as one account: the key's, or the one you sign in with. What its runs send leaves Nexul, and what it answers reaches the agent as outside text.",
       schema: McpServerFormSchema,
       okLabel: "Connect",
       formOptions: { defaultValues: mcpServerFormValues },
       form: (
         <McpServerForm
-          onSave={async (input) => {
-            const added = await add.mutateAsync(input);
-            setReviewing(added.id);
-            return added;
+          onSave={async (data) => {
+            const added = await add.mutateAsync(mcpServerInputOf(data));
+            if (!added.sign_in) {
+              setReviewing(added.id);
+              return;
+            }
+            signIn.mutate(added.id);
           }}
         />
       ),
@@ -46,7 +61,7 @@ export const McpServersSection = () => {
           <h2 id="mcp-servers" className="text-base font-semibold">
             MCP servers
           </h2>
-          <p className="text-sm text-muted-foreground">Tools outside Nexul for the plays that tick them. Nexul holds the key and passes each call on.</p>
+          <p className="text-sm text-muted-foreground">Tools outside Nexul for the plays that tick them. Nexul holds the key or sign-in and passes each call on.</p>
         </div>
         <ActionButton permission="plays:servers" verb="add MCP servers" variant="outline" onClick={onAdd}>
           Add server

@@ -21,6 +21,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/mcp-servers/{id}", h.remove)
 	mux.HandleFunc("POST /api/mcp-servers/{id}/check", h.check)
 	mux.HandleFunc("PUT /api/mcp-servers/{id}/tools", h.saveTools)
+	mux.HandleFunc("POST /api/mcp-servers/{id}/sign-in", h.startSignIn)
+	mux.HandleFunc("POST /api/mcp-servers/sign-in", h.finishSignIn)
 	mux.HandleFunc("PUT /api/workspaces/{workspaceID}/mcp-servers/plays/{playID}", h.setPlayServers)
 	return mux
 }
@@ -105,4 +107,27 @@ func (h *Handler) setPlayServers(w http.ResponseWriter, r *http.Request) {
 	}
 	ticks, err := h.svc.SetPlayServers(own, r.PathValue("workspaceID"), r.PathValue("playID"), in.ServerIDs)
 	httpx.Reply(w, http.StatusOK, ticks, err)
+}
+
+func (h *Handler) startSignIn(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, ErrOnOwnDevice)
+	if !ok {
+		return
+	}
+	address, err := h.svc.StartSignIn(own, r.PathValue("id"))
+	httpx.Reply(w, http.StatusOK, map[string]string{"url": address}, err)
+}
+
+func (h *Handler) finishSignIn(w http.ResponseWriter, r *http.Request) {
+	var back SignInBack
+	if err := httpx.DecodeJSON(r, &back); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	own, ok := httpx.OwnDevice(w, r, ErrOnOwnDevice)
+	if !ok {
+		return
+	}
+	v, err := h.svc.FinishSignIn(own, back)
+	httpx.Reply(w, http.StatusOK, v, err)
 }

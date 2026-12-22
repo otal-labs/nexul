@@ -28,17 +28,21 @@ type credential struct {
 }
 
 // credential hides key as it is sent, without its scheme, and as base64, JSON or an address would spell it, and a key
-// inside the server's address. Run transcripts mask the same from here on.
-func (s *Server) credential(key string) credential {
-	parts := []string{key}
+// inside the server's address. Run transcripts mask the same from here on. beside is what else goes with it, such as a
+// sign-in's renewal token.
+func (s *Server) credential(key string, beside ...string) credential {
+	parts := append([]string{key}, beside...)
 	scheme, rest, typed := strings.Cut(key, " ")
 	if rest = strings.TrimSpace(rest); typed {
 		parts = append(parts, rest)
 	}
 	if plain, err := base64.StdEncoding.DecodeString(rest); err == nil && strings.EqualFold(scheme, "Basic") {
-		// Some services take the key as the user name, with no password.
 		user, password, _ := strings.Cut(string(plain), ":")
-		parts = append(parts, string(plain), cmp.Or(password, user))
+		parts = append(parts, string(plain), password)
+		// Some services take the key as the user name, with no password or a stand-in for one.
+		if len(password) < shortestPart {
+			parts = append(parts, user)
+		}
 	}
 	own := len(parts)
 	parts = append(parts, addressSecrets(s.URL)...)
@@ -94,11 +98,17 @@ func addressSecrets(address string) []string {
 	return out
 }
 
-var unbroken = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+var unbroken = regexp.MustCompile(`^[A-Za-z0-9]+$`)
 
-// random is a long unbroken run of small and capital letters and digits, which no slug, word or UUID is.
+// random is whether v, or a part of it between underscores, is a long unbroken run of small and capital letters and
+// digits, which no slug, title or UUID is.
 func random(v string) bool {
-	return len(v) >= shortestRandom && unbroken.MatchString(v) && strings.ContainsAny(v, "0123456789") && strings.ToLower(v) != v && strings.ToUpper(v) != v
+	for part := range strings.SplitSeq(v, "_") {
+		if len(part) >= shortestRandom && unbroken.MatchString(part) && strings.ContainsAny(part, "0123456789") && strings.ToLower(part) != part && strings.ToUpper(part) != part {
+			return true
+		}
+	}
+	return false
 }
 
 // clean hides the credential in what a server says of its tools.
