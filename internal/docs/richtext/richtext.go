@@ -71,10 +71,11 @@ func Normalize(body string) (string, error) {
 
 // ToMarkdown renders a stored body as markdown; a structured body converts, legacy markdown passes through unchanged.
 func ToMarkdown(body string) (string, error) {
-	if !IsStructured(body) {
-		return body, nil
+	doc, err := UnmarshalJSON(body)
+	if err != nil {
+		return body, nil //nolint:nilerr // what doesn't parse is legacy markdown, not a failure
 	}
-	return JSONToMarkdown(body)
+	return docToMarkdown(doc)
 }
 
 // SearchText returns the markdown rendering of a body for FTS indexing; legacy markdown passes through.
@@ -92,12 +93,12 @@ const attachmentPathPrefix = "/api/attachments/"
 // so a cloned body keeps referring to its own copied attachments rather than the source's; a legacy or
 // unstructured body passes through unchanged.
 func RewriteAttachmentRefs(body string, idMap map[string]string) (string, error) {
-	if len(idMap) == 0 || !IsStructured(body) {
+	if len(idMap) == 0 {
 		return body, nil
 	}
 	doc, err := UnmarshalJSON(body)
 	if err != nil {
-		return "", err
+		return body, nil //nolint:nilerr // what doesn't parse is legacy markdown, not a failure
 	}
 	rewriteAttachmentNodes(doc.Content, idMap)
 	return MarshalJSON(doc)
