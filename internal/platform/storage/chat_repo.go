@@ -234,7 +234,7 @@ func (r *ChatRepo) ListConversationsForUser(ctx context.Context, workspaceID, us
 	out := make([]*chat.Conversation, 0, len(rows))
 	for _, row := range rows {
 		c := toConversation(row.Conversation)
-		c.DocTitle = row.DocTitle
+		c.DocTitle, c.TicketProjectID = row.DocTitle, row.TicketProject
 		out = append(out, c)
 	}
 	if err := r.attachParticipants(ctx, out); err != nil {
@@ -802,6 +802,7 @@ func (r *ChatRepo) UnreadCounts(ctx context.Context, workspaceID, userID string)
 	out, cs := make([]chat.UnreadCount, 0, len(rows)), make([]*chat.Conversation, 0, len(rows))
 	for _, row := range rows {
 		c := toConversation(row.Conversation)
+		c.TicketProjectID = row.TicketProject
 		out, cs = append(out, chat.UnreadCount{Conversation: c, Count: int(row.Count)}), append(cs, c)
 	}
 	if err := r.attachParticipants(ctx, cs); err != nil {

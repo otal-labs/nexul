@@ -409,7 +409,7 @@ func TestReadsDeleted_APrivateChannelReachesItsMembersAndTheOwner(t *testing.T) 
 // and nothing else in chat (ADR 0148).
 func TestMember_ReadsPublicChannelsDMsAndOnlyThreadsOfProjectsTheyAreIn(t *testing.T) {
 	f := newPrivateFixture(t)
-	f.s.threads = fakeThreads{hiddenTickets: []string{"ticket-hidden"}, hiddenProjects: []string{"project-hidden"}}
+	f.s.threads = fakeThreads{hiddenTickets: []string{"ticket-hidden"}, hiddenProjects: []string{"project-hidden", "project-of-ticket-hidden"}}
 	dm, err := f.s.CreateDM(as("u-1"), "w-1", "u-1", []string{"u-2"})
 	require.NoError(t, err)
 	var threads []*Conversation

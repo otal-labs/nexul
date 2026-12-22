@@ -333,7 +333,8 @@ func (s *Service) listed(ctx context.Context, userID string, cs []*Conversation)
 // readableThreads answers every doc, ticket, and interview thread in cs, by conversation id: docs:thread on the doc
 // for all doc threads at once, tickets:read through each ticket's project for all ticket threads at once.
 func (s *Service) readableThreads(ctx context.Context, userID string, cs []*Conversation) (map[string]bool, error) {
-	docs, tickets, err := s.threadTargets(ctx, userID, cs)
+	docs := s.threadDocs(ctx, userID, cs)
+	projects, err := s.threadProjects(ctx, cs)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +344,7 @@ func (s *Service) readableThreads(ctx context.Context, userID string, cs []*Conv
 		case c.Kind == KindDocThread:
 			out[c.ID] = docs[c.DocID]
 		case c.Kind == KindTicketThread:
-			out[c.ID] = tickets[c.TicketID]
+			out[c.ID] = projects[c.TicketProjectID]
 		case projectThread(c.Kind):
 			err := s.requireGate(ctx, c)
 			if err != nil && !permissions.Refused(err) {
@@ -355,29 +356,34 @@ func (s *Service) readableThreads(ctx context.Context, userID string, cs []*Conv
 	return out, nil
 }
 
-// threadTargets is which of cs's thread docs userID holds docs:thread on and which thread tickets they read.
-func (s *Service) threadTargets(ctx context.Context, userID string, cs []*Conversation) (docs, tickets map[string]bool, err error) {
-	var docIDs, ticketIDs []string
+// threadDocs is which of cs's thread docs userID holds docs:thread on.
+func (s *Service) threadDocs(ctx context.Context, userID string, cs []*Conversation) map[string]bool {
+	var docIDs []string
 	for _, c := range cs {
 		if c.Kind == KindDocThread {
 			docIDs = append(docIDs, c.DocID)
 		}
-		if c.Kind == KindTicketThread {
-			ticketIDs = append(ticketIDs, c.TicketID)
+	}
+	if s.docAccess == nil || userID == "" || len(docIDs) == 0 {
+		return nil
+	}
+	return s.docAccess.CanDocs(ctx, userID, "", docIDs, permissions.DocsThread)
+}
+
+// threadProjects is which projects of cs's ticket threads the caller reads tickets in, each asked about once.
+func (s *Service) threadProjects(ctx context.Context, cs []*Conversation) (map[string]bool, error) {
+	reads := map[string]bool{}
+	for _, c := range cs {
+		if _, asked := reads[c.TicketProjectID]; asked || c.Kind != KindTicketThread {
+			continue
 		}
+		err := s.threads.RequireProject(ctx, c.TicketProjectID, permissions.TicketsRead)
+		if err != nil && !permissions.Refused(err) {
+			return nil, fmt.Errorf("ticket threads of project %s: %w", c.TicketProjectID, err)
+		}
+		reads[c.TicketProjectID] = err == nil
 	}
-	docs = map[string]bool{}
-	if s.docAccess != nil && userID != "" && len(docIDs) > 0 {
-		docs = s.docAccess.CanDocs(ctx, userID, "", docIDs, permissions.DocsThread)
-	}
-	if len(ticketIDs) == 0 {
-		return docs, nil, nil
-	}
-	tickets, err = s.threads.RequireTickets(ctx, ticketIDs, permissions.TicketsRead)
-	if err != nil {
-		return nil, nil, fmt.Errorf("ticket threads: %w", err)
-	}
-	return docs, tickets, nil
+	return reads, nil
 }
 
 // canThread reports whether userID holds docs:thread on docID; a service with no wired DocAccess fails closed.
