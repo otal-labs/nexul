@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -146,7 +145,7 @@ func (s *Service) CreateRelease(ctx context.Context, projectID, name, date strin
 	if err := s.require(ctx, projectID, permissions.TicketsWrite); err != nil {
 		return nil, err
 	}
-	name, err := releaseName(name)
+	name, err := shownName("release", name, maxReleaseName)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +189,7 @@ func (s *Service) UpdateRelease(ctx context.Context, id string, p ReleasePatch) 
 
 func (p ReleasePatch) apply(r *Release) (err error) {
 	if p.Name != nil {
-		if r.Name, err = releaseName(*p.Name); err != nil {
+		if r.Name, err = shownName("release", *p.Name, maxReleaseName); err != nil {
 			return err
 		}
 	}
@@ -444,17 +443,6 @@ var markdownText = strings.NewReplacer(`\`, `\\`, "[", `\[`, "]", `\]`, "*", `\*
 
 func releaseEvent(ctx context.Context, topic string, r Release, ticketID string) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: ReleaseEvent{Release: r, TicketID: ticketID, ActorID: ActorOf(ctx).UserID}}
-}
-
-func releaseName(name string) (string, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return "", fmt.Errorf("%w: a release needs a name", apperrs.ErrInvalid)
-	}
-	if utf8.RuneCountInString(name) > maxReleaseName {
-		return "", fmt.Errorf("%w: a release's name is at most %d characters", apperrs.ErrInvalid, maxReleaseName)
-	}
-	return name, nil
 }
 
 func releaseDate(date string) (string, error) {

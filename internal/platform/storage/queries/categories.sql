@@ -28,9 +28,6 @@ DELETE FROM categories WHERE id = ?;
 -- name: ReorderCategoryPosition :execrows
 UPDATE categories SET position = ?, updated_at = ? WHERE id = ? AND project_id = ?;
 
--- name: CountCategoryTickets :one
-SELECT COUNT(*) FROM tickets WHERE category_id = ?;
-
 -- name: CategoryCycleClash :many
 -- Read inside the write that sets a cycle's days, so two saves at once cannot both land overlapping cycles.
 SELECT name, starts_on, ends_on FROM categories

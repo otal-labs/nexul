@@ -173,11 +173,8 @@ func (r *ProjectsRepo) Update(ctx context.Context, p *workspace.Project, evts ..
 			Name: p.Name, Prefix: p.Prefix, Icon: string(p.Icon), TestsLocation: string(p.TestsLocation),
 			UpdatedAt: p.UpdatedAt.Unix(), ID: p.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("update project %s: %w", p.ID, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("update project %s: %w", p.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "update project %s", p.ID); err != nil {
+			return err
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
@@ -461,11 +458,8 @@ func (r *ProjectsRepo) MoveTicket(ctx context.Context, ticketID, projectID strin
 		n, err := q.MoveTicketProject(ctx, sqlcgen.MoveTicketProjectParams{
 			ProjectID: nullString(projectID), ID: ticketID,
 		})
-		if err != nil {
-			return fmt.Errorf("move ticket %s to project %s: %w", ticketID, projectID, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("move ticket %s to project %s: %w", ticketID, projectID, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "move ticket %s to project %s", ticketID, projectID); err != nil {
+			return err
 		}
 		// The thread's workspace decides whose automations, webhooks and chat list get its messages.
 		if err := q.MoveTicketThread(ctx, sqlcgen.MoveTicketThreadParams{ProjectID: projectID, TicketID: nullString(ticketID)}); err != nil {

@@ -518,10 +518,6 @@ func (f *fakeCategoryRepo) Reorder(_ context.Context, projectID string, ids []st
 	return nil
 }
 
-func (f *fakeCategoryRepo) CountTickets(_ context.Context, _ string) (int, error) {
-	return 0, nil
-}
-
 func (f *fakeCategoryRepo) SetTicketCategory(_ context.Context, ticketID, _ string, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

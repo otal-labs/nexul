@@ -910,68 +910,48 @@ func (r *TicketsRepo) UpdateType(ctx context.Context, id, typeID string, changes
 	})
 }
 
-// UpdatePerson sets a ticket's developer or tester, enqueueing evts in the same transaction; nobody clears it.
-func (r *TicketsRepo) UpdatePerson(ctx context.Context, id string, role tickets.Role, p tickets.Person, changes []tickets.Change, evts ...eventbus.OutboxEvent) error {
+// changeTicket makes one change to a ticket's row, with its history and events in the same transaction. settled names the
+// value for the merges into the ticket, which have no more say in it once a person set it; empty when they never have.
+func (r *TicketsRepo) changeTicket(ctx context.Context, id, what, settled string, changes []tickets.Change, evts []eventbus.OutboxEvent, write func(q *sqlcgen.Queries, now int64) (int64, error)) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		now := time.Now().Unix()
-		var n int64
-		var err error
-		switch role {
-		case tickets.RoleTester:
-			n, err = q.UpdateTicketTester(ctx, sqlcgen.UpdateTicketTesterParams{Tester: cmp.Or(p.ID, p.Login), UpdatedAt: now, ID: id})
-		default:
-			n, err = q.UpdateTicketDeveloper(ctx, sqlcgen.UpdateTicketDeveloperParams{Developer: cmp.Or(p.ID, p.Login), UpdatedAt: now, ID: id})
+		n, err := write(q, time.Now().Unix())
+		if err := affectedOne(n, classifyWriteErr(err), "update ticket %s %s", id, what); err != nil {
+			return err
 		}
-		if err != nil {
-			return fmt.Errorf("update ticket %s %s: %w", id, role, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("update ticket %s %s: %w", id, role, apperrs.ErrNotFound)
+		if settled != "" {
+			if err := settle(ctx, q, id, settled); err != nil {
+				return err
+			}
 		}
 		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
 			return err
 		}
 		return enqueueTicketsOutbox(ctx, tx, evts)
+	})
+}
+
+// UpdatePerson sets a ticket's developer or tester, enqueueing evts in the same transaction; nobody clears it.
+func (r *TicketsRepo) UpdatePerson(ctx context.Context, id string, role tickets.Role, p tickets.Person, changes []tickets.Change, evts ...eventbus.OutboxEvent) error {
+	return r.changeTicket(ctx, id, string(role), "", changes, evts, func(q *sqlcgen.Queries, now int64) (int64, error) {
+		if role == tickets.RoleTester {
+			return q.UpdateTicketTester(ctx, sqlcgen.UpdateTicketTesterParams{Tester: cmp.Or(p.ID, p.Login), UpdatedAt: now, ID: id})
+		}
+		return q.UpdateTicketDeveloper(ctx, sqlcgen.UpdateTicketDeveloperParams{Developer: cmp.Or(p.ID, p.Login), UpdatedAt: now, ID: id})
 	})
 }
 
 // UpdateDueOn sets a ticket's due date, enqueueing evts in the same transaction; empty clears it.
 func (r *TicketsRepo) UpdateDueOn(ctx context.Context, id, dueOn string, changes []tickets.Change, evts ...eventbus.OutboxEvent) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		q := r.q.WithTx(tx)
-		n, err := q.UpdateTicketDueOn(ctx, sqlcgen.UpdateTicketDueOnParams{DueOn: dueOn, UpdatedAt: time.Now().Unix(), ID: id})
-		if err != nil {
-			return fmt.Errorf("update ticket %s due date: %w", id, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("update ticket %s due date: %w", id, apperrs.ErrNotFound)
-		}
-		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
-			return err
-		}
-		return enqueueTicketsOutbox(ctx, tx, evts)
+	return r.changeTicket(ctx, id, "due date", "", changes, evts, func(q *sqlcgen.Queries, now int64) (int64, error) {
+		return q.UpdateTicketDueOn(ctx, sqlcgen.UpdateTicketDueOnParams{DueOn: dueOn, UpdatedAt: now, ID: id})
 	})
 }
 
 // UpdatePriority sets a ticket's priority, enqueueing evts in the same transaction; PriorityNone clears it.
 func (r *TicketsRepo) UpdatePriority(ctx context.Context, id string, p tickets.Priority, changes []tickets.Change, evts ...eventbus.OutboxEvent) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		q := r.q.WithTx(tx)
-		n, err := q.UpdateTicketPriority(ctx, sqlcgen.UpdateTicketPriorityParams{Priority: int64(p.Rank()), UpdatedAt: time.Now().Unix(), ID: id})
-		if err != nil {
-			return fmt.Errorf("update ticket %s priority: %w", id, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("update ticket %s priority: %w", id, apperrs.ErrNotFound)
-		}
-		if err := settle(ctx, q, id, settledPriority); err != nil {
-			return err
-		}
-		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
-			return err
-		}
-		return enqueueTicketsOutbox(ctx, tx, evts)
+	return r.changeTicket(ctx, id, "priority", settledPriority, changes, evts, func(q *sqlcgen.Queries, now int64) (int64, error) {
+		return q.UpdateTicketPriority(ctx, sqlcgen.UpdateTicketPriorityParams{Priority: int64(p.Rank()), UpdatedAt: now, ID: id})
 	})
 }
 
@@ -1051,24 +1031,8 @@ func savedSince(ctx context.Context, q *sqlcgen.Queries, id string, guard ticket
 
 // UpdateDoc sets or clears a ticket's source doc, enqueueing the events in the same transaction.
 func (r *TicketsRepo) UpdateDoc(ctx context.Context, id, docID string, changes []tickets.Change, evts ...eventbus.OutboxEvent) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		q := r.q.WithTx(tx)
-		n, err := q.UpdateTicketDoc(ctx, sqlcgen.UpdateTicketDocParams{
-			DocID: sql.NullString{String: docID, Valid: docID != ""}, UpdatedAt: time.Now().Unix(), ID: id,
-		})
-		if err != nil {
-			return fmt.Errorf("update ticket %s doc: %w", id, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("update ticket %s doc: %w", id, apperrs.ErrNotFound)
-		}
-		if err := settle(ctx, q, id, settledDoc); err != nil {
-			return err
-		}
-		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
-			return err
-		}
-		return enqueueTicketsOutbox(ctx, tx, evts)
+	return r.changeTicket(ctx, id, "doc", settledDoc, changes, evts, func(q *sqlcgen.Queries, now int64) (int64, error) {
+		return q.UpdateTicketDoc(ctx, sqlcgen.UpdateTicketDocParams{DocID: sql.NullString{String: docID, Valid: docID != ""}, UpdatedAt: now, ID: id})
 	})
 }
 

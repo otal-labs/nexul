@@ -1400,19 +1400,7 @@ func (s *Service) currentPRState(ctx context.Context, ref PRRef) PRState {
 
 // LinkBranch allows a branch to link to multiple tickets; a duplicate link is a no-op.
 func (s *Service) LinkBranch(ctx context.Context, id, owner, repo, branch string) error {
-	if strings.TrimSpace(id) == "" {
-		return fmt.Errorf("%w: ticket id is required", apperrs.ErrInvalid)
-	}
-	if strings.TrimSpace(owner) == "" || strings.TrimSpace(repo) == "" || strings.TrimSpace(branch) == "" {
-		return fmt.Errorf("%w: branch link is incomplete", apperrs.ErrInvalid)
-	}
-	if _, err := s.load(ctx, id, permissions.TicketsWrite); err != nil {
-		return fmt.Errorf("link branch to ticket %s: %w", id, err)
-	}
-	if err := s.repo.LinkBranch(ctx, id, BranchLink{Owner: owner, Repo: repo, Branch: branch}); err != nil {
-		return fmt.Errorf("link branch to ticket %s: %w", id, err)
-	}
-	return nil
+	return s.changeBranch(ctx, id, "link branch to", BranchLink{Owner: owner, Repo: repo, Branch: branch}, s.repo.LinkBranch)
 }
 
 // UnlinkPR removes a PR's link to the ticket; a link that is not there is a no-op. A later PR event that still
@@ -1468,17 +1456,21 @@ func (s *Service) unfinishWithoutMergedPR(ctx context.Context, t *Ticket) error 
 
 // UnlinkBranch removes a branch's link to the ticket; a link that is not there is a no-op.
 func (s *Service) UnlinkBranch(ctx context.Context, id, owner, repo, branch string) error {
+	return s.changeBranch(ctx, id, "unlink branch from", BranchLink{Owner: owner, Repo: repo, Branch: branch}, s.repo.UnlinkBranch)
+}
+
+func (s *Service) changeBranch(ctx context.Context, id, doing string, l BranchLink, write func(context.Context, string, BranchLink) error) error {
 	if strings.TrimSpace(id) == "" {
 		return fmt.Errorf("%w: ticket id is required", apperrs.ErrInvalid)
 	}
-	if strings.TrimSpace(owner) == "" || strings.TrimSpace(repo) == "" || strings.TrimSpace(branch) == "" {
+	if strings.TrimSpace(l.Owner) == "" || strings.TrimSpace(l.Repo) == "" || strings.TrimSpace(l.Branch) == "" {
 		return fmt.Errorf("%w: branch link is incomplete", apperrs.ErrInvalid)
 	}
 	if _, err := s.load(ctx, id, permissions.TicketsWrite); err != nil {
-		return fmt.Errorf("unlink branch from ticket %s: %w", id, err)
+		return fmt.Errorf("%s ticket %s: %w", doing, id, err)
 	}
-	if err := s.repo.UnlinkBranch(ctx, id, BranchLink{Owner: owner, Repo: repo, Branch: branch}); err != nil {
-		return fmt.Errorf("unlink branch from ticket %s: %w", id, err)
+	if err := write(ctx, id, l); err != nil {
+		return fmt.Errorf("%s ticket %s: %w", doing, id, err)
 	}
 	return nil
 }
