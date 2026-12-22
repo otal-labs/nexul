@@ -8,6 +8,7 @@ import { DocGroupSection } from "@/components/doc/DocGroupSection";
 import { groupDocs } from "@/components/doc/docGroups";
 import { DocListMenu } from "@/components/doc/DocListMenu";
 import { DocTrashLink } from "@/components/doc/DocTrashLink";
+import { formatShortAgo } from "@/components/doc/docTime";
 import { docMatches, overviewLists } from "@/components/doc/docsOverviewLists";
 import { NewDocFolderButton } from "@/components/doc/NewDocFolderButton";
 import { EmptyState } from "@/components/EmptyState";
@@ -63,7 +64,11 @@ export const DocsListPane = ({ docs, project, selectedId, search, onSearch }: Do
   const token = projectToken(project);
   // Below 1024 the list is the whole page, so the docs a play holds lead it, wherever their folder is.
   const states = useDocRunStates(project.id, openable.map((doc) => doc.id));
-  const shared = { menuOf, runStates: new Map(openable.map((doc, i) => [doc.id, states[i]])) };
+  const shared = {
+    menuOf,
+    runStates: new Map(openable.map((doc, i) => [doc.id, states[i]])),
+    agoOf: (doc: DocListItem) => formatShortAgo(sortBy === "created_at" ? doc.created_at : doc.updated_at),
+  };
   const attention = overviewLists(openable, states).attention.map((item) => item.doc);
   const expandFolder = useDocFolderStore((s) => s.expand);
   const selectedFolderIds = folderChain(folders ?? [], docs.find((doc) => doc.id === selectedId)?.folder_id ?? "")

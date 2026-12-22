@@ -118,3 +118,14 @@ describe("formatDateParts", () => {
     expect(formatDateParts(new Date(2026, 8, 29), options, "en-US")).toBe("Sep 29");
   });
 });
+
+// A formatter keeps the zone it was made in, and one is kept for the life of the tab.
+it("words a date in the zone the device is in now, after a move to another one", () => {
+  const evening = new Date("2026-08-14T20:00:00Z");
+  const words = () => formatDateParts(evening, { day: "numeric", month: "short" }, "en-GB");
+  vi.stubEnv("TZ", "UTC");
+  expect(words()).toBe("14 Aug");
+  vi.stubEnv("TZ", "Asia/Tokyo");
+  expect(words()).toBe("15 Aug");
+  vi.unstubAllEnvs();
+});

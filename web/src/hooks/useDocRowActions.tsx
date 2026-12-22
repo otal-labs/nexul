@@ -25,6 +25,8 @@ export type DocRowMenuOf = (doc: DocListItem, selected: boolean) => RowMenu;
 export interface DocRowsShared {
   menuOf: DocRowMenuOf;
   runStates: Map<string, TrailState | undefined>;
+  /** The row's time as text. Worked out by the list, so every row's is right each time the list draws, and one whose text is the same doesn't draw again. */
+  agoOf: (doc: DocListItem) => string;
 }
 
 const GATED = ["lock", "archive", "moveTo", "onClone", "onDelete"] as const;

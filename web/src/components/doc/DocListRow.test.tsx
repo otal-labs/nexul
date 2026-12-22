@@ -39,7 +39,7 @@ const mockApi = (active: Record<string, string>) =>
 // The pane reads every row's run in one go and hands each its own.
 const Row = ({ doc }: { doc: DocListItem }) => {
   const [state] = useDocRunStates("p-1", [doc.id]);
-  return <DocListRow doc={doc} projectToken="p" selected={false} menuOf={() => ({})} runState={state} />;
+  return <DocListRow doc={doc} projectToken="p" selected={false} menuOf={() => ({})} runState={state} ago="now" />;
 };
 
 const renderRow = (d: DocListItem) => {

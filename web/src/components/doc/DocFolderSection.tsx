@@ -41,7 +41,7 @@ export const DocFolderSection = ({ group, projectToken, selectedId, shared, forc
         <SortableContext items={sortable ? group.docs.map((doc) => doc.id) : NONE} strategy={verticalListSortingStrategy}>
           <EnterList>
             {group.docs.map((doc) => (
-              <DocListRow key={doc.id} doc={doc} projectToken={projectToken} selected={doc.id === selectedId} menuOf={shared.menuOf} runState={shared.runStates.get(doc.id)} listed />
+              <DocListRow key={doc.id} doc={doc} projectToken={projectToken} selected={doc.id === selectedId} menuOf={shared.menuOf} runState={shared.runStates.get(doc.id)} ago={shared.agoOf(doc)} listed />
             ))}
           </EnterList>
         </SortableContext>

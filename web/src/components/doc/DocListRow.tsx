@@ -6,7 +6,6 @@ import type { TrailState } from "@nexul/client-core/trail";
 
 import type { DocDragItem } from "@/components/doc/docDrag";
 import { DocStateIcon } from "@/components/doc/DocStateIcon";
-import { formatShortAgo } from "@/components/doc/docTime";
 import { ListPaneRow } from "@/components/listpane/ListPaneRow";
 import { docQuery } from "@/hooks/DocHooks";
 import { useHoverPrefetch } from "@/hooks/useHoverPrefetch";
@@ -24,12 +23,13 @@ interface DocListRowProps {
   selected: boolean;
   menuOf: DocRowMenuOf;
   runState: TrailState | undefined;
+  ago: string;
   /** Set on a folder's own rows, which the manual sort drags along the list; a pinned row is that doc listed twice. */
   listed?: boolean;
 }
 
 // One per doc, so it draws again only when something of its own changed. One line: the state slot, the title, then the lock and the time the list is sorted by.
-export const DocListRow = memo(({ doc, projectToken, selected, menuOf, runState, listed = false }: DocListRowProps) => {
+export const DocListRow = memo(({ doc, projectToken, selected, menuOf, runState, ago, listed = false }: DocListRowProps) => {
   const menu = menuOf(doc, selected);
   const wsPath = useWorkspacePath();
   const sortBy = useDocSortStore((s) => s.sortBy);
@@ -54,7 +54,7 @@ export const DocListRow = memo(({ doc, projectToken, selected, menuOf, runState,
       leading={<DocStateIcon runState={runState} locked={!!doc.locked} questionsClosed={!!doc.clarification_closed} className="ml-5" />}
       meta={
         <span title={`${timeField === "created_at" ? "Created" : "Edited"} ${formatFullTime(doc[timeField])}`} className="font-mono text-micro text-muted-foreground tabular-nums">
-          {formatShortAgo(doc[timeField])}
+          {ago}
         </span>
       }
       selected={selected}

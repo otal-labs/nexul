@@ -19,7 +19,7 @@ const group = (projectId: string): DocFolderGroup => ({
   folders: [],
 });
 
-const shared = { menuOf: () => ({}), runStates: new Map() };
+const shared = { menuOf: () => ({}), runStates: new Map(), agoOf: () => "" };
 
 const savedCollapsed = () => JSON.parse(localStorage.getItem("doc-folders-collapsed") ?? "{}").state?.collapsed;
 

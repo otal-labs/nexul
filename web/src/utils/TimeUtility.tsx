@@ -3,9 +3,11 @@ const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
 // Building a formatter costs far more than using one, and a long list formats a date per row; the app has a handful of shapes.
+// One keeps the time zone it was made in, so the zone's offset is part of its key: a tab left open through a move to
+// another zone gets new ones.
 const formatters = new Map<string, Intl.DateTimeFormat>();
-const formatterFor = (options: Intl.DateTimeFormatOptions, locale?: string): Intl.DateTimeFormat => {
-  const key = JSON.stringify([locale, options]);
+const formatterFor = (date: Date, options: Intl.DateTimeFormatOptions, locale?: string): Intl.DateTimeFormat => {
+  const key = JSON.stringify([date.getTimezoneOffset(), locale, options]);
   const known = formatters.get(key) ?? new Intl.DateTimeFormat(locale, options);
   formatters.set(key, known);
   return known;
@@ -13,7 +15,7 @@ const formatterFor = (options: Intl.DateTimeFormatOptions, locale?: string): Int
 
 // en-GB writes September "Sept", four letters where every other month has three; it is cut back so a column of dates keeps one width.
 export const formatDateParts = (date: Date, options: Intl.DateTimeFormatOptions, locale?: string): string =>
-  formatterFor(options, locale)
+  formatterFor(date, options, locale)
     .formatToParts(date)
     .map((part) => (part.type === "month" && part.value === "Sept" ? "Sep" : part.value))
     .join("");
