@@ -95,7 +95,7 @@ func (s *Service) QuestionAsker(ctx context.Context, conversationID, requestID s
 	return s.repo.QuestionAsker(ctx, conversationID, requestID)
 }
 
-// ListMessagesSince returns non-deleted messages created strictly after since, oldest-first.
+// ListMessagesSince returns non-deleted messages created after since or stored after those the Agent was last sent, oldest-first.
 func (s *Service) ListMessagesSince(ctx context.Context, conversationID string, since time.Time) ([]*Message, error) {
 	conversationID = strings.TrimSpace(conversationID)
 	if conversationID == "" {

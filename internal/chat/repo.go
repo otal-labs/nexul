@@ -81,8 +81,8 @@ type Repo interface {
 
 	// SetAgentThread is set on the first agent turn, and again if the backend transparently recreates a gone thread.
 	SetAgentThread(ctx context.Context, conversationID, threadID string) error
-	// SetAgentSyncedAt is set once a turn's prompt reaches the harness, so the next mention only sends what's new.
-	SetAgentSyncedAt(ctx context.Context, conversationID string, at time.Time) error
+	// SetAgentSynced notes the messages a prompt held, set once a turn's prompt reaches the harness, so the next mention only sends what's new.
+	SetAgentSynced(ctx context.Context, conversationID string, at time.Time, held []string) error
 	// SetAgentSeen records the newest harness turn Nexul saw end on the conversation's agent thread.
 	SetAgentSeen(ctx context.Context, conversationID, marker string) error
 	// GetConversationByAgentThread is the conversation whose agent thread is threadID; ErrNotFound for none.
@@ -100,7 +100,7 @@ type Repo interface {
 	PageLiveMessages(ctx context.Context, conversationID string, w paging.Window) ([]*Message, int, error)
 	// ListNotes returns a conversation's notes that are not deleted, newest first.
 	ListNotes(ctx context.Context, conversationID string) ([]*Message, error)
-	// ListMessagesSince returns only messages newer than since, for agent turn context of what's new.
+	// ListMessagesSince returns only messages newer than since or stored after those the last prompt held, for agent turn context of what's new.
 	ListMessagesSince(ctx context.Context, conversationID string, since time.Time) ([]*Message, error)
 	// QuestionAsker is who the Agent question requestID was asked for, from its card; ErrNotFound for none.
 	QuestionAsker(ctx context.Context, conversationID, requestID string) (string, error)

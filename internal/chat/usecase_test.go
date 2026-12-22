@@ -430,7 +430,7 @@ func (f *fakeRepo) SetAgentThread(_ context.Context, conversationID, threadID st
 	return nil
 }
 
-func (f *fakeRepo) SetAgentSyncedAt(_ context.Context, conversationID string, at time.Time) error {
+func (f *fakeRepo) SetAgentSynced(_ context.Context, conversationID string, at time.Time, _ []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	c, ok := f.conversations[conversationID]
@@ -1603,7 +1603,7 @@ func TestAgentThreadAndSyncTracking(t *testing.T) {
 	assert.Equal(t, "thread-1", repo.conversations[c.ID].AgentThreadID)
 
 	syncedAt := fixedNow.Add(time.Hour)
-	require.NoError(t, s.MarkAgentSynced(context.Background(), c.ID, syncedAt))
+	require.NoError(t, s.MarkAgentSynced(context.Background(), c.ID, syncedAt, nil))
 	assert.True(t, repo.conversations[c.ID].AgentSyncedAt.Equal(syncedAt))
 
 	require.Error(t, s.SetAgentThread(context.Background(), "", "thread-1"))

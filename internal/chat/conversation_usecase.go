@@ -529,13 +529,13 @@ func (s *Service) SetAgentThread(ctx context.Context, conversationID, threadID s
 	return nil
 }
 
-// MarkAgentSynced advances how far a conversation's history was sent as turn context.
-func (s *Service) MarkAgentSynced(ctx context.Context, conversationID string, at time.Time) error {
+// MarkAgentSynced notes the messages held as sent as turn context, the newest of them made at at.
+func (s *Service) MarkAgentSynced(ctx context.Context, conversationID string, at time.Time, held []string) error {
 	conversationID = strings.TrimSpace(conversationID)
 	if conversationID == "" {
 		return fmt.Errorf("%w: conversation id is required", apperrs.ErrInvalid)
 	}
-	if err := s.repo.SetAgentSyncedAt(ctx, conversationID, at.UTC()); err != nil {
+	if err := s.repo.SetAgentSynced(ctx, conversationID, at.UTC(), held); err != nil {
 		return fmt.Errorf("mark agent synced for conversation %s: %w", conversationID, err)
 	}
 	return nil

@@ -868,7 +868,7 @@ func (a *agentConvs) QuestionAsker(context.Context, string, string) (string, err
 	return "", apperrs.ErrNotFound
 }
 
-func (a *agentConvs) MarkSynced(context.Context, string, time.Time) error { return nil }
+func (a *agentConvs) MarkSynced(context.Context, string, time.Time, []string) error { return nil }
 
 func (a *agentConvs) PostAgentReply(_ context.Context, _, _, body string, _ []harness.Handoff) (string, error) {
 	a.mu.Lock()

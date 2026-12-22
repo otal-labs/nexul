@@ -103,7 +103,19 @@ INSERT INTO messages (id, conversation_id, author_id, author_kind, author_name, 
 UPDATE conversations SET agent_thread_id = ? WHERE id = ?;
 
 -- name: SetAgentSyncedAt :execrows
-UPDATE conversations SET agent_synced_at = ? WHERE id = ?;
+-- Never back: of two turns that start together, the one that read less may be noted last.
+UPDATE conversations SET agent_synced_at = MAX(agent_synced_at, CAST(sqlc.arg(at) AS INTEGER)) WHERE id = sqlc.arg(id);
+
+-- name: RecordAgentPrompt :exec
+-- Notes the last of the messages a prompt held, by commit order; receipts is the conversation's own prefix of event_id.
+INSERT OR IGNORE INTO processed_events (event_id, processed_at)
+SELECT CAST(sqlc.arg(receipts) AS TEXT) || m.id, sqlc.arg(kept_until) FROM messages AS m
+WHERE m.id IN (SELECT value FROM json_each(sqlc.arg(held))) ORDER BY m.rowid DESC LIMIT 1;
+
+-- name: DropOlderAgentPrompts :exec
+DELETE FROM processed_events WHERE processed_events.event_id > sqlc.arg(receipts) AND processed_events.event_id < sqlc.arg(receipts_end)
+  AND processed_events.event_id <> (SELECT p.event_id FROM processed_events AS p JOIN messages AS m ON m.id = substr(p.event_id, length(CAST(sqlc.arg(receipts) AS TEXT)) + 1)
+    WHERE p.event_id > sqlc.arg(receipts) AND p.event_id < sqlc.arg(receipts_end) ORDER BY m.rowid DESC LIMIT 1);
 
 -- name: SetAgentSeen :execrows
 UPDATE conversations SET agent_seen = ? WHERE id = ?;
@@ -139,7 +151,12 @@ WHERE conversation_id = sqlc.arg(conversation_id) AND author_kind = 'agent' AND 
 ORDER BY created_at DESC LIMIT 1;
 
 -- name: ListMessagesSince :many
-SELECT * FROM messages WHERE conversation_id = ? AND deleted_at IS NULL AND created_at > ? ORDER BY created_at, rowid;
+-- A message is stored to the second and may commit after a later one, so what committed after the last prompt's newest
+-- message is new too; with no receipt yet, only what is strictly later is. The day keeps the read off the whole conversation.
+SELECT h.* FROM messages AS h WHERE h.conversation_id = sqlc.arg(conversation_id) AND h.deleted_at IS NULL
+  AND h.created_at > sqlc.arg(since) - 86400 AND (h.created_at > sqlc.arg(since) OR h.rowid > (SELECT m.rowid FROM processed_events AS p JOIN messages AS m ON m.id = substr(p.event_id, length(CAST(sqlc.arg(receipts) AS TEXT)) + 1)
+    WHERE p.event_id > sqlc.arg(receipts) AND p.event_id < sqlc.arg(receipts_end)))
+ORDER BY h.created_at, h.rowid;
 
 -- name: UpdateMessage :execrows
 -- A deleted message takes no edit, so one sent beside its delete never writes the text back.

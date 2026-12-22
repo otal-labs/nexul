@@ -72,7 +72,7 @@ func (a agentConversations) MessagesSince(ctx context.Context, conversationID st
 	}
 	out := make([]agent.ConversationMessage, len(ms))
 	for i, m := range ms {
-		out[i] = agent.ConversationMessage{AuthorID: m.AuthorID, AuthorKind: string(m.AuthorKind), Body: m.Body, CreatedAt: m.CreatedAt, Via: m.Via, AuthorName: m.AuthorName}
+		out[i] = agent.ConversationMessage{ID: m.ID, AuthorID: m.AuthorID, AuthorKind: string(m.AuthorKind), Body: m.Body, CreatedAt: m.CreatedAt, Via: m.Via, AuthorName: m.AuthorName}
 		if f, ok := files[m.AttachmentID]; ok {
 			out[i].Note = &agent.NoteFile{Name: f.Name, Markdown: f.Markdown}
 		}
@@ -88,8 +88,8 @@ func (a agentConversations) SetThread(ctx context.Context, conversationID, threa
 	return a.svc.SetAgentThread(ctx, conversationID, threadID)
 }
 
-func (a agentConversations) MarkSynced(ctx context.Context, conversationID string, at time.Time) error {
-	return a.svc.MarkAgentSynced(ctx, conversationID, at)
+func (a agentConversations) MarkSynced(ctx context.Context, conversationID string, at time.Time, held []string) error {
+	return a.svc.MarkAgentSynced(ctx, conversationID, at, held)
 }
 
 func (a agentConversations) PostAgentReply(ctx context.Context, conversationID, viaUserID, body string, handoffs []harness.Handoff) (string, error) {

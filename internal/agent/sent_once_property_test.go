@@ -37,7 +37,7 @@ type heldTurn struct {
 func newSentOnceWorld() *sentOnceWorld {
 	w := &sentOnceWorld{started: make(chan chan harness.Update, 1)}
 	w.conv = newFakeConversations(Conversation{ID: "conv-1", IsTicketThread: true, TicketID: "t-1"})
-	w.conv.now = w.tick
+	w.conv.now = w.now
 	client := &harnesstest.Client{StartTurnFn: func(_ context.Context, target harness.Target, _ string, prompts harness.TurnPrompts) (harness.StartResult, error) {
 		if w.refuses {
 			return harness.StartResult{}, errors.New("the provider is unreachable")
@@ -52,20 +52,20 @@ func newSentOnceWorld() *sentOnceWorld {
 		return harness.StartResult{SessionID: "thread-1", Updates: updates, PromptSent: true}, nil
 	}}
 	w.svc = NewService(Config{Conversations: w.conv, Targets: &fakeTargets{target: testTarget()}, Harnesses: harnesstest.Registry(client),
-		Tickets: &fakeTickets{ticket: Ticket{ProjectID: "proj-1", Key: "NEX-1", Title: "Login broken"}}, Live: &fakeLive{}, Now: w.tick})
+		Tickets: &fakeTickets{ticket: Ticket{ProjectID: "proj-1", Key: "NEX-1", Title: "Login broken"}}, Live: &fakeLive{}, Now: w.now})
 	return w
 }
 
-// tick is a clock a second later each time it is read; a message is stored to the second.
-func (w *sentOnceWorld) tick() time.Time {
-	return time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC).Add(time.Duration(w.clock.Add(1)) * time.Second)
+// now is a clock that moves only when the case says so, since a message is stored to the second and several can share one.
+func (w *sentOnceWorld) now() time.Time {
+	return time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC).Add(time.Duration(w.clock.Load()) * time.Second)
 }
 
 func (w *sentOnceWorld) post(author, text string) string {
 	body := fmt.Sprintf("%s number %03d", text, len(w.posted))
 	w.conv.mu.Lock()
 	defer w.conv.mu.Unlock()
-	w.conv.history = append(w.conv.history, ConversationMessage{AuthorID: author, AuthorKind: "user", Body: body, CreatedAt: w.tick()})
+	w.conv.history = append(w.conv.history, ConversationMessage{AuthorID: author, AuthorKind: "user", Body: body, CreatedAt: w.now()})
 	w.posted = append(w.posted, body)
 	return body
 }
@@ -102,8 +102,10 @@ func (w *sentOnceWorld) end(at int) {
 func TestRunTurn_AnyOverlapOfMentionsAndTurns_SendsEachMessageOnce(t *testing.T) {
 	rapid.Check(t, func(rt *rapid.T) {
 		w := newSentOnceWorld()
-		for _, step := range rapid.SliceOfN(rapid.SampledFrom([]string{"post", "mention", "refused", "end"}), 1, 12).Draw(rt, "steps") {
+		for _, step := range rapid.SliceOfN(rapid.SampledFrom([]string{"post", "mention", "refused", "end", "a second passes"}), 1, 12).Draw(rt, "steps") {
 			switch step {
+			case "a second passes":
+				w.clock.Add(1)
 			case "post":
 				w.post("u-2", "a note")
 			case "mention", "refused":
