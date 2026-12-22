@@ -94,9 +94,11 @@ const holdingWorkspaces = (client: QueryClient, conversationId: string) =>
 
 // Threads the workspace's list leaves out: a conversation's kind never changes, so one refetch without it settles that,
 // unless the list was still first loading, when a refetch joins that older request and can miss a new conversation.
-const unlisted = new Set<string>();
+const unlistedIn = new WeakMap<QueryClient, Set<string>>();
 
 const refetchForUnheld = async (client: QueryClient, workspaceId: string, conversationId: string) => {
+  const unlisted = unlistedIn.get(client) ?? new Set<string>();
+  unlistedIn.set(client, unlisted);
   if (unlisted.has(conversationId)) return refetchUnread(client, [workspaceId]);
   const loaded = client.getQueryData([getChatConversationsKey, workspaceId]) !== undefined;
   await refetchWorkspace(client, workspaceId);
