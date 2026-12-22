@@ -150,6 +150,18 @@ func TestShellExecutor_Checkout_AKilledGitNeverBlocksTheNextBuild(t *testing.T) 
 	}
 }
 
+func TestShellExecutor_Checkout_AStackPointedAtAnotherRepositoryBuildsThatOne(t *testing.T) {
+	h := newGitHost(t)
+	require.NoError(t, h.build(t.Context()))
+	h.git(filepath.Dir(h.src), "clone", "--quiet", h.src, "web.git")
+	h.src = filepath.Join(filepath.Dir(h.src), "web.git")
+	h.commit("the other one")
+	h.req.Repo = "acme/web"
+
+	require.NoError(t, h.build(t.Context()))
+	h.requireCheckedOut("the other one")
+}
+
 // A cancelled job still stops its git for a moment, in the checkout the next job of the stack works in.
 func TestClient_startJob_TheNextJobWaitsForTheCancelledOneToReturn(t *testing.T) {
 	stopped, release := make(chan struct{}), make(chan struct{})
