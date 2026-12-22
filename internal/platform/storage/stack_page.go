@@ -9,11 +9,14 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/paging"
 )
 
+// ownerRoles are the roles that may own a stack s: its own workspace's.
+const ownerRoles = `(SELECT r.id, r.name FROM roles r JOIN projects pj ON pj.workspace_id = r.workspace_id WHERE pj.id = s.project_id)`
+
 // passes is the condition a stack s meets to pass each scorecard rule, the same records ListStackCatalog reads; the
 // runbook rule's placeholder binds the docs the caller may open.
 var passes = map[deploy.ScorecardRule]string{
 	deploy.RuleOwner: `EXISTS (SELECT 1 FROM stack_ownership o WHERE o.stack_id = s.id
-		AND (o.owner_id <> '' OR o.owner_role_id IN (SELECT id FROM roles)))`,
+		AND (o.owner_id <> '' OR o.owner_role_id IN (SELECT id FROM ` + ownerRoles + `)))`,
 	deploy.RuleRunbook: `EXISTS (SELECT 1 FROM stack_runbooks r JOIN docs d ON d.id = r.doc_id WHERE r.stack_id = s.id
 		AND d.project_id = s.project_id AND d.archived = 0 AND d.deleted_at IS NULL AND r.doc_id IN (SELECT value FROM json_each(?)))`,
 	deploy.RuleHealthCheck:  `EXISTS (SELECT 1 FROM stack_checks c WHERE c.stack_id = s.id AND c.enabled = 1)`,
@@ -64,7 +67,7 @@ func filteredStacks(f deploy.StackFilter, scope deploy.DeployScope) pageQuery {
 	q := reachedStacks(f, scope)
 	if f.Query != "" {
 		q.where(`(instr(lower(s.name), lower(?)) > 0 OR instr(lower(s.build_repo_owner || '/' || s.build_repo_name), lower(?)) > 0
-			OR EXISTS (SELECT 1 FROM stack_ownership o LEFT JOIN users u ON u.id = o.owner_id LEFT JOIN roles ro ON ro.id = o.owner_role_id
+			OR EXISTS (SELECT 1 FROM stack_ownership o LEFT JOIN users u ON u.id = o.owner_id LEFT JOIN `+ownerRoles+` ro ON ro.id = o.owner_role_id
 				WHERE o.stack_id = s.id AND instr(lower(COALESCE(u.login, ro.name, '')), lower(?)) > 0))`, f.Query, f.Query, f.Query)
 	}
 	if f.Health != "" {
