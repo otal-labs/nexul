@@ -567,8 +567,9 @@ func TestService_RepairExposure(t *testing.T) {
 		err     error
 	}{
 		"its container runs":                           {change: func(*fakeContainerLookup) {}, service: "whoami-app"},
+		"a row from before containers were recorded":   {change: func(*fakeContainerLookup) {}, service: "whoami-app-web-1"},
 		"its container is gone":                        {change: gone, service: "whoami-app-web-1"},
-		"its container never ran":                      {change: func(c *fakeContainerLookup) { c.byID["c-whoami"].NeverRan = true }, service: "whoami-app-web-1"},
+		"its container is a placeholder":               {change: func(c *fakeContainerLookup) { c.byID["c-whoami"].Placeholder = true }, service: "whoami-app-web-1"},
 		"gone, and the stack moved to another machine": {change: func(c *fakeContainerLookup) { gone(c); c.byStackID["s-whoami"].Machine = "host2" }, service: "whoami-app", err: apperrs.ErrInvalid},
 		"gone, and nobody knows for what":              {change: func(c *fakeContainerLookup) { gone(c); delete(c.byStackID, "s-whoami") }, service: "whoami-app", err: apperrs.ErrNotFound},
 	} {
@@ -579,6 +580,10 @@ func TestService_RepairExposure(t *testing.T) {
 			require.NoError(t, err)
 			containers.byStackID["s-whoami"] = &ExposureTarget{ContainerID: "c-web", Name: "whoami-app-web-1", StackID: "s-whoami", Machine: "host1", Running: true}
 			tt.change(containers)
+			if name == "a row from before containers were recorded" {
+				e.ServiceID = ""
+				require.NoError(t, repo.SaveExposure(t.Context(), *e))
+			}
 
 			require.ErrorIs(t, s.RepairExposure(t.Context(), e, "s-whoami"), tt.err)
 

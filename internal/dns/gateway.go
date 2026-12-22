@@ -116,8 +116,8 @@ type ExposureTarget struct {
 	// Running reports whether the container is currently up, so CreateExposure knows whether to ask the
 	// runner to join networks immediately or leave it for the stack's next deploy.
 	Running bool
-	// NeverRan is that no runner has reported the container yet.
-	NeverRan bool
+	// Placeholder is that no such container runs: it stands for whatever a compose stack made without its services starts.
+	Placeholder bool
 }
 
 // ContainerLookup is the deploy seam resolving the container an exposure targets or a gateway's own backing

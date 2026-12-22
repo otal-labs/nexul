@@ -149,7 +149,7 @@ func runningTargets(stack *deploy.Stack, containers []*deploy.Container, e deplo
 		if reported {
 			t.Name, t.Networks = o.ContainerName, observedNetworkNames(o)
 		}
-		t.Running, t.NeverRan = true, false
+		t.Running, t.Placeholder = true, false
 		out = append(out, *t)
 	}
 	return out

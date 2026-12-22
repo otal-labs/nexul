@@ -1139,7 +1139,7 @@ func (s *Service) reconcileServices(ctx context.Context, p DeployStatusChangedEv
 // is what the row stood for, however many replicas it has. Empty otherwise, and for a report that is not whole, where
 // another service may be missing.
 func GuessedService(stack *Stack, containers []*Container, p DeployStatusChangedEvent) string {
-	if len(containers) != 1 || !isPlaceholder(stack, containers[0]) || p.ServicesPartial || len(p.Services) == 0 {
+	if len(containers) != 1 || !IsPlaceholder(stack, containers[0]) || p.ServicesPartial || len(p.Services) == 0 {
 		return ""
 	}
 	name := p.Services[0].Name
@@ -1149,9 +1149,9 @@ func GuessedService(stack *Stack, containers []*Container, p DeployStatusChanged
 	return name
 }
 
-// isPlaceholder reports whether c is the row declaredServices guesses for a compose stack created without its parsed
+// IsPlaceholder reports whether c is the row declaredServices guesses for a compose stack created without its parsed
 // services; it never runs as a container, so a report without it proves it a guess.
-func isPlaceholder(stack *Stack, c *Container) bool {
+func IsPlaceholder(stack *Stack, c *Container) bool {
 	return stack.Strategy == StrategyCompose && c.Name == stack.Slug && c.ContainerName == ""
 }
 
@@ -1163,7 +1163,7 @@ func (s *Service) retireUnseen(ctx context.Context, stack *Stack, existing []*Co
 		if seen[c.Name] {
 			continue
 		}
-		if isPlaceholder(stack, c) {
+		if IsPlaceholder(stack, c) {
 			routed, err := s.isRouted(ctx, c.ID)
 			if err != nil {
 				return err

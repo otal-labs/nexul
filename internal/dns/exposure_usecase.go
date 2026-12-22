@@ -624,18 +624,20 @@ func (s *Service) StackExposures(ctx context.Context, stackID string) ([]*Exposu
 	return exps, nil
 }
 
-// RepairExposure points e at the stack's container when its own is gone or never ran, and keeps the row. It fails when
-// nothing serves e and the stack does not say which container should.
+// RepairExposure points e at the stack's container when its own is gone, was never named, or is the stack's placeholder,
+// and keeps the row. It fails when nothing serves e and the stack does not say which container should.
 func (s *Service) RepairExposure(ctx context.Context, e *Exposure, stackID string) error {
 	if err := s.require(ctx, permissions.DNSWrite); err != nil {
 		return err
 	}
-	now, err := s.containers.ContainerByID(ctx, e.ServiceID)
-	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
-		return fmt.Errorf("resolve container %s: %w", e.ServiceID, err)
-	}
-	if err == nil && !now.NeverRan {
-		return nil
+	if e.ServiceID != "" {
+		now, err := s.containers.ContainerByID(ctx, e.ServiceID)
+		if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+			return fmt.Errorf("resolve container %s: %w", e.ServiceID, err)
+		}
+		if err == nil && !now.Placeholder {
+			return nil
+		}
 	}
 	target, err := s.containers.ContainerByStackID(ctx, stackID)
 	if err != nil {
