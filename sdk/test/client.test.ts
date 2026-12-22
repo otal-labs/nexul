@@ -308,19 +308,28 @@ describe("DialinClient protocol", () => {
   });
 
   it("does not count a step's sleep against the handler timeout", async () => {
-    const automation = defineAutomation({ name: "x", description: "y" });
-    automation.on("ticket.created", async (_p, ctx) => {
-      await ctx.step.sleep("wait", 60);
-      return true;
-    });
-    const client = new DialinClient(automation, { url: "http://instance", token: "dat_x", timeoutMs: 30 });
-    const { ws } = await connect(client);
+    jest.useFakeTimers();
+    try {
+      const automation = defineAutomation({ name: "x", description: "y" });
+      automation.on("ticket.created", async (_p, ctx) => {
+        await ctx.step.sleep("wait", 60_000);
+        return true;
+      });
+      const client = new DialinClient(automation, { url: "http://instance", token: "dat_x", timeoutMs: 30_000 });
+      const { ws } = await connect(client);
 
-    ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: {} });
-    await ws.sentFrame("run_finished", "run_crashed");
+      ws.emit({ type: "event", run_id: "r1", event_id: "e1", topic: "ticket.created", payload: {} });
+      const ended = () => ws.sent.find((f) => f.type === "run_finished" || f.type === "run_crashed");
+      for (let second = 0; second < 120 && !ended(); second++) {
+        jest.advanceTimersByTime(1000);
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      }
 
-    expect(ws.sent).toContainEqual({ type: "run_finished", run_id: "r1", outcome: "success" });
-    client.stop();
+      expect(ended()).toEqual({ type: "run_finished", run_id: "r1", outcome: "success" });
+      client.stop();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("stops a sleeping handler when its connection closes, as switching the automation off does", async () => {
