@@ -139,6 +139,45 @@ const keyedByContent = {
   selector: `JSXAttribute[name.name="key"] :matches(MemberExpression[property.name=/^(updated_at|settings_version|body|summary|edited|config_schema|config_values|mention_chip_template)$/]:not(MemberExpression > MemberExpression.object), CallExpression[callee.object.name="JSON"])`,
   message: "Don't key by a record's content: anyone's save would drop unsaved typing. Use useDraftText for one text field, values with keepDirtyValues for a form.",
 };
+// Defaults are read once, so a record edited over them saves back what it was when the form opened.
+const seededOnce = {
+  meta: { type: "problem", schema: [] },
+  create: (context) => ({
+    [`CallExpression[callee.name="useForm"] > ObjectExpression > Property[key.name="defaultValues"]:matches(:has(MemberExpression), :has(CallExpression), [value.type="Identifier"])`]: (node) =>
+      context.report({
+        node,
+        message: "A form over a stored record takes values with keepDirtyValues, so what its person left alone follows other people's changes. A form that creates, or merges its edits as it saves, is listed in seededOnceForms with why.",
+      }),
+  }),
+};
+const createsForms = "creates a record: its defaults are a first suggestion";
+const mergesForms = "puts its person's edits onto the latest record as it saves";
+const autoSaveForms = "writes each change at once through useAutoSaveForm";
+const innerForms = "edits a part of the form around it, which saves";
+const seededOnceForms = {
+  "src/components/agent/PlayEditor.tsx": mergesForms,
+  "src/components/autoplay/AutoPlayEditor.tsx": mergesForms,
+  "src/components/stack/StackEnvironmentForm.tsx": mergesForms,
+  "src/components/stack/BranchDeployRuleOverridesForm.tsx": mergesForms,
+  "src/components/calendar/CallNotesForm.tsx": "names the notes it was written over, and the server refuses a save over newer ones",
+  "src/components/settings/PairingDefaultsForm.tsx": autoSaveForms,
+  "src/components/settings/ProjectLinkForm.tsx": autoSaveForms,
+  "src/components/play/HarnessPickerPill.tsx": innerForms,
+  "src/components/play/RunWhereSection.tsx": innerForms,
+  "src/components/dns/ExposeServiceDialog.tsx": createsForms,
+  "src/components/dns/InstanceRecordForm.tsx": createsForms,
+  "src/components/dns/ProxyEntryPathForm.tsx": createsForms,
+  "src/components/dns/TunnelDeployStep.tsx": createsForms,
+  "src/components/dns/TunnelHostnameStep.tsx": createsForms,
+  "src/components/memory/MemoryProposalCard.tsx": createsForms,
+  "src/components/settings/ManualConnectorDialog.tsx": createsForms,
+  "src/components/setup/SetupCodeForm.tsx": createsForms,
+  "src/components/stack/StackDeployButton.tsx": createsForms,
+  "src/components/topology/AddNodeDialog.tsx": createsForms,
+  "src/components/wizard/BranchRulesForm.tsx": createsForms,
+  "src/components/wizard/WizardEnvStep.tsx": createsForms,
+  "src/components/wizard/WizardServiceStep.tsx": createsForms,
+};
 const srcSyntax = [noElse, noBarrel, keyedByContent, titleList, tooltipList, rawOverflowCount, ...buttonDisabledOpacity, ...classRules.flatMap(({ pattern, message }) => [
   { selector: `Literal[value=${pattern}]`, message },
   { selector: `TemplateElement[value.raw=${pattern}]`, message },
@@ -193,6 +232,12 @@ export default tseslint.config(
   {
     files: ["src/**/*.test.{ts,tsx}"],
     rules: { "no-restricted-syntax": ["error", ...srcSyntax, ...classAssertions] },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: [...Object.keys(seededOnceForms), "**/*.test.{ts,tsx}"],
+    plugins: { forms: { rules: { "seeded-once": seededOnce } } },
+    rules: { "forms/seeded-once": "error" },
   },
   // shadcn primitives are CLI-generated and export their variants beside the component.
   {

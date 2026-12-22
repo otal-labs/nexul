@@ -6,7 +6,8 @@ export interface FormDialogContextValue<TFormValues extends FieldValues = FieldV
   setLoading: (loading: boolean) => void;
   // Disables OK while the form says it can't be sent yet, without the spinner setLoading shows.
   setBlocked: (blocked: boolean) => void;
-  onSubmit: (handler: (data: TFormValues) => Promise<TFormValues>) => void;
+  // opened is what the dialog started from: an edit sends only what differs from it (sendChanges).
+  onSubmit: (handler: (data: TFormValues, opened: TFormValues) => Promise<TFormValues>) => void;
   // "Create more": a form flags via setStayOpen that submit should keep the dialog open, then cleans up itself.
   setStayOpen: (stayOpen: boolean) => void;
   onAfterSubmit: (handler: () => void) => void;

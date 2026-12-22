@@ -7,6 +7,7 @@ import { ActionInlineEdit } from "@/components/action/ActionInlineEdit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useUpdateMachine } from "@/hooks/RunnerHooks";
+import { useDraftText } from "@/hooks/useDraftText";
 import type { Machine } from "@/models/Runner";
 
 interface EditableStackRootProps {
@@ -17,11 +18,11 @@ interface EditableStackRootProps {
 export const EditableStackRoot = ({ machine }: EditableStackRootProps) => {
   const { id: machineId, stack_root: stackRoot } = machine;
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(stackRoot);
+  const { text: draft, setText: setDraft, discard } = useDraftText(stackRoot);
   const updateMachine = useUpdateMachine();
 
   const startEdit = () => {
-    setDraft(stackRoot);
+    discard();
     setEditing(true);
   };
 

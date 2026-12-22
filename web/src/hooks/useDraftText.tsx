@@ -11,7 +11,7 @@ export const useDraftText = (stored: string) => {
   const text = draft?.text ?? stored;
   return {
     text,
-    setText: (next: string) => setDraft({ text: next }),
+    setText: (next: string) => setDraft(next === stored ? null : { text: next }),
     dirty: text !== stored,
     discard: () => setDraft(null),
     // For a save or a reset that landed; keeps what was typed after it left.

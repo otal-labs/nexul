@@ -5,6 +5,7 @@ import type { RowAction } from "@/components/settings/RowActionsMenu";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useFormDialog } from "@/hooks/useFormDialog";
 import { useDeleteDestination, useTestDestination, useUpdateDestination } from "@/hooks/NotificationDestinationHooks";
+import { sendChanges } from "@/lib/changes";
 import {
   destinationFormSchema,
   destinationFormValues,
@@ -28,7 +29,7 @@ export const useDestinationActions = (destination: NotificationDestination, open
       schema: destinationFormSchema(true),
       okLabel: "Save",
       formOptions: { defaultValues: destinationFormValues(destination) },
-      form: <DestinationForm editing onSave={(data) => update.mutateAsync({ id: destination.id, patch: destinationPatchOf(data) })} />,
+      form: <DestinationForm editing onSave={(data, opened) => sendChanges(destinationPatchOf(opened), destinationPatchOf(data), (patch) => update.mutateAsync({ id: destination.id, patch }))} />,
     });
 
   const rotate = async () => {

@@ -21,7 +21,7 @@ export const useUpdateRunCaps = () => {
   return useMutation({
     mutationFn: requires(
       "workspaces:write",
-      async (patch: { workspace_id: string; monthly_runs: number; breaker_runs: number }) => (await api.patch<RunCaps>("/api/plays/caps", patch)).data,
+      async (patch: { workspace_id: string; monthly_runs?: number; breaker_runs?: number }) => (await api.patch<RunCaps>("/api/plays/caps", patch)).data,
     ),
     onSuccess: (caps) => client.setQueryData([getRunCapsKey, caps.workspace_id], caps),
   });

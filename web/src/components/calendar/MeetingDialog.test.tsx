@@ -178,7 +178,7 @@ describe("cancelling", () => {
 });
 
 describe("editing", () => {
-  it("asks which meetings of a series, then sends only what the occurrence can take", async () => {
+  it("asks which meetings of a series, then sends only what was edited", async () => {
     const user = userEvent.setup();
     renderDialog(["calendar:write"], weekly, SLOT);
     vi.mocked(api.patch).mockResolvedValue({ data: { ...weekly, id: "m-one", repeats: "none", title: "Standup (moved)" } });
@@ -195,9 +195,7 @@ describe("editing", () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalled());
     const [url, body] = lastPatch() as [string, Record<string, unknown>];
     expect(url).toBe("/api/meetings/m-w");
-    expect(body).toMatchObject({ title: "Standup (moved)", slot: SLOT, scope: "this", starts_at: SLOT, ends_at: at(11, 10, 30), voice_channel_id: "vc-1", link: "", remind_minutes: 10, invitee_ids: ["u-bob", "u-cy", VIEWER] });
-    expect(body).not.toHaveProperty("repeats");
-    expect(body).not.toHaveProperty("timezone");
+    expect(body).toEqual({ title: "Standup (moved)", slot: SLOT, scope: "this" });
   });
 
   it("keeps the repeat fields for this and the following meetings", async () => {
@@ -215,12 +213,10 @@ describe("editing", () => {
     renderDialog(["calendar:write"], mine);
     vi.mocked(api.patch).mockResolvedValue({ data: mine });
     await user.click(await screen.findByRole("button", { name: "Edit" }));
+    await user.type(await screen.findByLabelText("Title"), "!");
     await user.click(await screen.findByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.patch).toHaveBeenCalled());
-    const [, body] = lastPatch() as [string, Record<string, unknown>];
-    expect(body).not.toHaveProperty("slot");
-    expect(body).not.toHaveProperty("scope");
-    expect(body).toMatchObject({ repeats: "none", repeat_until: "" });
+    expect(lastPatch()?.[1]).toEqual({ title: `${mine.title}!` });
   });
 
   it("shows the server's refusal in the dialog", async () => {
@@ -228,6 +224,7 @@ describe("editing", () => {
     renderDialog(["calendar:write"], mine);
     vi.mocked(api.patch).mockRejectedValue(new Error("a private channel needs everyone invited"));
     await user.click(await screen.findByRole("button", { name: "Edit" }));
+    await user.type(await screen.findByLabelText("Title"), "!");
     await user.click(await screen.findByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("a private channel needs everyone invited");
     await user.click(screen.getByRole("button", { name: "Cancel" }));

@@ -21,11 +21,12 @@ export const useProfileForm = (user: User, onSaved?: () => void) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const form = useForm<ProfileFormData>({
-    defaultValues: {
+    values: {
       // Effective name/avatar (override if set, else provider-sourced), so untouched fields round-trip.
       name: user.display_name || user.name,
       avatarOverrideUrl: user.avatar_override_url ?? "",
     },
+    resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(ProfileFormSchema),
   });
 

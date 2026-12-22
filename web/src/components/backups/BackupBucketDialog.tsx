@@ -22,12 +22,13 @@ export const BackupBucketDialog = ({ saved }: { saved: BackupSettings }) => {
   const save = useSaveBackupSettings();
   const verifyCheck = useVerifyBackupCheck();
   const defaults = backupBucketValues(saved);
-  const form = useForm<BackupBucketFormData>({ defaultValues: defaults, resolver: zodResolver(backupBucketFormSchema(saved.secret_access_key_set)) });
+  const form = useForm<BackupBucketFormData>({ values: defaults, resetOptions: { keepDirtyValues: true }, resolver: zodResolver(backupBucketFormSchema(saved.secret_access_key_set)) });
   const { fresh, verified, verifying, verify, reset, outcomeFor } = useTicker(backupChecks, useWatch({ control: form.control }), verifyCheck);
 
   const onConfirm = async (data: BackupBucketFormData) => {
     try {
       await save.mutateAsync(backupBucketPatch(data));
+      form.reset({ ...data, secret_access_key: "" });
       setOpen(false);
       reset();
     } catch (err) {

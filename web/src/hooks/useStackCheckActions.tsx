@@ -3,6 +3,7 @@ import type { RowAction } from "@/components/settings/RowActionsMenu";
 import { useDeleteStackCheck, useUpdateStackCheck } from "@/hooks/StackCheckHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useFormDialog } from "@/hooks/useFormDialog";
+import { sendChanges } from "@/lib/changes";
 import type { Stack } from "@/models/Stack";
 import { checkFormSchema, checkFormValues, checkInputOf, type CheckFormData, type StackCheck } from "@/models/StackCheck";
 
@@ -21,7 +22,7 @@ export const useStackCheckActions = (stack: Stack, check: StackCheck, hostnames:
       schema: checkFormSchema,
       okLabel: "Save",
       formOptions: { defaultValues: checkFormValues(hostnames, check) },
-      form: <StackCheckForm editing hostnames={hostnames} onSave={(data) => update.mutateAsync({ id: check.id, patch: checkInputOf(data, true) })} />,
+      form: <StackCheckForm editing hostnames={hostnames} onSave={(data, opened) => sendChanges(checkInputOf(opened, true), checkInputOf(data, true), (patch) => update.mutateAsync({ id: check.id, patch }))} />,
     });
 
   const rotate = async () => {

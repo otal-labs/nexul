@@ -33,7 +33,8 @@ export const BotForm = ({ conversationId, bot, note, onNavigate }: BotFormProps)
   const update = useUpdateBotwebhook();
   const taken = (bots ?? []).filter((other) => other.id !== bot?.id).map((other) => other.name);
   const form = useForm<BotFormData>({
-    defaultValues: { name: bot?.name ?? "", avatar: bot?.avatar ?? "", kind: bot?.kind ?? "webhook", senders: (bot?.senders ?? []).join(", ") },
+    values: { name: bot?.name ?? "", avatar: bot?.avatar ?? "", kind: bot?.kind ?? "webhook", senders: (bot?.senders ?? []).join(", ") },
+    resetOptions: { keepDirtyValues: true },
     resolver: zodResolver(botFormSchema(taken)),
     mode: "onChange",
   });
@@ -53,6 +54,7 @@ export const BotForm = ({ conversationId, bot, note, onNavigate }: BotFormProps)
         return;
       }
       await update.mutateAsync({ bot, change: { ...(renamed && { name: data.name }), ...(resent && { senders }) } });
+      form.reset(data);
     } catch (error) {
       form.setError("root", { message: errorMessage(error) });
     }
