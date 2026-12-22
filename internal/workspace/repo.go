@@ -28,13 +28,17 @@ type WorkspaceGate interface {
 	WorkspaceExists(ctx context.Context, id string) (bool, error)
 }
 
+// ChangeOf changes a row as it is stored and returns its events. It is called inside the write, so a save never puts back
+// what someone else changed since the caller read it.
+type ChangeOf[T any] func(*T) ([]eventbus.OutboxEvent, error)
+
 // Repo is the consumer-side persistence contract for workspace's projects.
 type Repo interface {
 	Create(ctx context.Context, p *Project, evts ...eventbus.OutboxEvent) error
 	Get(ctx context.Context, id string) (*Project, error)
 	List(ctx context.Context, workspaceID string) ([]*Project, error)
 	ListByPrefix(ctx context.Context, prefix string) ([]*Project, error)
-	Update(ctx context.Context, p *Project, evts ...eventbus.OutboxEvent) error
+	Update(ctx context.Context, id string, change ChangeOf[Project]) (*Project, error)
 	// SaveSetup merges setup under the write transaction, so concurrent step marks cannot overwrite each other.
 	SaveSetup(ctx context.Context, id string, apply func(*Project) []eventbus.OutboxEvent) (*Project, error)
 	Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
@@ -86,7 +90,7 @@ type CategoryRepo interface {
 	Get(ctx context.Context, id string) (*Category, error)
 	ListByProject(ctx context.Context, projectID string) ([]*Category, error)
 	List(ctx context.Context) ([]*Category, error)
-	Update(ctx context.Context, c *Category, evts ...eventbus.OutboxEvent) error
+	Update(ctx context.Context, id string, change ChangeOf[Category]) (*Category, error)
 	Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
 	Reorder(ctx context.Context, projectID string, ids []string, evts ...eventbus.OutboxEvent) error
 	// SetTicketCategory never changes ticket identity; an empty categoryID uncategorizes.
@@ -98,7 +102,7 @@ type TicketTypeRepo interface {
 	Create(ctx context.Context, t *TicketType, evts ...eventbus.OutboxEvent) error
 	Get(ctx context.Context, id string) (*TicketType, error)
 	ListByProject(ctx context.Context, projectID string) ([]*TicketType, error)
-	Update(ctx context.Context, t *TicketType, evts ...eventbus.OutboxEvent) error
+	Update(ctx context.Context, id string, change ChangeOf[TicketType]) (*TicketType, error)
 	Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
 	Reorder(ctx context.Context, projectID string, ids []string, evts ...eventbus.OutboxEvent) error
 	CountTickets(ctx context.Context, typeID string) (int, error)

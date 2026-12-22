@@ -183,17 +183,32 @@ func (r *ProjectsRepo) ListByPrefix(ctx context.Context, prefix string) ([]*work
 	return toProjects(rows)
 }
 
-func (r *ProjectsRepo) Update(ctx context.Context, p *workspace.Project, evts ...eventbus.OutboxEvent) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).UpdateProject(ctx, sqlcgen.UpdateProjectParams{
-			Name: p.Name, Prefix: p.Prefix, Icon: string(p.Icon), TestsLocation: string(p.TestsLocation),
-			UpdatedAt: p.UpdatedAt.Unix(), ID: p.ID,
-		})
-		if err := affectedOne(n, classifyWriteErr(err), "update project %s", p.ID); err != nil {
+func (r *ProjectsRepo) Update(ctx context.Context, id string, change workspace.ChangeOf[workspace.Project]) (*workspace.Project, error) {
+	var p *workspace.Project
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		row, err := q.GetProject(ctx, id)
+		if err != nil {
+			return fmt.Errorf("update project %s: %w", id, notFoundIfNoRows(err))
+		}
+		if p, err = toProject(row); err != nil {
 			return err
+		}
+		evts, err := change(p)
+		if err != nil {
+			return err
+		}
+		if _, err := q.UpdateProject(ctx, sqlcgen.UpdateProjectParams{
+			Name: p.Name, Prefix: p.Prefix, Icon: string(p.Icon), TestsLocation: string(p.TestsLocation), UpdatedAt: p.UpdatedAt.Unix(), ID: id,
+		}); err != nil {
+			return fmt.Errorf("update project %s: %w", id, classifyWriteErr(err))
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return p, nil
 }
 
 func (r *ProjectsRepo) SaveSetup(ctx context.Context, id string, apply func(*workspace.Project) []eventbus.OutboxEvent) (*workspace.Project, error) {

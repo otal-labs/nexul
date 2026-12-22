@@ -63,20 +63,36 @@ func (r *TicketsRepo) ListViews(ctx context.Context, projectID, ownerID string) 
 	return out, nil
 }
 
-func (r *TicketsRepo) UpdateView(ctx context.Context, v *tickets.View, evts ...eventbus.OutboxEvent) error {
-	filter, err := json.Marshal(v.Filter)
-	if err != nil {
-		return fmt.Errorf("encode view filter: %w", err)
-	}
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).UpdateTicketView(ctx, sqlcgen.UpdateTicketViewParams{
-			Name: v.Name, Shared: boolToInt(v.Shared), Filter: string(filter), UpdatedAt: v.UpdatedAt.Unix(), ID: v.ID,
-		})
-		if err := affectedOne(n, classifyWriteErr(err), "update view %s", v.ID); err != nil {
+func (r *TicketsRepo) UpdateView(ctx context.Context, id string, change tickets.ViewChange) (*tickets.View, error) {
+	var v *tickets.View
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		row, err := q.GetTicketView(ctx, id)
+		if err != nil {
+			return fmt.Errorf("update view %s: %w", id, notFoundIfNoRows(err))
+		}
+		if v, err = toView(sqlcgen.ListTicketViewsRow(row)); err != nil {
 			return err
+		}
+		evts, err := change(v)
+		if err != nil {
+			return err
+		}
+		filter, err := json.Marshal(v.Filter)
+		if err != nil {
+			return fmt.Errorf("encode view filter: %w", err)
+		}
+		if _, err := q.UpdateTicketView(ctx, sqlcgen.UpdateTicketViewParams{
+			Name: v.Name, Shared: boolToInt(v.Shared), Filter: string(filter), UpdatedAt: v.UpdatedAt.Unix(), ID: id,
+		}); err != nil {
+			return fmt.Errorf("update view %s: %w", id, classifyWriteErr(err))
 		}
 		return enqueueTicketsOutbox(ctx, tx, evts)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return v, nil
 }
 
 func (r *TicketsRepo) DeleteView(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {

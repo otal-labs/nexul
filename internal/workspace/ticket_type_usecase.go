@@ -51,18 +51,17 @@ func (s *Service) ListTicketTypesByProject(ctx context.Context, projectID string
 	return boardRowsIn(ctx, s, projectID, "ticket types", s.types.ListByProject)
 }
 
-// RenameTicketType updates a ticket type's name and/or color (projects:write); its identity never changes.
-func (s *Service) RenameTicketType(ctx context.Context, id, name string, color colors.Color) (*TicketType, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return nil, fmt.Errorf("%w: ticket type name is required", apperrs.ErrInvalid)
+// RenameTicketType changes a ticket type's name and color (projects:write), each only when given; its identity never changes.
+func (s *Service) RenameTicketType(ctx context.Context, id string, name *string, color *colors.Color) (*TicketType, error) {
+	if name == nil && color == nil {
+		return nil, fmt.Errorf("%w: a ticket type change needs a name or a color", apperrs.ErrInvalid)
 	}
-	color = colors.Color(strings.TrimSpace(string(color)))
-	if color != "" && !colors.Valid(color) {
-		return nil, fmt.Errorf("%w: ticket type color must be a suggested hue or a #rrggbb hex", apperrs.ErrInvalid)
+	rename, err := nameAndColor("ticket type", name, color)
+	if err != nil {
+		return nil, err
 	}
 	return s.changeTicketType(ctx, id, "rename ticket type", func(t *TicketType) error {
-		t.Name, t.Color = name, color
+		rename(&t.Name, &t.Color)
 		return nil
 	})
 }
@@ -76,16 +75,21 @@ func (s *Service) changeTicketType(ctx context.Context, id, doing string, change
 	if err := s.requireOn(ctx, current.ProjectID, permissions.ProjectsWrite); err != nil {
 		return nil, err
 	}
-	updated := *current
-	if err := change(&updated); err != nil {
+	probe := *current
+	if err := change(&probe); err != nil {
 		return nil, err
 	}
-	updated.UpdatedAt = s.now().UTC()
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicTicketTypeUpdated, Payload: TicketTypeEvent{TicketType: updated}}
-	if err := s.types.Update(ctx, &updated, evt); err != nil {
+	updated, err := s.types.Update(ctx, id, func(t *TicketType) ([]eventbus.OutboxEvent, error) {
+		if err := change(t); err != nil {
+			return nil, err
+		}
+		t.UpdatedAt = s.now().UTC()
+		return []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicTicketTypeUpdated, Payload: TicketTypeEvent{TicketType: *t}}}, nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("%s %s: %w", doing, id, err)
 	}
-	return &updated, nil
+	return updated, nil
 }
 
 // seedTicketTypes is DefaultTicketTypes with the instance's body templates, copied into the project once (ADR 0103).

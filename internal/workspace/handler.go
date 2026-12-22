@@ -81,6 +81,19 @@ type saveTicketTypeRequest struct {
 	Color     string `json:"color"`
 }
 
+// changeCategoryRequest and changeTicketTypeRequest keep what is absent.
+type changeCategoryRequest struct {
+	Name     *string       `json:"name"`
+	Color    *colors.Color `json:"color"`
+	StartsOn *string       `json:"starts_on"`
+	EndsOn   *string       `json:"ends_on"`
+}
+
+type changeTicketTypeRequest struct {
+	Name  *string       `json:"name"`
+	Color *colors.Color `json:"color"`
+}
+
 type setTicketTypeTemplateRequest struct {
 	BodyTemplate string `json:"body_template"`
 }
@@ -184,7 +197,7 @@ func (h *Handler) rename(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	p, err := h.svc.Rename(r.Context(), r.PathValue("id"), req.Name, (*ProjectIcon)(req.Icon))
+	p, err := h.svc.Rename(r.Context(), r.PathValue("id"), &req.Name, (*ProjectIcon)(req.Icon))
 	httpx.Reply(w, http.StatusOK, p, err)
 }
 
@@ -294,7 +307,7 @@ func (h *Handler) createCategory(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	c, err := h.svc.CreateCategory(r.Context(), req.ProjectID, req.Name, colors.Color(req.Color), req.days())
+	c, err := h.svc.CreateCategory(r.Context(), req.ProjectID, req.Name, colors.Color(req.Color), cycleDays(req.StartsOn, req.EndsOn))
 	httpx.Reply(w, http.StatusCreated, c, err)
 }
 
@@ -304,12 +317,12 @@ func (h *Handler) getCategory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) renameCategory(w http.ResponseWriter, r *http.Request) {
-	var req saveCategoryRequest
+	var req changeCategoryRequest
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	c, err := h.svc.UpdateCategory(r.Context(), r.PathValue("id"), req.Name, colors.Color(req.Color), req.days())
+	c, err := h.svc.UpdateCategory(r.Context(), r.PathValue("id"), req.Name, req.Color, cycleDays(req.StartsOn, req.EndsOn))
 	httpx.Reply(w, http.StatusOK, c, err)
 }
 
@@ -355,12 +368,12 @@ func (h *Handler) getTicketType(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) renameTicketType(w http.ResponseWriter, r *http.Request) {
-	var req saveTicketTypeRequest
+	var req changeTicketTypeRequest
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	tt, err := h.svc.RenameTicketType(r.Context(), r.PathValue("id"), req.Name, colors.Color(req.Color))
+	tt, err := h.svc.RenameTicketType(r.Context(), r.PathValue("id"), req.Name, req.Color)
 	httpx.Reply(w, http.StatusOK, tt, err)
 }
 
@@ -441,16 +454,16 @@ func (h *Handler) reorderStatuses(w http.ResponseWriter, r *http.Request) {
 }
 
 // days is nil when the request sent neither day, so a save without them keeps a cycle's days.
-func (req saveCategoryRequest) days() *CycleDays {
-	if req.StartsOn == nil && req.EndsOn == nil {
+func cycleDays(startsOn, endsOn *string) *CycleDays {
+	if startsOn == nil && endsOn == nil {
 		return nil
 	}
 	d := CycleDays{}
-	if req.StartsOn != nil {
-		d.StartsOn = *req.StartsOn
+	if startsOn != nil {
+		d.StartsOn = *startsOn
 	}
-	if req.EndsOn != nil {
-		d.EndsOn = *req.EndsOn
+	if endsOn != nil {
+		d.EndsOn = *endsOn
 	}
 	return &d
 }

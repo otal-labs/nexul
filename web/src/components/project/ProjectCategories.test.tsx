@@ -96,7 +96,7 @@ describe("ProjectCategories", () => {
     await user.clear(input);
     await user.type(input, "Sprint 2");
     await user.keyboard("{Enter}");
-    expect(api.patch).toHaveBeenCalledWith("/api/categories/c-1", { name: "Sprint 2", color: "" });
+    expect(api.patch).toHaveBeenCalledWith("/api/categories/c-1", { name: "Sprint 2" });
   });
 
   it("reorders categories from the kebab menu", async () => {

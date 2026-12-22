@@ -719,11 +719,7 @@ func (u projectUpdate) ownsFolder(ctx context.Context, id string) error {
 }
 
 func (u projectUpdate) rename(ctx context.Context, name, icon *string) error {
-	current, err := u.w.Get(ctx, u.id)
-	if err != nil {
-		return err
-	}
-	return discard(u.w.Rename(ctx, u.id, valueOr(name, current.Name), (*workspace.ProjectIcon)(icon)))
+	return discard(u.w.Rename(ctx, u.id, name, (*workspace.ProjectIcon)(icon)))
 }
 
 func (u projectUpdate) moveProject(ctx context.Context, position int) error {
@@ -896,8 +892,7 @@ func (u projectUpdate) updateCategory(ctx context.Context, in categoryUpdateIn) 
 		return err
 	}
 	if in.Name != nil || in.Color != nil || in.days() != nil {
-		color := colors.Color(valueOr(in.Color, string(current.Color)))
-		if _, err := u.w.UpdateCategory(ctx, in.ID, valueOr(in.Name, current.Name), color, in.days()); err != nil {
+		if _, err := u.w.UpdateCategory(ctx, in.ID, in.Name, (*colors.Color)(in.Color), in.days()); err != nil {
 			return err
 		}
 	}
@@ -955,8 +950,7 @@ func (u projectUpdate) updateTicketType(ctx context.Context, in ticketTypeUpdate
 		return err
 	}
 	if in.Name != nil || in.Color != nil {
-		color := colors.Color(valueOr(in.Color, string(current.Color)))
-		if _, err := u.w.RenameTicketType(ctx, in.ID, valueOr(in.Name, current.Name), color); err != nil {
+		if _, err := u.w.RenameTicketType(ctx, in.ID, in.Name, (*colors.Color)(in.Color)); err != nil {
 			return err
 		}
 	}

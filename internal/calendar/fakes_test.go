@@ -205,6 +205,30 @@ func (f *fakeRepo) Save(_ context.Context, ms []*Meeting, evts ...eventbus.Outbo
 	return nil
 }
 
+func (f *fakeRepo) SaveOccurrence(_ context.Context, one *Meeting, plan func(series *Meeting, replacements []*Meeting) error, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.saveCalls++
+	if f.saveErr != nil {
+		return f.saveErr
+	}
+	if f.takesSlot([]*Meeting{one}) {
+		return apperrs.ErrConflict
+	}
+	series, standIns := f.meetings[one.SeriesID].clone(), []*Meeting{one}
+	for _, m := range f.meetings {
+		if m.SeriesID == one.SeriesID {
+			standIns = append(standIns, m)
+		}
+	}
+	if err := plan(series, standIns); err != nil {
+		return err
+	}
+	f.meetings[one.ID], f.meetings[series.ID] = one.clone(), series
+	f.events = append(f.events, evts...)
+	return nil
+}
+
 // takesSlot says ms brings a second meeting for an occurrence, as storage checks inside its write.
 func (f *fakeRepo) takesSlot(ms []*Meeting) bool {
 	return slices.ContainsFunc(ms, func(m *Meeting) bool {

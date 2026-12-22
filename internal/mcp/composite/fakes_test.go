@@ -101,9 +101,17 @@ type world struct {
 	moves      []eventbus.OutboxEvent
 	versions   map[string][]tickets.DescriptionVersion // newest last, as the store keeps a ticket's description versions
 	changes    map[string][]tickets.Change
+	between    func()
 }
 
 var errBoom = errors.New("storage is down")
+
+// meanwhile runs what someone else does between a tool's read and its write.
+func (w *world) meanwhile() {
+	if w.between != nil {
+		w.between()
+	}
+}
 
 // check fails the fake method named by fail, so a test can reach each storage error path.
 func (w *world) check(method string) error {
@@ -733,8 +741,16 @@ func (r projectRepo) List(_ context.Context, workspaceID string) ([]*workspace.P
 	return r.w.projects.where(func(p *workspace.Project) bool { return p.WorkspaceID == workspaceID }), nil
 }
 
-func (r projectRepo) Update(_ context.Context, p *workspace.Project, _ ...eventbus.OutboxEvent) error {
-	return r.w.projects.put(p)
+func (r projectRepo) Update(_ context.Context, id string, change workspace.ChangeOf[workspace.Project]) (*workspace.Project, error) {
+	r.w.meanwhile()
+	row, err := r.w.projects.get(id)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := change(row); err != nil {
+		return nil, err
+	}
+	return row, r.w.projects.put(row)
 }
 
 func (r projectRepo) SaveSetup(_ context.Context, id string, apply func(*workspace.Project) []eventbus.OutboxEvent) (*workspace.Project, error) {
@@ -871,8 +887,16 @@ func (r categoryRepo) ListByProject(_ context.Context, projectID string) ([]*wor
 	return r.w.categories.where(func(c *workspace.Category) bool { return c.ProjectID == projectID }), nil
 }
 
-func (r categoryRepo) Update(_ context.Context, c *workspace.Category, _ ...eventbus.OutboxEvent) error {
-	return r.w.categories.put(c)
+func (r categoryRepo) Update(_ context.Context, id string, change workspace.ChangeOf[workspace.Category]) (*workspace.Category, error) {
+	r.w.meanwhile()
+	row, err := r.w.categories.get(id)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := change(row); err != nil {
+		return nil, err
+	}
+	return row, r.w.categories.put(row)
 }
 
 func (r categoryRepo) Delete(_ context.Context, id string, _ ...eventbus.OutboxEvent) error {
@@ -904,8 +928,16 @@ func (r typeRepo) ListByProject(_ context.Context, projectID string) ([]*workspa
 	return r.w.types.where(func(tt *workspace.TicketType) bool { return tt.ProjectID == projectID }), nil
 }
 
-func (r typeRepo) Update(_ context.Context, tt *workspace.TicketType, _ ...eventbus.OutboxEvent) error {
-	return r.w.types.put(tt)
+func (r typeRepo) Update(_ context.Context, id string, change workspace.ChangeOf[workspace.TicketType]) (*workspace.TicketType, error) {
+	r.w.meanwhile()
+	row, err := r.w.types.get(id)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := change(row); err != nil {
+		return nil, err
+	}
+	return row, r.w.types.put(row)
 }
 
 func (r typeRepo) Delete(_ context.Context, id string, _ ...eventbus.OutboxEvent) error {

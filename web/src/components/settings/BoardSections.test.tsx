@@ -292,7 +292,7 @@ describe("Statuses, Ticket types and Labels", () => {
     await user.type(input, "chore");
     await user.keyboard("{Enter}");
 
-    expect(mocks.patch).toHaveBeenCalledWith("/api/ticket-types/task", { name: "chore", color: "" });
+    expect(mocks.patch).toHaveBeenCalledWith("/api/ticket-types/task", { name: "chore" });
   });
 
   it("sets a ticket type's color without touching its name", async () => {
@@ -304,7 +304,7 @@ describe("Statuses, Ticket types and Labels", () => {
     await user.click(await screen.findByRole("button", { name: "Color for task" }));
     await user.click(within(screen.getByRole("radiogroup", { name: "Quick colors" })).getByRole("radio", { name: "Teal" }));
 
-    expect(mocks.patch).toHaveBeenCalledWith("/api/ticket-types/task", { name: "task", color: "#009583" });
+    expect(mocks.patch).toHaveBeenCalledWith("/api/ticket-types/task", { color: "#009583" });
   });
 
   it("saves a label's color once, when its picker closes, however far it was dragged", async () => {

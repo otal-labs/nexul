@@ -159,22 +159,30 @@ func (f *fakeRepo) ListByPrefix(_ context.Context, prefix string) ([]*Project, e
 	return out, nil
 }
 
-func (f *fakeRepo) Update(_ context.Context, p *Project, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) Update(_ context.Context, id string, change ChangeOf[Project]) (*Project, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.updateErr != nil {
-		return f.updateErr
-	}
-	cur, ok := f.projects[p.ID]
-	if !ok {
-		return apperrs.ErrNotFound
-	}
-	cur.Name = p.Name
-	cur.Prefix = p.Prefix
-	cur.TestsLocation = p.TestsLocation
-	cur.UpdatedAt = p.UpdatedAt
+	p, evts, err := changed(f.projects, id, f.updateErr, change)
 	f.saved = append(f.saved, evts...)
-	return nil
+	return p, err
+}
+
+// changed is a row of rows after change, stored unless failed or change refuses.
+func changed[T any](rows map[string]*T, id string, failed error, change ChangeOf[T]) (*T, []eventbus.OutboxEvent, error) {
+	if failed != nil {
+		return nil, nil, failed
+	}
+	cur, ok := rows[id]
+	if !ok {
+		return nil, nil, apperrs.ErrNotFound
+	}
+	next := *cur
+	evts, err := change(&next)
+	if err != nil {
+		return nil, nil, err
+	}
+	*cur = next
+	return &next, evts, nil
 }
 
 func (f *fakeRepo) SaveSetup(_ context.Context, id string, apply func(*Project) []eventbus.OutboxEvent) (*Project, error) {
@@ -474,20 +482,11 @@ func (f *fakeCategoryRepo) ListByProject(_ context.Context, projectID string) ([
 	return out, nil
 }
 
-func (f *fakeCategoryRepo) Update(_ context.Context, c *Category, _ ...eventbus.OutboxEvent) error {
+func (f *fakeCategoryRepo) Update(_ context.Context, id string, change ChangeOf[Category]) (*Category, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.updateErr != nil {
-		return f.updateErr
-	}
-	cur, ok := f.cats[c.ID]
-	if !ok {
-		return apperrs.ErrNotFound
-	}
-	cur.Name = c.Name
-	cur.StartsOn, cur.EndsOn = c.StartsOn, c.EndsOn
-	cur.UpdatedAt = c.UpdatedAt
-	return nil
+	row, _, err := changed(f.cats, id, f.updateErr, change)
+	return row, err
 }
 
 func (f *fakeCategoryRepo) Delete(_ context.Context, id string, evts ...eventbus.OutboxEvent) error {
@@ -597,21 +596,11 @@ func (f *fakeTicketTypeRepo) ListByProject(_ context.Context, projectID string) 
 	return out, nil
 }
 
-func (f *fakeTicketTypeRepo) Update(_ context.Context, t *TicketType, _ ...eventbus.OutboxEvent) error {
+func (f *fakeTicketTypeRepo) Update(_ context.Context, id string, change ChangeOf[TicketType]) (*TicketType, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.updateErr != nil {
-		return f.updateErr
-	}
-	cur, ok := f.types[t.ID]
-	if !ok {
-		return apperrs.ErrNotFound
-	}
-	cur.Name = t.Name
-	cur.Color = t.Color
-	cur.BodyTemplate, cur.DoneChecklist = t.BodyTemplate, t.DoneChecklist
-	cur.UpdatedAt = t.UpdatedAt
-	return nil
+	row, _, err := changed(f.types, id, f.updateErr, change)
+	return row, err
 }
 
 func (f *fakeTicketTypeRepo) Delete(_ context.Context, id string, evts ...eventbus.OutboxEvent) error {
@@ -895,7 +884,7 @@ func TestRename(t *testing.T) {
 	t.Run("renames a project", func(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1", Name: "Old", Position: 0}
-		p, err := s.Rename(context.Background(), "p-1", "New name", nil)
+		p, err := s.Rename(context.Background(), "p-1", ptrTo("New name"), nil)
 		require.NoError(t, err)
 		assert.Equal(t, "New name", p.Name)
 		assert.Equal(t, wsFixedNow, p.UpdatedAt)
@@ -904,30 +893,30 @@ func TestRename(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1", Name: "Old", Icon: ProjectIconRocket}
 		globe := ProjectIconGlobe
-		p, err := s.Rename(context.Background(), "p-1", "New name", &globe)
+		p, err := s.Rename(context.Background(), "p-1", ptrTo("New name"), &globe)
 		require.NoError(t, err)
 		assert.Equal(t, ProjectIconGlobe, p.Icon)
 
 		empty := ProjectIcon("")
-		p, err = s.Rename(context.Background(), "p-1", "New name", &empty)
+		p, err = s.Rename(context.Background(), "p-1", ptrTo("New name"), &empty)
 		require.NoError(t, err)
 		assert.Equal(t, ProjectIcon(""), p.Icon)
 	})
 	t.Run("nil icon keeps the current icon", func(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1", Name: "Old", Icon: ProjectIconRocket}
-		p, err := s.Rename(context.Background(), "p-1", "New name", nil)
+		p, err := s.Rename(context.Background(), "p-1", ptrTo("New name"), nil)
 		require.NoError(t, err)
 		assert.Equal(t, ProjectIconRocket, p.Icon)
 	})
 	t.Run("publishes the new name and icon, and nothing when both stay", func(t *testing.T) {
 		s, repo, _ := newOwnerRepo(t, true)
 		repo.projects["p-1"] = &Project{ID: "p-1", WorkspaceID: "ws-1", Name: "Old"}
-		_, err := s.Rename(context.Background(), "p-1", "Old", nil)
+		_, err := s.Rename(context.Background(), "p-1", ptrTo("Old"), nil)
 		require.NoError(t, err)
 		require.Empty(t, repo.saved)
 		globe := ProjectIconGlobe
-		_, err = s.Rename(context.Background(), "p-1", "New name", &globe)
+		_, err = s.Rename(context.Background(), "p-1", ptrTo("New name"), &globe)
 		require.NoError(t, err)
 		require.Len(t, repo.saved, 1)
 		assert.Equal(t, TopicProjectUpdated, repo.saved[0].Topic)
@@ -1206,12 +1195,12 @@ func TestProjectUsecases_Refusals(t *testing.T) {
 		{"get when the repo fails", true, func(_ *Service, repo *fakeRepo, _ *fakeGate) { repo.getErr = errDown }, func(s *Service) error { _, err := s.Get(ctx, "p-1"); return err }, errDown},
 		{"list without a workspace", true, nil, func(s *Service) error { _, err := s.List(ctx, "  "); return err }, apperrs.ErrInvalid},
 		{"list when the repo fails", true, func(_ *Service, repo *fakeRepo, _ *fakeGate) { repo.listErr = errDown }, func(s *Service) error { _, err := s.List(ctx, "ws-1"); return err }, errDown},
-		{"rename as a non-owner", false, nil, func(s *Service) error { _, err := s.Rename(ctx, "p-1", "New name", nil); return err }, apperrs.ErrForbidden},
-		{"rename without a name", true, nil, func(s *Service) error { _, err := s.Rename(ctx, "p-1", " ", nil); return err }, apperrs.ErrInvalid},
-		{"rename a missing project", true, nil, func(s *Service) error { _, err := s.Rename(ctx, "nope", "New name", nil); return err }, apperrs.ErrNotFound},
+		{"rename as a non-owner", false, nil, func(s *Service) error { _, err := s.Rename(ctx, "p-1", ptrTo("New name"), nil); return err }, apperrs.ErrForbidden},
+		{"rename without a name", true, nil, func(s *Service) error { _, err := s.Rename(ctx, "p-1", ptrTo(" "), nil); return err }, apperrs.ErrInvalid},
+		{"rename a missing project", true, nil, func(s *Service) error { _, err := s.Rename(ctx, "nope", ptrTo("New name"), nil); return err }, apperrs.ErrNotFound},
 		{"rename with a bogus icon", true, seedProject, func(s *Service) error {
 			bogus := ProjectIcon("bogus")
-			_, err := s.Rename(ctx, "p-1", "New name", &bogus)
+			_, err := s.Rename(ctx, "p-1", ptrTo("New name"), &bogus)
 			return err
 		}, apperrs.ErrInvalid},
 		{"set a prefix as a non-owner", false, nil, func(s *Service) error { _, err := s.SetPrefix(ctx, "p-1", "GEN"); return err }, apperrs.ErrForbidden},

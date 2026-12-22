@@ -51,17 +51,30 @@ func (r *TicketTypesRepo) ListByProject(ctx context.Context, projectID string) (
 	return toTicketTypes(rows), nil
 }
 
-func (r *TicketTypesRepo) Update(ctx context.Context, t *workspace.TicketType, evts ...eventbus.OutboxEvent) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).UpdateTicketTypeMeta(ctx, sqlcgen.UpdateTicketTypeMetaParams{
-			Name: t.Name, Color: string(t.Color), BodyTemplate: t.BodyTemplate, DoneChecklist: strings.Join(t.DoneChecklist, "\n"),
-			UpdatedAt: t.UpdatedAt.Unix(), ID: t.ID,
-		})
-		if err := affectedOne(n, err, "update ticket type %s", t.ID); err != nil {
+func (r *TicketTypesRepo) Update(ctx context.Context, id string, change workspace.ChangeOf[workspace.TicketType]) (*workspace.TicketType, error) {
+	var t *workspace.TicketType
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		row, err := q.GetTicketType(ctx, id)
+		if err != nil {
+			return fmt.Errorf("update ticket type %s: %w", id, notFoundIfNoRows(err))
+		}
+		t = toTicketType(row)
+		evts, err := change(t)
+		if err != nil {
 			return err
+		}
+		if _, err := q.UpdateTicketTypeMeta(ctx, sqlcgen.UpdateTicketTypeMetaParams{
+			Name: t.Name, Color: string(t.Color), BodyTemplate: t.BodyTemplate, DoneChecklist: strings.Join(t.DoneChecklist, "\n"), UpdatedAt: t.UpdatedAt.Unix(), ID: id,
+		}); err != nil {
+			return fmt.Errorf("update ticket type %s: %w", id, err)
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return t, nil
 }
 
 func (r *TicketTypesRepo) Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {

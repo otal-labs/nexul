@@ -62,24 +62,33 @@ func (r *CategoriesRepo) List(ctx context.Context) ([]*workspace.Category, error
 	return toCategories(rows), nil
 }
 
-func (r *CategoriesRepo) Update(ctx context.Context, c *workspace.Category, evts ...eventbus.OutboxEvent) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		// The stored row names the project, so a caller's struct cannot point the check at another one.
-		stored, err := r.q.WithTx(tx).GetCategory(ctx, c.ID)
+func (r *CategoriesRepo) Update(ctx context.Context, id string, change workspace.ChangeOf[workspace.Category]) (*workspace.Category, error) {
+	var c *workspace.Category
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		stored, err := q.GetCategory(ctx, id)
 		if err != nil {
-			return fmt.Errorf("update category %s: %w", c.ID, notFoundIfNoRows(err))
+			return fmt.Errorf("update category %s: %w", id, notFoundIfNoRows(err))
 		}
-		if err := refuseCycleClash(ctx, r.q.WithTx(tx), stored.ProjectID, c); err != nil {
+		c = toCategory(stored)
+		evts, err := change(c)
+		if err != nil {
 			return err
 		}
-		n, err := r.q.WithTx(tx).UpdateCategory(ctx, sqlcgen.UpdateCategoryParams{
-			Name: c.Name, Color: string(c.Color), StartsOn: c.StartsOn, EndsOn: c.EndsOn, UpdatedAt: c.UpdatedAt.Unix(), ID: c.ID,
-		})
-		if err := affectedOne(n, err, "update category %s", c.ID); err != nil {
+		if err := refuseCycleClash(ctx, q, stored.ProjectID, c); err != nil {
 			return err
+		}
+		if _, err := q.UpdateCategory(ctx, sqlcgen.UpdateCategoryParams{
+			Name: c.Name, Color: string(c.Color), StartsOn: c.StartsOn, EndsOn: c.EndsOn, UpdatedAt: c.UpdatedAt.Unix(), ID: id,
+		}); err != nil {
+			return fmt.Errorf("update category %s: %w", id, err)
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 // Delete removes a category. The tickets table's FK is ON DELETE SET NULL, so

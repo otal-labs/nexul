@@ -111,7 +111,7 @@ func (s *Service) notesTarget(ctx context.Context, m *Meeting, slot *time.Time, 
 	}
 	replaced := slotSet(replacements)
 	if !m.HasSlot(at, replaced) {
-		return nil, nil, fmt.Errorf("%w: %s is not an occurrence of meeting %s; meeting_list lists its occurrences", apperrs.ErrInvalid, at.Format(time.RFC3339), m.ID)
+		return nil, nil, errNotItsDate
 	}
 	if at.After(now) {
 		return nil, nil, fmt.Errorf("%w: call notes go on an occurrence once it has started", apperrs.ErrInvalid)

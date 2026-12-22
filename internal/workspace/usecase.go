@@ -259,13 +259,12 @@ func (s *Service) ProjectAccess(ctx context.Context, projectID string) ([]Projec
 	return []ProjectAccessEntry{}, nil
 }
 
-// Rename updates a project's name and/or icon (projects:write); icon nil keeps current, "" clears it.
-func (s *Service) Rename(ctx context.Context, id, name string, icon *ProjectIcon) (*Project, error) {
+// Rename updates a project's name and/or icon (projects:write); nil keeps the stored one, and "" clears the icon.
+func (s *Service) Rename(ctx context.Context, id string, name *string, icon *ProjectIcon) (*Project, error) {
 	if err := s.requireOn(ctx, id, permissions.ProjectsWrite); err != nil {
 		return nil, err
 	}
-	name = strings.TrimSpace(name)
-	if name == "" {
+	if name == nil && icon == nil || name != nil && strings.TrimSpace(*name) == "" {
 		return nil, fmt.Errorf("%w: project name is required", apperrs.ErrInvalid)
 	}
 	if icon != nil {
@@ -275,24 +274,24 @@ func (s *Service) Rename(ctx context.Context, id, name string, icon *ProjectIcon
 		}
 		icon = &trimmed
 	}
-	current, err := s.repo.Get(ctx, id)
+	updated, err := s.repo.Update(ctx, id, func(p *Project) ([]eventbus.OutboxEvent, error) {
+		before := *p
+		p.UpdatedAt = s.now().UTC()
+		if name != nil {
+			p.Name = strings.TrimSpace(*name)
+		}
+		if icon != nil {
+			p.Icon = *icon
+		}
+		if p.Name == before.Name && p.Icon == before.Icon {
+			return nil, nil
+		}
+		return []eventbus.OutboxEvent{projectUpdated(ctx, p)}, nil
+	})
 	if err != nil {
 		return nil, fmt.Errorf("rename project %s: %w", id, err)
 	}
-	updated := *current
-	updated.Name = name
-	if icon != nil {
-		updated.Icon = *icon
-	}
-	updated.UpdatedAt = s.now().UTC()
-	var evts []eventbus.OutboxEvent
-	if updated.Name != current.Name || updated.Icon != current.Icon {
-		evts = append(evts, projectUpdated(ctx, &updated))
-	}
-	if err := s.repo.Update(ctx, &updated, evts...); err != nil {
-		return nil, fmt.Errorf("rename project %s: %w", id, err)
-	}
-	return s.forViewer(ctx, &updated), nil
+	return s.forViewer(ctx, updated), nil
 }
 
 func projectUpdated(ctx context.Context, p *Project) eventbus.OutboxEvent {
@@ -330,13 +329,20 @@ func (s *Service) SetPrefix(ctx context.Context, id, prefix string) (*Project, e
 			return nil, fmt.Errorf("%w: project prefix %q is already in use", apperrs.ErrInvalid, prefix)
 		}
 	}
-	updated := *current
-	updated.Prefix = prefix
-	updated.UpdatedAt = s.now().UTC()
-	if err := s.repo.Update(ctx, &updated, projectUpdated(ctx, &updated)); err != nil {
+	updated, err := s.repo.Update(ctx, id, func(p *Project) ([]eventbus.OutboxEvent, error) {
+		if p.Prefix == prefix {
+			return nil, nil
+		}
+		if p.Prefix != "" {
+			return nil, fmt.Errorf("%w: it already has a prefix", apperrs.ErrConflict)
+		}
+		p.Prefix, p.UpdatedAt = prefix, s.now().UTC()
+		return []eventbus.OutboxEvent{projectUpdated(ctx, p)}, nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("set prefix for project %s: %w", id, err)
 	}
-	return s.forViewer(ctx, &updated), nil
+	return s.forViewer(ctx, updated), nil
 }
 
 // cleanReorderIDs is ids trimmed, refused unless they list every existingIDs entry exactly once, so what is saved is what
@@ -528,7 +534,7 @@ func (s *Service) AddRepo(ctx context.Context, projectID, owner, name, connector
 	if role != RepoRoleTests || project.TestsLocation == TestsLocationSeparate {
 		return nil
 	}
-	_, err = s.saveTestsLocation(ctx, project, TestsLocationSeparate)
+	_, err = s.saveTestsLocation(ctx, project.ID, TestsLocationSeparate)
 	return err
 }
 
@@ -560,25 +566,22 @@ func (s *Service) SetTestsLocation(ctx context.Context, projectID string, locati
 	if !location.Valid() {
 		return nil, fmt.Errorf("%w: tests location must be %q, %q, or empty", apperrs.ErrInvalid, TestsLocationSame, TestsLocationSeparate)
 	}
-	project, err := s.repo.Get(ctx, projectID)
-	if err != nil {
-		return nil, fmt.Errorf("set tests location for project %s: %w", projectID, err)
-	}
-	saved, err := s.saveTestsLocation(ctx, project, location)
+	saved, err := s.saveTestsLocation(ctx, projectID, location)
 	if err != nil {
 		return nil, err
 	}
 	return s.forViewer(ctx, saved), nil
 }
 
-func (s *Service) saveTestsLocation(ctx context.Context, project *Project, location TestsLocation) (*Project, error) {
-	updated := *project
-	updated.TestsLocation = location
-	updated.UpdatedAt = s.now().UTC()
-	if err := s.repo.Update(ctx, &updated); err != nil {
-		return nil, fmt.Errorf("set tests location for project %s: %w", project.ID, err)
+func (s *Service) saveTestsLocation(ctx context.Context, projectID string, location TestsLocation) (*Project, error) {
+	updated, err := s.repo.Update(ctx, projectID, func(p *Project) ([]eventbus.OutboxEvent, error) {
+		p.TestsLocation, p.UpdatedAt = location, s.now().UTC()
+		return nil, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("set tests location for project %s: %w", projectID, err)
 	}
-	return &updated, nil
+	return updated, nil
 }
 
 // RemoveRepo dissociates a repository from its project (projects:write).

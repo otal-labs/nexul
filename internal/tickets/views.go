@@ -77,7 +77,7 @@ type ViewRepo interface {
 	GetView(ctx context.Context, id string) (*View, error)
 	// ListViews returns ownerID's views of a project and the ones shared there, the owner's first, then by name.
 	ListViews(ctx context.Context, projectID, ownerID string) ([]*View, error)
-	UpdateView(ctx context.Context, v *View, evts ...eventbus.OutboxEvent) error
+	UpdateView(ctx context.Context, id string, change ViewChange) (*View, error)
 	DeleteView(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
 }
 
@@ -224,36 +224,74 @@ func viewChanged(v *View, shared, deleted bool) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicViewChanged, Payload: ViewChangedEvent{ViewID: v.ID, ProjectID: v.ProjectID, OwnerID: v.OwnerID, Shared: shared, Deleted: deleted}}
 }
 
+// ViewChange changes a view as stored and returns its events, called inside the write.
+type ViewChange func(*View) ([]eventbus.OutboxEvent, error)
+
 // UpdateView renames, shares or unshares a view, or replaces its filter; sharing it needs tickets:write in its project.
 func (s *Service) UpdateView(ctx context.Context, id string, p ViewPatch) (*View, error) {
-	v, err := s.editable(ctx, id)
+	read, err := s.editable(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	wasShared := v.Shared
-	if p.Name != nil {
-		if v.Name, err = shownName("view", *p.Name, maxViewName); err != nil {
-			return nil, err
-		}
+	if err := p.clean(); err != nil {
+		return nil, err
 	}
-	if p.Shared != nil && *p.Shared && !v.Shared {
-		if err := s.require(ctx, v.ProjectID, permissions.TicketsWrite); err != nil {
-			return nil, err
+	var mayShare error
+	if p.Shared != nil && *p.Shared {
+		mayShare = s.require(ctx, read.ProjectID, permissions.TicketsWrite)
+	}
+	if mayShare != nil && !read.Shared {
+		return nil, mayShare
+	}
+	v, err := s.views.UpdateView(ctx, id, func(v *View) ([]eventbus.OutboxEvent, error) {
+		wasShared := v.Shared
+		if !read.Mine && !wasShared {
+			return nil, apperrs.ErrNotFound
 		}
+		if mayShare != nil && !wasShared {
+			return nil, mayShare
+		}
+		p.apply(v)
+		v.UpdatedAt = s.now().UTC()
+		return []eventbus.OutboxEvent{viewChanged(v, wasShared || v.Shared, false)}, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("update view %s: %w", id, err)
+	}
+	v.Mine, v.CanEdit = read.Mine, read.CanEdit
+	return v, nil
+}
+
+// clean checks the name and filter p gives and tidies them.
+func (p *ViewPatch) clean() error {
+	if p.Name != nil {
+		name, err := shownName("view", *p.Name, maxViewName)
+		if err != nil {
+			return err
+		}
+		p.Name = &name
+	}
+	if p.Filter == nil {
+		return nil
+	}
+	filter, err := cleanViewFilter(*p.Filter)
+	if err != nil {
+		return err
+	}
+	p.Filter = &filter
+	return nil
+}
+
+func (p *ViewPatch) apply(v *View) {
+	if p.Name != nil {
+		v.Name = *p.Name
 	}
 	if p.Shared != nil {
 		v.Shared = *p.Shared
 	}
 	if p.Filter != nil {
-		if v.Filter, err = cleanViewFilter(*p.Filter); err != nil {
-			return nil, err
-		}
+		v.Filter = *p.Filter
 	}
-	v.UpdatedAt = s.now().UTC()
-	if err := s.views.UpdateView(ctx, v, viewChanged(v, wasShared || v.Shared, false)); err != nil {
-		return nil, fmt.Errorf("update view %s: %w", id, err)
-	}
-	return v, nil
 }
 
 // DeleteView removes a view for everyone who sees it.
