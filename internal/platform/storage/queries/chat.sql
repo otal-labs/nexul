@@ -180,7 +180,18 @@ UPDATE messages SET updated_at = ? WHERE id = ? AND attachment_id = ? AND delete
 UPDATE attachments SET data = ?, size = ? WHERE id = ?;
 
 -- name: DeleteNoteImages :exec
-DELETE FROM attachments WHERE conversation_id = sqlc.arg(conversation_id) AND content_type LIKE 'image/%' AND id IN (sqlc.slice('ids'));
+-- Only images the note's author or whoever deletes it uploaded, as only an uploader deletes a file, and that nothing left
+-- in the thread shows: no message, no other note, not the ticket's description. Runs after the note itself is deleted.
+DELETE FROM attachments WHERE attachments.conversation_id = sqlc.arg(conversation_id) AND attachments.content_type LIKE 'image/%'
+  AND attachments.uploaded_by IN (sqlc.arg(author_id), sqlc.arg(deleter_id))
+  AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = attachments.conversation_id AND m.deleted_at IS NULL
+    AND instr(m.body, '/api/attachments/' || attachments.id) > 0)
+  AND NOT EXISTS (SELECT 1 FROM messages m JOIN attachments n ON n.id = m.attachment_id
+    WHERE m.conversation_id = attachments.conversation_id AND m.deleted_at IS NULL
+    AND instr(CAST(n.data AS TEXT), '/api/attachments/' || attachments.id) > 0)
+  AND NOT EXISTS (SELECT 1 FROM conversations c JOIN tickets t ON t.id = c.ticket_id WHERE c.id = attachments.conversation_id
+    AND instr(t.body, '/api/attachments/' || attachments.id) > 0)
+  AND attachments.id IN (sqlc.slice('ids'));
 
 -- name: IsNoteFile :one
 SELECT EXISTS (SELECT 1 FROM messages WHERE conversation_id = ? AND attachment_id = ?);

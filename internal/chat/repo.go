@@ -137,8 +137,9 @@ type Repo interface {
 	ListNoteFiles(ctx context.Context, attachmentIDs []string) ([]*NoteFile, error)
 	// ReplaceNoteFile overwrites m's file with markdown and moves m's updated_at to at; ErrNotFound once m is deleted.
 	ReplaceNoteFile(ctx context.Context, m *Message, markdown string, at time.Time, evts ...eventbus.OutboxEvent) error
-	// DeleteNote soft-deletes m with its file and the images of its conversation named by imageIDs, in one transaction.
-	DeleteNote(ctx context.Context, m *Message, imageIDs []string, deletedAt time.Time, evts ...eventbus.OutboxEvent) error
+	// DeleteNote soft-deletes m with its file, in one transaction, and those images of its conversation named by imageIDs
+	// that m's author or deleterID uploaded and nothing else in the thread or its ticket's description shows.
+	DeleteNote(ctx context.Context, m *Message, imageIDs []string, deleterID string, deletedAt time.Time, evts ...eventbus.OutboxEvent) error
 	// IsNoteFile reports whether a message of the conversation carries attachmentID as its note's file.
 	IsNoteFile(ctx context.Context, conversationID, attachmentID string) (bool, error)
 
