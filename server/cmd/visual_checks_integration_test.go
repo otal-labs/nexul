@@ -386,7 +386,7 @@ func TestVisualChecks_BothDoors(t *testing.T) {
 
 	assert.Contains(t, callTool(t, h, token, "project_update", `{"id":"project-general","visual_pages":["/settings"]}`), `\"visual_pages\":[\"/settings\"]`)
 	content := base64.StdEncoding.EncodeToString(shotOf(t, 768, 3, png.DefaultCompression))
-	assert.Contains(t, callTool(t, h, token, "attachment_create", `{"ticket_id":"`+tk.ID+`","name":"s.png","content":"`+content+`","visual_page":"/settings","visual_width":768}`), `\"state\":\"new\"`)
+	assert.Contains(t, callTool(t, h, token, "attachment_create", `{"ticket_id":"`+tk.ID+`","content":"`+content+`","visual_page":"/settings","visual_width":768}`), `\"state\":\"new\"`)
 	files, err := store.Attachments.ListByOwner(context.Background(), attachments.Owner{TicketID: tk.ID})
 	require.NoError(t, err)
 	assert.Empty(t, files, "the picture is the check's and leaves no attachment behind")

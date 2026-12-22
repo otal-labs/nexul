@@ -71,6 +71,11 @@ type attachmentCreateInput struct {
 	VisualWidth      int    `json:"visual_width,omitempty" jsonschema:"768, 1024 or 1440."`
 }
 
+// forVisualCheck reports a picture for a ticket's visual check, which is kept by its page and width and has no name.
+func (in attachmentCreateInput) forVisualCheck() bool {
+	return in.VisualPage != "" || in.VisualWidth != 0
+}
+
 func attachmentCreateTool(a *attachments.Service, t *tickets.Service) mcptool.Tool {
 	return mcptool.New("attachment_create", "Upload an attachment",
 		"Uploads a file, or copies an existing attachment, onto a doc, ticket, conversation, or memory, with a 10 MiB cap and the content type read from the bytes. "+
@@ -90,7 +95,7 @@ func attachmentCreateTool(a *attachments.Service, t *tickets.Service) mcptool.To
 				}
 				owner.TicketID = tk.ID
 			}
-			if in.VisualPage != "" || in.VisualWidth != 0 {
+			if in.forVisualCheck() {
 				return t.CaptureVisual(tickets.WithViaMCP(ctx), owner.TicketID, in.VisualPage, in.VisualWidth, data)
 			}
 			created, err := a.Upload(ctx, owner, name, data)
@@ -115,7 +120,7 @@ func attachmentSource(ctx context.Context, a *attachments.Service, in attachment
 		}
 		return src.Data, in.Name, nil
 	}
-	if strings.TrimSpace(in.Name) == "" {
+	if strings.TrimSpace(in.Name) == "" && !in.forVisualCheck() {
 		return nil, "", fmt.Errorf("%w: name is required with content, for example logo.png", apperrs.ErrInvalid)
 	}
 	data, err := base64.StdEncoding.DecodeString(in.Content)
