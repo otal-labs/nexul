@@ -114,6 +114,9 @@ ON CONFLICT (ticket_id, label) DO NOTHING RETURNING label;
 -- name: DeleteTicketLabelsIn :exec
 DELETE FROM ticket_labels WHERE ticket_id = sqlc.arg(ticket_id) AND label IN (SELECT value FROM json_each(sqlc.arg(labels)));
 
+-- name: TicketsShareProject :one
+SELECT COUNT(*) FROM tickets a JOIN tickets b ON b.project_id IS a.project_id WHERE a.id = sqlc.arg(a) AND b.id = sqlc.arg(b);
+
 -- name: RepointTicketLink :execrows
 -- OR IGNORE: a link the survivor already holds stays where it was.
 UPDATE OR IGNORE ticket_links SET ticket_id = sqlc.arg(new_ticket_id), target_id = sqlc.arg(new_target_id)

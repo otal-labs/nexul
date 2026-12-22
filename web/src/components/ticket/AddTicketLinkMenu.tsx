@@ -16,12 +16,14 @@ type PickKind = "blocked_by" | "blocks" | "found_in" | "parent" | "child" | "sou
 
 interface AddTicketLinkMenuProps {
   ticket: Ticket;
+  // Why the ticket takes no links now, which locks the button.
+  blocked?: string | undefined;
 }
 
 // "+" menu: pick the link kind, then the ticket or doc; a new found-in or source replaces the old one.
 // Blocks and Sub-ticket are the blocked-by and parent links held by the other ticket; Merge into folds this duplicate
 // into the ticket picked, after a confirm.
-export const AddTicketLinkMenu = ({ ticket }: AddTicketLinkMenuProps) => {
+export const AddTicketLinkMenu = ({ ticket, blocked }: AddTicketLinkMenuProps) => {
   const ticketId = ticket.id;
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<PickKind | null>(null);
@@ -55,6 +57,7 @@ export const AddTicketLinkMenu = ({ ticket }: AddTicketLinkMenuProps) => {
           permission="tickets:write"
           projectId={ticket.project_id}
           verb="link tickets"
+          blocked={blocked}
           variant="ghost"
           size="icon"
           icon={PlusIcon}

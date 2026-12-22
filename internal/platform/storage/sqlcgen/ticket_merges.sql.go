@@ -1185,3 +1185,19 @@ func (q *Queries) StatusInProject(ctx context.Context, arg StatusInProjectParams
 	err := row.Scan(&count)
 	return count, err
 }
+
+const ticketsShareProject = `-- name: TicketsShareProject :one
+SELECT COUNT(*) FROM tickets a JOIN tickets b ON b.project_id IS a.project_id WHERE a.id = ?1 AND b.id = ?2
+`
+
+type TicketsShareProjectParams struct {
+	A string
+	B string
+}
+
+func (q *Queries) TicketsShareProject(ctx context.Context, arg TicketsShareProjectParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, ticketsShareProject, arg.A, arg.B)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}

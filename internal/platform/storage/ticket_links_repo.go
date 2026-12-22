@@ -164,10 +164,7 @@ func linksUnmerged(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketL
 	if link.Kind != tickets.LinkFoundIn {
 		ends = append(ends, link.TargetID)
 	}
-	if err := notMerged(ctx, q, ends...); err != nil {
-		return fmt.Errorf("%w; un-merge it first to change its links", err)
-	}
-	return nil
+	return notMerged(ctx, q, ends...)
 }
 
 // closesBlockerCycle reports whether link is a blocked_by link whose blocker already waits on its ticket, read inside the
@@ -188,8 +185,8 @@ func (r *TicketsRepo) DeleteLink(ctx context.Context, link tickets.TicketLink, u
 	var removed bool
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		if err := notMerged(ctx, q, link.TicketID); err != nil {
-			return fmt.Errorf("%w; un-merge it first to change its links", err)
+		if err := linkMayGo(ctx, q, link); err != nil {
+			return err
 		}
 		var n int64
 		var freed []eventbus.OutboxEvent
@@ -229,6 +226,21 @@ func deleteOnlyLink(ctx context.Context, q *sqlcgen.Queries, ticketID string, ki
 		err = errors.Join(err, settleLink(ctx, q, tickets.TicketLink{TicketID: ticketID, Kind: kind, TargetID: target.String}))
 	}
 	return int64(len(gone)), err
+}
+
+// linkMayGo refuses to take a link off a merged duplicate, except a parent whose project one of the two has left: the
+// server detaches that one, and it is not among the links an un-merge puts back.
+func linkMayGo(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketLink) error {
+	if link.Kind == tickets.LinkParent {
+		together, err := q.TicketsShareProject(ctx, sqlcgen.TicketsShareProjectParams{A: link.TicketID, B: link.TargetID})
+		if err != nil {
+			return fmt.Errorf("compare projects of tickets %s and %s: %w", link.TicketID, link.TargetID, err)
+		}
+		if together == 0 {
+			return nil
+		}
+	}
+	return notMerged(ctx, q, link.TicketID)
 }
 
 // deleteBlocker removes a blocked-by link, with unblocked's events when it was the ticket's last open blocker.

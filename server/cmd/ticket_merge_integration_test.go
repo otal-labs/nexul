@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/mcp/composite"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
@@ -62,6 +64,9 @@ func TestMergedDuplicate_ItsLinksAndProject_DoNotChange(t *testing.T) {
 	_, err = s.Merge(ctx, dup.ID, keep.ID)
 	require.NoError(t, err)
 
+	_, err = f.db.ExecContext(ctx, `UPDATE projects SET prefix = 'GEN' WHERE id = ?`, pGeneral)
+	require.NoError(t, err)
+	refusal := fmt.Sprintf(`GEN-%d "Login timeout" is already merged into another ticket; a person must un-merge it first`, dup.Number)
 	for name, change := range map[string]func() error{
 		"a blocker of its own":      func() error { _, err := s.AddBlocker(ctx, dup.ID, waits.ID); return err },
 		"another waiting on it":     func() error { _, err := s.AddBlocker(ctx, other.ID, dup.ID); return err },
@@ -78,7 +83,7 @@ func TestMergedDuplicate_ItsLinksAndProject_DoNotChange(t *testing.T) {
 		t.Run(name, func(t *testing.T) { //nolint:paralleltest // shares the fixture
 			err := change()
 			require.ErrorIs(t, err, apperrs.ErrConflict)
-			assert.ErrorContains(t, err, "un-merge it first")
+			assert.ErrorContains(t, err, refusal)
 		})
 	}
 	_, err = s.SetFoundIn(ctx, other.ID, dup.ID, false)
@@ -90,4 +95,27 @@ func TestMergedDuplicate_ItsLinksAndProject_DoNotChange(t *testing.T) {
 	assert.Empty(t, brokenRules(t, f))
 	_, err = s.AddBlocker(ctx, dup.ID, other.ID)
 	require.NoError(t, err, "un-merged, it takes links again")
+}
+
+// A sub-ticket leaves a parent that moved to another project on its own, also while it is merged into another ticket.
+func TestMergedDuplicate_ItsParentMovesToAnotherProject_ItIsDetached(t *testing.T) {
+	parallel(t)
+	f, vault := subFixture(t)
+	s, ctx := f.svc.ticketsSvc, signedIn(uOwner)
+	parent, dup, keep := newTicket(t, f, pGeneral, "Sign-in"), newTicket(t, f, pGeneral, "Login timeout"), newTicket(t, f, pGeneral, "Login times out")
+	_, err := s.SetParent(ctx, dup.ID, parent.ID)
+	require.NoError(t, err)
+	_, err = s.Merge(ctx, dup.ID, keep.ID)
+	require.NoError(t, err)
+
+	require.NoError(t, f.svc.workspaceSvc.MoveTicket(ctx, parent.ID, vault))
+	moved, err := json.Marshal(map[string]string{"ticket_id": parent.ID})
+	require.NoError(t, err)
+	require.NoError(t, s.HandleProjectChanged(t.Context(), eventbus.Event{Payload: moved}))
+	assert.Empty(t, brokenRules(t, f))
+
+	device, ok := identity.OwnDeviceFrom(ctx)
+	require.True(t, ok)
+	require.NoError(t, s.Unmerge(device, dup.ID))
+	assert.Empty(t, brokenRules(t, f))
 }

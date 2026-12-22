@@ -66,6 +66,8 @@ type MergeRepo interface {
 	Merge(ctx context.Context, plan MergePlan, evts ...eventbus.OutboxEvent) error
 	// Unmerge puts back what the merge recorded as moved and drops the record.
 	Unmerge(ctx context.Context, ticketID string, at time.Time, changes map[string][]Change, evts ...eventbus.OutboxEvent) error
+	// RefsOf names tickets by key and title.
+	RefsOf(ctx context.Context, ids []string) (map[string]Ref, error)
 }
 
 // SetMerges wires the merge records; unset, merging is refused.
@@ -135,10 +137,10 @@ func (s *Service) mergePair(ctx context.Context, id, intoID string) (*Ticket, *T
 		return nil, nil, fmt.Errorf("%w: %q is in another project; move one ticket to the other's project first", apperrs.ErrInvalid, into.Title)
 	}
 	if merged, err := s.mergedInto(ctx, src.ID); err != nil || merged != "" {
-		return nil, nil, errors.Join(err, mergedErr(src, "un-merge it first"))
+		return nil, nil, errors.Join(err, s.mergedErr(ctx, src, ""))
 	}
 	if merged, err := s.mergedInto(ctx, into.ID); err != nil || merged != "" {
-		return nil, nil, errors.Join(err, mergedErr(into, "merge into the ticket it was merged into"))
+		return nil, nil, errors.Join(err, s.mergedErr(ctx, into, "merge into the ticket it was merged into"))
 	}
 	return src, into, nil
 }
@@ -168,11 +170,22 @@ func (s *Service) refuseMerged(ctx context.Context, t *Ticket) error {
 	if err != nil || into == "" {
 		return err
 	}
-	return mergedErr(t, "un-merge it first")
+	return s.mergedErr(ctx, t, "")
 }
 
-func mergedErr(t *Ticket, hint string) error {
-	return fmt.Errorf("%w: %q is already merged into another ticket; %s", apperrs.ErrConflict, t.Title, hint)
+// mergedErr names the ticket as people see it; hint is what to do instead, "" for un-merging it.
+func (s *Service) mergedErr(ctx context.Context, t *Ticket, hint string) error {
+	refs, err := s.merges.RefsOf(ctx, []string{t.ID})
+	return errors.Join(MergedAwayErr(refs[t.ID], hint), err)
+}
+
+// MergedAwayErr refuses a change to a ticket merged into another. Un-merging takes a person at their own device
+// (ADR 0265), so the refusal tells an agent whom to ask.
+func MergedAwayErr(t Ref, hint string) error {
+	if hint == "" {
+		hint = "a person must un-merge it first, which an agent can't do"
+	}
+	return fmt.Errorf("%w: %s is already merged into another ticket; %s", apperrs.ErrConflict, strings.TrimSpace(fmt.Sprintf("%s %q", t.Key, t.Title)), hint)
 }
 
 func (s *Service) proposeMerge(ctx context.Context, src, into *Ticket) (*MergeResult, error) {
@@ -185,7 +198,7 @@ func (s *Service) proposeMerge(ctx context.Context, src, into *Ticket) (*MergeRe
 		return nil, fmt.Errorf("propose merging ticket %s: %w", src.ID, err)
 	}
 	if !ok {
-		return nil, mergedErr(src, "un-merge it first")
+		return nil, s.mergedErr(ctx, src, "")
 	}
 	return &MergeResult{TicketID: src.ID, IntoID: into.ID, State: MergeProposed}, nil
 }

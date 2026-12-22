@@ -1215,14 +1215,18 @@ func (r *TicketsRepo) ProjectsOf(ctx context.Context, ids []string) (map[string]
 // RefsOf names each of ids naming a ticket by its key and title, the key empty in a project with no prefix; an unknown
 // id is left out.
 func (r *TicketsRepo) RefsOf(ctx context.Context, ids []string) (map[string]tickets.Ref, error) {
-	out := make(map[string]tickets.Ref, len(ids))
 	if len(ids) == 0 {
-		return out, nil
+		return map[string]tickets.Ref{}, nil
 	}
-	rows, err := r.q.ListTicketKeys(ctx, ids)
+	return refsOf(ctx, r.q, ids)
+}
+
+func refsOf(ctx context.Context, q *sqlcgen.Queries, ids []string) (map[string]tickets.Ref, error) {
+	rows, err := q.ListTicketKeys(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("keys of tickets: %w", err)
 	}
+	out := make(map[string]tickets.Ref, len(rows))
 	for _, row := range rows {
 		ref := tickets.Ref{Title: row.Title}
 		if row.Prefix != "" {

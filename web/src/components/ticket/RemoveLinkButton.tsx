@@ -7,14 +7,17 @@ interface RemoveLinkButtonProps {
   projectId: string | undefined;
   label: string;
   onRemove: () => void;
+  // Why this link can't go now, which locks the ×.
+  blocked?: string | undefined;
 }
 
 // The × at the end of a link row in the ticket's rail, shown on the row's hover and focus.
-export const RemoveLinkButton = ({ projectId, label, onRemove }: RemoveLinkButtonProps) => (
+export const RemoveLinkButton = ({ projectId, label, onRemove, blocked }: RemoveLinkButtonProps) => (
   <ActionButton
     permission="tickets:write"
     projectId={projectId}
     verb="change links"
+    blocked={blocked}
     variant="ghost"
     size="icon"
     icon={XIcon}
