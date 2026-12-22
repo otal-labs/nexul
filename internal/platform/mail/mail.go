@@ -4,10 +4,8 @@ package mail
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/tls"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"mime"
@@ -21,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
@@ -286,11 +285,7 @@ func Compose(from, to *netmail.Address, m Message, now time.Time) ([]byte, error
 // messageID is id when it is safe in a header, or random hex when id is empty.
 func messageID(id string) (string, error) {
 	if id == "" {
-		b := make([]byte, 12)
-		if _, err := rand.Read(b); err != nil {
-			return "", fmt.Errorf("make message id: %w", err)
-		}
-		return hex.EncodeToString(b), nil
+		return crypto.RandomHex(12), nil
 	}
 	for _, r := range id {
 		if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_", r) {

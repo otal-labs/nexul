@@ -10,7 +10,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -61,7 +60,7 @@ func SignJWT(clientID string, key *rsa.PrivateKey, now time.Time) (string, error
 }
 
 // VerifyKey confirms GitHub accepts a JWT signed with pemText as the App with clientID, through GET /app.
-func VerifyKey(ctx context.Context, hc *http.Client, apiBase, clientID, pemText string) (err error) {
+func VerifyKey(ctx context.Context, hc *http.Client, apiBase, clientID, pemText string) error {
 	if apiBase == "" {
 		apiBase = DefaultAPIBase
 	}
@@ -73,33 +72,18 @@ func VerifyKey(ctx context.Context, hc *http.Client, apiBase, clientID, pemText 
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+"/app", nil)
+	status, found, err := lookUp(ctx, hc, apiBase+"/app", token)
 	if err != nil {
-		return fmt.Errorf("build app request: %w", err)
+		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := hc.Do(req)
-	if err != nil {
-		return fmt.Errorf("reach github: %w", err)
-	}
-	defer func() {
-		err = errors.Join(err, resp.Body.Close())
-	}()
-	if resp.StatusCode == http.StatusUnauthorized {
+	if status == http.StatusUnauthorized {
 		return fmt.Errorf("%w: GitHub rejected the private key for client ID %s; generate it on the same App", apperrs.ErrInvalid, clientID)
 	}
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("github app lookup: status %d", resp.StatusCode)
+	if status != http.StatusOK {
+		return fmt.Errorf("github app lookup: status %d", status)
 	}
-	var app struct {
-		ClientID string `json:"client_id"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&app); err != nil {
-		return fmt.Errorf("decode github app: %w", err)
-	}
-	if app.ClientID != "" && app.ClientID != clientID {
-		return fmt.Errorf("%w: the private key belongs to the App with client ID %s, not %s", apperrs.ErrInvalid, app.ClientID, clientID)
+	if found != "" && found != clientID {
+		return fmt.Errorf("%w: the private key belongs to the App with client ID %s, not %s", apperrs.ErrInvalid, found, clientID)
 	}
 	return nil
 }

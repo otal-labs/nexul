@@ -12,10 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/time/rate"
-
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
+	"github.com/otal-labs/nexul/internal/platform/ratelimit"
 )
 
 // What one address may ask of every public route together: a reader's page views and an agent's reads, never a crawl
@@ -59,8 +58,8 @@ type Gate struct {
 	// busy holds a place for each public request running now.
 	busy chan struct{}
 	mu   sync.Mutex
-	// shortcut: in memory in one process, so a restart forgets the counts; behind a proxy that hides addresses everyone shares one.
-	limits map[string]*rate.Limiter
+	// limits is by address; behind a proxy that hides addresses everyone shares one.
+	limits *ratelimit.Keyed
 	// arriving counts the bodies each address is sending now, apart from busy so a slow sender holds none of the
 	// reads' places; nets and netBytes count them by IPv6 /56, arrivingAll and bytesAll across everyone.
 	arriving    map[string]int
@@ -71,7 +70,7 @@ type Gate struct {
 }
 
 func NewGate() *Gate {
-	return &Gate{limits: map[string]*rate.Limiter{}, arriving: map[string]int{}, nets: map[string]int{}, netBytes: map[string]int64{},
+	return &Gate{limits: ratelimit.NewKeyed(PerSecond, Burst, addresses), arriving: map[string]int{}, nets: map[string]int{}, netBytes: map[string]int64{},
 		busy: make(chan struct{}, Requests)}
 }
 
@@ -97,7 +96,7 @@ func (g *Gate) wrap(maxBytes int64, next http.HandlerFunc) http.HandlerFunc {
 		hdr.Set("Referrer-Policy", "no-referrer")
 		hdr.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 		addr := httpx.LimitKey(httpx.ClientAddr(r))
-		if !g.allow(addr) {
+		if !g.limits.Of(addr).Allow() {
 			hdr.Set("Retry-After", "10")
 			RefuseUnread(w, r, "Too many requests from here; try again in a moment.", http.StatusTooManyRequests)
 			return
@@ -240,20 +239,6 @@ func (g *Gate) leave(addr, net string, size int64) {
 		delete(g.nets, net)
 		delete(g.netBytes, net)
 	}
-}
-
-func (g *Gate) allow(addr string) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	l, ok := g.limits[addr]
-	if !ok {
-		if len(g.limits) >= addresses {
-			g.limits = map[string]*rate.Limiter{}
-		}
-		l = rate.NewLimiter(PerSecond, Burst)
-		g.limits[addr] = l
-	}
-	return l.Allow()
 }
 
 // placeWriter gives its request's place back at the first byte of the answer: the reads are done by then, and a slow

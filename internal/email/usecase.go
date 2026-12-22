@@ -2,7 +2,6 @@ package email
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -14,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -307,9 +307,7 @@ func (s *Service) SetPreference(ctx context.Context, userID string, patch Prefer
 		next.MailedThrough = now
 	}
 	if next.UnsubscribeToken == "" || next.Address != cur.Address {
-		if next.UnsubscribeToken, err = newToken(); err != nil {
-			return Preference{}, err
-		}
+		next.UnsubscribeToken = newToken()
 	}
 	ev := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicPreferenceChanged, Payload: PreferenceChangedEvent{UserID: userID, Level: next.Level}}
 	if err := s.cfg.Repo.SavePreference(ctx, next, now, ev); err != nil {
@@ -370,12 +368,8 @@ func (s *Service) Unsubscribe(ctx context.Context, token string) error {
 	return s.cfg.Repo.Unsubscribe(ctx, p, s.cfg.Now().UTC(), ev)
 }
 
-func newToken() (string, error) {
-	b := make([]byte, 24)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("make unsubscribe token: %w", err)
-	}
-	token := hex.EncodeToString(b)
+func newToken() string {
+	token := crypto.RandomHex(24)
 	redact.Learn(token)
-	return token, nil
+	return token
 }

@@ -429,17 +429,13 @@ func disown(ctx context.Context, dbPath string) (err error) {
 		FROM sqlite_master WHERE type = 'table'`).Scan(&hasBackups, &hasTrials); err != nil {
 		return fmt.Errorf("read the restored database: %w", err)
 	}
-	id, err := backups.NewInstanceID()
-	if err != nil {
-		return err
-	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("disown the restored database: %w", err)
 	}
 	q := sqlcgen.New(tx)
 	if hasBackups {
-		err = errors.Join(q.SetBackupInstanceID(ctx, id), q.MarkBackupsFound(ctx))
+		err = errors.Join(q.SetBackupInstanceID(ctx, backups.NewInstanceID()), q.MarkBackupsFound(ctx))
 	}
 	if hasTrials {
 		err = errors.Join(err, keepTrials(ctx, q, time.Now()))

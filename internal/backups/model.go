@@ -3,14 +3,13 @@
 package backups
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
@@ -207,13 +206,7 @@ func ParseName(name string) (version string, at time.Time, ok bool) {
 }
 
 // NewInstanceID is eight random hex digits: enough to tell apart the few instances that could share a folder.
-func NewInstanceID() (string, error) {
-	b := make([]byte, 4)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("make the instance id: %w", err)
-	}
-	return hex.EncodeToString(b), nil
-}
+func NewInstanceID() string { return crypto.RandomHex(4) }
 
 // NextRun is the first nightly start after now.
 func NextRun(now time.Time) time.Time {

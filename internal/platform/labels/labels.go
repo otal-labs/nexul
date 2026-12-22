@@ -64,11 +64,6 @@ func (r ComputerRule) Normalize() (ComputerRule, error) {
 	return r, nil
 }
 
-// Empty is a rule that leaves every computer in.
-func (r ComputerRule) Empty() bool {
-	return len(r.LabelsIn) == 0 && len(r.LabelsOut) == 0 && len(r.IDs) == 0
-}
-
 // LeftOut is whether the computer with id and the labels has fails the rule.
 func (r ComputerRule) LeftOut(id string, has func(label string) bool) bool {
 	if len(r.IDs) > 0 && !slices.Contains(r.IDs, id) {
