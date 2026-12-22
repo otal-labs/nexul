@@ -7,6 +7,7 @@ import { SettingsHint } from "@/components/settings/SettingsHint";
 import { Button } from "@/components/ui/button";
 import { FormTextarea } from "@/components/ticket/FormTextarea";
 import { RuleOverridesFormSchema, type RuleOverridesFormData } from "@/models/Stack";
+import { rebaseEnv } from "@/models/StackEnv";
 import { formatEnv, parseEnv } from "@/lib/env";
 
 interface BranchDeployRuleOverridesFormProps {
@@ -24,7 +25,8 @@ export const BranchDeployRuleOverridesForm = ({ overrides, saving, onSave, onCan
 
   const onSubmit = async (data: RuleOverridesFormData) => {
     try {
-      await onSave(parseEnv(data.overrides));
+      const opened = parseEnv(form.formState.defaultValues?.overrides ?? "");
+      await onSave(rebaseEnv(opened, parseEnv(data.overrides), overrides ?? {}));
     } catch (err) {
       form.setError("overrides", { message: errorMessage(err) });
     }

@@ -8,21 +8,22 @@ interface TemplateResetButtonProps {
   kind: TemplateKind;
   templateKey: string;
   at: TemplateLocation;
+  onReset: () => void;
   className?: string;
 }
 
 // Puts the instance template's text back here, after asking.
-export const TemplateResetButton = ({ kind, templateKey, at, className }: TemplateResetButtonProps) => {
+export const TemplateResetButton = ({ kind, templateKey, at, onReset, className }: TemplateResetButtonProps) => {
   const reset = useResetTemplate();
   const { open: confirm } = useConfirmationDialog();
 
-  const onReset = async () => {
+  const confirmReset = async () => {
     const ok = await confirm({
       title: "Reset to the instance template?",
       message: "This text is replaced with the instance template's.",
       confirmLabel: "Reset",
     });
-    if (ok) reset.mutate({ kind, key: templateKey, at });
+    if (ok) reset.mutate({ kind, key: templateKey, at }, { onSuccess: onReset });
   };
 
   return (
@@ -34,7 +35,7 @@ export const TemplateResetButton = ({ kind, templateKey, at, className }: Templa
       size="sm"
       className={cn("h-auto p-0 text-xs", className)}
       loading={reset.isPending}
-      onClick={() => void onReset()}
+      onClick={() => void confirmReset()}
     >
       Reset to instance template
     </ActionButton>

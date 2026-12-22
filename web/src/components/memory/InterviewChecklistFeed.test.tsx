@@ -109,7 +109,7 @@ describe("InterviewChecklistFeed with drafts", () => {
     });
   });
 
-  it("seeds the open card with a draft that arrives while it is open", () => {
+  const openBeforeItsDraft = () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const feed = (drafts: InterviewDraft[]) => (
       <MemoryRouter>
@@ -119,10 +119,22 @@ describe("InterviewChecklistFeed with drafts", () => {
       </MemoryRouter>
     );
     const { rerender } = render(feed([]));
+    return () => rerender(feed([draft("d-6", "When are tests written?", ["With the change"], "2026-10-02T10:00:00Z")]));
+  };
+
+  it("seeds the open card with a draft that arrives while it is open", () => {
+    const landDraft = openBeforeItsDraft();
     expect(screen.getByRole("radio", { name: "With the change" })).not.toBeChecked();
-    rerender(feed([draft("d-6", "When are tests written?", ["With the change"], "2026-10-02T10:00:00Z")]));
+    landDraft();
     expect(screen.getByRole("radio", { name: "With the change" })).toBeChecked();
     expect(screen.getByRole("button", { name: "Keep draft" })).toBeEnabled();
+  });
+
+  it("leaves an answer the person already picked alone when a draft arrives", async () => {
+    const landDraft = openBeforeItsDraft();
+    await userEvent.click(screen.getByRole("radio", { name: "Before the code" }));
+    landDraft();
+    expect(screen.getByRole("radio", { name: "Before the code" })).toBeChecked();
   });
 
   it("opens the next question once a confirmed draft saves, though the save turns the row confirmed first", async () => {

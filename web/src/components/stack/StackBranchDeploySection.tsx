@@ -57,7 +57,8 @@ export const StackBranchDeploySection = ({ stack }: StackBranchDeploySectionProp
           {rules.length > 0 && (
             <EnterList className="divide-y divide-border rounded-lg border border-border">
               {rules.map((rule, i) => (
-                <BranchDeployRuleRow key={`${rule.pattern}-${i}`} stack={stack} rule={rule} index={i} />
+                // Not its place in the list: removing the rule above would drop what is typed in this one.
+                <BranchDeployRuleRow key={`${rule.pattern}-${rules.slice(0, i).filter((r) => r.pattern === rule.pattern).length}`} stack={stack} rule={rule} index={i} />
               ))}
             </EnterList>
           )}

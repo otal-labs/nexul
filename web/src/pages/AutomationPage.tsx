@@ -46,7 +46,7 @@ export const AutomationPage = () => {
               <AutomationVersionsFeed automation={automation} />
             </PageTabsContent>
             <PageTabsContent value="settings">
-              <AutomationConfigForm key={JSON.stringify(automation.config_schema)} automation={automation} />
+              <AutomationConfigForm automation={automation} />
               <AutomationHostPicker automation={automation} />
               <AutomationTokenSection automation={automation} />
               {canDelete && (

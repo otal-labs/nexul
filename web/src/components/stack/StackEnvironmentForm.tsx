@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { PlusIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { FormProvider, useFieldArray, useForm } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -15,32 +16,42 @@ import { StackEnvironmentHead } from "@/components/stack/StackEnvironmentHead";
 import { StackEnvironmentRow } from "@/components/stack/StackEnvironmentRow";
 import { Button } from "@/components/ui/button";
 import { useUpdateStackEnv } from "@/hooks/StackHooks";
+import { useFlash } from "@/hooks/useFlash";
 import type { Stack } from "@/models/Stack";
-import { envToRows, rowsToEnv, StackEnvFormSchema, type StackEnvFormData } from "@/models/StackEnv";
+import { envToRows, rebaseEnv, rowsToEnv, StackEnvFormSchema, type StackEnvFormData } from "@/models/StackEnv";
 
 const FORM_ID = "stack-environment-form";
 
 interface StackEnvironmentFormProps {
   stack: Stack;
   image: string | undefined;
-  revealed: boolean;
-  onReveal: (revealed: boolean) => void;
-  saved: boolean;
-  onSaved: () => void;
 }
 
-export const StackEnvironmentForm = ({ stack, image, revealed, onReveal, saved, onSaved }: StackEnvironmentFormProps) => {
+export const StackEnvironmentForm = ({ stack, image }: StackEnvironmentFormProps) => {
   const updateEnv = useUpdateStackEnv({ quiet: true, inline: true });
+  const [revealed, setRevealed] = useState(false);
+  const [saved, flash] = useFlash();
   const form = useForm<StackEnvFormData>({
     defaultValues: { rows: envToRows(stack.env) },
     resolver: zodResolver(StackEnvFormSchema),
   });
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "rows" });
 
+  // Not `values`: with keepDirtyValues it matches rows by position, and someone else's new variable shifts them.
+  useEffect(() => {
+    if (!form.formState.isDirty) form.reset({ rows: envToRows(stack.env) });
+  }, [form, stack.env]);
+
   const onSubmit = async (data: StackEnvFormData) => {
+    const sent = JSON.stringify(form.getValues("rows"));
+    const opened = rowsToEnv(form.formState.defaultValues?.rows as StackEnvFormData["rows"]);
+    const env = rebaseEnv(opened, rowsToEnv(data.rows), stack.env ?? {});
     try {
-      await updateEnv.mutateAsync({ ...stack, env: rowsToEnv(data.rows) });
-      onSaved();
+      await updateEnv.mutateAsync({ ...stack, env });
+      const typedSince = form.getValues("rows");
+      form.reset({ rows: envToRows(env) });
+      if (JSON.stringify(typedSince) !== sent) form.setValue("rows", typedSince, { shouldDirty: true });
+      flash();
     } catch (err) {
       // The hook toasts any other error; a refused reference shows under its row, and the edits stay in the form to retry.
       const message = errorMessage(err);
@@ -64,7 +75,7 @@ export const StackEnvironmentForm = ({ stack, image, revealed, onReveal, saved, 
             dirty={form.formState.isDirty}
             saving={form.formState.isSubmitting}
             saved={saved}
-            onDiscard={() => form.reset()}
+            onDiscard={() => form.reset({ rows: envToRows(stack.env) })}
           />
           <StackDeployNowButton stack={stack} image={image} disabled={form.formState.isDirty} />
         </>
@@ -75,7 +86,7 @@ export const StackEnvironmentForm = ({ stack, image, revealed, onReveal, saved, 
           {fields.length === 0 && <EmptyRow flush>No variables are set.</EmptyRow>}
           {fields.length > 0 && (
             <div>
-              <StackEnvironmentHead revealed={revealed} onReveal={onReveal} />
+              <StackEnvironmentHead revealed={revealed} onReveal={setRevealed} />
               <ul className={settingsListClass}>
                 {fields.map((field, index) => (
                   <StackEnvironmentRow key={field.id} index={index} revealed={revealed} onRemove={() => remove(index)} />

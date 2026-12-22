@@ -1,5 +1,5 @@
-import type { FormEvent } from "react";
 import { Siren } from "lucide-react";
+import type { FormEvent } from "react";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { EmptyRow } from "@/components/EmptyRow";
@@ -8,6 +8,7 @@ import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { Input } from "@/components/ui/input";
 import { useSaveIncidentSummary } from "@/hooks/StatusPageHooks";
 import { useActionState } from "@/hooks/useActionState";
+import { useDraftText } from "@/hooks/useDraftText";
 import { MAX_INCIDENT_SUMMARY, stateTone, type StatusIncident } from "@/models/StatusPage";
 import { formatFullTime } from "@/utils/TimeUtility";
 
@@ -23,7 +24,7 @@ export const StatusIncidentList = ({ projectId, incidents }: StatusIncidentListP
     {incidents.length > 0 && (
       <ul className="divide-y divide-border">
         {incidents.map((incident) => (
-          <IncidentRow key={`${incident.id}:${incident.summary}`} projectId={projectId} incident={incident} />
+          <IncidentRow key={incident.id} projectId={projectId} incident={incident} />
         ))}
       </ul>
     )}
@@ -33,9 +34,10 @@ export const StatusIncidentList = ({ projectId, incidents }: StatusIncidentListP
 const IncidentRow = ({ projectId, incident }: { projectId: string; incident: StatusIncident }) => {
   const save = useSaveIncidentSummary(projectId);
   const live = useActionState({ permission: "stacks:publish", projectId }).state === "live";
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const { text: summary, setText: setSummary, onSaved } = useDraftText(incident.written ? incident.summary : "");
+  const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    save.mutate({ id: incident.id, summary: String(new FormData(event.currentTarget).get("summary") ?? "") });
+    save.mutate({ id: incident.id, summary }, { onSuccess: () => onSaved(summary) });
   };
   return (
     <li className="space-y-2 py-3">
@@ -49,9 +51,9 @@ const IncidentRow = ({ projectId, incident }: { projectId: string; incident: Sta
       </div>
       <form onSubmit={onSubmit} className="flex flex-col gap-2 @[27rem]:flex-row">
         <Input
-          name="summary"
           aria-label={`Summary of the ${incident.name} incident`}
-          defaultValue={incident.written ? incident.summary : ""}
+          value={summary}
+          onChange={(e) => setSummary(e.target.value)}
           placeholder={incident.written ? "Default summary" : incident.summary}
           maxLength={MAX_INCIDENT_SUMMARY}
           disabled={!live}

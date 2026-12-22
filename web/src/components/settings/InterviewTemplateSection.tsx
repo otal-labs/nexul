@@ -24,7 +24,7 @@ export const InterviewTemplateSection = () => {
           <ErrorDisplay error={error} />
         </SettingsCard>
       )}
-      {template && <InterviewTemplateForm key={`${template.edited}:${template.body}`} template={template} canWrite={canWrite} />}
+      {template && <InterviewTemplateForm key={template.workspace_id} template={template} canWrite={canWrite} />}
     </>
   );
 };

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StackBranchDeploySection } from "@/components/stack/StackBranchDeploySection";
 import { asOwner } from "@/test/viewer";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import type { StackWithBranches } from "@/models/Stack";
+import type { BranchDeployRule, StackWithBranches } from "@/models/Stack";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), _delete: vi.fn() }));
 
@@ -34,13 +34,16 @@ const stack: StackWithBranches = {
 
 // The actions wait for the viewer's permissions, so the section is drawn once Add rule is.
 const renderSection = async (s: StackWithBranches = stack) => {
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const section = (shown: StackWithBranches) => (
+    <QueryClientProvider client={client}>
       <ContextAwareConfirmation.ConfirmationRoot />
-      <StackBranchDeploySection stack={s} />
-    </QueryClientProvider>,
+      <StackBranchDeploySection stack={shown} />
+    </QueryClientProvider>
   );
+  const { rerender } = render(section(s));
   await screen.findByRole("button", { name: "Add rule" });
+  return { changedBySomeoneElse: (rules: BranchDeployRule[]) => rerender(section({ ...s, branch_deploy_rules: rules })) };
 };
 
 const patchedRules = () => mocks.patch.mock.calls[0]?.[1].branch_deploy_rules;
@@ -79,6 +82,18 @@ describe("StackBranchDeploySection overrides", () => {
       { pattern: "main", docker_network: "prod-net" },
       { pattern: "feature/*", docker_network: "qa-net", overrides: { DATABASE_URL: "postgres://staging" } },
     ]);
+  });
+
+  it("keeps typed overrides when someone else removes the rule above, and saves both people's changes", async () => {
+    const user = userEvent.setup();
+    const { changedBySomeoneElse } = await renderSection();
+    await user.click(screen.getByRole("button", { name: "Overrides" }));
+    await user.type(screen.getByRole("textbox", { name: "Overrides" }), "{Enter}API_KEY=k-1");
+    const theirs = { DATABASE_URL: "postgres://qa2", REDIS_URL: "redis://qa" };
+    changedBySomeoneElse([{ pattern: "feature/*", docker_network: "qa-net", overrides: theirs }]);
+
+    await user.click(screen.getByRole("button", { name: "Save overrides" }));
+    expect(patchedRules()).toEqual([{ pattern: "feature/*", docker_network: "qa-net", overrides: { ...theirs, API_KEY: "k-1" } }]);
   });
 
   it("a rejected save keeps the overrides open without an unhandled rejection", async () => {

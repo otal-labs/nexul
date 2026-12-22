@@ -1,10 +1,7 @@
-import { useState } from "react";
-
 import { StackEnvironmentForm } from "@/components/stack/StackEnvironmentForm";
 import { StackEnvironmentKeys } from "@/components/stack/StackEnvironmentKeys";
 import { StackSecretReaderWarning } from "@/components/stack/StackSecretReaderWarning";
 import { useActionState } from "@/hooks/useActionState";
-import { useFlash } from "@/hooks/useFlash";
 import { useStackActions } from "@/hooks/useStackActions";
 import type { Stack } from "@/models/Stack";
 import { referenceManagers } from "@/utils/SecretReaderUtility";
@@ -19,8 +16,6 @@ interface StackEnvironmentSectionProps {
 export const StackEnvironmentSection = ({ stack, image }: StackEnvironmentSectionProps) => {
   const answer = useStackActions(stack);
   const write = useActionState({ permission: "stacks:write", projectId: stack.project_id || undefined, answer: answer("stacks:write") });
-  const [revealed, setRevealed] = useState(false);
-  const [saved, flash] = useFlash();
   const keys = Object.keys(stack.env ?? {}).sort();
   const derived = !!stack.derived_from;
   const editable = !derived && !stack.env_masked && write.state === "live";
@@ -34,17 +29,7 @@ export const StackEnvironmentSection = ({ stack, image }: StackEnvironmentSectio
       {!derived && !editable && (
         <StackEnvironmentKeys keys={keys} description="You can see which variables are set. Their values are hidden from you." />
       )}
-      {editable && (
-        <StackEnvironmentForm
-          key={stack.updated_at}
-          stack={stack}
-          image={image}
-          revealed={revealed}
-          onReveal={setRevealed}
-          saved={saved}
-          onSaved={flash}
-        />
-      )}
+      {editable && <StackEnvironmentForm stack={stack} image={image} />}
     </>
   );
 };

@@ -884,6 +884,12 @@ Form rules:
 - Compose big forms with `useFormContext` fragments.
 - Disable submit with `form.formState.isSubmitting`.
 - Surface server-side root errors via `setError("root", ...)` in `onError`.
+- Someone else's save never drops unsaved typing. A form over a stored record
+  takes `values` with `resetOptions: { keepDirtyValues: true }`, one text field
+  takes `useDraftText`, and neither is keyed by the record's content (lint
+  rejects it). Rows are the exception: `keepDirtyValues` matches them by
+  position, so `StackEnvironmentForm` resets while clean and puts its edits
+  onto the latest record when it saves.
 
 ---
 
