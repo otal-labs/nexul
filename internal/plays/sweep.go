@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/cron"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
@@ -186,7 +187,7 @@ func firing(a *AutoPlay, last *Sweep, now time.Time) (due, upcoming time.Time, o
 	if a.Schedule == nil {
 		return time.Time{}, time.Time{}, false
 	}
-	spec, err := parseCron(a.Schedule.Cron)
+	spec, err := cron.Parse(a.Schedule.Cron)
 	if err != nil {
 		return time.Time{}, time.Time{}, false
 	}
@@ -201,10 +202,10 @@ func firing(a *AutoPlay, last *Sweep, now time.Time) (due, upcoming time.Time, o
 	if last != nil && last.FiredAt.After(since) {
 		since = last.FiredAt
 	}
-	for t := spec.next(since.In(loc)); !t.IsZero() && !t.After(now); t = spec.next(t) {
+	for t := spec.Next(since.In(loc)); !t.IsZero() && !t.After(now); t = spec.Next(t) {
 		due = t
 	}
-	upcoming = spec.next(now.In(loc))
+	upcoming = spec.Next(now.In(loc))
 	if due.IsZero() {
 		return due, upcoming, true
 	}

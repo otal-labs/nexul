@@ -358,6 +358,8 @@ func refusal(f Frame) (Frame, bool) {
 		return Frame{Type: FrameGatewayRoutesResult, GatewayContainer: f.GatewayContainer, Status: BuildStatusFailed, Error: reason}, true
 	case FrameStackTeardown:
 		return Frame{Type: FrameStackTeardownResult, StackSlug: f.StackSlug, Status: BuildStatusFailed, Error: reason}, true
+	case FrameContainerRun:
+		return Frame{Type: FrameShellResult, ID: f.ID, Status: ShellStatusRefused, Error: reason}, true
 	case FrameDiscover:
 		return Frame{Type: FrameDiscoverResult, ID: f.ID, Error: noDocker}, true
 	case FrameLogsRequest:

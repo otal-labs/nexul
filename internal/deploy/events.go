@@ -39,6 +39,11 @@ const (
 	TopicCertificateExpiring = "stack.check_certificate_expiring"
 	// TopicCheckSwitchedOff is an uptime check switching itself off because its hostname no longer routes to its stack.
 	TopicCheckSwitchedOff = "stack.check_switched_off"
+	// TopicJobsChanged is a stack's jobs added, changed or removed, or a run of one starting; only open pages follow it.
+	TopicJobsChanged = "stack.jobs_changed"
+	// TopicJobSucceeded and TopicJobFailed are a run of a stack's job ending (ADR 0361).
+	TopicJobSucceeded = "stack.job_succeeded"
+	TopicJobFailed    = "stack.job_failed"
 	// TopicChecksChanged is a stack's checks added, changed or removed, or one's status flipping; only open pages follow it.
 	TopicChecksChanged = "stack.checks_changed"
 	// TopicRunbooksChanged is a doc linked to or unlinked from a stack as a runbook; only open pages follow it.
@@ -81,6 +86,9 @@ func Topics() []eventbus.Topic {
 		{Name: TopicCertificateExpiring, Payload: CertificateEvent{}},
 		{Name: TopicCheckSwitchedOff, Payload: CheckOffEvent{}},
 		{Name: TopicChecksChanged, Payload: ChecksChangedEvent{}},
+		{Name: TopicJobsChanged, Payload: JobsChangedEvent{}},
+		{Name: TopicJobSucceeded, Payload: JobRunEvent{}},
+		{Name: TopicJobFailed, Payload: JobRunEvent{}},
 		{Name: TopicStatsSampled, Payload: StatsSampledEvent{}},
 		{Name: TopicStatusPageChanged, Payload: StatusPageChangedEvent{}},
 	}

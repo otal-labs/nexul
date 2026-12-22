@@ -2102,6 +2102,35 @@ type StackCrashTicket struct {
 	TicketID string
 }
 
+type StackJob struct {
+	ID        string
+	StackID   string
+	Name      string
+	Cron      string
+	Timezone  string
+	Service   string
+	Command   string
+	Enabled   int64
+	NextRunAt sql.NullInt64
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type StackJobRun struct {
+	ID         string
+	StackID    string
+	JobID      string
+	JobName    string
+	Service    string
+	Status     string
+	ExitCode   sql.NullInt64
+	Error      string
+	Output     string
+	DurationMs int64
+	StartedAt  int64
+	EndedAt    sql.NullInt64
+}
+
 type StackOwnership struct {
 	StackID     string
 	OwnerID     string

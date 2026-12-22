@@ -67,6 +67,8 @@ var notCredentials = map[string]string{
 	"computer_list items.mcp_token":                 "the token's id, name and prefix, never the token",
 	"computer_pair mcp_token":                       "the token's id, name and prefix, never the token",
 	"stack_create stack.command":                    "the container command the caller wrote, echoed back",
+	"stack_get jobs.command":                        "the command line of a stack's job, echoed back to who may read the stack",
+	"stack_update job.command":                      "the command line of the job the caller wrote, echoed back",
 	"computer_list items.commands":                  "the commands run on the computer and how each ended",
 	"computer_list items.commands.command":          "a command line its owner or their agent ran, echoed back",
 	"computer_pair commands":                        "never set by this tool; computer_list fills it",

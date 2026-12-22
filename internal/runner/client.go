@@ -98,6 +98,8 @@ type Client struct {
 	// shellMu/shells hold the cancel of every running shell job, keyed by job id.
 	shellMu sync.Mutex
 	shells  map[string]context.CancelFunc
+	// containerRuns is shells for the commands running inside containers, which have a limit of their own.
+	containerRuns map[string]context.CancelFunc
 	// streams joins every stream, openStreams counts them against maxStreams, and dial reaches T3 Code.
 	streams     sync.WaitGroup
 	openStreams atomic.Int32
@@ -139,7 +141,7 @@ func NewClient(cfg ClientConfig) *Client {
 	if cfg.BackoffMax <= 0 {
 		cfg.BackoffMax = 30 * time.Second
 	}
-	c := &Client{cfg: cfg, log: cfg.Logger, hb: cfg.HeartbeatInterval, life: context.Background(), logs: map[string]context.CancelFunc{}, shells: map[string]context.CancelFunc{}, stackDone: map[string]chan struct{}{}, dial: (&net.Dialer{}).DialContext, findT3: findT3, findT3Desktop: findT3Desktop, dockerFacts: dockerFacts, logEvery: logFlushEvery, requestEvery: requestCountsEvery}
+	c := &Client{cfg: cfg, log: cfg.Logger, hb: cfg.HeartbeatInterval, life: context.Background(), logs: map[string]context.CancelFunc{}, shells: map[string]context.CancelFunc{}, containerRuns: map[string]context.CancelFunc{}, stackDone: map[string]chan struct{}{}, dial: (&net.Dialer{}).DialContext, findT3: findT3, findT3Desktop: findT3Desktop, dockerFacts: dockerFacts, logEvery: logFlushEvery, requestEvery: requestCountsEvery}
 	c.t3 = newT3Keeper(c.t3Probe, c.restartT3, cfg.Logger)
 	c.t3.supervised = cfg.T3Supervised
 	return c
@@ -337,7 +339,7 @@ func (c *Client) handleFrame(streamCtx, ctx context.Context, conn *websocket.Con
 		c.stopLogs(frame.ID)
 	case FrameHarnessDial, FrameTerminalOpen:
 		c.openStream(streamCtx, ctx, conn, frame)
-	case FrameT3PairTokenRequest, FrameGitClone, FrameRestart, FrameInstallTool, FrameGitIdentity, FrameShellRun, FrameShellCancel:
+	case FrameT3PairTokenRequest, FrameGitClone, FrameRestart, FrameInstallTool, FrameGitIdentity, FrameShellRun, FrameShellCancel, FrameContainerRun:
 		c.answerForComputer(ctx, conn, frame)
 	default:
 		c.log.Warn("unexpected server frame", "runner", c.cfg.Name, "type", frame.Type)

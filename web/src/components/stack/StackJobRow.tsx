@@ -1,0 +1,63 @@
+import { describeSchedule, zoneName } from "@nexul/client-core/autoPlayText";
+
+import { ActionSwitch } from "@/components/action/ActionSwitch";
+import { RowActionsMenu } from "@/components/settings/RowActionsMenu";
+import { ColorDot, SettingsListRow } from "@/components/settings/SettingsListRow";
+import { statusDotFor, type SettingsStatusTone } from "@/components/settings/SettingsStatus";
+import { useUpdateStackJob } from "@/hooks/StackJobHooks";
+import { useStackActions } from "@/hooks/useStackActions";
+import { useStackJobActions } from "@/hooks/useStackJobActions";
+import type { Stack } from "@/models/Stack";
+import type { JobRunStatus, StackJob } from "@/models/StackJob";
+import { formatAheadTime } from "@/utils/TimeUtility";
+
+const runTone: Record<JobRunStatus, SettingsStatusTone> = { running: "info", succeeded: "success", failed: "destructive" };
+
+interface StackJobRowProps {
+  stack: Stack;
+  job: StackJob;
+  services: string[];
+}
+
+// The dot is the last run's outcome; the row says when it runs, in which service, and when next.
+export const StackJobRow = ({ stack, job, services }: StackJobRowProps) => {
+  const answer = useStackActions(stack);
+  const update = useUpdateStackJob(stack.id);
+  const actions = useStackJobActions(stack, job, services);
+  const words = describeSchedule(job.cron, job.timezone);
+  // A schedule with no plain words shows its fields, which say more than that it is custom.
+  const custom = words.startsWith("A custom schedule");
+  return (
+    <SettingsListRow
+      lead={<ColorDot className={statusDotFor(job.last_run ? runTone[job.last_run.status] : "muted", !job.enabled)} />}
+      name={
+        <span className="truncate" title={job.command || job.name}>
+          {job.name}
+        </span>
+      }
+      meta={
+        <span title={`${job.cron} ${job.timezone}`}>
+          <span className="font-mono">{job.service}</span>
+          {" · "}
+          {custom && <span className="font-mono">{job.cron}</span>}
+          {custom ? `, ${zoneName(job.timezone)}` : words}
+        </span>
+      }
+      count={job.enabled && job.next_run_at ? `next ${formatAheadTime(job.next_run_at).replace(/^To(day|morrow)/, "to$1")}` : "Off"}
+      actions={<RowActionsMenu subject={job.name} actions={actions} projectId={stack.project_id || undefined} />}
+      control={
+        <ActionSwitch
+          permission={["stacks:write", "deploys:write"]}
+          projectId={stack.project_id || undefined}
+          answer={answer("stacks:write")}
+          verb="change this stack's jobs"
+          size="sm"
+          aria-label={`Run ${job.name}`}
+          checked={job.enabled}
+          disabled={update.isPending}
+          onCheckedChange={(enabled) => update.mutate({ id: job.id, patch: { enabled } })}
+        />
+      }
+    />
+  );
+};

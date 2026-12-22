@@ -1,0 +1,167 @@
+//go:build !windows
+
+package runner
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os/exec"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+)
+
+// hostDocker stands in for Docker with one container, web, whose commands run on this host as `docker exec` starts them:
+// leading a process group, and left running when the docker command itself is killed.
+type hostDocker struct {
+	t   *testing.T
+	env []string
+
+	mu  sync.Mutex
+	pid int
+}
+
+func (d *hostDocker) streams(ctx context.Context, stdout, stderr io.Writer, _ string, args ...string) error {
+	cmd := exec.Command(args[2], args[3:]...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	out, err := cmd.StdoutPipe()
+	require.NoError(d.t, err)
+	errOut, err := cmd.StderrPipe()
+	require.NoError(d.t, err)
+	require.NoError(d.t, cmd.Start())
+	d.mu.Lock()
+	d.pid = cmd.Process.Pid
+	d.mu.Unlock()
+	ended := make(chan error, 1)
+	go func() {
+		var printed, complained strings.Builder
+		var copies sync.WaitGroup
+		copies.Go(func() { _, _ = io.Copy(&printed, out) })       //nolint:errcheck // a killed command's pipe just ends
+		copies.Go(func() { _, _ = io.Copy(&complained, errOut) }) //nolint:errcheck // a killed command's pipe just ends
+		copies.Wait()
+		err := cmd.Wait()
+		if ctx.Err() == nil {
+			_, _ = io.WriteString(stdout, printed.String())    //nolint:errcheck // the runner's own writers never fail
+			_, _ = io.WriteString(stderr, complained.String()) //nolint:errcheck // the runner's own writers never fail
+		}
+		ended <- err
+	}()
+	select {
+	case err := <-ended:
+		return err
+	case <-ctx.Done():
+		_, _ = fmt.Fprintln(stdout, cmd.Process.Pid) //nolint:errcheck // the runner's own writers never fail
+		d.t.Cleanup(func() { <-ended })              //nolint:errcheck // the test asserts what the runner reported, not how the killed command exited
+		return ctx.Err()
+	}
+}
+
+func (d *hostDocker) command(ctx context.Context, _ string, out func(string), _ string, args ...string) error {
+	if args[0] == "inspect" {
+		if args[len(args)-1] != "web" {
+			return fmt.Errorf("no such object: %s", args[len(args)-1])
+		}
+		raw, err := json.Marshal(d.env)
+		out(string(raw))
+		return err
+	}
+	return exec.CommandContext(ctx, args[2], args[3:]...).Run()
+}
+
+func runInWeb(t *testing.T, container, script string, timeout int) (Frame, *shellFrames, *hostDocker) {
+	t.Helper()
+	docker := &hostDocker{t: t, env: []string{"API_KEY=s3cr3t-value"}}
+	out := &shellFrames{}
+	e := NewShellExecutor(docker.command, ExecutorConfig{Streams: docker.streams}, testLogger())
+	return e.RunInContainer(t.Context(), Frame{ID: "r1", Container: container, Script: script, TimeoutSeconds: timeout}, out.send), out, docker
+}
+
+func TestRunInContainer_ReportsTheExitCodeAndTheLast200LinesWithoutSecrets(t *testing.T) {
+	result, out, _ := runInWeb(t, "web", `i=0; while [ $i -lt 250 ]; do i=$((i+1)); echo "line $i"; done; echo 'key s3cr3t-value'; exit 3`, 30)
+
+	assert.Equal(t, Frame{Type: FrameShellResult, ID: "r1", Status: ShellStatusFailed, ExitCode: 3}, result)
+	lines := strings.Split(strings.TrimSpace(out.output()), "\n")
+	require.Len(t, lines, ContainerRunLines)
+	assert.Equal(t, "stdout:line 52", lines[0], "the process id is never part of the output")
+	assert.NotContains(t, out.output(), "s3cr3t-value")
+	assert.Contains(t, lines[ContainerRunLines-1], "stdout:key ")
+}
+
+func TestRunInContainer_PastItsLimitItIsKilledInsideTheContainer(t *testing.T) {
+	result, _, docker := runInWeb(t, "web", "sleep 300 & sleep 300", 1)
+
+	assert.Equal(t, ShellStatusTimedOut, result.Status)
+	assert.Equal(t, "stopped after 1s", result.Error)
+	eventually(t, 5*time.Second, func() bool { return syscall.Kill(-docker.pid, 0) != nil })
+}
+
+// TestRunInContainer_WhatCannotStartNeverRepeatsTheCommand: in an image with no sh Docker prints why on stdout, where the
+// process id would be, and its error names the whole command, which may hold a secret.
+func TestRunInContainer_WhatCannotStartNeverRepeatsTheCommand(t *testing.T) {
+	const said = `OCI runtime exec failed: exec failed: exec: "sh": executable file not found in $PATH`
+	exit127 := exec.Command("sh", "-c", "exit 127").Run()
+	for name, cause := range map[string]error{"no sh in the image": exit127, "no docker on the machine": exec.ErrNotFound} {
+		t.Run(name, func(t *testing.T) {
+			docker := &hostDocker{t: t}
+			out := &shellFrames{}
+			e := NewShellExecutor(docker.command, ExecutorConfig{Streams: func(_ context.Context, stdout, _ io.Writer, name string, args ...string) error {
+				_, _ = io.WriteString(stdout, said+"\n") //nolint:errcheck // the runner's own writers never fail
+				return fmt.Errorf("%s: %w", cmdString(name, args), cause)
+			}}, testLogger())
+
+			result := e.RunInContainer(t.Context(), Frame{ID: "r1", Container: "web", Script: "PGPASSWORD=typed-secret pg_dump", TimeoutSeconds: 5}, out.send)
+
+			assert.Equal(t, ShellStatusFailed, result.Status)
+			assert.NotEmpty(t, result.Error)
+			assert.NotContains(t, result.Error, "typed-secret")
+			assert.Equal(t, "stdout:"+said+"\n", out.output())
+		})
+	}
+}
+
+func TestRunInContainer_AMissingContainerSaysSo(t *testing.T) {
+	result, out, _ := runInWeb(t, "gone", "true", 5)
+
+	assert.Equal(t, Frame{Type: FrameShellResult, ID: "r1", Status: ShellStatusFailed, Error: "the container gone was not found"}, result)
+	assert.Empty(t, out.output())
+}
+
+// TestHandler_RunInContainer sends a command to a machine's runner: one that is not connected or too old is named as why,
+// a current one runs it in the container asked for, and a personal runner refuses the frame.
+func TestHandler_RunInContainer(t *testing.T) {
+	asked := make(chan Frame, 1)
+	h := connectLogsRunner(t, &fakeExecutor{containerRun: func(_ context.Context, f Frame, send func(Frame)) Frame {
+		asked <- f
+		send(Frame{Type: FrameShellOutput, ID: f.ID, Lines: []ContainerLogLine{{TS: "t", Stream: LogStreamStdout, Line: "done"}}})
+		return Frame{Type: FrameShellResult, ID: f.ID, Status: ShellStatusSucceeded}
+	}})
+	run := ShellRun{ID: "r1", Script: "true", Timeout: time.Minute}
+
+	require.ErrorIs(t, h.RunInContainer(t.Context(), "elsewhere", "web", run, newRecordingSink()), apperrs.ErrRetryable)
+
+	h.connOnMachine("m1").version = lastWithoutContainerRun
+	err := h.RunInContainer(t.Context(), "m1", "web", run, newRecordingSink())
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Contains(t, err.Error(), "too old to run jobs")
+
+	h.connOnMachine("m1").version = "v9.0.0"
+	sink := newRecordingSink()
+	require.NoError(t, h.RunInContainer(t.Context(), "m1", "web", run, sink))
+	assert.Equal(t, ShellResult{Status: ShellStatusSucceeded}, <-sink.done)
+	assert.Equal(t, "done", sink.lines[0].Line)
+	f := <-asked
+	assert.Equal(t, []any{"web", "true", 60}, []any{f.Container, f.Script, f.TimeoutSeconds})
+
+	refused, ok := refusal(f)
+	assert.True(t, ok)
+	assert.Equal(t, ShellStatusRefused, refused.Status)
+}

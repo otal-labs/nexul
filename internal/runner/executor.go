@@ -98,6 +98,8 @@ type Executor interface {
 	Uninstall(ctx context.Context, kind, name string) error
 	// Logs streams one logs_request's container output, ending with logs_end (containerlogs.go).
 	Logs(ctx context.Context, req Frame, send func(Frame))
+	// RunInContainer runs one container_run and returns its shell_result (containerrun.go).
+	RunInContainer(ctx context.Context, req Frame, send func(Frame)) Frame
 }
 
 // ExecutorConfig is the host executor's view of the runner's environment.

@@ -15,13 +15,14 @@ To adopt containers already running on a machine instead, see [Importing what's 
 
 ## The stack page
 
-Open a stack from its project's services, or from its node on **Topology**. The page has four tabs:
+Open a stack from its project's services, or from its node on **Topology**. The page has five tabs:
 
 | Tab | What you do there |
 | --- | --- |
 | **Overview** | See each service's image, status and how it is reached, which services are down, the stack's runbooks, and the last hour of requests |
 | **Deploys** | Every build and deploy, newest first, 25 at a time with **Show older** for the next 25, with its log, which is kept for 45 days (an older deploy stays listed with an empty log); **Failed** narrows the list |
 | **Logs** | Read each container's output live |
+| **Jobs** | Commands that run on a schedule in the stack's containers, and how each run ended, see [Jobs](#jobs) |
 | **Settings** | **Environment** (the stack's variables), **Alerts** (crash tickets, [ownership](#ownership), crash notices in a channel, the error-rate rule, [checks](#checks), runbooks), **Exposures** (route hostnames to the stack's containers, see [Topology and DNS](/docs/guide/topology-and-dns/#exposures)), **Branch deploys** (deploy other branches as their own copies) and **Danger zone** (delete the stack) |
 
 Above the tabs, a status strip reads **Health** (what is down, over its error-rate rule or failing a check now, and how long ago the runner last looked when that was over an hour ago), **Last deploy**, **Requests** and **Hostnames**. Last deploy says how the latest deploy went (Succeeded, Failed, Running or Pending) and when, never how the stack is doing; Health does that. Under it, **live** names the image that runs now. Requests is the last hour's total and its 5xx share. Hover a shortened name or image to read it whole; **+2 more** under Hostnames lists every hostname.
@@ -263,6 +264,27 @@ Three failures in a row open an episode and two passes in a row close it, so a b
 If an uptime check's hostname stops routing to the stack (its exposure removed or moved to another stack), the check switches itself off and the watchers are told. After the server restarts, each heartbeat gets a full period and grace before a ping counts as missed, since its job couldn't reach the server meanwhile.
 
 Switching a check off ends its episode without a recovery; removing it drops its results and leaves its ticket. Opening and closing publish `stack.check_failed` and `stack.check_recovered`, a certificate warning `stack.check_certificate_expiring`, and a check switching itself off `stack.check_switched_off`. Agents read the checks on `stack_get` as `checks`, with the hostnames a new one may probe as `check_hostnames`, and change them with `stack_update`'s `add_check`, `update_check` (`rotate_token` for a new ping URL) and `remove_check_id`.
+
+## Jobs
+
+A job runs a command on a schedule inside one of the stack's containers: clean up files, send a report, refresh a cache. Open the stack's **Jobs** tab and choose **Add job**:
+
+- **Name**: optional. Without one a job is called after its service and schedule.
+- **Service**: whose running container the command runs in, as that container's user and with its environment and files. A stack needs a deploy first, and the image needs `sh`.
+- **Command**: anything `sh` runs, up to 4,000 characters.
+- **Schedule** and **Timezone**: five cron fields (minute, hour, day, month, weekday), such as `0 2 * * *` for every day at 02:00, read in the timezone you give. The form says it back in words. When clocks go back, a job for every hour (`*` in the hour field) runs in both showings of the repeated hour, and any other job only in the first. When clocks go forward, a time inside the skipped hour does not run that day.
+
+A job starts switched off, and a stack keeps at most 20. Adding, changing or removing one takes permission to change the stack, to deploy it, and **Deploy to** on its machine, because a job runs with the stack's environment.
+
+**Runs** under the jobs lists every run of the last 30 days, newest first: whether it succeeded, its exit code, how long it took, and when. Open one for the last 200 lines it printed (at most 32 KB, kept for a job's newest 100 runs). Reading the output takes permission to read the stack's logs, and environment values of six characters or more show as dots. A command can be read only by those who may change the stack; still, keep passwords in the environment rather than typing them into it. A run fails when the command exits with anything but 0, and when it couldn't start: the service has no running container, its image has no `sh`, or the runner is too old and still has to update itself.
+
+- A run is stopped after an hour, and when the runner stops or loses its connection. A deploy that replaces the service's container ends a run inside it too, so keep long jobs clear of deploys.
+- A job due while its last run is still going waits for its next time.
+- The server keeps the schedule. A job whose time passed while the server restarted or the machine's runner was away still runs, up to 15 minutes late; after that it is listed once as missed.
+- After you move a stack to another machine, its jobs wait, and the card says so, until it has deployed there.
+- Removing a job keeps its runs until they are 30 days old. Deleting the stack removes both and stops what is running.
+
+Agents read `jobs` on `stack_get`, their runs with `job_runs` (and one run's output with its `run_id`), and add or change a job with `job` on `stack_update`, or remove one with `remove_job_id`. A run ending publishes `stack.job_succeeded` or `stack.job_failed`.
 
 ## Logs
 

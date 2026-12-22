@@ -367,6 +367,9 @@ PATCH /api/stacks/{id} live service.updated
 POST /api/stacks/{id}/checks live stack.checks_changed
 DELETE /api/stacks/{id}/checks/{check_id} live stack.checks_changed
 PATCH /api/stacks/{id}/checks/{check_id} live stack.checks_changed
+POST /api/stacks/{id}/jobs live stack.jobs_changed
+DELETE /api/stacks/{id}/jobs/{job_id} live stack.jobs_changed
+PATCH /api/stacks/{id}/jobs/{job_id} live stack.jobs_changed
 DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement live stack.episode_unacknowledged
 PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement live stack.episode_acknowledged
 POST /api/stacks/{id}/episodes/{episode_id}/retrospective live stack.episode_retrospective_written

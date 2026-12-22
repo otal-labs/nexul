@@ -15,6 +15,7 @@ import { StackDangerZoneSection } from "@/components/stack/StackDangerZoneSectio
 import { ServicesSection } from "@/components/stack/ServicesSection";
 import { StackEnvironmentSection } from "@/components/stack/StackEnvironmentSection";
 import { StackRunbooksSection } from "@/components/stack/StackRunbooksSection";
+import { StackJobsSection } from "@/components/stack/StackJobsSection";
 import { StackSecretsChangedNotice } from "@/components/stack/StackSecretsChangedNotice";
 import { StackLogsSection } from "@/components/stack/StackLogsSection";
 import { StackHeaderSection } from "@/components/stack/StackHeaderSection";
@@ -87,6 +88,7 @@ export const StackPage = ({ tab = "overview" }: StackPageProps) => {
           {tab === "overview" && <RequestsSection stack={stack} />}
           {tab === "overview" && <ResourcesSection stack={stack} />}
           {tab === "deploys" && <DeployHistorySection stackId={stack.id} lastHealthy={lastHealthy} />}
+          {tab === "jobs" && services && <StackJobsSection stack={stack} services={services.map((c) => c.name)} />}
           {tab === "logs" && <StackLogsSection stackId={stack.id} service={service} />}
           {tab === "errors" && <StackErrorsSection stack={stack} />}
           {tab === "settings" && (

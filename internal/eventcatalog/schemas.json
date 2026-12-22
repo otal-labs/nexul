@@ -12735,6 +12735,163 @@
       "started_at"
     ]
   },
+  "stack.job_failed": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack the job is on."
+      },
+      "stack_name": {
+        "type": "string",
+        "description": "The stack's name."
+      },
+      "job_id": {
+        "type": "string",
+        "description": "The job."
+      },
+      "job_name": {
+        "type": "string",
+        "description": "The job's label."
+      },
+      "run_id": {
+        "type": "string",
+        "description": "The run that ended."
+      },
+      "service": {
+        "type": "string",
+        "description": "The service whose container it ran in."
+      },
+      "exit_code": {
+        "type": "integer",
+        "description": "The command's exit code; absent when it never ended by itself."
+      },
+      "error": {
+        "type": "string",
+        "description": "Why it did not run or was stopped."
+      },
+      "started_at": {
+        "type": "string",
+        "description": "When the run started.",
+        "format": "date-time"
+      },
+      "duration_ms": {
+        "type": "integer",
+        "description": "How long it took, in milliseconds."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id",
+      "stack_name",
+      "job_id",
+      "job_name",
+      "run_id",
+      "service",
+      "started_at",
+      "duration_ms"
+    ]
+  },
+  "stack.job_succeeded": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack the job is on."
+      },
+      "stack_name": {
+        "type": "string",
+        "description": "The stack's name."
+      },
+      "job_id": {
+        "type": "string",
+        "description": "The job."
+      },
+      "job_name": {
+        "type": "string",
+        "description": "The job's label."
+      },
+      "run_id": {
+        "type": "string",
+        "description": "The run that ended."
+      },
+      "service": {
+        "type": "string",
+        "description": "The service whose container it ran in."
+      },
+      "exit_code": {
+        "type": "integer",
+        "description": "The command's exit code; absent when it never ended by itself."
+      },
+      "error": {
+        "type": "string",
+        "description": "Why it did not run or was stopped."
+      },
+      "started_at": {
+        "type": "string",
+        "description": "When the run started.",
+        "format": "date-time"
+      },
+      "duration_ms": {
+        "type": "integer",
+        "description": "How long it took, in milliseconds."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id",
+      "stack_name",
+      "job_id",
+      "job_name",
+      "run_id",
+      "service",
+      "started_at",
+      "duration_ms"
+    ]
+  },
+  "stack.jobs_changed": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack whose jobs changed."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id"
+    ]
+  },
   "stack.ownership_changed": {
     "type": "object",
     "properties": {

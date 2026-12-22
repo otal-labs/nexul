@@ -123,6 +123,7 @@ GET /api/stacks 0 3 # answers every stack in reach; reads the workspace's projec
 GET /api/stacks/catalog 0 4 # answers every stack in reach; reads the workspace's projects to find the ones the caller sees
 GET /api/stacks/{id} 0 2 # answers the stack's open outages
 GET /api/stacks/{id}/checks 0 4 # answers the stack's checks; reads the stack's containers, the exposures and the gateways without answering them
+GET /api/stacks/{id}/jobs 0 1 # answers the stack's jobs, 20 at most, each with its last run
 GET /api/stacks/{id}/requests 0 3 # reads the stack's containers, the exposures and the gateways without answering them
 GET /api/stacks/{id}/services 0 1 # answers the stack's containers
 GET /api/stacks/{id}/services/{name}/logs answers 409 # no live runner to ask
@@ -185,7 +186,7 @@ tool pull_request_get uncalled # asks another server
 tool pull_request_list uncalled # asks another server
 tool repository_list uncalled # asks another server
 tool repository_scan uncalled # asks another server
-tool stack_get 0 10 longer # answers the stack's containers, the exposures, the gateways, the stack's open outages and the stack's checks
+tool stack_get 0 11 longer # answers the stack's containers, the exposures, the gateways, the stack's open outages, the stack's checks and its jobs, 20 at most
 tool stack_list 0 4 # pages in Go over every stack in reach; reads the workspace's projects to find the ones the caller sees
 tool ticket_get 0 19 longer # answers the project's categories, the review's checks, the project's stacks, the ticket's branches, the ticket's description versions, the ticket's labels, the ticket's links, the linked pull requests, the ticket's pull requests and the ticket's last 100 test results
 tool ticket_list 0 5 longer # answers the labels of the tickets listed; reads the project's categories without answering them; reads the workspace's projects to find the ones the caller sees

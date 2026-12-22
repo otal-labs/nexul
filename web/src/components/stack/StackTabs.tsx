@@ -6,11 +6,11 @@ import { TabUnderline } from "@/components/ActiveIndicator";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { cn } from "@/lib/utils";
 
-const STACK_TABS = ["overview", "deploys", "logs", "errors", "settings"] as const;
+const STACK_TABS = ["overview", "deploys", "jobs", "logs", "errors", "settings"] as const;
 
 export type StackTab = (typeof STACK_TABS)[number];
 
-const tabLabels: Record<StackTab, string> = { overview: "Overview", deploys: "Deploys", logs: "Logs", errors: "Errors", settings: "Settings" };
+const tabLabels: Record<StackTab, string> = { overview: "Overview", deploys: "Deploys", jobs: "Jobs", logs: "Logs", errors: "Errors", settings: "Settings" };
 
 interface StackTabsProps {
   stackId: string;
