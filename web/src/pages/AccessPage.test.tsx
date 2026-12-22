@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
 import { Link, RouterProvider, createMemoryRouter } from "react-router";
@@ -51,7 +51,7 @@ const serve = (data: AccessGrid, owner = true, permissions = ["projects:access",
 
 const renderPage = (path = "/acme/access") => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const page = render(
     <QueryClientProvider client={client}>
       <ContextAwareConfirmation.ConfirmationRoot />
       <RouterProvider
@@ -65,6 +65,7 @@ const renderPage = (path = "/acme/access") => {
       />
     </QueryClientProvider>,
   );
+  return { ...page, client };
 };
 
 beforeEach(() => {
@@ -139,6 +140,18 @@ describe("AccessPage", () => {
     expect(mocks.put).toHaveBeenCalledWith("/api/workspaces/ws-1/access", expect.objectContaining({
       projects: [{ project_id: "p-sto", role_ids: ["r-dev"], user_ids: ["u-lena"] }],
     }));
+  });
+
+  it("saves its own tick over a row a colleague changed meanwhile, without giving back what they took away", async () => {
+    const user = userEvent.setup();
+    serve(grid({ setup: { finished: true } }));
+    const { client } = renderPage();
+    await user.click(await screen.findByRole("checkbox", { name: "Client in Storefront" }));
+    serve(grid({ setup: { finished: true }, projects: [{ id: "p-sto", name: "Storefront", prefix: "STO", role_ids: [], user_ids: ["u-lena"] }] }));
+    await client.invalidateQueries({ queryKey: ["getAccessGrid"] });
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Developer in Storefront" })).not.toBeChecked());
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(mocks.put).toHaveBeenCalledWith("/api/workspaces/ws-1/access", { projects: [{ project_id: "p-sto", role_ids: ["r-client"], user_ids: ["u-lena"] }] });
   });
 
   it("asks before leaving with unsaved ticks, and stays when told to", async () => {

@@ -1,16 +1,18 @@
 import { create } from "zustand";
 
-export interface ProjectListing {
-  roleIds: string[];
-  userIds: string[];
+import type { HeldList } from "@/utils/HeldListUtility";
+
+export interface HeldProject {
+  roleIds: HeldList;
+  userIds: HeldList;
 }
 
-// The Access page's held ticks until a save: only the rows touched, each as a whole, over what the server holds.
+// The Access page's held ticks until a save: only the rows touched, each with what it held when it was.
 export type AccessDraftStore = {
-  projects: Record<string, ProjectListing>;
-  channels: Record<string, string[]>;
-  setProjects: (rows: Record<string, ProjectListing>) => void;
-  setChannels: (rows: Record<string, string[]>) => void;
+  projects: Record<string, HeldProject>;
+  channels: Record<string, HeldList>;
+  setProjects: (rows: Record<string, HeldProject>) => void;
+  setChannels: (rows: Record<string, HeldList>) => void;
   clearProjects: () => void;
   clearChannels: () => void;
   clear: () => void;
