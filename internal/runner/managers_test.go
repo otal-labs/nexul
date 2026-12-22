@@ -49,10 +49,17 @@ func TestClient_ReportsItsManagersOnEveryConnect_AndReconnectsWhenOneChanges(t *
 	t.Cleanup(srv.Close)
 
 	var attempts atomic.Int32
+	first := make(chan struct{})
 	c := newTestClient(wsURL(srv), &fakeExecutor{})
-	c.cfg.Managers = secretref.NewManagers(testLogger(), secretref.Setup{Scheme: "op", Open: func(context.Context) (secretref.Resolver, error) {
+	c.cfg.Managers = secretref.NewManagers(testLogger(), secretref.Setup{Scheme: "op", Open: func(ctx context.Context) (secretref.Resolver, error) {
 		if attempts.Add(1) == 1 {
 			return nil, secretref.ErrUnreachable
+		}
+		// Ready before the first connect, the runner would report that once and have nothing to reconnect for.
+		select {
+		case <-first:
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
 		return &secretreftest.Fake{}, nil
 	}})
@@ -60,6 +67,7 @@ func TestClient_ReportsItsManagersOnEveryConnect_AndReconnectsWhenOneChanges(t *
 	cancel, done := runClient(t, c)
 
 	assert.JSONEq(t, `[{"manager":"op","state":"unreachable"}]`, <-reports)
+	close(first)
 	assert.JSONEq(t, `[{"manager":"op","state":"ready"}]`, <-reports)
 	cancel()
 	assert.NoError(t, <-done)
