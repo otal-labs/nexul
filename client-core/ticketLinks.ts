@@ -9,6 +9,8 @@ export interface LinkedTicket {
   status: string;
   done: boolean;
   finished: boolean;
+  // Merged into another ticket, so its own links stay as they are until it is un-merged.
+  merged?: boolean;
 }
 
 // How many of a parent's sub-tickets sit in a done-stage column, out of all it has.

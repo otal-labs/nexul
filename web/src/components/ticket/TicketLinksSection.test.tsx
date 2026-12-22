@@ -160,6 +160,38 @@ describe("TicketLinksSection", () => {
     expect(await screen.findByText("Port the list to mobile.")).toBeInTheDocument();
   });
 
+  it("locks the × beside a sub-ticket merged into another ticket, whose own links wait for its un-merge", async () => {
+    mockApi({ ...emptySet, children: [{ ...linked("t-3", 3, "login timeout", true), merged: true }, linked("t-4", 4, "retry")] });
+    renderSection();
+    expect(await screen.findByRole("button", { name: "Remove link to BKS-3" })).toHaveAccessibleDescription("BKS-3 is merged into another ticket. Un-merge it first.");
+    expect(screen.getByRole("button", { name: "Remove link to BKS-4" })).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("locks what a merged ticket's links refuse, says why, and leaves un-merge and the links others hold", async () => {
+    mockApi({
+      ...emptySet,
+      merged_into: linked("t-9", 9, "books v2"),
+      parent: linked("t-3", 3, "books"),
+      blocked_by: [linked("t-2", 2, "backend /books")],
+      blocks: [linked("t-4", 4, "mobile /books")],
+      found_in: linked("t-5", 5, "books v1"),
+      blocked: true,
+    });
+    renderSection();
+    await screen.findByText("Merged into");
+    for (const name of ["Add a link", "Remove link to BKS-3", "Remove link to BKS-2", "Remove link to BKS-5"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).toHaveAccessibleDescription("Merged into BKS-9. Un-merge it first.");
+      await userEvent.click(button);
+    }
+    expect(api.delete).not.toHaveBeenCalled();
+    expect(screen.queryByText("Blocked by…")).not.toBeInTheDocument();
+    for (const name of ["Un-merge from BKS-9", "Remove link to BKS-4"]) {
+      expect(screen.getByRole("button", { name })).not.toHaveAttribute("aria-disabled");
+    }
+  });
+
   it("removes a blocker and a found-in link", async () => {
     mockApi({ ...emptySet, blocked_by: [linked("t-2", 2, "backend /books")], found_in: linked("t-5", 5, "books v1"), blocked: true });
     vi.mocked(api.delete).mockResolvedValue({ data: emptySet });

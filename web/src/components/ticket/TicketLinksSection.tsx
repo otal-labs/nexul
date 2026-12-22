@@ -1,3 +1,5 @@
+import { linkedTicketKey, type LinkedTicket } from "@nexul/client-core/ticketLinks";
+
 import { microheaderClass } from "@/components/Microheader";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
@@ -10,6 +12,9 @@ import { TicketSourceRow } from "@/components/ticket/TicketSourceRow";
 import { useSetTicketSource } from "@/hooks/TicketHooks";
 import { useFetchTicketLinkSet, useRemoveBlocker, useRemoveFoundIn, useRemoveParent } from "@/hooks/TicketLinkHooks";
 import type { Ticket } from "@/models/Ticket";
+
+// The link is the other ticket's own, which the server keeps as it is while that one is merged.
+const mergedAway = (ticket: LinkedTicket) => (ticket.merged ? `${linkedTicketKey(ticket)} is merged into another ticket. Un-merge it first.` : undefined);
 
 interface TicketLinksSectionProps {
   ticket: Ticket;
@@ -32,13 +37,15 @@ export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
     !links.merged_into &&
     !links.merge_proposed_into &&
     links.blocked_by.length + links.blocks.length + links.children.length + (links.merged_from?.length ?? 0) === 0;
+  // The server refuses these until the ticket is un-merged; dropping it from another ticket's links still works.
+  const blocked = links?.merged_into ? `Merged into ${linkedTicketKey(links.merged_into)}. Un-merge it first.` : undefined;
   const childrenDone = links?.children.filter((t) => t.done).length ?? 0;
 
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between px-2">
         <h2 className={microheaderClass}>Links</h2>
-        <AddTicketLinkMenu ticket={ticket} />
+        <AddTicketLinkMenu ticket={ticket} blocked={blocked} />
       </div>
       {isPending && <LoadingDisplay label="Loading linked tickets…" />}
       {error && <ErrorDisplay error={error} title="Couldn't load linked tickets." />}
@@ -51,13 +58,19 @@ export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
       )}
       {links?.parent && (
         <LinkGroupSection title="Parent">
-          <LinkedTicketRow ticket={links.parent} hostProjectId={ticket.project_id} onRemove={() => removeParent.mutate({ id: ticketId })} />
+          <LinkedTicketRow ticket={links.parent} hostProjectId={ticket.project_id} onRemove={() => removeParent.mutate({ id: ticketId })} blocked={blocked} />
         </LinkGroupSection>
       )}
       {links && links.children.length > 0 && (
         <LinkGroupSection title={`Sub-tickets · ${childrenDone} of ${links.children.length} done`}>
           {links.children.map((t) => (
-            <LinkedTicketRow key={t.id} ticket={t} hostProjectId={t.project_id} onRemove={() => removeParent.mutate({ id: t.id })} />
+            <LinkedTicketRow
+              key={t.id}
+              ticket={t}
+              hostProjectId={t.project_id}
+              onRemove={() => removeParent.mutate({ id: t.id })}
+              blocked={mergedAway(t)}
+            />
           ))}
         </LinkGroupSection>
       )}
@@ -70,6 +83,7 @@ export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
               waiting
               hostProjectId={ticket.project_id}
               onRemove={() => removeBlocker.mutate({ id: ticketId, blockerId: t.id })}
+              blocked={blocked}
             />
           ))}
         </LinkGroupSection>
@@ -82,18 +96,24 @@ export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
               ticket={t}
               hostProjectId={t.project_id}
               onRemove={() => removeBlocker.mutate({ id: t.id, blockerId: ticketId })}
+              blocked={mergedAway(t)}
             />
           ))}
         </LinkGroupSection>
       )}
       {links?.found_in && (
         <LinkGroupSection title="Found in">
-          <LinkedTicketRow ticket={links.found_in} hostProjectId={ticket.project_id} onRemove={() => removeFoundIn.mutate({ id: ticketId })} />
+          <LinkedTicketRow
+            ticket={links.found_in}
+            hostProjectId={ticket.project_id}
+            onRemove={() => removeFoundIn.mutate({ id: ticketId })}
+            blocked={blocked}
+          />
         </LinkGroupSection>
       )}
       {links?.origin_unknown && (
         <LinkGroupSection title="Found in">
-          <OriginUnknownRow projectId={ticket.project_id} onRemove={() => removeFoundIn.mutate({ id: ticketId })} />
+          <OriginUnknownRow projectId={ticket.project_id} onRemove={() => removeFoundIn.mutate({ id: ticketId })} blocked={blocked} />
         </LinkGroupSection>
       )}
     </section>

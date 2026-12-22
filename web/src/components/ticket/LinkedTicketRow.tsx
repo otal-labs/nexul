@@ -18,6 +18,8 @@ interface LinkedTicketRowProps {
   hostProjectId?: string;
   /** What the remove does, when it is more than dropping the link. */
   removeLabel?: string;
+  /** Why this link can't go now, which locks the remove. */
+  blocked?: string | undefined;
 }
 
 const MARKS: Record<LinkedTicketState, { Icon: LucideIcon; color: string }> = {
@@ -32,7 +34,7 @@ const stateOf = (ticket: LinkedTicket, waiting: boolean) => {
   return { ...MARKS[state], label };
 };
 
-export const LinkedTicketRow = ({ ticket, waiting = false, onRemove, hostProjectId, removeLabel }: LinkedTicketRowProps) => {
+export const LinkedTicketRow = ({ ticket, waiting = false, onRemove, hostProjectId, removeLabel, blocked }: LinkedTicketRowProps) => {
   const { Icon, color, label } = stateOf(ticket, waiting);
   const key = linkedTicketKey(ticket);
   const wsPath = useWorkspacePath();
@@ -58,7 +60,7 @@ export const LinkedTicketRow = ({ ticket, waiting = false, onRemove, hostProject
         </HoverCardContent>
       </HoverCard>
       {onRemove && (
-        <RemoveLinkButton projectId={hostProjectId} label={removeLabel ?? `Remove link to ${key}`} onRemove={onRemove} />
+        <RemoveLinkButton projectId={hostProjectId} label={removeLabel ?? `Remove link to ${key}`} onRemove={onRemove} blocked={blocked} />
       )}
     </li>
   );

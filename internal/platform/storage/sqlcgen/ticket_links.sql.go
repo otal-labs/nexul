@@ -274,7 +274,8 @@ func (q *Queries) ListTicketLinksFrom(ctx context.Context, ticketID string) ([]L
 }
 
 const listTicketLinksTo = `-- name: ListTicketLinksTo :many
-SELECT l.kind, l.ticket_id, t.project_id, t.number, t.title, t.status, p.prefix, s.kind AS stage, t.finished_at
+SELECT l.kind, l.ticket_id, t.project_id, t.number, t.title, t.status, p.prefix, s.kind AS stage, t.finished_at,
+       EXISTS (SELECT 1 FROM ticket_merges m WHERE m.ticket_id = t.id AND m.state = 'merged') AS merged
 FROM ticket_links l
 JOIN tickets t ON t.id = l.ticket_id
 LEFT JOIN projects p ON p.id = t.project_id
@@ -293,6 +294,7 @@ type ListTicketLinksToRow struct {
 	Prefix     sql.NullString
 	Stage      sql.NullString
 	FinishedAt sql.NullInt64
+	Merged     bool
 }
 
 func (q *Queries) ListTicketLinksTo(ctx context.Context, targetID sql.NullString) ([]ListTicketLinksToRow, error) {
@@ -314,6 +316,7 @@ func (q *Queries) ListTicketLinksTo(ctx context.Context, targetID sql.NullString
 			&i.Prefix,
 			&i.Stage,
 			&i.FinishedAt,
+			&i.Merged,
 		); err != nil {
 			return nil, err
 		}

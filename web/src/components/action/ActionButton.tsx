@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router";
 
-import type { ActionGate } from "@nexul/client-core/actionState";
+import type { ActionGate, ActionState } from "@nexul/client-core/actionState";
 
 import { LockedActionButton } from "@/components/action/LockedActionButton";
 import { Button, type ButtonProps } from "@/components/ui/button";
@@ -15,10 +15,13 @@ export interface ActionButtonProps extends Omit<ButtonProps, "asChild">, ActionG
   liveClassName?: string;
   // A control that goes to a page stays a link while live, so it opens in a new tab and reads as one.
   to?: string;
+  // Why the thing itself can't change now, for someone whose role could: the control locks and says so.
+  blocked?: string | undefined;
 }
 
-export const ActionButton = ({ permission, projectId, answer, verb, icon: Icon, liveClassName, to, children, ...props }: ActionButtonProps) => {
-  const action = useActionState({ permission, projectId, answer, verb });
+export const ActionButton = ({ permission, projectId, answer, verb, icon: Icon, liveClassName, to, blocked, children, ...props }: ActionButtonProps) => {
+  const allowed = useActionState({ permission, projectId, answer, verb });
+  const action: ActionState = blocked && allowed.state === "live" ? { state: "locked", reason: blocked } : allowed;
   return (
     <>
       {action.state === "live" && !to && (

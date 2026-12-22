@@ -341,6 +341,9 @@ type LinkedTicket struct {
 	Status    Status `json:"status"`
 	Done      bool   `json:"done"`
 	Finished  bool   `json:"finished"`
+	// Merged is a ticket merged into another, whose own links stay as they are until it is un-merged; set on the tickets
+	// that hold a link on this one.
+	Merged bool `json:"merged,omitempty"`
 	// Mailed is a ticket a stranger wrote (a received email, or a chat message no person wrote), read for prompts that must
 	// fence its title; set on found-in and blocked-by ends.
 	Mailed bool `json:"-"`

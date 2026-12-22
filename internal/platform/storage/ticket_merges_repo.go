@@ -138,10 +138,16 @@ func notMerged(ctx context.Context, q *sqlcgen.Queries, ids ...string) error {
 			return err
 		}
 		if m.State == tickets.MergeMerged {
-			return fmt.Errorf("%w: ticket %s is already merged into another ticket", apperrs.ErrConflict, id)
+			return mergedAway(ctx, q, id)
 		}
 	}
 	return nil
+}
+
+// mergedAway refuses a merged ticket as the use-cases do, by its key and title.
+func mergedAway(ctx context.Context, q *sqlcgen.Queries, id string) error {
+	refs, err := refsOf(ctx, q, []string{id})
+	return errors.Join(tickets.MergedAwayErr(refs[id], ""), err)
 }
 
 // mergeThread moves the thread's messages, their files and its participants into the survivor's thread, made if missing.

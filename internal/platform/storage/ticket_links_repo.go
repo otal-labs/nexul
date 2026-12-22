@@ -42,7 +42,7 @@ func (r *TicketsRepo) ListLinkEnds(ctx context.Context, id string) ([]tickets.Li
 	to := make([]tickets.LinkEnd, 0, len(toRows))
 	for _, row := range toRows {
 		to = append(to, tickets.LinkEnd{Kind: tickets.LinkKind(row.Kind), Ticket: &tickets.LinkedTicket{
-			ID: row.TicketID, ProjectID: row.ProjectID.String, Prefix: row.Prefix.String,
+			ID: row.TicketID, ProjectID: row.ProjectID.String, Prefix: row.Prefix.String, Merged: row.Merged,
 			Number: int(row.Number), Title: row.Title, Status: tickets.Status(row.Status), Done: isDoneStage(row.Stage), Finished: row.FinishedAt.Valid,
 		}})
 	}
@@ -116,6 +116,9 @@ func (r *TicketsRepo) PutLink(ctx context.Context, link tickets.TicketLink, chan
 // insertTicketLink writes one link; a parent link is refused as a conflict when either end would nest a second level, or
 // when its parent already holds MaxChildren, counted inside the write so parallel calls cannot pass the cap together.
 func insertTicketLink(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketLink) error {
+	if err := linksUnmerged(ctx, q, link); err != nil {
+		return err
+	}
 	if link.Kind == tickets.LinkParent && link.MaxChildren > 0 {
 		held, err := q.CountTicketChildren(ctx, nullString(link.TargetID))
 		if err != nil {
@@ -154,6 +157,16 @@ func insertTicketLink(ctx context.Context, q *sqlcgen.Queries, link tickets.Tick
 	return nil
 }
 
+// linksUnmerged refuses a link of a merged duplicate: un-merge points its links back without the cycle, nesting and project
+// rules a new link is held to, so none may be added meanwhile. A bug may still be found in one, which breaks no rule.
+func linksUnmerged(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketLink) error {
+	ends := []string{link.TicketID}
+	if link.Kind != tickets.LinkFoundIn {
+		ends = append(ends, link.TargetID)
+	}
+	return notMerged(ctx, q, ends...)
+}
+
 // closesBlockerCycle reports whether link is a blocked_by link whose blocker already waits on its ticket, read inside the
 // write so two opposite links added at one instant cannot both land.
 func closesBlockerCycle(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketLink) (bool, error) {
@@ -172,6 +185,9 @@ func (r *TicketsRepo) DeleteLink(ctx context.Context, link tickets.TicketLink, u
 	var removed bool
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
+		if err := linkMayGo(ctx, q, link); err != nil {
+			return err
+		}
 		var n int64
 		var freed []eventbus.OutboxEvent
 		var err error
@@ -210,6 +226,21 @@ func deleteOnlyLink(ctx context.Context, q *sqlcgen.Queries, ticketID string, ki
 		err = errors.Join(err, settleLink(ctx, q, tickets.TicketLink{TicketID: ticketID, Kind: kind, TargetID: target.String}))
 	}
 	return int64(len(gone)), err
+}
+
+// linkMayGo refuses to take a link off a merged duplicate, except a parent whose project one of the two has left: the
+// server detaches that one, and it is not among the links an un-merge puts back.
+func linkMayGo(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketLink) error {
+	if link.Kind == tickets.LinkParent {
+		together, err := q.TicketsShareProject(ctx, sqlcgen.TicketsShareProjectParams{A: link.TicketID, B: link.TargetID})
+		if err != nil {
+			return fmt.Errorf("compare projects of tickets %s and %s: %w", link.TicketID, link.TargetID, err)
+		}
+		if together == 0 {
+			return nil
+		}
+	}
+	return notMerged(ctx, q, link.TicketID)
 }
 
 // deleteBlocker removes a blocked-by link, with unblocked's events when it was the ticket's last open blocker.
