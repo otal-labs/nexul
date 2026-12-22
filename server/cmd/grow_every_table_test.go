@@ -81,6 +81,7 @@ var columnValues = map[string]string{
 	"mcp_servers.secret":                 "'SEALED'",
 	"mcp_servers.url":                    "'SEALED'",
 	"mcp_servers.tools":                  "'[]'",
+	"integration_deliveries.status":      "'delivered'",
 	"notification_destinations.secret":   "'SEALED'",
 	"notification_destinations.url":      "'SEALED'",
 	"messages.ticket_id":                 "(SELECT id FROM tickets ORDER BY id LIMIT 1)",

@@ -96,6 +96,29 @@ func TestEventRetention_ADeadLetterOlderThanAReplayMayBe_LosesItsRowThenItsRecei
 	assert.Equal(t, 1, countRows(t, s, `SELECT COUNT(*) FROM dead_letters`), "the dead letter itself stays")
 }
 
+func TestEventRetention_DeleteDeliveriesBefore_KeepsOneStillBeingTried(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	old, fresh := retentionCutoff.Add(-time.Hour).Unix(), retentionCutoff.Unix()
+	_, err := s.db.ExecContext(ctx, `INSERT INTO integration_installs (id, name, trust_tier, webhook_url, webhook_secret, scopes, created_by, created_at) VALUES ('i1', 'Acme', 'community', 'https://hooks.example.com', '', '[]', 'alice', 1)`)
+	require.NoError(t, err)
+	for _, d := range []struct {
+		status string
+		at     int64
+	}{{"delivered", old}, {"dead", old}, {"pending", old}, {"failed", old}, {"delivered", fresh}} {
+		_, err := s.db.ExecContext(ctx, `INSERT INTO integration_deliveries (id, install_id, topic, event_id, payload, signature, url, status, attempts, next_attempt_at, created_at)
+			VALUES (?1 || ?2, 'i1', 'doc.updated', ?1 || ?2, '{}', '', 'https://hooks.example.com', ?1, 0, 0, ?2)`, d.status, d.at)
+		require.NoError(t, err)
+	}
+
+	n, err := s.EventRetention.DeleteDeliveriesBefore(ctx, retentionCutoff, 10)
+	require.NoError(t, err)
+
+	assert.Equal(t, int64(2), n)
+	assert.Equal(t, 1, countRows(t, s, `SELECT COUNT(*) FROM integration_deliveries WHERE status = 'pending'`))
+	assert.Equal(t, 1, countRows(t, s, `SELECT COUNT(*) FROM integration_deliveries WHERE status = 'failed'`))
+}
+
 func TestEventRetention_DeleteDeployLogBefore_DropsOnlyLinesBeforeTheCutoffInMilliseconds(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()

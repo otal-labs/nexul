@@ -81,6 +81,8 @@ type EventRetentionStore interface {
 	// DeleteOutboxBefore leaves unpublished rows, rows an enabled automation has not yet read, and rows created since
 	// replayable that have a dead letter.
 	DeleteOutboxBefore(ctx context.Context, before, replayable time.Time, limit int) (int64, error)
+	// DeleteDeliveriesBefore leaves a delivery to an installed integration that is still being tried.
+	DeleteDeliveriesBefore(ctx context.Context, before time.Time, limit int) (int64, error)
 	DeleteDeployLogBefore(ctx context.Context, before time.Time, limit int) (int64, error)
 	DeleteErrorGroupsBefore(ctx context.Context, before time.Time, limit int) (int64, error)
 	// DeleteTrashedDocsBefore deletes for good the docs moved to the trash before before, publishing doc.deleted for each.

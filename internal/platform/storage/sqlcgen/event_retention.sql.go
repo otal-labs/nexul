@@ -26,6 +26,25 @@ func (q *Queries) DeleteDeployLogLinesBefore(ctx context.Context, arg DeleteDepl
 	return result.RowsAffected()
 }
 
+const deleteIntegrationDeliveriesBefore = `-- name: DeleteIntegrationDeliveriesBefore :execrows
+DELETE FROM integration_deliveries WHERE id IN (
+    SELECT d.id FROM integration_deliveries AS d WHERE d.status IN ('delivered', 'dead') AND d.created_at < ?1 LIMIT ?2)
+`
+
+type DeleteIntegrationDeliveriesBeforeParams struct {
+	Before  int64
+	MaxRows int64
+}
+
+// Finished ones only: a delivery still being tried is kept however old.
+func (q *Queries) DeleteIntegrationDeliveriesBefore(ctx context.Context, arg DeleteIntegrationDeliveriesBeforeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteIntegrationDeliveriesBefore, arg.Before, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteOutboxBefore = `-- name: DeleteOutboxBefore :execrows
 DELETE FROM outbox WHERE id IN (
     SELECT o.id FROM outbox AS o
