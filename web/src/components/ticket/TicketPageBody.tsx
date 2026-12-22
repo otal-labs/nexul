@@ -6,6 +6,7 @@ import { TicketNotesTab } from "@/components/note/TicketNotesTab";
 import { PageTabs, PageTabsContent, type PageTab } from "@/components/PageTabs";
 import { TicketPipelineSection } from "@/components/pipeline/TicketPipelineSection";
 import { TicketChangesTab } from "@/components/diff/TicketChangesTab";
+import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { AttemptsSection } from "@/components/ticket/AttemptsSection";
 import { TicketDetail } from "@/components/ticket/TicketDetail";
 import { TicketDetailsToggle } from "@/components/ticket/TicketDetailsToggle";
@@ -41,19 +42,21 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
   const layout = ticketPageLayout(embedded);
   const hasThread = workspaceId !== "";
   const projectProp = project ? { project } : {};
-  const { data: notes } = useFetchTicketNotes(ticket.id);
+  const { data: notes, error: notesError } = useFetchTicketNotes(ticket.id);
   const hasNotes = !!notes && notes.notes.length > 0;
+  const notesFailed = !notes && !!notesError;
   const { data: links } = useFetchTicketLinks(ticket.id);
   const prs = links?.prs ?? [];
   const waiting = useTicketRunState(ticket.project_id, ticket.id) === "waiting";
   const { data: pipeline } = useFetchPipelineRun(ticket.id);
   const { current, tabPath } = useTabPath();
-  const onNotes = hasNotes && current === "notes";
+  const onNotes = (hasNotes || notesFailed) && current === "notes";
   const showsChanges = useActionState({ permission: "repos:code", projectId: ticket.project_id }).state === "live" && prs.length > 0;
   const onChanges = showsChanges && current === "changes";
-  const { data: visual } = useFetchVisualCheck(ticket.id);
+  const { data: visual, error: visualError } = useFetchVisualCheck(ticket.id);
   const hasVisual = !!visual && visual.pages.length > 0;
-  const onVisual = hasVisual && current === "visual";
+  const visualFailed = !visual && !!visualError;
+  const onVisual = (hasVisual || visualFailed) && current === "visual";
   const unapproved = visual?.shots.some((shot) => shot.state !== "same") ?? false;
   const wide = onNotes || onChanges || onVisual;
   const onThread = hasThread && current === "thread";
@@ -65,8 +68,8 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
     { value: "ticket", label: "Ticket", dot: pipeline?.can_decide ? "a gate waits for your decision" : undefined },
     { value: "thread", label: "Thread", hidden: !hasThread, dot: waiting ? "needs your answer" : undefined },
     { value: "changes", label: "Changes", hidden: !showsChanges },
-    { value: "visual", label: "Visual", hidden: !hasVisual, dot: unapproved ? "pictures to approve" : undefined },
-    { value: "notes", label: "Notes", hidden: !hasNotes },
+    { value: "visual", label: "Visual", hidden: !hasVisual && !visualFailed, dot: unapproved ? "pictures to approve" : undefined },
+    { value: "notes", label: "Notes", hidden: !hasNotes && !notesFailed },
   ];
   return (
     <div className={layout.page} data-pane-layout={embedded ? undefined : ""}>
@@ -114,9 +117,19 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
                   <TicketVisualTab ticket={ticket} check={visual} />
                 </PageTabsContent>
               )}
+              {visualFailed && (
+                <PageTabsContent value="visual" className={layout.ticketTab}>
+                  <ErrorDisplay error={visualError} title="Couldn't load the pictures." />
+                </PageTabsContent>
+              )}
               {notes && hasNotes && (
                 <PageTabsContent value="notes" className={layout.ticketTab}>
                   <TicketNotesTab ticketId={ticket.id} notes={notes} gridClassName={layout.notesGrid} railClassName={layout.notesRail} />
+                </PageTabsContent>
+              )}
+              {notesFailed && (
+                <PageTabsContent value="notes" className={layout.ticketTab}>
+                  <ErrorDisplay error={notesError} title="Couldn't load the notes." />
                 </PageTabsContent>
               )}
             </PageTabs>
