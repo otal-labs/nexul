@@ -113,6 +113,9 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _ = readers.InProject(ctx, "alice", "project-general", permissions.DocsRead)
 			_ = readers.CanDocs(ctx, "alice", "project-general", []string{"doc-1"}, permissions.DocsRead)
 		}},
+		{"stack sync", StackSyncWrites, nil, func(ctx context.Context, s *Store) {
+			_, _ = s.StackSyncs.Waiting(ctx)
+		}},
 		{"doc settle", SettleWrites, nil, func(ctx context.Context, s *Store) {
 			_, _, _ = s.Docs.NextSettleDue(ctx)
 		}},

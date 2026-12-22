@@ -84,12 +84,18 @@ SELECT * FROM dns_exposures WHERE service_id = ? ORDER BY created_at;
 -- name: ListExposuresByServiceName :many
 SELECT * FROM dns_exposures WHERE service = ? ORDER BY created_at;
 
--- name: ListExposuresByStack :many
+-- name: ListHostnamesInUse :many
+-- The wanted hostnames that an exposure, a service or a tunnel has, in lower case.
+SELECT CAST(lower(hostname) AS TEXT) AS hostname FROM dns_exposures WHERE lower(hostname) IN (SELECT value FROM json_each(sqlc.arg(hostnames)))
+UNION SELECT CAST(lower(hostname) AS TEXT) FROM dns_service_hostnames WHERE lower(hostname) IN (SELECT value FROM json_each(sqlc.arg(hostnames)))
+UNION SELECT CAST(lower(hostname) AS TEXT) FROM dns_tunnels WHERE lower(hostname) IN (SELECT value FROM json_each(sqlc.arg(hostnames)));
+
+-- name: ListExposuresByStacks :many
 -- A row whose container is gone names its stack by slug or name. On the stack's machine a slug decides over a name; under
 -- a gateway elsewhere, as after the stack moved machines, the row is the stack's only when no other stack has that name.
 -- <slug>-<slug>-1 is a compose stack's placeholder, whose row an older server dropped on the first deploy.
-SELECT e.* FROM dns_exposures e
-JOIN stacks s ON s.id = sqlc.arg(stack_id)
+SELECT s.id AS stack_id, sqlc.embed(e) FROM dns_exposures e
+JOIN stacks s ON s.id IN (sqlc.slice('stack_ids'))
 LEFT JOIN dns_gateways g ON g.id = e.gateway_id
 WHERE e.service_id IN (SELECT c.id FROM services c WHERE c.stack_id = s.id)
   OR (e.service IN (s.slug, s.name, s.slug || '-' || s.slug || '-1')

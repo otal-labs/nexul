@@ -13807,6 +13807,45 @@
       "branch"
     ]
   },
+  "stack_sync.changed": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      },
+      "action": {
+        "type": "string",
+        "description": "What happened: its settings saved or removed, a push compared, a comparison or an apply that failed, the sync switched off because who switched it on may no longer change the stacks, or the file applied.",
+        "enum": [
+          "saved",
+          "removed",
+          "compared",
+          "failed",
+          "stopped",
+          "applied"
+        ]
+      },
+      "differences": {
+        "type": "integer",
+        "description": "How many differences are left between the file and Nexul."
+      },
+      "applied": {
+        "type": "integer",
+        "description": "How many changes an apply made."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "Who saved, removed or applied it; empty for a push."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "project_id",
+      "action",
+      "differences",
+      "applied"
+    ]
+  },
   "status.created": {
     "type": "object",
     "properties": {

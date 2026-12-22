@@ -218,6 +218,7 @@
   "stack.status_page_changed",
   "stack.wake_failed",
   "stack.woke",
+  "stack_sync.changed",
   "status.created",
   "status.deleted",
   "status.reordered",

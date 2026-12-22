@@ -44,6 +44,7 @@ import (
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
 	"github.com/otal-labs/nexul/internal/secretscan"
+	"github.com/otal-labs/nexul/internal/stacksync"
 	"github.com/otal-labs/nexul/internal/templates"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -64,6 +65,7 @@ type RegistryOptions struct {
 	Workspace     *workspace.Service
 	IssueSync     *issuesync.Service
 	SecretScan    *secretscan.Service
+	StackSync     *stacksync.Service
 	Notifications *workspace.NotificationService
 	Git           gitprovider.GitProvider
 	ChangeContext gitprovider.ChangeContextReader
@@ -172,6 +174,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		workspace.NotificationMCPTools(opts.Notifications),
 		topology.MCPTools(opts.Topology),
 		deploy.MCPTools(opts.Deploy),
+		stacksync.MCPTools(opts.StackSync),
 		runner.MCPTools(opts.Runner),
 		composite.InstanceTools(opts.License, opts.SSO, opts.SSO, opts.Branding, opts.AuditLog, opts.Email, opts.Backups, opts.PlayTraces),
 		composite.HostTools(opts.Hosts),

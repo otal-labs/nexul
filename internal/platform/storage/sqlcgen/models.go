@@ -2368,6 +2368,22 @@ type StackSleep struct {
 	WakeError     string
 }
 
+type StackSync struct {
+	ProjectID   string
+	Owner       string
+	Repo        string
+	Path        string
+	Enabled     int64
+	EnabledBy   string
+	UpdatedAt   int64
+	CommitSha   string
+	Asked       int64
+	Compared    int64
+	ComparedAt  sql.NullInt64
+	Differences int64
+	LastError   string
+}
+
 type StackUnwatcher struct {
 	StackID   string
 	UserID    string

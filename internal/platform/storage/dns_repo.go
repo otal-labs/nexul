@@ -387,11 +387,32 @@ func (r *DNSRepo) ListExposuresByServiceName(ctx context.Context, serviceName st
 }
 
 func (r *DNSRepo) ListExposuresByStack(ctx context.Context, stackID string) ([]*dns.Exposure, error) {
-	rows, err := r.q.ListExposuresByStack(ctx, stackID)
+	byStack, err := r.ListExposuresByStacks(ctx, []string{stackID})
+	return byStack[stackID], err
+}
+
+func (r *DNSRepo) ListExposuresByStacks(ctx context.Context, stackIDs []string) (map[string][]*dns.Exposure, error) {
+	rows, err := r.q.ListExposuresByStacks(ctx, stackIDs)
 	if err != nil {
-		return nil, fmt.Errorf("list exposures: %w", err)
+		return nil, fmt.Errorf("list exposures of %d stacks: %w", len(stackIDs), err)
 	}
-	return toExposures(rows), nil
+	out := make(map[string][]*dns.Exposure, len(stackIDs))
+	for _, row := range rows {
+		out[row.StackID] = append(out[row.StackID], toExposure(row.DnsExposure))
+	}
+	return out, nil
+}
+
+func (r *DNSRepo) ListHostnamesInUse(ctx context.Context, hostnames []string) ([]string, error) {
+	wanted, err := json.Marshal(hostnames)
+	if err != nil {
+		return nil, fmt.Errorf("encode hostnames: %w", err)
+	}
+	used, err := r.q.ListHostnamesInUse(ctx, string(wanted))
+	if err != nil {
+		return nil, fmt.Errorf("list hostnames in use: %w", err)
+	}
+	return used, nil
 }
 
 func (r *DNSRepo) DeleteExposure(ctx context.Context, exposureID string, evts ...eventbus.OutboxEvent) error {

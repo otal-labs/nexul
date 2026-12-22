@@ -28,7 +28,7 @@ var inProject = map[string]bool{
 
 	// A project's settings, repositories and existence, and its stacks, deploys and machines, are left to an unscoped token.
 	"project_update": false, "project_create": false, "project_delete": false,
-	"stack_list": false, "stack_get": false, "stack_create": false, "stack_update": false, "campaign_update": false, "stack_delete": false, "stack_deploy": false,
+	"stack_list": false, "stack_get": false, "stack_create": false, "stack_update": false, "campaign_update": false, "stack_delete": false, "stack_deploy": false, "stack_sync": false,
 	"deploy_list": false, "deploy_cancel": false, "error_group_list": false, "error_group_update": false,
 	"repository_list": false, "repository_scan": false, "import_run": false,
 	// Workspace-wide: people, chat, the inbox, meetings, plays and their runs, automations, bots, templates.

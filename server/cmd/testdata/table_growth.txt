@@ -196,6 +196,7 @@ scorecard_campaign_tickets one-per # one per stack and scorecard rule
 stack_request_minutes deleted:PruneStackRequestMinutes # each count drops the old ones
 stack_runbooks one-per # one per pair of them
 stacks person # someone adds each one and can delete or archive it
+stack_syncs one-per # one per project
 stack_unwatchers one-per # one per person in each
 statuses person # someone adds each one and can delete or archive it
 status_page_notes person # someone adds each one and can delete or archive it

@@ -121,7 +121,7 @@ Each tool is named `<object>_<verb>` and shaped around a task rather than a butt
 | Bots | `botwebhook_list`, `botwebhook_create`, `botwebhook_update` |
 | Imports | `import_run` |
 | Calendar | `meeting_list`, `meeting_create`, `meeting_update`, `booking_page_get`, `booking_page_update` |
-| Stacks and deploys | `stack_list`, `stack_get`, `stack_create`, `stack_update`, `campaign_update`, `stack_delete`, `stack_deploy`, `deploy_list`, `deploy_cancel`, `error_group_list`, `error_group_update` |
+| Stacks and deploys | `stack_list`, `stack_get`, `stack_create`, `stack_update`, `campaign_update`, `stack_delete`, `stack_deploy`, `stack_sync`, `deploy_list`, `deploy_cancel`, `error_group_list`, `error_group_update` |
 | Machines and the instance | `machine_list`, `machine_discover`, `machine_update`, `machine_import`, `host_create`, `host_delete`, `instance_get`, `instance_update`, `instance_upgrade` |
 | DNS and routing | `dns_zone_list`, `dns_record_list`, `dns_record_create`, `dns_record_update`, `dns_record_delete`, `dns_tunnel_list`, `dns_tunnel_create`, `dns_tunnel_update`, `dns_tunnel_delete`, `gateway_list`, `gateway_create`, `gateway_delete`, `exposure_list`, `exposure_create`, `exposure_delete` |
 | Topology | `topology_get`, `topology_update` |

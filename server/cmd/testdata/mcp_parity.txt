@@ -566,6 +566,12 @@ GET /api/projects/{id}/secret-scans legacy
 PUT /api/projects/{id}/secret-scans legacy
 PUT /api/projects/{id}/setup tool project_update
 GET /api/projects/{id}/shipped tool project_get
+DELETE /api/projects/{id}/stack-sync session Remove takes identity.OwnDevice
+GET /api/projects/{id}/stack-sync tool stack_sync
+PUT /api/projects/{id}/stack-sync session Save takes identity.OwnDevice
+POST /api/projects/{id}/stack-sync/apply tool stack_sync
+GET /api/projects/{id}/stack-sync/file tool stack_sync
+GET /api/projects/{id}/stack-sync/plan tool stack_sync
 GET /api/projects/{id}/status-page legacy
 PUT /api/projects/{id}/status-page session SaveStatusPage takes identity.OwnDevice
 PUT /api/projects/{id}/status-page/incidents/{incident_id} session SaveIncidentSummary takes identity.OwnDevice

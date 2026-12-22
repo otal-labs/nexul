@@ -108,6 +108,8 @@ GET /api/projects/{id}/issue-sync 0 1 # answers the project's issue syncs
 GET /api/projects/{id}/repos 0 1 # answers the project's repositories
 GET /api/projects/{id}/secret-scans 0 2 # answers the project's secret scans; reads each repository's open secret findings without answering them
 GET /api/projects/{id}/shipped 0 2 # reads the workspace's projects to find the ones the caller sees
+GET /api/projects/{id}/stack-sync/file 0 4 # answers the project's stacks; reads their containers to name the service behind each hostname, and the workspace's projects to find the ones the caller sees
+GET /api/projects/{id}/stack-sync/plan answers 400 # no GitHub token; TestStackSync_APlanReadsNoMoreForAnotherProjectsStacks counts it over a file
 GET /api/projects/{id}/status-page 0 1 # reads at most 200 outages without answering them
 GET /api/projects/{id}/ticket-counts 0 1 # answers a count per label
 GET /api/projects/{projectID}/people 0 6 # answers every account's sign-ins and the project's people; reads every account without answering them

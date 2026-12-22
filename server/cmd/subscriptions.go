@@ -198,6 +198,8 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "deploy.codeowners_push", gitprovider.TopicPush, "", svc.deploySvc.HandleCodeOwnersPush)
 	// Queued, never read here: a push waits for the scan worker, so the bus never waits on the git host.
 	mustSubscribe(ctx, bus, "secretscan.push", gitprovider.TopicPush, "", svc.secretScanSvc.HandlePush)
+	// Noted, never read here: the comparison waits on the row, so the bus never waits on the git host.
+	mustSubscribe(ctx, bus, "stacksync.push", gitprovider.TopicPush, "", svc.stackSyncSvc.HandlePush)
 	mustSubscribe(ctx, bus, "deploy.branch_teardown", gitprovider.TopicBranchDeleted, "", svc.deploySvc.HandleBranchDeleted)
 
 	// Stack lifecycle events drive the auto-managed nodes; consumers are idempotent (see the handlers' own docs above).

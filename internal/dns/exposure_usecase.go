@@ -209,15 +209,20 @@ func (s *Service) resolveExposureGateway(ctx context.Context, in CreateExposureI
 		}
 		return g, nil
 	}
+	g, err := s.openGatewayFor(ctx, target, closed)
+	if err != nil || g != nil {
+		return g, err
+	}
+	return s.provisionExposureGateway(ctx, in, target)
+}
+
+// openGatewayFor is the gateway on the target's machine a new exposure lands on, nil when one has to be provisioned.
+func (s *Service) openGatewayFor(ctx context.Context, target *ExposureTarget, closed map[string]bool) (*Gateway, error) {
 	all, err := s.repo.ListGatewaysByMachine(ctx, target.Machine)
 	if err != nil {
 		return nil, fmt.Errorf("list gateways for machine %s: %w", target.Machine, err)
 	}
-	candidates := slices.DeleteFunc(all, func(g *Gateway) bool { return closed[g.ID] })
-	if g := pickPreferredGateway(candidates, target.Networks); g != nil {
-		return g, nil
-	}
-	return s.provisionExposureGateway(ctx, in, target)
+	return pickPreferredGateway(slices.DeleteFunc(all, func(g *Gateway) bool { return closed[g.ID] }), target.Networks), nil
 }
 
 // pickPreferredGateway prefers a gateway already on one of the target's networks, else the machine's first.
@@ -235,9 +240,27 @@ func pickPreferredGateway(candidates []*Gateway, networks []string) *Gateway {
 	return candidates[0]
 }
 
-// provisionExposureGateway deploys a new gateway for the target's machine: the requested kind, or tunnel
-// when Cloudflare is connected and a tunnel already exists, else proxy (spec §7).
+// provisionExposureGateway makes the gateway gatewayToProvision decided on.
 func (s *Service) provisionExposureGateway(ctx context.Context, in CreateExposureInput, target *ExposureTarget) (*Gateway, error) {
+	g, create, err := s.gatewayToProvision(ctx, in, target)
+	if err != nil {
+		return nil, err
+	}
+	if g == nil {
+		return s.CreateGateway(ctx, create)
+	}
+	evt := s.gatewayEvent(GatewayChangedEvent{GatewayID: g.ID, Kind: g.Kind, DockerNetwork: g.DockerNetwork, Action: "created"})
+	if err := s.saveNewGateway(ctx, g, in.Trial, true, evt); err != nil {
+		return nil, err
+	}
+	return g, nil
+}
+
+// gatewayToProvision decides a new gateway for the target's machine and writes nothing: the requested kind, or tunnel
+// when Cloudflare is connected and a tunnel already exists, else proxy (spec §7). A gateway comes back when the tunnel's
+// agent runs there already, so only its row is missing; otherwise the input deploys one.
+func (s *Service) gatewayToProvision(ctx context.Context, in CreateExposureInput, target *ExposureTarget) (*Gateway, CreateGatewayInput, error) {
+	var none CreateGatewayInput
 	kind := in.Kind
 	tunnelID := ""
 	if kind == "" {
@@ -246,32 +269,32 @@ func (s *Service) provisionExposureGateway(ctx context.Context, in CreateExposur
 	if kind == GatewayTunnel && tunnelID == "" {
 		id, ok := s.defaultTunnelID(ctx)
 		if !ok {
-			return nil, fmt.Errorf("%w: no Cloudflare tunnel is set up to provision a tunnel gateway", apperrs.ErrInvalid)
+			return nil, none, fmt.Errorf("%w: no Cloudflare tunnel is set up to provision a tunnel gateway", apperrs.ErrInvalid)
 		}
 		tunnelID = id
 	}
 	if kind == GatewayTunnel {
 		g, err := s.gatewayOnTunnelAgent(ctx, tunnelID, in, target.Machine)
 		if err != nil || g != nil {
-			return g, err
+			return g, none, err
 		}
 	}
 	serverAddress := ""
 	if kind == GatewayProxy {
 		addr, err := s.instanceServerAddress(ctx)
 		if err != nil {
-			return nil, err
+			return nil, none, err
 		}
 		serverAddress = addr
 	}
-	return s.CreateGateway(ctx, CreateGatewayInput{
+	return nil, CreateGatewayInput{
 		Kind: kind, DockerNetwork: firstNetwork(target.Networks),
 		ZoneID: in.ZoneID, Zone: in.Zone, TunnelID: tunnelID, ServerAddress: serverAddress,
 		Target: target.Machine, Trial: in.Trial,
-	})
+	}, nil
 }
 
-// gatewayOnTunnelAgent records the cloudflared the tunnel already runs on machine as the gateway, where
+// gatewayOnTunnelAgent is the cloudflared the tunnel already runs on machine as a gateway to record, where
 // provisioning would redeploy that agent and drop every request riding the tunnel, the browser's own included.
 // Nil when the tunnel has no agent on machine.
 func (s *Service) gatewayOnTunnelAgent(ctx context.Context, tunnelID string, in CreateExposureInput, machine string) (*Gateway, error) {
@@ -293,16 +316,11 @@ func (s *Service) gatewayOnTunnelAgent(ctx context.Context, tunnelID string, in 
 		return nil, nil
 	}
 	now := s.now().UTC()
-	g := &Gateway{
+	return &Gateway{
 		ID: ids.New(), Kind: GatewayTunnel, DockerNetwork: agent.Networks[0], Networks: agent.Networks, Machine: machine,
 		ServiceID: t.AgentServiceID, ServiceName: agent.Name, TunnelID: tunnelID, ZoneID: in.ZoneID, Zone: in.Zone,
 		CreatedAt: now, UpdatedAt: now,
-	}
-	evt := s.gatewayEvent(GatewayChangedEvent{GatewayID: g.ID, Kind: g.Kind, DockerNetwork: g.DockerNetwork, Action: "created"})
-	if err := s.saveNewGateway(ctx, g, in.Trial, true, evt); err != nil {
-		return nil, err
-	}
-	return g, nil
+	}, nil
 }
 
 // autoGatewayKind defaults to tunnel when Cloudflare is connected and a tunnel already exists, else proxy.
@@ -622,6 +640,14 @@ func (s *Service) StackExposures(ctx context.Context, stackID string) ([]*Exposu
 		return nil, fmt.Errorf("list exposures for stack %s: %w", stackID, err)
 	}
 	return exps, nil
+}
+
+// ExposuresOfStacks is StackExposures for several stacks in one read, by stack id.
+func (s *Service) ExposuresOfStacks(ctx context.Context, stackIDs []string) (map[string][]*Exposure, error) {
+	if len(stackIDs) == 0 {
+		return nil, nil
+	}
+	return s.repo.ListExposuresByStacks(ctx, stackIDs)
 }
 
 // RepairExposure points e at containerID, the one that should serve it, when its own is gone, was never named, or is the

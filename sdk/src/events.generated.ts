@@ -263,6 +263,7 @@ export interface EventPayloads {
   "stack.status_page_changed": { "workspace_id": string; "project_id": string; "public": boolean; "actor_id": string; };
   "stack.wake_failed": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "base_stack_id": string; "branch": string; "error"?: string; };
   "stack.woke": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "base_stack_id": string; "branch": string; "error"?: string; };
+  "stack_sync.changed": { "project_id": string; "action": "saved" | "removed" | "compared" | "failed" | "stopped" | "applied"; "differences": number; "applied": number; "actor_id"?: string; };
   "status.created": { "status": { "id": string; "project_id": string; "name": string; "position": number; "kind": string; "icon": string; "created_at": string; "updated_at": string; }; "previous_kind"?: string; };
   "status.deleted": { "status": { "id": string; "project_id": string; "name": string; "position": number; "kind": string; "icon": string; "created_at": string; "updated_at": string; }; "previous_kind"?: string; };
   "status.reordered": { "project_id": string; "status_ids": string[]; "actor_id"?: string; };
@@ -583,6 +584,7 @@ export const TOPICS: Topic[] = [
   "stack.status_page_changed",
   "stack.wake_failed",
   "stack.woke",
+  "stack_sync.changed",
   "status.created",
   "status.deleted",
   "status.reordered",
@@ -901,6 +903,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "stack.status_page_changed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","public":false,"actor_id":"fixture-actor_id"},
   "stack.wake_failed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","base_stack_id":"fixture-base_stack_id","branch":"fixture-branch","error":"fixture-error"},
   "stack.woke": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","base_stack_id":"fixture-base_stack_id","branch":"fixture-branch","error":"fixture-error"},
+  "stack_sync.changed": {"project_id":"fixture-project_id","action":"saved","differences":1,"applied":1,"actor_id":"fixture-actor_id"},
   "status.created": {"status":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"kind":"fixture-kind","icon":"fixture-icon","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"previous_kind":"fixture-previous_kind"},
   "status.deleted": {"status":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"kind":"fixture-kind","icon":"fixture-icon","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"previous_kind":"fixture-previous_kind"},
   "status.reordered": {"project_id":"fixture-project_id","status_ids":["fixture-status_ids"],"actor_id":"fixture-actor_id"},

@@ -48,6 +48,7 @@ import (
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/runner"
 	"github.com/otal-labs/nexul/internal/secretscan"
+	"github.com/otal-labs/nexul/internal/stacksync"
 	"github.com/otal-labs/nexul/internal/templates"
 	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -133,6 +134,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	apiMux.Handle("GET /api/projects/{projectID}/people", requireUserID(tenancyHandler.ProjectPeopleRoutes()))
 	mountExact(apiMux, requireUserID(issuesync.NewHandler(svc.issueSyncSvc).Routes()))
 	mountExact(apiMux, requireUserID(secretscan.NewHandler(svc.secretScanSvc).Routes()))
+	mountExact(apiMux, requireUserID(stacksync.NewHandler(svc.stackSyncSvc).Routes()))
 	mountGateway(apiMux, "/api/invitations", requireUserID(svc.invitationHandler.Routes()))
 	mountGateway(apiMux, "/api/email", requireUserID(email.NewHandler(svc.emailSvc).Routes()))
 	emailRoutes := requireUserID(email.NewHandler(svc.emailSvc).Routes())
@@ -233,6 +235,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		Workspace:     svc.workspaceSvc,
 		IssueSync:     svc.issueSyncSvc,
 		SecretScan:    svc.secretScanSvc,
+		StackSync:     svc.stackSyncSvc,
 		Notifications: svc.notifSvc,
 		Git:           svc.gitRouter,
 		ChangeContext: changeContext,

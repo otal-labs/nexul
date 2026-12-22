@@ -494,7 +494,7 @@ func (s *Service) ProvisionTunnelAgent(ctx context.Context, tunnelID string, spe
 	}
 	spec.Name = strings.TrimSpace(spec.Name)
 	if spec.Name == "" {
-		spec.Name = "cloudflared-" + t.Name
+		spec.Name = agentName(t)
 	}
 	// First-run setup has no workspace to pick from, so the tunnel lands where the instance's own proxy would.
 	if spec.Target, err = s.placedOn(ctx, spec.Target); err != nil {

@@ -59,6 +59,7 @@ import (
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/secretscan"
+	"github.com/otal-labs/nexul/internal/stacksync"
 	"github.com/otal-labs/nexul/internal/t3client"
 	"github.com/otal-labs/nexul/internal/t3clientv2"
 	"github.com/otal-labs/nexul/internal/t3rpc"
@@ -125,6 +126,7 @@ type coreServices struct {
 	crashIntakeSvc      *crashintake.Service
 	issueSyncSvc        *issuesync.Service
 	secretScanSvc       *secretscan.Service
+	stackSyncSvc        *stacksync.Service
 	importsSvc          *imports.Service
 	exportsSvc          *exports.Service
 	voiceSvc            *voice.Service
@@ -609,6 +611,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		exportsSvc:          exportsSvc,
 		crashIntakeSvc:      crashIntakeSvc,
 		issueSyncSvc:        issuesync.New(issueSyncDeps(store, ticketsSvc, chatSvc, workspaceSvc, accessSvc, gitRouter, appConfigs)),
+		stackSyncSvc:        stacksync.New(stackSyncDeps(store, accessSvc, workspaceSvc, gitRouter, deploySvc, dnsSvc)),
 		secretScanSvc:       secretscan.New(secretScanDeps(store, accessSvc, workspaceSvc, gitRouter, crashDesk)),
 		voiceSvc:            voiceSvc,
 		voiceSweeps:         voiceSweeps{chat: store.Chat, projects: store.Projects, docs: store.Docs},
