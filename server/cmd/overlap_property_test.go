@@ -63,7 +63,7 @@ type overlapWorld struct {
 	project, release, channel, thread, repo string
 	cards, lanes                            []string
 	spareColumn, backlog, secondBacklog     string
-	view, series                            string
+	view, series, call                      string
 }
 
 var overlapCards = []string{"card A", "card B", "card C", "card D"}
@@ -114,11 +114,12 @@ func newOverlapWorld(o *overlapRun, n int, start overlapStart) *overlapWorld {
 	}
 	// Something of card D's own, which goes along when it is merged and has to come back.
 	exec(`INSERT INTO ticket_pr_links (ticket_id, pr_owner, pr_repo, pr_number, pr_state, linked_at) VALUES (?, 'acme', ?, 3, 'open', 1)`, w.cards[3], w.repo)
-	// What people save field by field: a view card A's own people share, and a weekly meeting, tied to the world by its link.
+	// What people save field by field: a shared view, a weekly meeting and a call that is over, tied to the world by their link.
 	exec(`INSERT INTO ticket_views (id, project_id, owner_id, name, shared, created_at, updated_at) VALUES (?, ?, ?, 'Mine', 1, 1, 1)`, id("view"), w.project, simAlice)
-	exec(`INSERT INTO meetings (id, workspace_id, organiser_id, title, link, starts_at, ends_at, repeats, created_at, updated_at) VALUES (?, ?, ?, 'Standup', ?, ?, ?, 'weekly', 1, 1)`,
-		id("series"), w.workspace, simOwner, "https://example.com/"+w.project, overlapStandup.Unix(), overlapStandup.Add(time.Hour).Unix())
-	w.view, w.series = id("view"), id("series")
+	w.view, w.series, w.call = id("view"), id("series"), id("call")
+	exec(`INSERT INTO meetings (id, workspace_id, organiser_id, title, link, starts_at, ends_at, repeats, created_at, updated_at)
+		VALUES (?1, ?2, ?3, 'Standup', ?4, ?5, ?5 + 3600, 'weekly', 1, 1), (?6, ?2, ?3, 'Call', ?4, ?7, ?7 + 3600, 'none', 1, 1)`,
+		w.series, w.workspace, simOwner, "https://example.com/"+w.project, overlapStandup.Unix(), w.call, overlapCall.Unix())
 	if start.unprefixed {
 		exec(`UPDATE projects SET prefix = '' WHERE id = ?`, w.project)
 	}

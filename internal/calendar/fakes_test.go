@@ -205,30 +205,6 @@ func (f *fakeRepo) Save(_ context.Context, ms []*Meeting, evts ...eventbus.Outbo
 	return nil
 }
 
-func (f *fakeRepo) SaveOccurrence(_ context.Context, one *Meeting, plan func(series *Meeting, replacements []*Meeting) error, evts ...eventbus.OutboxEvent) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.saveCalls++
-	if f.saveErr != nil {
-		return f.saveErr
-	}
-	if f.takesSlot([]*Meeting{one}) {
-		return apperrs.ErrConflict
-	}
-	series, standIns := f.meetings[one.SeriesID].clone(), []*Meeting{one}
-	for _, m := range f.meetings {
-		if m.SeriesID == one.SeriesID {
-			standIns = append(standIns, m)
-		}
-	}
-	if err := plan(series, standIns); err != nil {
-		return err
-	}
-	f.meetings[one.ID], f.meetings[series.ID] = one.clone(), series
-	f.events = append(f.events, evts...)
-	return nil
-}
-
 // takesSlot says ms brings a second meeting for an occurrence, as storage checks inside its write.
 func (f *fakeRepo) takesSlot(ms []*Meeting) bool {
 	return slices.ContainsFunc(ms, func(m *Meeting) bool {
@@ -244,30 +220,38 @@ func (f *fakeRepo) takesSlot(ms []*Meeting) bool {
 	})
 }
 
-func (f *fakeRepo) SaveCallNotes(_ context.Context, ms []*Meeting, writes []NotesWrite, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) Change(_ context.Context, id string, change MeetingChange) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.saveErr != nil {
+		return f.saveErr
+	}
+	m, ok := f.meetings[id]
+	if !ok {
+		return apperrs.ErrNotFound
+	}
+	out, err := change(m.clone(), f.sorted(func(r *Meeting) bool { return r.SeriesID == id }))
+	if err != nil {
+		return err
+	}
 	f.saveCalls++
-	if f.takesSlot(ms) {
+	if f.takesSlot(out.Meetings) {
 		return apperrs.ErrConflict
 	}
-	for _, w := range writes {
+	for _, w := range out.Notes {
 		stored, ok := f.meetings[w.Meeting.ID]
 		if w.Checked && ok && !sameTime(stored.CallNotesAt, w.Base) {
 			return apperrs.ErrConflict
 		}
-		if !ok && !slices.Contains(ms, w.Meeting) {
-			return apperrs.ErrNotFound
-		}
 	}
-	for _, m := range ms {
+	for _, m := range out.Meetings {
 		f.meetings[m.ID] = m.clone()
 	}
-	for _, w := range writes {
+	for _, w := range out.Notes {
 		stored := f.meetings[w.Meeting.ID]
 		stored.CallNotes, stored.CallNoteLinks, stored.CallNotesBy, stored.CallNotesAt = w.Meeting.CallNotes, w.Meeting.CallNoteLinks, w.Meeting.CallNotesBy, w.Meeting.CallNotesAt
 	}
-	f.events = append(f.events, evts...)
+	f.events = append(f.events, out.Events...)
 	return nil
 }
 

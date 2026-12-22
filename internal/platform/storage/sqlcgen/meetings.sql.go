@@ -349,21 +349,6 @@ func (q *Queries) MeetingNextReminder(ctx context.Context) (interface{}, error) 
 	return min, err
 }
 
-const meetingPlanReminder = `-- name: MeetingPlanReminder :exec
-UPDATE meetings SET next_remind_at = ?, next_occurrence = ? WHERE id = ?
-`
-
-type MeetingPlanReminderParams struct {
-	NextRemindAt   sql.NullInt64
-	NextOccurrence sql.NullInt64
-	ID             string
-}
-
-func (q *Queries) MeetingPlanReminder(ctx context.Context, arg MeetingPlanReminderParams) error {
-	_, err := q.db.ExecContext(ctx, meetingPlanReminder, arg.NextRemindAt, arg.NextOccurrence, arg.ID)
-	return err
-}
-
 const meetingRemindersDue = `-- name: MeetingRemindersDue :many
 SELECT id, workspace_id, organiser_id, title, notes, starts_at, ends_at, timezone, voice_channel_id, link, repeats, repeat_until, remind_minutes, series_id, replaces_at, cancelled_at, next_remind_at, next_occurrence, created_at, updated_at, call_notes, call_note_links, call_notes_by, call_notes_at FROM meetings WHERE next_remind_at IS NOT NULL AND next_remind_at <= ? ORDER BY next_remind_at, id
 `

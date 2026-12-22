@@ -10,6 +10,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
@@ -329,11 +330,15 @@ func (s *Service) CancelBooking(ctx context.Context, id, token string) (*Booking
 		return s.bookingView(ctx, b, m, p)
 	}
 	now := s.now().UTC()
-	applyCancel(m, new(true), now)
-	m.UpdatedAt = now
-	m.planReminder(now, nil)
-	ev := MeetingEvent{Meeting: refOf(m), UserIDs: m.Audience(), BookedBy: b.Name}
-	if err := s.repo.Save(ctx, []*Meeting{m}, outboxEvent(TopicMeetingCancelled, ev)); err != nil {
+	err = s.repo.Change(ctx, m.ID, func(stored *Meeting, _ []*Meeting) (Changed, error) {
+		m = stored
+		if m.Cancelled() {
+			return Changed{}, nil
+		}
+		applyCancel(m, new(true), now)
+		return bookingChanged(b, m, TopicMeetingCancelled, now), nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("cancel booking %s: %w", b.ID, err)
 	}
 	return s.bookingView(ctx, b, m, p)
@@ -346,11 +351,8 @@ func (s *Service) RescheduleBooking(ctx context.Context, id, token string, start
 		return nil, err
 	}
 	now := s.now().UTC()
-	if m.Cancelled() {
-		return nil, fmt.Errorf("%w: this call is cancelled; book a new one instead", apperrs.ErrConflict)
-	}
-	if !m.StartsAt.After(now) {
-		return nil, fmt.Errorf("%w: this call has already started", apperrs.ErrConflict)
+	if err := movable(m, now); err != nil {
+		return nil, err
 	}
 	if _, err := s.openPage(ctx, p.Slug); err != nil {
 		return nil, fmt.Errorf("%w: this booking page is off, so the call can't move; cancel it instead", apperrs.ErrConflict)
@@ -359,14 +361,35 @@ func (s *Service) RescheduleBooking(ctx context.Context, id, token string, start
 	if err := s.requireFree(ctx, p, now, start, m.ID); err != nil {
 		return nil, err
 	}
-	m.EndsAt, m.StartsAt = start.Add(m.EndsAt.Sub(m.StartsAt)), start
-	m.UpdatedAt = now
-	m.planReminder(now, nil)
-	ev := MeetingEvent{Meeting: refOf(m), UserIDs: m.Audience(), BookedBy: b.Name}
-	if err := s.repo.Save(ctx, []*Meeting{m}, outboxEvent(TopicMeetingUpdated, ev)); err != nil {
+	err = s.repo.Change(ctx, m.ID, func(stored *Meeting, _ []*Meeting) (Changed, error) {
+		m = stored
+		if err := movable(m, now); err != nil {
+			return Changed{}, err
+		}
+		m.EndsAt, m.StartsAt = start.Add(m.EndsAt.Sub(m.StartsAt)), start
+		return bookingChanged(b, m, TopicMeetingUpdated, now), nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("move booking %s: %w", b.ID, err)
 	}
 	return s.bookingView(ctx, b, m, p)
+}
+
+// movable refuses to move a call that is cancelled or has started.
+func movable(m *Meeting, now time.Time) error {
+	if m.Cancelled() {
+		return fmt.Errorf("%w: this call is cancelled; book a new one instead", apperrs.ErrConflict)
+	}
+	if !m.StartsAt.After(now) {
+		return fmt.Errorf("%w: this call has already started", apperrs.ErrConflict)
+	}
+	return nil
+}
+
+func bookingChanged(b *Booking, m *Meeting, topic string, now time.Time) Changed {
+	m.UpdatedAt = now
+	m.planReminder(now, nil)
+	return Changed{Meetings: []*Meeting{m}, Events: []eventbus.OutboxEvent{outboxEvent(topic, MeetingEvent{Meeting: refOf(m), UserIDs: m.Audience(), BookedBy: b.Name})}}
 }
 
 // managed reads a booking whose link token is right, with its meeting and page; a wrong token finds nothing.

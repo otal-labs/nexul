@@ -30,7 +30,7 @@ func (r *MeetingsRepo) Get(ctx context.Context, id string) (*calendar.Meeting, e
 	if err != nil {
 		return nil, fmt.Errorf("get meeting %s: %w", id, notFoundIfNoRows(err))
 	}
-	ms, err := r.withInvitees(ctx, []sqlcgen.Meeting{row})
+	ms, err := withInvitees(ctx, r.q, []sqlcgen.Meeting{row})
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +44,7 @@ func (r *MeetingsRepo) ListVisible(ctx context.Context, workspaceID, userID stri
 	if err != nil {
 		return nil, fmt.Errorf("list meetings: %w", err)
 	}
-	return r.withInvitees(ctx, rows)
+	return withInvitees(ctx, r.q, rows)
 }
 
 // PageVisible pages the meetings a person organises or is invited to.
@@ -80,7 +80,7 @@ func (r *MeetingsRepo) PageVisible(ctx context.Context, workspaceID, userID stri
 			ordered = append(ordered, row)
 		}
 	}
-	ms, err := r.withInvitees(ctx, ordered)
+	ms, err := withInvitees(ctx, r.q, ordered)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -95,7 +95,7 @@ func (r *MeetingsRepo) Replacements(ctx context.Context, seriesIDs []string) ([]
 	if err != nil {
 		return nil, fmt.Errorf("read changed occurrences: %w", err)
 	}
-	return r.withInvitees(ctx, rows)
+	return withInvitees(ctx, r.q, rows)
 }
 
 func (r *MeetingsRepo) Save(ctx context.Context, meetings []*calendar.Meeting, evts ...eventbus.OutboxEvent) error {
@@ -107,62 +107,46 @@ func (r *MeetingsRepo) Save(ctx context.Context, meetings []*calendar.Meeting, e
 	})
 }
 
-func (r *MeetingsRepo) SaveOccurrence(ctx context.Context, one *calendar.Meeting, plan func(series *calendar.Meeting, replacements []*calendar.Meeting) error, evts ...eventbus.OutboxEvent) error {
+func (r *MeetingsRepo) Change(ctx context.Context, id string, change calendar.MeetingChange) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		if err := saveMeetings(ctx, q, []*calendar.Meeting{one}); err != nil {
-			return err
-		}
-		row, err := q.MeetingGet(ctx, one.SeriesID)
+		row, err := q.MeetingGet(ctx, id)
 		if err != nil {
-			return fmt.Errorf("read meeting %s: %w", one.SeriesID, notFoundIfNoRows(err))
+			return fmt.Errorf("read meeting %s: %w", id, notFoundIfNoRows(err))
 		}
-		rows, err := q.MeetingReplacements(ctx, idsJSON([]string{one.SeriesID}))
+		rows, err := q.MeetingReplacements(ctx, idsJSON([]string{id}))
 		if err != nil {
 			return fmt.Errorf("read changed occurrences: %w", err)
 		}
-		series, replacements := toMeeting(row), make([]*calendar.Meeting, len(rows))
-		for i, row := range rows {
-			replacements[i] = toMeeting(row)
-		}
-		if err := plan(series, replacements); err != nil {
-			return err
-		}
-		if err := q.MeetingPlanReminder(ctx, sqlcgen.MeetingPlanReminderParams{NextRemindAt: nullUnixPtr(series.NextRemindAt), NextOccurrence: nullUnixPtr(series.NextOccurrence), ID: series.ID}); err != nil {
-			return fmt.Errorf("plan the reminder of meeting %s: %w", series.ID, err)
-		}
-		return insertOutboxRows(ctx, tx, evts)
-	})
-}
-
-func (r *MeetingsRepo) SaveCallNotes(ctx context.Context, meetings []*calendar.Meeting, writes []calendar.NotesWrite, evts ...eventbus.OutboxEvent) error {
-	links := make([][]byte, len(writes))
-	for i, w := range writes {
-		b, err := json.Marshal(w.Meeting.CallNoteLinks)
+		stored, err := withInvitees(ctx, q, append([]sqlcgen.Meeting{row}, rows...))
 		if err != nil {
-			return fmt.Errorf("encode call note links of meeting %s: %w", w.Meeting.ID, err)
-		}
-		links[i] = b
-	}
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		q := r.q.WithTx(tx)
-		if err := saveMeetings(ctx, q, meetings); err != nil {
 			return err
 		}
-		for i, w := range writes {
-			if err := saveNotes(ctx, q, w, string(links[i])); err != nil {
+		out, err := change(stored[0], stored[1:])
+		if err != nil {
+			return err
+		}
+		if err := saveMeetings(ctx, q, out.Meetings); err != nil {
+			return err
+		}
+		for _, w := range out.Notes {
+			if err := saveNotes(ctx, q, w); err != nil {
 				return err
 			}
 		}
-		return insertOutboxRows(ctx, tx, evts)
+		return insertOutboxRows(ctx, tx, out.Events)
 	})
 }
 
 // saveNotes writes one meeting's call notes; a checked write over notes saved since its base is ErrConflict.
-func saveNotes(ctx context.Context, q *sqlcgen.Queries, w calendar.NotesWrite, links string) error {
+func saveNotes(ctx context.Context, q *sqlcgen.Queries, w calendar.NotesWrite) error {
 	m := w.Meeting
+	encoded, err := json.Marshal(m.CallNoteLinks)
+	if err != nil {
+		return fmt.Errorf("encode call note links of meeting %s: %w", m.ID, err)
+	}
+	links := string(encoded)
 	var n int64
-	var err error
 	if w.Checked {
 		n, err = q.MeetingCallNotesSaveIf(ctx, sqlcgen.MeetingCallNotesSaveIfParams{
 			CallNotes: m.CallNotes, CallNoteLinks: links, CallNotesBy: m.CallNotesBy, CallNotesAt: nullUnixPtr(m.CallNotesAt), ID: m.ID, Base: nullUnixPtr(w.Base),
@@ -226,7 +210,7 @@ func (r *MeetingsRepo) FindVisible(ctx context.Context, workspaceID, userID stri
 			ordered = append(ordered, row)
 		}
 	}
-	return r.withInvitees(ctx, ordered)
+	return withInvitees(ctx, r.q, ordered)
 }
 
 // meetingFindQuery selects the ids of the meetings in a workspace userID organises or is invited to whose title or
@@ -313,7 +297,7 @@ func (r *MeetingsRepo) RemindersDue(ctx context.Context, now time.Time) ([]*cale
 	if err != nil {
 		return nil, fmt.Errorf("meeting reminders due: %w", err)
 	}
-	return r.withInvitees(ctx, rows)
+	return withInvitees(ctx, r.q, rows)
 }
 
 func (r *MeetingsRepo) MarkReminded(ctx context.Context, m *calendar.Meeting, sent time.Time, evts ...eventbus.OutboxEvent) error {
@@ -359,7 +343,7 @@ func (r *MeetingsRepo) MarkTicketReminded(ctx context.Context, ticketID, dueOn s
 }
 
 // withInvitees converts rows to meetings, reading every row's invitees in one statement.
-func (r *MeetingsRepo) withInvitees(ctx context.Context, rows []sqlcgen.Meeting) ([]*calendar.Meeting, error) {
+func withInvitees(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.Meeting) ([]*calendar.Meeting, error) {
 	out := make([]*calendar.Meeting, len(rows))
 	if len(rows) == 0 {
 		return out, nil
@@ -371,7 +355,7 @@ func (r *MeetingsRepo) withInvitees(ctx context.Context, rows []sqlcgen.Meeting)
 		ids[i] = row.ID
 		byID[row.ID] = out[i]
 	}
-	invitees, err := r.q.MeetingInviteesOf(ctx, idsJSON(ids))
+	invitees, err := q.MeetingInviteesOf(ctx, idsJSON(ids))
 	if err != nil {
 		return nil, fmt.Errorf("read meeting invitees: %w", err)
 	}

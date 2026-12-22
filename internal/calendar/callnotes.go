@@ -8,6 +8,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -50,45 +51,44 @@ func (s *Service) SaveCallNotes(ctx context.Context, id string, slot, base *time
 		return nil, err
 	}
 	now := s.now().UTC().Truncate(time.Second)
-	target, split, err := s.notesTarget(ctx, m, slot, now)
-	if err != nil {
-		return nil, err
-	}
-	setIf(&target.CallNotes, body)
-	setIf(&target.CallNoteLinks, links)
-	cleaned, cleanLinks, err := cleanCallNotes(target.CallNotes, target.CallNoteLinks)
-	if err != nil {
-		return nil, err
-	}
-	// Each save is later than the one it replaces, so two saves in one second still tell apart.
-	at := now
-	if base != nil && !at.After(*base) {
-		at = base.UTC().Truncate(time.Second).Add(time.Second)
-	}
 	actor := actorID(ctx)
-	target.CallNotes, target.CallNoteLinks, target.CallNotesBy, target.CallNotesAt = cleaned, cleanLinks, actor, &at
-	cleared := cleaned == "" && len(cleanLinks) == 0
-	if cleared {
-		target.CallNotesBy = ""
-	}
-	var saved []*Meeting
-	if split != nil {
-		saved = []*Meeting{m, split}
-	}
-	ev := CallNotesEvent{Meeting: refOf(target), ActorID: actor, UserIDs: target.Audience(), Cleared: cleared}
-	err = s.repo.SaveCallNotes(ctx, saved, []NotesWrite{{Meeting: target, Base: base, Checked: true}}, outboxEvent(TopicCallNotesSaved, ev))
+	var target *Meeting
+	err = s.repo.Change(ctx, m.ID, func(m *Meeting, replacements []*Meeting) (out Changed, err error) {
+		if target, out.Meetings, err = notesTarget(ctx, m, replacements, slot, now); err != nil {
+			return out, err
+		}
+		setIf(&target.CallNotes, body)
+		setIf(&target.CallNoteLinks, links)
+		cleaned, cleanLinks, err := cleanCallNotes(target.CallNotes, target.CallNoteLinks)
+		if err != nil {
+			return out, err
+		}
+		// Each save is later than the one it replaces, so two saves in one second still tell apart.
+		at := now
+		if base != nil && !at.After(*base) {
+			at = base.UTC().Truncate(time.Second).Add(time.Second)
+		}
+		target.CallNotes, target.CallNoteLinks, target.CallNotesBy, target.CallNotesAt = cleaned, cleanLinks, actor, &at
+		cleared := cleaned == "" && len(cleanLinks) == 0
+		if cleared {
+			target.CallNotesBy = ""
+		}
+		out.Notes = []NotesWrite{{Meeting: target, Base: base, Checked: true}}
+		out.Events = []eventbus.OutboxEvent{outboxEvent(TopicCallNotesSaved, CallNotesEvent{Meeting: refOf(target), ActorID: actor, UserIDs: target.Audience(), Cleared: cleared})}
+		return out, nil
+	})
 	if errors.Is(err, apperrs.ErrConflict) {
 		return nil, s.notesConflict(ctx, id, slot)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("save call notes of meeting %s: %w", target.ID, err)
+		return nil, err
 	}
 	return target, nil
 }
 
 // notesTarget is the meeting a save's notes go on: m itself, or on a series the occurrence at slot, which split names
-// when it is a new meeting the save must store first.
-func (s *Service) notesTarget(ctx context.Context, m *Meeting, slot *time.Time, now time.Time) (*Meeting, *Meeting, error) {
+// when it is a new meeting the save must store first, beside its series.
+func notesTarget(ctx context.Context, m *Meeting, replacements []*Meeting, slot *time.Time, now time.Time) (target *Meeting, split []*Meeting, err error) {
 	if !m.Repeating() {
 		return m, nil, nil
 	}
@@ -96,10 +96,6 @@ func (s *Service) notesTarget(ctx context.Context, m *Meeting, slot *time.Time, 
 		return nil, nil, fmt.Errorf("%w: a repeating meeting's call notes go on one occurrence; pass its slot from meeting_list", apperrs.ErrInvalid)
 	}
 	at := slot.UTC()
-	replacements, err := s.repo.Replacements(ctx, []string{m.ID})
-	if err != nil {
-		return nil, nil, fmt.Errorf("read changed occurrences of meeting %s: %w", m.ID, err)
-	}
 	for _, r := range replacements {
 		if r.ReplacesAt == nil || !r.ReplacesAt.Equal(at) {
 			continue
@@ -121,7 +117,7 @@ func (s *Service) notesTarget(ctx context.Context, m *Meeting, slot *time.Time, 
 	one.planReminder(now, nil)
 	replaced[at.Unix()] = true
 	m.planReminder(now, replaced)
-	return one, one, nil
+	return one, []*Meeting{m, one}, nil
 }
 
 // notesConflict reads the notes a refused save would have overwritten, as the saver may see them.
@@ -130,7 +126,11 @@ func (s *Service) notesConflict(ctx context.Context, id string, slot *time.Time)
 	if err != nil {
 		return err
 	}
-	current, _, err := s.notesTarget(ctx, m, slot, s.now().UTC())
+	replacements, err := s.repo.Replacements(ctx, []string{m.ID})
+	if err != nil {
+		return fmt.Errorf("read changed occurrences of meeting %s: %w", m.ID, err)
+	}
+	current, _, err := notesTarget(ctx, m, replacements, slot, s.now().UTC())
 	if err != nil {
 		return err
 	}

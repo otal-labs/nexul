@@ -253,7 +253,7 @@ func (s *Service) Update(ctx context.Context, id string, c Change) (*Meeting, er
 	}
 	switch c.Scope {
 	case ScopeThis:
-		return s.changeOne(ctx, m, slot, c)
+		return s.changeOne(ctx, m, slot, replacements, c)
 	case ScopeFollowing:
 		if slot.Equal(m.StartsAt) {
 			return s.changeWhole(ctx, m, c)
@@ -283,51 +283,67 @@ func (s *Service) requireChange(ctx context.Context, m *Meeting) error {
 
 // changeWhole patches every occurrence of m; a new start moves the occurrences changed on their own along with it.
 func (s *Service) changeWhole(ctx context.Context, m *Meeting, c Change) (*Meeting, error) {
-	before := m.clone()
 	now := s.now().UTC()
-	c.apply(m)
-	applyCancel(m, c.Cancelled, now)
-	if err := s.check(ctx, m); err != nil {
+	changed, err := s.store(ctx, m, nil, func(m *Meeting, replacements []*Meeting) (*Meeting, Changed, error) {
+		before := m.clone()
+		if err := c.applyTo(m, now); err != nil {
+			return nil, Changed{}, err
+		}
+		m.UpdatedAt = now
+		out := Changed{Meetings: []*Meeting{m}, Events: []eventbus.OutboxEvent{changeEvent(ctx, before, m)}}
+		replaced := map[int64]bool{}
+		if m.Repeating() {
+			for _, r := range replacements {
+				if r.ReplacesAt == nil {
+					continue
+				}
+				at := movedSlot(before, m, *r.ReplacesAt)
+				if !at.Equal(*r.ReplacesAt) {
+					r.ReplacesAt, r.UpdatedAt = &at, now
+					out.Meetings = append(out.Meetings, r)
+				}
+			}
+			replaced = slotSet(replacements)
+		}
+		if first := moveNotesOffSeries(before, m, now); first != nil {
+			out.Meetings, replaced[first.ReplacesAt.Unix()] = append(out.Meetings, first), true
+			out.Notes = []NotesWrite{{Meeting: first}, {Meeting: m}}
+		}
+		m.planReminder(now, replaced)
+		return m, out, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("update meeting %s: %w", m.ID, err)
+	}
+	return changed, nil
+}
+
+// store saves what build makes of m and the meetings standing in for its occurrences. It runs build on the copies the caller
+// read, to refuse what the workspace doesn't allow, and again inside the write on what is stored by then.
+func (s *Service) store(ctx context.Context, m *Meeting, replacements []*Meeting, build func(m *Meeting, replacements []*Meeting) (*Meeting, Changed, error)) (*Meeting, error) {
+	changed, _, err := build(m.clone(), replacements)
+	if err != nil {
 		return nil, err
 	}
-	m.UpdatedAt = now
-	saved := []*Meeting{m}
-	evts := []eventbus.OutboxEvent{changeEvent(ctx, before, m)}
-	replaced := map[int64]bool{}
-	if m.Repeating() {
-		rs, err := s.repo.Replacements(ctx, []string{m.ID})
-		if err != nil {
-			return nil, fmt.Errorf("read changed occurrences of meeting %s: %w", m.ID, err)
-		}
-		for _, r := range rs {
-			if r.ReplacesAt == nil {
-				continue
-			}
-			at := movedSlot(before, m, *r.ReplacesAt)
-			if !at.Equal(*r.ReplacesAt) {
-				r.ReplacesAt, r.UpdatedAt = &at, now
-				saved = append(saved, r)
-			}
-		}
-		replaced = slotSet(rs)
+	if err := s.check(ctx, changed); err != nil {
+		return nil, err
 	}
-	moved := moveNotesOffSeries(before, m, now)
-	if moved != nil {
-		saved = append(saved, moved)
-		replaced[moved.ReplacesAt.Unix()] = true
+	err = s.repo.Change(ctx, m.ID, func(m *Meeting, replacements []*Meeting) (out Changed, err error) {
+		changed, out, err = build(m, replacements)
+		return out, err
+	})
+	if err != nil {
+		return nil, err
 	}
-	m.planReminder(now, replaced)
-	if moved == nil {
-		if err := s.repo.Save(ctx, saved, evts...); err != nil {
-			return nil, fmt.Errorf("update meeting %s: %w", m.ID, err)
-		}
-		return m, nil
-	}
-	writes := []NotesWrite{{Meeting: moved}, {Meeting: m, Base: before.CallNotesAt, Checked: true}}
-	if err := s.repo.SaveCallNotes(ctx, saved, writes, evts...); err != nil {
-		return nil, fmt.Errorf("update meeting %s and move its call notes to its first occurrence: %w", m.ID, err)
-	}
-	return m, nil
+	return changed, nil
+}
+
+// applyTo makes the change to m and refuses a meeting it leaves invalid.
+func (c Change) applyTo(m *Meeting, now time.Time) error {
+	c.apply(m)
+	applyCancel(m, c.Cancelled, now)
+	m.normalize()
+	return m.validate()
 }
 
 // moveNotesOffSeries is, when a meeting holding call notes starts repeating, its first occurrence as a meeting of its
@@ -346,7 +362,7 @@ func moveNotesOffSeries(before, m *Meeting, now time.Time) *Meeting {
 }
 
 // changeOne changes one occurrence of the series m alone, as a meeting of its own standing in for slot.
-func (s *Service) changeOne(ctx context.Context, m *Meeting, slot time.Time, c Change) (*Meeting, error) {
+func (s *Service) changeOne(ctx context.Context, m *Meeting, slot time.Time, replacements []*Meeting, c Change) (*Meeting, error) {
 	if c.Repeats != nil && *c.Repeats != RepeatNone {
 		return nil, fmt.Errorf("%w: one occurrence can't repeat; change this and the following ones instead", apperrs.ErrInvalid)
 	}
@@ -354,32 +370,28 @@ func (s *Service) changeOne(ctx context.Context, m *Meeting, slot time.Time, c C
 		return nil, fmt.Errorf("%w: one occurrence has no repeat end; change this and the following ones instead", apperrs.ErrInvalid)
 	}
 	now := s.now().UTC()
-	one := m.occurrenceCopy(slot, now)
-	one.SeriesID, one.ReplacesAt = m.ID, &slot
-	before := one.clone()
-	c.apply(one)
-	applyCancel(one, c.Cancelled, now)
-	if err := s.check(ctx, one); err != nil {
-		return nil, err
-	}
-	one.planReminder(now, nil)
-
-	topic := TopicMeetingUpdated
-	if one.Cancelled() {
-		topic = TopicMeetingCancelled
-	}
-	ev := MeetingEvent{
-		Meeting: refOf(one), ActorID: actorID(ctx), UserIDs: union(m.Audience(), one.Audience()),
-		InvitedIDs: newlyInvited(before, one),
-	}
-	plan := func(series *Meeting, replacements []*Meeting) error {
-		if !series.Repeating() || !series.HasSlot(slot, nil) {
-			return errNotItsDate
+	one, err := s.store(ctx, m, replacements, func(m *Meeting, replacements []*Meeting) (*Meeting, Changed, error) {
+		if !m.Repeating() || !m.HasSlot(slot, nil) {
+			return nil, Changed{}, errNotItsDate
 		}
-		series.planReminder(now, slotSet(replacements))
-		return nil
-	}
-	if err := s.repo.SaveOccurrence(ctx, one, plan, outboxEvent(topic, ev)); err != nil {
+		one := m.occurrenceCopy(slot, now)
+		one.SeriesID, one.ReplacesAt = m.ID, &slot
+		before := one.clone()
+		if err := c.applyTo(one, now); err != nil {
+			return nil, Changed{}, err
+		}
+		one.planReminder(now, nil)
+		m.planReminder(now, slotSet(append(replacements, one)))
+		topic := TopicMeetingUpdated
+		if one.Cancelled() {
+			topic = TopicMeetingCancelled
+		}
+		return one, Changed{Meetings: []*Meeting{m, one}, Events: []eventbus.OutboxEvent{outboxEvent(topic, MeetingEvent{
+			Meeting: refOf(one), ActorID: actorID(ctx), UserIDs: union(m.Audience(), one.Audience()),
+			InvitedIDs: newlyInvited(before, one),
+		})}}, nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("change one occurrence of meeting %s: %w", m.ID, err)
 	}
 	return one, nil
@@ -388,46 +400,49 @@ func (s *Service) changeOne(ctx context.Context, m *Meeting, slot time.Time, c C
 // changeFollowing ends the series m before slot and carries on from there as a new series with the change.
 func (s *Service) changeFollowing(ctx context.Context, m *Meeting, slot time.Time, replacements []*Meeting, c Change) (*Meeting, error) {
 	now := s.now().UTC()
-	before := m.clone()
-	rest := m.occurrenceCopy(slot, now)
-	rest.Repeats, rest.RepeatUntil = m.Repeats, m.RepeatUntil
-	restBefore := rest.clone()
-	c.apply(rest)
-	applyCancel(rest, c.Cancelled, now)
-	if err := s.check(ctx, rest); err != nil {
-		return nil, err
-	}
-	until := slot.Add(-time.Second)
-	m.RepeatUntil, m.UpdatedAt = &until, now
-
-	saved := []*Meeting{m, rest}
-	kept, moved := map[int64]bool{}, map[int64]bool{}
-	for _, r := range replacements {
-		if r.ReplacesAt == nil {
-			continue
+	rest, err := s.store(ctx, m, replacements, func(m *Meeting, replacements []*Meeting) (*Meeting, Changed, error) {
+		if !m.Repeating() || !m.HasSlot(slot, slotSet(replacements)) {
+			return nil, Changed{}, errNotItsDate
 		}
-		if r.ReplacesAt.Before(slot) {
-			kept[r.ReplacesAt.Unix()] = true
-			continue
+		before := m.clone()
+		rest := m.occurrenceCopy(slot, now)
+		rest.Repeats, rest.RepeatUntil = m.Repeats, m.RepeatUntil
+		restBefore := rest.clone()
+		if err := c.applyTo(rest, now); err != nil {
+			return nil, Changed{}, err
 		}
-		at := movedSlot(restBefore, rest, *r.ReplacesAt)
-		r.SeriesID, r.ReplacesAt, r.UpdatedAt = rest.ID, &at, now
-		moved[at.Unix()] = true
-		saved = append(saved, r)
-	}
-	m.planReminder(now, kept)
-	rest.planReminder(now, moved)
+		until := slot.Add(-time.Second)
+		m.RepeatUntil, m.UpdatedAt = &until, now
 
-	topic := TopicMeetingCreated
-	if rest.Cancelled() {
-		topic = TopicMeetingCancelled
-	}
-	restEv := MeetingEvent{
-		Meeting: refOf(rest), ActorID: actorID(ctx), UserIDs: union(m.Audience(), rest.Audience()),
-		InvitedIDs: newlyInvited(restBefore, rest),
-	}
-	evts := []eventbus.OutboxEvent{changeEvent(ctx, before, m), outboxEvent(topic, restEv)}
-	if err := s.repo.Save(ctx, saved, evts...); err != nil {
+		out := Changed{Meetings: []*Meeting{m, rest}}
+		kept, moved := map[int64]bool{}, map[int64]bool{}
+		for _, r := range replacements {
+			if r.ReplacesAt == nil {
+				continue
+			}
+			if r.ReplacesAt.Before(slot) {
+				kept[r.ReplacesAt.Unix()] = true
+				continue
+			}
+			at := movedSlot(restBefore, rest, *r.ReplacesAt)
+			r.SeriesID, r.ReplacesAt, r.UpdatedAt = rest.ID, &at, now
+			moved[at.Unix()] = true
+			out.Meetings = append(out.Meetings, r)
+		}
+		m.planReminder(now, kept)
+		rest.planReminder(now, moved)
+
+		topic := TopicMeetingCreated
+		if rest.Cancelled() {
+			topic = TopicMeetingCancelled
+		}
+		out.Events = []eventbus.OutboxEvent{changeEvent(ctx, before, m), outboxEvent(topic, MeetingEvent{
+			Meeting: refOf(rest), ActorID: actorID(ctx), UserIDs: union(m.Audience(), rest.Audience()),
+			InvitedIDs: newlyInvited(restBefore, rest),
+		})}
+		return rest, out, nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("change meeting %s from %s on: %w", m.ID, slot.Format(time.RFC3339), err)
 	}
 	return rest, nil
