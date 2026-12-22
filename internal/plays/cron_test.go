@@ -32,6 +32,10 @@ func TestCronNext(t *testing.T) {
 	require.NoError(t, err)
 	asuncion, err := time.LoadLocation("America/Asuncion")
 	require.NoError(t, err)
+	lordHowe, err := time.LoadLocation("Australia/Lord_Howe")
+	require.NoError(t, err)
+	backInLondon := time.Date(2026, 10, 25, 0, 0, 0, 0, time.UTC)   // 01:00 the first time; clocks go back an hour later
+	backInLordHowe := time.Date(2026, 4, 4, 14, 30, 0, 0, time.UTC) // 01:30 the first time; clocks go back 30 minutes at 02:00
 	tests := []struct {
 		name string
 		expr string
@@ -50,20 +54,32 @@ func TestCronNext(t *testing.T) {
 		{"an hour inside the spring gap moves on to the first one after it", "0 2-4 * * *", time.Date(2027, 3, 14, 0, 30, 0, 0, newYork), time.Date(2027, 3, 14, 3, 0, 0, 0, newYork)},
 		{"a day step into a midnight gap crosses it", "0 12 * * 0", time.Date(2027, 9, 4, 10, 0, 0, 0, santiago), time.Date(2027, 9, 5, 12, 0, 0, 0, santiago)},
 		{"a month step into a midnight gap crosses it", "0 12 * oct *", time.Date(2023, 9, 15, 10, 0, 0, 0, asuncion), time.Date(2023, 10, 1, 12, 0, 0, 0, asuncion)},
+		{"a time clocks going back show twice runs the first time", "0 1 * * *", backInLondon.Add(-2 * time.Minute).In(london), backInLondon},
+		{"and not the second time", "0 1 * * *", backInLondon.In(london), time.Date(2026, 10, 26, 1, 0, 0, 0, london)},
+		{"a schedule for every hour runs in both", "0 * * * *", backInLondon.In(london), backInLondon.Add(time.Hour)},
+		{"but never twice within the hour", "30 * * * *", backInLordHowe.In(lordHowe), backInLordHowe.Add(90 * time.Minute)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			spec, err := parseCron(tt.expr)
 			require.NoError(t, err)
-			got := make(chan time.Time, 1)
-			go func() { got <- spec.next(tt.from) }()
-			// A step that reads back at or before t loops forever, so a hang fails here instead of stalling the suite.
-			select {
-			case next := <-got:
-				assert.True(t, tt.want.Equal(next), "want %s, got %s", tt.want, next)
-			case <-time.After(5 * time.Second):
-				t.Fatalf("next(%q, %s) never returned", tt.expr, tt.from)
-			}
+			next := nextWithin(t, spec, tt.from)
+			assert.True(t, tt.want.Equal(next), "want %s, got %s", tt.want, next)
 		})
 	}
+}
+
+// nextWithin is spec.next, failing instead of stalling the suite on a step that reads back at or before where it started.
+// It takes the test itself, not rapid's: shrinking a hang would leave one more goroutine spinning for every try.
+func nextWithin(t *testing.T, spec cronSpec, from time.Time) time.Time {
+	t.Helper()
+	got := make(chan time.Time, 1)
+	go func() { got <- spec.next(from) }()
+	select {
+	case next := <-got:
+		return next
+	case <-time.After(5 * time.Second):
+		t.Fatalf("next(%+v, %s) never returned", spec, from)
+	}
+	return time.Time{}
 }
