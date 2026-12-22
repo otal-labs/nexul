@@ -195,11 +195,6 @@ test('piped installation reads interactive input from the controlling terminal',
   expect(await read(directory, 'installed')).toBe('interactive input');
 });
 
-test('installer errors propagate to the caller', () => {
-  const { env } = setup({ installerExit: 31 });
-  expect(run(env).status).toBe(31);
-});
-
 for (const kind of ['runner', 'automations']) {
   test(`${kind}.sh installs through install.sh as \`nexul install ${kind}\` with every argument intact`, async () => {
     const { directory, env } = setup();
@@ -360,3 +355,47 @@ test('runner.sh stops when install.sh cannot be downloaded', async () => {
   expect(result.stderr).toContain('could not download install.sh');
   expect(await exists(directory, 'args')).toBe(false);
 });
+
+// curl | sh runs what arrived, so a connection that drops must leave sh with nothing it can start. Every prefix of the
+// short scripts is tried, and of install.sh the end, which is the only part outside a function.
+test('a script cut off while it downloads fetches, installs and runs nothing', async () => {
+  const cases: [name: string, from: number, args: string[]][] = [
+    ['runner.sh', 0, ['--name', 'box']],
+    ['automations.sh', 0, ['--name', 'box']],
+    ['computer.sh', 0, [computerToken({ server: 'https://nexul.example.com' })]],
+    ['install.sh', -400, ['--yes']],
+  ];
+  const made = setup();
+  const directory = made.directory;
+  const env = { ...made.env, SUDO_USER: 'alice' };
+  for (const [name, from, args] of cases) {
+    const whole = await Bun.file(new URL(`../public/${name}`, import.meta.url)).text();
+    const end = whole.trimEnd().length;
+    for (let cut = from < 0 ? end + from : 0; cut < end; cut++) {
+      spawnSync('/bin/sh', ['-s', '--', ...args], { env, input: whole.slice(0, cut), encoding: 'utf8', timeout: 2_000 }); // one that did start an install would wait for a key
+      for (const left of ['urls', 'args', 'sudo']) {
+        expect(await exists(directory, left), `${name} cut to ${cut} of ${end} bytes left ${left}`).toBe(false);
+      }
+    }
+    const ran = spawnSync('/bin/sh', ['-s', '--', ...args], { env, input: whole, encoding: 'utf8' });
+    expect(await exists(directory, 'args'), `${name} whole: ${ran.stderr}`).toBe(true);
+    for (const left of ['urls', 'args', 'argv', 'sudo', 'installed']) rmSync(join(directory, left), { force: true });
+  }
+}, 60_000);
+
+// Each script ends in a bare exit, which must hand on what the install answered: a script that says 0 over a failed
+// install has the person, or whatever ran it, believe in a runner that isn't there.
+for (const [name, args] of [
+  ['install.sh', ['--yes']],
+  ['runner.sh', ['--name', 'box']],
+  ['automations.sh', ['--name', 'box']],
+  ['computer.sh', [computerToken({ server: 'https://nexul.example.com' })]],
+] as [string, string[]][]) {
+  test(`${name} piped into sh ends with the failed install's own status`, async () => {
+    const { directory, env } = setup({ installerExit: 31 });
+    const whole = await Bun.file(new URL(`../public/${name}`, import.meta.url)).text();
+    const result = spawnSync('/bin/sh', ['-s', '--', ...args], { env: { ...env, SUDO_USER: 'alice' }, input: whole, encoding: 'utf8' });
+    expect(await exists(directory, 'args'), result.stderr).toBe(true);
+    expect(result.status).toBe(31);
+  });
+}
