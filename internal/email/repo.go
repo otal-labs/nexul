@@ -38,17 +38,22 @@ type Repo interface {
 	// SetProjectToken replaces the project's address, an empty token turning it off, and writes ev in the same transaction.
 	SetProjectToken(ctx context.Context, projectID, token, by string, at time.Time, ev eventbus.OutboxEvent) error
 	// Claim is apperrs.ErrConflict, with the ticket filed, for a Message-ID received before, and
-	// apperrs.ErrRateLimited past a cap, checked and claimed in one transaction.
+	// apperrs.ErrRateLimited past a cap, or ErrTriesSpent when only tries that filed nothing reach it, checked and claimed in one transaction.
 	Claim(ctx context.Context, c Claim, caps Caps) (string, error)
 	Filed(ctx context.Context, messageID, ticketID string) error
+	// Failed ends the claim of a mail whose filing failed: the ticket's id when it was written after all, "" when the mail
+	// may be sent again. The caps count the try.
+	Failed(ctx context.Context, c Claim) (ticketID string, err error)
+	// Release drops the claim of a mail that was refused.
 	Release(ctx context.Context, messageID string) error
 	// Dropped counts a dropped mail for the project and writes ev with the first one in an hour.
 	Dropped(ctx context.Context, projectID string, at time.Time, ev eventbus.OutboxEvent) error
 	DroppedSince(ctx context.Context, projectID string, since time.Time) (int, error)
 	// ClaimChannel is Claim for a channel's email bot, apart from ticket mail: apperrs.ErrConflict with the message
-	// posted for a Message-ID this bot received before, and a CapError past a cap.
+	// posted for a Message-ID this bot received before, a CapError past a cap, and ErrTriesSpent as Claim has it.
 	ClaimChannel(ctx context.Context, c ChannelClaim, caps Caps) (string, error)
 	PostedChannel(ctx context.Context, messageID, botID, postedID string) error
+	FailedChannel(ctx context.Context, c ChannelClaim) error
 	ReleaseChannel(ctx context.Context, messageID, botID string) error
 	// ChannelDropped counts a dropped mail on the bot's address, in the hour from the first drop.
 	ChannelDropped(ctx context.Context, botID string, at time.Time) error

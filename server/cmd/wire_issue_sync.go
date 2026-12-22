@@ -78,7 +78,7 @@ type issueDesk struct {
 }
 
 func (d issueDesk) File(ctx context.Context, projectID string, f issuesync.TicketFields, developer, reporter string) (string, error) {
-	t, err := d.fileInBacklog(ctx, projectID, f.Title, f.Body, developer, tickets.Reporter{Kind: tickets.ReporterKindGitHub, Login: reporter}, true)
+	t, err := d.fileInBacklog(ctx, "", projectID, f.Title, f.Body, developer, tickets.Reporter{Kind: tickets.ReporterKindGitHub, Login: reporter}, true)
 	if err != nil {
 		return "", err
 	}
@@ -86,13 +86,13 @@ func (d issueDesk) File(ctx context.Context, projectID string, f issuesync.Ticke
 }
 
 // fileInBacklog files a ticket from outside in the project's first Backlog column, as its first type; a bug's origin
-// is unknown. A mirrored body is kept in step with the outside one, so the type's definition of done stays off it.
-func (d issueDesk) fileInBacklog(ctx context.Context, projectID, title, body, developer string, reporter tickets.Reporter, mirrored bool, intakeCap ...*tickets.IntakeCap) (*tickets.Ticket, error) {
+// is unknown, and an empty id mints one. A mirrored body is kept in step with the outside one, so the type's definition of done stays off it.
+func (d issueDesk) fileInBacklog(ctx context.Context, id, projectID, title, body, developer string, reporter tickets.Reporter, mirrored bool, intakeCap ...*tickets.IntakeCap) (*tickets.Ticket, error) {
 	column, err := d.firstOfStage(ctx, projectID, workspace.StatusKindBacklog)
 	if err != nil {
 		return nil, err
 	}
-	opt := tickets.CreateOptions{Status: tickets.Status(column), Reporter: &reporter, Quiet: issuesync.Backfilling(ctx), Mirrored: mirrored}
+	opt := tickets.CreateOptions{ID: id, Status: tickets.Status(column), Reporter: &reporter, Quiet: issuesync.Backfilling(ctx), Mirrored: mirrored}
 	if len(intakeCap) > 0 {
 		opt.IntakeCap = intakeCap[0]
 	}

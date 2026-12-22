@@ -29,9 +29,13 @@ Bounds. A post over 10 MB is refused; a mail keeps 10 attachments and 64 KB of t
 sender files 10 tickets an hour, a project takes 60 and the instance 200, so turning on more addresses never multiplies what mail
 can file; all three are read in one statement over the last hour's record of filed mail. One mail files one ticket: its
 Message-ID (a hash of the mail when it has none) is claimed in the same transaction that checks the caps, so a mail sent twice or
-to two projects files once. A claim still without its ticket after 5 minutes is a crash between the claim and the filing, and the
-relay's next post takes it again. A mail Nexul will not file answers 200 with the reason, never a bounce, since the sender may be
-forged.
+to two projects files once. A mail whose ticket was not written is released and answered 503, so the relay posts it again; the
+try still counts towards the caps for 5 minutes, and a mail over them only because of tries is answered 503 too, not dropped. A relay that hangs
+up stops nothing, and a mail posted again while it is being filed waits for that post's answer. The ticket's id is derived from
+the Message-ID, so a mail always finds its own ticket: one written before a crash or an error is answered with, never filed twice.
+A claim with no ticket that nobody is filing was cut off by a crash: it answers 503 for 5 minutes, then the next post takes it.
+Replies and mail to a channel answer the same way; their posts are keyed by Message-ID, so one posted twice is one message. A mail
+Nexul will not file answers 200 with the reason, never a bounce, since the sender may be forged.
 
 Drops are seen. The per-sender cap keys on the claimed From, so a forger who knows the address can use up a real sender's hour,
 or the project's. So the first mail a project drops in an hour writes `mail.dropped`, which tells the people holding

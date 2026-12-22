@@ -81,11 +81,15 @@ DELETE FROM email_project_addresses WHERE project_id = ?;
 -- name: GetEmailInboundClaim :one
 SELECT ticket_id, received_at FROM email_inbound WHERE message_id = ?;
 
+-- name: MailedTicketExists :one
+SELECT EXISTS (SELECT 1 FROM tickets WHERE id = ?);
+
 -- name: CountEmailInboundRecent :one
+-- A try that filed nothing is a row of its own whose ticket_id is 'tried', which no ticket has; it counts since tries_since.
 SELECT CAST(COALESCE(SUM(sender = sqlc.arg(sender)), 0) AS INTEGER) AS from_sender,
        CAST(COALESCE(SUM(project_id = sqlc.arg(project_id)), 0) AS INTEGER) AS to_project,
        COUNT(*) AS total
-FROM email_inbound WHERE received_at >= sqlc.arg(since);
+FROM email_inbound WHERE received_at >= sqlc.arg(since) AND (ticket_id <> 'tried' OR received_at >= sqlc.arg(tries_since));
 
 -- name: InsertEmailInbound :exec
 INSERT INTO email_inbound (message_id, project_id, sender, received_at) VALUES (?, ?, ?, ?);
@@ -95,6 +99,12 @@ UPDATE email_inbound SET ticket_id = ? WHERE message_id = ?;
 
 -- name: DeleteEmailInboundClaim :exec
 DELETE FROM email_inbound WHERE message_id = ? AND ticket_id = '';
+
+-- name: KeepEmailInboundTry :exec
+UPDATE email_inbound SET message_id = sqlc.arg(try_id), ticket_id = 'tried' WHERE message_id = sqlc.arg(message_id) AND ticket_id = '';
+
+-- name: DeleteEmailInboundTries :exec
+DELETE FROM email_inbound WHERE ticket_id = 'tried' AND received_at < sqlc.arg(since);
 
 -- name: GetEmailInboundDrops :one
 SELECT window_start, dropped FROM email_inbound_drops WHERE project_id = ?;
@@ -125,10 +135,11 @@ WHERE r.token_hash = sqlc.arg(token_hash) AND r.expires_at > sqlc.arg(now) AND u
 SELECT posted_id, received_at FROM email_channel_inbound WHERE message_id = ? AND bot_id = ?;
 
 -- name: CountEmailChannelRecent :one
+-- A try that posted nothing has the posted_id 'tried', as in CountEmailInboundRecent.
 SELECT CAST(COALESCE(SUM(sender = sqlc.arg(sender)), 0) AS INTEGER) AS from_sender,
        CAST(COALESCE(SUM(bot_id = sqlc.arg(bot_id)), 0) AS INTEGER) AS to_channel,
        COUNT(*) AS total
-FROM email_channel_inbound WHERE received_at >= sqlc.arg(since);
+FROM email_channel_inbound WHERE received_at >= sqlc.arg(since) AND (posted_id <> 'tried' OR received_at >= sqlc.arg(tries_since));
 
 -- name: InsertEmailChannelInbound :exec
 INSERT INTO email_channel_inbound (message_id, bot_id, sender, received_at) VALUES (?, ?, ?, ?);
@@ -138,6 +149,12 @@ UPDATE email_channel_inbound SET posted_id = ? WHERE message_id = ? AND bot_id =
 
 -- name: DeleteEmailChannelClaim :exec
 DELETE FROM email_channel_inbound WHERE message_id = ? AND bot_id = ? AND posted_id = '';
+
+-- name: KeepEmailChannelTry :exec
+UPDATE email_channel_inbound SET message_id = sqlc.arg(try_id), posted_id = 'tried' WHERE message_id = sqlc.arg(message_id) AND bot_id = sqlc.arg(bot_id) AND posted_id = '';
+
+-- name: DeleteEmailChannelTries :exec
+DELETE FROM email_channel_inbound WHERE posted_id = 'tried' AND received_at < sqlc.arg(since);
 
 -- name: GetEmailChannelDrops :one
 SELECT mail_drop_window, mail_dropped FROM botwebhooks WHERE id = ?;

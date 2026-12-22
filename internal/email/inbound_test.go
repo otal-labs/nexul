@@ -124,7 +124,8 @@ func TestReceive_FilesEachMailOnceUnderTheSenderCap(t *testing.T) {
 
 	d.fail = errors.New("database is locked")
 	_, err := f.svc.Receive(ctx, signed(addr, mailFrom("alice@example.com", "m0@example.com", "first"), f.now, secret))
-	require.Error(t, err)
+	require.ErrorIs(t, err, apperrs.ErrRetryable, "the relay is asked to send it again")
+	assert.NotContains(t, err.Error(), "database", "why is the server's to know")
 	d.fail = nil
 	got, err := f.svc.Receive(ctx, signed(addr, mailFrom("alice@example.com", "m0@example.com", "first"), f.now, secret))
 	require.NoError(t, err)
@@ -134,7 +135,9 @@ func TestReceive_FilesEachMailOnceUnderTheSenderCap(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, email.Receipt{Outcome: email.OutcomeDuplicate, TicketID: "ticket-1"}, again)
 
-	for i := 1; i < email.PerSenderHour; i++ {
+	f.now = f.now.Add(61 * time.Minute)
+	d.filed = nil
+	for i := 1; i <= email.PerSenderHour; i++ {
 		got, err := f.svc.Receive(ctx, signed(addr, mailFrom("Alice@Example.com", fmt.Sprintf("m%d@example.com", i), "more"), f.now, secret))
 		require.NoError(t, err)
 		require.Equal(t, email.OutcomeFiled, got.Outcome)
@@ -291,9 +294,162 @@ func TestReceive_TakesAgainAMailWhoseFilingCrashed(t *testing.T) {
 		email.Caps{Since: f.now.Add(-time.Hour), StaleBefore: f.now.Add(-email.StaleClaim), PerSender: 10, PerProject: 60, PerInstance: 200})
 	require.NoError(t, err, "claimed, then the server stopped before the ticket was recorded")
 
-	assert.Equal(t, email.OutcomeDuplicate, f.post(t, addr, "alice@example.com", "crash@example.com").Outcome, "still filing, as far as anyone can tell")
+	again := func() (email.Receipt, error) {
+		return f.svc.Receive(t.Context(), signed(addr, mailFrom("alice@example.com", "crash@example.com", "hello"), f.now, secret))
+	}
+	_, err = again()
+	require.ErrorIs(t, err, apperrs.ErrRetryable, "nobody is told a mail is in while no ticket says so")
 	f.now = f.now.Add(email.StaleClaim + time.Second)
-	assert.Equal(t, email.OutcomeFiled, f.post(t, addr, "alice@example.com", "crash@example.com").Outcome)
+	got, err := again()
+	require.NoError(t, err)
+	assert.Equal(t, email.OutcomeFiled, got.Outcome)
+	assert.Len(t, d.filed, 1)
+}
+
+// written puts the ticket of f in the database, as the real desk does.
+func (f *fixture) written(t *testing.T, id string) {
+	t.Helper()
+	_, err := f.db.Exec(`INSERT INTO tickets (id, project_id, title, body, status, position, reporter_kind, reporter_source, created_at, updated_at)
+		VALUES (?, 'project-general', 'Printer on fire', '', 'open', (SELECT COUNT(*) FROM tickets), 'email', 'alice@example.com', ?, ?)`, id, f.now.Unix(), f.now.Unix())
+	require.NoError(t, err)
+}
+
+// hookDesk files a mail as file says.
+type hookDesk struct {
+	*desk
+	file func(email.Filing) (string, error)
+}
+
+func (d *hookDesk) FileMail(_ context.Context, f email.Filing) (string, error) { return d.file(f) }
+
+// The ticket is written and what follows fails: the server stops before the mail's record names it, or the desk answers
+// an error. The mail is that ticket, never a second one.
+func TestReceive_AMailWhoseTicketWasWrittenBeforeAFailure_IsThatTicket(t *testing.T) {
+	t.Run("the server stops", func(t *testing.T) {
+		f, d, addr := inbound(t)
+		var id string
+		f.svc.SetDesk(&hookDesk{desk: d, file: func(m email.Filing) (string, error) {
+			id = m.TicketID
+			f.written(t, id)
+			panic("killed")
+		}})
+		assert.Panics(t, func() { f.post(t, addr, "alice@example.com", "m1@example.com") })
+		f.now = f.now.Add(email.StaleClaim + time.Second)
+
+		got := f.post(t, addr, "alice@example.com", "m1@example.com")
+
+		assert.Equal(t, email.Receipt{Outcome: email.OutcomeDuplicate, TicketID: id}, got)
+	})
+	t.Run("an error after the write", func(t *testing.T) {
+		f, d, addr := inbound(t)
+		var id string
+		f.svc.SetDesk(&hookDesk{desk: d, file: func(m email.Filing) (string, error) {
+			id = m.TicketID
+			f.written(t, id)
+			return "", errors.New("get ticket: disk I/O error")
+		}})
+
+		got := f.post(t, addr, "alice@example.com", "m1@example.com")
+		assert.Equal(t, email.Receipt{Outcome: email.OutcomeFiled, TicketID: id}, got)
+		got = f.post(t, addr, "alice@example.com", "m1@example.com")
+		assert.Equal(t, email.Receipt{Outcome: email.OutcomeDuplicate, TicketID: id}, got)
+	})
+}
+
+// A mail was cut off before its ticket was written, and another of the same sender and subject, an alert that repeats, is
+// being filed when the first comes again: each gets its own ticket.
+func TestReceive_ACutOffMail_NeverTakesAnotherMailsTicket(t *testing.T) {
+	f, d, addr := inbound(t)
+	filing := func(m email.Filing) (string, error) {
+		f.written(t, m.TicketID)
+		return m.TicketID, nil
+	}
+	f.svc.SetDesk(&hookDesk{desk: d, file: func(email.Filing) (string, error) { panic("killed") }})
+	assert.Panics(t, func() { f.post(t, addr, "alice@example.com", "a@example.com") })
+	f.now = f.now.Add(email.StaleClaim + time.Second)
+	var a email.Receipt
+	f.svc.SetDesk(&hookDesk{desk: d, file: func(m email.Filing) (string, error) {
+		id, err := filing(m)
+		f.svc.SetDesk(&hookDesk{desk: d, file: filing})
+		a = f.post(t, addr, "alice@example.com", "a@example.com")
+		return id, err
+	}})
+
+	b := f.post(t, addr, "alice@example.com", "b@example.com")
+
+	assert.Equal(t, []email.Outcome{email.OutcomeFiled, email.OutcomeFiled}, []email.Outcome{a.Outcome, b.Outcome})
+	assert.NotEqual(t, a.TicketID, b.TicketID)
+}
+
+// While filing fails, a sender gets as many tries in five minutes as the cap lets through tickets. Past that a mail is asked
+// for again, not dropped, since nothing was wrong with it.
+func TestReceive_WhileFilingFails_TriesCountTowardsTheCap(t *testing.T) {
+	f, d, addr := inbound(t)
+	tries := 0
+	f.svc.SetDesk(&hookDesk{desk: d, file: func(email.Filing) (string, error) {
+		tries++
+		return "", errors.New("database is locked")
+	}})
+	post := func(i int) (email.Receipt, error) {
+		return f.svc.Receive(t.Context(), signed(addr, mailFrom("alice@example.com", fmt.Sprintf("m%d@example.com", i), "hi"), f.now, secret))
+	}
+	for i := range 2 * email.PerSenderHour {
+		_, err := post(i / 2)
+		require.ErrorIs(t, err, apperrs.ErrRetryable)
+	}
+	assert.Equal(t, email.PerSenderHour, tries)
+
+	f.svc.SetDesk(d)
+	f.now = f.now.Add(email.TryWindow + time.Second)
+	got, err := post(0)
+	require.NoError(t, err)
+	assert.Equal(t, email.OutcomeFiled, got.Outcome, "five minutes later the mail is let in")
+}
+
+// slowDesk files a mail only once release closes, so a test can act while the ticket is being written.
+type slowDesk struct {
+	*desk
+	filing  chan context.Context
+	release chan struct{}
+}
+
+func (d *slowDesk) FileMail(ctx context.Context, f email.Filing) (string, error) {
+	d.filing <- ctx
+	<-d.release
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	return d.desk.FileMail(ctx, f)
+}
+
+// The relay's connection drops while the ticket is being written and it posts the mail again: the mail is filed all the
+// same, once, and the second post hears which ticket it is.
+func TestReceive_AMailPostedAgainAfterTheRelayHungUp_IsFiledOnceAndAnsweredWithItsTicket(t *testing.T) {
+	f, d, addr := inbound(t)
+	slow := &slowDesk{desk: d, filing: make(chan context.Context, 2), release: make(chan struct{})}
+	f.svc.SetDesk(slow)
+	raw := mailFrom("alice@example.com", "m1@example.com", "the printer burns")
+	first, hangUp := context.WithCancel(t.Context())
+	type answer struct {
+		email.Receipt
+		err error
+	}
+	answers := make(chan answer, 2)
+	post := func(ctx context.Context) {
+		got, err := f.svc.Receive(ctx, signed(addr, raw, f.now, secret))
+		answers <- answer{got, err}
+	}
+
+	go post(first)
+	<-slow.filing
+	hangUp()
+	go post(t.Context())
+	close(slow.release)
+	a, b := <-answers, <-answers
+
+	require.NoError(t, a.err)
+	require.NoError(t, b.err)
+	assert.ElementsMatch(t, []email.Receipt{{Outcome: email.OutcomeFiled, TicketID: "ticket-1"}, {Outcome: email.OutcomeDuplicate, TicketID: "ticket-1"}}, []email.Receipt{a.Receipt, b.Receipt})
 	assert.Len(t, d.filed, 1)
 }
 

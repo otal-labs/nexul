@@ -2,8 +2,10 @@ package email_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -118,12 +120,21 @@ func TestReceive_ToAChannel_PostsOnce_FencedAndCappedApartFromTicketMail(t *test
 	got, err = f.svc.Receive(ctx, signed(to, mailFrom("bob@example.com", "m2@example.com", "hi"), f.now, secret))
 	require.NoError(t, err)
 	assert.Contains(t, got.Reason, "may no longer post in its channel")
+	c.fail = errors.New("database is locked")
+	_, err = f.svc.Receive(ctx, signed(to, mailFrom("bob@example.com", "m2@example.com", "hi"), f.now, secret))
+	require.ErrorIs(t, err, apperrs.ErrRetryable, "a post that failed is asked for again")
+	tries := `SELECT COUNT(*) FROM email_channel_inbound WHERE sender = 'bob@example.com' AND posted_id = 'tried'`
+	var kept int
+	require.NoError(t, f.db.QueryRow(tries).Scan(&kept))
+	assert.Equal(t, 1, kept, "the failed post counts towards the caps, the refused one does not")
 	c.fail = nil
 	got, err = f.svc.Receive(ctx, signed(to, mailFrom("bob@example.com", "m2@example.com", "hi"), f.now, secret))
 	require.NoError(t, err)
 	assert.Equal(t, email.OutcomePosted, got.Outcome, "a refused post is released, so the mail posts once its bot can")
 
-	for i := range email.PerSenderHour - 1 {
+	f.now = f.now.Add(time.Hour + time.Second)
+	c.posted = nil
+	for i := range email.PerSenderHour {
 		_, err := f.svc.Receive(ctx, signed(to, mailFrom("alice@example.com", fmt.Sprintf("a%d@example.com", i), "hi"), f.now, secret))
 		require.NoError(t, err)
 	}

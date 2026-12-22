@@ -34,7 +34,10 @@ const (
 	PerInstanceHour = 200
 	// StaleClaim is how long a claimed mail may wait for its ticket before a crash is assumed and the mail is taken again.
 	StaleClaim = 5 * time.Minute
-	minSecret  = 32
+	// TryWindow is how long a try that filed nothing counts towards the caps: long enough to hold a sender to them while
+	// filing fails, short enough that mail is let in again soon after it works.
+	TryWindow = 5 * time.Minute
+	minSecret = 32
 )
 
 // SetDesk wires where received mail files tickets; unset, nothing is received.
@@ -202,6 +205,13 @@ func (s *Service) Receive(ctx context.Context, d Delivery) (Receipt, error) {
 	if !hmac.Equal(sig, mac(in.Secret, d, raw)) {
 		return Receipt{}, fmt.Errorf("%w: the signature does not match", apperrs.ErrUnauthorized)
 	}
+	done, err := s.takeTurn(ctx, sha256.Sum256(raw))
+	if err != nil {
+		return Receipt{}, err
+	}
+	defer done()
+	// The mail is all here, so a relay that hangs up does not stop it half filed.
+	ctx = context.WithoutCancel(ctx)
 	token, _ := addressToken(in.Address, d.Recipient)
 	if rest, ok := strings.CutPrefix(token, replyPrefix); ok {
 		return s.reply(ctx, in, rest, raw)
@@ -210,6 +220,49 @@ func (s *Service) Receive(ctx context.Context, d Delivery) (Receipt, error) {
 		return s.post(ctx, in, rest, raw)
 	}
 	return s.file(ctx, in, d.Recipient, raw)
+}
+
+// ErrTriesSpent is a mail over an hourly cap only because mail was taken and could not be filed: it may come again later.
+var ErrTriesSpent = errors.New("the tries at filing mail are spent for a few minutes")
+
+// errSendAgain asks the relay to post the mail again, answered 503.
+var errSendAgain = apperrs.Retryable(errors.New("the mail was not filed; send it again"))
+
+// sendAgain logs why a mail was not filed and is errSendAgain: what failed is this server's to know.
+func (s *Service) sendAgain(ctx context.Context, cause error) error {
+	s.cfg.Logger.ErrorContext(ctx, "inbound mail not filed", "error", cause)
+	return errSendAgain
+}
+
+// receivedBefore answers a mail that came before: with what it filed or posted, or by asking for it again while a crash
+// may have left it with neither.
+func (s *Service) receivedBefore(ctx context.Context, r Receipt) (Receipt, error) {
+	if r.TicketID == "" && r.MessageID == "" {
+		return Receipt{}, s.sendAgain(ctx, errors.New("an earlier post of it was cut off"))
+	}
+	return r, nil
+}
+
+// turnWait is how long a mail posted again waits for its first post to finish.
+const turnWait = 20 * time.Second
+
+// takeTurn lets one post of a mail through at a time: a relay whose connection dropped posts again while the first post
+// is still being filed, and must hear how that ended. done ends the turn.
+func (s *Service) takeTurn(ctx context.Context, sum [sha256.Size]byte) (done func(), err error) {
+	ctx, cancel := context.WithTimeout(ctx, turnWait)
+	defer cancel()
+	for {
+		mine := make(chan struct{})
+		other, busy := s.receiving.LoadOrStore(sum, mine)
+		if !busy {
+			return func() { s.receiving.Delete(sum); close(mine) }, nil
+		}
+		select {
+		case <-other.(chan struct{}): //nolint:forcetypeassert // only this function stores here
+		case <-ctx.Done():
+			return nil, errSendAgain
+		}
+	}
 }
 
 // file files a mail whose signature held.
@@ -239,33 +292,46 @@ func (s *Service) file(ctx context.Context, in Inbound, recipient string, raw []
 		return s.dropped(ctx, projectID, "it came from this instance's own address")
 	}
 	now := s.cfg.Now().UTC()
-	filed, err := s.cfg.Repo.Claim(ctx, Claim{MessageID: m.MessageID, ProjectID: projectID, Sender: m.From, At: now}, hourCaps(now))
+	claim := Claim{MessageID: m.MessageID, ProjectID: projectID, Sender: m.From, TicketID: ids.From("mailed-ticket\x00" + m.MessageID), At: now}
+	filed, err := s.cfg.Repo.Claim(ctx, claim, hourCaps(now))
 	var capped CapError
 	if errors.As(err, &capped) {
 		return s.dropped(ctx, projectID, capped.Error())
 	}
 	if errors.Is(err, apperrs.ErrConflict) {
-		return Receipt{Outcome: OutcomeDuplicate, TicketID: filed}, nil
+		return s.receivedBefore(ctx, Receipt{Outcome: OutcomeDuplicate, TicketID: filed})
+	}
+	if errors.Is(err, ErrTriesSpent) {
+		return Receipt{}, s.sendAgain(ctx, err)
 	}
 	if err != nil {
 		return Receipt{}, err
 	}
-	ticketID, err := s.desk.FileMail(ctx, Filing{ProjectID: projectID, Title: title(m), Body: body(m), Sender: m.From, Attachments: m.Attachments})
+	return s.fileClaimed(ctx, claim, m)
+}
+
+func (s *Service) fileClaimed(ctx context.Context, claim Claim, m mail.Inbound) (Receipt, error) {
+	projectID := claim.ProjectID
+	ticketID, err := s.desk.FileMail(ctx, Filing{TicketID: claim.TicketID, ProjectID: projectID, Title: title(m), Body: body(m), Sender: m.From, Attachments: m.Attachments})
 	if ticketID == "" {
-		return Receipt{}, errors.Join(err, s.cfg.Repo.Release(ctx, m.MessageID))
+		var lost error
+		if ticketID, lost = s.cfg.Repo.Failed(ctx, claim); ticketID == "" {
+			return Receipt{}, s.sendAgain(ctx, errors.Join(err, lost))
+		}
 	}
 	if err != nil {
 		s.cfg.Logger.WarnContext(ctx, "mail filed without all its files", "project_id", projectID, "ticket_id", ticketID, "error", err)
 	}
+	// The ticket is there, so the relay hears so; a later post of the mail finds it by its id.
 	if err := s.cfg.Repo.Filed(ctx, m.MessageID, ticketID); err != nil {
-		return Receipt{}, err
+		s.cfg.Logger.ErrorContext(ctx, "filed mail not recorded", "ticket_id", ticketID, "error", err)
 	}
 	return Receipt{Outcome: OutcomeFiled, TicketID: ticketID}, nil
 }
 
 // hourCaps are the hourly caps counted back from now, which filed tickets and posted replies share.
 func hourCaps(now time.Time) Caps {
-	return Caps{Since: now.Add(-time.Hour), StaleBefore: now.Add(-StaleClaim), PerSender: PerSenderHour, PerProject: PerProjectHour, PerInstance: PerInstanceHour}
+	return Caps{Since: now.Add(-time.Hour), TriesSince: now.Add(-TryWindow), StaleBefore: now.Add(-StaleClaim), PerSender: PerSenderHour, PerProject: PerProjectHour, PerInstance: PerInstanceHour}
 }
 
 // addressee is the project whose address the mail was sent to, or the reason no project takes it.

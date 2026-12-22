@@ -28,13 +28,14 @@ const countEmailChannelRecent = `-- name: CountEmailChannelRecent :one
 SELECT CAST(COALESCE(SUM(sender = ?1), 0) AS INTEGER) AS from_sender,
        CAST(COALESCE(SUM(bot_id = ?2), 0) AS INTEGER) AS to_channel,
        COUNT(*) AS total
-FROM email_channel_inbound WHERE received_at >= ?3
+FROM email_channel_inbound WHERE received_at >= ?3 AND (posted_id <> 'tried' OR received_at >= ?4)
 `
 
 type CountEmailChannelRecentParams struct {
-	Sender string
-	BotID  string
-	Since  int64
+	Sender     string
+	BotID      string
+	Since      int64
+	TriesSince int64
 }
 
 type CountEmailChannelRecentRow struct {
@@ -43,8 +44,14 @@ type CountEmailChannelRecentRow struct {
 	Total      int64
 }
 
+// A try that posted nothing has the posted_id 'tried', as in CountEmailInboundRecent.
 func (q *Queries) CountEmailChannelRecent(ctx context.Context, arg CountEmailChannelRecentParams) (CountEmailChannelRecentRow, error) {
-	row := q.db.QueryRowContext(ctx, countEmailChannelRecent, arg.Sender, arg.BotID, arg.Since)
+	row := q.db.QueryRowContext(ctx, countEmailChannelRecent,
+		arg.Sender,
+		arg.BotID,
+		arg.Since,
+		arg.TriesSince,
+	)
 	var i CountEmailChannelRecentRow
 	err := row.Scan(&i.FromSender, &i.ToChannel, &i.Total)
 	return i, err
@@ -54,13 +61,14 @@ const countEmailInboundRecent = `-- name: CountEmailInboundRecent :one
 SELECT CAST(COALESCE(SUM(sender = ?1), 0) AS INTEGER) AS from_sender,
        CAST(COALESCE(SUM(project_id = ?2), 0) AS INTEGER) AS to_project,
        COUNT(*) AS total
-FROM email_inbound WHERE received_at >= ?3
+FROM email_inbound WHERE received_at >= ?3 AND (ticket_id <> 'tried' OR received_at >= ?4)
 `
 
 type CountEmailInboundRecentParams struct {
-	Sender    string
-	ProjectID string
-	Since     int64
+	Sender     string
+	ProjectID  string
+	Since      int64
+	TriesSince int64
 }
 
 type CountEmailInboundRecentRow struct {
@@ -69,8 +77,14 @@ type CountEmailInboundRecentRow struct {
 	Total      int64
 }
 
+// A try that filed nothing is a row of its own whose ticket_id is 'tried', which no ticket has; it counts since tries_since.
 func (q *Queries) CountEmailInboundRecent(ctx context.Context, arg CountEmailInboundRecentParams) (CountEmailInboundRecentRow, error) {
-	row := q.db.QueryRowContext(ctx, countEmailInboundRecent, arg.Sender, arg.ProjectID, arg.Since)
+	row := q.db.QueryRowContext(ctx, countEmailInboundRecent,
+		arg.Sender,
+		arg.ProjectID,
+		arg.Since,
+		arg.TriesSince,
+	)
 	var i CountEmailInboundRecentRow
 	err := row.Scan(&i.FromSender, &i.ToProject, &i.Total)
 	return i, err
@@ -90,12 +104,30 @@ func (q *Queries) DeleteEmailChannelClaim(ctx context.Context, arg DeleteEmailCh
 	return err
 }
 
+const deleteEmailChannelTries = `-- name: DeleteEmailChannelTries :exec
+DELETE FROM email_channel_inbound WHERE posted_id = 'tried' AND received_at < ?1
+`
+
+func (q *Queries) DeleteEmailChannelTries(ctx context.Context, since int64) error {
+	_, err := q.db.ExecContext(ctx, deleteEmailChannelTries, since)
+	return err
+}
+
 const deleteEmailInboundClaim = `-- name: DeleteEmailInboundClaim :exec
 DELETE FROM email_inbound WHERE message_id = ? AND ticket_id = ''
 `
 
 func (q *Queries) DeleteEmailInboundClaim(ctx context.Context, messageID string) error {
 	_, err := q.db.ExecContext(ctx, deleteEmailInboundClaim, messageID)
+	return err
+}
+
+const deleteEmailInboundTries = `-- name: DeleteEmailInboundTries :exec
+DELETE FROM email_inbound WHERE ticket_id = 'tried' AND received_at < ?1
+`
+
+func (q *Queries) DeleteEmailInboundTries(ctx context.Context, since int64) error {
+	_, err := q.db.ExecContext(ctx, deleteEmailInboundTries, since)
 	return err
 }
 
@@ -407,6 +439,35 @@ func (q *Queries) IsEmailUnsubscribed(ctx context.Context, address string) (int6
 	return count, err
 }
 
+const keepEmailChannelTry = `-- name: KeepEmailChannelTry :exec
+UPDATE email_channel_inbound SET message_id = ?1, posted_id = 'tried' WHERE message_id = ?2 AND bot_id = ?3 AND posted_id = ''
+`
+
+type KeepEmailChannelTryParams struct {
+	TryID     string
+	MessageID string
+	BotID     string
+}
+
+func (q *Queries) KeepEmailChannelTry(ctx context.Context, arg KeepEmailChannelTryParams) error {
+	_, err := q.db.ExecContext(ctx, keepEmailChannelTry, arg.TryID, arg.MessageID, arg.BotID)
+	return err
+}
+
+const keepEmailInboundTry = `-- name: KeepEmailInboundTry :exec
+UPDATE email_inbound SET message_id = ?1, ticket_id = 'tried' WHERE message_id = ?2 AND ticket_id = ''
+`
+
+type KeepEmailInboundTryParams struct {
+	TryID     string
+	MessageID string
+}
+
+func (q *Queries) KeepEmailInboundTry(ctx context.Context, arg KeepEmailInboundTryParams) error {
+	_, err := q.db.ExecContext(ctx, keepEmailInboundTry, arg.TryID, arg.MessageID)
+	return err
+}
+
 const listMissedMailItems = `-- name: ListMissedMailItems :many
 SELECT n.id, n.kind, n.subject_type, n.subject_id, n.subject_title, n.created_at, CAST(COALESCE(w.slug, '') AS TEXT) AS workspace_slug,
        CAST(COALESCE(w.name, '') AS TEXT) AS workspace_name,
@@ -506,6 +567,17 @@ func (q *Queries) ListMissedMailOptedIn(ctx context.Context) ([]EmailPreference,
 		return nil, err
 	}
 	return items, nil
+}
+
+const mailedTicketExists = `-- name: MailedTicketExists :one
+SELECT EXISTS (SELECT 1 FROM tickets WHERE id = ?)
+`
+
+func (q *Queries) MailedTicketExists(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, mailedTicketExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const setEmailChannelDrops = `-- name: SetEmailChannelDrops :exec
