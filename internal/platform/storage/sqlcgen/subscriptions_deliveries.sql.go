@@ -64,17 +64,19 @@ func (q *Queries) CreateIntegrationDelivery(ctx context.Context, arg CreateInteg
 
 const listDueIntegrationDeliveries = `-- name: ListDueIntegrationDeliveries :many
 SELECT id, install_id, topic, event_id, payload, signature, url, status, attempts, next_attempt_at, created_at, delivered_at, last_error FROM integration_deliveries
-WHERE status IN ('pending', 'failed') AND next_attempt_at <= ?
-ORDER BY next_attempt_at LIMIT ?
+WHERE status IN ('pending', 'failed') AND next_attempt_at <= ?1
+  AND install_id NOT IN (SELECT value FROM json_each(?2))
+ORDER BY next_attempt_at LIMIT ?3
 `
 
 type ListDueIntegrationDeliveriesParams struct {
-	NextAttemptAt int64
-	Limit         int64
+	Now    int64
+	Except interface{}
+	Lim    int64
 }
 
 func (q *Queries) ListDueIntegrationDeliveries(ctx context.Context, arg ListDueIntegrationDeliveriesParams) ([]IntegrationDelivery, error) {
-	rows, err := q.db.QueryContext(ctx, listDueIntegrationDeliveries, arg.NextAttemptAt, arg.Limit)
+	rows, err := q.db.QueryContext(ctx, listDueIntegrationDeliveries, arg.Now, arg.Except, arg.Lim)
 	if err != nil {
 		return nil, err
 	}
@@ -264,12 +266,13 @@ func (q *Queries) MarkIntegrationDeliveryFailed(ctx context.Context, arg MarkInt
 }
 
 const nextIntegrationDeliveryAttempt = `-- name: NextIntegrationDeliveryAttempt :one
-SELECT MIN(next_attempt_at) FROM integration_deliveries WHERE status IN ('pending', 'failed')
+SELECT MIN(next_attempt_at) FROM integration_deliveries
+WHERE status IN ('pending', 'failed') AND install_id NOT IN (SELECT value FROM json_each(?1))
 `
 
 // When the earliest row ListDueIntegrationDeliveries would read comes due.
-func (q *Queries) NextIntegrationDeliveryAttempt(ctx context.Context) (interface{}, error) {
-	row := q.db.QueryRowContext(ctx, nextIntegrationDeliveryAttempt)
+func (q *Queries) NextIntegrationDeliveryAttempt(ctx context.Context, except interface{}) (interface{}, error) {
+	row := q.db.QueryRowContext(ctx, nextIntegrationDeliveryAttempt, except)
 	var min interface{}
 	err := row.Scan(&min)
 	return min, err

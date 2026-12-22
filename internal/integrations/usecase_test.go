@@ -201,24 +201,24 @@ func (f *fakeDeliveryStore) Create(ctx context.Context, d *Delivery) error {
 	return nil
 }
 
-func (f *fakeDeliveryStore) Due(ctx context.Context, limit int, now int64) ([]*Delivery, error) {
+func (f *fakeDeliveryStore) Due(ctx context.Context, limit int, now int64, except []string) ([]*Delivery, error) {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()
 	var out []*Delivery
 	for _, d := range f.d.deliveries {
-		if (d.Status == DeliveryPending || d.Status == DeliveryFailed) && d.NextAttemptAt.Unix() <= now {
+		if (d.Status == DeliveryPending || d.Status == DeliveryFailed) && d.NextAttemptAt.Unix() <= now && !slices.Contains(except, d.InstallID) {
 			out = append(out, d)
 		}
 	}
 	return out, nil
 }
 
-func (f *fakeDeliveryStore) NextAttempt(context.Context) (time.Time, bool, error) {
+func (f *fakeDeliveryStore) NextAttempt(_ context.Context, except []string) (time.Time, bool, error) {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()
 	var next time.Time
 	for _, d := range f.d.deliveries {
-		if (d.Status == DeliveryPending || d.Status == DeliveryFailed) && (next.IsZero() || d.NextAttemptAt.Before(next)) {
+		if (d.Status == DeliveryPending || d.Status == DeliveryFailed) && !slices.Contains(except, d.InstallID) && (next.IsZero() || d.NextAttemptAt.Before(next)) {
 			next = d.NextAttemptAt
 		}
 	}

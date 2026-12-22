@@ -17,12 +17,14 @@ ON CONFLICT(install_id, event_id, topic) DO NOTHING;
 
 -- name: ListDueIntegrationDeliveries :many
 SELECT * FROM integration_deliveries
-WHERE status IN ('pending', 'failed') AND next_attempt_at <= ?
-ORDER BY next_attempt_at LIMIT ?;
+WHERE status IN ('pending', 'failed') AND next_attempt_at <= sqlc.arg(now)
+  AND install_id NOT IN (SELECT value FROM json_each(sqlc.arg(except)))
+ORDER BY next_attempt_at LIMIT sqlc.arg(lim);
 
 -- name: NextIntegrationDeliveryAttempt :one
 -- When the earliest row ListDueIntegrationDeliveries would read comes due.
-SELECT MIN(next_attempt_at) FROM integration_deliveries WHERE status IN ('pending', 'failed');
+SELECT MIN(next_attempt_at) FROM integration_deliveries
+WHERE status IN ('pending', 'failed') AND install_id NOT IN (SELECT value FROM json_each(sqlc.arg(except)));
 
 -- name: MarkIntegrationDeliveryDelivered :execrows
 UPDATE integration_deliveries SET status = 'delivered', delivered_at = ? WHERE id = ?;

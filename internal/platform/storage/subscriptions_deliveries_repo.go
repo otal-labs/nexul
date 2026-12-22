@@ -94,9 +94,9 @@ func (r *IntegrationDeliveriesRepo) Create(ctx context.Context, d *integrations.
 	})
 }
 
-func (r *IntegrationDeliveriesRepo) Due(ctx context.Context, limit int, now int64) ([]*integrations.Delivery, error) {
+func (r *IntegrationDeliveriesRepo) Due(ctx context.Context, limit int, now int64, except []string) ([]*integrations.Delivery, error) {
 	rows, err := r.q.ListDueIntegrationDeliveries(ctx, sqlcgen.ListDueIntegrationDeliveriesParams{
-		NextAttemptAt: now, Limit: int64(limit),
+		Now: now, Except: idsJSON(except), Lim: int64(limit),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("query due deliveries: %w", err)
@@ -109,8 +109,8 @@ func (r *IntegrationDeliveriesRepo) Due(ctx context.Context, limit int, now int6
 }
 
 // NextAttempt is when the earliest delivery Due would read comes due, false when none waits.
-func (r *IntegrationDeliveriesRepo) NextAttempt(ctx context.Context) (time.Time, bool, error) {
-	v, err := r.q.NextIntegrationDeliveryAttempt(ctx)
+func (r *IntegrationDeliveriesRepo) NextAttempt(ctx context.Context, except []string) (time.Time, bool, error) {
+	v, err := r.q.NextIntegrationDeliveryAttempt(ctx, idsJSON(except))
 	return nextAt(v, err, "next delivery attempt")
 }
 
