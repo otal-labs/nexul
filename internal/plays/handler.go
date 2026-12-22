@@ -73,11 +73,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.withAutoPlaysOn(r, workspaceID, list)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 // withAutoPlaysOn reads the listed plays' auto plays in one batch; without autoplays:read the plays go out without the count.
@@ -124,11 +120,7 @@ func (h *Handler) listApplicable(w http.ResponseWriter, r *http.Request) {
 		stage = &s
 	}
 	list, err := h.svc.ListApplicable(r.Context(), r.PathValue("workspaceID"), actorIDFromRequest(r), q.Get("project_id"), Type(typeStr), stage)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, list)
+	httpx.Reply(w, http.StatusOK, list, err)
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
@@ -147,11 +139,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	p, err := h.svc.Get(r.Context(), r.PathValue("workspaceID"), r.PathValue("playID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, p)
+	httpx.Reply(w, http.StatusOK, p, err)
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -170,29 +158,17 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) runStats(w http.ResponseWriter, r *http.Request) {
 	stats, err := h.svc.RunStats(r.Context(), r.PathValue("workspaceID"), r.PathValue("playID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, stats)
+	httpx.Reply(w, http.StatusOK, stats, err)
 }
 
 // renameImpact answers the play dialog before a rename: which automations would still call the old label.
 func (h *Handler) renameImpact(w http.ResponseWriter, r *http.Request) {
 	impact, err := h.svc.RenameImpact(r.Context(), r.PathValue("workspaceID"), r.PathValue("playID"), r.URL.Query().Get("label"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, impact)
+	httpx.Reply(w, http.StatusOK, impact, err)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Delete(r.Context(), r.PathValue("workspaceID"), r.PathValue("playID")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Delete(r.Context(), r.PathValue("workspaceID"), r.PathValue("playID")))
 }
 
 func actorIDFromRequest(r *http.Request) string {

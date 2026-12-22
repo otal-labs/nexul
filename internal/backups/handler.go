@@ -58,20 +58,12 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) run(w http.ResponseWriter, r *http.Request) {
 	b, err := h.svc.RunNow(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusAccepted, b)
+	httpx.Reply(w, http.StatusAccepted, b, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.View(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -85,11 +77,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.svc.Update(own, p)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 // verify runs one named check of a form's values, as the connectors' verify does, and stores nothing.
@@ -113,11 +101,7 @@ func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request) {
 	v, err := h.svc.Remove(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 // restoreBody carries the typed confirmation: the backup's own name.
@@ -132,9 +116,5 @@ func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state, err := h.svc.Restore(r.Context(), r.PathValue("id"), body.Confirm)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusAccepted, state)
+	httpx.Reply(w, http.StatusAccepted, state, err)
 }

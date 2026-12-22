@@ -45,20 +45,12 @@ func (h *HostsHandler) PublicRoutes() http.Handler {
 
 func (h *HostsHandler) workspace(w http.ResponseWriter, r *http.Request) {
 	lookup, err := h.svc.LookupWorkspace(r.Context(), bearerToken(r), r.URL.Query().Get("slug"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, lookup)
+	httpx.Reply(w, http.StatusOK, lookup, err)
 }
 
 func (h *HostsHandler) list(w http.ResponseWriter, r *http.Request) {
 	hosts, err := h.svc.List(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, hosts)
+	httpx.Reply(w, http.StatusOK, hosts, err)
 }
 
 // createHostEnrollmentRequest is the POST /api/automation-hosts/enrollments wire shape.
@@ -74,11 +66,7 @@ func (h *HostsHandler) createEnrollment(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	e, err := h.svc.CreateEnrollment(r.Context(), req.Name, req.Machine)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, e)
+	httpx.Reply(w, http.StatusCreated, e, err)
 }
 
 func (h *HostsHandler) enroll(w http.ResponseWriter, r *http.Request) {
@@ -88,27 +76,15 @@ func (h *HostsHandler) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	enrolled, err := h.svc.Enroll(r.Context(), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, enrolled)
+	httpx.Reply(w, http.StatusCreated, enrolled, err)
 }
 
 func (h *HostsHandler) remove(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Remove(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Remove(r.Context(), r.PathValue("id")))
 }
 
 func (h *HostsHandler) removeSelf(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.RemoveSelf(r.Context(), bearerToken(r)); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RemoveSelf(r.Context(), bearerToken(r)))
 }
 
 func (h *HostsHandler) assignments(w http.ResponseWriter, r *http.Request) {
@@ -119,11 +95,7 @@ func (h *HostsHandler) assignments(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(HostRemovedRefusal)) //nolint:errcheck // the status alone already refuses; the body is the reason
 		return
 	}
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, a)
+	httpx.Reply(w, http.StatusOK, a, err)
 }
 
 func (h *HostsHandler) managers(w http.ResponseWriter, r *http.Request) {
@@ -133,11 +105,7 @@ func (h *HostsHandler) managers(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.ReportManagers(r.Context(), bearerToken(r), body.Managers); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.ReportManagers(r.Context(), bearerToken(r), body.Managers))
 }
 
 // maxLogsBody caps a log request like the browser's: a batch is at most logging.MaxBatchBytes of records.
@@ -156,11 +124,7 @@ func (h *HostsHandler) logs(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, fmt.Errorf("%w: records must hold 1..%d entries", apperrs.ErrInvalid, logging.MaxBatch))
 		return
 	}
-	if err := h.svc.RelayLogs(r.Context(), bearerToken(r), body.Records); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RelayLogs(r.Context(), bearerToken(r), body.Records))
 }
 
 func bearerToken(r *http.Request) string {

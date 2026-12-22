@@ -227,20 +227,12 @@ func (h *RunsHandler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	runs, err := h.svc.ListByAutomation(r.Context(), actorID(r), r.PathValue("id"), outcome == runsOutcomeFailed, limit)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, runs)
+	httpx.Reply(w, http.StatusOK, runs, err)
 }
 
 func (h *RunsHandler) get(w http.ResponseWriter, r *http.Request) {
 	run, err := h.svc.Get(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("runID"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, run)
+	httpx.Reply(w, http.StatusOK, run, err)
 }
 
 // RunCleanupLoop deletes run rows older than retention on interval until ctx is cancelled, the retention pass.

@@ -37,20 +37,12 @@ func (h *Handler) leave(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) join(w http.ResponseWriter, r *http.Request) {
 	tok, err := h.svc.Join(r.Context(), r.PathValue("conversationID"), identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, tok)
+	httpx.Reply(w, http.StatusOK, tok, err)
 }
 
 func (h *Handler) listen(w http.ResponseWriter, r *http.Request) {
 	tok, err := h.svc.Listen(r.Context(), r.PathValue("conversationID"), identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, tok)
+	httpx.Reply(w, http.StatusOK, tok, err)
 }
 
 func (h *Handler) occupancy(w http.ResponseWriter, r *http.Request) {

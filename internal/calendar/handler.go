@@ -140,20 +140,12 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.Create(r.Context(), r.PathValue("workspaceID"), d)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, m)
+	httpx.Reply(w, http.StatusCreated, m, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	m, err := h.svc.Get(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -168,11 +160,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.Update(r.Context(), r.PathValue("id"), Change{Details: d, Cancelled: req.Cancelled, Slot: req.Slot, Scope: req.Scope})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 func (h *Handler) reply(w http.ResponseWriter, r *http.Request) {
@@ -182,11 +170,7 @@ func (h *Handler) reply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.Reply(r.Context(), r.PathValue("id"), req.Reply)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }
 
 func (h *Handler) callNotes(w http.ResponseWriter, r *http.Request) {
@@ -196,9 +180,5 @@ func (h *Handler) callNotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, err := h.svc.SaveCallNotes(r.Context(), r.PathValue("id"), req.Slot, req.CallNotesAt, req.CallNotes, req.CallNoteLinks)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, m)
+	httpx.Reply(w, http.StatusOK, m, err)
 }

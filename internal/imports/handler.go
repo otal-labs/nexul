@@ -35,11 +35,7 @@ func (h *Handler) Routes() http.Handler {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	imps, err := h.svc.List(r.Context(), r.URL.Query().Get("workspace_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, imps)
+	httpx.Reply(w, http.StatusOK, imps, err)
 }
 
 func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
@@ -49,38 +45,22 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	imp, err := h.svc.Start(r.Context(), Start(req))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, imp)
+	httpx.Reply(w, http.StatusCreated, imp, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	imp, err := h.svc.Get(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, imp)
+	httpx.Reply(w, http.StatusOK, imp, err)
 }
 
 func (h *Handler) confirm(w http.ResponseWriter, r *http.Request) {
 	imp, err := h.svc.Confirm(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, imp)
+	httpx.Reply(w, http.StatusOK, imp, err)
 }
 
 func (h *Handler) cancel(w http.ResponseWriter, r *http.Request) {
 	imp, err := h.svc.Cancel(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, imp)
+	httpx.Reply(w, http.StatusOK, imp, err)
 }
 
 type uploadResponse struct {

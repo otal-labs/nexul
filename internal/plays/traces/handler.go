@@ -26,11 +26,7 @@ func (h *Handler) Routes() http.Handler {
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.View(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 type setRequest struct {
@@ -44,9 +40,5 @@ func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := h.svc.SetEnabled(r.Context(), req.Enabled)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }

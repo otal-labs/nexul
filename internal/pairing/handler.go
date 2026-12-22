@@ -113,11 +113,7 @@ func (h *Handler) addProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project, err := h.svc.AddProject(r.Context(), actorID(r), r.PathValue("id"), req.Repository, req.Name)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, project)
+	httpx.Reply(w, http.StatusCreated, project, err)
 }
 
 func (h *Handler) listProviders(w http.ResponseWriter, r *http.Request) {
@@ -167,11 +163,7 @@ func (h *Handler) mayReadLogs(r *http.Request) opensocket.Check {
 
 func (h *Handler) getSetup(w http.ResponseWriter, r *http.Request) {
 	setup, err := h.svc.GetSetup(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, setup)
+	httpx.Reply(w, http.StatusOK, setup, err)
 }
 
 // startSetupRequest's Models maps a provider's driver kind to the model its setup turn runs on, ModelOptions to that
@@ -190,11 +182,7 @@ func (h *Handler) startSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run, err := h.svc.StartSetup(r.Context(), actorID(r), r.PathValue("id"), req.Models, req.ModelOptions, req.Folder, req.Providers)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusAccepted, run)
+	httpx.Reply(w, http.StatusAccepted, run, err)
 }
 
 func (h *Handler) saveSetupChoices(w http.ResponseWriter, r *http.Request) {
@@ -204,11 +192,7 @@ func (h *Handler) saveSetupChoices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setup, err := h.svc.SaveSetupChoices(r.Context(), actorID(r), r.PathValue("id"), req)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, setup)
+	httpx.Reply(w, http.StatusOK, setup, err)
 }
 
 type retrySetupRequest struct {
@@ -224,36 +208,20 @@ func (h *Handler) retrySetupProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run, err := h.svc.RetrySetupProvider(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("provider"), req.Model, req.ModelOptions, req.Folder)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusAccepted, run)
+	httpx.Reply(w, http.StatusAccepted, run, err)
 }
 
 func (h *Handler) forgetSetupProvider(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.ForgetSetupProvider(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("provider")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.ForgetSetupProvider(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("provider")))
 }
 
 func (h *Handler) stopSetupProvider(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.StopSetupProvider(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("provider")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.StopSetupProvider(r.Context(), actorID(r), r.PathValue("id"), r.PathValue("provider")))
 }
 
 func (h *Handler) updateSkills(w http.ResponseWriter, r *http.Request) {
 	run, err := h.svc.UpdateSkills(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusAccepted, run)
+	httpx.Reply(w, http.StatusAccepted, run, err)
 }
 
 // optionalJSON decodes the body when there is one; a bodiless POST keeps every field at its default.
@@ -349,19 +317,11 @@ type reorderRequest struct {
 
 // addToOrder puts a computer shared with the caller under Run agents at the end of their run order (ADR 0211).
 func (h *Handler) addToOrder(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.AddToOrder(r.Context(), actorID(r), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.AddToOrder(r.Context(), actorID(r), r.PathValue("id")))
 }
 
 func (h *Handler) removeFromOrder(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.RemoveFromOrder(r.Context(), actorID(r), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RemoveFromOrder(r.Context(), actorID(r), r.PathValue("id")))
 }
 
 func (h *Handler) reorderComputers(w http.ResponseWriter, r *http.Request) {
@@ -397,11 +357,7 @@ func (h *Handler) getMCPToken(w http.ResponseWriter, r *http.Request) {
 // mintMCPToken is the one response that carries the raw token; nothing lists it again.
 func (h *Handler) mintMCPToken(w http.ResponseWriter, r *http.Request) {
 	minted, err := h.svc.MintMCPToken(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, minted)
+	httpx.Reply(w, http.StatusCreated, minted, err)
 }
 
 func (h *Handler) revokeMCPToken(w http.ResponseWriter, r *http.Request) {
@@ -452,11 +408,7 @@ func (h *Handler) projectPlacement(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) getDefaults(w http.ResponseWriter, r *http.Request) {
 	d, err := h.svc.GetDefaults(r.Context(), actorID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, d)
+	httpx.Reply(w, http.StatusOK, d, err)
 }
 
 type defaultsRequest struct {
@@ -478,11 +430,7 @@ func (h *Handler) setDefaults(w http.ResponseWriter, r *http.Request) {
 		Provider: req.Provider, Model: req.Model, ModelOptions: req.ModelOptions, StartIn: req.StartIn,
 		Placement: req.Placement, CloneAutomatically: req.CloneAutomatically,
 	})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, d)
+	httpx.Reply(w, http.StatusOK, d, err)
 }
 
 func (h *Handler) listProjectLinks(w http.ResponseWriter, r *http.Request) {
@@ -496,11 +444,7 @@ func (h *Handler) listProjectLinks(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) getProjectLink(w http.ResponseWriter, r *http.Request) {
 	link, err := h.svc.GetProjectLink(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, link)
+	httpx.Reply(w, http.StatusOK, link, err)
 }
 
 type projectLinkRequest struct {
@@ -523,11 +467,7 @@ func (h *Handler) setProjectLink(w http.ResponseWriter, r *http.Request) {
 		Provider: req.Provider, Model: req.Model, ModelOptions: req.ModelOptions, StartIn: req.StartIn,
 		Placement: req.Placement, Computers: req.Computers, Checkouts: req.Checkouts,
 	})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, link)
+	httpx.Reply(w, http.StatusOK, link, err)
 }
 
 func (h *Handler) clearProjectLink(w http.ResponseWriter, r *http.Request) {
@@ -547,11 +487,7 @@ func actorID(r *http.Request) string {
 }
 
 func (h *Handler) restartApp(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.RestartApp(r.Context(), actorID(r), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RestartApp(r.Context(), actorID(r), r.PathValue("id")))
 }
 
 func (h *Handler) installTool(w http.ResponseWriter, r *http.Request) {
@@ -564,27 +500,15 @@ func (h *Handler) installTool(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.InstallTool(r.Context(), actorID(r), r.PathValue("id"), in.Tool, in.SudoPassword); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.InstallTool(r.Context(), actorID(r), r.PathValue("id"), in.Tool, in.SudoPassword))
 }
 
 func (h *Handler) setGitIdentity(w http.ResponseWriter, r *http.Request) {
 	set, err := h.svc.SetGitIdentity(r.Context(), actorID(r), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, set)
+	httpx.Reply(w, http.StatusOK, set, err)
 }
 
 func (h *Handler) getGitIdentity(w http.ResponseWriter, r *http.Request) {
 	id, err := h.svc.GitHubGitIdentity(r.Context(), actorID(r))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, id)
+	httpx.Reply(w, http.StatusOK, id, err)
 }

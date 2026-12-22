@@ -32,11 +32,7 @@ func (h *Handler) Routes() http.Handler {
 
 func (h *Handler) settings(w http.ResponseWriter, r *http.Request) {
 	all, err := h.svc.Settings(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, all)
+	httpx.Reply(w, http.StatusOK, all, err)
 }
 
 type setRequest struct {
@@ -52,11 +48,7 @@ func (h *Handler) set(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s, err := h.svc.Set(r.Context(), r.PathValue("id"), req.Owner, req.Repo, req.Enabled)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, s)
+	httpx.Reply(w, http.StatusOK, s, err)
 }
 
 func (h *Handler) findings(w http.ResponseWriter, r *http.Request) {
@@ -83,18 +75,10 @@ func (h *Handler) dismiss(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f, err := h.svc.Dismiss(r.Context(), r.PathValue("id"), r.PathValue("finding"), req.Reason)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, f)
+	httpx.Reply(w, http.StatusOK, f, err)
 }
 
 func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
 	f, err := h.svc.Restore(r.Context(), r.PathValue("id"), r.PathValue("finding"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, f)
+	httpx.Reply(w, http.StatusOK, f, err)
 }

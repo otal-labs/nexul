@@ -134,11 +134,7 @@ func (h *Handler) book(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	receipt, err := h.svc.Book(ctx, r.PathValue("slug"), httpx.ClientAddr(r), BookingRequest(req))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, receipt)
+	httpx.Reply(w, http.StatusCreated, receipt, err)
 }
 
 func (h *Handler) manage(do func(ctx context.Context, id string, req manageRequest) (*BookingView, error)) http.HandlerFunc {

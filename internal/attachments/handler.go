@@ -68,11 +68,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		MemoryID:       r.FormValue("memory_id"),
 	}
 	a, err := h.svc.Upload(r.Context(), owner, name, data)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, a)
+	httpx.Reply(w, http.StatusCreated, a, err)
 }
 
 func invalidUpload(err error) error {
@@ -91,11 +87,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		MemoryID:       r.URL.Query().Get("memory_id"),
 	}
 	as, err := h.svc.List(r.Context(), owner)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, as)
+	httpx.Reply(w, http.StatusOK, as, err)
 }
 
 // serve sets nosniff so a stored file can never be re-interpreted as HTML on this origin.
@@ -121,19 +113,11 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request) {
 // trace returns a Playwright trace's step list as JSON, so the zip itself is only ever downloaded, never opened here.
 func (h *Handler) trace(w http.ResponseWriter, r *http.Request) {
 	t, err := h.svc.Trace(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Delete(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Delete(r.Context(), r.PathValue("id")))
 }
 
 // cacheControl lets the browser keep an image forever, since its bytes never change; a note's file is edited in place.
