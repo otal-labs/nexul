@@ -110,7 +110,7 @@ func (s *Service) RunDueJobs(ctx context.Context) (time.Duration, error) {
 
 // startJob records a due job's run with the job's next time, then sends it to its machine's runner. One whose runner is
 // away waits, which it answers, until jobLate has passed; then its run is recorded as failed. One of a stack that has not
-// deployed on its new machine, or of a branch copy that is asleep, skips this time.
+// deployed on its new machine, of a branch copy that is asleep, or in an archived workspace, skips this time.
 func (s *Service) startJob(ctx context.Context, read *StackJob, now time.Time) (waits bool, err error) {
 	stack, err := s.stacks.GetByID(ctx, read.StackID)
 	if errors.Is(err, apperrs.ErrNotFound) {
@@ -127,7 +127,7 @@ func (s *Service) startJob(ctx context.Context, read *StackJob, now time.Time) (
 	if err != nil {
 		return false, err
 	}
-	skip := moved != "" || resting
+	skip := moved != "" || resting || read.WorkspaceArchived
 	online := s.jobRunner.Online(stack.Machine)
 	if !skip && !online && now.Sub(*read.NextRunAt) <= jobLate {
 		return true, nil

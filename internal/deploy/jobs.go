@@ -62,6 +62,8 @@ type StackJob struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	// LastRun is its newest run, set only when a stack's jobs are listed.
 	LastRun *JobRun `json:"last_run,omitempty"`
+	// WorkspaceArchived is read with the due jobs only: nobody can open an archived workspace to stop its job.
+	WorkspaceArchived bool `json:"-"`
 }
 
 // JobRun is one run of a job.
