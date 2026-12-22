@@ -592,3 +592,24 @@ func TestUpgrade_WhileAnotherRuns_IsRefusedAndTheFirstFinishes(t *testing.T) {
 	assert.Equal(t, "nexul-server-binary", readFile(t, u.Exec))
 	assert.Len(t, th.exec.callsTo("systemctl restart nexul-server"), 1)
 }
+
+// `nexul upgrade v0.2.0` would go to the newest release instead, and `nexul uninstall` with its kind mistyped would
+// remove every service on the machine.
+func TestUpgradeAndUninstall_AnArgumentTheyDoNotTake_IsRefused(t *testing.T) {
+	for _, args := range [][]string{{"upgrade", "v0.2.0"}, {"upgrade", "--detach", "v0.2.0"}, {"uninstall", "--yes", "runer", "edge"}, {"uninstall", "runer", "edge"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			th := newTestHost(t)
+			th.installed(t)
+			th.exec.calls = nil
+
+			run := map[string]func(context.Context, []string) error{"upgrade": th.runUpgrade, "uninstall": th.runUninstall}[args[0]]
+			err := run(t.Context(), args[1:])
+
+			require.ErrorContains(t, err, "unexpected argument")
+			assert.Empty(t, th.exec.calls)
+			u, lerr := th.loadUnit("nexul-server")
+			require.NoError(t, lerr)
+			assert.NotNil(t, u)
+		})
+	}
+}
