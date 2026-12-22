@@ -57,13 +57,17 @@ func TestUpdate_AfterItsReminderWent_RemindsAgainOnlyOfANewDate(t *testing.T) {
 		repeats Repeat
 		change  Change
 		again   int
+		next    int
 	}{
-		"a single meeting renamed":         {RepeatNone, Change{Details: title}, 0},
-		"a single meeting moved":           {RepeatNone, Change{Details: Details{StartsAt: ptr(soon.Add(time.Hour)), EndsAt: ptr(soon.Add(2 * time.Hour))}}, 1},
-		"a series renamed":                 {RepeatWeekly, Change{Details: title}, 0},
-		"another week of it renamed":       {RepeatWeekly, Change{Details: title, Slot: &third, Scope: ScopeThis}, 0},
-		"that very week renamed":           {RepeatWeekly, Change{Details: title, Slot: &soon, Scope: ScopeThis}, 0},
-		"it and the ones after it renamed": {RepeatWeekly, Change{Details: title, Slot: &next, Scope: ScopeFollowing}, 0},
+		"a single meeting renamed":         {RepeatNone, Change{Details: title}, 0, 0},
+		"a single meeting moved":           {RepeatNone, Change{Details: Details{StartsAt: ptr(soon.Add(time.Hour)), EndsAt: ptr(soon.Add(2 * time.Hour))}}, 1, 0},
+		"a series renamed":                 {RepeatWeekly, Change{Details: title}, 0, 1},
+		"another week of it renamed":       {RepeatWeekly, Change{Details: title, Slot: &third, Scope: ScopeThis}, 0, 1},
+		"that very week renamed":           {RepeatWeekly, Change{Details: title, Slot: &soon, Scope: ScopeThis}, 0, 1},
+		"it and the ones after it renamed": {RepeatWeekly, Change{Details: title, Slot: &next, Scope: ScopeFollowing}, 0, 1},
+		"a single meeting made weekly":     {RepeatNone, Change{Details: Details{Repeats: ptr(RepeatWeekly)}}, 0, 1},
+		"a series made a single meeting":   {RepeatWeekly, Change{Details: Details{Repeats: ptr(RepeatNone)}}, 0, 0},
+		"a series in another zone":         {RepeatWeekly, Change{Details: Details{Timezone: ptr("Europe/Paris")}}, 0, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness()
@@ -87,11 +91,36 @@ func TestUpdate_AfterItsReminderWent_RemindsAgainOnlyOfANewDate(t *testing.T) {
 			h.now = next.Add(-5 * time.Minute)
 			_, err = h.svc.SendReminders(t.Context())
 			require.NoError(t, err)
-			weekly := 0
-			if tc.repeats == RepeatWeekly {
-				weekly = 1
+			assert.Len(t, filterTopics(h.repo.topics(), TopicReminderDue), 1+tc.again+tc.next, "next week's")
+		})
+	}
+}
+
+// A meeting made daily after its reminder went is next reminded of tomorrow's, not of next week's.
+func TestUpdate_MadeDailyAfterItsReminderWent_RemindsOfTomorrow(t *testing.T) {
+	for name, notes := range map[string]*string{"a weekly one": nil, "a single one with call notes": ptr("Agenda")} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness()
+			d := standup()
+			if notes == nil {
+				d.Repeats = ptr(RepeatWeekly)
 			}
-			assert.Len(t, filterTopics(h.repo.topics(), TopicReminderDue), 1+tc.again+weekly, "next week's still goes")
+			m := mustCreate(t, h, d)
+			remind := func(now string) int {
+				h.now = at(now)
+				_, err := h.svc.SendReminders(t.Context())
+				require.NoError(t, err)
+				return len(filterTopics(h.repo.topics(), TopicReminderDue))
+			}
+			require.Equal(t, 1, remind("2026-11-02T09:55:00Z"))
+			if notes != nil {
+				_, err := h.svc.SaveCallNotes(as(t, "alice"), m.ID, nil, nil, notes, nil)
+				require.NoError(t, err)
+			}
+			_, err := h.svc.Update(as(t, "alice"), m.ID, Change{Details: Details{Repeats: ptr(RepeatDaily)}})
+			require.NoError(t, err)
+			assert.Equal(t, 1, remind("2026-11-02T09:56:00Z"))
+			assert.Equal(t, 2, remind("2026-11-03T09:55:00Z"))
 		})
 	}
 }

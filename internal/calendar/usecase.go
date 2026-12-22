@@ -366,7 +366,7 @@ func moveNotesOffSeries(before, m *Meeting, now time.Time) *Meeting {
 	start := m.StartsAt
 	first.SeriesID, first.ReplacesAt = m.ID, &start
 	first.CallNotes, first.CallNoteLinks, first.CallNotesBy, first.CallNotesAt = before.CallNotes, before.CallNoteLinks, before.CallNotesBy, before.CallNotesAt
-	first.planReminder(now, nil)
+	first.replanReminder(before, now, nil)
 	m.CallNotes, m.CallNoteLinks, m.CallNotesBy, m.CallNotesAt = "", []NoteLink{}, "", nil
 	return first
 }
