@@ -11,9 +11,12 @@ import (
 type subscriber struct {
 	topic    string
 	consumer string
+	// relayed takes what the outbox relay hands over and ch what is published straight on the bus, each with its own
+	// buffer: a burst of the latter would otherwise make the relay wait, and every other topic behind it.
+	relayed chan *delivery
 	// waiting counts the events handed to it that its handler has not returned for.
 	waiting atomic.Int64
-	ch      chan delivery
+	ch      chan *delivery
 	stop    chan struct{}
 	chain   eventbus.Handler
 	bus     *Bus
@@ -27,6 +30,8 @@ func (s *subscriber) run() {
 			return
 		case <-s.bus.ctx.Done():
 			return
+		case d := <-s.relayed:
+			s.handle(d)
 		case d := <-s.ch:
 			s.handle(d)
 		}
@@ -39,7 +44,7 @@ type delivery struct {
 	ack *settle
 }
 
-func (s *subscriber) handle(d delivery) {
+func (s *subscriber) handle(d *delivery) {
 	ev := d.ev
 	ctx := logging.CtxWithTraceID(s.bus.ctx, ev.TraceID)
 	ctx = logging.CtxWithLogger(ctx, s.bus.log)
