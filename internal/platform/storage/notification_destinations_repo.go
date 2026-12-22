@@ -74,8 +74,32 @@ func (r *NotificationDestinationsRepo) CreateDestination(ctx context.Context, d 
 	})
 }
 
-// UpdateDestination saves d's changeable fields with evts in the same transaction; switched off, its queue is skipped.
-func (r *NotificationDestinationsRepo) UpdateDestination(ctx context.Context, d *workspace.Destination, evts ...eventbus.OutboxEvent) error {
+// UpdateDestination applies change to the stored row in the transaction that saves it with evts, so a switch-off the relay
+// made meanwhile is kept; switched off, its queue is skipped.
+func (r *NotificationDestinationsRepo) UpdateDestination(ctx context.Context, id string, change func(*workspace.Destination), evts ...eventbus.OutboxEvent) (*workspace.Destination, error) {
+	var d *workspace.Destination
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		row, err := q.GetNotificationDestination(ctx, id)
+		if err != nil {
+			return fmt.Errorf("get destination %s: %w", id, notFoundIfNoRows(err))
+		}
+		if d, err = r.toDestination(row); err != nil {
+			return err
+		}
+		change(d)
+		if err := r.saveDestination(ctx, q, d); err != nil {
+			return err
+		}
+		return enqueueWorkspaceOutbox(ctx, tx, evts)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+func (r *NotificationDestinationsRepo) saveDestination(ctx context.Context, q *sqlcgen.Queries, d *workspace.Destination) error {
 	sealedURL, err := r.seal(d.URL)
 	if err != nil {
 		return err
@@ -88,25 +112,19 @@ func (r *NotificationDestinationsRepo) UpdateDestination(ctx context.Context, d 
 	if err != nil {
 		return fmt.Errorf("encode destination events: %w", err)
 	}
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		q := r.q.WithTx(tx)
-		n, err := q.UpdateNotificationDestination(ctx, sqlcgen.UpdateNotificationDestinationParams{
-			Name: d.Name, Url: sealedURL, Secret: sealedSecret, Events: string(events), ProjectID: d.ProjectID, Enabled: boolToInt(d.Enabled),
-			OwnerID: d.OwnerID, Failures: int64(d.Failures), UpdatedAt: d.UpdatedAt.Unix(), ID: d.ID,
-		})
-		if err != nil {
-			return fmt.Errorf("update destination %s: %w", d.ID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("destination %s: %w", d.ID, apperrs.ErrNotFound)
-		}
-		if !d.Enabled {
-			if err := q.SkipPendingNotificationDeliveries(ctx, sqlcgen.SkipPendingNotificationDeliveriesParams{Error: "it was switched off", DestinationID: d.ID}); err != nil {
-				return fmt.Errorf("skip the queue of %s: %w", d.ID, err)
-			}
-		}
-		return enqueueWorkspaceOutbox(ctx, tx, evts)
-	})
+	if _, err := q.UpdateNotificationDestination(ctx, sqlcgen.UpdateNotificationDestinationParams{
+		Name: d.Name, Url: sealedURL, Secret: sealedSecret, Events: string(events), ProjectID: d.ProjectID, Enabled: boolToInt(d.Enabled),
+		OwnerID: d.OwnerID, Failures: int64(d.Failures), UpdatedAt: d.UpdatedAt.Unix(), ID: d.ID,
+	}); err != nil {
+		return fmt.Errorf("update destination %s: %w", d.ID, err)
+	}
+	if d.Enabled {
+		return nil
+	}
+	if err := q.SkipPendingNotificationDeliveries(ctx, sqlcgen.SkipPendingNotificationDeliveriesParams{Error: "it was switched off", DestinationID: d.ID}); err != nil {
+		return fmt.Errorf("skip the queue of %s: %w", d.ID, err)
+	}
+	return nil
 }
 
 // DeleteDestination removes the destination; its queue goes with it by cascade.

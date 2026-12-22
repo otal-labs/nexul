@@ -182,9 +182,9 @@ type DestinationRepo interface {
 // DestinationStore keeps the destinations; each write commits its events in the same transaction.
 type DestinationStore interface {
 	CreateDestination(ctx context.Context, d *Destination, evts ...eventbus.OutboxEvent) error
-	// UpdateDestination saves name, URL, secret, events, project, enabled and owner; switched off, its queued sends
-	// are skipped. ErrNotFound when it is gone.
-	UpdateDestination(ctx context.Context, d *Destination, evts ...eventbus.OutboxEvent) error
+	// UpdateDestination applies change to the destination as it is stored then, and returns it; left switched off, its
+	// queued sends are skipped. ErrNotFound when it is gone.
+	UpdateDestination(ctx context.Context, id string, change func(*Destination), evts ...eventbus.OutboxEvent) (*Destination, error)
 	// DeleteDestination removes it with its queue; ErrNotFound when it is gone.
 	DeleteDestination(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
 	GetDestination(ctx context.Context, id string) (*Destination, error)
