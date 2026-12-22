@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/tickets"
@@ -73,11 +72,8 @@ func (r *TicketsRepo) UpdateView(ctx context.Context, v *tickets.View, evts ...e
 		n, err := r.q.WithTx(tx).UpdateTicketView(ctx, sqlcgen.UpdateTicketViewParams{
 			Name: v.Name, Shared: boolToInt(v.Shared), Filter: string(filter), UpdatedAt: v.UpdatedAt.Unix(), ID: v.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("update view %s: %w", v.ID, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return fmt.Errorf("update view %s: %w", v.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, classifyWriteErr(err), "update view %s", v.ID); err != nil {
+			return err
 		}
 		return enqueueTicketsOutbox(ctx, tx, evts)
 	})

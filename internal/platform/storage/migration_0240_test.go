@@ -27,7 +27,7 @@ func TestMigration0240_ACategoryKeepsItsTicketsAndStartsUndated(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Sprint 1", c.Name)
 	assert.Empty(t, c.StartsOn+c.EndsOn)
-	n, err := store.Categories.CountTickets(t.Context(), "c-1")
-	require.NoError(t, err)
+	var n int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM tickets WHERE category_id = 'c-1'`).Scan(&n))
 	assert.Equal(t, 1, n)
 }

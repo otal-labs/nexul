@@ -71,17 +71,6 @@ func (q *Queries) CategoryCycleClash(ctx context.Context, arg CategoryCycleClash
 	return items, nil
 }
 
-const countCategoryTickets = `-- name: CountCategoryTickets :one
-SELECT COUNT(*) FROM tickets WHERE category_id = ?
-`
-
-func (q *Queries) CountCategoryTickets(ctx context.Context, categoryID sql.NullString) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countCategoryTickets, categoryID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createCategory = `-- name: CreateCategory :exec
 INSERT INTO categories (id, project_id, name, position, color, starts_on, ends_on, created_at, updated_at)
 VALUES (?1, ?2, ?3, CASE WHEN EXISTS (SELECT 1 FROM categories o WHERE o.project_id = ?2 AND o.position = ?4)

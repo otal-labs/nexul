@@ -112,14 +112,6 @@ func (r *CategoriesRepo) Reorder(ctx context.Context, projectID string, ids []st
 	})
 }
 
-func (r *CategoriesRepo) CountTickets(ctx context.Context, categoryID string) (int, error) {
-	n, err := r.q.CountCategoryTickets(ctx, nullString(categoryID))
-	if err != nil {
-		return 0, fmt.Errorf("count tickets for category %s: %w", categoryID, err)
-	}
-	return int(n), nil
-}
-
 // SetTicketCategory moves a ticket (empty categoryID uncategorizes), appended to the end of its new order.
 func (r *CategoriesRepo) SetTicketCategory(ctx context.Context, ticketID, categoryID string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {

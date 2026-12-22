@@ -89,7 +89,6 @@ type CategoryRepo interface {
 	Update(ctx context.Context, c *Category, evts ...eventbus.OutboxEvent) error
 	Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
 	Reorder(ctx context.Context, projectID string, ids []string, evts ...eventbus.OutboxEvent) error
-	CountTickets(ctx context.Context, categoryID string) (int, error)
 	// SetTicketCategory never changes ticket identity; an empty categoryID uncategorizes.
 	SetTicketCategory(ctx context.Context, ticketID, categoryID string, evts ...eventbus.OutboxEvent) error
 }

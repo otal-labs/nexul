@@ -499,7 +499,7 @@ func TestTicketTypesRepo_UpdateDeleteReorder(t *testing.T) {
 	assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 }
 
-func TestCategoriesRepo_UpdateListCount(t *testing.T) {
+func TestCategoriesRepo_UpdateList(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
@@ -517,13 +517,6 @@ func TestCategoriesRepo_UpdateListCount(t *testing.T) {
 	all, err := s.Categories.List(ctx)
 	require.NoError(t, err)
 	require.Len(t, all, 2)
-
-	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{
-		ID: "t-1", ProjectID: "p-1", CategoryID: "c-1", Title: "x", Status: "open", CreatedAt: time.Now(), UpdatedAt: time.Now(),
-	})))
-	count, err := s.Categories.CountTickets(ctx, "c-1")
-	require.NoError(t, err)
-	assert.Equal(t, 1, count)
 
 	err = s.Categories.Update(ctx, &workspace.Category{ID: "nope", Name: "x", UpdatedAt: time.Now()})
 	require.Error(t, err)

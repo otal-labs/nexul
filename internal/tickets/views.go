@@ -151,7 +151,7 @@ func (s *Service) CreateView(ctx context.Context, projectID, name string, shared
 			return nil, err
 		}
 	}
-	name, err = viewName(name)
+	name, err = shownName("view", name, maxViewName)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +232,7 @@ func (s *Service) UpdateView(ctx context.Context, id string, p ViewPatch) (*View
 	}
 	wasShared := v.Shared
 	if p.Name != nil {
-		if v.Name, err = viewName(*p.Name); err != nil {
+		if v.Name, err = shownName("view", *p.Name, maxViewName); err != nil {
 			return nil, err
 		}
 	}
@@ -284,13 +284,14 @@ func (s *Service) withView(ctx context.Context, f TicketFilter) (TicketFilter, e
 	return f, nil
 }
 
-func viewName(name string) (string, error) {
+// shownName is name trimmed, refused when it is empty or longer than most; what says whose name it is.
+func shownName(what, name string, most int) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return "", fmt.Errorf("%w: a view needs a name", apperrs.ErrInvalid)
+		return "", fmt.Errorf("%w: a %s needs a name", apperrs.ErrInvalid, what)
 	}
-	if utf8.RuneCountInString(name) > maxViewName {
-		return "", fmt.Errorf("%w: a view's name is at most %d characters", apperrs.ErrInvalid, maxViewName)
+	if utf8.RuneCountInString(name) > most {
+		return "", fmt.Errorf("%w: a %s's name is at most %d characters", apperrs.ErrInvalid, what, most)
 	}
 	return name, nil
 }
