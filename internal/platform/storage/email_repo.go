@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/paging"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -238,6 +239,8 @@ func (r *EmailRepo) ProjectToken(ctx context.Context, projectID string) (string,
 	if err != nil {
 		return "", fmt.Errorf("get project mail address: %w", notFoundIfNoRows(err))
 	}
+	// Learned on every read, so an address an agent reads after a restart is masked in its trail as it was when minted.
+	redact.Learn(token)
 	return token, nil
 }
 

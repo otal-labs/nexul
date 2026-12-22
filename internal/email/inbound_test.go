@@ -18,6 +18,7 @@ import (
 	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/fence/fencetest"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 )
 
@@ -206,6 +207,8 @@ func TestSetProjectAddress_TurningItOnAgainRetiresTheOldAddress(t *testing.T) {
 	fresh, err := f.svc.SetProjectAddress(ctx, "project-general", true)
 	require.NoError(t, err)
 	require.NotEqual(t, old, fresh.Address)
+	shown, _ := redact.Secrets(`{"mail_address":"` + fresh.Address + `"}`)
+	assert.NotContains(t, shown, fresh.Address, "an address is masked in a trail from the moment it is made")
 
 	got, err := f.svc.Receive(ctx, signed(old, mailFrom("alice@example.com", "a@example.com", "x"), f.now, secret))
 	require.NoError(t, err)
