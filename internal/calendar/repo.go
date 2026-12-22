@@ -21,12 +21,12 @@ type Repo interface {
 	PageVisible(ctx context.Context, workspaceID, userID string, f RangeFilter, w paging.Window) ([]*Meeting, int, error)
 	// Replacements returns the meetings standing in for occurrences of the given series.
 	Replacements(ctx context.Context, seriesIDs []string) ([]*Meeting, error)
-	// Save inserts or updates each meeting with its invitees, keeping a reply already stored, in one transaction.
+	// Save inserts or updates each meeting with its invitees, keeping a reply already stored, in one transaction. A new
+	// meeting standing in for an occurrence another one already stands in for is ErrConflict.
 	Save(ctx context.Context, meetings []*Meeting, evts ...eventbus.OutboxEvent) error
-	// SaveCallNotes stores meetings as Save does, then each write's call notes, in one transaction. split, one of
-	// meetings, is a series' occurrence becoming a meeting of its own: ErrConflict when its slot already has one. A
-	// checked write whose meeting's notes were saved after its Base is ErrConflict, one whose meeting is gone ErrNotFound.
-	SaveCallNotes(ctx context.Context, meetings []*Meeting, split *Meeting, writes []NotesWrite, evts ...eventbus.OutboxEvent) error
+	// SaveCallNotes stores meetings as Save does, then each write's call notes, in one transaction. A checked write
+	// whose meeting's notes were saved after its Base is ErrConflict, one whose meeting is gone ErrNotFound.
+	SaveCallNotes(ctx context.Context, meetings []*Meeting, writes []NotesWrite, evts ...eventbus.OutboxEvent) error
 	// FindVisible returns up to limit meetings in a workspace userID organises or is invited to whose title or call
 	// notes hold every one of words, lowercase, most recently changed first.
 	FindVisible(ctx context.Context, workspaceID, userID string, words []string, limit int) ([]*Meeting, error)

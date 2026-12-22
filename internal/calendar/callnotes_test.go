@@ -175,6 +175,32 @@ func (b barrierRepo) Replacements(ctx context.Context, ids []string) ([]*Meeting
 	return out, err
 }
 
+func TestUpdate_TwoChangesToOneOccurrenceAtOnce_SplitItOnce(t *testing.T) {
+	h := newHarness()
+	series, err := h.svc.Create(as(t, "alice"), "ws-1", startedStandup())
+	require.NoError(t, err)
+	slot := at("2026-10-26T10:00:00Z")
+	var reads sync.WaitGroup
+	reads.Add(2)
+	var left atomic.Int32
+	left.Store(2)
+	h.svc.repo = barrierRepo{h.repo, &reads, &left}
+
+	errs := make([]error, 2)
+	var done sync.WaitGroup
+	for i := range errs {
+		done.Go(func() {
+			_, errs[i] = h.svc.Update(as(t, "alice"), series.ID, Change{Details: Details{Notes: ptr("Room 2")}, Slot: &slot, Scope: ScopeThis})
+		})
+	}
+	done.Wait()
+	h.svc.repo = h.repo
+
+	assert.Len(t, meetingsAt(t, h, slot), 1, "one occurrence, one meeting")
+	require.ErrorIs(t, errors.Join(errs...), apperrs.ErrConflict)
+	assert.Contains(t, errs, error(nil), "one of them lands")
+}
+
 func TestSaveCallNotes_TwoSavesAtOnce_SplitTheOccurrenceOnce(t *testing.T) {
 	h := newHarness()
 	series, err := h.svc.Create(as(t, "alice"), "ws-1", startedStandup())

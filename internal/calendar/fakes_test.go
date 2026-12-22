@@ -195,6 +195,9 @@ func (f *fakeRepo) Save(_ context.Context, ms []*Meeting, evts ...eventbus.Outbo
 	if f.saveErr != nil {
 		return f.saveErr
 	}
+	if f.takesSlot(ms) {
+		return apperrs.ErrConflict
+	}
 	for _, m := range ms {
 		f.meetings[m.ID] = m.clone()
 	}
@@ -202,16 +205,27 @@ func (f *fakeRepo) Save(_ context.Context, ms []*Meeting, evts ...eventbus.Outbo
 	return nil
 }
 
-func (f *fakeRepo) SaveCallNotes(_ context.Context, ms []*Meeting, split *Meeting, writes []NotesWrite, evts ...eventbus.OutboxEvent) error {
+// takesSlot says ms brings a second meeting for an occurrence, as storage checks inside its write.
+func (f *fakeRepo) takesSlot(ms []*Meeting) bool {
+	return slices.ContainsFunc(ms, func(m *Meeting) bool {
+		if _, stored := f.meetings[m.ID]; stored || m.ReplacesAt == nil {
+			return false
+		}
+		for _, other := range f.meetings {
+			if other.SeriesID == m.SeriesID && sameTime(other.ReplacesAt, m.ReplacesAt) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func (f *fakeRepo) SaveCallNotes(_ context.Context, ms []*Meeting, writes []NotesWrite, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.saveCalls++
-	if split != nil {
-		for _, m := range f.meetings {
-			if m.SeriesID == split.SeriesID && m.ReplacesAt != nil && m.ReplacesAt.Equal(*split.ReplacesAt) {
-				return apperrs.ErrConflict
-			}
-		}
+	if f.takesSlot(ms) {
+		return apperrs.ErrConflict
 	}
 	for _, w := range writes {
 		stored, ok := f.meetings[w.Meeting.ID]
