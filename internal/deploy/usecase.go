@@ -157,9 +157,8 @@ type Service struct {
 	campaignMu     sync.Mutex
 	// onCall are projects' on-call rotations and the pages their outages sent (ADR 0390).
 	onCall OnCallRepo
-	// waitingPushes are the newest push of each stack that came while a deploy of it was under way, by stack; pushMu guards them.
-	pushMu        sync.Mutex
-	waitingPushes map[string]DeployRequest
+	// pushMu keeps a deploy from ending between a push's look for one under way and the push being kept.
+	pushMu sync.Mutex
 }
 
 // Gate is the permission check a stack or deploy passes before the caller touches it (the access domain, ADR 0042).
@@ -478,7 +477,7 @@ func (s *Service) requireReaders(ctx context.Context, stack *Stack) error {
 			if stack.Machine != "" {
 				where = stack.Machine
 			}
-			return fmt.Errorf("%w: no runner on %s can read %s references", apperrs.ErrConflict, where, secretref.ManagerName(m))
+			return fmt.Errorf("%w: %w on %s can read %s references", apperrs.ErrConflict, errNoReader, where, secretref.ManagerName(m))
 		}
 	}
 	return nil
@@ -1297,7 +1296,7 @@ func (s *Service) HandleStatusChanged(ctx context.Context, ev eventbus.Event) er
 		s.clearSecretsChanged(ctx, p.ID)
 		s.awakeAfterDeploy(ctx, p.ID)
 	}
-	return s.deployWaitingPush(ctx, p.ID)
+	return s.deployPushBehind(ctx, p.ID)
 }
 
 // recordCheckout stores the commit and address the runner reported, before the status lands so that write is the
@@ -1795,7 +1794,8 @@ func applyStackDefaults(stack Stack) Stack {
 }
 
 // RecoverAfterRestart fails each deploy the last process was carrying, since its queue, its cancel and its runner's
-// job died with that process, then drops the requests still waiting for deploys that have ended. It runs at boot,
+// job died with that process, drops the requests still waiting for deploys that have ended, and starts the pushes that
+// waited for one. It runs at boot,
 // before the outbox relay starts.
 func (s *Service) RecoverAfterRestart(ctx context.Context) error {
 	orphans, err := s.repo.Orphaned(ctx)
@@ -1811,5 +1811,8 @@ func (s *Service) RecoverAfterRestart(ctx context.Context) error {
 			return fmt.Errorf("recover deploy %s: %w", d.ID, err)
 		}
 	}
-	return s.repo.DropEndedRequests(ctx)
+	if err := s.repo.DropEndedRequests(ctx); err != nil {
+		return err
+	}
+	return s.DeployWaitingPushes(ctx)
 }

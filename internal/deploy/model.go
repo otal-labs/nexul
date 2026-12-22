@@ -131,6 +131,14 @@ type DeployRequest struct {
 	PRNumber    int    `json:"pr_number,omitempty"`
 }
 
+// WaitingPush is the newest push of a stack that came while DeployID, a deploy of the stack, was under way.
+type WaitingPush struct {
+	StackID  string
+	Ref      string
+	RuleName string
+	DeployID string
+}
+
 // normalize folds the deprecated ServiceID alias into StackID; called once, at the top of Service.Deploy.
 func (r *DeployRequest) normalize() {
 	if r.StackID == "" {

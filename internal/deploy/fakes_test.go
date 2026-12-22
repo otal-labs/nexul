@@ -1,8 +1,10 @@
 package deploy
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -30,10 +32,11 @@ type fakeRepo struct {
 	// pageScope and pageFilter are what the last Page call was given.
 	pageScope  DeployScope
 	pageFilter DeployFilter
+	waiting    map[string]WaitingPush
 }
 
 func newFakeRepo() *fakeRepo {
-	return &fakeRepo{stored: map[string]*Deploy{}, logs: map[string][]LogLine{}}
+	return &fakeRepo{stored: map[string]*Deploy{}, logs: map[string][]LogLine{}, waiting: map[string]WaitingPush{}}
 }
 
 func seedDeploy(t *testing.T, repo *fakeRepo, d *Deploy) {
@@ -51,6 +54,9 @@ func (f *fakeRepo) Create(_ context.Context, d *Deploy, evts ...eventbus.OutboxE
 		return apperrs.ErrConflict
 	}
 	f.stored[d.ID] = d
+	if f.waiting[d.StackID].Ref == d.Ref {
+		delete(f.waiting, d.StackID)
+	}
 	f.outbox = append(f.outbox, evts...)
 	return nil
 }
@@ -133,7 +139,7 @@ func (f *fakeRepo) ListRecentByStackID(ctx context.Context, stackID string, limi
 	if err != nil {
 		return nil, err
 	}
-	slices.SortFunc(all, func(a, b *Deploy) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	slices.SortFunc(all, func(a, b *Deploy) int { return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), strings.Compare(b.ID, a.ID)) })
 	return all[:min(len(all), limit)], nil
 }
 
@@ -697,3 +703,33 @@ func (f *fakeProjects) RepoInProject(_ context.Context, projectID, owner, name s
 func (f *fakeRepo) Orphaned(context.Context) ([]*Deploy, error) { return nil, nil }
 
 func (f *fakeRepo) DropEndedRequests(context.Context) error { return nil }
+
+func (f *fakeRepo) KeepPush(_ context.Context, p WaitingPush) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.waiting[p.StackID] = p
+	return nil
+}
+
+func (f *fakeRepo) WaitingPush(_ context.Context, stackID string) (*WaitingPush, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p, ok := f.waiting[stackID]
+	if !ok {
+		return nil, apperrs.ErrNotFound
+	}
+	return &p, nil
+}
+
+func (f *fakeRepo) StacksWithWaitingPush(context.Context) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Sorted(maps.Keys(f.waiting)), nil
+}
+
+func (f *fakeRepo) DropPush(_ context.Context, stackID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.waiting, stackID)
+	return nil
+}

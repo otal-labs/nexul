@@ -228,6 +228,7 @@ visual_baselines deleted:TrimVisualBaselines # the last 3 approvals of each page
 visual_pages person # someone lists each one; one taken off goes after 30 days
 visual_pictures deleted:DeleteUnusedVisualPictures # goes once no ticket shows it and no baseline holds it
 visual_shots deleted:DeleteOldVisualShots # kept 30 days, and less once the project's pictures pass 512 MiB
+waiting_pushes one-per # one per stack
 welcome_step_states one-per # one per person in each
 workspace_invites person # someone adds each one and can delete or archive it
 workspace_members one-per # one per person in each

@@ -15,7 +15,7 @@ Open the stack's **Settings → Branch deploys** and fill in **Branch pattern** 
 - **A wildcard** deploys a separate copy for each matching branch, a preview, and tears it down when the branch is deleted.
 - **An exact name with a name suffix**, like `staging`, deploys one separate copy.
 
-A push that comes while the stack or the copy is still deploying waits for that deploy to end. Of several, only the newest is then deployed.
+A push that comes while the stack or the copy is still deploying waits for that deploy to end. Of several, only the newest is then deployed. A restart of the server does not lose it. When someone deploys the stack by hand in the meantime and that goes well, theirs stays.
 
 Optionally, set:
 
