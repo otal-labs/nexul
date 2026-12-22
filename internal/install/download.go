@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 )
 
 // releaseAsset downloads name from the tag's release into dest, refusing it unless it matches the release's
@@ -102,12 +104,12 @@ func (h *Host) download(ctx context.Context, url, dest string, mode os.FileMode)
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(dest), err)
 	}
-	f, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	f, err := osfile.Create(dest, mode)
 	if err != nil {
 		return fmt.Errorf("create %s: %w", dest, err)
 	}
 	_, copyErr := io.Copy(f, body)
-	if err := errors.Join(copyErr, f.Close()); err != nil {
+	if err := errors.Join(copyErr, f.Sync(), f.Close()); err != nil {
 		return errors.Join(fmt.Errorf("download %s: %w", url, err), os.Remove(dest))
 	}
 	return nil

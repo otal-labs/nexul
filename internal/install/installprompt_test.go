@@ -86,6 +86,7 @@ func TestInstall_Rerun_EnterLeavesTheExistingRunnerTokenAlone(t *testing.T) {
 	th := newTestHost(t)
 	th.serverInstall(t)
 	require.NoError(t, th.SetRunnerToken(t.Context(), "instance", testOPToken))
+	th.set("systemctl is-active nexul-runner-instance.service", "active", nil)
 	th.exec.calls = nil
 	th.PortFree = func(int) bool { return false }
 

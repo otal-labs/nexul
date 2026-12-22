@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -258,7 +257,7 @@ func writeMarker(marker string, m restoreMarker) error {
 	if err != nil {
 		return fmt.Errorf("encode the restore marker: %w", err)
 	}
-	if err := writeWhole(marker, body); err != nil {
+	if err := osfile.WriteFile(marker, body, 0o600); err != nil {
 		return fmt.Errorf("write the restore marker: %w", err)
 	}
 	return nil
@@ -618,7 +617,7 @@ func copyMode(src, dst string, mode os.FileMode) (err error) {
 }
 
 func copyOpen(in *os.File, dst string, mode os.FileMode) error {
-	out, err := createNew(dst)
+	out, err := osfile.Create(dst, 0o600)
 	if err != nil {
 		return fmt.Errorf("create the copy: %w", err)
 	}
@@ -646,49 +645,10 @@ func syncFile(path string) error {
 	return f.Close()
 }
 
-// syncDir flushes a directory, so a rename inside it survives a power cut; Windows has no such call.
+// syncDir flushes a directory, so a rename inside it survives a power cut.
 func syncDir(dir string) error {
-	if runtime.GOOS == "windows" {
-		return nil
+	if err := osfile.SyncDir(dir); err != nil {
+		return fmt.Errorf("flush %s: %w", filepath.Base(dir), err)
 	}
-	d, err := os.Open(dir)
-	if err != nil {
-		return fmt.Errorf("open %s to flush it: %w", filepath.Base(dir), err)
-	}
-	if err := d.Sync(); err != nil {
-		return errors.Join(fmt.Errorf("flush %s: %w", filepath.Base(dir), err), d.Close())
-	}
-	return d.Close()
-}
-
-// writeWhole writes body to path so that a stop leaves the old file or the new one, never part of either.
-func writeWhole(path string, body []byte) error {
-	tmp := path + ".tmp"
-	if err := writeFileSynced(tmp, body); err != nil {
-		_ = os.Remove(tmp) //nolint:errcheck // part of a file nothing reads
-		return err
-	}
-	return os.Rename(tmp, path)
-}
-
-// createNew makes a new, empty file at path in place of a leftover, never opening what is already there.
-func createNew(path string) (*os.File, error) {
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		return nil, err
-	}
-	return os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-}
-
-func writeFileSynced(path string, body []byte) error {
-	f, err := createNew(path)
-	if err != nil {
-		return fmt.Errorf("write %s: %w", filepath.Base(path), err)
-	}
-	if _, err := f.Write(body); err != nil {
-		return errors.Join(fmt.Errorf("write %s: %w", filepath.Base(path), err), f.Close())
-	}
-	if err := f.Sync(); err != nil {
-		return errors.Join(fmt.Errorf("flush %s: %w", filepath.Base(path), err), f.Close())
-	}
-	return f.Close()
+	return nil
 }

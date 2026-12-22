@@ -315,6 +315,7 @@ func (h *Host) installComputerRunner(ctx context.Context, o HostOptions, tag str
 	if err != nil {
 		return "", err
 	}
+	turnShellOff(existing, o.NoShell)
 	if existing != nil && !foreground && fileExists(h.userUnitPath(p)) {
 		return h.moveToSystemService(ctx, *existing, p)
 	}
@@ -337,6 +338,14 @@ func (h *Host) installComputerRunner(ctx context.Context, o HostOptions, tag str
 		return "", errors.Join(err, cleanup, os.RemoveAll(u.Dir), h.giveTo(p, filepath.Dir(u.Dir)))
 	}
 	return u.Name + ", " + u.Host, nil
+}
+
+// turnShellOff makes --no-shell hold for a runner that is here already, which has to restart to read it.
+func turnShellOff(existing *Unit, noShell bool) {
+	if existing == nil || !noShell || existing.Env[shellEnvKey] == shellOff {
+		return
+	}
+	existing.Env[shellEnvKey], existing.Pending = shellOff, true
 }
 
 func (h *Host) setUpComputer(ctx context.Context, u *Unit, o HostOptions, tag string, p person) error {
@@ -371,19 +380,30 @@ func (h *Host) setUpComputer(ctx context.Context, u *Unit, o HostOptions, tag st
 			return err
 		}
 	}
-	if err := h.saveUnit(*u); err != nil {
+	if u.Foreground {
+		return errors.Join(h.saveUnit(*u), h.giveTo(p, u.Dir))
+	}
+	return h.startComputer(ctx, *u, p)
+}
+
+// startComputer does what is left once the computer's runner holds its credential, whose token is spent by then: every
+// step may be run again, so an install that was cut short is finished from its record.
+func (h *Host) startComputer(ctx context.Context, u Unit, p person) error {
+	u.Pending = true
+	if err := h.saveUnit(u); err != nil {
 		return err
 	}
 	if err := h.giveTo(p, u.Dir); err != nil {
 		return err
 	}
-	if u.Foreground {
-		return nil
-	}
 	if err := h.installCleanup(ctx, p); err != nil {
 		return err
 	}
-	return h.computerHost().install(ctx, *u)
+	if err := h.computerHost().install(ctx, u); err != nil {
+		return err
+	}
+	u.Pending = false
+	return h.saveUnit(u)
 }
 
 // daemonLog makes the LaunchDaemon's log file the person's before launchd, as root, opens it.
@@ -409,16 +429,7 @@ func (h *Host) moveToSystemService(ctx context.Context, u Unit, p person) (strin
 		return "", err
 	}
 	u.User = p.name
-	if err := h.saveUnit(u); err != nil {
-		return "", err
-	}
-	if err := h.giveTo(p, u.Dir); err != nil {
-		return "", err
-	}
-	if err := h.installCleanup(ctx, p); err != nil {
-		return "", err
-	}
-	if err := h.services().install(ctx, u); err != nil {
+	if err := h.startComputer(ctx, u, p); err != nil {
 		return "", err
 	}
 	return u.Name + ", " + u.Host + ", moved from your user service", nil
@@ -441,17 +452,12 @@ func (h *Host) keepComputerRunner(ctx context.Context, u Unit, server, tag strin
 			return "", err
 		}
 		u.Version = tag
-		if err := h.saveUnit(u); err != nil {
-			return "", err
-		}
-		if err := h.giveTo(p, u.Dir); err != nil {
-			return "", err
-		}
 	}
-	if !restored && h.computerRunning(ctx, u) {
+	cutShort := u.Pending || !h.hasCleanup()
+	if !restored && !cutShort && h.computerRunning(ctx, u) {
 		return u.Name + ", " + u.Host + ", already installed and running", nil
 	}
-	if err := h.computerHost().install(ctx, u); err != nil {
+	if err := h.startComputer(ctx, u, p); err != nil {
 		return "", err
 	}
 	return u.Name + ", " + u.Host + ", already installed, started again", nil
@@ -562,6 +568,18 @@ func (h *Host) installCleanup(ctx context.Context, p person) error {
 		}
 	}
 	return nil
+}
+
+// hasCleanup reports whether the cleanup is in place; an install cut short before it left a runner that can't remove
+// itself, and an earlier installer did not mark that on the record.
+func (h *Host) hasCleanup() bool {
+	if h.GOOS == "windows" {
+		return true
+	}
+	if h.GOOS == "darwin" {
+		return fileExists(launchd{h}.path(Unit{Name: cleanupUnit}))
+	}
+	return fileExists(h.cleanupPath(".path"))
 }
 
 // loadCleanupDaemon is macOS's cleanup: a root LaunchDaemon that runs the copy's removal when the folder changes.

@@ -49,6 +49,8 @@ type Unit struct {
 	T3 []string `json:"t3,omitempty"`
 	// Pending says the record is ahead of the service, which has not restarted on it yet.
 	Pending bool `json:"pending,omitempty"`
+	// Installing says the install that made this host never got to the end, so nothing has run on its settings yet.
+	Installing bool `json:"installing,omitempty"`
 }
 
 // unitName is the service name for a kind: nexul-server, nexul-openobserve, nexul-runner-<host>.
@@ -146,24 +148,36 @@ func (h *Host) saveUnit(u Unit) error {
 	if err != nil {
 		return fmt.Errorf("encode %s: %w", u.Name, err)
 	}
-	if err := os.WriteFile(filepath.Join(u.Dir, "unit.json"), data, 0o600); err != nil {
+	if err := osfile.WriteFile(filepath.Join(u.Dir, "unit.json"), data, 0o600); err != nil {
 		return fmt.Errorf("write %s record: %w", u.Name, err)
 	}
 	return nil
 }
 
 // apply saves the unit and restarts its service on it. The record is pending until then, so a command cut short in
-// between is finished by the next one instead of being taken for done.
+// between is finished by the next one instead of being taken for done. It does all that a half-made host still lacks, so
+// whichever command comes first finishes the install.
 func (h *Host) apply(ctx context.Context, u Unit) error {
 	u.Pending = true
 	if err := h.saveUnit(u); err != nil {
 		return err
 	}
+	if u.Installing {
+		if err := h.handOver(ctx, u); err != nil {
+			return err
+		}
+	}
 	if err := h.services().install(ctx, u); err != nil {
 		return err
 	}
-	u.Pending = false
+	u.Pending, u.Installing = false, false
 	return h.saveUnit(u)
+}
+
+// unitRuns reports whether the service manager has the unit's service up.
+func (h *Host) unitRuns(ctx context.Context, u Unit) bool {
+	state := h.services().state(ctx, u)
+	return state == "active" || state == "running"
 }
 
 // loadUnit reads one unit's record; nil, nil when no unit by that name is installed.

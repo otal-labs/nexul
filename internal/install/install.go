@@ -346,10 +346,7 @@ func (h *Host) installLogs(ctx context.Context, dir string, settings map[string]
 	if h.GOOS == "linux" {
 		u.User = serviceUser
 	}
-	if err := h.saveUnit(u); err != nil {
-		return "", err
-	}
-	if err := h.services().install(ctx, u); err != nil {
+	if err := h.apply(ctx, u); err != nil {
 		return "", err
 	}
 	return "OpenObserve " + u.Version + " on 127.0.0.1:" + settings["NEXUL_LOGS_PORT"], nil
@@ -369,10 +366,7 @@ func (h *Host) installServer(ctx context.Context, o Options, settings map[string
 	if h.GOOS == "linux" {
 		u.User = serviceUser
 	}
-	if err := h.saveUnit(u); err != nil {
-		return "", err
-	}
-	if err := h.services().install(ctx, u); err != nil {
+	if err := h.apply(ctx, u); err != nil {
 		return "", err
 	}
 	if err := h.waitHealthy(ctx, o.Port, u); err != nil {
@@ -427,9 +421,18 @@ func (h *Host) installBundled(ctx context.Context, o Options, kind, tag string) 
 	return h.installHost(ctx, host, tag)
 }
 
-// keepBundled leaves an installed bundled host as it is, except that a runner token pasted at this install is stored
-// on it, which restarts the runner; with none given the runner's token stays.
+// keepBundled leaves an installed bundled host as it is, except that one that is not running is started, since an
+// install may have been cut short before it was, and that a runner token pasted at this install is stored on it, which
+// restarts the runner; with none given the runner's token stays.
 func (h *Host) keepBundled(ctx context.Context, existing *Unit, o Options) (string, error) {
+	if existing.Pending || !h.unitRuns(ctx, *existing) {
+		if err := h.handOver(ctx, *existing); err != nil { // an earlier release left no mark on a host it did not finish
+			return "", err
+		}
+		if err := h.apply(ctx, *existing); err != nil {
+			return "", err
+		}
+	}
 	if existing.Kind != kindRunner {
 		return existing.Name + ", already installed", nil
 	}

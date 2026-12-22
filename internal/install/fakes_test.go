@@ -252,8 +252,8 @@ func (f *fakeT3) port() int {
 
 var testTargets = []string{"linux-amd64", "darwin-arm64", "windows-amd64"}
 
-// memoryDir is a folder in memory where the system has one: a test that installs hundreds of times
-// waits mostly for the disk of a busy machine.
+// memoryDir is a folder in memory where the system has one: the installer flushes every record it writes, which on a
+// busy disk is most of what a test that installs hundreds of times waits for.
 func memoryDir(t *testing.T) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("/dev/shm", "nexul-install-test-")

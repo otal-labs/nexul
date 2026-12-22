@@ -65,7 +65,7 @@ The installer:
 - creates a `nexul` system user and the install directory, and generates the logs password.
 - starts OpenObserve for [logs](/docs/guide/logs/), the server, and the instance's own runner and automations host, both named `instance`.
 
-If the port you pick is taken, it asks for another before installing anything. Running it again is safe: it keeps the directory, port and credentials it chose the first time, so it also repairs a broken install.
+If the port you pick is taken, it asks for another before installing anything. Running it again is safe, also after one that was cut short, whose missing parts it finishes: it keeps the directory, port and credentials it chose the first time, so it also repairs a broken install. Adding a runner or an automations host that was cut short is finished the same way, with the options of the command you run last; a command for another instance is refused.
 
 ### Firewall
 

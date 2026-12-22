@@ -312,6 +312,12 @@ func TestInstallComputer_Again_KeepsTheRunnerAndPutsBackWhatIsGone(t *testing.T)
 		{"linux, running: left as it is", false, func(_ *testing.T, th *testHost, _ string) {
 			th.exec.set("systemctl is-active nexul-computer.service", "active", nil)
 		}, nil, []string{restart}, "already installed and running"},
+		{"linux, running, cut short while it was put back: finished", false, func(t *testing.T, th *testHost, dir string) {
+			record := filepath.Join(dir, "unit.json")
+			marked := strings.Replace(readFile(t, record), "{", `{"pending": true,`, 1)
+			require.NoError(t, os.WriteFile(record, []byte(marked), 0o600))
+			th.exec.set("systemctl is-active nexul-computer.service", "active", nil)
+		}, []string{"systemctl enable --now " + cleanupUnit + ".path", restart}, nil, "already installed, started again"},
 		{"linux, stopped: started again", false, func(_ *testing.T, th *testHost, _ string) {
 			th.exec.set("systemctl is-active nexul-computer.service", "inactive", errors.New("exit status 3"))
 		}, []string{restart}, nil, "already installed, started again"},

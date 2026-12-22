@@ -55,6 +55,36 @@ func ActAsOwner(dir string) error {
 	return nil
 }
 
+// ownLikeFolder gives a file root has just made the owner of the folder it is in. It works on the open file, so nothing
+// put at its path meanwhile is changed instead.
+func ownLikeFolder(f *os.File, dir string) error {
+	if os.Geteuid() != 0 {
+		return nil
+	}
+	var st unix.Stat_t
+	if err := unix.Stat(dir, &st); err != nil {
+		return fmt.Errorf("read the owner of %s: %w", dir, err)
+	}
+	return f.Chown(int(st.Uid), int(st.Gid))
+}
+
+// likeFile gives f the owner and mode of the file at path, if there is one. A link there is not followed.
+func likeFile(f *os.File, path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) || (err == nil && !info.Mode().IsRegular()) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if st, ok := info.Sys().(*syscall.Stat_t); ok && os.Geteuid() == 0 {
+		if err := f.Chown(int(st.Uid), int(st.Gid)); err != nil {
+			return err
+		}
+	}
+	return f.Chmod(info.Mode().Perm())
+}
+
 // Free is the space left for an unprivileged writer in the file system holding path, in bytes.
 func Free(path string) (int64, error) {
 	var st unix.Statfs_t
