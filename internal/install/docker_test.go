@@ -77,6 +77,79 @@ func TestEnsureDocker(t *testing.T) {
 	})
 }
 
+// An install that ends while Docker is being set up leaves its packages unpacked and not configured, and apt then refuses
+// to install anything. This host is in that state until the two commands that finish it have run.
+func halfInstalledPackages(th *testHost) (mended func() bool) {
+	configured, done := false, false
+	refused := errors.New("dpkg was interrupted, you must manually run 'dpkg --configure -a' to correct the problem")
+	th.set("dpkg --audit", "The following packages have been unpacked but not yet configured:\n docker-ce", nil)
+	th.set("docker info", "", errors.New("cannot connect to the docker daemon"))
+	th.set("systemctl enable --now docker", "", errors.New("unit docker.service not found"))
+	th.set("apt-get", "", refused)
+	th.set("sh ", "", refused)
+	th.exec.onRun = func(line string) {
+		configured = configured || line == "dpkg --configure -a"
+		if configured && line == "apt-get install -y -qq --no-remove -f" {
+			done = true
+			for _, command := range []string{"dpkg --audit", "docker info", "systemctl enable --now docker", "apt-get", "sh "} {
+				th.set(command, "", nil)
+			}
+		}
+	}
+	return func() bool { return done }
+}
+
+func TestEnsureDocker_AnInstallCutShortWhileItWasSetUp_IsFinished(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		missing    []string
+		wantScript bool
+	}{
+		{name: "everything unpacked"},
+		{name: "the engine had not come yet", missing: []string{"dockerd"}, wantScript: true},
+		{name: "docker had not come yet", missing: []string{"docker", "dockerd"}, wantScript: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			th := newTestHost(t)
+			th.missing(tt.missing...)
+			script := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+			t.Cleanup(script.Close)
+			th.DockerScriptURL = script.URL
+			mended := halfInstalledPackages(th)
+
+			v, err := th.ensureDocker(t.Context())
+
+			require.NoError(t, err)
+			assert.Contains(t, v, "29.1.3")
+			assert.True(t, mended())
+			assert.Equal(t, tt.wantScript, th.exec.ran("sh "))
+		})
+	}
+}
+
+func TestEnsurePackage_OverPackagesLeftHalfSetUp_FinishesThemFirst(t *testing.T) {
+	th := newTestHost(t)
+	th.missing("git")
+	mended := halfInstalledPackages(th)
+
+	_, err := th.ensurePackage(t.Context(), "git")
+
+	require.NoError(t, err)
+	assert.True(t, mended())
+	assert.True(t, th.exec.ran("apt-get install -y -qq git"))
+}
+
+func TestMendPackages_ThatCannotBeFinished_SaysSo(t *testing.T) {
+	th := newTestHost(t)
+	halfInstalledPackages(th)
+	th.exec.onRun = nil
+
+	_, err := th.ensureDocker(t.Context())
+
+	require.ErrorContains(t, err, "finish the packages an earlier install left half set up")
+	assert.False(t, th.exec.ran("sh "))
+}
+
 func TestEnsureCompose(t *testing.T) {
 	t.Run("an installed plugin reports its version", func(t *testing.T) {
 		th := newTestHost(t)
