@@ -12,14 +12,19 @@ Decision:
   computer. It decides for whoever runs there, and is per computer rather than per project because the account is the
   computer's. On, a run passes the computer over with the reason `spent` and the next in the run order takes it, by the
   same rules as when a computer is offline: a run gains no computer it could not have landed on before.
-- **A limit counts for the models it is for.** T3 Code names a model's limit only in its label ("Weekly · Sonnet"), so a
-  label other than Session, Weekly or Monthly names the models it is for, and one that does not match the run's model is
-  shown and never counted. So is a limit with no reset time, since nothing would say when it lifts.
+- **A limit counts for the models it is for.** T3 Code says it only in the label. One named by its kind (Session, Weekly,
+  Monthly), or Subscription or Overall, is the whole account's. "Weekly · Sonnet", the kind and then a name, is that one
+  model's, matched by whole words, so "Sonnet 5" is not claude-sonnet-5-6. Any other label names a plan ("Go · Weekly") or
+  a family ("Gemini · Weekly"), which no run's model can be held to: it is shown and passes nothing over. So is a limit
+  with no reset time, since nothing would say when it lifts.
 - **The reading may be wrong**, so it never strands a person: with nothing else to land on, a pressed run and a chat start
   on a spent computer anyway. A queued run waits.
 - **The computer is asked as a run starts**, by the handshake the setup gate makes already, so a limit that ran out since
-  the facts were read is seen. When what is spent changed, the facts are read again, once; queued runs go by them, so a
-  run waiting days for a weekly limit asks no computer every minute.
+  the facts were read is seen. When what is spent changed, the facts are read again, once, which wakes the
+  waiting runs; the computer's page asking does the same. A queued run is tried every minute and goes by the facts, so it
+  asks a spent computer again only every 15 minutes, in case the limit lifted early.
+- **Why a computer was passed over is the run's person's to read.** An auto play's test (ADR 0252) told whoever ran it the
+  computer a run would take, and why each other could not; now it tells only the run's person, as the queue does.
 - **On a shared computer** the line says only that it has no usage left, not which limit or when it resets.
 
 Two computers signed in to one account each report its windows, so both are passed over; nothing needs to know they share it.

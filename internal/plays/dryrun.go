@@ -10,6 +10,7 @@ import (
 	"github.com/otal-labs/nexul/internal/agent"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -55,14 +56,14 @@ type DryRunLine struct {
 	In       bool   `json:"in" jsonschema:"Whether the auto play would take it."`
 	// Why says why it is out, or why a matched run would wait, be skipped or not run; a wait names the queue's reason.
 	Why string `json:"why"`
-	// WaitingOn names each computer a waiting run could not land on and why, as the queue does.
+	// WaitingOn names each computer a waiting run could not land on and why, to the run's person alone, as the queue does.
 	WaitingOn []PassedOver `json:"waiting_on"`
 	Outcome   DryOutcome   `json:"outcome" enum:",start,wait,skip,not_run,not_tried" jsonschema:"For a matched ticket: start, wait, skip, not_run, or not_tried past the first 20."`
 	// PersonID and Person are whom the run would go out as.
 	PersonID string `json:"person_id"`
 	Person   string `json:"person"`
 	Priority Level  `json:"priority" enum:",high,normal,low"`
-	// Computer is the computer that would take a run that starts.
+	// Computer is the computer that would take a run that starts, to the run's person alone.
 	ComputerID string          `json:"computer_id"`
 	Computer   string          `json:"computer"`
 	Toolset    mcptool.Toolset `json:"toolset" enum:",full,read_only,tickets_docs"`
@@ -235,8 +236,18 @@ func (r *Runner) dryQueue(ctx context.Context, play *Play, a *AutoPlay, all, mat
 	return byTicket, nil
 }
 
-// dryLaunch takes a matched ticket's item to the front of its queue as the dispatcher would, and reads off the line.
+// dryLaunch is dryWalk's line as the caller may read it: which computer takes a run, or why each can't, is told to the
+// run's person alone, as in the queue (ADR 0165).
 func (r *Runner) dryLaunch(ctx context.Context, line DryRunLine, it *QueueItem, rec *dryRecord) DryRunLine {
+	line = r.dryWalk(ctx, line, it, rec)
+	if it != nil && !identity.IsSelf(ctx, it.PersonID) {
+		line.WaitingOn, line.ComputerID, line.Computer = nil, "", ""
+	}
+	return line
+}
+
+// dryWalk takes a matched ticket's item to the front of its queue as the dispatcher would, and reads off the line.
+func (r *Runner) dryWalk(ctx context.Context, line DryRunLine, it *QueueItem, rec *dryRecord) DryRunLine {
 	if it == nil {
 		line.Outcome, line.Why = DrySkip, "a run of this auto play already waits on it, or a sweep's max_runs left it out"
 		return line
@@ -281,7 +292,7 @@ func (r *Runner) dryFull(it *QueueItem, rec *dryRecord) {
 }
 
 // dryStarted fills a started line from the trail and the turn its launch recorded. The prompt and the ask-first tools
-// are read as the run's person, so only that person sees them; anyone else learns who and where.
+// are read as the run's person, so only that person sees them; anyone else learns who.
 func (r *Runner) dryStarted(ctx context.Context, line DryRunLine, rec *dryRecord) DryRunLine {
 	trail, choice := rec.launched()
 	if trail == nil {

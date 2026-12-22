@@ -67,7 +67,7 @@ func TestDryRun_SaysWhatARealRunWouldAndLeavesNothingBehind(t *testing.T) {
 	assert.Equal(t, 2, run.Matched)
 	assert.Equal(t, plays.DryStart, lines["t-1"].Outcome)
 	assert.Equal(t, dev, lines["t-1"].PersonID)
-	assert.NotEmpty(t, lines["t-1"].ComputerID)
+	assert.Empty(t, lines["t-1"].ComputerID+lines["t-1"].Computer, "which computer is its owner's to know")
 	assert.Equal(t, plays.DryNotRun, lines["t-2"].Outcome)
 	assert.Contains(t, lines["t-2"].Why, "cap of 1 automatic runs")
 	assert.False(t, lines["t-3"].In)
@@ -139,6 +139,7 @@ func TestDryRun_ASecondMatchWaitsAsTheRealQueueWould(t *testing.T) {
 			require.Len(t, run.Lines, 2)
 			assert.Equal(t, plays.DryStart, run.Lines[0].Outcome)
 			assert.Equal(t, plays.DryWait, run.Lines[1].Outcome)
+			assert.Empty(t, run.Lines[1].WaitingOn, "why each computer can't take it is their owner's to know, as in the queue")
 			assert.Equal(t, tc.reason, run.Lines[1].Why)
 		})
 	}

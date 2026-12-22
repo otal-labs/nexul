@@ -299,9 +299,11 @@ func (s *Service) sortOut(ctx context.Context, p *plan, computers []Computer) ([
 		ready = append(ready, *o)
 	}
 	tries := byPlacement(ready, p.placement)
-	// A queued run waits on the facts, which a limit running out or lifting refreshes; any other asks before giving up.
-	if p.req.Room != RoomRequired {
-		tries = append(tries, spent...)
+	// Any run asks a spent computer before giving up on it; a queued one, tried every minute, only now and then.
+	for _, o := range spent {
+		if p.req.Room != RoomRequired || s.usageStale(o.computer.ID) {
+			tries = append(tries, o)
+		}
 	}
 	if p.req.Room == RoomPreferred {
 		tries = append(tries, full...)

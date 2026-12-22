@@ -211,8 +211,8 @@ Agents read the limits with `workspace_list` and an id, set them with `workspace
 
 The answer opens above the editor's foot: "Would take 3 of 42 tickets now", then each ticket it would take, in the order they would queue, with what the queue would do:
 
-- **Would start** as whom and on which computer. When that person is you, it also shows which tools the run would wait on your approval for ([Ask before a risky call](#ask-before-a-risky-call)), and **Prompt** opens the play's part of what the run would be handed: its instructions, links and memories. These are read as the run's person, so they show only to that person; anyone else sees who and where. On a review play the prompt says it would check each pull request's head as it starts, since a test asks no git host.
-- **Would wait**, such as for a busy ticket, one at a time, or no computer ready. The test counts its own earlier starts: behind **One run at a time**, or on a computer whose **Runs at once** an earlier match of the test fills, the next match says it would wait.
+- **Would start** as whom. When that person is you, it also shows on which computer, which tools the run would wait on your approval for ([Ask before a risky call](#ask-before-a-risky-call)), and **Prompt** opens the play's part of what the run would be handed: its instructions, links and memories. These are read as the run's person, so they show only to that person; anyone else sees only who. On a review play the prompt says it would check each pull request's head as it starts, since a test asks no git host.
+- **Would wait**, such as for a busy ticket, one at a time, or no computer ready, naming each computer and why only when they are your own runs. The test counts its own earlier starts: behind **One run at a time**, or on a computer whose **Runs at once** an earlier match of the test fills, the next match says it would wait.
 - **Would skip**, such as a run within its **At most once** window, or one already waiting.
 - **Would not run**, such as nobody to run on, a person who may not run the play, the month's cap, or the loop breaker. A test that reaches the cap part way through says so from that ticket on.
 

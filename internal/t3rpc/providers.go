@@ -30,14 +30,17 @@ type configProvider struct {
 
 type configUsageWindow struct {
 	ID          string  `json:"id"`
+	Kind        string  `json:"kind"`
 	Label       string  `json:"label"`
 	UsedPercent float64 `json:"usedPercent"`
 	ResetsAt    string  `json:"resetsAt"`
 }
 
-// accountWindows are the labels T3 Code gives a limit on the whole account; any other names the models it is for,
-// before or after a dot, such as "Weekly · Sonnet".
-var accountWindows = []string{"Session", "Weekly", "Monthly"}
+// periods are the labels T3 Code gives a limit on the whole account by its kind; "Weekly · Sonnet" is one model's.
+var periods = map[string]string{"session": "Session", "weekly": "Weekly", "monthly": "Monthly"}
+
+// wholeAccount are the other labels that mean it, Grok's and Cursor's.
+var wholeAccount = []string{"Subscription", "Overall"}
 
 func usageWindow(w configUsageWindow) harness.UsageWindow {
 	out := harness.UsageWindow{ID: w.ID, Label: w.Label, UsedPercent: w.UsedPercent}
@@ -45,8 +48,17 @@ func usageWindow(w configUsageWindow) harness.UsageWindow {
 		at = at.UTC().Truncate(time.Second)
 		out.ResetsAt = &at
 	}
-	parts := slices.DeleteFunc(strings.Split(w.Label, " · "), func(p string) bool { return slices.Contains(accountWindows, p) })
-	out.Model = strings.Join(parts, " ")
+	period := periods[w.Kind]
+	if period != "" && w.Label == period || slices.Contains(wholeAccount, w.Label) {
+		return out
+	}
+	model, ok := strings.CutPrefix(w.Label, period+" · ")
+	if period != "" && ok && strings.TrimSpace(model) != "" {
+		out.Model = model
+		return out
+	}
+	// "Go · Weekly" names a plan and "Gemini · Weekly" a family of models, neither of which a run's model can be held to.
+	out.ShownOnly = true
 	return out
 }
 

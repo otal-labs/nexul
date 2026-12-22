@@ -118,6 +118,56 @@ func TestResolveRun_ALimitThatRanOutIsStoredOnce(t *testing.T) {
 	assert.Equal(t, 1, f.repo.factWrites, "a write tells the queue to look again, so one that changes nothing would never let it rest")
 }
 
+func TestResolveRun_AQueuedRunAsksASpentComputerAgainEveryQuarterHour(t *testing.T) {
+	t.Parallel()
+	f := newPlacementFixture(t)
+	now := placementNow
+	f.svc.now = func() time.Time { return now }
+	f.add(t, "a", func(c *Computer) { c.SkipWhenSpent = true })
+	left, asked := 100.0, 0
+	f.exch.ListProvidersFn = func(context.Context, harness.Session) ([]harness.Provider, error) {
+		asked++
+		return []harness.Provider{{ID: "claude", Driver: "claude", Name: "Claude", Usage: weekly(left, 48*time.Hour, "")}}, nil
+	}
+	f.exch.ListProjectsFn = func(context.Context, harness.Session) ([]harness.Project, error) {
+		return []harness.Project{{ID: "t3-app-a", Repository: "github.com/acme/app"}}, nil
+	}
+	resolve := func() error {
+		_, err := f.svc.ResolveRun(t.Context(), RunRequest{UserID: "u1", ProjectID: "proj-1", Room: RoomRequired})
+		return err
+	}
+	require.Error(t, resolve())
+	first := asked
+
+	for range 14 {
+		now = now.Add(time.Minute)
+		require.Error(t, resolve())
+	}
+	assert.Equal(t, first, asked, "a retry every minute asks nothing")
+	left = 3
+	now = now.Add(time.Minute)
+
+	require.NoError(t, resolve(), "a limit that lifted before its time is seen")
+}
+
+func TestListProviders_StoresALimitThatLiftedSoWaitingRunsLookAgain(t *testing.T) {
+	t.Parallel()
+	f := newPlacementFixture(t)
+	f.add(t, "a", func(c *Computer) { c.Facts.Providers[0].Usage = weekly(100, time.Hour, "") })
+	f.exch.ListProvidersFn = func(context.Context, harness.Session) ([]harness.Provider, error) {
+		return []harness.Provider{{ID: "claude", Driver: "claude", Name: "Claude", Usage: weekly(2, time.Hour, "")}}, nil
+	}
+	f.exch.ListProjectsFn = func(context.Context, harness.Session) ([]harness.Project, error) { return nil, nil }
+
+	for range 2 {
+		_, err := f.svc.ListProviders(t.Context(), "u1", "a")
+		require.NoError(t, err)
+	}
+
+	assert.Equal(t, weekly(2, time.Hour, ""), f.repo.computers["a"].Facts.Providers[0].Usage)
+	assert.Equal(t, 1, f.repo.factWrites)
+}
+
 func TestSkipWhenSpent_OnlyOnYourOwnComputerAndWakesTheQueue(t *testing.T) {
 	t.Parallel()
 	bus := &fakeBus{}

@@ -203,27 +203,36 @@ type UsageWindow struct {
 	Label       string     `json:"label"`
 	UsedPercent float64    `json:"used_percent"`
 	ResetsAt    *time.Time `json:"resets_at,omitempty"`
-	// Model is the models the window is for, as the provider names them; empty is every model.
+	// Model is the one model the window is for, as the provider names it; empty is every model.
 	Model string `json:"model,omitempty"`
+	// ShownOnly is a window whose runs nothing says, so it is shown and holds back none.
+	ShownOnly bool `json:"shown_only,omitempty"`
 }
 
 // SpentFor is whether nothing is left in w at now for a run on model, whose slug may be empty for the provider's default.
 // A window with no reset time is never spent: nothing would say when it lifts.
 func (w UsageWindow) SpentFor(model string, now time.Time) bool {
-	if w.UsedPercent < 100 || w.ResetsAt == nil || !w.ResetsAt.After(now) {
+	if w.ShownOnly || w.UsedPercent < 100 || w.ResetsAt == nil || !w.ResetsAt.After(now) {
 		return false
 	}
-	return w.Model == "" || strings.Contains(plainName(model), plainName(w.Model))
+	return w.Model == "" || names(words(model), words(w.Model))
 }
 
-// plainName is s as letters and digits alone, so "Sonnet 5" matches the slug claude-sonnet-5.
-func plainName(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return unicode.ToLower(r)
+// names is whether slug has name's words in a row, "Sonnet 5" in claude-sonnet-5 but not in claude-sonnet-5-6.
+func names(slug, name []string) bool {
+	number := func(s string) bool { return strings.Trim(s, "0123456789") == "" }
+	for i := range len(slug) - len(name) + 1 {
+		end := i + len(name)
+		longer := end < len(slug) && number(slug[end]) && number(slug[end-1])
+		if slices.Equal(slug[i:end], name) && !longer {
+			return true
 		}
-		return -1
-	}, s)
+	}
+	return false
+}
+
+func words(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
 // ProviderList is every provider a harness has switched on: Usable can run a turn, Missing has no CLI the harness can find.

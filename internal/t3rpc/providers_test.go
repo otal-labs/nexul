@@ -113,7 +113,11 @@ func TestConn_Providers_UsageWindowsNameTheModelsTheyAreFor(t *testing.T) {
 		{"instanceId":"claudeAgent","driver":"claudeAgent","enabled":true,"installed":true,"models":[],"usageLimits":{"checkedAt":"2026-12-22T09:00:00.000Z","windows":[
 			{"id":"five_hour","kind":"session","label":"Session","usedPercent":41.5,"resetsAt":"2026-12-22T12:00:00.250Z","windowDurationMins":300},
 			{"id":"seven_day_sonnet","kind":"weekly","label":"Weekly · Sonnet","usedPercent":100},
-			{"id":"gemini-quota","kind":"other","label":"Gemini · Reported quota","usedPercent":3}]}},
+			{"id":"total","kind":"monthly","label":"Overall","usedPercent":7},
+			{"id":"subscription","kind":"other","label":"Subscription","usedPercent":8},
+			{"id":"api","kind":"monthly","label":"API","usedPercent":100},
+			{"id":"go_weekly","kind":"weekly","label":"Go · Weekly","usedPercent":100},
+			{"id":"gemini-quota","kind":"other","label":"Gemini · Reported quota","usedPercent":100}]}},
 		{"instanceId":"opencode","driver":"opencode","enabled":true,"installed":true,"models":[],"usageLimits":{"checkedAt":"2026-12-22T09:00:00.000Z","windows":[],"unavailable":{"reason":"unsupported"}}}
 	]}`)}
 
@@ -124,7 +128,11 @@ func TestConn_Providers_UsageWindowsNameTheModelsTheyAreFor(t *testing.T) {
 	assert.Equal(t, []harness.UsageWindow{
 		{ID: "five_hour", Label: "Session", UsedPercent: 41.5, ResetsAt: &at},
 		{ID: "seven_day_sonnet", Label: "Weekly · Sonnet", UsedPercent: 100, Model: "Sonnet"},
-		{ID: "gemini-quota", Label: "Gemini · Reported quota", UsedPercent: 3, Model: "Gemini Reported quota"},
+		{ID: "total", Label: "Overall", UsedPercent: 7},
+		{ID: "subscription", Label: "Subscription", UsedPercent: 8},
+		{ID: "api", Label: "API", UsedPercent: 100, ShownOnly: true},
+		{ID: "go_weekly", Label: "Go · Weekly", UsedPercent: 100, ShownOnly: true},
+		{ID: "gemini-quota", Label: "Gemini · Reported quota", UsedPercent: 100, ShownOnly: true},
 	}, providers[0].Usage)
 	assert.Empty(t, providers[1].Usage, "an account that reports none has none")
 }
