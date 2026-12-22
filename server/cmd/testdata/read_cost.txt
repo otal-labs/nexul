@@ -1,7 +1,7 @@
 # What each GET route and read-only tool adds per row of every table: statements, then rows the database hands back
 # (read_cost_test.go). "n/workspace" would be the statements it adds per workspace the caller belongs to, which no read
-# should. A read not listed costs the same at any size. A number may only go down. "answers <status>" is a read the test
-# server cannot answer, "uncalled" one that would ask another server.
+# should. "longer" is a tool whose answer grows too. A read not listed costs the same at any size. A number may only go
+# down. "answers <status>" is a read the test server cannot answer, "uncalled" one that would ask another server.
 GET /api/attachments 0 2 # answers the ticket's files; reads the ticket's labels without answering them
 GET /api/attachments/{id} 0 1 # reads the ticket's labels without answering them
 GET /api/attachments/{id}/trace answers 400 # the file is no Playwright trace
@@ -162,37 +162,37 @@ tool attachment_get 0 1 # reads the ticket's labels without answering them
 tool automation_list 0 2 # pages in Go over each automation's health and the workspace's automations
 tool botwebhook_list 1 2 # pages in Go over the conversation's bots; a statement per bot for the instance settings
 tool computer_list 6 5 # answers the caller's computers; six statements per computer: the row twice, its runner, token, setups and last setup turn
-tool conversation_list 0 6 # reads the caller's channels and direct messages and those conversations' people without answering them; reads the workspace's projects to find the ones the caller sees
+tool conversation_list 0 6 longer # reads the caller's channels and direct messages and those conversations' people without answering them; reads the workspace's projects to find the ones the caller sees
 tool deploy_list 0 2 # reads the workspace's projects to find the ones the caller sees
 tool dns_record_list uncalled # asks another server
 tool dns_tunnel_list 0 1 # pages in Go over the tunnels
 tool dns_zone_list uncalled # asks another server
-tool doc_get 0 6 # answers the doc's clarification questions, the doc's clarification rounds, the doc's versions and the doc's watchers; reads the workspace's plays without answering them
+tool doc_get 0 6 longer # answers the doc's clarification questions, the doc's clarification rounds, the doc's versions and the doc's watchers; reads the workspace's plays without answering them
 tool doc_list 0 2 # reads the workspace's projects to find the ones the caller sees
 tool exposure_list 0 1 # pages in Go over the exposures
 tool gateway_list 0 1 # pages in Go over the gateways
 tool invitation_list 0 1 # reads the invitation's workspaces and roles without answering them
 tool machine_discover uncalled # asks another server
-tool machine_list 0 5 # answers the automation hosts, the machines and the runners
-tool meeting_list 0 6 # answers those meetings' invitees and the moved dates of repeating meetings
+tool machine_list 0 5 longer # answers the automation hosts, the machines and the runners
+tool meeting_list 0 6 longer # answers those meetings' invitees and the moved dates of repeating meetings
 tool memory_get 0 1 # reads the memory's versions without answering them
 tool mention_search 0 8 # reads every account's sign-ins, every account, every member's roles and the workspace's members without answering them
 tool notification_list 0 2 # reads the workspace's projects to find the ones the caller sees
 tool play_list 0 4 # pages in Go over the workspace's plays; reads the workspace's projects to find the ones the caller sees
-tool project_get 0 11 # answers each repository's open secret findings, the project's categories, the project's issue syncs, the project's label colours, the project's repositories, the project's label names, the project's secret scans, the project's saved views, a page of 100 releases and every doc of the project; reads the workspace's projects to find the ones the caller sees
+tool project_get 0 11 longer # answers each repository's open secret findings, the project's categories, the project's issue syncs, the project's label colours, the project's repositories, the project's label names, the project's secret scans, the project's saved views, a page of 100 releases and every doc of the project; reads the workspace's projects to find the ones the caller sees
 tool project_list 0 4 # pages in Go over the workspace's projects
 tool pull_request_get uncalled # asks another server
 tool pull_request_list uncalled # asks another server
 tool repository_list uncalled # asks another server
 tool repository_scan uncalled # asks another server
-tool stack_get 0 10 # answers the stack's containers, the exposures, the gateways, the stack's open outages and the stack's checks
+tool stack_get 0 10 longer # answers the stack's containers, the exposures, the gateways, the stack's open outages and the stack's checks
 tool stack_list 0 4 # pages in Go over every stack in reach; reads the workspace's projects to find the ones the caller sees
-tool ticket_get 0 19 # answers the project's categories, the review's checks, the project's stacks, the ticket's branches, the ticket's description versions, the ticket's labels, the ticket's links, the linked pull requests, the ticket's pull requests and the ticket's last 100 test results
-tool ticket_list 0 5 # answers the labels of the tickets listed; reads the project's categories without answering them; reads the workspace's projects to find the ones the caller sees
+tool ticket_get 0 19 longer # answers the project's categories, the review's checks, the project's stacks, the ticket's branches, the ticket's description versions, the ticket's labels, the ticket's links, the linked pull requests, the ticket's pull requests and the ticket's last 100 test results
+tool ticket_list 0 5 longer # answers the labels of the tickets listed; reads the project's categories without answering them; reads the workspace's projects to find the ones the caller sees
 tool topology_get 1 6 # reads the exposures, the gateways and the workspace's stacks without answering them; reads the workspace's projects to find the ones the caller sees; a statement per stack for its containers
 tool trail_list 0 2 # reads the workspace's projects to find the ones the caller sees
 tool automation_list:id 0 1 # reads the workspace's automation secrets without answering them
-tool machine_list:id 0 5 # reads every machine, runner and automation host to answer one machine
+tool machine_list:id 0 5 longer # reads every machine, runner and automation host to answer one machine
 tool play_list:id 0 3 # answers the play's changes; reads the workspace's projects to find the ones the caller sees
-tool trail_list:id 0 1 # answers the memories the run read
-tool workspace_list:id 0 10 # answers the workspace's members and roles; reads every account and its sign-ins to name the members
+tool trail_list:id 0 1 longer # answers the memories the run read
+tool workspace_list:id 0 10 longer # answers the workspace's members and roles; reads every account and its sign-ins to name the members
