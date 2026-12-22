@@ -41,11 +41,16 @@ ORDER BY g.position, s.width;
 SELECT picture_id FROM visual_shots WHERE ticket_id = ? AND project_id = ? AND path = ? AND width = ?;
 
 -- name: ListVisualBaselines :many
--- The current baseline of every page and width of a project.
-SELECT sqlc.embed(b), p.width AS picture_width, p.height AS picture_height FROM visual_baselines b
+-- The current baseline of every listed page and width of a project; the ticket's columns are null once it left the project.
+SELECT sqlc.embed(b), p.width AS picture_width, p.height AS picture_height, t.id AS ticket, t.number, t.finished_at, j.prefix
+FROM visual_baselines b
+JOIN visual_pages g ON g.project_id = b.project_id AND g.path = b.path AND g.removed_at = 0
 JOIN visual_pictures p ON p.id = b.picture_id
+JOIN projects j ON j.id = b.project_id
+LEFT JOIN tickets t ON t.id = b.ticket_id AND t.project_id = b.project_id
 WHERE b.project_id = ? AND NOT EXISTS (
-    SELECT 1 FROM visual_baselines n WHERE n.project_id = b.project_id AND n.path = b.path AND n.width = b.width AND n.id > b.id);
+    SELECT 1 FROM visual_baselines n WHERE n.project_id = b.project_id AND n.path = b.path AND n.width = b.width AND n.id > b.id)
+ORDER BY g.position, b.width;
 
 -- name: CurrentVisualBaseline :many
 -- One row, or none before the first approval.
@@ -65,14 +70,24 @@ DELETE FROM visual_baselines WHERE id IN (
     SELECT o.id FROM visual_baselines o WHERE o.project_id = sqlc.arg(project_id) AND o.path = sqlc.arg(path) AND o.width = sqlc.arg(width)
     ORDER BY o.id DESC LIMIT -1 OFFSET sqlc.arg(keep));
 
--- name: VisualShotsByAge :many
--- A project's shots newest first, each with the bytes it and every newer one hold.
-SELECT s.ticket_id, s.path, s.width, CAST(SUM(p.size) OVER (ORDER BY s.created_at DESC, s.ticket_id, s.path, s.width) AS INTEGER) AS held
-FROM visual_shots s JOIN visual_pictures p ON p.id = s.picture_id WHERE s.project_id = ?
-ORDER BY held DESC LIMIT ?;
+-- name: VisualBytes :one
+-- What a project's pictures weigh, each once however many tickets show it.
+SELECT CAST(COALESCE(SUM(size), 0) AS INTEGER) FROM visual_pictures WHERE project_id = ?;
 
--- name: DeleteVisualShot :exec
-DELETE FROM visual_shots WHERE ticket_id = ? AND project_id = ? AND path = ? AND width = ?;
+-- name: DeleteOldestVisualShot :execrows
+-- Passes over a shot of a baseline's picture, which would free nothing, and of the picture being kept.
+DELETE FROM visual_shots WHERE rowid = (
+    SELECT o.rowid FROM visual_shots o WHERE o.project_id = sqlc.arg(project_id) AND o.picture_id <> sqlc.arg(keep)
+      AND NOT EXISTS (SELECT 1 FROM visual_baselines b WHERE b.picture_id = o.picture_id)
+    ORDER BY o.created_at, o.ticket_id LIMIT 1);
+
+-- name: DeleteOldestSpareVisualBaseline :execrows
+-- A baseline a newer one replaced, or one of a page off the list.
+DELETE FROM visual_baselines WHERE id = (
+    SELECT o.id FROM visual_baselines o JOIN visual_pages g ON g.project_id = o.project_id AND g.path = o.path
+    WHERE o.project_id = ? AND (g.removed_at > 0 OR EXISTS (
+        SELECT 1 FROM visual_baselines n WHERE n.project_id = o.project_id AND n.path = o.path AND n.width = o.width AND n.id > o.id))
+    ORDER BY o.id LIMIT 1);
 
 -- name: DeleteOldVisualShots :execrows
 DELETE FROM visual_shots WHERE created_at < ?;

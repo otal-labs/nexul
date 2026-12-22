@@ -21,16 +21,24 @@ pixels, and the server compares it with the picture a person last approved for t
 - **A picture is a stranger's bytes.** PNG only, 4 MiB, and 8 million pixels read from the header before anything is
   decoded; 16-bit files are refused; one is decoded at a time on the server. Go's own decoder does it, so there is no new
   dependency.
+- **What is stored is what was compared.** A browser plays an animated PNG and applies a colour profile, which Go's decoder
+  skips, so a file could read as the approved picture and show another. Only `IHDR`, `PLTE`, `tRNS`, `IDAT` and `IEND` are
+  kept, before the picture is decoded, hashed or stored.
 - **Equal pixels are one picture.** The hash is of the decoded pixels, so the same page compressed another way is the same.
   Any other difference counts, however small. A tolerance would be a guess until people have used it.
 - **The browser marks the differences** by blending the two pictures; the server only counts them.
 - **Approving and undoing are a person's**, so they take `identity.OwnDevice` and `tickets:write`, as passing a test does.
   No new permission. The request names the picture and the baseline on screen, and is refused when either was replaced.
 - **A baseline is the project's, not the branch's.** Approving on one ticket changes what every other ticket is compared
-  with, before the change merges. The page then shows as different on tickets that lack the change.
-- **What goes, and when.** A ticket keeps the newest picture per page and width for 30 days; a project's tickets hold
-  512 MiB together, oldest out first; the last three approvals per page and width stay, so undo works; a page taken off the
+  with, before the change merges. The page then shows as different on tickets that lack the change. So the row says it beside
+  Approve, names the baseline's ticket and person, asks once more before replacing the baseline of another ticket that has
+  not merged, and offers the undo on every ticket.
+- **What goes, and when.** A ticket keeps the newest picture per page and width for 30 days; a project's pictures
+  weigh 512 MiB together, each once and baselines included: its tickets' oldest go first, then approvals already replaced,
+  never a current baseline; the last three approvals per page and width stay otherwise, so undo works; a page taken off the
   list keeps its baselines for 30 days. A picture nothing points to is deleted.
+- **A renamed page is a new page.** The list is paths, and telling a rename from a replacement would be a guess that could
+  carry a baseline to the wrong page.
 - **There is no Reject.** Fail on the ticket already sends it back with a reason.
 
 One topic, `visual_check.changed`, covers the page list, a picture, an approval and an undo. `project_get`,

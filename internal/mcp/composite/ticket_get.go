@@ -6,6 +6,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/codereview"
 	"github.com/otal-labs/nexul/internal/docs/richtext"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -66,10 +67,10 @@ type ticketDetail struct {
 // visualResult says how to hand over a picture beside what was handed over, so the text costs nothing where no page is listed.
 type visualResult struct {
 	*tickets.VisualCheck
-	Hint string `json:"hint"`
+	Hint string `json:"hint,omitempty"`
 }
 
-const visualHint = "Picture each page at each width on test_target as a PNG of the viewport, and hand it over with attachment_create: ticket_id, visual_page and visual_width. " +
+const visualHint = "When testing this ticket and `test_target` has a url, picture each page at each width there as a PNG of the viewport, and hand it over with attachment_create: ticket_id, visual_page and visual_width. " +
 	"attachment_get reads a picture by its src. A person approves; on a fail, name the pages whose change is wrong."
 
 type pullRequestResult struct {
@@ -145,7 +146,11 @@ func ticketGetTool(t *tickets.Service, w *workspace.Service, r *codereview.Servi
 				return nil, err
 			}
 			if len(check.Pages) > 0 {
-				d.Visual = &visualResult{VisualCheck: check, Hint: visualHint}
+				d.Visual = &visualResult{VisualCheck: check}
+			}
+			actor, _ := identity.ActorFromCtx(ctx)
+			if d.Visual != nil && mcptool.Toolset(actor.Toolset).Allows(mcptool.Tool{Name: "attachment_create"}) && t.MayCaptureVisual(ctx, tk) {
+				d.Visual.Hint = visualHint
 			}
 			e, err := t.Evidence(ctx, tk.ID)
 			if err != nil {

@@ -63,6 +63,10 @@ func (r *TicketsRepo) ListVisualBaselines(ctx context.Context, projectID string)
 	for i, row := range rows {
 		out[i] = toVisualBaseline(row.VisualBaseline)
 		out[i].Picture = tickets.NewVisualImage(row.VisualBaseline.PictureID, int(row.PictureWidth), int(row.PictureHeight))
+		out[i].TicketID, out[i].TicketMerged = row.Ticket.String, row.FinishedAt.Valid
+		if row.Ticket.Valid && row.Prefix != "" {
+			out[i].TicketKey = fmt.Sprintf("%s-%d", row.Prefix, row.Number.Int64)
+		}
 	}
 	return out, nil
 }
@@ -99,32 +103,38 @@ func (r *TicketsRepo) SaveVisualShot(ctx context.Context, shot tickets.VisualSho
 		}); err != nil {
 			return fmt.Errorf("save picture on ticket: %w", classifyWriteErr(err))
 		}
-		if err := trimVisualShots(ctx, q, shot.ProjectID); err != nil {
+		if err := trimVisuals(ctx, q, shot.ProjectID, id); err != nil {
 			return err
 		}
 		return enqueueTicketsOutbox(ctx, tx, evts)
 	})
 }
 
-// trimVisualShots drops a project's oldest shots past MaxVisualBytes, then the pictures nothing shows any more.
-func trimVisualShots(ctx context.Context, q *sqlcgen.Queries, projectID string) error {
-	// Each capture adds one, so a page of the heaviest totals is all that can be over.
-	rows, err := q.VisualShotsByAge(ctx, sqlcgen.VisualShotsByAgeParams{ProjectID: projectID, Limit: 100})
-	if err != nil {
-		return fmt.Errorf("weigh pictures: %w", err)
-	}
-	for _, row := range rows {
-		if row.Held <= tickets.MaxVisualBytes {
-			break
+// trimVisuals drops the pictures nothing shows, then, while the project holds more than MaxVisualBytes, its tickets' oldest
+// and after them its oldest spare baselines. keep is the picture just handed over.
+func trimVisuals(ctx context.Context, q *sqlcgen.Queries, projectID, keep string) error {
+	for {
+		if err := q.DeleteUnusedVisualPictures(ctx); err != nil {
+			return fmt.Errorf("drop unused pictures: %w", err)
 		}
-		if err := q.DeleteVisualShot(ctx, sqlcgen.DeleteVisualShotParams{TicketID: row.TicketID, ProjectID: projectID, Path: row.Path, Width: row.Width}); err != nil {
-			return fmt.Errorf("drop old picture: %w", err)
+		held, err := q.VisualBytes(ctx, projectID)
+		if err != nil {
+			return fmt.Errorf("weigh pictures: %w", err)
+		}
+		if held <= tickets.MaxVisualBytes {
+			return nil
+		}
+		n, err := q.DeleteOldestVisualShot(ctx, sqlcgen.DeleteOldestVisualShotParams{ProjectID: projectID, Keep: keep})
+		if err == nil && n == 0 {
+			n, err = q.DeleteOldestSpareVisualBaseline(ctx, projectID)
+		}
+		if err != nil {
+			return fmt.Errorf("drop oldest picture: %w", err)
+		}
+		if n == 0 {
+			return nil
 		}
 	}
-	if err := q.DeleteUnusedVisualPictures(ctx); err != nil {
-		return fmt.Errorf("drop unused pictures: %w", err)
-	}
-	return nil
 }
 
 func (r *TicketsRepo) ApproveVisual(ctx context.Context, b tickets.VisualBaseline, over string, evts ...eventbus.OutboxEvent) error {

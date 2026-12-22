@@ -2,6 +2,7 @@ import { useForm } from "react-hook-form";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { SettingsCard } from "@/components/settings/SettingsCard";
+import { SettingsHint } from "@/components/settings/SettingsHint";
 import { Textarea } from "@/components/ui/textarea";
 import { useFetchVisualPages, useSetVisualPages } from "@/hooks/VisualCheckHooks";
 import { useActionState } from "@/hooks/useActionState";
@@ -35,6 +36,7 @@ export const ProjectVisualPagesCard = ({ projectId }: ProjectVisualPagesCardProp
         <label htmlFor="visual-pages-list" className="text-sm font-medium">
           Pages, one path per line
         </label>
+        <SettingsHint>A renamed path starts again without its approved pictures.</SettingsHint>
         <Textarea id="visual-pages-list" {...form.register("pages")} rows={5} className="font-mono" placeholder={"/\n/settings"} disabled={!pages || action.state !== "live"} />
       </div>
     </SettingsCard>

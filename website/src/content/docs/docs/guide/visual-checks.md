@@ -23,7 +23,9 @@ A picture has to be:
 
 - a PNG of at most 4 MiB
 - as wide as the row says, or two or three times that from a dense screen
-- at most about 8 million pixels, so picture what fits the window, not the whole length of a long page
+- at most about 8 million pixels, so picture what fits the window, not the whole length of a long page. At three times the width, a 1440 pixel page fits only when the window is under 648 pixels tall; use twice the width there
+
+Only the pixels are kept: an animation is stored as its still picture, and colour profiles and notes inside the file are dropped, so what you see is what was compared.
 
 A new picture replaces the ticket's last one for that page and width. Each shows who added it and, when the preview has a deploy, the commit it ran.
 
@@ -35,10 +37,12 @@ If a page needs a sign-in, whoever takes the picture has to sign in to the previ
 |---|---|
 | **New, nothing approved yet** | Nobody has approved a picture of this page at this width. |
 | **1,204 pixels changed** | It differs from the approved picture. **Side by side** shows both; **Differences** lights what changed in red. |
-| **Differs from a newer approval** | Someone approved another picture since this one was added. Add it again to get a count. |
+| **Differs, and another picture was approved since** | The approved picture changed after this one was added, by an approval or an undo. Add it again to get a count. |
 | **Same as approved** | Every pixel matches. |
 
-Press **Approve** to make a picture the one to compare with from now on. That counts for every ticket of the project right away, not only once this one merges. **Undo approval** brings the picture approved before it back.
+Press **Approve** to make a picture the one to compare with from now on. That counts for every ticket of the project right away, before this one merges. Each row names who approved the picture it is compared with and on which ticket. When that ticket hasn't merged yet, **Approve** asks once more before it replaces its picture.
+
+**Undo approval** brings the picture approved before it back, for the whole project. It is on every row that has an approved picture, and names the ticket when the approval was made on another one.
 
 Only a person signed in to the web app can approve or undo; an agent or a token can't. You need to be able to edit tickets. If a change is wrong, press **Fail** on the ticket to send it back.
 
@@ -46,9 +50,9 @@ Every changed pixel counts, so a clock, an animation or random data makes a page
 
 ## How long pictures are kept
 
-- A ticket's pictures go after 30 days, or sooner once a project's tickets hold 512 MiB of them; the oldest go first.
-- Approved pictures stay. Nexul keeps the last three for each page and width, so you can undo.
-- A page you take off the list keeps its approved pictures for 30 days, in case you put it back.
+- A ticket's pictures go after 30 days, or sooner once the project holds 512 MiB of pictures, approved ones included; the tickets' oldest go first.
+- The picture approved now always stays. Nexul keeps the last three for each page and width, so you can undo; past 512 MiB the older ones of those go too.
+- A page you take off the list keeps its approved pictures for 30 days, in case you put it back. A renamed path is a new page: it starts without approved pictures, and changing the name back finds the old ones.
 
 Files attached to a ticket are never touched by this.
 

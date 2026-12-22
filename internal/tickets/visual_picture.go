@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"slices"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
@@ -20,32 +21,73 @@ const maxVisualPixels = 8 << 20
 // visualTurn lets one picture be decoded at a time.
 var visualTurn = make(chan struct{}, 1)
 
-// readPicture decodes a stranger's PNG once its header says it is small enough to hold.
-func readPicture(data []byte) (*image.RGBA, error) {
+// shownChunks are the parts of a PNG that Go decodes. A browser also reads animation frames, colour profiles and the like, so
+// a picture is stored without them: what is compared is what is shown.
+var shownChunks = []string{"IHDR", "PLTE", "tRNS", "IDAT", "IEND"}
+
+const pngSignature = "\x89PNG\r\n\x1a\n"
+
+// stillOnly drops every other chunk, and whatever follows the end.
+func stillOnly(data []byte) ([]byte, error) {
+	rest, ok := bytes.CutPrefix(data, []byte(pngSignature))
+	if !ok {
+		return nil, errNotPNG
+	}
+	out := []byte(pngSignature)
+	for len(rest) >= 12 {
+		// A chunk is its body's length, a four-letter name, the body and a checksum.
+		size := uint64(binary.BigEndian.Uint32(rest)) + 12
+		if size > uint64(len(rest)) {
+			return nil, errDamagedPNG
+		}
+		name := string(rest[4:8])
+		if slices.Contains(shownChunks, name) {
+			out = append(out, rest[:size]...)
+		}
+		if name == "IEND" {
+			return out, nil
+		}
+		rest = rest[size:]
+	}
+	return nil, errDamagedPNG
+}
+
+var (
+	errNotPNG     = fmt.Errorf("%w: the picture is not a PNG", apperrs.ErrInvalid)
+	errDamagedPNG = fmt.Errorf("%w: the PNG is damaged", apperrs.ErrInvalid)
+)
+
+// readPicture decodes a stranger's PNG once its header says it is small enough to hold, and returns the file to store: the
+// one it decoded, with nothing in it that a browser would show differently.
+func readPicture(data []byte) (*image.RGBA, []byte, error) {
 	if len(data) > MaxVisualPicture {
-		return nil, fmt.Errorf("%w: a picture is at most %d MiB", apperrs.ErrInvalid, MaxVisualPicture>>20)
+		return nil, nil, fmt.Errorf("%w: a picture is at most %d MiB", apperrs.ErrInvalid, MaxVisualPicture>>20)
+	}
+	data, err := stillOnly(data)
+	if err != nil {
+		return nil, nil, err
 	}
 	head, err := png.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("%w: the picture is not a PNG", apperrs.ErrInvalid)
+		return nil, nil, errNotPNG
 	}
 	if head.Width <= 0 || head.Height <= 0 || head.Width > maxVisualPixels/head.Height {
-		return nil, fmt.Errorf("%w: the picture is %d by %d; at most %d million pixels are compared, so picture the viewport, not the whole page", apperrs.ErrInvalid, head.Width, head.Height, maxVisualPixels/1_000_000)
+		return nil, nil, fmt.Errorf("%w: the picture is %d by %d; at most %d million pixels are compared, so picture the window, not the whole page, or at a lower screen density", apperrs.ErrInvalid, head.Width, head.Height, maxVisualPixels/1_000_000)
 	}
 	switch head.ColorModel {
 	case color.RGBA64Model, color.NRGBA64Model, color.Gray16Model:
-		return nil, fmt.Errorf("%w: the picture has 16 bits per channel; save it with 8, as a browser does", apperrs.ErrInvalid)
+		return nil, nil, fmt.Errorf("%w: the picture has 16 bits per channel; save it with 8, as a browser does", apperrs.ErrInvalid)
 	}
 	img, err := png.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("%w: the PNG is damaged", apperrs.ErrInvalid)
+		return nil, nil, errDamagedPNG
 	}
 	if rgba, ok := img.(*image.RGBA); ok {
-		return rgba, nil
+		return rgba, data, nil
 	}
 	out := image.NewRGBA(img.Bounds())
 	draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Src)
-	return out, nil
+	return out, data, nil
 }
 
 // pixelHash is the same for two files that show the same picture, however each was compressed.

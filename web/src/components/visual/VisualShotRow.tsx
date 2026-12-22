@@ -6,10 +6,12 @@ import { shortSha } from "@nexul/client-core/ticketEvidence";
 import { ActionButton } from "@/components/action/ActionButton";
 import { MessageImage } from "@/components/chat/MessageImage";
 import { EvidenceRow } from "@/components/ticket/EvidenceRow";
+import { BaselineSource } from "@/components/visual/BaselineSource";
 import { VisualComparison } from "@/components/visual/VisualComparison";
 import { useApproveVisual, useCaptureVisual, useUndoVisualBaseline } from "@/hooks/VisualCheckHooks";
+import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import type { Ticket } from "@/models/Ticket";
-import type { VisualShot, VisualState } from "@/models/VisualCheck";
+import { baselineTicket, type VisualBaseline, type VisualShot, type VisualState } from "@/models/VisualCheck";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 interface VisualShotRowProps {
@@ -17,6 +19,7 @@ interface VisualShotRowProps {
   path: string;
   width: number;
   shot: VisualShot | undefined;
+  baseline: VisualBaseline | undefined;
 }
 
 const looks: Record<VisualState, { icon: LucideIcon; iconClass: string }> = {
@@ -29,18 +32,28 @@ const stateText = (shot: VisualShot | undefined): string => {
   if (!shot) return "No picture yet";
   if (shot.state === "new") return "New, nothing approved yet";
   if (shot.state === "same") return "Same as approved";
-  if (!shot.changed_pixels) return "Differs from a newer approval";
+  if (!shot.changed_pixels) return "Differs, and another picture was approved since";
   return `${shot.changed_pixels.toLocaleString()} ${shot.changed_pixels === 1 ? "pixel" : "pixels"} changed`;
 };
 
-export const VisualShotRow = ({ ticket, path, width, shot }: VisualShotRowProps) => {
+export const VisualShotRow = ({ ticket, path, width, shot, baseline }: VisualShotRowProps) => {
   const capture = useCaptureVisual(ticket.id);
   const approve = useApproveVisual(ticket.id);
   const undo = useUndoVisualBaseline();
   const inputRef = useRef<HTMLInputElement>(null);
   const name = `${path} at ${width} px`;
-  const baseline = shot?.baseline;
+  const { open: confirm } = useConfirmationDialog();
+  const mine = baseline?.ticket_id === ticket.id;
+  const undoLabel = baseline && !mine && baseline.ticket_key ? `Undo ${baseline.ticket_key}'s approval` : "Undo approval";
   const look = shot ? looks[shot.state] : { icon: CircleDashed, iconClass: "text-muted-foreground" };
+
+  // Another open ticket's approval is still in use there, so replacing it is asked about by name.
+  const approveShot = async (approved: VisualShot) => {
+    const from = baseline?.ticket_id && !mine && !baseline.ticket_merged && baselineTicket(baseline);
+    const message = `The approved picture came from ${from}, which hasn't merged. Approving this one replaces it for the whole project, so ${from} will show as changed.`;
+    if (from && !(await confirm({ message, confirmLabel: "Approve and replace" }))) return;
+    approve.mutate({ shot: approved, baseline });
+  };
 
   return (
     <EvidenceRow {...look}>
@@ -49,16 +62,16 @@ export const VisualShotRow = ({ ticket, path, width, shot }: VisualShotRowProps)
           <span className="font-mono tabular-nums">{width} px</span>
           <span className="text-muted-foreground tabular-nums"> · {stateText(shot)}</span>
         </p>
-        {shot && shot.state === "same" && baseline?.ticket_id === ticket.id && (
-          <ActionButton permission="tickets:write" projectId={ticket.project_id} verb="undo approvals" icon={Undo2} variant="ghost" size="sm" aria-label={`Undo approval of ${name}`} loading={undo.isPending} onClick={() => undo.mutate(baseline.id)}>
-            Undo approval
+        {baseline && (
+          <ActionButton permission="tickets:write" projectId={ticket.project_id} verb="undo approvals" icon={Undo2} variant="ghost" size="sm" aria-label={`${undoLabel} of ${name}`} loading={undo.isPending} onClick={() => undo.mutate(baseline.id)}>
+            {undoLabel}
           </ActionButton>
         )}
         <ActionButton permission="tickets:write" projectId={ticket.project_id} verb="add pictures" icon={Upload} variant="ghost" size="sm" aria-label={`${shot ? "Replace" : "Add"} picture of ${name}`} loading={capture.isPending} onClick={() => inputRef.current?.click()}>
           {shot ? "Replace" : "Add picture"}
         </ActionButton>
         {shot && shot.state !== "same" && (
-          <ActionButton permission="tickets:write" projectId={ticket.project_id} verb="approve pictures" size="sm" aria-label={`Approve ${name}`} loading={approve.isPending} onClick={() => approve.mutate(shot)}>
+          <ActionButton permission="tickets:write" projectId={ticket.project_id} verb="approve pictures" size="sm" aria-label={`Approve ${name}`} loading={approve.isPending} onClick={() => void approveShot(shot)}>
             Approve
           </ActionButton>
         )}
@@ -80,8 +93,13 @@ export const VisualShotRow = ({ ticket, path, width, shot }: VisualShotRowProps)
           <span>{shot.author}{shot.by_agent && " via AI"}</span>
           {shot.commit && <span>{shortSha(shot.commit)}</span>}
           <span>{formatRelativeTime(shot.created_at)}</span>
-          {shot.state === "same" && baseline && <span>approved by {baseline.approved_by}</span>}
         </p>
+      )}
+      {shot && shot.state !== "same" && (
+        <p className="text-xs text-muted-foreground">Approving counts for the whole project at once{!ticket.finished_at && ", before this ticket merges"}.</p>
+      )}
+      {baseline && shot?.state !== "changed" && (
+        <p className="text-xs text-muted-foreground">The picture to match was <BaselineSource baseline={baseline} ticketId={ticket.id} />.</p>
       )}
       {shot && shot.state === "new" && (
         <div className="pt-2">
@@ -90,7 +108,7 @@ export const VisualShotRow = ({ ticket, path, width, shot }: VisualShotRowProps)
       )}
       {shot && shot.state === "changed" && baseline && (
         <div className="pt-2">
-          <VisualComparison key={`${shot.picture.id}/${baseline.id}`} shot={shot} baseline={baseline} />
+          <VisualComparison key={`${shot.picture.id}/${baseline.id}`} shot={shot} baseline={baseline} ticketId={ticket.id} />
         </div>
       )}
     </EvidenceRow>

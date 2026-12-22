@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const createVisualBaseline = `-- name: CreateVisualBaseline :exec
@@ -99,6 +100,44 @@ func (q *Queries) DeleteOldVisualShots(ctx context.Context, createdAt int64) (in
 	return result.RowsAffected()
 }
 
+const deleteOldestSpareVisualBaseline = `-- name: DeleteOldestSpareVisualBaseline :execrows
+DELETE FROM visual_baselines WHERE id = (
+    SELECT o.id FROM visual_baselines o JOIN visual_pages g ON g.project_id = o.project_id AND g.path = o.path
+    WHERE o.project_id = ? AND (g.removed_at > 0 OR EXISTS (
+        SELECT 1 FROM visual_baselines n WHERE n.project_id = o.project_id AND n.path = o.path AND n.width = o.width AND n.id > o.id))
+    ORDER BY o.id LIMIT 1)
+`
+
+// A baseline a newer one replaced, or one of a page off the list.
+func (q *Queries) DeleteOldestSpareVisualBaseline(ctx context.Context, projectID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteOldestSpareVisualBaseline, projectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteOldestVisualShot = `-- name: DeleteOldestVisualShot :execrows
+DELETE FROM visual_shots WHERE rowid = (
+    SELECT o.rowid FROM visual_shots o WHERE o.project_id = ?1 AND o.picture_id <> ?2
+      AND NOT EXISTS (SELECT 1 FROM visual_baselines b WHERE b.picture_id = o.picture_id)
+    ORDER BY o.created_at, o.ticket_id LIMIT 1)
+`
+
+type DeleteOldestVisualShotParams struct {
+	ProjectID string
+	Keep      string
+}
+
+// Passes over a shot of a baseline's picture, which would free nothing, and of the picture being kept.
+func (q *Queries) DeleteOldestVisualShot(ctx context.Context, arg DeleteOldestVisualShotParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteOldestVisualShot, arg.ProjectID, arg.Keep)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteUnusedVisualPictures = `-- name: DeleteUnusedVisualPictures :exec
 DELETE FROM visual_pictures
 WHERE NOT EXISTS (SELECT 1 FROM visual_shots s WHERE s.picture_id = visual_pictures.id)
@@ -121,27 +160,6 @@ func (q *Queries) DeleteVisualBaseline(ctx context.Context, id string) (int64, e
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-const deleteVisualShot = `-- name: DeleteVisualShot :exec
-DELETE FROM visual_shots WHERE ticket_id = ? AND project_id = ? AND path = ? AND width = ?
-`
-
-type DeleteVisualShotParams struct {
-	TicketID  string
-	ProjectID string
-	Path      string
-	Width     int64
-}
-
-func (q *Queries) DeleteVisualShot(ctx context.Context, arg DeleteVisualShotParams) error {
-	_, err := q.db.ExecContext(ctx, deleteVisualShot,
-		arg.TicketID,
-		arg.ProjectID,
-		arg.Path,
-		arg.Width,
-	)
-	return err
 }
 
 const getVisualBaseline = `-- name: GetVisualBaseline :one
@@ -185,19 +203,28 @@ func (q *Queries) GetVisualPicture(ctx context.Context, id string) (VisualPictur
 }
 
 const listVisualBaselines = `-- name: ListVisualBaselines :many
-SELECT b.id, b.project_id, b.path, b.width, b.picture_id, b.ticket_id, b.approved_by, b.created_at, p.width AS picture_width, p.height AS picture_height FROM visual_baselines b
+SELECT b.id, b.project_id, b.path, b.width, b.picture_id, b.ticket_id, b.approved_by, b.created_at, p.width AS picture_width, p.height AS picture_height, t.id AS ticket, t.number, t.finished_at, j.prefix
+FROM visual_baselines b
+JOIN visual_pages g ON g.project_id = b.project_id AND g.path = b.path AND g.removed_at = 0
 JOIN visual_pictures p ON p.id = b.picture_id
+JOIN projects j ON j.id = b.project_id
+LEFT JOIN tickets t ON t.id = b.ticket_id AND t.project_id = b.project_id
 WHERE b.project_id = ? AND NOT EXISTS (
     SELECT 1 FROM visual_baselines n WHERE n.project_id = b.project_id AND n.path = b.path AND n.width = b.width AND n.id > b.id)
+ORDER BY g.position, b.width
 `
 
 type ListVisualBaselinesRow struct {
 	VisualBaseline VisualBaseline
 	PictureWidth   int64
 	PictureHeight  int64
+	Ticket         sql.NullString
+	Number         sql.NullInt64
+	FinishedAt     sql.NullInt64
+	Prefix         string
 }
 
-// The current baseline of every page and width of a project.
+// The current baseline of every listed page and width of a project; the ticket's columns are null once it left the project.
 func (q *Queries) ListVisualBaselines(ctx context.Context, projectID string) ([]ListVisualBaselinesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listVisualBaselines, projectID)
 	if err != nil {
@@ -218,6 +245,10 @@ func (q *Queries) ListVisualBaselines(ctx context.Context, projectID string) ([]
 			&i.VisualBaseline.CreatedAt,
 			&i.PictureWidth,
 			&i.PictureHeight,
+			&i.Ticket,
+			&i.Number,
+			&i.FinishedAt,
+			&i.Prefix,
 		); err != nil {
 			return nil, err
 		}
@@ -448,6 +479,18 @@ func (q *Queries) TrimVisualBaselines(ctx context.Context, arg TrimVisualBaselin
 	return err
 }
 
+const visualBytes = `-- name: VisualBytes :one
+SELECT CAST(COALESCE(SUM(size), 0) AS INTEGER) FROM visual_pictures WHERE project_id = ?
+`
+
+// What a project's pictures weigh, each once however many tickets show it.
+func (q *Queries) VisualBytes(ctx context.Context, projectID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, visualBytes, projectID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const visualPageListed = `-- name: VisualPageListed :one
 SELECT COUNT(*) FROM visual_pages WHERE project_id = ? AND path = ? AND removed_at = 0
 `
@@ -485,51 +528,4 @@ func (q *Queries) VisualShotPicture(ctx context.Context, arg VisualShotPicturePa
 	var picture_id string
 	err := row.Scan(&picture_id)
 	return picture_id, err
-}
-
-const visualShotsByAge = `-- name: VisualShotsByAge :many
-SELECT s.ticket_id, s.path, s.width, CAST(SUM(p.size) OVER (ORDER BY s.created_at DESC, s.ticket_id, s.path, s.width) AS INTEGER) AS held
-FROM visual_shots s JOIN visual_pictures p ON p.id = s.picture_id WHERE s.project_id = ?
-ORDER BY held DESC LIMIT ?
-`
-
-type VisualShotsByAgeParams struct {
-	ProjectID string
-	Limit     int64
-}
-
-type VisualShotsByAgeRow struct {
-	TicketID string
-	Path     string
-	Width    int64
-	Held     int64
-}
-
-// A project's shots newest first, each with the bytes it and every newer one hold.
-func (q *Queries) VisualShotsByAge(ctx context.Context, arg VisualShotsByAgeParams) ([]VisualShotsByAgeRow, error) {
-	rows, err := q.db.QueryContext(ctx, visualShotsByAge, arg.ProjectID, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []VisualShotsByAgeRow
-	for rows.Next() {
-		var i VisualShotsByAgeRow
-		if err := rows.Scan(
-			&i.TicketID,
-			&i.Path,
-			&i.Width,
-			&i.Held,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

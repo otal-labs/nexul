@@ -7,6 +7,8 @@ interface TicketVisualTabProps {
   check: VisualCheck;
 }
 
+const at = (path: string, width: number) => (row: { path: string; width: number }) => row.path === path && row.width === width;
+
 // Every listed page at every width, so what nobody pictured shows as missing instead of as fine.
 export const TicketVisualTab = ({ ticket, check }: TicketVisualTabProps) => (
   <div className="space-y-6">
@@ -15,7 +17,7 @@ export const TicketVisualTab = ({ ticket, check }: TicketVisualTabProps) => (
         <h2 className="font-mono text-sm break-all">{path}</h2>
         <ul className="divide-y divide-border rounded-md border border-border bg-card">
           {check.widths.map((width) => (
-            <VisualShotRow key={width} ticket={ticket} path={path} width={width} shot={check.shots.find((shot) => shot.path === path && shot.width === width)} />
+            <VisualShotRow key={width} ticket={ticket} path={path} width={width} shot={check.shots.find(at(path, width))} baseline={check.baselines.find(at(path, width))} />
           ))}
         </ul>
       </section>

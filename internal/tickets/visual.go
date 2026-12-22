@@ -22,7 +22,8 @@ const (
 	MaxVisualPages = 20
 	// MaxVisualPicture caps one picture's file.
 	MaxVisualPicture = 4 << 20
-	// MaxVisualBytes caps what one project's tickets show together; the oldest pictures go first. A ticket's own fit in it.
+	// MaxVisualBytes caps what one project's pictures weigh together, baselines too. The current baselines and one whole
+	// ticket fit in it.
 	MaxVisualBytes = 512 << 20
 	// KeptVisualBaselines is how many approvals of one page and width are kept, so an approval can be undone.
 	KeptVisualBaselines = 3
@@ -59,16 +60,19 @@ func NewVisualImage(id string, width, height int) VisualImage {
 	return VisualImage{ID: id, Src: VisualPicturePath + id, Width: width, Height: height}
 }
 
-// VisualBaseline is the picture a person last approved for a page and width.
+// VisualBaseline is the picture a person last approved for a page and width. It names no ticket once the one it was
+// approved on left the project.
 type VisualBaseline struct {
-	ID         string      `json:"id"`
-	ProjectID  string      `json:"-"`
-	Path       string      `json:"-"`
-	Width      int         `json:"-"`
-	Picture    VisualImage `json:"picture"`
-	TicketID   string      `json:"ticket_id"`
-	ApprovedBy string      `json:"approved_by"`
-	ApprovedAt time.Time   `json:"approved_at"`
+	ID           string      `json:"id"`
+	ProjectID    string      `json:"-"`
+	Path         string      `json:"path"`
+	Width        int         `json:"width"`
+	Picture      VisualImage `json:"picture"`
+	TicketID     string      `json:"ticket_id,omitempty"`
+	TicketKey    string      `json:"ticket_key,omitempty"`
+	TicketMerged bool        `json:"ticket_merged"`
+	ApprovedBy   string      `json:"approved_by"`
+	ApprovedAt   time.Time   `json:"approved_at"`
 }
 
 // VisualShot is the newest picture a ticket has of a page at a width. ChangedPixels is set only while the baseline it
@@ -80,7 +84,7 @@ type VisualShot struct {
 	Width         int             `json:"width"`
 	State         string          `json:"state"`
 	Picture       VisualImage     `json:"picture"`
-	Baseline      *VisualBaseline `json:"baseline,omitempty"`
+	Baseline      *VisualBaseline `json:"-"`
 	ComparedTo    string          `json:"-"`
 	ChangedPixels int             `json:"changed_pixels,omitempty"`
 	DeployID      string          `json:"deploy_id,omitempty"`
@@ -95,6 +99,8 @@ type VisualCheck struct {
 	Pages  []string     `json:"pages"`
 	Widths []int        `json:"widths"`
 	Shots  []VisualShot `json:"shots"`
+	// Baselines are the current ones of the listed pages, whether this ticket has a picture of the page or not.
+	Baselines []VisualBaseline `json:"baselines"`
 }
 
 // VisualFile is a stored picture with its bytes.
@@ -206,7 +212,7 @@ func (s *Service) VisualCheck(ctx context.Context, ticketID string) (*VisualChec
 	if err != nil {
 		return nil, err
 	}
-	out := &VisualCheck{Pages: []string{}, Widths: VisualWidths, Shots: []VisualShot{}}
+	out := &VisualCheck{Pages: []string{}, Widths: VisualWidths, Shots: []VisualShot{}, Baselines: []VisualBaseline{}}
 	if s.visuals == nil {
 		return out, nil
 	}
@@ -216,12 +222,11 @@ func (s *Service) VisualCheck(ctx context.Context, ticketID string) (*VisualChec
 	if out.Shots, err = s.visuals.ListVisualShots(ctx, t.ID); err != nil {
 		return nil, err
 	}
-	baselines, err := s.visuals.ListVisualBaselines(ctx, t.ProjectID)
-	if err != nil {
+	if out.Baselines, err = s.visuals.ListVisualBaselines(ctx, t.ProjectID); err != nil {
 		return nil, err
 	}
 	for i := range out.Shots {
-		out.Shots[i].beside(baselines)
+		out.Shots[i].beside(out.Baselines)
 	}
 	return out, nil
 }
@@ -304,7 +309,7 @@ func (s *Service) compareVisual(ctx context.Context, shot *VisualShot, data []by
 	case <-ctx.Done():
 		return VisualFile{}, ctx.Err()
 	}
-	img, err := readPicture(data)
+	img, data, err := readPicture(data)
 	if err != nil {
 		return VisualFile{}, err
 	}
@@ -332,7 +337,7 @@ func (s *Service) compareVisual(ctx context.Context, shot *VisualShot, data []by
 	if before.Pixels == file.Pixels {
 		return file, nil
 	}
-	was, err := readPicture(before.Data)
+	was, _, err := readPicture(before.Data)
 	if err != nil {
 		return VisualFile{}, fmt.Errorf("read baseline picture %s: %w", before.ID, err)
 	}
@@ -345,6 +350,9 @@ func (s *Service) ApproveVisual(own identity.OwnDevice, ticketID string, a Visua
 	ctx := own.Context()
 	t, err := s.load(ctx, ticketID, permissions.TicketsWrite)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.refuseMerged(ctx, t); err != nil {
 		return nil, err
 	}
 	approver, err := s.caller(ctx)
@@ -386,6 +394,11 @@ func (s *Service) UndoVisualBaseline(own identity.OwnDevice, id string) error {
 		return fmt.Errorf("undo baseline %s: %w", id, err)
 	}
 	return nil
+}
+
+// MayCaptureVisual says whether the caller could hand over a picture on a ticket, before one is asked of them.
+func (s *Service) MayCaptureVisual(ctx context.Context, t *Ticket) bool {
+	return s.require(ctx, t.ProjectID, permissions.TicketsWrite) == nil && s.refuseMerged(ctx, t) == nil
 }
 
 // VisualPicture returns a stored picture to whoever may read its project's tickets.

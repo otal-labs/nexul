@@ -21,7 +21,9 @@ import (
 	"github.com/otal-labs/nexul/internal/attachments"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
+	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/tickets"
+	"github.com/otal-labs/nexul/internal/workspace"
 )
 
 // shotOf is a PNG w wide and 4 tall whose first marked pixels are red on white, compressed at level.
@@ -52,6 +54,18 @@ func claiming(file []byte, w, h uint32) []byte {
 	binary.BigEndian.PutUint32(out[20:], h)
 	binary.BigEndian.PutUint32(out[29:], crc32.ChecksumIEEE(out[12:29]))
 	return out
+}
+
+// withChunks puts extra chunks after a PNG's header and bytes after its end, which a browser reads and Go's decoder skips.
+func withChunks(file []byte, names ...string) []byte {
+	const header = 8 + 25
+	out := bytes.Clone(file[:header])
+	for _, name := range names {
+		body := append([]byte(name), 0, 0, 0, 2, 0, 0, 0, 0)
+		out = binary.BigEndian.AppendUint32(out, uint32(len(body)-4))
+		out = binary.BigEndian.AppendUint32(append(out, body...), crc32.ChecksumIEEE(body))
+	}
+	return append(append(out, file[header:]...), "after the end"...)
 }
 
 func countRows(t *testing.T, f permFixture, table string) int {
@@ -114,6 +128,131 @@ func TestVisualChecks_RefusesWhatIsNoPictureOfAListedPage(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "a stranger to the project learns of no picture")
 	_, err = s.ApproveVisual(identitytest.OwnDevice(signedIn(uReader)), tk.ID, tickets.VisualApproval{Path: "/settings", Width: 768, PictureID: shot.Picture.ID})
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
+}
+
+// TestVisualChecks_WhatIsComparedIsWhatIsShown: an animation, a colour correction or a note beside the pixels is not stored, so
+// no file reads as the approved picture and shows another.
+func TestVisualChecks_WhatIsComparedIsWhatIsShown(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	s := f.svc.ticketsSvc
+	owner := as(uOwner)
+	_, err := s.SetVisualPages(owner, pGeneral, []string{"/"})
+	require.NoError(t, err)
+	tk, err := s.Create(owner, pGeneral, "Widen the header", "", "", "")
+	require.NoError(t, err)
+	still := shotOf(t, 768, 3, png.DefaultCompression)
+	shot, err := s.CaptureVisual(owner, tk.ID, "/", 768, withChunks(still, "acTL", "fcTL", "gAMA", "tEXt", "fdAT"))
+	require.NoError(t, err)
+	stored, err := s.VisualPicture(owner, shot.Picture.ID)
+	require.NoError(t, err)
+	assert.Equal(t, still, stored.Data)
+}
+
+// TestVisualChecks_APicturePastWhatAProjectHoldsPushesTheOldestOut: a shared picture weighs once and baselines weigh too; tickets'
+// oldest pictures go first, then approvals already replaced, and never a current baseline or the new picture.
+func TestVisualChecks_APicturePastWhatAProjectHoldsPushesTheOldestOut(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	s := f.svc.ticketsSvc
+	owner, me := as(uOwner), identitytest.OwnDevice(signedIn(uOwner))
+	_, err := s.SetVisualPages(owner, pGeneral, []string{"/"})
+	require.NoError(t, err)
+	ticket := func() string {
+		tk, err := s.Create(owner, pGeneral, "Widen the header", "", "", "")
+		require.NoError(t, err)
+		return tk.ID
+	}
+	capture := func(id string, marked int) *tickets.VisualShot {
+		shot, err := s.CaptureVisual(owner, id, "/", 768, shotOf(t, 768, marked, png.DefaultCompression))
+		require.NoError(t, err)
+		return shot
+	}
+	weigh := func(each int) {
+		_, err := f.db.ExecContext(t.Context(), `UPDATE visual_pictures SET size = ?`, each)
+		require.NoError(t, err)
+	}
+	approver := ticket()
+	over := ""
+	for marked := range 2 {
+		check, err := s.ApproveVisual(me, approver, tickets.VisualApproval{Path: "/", Width: 768, PictureID: capture(approver, marked).Picture.ID, BaselineID: over})
+		require.NoError(t, err)
+		over = check.Shots[0].Baseline.ID
+	}
+	oldest, twin := ticket(), ticket()
+	capture(oldest, 7)
+	capture(twin, 7)
+	_, err = f.db.ExecContext(t.Context(), `UPDATE visual_shots SET created_at = created_at - 60 WHERE ticket_id = ?`, oldest)
+	require.NoError(t, err)
+
+	weigh(tickets.MaxVisualBytes/3 - 1000)
+	capture(ticket(), 8)
+	assert.Equal(t, 4, countRows(t, f, "visual_pictures"), "a picture two tickets show weighs once, so all of them fit")
+
+	weigh(tickets.MaxVisualBytes / 4)
+	capture(ticket(), 9)
+	assert.Equal(t, [2]int{4, 2}, [2]int{countRows(t, f, "visual_pictures"), countRows(t, f, "visual_baselines")}, "the tickets' oldest go before an approval does")
+
+	weigh(tickets.MaxVisualBytes)
+	last := capture(ticket(), 10)
+	assert.Equal(t, 1, countRows(t, f, "visual_baselines"), "an approval already replaced goes last")
+	check, err := s.VisualCheck(owner, approver)
+	require.NoError(t, err)
+	require.Len(t, check.Baselines, 1)
+	assert.Equal(t, over, check.Baselines[0].ID, "the current baseline stays")
+	_, err = s.VisualPicture(owner, last.Picture.ID)
+	require.NoError(t, err)
+}
+
+// TestVisualChecks_ABaselineNamesItsTicket: every row with a baseline says which ticket it came from and whether that merged, also one
+// this ticket has no picture for, and a ticket out of the project is not named.
+func TestVisualChecks_ABaselineNamesItsTicket(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	s := f.svc.ticketsSvc
+	owner, me := as(uOwner), identitytest.OwnDevice(signedIn(uOwner))
+	_, err := s.SetVisualPages(owner, pGeneral, []string{"/"})
+	require.NoError(t, err)
+	from, err := s.Create(owner, pGeneral, "Widen the header", "", "", "")
+	require.NoError(t, err)
+	other, err := s.Create(owner, pGeneral, "Move the menu", "", "", "")
+	require.NoError(t, err)
+	shot, err := s.CaptureVisual(owner, from.ID, "/", 768, shotOf(t, 768, 0, png.DefaultCompression))
+	require.NoError(t, err)
+	approval := tickets.VisualApproval{Path: "/", Width: 768, PictureID: shot.Picture.ID}
+	_, err = s.ApproveVisual(me, from.ID, approval)
+	require.NoError(t, err)
+	baseline := func() tickets.VisualBaseline {
+		t.Helper()
+		check, err := s.VisualCheck(owner, other.ID)
+		require.NoError(t, err)
+		require.Len(t, check.Baselines, 1)
+		return check.Baselines[0]
+	}
+	_, err = f.svc.workspaceSvc.SetPrefix(owner, pGeneral, "WEB")
+	require.NoError(t, err)
+	named := baseline()
+	assert.Equal(t, [2]string{from.ID, fmt.Sprintf("WEB-%d", from.Number)}, [2]string{named.TicketID, named.TicketKey})
+	assert.False(t, named.TicketMerged)
+	_, err = f.db.ExecContext(t.Context(), `UPDATE tickets SET finished_at = 1 WHERE id = ?`, from.ID)
+	require.NoError(t, err)
+	assert.True(t, baseline().TicketMerged)
+
+	shop, err := f.svc.workspaceSvc.Create(owner, "workspace-default", "Shop", "SHOP", workspace.ProjectIcon(""))
+	require.NoError(t, err)
+	require.NoError(t, f.svc.workspaceSvc.MoveTicket(owner, from.ID, shop.ID))
+	gone := baseline()
+	assert.Equal(t, [2]string{}, [2]string{gone.TicketID, gone.TicketKey})
+
+	dup, err := s.CaptureVisual(owner, other.ID, "/", 768, shotOf(t, 768, 4, png.DefaultCompression))
+	require.NoError(t, err)
+	into, err := s.Create(owner, pGeneral, "Move the menu left", "", "", "")
+	require.NoError(t, err)
+	_, err = s.Merge(signedIn(uOwner), other.ID, into.ID)
+	require.NoError(t, err)
+	_, err = s.ApproveVisual(me, other.ID, tickets.VisualApproval{Path: "/", Width: 768, PictureID: dup.Picture.ID, BaselineID: gone.ID})
+	require.Error(t, err, "a ticket merged away decides nothing")
+	assert.Equal(t, 1, countRows(t, f, "visual_baselines"))
 }
 
 func manyPages(n int) []string {
@@ -259,6 +398,12 @@ func TestVisualChecks_BothDoors(t *testing.T) {
 	require.Len(t, check.Shots, 1)
 	src := check.Shots[0].Picture.Src
 	assert.Contains(t, callTool(t, h, token, "ticket_get", `{"id":"`+tk.ID+`"}`), src)
+	assert.Contains(t, callTool(t, h, token, "ticket_get", `{"id":"`+tk.ID+`"}`), "When testing this ticket")
+	readOnly, _, err := svc.authSvc.MintRunPAT(t.Context(), "u-alice", "run", "", time.Now().Add(time.Hour), mcptool.ToolsetReadOnly)
+	require.NoError(t, err)
+	held := callTool(t, h, readOnly, "ticket_get", `{"id":"`+tk.ID+`"}`)
+	assert.Contains(t, held, src)
+	assert.NotContains(t, held, "When testing this ticket", "a run served no attachment_create is not told to use it")
 	assert.Contains(t, callTool(t, h, token, "attachment_get", `{"id":"`+src+`"}`), "image/png")
 	rec = callAPI(t, h, http.MethodGet, src, token, "")
 	require.Equal(t, http.StatusOK, rec.Code)

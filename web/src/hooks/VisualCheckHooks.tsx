@@ -5,7 +5,7 @@ import { requires } from "@nexul/client-core/requires";
 import { api } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
 import type { LiveFollower } from "@/lib/live";
-import type { VisualCheck, VisualShot } from "@/models/VisualCheck";
+import type { VisualBaseline, VisualCheck, VisualShot } from "@/models/VisualCheck";
 
 const getVisualCheckKey = "getVisualCheck";
 const getVisualPagesKey = "getVisualPages";
@@ -46,7 +46,7 @@ export const useCaptureVisual = (ticketId: string) =>
 // Names the picture and the baseline on screen, so an approval never lands on ones that replaced them meanwhile.
 export const useApproveVisual = (ticketId: string) =>
   useChange({
-    mutationFn: requires("tickets:write", async ({ path, width, picture, baseline }: VisualShot) =>
+    mutationFn: requires("tickets:write", async ({ shot: { path, width, picture }, baseline }: { shot: VisualShot; baseline: VisualBaseline | undefined }) =>
       (await api.post<VisualCheck>(`/api/tickets/${ticketId}/visual/approve`, { path, width, picture_id: picture.id, baseline_id: baseline?.id ?? "" })).data),
     refresh: [[getVisualCheckKey]],
   });
@@ -72,6 +72,8 @@ export const visualCheckFollower: LiveFollower = {
       client.invalidateQueries({ queryKey: change === "captured" ? [getVisualCheckKey, ticket_id] : [getVisualCheckKey] }),
       change === "pages" && client.invalidateQueries({ queryKey: [getVisualPagesKey, project_id], exact: true }),
     ]),
+  // A baseline says whether the ticket it came from has merged.
+  "ticket.finished": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getVisualCheckKey] }),
   "ticket.project_changed": ({ ticket_id }: { ticket_id: string }, { client }) =>
     client.invalidateQueries({ queryKey: [getVisualCheckKey, ticket_id], exact: true }),
 };
