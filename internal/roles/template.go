@@ -136,7 +136,7 @@ func (s *Service) SeedTemplateRoles(ctx context.Context, workspaceID string) err
 // ShippedTemplates are the five Template roles Nexul ships; a project reaches none of them until it lists the role.
 func ShippedTemplates() []ShippedTemplate {
 	chat := []permissions.Action{
-		"chat:read", "chat:write", "channels:read", "channels:write", "voice:read", "voice:write",
+		"chat:read", "chat:write", "channels:read", "channels:post", "channels:write", "voice:read", "voice:write",
 		"mentions:read", "mentions:write", "notifications:read", "notifications:write",
 		// Reading the workspace's roles and members was every member's before either was checked; every template keeps it.
 		"roles:read", "members:read",

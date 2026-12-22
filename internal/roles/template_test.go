@@ -114,6 +114,14 @@ func TestShippedTemplates_LeaveOwnerOnlyActionsToTheOwner(t *testing.T) {
 	}
 }
 
+// TestShippedTemplates_PostInTheChannelsTheyRead: posting took only reading until ADR 0150, which kept it for every role
+// there was, so a new workspace's roles hold it too.
+func TestShippedTemplates_PostInTheChannelsTheyRead(t *testing.T) {
+	for _, shipped := range ShippedTemplates() {
+		assert.True(t, shipped.Body.Permissions.Has(permissions.ChannelsPost), shipped.Key)
+	}
+}
+
 // TestShippedTemplates_KeepReadingRolesAndMembers: every member read the workspace's roles and members before
 // roles:read and members:read were checked, so each shipped template holds both and a workspace started from them
 // sees what it saw.
