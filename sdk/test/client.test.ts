@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, jest } from "bun:test";
 import { defineAutomation } from "../src/define-automation.ts";
 import { DialinClient } from "../src/client.ts";
 import type { ConfigSchema } from "../src/config-schema.ts";
@@ -85,6 +85,65 @@ function sleepyAutomation(calls: string[]) {
   });
   return automation;
 }
+
+describe("DialinClient and a server that vanishes", () => {
+  const MINUTE = 60_000;
+  const automation = defineAutomation({ name: "x", description: "y" });
+  let client: DialinClient<ConfigSchema>;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    client = new DialinClient(automation, { url: "http://instance", token: "dat_x", logger: () => {} });
+  });
+  afterEach(() => {
+    client.stop();
+    jest.useRealTimers();
+  });
+
+  // Moves the clock on and lets a reconnect that became due happen.
+  const pass = async (ms: number) => {
+    jest.advanceTimersByTime(ms);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+  };
+
+  it("dials again when a server that promised pings sends nothing more", async () => {
+    await connect(client, { features: ["steps", "pings"] });
+
+    await pass(1.5 * MINUTE);
+    await pass(1000);
+
+    expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
+  it("dials again when the server never answers the announce", async () => {
+    void client.run();
+    await FakeWebSocket.instances[0]!.sentFrame("announce");
+
+    await pass(1.5 * MINUTE);
+    await pass(1000);
+
+    expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
+  it("stays on an idle connection while pings arrive", async () => {
+    const { ws } = await connect(client, { features: ["steps", "pings"] });
+
+    for (let i = 0; i < 10; i++) {
+      await pass(MINUTE);
+      ws.emit({ type: "ping" });
+    }
+
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it("stays on an older server that never pings", async () => {
+    await connect(client, { features: ["steps"] });
+
+    for (let i = 0; i < 10; i++) await pass(MINUTE);
+
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+});
 
 describe("DialinClient protocol", () => {
   it("announces name, description and subscriptions on connect", async () => {

@@ -3,6 +3,7 @@ package automations
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
@@ -16,6 +17,8 @@ const (
 	// FrameHello answers a successful announce: current config values and
 	// workspace secrets, pushed once per connection.
 	FrameHello FrameType = "hello"
+	// FramePing carries nothing: an idle connection's silence then means its server is gone (ADR 0046).
+	FramePing FrameType = "ping"
 	// FrameEvent carries one subscribed event down to the automation.
 	FrameEvent FrameType = "event"
 	// FrameRunStarted/Log/Finished/Crashed report one run back up the
@@ -30,6 +33,12 @@ const (
 
 // FeatureSteps on a hello tells an SDK this server stores step results, so it may run steps (ADR 0291).
 const FeatureSteps = "steps"
+
+// FeaturePings on a hello promises a frame at least every PingInterval, so an SDK may give up on a silent connection.
+const FeaturePings = "pings"
+
+// PingInterval is part of the protocol: an SDK counts silence in it, so it may only get shorter.
+const PingInterval = 30 * time.Second
 
 // Outcomes carried on a run_finished frame; a crash where the worker never reports rides on run_crashed instead.
 const (
@@ -73,7 +82,7 @@ func (f *Frame) Validate() error {
 		if f.Name == "" {
 			return fmt.Errorf("%w: announce requires name", apperrs.ErrInvalid)
 		}
-	case FrameHello:
+	case FrameHello, FramePing:
 		// server -> automation; built internally, always valid.
 	case FrameEvent:
 		if f.RunID == "" || f.EventID == "" || f.Topic == "" {

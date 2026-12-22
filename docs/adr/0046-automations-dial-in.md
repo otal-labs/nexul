@@ -12,6 +12,8 @@ Amended: switching an automation off also refuses its credentials. Its token and
 
 Amended: a read that finds nothing for an automation moves its cursor to the newest settled position, the last row older than the newest row's second, so a rare topic does not rescan the log tail on every wake. A row in the newest second stays past the cursor, because a later commit may still land there with a lower id.
 
+Amended: a server that lost power or its network closes nothing, and an idle automation sends nothing, so its connection stayed open for good with no event ever arriving. The server now sends a `ping` frame at least every 30 seconds and lists `"pings"` in its hello; an SDK that hears nothing for three such intervals, or gets no hello in that time, dials again. An SDK connected to a server that doesn't list it waits as before, and an older SDK ignores the frame. The SDK never answers one, because an older server closes a connection that sends a frame it doesn't know.
+
 An automation opens one outbound WebSocket to the instance, authenticated by
 its own scoped token, announces the subscriptions declared in its code, and
 receives events down that connection; run reports ride back up it. It is the

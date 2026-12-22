@@ -9,6 +9,9 @@ import { createStep } from "./step.ts";
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_PAUSED_MS = 6 * 60 * 60 * 1000;
 const MAX_BACKOFF_MS = 30_000;
+// Mirrors PingInterval in internal/automations/protocol.go: a server that lists "pings" sends a frame at least this often.
+const PING_MS = 30_000;
+const MAX_SILENT_PINGS = 3;
 // How long a handler told to stop may take to end before the host is asked to restart its thread.
 const MAX_STOP_MS = 5000;
 
@@ -177,7 +180,20 @@ export class DialinClient<S extends ConfigSchema> {
       let settled = false;
       // A run belongs to its connection: once it closes, the server has recorded the run and may deliver the event again.
       const closed = new AbortController();
-      const close = () => closed.abort(new Error("the connection closed, so this run stopped"));
+      const end = (settle: () => void) => {
+        clearInterval(watch);
+        closed.abort(new Error("the connection closed, so this run stopped"));
+        if (settled) return;
+        settled = true;
+        settle();
+      };
+      // A server that lost power closes nothing; counted in intervals, since a thread that was blocked misses only one.
+      let silent = 0;
+      const watch = setInterval(() => {
+        if (++silent < MAX_SILENT_PINGS) return;
+        ws.close();
+        end(() => reject(new Error("the server went silent")));
+      }, PING_MS);
 
       ws.addEventListener("open", () => {
         ws.send(
@@ -188,22 +204,16 @@ export class DialinClient<S extends ConfigSchema> {
         this.log("info", "automation connected", { name: this.automation.name });
       });
       ws.addEventListener("message", (ev) => {
-        void this.handleFrame(JSON.parse(ev.data as string) as Frame, ws, closed.signal).catch((err) =>
+        silent = 0;
+        const frame = JSON.parse(ev.data as string) as Frame;
+        // An older server is silent while idle, so its silence says nothing.
+        if (frame.type === "hello" && !frame.features?.includes("pings")) clearInterval(watch);
+        void this.handleFrame(frame, ws, closed.signal).catch((err) =>
           this.log("error", "frame handling failed", { error: String(err) }),
         );
       });
-      ws.addEventListener("close", () => {
-        close();
-        if (settled) return;
-        settled = true;
-        resolve();
-      });
-      ws.addEventListener("error", () => {
-        close();
-        if (settled) return;
-        settled = true;
-        reject(new Error("automation websocket error"));
-      });
+      ws.addEventListener("close", () => end(resolve));
+      ws.addEventListener("error", () => end(() => reject(new Error("automation websocket error"))));
     });
   }
 

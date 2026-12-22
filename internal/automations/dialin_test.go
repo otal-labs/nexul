@@ -472,7 +472,7 @@ func TestDialinHandler_RunPastLengthCap_FailsAndDropsConnection(t *testing.T) {
 	require.NoError(t, wsjson.Write(ctx, conn, automations.Frame{Type: automations.FrameAnnounce, Name: "x", Subscriptions: []string{"ticket.created"}}))
 	var hello automations.Frame
 	require.NoError(t, wsjson.Read(ctx, conn, &hello))
-	assert.Equal(t, []string{automations.FeatureSteps}, hello.Features)
+	assert.Equal(t, []string{automations.FeatureSteps, automations.FeaturePings}, hello.Features)
 
 	setup.seedEvent(t, "ev-1", "ticket.created", `{}`, time.Now())
 	var ev automations.Frame
@@ -799,4 +799,25 @@ func TestDialinHandler_RunLogsAndErrorsStoredMasked_StepResultKept(t *testing.T)
 	byName := map[string]automations.Step{steps[0].Name: steps[0], steps[1].Name: steps[1]}
 	assert.Contains(t, string(byName["fetch"].Result), secret, "a redelivery must get the result the code stored")
 	assert.NotContains(t, byName["flaky"].Error, secret)
+}
+
+// An automation tells an idle connection from a vanished server by the pings, so one that is switched off gets them too.
+func TestDialinHandler_AnIdleConnection_IsPinged(t *testing.T) {
+	_, store := newTestStore(t)
+	svc := automations.NewService(store.Automations, allowAllPerm{})
+	dh := automations.NewDialinHandler(svc, automations.DialinConfig{
+		Repo: store.Automations, Cursors: store.AutomationCursors, EventLog: store.AutomationEventLog, Runs: store.AutomationRuns,
+		Logger: testutil.DiscardLogger(), PingInterval: 5 * time.Millisecond,
+	})
+	srv := httptest.NewServer(dh)
+	t.Cleanup(srv.Close)
+	_, token, err := svc.Create(t.Context(), "owner", "ws-1", "x", []string{"tickets:read"})
+	require.NoError(t, err)
+
+	conn := dialAnnounce(t, "ws"+strings.TrimPrefix(srv.URL, "http")+"/?token="+token, automations.Frame{})
+	for range 2 {
+		var frame automations.Frame
+		require.NoError(t, wsjson.Read(t.Context(), conn, &frame))
+		assert.Equal(t, automations.Frame{Type: automations.FramePing}, frame)
+	}
 }
