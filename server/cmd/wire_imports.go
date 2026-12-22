@@ -289,11 +289,7 @@ type importProjects struct {
 }
 
 func (p importProjects) WorkspaceOf(ctx context.Context, projectID string) (string, error) {
-	project, err := p.projects.Get(ctx, projectID)
-	if err != nil {
-		return "", err
-	}
-	return project.WorkspaceID, nil
+	return fieldOf(ctx, projectID, p.projects.Get, workspaceOfProject)
 }
 
 // importProjectRepos lists a project's repositories as owner/name.

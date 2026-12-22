@@ -101,12 +101,5 @@ func (b bookingPeople) Person(ctx context.Context, userID string) (calendar.Pers
 	if err != nil {
 		return calendar.Person{}, err
 	}
-	name := u.Name
-	if u.DisplayName != nil && *u.DisplayName != "" {
-		name = *u.DisplayName
-	}
-	if name == "" {
-		name = u.Login
-	}
-	return calendar.Person{Name: name, Login: u.Login, Timezone: u.Timezone}, nil
+	return calendar.Person{Name: personName(u), Login: u.Login, Timezone: u.Timezone}, nil
 }

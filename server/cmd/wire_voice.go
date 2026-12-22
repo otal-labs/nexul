@@ -32,11 +32,7 @@ type voiceConversations struct {
 
 // WorkspaceOf reads the conversation's workspace as the server, with no caller's access.
 func (v voiceConversations) WorkspaceOf(ctx context.Context, conversationID string) (string, error) {
-	c, err := v.repo.GetConversation(ctx, conversationID)
-	if err != nil {
-		return "", err
-	}
-	return c.WorkspaceID, nil
+	return fieldOf(ctx, conversationID, v.repo.GetConversation, func(c *chat.Conversation) string { return c.WorkspaceID })
 }
 
 func (v voiceConversations) IsVoiceChannel(ctx context.Context, conversationID string) (bool, error) {
@@ -95,17 +91,7 @@ type voiceUserNames struct {
 }
 
 func (v voiceUserNames) DisplayName(ctx context.Context, userID string) (string, error) {
-	u, err := v.users.GetUserByID(ctx, userID)
-	if err != nil {
-		return "", err
-	}
-	if u.DisplayName != nil && *u.DisplayName != "" {
-		return *u.DisplayName, nil
-	}
-	if u.Name != "" {
-		return u.Name, nil
-	}
-	return u.Login, nil
+	return fieldOf(ctx, userID, v.users.GetUserByID, personName)
 }
 
 // voiceRoomCloseHandler ends a deleted voice channel's call, so nobody stays connected to a channel that is gone.

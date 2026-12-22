@@ -27,11 +27,7 @@ func (a deployProjectStore) ProjectExists(ctx context.Context, projectID string)
 }
 
 func (a deployProjectStore) WorkspaceOf(ctx context.Context, projectID string) (string, error) {
-	p, err := a.projects.Get(ctx, projectID)
-	if err != nil {
-		return "", err
-	}
-	return p.WorkspaceID, nil
+	return fieldOf(ctx, projectID, a.projects.Get, workspaceOfProject)
 }
 
 func (a deployProjectStore) RepoInProject(ctx context.Context, projectID, owner, name string) (bool, error) {
