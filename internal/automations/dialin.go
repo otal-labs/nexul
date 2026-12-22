@@ -36,6 +36,8 @@ type DialinConfig struct {
 	Secrets SecretsProvider
 	// Scope holds each event to the automations of the workspace it happened in; nil delivers every event.
 	Scope EventScope
+	// Audience holds each event to what the automation's creator may read; nil, or no creator, delivers the workspace's.
+	Audience EventAudience
 	// Logger for lifecycle and failure logs; defaults to slog.Default().
 	Logger *slog.Logger
 	// PollInterval is the safety-net read of an idle connection, which retries a failed read; a commit to a table the
@@ -457,24 +459,24 @@ func (h *DialinHandler) deliverPending(ctx context.Context, c *automationConn) (
 		}
 		return false, true
 	}
-	done, open := h.deliverBatch(ctx, c, automation.WorkspaceID, events)
+	done, open := h.deliverBatch(ctx, c, automation, events)
 	return done && len(events) == h.cfg.BatchSize, open
 }
 
-// deliverBatch delivers events in order, skipping other workspaces' past the cursor. done means every event was
+// deliverBatch delivers events in order, skipping those the automation doesn't hear past the cursor. done means every event was
 // delivered or skipped; open false means the connection is closing.
-func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, workspaceID string, events []LogEvent) (done, open bool) {
+func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, a *Automation, events []LogEvent) (done, open bool) {
 	for _, ev := range events {
 		// Re-read per event: a disable or archive mid-batch must hold even if the host never stops its worker.
 		if !h.enabled(ctx, c.id) {
 			return false, true
 		}
-		inScope, err := h.inScope(ctx, workspaceID, ev)
+		hears, err := h.hears(ctx, a, &ev)
 		if err != nil {
 			h.log.Error("an automation waits at an event whose workspace cannot be read", "automation_id", c.id, "topic", ev.Topic, "event_id", ev.ID, "error", err)
 			return false, true
 		}
-		if !inScope {
+		if !hears {
 			if err := h.cfg.Cursors.Set(ctx, c.id, Cursor{CreatedAt: ev.CreatedAt, ID: ev.ID}); err != nil {
 				h.log.Warn("persist automation cursor failed", "automation_id", c.id, "error", err)
 				return false, true
@@ -492,6 +494,24 @@ func (h *DialinHandler) deliverBatch(ctx context.Context, c *automationConn, wor
 		}
 	}
 	return true, true
+}
+
+// hears reports whether a hears ev, and leaves in ev the payload it hears: one that happened in its workspace or is
+// instance-level, and whose subject its creator may read. A shipped default has no creator and hears its workspace.
+func (h *DialinHandler) hears(ctx context.Context, a *Automation, ev *LogEvent) (bool, error) {
+	inScope, err := h.inScope(ctx, a.WorkspaceID, *ev)
+	if err != nil || !inScope || h.cfg.Audience == nil || a.CreatedBy == "" {
+		return inScope, err
+	}
+	shown, ok := h.cfg.Audience.Shown(ctx, a.CreatedBy, *ev)
+	// A check cut short by the closing connection says no; the event stays for the next one.
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if ok {
+		ev.Payload = shown
+	}
+	return ok, nil
 }
 
 // inScope reports whether ev happened in workspaceID or is instance-level; a members-only event, and a message no

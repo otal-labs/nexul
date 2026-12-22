@@ -7,7 +7,7 @@ sidebar:
 
 An automation is code that runs when an event happens: a ticket is created, a pull request opens, a deploy fails. There's no rule builder. You write a handler in TypeScript against the Nexul SDK, push it, and Nexul runs it.
 
-Each automation belongs to one workspace. It hears that workspace's events, plus instance-wide ones such as runners and DNS, and you switch and configure it on that workspace's **Automations** page. It never hears a direct message or a private channel.
+Each automation belongs to one workspace. It hears that workspace's events, plus instance-wide ones such as runners and DNS, as far as whoever created it may read what each event is about: an automation you make hears nothing of a project you can't open, and goes quiet about one you lose. The built-in ones have no creator and hear the whole workspace. You switch and configure it on that workspace's **Automations** page. It never hears a direct message or a private channel.
 
 ## Which ones need you
 
@@ -78,7 +78,7 @@ For unit tests, `createMockContext` from `@otal-labs/nexul-sdk/testing` gives yo
 
 Two events mark a moment rather than one change. `ticket.unblocked` fires when a ticket's last open blocker gets its pull request merged, reaches a done column, has its blocked-by link removed, or is deleted, with `cause` saying which (`blocker_finished`, `blocker_done`, `link_deleted`, `blocker_deleted`). `doc.settled` fires once a person's edits to a doc have stopped for ten minutes, with `first` true for a doc created inside that window; edits an agent makes through MCP, or an automation makes, never start the wait.
 
-`doc.deleted` fires only when a doc is deleted for good: from the trash, or by the cleanup 30 days after it was deleted. Deleting a doc moves it to the [trash](/docs/guide/docs-tickets-and-board/#trash) and fires `doc.trashed`; restoring it fires `doc.restored`. An automation that listened for `doc.deleted` to see a doc go away should listen for `doc.trashed` too.
+`doc.deleted` fires only when a doc is deleted for good: from the trash, or by the cleanup 30 days after it was deleted. Deleting a doc moves it to the [trash](/docs/guide/docs-tickets-and-board/#trash) and fires `doc.trashed`; restoring it fires `doc.restored`. An automation that listened for `doc.deleted` to see a doc go away should listen for `doc.trashed` too. An automation someone made gets `doc.deleted` and `doc.folder.deleted` with ids and no title, since nobody can say by then whether its creator could see the name.
 
 ## History
 

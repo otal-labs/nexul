@@ -1,0 +1,209 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/otal-labs/nexul/internal/automations"
+	"github.com/otal-labs/nexul/internal/chat"
+	"github.com/otal-labs/nexul/internal/codereview"
+	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
+)
+
+// automationAudience holds an event to what an automation's creator may read of its subject (ADR 0095): the rule an open
+// client's frame of that event takes, or, for an event no client is sent, one of automationRules.
+type automationAudience struct {
+	live  liveAudience
+	repos codereview.Gate
+}
+
+// Shown implements automations.EventAudience. An event a frame would carry in two versions, such as a doc comment with
+// and without the text it quotes, is delivered in the one its creator is shown.
+func (a automationAudience) Shown(ctx context.Context, creatorID string, ev automations.LogEvent) ([]byte, bool) {
+	ctx = identity.WithActor(ctx, identity.Actor{ID: creatorID})
+	if rule, ok := automationRules[ev.Topic]; ok {
+		return ev.Payload, rule(a, ev.Payload)(ctx)
+	}
+	for _, frame := range liveFrames(eventbus.Event{Topic: ev.Topic, Payload: ev.Payload, Audience: ev.Audience}) {
+		if !a.live.frame(ev.Topic, frame)(ctx) {
+			continue
+		}
+		if raw, ok := frame.(json.RawMessage); ok {
+			return raw, true
+		}
+		shown, err := json.Marshal(frame)
+		return shown, err == nil
+	}
+	return nil, false
+}
+
+// automationRule is a liveRule for an event no open client is sent.
+type automationRule func(a automationAudience, raw json.RawMessage) liveCheck
+
+func asLive(rule liveRule) automationRule {
+	return func(a automationAudience, raw json.RawMessage) liveCheck { return rule(a.live, raw) }
+}
+
+var (
+	ownEvent       = asLive(ownFrame)
+	instanceEvent  = asLive(anywhere(permissions.InstanceRead))
+	ticketEvent    = asLive(ticketFrame)
+	ticketIDEvent  = asLive(ticketIDFrame)
+	runEvent       = asLive(playRunFrame)
+	deployEvent    = asLive(deployFrame)
+	huddleEvent    = asLive(conversationFrame)
+	workspaceEvent = asLive(workspaceFrame)
+)
+
+// automationRules names who reads the subject of each event that has no live rule: a topic in neither map reaches no
+// automation a person made.
+var automationRules = map[string]automationRule{
+	chat.TopicBotMessagePosted:        huddleEvent,
+	"voice.huddle.started":            huddleEvent,
+	"voice.huddle.ended":              huddleEvent,
+	"computer.move_requested":         ownEvent,
+	"computer.placement_changed":      ownEvent,
+	"computer.tunnel_created":         ownEvent,
+	"computer.tunnel_status_changed":  ownEvent,
+	"runner.facts_reported":           ownEvent,
+	"github_link.changed":             ownEvent,
+	"identity.unlinked":               ownEvent,
+	"passkey.added":                   ownEvent,
+	"passkey.removed":                 ownEvent,
+	"notification.push_requested":     ownNoticesEvent,
+	deploy.TopicDeployRequested:       deployEvent,
+	deploy.TopicDeployRetried:         deployEvent,
+	deploy.TopicDeployCancelRequested: deployEvent,
+	deploy.TopicDeployLog:             deployEvent,
+	"doc.settled":                     asLive(docFrame),
+	"ticket.test_passed":              ticketEvent,
+	"ticket.test_failed":              ticketEvent,
+	"ticket.test_regressed":           ticketEvent,
+	"ticket.test_classified":          ticketEvent,
+	"ticket.test_flaky_marked":        asLive(projectTicketsFrame),
+	"ticket.unblocked":                ticketIDEvent,
+	"due_date.reminder_due":           ticketIDEvent,
+	"ticket.review_posted":            asLive(reviewedTicketFrame),
+	"play.run_started":                runEvent,
+	"play.run_waiting":                runEvent,
+	"play.run_finished":               runEvent,
+	"play.run_resumed":                runEvent,
+	"play.run_steered":                runEvent,
+	"interview_template.updated":      workspaceEvent,
+	"topology.updated":                asLive(topologyCanvasFrame),
+	"mail.dropped":                    asLive(mailAddressFrame),
+	"mail.sent":                       instanceEvent,
+	"mail.failed":                     instanceEvent,
+	"runner.heartbeat":                instanceEvent,
+	"instance.upgrade_requested":      instanceEvent,
+	"secret_manager.token_rejected":   instanceEvent,
+	"git.pr_opened":                   pullRequestEvent,
+	"git.pr_merged":                   pullRequestEvent,
+	"git.pr_closed":                   pullRequestEvent,
+	"git.pr_comment":                  pullRequestEvent,
+	"git.pr_review_submitted":         repoEvent,
+	"git.push":                        repoEvent,
+	"git.branch_deleted":              repoEvent,
+	"git.issue":                       repoEvent,
+	"git.issue_comment":               repoEvent,
+	"git.check_run":                   repoEvent,
+	"git.provider_event":              providerEvent,
+	"review.status_changed":           reviewEvent,
+	"review.checks_changed":           reviewEvent,
+}
+
+// ownNoticesEvent reaches a creator every one of whose notices it is: the event carries what each of them says.
+func ownNoticesEvent(_ automationAudience, raw json.RawMessage) liveCheck {
+	var p struct {
+		Notifications []userPayload `json:"notifications"`
+	}
+	if !decode(raw, &p) || len(p.Notifications) == 0 {
+		return never
+	}
+	return func(ctx context.Context) bool {
+		for _, n := range p.Notifications {
+			if n.UserID != actorID(ctx) {
+				return false
+			}
+		}
+		return true
+	}
+}
+
+// reviewedTicketFrame reads the ticket a pull request's review comment was posted for.
+var reviewedTicketFrame = prepared(func(a liveAudience, p struct {
+	Review struct {
+		TicketID string `json:"ticket_id"`
+	} `json:"review"`
+}) liveCheck {
+	return readsTicket(a, p.Review.TicketID)
+})
+
+func (a automationAudience) readsRepo(owner, name string, action permissions.Action) liveCheck {
+	return func(ctx context.Context) bool {
+		return owner != "" && name != "" && a.repos.RequireRepo(ctx, owner, name, action) == nil
+	}
+}
+
+func repoEvent(a automationAudience, raw json.RawMessage) liveCheck {
+	var p struct {
+		Owner string `json:"owner"`
+		Repo  string `json:"repo"`
+	}
+	if !decode(raw, &p) {
+		return never
+	}
+	return a.readsRepo(p.Owner, p.Repo, permissions.ReposRead)
+}
+
+// pullRequestEvent reaches who reads the repository, or a ticket the pull request is linked to, which shows it.
+func pullRequestEvent(a automationAudience, raw json.RawMessage) liveCheck {
+	var p struct {
+		PR struct {
+			LinkedTicketIDs []string `json:"linked_ticket_ids"`
+		} `json:"pr"`
+	}
+	if !decode(raw, &p) {
+		return never
+	}
+	checks := []liveCheck{repoEvent(a, raw)}
+	for _, id := range p.PR.LinkedTicketIDs {
+		checks = append(checks, readsTicket(a.live, id))
+	}
+	return func(ctx context.Context) bool {
+		for _, reads := range checks {
+			if reads(ctx) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+func providerEvent(a automationAudience, raw json.RawMessage) liveCheck {
+	var p struct {
+		Repository struct {
+			Owner string `json:"owner"`
+			Name  string `json:"name"`
+		} `json:"repository"`
+	}
+	if !decode(raw, &p) {
+		return never
+	}
+	return a.readsRepo(p.Repository.Owner, p.Repository.Name, permissions.ReposRead)
+}
+
+func reviewEvent(a automationAudience, raw json.RawMessage) liveCheck {
+	var p struct {
+		Repo string `json:"repo"`
+	}
+	if !decode(raw, &p) {
+		return never
+	}
+	owner, name, _ := strings.Cut(p.Repo, "/")
+	return a.readsRepo(owner, name, permissions.ReviewsRead)
+}

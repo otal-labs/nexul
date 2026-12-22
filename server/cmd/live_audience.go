@@ -60,6 +60,10 @@ type liveAudience struct {
 	invitations *tenancy.InvitationService
 }
 
+func liveAudienceOf(svc *coreServices) liveAudience {
+	return liveAudience{access: svc.accessSvc, tickets: svc.ticketsSvc, chat: svc.chatSvc, deploy: svc.deploySvc, docs: svc.docsSvc, invitations: svc.invitationSvc}
+}
+
 // liveCheck answers whether the person on ctx may receive the frame it was prepared for.
 type liveCheck func(ctx context.Context) bool
 

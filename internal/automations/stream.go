@@ -12,6 +12,8 @@ type LogEvent struct {
 	Topic     string
 	Payload   []byte
 	CreatedAt time.Time
+	// Audience are the only people the event is about something they could read, for one that names them; never sent.
+	Audience []string
 }
 
 // Cursor is a log position, the event it stands on; zero means "from the beginning". Only the log orders two of them, by
@@ -36,6 +38,12 @@ type EventLogReader interface {
 type CursorRepo interface {
 	Get(ctx context.Context, automationID string) (cursor Cursor, ok bool, err error)
 	Set(ctx context.Context, automationID string, cursor Cursor) error
+}
+
+// EventAudience holds an event to what the automation's creator may read of its subject: it returns the payload as they
+// would be shown it, false when they may not read it at all (ADR 0095).
+type EventAudience interface {
+	Shown(ctx context.Context, creatorID string, ev LogEvent) (shown []byte, ok bool)
 }
 
 // EventScope names the workspaces an event happened in; every marks an instance-level event, reaching all of them.
