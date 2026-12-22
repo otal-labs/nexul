@@ -1,3 +1,4 @@
+import { reconnectDelay } from "@nexul/client-core/reconnectDelay";
 import type { SocketAddress } from "@nexul/client-core/socketAddress";
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
 import * as Y from "yjs";
@@ -10,9 +11,6 @@ import { parseServerFrame, type InitFrame } from "@/lib/collab/protocol";
 const REMOTE = Symbol("collab-remote");
 
 const COMMIT_INTERVAL_MS = 5000;
-const MAX_BACKOFF_MS = 30_000;
-const BASE_BACKOFF_MS = 500;
-const JITTER_MS = 250;
 
 export interface CollabProviderOptions {
   // Fixed, or resolved anew on every connect (a ticket each time; see socketAddress).
@@ -163,8 +161,7 @@ export class RelayCollabProvider {
     if (this.destroyed) return;
     this.connected = false;
     this.options.onStatus?.("disconnected");
-    const delay =
-      Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** this.attempt) + Math.random() * JITTER_MS;
+    const delay = reconnectDelay(this.attempt);
     this.attempt += 1;
     this.timer = setTimeout(() => {
       this.timer = null;

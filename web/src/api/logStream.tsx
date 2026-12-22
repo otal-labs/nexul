@@ -1,3 +1,4 @@
+import { MAX_RECONNECT_MS, reconnectDelay } from "@nexul/client-core/reconnectDelay";
 import type { AxiosError } from "axios";
 
 import { closeSocket, type LiveSocket } from "@nexul/client-core/liveSocket";
@@ -8,9 +9,6 @@ import type { ContainerLogWireLine, LogStatus } from "@/models/ContainerLog";
 
 const FIRST_TAIL = 200;
 const RECONNECT_TAIL = 20;
-const BASE_BACKOFF_MS = 500;
-const MAX_BACKOFF_MS = 30_000;
-const JITTER_MS = 250;
 
 // Streams the server refused because no runner is connected; a runner.connected frame reopens them, not a timer.
 const parked = new Set<ContainerLogStream>();
@@ -132,13 +130,13 @@ export class ContainerLogStream {
   private park(reason: string) {
     this.handlers.onStatus("offline", reason);
     parked.add(this);
-    this.timer = setTimeout(() => this.wake(), MAX_BACKOFF_MS);
+    this.timer = setTimeout(() => this.wake(), MAX_RECONNECT_MS);
   }
 
   private retry(reason: string | undefined) {
     if (this.closed) return;
     this.handlers.onStatus("offline", reason);
-    const delay = Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** this.attempt) + Math.random() * JITTER_MS;
+    const delay = reconnectDelay(this.attempt);
     this.attempt += 1;
     this.timer = setTimeout(() => this.open(), delay);
   }

@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 
+import { reconnectDelay } from "@nexul/client-core/reconnectDelay";
 import { createFrameBatch } from "@nexul/client-core/frameBatch";
 
 import { api } from "@/api/client";
@@ -13,9 +14,6 @@ import { readSessionToken, useSessionStore } from "@/stores/sessionStore";
 export const MAX_LOG_LINES = 2000;
 const FIRST_TAIL = 200;
 const RECONNECT_TAIL = 20;
-const BASE_BACKOFF_MS = 500;
-const MAX_BACKOFF_MS = 30_000;
-const JITTER_MS = 250;
 
 // ended: the container stopped writing. forbidden: the server refused this viewer, so retrying is pointless.
 export type LogStatus = "connecting" | "live" | "offline" | "ended" | "forbidden";
@@ -58,7 +56,7 @@ export const useContainerLogs = (stackId: string, service: string, enabled: bool
       const retry = (reason: string | undefined, mine: number) => {
         if (mine !== run) return;
         setLogs((prev) => ({ ...prev, status: "offline", reason }));
-        const delay = Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** attempt) + Math.random() * JITTER_MS;
+        const delay = reconnectDelay(attempt);
         attempt += 1;
         timer = setTimeout(connect, delay);
       };

@@ -1,7 +1,8 @@
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { hashKey, matchQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 
+import { createLiveReplay } from "@nexul/client-core/liveReplay";
 import { LiveEventsClient, type ServerFrame } from "@nexul/client-core/liveSocket";
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
 
@@ -35,14 +36,14 @@ const isViewersAccessChange = (client: QueryClient, frame: ServerFrame) => {
 };
 
 // Each query's definition names the topics that refresh it and how (ADR 0136); a frame reaches exactly those.
-export const dispatch = (client: QueryClient) => (frame: ServerFrame) => {
+export const dispatch = (client: QueryClient, again = false) => (frame: ServerFrame) => {
   if (isViewersAccessChange(client, frame)) {
     void client.invalidateQueries();
     return;
   }
   for (const query of liveQueries()) {
     const refresh = query.refreshes[frame.topic];
-    if (refresh) applyRefresh(client, query.key, refresh, frame.payload);
+    if (refresh) applyRefresh(client, query.key, refresh, frame.payload, again);
   }
 };
 
@@ -54,12 +55,13 @@ export const useLiveEvents = () => {
   useEffect(() => {
     if (!host) return;
     let events: LiveEventsClient | null = null;
+    const replay = createLiveReplay(client, { hashKey, matchQuery });
     const open = () => {
       const token = readSessionToken();
       if (events || !token) return;
-      // Frames sent while it was down are lost, so every open read refetches; the focus manager covers a foreground.
-      events = new LiveEventsClient(liveAddress(host), { onReconnect: () => void client.invalidateQueries() });
-      events.subscribe(dispatch(client));
+      // Frames sent while it was down are lost, so every open read refetches; the focus manager covers a foreground whose first try works.
+      events = new LiveEventsClient(liveAddress(host), { onReconnect: () => replay.follow((live) => live.invalidateQueries()) });
+      events.subscribe((frame) => replay.follow((live, again) => dispatch(live, again)(frame)));
       events.connect();
     };
     const close = () => {
@@ -78,6 +80,7 @@ export const useLiveEvents = () => {
     return () => {
       subscription.remove();
       close();
+      replay.stop();
     };
   }, [host, client]);
 };

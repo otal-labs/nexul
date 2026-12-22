@@ -237,9 +237,15 @@ as written. In particular:
   a type error: nothing would ever refresh it. It claims the listed topics
   cover every change, so it stays opt-in.
 - The socket is `LiveEventsClient` from `@nexul/client-core/liveSocket`, open
-  while the app is in front. After it reconnects every open read refetches,
-  since frames sent while it was down are lost; a return to the foreground is
-  caught up by the focus manager instead. A 4xx is never retried.
+  while the app is in front. After it reconnects, or opens only after a failed
+  try, every open read refetches, since frames sent while it was down are lost;
+  a return to the foreground is caught up by the focus manager. A 4xx is never
+  retried.
+- A frame that lands while a query it touches is being read is followed again
+  once that read answers (`client-core/liveReplay.ts`, shared with the web), or
+  the older answer would cover it. So a `patch` must hold when it is applied
+  twice: it does all its cache work through the client it is handed, and merges
+  by id instead of appending.
 - Chat message frames patch the cached thread in place (`upsertCachedMessage`,
   `markCachedMessageDeleted`, `applyCachedReaction`, declared as `patch`
   refreshes), the same as the web client; a frame that carries the message

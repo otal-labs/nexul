@@ -1,3 +1,4 @@
+import { reconnectDelay } from "@nexul/client-core/reconnectDelay";
 import type { SocketAddress } from "@nexul/client-core/socketAddress";
 
 // The reconnecting live-events socket both apps hold; each app decides when it is open and how it catches up.
@@ -21,15 +22,12 @@ export type LiveEventsHandler = (frame: ServerFrame) => void;
 
 export interface LiveEventsClientOptions {
   wsFactory?: (url: string) => LiveSocket;
-  // Fired on every open after the first, never the initial connect: frames sent while it was down are lost, so catch up.
+  // Fired on each open that follows a drop or a failed try, never a first try that works: frames sent meanwhile are lost, so catch up.
   onReconnect?: () => void;
   // Fired whenever the socket drops on its own, before the retry: a server restarting can say how far it has got.
   onDrop?: () => void;
 }
 
-const MAX_BACKOFF_MS = 30_000;
-const BASE_BACKOFF_MS = 500;
-const JITTER_MS = 250;
 
 export const parseFrame = (raw: string): ServerFrame => {
   const data = JSON.parse(raw) as unknown;
@@ -57,7 +55,7 @@ export class LiveEventsClient {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private attempt = 0;
   private closed = false;
-  private everOpened = false;
+  private missedFrames = false;
   private readonly handlers = new Set<LiveEventsHandler>();
   private readonly wsFactory: (url: string) => LiveSocket;
   private readonly onReconnect: (() => void) | undefined;
@@ -91,8 +89,8 @@ export class LiveEventsClient {
     this.socket = socket;
     socket.onopen = () => {
       this.attempt = 0;
-      if (this.everOpened) this.onReconnect?.();
-      this.everOpened = true;
+      if (this.missedFrames) this.onReconnect?.();
+      this.missedFrames = false;
     };
     socket.onmessage = (ev) => this.handleMessage(ev.data);
     // The URL may carry a ticket, so it stays out of the log; a drop is retried, so it warns.
@@ -135,7 +133,8 @@ export class LiveEventsClient {
 
   private scheduleReconnect() {
     if (this.closed) return;
-    const delay = Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** this.attempt) + Math.random() * JITTER_MS;
+    this.missedFrames = true;
+    const delay = reconnectDelay(this.attempt);
     this.attempt += 1;
     this.timer = setTimeout(() => {
       this.timer = null;
