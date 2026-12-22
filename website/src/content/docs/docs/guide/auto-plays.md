@@ -42,7 +42,7 @@ Setting the developer or tester after the ticket entered a stage counts as enter
 
 ## When a run waits or is skipped
 
-An automatic run is placed on the first computer in its person's [order](/docs/guide/paired-computers/#your-computers-in-order) that can take it. It waits rather than failing while none can, because they are offline, full, not set up or without the project, and starts once that is fixed. Its conditions, and the person's permission to see and run the play, are checked again before it starts.
+An automatic run is placed on the first computer in its person's [order](/docs/guide/paired-computers/#your-computers-in-order) that can take it. It waits rather than failing while none can, because they are offline, full, not set up or without the project, and starts once that is fixed. To have a computer that is always on, pair [a server for agents](/docs/guide/agent-server/). Its conditions, and the person's permission to see and run the play, are checked again before it starts.
 
 **Each computer takes 1 run at a time** unless its owner raises **Runs at once**, up to 5, on the computer's page. Runs side by side work best when new threads start in their own worktree.
 
