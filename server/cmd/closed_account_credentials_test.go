@@ -47,6 +47,7 @@ var credentialColumns = map[string]string{
 	"botwebhooks.token":                            "as mail_token",
 	"connect_codes.code_hash":                      "it signs its person in, and the session it makes is refused",
 	"email_reply_tokens.token_hash":                "EmailReplyTokenOwner joins the active account",
+	"preview_sessions.token_hash":                  "the Nexul session it came from must still be good and its account active, asked at each request",
 	"personal_access_tokens.previous_refresh_hash": "a refresh reads the account first",
 	"personal_access_tokens.refresh_hash":          "a refresh reads the account first",
 
