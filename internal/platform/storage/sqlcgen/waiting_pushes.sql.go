@@ -33,18 +33,28 @@ func (q *Queries) DropWaitingPushOf(ctx context.Context, arg DropWaitingPushOfPa
 }
 
 const getWaitingPush = `-- name: GetWaitingPush :one
-SELECT stack_id, ref, rule_name, deploy_id, created_at FROM waiting_pushes WHERE stack_id = ?
+SELECT w.stack_id, w.ref, w.rule_name, w.deploy_id, w.created_at, w.missed, EXISTS (
+    SELECT 1 FROM stacks s JOIN projects p ON p.id = s.project_id JOIN workspaces a ON a.id = p.workspace_id
+    WHERE s.id = w.stack_id AND a.archived_at IS NOT NULL) AS workspace_archived
+FROM waiting_pushes w WHERE w.stack_id = ?
 `
 
-func (q *Queries) GetWaitingPush(ctx context.Context, stackID string) (WaitingPush, error) {
+type GetWaitingPushRow struct {
+	WaitingPush       WaitingPush
+	WorkspaceArchived bool
+}
+
+func (q *Queries) GetWaitingPush(ctx context.Context, stackID string) (GetWaitingPushRow, error) {
 	row := q.db.QueryRowContext(ctx, getWaitingPush, stackID)
-	var i WaitingPush
+	var i GetWaitingPushRow
 	err := row.Scan(
-		&i.StackID,
-		&i.Ref,
-		&i.RuleName,
-		&i.DeployID,
-		&i.CreatedAt,
+		&i.WaitingPush.StackID,
+		&i.WaitingPush.Ref,
+		&i.WaitingPush.RuleName,
+		&i.WaitingPush.DeployID,
+		&i.WaitingPush.CreatedAt,
+		&i.WaitingPush.Missed,
+		&i.WorkspaceArchived,
 	)
 	return i, err
 }
@@ -52,7 +62,7 @@ func (q *Queries) GetWaitingPush(ctx context.Context, stackID string) (WaitingPu
 const keepWaitingPush = `-- name: KeepWaitingPush :exec
 INSERT INTO waiting_pushes (stack_id, ref, rule_name, deploy_id, created_at)
 VALUES (?, ?, ?, ?, ?)
-ON CONFLICT(stack_id) DO UPDATE SET ref = excluded.ref, rule_name = excluded.rule_name, deploy_id = excluded.deploy_id, created_at = excluded.created_at
+ON CONFLICT(stack_id) DO UPDATE SET ref = excluded.ref, rule_name = excluded.rule_name, deploy_id = excluded.deploy_id, created_at = excluded.created_at, missed = 0
 `
 
 type KeepWaitingPushParams struct {
@@ -99,4 +109,14 @@ func (q *Queries) ListWaitingPushStacks(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const missWaitingPushesInWorkspace = `-- name: MissWaitingPushesInWorkspace :exec
+UPDATE waiting_pushes SET missed = 1 WHERE stack_id IN (
+    SELECT s.id FROM stacks s JOIN projects p ON p.id = s.project_id WHERE p.workspace_id = ?)
+`
+
+func (q *Queries) MissWaitingPushesInWorkspace(ctx context.Context, workspaceID string) error {
+	_, err := q.db.ExecContext(ctx, missWaitingPushesInWorkspace, workspaceID)
+	return err
 }

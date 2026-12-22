@@ -2782,6 +2782,7 @@ type WaitingPush struct {
 	RuleName  string
 	DeployID  string
 	CreatedAt int64
+	Missed    int64
 }
 
 type WelcomeStepState struct {

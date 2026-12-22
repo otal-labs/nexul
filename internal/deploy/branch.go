@@ -11,6 +11,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
@@ -263,12 +264,18 @@ func (s *Service) deployWaitingPush(ctx context.Context, stackID string) error {
 	if err != nil {
 		return err
 	}
+	if push.WorkspaceArchived {
+		return nil
+	}
 	last, err := s.newestDeploy(ctx, stackID)
 	if err != nil {
 		return err
 	}
 	if last.ID != push.DeployID && last.Status == StatusHealthy {
 		return s.repo.DropPush(ctx, stackID)
+	}
+	if push.Missed {
+		return s.recordMissedPush(ctx, push)
 	}
 	_, err = s.Deploy(ctx, DeployRequest{StackID: stackID, Ref: push.Ref, RuleName: push.RuleName})
 	// A deploy a person started meanwhile, or one a restart left alone, ends here too; a runner that connects comes here as well.
@@ -277,6 +284,32 @@ func (s *Service) deployWaitingPush(ctx context.Context, stackID string) error {
 	}
 	logging.FromCtx(ctx).Warn("a push that waited could not be deployed", "stack_id", stackID, "ref", push.Ref, "error", err)
 	return s.repo.DropPush(ctx, stackID)
+}
+
+// recordMissedPush puts a push that waited while its workspace was archived in the stack's history as a deploy that failed
+// before it began, for a person to retry. Its commit may have been taken back and its branch deleted since: nobody listened.
+func (s *Service) recordMissedPush(ctx context.Context, push *WaitingPush) error {
+	if busy, err := s.repo.HasActive(ctx, push.StackID); err != nil || busy {
+		return err
+	}
+	stack, err := s.stacks.GetByID(ctx, push.StackID)
+	if err != nil {
+		return fmt.Errorf("record the missed push of stack %s: %w", push.StackID, err)
+	}
+	now := s.now().UTC()
+	d := &Deploy{
+		ID: ids.New(), StackID: stack.ID, ServiceID: stack.ID, Service: stack.Name, Target: stack.Machine, Ref: push.Ref, Kind: KindBuild,
+		Status: StatusPending, Strategy: stack.Strategy, RuleName: push.RuleName, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := s.repo.Create(ctx, d); err != nil {
+		return fmt.Errorf("record the missed push of stack %s: %w", push.StackID, err)
+	}
+	line := LogLine{TS: now.UnixMilli(), Text: "deploy failed: this push was waiting when the workspace was archived, and was not deployed. " +
+		"Pushes since then were not seen either. Retry deploys this commit; a new push deploys the branch as it is now"}
+	if err := s.repo.AppendLogLines(ctx, d.ID, []LogLine{line}); err != nil {
+		return fmt.Errorf("record the missed push of stack %s: %w", push.StackID, err)
+	}
+	return s.transition(ctx, d.ID, StatusFailed)
 }
 
 // deployPushBehind starts the push that waited for deployID to end, if one did.

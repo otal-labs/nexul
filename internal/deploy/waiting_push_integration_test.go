@@ -3,6 +3,7 @@ package deploy_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -168,4 +169,49 @@ func TestWaitingPush_ANewerOneReplacesItWhileNoRunnerReadsTheSecrets(t *testing.
 	readers.managers = []string{"op"}
 	require.NoError(t, r.svc.DeployWaitingPushes(t.Context()))
 	assert.Equal(t, []string{"sha3", "sha1"}, r.refs(t))
+}
+
+// TestWaitingPush_OfAnArchivedWorkspaceIsShownAndNotDeployed: what happened to its branch meanwhile was not heard.
+func TestWaitingPush_OfAnArchivedWorkspaceIsShownAndNotDeployed(t *testing.T) {
+	r := newWaitingRig(t)
+	now := time.Now()
+	archive := func(at *time.Time) {
+		require.NoError(t, r.store.Workspaces.SetArchived(t.Context(), "workspace-default", at, now))
+	}
+	archive(&now)
+	r.end(t, r.first, deploy.StatusHealthy)
+	require.NoError(t, r.svc.DeployWaitingPushes(t.Context()))
+	assert.Equal(t, []string{"sha1"}, r.refs(t), "nothing starts in an archived workspace")
+
+	archive(nil)
+	require.NoError(t, r.svc.DeployWaitingPushes(t.Context()))
+	require.Equal(t, []string{"sha2", "sha1"}, r.refs(t))
+	missed := r.newest(t)
+	assert.Equal(t, deploy.StatusFailed, missed.Status)
+	lines, err := r.svc.Log(t.Context(), missed.ID, 0)
+	require.NoError(t, err)
+	require.Len(t, lines, 1)
+	assert.Contains(t, lines[0].Text, "waiting when the workspace was archived")
+	pending, err := r.store.Outbox.Unpublished(t.Context(), 100)
+	require.NoError(t, err)
+	for _, e := range pending {
+		assert.NotEqual(t, deploy.TopicDeployRequested, e.Topic, "no runner is asked")
+	}
+	assert.Empty(t, r.waiting(t))
+	again, err := r.svc.Retry(t.Context(), missed.ID, "alice")
+	require.NoError(t, err)
+	assert.Equal(t, "sha2", again.Ref, "a person can still have it")
+}
+
+func TestWaitingPush_AfterARestoreANewPushIsDeployed(t *testing.T) {
+	r := newWaitingRig(t)
+	now := time.Now()
+	require.NoError(t, r.store.Workspaces.SetArchived(t.Context(), "workspace-default", &now, now))
+	require.NoError(t, r.store.Workspaces.SetArchived(t.Context(), "workspace-default", nil, now))
+	require.NoError(t, r.svc.DeployWaitingPushes(t.Context()))
+	assert.Equal(t, []string{"sha1"}, r.refs(t), "the deploy from before is still under way")
+	r.push(t, "sha3")
+	r.end(t, r.first, deploy.StatusHealthy)
+	assert.Equal(t, []string{"sha3", "sha1"}, r.refs(t))
+	assert.Equal(t, deploy.StatusPending, r.newest(t).Status)
 }

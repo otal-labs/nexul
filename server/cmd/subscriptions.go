@@ -227,6 +227,9 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "deploy.waiting_pushes", runner.TopicRunnerConnected, "", func(ctx context.Context, _ eventbus.Event) error {
 		return svc.deploySvc.DeployWaitingPushes(ctx)
 	}, inprocess.WithoutDedupe())
+	mustSubscribe(ctx, bus, "deploy.waiting_pushes", tenancy.TopicWorkspaceRestored, " for a push that waited meanwhile", func(ctx context.Context, _ eventbus.Event) error {
+		return svc.deploySvc.DeployWaitingPushes(ctx)
+	})
 	// A machine runner's secret check puts a changed-secret notice on the stacks it names.
 	mustSubscribe(ctx, bus, "deploy.secrets_changed", deploy.TopicRunnerSecretsChanged, "", svc.deploySvc.HandleSecretsChanged)
 	// A stack with crash tickets switched on files a ticket per crashed service, then comments on repeats and recoveries.
