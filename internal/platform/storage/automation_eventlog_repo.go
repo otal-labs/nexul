@@ -36,10 +36,10 @@ func (r *AutomationEventLogRepo) After(ctx context.Context, topics []string, cur
 	}
 	var out []automations.LogEvent
 	for _, row := range rows {
-		payload, _ := eventbus.SplitAudience(row.Payload)
+		payload, audience := eventbus.SplitAudience(row.Payload)
 		out = append(out, automations.LogEvent{
 			ID: row.ID, Topic: row.Topic, Payload: payload,
-			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
+			CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), Audience: audience,
 		})
 	}
 	return out, nil
