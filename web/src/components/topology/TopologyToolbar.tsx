@@ -71,10 +71,8 @@ const AttentionCount = ({ n, label, dot, onClick }: { n: number; label: string; 
   </button>
 );
 
-// Plain inline text, so every count sits on the same baseline whether or not a dot leads it.
-const Count = ({ n, label, dot, className }: { n: number; label: string; dot?: string; className?: string }) => (
+const Count = ({ n, label, className }: { n: number; label: string; className?: string }) => (
   <span className={cn("whitespace-nowrap", className)}>
-    {dot && <span className={cn("relative -top-px mr-1.5 inline-block size-1.5 rounded-full align-middle", dot)} aria-hidden />}
     <span className="tabular-nums text-foreground">{n}</span> {label}
   </span>
 );

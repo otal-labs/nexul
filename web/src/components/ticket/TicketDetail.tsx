@@ -110,7 +110,6 @@ export const TicketDetail = ({ ticket, workspaceId, project, layout, frameBody, 
                   value={title}
                   onValueChange={onTitleChange}
                   onBlur={confirmTitle}
-                  blurOnEnter
                   aria-label="Ticket title"
                   className={pageTitleClassFor(title)}
                 />

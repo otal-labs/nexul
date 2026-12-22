@@ -71,7 +71,6 @@ export const SetupProviderItem = ({ row, model, options, open, busy, stopping, f
             onPick={(pick) => onPick(row.provider, pick.model)}
             onOptions={(next) => onOptions(row.provider, next)}
             label={`${row.name} model`}
-            allowDefault
             mark={false}
             className="w-68"
           />

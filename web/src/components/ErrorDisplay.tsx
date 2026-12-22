@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 
 interface ErrorDisplayProps {
   error?: unknown;
-  message?: string;
   title?: string;
   className?: string;
 }
@@ -18,7 +17,7 @@ interface ErrorDisplayProps {
 // Only a failure a second attempt could fix offers one: no answer from the server, or a 5xx; a 4xx is final.
 const worthRetrying = (error: unknown) => isAxiosError(error) && retryUnlessClientError(0, error.response?.status);
 
-export const ErrorDisplay = ({ error, message, title = "Something went wrong", className }: ErrorDisplayProps) => (
+export const ErrorDisplay = ({ error, title = "Something went wrong", className }: ErrorDisplayProps) => (
   <div
     role="alert"
     className={cn("flex flex-col items-center gap-2 rounded-lg border border-border p-8 text-center", className)}
@@ -27,8 +26,7 @@ export const ErrorDisplay = ({ error, message, title = "Something went wrong", c
       <AlertTriangle className="size-5 text-destructive" aria-hidden />
     </span>
     <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-    {message != null && <p className="text-sm text-muted-foreground">{message}</p>}
-    {message == null && error != null && <p className="text-sm text-muted-foreground">{errorMessage(error)}</p>}
+    {error != null && <p className="text-sm text-muted-foreground">{errorMessage(error)}</p>}
     {worthRetrying(error) && <RetryButton />}
   </div>
 );

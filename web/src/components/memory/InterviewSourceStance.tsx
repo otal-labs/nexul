@@ -7,18 +7,16 @@ interface InterviewSourceStanceProps {
   label: string;
   value: SourceStance;
   onChange: (value: SourceStance) => void;
-  disabled?: boolean;
   size?: "xs" | "sm";
 }
 
 // Follow | Question as a segmented pair.
-export const InterviewSourceStance = ({ label, value, onChange, disabled = false, size = "xs" }: InterviewSourceStanceProps) => (
+export const InterviewSourceStance = ({ label, value, onChange, size = "xs" }: InterviewSourceStanceProps) => (
   <ToggleGroup
     type="single"
     variant="segmented"
     size="xs"
     aria-label={`Stance for ${label}`}
-    disabled={disabled}
     value={value}
     // Clicking the selected side reports it again, so a preselected default can be picked on purpose.
     onValueChange={(next) => onChange((next || value) as SourceStance)}

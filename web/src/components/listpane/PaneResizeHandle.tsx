@@ -16,8 +16,6 @@ interface PaneResizeHandleProps {
   onReset: () => void;
   /** The registered, non-inherited custom property the layout reads the width from. */
   variable: `--${string}`;
-  /** Finds the element that carries the variable when it is not the handle's parent. */
-  paneSelector?: string;
   /** Position and the breakpoint the handle shows from. */
   className: string;
 }
@@ -37,7 +35,6 @@ export const PaneResizeHandle = ({
   onCommit,
   onReset,
   variable,
-  paneSelector,
   className,
 }: PaneResizeHandleProps) => {
   const drag = useRef<Drag | null>(null);
@@ -49,7 +46,7 @@ export const PaneResizeHandle = ({
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     const handle = e.currentTarget;
-    const pane = paneSelector ? handle.closest<HTMLElement>(paneSelector) : handle.parentElement;
+    const pane = handle.parentElement;
     // Lets index.css skip re-laying out the open record's off-screen blocks until release.
     pane?.setAttribute("data-resizing", "");
     const startWidth = shownWidth(handle) || (width ?? min);

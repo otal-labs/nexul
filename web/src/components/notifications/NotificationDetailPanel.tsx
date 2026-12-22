@@ -7,20 +7,11 @@ import { DocSkeleton } from "@/components/doc/DocSkeleton";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { ApprovalNoticeDetail } from "@/components/notifications/ApprovalNoticeDetail";
 import { ComputerMoveDetail } from "@/components/notifications/ComputerMoveDetail";
-import { InterviewNoticeDetail } from "@/components/notifications/InterviewNoticeDetail";
-import { DestinationNoticeDetail } from "@/components/notifications/DestinationNoticeDetail";
 import { MemoryProposalsNoticeDetail } from "@/components/notifications/MemoryProposalsNoticeDetail";
-import { MachineNoticeDetail } from "@/components/notifications/MachineNoticeDetail";
-import { MailNoticeDetail } from "@/components/notifications/MailNoticeDetail";
 import { MeetingNoticeDetail } from "@/components/notifications/MeetingNoticeDetail";
-import { BackupsNoticeDetail } from "@/components/notifications/BackupsNoticeDetail";
-import { RunCapsNoticeDetail } from "@/components/notifications/RunCapsNoticeDetail";
-import { ConversationNoticeDetail } from "@/components/notifications/ConversationNoticeDetail";
-import { SecretFindingsNoticeDetail } from "@/components/notifications/SecretFindingsNoticeDetail";
-import { DocsMirrorNoticeDetail } from "@/components/notifications/DocsMirrorNoticeDetail";
 import { SecretsManagerNoticeDetail } from "@/components/notifications/SecretsManagerNoticeDetail";
 import { ShippedNoticeDetail } from "@/components/notifications/ShippedNoticeDetail";
-import { StackNoticeDetail } from "@/components/notifications/StackNoticeDetail";
+import { NoticeLinkDetail } from "@/components/notifications/NoticeLinkDetail";
 import { SweepNoticeDetail } from "@/components/notifications/SweepNoticeDetail";
 import { ticketPageLayout } from "@/components/ticket/ticketPageLayout";
 import { TicketSkeleton } from "@/components/ticket/TicketSkeleton";
@@ -67,21 +58,12 @@ export const NotificationDetailPanel = ({ selected }: NotificationDetailPanelPro
       </Suspense>
     )}
     {selected && selected.subject_type === SubjectType.Computer && <ComputerMoveDetail />}
-    {selected && selected.subject_type === SubjectType.Stack && <StackNoticeDetail notification={selected} />}
     {selected && selected.subject_type === SubjectType.Meeting && <MeetingNoticeDetail meetingId={selected.subject_id} />}
-    {selected && selected.subject_type === SubjectType.Interview && <InterviewNoticeDetail notification={selected} />}
     {selected && selected.subject_type === SubjectType.Sweep && <SweepNoticeDetail sweepId={selected.subject_id} />}
     {selected && selected.subject_type === SubjectType.SecretsManager && <SecretsManagerNoticeDetail notification={selected} />}
-    {selected && selected.subject_type === SubjectType.Machine && <MachineNoticeDetail notification={selected} />}
-    {selected && selected.subject_type === SubjectType.Destination && <DestinationNoticeDetail notification={selected} />}
-    {selected && selected.subject_type === SubjectType.Backups && <BackupsNoticeDetail notification={selected} />}
     {selected && selected.subject_type === SubjectType.Approval && <ApprovalNoticeDetail tokenId={selected.subject_id} />}
     {selected && selected.subject_type === SubjectType.MemoryProposals && <MemoryProposalsNoticeDetail notification={selected} />}
-    {selected && selected.subject_type === SubjectType.RunCaps && <RunCapsNoticeDetail notification={selected} />}
-    {selected && selected.subject_type === SubjectType.MailAddress && <MailNoticeDetail notification={selected} />}
     {selected && selected.subject_type === SubjectType.Shipped && <ShippedNoticeDetail notification={selected} />}
-    {selected && selected.subject_type === SubjectType.SecretFindings && <SecretFindingsNoticeDetail notification={selected} />}
-    {selected && selected.subject_type === SubjectType.DocsMirror && <DocsMirrorNoticeDetail notification={selected} />}
-    {selected && selected.subject_type === SubjectType.Conversation && <ConversationNoticeDetail notification={selected} />}
+    {selected && <NoticeLinkDetail notification={selected} />}
   </div>
 );

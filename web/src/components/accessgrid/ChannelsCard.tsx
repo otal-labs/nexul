@@ -12,12 +12,11 @@ import type { AccessGrid } from "@/models/AccessGrid";
 interface ChannelsCardProps {
   grid: AccessGrid;
   footer: ReactNode;
-  aside?: ReactNode;
   fill?: boolean;
 }
 
 // The same grid the other way round: every member sees a public channel, so a cell clears to hide it from a role, and Seen by reads the exceptions back.
-export const ChannelsCard = ({ grid, footer, aside, fill = false }: ChannelsCardProps) => {
+export const ChannelsCard = ({ grid, footer, fill = false }: ChannelsCardProps) => {
   const [query, setQuery] = useState("");
   const draft = useAccessDraft(grid);
   const needle = query.trim().toLowerCase();
@@ -43,7 +42,6 @@ export const ChannelsCard = ({ grid, footer, aside, fill = false }: ChannelsCard
       id="channels"
       title="Public channels"
       description="Every member sees a public channel. Click a role's cell to hide a channel from it. Private channels keep their own members."
-      aside={aside}
       footer={footer}
       fill={fill}
     >

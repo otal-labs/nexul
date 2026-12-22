@@ -9,13 +9,12 @@ import type { User } from "@/models/User";
 
 interface ProfileFormProps {
   user: User;
-  submitLabel: string;
   onSaved?: () => void;
   onBack?: (() => void) | undefined;
 }
 
 // The wizards' stacked form; Settings → Profile lays the same fields out as rows (ProfileSettingsForm).
-export const ProfileForm = ({ user, submitLabel, onSaved, onBack }: ProfileFormProps) => {
+export const ProfileForm = ({ user, onSaved, onBack }: ProfileFormProps) => {
   const formId = useId();
   const { form, fileInputRef, name, avatarOverrideUrl, previewSrc, avatarError, onFileChange, removeAvatar, submit } =
     useProfileForm(user, onSaved);
@@ -49,7 +48,7 @@ export const ProfileForm = ({ user, submitLabel, onSaved, onBack }: ProfileFormP
       <FormInput control={form.control} name="name" label="Display name" placeholder={user.login} className="max-w-80" />
       <WizardFooter onBack={onBack}>
         <Button type="submit" form={formId} loading={form.formState.isSubmitting}>
-          {submitLabel}
+          Continue
         </Button>
       </WizardFooter>
     </form>
