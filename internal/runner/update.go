@@ -11,11 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 )
 
 // handleUpdate applies an update frame when the runner is idle, or keeps it until its work has ended: replacing the binary
 // replaces the process, and the work with it.
-func (c *Client) handleUpdate(ctx context.Context, frame Frame) {
+func (c *Client) handleUpdate(frame Frame) {
 	defer c.contained(frame, nil)
 	if c.cfg.Version == "dev" {
 		c.log.Info("update frame ignored: dev build", "runner", c.cfg.Name)
@@ -24,7 +25,7 @@ func (c *Client) handleUpdate(ctx context.Context, frame Frame) {
 	c.mu.Lock()
 	c.pendingUpdate = &frame
 	c.mu.Unlock()
-	c.applyDeferredUpdate(ctx)
+	c.applyDeferredUpdate()
 }
 
 // jobFinished marks the runner idle once id's job sent its result frame. Guarded on id still matching the current job so a
@@ -51,8 +52,9 @@ func (c *Client) jobRunning() bool {
 	}
 }
 
-// applyDeferredUpdate applies the update that waits, once nothing runs; whatever ends work calls it.
-func (c *Client) applyDeferredUpdate(ctx context.Context) {
+// applyDeferredUpdate applies the update that waits, once nothing runs; whatever ends work calls it. One that fails goes on
+// waiting, for the next time work ends.
+func (c *Client) applyDeferredUpdate() {
 	c.updateMu.Lock()
 	defer c.updateMu.Unlock()
 	c.mu.Lock()
@@ -61,15 +63,14 @@ func (c *Client) applyDeferredUpdate(ctx context.Context) {
 		c.mu.Unlock()
 		return
 	}
-	c.pendingUpdate = nil
 	c.mu.Unlock()
-	c.applyUpdateFrame(ctx, *pending)
+	c.applyUpdateFrame(pending)
 }
 
 // applyUpdateFrame resolves the running executable and applies frame, logging the outcome; a failed update
 // leaves the runner exactly as it was, connected and running the old binary.
-func (c *Client) applyUpdateFrame(ctx context.Context, frame Frame) {
-	defer c.contained(frame, nil)
+func (c *Client) applyUpdateFrame(frame *Frame) {
+	defer c.contained(*frame, nil)
 	if frame.Sha256 == "" {
 		c.log.Warn("update has no checksum; skipping verification", "runner", c.cfg.Name, "version", frame.Version)
 	}
@@ -78,7 +79,9 @@ func (c *Client) applyUpdateFrame(ctx context.Context, frame Frame) {
 		c.log.Error("update failed: resolve executable", "runner", c.cfg.Name, "error", err)
 		return
 	}
-	newExe, err := downloadUpdate(ctx, frame, c.cfg.Credential, exe)
+	ctx, cancel := context.WithTimeout(c.life, updateTimeout)
+	defer cancel()
+	newExe, err := downloadUpdate(ctx, *frame, c.cfg.Credential, exe)
 	if err == nil {
 		err = c.replaceWith(frame, newExe, exe)
 	}
@@ -88,22 +91,27 @@ func (c *Client) applyUpdateFrame(ctx context.Context, frame Frame) {
 	// The process is replaced in place on success; reaching this line means it wasn't.
 }
 
+// updateTimeout bounds one download, which no connection bounds: a stalled one would hold up every later update.
+const updateTimeout = 15 * time.Minute
+
 // replaceWith swaps the downloaded binary in and re-execs, unless work started during the download: the update then waits
-// for it. Both locks are held to the end, so no job and no shell job starts under the swap.
-func (c *Client) replaceWith(frame Frame, newExe, exe string) error {
+// for it, and the download with it. Both locks are held to the end, so no job and no shell job starts under the swap.
+func (c *Client) replaceWith(frame *Frame, newExe, exe string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.shellMu.Lock()
 	defer c.shellMu.Unlock()
 	if c.jobRunning() || len(c.shells) > 0 {
 		c.log.Info("update deferred until the running work ends", "runner", c.cfg.Name, "version", frame.Version)
-		if c.pendingUpdate == nil {
-			c.pendingUpdate = &frame
-		}
-		_ = os.Remove(newExe) //nolint:errcheck // a leftover is overwritten by the next download
 		return nil
 	}
-	return swapAndReexec(newExe, exe)
+	if err := swapAndReexec(newExe, exe); err != nil {
+		return err
+	}
+	if c.pendingUpdate == frame {
+		c.pendingUpdate = nil
+	}
+	return nil
 }
 
 // runnerExecutableFn resolves the running binary's path; a package var so tests can point it at a temp file
@@ -129,8 +137,12 @@ func runnerExecutable() (string, error) {
 }
 
 // downloadUpdate downloads frame's binary to "<exe>.new" and verifies its checksum when frame.Sha256 is set, deleting a
-// partial or wrong download. It never touches exe.
+// partial or wrong download. One already there with that checksum is used as it is. It never touches exe.
 func downloadUpdate(ctx context.Context, frame Frame, credential, exe string) (newExe string, err error) {
+	newExe = exe + ".new"
+	if frame.Sha256 != "" && fileSum(newExe) == frame.Sha256 {
+		return newExe, nil
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, frame.URL, nil)
 	if err != nil {
 		return "", fmt.Errorf("build update request: %w", err)
@@ -147,7 +159,6 @@ func downloadUpdate(ctx context.Context, frame Frame, credential, exe string) (n
 		return "", fmt.Errorf("download update: status %d", resp.StatusCode)
 	}
 
-	newExe = exe + ".new"
 	return newExe, downloadTo(newExe, resp.Body, frame.Sha256)
 }
 
@@ -185,6 +196,20 @@ func swapBinary(newExe, exe, oldExe string) error {
 	return nil
 }
 
+// fileSum is the file's sha256 in hex, or "" when it cannot be read.
+func fileSum(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }() //nolint:errcheck // only read from
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 // downloadTo streams body to path as an executable (0755), verifying its sha256 against want when want is
 // non-empty. A write failure or checksum mismatch deletes the partial file.
 func downloadTo(path string, body io.Reader, want string) error {
@@ -194,6 +219,10 @@ func downloadTo(path string, body io.Reader, want string) error {
 	}
 	h := sha256.New()
 	_, copyErr := io.Copy(io.MultiWriter(f, h), body)
+	if copyErr == nil {
+		// Renamed over the running binary before it is on disk, a power cut would leave an empty file there.
+		copyErr = f.Sync()
+	}
 	closeErr := f.Close()
 	if copyErr != nil {
 		_ = os.Remove(path) //nolint:errcheck // best-effort: the copy error is the one to report

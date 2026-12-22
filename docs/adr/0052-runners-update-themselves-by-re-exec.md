@@ -12,7 +12,9 @@ and the host starts the new binary, because a process it started itself would si
 ending the task could no longer stop it. A runner
 mid-job defers the swap until nothing runs: no deploy, a cancelled one still stopping included, no teardown and no
 command. It looks again after the download, just before the swap, because a reconnecting runner is sent the update and its
-waiting deploys together. The bundled `instance` runner and any runner
+waiting deploys together. The update waits in the runner, not in the connection that brought it, until the swap has
+worked: a dropped connection or a failed download leaves it for the next time work ends, and a verified download put off
+that way is not fetched again. The bundled `instance` runner and any runner
 running inside a container never apply this — they follow the compose image tag instead.
 
 Rejected: refusing connections from an old runner and making the operator fix it by hand — that turns every

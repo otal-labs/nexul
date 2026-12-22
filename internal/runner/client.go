@@ -84,9 +84,11 @@ type Client struct {
 	jobDone chan struct{}
 	// stackDone is jobDone of the newest job of each stack, by slug.
 	stackDone map[string]chan struct{}
-	// pendingUpdate holds an update frame until nothing runs. updateMu is held while one is downloaded and applied.
+	// pendingUpdate holds an update frame until it has replaced the binary. updateMu is held while one is downloaded and
+	// applied, under life, which is Run's: an update must not end with the connection whose job it waited for.
 	pendingUpdate *Frame
 	updateMu      sync.Mutex
+	life          context.Context
 	// writeMu serializes writes: a websocket.Conn allows only one writer at a time.
 	writeMu sync.Mutex
 	// logsMu/logs hold the cancel of every open container log stream, keyed by stream id.
@@ -136,7 +138,7 @@ func NewClient(cfg ClientConfig) *Client {
 	if cfg.BackoffMax <= 0 {
 		cfg.BackoffMax = 30 * time.Second
 	}
-	c := &Client{cfg: cfg, log: cfg.Logger, hb: cfg.HeartbeatInterval, logs: map[string]context.CancelFunc{}, shells: map[string]context.CancelFunc{}, stackDone: map[string]chan struct{}{}, dial: (&net.Dialer{}).DialContext, findT3: findT3, findT3Desktop: findT3Desktop, dockerFacts: dockerFacts, logEvery: logFlushEvery, requestEvery: requestCountsEvery}
+	c := &Client{cfg: cfg, log: cfg.Logger, hb: cfg.HeartbeatInterval, life: context.Background(), logs: map[string]context.CancelFunc{}, shells: map[string]context.CancelFunc{}, stackDone: map[string]chan struct{}{}, dial: (&net.Dialer{}).DialContext, findT3: findT3, findT3Desktop: findT3Desktop, dockerFacts: dockerFacts, logEvery: logFlushEvery, requestEvery: requestCountsEvery}
 	c.t3 = newT3Keeper(c.t3Probe, c.restartT3, cfg.Logger)
 	c.t3.supervised = cfg.T3Supervised
 	return c
@@ -154,6 +156,7 @@ func (c *Client) Run(ctx context.Context) error {
 	ctx, stopStreams := context.WithCancel(ctx)
 	defer c.streams.Wait()
 	defer stopStreams()
+	c.life = ctx
 	c.cleanupOldBinary()
 	c.log.Info("runner starting", "runner", c.cfg.Name, "server", c.cfg.URL)
 	if c.cfg.Personal {
@@ -327,7 +330,7 @@ func (c *Client) handleFrame(streamCtx, ctx context.Context, conn *websocket.Con
 	case FrameStackTeardown:
 		c.startTeardown(ctx, conn, frame)
 	case FrameUpdate:
-		go c.handleUpdate(ctx, frame)
+		go c.handleUpdate(frame)
 	case FrameLogsRequest:
 		c.startLogs(ctx, conn, frame)
 	case FrameLogsCancel:
@@ -356,7 +359,7 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 	c.stackDone[f.StackSlug] = done
 	c.mu.Unlock()
 	run := func(job func()) {
-		c.work(ctx, "runner job", done, func() {
+		c.work("runner job", done, func() {
 			awaitJob(last)
 			job()
 		})
@@ -445,7 +448,7 @@ func (c *Client) startTeardown(ctx context.Context, conn *websocket.Conn, f Fram
 	c.jobDone = done
 	c.stackDone[f.StackSlug] = done
 	c.mu.Unlock()
-	c.work(ctx, "runner teardown", done, func() {
+	c.work("runner teardown", done, func() {
 		awaitJob(own)
 		c.teardownStack(context.WithoutCancel(ctx), conn, f)
 		awaitJob(last)
@@ -453,9 +456,9 @@ func (c *Client) startTeardown(ctx context.Context, conn *websocket.Conn, f Fram
 }
 
 // work runs fn in the background, closes done once it returned, and then applies an update that waited for it.
-func (c *Client) work(ctx context.Context, name string, done chan struct{}, fn func()) {
+func (c *Client) work(name string, done chan struct{}, fn func()) {
 	logging.Go(c.log, name, func() {
-		defer c.applyDeferredUpdate(ctx)
+		defer c.applyDeferredUpdate()
 		defer close(done)
 		fn()
 	})
