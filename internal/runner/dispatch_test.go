@@ -501,7 +501,7 @@ func TestHandler_Cancel_WhileItsCloneTokenIsRead_LeavesNothingBehind(t *testing.
 			<-looked
 			assert.Empty(t, h.Queue())
 			assert.Nil(t, c.jobSnapshot())
-			assert.Equal(t, []DeployStatusChangedEvent{{ID: "d-1", Status: DeployStatusFailed, Error: DeployErrorCancelled}}, statusEvents(t, bus))
+			assert.Equal(t, []DeployStatusChangedEvent{{ID: "d-1", Status: DeployStatusFailed, Error: DeployErrorCancelled, OldServes: true}}, statusEvents(t, bus))
 		})
 	}
 }

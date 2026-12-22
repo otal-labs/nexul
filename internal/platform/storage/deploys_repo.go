@@ -181,6 +181,13 @@ func (r *DeploysRepo) LastHealthy(ctx context.Context, stackID string) (*deploy.
 	return toDeploy(row), nil
 }
 
+func (r *DeploysRepo) SetOldServes(ctx context.Context, id string) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).SetDeployOldServes(ctx, id)
+		return affectedOne(n, err, "set that deploy %s left the old version up", id)
+	})
+}
+
 // RollbackTarget returns the healthy deploy a rollback of the stack goes back to.
 func (r *DeploysRepo) RollbackTarget(ctx context.Context, stackID string) (*deploy.Deploy, error) {
 	row, err := r.q.RollbackDeploy(ctx, nullString(stackID))

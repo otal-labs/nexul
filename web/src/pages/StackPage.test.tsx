@@ -431,7 +431,7 @@ describe("StackPage", () => {
 
       await user.click(await screen.findByRole("button", { name: "Deploy" }));
       expect(await screen.findByRole("button", { name: "Rollback" })).toBeEnabled();
-      expect(screen.getByText("Last healthy image")).toBeInTheDocument();
+      expect(screen.getByText("Back to image")).toBeInTheDocument();
       expect(screen.getAllByTitle("ghcr.io/onik/api:v1").length).toBeGreaterThan(0);
     });
 

@@ -249,7 +249,12 @@ func TestCancel_AtEveryStep_TheRecordSaysWhatServes(t *testing.T) {
 						break
 					}
 					where := fmt.Sprintf("%s, %d cancels %s at step %d, %s: recorded %s %q, after %q", name, presses, mode, at, d.hit, end.Status, end.Error, d.log[max(0, len(d.log)-4):])
+					if end.OldServes || end.Error == DeployErrorCancelled {
+						assert.True(t, end.OldServes, where)
+						assert.Equal(t, st.old, d.serving(), where)
+					}
 					if end.Status == DeployStatusHealthy {
+						assert.False(t, end.OldServes, where)
 						assert.Equal(t, st.new, d.serving(), where)
 						assert.Len(t, end.Services, len(st.up), where)
 						continue

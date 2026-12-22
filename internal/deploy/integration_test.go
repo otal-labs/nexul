@@ -444,6 +444,8 @@ func TestIntegration_RollbackOfABuiltStackBuildsTheCommitAgain(t *testing.T) {
 		ref, commit, image string
 		status             deploy.Status
 	}
+	// kept is a deploy that failed before it took the old version down, as its runner reports it.
+	const kept = deploy.Status("kept")
 	ok, failed := deploy.StatusHealthy, deploy.StatusFailed
 	for name, tc := range map[string]struct {
 		history    []past
@@ -451,15 +453,20 @@ func TestIntegration_RollbackOfABuiltStackBuildsTheCommitAgain(t *testing.T) {
 		err        error
 		says       string
 	}{
-		"after a failed deploy":                                {history: []past{{"main", v1, "", ok}, {"main", v2, "", ok}, {"main", v3, "", failed}}, ref: v2},
-		"while the newest one is up":                           {history: []past{{"main", v1, "", ok}, {"main", v2, "", ok}}, ref: v1},
-		"past the same commit deployed twice":                  {history: []past{{"main", v1, "", ok}, {"main", v2, "", ok}, {v2, v2, "", ok}}, ref: v1},
-		"again after a rollback, not to the version just left": {history: []past{{"main", v1, "", ok}, {"main", v2, "", ok}, {"main", v3, "", ok}, {v2, v2, "", ok}}, ref: v1},
-		"a push records the commit as its ref":                 {history: []past{{v1, "", "", ok}, {"main", v3, "", failed}}, ref: v1},
-		"to an image from before it had a repository":          {history: []past{{"", "", "img:1", ok}, {"main", v1, "", ok}}, image: "img:1"},
-		"an image deploy goes back to its image, as ever":      {history: []past{{"", "", "img:1", ok}, {"", "", "img:2", ok}}, image: "img:2"},
-		"nothing but the version that is up":                   {history: []past{{"main", v1, "", ok}}, err: apperrs.ErrNotFound, says: "no earlier healthy version"},
-		"a commit nobody recorded":                             {history: []past{{"main", "", "", ok}, {"main", v3, "", failed}}, err: apperrs.ErrConflict, says: "did not record its commit"},
+		"after a failed deploy":                                 {history: []past{{"main", v1, "", ok}, {"main", v2, "", ok}, {"main", v3, "", failed}}, ref: v2},
+		"while the newest one is up":                            {history: []past{{"main", v1, "", ok}, {"main", v2, "", ok}}, ref: v1},
+		"past the same commit deployed twice":                   {history: []past{{"main", v1, "", ok}, {"main", v2, "", ok}, {v2, v2, "", ok}}, ref: v1},
+		"again after a rollback, not to the version just left":  {history: []past{{"main", v1, "", ok}, {"main", v2, "", ok}, {"main", v3, "", ok}, {v2, v2, "", ok}}, ref: v1},
+		"a push records the commit as its ref":                  {history: []past{{v1, "", "", ok}, {"main", v3, "", failed}}, ref: v1},
+		"to an image from before it had a repository":           {history: []past{{"", "", "img:1", ok}, {"main", v1, "", ok}}, image: "img:1"},
+		"to the image before the one that is up":                {history: []past{{"", "", "img:1", ok}, {"", "", "img:2", ok}}, image: "img:1"},
+		"to the last healthy image after a failed deploy":       {history: []past{{"", "", "img:1", ok}, {"", "", "img:2", ok}, {"", "", "img:3", failed}}, image: "img:2"},
+		"nothing but the image that is up, deployed twice":      {history: []past{{"", "", "img:1", ok}, {"", "", "img:1", ok}}, err: apperrs.ErrNotFound, says: "no earlier healthy version"},
+		"after deploys that left the old version up":            {history: []past{{"main", v1, "", ok}, {"main", v2, "", ok}, {"main", v3, "", kept}, {"main", v3, "", kept}}, ref: v1},
+		"the same for an image":                                 {history: []past{{"", "", "img:1", ok}, {"", "", "img:2", ok}, {"", "", "img:3", kept}}, image: "img:1"},
+		"after one that took it down, and one that got nowhere": {history: []past{{"main", v1, "", ok}, {"main", v2, "", ok}, {"main", v3, "", failed}, {"main", v3, "", kept}}, ref: v2},
+		"nothing but the version that is up":                    {history: []past{{"main", v1, "", ok}}, err: apperrs.ErrNotFound, says: "no earlier healthy version"},
+		"a commit nobody recorded":                              {history: []past{{"main", "", "", ok}, {"main", v3, "", failed}}, err: apperrs.ErrConflict, says: "did not record its commit"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := openStore(t)
@@ -471,7 +478,14 @@ func TestIntegration_RollbackOfABuiltStackBuildsTheCommitAgain(t *testing.T) {
 			for i, p := range tc.history {
 				id := fmt.Sprintf("d%d", i+1)
 				when := at.Add(time.Duration(i) * time.Minute)
-				require.NoError(t, store.Deploys.Create(t.Context(), &deploy.Deploy{ID: id, StackID: "svc-1", Service: "api", Ref: p.ref, Image: p.image, Status: p.status, CreatedAt: when, UpdatedAt: when}))
+				status := p.status
+				if status == kept {
+					status = deploy.StatusRunning
+				}
+				require.NoError(t, store.Deploys.Create(t.Context(), &deploy.Deploy{ID: id, StackID: "svc-1", Service: "api", Ref: p.ref, Image: p.image, Status: status, CreatedAt: when, UpdatedAt: when}))
+				if p.status == kept {
+					require.NoError(t, svc.HandleStatusChanged(t.Context(), eventbus.Event{Payload: json.RawMessage(`{"id":"` + id + `","status":"failed","error":"cancelled","old_serves":true}`)}))
+				}
 				if p.commit != "" {
 					require.NoError(t, store.Deploys.SetCommit(t.Context(), id, p.commit))
 				}

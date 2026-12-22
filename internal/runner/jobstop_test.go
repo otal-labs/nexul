@@ -84,7 +84,7 @@ func TestCancel_TheDeployEndsAsWhatServes(t *testing.T) {
 				assert.Contains(t, log.String(), "the cancel came too late")
 			}
 			if !tt.live {
-				assert.Equal(t, DeployStatusChangedEvent{ID: "d-1", Status: DeployStatusFailed, Error: DeployErrorCancelled}, end)
+				assert.Equal(t, DeployStatusChangedEvent{ID: "d-1", Status: DeployStatusFailed, Error: DeployErrorCancelled, OldServes: true}, end)
 				assert.NotContains(t, log.String(), "too late")
 			}
 			if tt.ran != "" {

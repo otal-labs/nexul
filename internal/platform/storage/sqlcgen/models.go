@@ -491,6 +491,7 @@ type Deploy struct {
 	Address     string
 	Ref         string
 	CommitSha   string
+	OldServes   int64
 }
 
 type DeployLogLine struct {

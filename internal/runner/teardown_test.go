@@ -431,7 +431,7 @@ func TestHandler_StackDeleted_ItsDeploysEndBeforeItsTeardownIsSent(t *testing.T)
 	assert.Equal(t, Frame{Type: FrameCancel, ID: "d-running"}, *readFrame(t, peer, 2*time.Second))
 	assert.Equal(t, FrameStackTeardown, readFrame(t, peer, 2*time.Second).Type, "to the runner still stopping the deploy, not the idle one")
 	assert.ElementsMatch(t, []DeployStatusChangedEvent{
-		{ID: "d-running", Status: DeployStatusFailed, Error: DeployErrorCancelled}, {ID: "d-queued", Status: DeployStatusFailed, Error: DeployErrorCancelled},
+		{ID: "d-running", Status: DeployStatusFailed, Error: DeployErrorCancelled}, {ID: "d-queued", Status: DeployStatusFailed, Error: DeployErrorCancelled, OldServes: true},
 	}, statusEvents(t, bus))
 	var left []string
 	for _, q := range h.Queue() {

@@ -407,4 +407,6 @@ type DeployStatusChangedEvent struct {
 	Services []ObservedService `json:"services,omitempty"`
 	// ServicesPartial is that Services leaves out a container the runner could not read.
 	ServicesPartial bool `json:"services_partial,omitempty"`
+	// OldServes is that a failed deploy never took the old version down, which goes on running.
+	OldServes bool `json:"old_serves,omitempty"`
 }

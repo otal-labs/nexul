@@ -210,7 +210,7 @@ export const StackDeployButton = ({ stack, rollbackTo, image }: StackDeployButto
             {rollbackImage && (
               <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
                 <p className="min-w-0 flex-1 font-mono text-xs text-muted-foreground" title={rollbackImage}>
-                  <span className="block font-sans">Last healthy image</span>
+                  <span className="block font-sans">Back to image</span>
                   <MonoRef value={imageShortName(rollbackImage)} kind="image" title={rollbackImage} />
                 </p>
                 <RollbackButton stack={stack} target={rollbackImage} deployPending={deploy.isPending} rollback={rollback} />

@@ -32,14 +32,14 @@ SELECT COUNT(*) FROM deploys WHERE stack_id = ? AND status IN ('pending', 'runni
 SELECT * FROM deploys WHERE stack_id = ? AND +status = 'healthy' ORDER BY created_at DESC LIMIT 1;
 
 -- name: RollbackDeploy :one
--- The newest healthy deploy, or, while the last deploy to end is a healthy build, the newest from before that version was first
--- deployed: building what is up again, or going back to what was just left, is no rollback. An image deploy is its own target.
+-- The newest healthy deploy, or, while its version is up, the newest from before that version was first deployed: going to what
+-- runs, or back to what was just left, is no rollback. What is up came with the last deploy that took the one before it down.
 SELECT * FROM deploys AS d WHERE d.stack_id = sqlc.arg(stack_id) AND +d.status = 'healthy' AND d.created_at < COALESCE((
-    SELECT MIN(same.created_at) FROM deploys AS ended
-    JOIN deploys AS same ON same.stack_id = ended.stack_id AND +same.status = 'healthy' AND same.image = ''
-      AND COALESCE(NULLIF(same.commit_sha, ''), same.ref) = COALESCE(NULLIF(ended.commit_sha, ''), ended.ref)
-    WHERE ended.status = 'healthy' AND ended.image = '' AND ended.id = (
-        SELECT n.id FROM deploys AS n WHERE n.stack_id = sqlc.arg(stack_id) AND +n.status IN ('healthy', 'failed')
+    SELECT MIN(same.created_at) FROM deploys AS up
+    JOIN deploys AS same ON same.stack_id = up.stack_id AND +same.status = 'healthy'
+      AND COALESCE(NULLIF(same.image, ''), NULLIF(same.commit_sha, ''), same.ref) = COALESCE(NULLIF(up.image, ''), NULLIF(up.commit_sha, ''), up.ref)
+    WHERE up.status = 'healthy' AND up.id = (
+        SELECT n.id FROM deploys AS n WHERE n.stack_id = sqlc.arg(stack_id) AND +n.status IN ('healthy', 'failed') AND n.old_serves = 0
         ORDER BY n.created_at DESC, n.id DESC LIMIT 1)
 ), 9223372036854775807) ORDER BY d.created_at DESC, d.id DESC LIMIT 1;
 
@@ -52,6 +52,9 @@ UPDATE deploys SET status = ?, updated_at = ? WHERE id = ?;
 
 -- name: SetDeployAddress :execrows
 UPDATE deploys SET address = ?, updated_at = ? WHERE id = ?;
+
+-- name: SetDeployOldServes :execrows
+UPDATE deploys SET old_serves = 1 WHERE id = ?;
 
 -- name: SetDeployCommit :execrows
 UPDATE deploys SET commit_sha = ?, updated_at = ? WHERE id = ?;

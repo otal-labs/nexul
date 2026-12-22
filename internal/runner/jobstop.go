@@ -125,11 +125,13 @@ func (s *jobStop) endLocked(reason string) {
 }
 
 // answer is what goes out for a deploy_result: a job that was ended failed for that reason, whatever error it left, and
-// what became of a cancel that came too late is said in the deploy's log first.
+// what became of a cancel that came too late is said in the deploy's log first. One that failed before it took the old version
+// down says that too.
 func (s *jobStop) answer(result Frame) []Frame {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	failed := result.Status == DeployStatusFailed
+	result.OldServes = failed && !s.tookOver
 	if failed && s.reason != "" {
 		result.Error = s.reason
 	}

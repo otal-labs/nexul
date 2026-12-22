@@ -221,6 +221,8 @@ type DeployStatusChangedEvent struct {
 	// ServicesPartial is that Services leaves out a container the runner could not read. Runners older than it never say so,
 	// and their reports are taken as whole.
 	ServicesPartial bool `json:"services_partial,omitempty"`
+	// OldServes is that a failed deploy never took the old version down, which goes on running; unsaid by an older runner.
+	OldServes bool `json:"old_serves,omitempty"`
 }
 
 // DeployLogEvent mirrors the runner's deploy.log payload independently (ADR 0017): a batch of newline-joined

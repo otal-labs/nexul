@@ -1330,6 +1330,11 @@ func (s *Service) recordCheckout(ctx context.Context, p DeployStatusChangedEvent
 			return fmt.Errorf("set deploy %s address: %w", p.ID, err)
 		}
 	}
+	if p.OldServes {
+		if err := s.repo.SetOldServes(ctx, p.ID); err != nil {
+			return fmt.Errorf("set that deploy %s left the old version up: %w", p.ID, err)
+		}
+	}
 	return nil
 }
 
