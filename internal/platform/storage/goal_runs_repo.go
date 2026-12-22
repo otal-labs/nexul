@@ -198,6 +198,14 @@ func (r *GoalRunsRepo) GoalsOfDeveloper(ctx context.Context, userID, playID stri
 	return out, nil
 }
 
+func (r *GoalRunsRepo) WithoutYes(ctx context.Context) ([]*plays.QueueItem, error) {
+	rows, err := r.q.ListQueuedWithoutYes(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list queued goal runs without a yes: %w", err)
+	}
+	return toQueueItems(rows), nil
+}
+
 func (r *GoalRunsRepo) Due(ctx context.Context) ([]plays.DueGoalPiece, error) {
 	return dueGoalPieces(ctx, r.q, "")
 }

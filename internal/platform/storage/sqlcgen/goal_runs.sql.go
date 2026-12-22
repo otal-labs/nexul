@@ -529,6 +529,72 @@ func (q *Queries) ListQueuedOfOptIn(ctx context.Context, arg ListQueuedOfOptInPa
 	return items, nil
 }
 
+const listQueuedWithoutYes = `-- name: ListQueuedWithoutYes :many
+SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id FROM play_queue q WHERE q.goal_id != '' AND q.status = 'queued'
+  AND NOT EXISTS (SELECT 1 FROM goal_run_pieces gp WHERE gp.ticket_id = q.target_id AND gp.item_id = q.id)
+`
+
+// Runs queued for a goal's piece whose yes has ended since, or whose approval has, whenever they are next due.
+func (q *Queries) ListQueuedWithoutYes(ctx context.Context) ([]PlayQueue, error) {
+	rows, err := q.db.QueryContext(ctx, listQueuedWithoutYes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlayQueue
+	for rows.Next() {
+		var i PlayQueue
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.ProjectID,
+			&i.TargetType,
+			&i.TargetID,
+			&i.PlayID,
+			&i.PlayLabel,
+			&i.AutoPlayID,
+			&i.PersonID,
+			&i.RunOn,
+			&i.Moment,
+			&i.Via,
+			&i.Priority,
+			&i.Status,
+			&i.Reason,
+			&i.TrailID,
+			&i.QueuedAt,
+			&i.DecidedAt,
+			&i.NotBefore,
+			&i.AutomationID,
+			&i.HarnessProjectID,
+			&i.Service,
+			&i.OutageID,
+			&i.WaitingOn,
+			&i.SweepID,
+			&i.SweepPosition,
+			&i.StartBy,
+			&i.LockKey,
+			&i.Repository,
+			&i.PullRequest,
+			&i.HeadSha,
+			&i.Wake,
+			&i.HeldTo,
+			&i.DeployID,
+			&i.OwnDevice,
+			&i.GoalID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markQueueItemOfGoal = `-- name: MarkQueueItemOfGoal :exec
 UPDATE play_queue SET goal_id = ? WHERE id = ?
 `

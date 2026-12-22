@@ -135,3 +135,8 @@ JOIN plays pl ON pl.id = g.play_id
 JOIN ticket_links l ON l.target_id = g.goal_id AND l.kind = 'parent'
 JOIN tickets t ON t.id = l.ticket_id
 WHERE g.play_id = sqlc.arg(play_id) AND t.developer = sqlc.arg(person_id);
+
+-- name: ListQueuedWithoutYes :many
+-- Runs queued for a goal's piece whose yes has ended since, or whose approval has, whenever they are next due.
+SELECT * FROM play_queue q WHERE q.goal_id != '' AND q.status = 'queued'
+  AND NOT EXISTS (SELECT 1 FROM goal_run_pieces gp WHERE gp.ticket_id = q.target_id AND gp.item_id = q.id);

@@ -296,6 +296,20 @@ func TestGoalRuns_EveryYesIsTakenBack(t *testing.T) {
 	}
 }
 
+// TestGoalRuns_ARunWaitingOnAComputerIsDroppedAsItsYesEnds, not when it is next tried: until then the goal would show a yes
+// nobody holds.
+func TestGoalRuns_ARunWaitingOnAComputerIsDroppedAsItsYesEnds(t *testing.T) {
+	g := newGoalRig(t, map[string]string{"p": dev})
+	g.approve(t, dev, 5, true)
+	g.Offline(true)
+	g.dispatch(t)
+	require.Equal(t, plays.QueueQueued, g.only(t, "p").Status)
+
+	g.exec(t, `UPDATE tickets SET developer = ? WHERE id = 'p'`, tester)
+	g.dispatch(t)
+	assert.Equal(t, plays.QueueSkipped, g.only(t, "p").Status)
+}
+
 // TestGoalRuns_AYesNotYetQueuedEndsTheSameWays, while the piece is still blocked.
 func TestGoalRuns_AYesNotYetQueuedEndsTheSameWays(t *testing.T) {
 	for _, tt := range []struct {

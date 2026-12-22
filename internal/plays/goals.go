@@ -131,6 +131,8 @@ type GoalRepo interface {
 	// GoalsOfDeveloper are the goals approved with playID that have a piece userID is the developer of.
 	GoalsOfDeveloper(ctx context.Context, userID, playID string) ([]GoalChangedEvent, error)
 	Due(ctx context.Context) ([]DueGoalPiece, error)
+	// WithoutYes are the queued runs whose yes, or whose goal's approval, has ended.
+	WithoutYes(ctx context.Context) ([]*QueueItem, error)
 	// Enqueue queues it for d and spends d's agreement on it, unless d stopped being due meanwhile; false then.
 	Enqueue(ctx context.Context, it *QueueItem, d DueGoalPiece, evts ...eventbus.OutboxEvent) (bool, error)
 	// Queued reads the piece behind a queued run, ErrNotFound once no approval, or no yes, stands behind it.
@@ -476,11 +478,21 @@ func goalEvent(goalID, projectID, workspaceID string) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicGoalUpdated, Payload: GoalChangedEvent{GoalID: goalID, ProjectID: projectID, WorkspaceID: workspaceID}}
 }
 
-// queueGoalPieces queues the run of every piece that came free, each as the person who agreed to it. The dispatcher calls
+// noYes is why a goal piece's queued run is dropped.
+const noYes = "no approval of the goal, or no yes to running this piece, stands behind it any more"
+
+// queueGoalPieces drops the queued runs whose yes has ended and queues the run of every piece that came free, each as the person who agreed to it. The dispatcher calls
 // it before each pass, so whatever freed a piece, a restart included, it is found.
 func (r *Runner) queueGoalPieces(ctx context.Context) error {
 	if r.goals == nil {
 		return nil
+	}
+	ended, err := r.goals.WithoutYes(ctx)
+	if err != nil {
+		return err
+	}
+	for _, it := range ended {
+		r.logDecide(ctx, it, QueueQueued, QueueSkipped, noYes)
 	}
 	due, err := r.goals.Due(ctx)
 	if err != nil {
@@ -511,7 +523,7 @@ func (r *Runner) goalHeld(ctx context.Context, it *QueueItem) (standing, stop bo
 	}
 	p, err := r.goals.Queued(ctx, it.ID, it.TargetID)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		r.logDecide(ctx, it, QueueQueued, QueueSkipped, "no approval of the goal, or no yes to running this piece, stands behind it any more")
+		r.logDecide(ctx, it, QueueQueued, QueueSkipped, noYes)
 		return false, true
 	}
 	if err != nil {
