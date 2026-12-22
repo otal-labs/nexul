@@ -325,6 +325,17 @@ func TestStartPipeline_TakesTheRightToRunEveryPlayInIt(t *testing.T) {
 	assert.Nil(t, p.now(t))
 }
 
+// TestStartPipeline_RefusesAGateNobodyCanDecide: its role was deleted since the pipeline was saved, so the plays before it
+// would spend their tokens to reach a gate that never opens.
+func TestStartPipeline_RefusesAGateNobodyCanDecide(t *testing.T) {
+	p := newPipelineRig(t)
+	delete(p.roles, "r-lead")
+	_, err := p.Runner.StartPipeline(person(t.Context(), dev), p.pipeline.ID, "t-1", p.pipeline.Rev)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.ErrorContains(t, err, "the workspace has no role r-lead, which decides step 4; change the pipeline first")
+	assert.Nil(t, p.now(t))
+}
+
 func TestPipelineOn_NamesNoPlayTheReaderCannotSee(t *testing.T) {
 	p := newPipelineRig(t)
 	p.start(t)

@@ -25,7 +25,8 @@ ADR 0344's rule holds: an approval says what may run, an agreement says who pays
 ## Gates
 
 - **Who decides** is the holders of the role a gate names, or, when it names none, whoever may change the ticket. A role
-  deleted later opens the gate to nobody: letting more people through than it named is a person's choice.
+  deleted later opens the gate to nobody: letting more people through than it named is a person's choice. A pipeline
+  whose gate's role is already gone does not start, so no play spends tokens to reach it.
 - **Only a person's own session decides**, never a token, an agent, an automation or a view-as. There is no time limit.
 - **Sending back** names an earlier play step and takes a note. The play that runs again is handed the note, fenced.
 - A decision names the revision its person read, so two people never both decide one gate and an old page never decides the

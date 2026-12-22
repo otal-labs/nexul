@@ -192,23 +192,8 @@ func (r *Runner) StartPipeline(own identity.OwnDevice, pipelineID, ticketID stri
 	if workspaceID != p.WorkspaceID {
 		return nil, fmt.Errorf("get pipeline %s: %w", pipelineID, apperrs.ErrNotFound)
 	}
-	list, err := r.plays.List(ctx, p.WorkspaceID)
-	if err != nil {
-		return nil, fmt.Errorf("list plays: %w", err)
-	}
-	for i, s := range p.Steps {
-		if s.Kind != PipelinePlay {
-			continue
-		}
-		at := slices.IndexFunc(list, func(play *Play) bool { return play.ID == s.PlayID })
-		if at < 0 {
-			return nil, fmt.Errorf("%w: the play of step %d was deleted; change the pipeline first", apperrs.ErrInvalid, i+1)
-		}
-		play := list[at]
-		if err := r.checkPlay(ctx, actorID(ctx), play, f.ProjectID); err != nil {
-			return nil, fmt.Errorf("step %d: %w", i+1, err)
-		}
-		p.Steps[i].Name = play.Label
+	if err := r.startable(ctx, p, f.ProjectID); err != nil {
+		return nil, err
 	}
 	run := &PipelineRun{ID: ids.New(), PipelineID: p.ID, Name: p.Name, WorkspaceID: p.WorkspaceID, TicketID: ticketID, PersonID: actorID(ctx),
 		Steps: p.Steps, State: PipelineRunning, Log: []PipelineEntry{}, Rev: 1, StartedAt: r.now().UTC(), YesAt: r.now().UTC(), ReadStranger: f.Stranger}
@@ -228,6 +213,33 @@ func (r *Runner) StartPipeline(own identity.OwnDevice, pipelineID, ticketID stri
 	}
 	r.Kick()
 	return r.showRun(ctx, run)
+}
+
+// startable refuses a start that could not run to its end as things stand, before any play spends tokens, and names the
+// plays: each must be one the caller may run in the project, and each gate's role must still exist.
+func (r *Runner) startable(ctx context.Context, p *Pipeline, projectID string) error {
+	list, err := r.plays.List(ctx, p.WorkspaceID)
+	if err != nil {
+		return fmt.Errorf("list plays: %w", err)
+	}
+	for i, s := range p.Steps {
+		if s.Kind == PipelineGate {
+			if err := r.checkGate(ctx, p.WorkspaceID, s); err != nil {
+				return fmt.Errorf("%w, which decides step %d; change the pipeline first", err, i+1)
+			}
+			continue
+		}
+		at := slices.IndexFunc(list, func(play *Play) bool { return play.ID == s.PlayID })
+		if at < 0 {
+			return fmt.Errorf("%w: the play of step %d was deleted; change the pipeline first", apperrs.ErrInvalid, i+1)
+		}
+		play := list[at]
+		if err := r.checkPlay(ctx, actorID(ctx), play, projectID); err != nil {
+			return fmt.Errorf("step %d: %w", i+1, err)
+		}
+		p.Steps[i].Name = play.Label
+	}
+	return nil
 }
 
 // arrive puts run at its Step: over past the last one, waiting at a gate, or running a play that is yet to be queued. It
