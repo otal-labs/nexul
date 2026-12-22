@@ -1,6 +1,6 @@
-import { displayTitleClass } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { WelcomeLaterRow } from "@/components/welcome/WelcomeLaterRow";
+import { WizardStepTitle } from "@/components/wizard/WizardStepTitle";
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { useWelcomeFlow } from "@/hooks/useWelcomeFlow";
@@ -8,7 +8,6 @@ import { useSelectedWorkspace } from "@/hooks/WorkspaceHooks";
 import { canRunWizard } from "@/models/Access";
 import { laterTitle } from "@/models/WelcomeWizard";
 import { workspacePath } from "@/models/Workspace";
-import { cn } from "@/lib/utils";
 
 interface Exit {
   label: string;
@@ -34,7 +33,7 @@ export const WelcomeFinish = () => {
   const later = steps.filter((step) => marks[step] !== "done");
   return (
     <>
-      <h1 className={cn(displayTitleClass, "text-headline")}>{laterTitle(later.length)}</h1>
+      <WizardStepTitle title={laterTitle(later.length)} />
       {later.length === 0 && <p className="mt-2 text-muted-foreground">Everything on your list is done.</p>}
       {later.length > 0 && (
         <p className="mt-2 text-muted-foreground">

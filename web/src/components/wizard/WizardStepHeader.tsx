@@ -1,5 +1,4 @@
-import { displayTitleClass } from "@/components/PageHeader";
-import { cn } from "@/lib/utils";
+import { WizardStepTitle } from "@/components/wizard/WizardStepTitle";
 
 interface WizardStepHeaderProps {
   title: string;
@@ -9,7 +8,7 @@ interface WizardStepHeaderProps {
 // Every wizard step opens the same way: its own question as a display title, then one muted line.
 export const WizardStepHeader = ({ title, lead }: WizardStepHeaderProps) => (
   <>
-    <h1 className={cn(displayTitleClass, "text-headline")}>{title}</h1>
+    <WizardStepTitle title={title} />
     {lead && <p className="mt-2 max-w-[56ch] text-muted-foreground">{lead}</p>}
   </>
 );

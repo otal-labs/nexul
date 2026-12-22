@@ -102,7 +102,7 @@ describe("WelcomeWizardPage", () => {
     renderWizard("/wizard/welcome?step=phone");
     await userEvent.click(await screen.findByRole("button", { name: "Skip for now" }));
     expect(mocks.post).toHaveBeenCalledWith("/api/me/welcome/phone/skip");
-    expect(await screen.findByRole("heading", { name: "One thing left for later" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "One thing left for later" })).toHaveFocus();
     expect(screen.getByRole("button", { name: "Open Get the phone app" })).toBeInTheDocument();
   });
 

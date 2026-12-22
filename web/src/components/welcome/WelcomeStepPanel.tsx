@@ -1,8 +1,8 @@
 import { useState } from "react";
 
-import { displayTitleClass } from "@/components/PageHeader";
 import { WelcomeFinish } from "@/components/welcome/WelcomeFinish";
 import { WelcomeStepBody } from "@/components/welcome/WelcomeStepBody";
+import { WizardStepTitle } from "@/components/wizard/WizardStepTitle";
 import { useWelcomeFlow } from "@/hooks/useWelcomeFlow";
 import { STEP_COPY, viewIndex } from "@/models/WelcomeWizard";
 import { cn } from "@/lib/utils";
@@ -29,7 +29,7 @@ export const WelcomeStepPanel = () => {
       )}
     >
       {view === "finish" && <WelcomeFinish />}
-      {view !== "finish" && <h1 className={cn(displayTitleClass, "text-headline")}>{STEP_COPY[view].title}</h1>}
+      {view !== "finish" && <WizardStepTitle title={STEP_COPY[view].title} />}
       {view !== "finish" && <p className="mt-2 text-muted-foreground">{STEP_COPY[view].lead}</p>}
       {view !== "finish" && (
         <div className="mt-8">

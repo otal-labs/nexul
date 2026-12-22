@@ -58,14 +58,17 @@ export const GoalPieceRun = ({ goalId, goal, piece, siblings }: GoalPieceRunProp
         </button>
       )}
       {line && <span>{line}</span>}
-      {canAgree && (
-        <Button variant="outline" size="sm" className="h-7 text-xs" disabled={agree.isPending} onClick={() => agree.mutate(piece.ticket_id)}>
-          {run ? "Run again on my computer" : "Run on my computer"}
-        </Button>
-      )}
-      {canWithdraw && (
-        <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={withdraw.isPending} onClick={() => withdraw.mutate(piece.ticket_id)}>
-          Don't run it
+      {/* One button for the yes and for taking it back, so the keyboard stays on it as one becomes the other. */}
+      {(canAgree || canWithdraw) && (
+        <Button
+          variant={canAgree ? "outline" : "ghost"}
+          size="sm"
+          className="h-7 text-xs"
+          disabled={agree.isPending || withdraw.isPending}
+          onClick={() => (canAgree ? agree : withdraw).mutate(piece.ticket_id)}
+        >
+          {canAgree && (run ? "Run again on my computer" : "Run on my computer")}
+          {canWithdraw && "Don't run it"}
         </Button>
       )}
       {piece.trail_id && <TrailDetail trailId={open ? piece.trail_id : null} onClose={() => setOpen(false)} />}
