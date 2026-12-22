@@ -16,13 +16,13 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/time/rate"
 
 	"github.com/otal-labs/nexul/internal/attachments"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/ratelimit"
 )
 
 const testInstanceURL = "https://nexul.example"
@@ -302,12 +302,12 @@ func TestAdapter_OriginCheckWithoutAnInstanceURLRefusesBrowsers(t *testing.T) {
 }
 
 func TestAdapter_RateLimitsPerActor(t *testing.T) {
-	l := &limiters{byActor: map[string]*rate.Limiter{}}
+	l := ratelimit.NewKeyed(callsPerSecond, callBurst, 0)
 	for range callBurst {
-		require.Zero(t, l.wait("user-1"))
+		require.Zero(t, waitFor(l.Of("user-1")))
 	}
-	assert.Positive(t, l.wait("user-1"), "past the burst, the caller waits")
-	assert.Zero(t, l.wait("user-2"), "each actor has its own budget")
+	assert.Positive(t, waitFor(l.Of("user-1")), "past the burst, the caller waits")
+	assert.Zero(t, waitFor(l.Of("user-2")), "each actor has its own budget")
 }
 
 func TestToolErrorMessage_PartialUpdatesSayWhatApplied(t *testing.T) {
@@ -440,7 +440,7 @@ func TestToolHandler_ASignInGrant_MayNotCallAToolThatMintsACredential(t *testing
 	called := 0
 	tool := mcptool.New("thing_token_create", "Mint", "Mints.", mcptool.Hints{Local: true, MintsCredential: true},
 		func(context.Context, struct{}) (any, error) { called++; return "dep_secret", nil })
-	handler := toolHandler(tool, &limiters{byActor: map[string]*rate.Limiter{}}, nil, nil, slog.New(slog.DiscardHandler))
+	handler := toolHandler(tool, ratelimit.NewKeyed(callsPerSecond, callBurst, 0), nil, nil, slog.New(slog.DiscardHandler))
 	req := &sdk.CallToolRequest{Params: &sdk.CallToolParamsRaw{Name: tool.Name, Arguments: json.RawMessage(`{}`)}}
 
 	res, err := handler(identity.WithActor(t.Context(), identity.Actor{ID: "u1", Grant: "client-1"}), req)
@@ -550,7 +550,7 @@ func TestToolHandler_AChangingToolThatPanics_IsStillAudited(t *testing.T) {
 		mcptool.Hints{Local: true}, func(context.Context, struct{}) (any, error) { panic("tool bug") })
 	var audited []string
 	record := func(_ context.Context, name string) { audited = append(audited, name) }
-	handler := toolHandler(tool, &limiters{byActor: map[string]*rate.Limiter{}}, record, nil, slog.New(slog.DiscardHandler))
+	handler := toolHandler(tool, ratelimit.NewKeyed(callsPerSecond, callBurst, 0), record, nil, slog.New(slog.DiscardHandler))
 
 	assert.Panics(t, func() {
 		_, _ = handler(t.Context(), &sdk.CallToolRequest{Params: &sdk.CallToolParamsRaw{Name: "thing_update", Arguments: json.RawMessage(`{}`)}}) //nolint:errcheck // it panics before it returns

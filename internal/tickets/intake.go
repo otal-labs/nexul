@@ -9,11 +9,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
-
-	"golang.org/x/time/rate"
 
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -23,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/ratelimit"
 )
 
 // IntakePath is where a project's intake form is served to strangers (ADR 0300).
@@ -125,18 +123,17 @@ type IntakeDesk interface {
 	FileIntake(ctx context.Context, projectID string, sub IntakeSubmission) (string, error)
 }
 
-// intakeState is the Service's intake wiring; limits holds one limiter per form sent to since the start.
+// intakeState is the Service's intake wiring; limits is by project.
 type intakeState struct {
 	store       IntakeStore
 	desk        IntakeDesk
 	instanceURL func(context.Context) (string, error)
-	mu          sync.Mutex
-	limits      map[string]*rate.Limiter
+	limits      *ratelimit.Keyed
 }
 
 // SetIntake wires intake forms; unwired, no project has one and every address is not found.
 func (s *Service) SetIntake(store IntakeStore, desk IntakeDesk, instanceURL func(context.Context) (string, error)) {
-	s.intake = &intakeState{store: store, desk: desk, instanceURL: instanceURL, limits: map[string]*rate.Limiter{}}
+	s.intake = &intakeState{store: store, desk: desk, instanceURL: instanceURL, limits: ratelimit.NewKeyed(intakePerSecond, intakeBurst, 0)}
 }
 
 // IntakeForm reads a project's form (tickets:read).
@@ -220,7 +217,7 @@ func (s *Service) SubmitIntake(ctx context.Context, site string, sub IntakeSubmi
 	if sub, err = cleanSubmission(sub); err != nil {
 		return "", err
 	}
-	if !s.intakeAllow(f.ProjectID) {
+	if !s.intake.limits.Of(f.ProjectID).Allow() {
 		return "", fmt.Errorf("%w: this form is busy; try again in a minute", apperrs.ErrRateLimited)
 	}
 	var size int64
@@ -297,17 +294,6 @@ func intakeLine(raw, what string, maxRunes int, required bool) (string, error) {
 		return "", fmt.Errorf("%w: the %s holds characters that cannot be seen", apperrs.ErrInvalid, what)
 	}
 	return line, nil
-}
-
-func (s *Service) intakeAllow(projectID string) bool {
-	s.intake.mu.Lock()
-	defer s.intake.mu.Unlock()
-	lim, ok := s.intake.limits[projectID]
-	if !ok {
-		lim = rate.NewLimiter(intakePerSecond, intakeBurst)
-		s.intake.limits[projectID] = lim
-	}
-	return lim.Allow()
 }
 
 func (s *Service) requireIntake(ctx context.Context, projectID string, action permissions.Action) error {

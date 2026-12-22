@@ -10,11 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
-
-	"golang.org/x/time/rate"
 
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -23,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/ratelimit"
 )
 
 // Limits on what a CI report stores and how often it lands (ADR 0280); everything in a report is any contributor's text.
@@ -136,7 +134,7 @@ type CIReportStore interface {
 // SetCIReports wires report storage; unwired, no project can turn reports on and the ingest route answers 401.
 func (s *Service) SetCIReports(store CIReportStore) {
 	s.ci = store
-	s.ciLimits = map[string]*rate.Limiter{}
+	s.ciLimits = ratelimit.NewKeyed(ciReportsPerSec, ciReportBurst, 0)
 	s.ciParse = make(chan struct{}, ciParses)
 }
 
@@ -201,7 +199,7 @@ func (s *Service) ReportCI(ctx context.Context, token string, target CIReportTar
 	if err != nil {
 		return nil, fmt.Errorf("read ci report token: %w", err)
 	}
-	if !s.ciAllow(projectID) {
+	if !s.ciLimits.Of(projectID).Allow() {
 		return nil, fmt.Errorf("%w: at most %d reports a second per project", apperrs.ErrRateLimited, ciReportsPerSec)
 	}
 	at, err := reportAt(target)
@@ -236,18 +234,6 @@ func (s *Service) ReportCI(ctx context.Context, token string, target CIReportTar
 		return nil, fmt.Errorf("save ci report: %w", err)
 	}
 	return &CIReported{ID: r.ID, Tickets: len(matched)}, nil
-}
-
-// ciAllow spends one of a project's report slots, so a leaked token floods no more than its project's rows.
-func (s *Service) ciAllow(projectID string) bool {
-	s.ciMu.Lock()
-	defer s.ciMu.Unlock()
-	lim, ok := s.ciLimits[projectID]
-	if !ok {
-		lim = rate.NewLimiter(ciReportsPerSec, ciReportBurst)
-		s.ciLimits[projectID] = lim
-	}
-	return lim.Allow()
 }
 
 // parseGated parses with one of the server's ciParses slots, waiting up to ciParseWait for one, so a burst of large
@@ -577,10 +563,10 @@ func reportAt(target CIReportTarget) (CIReport, error) {
 	return r, nil
 }
 
-// ciState is the Service's CI report wiring; ciLimits holds one limiter per project that reported since the start.
+// ciState is the Service's CI report wiring.
 type ciState struct {
-	ci       CIReportStore
-	ciMu     sync.Mutex
-	ciLimits map[string]*rate.Limiter
+	ci CIReportStore
+	// ciLimits is by project, so a leaked token floods no more than its project's rows.
+	ciLimits *ratelimit.Keyed
 	ciParse  chan struct{}
 }

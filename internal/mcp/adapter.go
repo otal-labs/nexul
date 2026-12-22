@@ -15,7 +15,6 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -31,6 +30,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
+	"github.com/otal-labs/nexul/internal/platform/ratelimit"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
 
@@ -70,7 +70,7 @@ func (s server) handler(instanceURL func(context.Context) (string, error)) http.
 	if logger == nil {
 		logger = slog.Default()
 	}
-	limits := &limiters{byActor: map[string]*rate.Limiter{}}
+	limits := ratelimit.NewKeyed(callsPerSecond, callBurst, 0)
 	servers := map[mcptool.Toolset]*sdk.Server{}
 	for _, toolset := range mcptool.Toolsets {
 		servers[toolset] = s.sdkServer(toolset, limits, logger)
@@ -95,7 +95,7 @@ func (s server) handler(instanceURL func(context.Context) (string, error)) http.
 }
 
 // sdkServer is the SDK server for one toolset: the tools it allows, and every resource and prompt.
-func (s server) sdkServer(toolset mcptool.Toolset, limits *limiters, logger *slog.Logger) *sdk.Server {
+func (s server) sdkServer(toolset mcptool.Toolset, limits *ratelimit.Keyed, logger *slog.Logger) *sdk.Server {
 	srv := sdk.NewServer(&sdk.Implementation{Name: "nexul", Title: "Nexul", Version: version.Version}, &sdk.ServerOptions{
 		Instructions: s.instructions,
 		Capabilities: &sdk.ServerCapabilities{
@@ -212,7 +212,7 @@ func compact(s *jsonschema.Schema) {
 }
 
 // toolHandler runs a tool as the caller and turns every failure into an isError result the model can read.
-func toolHandler(t mcptool.Tool, limits *limiters, audit func(context.Context, string), gate Gate, logger *slog.Logger) sdk.ToolHandler {
+func toolHandler(t mcptool.Tool, limits *ratelimit.Keyed, audit func(context.Context, string), gate Gate, logger *slog.Logger) sdk.ToolHandler {
 	return func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 		traceID := logging.TraceIDFromCtx(ctx)
 		if traceID == "" {
@@ -221,7 +221,7 @@ func toolHandler(t mcptool.Tool, limits *limiters, audit func(context.Context, s
 		}
 		actor, _ := identity.ActorFromCtx(ctx)
 		log := logger.With("trace_id", traceID, "tool", t.Name, "actor", actor.ID)
-		if wait := limits.wait(actor.ID); wait > 0 {
+		if wait := waitFor(limits.Of(actor.ID)); wait > 0 {
 			log.Warn("mcp tool call rate limited")
 			return errorResult(fmt.Sprintf("Too many tool calls; retry in %s.", wait.Round(time.Second))), nil
 		}
@@ -411,21 +411,8 @@ func setCacheable(_ context.Context, req sdk.Request, c *sdk.Cacheable) {
 	c.CacheScope = "private"
 }
 
-// limiters holds one token bucket per actor; single-tenant, so the map is bounded by the instance's accounts.
-type limiters struct {
-	mu      sync.Mutex
-	byActor map[string]*rate.Limiter
-}
-
-// wait returns zero when the call may run now, otherwise how long until it could.
-func (l *limiters) wait(actorID string) time.Duration {
-	l.mu.Lock()
-	lim, ok := l.byActor[actorID]
-	if !ok {
-		lim = rate.NewLimiter(callsPerSecond, callBurst)
-		l.byActor[actorID] = lim
-	}
-	l.mu.Unlock()
+// waitFor returns zero when the call may run now, otherwise how long until it could.
+func waitFor(lim *rate.Limiter) time.Duration {
 	r := lim.Reserve()
 	delay := r.Delay()
 	if delay == 0 {

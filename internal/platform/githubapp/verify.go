@@ -43,35 +43,51 @@ func VerifyCheck(ctx context.Context, hc *http.Client, apiBase, check, clientID,
 }
 
 // verifySlug uses the public /apps/{slug} endpoint, which also reports the app's client_id.
-func verifySlug(ctx context.Context, hc *http.Client, apiBase, clientID, slug string) (err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+"/apps/"+url.PathEscape(slug), nil)
+func verifySlug(ctx context.Context, hc *http.Client, apiBase, clientID, slug string) error {
+	status, found, err := lookUp(ctx, hc, apiBase+"/apps/"+url.PathEscape(slug), "")
 	if err != nil {
-		return fmt.Errorf("build apps request: %w", err)
+		return err
+	}
+	if status == http.StatusNotFound {
+		return fmt.Errorf("%w: no GitHub App with slug %q — it is the name in your app's URL (github.com/apps/<slug>)", apperrs.ErrInvalid, slug)
+	}
+	if status != http.StatusOK {
+		return fmt.Errorf("github apps lookup: status %d", status)
+	}
+	if found != "" && found != clientID {
+		return fmt.Errorf("%w: GitHub App %q has client ID %s, not %s — check you copied the ID from the same app", apperrs.ErrInvalid, slug, found, clientID)
+	}
+	return nil
+}
+
+// lookUp asks GitHub for the App at address, as the App itself when jwt is set, and returns the answer's status and, when
+// it is 200, the App's client ID.
+func lookUp(ctx context.Context, hc *http.Client, address, jwt string) (status int, clientID string, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return 0, "", fmt.Errorf("build app request: %w", err)
+	}
+	if jwt != "" {
+		req.Header.Set("Authorization", "Bearer "+jwt)
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	resp, err := hc.Do(req)
 	if err != nil {
-		return fmt.Errorf("reach github: %w", err)
+		return 0, "", fmt.Errorf("reach github: %w", err)
 	}
 	defer func() {
 		err = errors.Join(err, resp.Body.Close())
 	}()
-	if resp.StatusCode == http.StatusNotFound {
-		return fmt.Errorf("%w: no GitHub App with slug %q — it is the name in your app's URL (github.com/apps/<slug>)", apperrs.ErrInvalid, slug)
-	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("github apps lookup: status %d", resp.StatusCode)
+		return resp.StatusCode, "", nil
 	}
 	var app struct {
 		ClientID string `json:"client_id"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&app); err != nil {
-		return fmt.Errorf("decode github app: %w", err)
+		return 0, "", fmt.Errorf("decode github app: %w", err)
 	}
-	if app.ClientID != "" && app.ClientID != clientID {
-		return fmt.Errorf("%w: GitHub App %q has client ID %s, not %s — check you copied the ID from the same app", apperrs.ErrInvalid, slug, app.ClientID, clientID)
-	}
-	return nil
+	return http.StatusOK, app.ClientID, nil
 }
 
 // verifySecret checks a throwaway token via /applications/{client_id}/token: 401 means bad client credentials, 404 means the credentials were accepted and the token merely unknown.
