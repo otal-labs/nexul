@@ -39,7 +39,7 @@ func TestClient_startJob_StartsThoughTheCancelledJobLeftAChildHoldingItsOutput(t
 	exec := &fakeExecutor{buildFn: func(ctx context.Context, req DeployRequestedEvent, _ func(Frame)) {
 		started <- req.ID
 		if req.ID == "d-1" {
-			err := runStoppable(ctx, 200*time.Millisecond, "", discardLog, "sh", "-c", "setsid sleep 60 & echo $! > "+pidFile+"; wait")
+			err := runStoppable(ctx, 200*time.Millisecond, "", discardLog, "sh", "-c", "setsid sh -c 'echo $$ > "+pidFile+"; exec sleep 60' & wait")
 			assert.ErrorIs(t, err, context.Canceled)
 		}
 	}}
