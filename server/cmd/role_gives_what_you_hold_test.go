@@ -123,6 +123,12 @@ func TestRoles_WhoseRulesOpenMoreThanTheLinksCreatorHoldsNow_AdmitNobody(t *test
 
 	f.rule(t, "machine", "m-1", toHR, access.StateFallback, permissions.MachinesShell)
 	require.ErrorIs(t, open(), apperrs.ErrNotFound)
+	const why = "whoever made it no longer holds machines:shell on a machine, which a rule of its roles allows"
+	list, err := f.svc.invitationSvc.List(as(uOwner), uOwner)
+	require.NoError(t, err)
+	require.Len(t, list.Invitations, 1)
+	assert.Equal(t, why, list.Invitations[0].Stopped, "who manages the link is told what is missing, never where")
+	require.ErrorContains(t, f.svc.invitationSvc.Send(as(uOwner), uOwner, link.Invitation.ID, link.URL[strings.LastIndex(link.URL, "#")+1:], "sam@example.com"), why)
 }
 
 // Taking a role away hands back what its rules deny, so it takes holding that; deleting the role takes it from everyone.
@@ -187,6 +193,8 @@ func TestRoles_WhoseRulesActOnWhatTheGiverCannotSee_AreNotGiven(t *testing.T) {
 			_, err = f.db.Exec(`INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at, updated_at, private) VALUES ('ch-1', ?, 'channel', 'ops', ?, 1, 1, 1)`, wsDefault, uOwner)
 			require.NoError(t, err)
 			require.NoError(t, f.store.Access.SetRole(t.Context(), tc.kind, tc.id, roleQuiet, grant(string(tc.acts)), nil))
+			_, err = f.db.Exec(`INSERT INTO conversation_participants (conversation_id, user_id, created_at) VALUES ('ch-1', ?, 1)`, uOwner)
+			require.NoError(t, err)
 			give := f.doors(f.hr, roleQuiet)["to a member"]
 			_, err = f.db.Exec(tc.hide)
 			require.NoError(t, err)
@@ -207,7 +215,7 @@ func TestStatements_GivingARoleCostsTheSameAtAnyNumberOfRules(t *testing.T) {
 		act          permissions.Action
 	}{
 		{"project", `INSERT INTO projects (id, name, prefix, position, workspace_id, created_at, updated_at) VALUES (?1, ?1, ?1, 50 + ?2, '` + wsDefault + `', 1, 1)`, permissions.ProjectsOpen},
-		{"doc", `INSERT INTO docs (id, project_id, title, body, version, created_at, updated_at) VALUES (?1, '` + pGeneral + `', ?1, '{"type":"doc","content":[]}', 1, 1, 1 + ?2)`, permissions.DocsRead},
+		{"doc", `INSERT INTO docs (id, project_id, folder_id, title, body, version, created_at, updated_at) VALUES (?1, '` + pGeneral + `', (SELECT id FROM doc_folders WHERE project_id = '` + pGeneral + `' AND is_default = 1), ?1, '{"type":"doc","content":[]}', 1, 1, 1 + ?2)`, permissions.DocsRead},
 		{"folder", `INSERT INTO doc_folders (id, project_id, name, created_at, updated_at) VALUES (?1, '` + pGeneral + `', ?1, 1, 1 + ?2)`, permissions.DocsRead},
 		{"stack", `INSERT INTO stacks (id, project_id, name, slug, machine, strategy, created_at, updated_at) VALUES (?1, '` + pGeneral + `', ?1, ?1, '', 'compose', 1, 1 + ?2)`, permissions.StacksRead},
 		{"play", `INSERT INTO plays (id, workspace_id, label, type, created_at, updated_at) VALUES (?1, '` + wsDefault + `', ?1, 'ticket', 1, 1 + ?2)`, permissions.PlaysRead},

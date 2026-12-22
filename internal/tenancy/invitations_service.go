@@ -293,12 +293,15 @@ func (s *InvitationService) whyStopped(ctx context.Context, invitation *Invitati
 	if invitation.CreatorInactive {
 		return "the account that made it is not active", nil
 	}
-	err := s.requireHeldInstanceAreas(ctx, invitation.InvitedBy, invitation.Grants)
+	err := s.requireRolesHeld(ctx, invitation.InvitedBy, invitation.Grants)
 	if err == nil {
 		return "", nil
 	}
 	if lacks, ok := errors.AsType[permissions.NotHeldError](err); ok {
 		return fmt.Sprintf("whoever made it no longer holds %s, which its roles give", strings.ReplaceAll(lacks.Missing.String(), ",", ", ")), nil
+	}
+	if rule, ok := errors.AsType[permissions.RuleNotHeldError](err); ok {
+		return fmt.Sprintf("whoever made it no longer holds %s on %s, which a rule of its roles allows", rule.Action, rule.On), nil
 	}
 	if errors.Is(err, apperrs.ErrForbidden) {
 		return "whoever made it no longer holds everything its roles give", nil

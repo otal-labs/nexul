@@ -6,7 +6,6 @@ import (
 	"maps"
 	"slices"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -37,13 +36,13 @@ func (s *Service) RequireRoleRules(ctx context.Context, actorID, workspaceID str
 func opensNoMore(rules []*Overwrite, taking bool, holds holdsOn) error {
 	for _, r := range rules {
 		if a, missing := firstMissing(r.Allow, r.ResourceType, r.ResourceID, holds); missing {
-			return fmt.Errorf("%w: a rule of this role allows %s on %s, and you don't hold it there", apperrs.ErrForbidden, a, oneOf(r.ResourceType))
+			return permissions.RuleNotHeldError{Action: a, On: oneOf(r.ResourceType)}
 		}
 		if !taking {
 			continue
 		}
 		if a, missing := firstMissing(r.Deny, r.ResourceType, r.ResourceID, holds); missing {
-			return fmt.Errorf("%w: a rule of this role denies %s on %s, and you don't hold it there", apperrs.ErrForbidden, a, oneOf(r.ResourceType))
+			return permissions.RuleNotHeldError{Action: a, On: oneOf(r.ResourceType), Denies: true}
 		}
 	}
 	return nil

@@ -75,6 +75,24 @@ func (e NotHeldError) Error() string {
 
 func (e NotHeldError) Unwrap() error { return apperrs.ErrForbidden }
 
+// RuleNotHeldError refuses giving or taking a role over one of its rules: the action, and the kind of thing the rule is
+// on, never the thing.
+type RuleNotHeldError struct {
+	Action Action
+	On     string
+	Denies bool
+}
+
+func (e RuleNotHeldError) Error() string {
+	verb := "allows"
+	if e.Denies {
+		verb = "denies"
+	}
+	return fmt.Sprintf("%s: a rule of this role %s %s on %s, and you don't hold it there", apperrs.ErrForbidden, verb, e.Action, e.On)
+}
+
+func (e RuleNotHeldError) Unwrap() error { return apperrs.ErrForbidden }
+
 // DocReach is what a doc list filters by in SQL: the projects an action holds in, and the folders and docs that turn it.
 type DocReach struct {
 	ProjectIDs     []string
