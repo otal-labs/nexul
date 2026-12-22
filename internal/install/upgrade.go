@@ -127,10 +127,12 @@ const (
 	previousSuffix = ".previous"
 	// goingBackSuffix is what that file is renamed to once the upgrade has decided to go back to it.
 	goingBackSuffix = ".going-back"
-	// unconfirmed follows the release on the record of a server left for a person to put right. An installer that reads
-	// the very release it is told to install there calls the server already done, and released ones never look further.
-	unconfirmed = " (unconfirmed)"
 )
+
+// unconfirmed is how the record of a server left for a person to put right names its release: without the v. An installer
+// that reads there the very release it is told to install calls the server already done, and released ones never look
+// further. They repeat it in the command they advise, which takes a release either way.
+func unconfirmed(release string) string { return strings.TrimPrefix(release, "v") }
 
 // goBackWithin bounds how long after its first start an upgrade that was cut short still goes back by itself. Past it
 // people may have worked on the new release, and going back would take what they wrote out of service.
@@ -254,8 +256,8 @@ func (h *Host) serverAlready(ctx context.Context, u Unit) (string, error) {
 // A server that answers as the binary in place only lacked its record. One on its way back goes all the way back. For
 // any other it reports resumed: u names the release before, and the upgrade is made again over the one cut short.
 func (h *Host) settleServer(ctx context.Context, u *Unit) (resumed bool, err error) {
-	if recorded, ok := strings.CutSuffix(u.Version, unconfirmed); ok {
-		u.Version, u.Pending = recorded, true
+	if u.Version != "" && u.Version[0] >= '0' && u.Version[0] <= '9' {
+		u.Version, u.Pending = "v"+u.Version, true
 	}
 	kept, goingBack := u.Exec+previousSuffix, false
 	if fileExists(u.Exec + goingBackSuffix) {
@@ -464,9 +466,13 @@ func (h *Host) rollBack(ctx context.Context, u Unit, cause error) error {
 
 // byHand says how to go back to from when the upgrade could not do it itself, and makes the record one that lets it.
 func (h *Host) byHand(ctx context.Context, u Unit, from string) string {
-	advice := fmt.Sprintf("To go back, copy the newest snapshot in %s over the database and run nexul upgrade --version %s (see the Upgrade guide)",
-		filepath.Join(filepath.Dir(u.Env["NEXUL_DB_PATH"]), "backups"), from)
-	u.Version = cmp.Or(h.binaryVersion(ctx, u.Exec), from) + unconfirmed
+	dbPath, own := u.Env["NEXUL_DB_PATH"], ""
+	if u.User != "" { // root's copy would be read-only to the server
+		own = fmt.Sprintf(", run chown %s:%s %s", u.User, u.User, dbPath)
+	}
+	advice := fmt.Sprintf("To go back, copy the newest snapshot in %s over the database%s and run nexul upgrade --version %s (see the Upgrade guide)",
+		filepath.Join(filepath.Dir(dbPath), "backups"), own, from)
+	u.Version = unconfirmed(cmp.Or(h.binaryVersion(ctx, u.Exec), from))
 	if err := h.saveUnit(u); err != nil {
 		return fmt.Sprintf("%s. That command may answer \"already\", because the server's record could not be written: %v", advice, err)
 	}

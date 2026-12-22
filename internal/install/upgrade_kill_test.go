@@ -370,13 +370,13 @@ func TestUpgrade_RunAgainLongAfterItWasCutShort_DoesNotGoBackByItself(t *testing
 			_, err := m.upgrade()
 
 			require.ErrorContains(t, err, "did not go back to v0.2.0 by itself")
-			require.ErrorContains(t, err, "nexul upgrade --version v0.2.0")
+			require.ErrorContains(t, err, "run chown nexul:nexul "+m.db+" and run nexul upgrade --version v0.2.0", "root's copy is read-only to the server")
 			assert.Empty(t, m.exec.callsTo(m.server.Exec+" rollback"))
 			assert.Equal(t, "migrated", readFile(t, m.db))
 			assert.Equal(t, oldServer, readFile(t, m.server.Exec+suffix))
 			u, err := m.loadUnit(m.server.Name)
 			require.NoError(t, err)
-			assert.Equal(t, "v0.2.1 (unconfirmed)", u.Version, "a released installer told to install v0.2.0 answers \"already\" to a record that says v0.2.0")
+			assert.Equal(t, "0.2.1", u.Version, "a released installer told to install v0.2.0 answers \"already\" to a record that says v0.2.0")
 		})
 	}
 }
@@ -441,7 +441,7 @@ func TestUpgrade_WentBackToAServerThatIsDownToo_CanBeMadeAgainByHand(t *testing.
 	require.ErrorContains(t, err, "Went back to v0.2.1-beta.1")
 	u, err := m.loadUnit(m.server.Name)
 	require.NoError(t, err)
-	require.Equal(t, "v0.2.1-beta.1 (unconfirmed)", u.Version)
+	require.Equal(t, "0.2.1-beta.1", u.Version)
 
 	require.NoError(t, os.WriteFile(m.db, []byte("used on the beta"), 0o600))
 	withVersion(t, "v0.2.1-beta.1")

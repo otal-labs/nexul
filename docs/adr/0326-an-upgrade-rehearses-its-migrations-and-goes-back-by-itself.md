@@ -78,7 +78,7 @@ error says how to do it by hand, and the binary before is kept. The same hour ho
 unless the release before can open the database: then it was put back already, and only the binary is missing. An
 install that ends with a server answering forgets both files, so no later upgrade takes up an old one.
 
-Wherever the error sends a person to do it by hand, the server's record gets ` (unconfirmed)` after the release in place.
+Wherever the error sends a person to do it by hand, the server's record names the release in place without its `v`.
 An installer told to install the release its record names calls the server already done, and the ones released before
 this look no further.
 
