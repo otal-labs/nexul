@@ -5,11 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { DocListRow } from "@/components/doc/DocListRow";
+import { useDocRunStates } from "@/hooks/TrailHooks";
 import type { DocListItem } from "@/models/Doc";
 import { usePlayRunStore } from "@/stores/playRunStore";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() }, errorMessage: vi.fn() }));
-vi.mock("@/hooks/useDocRowActions", () => ({ useDocRowActions: () => ({}) }));
 vi.mock("@/hooks/useWorkspacePath", () => ({ useWorkspacePath: () => (path: string) => path }));
 
 const doc = (id: string): DocListItem => ({
@@ -36,13 +36,19 @@ const mockApi = (active: Record<string, string>) =>
     return { data: [] };
   });
 
+// The pane reads every row's run in one go and hands each its own.
+const Row = ({ doc }: { doc: DocListItem }) => {
+  const [state] = useDocRunStates("p-1", [doc.id]);
+  return <DocListRow doc={doc} projectToken="p" selected={false} menuOf={() => ({})} runState={state} ago="now" />;
+};
+
 const renderRow = (d: DocListItem) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <ul>
-          <DocListRow doc={d} projectToken="p" selected={false} />
+          <Row doc={d} />
         </ul>
       </MemoryRouter>
     </QueryClientProvider>,

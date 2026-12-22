@@ -1,4 +1,5 @@
 import { useState, type ComponentProps } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -55,10 +56,17 @@ const docs = [
   doc("EP07", "2026-01-04T09:00:00Z", "2026-01-04T09:00:00Z"),
 ];
 
+// The rows' menu actions, set up here for the whole list, need a client; nothing in these tests runs one.
+const client = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
+
 // The page owns the search, which it shares with the overview.
 const Pane = (props: Omit<ComponentProps<typeof DocsListPane>, "search" | "onSearch">) => {
   const [search, setSearch] = useState("");
-  return <DocsListPane {...props} search={search} onSearch={setSearch} />;
+  return (
+    <QueryClientProvider client={client}>
+      <DocsListPane {...props} search={search} onSearch={setSearch} />
+    </QueryClientProvider>
+  );
 };
 
 const pick = async (item: "Last edited" | "Created" | "Show archived") => {

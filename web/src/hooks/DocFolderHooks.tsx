@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -113,17 +114,17 @@ export const useMoveDoc = () =>
 // Moving a doc into a published folder publishes it, so the move asks first and names the doc's public address.
 export const useMoveDocAsking = () => {
   const client = useQueryClient();
-  const move = useMoveDoc();
+  const { mutate: move } = useMoveDoc();
   const { open: confirm } = useConfirmationDialog();
-  return async (input: { id: string; folderId: string }) => {
+  return useCallback(async (input: { id: string; folderId: string }) => {
     const target = client
       .getQueriesData<DocFolder[]>({ queryKey: [getDocFoldersKey] })
       .flatMap(([, list]) => list ?? [])
       .find((f) => f.id === input.folderId);
     const site = target?.public;
     if (site && !(await confirm({ title: "Make this doc public?", message: `${target.name} is published, so this makes the doc public at ${sitePath(site)}${input.id}.`, confirmLabel: "Move and publish" }))) return;
-    move.mutate(input);
-  };
+    move(input);
+  }, [client, move, confirm]);
 };
 
 interface FolderPayload {

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 
 import { useFormDialog } from "@/hooks/useFormDialog";
 import { PanelEntityContext } from "@/hooks/usePanelEntity";
@@ -10,7 +10,7 @@ import { loadPermissionsPanel } from "@/utils/loadAccessDialogs";
 // Opens the permissions panel on a doc, folder, play, project or stack, on target (a targetKey) when named; rules are held until Save.
 export const usePermissionsDialog = () => {
   const { open } = useFormDialog();
-  return async (entity: PanelEntity, target?: string) => {
+  return useCallback(async (entity: PanelEntity, target?: string) => {
     const { PermissionsPanel, PermissionsPanelHeader } = await loadPermissionsPanel();
     const store = createPermissionPanelStore(target ?? null);
     const scoped = (children: ReactNode) => (
@@ -29,5 +29,5 @@ export const usePermissionsDialog = () => {
       skipAutoFocus: true,
       dialogClassName: "h-[min(46rem,calc(100dvh-4rem))] sm:max-w-4xl",
     });
-  };
+  }, [open]);
 };
