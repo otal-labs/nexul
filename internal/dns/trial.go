@@ -279,7 +279,7 @@ func (s *Service) RevertDueTrials(ctx context.Context) (time.Duration, error) {
 			errs = append(errs, fmt.Errorf("revert trial %s: %w", t.ID, err))
 		}
 	}
-	next, ok, err := s.repo.NextTrialDeadline(ctx)
+	next, ok, err := s.repo.NextTrialDeadline(ctx, now)
 	if err != nil {
 		return trialRetry, errors.Join(append(errs, fmt.Errorf("next trial deadline: %w", err))...)
 	}
@@ -455,7 +455,8 @@ func (s *Service) openTrialFor(ctx context.Context, gatewayID, exposureID string
 }
 
 // revertNow reverts a pending trial at once, for a delete of what it made: what existed before is put back, as at the
-// deadline, and the audit row says what went. A trial whose revert is already under way refuses the delete.
+// deadline, and the audit row says what went. A trial whose revert is already under way refuses the delete. One that
+// fails half way is handed to the revert loop at once, whatever became of the request.
 func (s *Service) revertNow(ctx context.Context, t *Trial) error {
 	if t == nil {
 		return nil
@@ -471,7 +472,10 @@ func (s *Service) revertNow(ctx context.Context, t *Trial) error {
 		return fmt.Errorf("%w: this change on trial was kept or reverted a moment ago; read it again", apperrs.ErrConflict)
 	}
 	t.State = TrialReverting
-	return s.revertTrial(ctx, t)
+	if err := s.revertTrial(ctx, t); err != nil {
+		return errors.Join(err, s.repo.BringTrialForward(context.WithoutCancel(ctx), t.ID, s.now().UTC()))
+	}
+	return nil
 }
 
 func latest(a, b time.Time) time.Time {

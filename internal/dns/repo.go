@@ -91,8 +91,11 @@ type Repo interface {
 	DueTrials(ctx context.Context, now time.Time) ([]*Trial, error)
 	// ListTrialsToShow returns the open trials and those whose revert failed, soonest deadline first.
 	ListTrialsToShow(ctx context.Context) ([]*Trial, error)
-	// NextTrialDeadline returns the soonest pending deadline; ok is false when nothing is pending.
-	NextTrialDeadline(ctx context.Context) (at time.Time, ok bool, err error)
+	// NextTrialDeadline returns the soonest deadline of a pending trial, or of one reverting that is not due at now yet;
+	// ok is false when there is none.
+	NextTrialDeadline(ctx context.Context, now time.Time) (at time.Time, ok bool, err error)
+	// BringTrialForward makes a reverting trial due at now, so the revert loop, which the write wakes, carries it on.
+	BringTrialForward(ctx context.Context, id string, now time.Time) error
 	// ClaimTrial moves a due pending trial to reverting, the one decision between a confirm and a revert; false when a
 	// confirm or another revert got there first.
 	ClaimTrial(ctx context.Context, trialID string, now time.Time) (bool, error)

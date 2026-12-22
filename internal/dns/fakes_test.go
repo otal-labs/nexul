@@ -964,9 +964,11 @@ func (f *fakeRepo) DueTrials(context.Context, time.Time) ([]*Trial, error) { ret
 
 func (f *fakeRepo) ListTrialsToShow(context.Context) ([]*Trial, error) { return nil, nil }
 
-func (f *fakeRepo) NextTrialDeadline(context.Context) (time.Time, bool, error) {
+func (f *fakeRepo) NextTrialDeadline(context.Context, time.Time) (time.Time, bool, error) {
 	return time.Time{}, false, nil
 }
+
+func (f *fakeRepo) BringTrialForward(context.Context, string, time.Time) error { return nil }
 
 func (f *fakeRepo) ClaimTrial(context.Context, string, time.Time) (bool, error) { return false, nil }
 

@@ -152,7 +152,7 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 		}},
 		{"dns trial reverts", TrialWrites, nil, func(ctx context.Context, s *Store) {
 			_, _ = s.DNS.DueTrials(ctx, now)
-			_, _, _ = s.DNS.NextTrialDeadline(ctx)
+			_, _, _ = s.DNS.NextTrialDeadline(ctx, now)
 		}},
 		{"calendar reminders", ReminderWrites, nil, func(ctx context.Context, s *Store) {
 			_, _ = s.Meetings.RemindersDue(ctx, now)

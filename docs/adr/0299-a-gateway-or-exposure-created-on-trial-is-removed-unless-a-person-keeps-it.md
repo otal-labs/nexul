@@ -44,7 +44,9 @@ setting's window, and Nexul removes what it created unless a person keeps it in 
   trials lets exposure work skip the slot and the trial reads, as on a server without the feature.
 - **One decision between confirm and revert.** The revert claims the trial (`pending` → `reverting`) before deleting
   anything; a confirm succeeds only from `pending`. A revert that fails part-way stays `reverting` and is retried
-  every 30 seconds, so the stored state never says kept for a change that went.
+  every 30 seconds, so the stored state never says kept for a change that went. A person's delete claims the trial
+  before its deadline; when it fails half way the trial is made due at once, so the loop carries it on, and one a
+  restart cut off is carried on at its deadline.
 - **Nothing retries forever.** A revert still failing an hour past its deadline ends the trial as `failed`. Its audit
   row says what was removed, what is still there and the provider's last answer, and a gateway it left stays closed
   to new exposures, because its stack may already be gone. A failed trial stays in the banner with what it left until

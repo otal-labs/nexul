@@ -25,6 +25,20 @@ func (q *Queries) AddTrialRemoved(ctx context.Context, arg AddTrialRemovedParams
 	return err
 }
 
+const bringTrialForward = `-- name: BringTrialForward :exec
+UPDATE dns_trials SET deadline = ?1 WHERE id = ?2 AND state = 'reverting' AND deadline > ?1
+`
+
+type BringTrialForwardParams struct {
+	Now int64
+	ID  string
+}
+
+func (q *Queries) BringTrialForward(ctx context.Context, arg BringTrialForwardParams) error {
+	_, err := q.db.ExecContext(ctx, bringTrialForward, arg.Now, arg.ID)
+	return err
+}
+
 const claimTrial = `-- name: ClaimTrial :execrows
 UPDATE dns_trials SET state = 'reverting' WHERE id = ? AND state = 'pending' AND deadline <= ?
 `
@@ -919,11 +933,12 @@ func (q *Queries) ListTunnels(ctx context.Context) ([]DnsTunnel, error) {
 }
 
 const nextTrialDeadline = `-- name: NextTrialDeadline :one
-SELECT CAST(COALESCE(MIN(deadline), 0) AS INTEGER) FROM dns_trials WHERE state = 'pending'
+SELECT CAST(COALESCE(MIN(deadline), 0) AS INTEGER) FROM dns_trials WHERE state = 'pending' OR (state = 'reverting' AND deadline > ?)
 `
 
-func (q *Queries) NextTrialDeadline(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, nextTrialDeadline)
+// A revert a delete began early and a restart cut off waits for its deadline; one already due failed, and is retried by the loop's own pause.
+func (q *Queries) NextTrialDeadline(ctx context.Context, deadline int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, nextTrialDeadline, deadline)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
