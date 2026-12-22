@@ -10,6 +10,7 @@ import { forgetAccount } from "@/lib/forgetAccount";
 import { useChatDraftStore } from "@/stores/chatDraftStore";
 import { useDeviceArrivalStore } from "@/stores/deviceArrivalStore";
 import { useViewAsStore } from "@/stores/viewAsStore";
+import { useVoiceCallStore } from "@/stores/voiceCallStore";
 import { providerLabel } from "@/models/User";
 import type {
   BootstrapResponse,
@@ -261,6 +262,8 @@ export const useLogout = (to = "/") => {
         useViewAsStore.getState().exit();
         client.clear();
       }
+      // Before the session goes, so the server still accepts the leave.
+      await useVoiceCallStore.getState().leave();
       return api.delete("/api/auth/sessions/current");
     }),
     onSettled: () => {

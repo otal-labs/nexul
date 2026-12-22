@@ -29,7 +29,8 @@ export type VoiceCallStore = {
   /** The stage hidden behind one row, until the call ends. */
   stageCollapsed: boolean;
   join: (conversationId: string, channelName: string) => Promise<void>;
-  leave: () => void;
+  /** Hangs up at once; settles when the server has been told. */
+  leave: () => Promise<void>;
   clearLeftAlone: (conversationId: string) => void;
   retry: () => void;
   toggleMic: () => void;
@@ -49,9 +50,9 @@ const stopAloneTimer = () => {
 };
 
 // Best-effort teardown: tell the server immediately instead of ghosting until the next presence poll.
-const disconnectRoom = (room: Room | null, conversationId: string | null) => {
-  room?.disconnect();
-  if (conversationId) void requires("none", api.post(`/api/voice/${conversationId}/leave`)).catch(() => undefined);
+const disconnectRoom = async (room: Room | null, conversationId: string | null) => {
+  void room?.disconnect();
+  if (conversationId) await requires("none", api.post(`/api/voice/${conversationId}/leave`)).catch(() => undefined);
 };
 
 export const useVoiceCallStore = create<VoiceCallStore>((set, get) => ({
@@ -73,7 +74,7 @@ export const useVoiceCallStore = create<VoiceCallStore>((set, get) => ({
     if (alreadyOn && (prev.status === "connected" || prev.status === "connecting")) return;
     const seq = ++joinSeq;
     stopAloneTimer();
-    disconnectRoom(prev.room, prev.room ? prev.activeConversationId : null);
+    void disconnectRoom(prev.room, prev.room ? prev.activeConversationId : null);
     set({ activeConversationId: conversationId, activeChannelName: channelName, leftAlone: null, status: "connecting", connectedAt: null, room: null, error: undefined, stageCollapsed: false });
     try {
       const [{ data }, livekit] = await Promise.all([
@@ -93,7 +94,7 @@ export const useVoiceCallStore = create<VoiceCallStore>((set, get) => ({
         }
         aloneTimer ??= setTimeout(() => {
           const reason = `You left ${channelName} after ${ALONE_LEAVE_MINUTES} minutes alone in the call.`;
-          get().leave();
+          void get().leave();
           set({ leftAlone: { conversationId, reason } });
           toast(reason);
         }, ALONE_LEAVE_MINUTES * 60_000);
@@ -120,9 +121,11 @@ export const useVoiceCallStore = create<VoiceCallStore>((set, get) => ({
         room.disconnect();
         return;
       }
+      // Held before the microphone prompt, so leaving while it is still open hangs up too.
+      set({ room });
       if (!useJoinMutedStore.getState().joinMuted) await room.localParticipant.setMicrophoneEnabled(true).catch(() => undefined);
+      if (seq !== joinSeq) return;
       set({
-        room,
         status: "connected",
         connectedAt: Date.now(),
         micEnabled: room.localParticipant.isMicrophoneEnabled,
@@ -140,7 +143,7 @@ export const useVoiceCallStore = create<VoiceCallStore>((set, get) => ({
     joinSeq++;
     stopAloneTimer();
     const { room, activeConversationId } = get();
-    disconnectRoom(room, activeConversationId);
+    const told = disconnectRoom(room, activeConversationId);
     set({
       activeConversationId: null,
       status: "idle",
@@ -152,6 +155,7 @@ export const useVoiceCallStore = create<VoiceCallStore>((set, get) => ({
       screenShareEnabled: false,
       stageCollapsed: false,
     });
+    return told;
   },
 
   clearLeftAlone: (conversationId) => {

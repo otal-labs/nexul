@@ -7,7 +7,7 @@ import { serverFailureMessage } from "@nexul/client-core/serverFailure";
 import { isTimeout } from "@/api/timedOut";
 import { forgetAccount } from "@/lib/forgetAccount";
 import { queryClient } from "@/lib/queryClient";
-import { useSessionStore } from "@/stores/sessionStore";
+import { signedInElsewhere, useSessionStore } from "@/stores/sessionStore";
 import { currentSetupPass, useSetupPassStore } from "@/stores/setupPassStore";
 import { type ServerStart, useServerUpdateStore } from "@/stores/serverUpdateStore";
 import { useViewAsStore } from "@/stores/viewAsStore";
@@ -37,11 +37,16 @@ export const resolveWSBase = () =>
 export const api = axios.create({ baseURL: API_BASE_URL, allowAbsoluteUrls: false });
 
 // Before the first user exists there is no session; the setup pass stands in for it.
+const bearer = (): string | undefined => {
+  const token = useSessionStore.getState().token ?? currentSetupPass();
+  return token ? `Bearer ${token}` : undefined;
+};
+
 api.interceptors.request.use((config) => {
   // axios waits for ever by default; a call that names its own deadline keeps it.
   config.timeout ||= requestTimeoutMs(config.url ?? "");
-  const token = useSessionStore.getState().token ?? currentSetupPass();
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  const authorization = bearer();
+  if (authorization) config.headers.Authorization = authorization;
   const viewing = useViewAsStore.getState().target;
   if (viewing) {
     config.headers["X-View-As-User"] = viewing.userId;
@@ -50,9 +55,10 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-const redirectToLogin = () => {
+// A tab left behind by a sign-in in another one starts over in that session, which only a load reads from storage.
+const leaveAccount = () => {
   if (window.location.pathname !== "/login") {
-    window.location.assign("/login");
+    window.location.assign(signedInElsewhere() ? "/" : "/login");
   }
 };
 
@@ -68,6 +74,8 @@ api.interceptors.response.use(
       toast.error(`Stopped viewing as ${viewing.name}: ${errorMessage(error)}`);
       return Promise.reject(error);
     }
+    // Refused for a session this tab has since left, so it says nothing about the one it is in.
+    if (error.response?.status === 401 && error.config?.headers.Authorization !== bearer()) return Promise.reject(error);
     if (error.response?.status === 401 && !useSessionStore.getState().token && useSetupPassStore.getState().token) {
       // A refused pass (expired, or a user now exists) sends setup back to the code screen, not to /login.
       useSetupPassStore.getState().clear();
@@ -75,7 +83,7 @@ api.interceptors.response.use(
     }
     if (error.response?.status === 401) {
       forgetAccount(queryClient);
-      redirectToLogin();
+      leaveAccount();
     }
     return Promise.reject(error);
   },

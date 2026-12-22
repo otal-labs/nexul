@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import type { Room } from "livekit-client";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { toast } from "sonner";
@@ -21,6 +22,7 @@ import { useHiddenThreadStore } from "@/stores/hiddenThreadStore";
 import { usePinnedDocStore } from "@/stores/pinnedDocStore";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useViewAsStore } from "@/stores/viewAsStore";
+import { useVoiceCallStore } from "@/stores/voiceCallStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { followFrame, isStale, seeded } from "@/test/followFrame";
 
@@ -139,6 +141,31 @@ describe("the auth follower", () => {
 });
 
 describe("useLogout", () => {
+  it("hangs up the call and tells the server while the session can still say so", async () => {
+    const order: string[] = [];
+    vi.mocked(api.post).mockImplementation(async (url) => {
+      order.push(url);
+      return { data: {} };
+    });
+    vi.mocked(api.delete).mockImplementation(async (url) => {
+      order.push(url);
+      return { data: {} };
+    });
+    const disconnect = vi.fn();
+    useVoiceCallStore.setState({ activeConversationId: "c-1", status: "connected", room: { disconnect } as unknown as Room, micEnabled: true });
+    useSessionStore.getState().login("tok-alice");
+    const { result } = renderHook(() => useLogout(), {
+      wrapper: ({ children }: { children: ReactNode }) => <MemoryRouter>{wrapper({ children })}</MemoryRouter>,
+    });
+
+    act(() => result.current.mutate());
+
+    await waitFor(() => expect(useSessionStore.getState().isLoggedIn).toBe(false));
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(useVoiceCallStore.getState()).toMatchObject({ room: null, status: "idle", micEnabled: false });
+    expect(order).toEqual(["/api/voice/c-1/leave", "/api/auth/sessions/current"]);
+  });
+
   it("leaves none of the account's reads, workspace or sidebar state for the next sign-in in the tab, even when the session delete fails", async () => {
     vi.mocked(api.delete).mockRejectedValue(new Error("offline"));
     const client = new QueryClient();

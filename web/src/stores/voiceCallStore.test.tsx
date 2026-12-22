@@ -133,7 +133,7 @@ describe("voiceCallStore", () => {
     vi.mocked(api.post).mockResolvedValue({ data: { ws_url: "wss://lk", token: "tok" } });
     await useVoiceCallStore.getState().join("c1", "huddle");
 
-    useVoiceCallStore.getState().leave();
+    void useVoiceCallStore.getState().leave();
 
     const s = useVoiceCallStore.getState();
     expect(disconnect).toHaveBeenCalled();
@@ -142,6 +142,26 @@ describe("voiceCallStore", () => {
     expect(s.activeConversationId).toBeNull();
     expect(s.room).toBeNull();
     expect(s.connectedAt).toBeNull();
+  });
+
+  it("leaving while the microphone prompt is still open hangs up, and answering it later does not bring the call back", async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: { ws_url: "wss://lk", token: "tok" } });
+    let prompted = () => {};
+    const asked = new Promise<void>((resolve) => (prompted = resolve));
+    let allow = () => {};
+    setMicrophoneEnabled.mockImplementationOnce(() => {
+      prompted();
+      return new Promise<void>((resolve) => (allow = resolve));
+    });
+    const joining = useVoiceCallStore.getState().join("c1", "huddle");
+    await asked;
+
+    void useVoiceCallStore.getState().leave();
+    expect(disconnect).toHaveBeenCalled();
+    allow();
+    await joining;
+
+    expect(useVoiceCallStore.getState()).toMatchObject({ status: "idle", room: null, activeConversationId: null });
   });
 
   it("an unexpected disconnect resets state and toasts", async () => {
