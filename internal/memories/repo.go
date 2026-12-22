@@ -25,6 +25,8 @@ type Repo interface {
 	// GetByProjectKind returns a project's memory of a special kind, or ErrNotFound.
 	GetByProjectKind(ctx context.Context, projectID, kind string) (*Memory, error)
 	ListByWorkspace(ctx context.Context, workspaceID string) ([]*Memory, error)
+	// ListTitles is ListByWorkspace with no more of each memory than its project, titles and times, for a search by name.
+	ListTitles(ctx context.Context, workspaceID string) ([]*Memory, error)
 	ListByProject(ctx context.Context, projectID string) ([]*Memory, error)
 	// PageByProject reads one window of a project's memories, oldest first, and how many it has.
 	PageByProject(ctx context.Context, projectID string, w paging.Window) ([]*Memory, int, error)

@@ -168,6 +168,21 @@ func (r *MemoriesRepo) ListByWorkspace(ctx context.Context, workspaceID string) 
 	return readMemories(rows, func(row sqlcgen.ListMemoriesByWorkspaceRow) (sqlcgen.Memory, any) { return row.Memory, row.LastReadAt })
 }
 
+// ListTitles reads what a search by name needs of each memory in workspaceID, never its text.
+func (r *MemoriesRepo) ListTitles(ctx context.Context, workspaceID string) ([]*memories.Memory, error) {
+	rows, err := r.q.ListMemoryTitles(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list memory titles for workspace %s: %w", workspaceID, err)
+	}
+	out := make([]*memories.Memory, 0, len(rows))
+	for _, row := range rows {
+		m := &memories.Memory{ID: row.ID, WorkspaceID: workspaceID, ProjectID: row.ProjectID.String, Title: row.Title, UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC()}
+		m.SetPublished(int(row.PublishedVersion), "", time.Time{}, memories.PublishedCopy{Title: row.PublishedTitle})
+		out = append(out, m)
+	}
+	return out, nil
+}
+
 func (r *MemoriesRepo) ListByProject(ctx context.Context, projectID string) ([]*memories.Memory, error) {
 	rows, err := r.q.ListMemoriesByProject(ctx, nullString(projectID))
 	if err != nil {

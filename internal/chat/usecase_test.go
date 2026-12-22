@@ -310,6 +310,10 @@ func (f *fakeRepo) ListConversationsForUser(_ context.Context, workspaceID, user
 	return out, nil
 }
 
+func (f *fakeRepo) ListChannels(ctx context.Context, workspaceID string) ([]*Conversation, error) {
+	return f.ListConversationsForUser(ctx, workspaceID, "", KindChannel)
+}
+
 func (f *fakeRepo) ListMemberConversationsForUser(ctx context.Context, workspaceID, userID string) ([]*Conversation, error) {
 	all, err := f.ListConversationsForUser(ctx, workspaceID, userID)
 	return slices.DeleteFunc(all, func(c *Conversation) bool { return c.Kind == KindDocThread || c.Kind == KindTicketThread }), err

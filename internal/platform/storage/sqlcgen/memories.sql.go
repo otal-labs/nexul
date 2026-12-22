@@ -457,6 +457,49 @@ func (q *Queries) ListMemoriesPage(ctx context.Context, arg ListMemoriesPagePara
 	return items, nil
 }
 
+const listMemoryTitles = `-- name: ListMemoryTitles :many
+SELECT id, project_id, title, updated_at, published_version, published_title FROM memories WHERE workspace_id = ?
+`
+
+type ListMemoryTitlesRow struct {
+	ID               string
+	ProjectID        sql.NullString
+	Title            string
+	UpdatedAt        int64
+	PublishedVersion int64
+	PublishedTitle   string
+}
+
+func (q *Queries) ListMemoryTitles(ctx context.Context, workspaceID string) ([]ListMemoryTitlesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMemoryTitles, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMemoryTitlesRow
+	for rows.Next() {
+		var i ListMemoryTitlesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Title,
+			&i.UpdatedAt,
+			&i.PublishedVersion,
+			&i.PublishedTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMemoryVersionNumbers = `-- name: ListMemoryVersionNumbers :many
 SELECT version FROM memory_versions WHERE memory_id = ? ORDER BY version
 `

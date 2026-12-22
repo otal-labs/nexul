@@ -625,6 +625,20 @@ func (s *Service) lists(ctx context.Context, workspaceID, userID string) (worksp
 	return workspaceID, userID, s.require(ctx, workspaceID, permissions.Member)
 }
 
+// ListChannels is the text channels of ListConversations, read without the person's threads, which number as many as
+// the tickets they joined.
+func (s *Service) ListChannels(ctx context.Context, workspaceID, userID string) ([]*Conversation, error) {
+	workspaceID, userID, err := s.lists(ctx, workspaceID, userID)
+	if err != nil {
+		return nil, err
+	}
+	cs, err := s.repo.ListChannels(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list channels for user %s: %w", userID, err)
+	}
+	return s.listed(ctx, userID, cs)
+}
+
 // PageConversations is one window of ListConversations. Doc and ticket threads, which grow with the workspace's docs
 // and the tickets a person joins, are decided by access in SQL; the rest, sized by the team, are checked row by row
 // before paging so the total counts what the pages hold (ADR 0140). kinds, when any are named, narrow both.

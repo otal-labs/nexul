@@ -207,6 +207,15 @@ func (s *Service) getChecked(ctx context.Context, id string, action permissions.
 // List returns the memories of a workspace's projects the caller may read, ordered by project then creation; the
 // page groups them by project. A project the caller cannot read is left out rather than failing the list.
 func (s *Service) List(ctx context.Context, workspaceID string) ([]*Memory, error) {
+	return s.listFrom(ctx, workspaceID, s.repo.ListByWorkspace)
+}
+
+// Titles is List without what each memory says, for a search by name.
+func (s *Service) Titles(ctx context.Context, workspaceID string) ([]*Memory, error) {
+	return s.listFrom(ctx, workspaceID, s.repo.ListTitles)
+}
+
+func (s *Service) listFrom(ctx context.Context, workspaceID string, read func(context.Context, string) ([]*Memory, error)) ([]*Memory, error) {
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
 		return nil, fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
@@ -214,7 +223,7 @@ func (s *Service) List(ctx context.Context, workspaceID string) ([]*Memory, erro
 	if err := s.require(ctx, workspaceID, permissions.Member); err != nil {
 		return nil, err
 	}
-	ms, err := s.repo.ListByWorkspace(ctx, workspaceID)
+	ms, err := read(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list memories for workspace %s: %w", workspaceID, err)
 	}

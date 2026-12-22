@@ -83,6 +83,10 @@ func (f *fakeRepo) GetByID(_ context.Context, id string) (*Memory, error) {
 	return &cp, nil
 }
 
+func (f *fakeRepo) ListTitles(ctx context.Context, workspaceID string) ([]*Memory, error) {
+	return f.ListByWorkspace(ctx, workspaceID)
+}
+
 func (f *fakeRepo) ListByWorkspace(_ context.Context, workspaceID string) ([]*Memory, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

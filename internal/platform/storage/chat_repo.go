@@ -243,6 +243,22 @@ func (r *ChatRepo) ListConversationsForUser(ctx context.Context, workspaceID, us
 	return out, nil
 }
 
+// ListChannels reads every text channel of a workspace, private ones included, with who is in each.
+func (r *ChatRepo) ListChannels(ctx context.Context, workspaceID string) ([]*chat.Conversation, error) {
+	rows, err := r.q.ListChannelsInWorkspace(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list channels of workspace %s: %w", workspaceID, err)
+	}
+	out := make([]*chat.Conversation, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toConversation(row))
+	}
+	if err := r.attachParticipants(ctx, out); err != nil {
+		return nil, fmt.Errorf("attach participants: %w", err)
+	}
+	return out, nil
+}
+
 // ListMemberConversationsForUser is ListConversationsForUser without its doc and ticket threads.
 func (r *ChatRepo) ListMemberConversationsForUser(ctx context.Context, workspaceID, userID string) ([]*chat.Conversation, error) {
 	rows, err := r.q.ListMemberConversationsForUser(ctx, sqlcgen.ListMemberConversationsForUserParams{UserID: userID, WorkspaceID: workspaceID})

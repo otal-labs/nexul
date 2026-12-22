@@ -75,6 +75,9 @@ LEFT JOIN tickets t ON t.id = c.ticket_id
 WHERE sqlc.arg(every_kind) OR c.kind IN (SELECT value FROM json_each(sqlc.arg(kinds)))
 ORDER BY c.created_at;
 
+-- name: ListChannelsInWorkspace :many
+SELECT * FROM conversations WHERE workspace_id = ? AND kind = 'channel' ORDER BY created_at;
+
 -- name: ListMemberConversationsForUser :many
 -- ListConversationsForUser without doc and ticket threads, which a paged list decides by access in SQL (ADR 0140).
 WITH listed AS (
