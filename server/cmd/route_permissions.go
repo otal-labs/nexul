@@ -547,6 +547,9 @@ var routePermissions = map[string][]string{
 // consentRoutes are the acts that mean a person decided: each serves only that person signed in to their own web or
 // phone session, and refuses every token, grant, automation, integration and view-as (consent_routes_test.go).
 var consentRoutes = []string{
+	"DELETE /api/plays/cases/{caseID}",
+	"PATCH /api/plays/cases/{caseID}",
+	"POST /api/plays/case-runs/{runID}/stop",
 	"POST /api/tickets/{id}/visual/approve",
 	"DELETE /api/visual/baselines/{id}",
 	"DELETE /api/auth/github-link",

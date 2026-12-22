@@ -17,6 +17,7 @@ instructions, and a command's exit code says pass or fail.
   ticket is fenced as one. The rules of a test come last and win: push nothing, open nothing, write to nobody.
 - **The command is the case's own.** A ticket has no test command, so the person saving gives one. It runs on the computer
   of whoever presses, so saving takes a person's own session (ADR 0309).
+  What a person saved, only a person puts away, brings back, deletes or stops, by the same session.
 - **Only a press spends tokens.** Running takes `plays:run` and a person's own session. The call names the versions, which is
   the number of runs the person was shown; no schedule, edit, event, agent or automation starts one, and none is repeated.
   It runs on the person's own computers, never a shared one. A play that is off, or excluded from the project, runs none.
