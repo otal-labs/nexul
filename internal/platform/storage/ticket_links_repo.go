@@ -130,6 +130,9 @@ func insertTicketLink(ctx context.Context, q *sqlcgen.Queries, link tickets.Tick
 		}
 	}
 	if link.Kind == tickets.LinkParent {
+		if err := inOneProject(ctx, q, link.TicketID, link.TargetID); err != nil {
+			return err
+		}
 		n, err := q.InsertTicketParent(ctx, sqlcgen.InsertTicketParentParams{
 			TicketID: link.TicketID, TargetID: nullString(link.TargetID), CreatedAt: link.CreatedAt.Unix(),
 		})

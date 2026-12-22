@@ -114,6 +114,14 @@ ON CONFLICT (ticket_id, label) DO NOTHING RETURNING label;
 -- name: DeleteTicketLabelsIn :exec
 DELETE FROM ticket_labels WHERE ticket_id = sqlc.arg(ticket_id) AND label IN (SELECT value FROM json_each(sqlc.arg(labels)));
 
+-- name: ListTicketLinksToMerge :many
+-- The links others hold on the ticket and its own blockers, but for those with the survivor itself, save that it is a sub-ticket.
+SELECT l.ticket_id, l.kind, l.target_id, EXISTS (SELECT 1 FROM ticket_links p WHERE p.kind = 'parent' AND p.ticket_id = sqlc.arg(into_id)) AS into_is_nested
+FROM ticket_links l
+WHERE (l.target_id = sqlc.arg(ticket_id) AND (l.ticket_id != sqlc.arg(into_id) OR l.kind = 'parent'))
+   OR (l.ticket_id = sqlc.arg(ticket_id) AND l.kind = 'blocked_by' AND l.target_id != sqlc.arg(into_id))
+ORDER BY l.created_at, l.ticket_id, l.kind, l.target_id;
+
 -- name: TicketsShareProject :one
 SELECT COUNT(*) FROM tickets a JOIN tickets b ON b.project_id IS a.project_id WHERE a.id = sqlc.arg(a) AND b.id = sqlc.arg(b);
 

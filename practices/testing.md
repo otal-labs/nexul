@@ -326,6 +326,7 @@ skipped and lint errors do not.
 | Requests one live frame or one phone session sends | `web/src/hooks/liveRequests.test.tsx`, `native/src/hooks/requestCounts.test.tsx` |
 | `client-core/` lint, tests and coverage | the web job: `bun run lint` covers the folder, and vitest runs its tests and counts its code toward the 80% gate; each app's typecheck compiles what it imports |
 | A phone query cached until pushed names a topic, and its topics and payload fields exist in the catalog | `bun run typecheck` in `native/`, through the `@ts-expect-error` cases in `native/src/lib/liveQuery.test.ts` |
+| Writes on tickets, boards, merges, releases, claims, intake and asks that start at one moment end as they would one after another in some order | `server/cmd/overlap_property_test.go` |
 | A catalog topic reaches exactly the phone queries that declare it | the per-topic table test in `native/src/hooks/useLiveEvents.test.tsx` |
 | Phone icons import by path; the SDK's event types import as types only | `no-restricted-imports` in `native/eslint.config.js` |
 | Web text sizes come from the type scale, no component writes its own focus ring, and no `Button` takes a `disabled:opacity-` class | `no-restricted-syntax` in `web/eslint.config.js` |

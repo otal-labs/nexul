@@ -91,12 +91,15 @@ func (r *TicketsRepo) DismissMerge(ctx context.Context, ticketID string, evts ..
 }
 
 // Merge folds plan.TicketID into plan.IntoID in one transaction: its thread, files, evidence, pull requests, branches,
-// labels, crash and error-group ties and the planned links move; it closes in its project's first done column; and the
+// labels, crash and error-group ties and links move; it closes in its project's first done column; and the
 // record keeps what moved.
 func (r *TicketsRepo) Merge(ctx context.Context, plan tickets.MergePlan, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		if err := notMerged(ctx, q, plan.TicketID, plan.IntoID); err != nil {
+			return err
+		}
+		if err := inOneProject(ctx, q, plan.TicketID, plan.IntoID); err != nil {
 			return err
 		}
 		mv := &mergeMoved{}
@@ -235,21 +238,42 @@ func mergeDevelopment(ctx context.Context, _ *sql.Tx, q *sqlcgen.Queries, plan t
 	return err
 }
 
+// mergeLinks re-points the links others hold on the ticket, and its own blockers, to the survivor, leaving any that would
+// block a ticket on itself or close a blocker cycle; a sub-ticket survivor cannot take sub-tickets, which go one level deep.
 func mergeLinks(ctx context.Context, _ *sql.Tx, q *sqlcgen.Queries, plan tickets.MergePlan, mv *mergeMoved) error {
-	for _, m := range plan.Links {
-		cycle, err := closesBlockerCycle(ctx, q, m.To)
+	rows, err := q.ListTicketLinksToMerge(ctx, sqlcgen.ListTicketLinksToMergeParams{TicketID: nullString(plan.TicketID), IntoID: plan.IntoID})
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(rows, func(l sqlcgen.ListTicketLinksToMergeRow) bool {
+		return l.Kind == string(tickets.LinkParent) && l.IntoIsNested
+	}) {
+		refs, err := refsOf(ctx, q, []string{plan.TicketID, plan.IntoID})
+		return errors.Join(fmt.Errorf("%w: %q is a sub-ticket and cannot take %q's sub-tickets; detach them first", apperrs.ErrConflict, refs[plan.IntoID].Title, refs[plan.TicketID].Title), err)
+	}
+	for _, l := range rows {
+		from := tickets.TicketLink{TicketID: l.TicketID, Kind: tickets.LinkKind(l.Kind), TargetID: l.TargetID.String}
+		to := from
+		to.CreatedAt = plan.At
+		if from.TicketID == plan.TicketID {
+			to.TicketID = plan.IntoID
+		}
+		if from.TargetID == plan.TicketID {
+			to.TargetID = plan.IntoID
+		}
+		cycle, err := closesBlockerCycle(ctx, q, to)
 		if err != nil {
 			return err
 		}
 		if cycle {
 			continue
 		}
-		n, err := q.RepointTicketLink(ctx, repoint(m.From, m.To))
+		n, err := q.RepointTicketLink(ctx, repoint(from, to))
 		if err != nil {
 			return err
 		}
 		if n == 1 {
-			mv.Links = append(mv.Links, m)
+			mv.Links = append(mv.Links, tickets.LinkMove{From: from, To: to})
 		}
 	}
 	return nil
@@ -337,6 +361,15 @@ func closeMerged(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, plan ticke
 	}
 	mv.ClosedIn = done
 	_, err = q.UpdateTicketStatus(ctx, sqlcgen.UpdateTicketStatusParams{Status: done, Position: int64(pos), UpdatedAt: plan.At.Unix(), ID: plan.TicketID})
+	return err
+}
+
+// inOneProject refuses, inside the write, a pair one of which has just moved to another project.
+func inOneProject(ctx context.Context, q *sqlcgen.Queries, a, b string) error {
+	same, err := q.TicketsShareProject(ctx, sqlcgen.TicketsShareProjectParams{A: a, B: b})
+	if err == nil && same == 0 {
+		return fmt.Errorf("%w: the two tickets are not in one project; one may have just moved", apperrs.ErrInvalid)
+	}
 	return err
 }
 
