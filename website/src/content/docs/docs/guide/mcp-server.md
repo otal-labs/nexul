@@ -117,7 +117,7 @@ Only you decide, signed in to the web or phone app as yourself; the token's list
 | Memories | `memory_list`, `memory_get`, `memory_create`, `memory_update`, `memory_delete` |
 | Attachments | `attachment_create`, `attachment_get` |
 | Templates | `template_get`, `template_update` |
-| Chat and notifications | `conversation_list`, `conversation_update`, `conversation_delete`, `message_list`, `message_post`, `mention_search`, `notification_list`, `notification_update` |
+| Chat and notifications | `conversation_list`, `conversation_create`, `conversation_update`, `conversation_delete`, `message_list`, `message_post`, `mention_search`, `notification_list`, `notification_update` |
 | Bots | `botwebhook_list`, `botwebhook_create`, `botwebhook_update` |
 | Imports | `import_run` |
 | Calendar | `meeting_list`, `meeting_create`, `meeting_update`, `booking_page_get`, `booking_page_update` |

@@ -24,6 +24,7 @@ var credentialField = regexp.MustCompile(`(^|_)(token|secret|password|passphrase
 // covers it in every tool, "tool path" covers one tool's field.
 var notCredentials = map[string]string{
 	"avatar_url":                  "a profile picture's address",
+	"secret_names":                "the names of a workspace's automation secrets, never a value",
 	"secret_scans":                "whether each repository's secret scan is on and how many findings wait",
 	"secret_findings":             "where a push added a secret and its kind, with the value masked out of every excerpt",
 	"share_links":                 "a doc's live share links by id, maker and dates; the link itself shows once, in the web or phone app",

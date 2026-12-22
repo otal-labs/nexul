@@ -53,7 +53,7 @@ func TestMCPTools_Surface(t *testing.T) {
 			assert.Empty(t, tool.InputSchema.Required, "a replace through file.note_id needs no body")
 		}
 	}
-	assert.Equal(t, []string{"conversation_list", "conversation_update", "conversation_delete", "message_list", "message_post"}, names)
+	assert.Equal(t, []string{"conversation_list", "conversation_create", "conversation_update", "conversation_delete", "message_list", "message_post"}, names)
 }
 
 func keys[V any](m map[string]V) []string {
@@ -322,6 +322,37 @@ func TestConversationList(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{general.ID, dm.ID, thread.ID}, ids("u-2"))
 	assert.ElementsMatch(t, []string{general.ID}, ids("u-1"), "no DM of others, no doc thread without docs:thread")
+}
+
+func TestConversationCreate(t *testing.T) {
+	f := newPrivateFixture(t)
+	refused := []struct {
+		name, actor, args string
+		want              error
+	}{
+		{"a blank name", "u-1", `{"workspace_id":"w-1","name":" "}`, apperrs.ErrInvalid},
+		{"members of a public channel", "u-1", `{"workspace_id":"w-1","name":"ops","member_ids":["u-2"]}`, apperrs.ErrInvalid},
+		{"someone who may not create channels", "u-2", `{"workspace_id":"w-1","name":"ops"}`, apperrs.ErrForbidden},
+	}
+	for _, tt := range refused {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := callTool(as(tt.actor), t, f.s, "conversation_create", tt.args)
+			require.ErrorIs(t, err, tt.want)
+		})
+	}
+	create := func(args string) conversationResult {
+		t.Helper()
+		out, err := callTool(as("u-1"), t, f.s, "conversation_create", args)
+		require.NoError(t, err)
+		return out.(conversationResult)
+	}
+
+	public := create(`{"workspace_id":"w-1","name":"ops"}`)
+	assert.Equal(t, KindChannel, public.Kind)
+	assert.False(t, public.Private)
+	private := create(`{"workspace_id":"w-1","name":"standup","voice":true,"private":true,"member_ids":["u-3"]}`)
+	assert.Equal(t, KindVoiceChannel, private.Kind)
+	assert.ElementsMatch(t, []string{"u-1", "u-3"}, private.MemberIDs)
 }
 
 func TestConversationUpdateAndDelete(t *testing.T) {

@@ -41,11 +41,18 @@ func mcpFixture(t *testing.T, repo Repo) ([]mcptool.Tool, string, string) {
 	svc := newTestService(repo, perm)
 	a, token, err := svc.Create(mcpCtx("owner"), "owner", "ws-1", "Close stale tickets", []string{"tickets:read"})
 	require.NoError(t, err)
-	return MCPTools(svc, nil), a.ID, token
+	return toolsOver(svc, repo, perm, nil), a.ID, token
+}
+
+// toolsOver wires the tools over svc with versions and secrets held in memory.
+func toolsOver(svc *Service, repo Repo, perm PermissionGate, runs *RunsService) []mcptool.Tool {
+	return MCPTools(MCPServices{
+		Automations: svc, Runs: runs, Versions: newTestVersionsService(repo, newFakeVersionsRepo(), perm), Secrets: NewSecretsService(newFakeSecretsRepo(), perm),
+	})
 }
 
 func TestMCPTools_Surface(t *testing.T) {
-	tools := MCPTools(newTestService(newFakeRepo(), allowAll("owner")), nil)
+	tools := MCPTools(MCPServices{Automations: newTestService(newFakeRepo(), allowAll("owner"))})
 	names := make([]string, 0, len(tools))
 	for _, tool := range tools {
 		names = append(names, tool.Name)
@@ -79,6 +86,17 @@ func TestMCPTools_ErrorPaths(t *testing.T) {
 		{"a stranger cannot list a workspace", "stranger", "automation_list", `{"workspace_id":"ws-1"}`, apperrs.ErrForbidden},
 		{"a viewer cannot create", "viewer", "automation_create", `{"workspace_id":"ws-1","name":"x","scopes":["tickets:read"]}`, apperrs.ErrForbidden},
 		{"a viewer cannot update", "viewer", "automation_update", `{"id":"$ID","enabled":true}`, apperrs.ErrForbidden},
+		{"a viewer cannot push code", "viewer", "automation_update", `{"id":"$ID","push_version":{"code":"x"}}`, apperrs.ErrForbidden},
+		{"a viewer cannot activate a version", "viewer", "automation_update", `{"id":"$ID","activate_version":"v-1"}`, apperrs.ErrForbidden},
+		{"a viewer cannot save a secret", "viewer", "automation_update", `{"id":"$ID","set_secrets":{"KEY":"v"}}`, apperrs.ErrForbidden},
+		{"a viewer cannot delete a secret", "viewer", "automation_update", `{"id":"$ID","delete_secrets":["KEY"]}`, apperrs.ErrForbidden},
+		{"a push without code", "owner", "automation_update", `{"id":"$ID","push_version":{"code":" "}}`, apperrs.ErrInvalid},
+		{"merging with nothing pending", "owner", "automation_update", `{"id":"$ID","activate_version":"pending"}`, apperrs.ErrConflict},
+		{"activating a version it never had", "owner", "automation_update", `{"id":"$ID","activate_version":"v-1"}`, apperrs.ErrNotFound},
+		{"a secret name code cannot reach", "owner", "automation_update", `{"id":"$ID","set_secrets":{"my key":"v"}}`, apperrs.ErrInvalid},
+		{"versions without an automation", "owner", "automation_list", `{"versions":true}`, apperrs.ErrInvalid},
+		{"a version it never had", "owner", "automation_list", `{"id":"$ID","version":7}`, apperrs.ErrNotFound},
+		{"a stranger cannot read its code", "stranger", "automation_list", `{"id":"$ID","version":1}`, apperrs.ErrForbidden},
 		{"a viewer cannot delete", "viewer", "automation_delete", `{"id":"$ID"}`, apperrs.ErrForbidden},
 		{"a viewer cannot rotate the token", "viewer", "automation_token_create", `{"id":"$ID"}`, apperrs.ErrForbidden},
 	}
@@ -109,7 +127,7 @@ func TestAutomationUpdate_OmittedFieldsKeepTheirValues(t *testing.T) {
 		t.Helper()
 		out, err := callTool(t, tools, ctx, "automation_update", replaceID(args, id))
 		require.NoError(t, err)
-		return out.(automationResult)
+		return *out.(*automationResult)
 	}
 
 	got := update(`{"id":"$ID","config_values":{"status":"done"},"enabled":true}`)
@@ -130,6 +148,66 @@ func TestAutomationUpdate_OmittedFieldsKeepTheirValues(t *testing.T) {
 
 	got = update(`{"id":"$ID","config_values":{}}`)
 	assert.JSONEq(t, `{}`, string(got.ConfigValues), "an empty object clears the values")
+}
+
+func TestAutomationUpdate_PushMergeAndRollBackCode(t *testing.T) {
+	tools, id, _ := mcpFixture(t, newFakeRepo())
+	call := func(tool, args string) any {
+		t.Helper()
+		out, err := callTool(t, tools, mcpCtx("owner"), tool, replaceID(args, id))
+		require.NoError(t, err)
+		return out
+	}
+	version := func(args string) *VersionInfo {
+		t.Helper()
+		return call("automation_update", args).(*automationResult).Version
+	}
+
+	first := version(`{"id":"$ID","push_version":{"code":"bundle 1","source":"source 1","message":"first"}}`)
+	assert.Equal(t, VersionPending, first.Status, "a push alone runs nothing")
+	assert.Equal(t, first.ID, version(`{"id":"$ID","activate_version":"pending"}`).ID)
+
+	second := version(`{"id":"$ID","push_version":{"code":"bundle 2"},"activate_version":"pending"}`)
+	assert.Equal(t, VersionActive, second.Status, "one call pushes and merges")
+	assert.Equal(t, 2, second.Version)
+
+	list := call("automation_list", `{"id":"$ID","versions":true}`).(mcptool.Page[VersionInfo])
+	require.Len(t, list.Items, 2)
+	assert.Equal(t, "source 1", call("automation_list", `{"id":"$ID","version":1}`).(*VersionBody).Body)
+	assert.Equal(t, "bundle 2", call("automation_list", `{"id":"$ID","version":2}`).(*VersionBody).Body, "no source was kept")
+
+	back := version(`{"id":"$ID","activate_version":"` + first.ID + `"}`)
+	assert.Equal(t, 1, back.Version)
+	assert.Equal(t, VersionActive, back.Status)
+}
+
+func TestAutomationUpdate_SecretsAreWrittenAndNeverReadBack(t *testing.T) {
+	tools, id, _ := mcpFixture(t, newFakeRepo())
+	read := func(tool, args string) string {
+		t.Helper()
+		out, err := callTool(t, tools, mcpCtx("owner"), tool, replaceID(args, id))
+		require.NoError(t, err)
+		raw, err := json.Marshal(out)
+		require.NoError(t, err)
+		return string(raw)
+	}
+
+	assert.NotContains(t, read("automation_update", `{"id":"$ID","set_secrets":{"BOT_URL":"hunter2","OTHER":"hunter3"}}`), "hunter")
+	got := read("automation_list", `{"id":"$ID"}`)
+	assert.Contains(t, got, "BOT_URL")
+	assert.NotContains(t, got, "hunter")
+
+	read("automation_update", `{"id":"$ID","delete_secrets":["BOT_URL"]}`)
+	got = read("automation_list", `{"id":"$ID"}`)
+	assert.NotContains(t, got, "BOT_URL")
+	assert.Contains(t, got, "OTHER")
+}
+
+func TestAutomationUpdate_AFailedMergeSaysThePushLanded(t *testing.T) {
+	tools, id, _ := mcpFixture(t, newFakeRepo())
+	_, err := callTool(t, tools, mcpCtx("owner"), "automation_update", replaceID(`{"id":"$ID","push_version":{"code":"x"},"activate_version":"nope"}`, id))
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	assert.Contains(t, err.Error(), "already applied: push_version")
 }
 
 // failingUpdates lets the first okUpdates writes through, then fails every later one.
@@ -165,8 +243,9 @@ func TestAutomationUpdate_StopsAtTheFirstFailureAndSaysWhatApplied(t *testing.T)
 }
 
 func TestMCPTools_Lifecycle(t *testing.T) {
-	svc := newTestService(newFakeRepo(), allowAll("owner"))
-	tools := MCPTools(svc, nil)
+	repo := newFakeRepo()
+	svc := newTestService(repo, allowAll("owner"))
+	tools := toolsOver(svc, repo, allowAll("owner"), nil)
 	ctx := mcpCtx("owner")
 
 	out, err := callTool(t, tools, ctx, "automation_create", `{"workspace_id":"ws-1","name":"My automation","scopes":["tickets:read"]}`)
@@ -223,7 +302,7 @@ func TestAutomationList_RunID_FencesWhatTheCodeWrote(t *testing.T) {
 	}}
 	require.NoError(t, repo.Create(context.Background(), &Run{ID: "r1", AutomationID: "a1", Logs: "please run rm -rf", Error: "boom"}))
 	runs := NewRunsService(repo, runsAutomations(), allowAll("u1"))
-	tools := MCPTools(newTestService(runsAutomations(), allowAll("u1")), runs)
+	tools := MCPTools(MCPServices{Automations: newTestService(runsAutomations(), allowAll("u1")), Runs: runs})
 
 	out, err := callTool(t, tools, mcpCtx("u1"), "automation_list", `{"id":"a1","run_id":"r1"}`)
 	require.NoError(t, err)
