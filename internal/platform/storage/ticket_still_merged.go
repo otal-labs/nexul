@@ -290,7 +290,6 @@ func renameRepoInMerges(ctx context.Context, q *sqlcgen.Queries, from, to string
 	if err := errors.Join(prErr, err); err != nil {
 		return err
 	}
-	owner, repo, _ := strings.Cut(to, "/")
 	for _, row := range rows {
 		var mv mergeMoved
 		if err := json.Unmarshal([]byte(row.Moved), &mv); err != nil {
@@ -299,23 +298,7 @@ func renameRepoInMerges(ctx context.Context, q *sqlcgen.Queries, from, to string
 		if err := dropTwins(ctx, q, &mv, prTwins, branchTwins); err != nil {
 			return err
 		}
-		for _, prs := range [][]sqlcgen.TicketPrLink{mv.PRs, mv.PRsAdded} {
-			for i := range prs {
-				if strings.EqualFold(prs[i].PrOwner+"/"+prs[i].PrRepo, from) {
-					prs[i].PrOwner, prs[i].PrRepo = owner, repo
-				}
-			}
-		}
-		for _, branches := range [][]sqlcgen.TicketBranchLink{mv.Branches, mv.BranchesAdded} {
-			for i := range branches {
-				if strings.EqualFold(branches[i].BranchOwner+"/"+branches[i].BranchRepo, from) {
-					branches[i].BranchOwner, branches[i].BranchRepo = owner, repo
-				}
-			}
-		}
-		for i, key := range mv.Settled {
-			mv.Settled[i] = renameRepoInKey(key, from, to)
-		}
+		mv.renameRepo(from, to)
 		moved, err := json.Marshal(mv)
 		if err != nil {
 			return err
@@ -325,6 +308,27 @@ func renameRepoInMerges(ctx context.Context, q *sqlcgen.Queries, from, to string
 		}
 	}
 	return nil
+}
+
+func (mv *mergeMoved) renameRepo(from, to string) {
+	owner, repo, _ := strings.Cut(to, "/")
+	for _, prs := range [][]sqlcgen.TicketPrLink{mv.PRs, mv.PRsAdded} {
+		for i := range prs {
+			if strings.EqualFold(prs[i].PrOwner+"/"+prs[i].PrRepo, from) {
+				prs[i].PrOwner, prs[i].PrRepo = owner, repo
+			}
+		}
+	}
+	for _, branches := range [][]sqlcgen.TicketBranchLink{mv.Branches, mv.BranchesAdded} {
+		for i := range branches {
+			if strings.EqualFold(branches[i].BranchOwner+"/"+branches[i].BranchRepo, from) {
+				branches[i].BranchOwner, branches[i].BranchRepo = owner, repo
+			}
+		}
+	}
+	for i, key := range mv.Settled {
+		mv.Settled[i] = renameRepoInKey(key, from, to)
+	}
 }
 
 // dropTwins takes back what a merge gave the survivor and the survivor links itself under the new name, from the ticket and
