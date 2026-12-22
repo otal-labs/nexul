@@ -10,9 +10,10 @@ jest.mock("@/api/client", () => ({
 }));
 
 // SessionHooks pulls in the real queryClient (via sessionStore), which subscribes to this on mount; unmocked, its subscription lacks .remove() under jest.
+let mockOffline = false;
 jest.mock("expo-network", () => ({
   addNetworkStateListener: () => ({ remove: () => undefined }),
-  getNetworkStateAsync: () => Promise.resolve({ isConnected: true }),
+  getNetworkStateAsync: () => Promise.resolve({ isConnected: !mockOffline }),
 }));
 
 jest.mock("expo-secure-store", () => ({
@@ -64,10 +65,13 @@ describe("SignOutSheet", () => {
 
   test("signing out of this phone says which changes made offline would be lost", async () => {
     mockParams = { mode: "current" };
+    // The sheet asks the network as it mounts, so the network says it too.
+    mockOffline = true;
     onlineManager.setOnline(false);
     await renderSheet((client) => void client.getMutationCache().build(client, { mutationFn: async () => undefined }).execute(undefined));
 
     expect(await screen.findByText("1 unsent change will be lost.")).toBeTruthy();
+    mockOffline = false;
     onlineManager.setOnline(true);
   });
 
