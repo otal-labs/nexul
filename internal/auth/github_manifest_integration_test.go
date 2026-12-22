@@ -21,6 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 )
 
 type manifestConverter struct {
@@ -38,12 +39,9 @@ func (c *manifestConverter) Convert(_ context.Context, code string) (auth.GitHub
 }
 
 func TestGitHubManifest_ThroughSetupConsumesTheInitiatingPassAndStoresNoPublicSecrets(t *testing.T) {
-	db, err := storage.OpenDB(":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	require.NoError(t, storage.Migrate(db))
+	db := migrated.DB(t)
 	store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
-	_, err = store.Settings.Set(t.Context(), "https://nexul.example.com")
+	_, err := store.Settings.Set(t.Context(), "https://nexul.example.com")
 	require.NoError(t, err)
 	now := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
 	require.NoError(t, store.SetupCodes.ReplaceSetupCode(t.Context(), crypto.Digest("setup-code"), now, now.Add(time.Hour)))
