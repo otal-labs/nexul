@@ -105,7 +105,7 @@ func (s server) sdkServer(toolset mcptool.Toolset, limits *limiters, logger *slo
 		},
 		SetCacheable: setCacheable,
 	})
-	srv.AddReceivingMiddleware(recoverPanics(logger), memoize(s.memo))
+	srv.AddReceivingMiddleware(recoverPanics(logger), memoize(s.memo), keptToolList())
 	for _, t := range s.tools {
 		if !toolset.Allows(t) {
 			continue
