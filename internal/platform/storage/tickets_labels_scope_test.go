@@ -54,7 +54,7 @@ func seedLabelledTickets(t *testing.T, s *Store, n int) {
 		tk := newTestTicket(fmt.Sprintf("t-%05d", i), "")
 		tk.ProjectID, tk.Body = project, body
 		tk.Labels = []string{"shared", "only-" + project}
-		require.NoError(t, s.Tickets.Create(ctx, tk))
+		require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, tk)))
 	}
 }
 

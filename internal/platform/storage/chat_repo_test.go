@@ -89,7 +89,7 @@ func TestChatRepo_CreateConversation_PlacesAThreadWithWhatItIsAbout(t *testing.T
 	shop := newTestProject("p-shop", "Shop", 0)
 	shop.WorkspaceID = "w-globex"
 	require.NoError(t, s.Projects.Create(ctx, shop))
-	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{ID: "t-1", ProjectID: "p-shop", Title: "x", Status: "open", CreatedAt: chatFixedNow, UpdatedAt: chatFixedNow}))
+	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{ID: "t-1", ProjectID: "p-shop", Title: "x", Status: "open", CreatedAt: chatFixedNow, UpdatedAt: chatFixedNow})))
 	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-1", ProjectID: "p-shop", Title: "x", CreatedAt: chatFixedNow, UpdatedAt: chatFixedNow}))
 	for _, c := range []*chat.Conversation{
 		newTestConversation("conv-ticket", chat.KindTicketThread, "", "t-1", "u-1"),

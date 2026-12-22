@@ -10,6 +10,18 @@ import (
 	"database/sql"
 )
 
+const appendCategoryTicketsToUncategorized = `-- name: AppendCategoryTicketsToUncategorized :exec
+UPDATE tickets SET position = position + 1 + COALESCE((
+    SELECT MAX(o.position) FROM tickets o WHERE o.status = tickets.status AND o.category_id IS NULL), -1)
+WHERE tickets.category_id = ?1
+`
+
+// Runs before the delete: its cards drop into the uncategorized lane, so each column's go after the last card there, in their order.
+func (q *Queries) AppendCategoryTicketsToUncategorized(ctx context.Context, categoryID sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, appendCategoryTicketsToUncategorized, categoryID)
+	return err
+}
+
 const categoryCycleClash = `-- name: CategoryCycleClash :many
 SELECT name, starts_on, ends_on FROM categories
 WHERE project_id = ?1 AND id != ?2 AND starts_on != ''

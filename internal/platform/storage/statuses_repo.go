@@ -66,8 +66,16 @@ func (r *StatusesRepo) Update(ctx context.Context, s *workspace.Status, evts ...
 	})
 }
 
+// Delete refuses a column holding tickets, counted in the same write, so a card moving in meanwhile is not left on no board.
 func (r *StatusesRepo) Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		held, err := r.q.WithTx(tx).CountStatusTickets(ctx, id)
+		if err != nil {
+			return fmt.Errorf("delete status %s: %w", id, err)
+		}
+		if held > 0 {
+			return fmt.Errorf("%w: status %s holds %d ticket(s); move them to another column first", apperrs.ErrConflict, id, held)
+		}
 		n, err := r.q.WithTx(tx).DeleteStatus(ctx, id)
 		if err != nil {
 			return fmt.Errorf("delete status %s: %w", id, err)

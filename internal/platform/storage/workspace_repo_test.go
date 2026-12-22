@@ -397,9 +397,9 @@ func TestTicketsRepo_ListByProject_ScopesToProject(t *testing.T) {
 	b.ProjectID = "p-2"
 	c := newTestTicket("t-3", "")
 	c.ProjectID = "p-1"
-	require.NoError(t, s.Tickets.Create(context.Background(), a))
-	require.NoError(t, s.Tickets.Create(context.Background(), b))
-	require.NoError(t, s.Tickets.Create(context.Background(), c))
+	require.NoError(t, s.Tickets.Create(context.Background(), inFirstColumn(t, s, a)))
+	require.NoError(t, s.Tickets.Create(context.Background(), inFirstColumn(t, s, b)))
+	require.NoError(t, s.Tickets.Create(context.Background(), inFirstColumn(t, s, c)))
 
 	got, err := s.Tickets.ListByProject(context.Background(), "p-1")
 	require.NoError(t, err)

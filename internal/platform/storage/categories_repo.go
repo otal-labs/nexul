@@ -89,6 +89,9 @@ func (r *CategoriesRepo) Update(ctx context.Context, c *workspace.Category, evts
 // its tickets become uncategorized — they are never deleted.
 func (r *CategoriesRepo) Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := r.q.WithTx(tx).AppendCategoryTicketsToUncategorized(ctx, nullString(id)); err != nil {
+			return fmt.Errorf("move the tickets out of category %s: %w", id, err)
+		}
 		n, err := r.q.WithTx(tx).DeleteCategory(ctx, id)
 		if err != nil {
 			return fmt.Errorf("delete category %s: %w", id, err)

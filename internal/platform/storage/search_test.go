@@ -230,7 +230,7 @@ func seedPagedTickets(t *testing.T, s *Store) []*tickets.Ticket {
 		tk.CreatedAt = tk.CreatedAt.Add(time.Duration(i/5) * time.Second)
 		tk.ProjectID = map[bool]string{true: "p-hidden", false: "project-general"}[i%3 == 0]
 		tk.DocID = map[bool]string{true: "doc-1", false: ""}[i%7 == 0]
-		require.NoError(t, s.Tickets.Create(ctx, tk))
+		require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, tk)))
 		all = append(all, tk)
 	}
 	seedNoteThread(t, s, "t-note", "Slow board", "columns lag")("n-1", "login fails behind the proxy")
@@ -294,7 +294,7 @@ func TestTicketsRepo_Page_BlockedOnlyCountsTheBlockersTheReaderSees(t *testing.T
 		if tk.id == "done" {
 			ticket.Status = tickets.StatusDone
 		}
-		require.NoError(t, s.Tickets.Create(ctx, ticket))
+		require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, ticket)))
 	}
 	_, err := s.Tickets.SetFinishedAt(ctx, "merged", time.Now(), nil, nil)
 	require.NoError(t, err)

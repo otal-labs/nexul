@@ -62,6 +62,9 @@ func (r *TicketsRepo) insertTicket(ctx context.Context, tx *sql.Tx, t *tickets.T
 	if err := typeInProject(ctx, r.q.WithTx(tx), t.TypeID, t.ProjectID); err != nil {
 		return fmt.Errorf("insert ticket %s: %w", t.ID, err)
 	}
+	if err := statusInProject(ctx, r.q.WithTx(tx), string(t.Status), t.ProjectID); err != nil {
+		return fmt.Errorf("insert ticket %s: %w", t.ID, err)
+	}
 	pos, err := nextTicketPosition(ctx, tx, string(t.Status), t.CategoryID)
 	if err != nil {
 		return err
@@ -116,6 +119,25 @@ func laneInProject(ctx context.Context, q *sqlcgen.Queries, categoryID, projectI
 		return fmt.Errorf("%w: category %s is not one of the ticket's project", apperrs.ErrInvalid, categoryID)
 	}
 	return nil
+}
+
+// statusInProject is laneInProject for the ticket's column; the open status stands for a project without columns.
+func statusInProject(ctx context.Context, q *sqlcgen.Queries, status, projectID string) error {
+	n, err := q.StatusInProject(ctx, sqlcgen.StatusInProjectParams{ID: status, ProjectID: projectID})
+	if err != nil {
+		return fmt.Errorf("read status %s: %w", status, err)
+	}
+	if n > 0 {
+		return nil
+	}
+	cols, err := q.ListStatusesByProject(ctx, projectID)
+	if err != nil {
+		return fmt.Errorf("columns of project %s: %w", projectID, err)
+	}
+	if len(cols) == 0 && status == string(tickets.StatusOpen) {
+		return nil
+	}
+	return fmt.Errorf("%w: status %s is not a column of the ticket's project", apperrs.ErrInvalid, status)
 }
 
 // typeInProject is laneInProject for the ticket's type.
@@ -519,6 +541,9 @@ func (r *TicketsRepo) updateStatusTx(ctx context.Context, tx *sql.Tx, id string,
 			if errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("update ticket %s status: %w", id, apperrs.ErrNotFound)
 			}
+			return fmt.Errorf("update ticket %s status: %w", id, err)
+		}
+		if err := statusInProject(ctx, q, string(status), row.ProjectID.String); err != nil {
 			return fmt.Errorf("update ticket %s status: %w", id, err)
 		}
 		freed, err := freedByDone(ctx, q, id, string(status), unblocked)
