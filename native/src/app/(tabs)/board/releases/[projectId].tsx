@@ -1,5 +1,1 @@
-import { ReleasesScreen } from "@/components/release/ReleasesScreen";
-
-export default function ReleasesRoute() {
-  return <ReleasesScreen />;
-}
+export { ReleasesScreen as default } from "@/components/release/ReleasesScreen";

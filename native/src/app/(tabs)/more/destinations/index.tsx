@@ -1,5 +1,1 @@
-import { DestinationsScreen } from "@/components/destinations/DestinationsScreen";
-
-export default function DestinationsRoute() {
-  return <DestinationsScreen />;
-}
+export { DestinationsScreen as default } from "@/components/destinations/DestinationsScreen";

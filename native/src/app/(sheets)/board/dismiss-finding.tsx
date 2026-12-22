@@ -1,5 +1,1 @@
-import { DismissFindingSheet } from "@/components/secrets/DismissFindingSheet";
-
-export default function DismissFindingRoute() {
-  return <DismissFindingSheet />;
-}
+export { DismissFindingSheet as default } from "@/components/secrets/DismissFindingSheet";

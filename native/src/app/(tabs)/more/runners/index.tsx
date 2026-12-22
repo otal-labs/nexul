@@ -1,5 +1,1 @@
-import { RunnersScreen } from "@/components/runners/RunnersScreen";
-
-export default function RunnersRoute() {
-  return <RunnersScreen />;
-}
+export { RunnersScreen as default } from "@/components/runners/RunnersScreen";

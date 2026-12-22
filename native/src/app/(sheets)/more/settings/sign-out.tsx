@@ -1,5 +1,1 @@
-import { SignOutSheet } from "@/components/settings/SignOutSheet";
-
-export default function SignOutRoute() {
-  return <SignOutSheet />;
-}
+export { SignOutSheet as default } from "@/components/settings/SignOutSheet";

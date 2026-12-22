@@ -1,5 +1,1 @@
-import { MissedMailSheet } from "@/components/settings/MissedMailSheet";
-
-export default function MissedMailRoute() {
-  return <MissedMailSheet />;
-}
+export { MissedMailSheet as default } from "@/components/settings/MissedMailSheet";

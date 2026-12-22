@@ -1,5 +1,1 @@
-import { SecretFindingsScreen } from "@/components/secrets/SecretFindingsScreen";
-
-export default function SecretFindingsRoute() {
-  return <SecretFindingsScreen />;
-}
+export { SecretFindingsScreen as default } from "@/components/secrets/SecretFindingsScreen";

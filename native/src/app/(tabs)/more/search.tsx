@@ -1,5 +1,1 @@
-import { SearchScreen } from "@/components/search/SearchScreen";
-
-export default function SearchRoute() {
-  return <SearchScreen />;
-}
+export { SearchScreen as default } from "@/components/search/SearchScreen";

@@ -1,5 +1,1 @@
-import { DocsListScreen } from "@/components/docs/DocsListScreen";
-
-export default function DocsRoute() {
-  return <DocsListScreen />;
-}
+export { DocsListScreen as default } from "@/components/docs/DocsListScreen";

@@ -1,5 +1,1 @@
-import { StatusPickerScreen } from "@/components/board/StatusPickerScreen";
-
-export default function StatusPickerRoute() {
-  return <StatusPickerScreen />;
-}
+export { StatusPickerScreen as default } from "@/components/board/StatusPickerScreen";

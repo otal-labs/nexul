@@ -1,5 +1,1 @@
-import { TicketScreen } from "@/components/board/TicketScreen";
-
-export default function TicketRoute() {
-  return <TicketScreen />;
-}
+export { TicketScreen as default } from "@/components/board/TicketScreen";

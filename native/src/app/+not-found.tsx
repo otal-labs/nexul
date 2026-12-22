@@ -1,5 +1,1 @@
-import { NotFoundScreen } from "@/components/NotFoundScreen";
-
-export default function NotFoundRoute() {
-  return <NotFoundScreen />;
-}
+export { NotFoundScreen as default } from "@/components/NotFoundScreen";

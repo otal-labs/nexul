@@ -1,5 +1,1 @@
-import { ProjectPickerSheet } from "@/components/docs/ProjectPickerSheet";
-
-export default function PickProjectRoute() {
-  return <ProjectPickerSheet />;
-}
+export { ProjectPickerSheet as default } from "@/components/docs/ProjectPickerSheet";

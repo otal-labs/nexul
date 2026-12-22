@@ -1,5 +1,1 @@
-import { ProjectSettingsScreen } from "@/components/project/ProjectSettingsScreen";
-
-export default function ProjectSettingsRoute() {
-  return <ProjectSettingsScreen />;
-}
+export { ProjectSettingsScreen as default } from "@/components/project/ProjectSettingsScreen";

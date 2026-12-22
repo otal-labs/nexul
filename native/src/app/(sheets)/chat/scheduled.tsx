@@ -1,5 +1,1 @@
-import { ScheduledMessagesSheet } from "@/components/chat/ScheduledMessagesSheet";
-
-export default function ScheduledMessagesRoute() {
-  return <ScheduledMessagesSheet />;
-}
+export { ScheduledMessagesSheet as default } from "@/components/chat/ScheduledMessagesSheet";

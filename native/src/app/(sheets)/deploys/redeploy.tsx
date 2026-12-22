@@ -1,5 +1,1 @@
-import { RedeployScreen } from "@/components/deploys/RedeployScreen";
-
-export default function RedeployRoute() {
-  return <RedeployScreen />;
-}
+export { RedeployScreen as default } from "@/components/deploys/RedeployScreen";

@@ -1,5 +1,1 @@
-import { BackupsScreen } from "@/components/backups/BackupsScreen";
-
-export default function BackupsRoute() {
-  return <BackupsScreen />;
-}
+export { BackupsScreen as default } from "@/components/backups/BackupsScreen";

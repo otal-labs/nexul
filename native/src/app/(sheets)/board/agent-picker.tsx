@@ -1,5 +1,1 @@
-import { AgentPickerScreen } from "@/components/board/AgentPickerScreen";
-
-export default function AgentPickerRoute() {
-  return <AgentPickerScreen />;
-}
+export { AgentPickerScreen as default } from "@/components/board/AgentPickerScreen";

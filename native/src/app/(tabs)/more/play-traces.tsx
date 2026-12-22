@@ -1,5 +1,1 @@
-import { PlayTracesScreen } from "@/components/plays/PlayTracesScreen";
-
-export default function PlayTracesRoute() {
-  return <PlayTracesScreen />;
-}
+export { PlayTracesScreen as default } from "@/components/plays/PlayTracesScreen";

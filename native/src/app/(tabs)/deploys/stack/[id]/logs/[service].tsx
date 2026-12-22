@@ -1,5 +1,1 @@
-import { ContainerLogsScreen } from "@/components/deploys/ContainerLogsScreen";
-
-export default function ContainerLogsRoute() {
-  return <ContainerLogsScreen />;
-}
+export { ContainerLogsScreen as default } from "@/components/deploys/ContainerLogsScreen";

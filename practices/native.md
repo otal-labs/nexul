@@ -65,8 +65,9 @@ as written. In particular:
 ## 3. What changes on a phone
 
 - Route files under `src/app/` are the one place a `default export` exists,
-  because Expo Router requires it. A route file stays thin: it renders one
-  named component from `src/components/<domain>/`. Tests never live under
+  because Expo Router requires it. A route file stays thin: it re-exports one
+  named component from `src/components/<domain>/` as its default, and has a
+  body only when it passes params on or adds a gate. Tests never live under
   `src/app/`, because every file there is a route.
 - Navigation is a bottom tab bar (Inbox, Chat, Board, Deploys, More) with a
   stack per tab. A tab's root has no app bar: it draws `FieldScreen` (the

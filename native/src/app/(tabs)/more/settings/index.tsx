@@ -1,5 +1,1 @@
-import { SettingsScreen } from "@/components/settings/SettingsScreen";
-
-export default function SettingsRoute() {
-  return <SettingsScreen />;
-}
+export { SettingsScreen as default } from "@/components/settings/SettingsScreen";

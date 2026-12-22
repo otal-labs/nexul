@@ -1,5 +1,1 @@
-import { AgendaScreen } from "@/components/calendar/AgendaScreen";
-
-export default function CalendarRoute() {
-  return <AgendaScreen />;
-}
+export { AgendaScreen as default } from "@/components/calendar/AgendaScreen";

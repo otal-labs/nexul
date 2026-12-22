@@ -1,5 +1,1 @@
-import { MessageActionsSheet } from "@/components/chat/MessageActionsSheet";
-
-export default function MessageActionsRoute() {
-  return <MessageActionsSheet />;
-}
+export { MessageActionsSheet as default } from "@/components/chat/MessageActionsSheet";

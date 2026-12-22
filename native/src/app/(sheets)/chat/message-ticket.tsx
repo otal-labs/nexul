@@ -1,5 +1,1 @@
-import { MessageTicketSheet } from "@/components/chat/MessageTicketSheet";
-
-export default function MessageTicketRoute() {
-  return <MessageTicketSheet />;
-}
+export { MessageTicketSheet as default } from "@/components/chat/MessageTicketSheet";

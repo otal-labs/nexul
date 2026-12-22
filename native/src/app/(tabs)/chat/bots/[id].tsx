@@ -1,5 +1,1 @@
-import { BotsScreen } from "@/components/botwebhook/BotsScreen";
-
-export default function BotsRoute() {
-  return <BotsScreen />;
-}
+export { BotsScreen as default } from "@/components/botwebhook/BotsScreen";

@@ -1,5 +1,1 @@
-import { BoardScreen } from "@/components/board/BoardScreen";
-
-export default function BoardRoute() {
-  return <BoardScreen />;
-}
+export { BoardScreen as default } from "@/components/board/BoardScreen";

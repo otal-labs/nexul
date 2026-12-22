@@ -1,5 +1,1 @@
-import { AutomationRunScreen } from "@/components/automations/AutomationRunScreen";
-
-export default function AutomationRunRoute() {
-  return <AutomationRunScreen />;
-}
+export { AutomationRunScreen as default } from "@/components/automations/AutomationRunScreen";

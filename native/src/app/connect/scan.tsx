@@ -1,5 +1,1 @@
-import { ScanCodeScreen } from "@/components/connect/ScanCodeScreen";
-
-export default function ScanRoute() {
-  return <ScanCodeScreen />;
-}
+export { ScanCodeScreen as default } from "@/components/connect/ScanCodeScreen";

@@ -1,5 +1,1 @@
-import { RunCapsNoticeScreen } from "@/components/inbox/RunCapsNoticeScreen";
-
-export default function RunCapsNoticeRoute() {
-  return <RunCapsNoticeScreen />;
-}
+export { RunCapsNoticeScreen as default } from "@/components/inbox/RunCapsNoticeScreen";

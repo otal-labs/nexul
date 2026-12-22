@@ -1,5 +1,1 @@
-import { TraceScreen } from "@/components/chat/TraceScreen";
-
-export default function TraceRoute() {
-  return <TraceScreen />;
-}
+export { TraceScreen as default } from "@/components/chat/TraceScreen";

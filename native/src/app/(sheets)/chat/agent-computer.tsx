@@ -1,5 +1,1 @@
-import { AgentComputerSheet } from "@/components/chat/AgentComputerSheet";
-
-export default function AgentComputerRoute() {
-  return <AgentComputerSheet />;
-}
+export { AgentComputerSheet as default } from "@/components/chat/AgentComputerSheet";

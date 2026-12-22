@@ -1,5 +1,1 @@
-import { CalendarFeedSheet } from "@/components/calendar/CalendarFeedSheet";
-
-export default function CalendarSubscribeRoute() {
-  return <CalendarFeedSheet />;
-}
+export { CalendarFeedSheet as default } from "@/components/calendar/CalendarFeedSheet";
