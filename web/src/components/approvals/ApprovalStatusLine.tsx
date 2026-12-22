@@ -1,5 +1,6 @@
+import type { Approval, ApprovalStatus } from "@nexul/client-core/approval";
+
 import { SettingsStatus, type SettingsStatusTone } from "@/components/settings/SettingsStatus";
-import type { Approval, ApprovalStatus } from "@/models/Approval";
 import { formatAheadTime, formatRelativeTime } from "@/utils/TimeUtility";
 
 const states: Record<ApprovalStatus, { tone: SettingsStatusTone; label: string }> = {

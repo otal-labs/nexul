@@ -1,6 +1,8 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { useState, type FocusEvent, type KeyboardEvent } from "react";
 
+import { StatusKind } from "@nexul/client-core/boardStage";
+
 import { isStatusIconName, StatusIcon } from "@/components/board/StatusIcon";
 import { RowActionsMenu } from "@/components/settings/RowActionsMenu";
 import { SettingsListRow } from "@/components/settings/SettingsListRow";
@@ -11,7 +13,7 @@ import { useDeleteStatus, useRenameStatus } from "@/hooks/StatusHooks";
 import { useDraftText } from "@/hooks/useDraftText";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { StatusKind, statusStage, type BoardStatus } from "@/models/Status";
+import { statusStage, type BoardStatus } from "@/models/Status";
 import { countLabel } from "@/utils/CountUtility";
 
 interface StatusRowProps {

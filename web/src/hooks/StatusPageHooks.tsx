@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { StatusPage, StatusPageView } from "@nexul/client-core/statusPage";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
 import { followEach, type LiveFollower } from "@/lib/live";
-import type { StatusPage, StatusPageView } from "@/models/StatusPage";
 
 export const getStatusPageKey = "getStatusPage";
 

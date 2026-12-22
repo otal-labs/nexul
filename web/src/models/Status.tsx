@@ -1,15 +1,6 @@
 import { z } from "zod";
 
-// The fixed, ordered board stages a status column belongs to; a project skips one by having no columns in it.
-export const StatusKind = {
-  Backlog: "backlog",
-  Progress: "progress",
-  Review: "review",
-  Testing: "testing",
-  Done: "done",
-} as const;
-
-export type StatusKind = (typeof StatusKind)[keyof typeof StatusKind];
+import { StatusKind } from "@nexul/client-core/boardStage";
 
 export const STATUS_STAGES: { kind: StatusKind; label: string; text: string; dot: string }[] = [
   { kind: StatusKind.Backlog, label: "Backlog", text: "text-muted-foreground", dot: "bg-muted-foreground" },

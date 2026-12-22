@@ -3,8 +3,10 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { StatusKind } from "@nexul/client-core/boardStage";
+
 import { StatusRow } from "@/components/settings/StatusRow";
-import { StatusKind, type BoardStatus } from "@/models/Status";
+import type { BoardStatus } from "@/models/Status";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 vi.mock("@/api/client", async () => {

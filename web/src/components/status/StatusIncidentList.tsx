@@ -1,6 +1,8 @@
 import { Siren } from "lucide-react";
 import type { FormEvent } from "react";
 
+import type { StatusIncident } from "@nexul/client-core/statusPage";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { EmptyRow } from "@/components/EmptyRow";
 import { SettingsCard } from "@/components/settings/SettingsCard";
@@ -9,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { useSaveIncidentSummary } from "@/hooks/StatusPageHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useDraftText } from "@/hooks/useDraftText";
-import { MAX_INCIDENT_SUMMARY, stateTone, type StatusIncident } from "@/models/StatusPage";
+import { MAX_INCIDENT_SUMMARY, stateTone } from "@/models/StatusPage";
 import { formatFullTime } from "@/utils/TimeUtility";
 
 interface StatusIncidentListProps {

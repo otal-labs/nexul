@@ -1,12 +1,12 @@
 import { Volume2 } from "lucide-react";
 
+import type { VoiceOccupant } from "@nexul/client-core/voice";
 import type { Conversation } from "@nexul/client-core/chat";
 
 import { VoiceOccupantList } from "@/components/chat/VoiceOccupantAvatars";
 import { ChatSidebarRow } from "@/components/sidebar/ChatSidebarRow";
 import { useChannelRowActions } from "@/hooks/useChannelRowActions";
 import { channelMention } from "@/models/Chat";
-import type { VoiceOccupant } from "@/models/Voice";
 import { useVoiceCallStore } from "@/stores/voiceCallStore";
 
 interface VoiceChannelSidebarRowProps {

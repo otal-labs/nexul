@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import type { DocShareLink } from "@nexul/client-core/docSharing";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
 import type { LiveFollower } from "@/lib/live";
-import type { DocShareLink } from "@/models/DocShareLink";
 
 export const getDocShareLinksKey = "getDocShareLinks";
 

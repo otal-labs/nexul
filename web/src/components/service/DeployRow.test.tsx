@@ -2,8 +2,10 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DeployStatus, DeployStrategy } from "@nexul/client-core/deployStates";
+
 import { DeployRow } from "@/components/service/DeployRow";
-import { DeployStatus, DeployStrategy, type Deploy } from "@/models/Stack";
+import type { Deploy } from "@/models/Stack";
 
 const access = vi.hoisted(() => ({ areas: ["deploys"] as string[] }));
 vi.mock("@/hooks/AccessHooks", () => ({ useAreaAccess: () => (area: string) => access.areas.includes(area) }));

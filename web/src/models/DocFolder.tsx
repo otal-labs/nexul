@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { DocPublication } from "@nexul/client-core/docSharing";
+
 /** A project's group of docs, at the top or inside another folder; the default one holds new docs and is never deleted or moved. */
 export interface DocFolder {
   id: string;
@@ -16,16 +18,6 @@ export interface DocFolder {
   actions?: string[];
   /** Set while the folder is published as a public site. */
   public?: DocPublication;
-}
-
-/** A folder's public site: its docs, readable by anyone at url, which a new publish replaces. */
-export interface DocPublication {
-  site: string;
-  /** Empty while the instance has no address; the site is then at /pub/<site>/ on it. */
-  url: string;
-  indexable: boolean;
-  published_by: string;
-  published_at: string;
 }
 
 export const sitePath = (p: DocPublication) => p.url || `/pub/${p.site}/`;

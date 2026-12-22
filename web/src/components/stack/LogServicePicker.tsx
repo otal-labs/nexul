@@ -1,7 +1,9 @@
+import { ContainerStatus } from "@nexul/client-core/deployStates";
+
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
-import { ContainerStatus, type Container } from "@/models/Stack";
+import type { Container } from "@/models/Stack";
 
 // Each service says how it is doing, in the hue the Services card gives it, so a down one is found without opening every log.
 const dotClass: Record<string, string> = {

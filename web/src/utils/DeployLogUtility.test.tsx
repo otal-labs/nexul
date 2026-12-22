@@ -1,7 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { DeployStatus, DeployStrategy, type Deploy, type DeployLogLine } from "@/models/Stack";
+import type { DeployLogLine } from "@nexul/client-core/deployLog";
+import { DeployStatus, DeployStrategy } from "@nexul/client-core/deployStates";
+
+import type { Deploy } from "@/models/Stack";
 import { deriveDeployProgress, formatStepDuration, logToText } from "@/utils/DeployLogUtility";
 
 const T0 = Date.parse("2026-09-22T10:00:00Z");

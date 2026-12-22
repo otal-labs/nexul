@@ -1,5 +1,7 @@
 import { Check, X } from "lucide-react";
 
+import { StatusKind } from "@nexul/client-core/boardStage";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { microheaderClass } from "@/components/Microheader";
 import { AcceptanceCriteriaBlock } from "@/components/ticket/AcceptanceCriteriaBlock";
@@ -7,7 +9,6 @@ import { TestTargetRow } from "@/components/ticket/TestTargetRow";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useTestPass } from "@/hooks/TicketTestHooks";
 import { useTestFailDialog } from "@/hooks/useTestFailDialog";
-import { StatusKind } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 import { cn } from "@/lib/utils";
 

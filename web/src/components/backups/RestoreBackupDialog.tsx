@@ -3,13 +3,14 @@ import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
+import type { Backup } from "@nexul/client-core/backups";
+
 import { errorMessage } from "@/api/client";
 import { ActionButton } from "@/components/action/ActionButton";
 import { FormInput } from "@/components/FormInput";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useRestoreBackup } from "@/hooks/BackupHooks";
-import type { Backup } from "@/models/Backup";
 import { formatAheadTime } from "@/utils/TimeUtility";
 
 const steps = [

@@ -1,7 +1,8 @@
+import { type Backup, BackupStatus } from "@nexul/client-core/backups";
+
 import { RestoreBackupDialog } from "@/components/backups/RestoreBackupDialog";
 import { SettingsStatus, type SettingsStatusTone } from "@/components/settings/SettingsStatus";
 import { formatBytes } from "@/models/Attachment";
-import { BackupStatus, type Backup } from "@/models/Backup";
 import { formatAheadTime } from "@/utils/TimeUtility";
 
 interface State {

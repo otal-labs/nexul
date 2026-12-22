@@ -1,26 +1,11 @@
 import { z } from "zod";
 
+import { ContainerStatus, DeployStatus, DeployStrategy, type Runbook } from "@nexul/client-core/deployStates";
 import type { ErrorRateEpisode, ServiceOutage } from "@nexul/client-core/episode";
 
 // A stack owns one or more observed Container records. This is the canonical model for /api/stacks;
 // models/Service.tsx keeps the older ServiceDef shape alive for the project-page "add service" flow until that
 // flow moves onto the wizard.
-
-export const DeployStrategy = {
-  Compose: "compose",
-  Run: "run",
-} as const;
-
-export type DeployStrategy = (typeof DeployStrategy)[keyof typeof DeployStrategy];
-
-export const DeployStatus = {
-  Pending: "pending",
-  Running: "running",
-  Healthy: "healthy",
-  Failed: "failed",
-} as const;
-
-export type DeployStatus = (typeof DeployStatus)[keyof typeof DeployStatus];
 
 export const DeployKind = {
   Build: "build",
@@ -28,16 +13,6 @@ export const DeployKind = {
 } as const;
 
 export type DeployKind = (typeof DeployKind)[keyof typeof DeployKind];
-
-export const ContainerStatus = {
-  Pending: "pending",
-  Running: "running",
-  Healthy: "healthy",
-  Exited: "exited",
-  Stopped: "stopped",
-} as const;
-
-export type ContainerStatus = (typeof ContainerStatus)[keyof typeof ContainerStatus];
 
 // A service is down while its outage is open, or when the runner last saw its container exited or stopped. Health counts
 // these and the Services card lists them first, so the two always agree.
@@ -134,13 +109,6 @@ export interface StackWithBranches extends Stack {
   runbooks?: Runbook[];
 }
 
-// A doc of the stack's project that holds the team's steps for it; snippet is its first lines.
-export interface Runbook {
-  doc_id: string;
-  title: string;
-  snippet: string;
-}
-
 // A stack's last hour of requests, one slot a minute from `from`; null is a minute nobody could count, which is not zero
 // (internal/deploy/request_counts.go). Counted is false for a stack with no hostname.
 export interface StackRequests {
@@ -194,17 +162,6 @@ export const deployNowInput = (
 
 export const deployPath = (deploy: Pick<Deploy, "id" | "stack_id">): string =>
   `/stacks/${deploy.stack_id}/deploys/${deploy.id}`;
-
-// "" is a line outside any phase (the final "deploy failed: …"); it belongs to whichever phase was last active.
-export type DeployPhase = "checkout" | "build" | "deploy" | "";
-
-// One line of GET /api/deploys/{id}/log, oldest first; ts is unix milliseconds.
-export interface DeployLogLine {
-  seq: number;
-  ts: number;
-  phase: DeployPhase;
-  text: string;
-}
 
 // Declared is the compose/run parse's view of a container, before anything has been observed running.
 export interface Declared {

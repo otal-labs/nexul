@@ -5,12 +5,12 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { StatusKind } from "@nexul/client-core/boardStage";
 import type { TicketPersonRef } from "@nexul/client-core/ticketPeople";
 
 import { api } from "@/api/client";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { BoardFilterBar, type BoardFilters } from "@/components/board/BoardFilterBar";
-import type { StatusKind } from "@/models/Status";
 
 // BoardFilterBar fetches its own reference data via TanStack Query hooks, so
 // tests need a QueryClient ancestor, a mocked api client, and a route with a

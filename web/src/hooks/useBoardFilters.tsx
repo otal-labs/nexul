@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 
+import { StatusKind } from "@nexul/client-core/boardStage";
 import { ticketDeveloper, ticketTester, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
 
 import type { BoardFilters } from "@/components/board/BoardFilterBar";
@@ -11,7 +12,6 @@ import { useFetchBlockers } from "@/hooks/TicketLinkHooks";
 import { useFetchTicketViews } from "@/hooks/TicketViewHooks";
 import { useFetchLane } from "@/hooks/TicketLaneHooks";
 import { useTicketsWaitingOnAnswer, useTicketsWithActiveRun } from "@/hooks/TrailHooks";
-import { StatusKind } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 import { laneLabel, type Lane } from "@nexul/client-core/ticketLane";
 import { PRIORITIES, type TicketPriority } from "@nexul/client-core/ticketPriority";

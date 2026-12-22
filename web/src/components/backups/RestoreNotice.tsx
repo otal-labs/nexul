@@ -1,5 +1,6 @@
+import type { RestoreState } from "@nexul/client-core/backups";
+
 import { InlineNotice } from "@/components/InlineNotice";
-import type { RestoreState } from "@/models/Backup";
 
 // Where a restore stands since the server started: asked for, refused with the reason, or applied with the way back.
 export const RestoreNotice = ({ restore }: { restore: RestoreState }) => (

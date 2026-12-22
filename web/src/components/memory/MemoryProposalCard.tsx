@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router";
 
+import type { MemoryProposal } from "@nexul/client-core/memoryProposal";
 import { showInvisible } from "@nexul/client-core/visibleText";
 
 import { ActionButton } from "@/components/action/ActionButton";
@@ -10,7 +11,7 @@ import { FormInput } from "@/components/FormInput";
 import { FormTextarea } from "@/components/ticket/FormTextarea";
 import { useAcceptMemoryProposal, useDismissMemoryProposal } from "@/hooks/MemoryProposalHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
-import { AcceptProposalSchema, type AcceptProposalFormData, type MemoryProposal } from "@/models/MemoryProposal";
+import { AcceptProposalSchema, type AcceptProposalFormData } from "@/models/MemoryProposal";
 import { formatDateParts } from "@/utils/TimeUtility";
 
 interface MemoryProposalCardProps {

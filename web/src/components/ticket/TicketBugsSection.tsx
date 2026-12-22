@@ -1,5 +1,7 @@
 import { PlusIcon } from "lucide-react";
 
+import { StatusKind } from "@nexul/client-core/boardStage";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { microheaderClass } from "@/components/Microheader";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -9,7 +11,6 @@ import { LinkedTicketRow } from "@/components/ticket/LinkedTicketRow";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchTicketLinkSet } from "@/hooks/TicketLinkHooks";
 import { useReportBugDialog } from "@/hooks/useReportBugDialog";
-import { StatusKind } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 
 interface TicketBugsSectionProps {

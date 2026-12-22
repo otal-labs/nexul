@@ -3,8 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DeployStrategy } from "@nexul/client-core/deployStates";
+
 import { ServiceCard } from "@/components/service/ServiceCard";
-import { DeployStrategy, type ServiceDef } from "@/models/Service";
+import type { ServiceDef } from "@/models/Service";
 
 const access = vi.hoisted(() => ({ areas: ["stacks"] as string[] }));
 const manage = vi.hoisted(() => ({ stack: false }));

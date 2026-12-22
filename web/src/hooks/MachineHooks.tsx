@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import type { MachineMetrics } from "@nexul/client-core/machineMetrics";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
@@ -8,7 +9,6 @@ import { useChange } from "@/hooks/useChange";
 import { getRunnerEnrollmentsKey, refetchRunnersAndQueue } from "@/hooks/RunnerHooks";
 import { dropRow, followEach, type LiveFollower } from "@/lib/live";
 import type { DeployTarget, GroupedDiscovery, ImportRequest, ImportResult, Machine } from "@/models/Machine";
-import type { MachineMetrics } from "@/models/MachineMetrics";
 
 const getMachinesKey = "machines";
 export const getMachineMetricsKey = "machineMetrics";

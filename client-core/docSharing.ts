@@ -1,4 +1,4 @@
-/** A folder's public site: its docs, readable by anyone at url. */
+/** A folder's public site: its docs, readable by anyone at url, which a new publish replaces. */
 export interface DocPublication {
   site: string;
   /** Empty while the instance has no address; the site is then at /pub/<site>/ on it. */

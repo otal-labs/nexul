@@ -1,5 +1,6 @@
+import { DeployStatus, type DeployStatus as DeployStatusType } from "@nexul/client-core/deployStates";
+
 import { cn } from "@/lib/utils";
-import { DeployStatus, type DeployStatus as DeployStatusType } from "@/models/Service";
 
 // Only "healthy" pulses; others stay still since this page is read under stress, where calm color reads clearer.
 const dotClass: Record<DeployStatusType, string> = {

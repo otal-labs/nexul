@@ -1,9 +1,10 @@
+import type { DocShareLink } from "@nexul/client-core/docSharing";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { useRevokeDocShareLink } from "@/hooks/DocShareLinkHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { usePersonNamer } from "@/hooks/usePersonNamer";
 import type { Doc } from "@/models/Doc";
-import type { DocShareLink } from "@/models/DocShareLink";
 import { formatDay, formatShortDate } from "@/utils/TimeUtility";
 
 interface DocShareLinkRowProps {

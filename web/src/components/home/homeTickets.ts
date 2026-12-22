@@ -1,7 +1,8 @@
+import { StatusKind } from "@nexul/client-core/boardStage";
 import { namesAccount } from "@nexul/client-core/ticketPeople";
 
 import { resolveStatus } from "@/hooks/StatusHooks";
-import { StatusKind, type BoardStatus } from "@/models/Status";
+import type { BoardStatus } from "@/models/Status";
 import { cardPerson, type Ticket, type TicketRow } from "@/models/Ticket";
 
 // Work in motion first: what is being built, then reviewed, then tested, then what waits in the backlog.

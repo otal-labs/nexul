@@ -3,8 +3,10 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DeployStrategy } from "@nexul/client-core/deployStates";
+
 import { StackSecretsChangedNotice } from "@/components/stack/StackSecretsChangedNotice";
-import { DeployStrategy, type Stack } from "@/models/Stack";
+import type { Stack } from "@/models/Stack";
 import { resetViewer, viewer } from "@/test/viewerActions";
 
 vi.mock("@/api/client", async () => {

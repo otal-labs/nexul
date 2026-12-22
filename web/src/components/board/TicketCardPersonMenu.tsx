@@ -1,3 +1,4 @@
+import type { TicketRole } from "@nexul/client-core/ticketPeople";
 import { personLabel } from "@nexul/client-core/person";
 
 import { NoPersonAvatar } from "@/components/NoPersonAvatar";
@@ -5,7 +6,7 @@ import { PersonAvatar } from "@/components/PersonAvatar";
 import { ContextMenuRadioGroup, ContextMenuRadioItem } from "@/components/ui/context-menu";
 import { useFetchProjectPeople } from "@/hooks/PeopleHooks";
 import { useSetTicketPerson } from "@/hooks/TicketHooks";
-import type { Ticket, TicketRole } from "@/models/Ticket";
+import type { Ticket } from "@/models/Ticket";
 
 interface TicketCardPersonMenuProps {
   ticket: Ticket;

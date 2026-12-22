@@ -1,7 +1,8 @@
 import { Circle } from "lucide-react";
 
+import { ContainerStatus, type ContainerStatus as ContainerStatusType } from "@nexul/client-core/deployStates";
+
 import { NoFillBadge } from "@/components/ui/badge";
-import { ContainerStatus, type ContainerStatus as ContainerStatusType } from "@/models/Stack";
 
 // One still dot in the status hue beside the word, so every state of a service reads as one family of marks.
 const config: Record<ContainerStatusType, { color: string; textClassName?: string }> = {

@@ -4,9 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DeployStatus, DeployStrategy } from "@nexul/client-core/deployStates";
+
 import { DeployFilterToggle } from "@/components/service/DeployFilterToggle";
 import { DeployHistorySection } from "@/components/service/DeployHistorySection";
-import { DeployStatus, DeployStrategy, type Deploy } from "@/models/Stack";
+import type { Deploy } from "@/models/Stack";
 import { pagedDeploys } from "@/test/deployPages";
 
 const access = vi.hoisted(() => ({ areas: ["deploys"] as string[] }));

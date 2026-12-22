@@ -3,6 +3,8 @@ import { Activity } from "lucide-react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
+import type { StatusPageView } from "@nexul/client-core/statusPage";
+
 import { errorMessage } from "@/api/client";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -21,7 +23,7 @@ import { useFetchStatusPage, useSaveStatusPage } from "@/hooks/StatusPageHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useFlash } from "@/hooks/useFlash";
 import type { ServiceDef } from "@/models/Service";
-import { StatusPageFormSchema, statusPageInput, statusPageValues, type StatusPageFormData, type StatusPageView } from "@/models/StatusPage";
+import { StatusPageFormSchema, statusPageInput, statusPageValues, type StatusPageFormData } from "@/models/StatusPage";
 
 const FORM_ID = "status-page-form";
 const TITLE = "Status page";

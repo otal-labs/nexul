@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import type { Approval } from "@nexul/client-core/approval";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { followEach, type LiveFollower } from "@/lib/live";
-import type { Approval } from "@/models/Approval";
 
 const getTokenApprovalsKey = "getTokenApprovals";
 

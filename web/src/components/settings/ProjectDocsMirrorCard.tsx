@@ -1,5 +1,7 @@
 import { Controller, useForm } from "react-hook-form";
 
+import type { DocsMirror } from "@nexul/client-core/docsMirror";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { ActionSwitch } from "@/components/action/ActionSwitch";
 import { SettingsCard } from "@/components/settings/SettingsCard";
@@ -9,7 +11,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useDeleteDocsMirror, useFetchDocsMirror, useSaveDocsMirror, useSyncDocsMirror } from "@/hooks/DocsMirrorHooks";
 import { useActionState } from "@/hooks/useActionState";
 import { useFetchProjectRepos } from "@/hooks/ProjectHooks";
-import type { DocsMirror } from "@/models/DocsMirror";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 interface DocsMirrorFields {

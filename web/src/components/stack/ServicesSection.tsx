@@ -1,3 +1,4 @@
+import { ContainerStatus } from "@nexul/client-core/deployStates";
 import type { ServiceOutage } from "@nexul/client-core/episode";
 
 import { EnterList } from "@/components/EnterList";
@@ -10,7 +11,7 @@ import { ServiceRow } from "@/components/stack/ServiceRow";
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useFetchExposures } from "@/hooks/DnsHooks";
 import { useFetchStack, useFetchStackServices } from "@/hooks/StackHooks";
-import { ContainerStatus, isServiceDown, type Container } from "@/models/Stack";
+import { isServiceDown, type Container } from "@/models/Stack";
 import { deployModes, type DeployModes } from "@/utils/DeploySwapUtility";
 
 interface ServicesSectionProps {

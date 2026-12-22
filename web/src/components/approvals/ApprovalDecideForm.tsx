@@ -2,10 +2,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import type { Approval } from "@nexul/client-core/approval";
+
 import { FormTextarea } from "@/components/ticket/FormTextarea";
 import { Button } from "@/components/ui/button";
 import { useDecideApproval } from "@/hooks/ApprovalHooks";
-import type { Approval } from "@/models/Approval";
 
 const DecideSchema = z.object({ reason: z.string().max(500, "A reason is at most 500 characters") });
 

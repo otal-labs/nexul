@@ -1,6 +1,6 @@
 import { DatabaseBackup, Play, Trash2 } from "lucide-react";
 
-import { backupConfigured, backupHeadline } from "@nexul/client-core/backups";
+import { backupConfigured, backupHeadline, type BackupSettings, BackupStatus } from "@nexul/client-core/backups";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { BackupBucketRow, BackupKeepRow, BackupNightlyRow } from "@/components/backups/BackupFields";
@@ -15,7 +15,6 @@ import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingsRows } from "@/components/settings/SettingsRow";
 import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { useBackups, useBackupSettings, useRemoveBackupSettings, useRunBackup } from "@/hooks/BackupHooks";
-import { BackupStatus, type BackupSettings } from "@/models/Backup";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 const FORM_ID = "backups-form";

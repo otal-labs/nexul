@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { ticketDeveloper, ticketTester, type TicketPersonRef } from "@nexul/client-core/ticketPeople";
+import { StatusKind } from "@nexul/client-core/boardStage";
+import { ticketDeveloper, type TicketPersonRef, TicketRole, ticketTester } from "@nexul/client-core/ticketPeople";
 
-import { StatusKind } from "@/models/Status";
 import type { TicketClaim } from "@nexul/client-core/ticketClaim";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 
@@ -47,13 +47,6 @@ export interface TicketRowPage {
   items: TicketRow[];
   total: number;
 }
-
-export const TicketRole = {
-  Developer: "developer",
-  Tester: "tester",
-} as const;
-
-export type TicketRole = (typeof TicketRole)[keyof typeof TicketRole];
 
 export interface Ticket {
   id: string;

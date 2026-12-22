@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { requires } from "@nexul/client-core/requires";
-import { mergeConfirmText, unmergeConfirmText } from "@nexul/client-core/ticketMerge";
+import { mergeConfirmText, type MergeResult, unmergeConfirmText } from "@nexul/client-core/ticketMerge";
 
 import { api, errorMessage } from "@/api/client";
 import { getAttachmentsKey } from "@/hooks/AttachmentHooks";
@@ -44,12 +44,6 @@ export const useSimilarTickets = (projectId: string | undefined, title: string) 
     placeholderData: keepPreviousData,
   });
 };
-
-interface MergeResult {
-  ticket_id: string;
-  into_id: string;
-  state: "merged" | "proposed";
-}
 
 // A merge moves a thread, files, evidence, pull requests and the links others hold, so everything about both tickets refetches.
 const mergeMoved = (client: QueryClient, ids: string[]) =>

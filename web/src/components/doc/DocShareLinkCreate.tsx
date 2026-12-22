@@ -1,12 +1,14 @@
 import { Link2Icon } from "lucide-react";
 import { useState } from "react";
 
+import { SHARE_LINK_DAYS } from "@nexul/client-core/docSharing";
+
 import { ActionButton } from "@/components/action/ActionButton";
 import { CopyButton } from "@/components/settings/CopyButton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCreateDocShareLink } from "@/hooks/DocShareLinkHooks";
 import type { Doc } from "@/models/Doc";
-import { SHARE_LINK_DAYS, shareLinkAddress } from "@/models/DocShareLink";
+import { shareLinkAddress } from "@/models/DocShareLink";
 
 interface DocShareLinkCreateProps {
   doc: Doc;

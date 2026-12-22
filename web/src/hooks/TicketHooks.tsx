@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { TicketRole } from "@nexul/client-core/ticketPeople";
 import { createAfterBurst, burstQuietMs } from "@nexul/client-core/afterBurst";
 import { requires } from "@nexul/client-core/requires";
 import { isTrailActive } from "@nexul/client-core/trail";
@@ -27,17 +28,7 @@ import {
 import { getAllLabelsKey } from "@/hooks/LabelHooks";
 import { getTicketLinkSetKey } from "@/hooks/TicketLinkHooks";
 import type { DocFeedbackFormData } from "@/models/Doc";
-import {
-  TicketRole,
-  type BranchLink,
-  type LinkBranchFormData,
-  type LinkPRFormData,
-  type MessageTicketFormData,
-  type PRLink,
-  type SaveTicketFormData,
-  type Ticket,
-  type TicketLinks,
-} from "@/models/Ticket";
+import type { BranchLink, LinkBranchFormData, LinkPRFormData, MessageTicketFormData, PRLink, SaveTicketFormData, Ticket, TicketLinks } from "@/models/Ticket";
 import type { TicketPriority } from "@nexul/client-core/ticketPriority";
 import { type RunFrame } from "@/models/Trail";
 import { followEach, type LiveFollower } from "@/lib/live";

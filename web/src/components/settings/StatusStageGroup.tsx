@@ -2,6 +2,8 @@ import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { PlusIcon } from "lucide-react";
 
+import type { StatusKind } from "@nexul/client-core/boardStage";
+
 import { EnterList } from "@/components/EnterList";
 import { EmptyRow } from "@/components/EmptyRow";
 import { Microheader } from "@/components/Microheader";
@@ -10,7 +12,7 @@ import { StatusRow } from "@/components/settings/StatusRow";
 import { settingsListClass } from "@/components/settings/SettingsRow";
 import { ActionButton } from "@/components/action/ActionButton";
 import { useRowSortSensors } from "@/hooks/useRowSortSensors";
-import type { BoardStatus, StatusKind } from "@/models/Status";
+import type { BoardStatus } from "@/models/Status";
 
 interface StatusStageGroupProps {
   projectId: string;

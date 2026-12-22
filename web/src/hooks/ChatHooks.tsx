@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { useLocation, useNavigate, type Location, type NavigateFunction } from "react-router";
 import { toast } from "sonner";
 
-import { dropUnsent, upsertMessage, type Conversation, type UnreadCounts } from "@nexul/client-core/chat";
+import { type Conversation, dropUnsent, type PostMessageInput, type UnreadCounts, upsertMessage } from "@nexul/client-core/chat";
 import { linksNewTicket, renameMessageTicket } from "@nexul/client-core/messageTicket";
 import { requires } from "@nexul/client-core/requires";
 import { pauseReads } from "@nexul/client-core/pausedReads";
@@ -204,14 +204,6 @@ export const markCachedMessageDeleted = (client: QueryClient, conversationId: st
   client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey, conversationId] }, (old) =>
     old?.map((m) => (m.id === messageId ? { ...m, deleted_at: deletedAt } : m)),
   );
-
-// queue makes an Agent turn the message starts wait behind the one under way; without it the message steers into that turn.
-// computerId runs that turn on one of the poster's computers instead of the run order.
-export interface PostMessageInput {
-  body: string;
-  queue?: boolean;
-  computerId?: string;
-}
 
 export const usePostMessage = (conversationId: string) => {
   const client = useQueryClient();

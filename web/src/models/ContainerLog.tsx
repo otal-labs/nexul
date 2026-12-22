@@ -1,4 +1,4 @@
-export type LogStream = "stdout" | "stderr";
+import type { LogStream } from "@nexul/client-core/containerLog";
 
 export type LogFilter = "all" | "errors";
 

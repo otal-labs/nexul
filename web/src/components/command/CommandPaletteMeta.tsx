@@ -1,6 +1,8 @@
 import { CheckIcon } from "lucide-react";
 
-import { statusStage, type StatusKind } from "@/models/Status";
+import type { StatusKind } from "@nexul/client-core/boardStage";
+
+import { statusStage } from "@/models/Status";
 import type { CommandItem } from "@/models/Command";
 import { formatAge } from "@/utils/TimeUtility";
 import { cn } from "@/lib/utils";

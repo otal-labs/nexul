@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import type { Backup, BackupPage, BackupSettings, RestoreState } from "@nexul/client-core/backups";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
 import { followEach, type Live, type LiveFollower } from "@/lib/live";
-import { backupBucketPatch, type Backup, type BackupPage, type BackupSettings, type BackupSettingsPatch, type RestoreState } from "@/models/Backup";
+import { backupBucketPatch, type BackupSettingsPatch } from "@/models/Backup";
 
 export const getBackupSettingsKey = "backupSettings";
 export const getBackupsKey = "backups";

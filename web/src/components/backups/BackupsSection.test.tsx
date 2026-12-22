@@ -4,8 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Backup, BackupSettings } from "@nexul/client-core/backups";
+
 import { BackupsSection } from "@/components/backups/BackupsSection";
-import type { Backup, BackupSettings } from "@/models/Backup";
 
 vi.mock("@/hooks/useActionState", async () => (await import("@/test/liveActions")).liveActions);
 

@@ -1,8 +1,9 @@
 import { CopyIcon, DownloadIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import type { DeployLogLine } from "@nexul/client-core/deployLog";
+
 import { Button } from "@/components/ui/button";
-import type { DeployLogLine } from "@/models/Stack";
 import { logToText } from "@/utils/DeployLogUtility";
 
 interface DeployLogActionsProps {

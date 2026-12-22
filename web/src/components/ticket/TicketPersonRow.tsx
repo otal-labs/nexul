@@ -2,7 +2,7 @@ import { UserIcon } from "lucide-react";
 import { useState } from "react";
 
 import { personLabel } from "@nexul/client-core/person";
-import { ticketDeveloper, ticketTester } from "@nexul/client-core/ticketPeople";
+import { ticketDeveloper, TicketRole, ticketTester } from "@nexul/client-core/ticketPeople";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PersonAvatar } from "@/components/PersonAvatar";
@@ -13,7 +13,7 @@ import { rowIconClass, rowLabelClass, rowValueClass } from "@/components/ticket/
 import { useTicketPerson } from "@/hooks/PeopleHooks";
 import { useSetTicketPerson } from "@/hooks/TicketHooks";
 import { cn } from "@/lib/utils";
-import { TicketRole, type Ticket } from "@/models/Ticket";
+import type { Ticket } from "@/models/Ticket";
 
 interface TicketPersonRowProps {
   ticket: Ticket;
