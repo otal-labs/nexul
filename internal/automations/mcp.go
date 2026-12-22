@@ -114,8 +114,8 @@ type pushVersionIn struct {
 type automationUpdateIn struct {
 	ID              string            `json:"id" jsonschema:"The automation's id, from automation_list."`
 	SetSecrets      map[string]string `json:"set_secrets,omitempty" jsonschema:"Name to value; every automation in its workspace reads them as ctx.secrets.NAME. Never read back."`
-	DeleteSecrets   []string          `json:"delete_secrets,omitempty" jsonschema:"The workspace's secrets to delete, by name."`
-	PushVersion     *pushVersionIn    `json:"push_version,omitempty" jsonschema:"Uploads code as the pending version, replacing one already pending; it runs once activated."`
+	DeleteSecrets   []string          `json:"delete_secrets,omitempty" jsonschema:"Its workspace's secrets to delete, by name."`
+	PushVersion     *pushVersionIn    `json:"push_version,omitempty" jsonschema:"Uploads code as the pending version, replacing one pending; it runs once activated."`
 	ActivateVersion string            `json:"activate_version,omitempty" jsonschema:"The id of the version to run, which merges it or rolls back to it; pending for the one pushed here."`
 	ConfigValues    map[string]any    `json:"config_values,omitempty" jsonschema:"The owner-set config as a JSON object, replacing the current values whole and checked against its config_schema."`
 	Enabled         *bool             `json:"enabled,omitempty" jsonschema:"true delivers its workspace's events to the automation and runs its worker, false stops both and refuses its token until switched on again; other workspaces' copies keep their own switch."`
