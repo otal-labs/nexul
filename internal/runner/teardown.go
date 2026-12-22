@@ -62,29 +62,132 @@ func (h *Handler) cancelDeploysOf(ctx context.Context, e StackDeletedEvent) *run
 	return ran
 }
 
-// teardown sends f to ran, the runner that may still be stopping the stack's deploy, else to a connected runner on
-// machine. With none connected, or a failed send, it is saved and sent when one connects.
+// teardownHold is how long a slug stays with the runner tearing it down when no answer comes: the time that runner's
+// cancelled job may take to stop, and the teardown's own limit.
+const teardownHold = stackTeardownTimeout + time.Minute
+
+// heldTeardown is a teardown not answered yet. Until then a deploy that reuses the slug goes only to the runner that has
+// it, which starts nothing before the teardown is done; the container of any other runner would be the one removed.
+type heldTeardown struct {
+	conn  *runnerConn
+	until time.Time
+	// asked counts the teardowns sent on conn and not answered: a stack may be deleted, made again and deleted again.
+	asked int
+	// others is until when another runner may be at it too, so that until then nobody may deploy the slug.
+	others time.Time
+}
+
+type teardownKey struct{ machine, slug string }
+
+// heldFrom reports whether the slug's teardown is, or may be, with another runner than c.
+func (t *heldTeardown) heldFrom(c *runnerConn, now time.Time) bool {
+	return t != nil && (now.Before(t.others) || t.with(now) != "" && t.with(now) != c.id)
+}
+
+// with is the runner that has the teardown, or "" when none has it or its time is over.
+func (t *heldTeardown) with(now time.Time) string {
+	if t == nil || t.conn == nil || !now.Before(t.until) {
+		return ""
+	}
+	return t.conn.id
+}
+
+// holds reports whether the deploy must wait for another runner's teardown. Callers hold h.mu.
+func (h *Handler) holds(c *runnerConn, req DeployRequestedEvent) bool {
+	return h.teardowns[teardownKey{c.machine, req.StackSlug}].heldFrom(c, h.cfg.Now())
+}
+
+// teardown sends f to ran, the runner that may still be stopping the stack's deploy, else to the one that has the slug's
+// last teardown, else to a connected runner on machine. The store has it until it is answered, for the next that connects.
 func (h *Handler) teardown(ctx context.Context, ran *runnerConn, machine string, f Frame) {
+	h.saveTeardown(ctx, machine, f)
+	key := teardownKey{machine, f.StackSlug}
 	h.mu.Lock()
 	c := ran
 	if c == nil || h.conns[c.id] != c {
+		c = h.conns[h.teardowns[key].with(h.cfg.Now())]
+	}
+	if c == nil {
 		c = h.machineConnLocked(machine)
+	}
+	if c == nil && h.teardowns[key] == nil {
+		// Never sent, so flushTeardowns need not take it for one a runner may still be at.
+		h.teardowns[key] = &heldTeardown{}
 	}
 	h.mu.Unlock()
 	if c == nil {
 		h.log.Info("stack teardown waits for a runner", "machine", machine, "slug", f.StackSlug)
-		h.saveTeardown(ctx, machine, f)
 		return
 	}
-	if err := h.sendFrame(ctx, c, f); err != nil {
-		h.log.Warn("stack teardown send failed, kept for the next connect", "machine", machine, "slug", f.StackSlug, "error", err)
-		h.saveTeardown(ctx, machine, f)
+	h.sendTeardown(ctx, c, f)
+}
+
+// sendTeardown gives c the teardown and holds the slug for c. The hold stays when the send fails: the frame may have
+// arrived, and c gets it again when it reconnects.
+func (h *Handler) sendTeardown(ctx context.Context, c *runnerConn, f Frame) bool {
+	key, now := teardownKey{c.machine, f.StackSlug}, h.cfg.Now()
+	h.mu.Lock()
+	next := &heldTeardown{conn: c, until: now.Add(teardownHold), asked: 1}
+	if last := h.teardowns[key]; last != nil {
+		next.others = last.others
+		if last.conn == c {
+			next.asked += last.asked
+		}
+		if other := last.with(now); other != "" && other != c.id && last.until.After(next.others) {
+			next.others = last.until
+		}
 	}
+	h.teardowns[key] = next
+	h.mu.Unlock()
+	if err := h.sendFrame(ctx, c, f); err != nil {
+		h.log.Warn("stack teardown send failed, kept for the next connect", "machine", c.machine, "slug", f.StackSlug, "error", err)
+		return false
+	}
+	return true
+}
+
+// teardownAnswered lets the slug go once c has answered every teardown of it, however they went.
+func (h *Handler) teardownAnswered(ctx context.Context, c *runnerConn, slug string) {
+	key := teardownKey{c.machine, slug}
+	h.mu.Lock()
+	t := h.teardowns[key]
+	if t == nil || t.conn != c {
+		h.mu.Unlock()
+		return
+	}
+	t.asked--
+	done := t.asked <= 0
+	if done {
+		h.teardowns[key] = &heldTeardown{others: t.others}
+	}
+	if done && !h.cfg.Now().Before(t.others) {
+		delete(h.teardowns, key)
+	}
+	h.mu.Unlock()
+	if !done {
+		return
+	}
+	if err := h.dropTeardown(ctx, c.machine, slug); err != nil {
+		h.log.Error("answered stack teardown stays kept", "machine", c.machine, "slug", slug, "error", err)
+	}
+	h.wakeIdle(c.machine)
+}
+
+// dropTeardown forgets a kept teardown: it is done, or a deploy is about to reuse the slug, whose containers it would
+// remove when sent again.
+func (h *Handler) dropTeardown(ctx context.Context, machine, slug string) error {
+	if h.cfg.Teardowns == nil || machine == "" || slug == "" {
+		return nil
+	}
+	if err := h.cfg.Teardowns.Delete(ctx, machine, slug); err != nil {
+		return fmt.Errorf("drop the last teardown of %s: %w", slug, err)
+	}
+	return nil
 }
 
 func (h *Handler) saveTeardown(ctx context.Context, machine string, f Frame) {
 	if h.cfg.Teardowns == nil {
-		h.log.Warn("stack teardown dropped, no store to keep it", "machine", machine, "slug", f.StackSlug)
+		h.log.Warn("no store to keep a stack teardown", "machine", machine, "slug", f.StackSlug)
 		return
 	}
 	if err := h.cfg.Teardowns.Save(ctx, machine, f); err != nil {
@@ -92,9 +195,8 @@ func (h *Handler) saveTeardown(ctx context.Context, machine string, f Frame) {
 	}
 }
 
-// flushTeardowns sends the teardowns kept for c's machine and drops each once sent; it runs before queued deploys so a
-// slug reused since is cleared before it is deployed again. A failed send leaves that teardown and the ones after it
-// for the next connect.
+// flushTeardowns sends c the teardowns kept for its machine, save those another runner has; it runs before queued deploys
+// so a slug reused since is cleared before it is deployed again. A failed send leaves the ones after it for the next connect.
 func (h *Handler) flushTeardowns(ctx context.Context, c *runnerConn) {
 	if c.personal || c.machine == "" || h.cfg.Teardowns == nil {
 		return
@@ -104,13 +206,19 @@ func (h *Handler) flushTeardowns(ctx context.Context, c *runnerConn) {
 		h.log.Error("kept stack teardowns could not be read", "machine", c.machine, "error", err)
 		return
 	}
-	for _, f := range kept {
-		if err := h.sendFrame(ctx, c, f); err != nil {
-			h.log.Warn("kept stack teardown send failed", "machine", c.machine, "slug", f.StackSlug, "error", err)
-			return
+	for _, k := range kept {
+		key := teardownKey{c.machine, k.Slug}
+		h.mu.Lock()
+		if h.teardowns[key] == nil {
+			// Kept from before this server started, which may have sent it to another runner.
+			h.teardowns[key] = &heldTeardown{others: k.SavedAt.Add(teardownHold)}
 		}
-		if err := h.cfg.Teardowns.Delete(ctx, c.machine, f.StackSlug); err != nil {
-			h.log.Error("sent stack teardown could not be dropped", "machine", c.machine, "slug", f.StackSlug, "error", err)
+		with := h.teardowns[key].with(h.cfg.Now())
+		h.mu.Unlock()
+		if with != "" && with != c.id {
+			continue
+		}
+		if !h.sendTeardown(ctx, c, Frame{Type: FrameStackTeardown, StackSlug: k.Slug, Strategy: k.Strategy}) {
 			return
 		}
 	}

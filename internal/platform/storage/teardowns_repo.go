@@ -34,14 +34,14 @@ func (r *TeardownsRepo) Save(ctx context.Context, machine string, f runner.Frame
 	})
 }
 
-func (r *TeardownsRepo) List(ctx context.Context, machine string) ([]runner.Frame, error) {
+func (r *TeardownsRepo) List(ctx context.Context, machine string) ([]runner.KeptTeardown, error) {
 	rows, err := r.q.ListPendingStackTeardowns(ctx, machine)
 	if err != nil {
 		return nil, fmt.Errorf("list teardowns on %s: %w", machine, err)
 	}
-	out := make([]runner.Frame, 0, len(rows))
+	out := make([]runner.KeptTeardown, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, runner.Frame{Type: runner.FrameStackTeardown, StackSlug: row.Slug, Strategy: row.Strategy})
+		out = append(out, runner.KeptTeardown{Slug: row.Slug, Strategy: row.Strategy, SavedAt: time.Unix(0, row.CreatedAt)})
 	}
 	return out, nil
 }

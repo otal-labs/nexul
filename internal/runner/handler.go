@@ -102,6 +102,8 @@ type Handler struct {
 	pending []DeployRequestedEvent
 	// preparing are the pending deploys some connection is building the frame for, so another takes the next one.
 	preparing map[string]bool
+	// teardowns are the stack teardowns no runner has answered (teardown.go).
+	teardowns map[teardownKey]*heldTeardown
 	// ended holds when each deploy that ended in the last endedFor was reported, so none is reported twice.
 	ended map[string]time.Time
 	// cancelled holds the deploys a cancel reached before the handler had them, so their request never runs.
@@ -211,6 +213,7 @@ func NewHandler(cfg HandlerConfig) *Handler {
 		cancelled:       map[string]bool{},
 		ended:           map[string]time.Time{},
 		preparing:       map[string]bool{},
+		teardowns:       map[teardownKey]*heldTeardown{},
 		discoverWaiters: make(map[string]chan Frame),
 		logSubs:         make(map[string]logSub),
 		shellSubs:       make(map[string]shellSub),
@@ -634,6 +637,10 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 		h.prepareFailed(ctx, req, err)
 		return
 	}
+	if err := h.dropTeardown(ctx, c.machine, req.StackSlug); err != nil {
+		h.prepareFailed(ctx, req, err)
+		return
+	}
 	if !h.claim(c, req) {
 		return
 	}
@@ -655,7 +662,7 @@ func (h *Handler) claim(c *runnerConn, req DeployRequestedEvent) bool {
 	if i := h.queuedAt(req.ID); i >= 0 {
 		h.pending[i].failingFor, h.pending[i].failedAt = 0, time.Time{}
 	}
-	if !h.free(c) || !h.unqueue(req.ID) {
+	if !h.free(c) || h.holds(c, req) || !h.unqueue(req.ID) {
 		return false
 	}
 	c.setJob(&req, h.cfg.Now().UTC())
@@ -824,7 +831,7 @@ func (h *Handler) nextFor(c *runnerConn, tried map[string]bool) (DeployRequested
 		return DeployRequestedEvent{}, false
 	}
 	i := slices.IndexFunc(h.pending, func(r DeployRequestedEvent) bool {
-		return !tried[r.ID] && !h.preparing[r.ID] && (r.Target == "" || r.Target == c.machine)
+		return !tried[r.ID] && !h.preparing[r.ID] && (r.Target == "" || r.Target == c.machine) && !h.holds(c, r)
 	})
 	if i < 0 {
 		return DeployRequestedEvent{}, false
@@ -926,9 +933,7 @@ func (h *Handler) dispatchFrame(ctx context.Context, c *runnerConn, f Frame) err
 	case FrameContainerEvent, FrameContainerStates, FrameLog, FrameRequestCounts, FrameSecretsChanged, FrameMachineMetrics:
 		return h.machineFrame(ctx, c, f)
 	case FrameJoinNetworksResult, FrameGatewayRoutesResult, FrameStackTeardownResult:
-		if f.Status == BuildStatusFailed {
-			h.log.Warn("request failed on runner", "frame", f.Type, "runner_id", c.id, "gateway_container", f.GatewayContainer, "slug", f.StackSlug, "error", f.Error)
-		}
+		h.dockerAnswered(ctx, c, f)
 		return nil
 	case FrameUpgradeProgress:
 		h.log.Info("instance upgrade progress", "runner_id", c.id, "upgrade_id", f.ID, "log", f.Log)
@@ -937,6 +942,16 @@ func (h *Handler) dispatchFrame(ctx context.Context, c *runnerConn, f Frame) err
 		return h.handleUpgradeResult(ctx, c, f)
 	default:
 		return nil
+	}
+}
+
+// dockerAnswered logs a request on the machine's Docker that failed; only a teardown has something waiting on its answer.
+func (h *Handler) dockerAnswered(ctx context.Context, c *runnerConn, f Frame) {
+	if f.Status == BuildStatusFailed {
+		h.log.Warn("request failed on runner", "frame", f.Type, "runner_id", c.id, "gateway_container", f.GatewayContainer, "slug", f.StackSlug, "error", f.Error)
+	}
+	if f.Type == FrameStackTeardownResult {
+		h.teardownAnswered(ctx, c, f.StackSlug)
 	}
 }
 
