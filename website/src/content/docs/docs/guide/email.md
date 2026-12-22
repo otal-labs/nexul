@@ -66,4 +66,4 @@ Each mail is marked `Auto-Submitted: auto-generated`, so out-of-office replies l
 
 ## For agents
 
-`instance_update` takes an `email` block with the same fields, `enabled`, `test_to`, `remove` and `replies_enabled`; `instance_get` shows it without the password. `invitation_create` takes `email` to mail the link. `notification_update` takes `email` with your `address` and `level` (`off`, `mentions` or `all`).
+`instance_get` shows the mail settings without the password, and `instance_update` with an `email` block holding `test_to` sends a test mail. Changing the settings, switching mail or replies on or off and disconnecting the server are done only in the web app, signed in as yourself: an agent and a token are refused. `invitation_create` takes `email` to mail the link. `notification_update` takes `email` with your `address` and `level` (`off`, `mentions` or `all`).

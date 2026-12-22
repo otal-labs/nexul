@@ -129,4 +129,4 @@ A dropped mail answers the relay `200` with `dropped` and the reason, so the rel
 
 ## For agents
 
-`project_update` takes `mail_address`: `true` makes a new address, `false` turns it off. `project_get` shows `mail_address` to whoever may change the project. `instance_update` takes `inbound_address`, `inbound_secret`, `inbound_enabled` and `replies_enabled` ([Reply by email](/docs/guide/email/#reply-by-email)) in its `email` block; `instance_get` shows whether a secret is set, never the secret.
+`project_update` takes `mail_address`: `true` makes a new address, `false` turns it off. `project_get` shows `mail_address` to whoever may change the project. `instance_get` shows whether inbound mail is on and whether a secret is set, never the secret. Setting up inbound mail, switching it on or off and turning on [replies](/docs/guide/email/#reply-by-email) are done only in the web app, signed in as yourself: an agent and a token are refused.

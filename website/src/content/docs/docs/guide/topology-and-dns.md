@@ -53,7 +53,7 @@ The phone app shows the same banner above its tabs, on every tab, to anyone with
 
 Turning trials off keeps every change still on trial, as if you had clicked **Keep change** on each, and the audit log says so.
 
-The trial was checked against the server's own store and test doubles. A removal has not yet been run against a live Cloudflare zone or a running gateway.
+Nexul's own tests cover the removal, but it hasn't been run against a live Cloudflare zone or a running gateway yet. Try it once on a hostname you can spare before you rely on it.
 
 ## Setting up DNS
 

@@ -78,7 +78,7 @@ The [phone app](/docs/guide/phone-app/) shows the same status under **More**, **
 
 ## With an agent
 
-Over the [MCP server](/docs/guide/mcp-server/), `instance_get` returns the backup settings and the newest backups, and `instance_update` takes a `backups` object: the same fields as the card, `run_now` to start a backup, and `remove` to delete the settings. No tool restores a backup. A restore replaces everything, including the sign-in the agent acts under, so it stays a person's decision on the card or the server.
+Over the [MCP server](/docs/guide/mcp-server/), `instance_get` returns the backup settings and the newest backups, and `instance_update` takes a `backups` object with `run_now` to start a backup or `remove` to delete the settings. Where backups go, how many are kept and the nightly switch are changed only in the web app, signed in as yourself: an agent and a token are refused. No tool restores a backup. A restore replaces everything, including the sign-in the agent acts under, so it stays a person's decision on the card or the server.
 
 ## Restore from a file
 

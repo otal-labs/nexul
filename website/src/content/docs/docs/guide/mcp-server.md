@@ -106,7 +106,7 @@ Only you decide, signed in to the web or phone app as yourself; the token's list
 
 ## What an agent can do
 
-122 tools, each named `<object>_<verb>` and shaped around a task rather than a button.
+Each tool is named `<object>_<verb>` and shaped around a task rather than a button.
 
 | Area | Tools |
 |---|---|
@@ -155,7 +155,7 @@ Some tools worth knowing:
 - `ticket_get` includes the ticket's test target, and `ticket_test_report` passes or fails it like the **Pass** and **Fail** buttons; `traces` links trace zips already attached to the ticket.
 - `instance_get` with a `logs` object also reads the instance's own [logs](/docs/guide/logs/), newest first. It needs `logs:read` besides `instance:read`.
 - `instance_get` also returns the instance's [enterprise license](/docs/guide/enterprise-license/), and `instance_update` with `license_key` pastes or removes the key. With the [single sign-on](/docs/guide/single-sign-on/) settings, `instance_get` also returns them and `instance_update` takes an `sso` object for OpenID Connect or a `saml` object for SAML (its metadata, attributes, name, join role and `only`, plus `rotate`, `retire` and `remove`). With `branding`, `instance_update` sets the instance's own [look](/docs/guide/branding/).
-- `instance_get` also returns the [backup](/docs/guide/backups/) settings and the newest backups, and `instance_update` takes a `backups` object that saves the bucket, the number kept and the nightly switch, and starts a backup with `run_now`. The secret key is never returned. No tool restores a backup: that is done on the Backups card or with `nexul server restore`.
+- `instance_get` also returns the [backup](/docs/guide/backups/) settings and the newest backups, and `instance_update` starts a backup with `backups` and `run_now`. The secret key is never returned. The backup, mail and audit log settings and [notification destinations](/docs/guide/notifications/) are changed only in the web app, signed in as yourself; an agent's call to change one is refused. No tool restores a backup: that is done on the Backups card or with `nexul server restore`.
 - `play_run` starts a [play](/docs/guide/plays/) on your paired computer, or with `queue` true assigns a ticket play to the ticket, queued until your computer is free. Neither works on a ticket a stranger wrote (mailed in, sent through a public form, brought in by an import or a GitHub issue sync, opened by [error tracking](/docs/guide/error-tracking/), or filed from a chat message no person wrote): open the ticket in the app and run the play yourself.
 - `play_create` and `play_update` take `needs`, the labels a computer must have to take the play's runs (`play_update` replaces the whole list); `play_list` returns them.
 - `play_create` and `play_update` take `inputs`, the values a run asks for, each with a `name`, a `type` (`text`, `number`, `choice` or `boolean`), `required`, a `default` and a choice's `options`; `play_list` returns them, and `play_run` takes values by name as `inputs`. See [Inputs](/docs/guide/plays/#inputs).
