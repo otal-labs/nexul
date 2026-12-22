@@ -287,7 +287,9 @@ type Service struct {
 	// background holds the ticket threads, by harness thread, the harness reports work running on past its turn.
 	background map[string]backgroundWork
 	// cutTurns are the chat turns a restart cut off that nobody has followed to their end yet, per conversation.
-	cutTurns  map[string][]openTurnRecord
+	cutTurns map[string][]openTurnRecord
+	// cutDue is the computer whose cut turns wait for the conversation to be free.
+	cutDue    map[string]string
 	follower  ThreadFollower
 	continuer RunContinuer
 
@@ -324,6 +326,7 @@ func NewService(cfg Config) *Service {
 		held:          map[string]*heldNews{},
 		background:    map[string]backgroundWork{},
 		cutTurns:      map[string][]openTurnRecord{},
+		cutDue:        map[string]string{},
 		openTurns:     map[string]seenMark{},
 	}
 }
@@ -484,6 +487,8 @@ type TurnRequest struct {
 	TurnID string
 	// OnlyTurn ends a Watch SessionGone when TurnID's turn is not on the thread, rather than follow the newest one there.
 	OnlyTurn bool
+	// Aside follows a turn on a thread the conversation has moved on from, which stays off that thread.
+	Aside bool
 	// KeepThread continues Target's harness thread, or without a Target the conversation's, or nothing: one that is gone
 	// or was never there ends the turn SessionGone.
 	KeepThread bool
@@ -496,6 +501,9 @@ type TurnRequest struct {
 	// author, and whose linked images are never read under ViaUserID's access (ADR 0273).
 	From string
 }
+
+// ownSession is a turn on a thread that is not, or no more, the conversation's own.
+func (r TurnRequest) ownSession() bool { return r.AskID != "" || r.Aside }
 
 // RunTurn runs one Agent turn and blocks until it ends; every failure surfaces as a system message or a log line.
 func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
@@ -518,7 +526,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		return
 	}
 
-	ownSession := req.AskID != ""
+	ownSession := req.ownSession()
 	conv, currentThread := s.moveToThread(ctx, conv, req)
 	if tracked {
 		defer s.keepOpen(ctx, conv, &req, outcome, &currentThread)()
@@ -574,6 +582,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		OnlyTurn:     req.OnlyTurn,
 	}}
 	turn.target.Opening = s.opening(ctx, conv, turn, &currentThread, ownSession || turn.steer, obs)
+	turn.target.Opening = s.notedOpening(ctx, tracked, conversationID, req.TurnID, target.Computer.ID, turn.target.Opening)
 	turn.abort = abortable(req, abort)
 	if reason := s.steerRefusal(conversationID, viaUserID, target.Computer, turn); reason != "" {
 		failed(reason)
@@ -617,7 +626,9 @@ func (s *Service) readTurn(ctx context.Context, conversationID, viaUserID string
 
 	s.setQueued(ctx, conversationID, turn, false)
 	s.finishTurn(ctx, conversationID, viaUserID, finalText, handoffs, term, obs, turn)
-	s.markSeen(ctx, conversationID, term)
+	if !req.Aside {
+		s.markSeen(ctx, conversationID, term)
+	}
 }
 
 // markSeen records how far the turn saw its thread end, so only later work there reads as news; a failure is only logged.
@@ -1091,7 +1102,7 @@ func (s *Service) template(ctx context.Context, key, fallback string) string {
 func (s *Service) moveToThread(ctx context.Context, conv Conversation, req TurnRequest) (Conversation, string) {
 	recorded := conv.ThreadID
 	conv.ThreadID = threadFor(conv, req)
-	if req.Watch && conv.ThreadID != recorded {
+	if req.Watch && !req.Aside && conv.ThreadID != recorded {
 		s.setThread(ctx, conv.ID, conv.ThreadID, true)
 		recorded = conv.ThreadID
 	}

@@ -1,6 +1,6 @@
 import { formatElapsed } from "@nexul/client-core/agentSteps";
 import { personLabel } from "@nexul/client-core/person";
-import { isTrailActive, type TrailState, WAITS_ITS_TURN, waitsItsTurn } from "@nexul/client-core/trail";
+import { answeredWait, isTrailActive, type TrailState } from "@nexul/client-core/trail";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -22,7 +22,8 @@ const VIA_WORDS: Record<Exclude<Trail["via"], "automation">, string> = { web: "f
 
 const stateWords = (state: TrailState, seconds: number, question: TrailQuestion | null) => {
   const took = formatElapsed(seconds);
-  if (waitsItsTurn(state, question)) return { word: WAITS_ITS_TURN, time: "" };
+  const wait = answeredWait(state, question);
+  if (wait) return { word: wait, time: "" };
   if (state === "starting") return { word: "Starting for", time: took };
   if (state === "running") return { word: "Running for", time: took };
   if (state === "waiting") return { word: "Waiting for an answer", time: "" };

@@ -445,6 +445,8 @@ type playRunFinishedEvent struct {
 	Was         string `json:"was"`
 	// Reminder marks a play.run_waiting sent again while the question stays unanswered.
 	Reminder bool `json:"reminder"`
+	// WaitsFor is the computer an answered run waits for, on such a reminder.
+	WaitsFor string `json:"waits_for"`
 	// Stalled marks a play.run_finished whose silence window failed the run.
 	Stalled bool `json:"stalled"`
 }

@@ -3,9 +3,11 @@
 package harness
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -372,6 +374,23 @@ type AnswerValue struct {
 // QuestionAnswer answers every QuestionItem of one Question, keyed by QuestionItem.ID.
 type QuestionAnswer struct {
 	Answers map[string]AnswerValue `json:"answers"`
+}
+
+// Fits is whether q asks everything the answer names and offers every option it picked; typed text, which wins over a pick, always fits.
+func (a QuestionAnswer) Fits(q *Question) bool {
+	for id, v := range a.Answers {
+		i := slices.IndexFunc(q.Questions, func(item QuestionItem) bool { return item.ID == id })
+		if i < 0 {
+			return false
+		}
+		offers := func(pick string) bool {
+			return slices.ContainsFunc(q.Questions[i].Options, func(o QuestionOption) bool { return pick == cmp.Or(o.Value, o.Label) })
+		}
+		if v.Text == "" && slices.ContainsFunc(v.Selected, func(pick string) bool { return !offers(pick) }) {
+			return false
+		}
+	}
+	return true
 }
 
 // Summary is the answer as a thread message: one line for one question, a bullet per question otherwise.

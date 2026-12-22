@@ -552,7 +552,7 @@ func TestRunner_RequestEndsAfterTheTrailIsWritten_TheRunGoesOnOrEnds(t *testing.
 	t.Run("an answer reaches the thread and keeps its record", func(t *testing.T) {
 		f := heldFixture(t)
 		asked(f)
-		_, err := f.runner.Answer(identitytest.OwnDevice(cut(f, onDevice(starter))), "tr-1", yesAnswer())
+		_, err := f.runner.Answer(identitytest.OwnDevice(cut(f, onDevice(starter))), "tr-1", "", yesAnswer())
 		require.NoError(t, err)
 		<-f.turns.done
 		got, err := f.trails.GetTrail(t.Context(), "tr-1")
@@ -602,7 +602,7 @@ func TestFollowThread_TheTicketMovedOnSinceItWasRead_LeavesItAsItIs(t *testing.T
 	}{
 		{"another run was pressed", func(*runnerFixture) {}, func(f *runnerFixture) error { _, err := f.runner.Run(ctxAs(starter), ticketRun()); return err }, TrailDone, 1},
 		{"its question was answered", asked, func(f *runnerFixture) error {
-			_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), "tr-1", yesAnswer())
+			_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), "tr-1", "", yesAnswer())
 			return err
 		}, TrailStarting, 1},
 		{"it was stopped", asked, func(f *runnerFixture) error { _, err := f.runner.Stop(ctxAs(starter), "tr-1"); return err }, TrailInterrupted, 0},
@@ -742,7 +742,7 @@ func TestShutdown_TurnsItCuts_AreFollowedByTheNextBoot(t *testing.T) {
 			return err
 		}, "th-own", false},
 		"an answer opening": {TrailWaiting, func(f *runnerFixture) error {
-			_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), "tr-1", yesAnswer())
+			_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), "tr-1", "", yesAnswer())
 			return err
 		}, "th-own", true},
 	}

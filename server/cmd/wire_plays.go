@@ -181,7 +181,7 @@ func toHarnessChoice(target *pairing.ResolvedTarget, err error) (plays.HarnessCh
 	var nc *pairing.NotConfiguredError
 	if errors.As(err, &nc) {
 		return plays.HarnessChoice{}, &plays.HarnessRefusal{
-			Reason: string(nc.Reason), ComputerID: nc.ComputerID, Provider: nc.ProviderID, PassedOver: toPassedOver(nc.PassedOver), Err: err,
+			Computer: nc.Computer, Reason: string(nc.Reason), ComputerID: nc.ComputerID, Provider: nc.ProviderID, PassedOver: toPassedOver(nc.PassedOver), Err: err,
 		}
 	}
 	if err != nil {

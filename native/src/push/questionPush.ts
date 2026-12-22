@@ -17,6 +17,7 @@ const MAX_ACTIONS = 3;
 interface QuestionPushData {
   notification_id: string;
   trail_id: string;
+  request_id: string;
   question_id: string;
   values: string;
 }
@@ -59,6 +60,7 @@ export const presentQuestion = async (notificationId: string, identifier: string
   const data: QuestionPushData = {
     notification_id: notificationId,
     trail_id: found.trail.id,
+    request_id: found.trail.question?.request_id ?? "",
     question_id: item.id,
     values: JSON.stringify(item.options.map(optionValue)),
   };
@@ -69,8 +71,8 @@ export const presentQuestion = async (notificationId: string, identifier: string
   });
 };
 
-const postAnswer = requires("plays:write", (trailId: string, questionId: string, value: string) =>
-  api.post<Trail>(`/api/plays/runs/${trailId}/answer`, { answers: { [questionId]: { selected: [value] } } }),
+const postAnswer = requires("plays:write", (trailId: string, requestId: string, questionId: string, value: string) =>
+  api.post<Trail>(`/api/plays/runs/${trailId}/answer`, { request_id: requestId, answers: { [questionId]: { selected: [value] } } }),
 );
 
 // An action delivered twice in one process (the task, then the app's listener on launch) answers once.
@@ -95,7 +97,7 @@ export const answerFromAction = async (response: ActionResponse): Promise<boolea
   answered.add(key);
   void Notifications.deleteNotificationCategoryAsync(categoryFor(data.trail_id));
   try {
-    await postAnswer(data.trail_id, data.question_id, value);
+    await postAnswer(data.trail_id, data.request_id ?? "", data.question_id, value);
     await Notifications.dismissNotificationAsync(request.identifier);
   } catch {
     await Notifications.scheduleNotificationAsync({

@@ -217,7 +217,7 @@ func TestWatch_NamedTurn_FollowsThatTurnOrSaysItNeverCame(t *testing.T) {
 		{"its message is there and T3 has not begun", []map[string]any{user("m-1"), oldReply, user("tr-1")}, false, begins, false, []string{""}},
 		{"the thread holds nothing yet", nil, false, begins, false, []string{""}},
 		{"only earlier turns are there", []map[string]any{user("m-1"), oldReply}, false, nil, true, nil},
-		{"an answer T3 took without a message", []map[string]any{user("m-1"), oldReply}, true, nil, false, []string{"From before.", ""}},
+		{"an answer that never arrived, though the turn that asked is over", []map[string]any{user("m-1"), oldReply}, true, nil, true, nil},
 		{"it is over", []map[string]any{user("tr-1"), oldReply}, false, nil, false, []string{"From before.", ""}},
 	}
 	for _, tt := range tests {

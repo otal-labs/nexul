@@ -240,9 +240,10 @@ func (f *fakeTrailRepo) ListWaitingQuestions(_ context.Context) ([]WaitingQuesti
 	}
 	var out []WaitingQuestion
 	for _, t := range f.byID {
-		if t.State == TrailWaiting && t.Question != nil {
+		if t.State == TrailWaiting && t.Question != nil && (t.Question.Answer == nil || t.Question.WaitsFor != "") {
 			at, ok := f.reminded[t.ID]
-			out = append(out, WaitingQuestion{TrailID: t.ID, AskedAt: t.Question.AskedAt, Reminded: ok && !at.Before(t.Question.AskedAt)})
+			since := t.Question.WaitingSince()
+			out = append(out, WaitingQuestion{TrailID: t.ID, AskedAt: since, WaitsFor: t.Question.WaitsFor, Reminded: ok && !at.Before(since)})
 		}
 	}
 	return out, nil
@@ -813,6 +814,7 @@ type fakeTurns struct {
 	takenBack    []agent.TurnRequest
 	interruptErr error
 	answered     []harness.QuestionAnswer
+	answeredTo   []string
 	answerErr    error
 	done         chan struct{}
 	// hold keeps RunTurn blocked until release, so the run stays live for Answer and Stop as a real turn would; a steer
@@ -861,13 +863,13 @@ func (f *fakeTurns) Interrupt(_ context.Context, conversationID string) error {
 	return nil
 }
 
-func (f *fakeTurns) Answer(_ context.Context, _, _ string, answer harness.QuestionAnswer) error {
+func (f *fakeTurns) Answer(_ context.Context, _, requestID string, answer harness.QuestionAnswer) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.answerErr != nil {
 		return f.answerErr
 	}
-	f.answered = append(f.answered, answer)
+	f.answered, f.answeredTo = append(f.answered, answer), append(f.answeredTo, requestID)
 	return nil
 }
 

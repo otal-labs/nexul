@@ -782,7 +782,7 @@ func (c *conn) snapshotUpdates(raw json.RawMessage, w *turnWatch) ([]Update, *Tu
 var errNeverPrompted = fmt.Errorf("the prompt never reached the T3 thread: %w", harness.ErrSessionGone)
 
 // awaitsOwn is whether the turn named by own is yet to begin in s: its message is the last one there and nothing came of
-// it. A thread without that message sets missing, unless it holds other turns and any of them will do.
+// it. A thread without that message sets missing: whatever is looked for by its id here went out as a message.
 func (w *turnWatch) awaitsOwn(s threadSnapshot) bool {
 	if w.own == "" {
 		return false
@@ -792,7 +792,7 @@ func (w *turnWatch) awaitsOwn(s threadSnapshot) bool {
 		last, asked, held = m.ID, m.UpdatedAt, held || m.ID == w.own
 	}
 	w.empty = last == ""
-	w.missing = !held && (w.onlyOwn || w.empty)
+	w.missing = !held
 	awaits := last == w.own && !began(s, asked)
 	if held && !awaits {
 		w.turn = ownTurnIn(s, w.own)

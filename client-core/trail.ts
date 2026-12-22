@@ -26,15 +26,18 @@ const truncateSummaryError = (text: string): string => {
   return `${firstLine.slice(0, SUMMARY_ERROR_MAX_LENGTH)}…`;
 };
 
-// An answered run still waiting: another run uses what the two share, and it goes on once that is free (ADR 0179).
-export const waitsItsTurn = (state: TrailState, question: { answer?: unknown } | null | undefined): boolean =>
-  state === "waiting" && question?.answer !== undefined;
+// A run's question as far as these lines need it; waits_for names the computer an answered run waits for.
+type RunQuestion = { answer?: unknown; waits_for?: string } | null | undefined;
 
-export const WAITS_ITS_TURN = "Answered, waiting its turn";
+// An answered run still waiting: another run uses what the two share, or its computer is away (ADR 0179); null for any other.
+export const answeredWait = (state: TrailState, question: RunQuestion): string | null => {
+  if (state !== "waiting" || question?.answer === undefined) return null;
+  return question.waits_for ? `Answered, waiting for ${question.waits_for}` : "Answered, waiting its turn";
+};
 
 // What a run on a target is doing, after its play's name.
-export const runDoing = (state: TrailState, question: { answer?: unknown } | null | undefined, targetType: string): string => {
-  if (waitsItsTurn(state, question)) return "is answered and waits its turn";
+export const runDoing = (state: TrailState, question: RunQuestion, targetType: string): string => {
+  if (answeredWait(state, question)) return question?.waits_for ? `is answered and waits for ${question.waits_for}` : "is answered and waits its turn";
   return state === "waiting" ? "is waiting for an answer" : `is working on this ${targetType}`;
 };
 
@@ -43,9 +46,10 @@ export const trailSummary = (
   state: TrailState,
   lastError: string,
   activity: AgentStep | null | undefined,
-  question?: { answer?: unknown } | null,
+  question?: RunQuestion,
 ): string => {
-  if (waitsItsTurn(state, question)) return WAITS_ITS_TURN;
+  const wait = answeredWait(state, question);
+  if (wait) return wait;
   if (state === "running" && activity && activity.kind !== "user_message") return stepLabel(activity);
   if ((state === "failed" || state === "interrupted") && lastError !== "") {
     return `${STATE_LABELS[state]} · ${truncateSummaryError(lastError)}`;

@@ -41,6 +41,7 @@ describe("trailSummary", () => {
     expect(trailSummary("done", "", call)).toBe("Done");
     expect(trailSummary("waiting", "", call, {})).toBe("Waiting for your answer");
     expect(trailSummary("waiting", "", call, { answer: { answers: {} } })).toBe("Answered, waiting its turn");
+    expect(trailSummary("waiting", "", call, { answer: { answers: {} }, waits_for: "laptop" })).toBe("Answered, waiting for laptop");
     expect(trailSummary("running", "", null, { answer: { answers: {} } })).toBe("Running…");
   });
 

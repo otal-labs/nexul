@@ -43,7 +43,7 @@ const actionPayload = (action: string, trigger: object | null = null) => ({
       trigger,
       content: {
         title: notice.subject_title,
-        dataString: JSON.stringify({ notification_id: "n1", trail_id: "run-1", question_id: "q1", values: JSON.stringify(["staging", "Production"]) }),
+        dataString: JSON.stringify({ notification_id: "n1", trail_id: "run-1", request_id: "r", question_id: "q1", values: JSON.stringify(["staging", "Production"]) }),
       },
     },
   },
@@ -133,7 +133,7 @@ describe("handleQuestionTask", () => {
 
       await handleQuestionTask(actionPayload("1"));
 
-      expect(api.post).toHaveBeenCalledWith("/api/plays/runs/run-1/answer", { answers: { q1: { selected: ["Production"] } } });
+      expect(api.post).toHaveBeenCalledWith("/api/plays/runs/run-1/answer", { request_id: "r", answers: { q1: { selected: ["Production"] } } });
       expect(Notifications.dismissNotificationAsync).toHaveBeenCalledWith("msg-1");
       expect(Notifications.deleteNotificationCategoryAsync).toHaveBeenCalledWith("play-question-run-1");
     });

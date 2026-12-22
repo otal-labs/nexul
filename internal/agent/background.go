@@ -69,13 +69,15 @@ type presenceChanged struct {
 }
 
 // HandlePresenceChanged is the computer.presence_changed subscription: once Nexul stops hearing a computer, what it
-// said was running there is no longer known, so its threads stop showing background work.
+// said was running there is no longer known, so its threads stop showing background work; once it hears it again, the chat
+// turns a restart cut off there are followed.
 func (s *Service) HandlePresenceChanged(ctx context.Context, ev eventbus.Event) error {
 	var p presenceChanged
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
 		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
 	}
 	if p.State == "connected" {
+		s.resumeCutOn(p.ComputerID)
 		return nil
 	}
 	s.mu.Lock()

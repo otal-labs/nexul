@@ -201,13 +201,29 @@ type TrailQuestion struct {
 	harness.Question
 	Answer  *harness.QuestionAnswer `json:"answer,omitempty"`
 	AskedAt time.Time               `json:"asked_at"`
+	// AnswerSent is an answer the harness may have, whatever became of its turn: it is asked before the answer goes out again.
+	AnswerSent bool `json:"answer_sent,omitempty"`
+	// WaitsFor names the computer an answered run waits for since WaitsSince, "" for one that waits for nothing or for what it shares.
+	WaitsFor   string     `json:"waits_for,omitempty"`
+	WaitsSince *time.Time `json:"waits_since,omitempty"`
 }
 
-// WaitingQuestion is a run waiting on its question, as the question loop reads it.
+// WaitingSince is when the run began to wait for what it waits on now: its answer, or the computer to take one.
+func (q *TrailQuestion) WaitingSince() time.Time {
+	if q.WaitsFor != "" && q.WaitsSince != nil {
+		return *q.WaitsSince
+	}
+	return q.AskedAt
+}
+
+// WaitingQuestion is a run waiting on its question, or with its answer on a computer, as the question loop reads it.
 type WaitingQuestion struct {
 	TrailID string
+	// AskedAt is when that wait began.
 	AskedAt time.Time
-	// Reminded is whether the starter was reminded since the question was asked.
+	// WaitsFor is the computer an answered run waits for, "" for one nobody has answered.
+	WaitsFor string
+	// Reminded is whether the starter was reminded since then.
 	Reminded bool
 }
 

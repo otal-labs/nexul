@@ -482,6 +482,7 @@ describe("InterviewPage", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
 
     expect(api.post).toHaveBeenCalledWith("/api/plays/runs/tr-1/answer", {
+      request_id: "req-1",
       answers: { runner: { selected: ["vitest"] }, floor: { text: "85" } },
     });
     expect(await screen.findByText("85")).toBeInTheDocument();
@@ -502,6 +503,7 @@ describe("InterviewPage", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
 
     expect(api.post).toHaveBeenCalledWith("/api/plays/runs/tr-1/answer", {
+      request_id: "req-1",
       answers: { runner: { text: "Skipped" }, floor: { text: "85" } },
     });
   });

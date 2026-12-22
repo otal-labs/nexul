@@ -465,8 +465,9 @@ var errAnswerOnDevice = fmt.Errorf("%w: answer in Nexul's web or phone app, sign
 
 // Answer resolves a waiting run's question: the answer is posted as the caller's message and handed to the live
 // turn; a turn the harness already closed under the question resumes as a fresh turn on the same session, under
-// the same trail. The starter or a plays:write holder may answer, signed in to a device as themselves.
-func (r *Runner) Answer(own identity.OwnDevice, trailID string, answer harness.QuestionAnswer) (*Trail, error) {
+// the same trail. The starter or a plays:write holder may answer, signed in to a device as themselves. requestID is the
+// question the page showed, "" from an app that doesn't say; only that question gets the answer.
+func (r *Runner) Answer(own identity.OwnDevice, trailID, requestID string, answer harness.QuestionAnswer) (*Trail, error) {
 	ctx := own.Context()
 	trailID = strings.TrimSpace(trailID)
 	if trailID == "" {
@@ -484,7 +485,10 @@ func (r *Runner) Answer(own identity.OwnDevice, trailID string, answer harness.Q
 		return nil, err
 	}
 	if trail.State != TrailWaiting || trail.Question == nil {
-		return nil, fmt.Errorf("%w: the run is not waiting for an answer", apperrs.ErrConflict)
+		return nil, errNotWaiting
+	}
+	if !trail.Question.takes(requestID, answer) {
+		return nil, errAsksOther
 	}
 	if trail.Question.Answer != nil {
 		return nil, errAnsweredAlready
@@ -512,11 +516,12 @@ func (r *Runner) Answer(own identity.OwnDevice, trailID string, answer harness.Q
 	return answered, nil
 }
 
-// goOnWith hands the answer to the run's live turn, or to a fresh one when that turn closed under its question.
+// goOnWith hands the answer to the question trail was read with to the run's live turn, or to a fresh one when that turn
+// closed under its question; a run that asks something else by now is errAsksOther.
 func (r *Runner) goOnWith(ctx context.Context, trail *Trail, body string, answer harness.QuestionAnswer) (*Trail, error) {
 	err := errTurnGone
 	if o := r.run(trail.ID); o != nil {
-		err = o.answer(ctx, answer)
+		err = o.answer(ctx, trail.Question.RequestID, answer)
 	}
 	if errors.Is(err, errTurnGone) {
 		return r.resumeParked(ctx, trail, body, answer)
@@ -540,16 +545,23 @@ func (r *Runner) resumeParked(ctx context.Context, trail *Trail, body string, an
 		return nil, err
 	}
 	defer release()
-	// A Stop or another answer may have moved the run since it was read; only the one that claims it goes on.
-	claimed, err := r.trails.ClaimTrail(ctx, trailID, TrailWaiting, TrailStarting)
+	// A Stop, another answer or its next question may have moved the run since it was read; only the one that claims it goes on.
+	claim := func() error { trail, err = r.claimAnswered(ctx, trail); return err }
+	o := r.run(trailID)
+	if o != nil {
+		err = o.handOver(claim)
+	}
+	if o == nil {
+		err = claim()
+	}
 	if err != nil {
 		return nil, err
 	}
-	if !claimed {
-		return nil, fmt.Errorf("%w: the run is not waiting for an answer", apperrs.ErrConflict)
-	}
 	ctx = context.WithoutCancel(ctx) // the run is going again, whatever becomes of the request
-	trail.Question.Answer = &answer
+	question := *trail.Question
+	question.Answer, question.AnswerSent = &answer, false
+	question.WaitsFor, question.WaitsSince = "", nil
+	trail.Question = &question
 	trail.State = TrailStarting
 	r.save(ctx, trail)
 	turnID, _ := trail.promptID()

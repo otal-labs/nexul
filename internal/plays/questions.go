@@ -30,8 +30,8 @@ func (r *Runner) kickQuestions() {
 	}
 }
 
-// RunQuestions reminds the starter of a question unanswered for an hour and stops its run after a day, sleeping until
-// the next deadline or a new question, until ctx ends.
+// RunQuestions reminds the starter of a question unanswered for an hour and stops its run after a day, and reminds them of a
+// computer an answered run has waited an hour for, sleeping until the next deadline or a new question, until ctx ends.
 func (r *Runner) RunQuestions(ctx context.Context) {
 	for {
 		wait, err := r.chaseQuestions(ctx)
@@ -60,13 +60,16 @@ func (r *Runner) chaseQuestions(ctx context.Context) (time.Duration, error) {
 	now := r.now().UTC()
 	next := now.Add(QuestionLimit)
 	for _, w := range waiting {
-		stopAt := w.AskedAt.Add(QuestionLimit)
+		stopAt, remindAt := w.AskedAt.Add(QuestionLimit), w.AskedAt.Add(QuestionReminder)
+		// Whoever answered has done their part, so that run waits on; right after a boot its computer may only be reconnecting.
+		if w.WaitsFor != "" {
+			stopAt, remindAt = next, maxTime(remindAt, r.booted.Add(heldRetry))
+		}
 		if !now.Before(stopAt) {
 			r.stopUnanswered(ctx, w.TrailID)
 			continue
 		}
 		next = minTime(next, stopAt)
-		remindAt := w.AskedAt.Add(QuestionReminder)
 		if w.Reminded {
 			continue
 		}
@@ -88,7 +91,7 @@ func (r *Runner) remindQuestion(ctx context.Context, w WaitingQuestion, now time
 		return fmt.Errorf("get waiting trail %s: %w", w.TrailID, err)
 	}
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicRunWaiting, Payload: RunWaitingEvent{
-		RunRef: runRef(trail, r.targetTitleAs(ctx, trail)), Reminder: true,
+		RunRef: runRef(trail, r.targetTitleAs(ctx, trail)), Reminder: true, WaitsFor: w.WaitsFor,
 	}}
 	if _, err := r.trails.MarkQuestionReminded(ctx, w.TrailID, w.AskedAt, now, evt); err != nil {
 		return fmt.Errorf("remind the starter of trail %s: %w", w.TrailID, err)
@@ -120,6 +123,13 @@ func (r *Runner) targetTitleAs(ctx context.Context, trail *Trail) string {
 		r.log.Warn("plays: read a waiting run's target", "trail", trail.ID, "error", err)
 	}
 	return tgt.title
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 func minTime(a, b time.Time) time.Time {

@@ -66,10 +66,12 @@ func (o *trailObserver) OnOpening(sessionID string) {
 	if o.done.Load() {
 		return
 	}
-	if sessionID == "" {
+	opened := sessionID != ""
+	if !opened {
 		sessionID = o.priorThread
 	}
 	o.trail.HarnessSessionID = sessionID
+	o.sent(opened)
 	o.r.save(o.ctx, o.trail)
 }
 
@@ -81,7 +83,7 @@ func (o *trailObserver) end(result harness.TurnResult, replyMessageID, note stri
 		return
 	}
 	if o.keepsAnswer(result) {
-		o.waitAgain()
+		o.waitAgain(result)
 		return
 	}
 	if o.trail.State == TrailStarting && result.SessionGone {
@@ -179,6 +181,13 @@ func (o *trailObserver) OnQuestion(q harness.Question) {
 	}
 	o.timer.Stop()
 	o.trail.State = TrailWaiting
+	if kept := o.trail.Question; kept != nil && kept.RequestID == q.RequestID && kept.Answer != nil {
+		// The harness still asks what was answered, so the answer never got there: the queue sends it, and nobody is asked again.
+		o.sent(false)
+		o.r.save(o.ctx, o.trail)
+		o.r.Kick()
+		return
+	}
 	o.trail.Question = &TrailQuestion{Question: q, AskedAt: o.r.now().UTC()}
 	o.r.save(o.ctx, o.trail, o.r.waitingEvent(o.trail, o.targetTitle))
 	o.r.kickQuestions()
@@ -200,8 +209,9 @@ func (o *trailObserver) OnAnswered(a harness.AnsweredQuestion) {
 	o.r.recordFollowUps(o.ctx, o.trail, o.trail.StarterID, a.Answer)
 }
 
-// answer hands the answer to the live turn and sets the run going again; errTurnGone when the turn is no longer here.
-func (o *trailObserver) answer(ctx context.Context, answer harness.QuestionAnswer) error {
+// answer hands the answer to the question requestID to the live turn and sets the run going again; errTurnGone when the turn
+// is no longer here.
+func (o *trailObserver) answer(ctx context.Context, requestID string, answer harness.QuestionAnswer) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.done.Load() || o.trail.Question == nil {
@@ -209,6 +219,9 @@ func (o *trailObserver) answer(ctx context.Context, answer harness.QuestionAnswe
 	}
 	if o.stopReason != "" {
 		return fmt.Errorf("%w: the run is being stopped", apperrs.ErrConflict)
+	}
+	if o.trail.Question.RequestID != requestID {
+		return errAsksOther
 	}
 	err := o.r.turns.Answer(ctx, o.trail.ConversationID, o.trail.Question.RequestID, answer)
 	if errors.Is(err, apperrs.ErrNotFound) {
@@ -222,6 +235,19 @@ func (o *trailObserver) answer(ctx context.Context, answer harness.QuestionAnswe
 	o.trail.State = TrailRunning
 	o.awaitLifeAfterAnswer()
 	o.r.save(o.ctx, o.trail)
+	return nil
+}
+
+// handOver lets the run go on in a turn of its own once claim has it: what this turn still hears would be saved over the
+// answer. Without the claim it hears on.
+func (o *trailObserver) handOver(claim func() error) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if err := claim(); err != nil {
+		return err
+	}
+	o.done.Store(true)
+	o.timer.Stop()
 	return nil
 }
 
@@ -397,20 +423,26 @@ func (r *Runner) ResumeRunsAfterRestart(ctx context.Context) error {
 		}
 		r.note(ctx, trail, "Nexul restarted; following the run in T3 Code again.")
 		r.save(ctx, trail)
-		req := agent.TurnRequest{ConversationID: trail.ConversationID, ViaUserID: trail.StarterID, Watch: true, Target: trailTarget(trail)}
-		// Its prompt was on the way: the turn is found by its own id, and a first turn announces the start nobody has heard of.
-		o := &trailObserver{trail: trail, targetTitle: tgt.title, resumed: true}
-		if trail.State == TrailStarting {
-			id, answer := trail.promptID()
-			req.TurnID, req.OnlyTurn = id, !answer
-			o.reopened, o.resumed, o.priorThread = true, id != trail.ID, trail.HarnessSessionID
-		}
-		if !o.resumed {
-			o.priorThread = ""
-		}
-		r.start(ctx, o, req)
+		r.followAgain(ctx, trail, tgt.title)
 	}
 	return errors.Join(r.endLeftoverRounds(ctx), r.finishStops(ctx))
+}
+
+// followAgain follows a run whose turn nobody here watches: a starting one by the id its latest prompt went out under.
+func (r *Runner) followAgain(ctx context.Context, trail *Trail, title string) {
+	req := agent.TurnRequest{ConversationID: trail.ConversationID, ViaUserID: trail.StarterID, Watch: true, Target: trailTarget(trail)}
+	// Its prompt was on the way: the turn is found by its own id, and a first turn announces the start nobody has heard of.
+	o := &trailObserver{trail: trail, targetTitle: title, resumed: true}
+	if trail.State == TrailStarting {
+		id, answer := trail.promptID()
+		req.TurnID, req.OnlyTurn = id, !answer
+		o.reopened, o.resumed, o.priorThread = true, id != trail.ID, trail.HarnessSessionID
+		o.sent(true)
+	}
+	if !o.resumed {
+		o.priorThread = ""
+	}
+	r.start(ctx, o, req)
 }
 
 // endLeftoverRounds frees the docs a crash between saving a run's end and ending its round left locked.

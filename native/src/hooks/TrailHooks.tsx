@@ -185,10 +185,12 @@ export const useStopRun = () => {
 export const useAnswerRun = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("plays:write", ({ trailId, answers }: { trailId: string; answers: Record<string, AnswerValue> }) =>
-      api.post<Trail>(`/api/plays/runs/${trailId}/answer`, { answers }),
+    mutationFn: requires("plays:write", ({ trailId, requestId, answers }: { trailId: string; requestId: string; answers: Record<string, AnswerValue> }) =>
+      api.post<Trail>(`/api/plays/runs/${trailId}/answer`, { request_id: requestId, answers }),
     ),
     onSuccess: (trail) => settleRun(client, trail),
+    // A refused answer means the screen is behind: the run may ask something else by now.
+    onError: (_, { trailId }) => client.invalidateQueries({ queryKey: [getTrailKey, trailId] }),
   });
 };
 
