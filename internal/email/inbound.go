@@ -22,6 +22,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/mail"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 )
 
 // Bounds on inbound mail (ADR 0243).
@@ -159,6 +160,7 @@ func (s *Service) SetProjectAddress(ctx context.Context, projectID string, on bo
 			return ProjectAddress{}, fmt.Errorf("make mail address: %w", err)
 		}
 		token = strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))
+		redact.Learn(token)
 	}
 	by := identity.UserID(ctx)
 	ev := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectAddressChanged, Payload: ProjectAddressChangedEvent{ProjectID: projectID, On: on, ActorID: by}}
