@@ -242,10 +242,11 @@ func toolHandler(t mcptool.Tool, limits *limiters, audit func(context.Context, s
 		}
 		start := time.Now()
 		ctx = auditnote.With(ctx)
-		out, err := t.Call(logging.CtxWithLogger(ctx, log), req.Params.Arguments)
 		if audit != nil && !t.Hints.ReadOnly {
-			audit(ctx, t.Name)
+			// Deferred, because a tool that panics may already have made its change.
+			defer audit(ctx, t.Name)
 		}
+		out, err := t.Call(logging.CtxWithLogger(ctx, log), req.Params.Arguments)
 		if err != nil {
 			message, internal := toolErrorMessage(heldRefusal(actor, err), traceID)
 			if internal {
