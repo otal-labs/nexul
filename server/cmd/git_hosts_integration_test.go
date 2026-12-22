@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -27,7 +28,9 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
+	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tenancy"
+	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -39,6 +42,8 @@ type stubGitea struct {
 	calls int
 	// name is what the host calls acme/widgets now, "" for that.
 	name string
+	// stalled holds every answer back until it is closed.
+	stalled chan struct{}
 }
 
 func (g *stubGitea) called() string {
@@ -68,6 +73,10 @@ func newStubGitea(t *testing.T) *stubGitea {
 	mux.HandleFunc("GET /api/v1/repositories/1", func(w http.ResponseWriter, _ *http.Request) { reply(w, repo(1, g.called(), true)) })
 	mux.HandleFunc("GET /api/v1/repos/acme/widgets", func(w http.ResponseWriter, _ *http.Request) { reply(w, repo(1, "widgets", true)) })
 	mux.HandleFunc("GET /api/v1/repos/acme/readonly", func(w http.ResponseWriter, _ *http.Request) { reply(w, repo(2, "readonly", false)) })
+	mux.HandleFunc("GET /api/v1/repos/acme/widgets/pulls/7", func(w http.ResponseWriter, _ *http.Request) {
+		reply(w, map[string]any{"number": 7, "state": "open", "head": map[string]any{"sha": "h1", "repo_id": 1}, "base": map[string]any{"repo_id": 1}})
+	})
+	mux.HandleFunc("GET /api/v1/repos/acme/widgets/commits/h1/status", func(w http.ResponseWriter, _ *http.Request) { reply(w, map[string]any{"statuses": []any{}}) })
 	mux.HandleFunc("GET /api/v1/repos/acme/widgets/hooks", func(w http.ResponseWriter, _ *http.Request) { reply(w, []any{}) })
 	mux.HandleFunc("POST /api/v1/repos/acme/widgets/hooks", func(w http.ResponseWriter, r *http.Request) {
 		var hook map[string]any
@@ -80,7 +89,11 @@ func newStubGitea(t *testing.T) *stubGitea {
 	g.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		g.mu.Lock()
 		g.calls++
+		stalled := g.stalled
 		g.mu.Unlock()
+		if stalled != nil {
+			<-stalled
+		}
 		if !strings.HasPrefix(r.Header.Get("Authorization"), "token tok-") {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -201,45 +214,82 @@ func TestGitHosts_ARepositoryIsReadOnlyThroughItsOwnWorkspacesHost(t *testing.T)
 
 // signedPush is a push of acme/<name> as the webhook at path would send it, signed with secret.
 func signedPush(f permFixture, path, secret, name, after string) int {
+	return hostDelivery(f, path, secret, "push", `{"ref":"refs/heads/main","before":"1","after":"`+after+`","pusher":{"login":"alice"},"repository":{"id":1,"name":"`+name+`","owner":{"login":"acme"},"default_branch":"main"}}`)
+}
+
+func hostDelivery(f permFixture, path, secret, event, body string) int {
 	mux := http.NewServeMux()
 	mux.Handle("POST "+gitea.HookPath, gitHostWebhooks("0123456789abcdef0123456789abcdef", f.store, f.svc.gitRouter.hosts))
-	body := `{"ref":"refs/heads/main","before":"1","after":"` + after + `","pusher":{"login":"alice"},"repository":{"id":1,"name":"` + name + `","owner":{"login":"acme"},"default_branch":"main"}}`
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(body))
 	r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
-	r.Header.Set("X-Gitea-Event", "push")
+	r.Header.Set("X-Gitea-Event", event)
 	r.Header.Set("X-Gitea-Signature", hex.EncodeToString(mac.Sum(nil)))
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
 	return w.Code
 }
 
-// pushes translates every recorded delivery, as the bus does, and returns the git.push events in order.
-func pushes(t *testing.T, f permFixture) []gitprovider.PushEvent {
+func recordedEvents(t *testing.T, f permFixture, topic string) []eventbus.Event {
 	t.Helper()
-	read := func(topic string) []json.RawMessage {
-		rows, err := f.db.Query(`SELECT payload FROM outbox WHERE topic = ? ORDER BY rowid`, topic)
-		require.NoError(t, err)
-		defer func() { require.NoError(t, rows.Close()) }()
-		var out []json.RawMessage
-		for rows.Next() {
-			var p []byte
-			require.NoError(t, rows.Scan(&p))
-			out = append(out, p)
-		}
-		require.NoError(t, rows.Err())
-		return out
-	}
-	for _, p := range read(gitprovider.TopicProviderEvent) {
-		require.NoError(t, f.svc.gitHostEvents.Handle(t.Context(), eventbus.Event{Topic: gitprovider.TopicProviderEvent, Payload: p}))
-	}
-	var out []gitprovider.PushEvent
-	for _, p := range read(gitprovider.TopicPush) {
-		var ev gitprovider.PushEvent
-		require.NoError(t, json.Unmarshal(p, &ev))
+	rows, err := f.db.Query(`SELECT id, payload FROM outbox WHERE topic = ? ORDER BY rowid`, topic)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, rows.Close()) }()
+	var out []eventbus.Event
+	for rows.Next() {
+		ev := eventbus.Event{Topic: topic}
+		require.NoError(t, rows.Scan(&ev.ID, &ev.Payload))
 		out = append(out, ev)
 	}
+	require.NoError(t, rows.Err())
 	return out
+}
+
+// translate hands every recorded delivery to the translator, as the bus does; what needs its host stays queued.
+func translate(t *testing.T, f permFixture) {
+	t.Helper()
+	for _, ev := range recordedEvents(t, f, gitprovider.TopicProviderEvent) {
+		require.NoError(t, f.svc.gitHostEvents.Handle(t.Context(), ev))
+	}
+}
+
+func recordedPushes(t *testing.T, f permFixture) []gitprovider.PushEvent {
+	t.Helper()
+	var out []gitprovider.PushEvent
+	for _, ev := range recordedEvents(t, f, gitprovider.TopicPush) {
+		var p gitprovider.PushEvent
+		require.NoError(t, json.Unmarshal(ev.Payload, &p))
+		out = append(out, p)
+	}
+	return out
+}
+
+// askHosts runs the hosts' queues until the test or stop ends them.
+func askHosts(t *testing.T, f permFixture) (stop func()) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		f.svc.gitHostEvents.Run(ctx, f.store.CommitsTo(storage.GitHostDeliveryWrites...).Next, slog.New(slog.DiscardHandler))
+	}()
+	return func() { cancel(); <-ended }
+}
+
+func queued(t *testing.T, f permFixture) int {
+	t.Helper()
+	var n int
+	require.NoError(t, f.db.QueryRow(`SELECT COUNT(*) FROM git_host_deliveries`).Scan(&n))
+	return n
+}
+
+// pushes is every git.push there is once the recorded deliveries are through.
+func pushes(t *testing.T, f permFixture) []gitprovider.PushEvent {
+	t.Helper()
+	translate(t, f)
+	defer askHosts(t, f)()
+	require.Eventually(t, func() bool { return queued(t, f) == 0 }, 10*time.Second, 5*time.Millisecond)
+	return recordedPushes(t, f)
 }
 
 // Whoever administers one repository reads its webhook's secret on the host, and may sign a delivery naming another.
@@ -326,4 +376,55 @@ func TestGitHosts_APushInAnArchivedWorkspaceDeploysNothing(t *testing.T) {
 	assert.Zero(t, deploys("1"))
 	require.NoError(t, f.store.Workspaces.SetArchived(t.Context(), wsDefault, nil, now))
 	assert.Equal(t, 1, deploys("2"))
+}
+
+// One host that takes a call and never answers holds up its own pull requests alone.
+func TestGitHosts_AStalledHostHoldsUpNoOther(t *testing.T) {
+	parallel(t)
+	f, stalled := gitHostFixture(t)
+	healthy := newStubGitea(t)
+	type hook struct{ path, secret string }
+	hooks := map[*stubGitea]hook{}
+	for _, g := range []*stubGitea{stalled, healthy} {
+		connectHost(t, f, g)
+		require.NoError(t, f.svc.workspaceSvc.AddRepo(signedIn(uOwner), pGeneral, "acme@"+g.key(), "widgets", "", workspace.RepoRoleApp))
+		path, secret := g.hook(t)
+		hooks[g] = hook{path, secret}
+	}
+	release := make(chan struct{})
+	stalled.mu.Lock()
+	stalled.stalled = release
+	stalled.mu.Unlock()
+	opened := func(g *stubGitea) {
+		body := `{"action":"opened","repository":{"id":1,"name":"widgets","owner":{"login":"acme"}},"pull_request":{"number":7,"title":"Widgets","state":"open","head":{"ref":"x","sha":"h1","repo_id":1},"base":{"ref":"main","repo_id":1}}}`
+		require.Equal(t, http.StatusOK, hostDelivery(f, hooks[g].path, hooks[g].secret, "pull_request", body))
+		translate(t, f)
+	}
+	stop := askHosts(t, f)
+	defer stop()
+	defer close(release)
+	calls := func(g *stubGitea) int {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		return g.calls
+	}
+	before := calls(stalled)
+	opened(stalled)
+	require.Eventually(t, func() bool { return calls(stalled) > before }, 5*time.Second, 5*time.Millisecond)
+
+	for i, g := range []*stubGitea{healthy, stalled} {
+		require.Equal(t, http.StatusOK, signedPush(f, hooks[g].path, hooks[g].secret, "widgets", "9"))
+		translate(t, f)
+		require.Len(t, recordedPushes(t, f), i+1, "a push asks no host, not even its own")
+	}
+	opened(healthy)
+	require.Eventually(t, func() bool { return len(recordedEvents(t, f, gitprovider.TopicPROpened)) == 1 }, time.Second, 5*time.Millisecond)
+	assert.Contains(t, string(recordedEvents(t, f, gitprovider.TopicPROpened)[0].Payload), healthy.key())
+	assert.Equal(t, 1, queued(t, f), "the stalled host's own waits")
+
+	asked := calls(stalled)
+	state, err := ticketPRStates{git: f.svc.gitRouter}.PRState(t.Context(), "acme@"+stalled.key(), "widgets", 7)
+	require.NoError(t, err)
+	assert.Equal(t, tickets.PRStateOpen, state)
+	assert.Equal(t, asked, calls(stalled), "linking a pull request from its event, which GitHub's wait behind, asks no host")
 }

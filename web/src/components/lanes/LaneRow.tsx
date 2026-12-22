@@ -1,9 +1,11 @@
 import { GitPullRequestIcon } from "lucide-react";
 import { Link } from "react-router";
 
+import { splitOwner } from "@nexul/client-core/gitHosts";
 import { laneDot, laneWhy, pullRequestURL, type LaneItem } from "@nexul/client-core/ticketLane";
 
 import { formatShortAgo } from "@/components/doc/docTime";
+import { useFetchGitHosts } from "@/hooks/GitHostHooks";
 import { ticketQuery } from "@/hooks/TicketHooks";
 import { useHoverPrefetch } from "@/hooks/useHoverPrefetch";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
@@ -23,6 +25,7 @@ export const LaneRow = ({ item, prefix }: LaneRowProps) => {
   const wsPath = useWorkspacePath();
   const prefetch = useHoverPrefetch((client) => client.prefetchQuery(ticketQuery(item.ticket.id)));
   const { ticket, pr } = item;
+  const { data: hosts } = useFetchGitHosts(!!pr && splitOwner(pr.owner).host !== "");
   const key = prefix ? `${prefix}-${ticket.number}` : String(ticket.number);
   const path = `${ticketPath(ticket, prefix)}${item.reason === "question" ? "/thread" : ""}`;
   return (
@@ -61,7 +64,7 @@ export const LaneRow = ({ item, prefix }: LaneRowProps) => {
       {!pr && <span className="w-8 shrink-0 pointer-coarse:w-10" aria-hidden />}
       {pr && (
         <a
-          href={pullRequestURL(pr)}
+          href={pullRequestURL(pr, hosts)}
           target="_blank"
           rel="noreferrer"
           aria-label={`Open ${pr.owner}/${pr.repo}#${pr.number}`}

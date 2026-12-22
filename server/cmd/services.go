@@ -667,8 +667,9 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 
 		integrationsSvc: integrationsSvc,
 		gitHostsSvc:     gitHostsSvc,
-		gitHostEvents:   gitea.NewTranslator(gitHostAttachments{RepoMatcher: workspaceSvc, repos: store.Projects, hosts: hosts}, store.Outbox),
-		privateTargets:  privateTargets,
+		gitHostEvents: gitea.NewTranslator(gitHostAttachments{RepoMatcher: workspaceSvc, repos: store.Projects, hosts: hosts}, store.Outbox,
+			prTicketResolver{repoWorkspace: store.EventWorkspaces, tickets: ticketsSvc}, gitHostChecks{reviews: reviewSvc}, store.GitHostDeliveries),
+		privateTargets: privateTargets,
 
 		notifSvc:   notifSvc,
 		pushSender: pushSender,

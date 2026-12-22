@@ -21,7 +21,7 @@ var (
 	oldBuild  = noteKind{"crash-old-build.md", OutcomeOldBuild, "Old build",
 		"This crash was reported from builds that don't contain its fix yet, so no new bug was filed."}
 	cantTell = noteKind{"crash-cant-tell.md", OutcomeCantTell, "Can't tell",
-		"GitHub couldn't say whether these builds contain the fix, so no new bug was filed."}
+		"The git host couldn't say whether these builds contain the fix, so no new bug was filed."}
 )
 
 const (

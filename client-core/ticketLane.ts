@@ -1,3 +1,4 @@
+import { repoLinks, type GitHost } from "./gitHosts";
 import { claimTitle, type TicketClaim } from "./ticketClaim";
 
 // Where one of the viewer's open tickets stands, derived by the server on every read (ADR 0241).
@@ -67,7 +68,7 @@ export const laneWhy = ({ reason, trail_state: trailState, claim }: LaneReasonFi
   }
 };
 
-export const pullRequestURL = (pr: LanePR) => `https://github.com/${pr.owner}/${pr.repo}/pull/${pr.number}`;
+export const pullRequestURL = (pr: LanePR, hosts: GitHost[] = []) => repoLinks(pr, hosts).pull(pr.number);
 
 // The status hue of each lane's dot: waiting on the viewer, live, idle, good to go; both apps' styles scan this file.
 export const laneDot: Record<Lane, string> = {

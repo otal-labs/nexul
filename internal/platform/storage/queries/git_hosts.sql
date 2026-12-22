@@ -21,3 +21,18 @@ SELECT * FROM git_hosts WHERE workspace_id = ? ORDER BY created_at, id;
 -- How many repositories the workspace's projects attach from each connected host.
 SELECT r.git_host, COUNT(*) AS repositories FROM project_repos r JOIN projects p ON p.id = r.project_id
 WHERE p.workspace_id = ? AND r.git_host != '' GROUP BY r.git_host;
+
+-- name: AddGitHostDelivery :exec
+INSERT INTO git_host_deliveries (event_id, host, repo_id, next_attempt_at) VALUES (?, ?, ?, ?) ON CONFLICT (event_id) DO NOTHING;
+
+-- name: ListGitHostDeliveries :many
+-- Each host's next delivery to ask about. A repository's deliveries keep their order, so only its oldest counts.
+SELECT d.event_id, d.host, d.repo_id, d.attempts, CAST(MIN(d.next_attempt_at) AS INTEGER) AS next_attempt_at FROM git_host_deliveries d
+WHERE NOT EXISTS (SELECT 1 FROM git_host_deliveries e WHERE e.host = d.host AND e.repo_id = d.repo_id AND e.seq < d.seq)
+GROUP BY d.host;
+
+-- name: PostponeGitHostDelivery :exec
+UPDATE git_host_deliveries SET attempts = ?, next_attempt_at = ? WHERE event_id = ?;
+
+-- name: DeleteGitHostDelivery :exec
+DELETE FROM git_host_deliveries WHERE event_id = ?;

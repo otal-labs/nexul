@@ -10,6 +10,23 @@ import (
 	"strings"
 )
 
+const askedCodeReviewChecks = `-- name: AskedCodeReviewChecks :execrows
+UPDATE code_reviews SET checks_asked_at = ?1 WHERE id = ?2 AND checks_asked_at <= ?1
+`
+
+type AskedCodeReviewChecksParams struct {
+	AskedAt int64
+	ID      string
+}
+
+func (q *Queries) AskedCodeReviewChecks(ctx context.Context, arg AskedCodeReviewChecksParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, askedCodeReviewChecks, arg.AskedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const createCodeReview = `-- name: CreateCodeReview :exec
 INSERT INTO code_reviews (id, pr_number, repo, status, reviewer, created_at) VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT(repo, pr_number) DO NOTHING
@@ -46,7 +63,7 @@ func (q *Queries) DeleteCodeReviewChecks(ctx context.Context, reviewID string) e
 }
 
 const getCodeReview = `-- name: GetCodeReview :one
-SELECT id, pr_number, repo, status, reviewer, created_at FROM code_reviews WHERE id = ?
+SELECT id, pr_number, repo, status, reviewer, created_at, checks_asked_at FROM code_reviews WHERE id = ?
 `
 
 func (q *Queries) GetCodeReview(ctx context.Context, id string) (CodeReview, error) {
@@ -59,6 +76,7 @@ func (q *Queries) GetCodeReview(ctx context.Context, id string) (CodeReview, err
 		&i.Status,
 		&i.Reviewer,
 		&i.CreatedAt,
+		&i.ChecksAskedAt,
 	)
 	return i, err
 }
@@ -136,7 +154,7 @@ func (q *Queries) ListCodeReviewChecks(ctx context.Context, reviewIds []string) 
 }
 
 const listCodeReviewsByPR = `-- name: ListCodeReviewsByPR :many
-SELECT id, pr_number, repo, status, reviewer, created_at FROM code_reviews WHERE repo = ? AND pr_number = ? ORDER BY created_at
+SELECT id, pr_number, repo, status, reviewer, created_at, checks_asked_at FROM code_reviews WHERE repo = ? AND pr_number = ? ORDER BY created_at
 `
 
 type ListCodeReviewsByPRParams struct {
@@ -160,6 +178,7 @@ func (q *Queries) ListCodeReviewsByPR(ctx context.Context, arg ListCodeReviewsBy
 			&i.Status,
 			&i.Reviewer,
 			&i.CreatedAt,
+			&i.ChecksAskedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -175,7 +194,7 @@ func (q *Queries) ListCodeReviewsByPR(ctx context.Context, arg ListCodeReviewsBy
 }
 
 const listCodeReviewsByTicket = `-- name: ListCodeReviewsByTicket :many
-SELECT r.id, r.pr_number, r.repo, r.status, r.reviewer, r.created_at FROM code_reviews r
+SELECT r.id, r.pr_number, r.repo, r.status, r.reviewer, r.created_at, r.checks_asked_at FROM code_reviews r
 JOIN ticket_pr_links l ON l.pr_owner || '/' || l.pr_repo = r.repo AND l.pr_number = r.pr_number
 WHERE l.ticket_id = ? ORDER BY r.created_at
 `
@@ -196,6 +215,7 @@ func (q *Queries) ListCodeReviewsByTicket(ctx context.Context, ticketID string) 
 			&i.Status,
 			&i.Reviewer,
 			&i.CreatedAt,
+			&i.ChecksAskedAt,
 		); err != nil {
 			return nil, err
 		}

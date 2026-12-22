@@ -2,6 +2,7 @@ import { GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon } from "luci
 import type { LucideIcon } from "lucide-react";
 
 import { NoFillBadge } from "@/components/ui/badge";
+import { useRepoLinks } from "@/hooks/GitHostHooks";
 import type { PRLink, PRLinkState } from "@/models/Ticket";
 
 const stateIcons: Record<PRLinkState, LucideIcon> = {
@@ -22,7 +23,7 @@ interface PRChipProps {
 
 export const PRChip = ({ pr }: PRChipProps) => (
   <a
-    href={`https://github.com/${pr.owner}/${pr.repo}/pull/${pr.number}`}
+    href={useRepoLinks(pr).pull(pr.number)}
     target="_blank"
     rel="noreferrer"
     title={pr.title}

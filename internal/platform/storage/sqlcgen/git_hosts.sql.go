@@ -9,6 +9,27 @@ import (
 	"context"
 )
 
+const addGitHostDelivery = `-- name: AddGitHostDelivery :exec
+INSERT INTO git_host_deliveries (event_id, host, repo_id, next_attempt_at) VALUES (?, ?, ?, ?) ON CONFLICT (event_id) DO NOTHING
+`
+
+type AddGitHostDeliveryParams struct {
+	EventID       string
+	Host          string
+	RepoID        int64
+	NextAttemptAt int64
+}
+
+func (q *Queries) AddGitHostDelivery(ctx context.Context, arg AddGitHostDeliveryParams) error {
+	_, err := q.db.ExecContext(ctx, addGitHostDelivery,
+		arg.EventID,
+		arg.Host,
+		arg.RepoID,
+		arg.NextAttemptAt,
+	)
+	return err
+}
+
 const countGitHostRepos = `-- name: CountGitHostRepos :many
 SELECT r.git_host, COUNT(*) AS repositories FROM project_repos r JOIN projects p ON p.id = r.project_id
 WHERE p.workspace_id = ? AND r.git_host != '' GROUP BY r.git_host
@@ -95,6 +116,15 @@ func (q *Queries) DeleteGitHost(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected()
 }
 
+const deleteGitHostDelivery = `-- name: DeleteGitHostDelivery :exec
+DELETE FROM git_host_deliveries WHERE event_id = ?
+`
+
+func (q *Queries) DeleteGitHostDelivery(ctx context.Context, eventID string) error {
+	_, err := q.db.ExecContext(ctx, deleteGitHostDelivery, eventID)
+	return err
+}
+
 const getGitHost = `-- name: GetGitHost :one
 SELECT id, workspace_id, "key", kind, address, version, account, token, clone_token, ca_cert, connected_by, created_at, updated_at FROM git_hosts WHERE id = ?
 `
@@ -150,6 +180,50 @@ func (q *Queries) GetGitHostByKey(ctx context.Context, arg GetGitHostByKeyParams
 	return i, err
 }
 
+const listGitHostDeliveries = `-- name: ListGitHostDeliveries :many
+SELECT d.event_id, d.host, d.repo_id, d.attempts, CAST(MIN(d.next_attempt_at) AS INTEGER) AS next_attempt_at FROM git_host_deliveries d
+WHERE NOT EXISTS (SELECT 1 FROM git_host_deliveries e WHERE e.host = d.host AND e.repo_id = d.repo_id AND e.seq < d.seq)
+GROUP BY d.host
+`
+
+type ListGitHostDeliveriesRow struct {
+	EventID       string
+	Host          string
+	RepoID        int64
+	Attempts      int64
+	NextAttemptAt int64
+}
+
+// Each host's next delivery to ask about. A repository's deliveries keep their order, so only its oldest counts.
+func (q *Queries) ListGitHostDeliveries(ctx context.Context) ([]ListGitHostDeliveriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGitHostDeliveries)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGitHostDeliveriesRow
+	for rows.Next() {
+		var i ListGitHostDeliveriesRow
+		if err := rows.Scan(
+			&i.EventID,
+			&i.Host,
+			&i.RepoID,
+			&i.Attempts,
+			&i.NextAttemptAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGitHosts = `-- name: ListGitHosts :many
 SELECT id, workspace_id, "key", kind, address, version, account, token, clone_token, ca_cert, connected_by, created_at, updated_at FROM git_hosts WHERE workspace_id = ? ORDER BY created_at, id
 `
@@ -189,6 +263,21 @@ func (q *Queries) ListGitHosts(ctx context.Context, workspaceID string) ([]GitHo
 		return nil, err
 	}
 	return items, nil
+}
+
+const postponeGitHostDelivery = `-- name: PostponeGitHostDelivery :exec
+UPDATE git_host_deliveries SET attempts = ?, next_attempt_at = ? WHERE event_id = ?
+`
+
+type PostponeGitHostDeliveryParams struct {
+	Attempts      int64
+	NextAttemptAt int64
+	EventID       string
+}
+
+func (q *Queries) PostponeGitHostDelivery(ctx context.Context, arg PostponeGitHostDeliveryParams) error {
+	_, err := q.db.ExecContext(ctx, postponeGitHostDelivery, arg.Attempts, arg.NextAttemptAt, arg.EventID)
+	return err
 }
 
 const updateGitHost = `-- name: UpdateGitHost :execrows

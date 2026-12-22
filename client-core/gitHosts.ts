@@ -30,3 +30,32 @@ export const splitOwner = (owner: string): { account: string; host: string } => 
 };
 
 export const joinOwner = (account: string, host: string): string => (host === "" ? account : `${account}@${host}`);
+
+interface RepoName {
+  owner: string;
+  repo: string;
+}
+
+export interface RepoLinks {
+  repo: string;
+  branch: (name: string) => string;
+  pull: (number: number) => string;
+  pullFiles: (number: number) => string;
+}
+
+// The page of a repository, its branches and pull requests, on whichever host it is. A host missing from hosts, one of
+// another workspace say, is opened as its key names it: over https unless the port is 80, a ~ for each / of its path.
+export const repoLinks = ({ owner, repo }: RepoName, hosts: GitHost[] = []): RepoLinks => {
+  const { account, host } = splitOwner(owner);
+  if (host === "") {
+    const base = `https://github.com/${account}/${repo}`;
+    return { repo: base, branch: (name) => `${base}/tree/${name}`, pull: (n) => `${base}/pull/${n}`, pullFiles: (n) => `${base}/pull/${n}/files` };
+  }
+  const scheme = /:80(~|$)/.test(host) ? "http" : "https";
+  const address = hosts.find((h) => h.key === host)?.address ?? `${scheme}://${host.replaceAll("~", "/")}`;
+  const base = `${address}/${account}/${repo}`;
+  return { repo: base, branch: (name) => `${base}/src/branch/${name}`, pull: (n) => `${base}/pulls/${n}`, pullFiles: (n) => `${base}/pulls/${n}/files` };
+};
+
+// What to call the place a repository is on, in a sentence.
+export const repoHostName = (owner: string): string => splitOwner(owner).host || "GitHub";

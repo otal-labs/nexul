@@ -7,6 +7,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
 
 const (
@@ -94,7 +95,8 @@ type checkRunEvent struct {
 	PRNumbers []int    `json:"pr_numbers"`
 }
 
-// HandleCheckRun is registered on git.check_run; a run GitHub matched to no pull request changes nothing.
+// HandleCheckRun is registered on git.check_run; a run GitHub matched to no pull request changes nothing. A connected git
+// host's checks are kept by SetHeadChecks, whole, so its runs are for whoever else listens.
 func HandleCheckRun(ctx context.Context, svc *Service, ev eventbus.Event) error {
 	var e checkRunEvent
 	if err := json.Unmarshal(ev.Payload, &e); err != nil {
@@ -102,6 +104,9 @@ func HandleCheckRun(ctx context.Context, svc *Service, ev eventbus.Event) error 
 	}
 	if e.Owner == "" || e.Repo == "" || e.Run.ID < 1 || e.Run.Name == "" || e.Run.HeadSHA == "" {
 		return apperrs.Fatal(fmt.Errorf("git.check_run missing owner, repo, or the run's id, name or commit"))
+	}
+	if repohost.ConnectorOf(e.Owner) == repohost.Connector {
+		return nil
 	}
 	for _, number := range e.PRNumbers {
 		if _, err := svc.ApplyCheckRun(ctx, e.Owner+"/"+e.Repo, number, e.Run); err != nil {

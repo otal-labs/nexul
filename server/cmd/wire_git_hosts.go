@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"time"
 
+	"github.com/otal-labs/nexul/internal/codereview"
 	"github.com/otal-labs/nexul/internal/githosts"
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/gitprovider/gitea"
@@ -252,6 +254,19 @@ func (a gitHostAttachments) onHost(ctx context.Context, key string, id int64) (w
 // gitHostWebhooks is the receiver of every connected host's deliveries, built here alone so its tests run what the route serves.
 func gitHostWebhooks(authSecret string, store *storage.Store, hosts *gitHosts) http.Handler {
 	return gitea.NewReceiver(gitHostWebhookSecret(authSecret), store.Outbox, gitHostAttachments{repos: store.Projects, hosts: hosts})
+}
+
+// gitHostChecks keeps a connected host's checks on the review record.
+type gitHostChecks struct {
+	reviews *codereview.Service
+}
+
+func (c gitHostChecks) SetHeadChecks(ctx context.Context, repo string, number int, sha string, asked time.Time, runs []gitprovider.CheckRun) error {
+	kept := make([]codereview.CheckRun, 0, len(runs))
+	for _, r := range runs {
+		kept = append(kept, codereview.CheckRun(r))
+	}
+	return c.reviews.SetHeadChecks(ctx, repo, number, sha, asked, kept)
 }
 
 // hookWant is the webhook a repository's host should have, and what starts the address of any this instance gave it before.

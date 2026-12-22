@@ -22,6 +22,8 @@ var (
 	// StackSyncWrites wakes the stacks comparison for a push or a save that asked for one, a workspace restored with one
 	// waiting, and for its own outcome, which finds nothing new.
 	StackSyncWrites = []TableWrite{Writes("stack_syncs"), Writes("workspaces")}
+	// GitHostDeliveryWrites wakes the connected git hosts' queues for a new delivery and for their own outcomes.
+	GitHostDeliveryWrites = []TableWrite{Writes("git_host_deliveries")}
 	// IssueSweepWrites wakes the issue sweep to backfill a sync just turned on, or left waiting by an archive; the sweep
 	// itself runs on a timer.
 	IssueSweepWrites = []TableWrite{Writes("github_issue_sync"), Writes("workspaces")}

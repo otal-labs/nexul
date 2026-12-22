@@ -120,6 +120,9 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 		{"doc settle", SettleWrites, nil, func(ctx context.Context, s *Store) {
 			_, _, _ = s.Docs.NextSettleDue(ctx)
 		}},
+		{"git host deliveries", GitHostDeliveryWrites, []string{"outbox"}, func(ctx context.Context, s *Store) {
+			_, _ = s.GitHostDeliveries.Next(ctx)
+		}},
 		{"github issue sweep", IssueSweepWrites, []string{"projects"}, func(ctx context.Context, s *Store) {
 			_, _ = s.IssueSync.ListEnabledSyncs(ctx)
 		}},

@@ -189,8 +189,9 @@ func wireOnCallSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *coreS
 func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *coreServices) {
 	// These dedupe via processed_events; PR merge/close completion is owned by tickets, which evaluates ticket.finished.
 	mustSubscribe(ctx, bus, "tickets.link_pr", gitprovider.TopicPROpened, "", handledBy[gitprovider.TicketLinker](ticketLinker{svc: svc.ticketsSvc}, gitprovider.HandlePROpened))
-	// The host is asked here, on this subscription's own queue: no other consumer waits for it.
-	mustSubscribe(ctx, bus, "githosts.deliveries", gitprovider.TopicProviderEvent, "", svc.gitHostEvents.Handle)
+	// It asks no host: what needs one is queued per host. A replayed failure must reach the queue again, and a delivery is
+	// queued and recorded once however often it comes, so there is no receipt.
+	mustSubscribe(ctx, bus, "githosts.deliveries", gitprovider.TopicProviderEvent, "", svc.gitHostEvents.Handle, inprocess.WithoutDedupe())
 	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPROpened, "", handledBy(svc.reviewSvc, codereview.HandlePROpened))
 	mustSubscribe(ctx, bus, "codereview.mirror", gitprovider.TopicPRReviewSubmitted, "", handledBy(svc.reviewSvc, codereview.HandlePRReviewSubmitted))
 	mustSubscribe(ctx, bus, "tickets.complete", gitprovider.TopicPRMerged, "", svc.ticketsSvc.HandlePRMerged)

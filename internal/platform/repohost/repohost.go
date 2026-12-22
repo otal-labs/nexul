@@ -36,6 +36,14 @@ func Join(account, key string) string {
 	return account + "@" + key
 }
 
+// Name is what to call the host of owner in a sentence.
+func Name(owner string) string {
+	if _, key := Split(owner); key != "" {
+		return key
+	}
+	return "GitHub"
+}
+
 // ConnectorOf is the connector_id a repository of owner is attached with.
 func ConnectorOf(owner string) string {
 	if strings.Contains(owner, "@") {

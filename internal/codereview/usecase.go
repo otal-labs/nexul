@@ -115,35 +115,59 @@ func (s *Service) ApplyCheckRun(ctx context.Context, repo string, number int, ru
 	if run.ID < 1 || strings.TrimSpace(run.Name) == "" || run.HeadSHA == "" {
 		return nil, fmt.Errorf("%w: a check run needs an id, a name and a commit", apperrs.ErrInvalid)
 	}
-	review, err := s.byPR(ctx, repo, number)
+	review, err := s.recordOf(ctx, repo, number)
 	if err != nil {
-		if !isNotFound(err) {
-			return nil, err
-		}
-		if _, err := s.Create(ctx, repo, number); err != nil {
-			return nil, err
-		}
-		if review, err = s.byPR(ctx, repo, number); err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
 	runs := mergeRun(review.CheckRuns, run)
 	if slices.Equal(runs, review.CheckRuns) {
 		return withChecks(review), nil
 	}
-	before, after := checkState(review.CheckRuns), checkState(runs)
-	// A new head is announced even when the state holds, since it leaves the ticket's recorded evidence stale (ADR 0225).
-	headMoved := len(review.CheckRuns) > 0 && review.CheckRuns[0].HeadSHA != runs[0].HeadSHA
-	var evts []eventbus.OutboxEvent
-	if before != after || headMoved {
-		ev := ChecksChangedEvent{ID: review.ID, Repo: review.Repo, PRNumber: review.PRNumber, Checks: string(after), HeadSHA: run.HeadSHA}
-		evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicChecksChanged, Payload: ev})
-	}
-	if err := s.repo.SetChecks(ctx, review.ID, runs, evts...); err != nil {
+	if err := s.repo.SetChecks(ctx, review.ID, runs, checksChanged(review, run.HeadSHA, runs)...); err != nil {
 		return nil, fmt.Errorf("set checks of review %s: %w", review.ID, err)
 	}
 	review.CheckRuns = runs
 	return withChecks(review), nil
+}
+
+// SetHeadChecks replaces a pull request's checks with runs, all there are on its head sha as its host answered at asked: a
+// connected git host is asked for them whole, where GitHub sends them one by one. An older answer changes nothing.
+func (s *Service) SetHeadChecks(ctx context.Context, repo string, number int, sha string, asked time.Time, runs []CheckRun) error {
+	if strings.TrimSpace(repo) == "" || number < 1 || sha == "" {
+		return fmt.Errorf("%w: a head's checks need a repository, a pull request number and a commit", apperrs.ErrInvalid)
+	}
+	review, err := s.recordOf(ctx, repo, number)
+	if err != nil {
+		return err
+	}
+	if _, err := s.repo.SetHeadChecks(ctx, review.ID, asked, runs, checksChanged(review, sha, runs)...); err != nil {
+		return fmt.Errorf("set head checks of review %s: %w", review.ID, err)
+	}
+	return nil
+}
+
+// recordOf is a pull request's record, made when its checks landed before its own event.
+func (s *Service) recordOf(ctx context.Context, repo string, number int) (*CodeReview, error) {
+	review, err := s.byPR(ctx, repo, number)
+	if !isNotFound(err) {
+		return review, err
+	}
+	if _, err := s.Create(ctx, repo, number); err != nil {
+		return nil, err
+	}
+	return s.byPR(ctx, repo, number)
+}
+
+// checksChanged is review.checks_changed when runs on sha move the record's state or commit. A new head is announced even
+// when the state holds, since it leaves the ticket's recorded evidence stale (ADR 0225).
+func checksChanged(review *CodeReview, sha string, runs []CheckRun) []eventbus.OutboxEvent {
+	before, after := checkState(review.CheckRuns), checkState(runs)
+	headMoved := len(review.CheckRuns) > 0 && review.CheckRuns[0].HeadSHA != sha
+	if before == after && !headMoved {
+		return nil
+	}
+	ev := ChecksChangedEvent{ID: review.ID, Repo: review.Repo, PRNumber: review.PRNumber, Checks: string(after), HeadSHA: sha}
+	return []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicChecksChanged, Payload: ev}}
 }
 
 // withChecks reads the record's check state from its runs.

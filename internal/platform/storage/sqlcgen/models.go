@@ -377,12 +377,13 @@ type CiTestRun struct {
 }
 
 type CodeReview struct {
-	ID        string
-	PrNumber  int64
-	Repo      string
-	Status    string
-	Reviewer  string
-	CreatedAt int64
+	ID            string
+	PrNumber      int64
+	Repo          string
+	Status        string
+	Reviewer      string
+	CreatedAt     int64
+	ChecksAskedAt int64
 }
 
 type CodeReviewCheck struct {
@@ -939,6 +940,15 @@ type GitHost struct {
 	ConnectedBy string
 	CreatedAt   int64
 	UpdatedAt   int64
+}
+
+type GitHostDelivery struct {
+	Seq           int64
+	EventID       string
+	Host          string
+	RepoID        int64
+	Attempts      int64
+	NextAttemptAt int64
 }
 
 type GithubCommentLink struct {

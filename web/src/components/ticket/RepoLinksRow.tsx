@@ -3,6 +3,7 @@ import { BookMarkedIcon } from "lucide-react";
 import { BranchRow } from "@/components/ticket/BranchRow";
 import { PRRow } from "@/components/ticket/PRRow";
 import { UnlinkBranchButton } from "@/components/ticket/UnlinkBranchButton";
+import { useRepoLinks } from "@/hooks/GitHostHooks";
 import type { RepoLinks } from "@/utils/TicketLinksUtility";
 
 interface RepoLinksRowProps {
@@ -13,7 +14,7 @@ interface RepoLinksRowProps {
 export const RepoLinksRow = ({ ticketId, links }: RepoLinksRowProps) => (
   <li className="flex flex-col gap-1 px-2 py-1">
     <a
-      href={`https://github.com/${links.owner}/${links.repo}`}
+      href={useRepoLinks(links).repo}
       target="_blank"
       rel="noreferrer"
       className="flex min-w-0 items-center gap-2 hover:underline"

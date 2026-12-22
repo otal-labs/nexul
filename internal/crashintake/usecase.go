@@ -14,6 +14,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/fence"
+	"github.com/otal-labs/nexul/internal/platform/repohost"
 )
 
 // Outcome is what the intake did with one report.
@@ -225,17 +226,17 @@ func (s *Service) fixedIn(ctx context.Context, fixes []PR, build string) (bool, 
 }
 
 func cantTellReason(pr PR, build string, err error) string {
-	where := fmt.Sprintf("%s/%s#%d", pr.Owner, pr.Repo, pr.Number)
+	where, host := fmt.Sprintf("%s/%s#%d", pr.Owner, pr.Repo, pr.Number), repohost.Name(pr.Owner)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		return fmt.Sprintf("Nexul couldn't find build commit %s or %s on GitHub", short(build), where)
+		return fmt.Sprintf("Nexul couldn't find build commit %s or %s on %s", short(build), where, host)
 	}
 	if errors.Is(err, apperrs.ErrUnauthorized) {
-		return fmt.Sprintf("Nexul can't read %s/%s on GitHub", pr.Owner, pr.Repo)
+		return fmt.Sprintf("Nexul can't read %s/%s on %s", pr.Owner, pr.Repo, host)
 	}
 	if errors.Is(err, apperrs.ErrConflict) {
 		return fmt.Sprintf("%s has not merged", where)
 	}
-	return fmt.Sprintf("GitHub didn't answer for %s", where)
+	return fmt.Sprintf("%s didn't answer for %s", host, where)
 }
 
 func byHand(ticketID string) Result {

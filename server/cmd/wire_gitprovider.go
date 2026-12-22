@@ -14,6 +14,7 @@ import (
 	"github.com/otal-labs/nexul/internal/gitprovider/github"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/repohost"
 	"github.com/otal-labs/nexul/internal/platform/storage"
@@ -83,7 +84,12 @@ type ticketPRStates struct {
 	git gitprovider.GitProvider
 }
 
+// PRState asks no connected host for an event's link, since GitHub's wait behind it. Such a host's queue brings its merge
+// after its opening, and that event links the tickets merged by itself.
 func (s ticketPRStates) PRState(ctx context.Context, owner, repo string, number int) (tickets.PRState, error) {
+	if identity.Internal(ctx) && repohost.ConnectorOf(owner) == repohost.Connector {
+		return tickets.PRStateOpen, nil
+	}
 	pr, err := s.git.GetPR(ctx, owner, repo, number)
 	if err != nil {
 		return "", err

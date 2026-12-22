@@ -7,11 +7,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -84,11 +87,39 @@ type harness struct {
 	mux   *http.ServeMux
 	rec   *recorder
 	repos *attachments
+	heads *headChecks
+	// clock is when the translator asks the host, a second later each time.
+	clock time.Time
+}
+
+// headChecks keeps the newest answer about each pull request, as the review record does.
+type headChecks struct {
+	asked map[string]time.Time
+	runs  map[string][]gitprovider.CheckRun
+}
+
+func (h *headChecks) SetHeadChecks(_ context.Context, repo string, number int, sha string, asked time.Time, runs []gitprovider.CheckRun) error {
+	pr := fmt.Sprintf("%s#%d", repo, number)
+	if asked.After(h.asked[pr]) {
+		h.asked[pr], h.runs[pr] = asked, runs
+	}
+	return nil
+}
+
+// tickets knows ACME-1 alone.
+type tickets struct{}
+
+func (tickets) TicketIDs(_ context.Context, _, _ string, keys []string) ([]string, error) {
+	if slices.Contains(keys, "ACME-1") {
+		return []string{"t-1"}, nil
+	}
+	return nil, nil
 }
 
 func newReceiver(t *testing.T, host *Client, attached ...HookSource) *harness {
 	t.Helper()
-	h := &harness{t: t, mux: http.NewServeMux(), rec: &recorder{seen: map[string]bool{}, events: map[string]any{}}, repos: &attachments{stored: map[HookSource]Attachment{}, host: host}}
+	h := &harness{t: t, mux: http.NewServeMux(), rec: &recorder{seen: map[string]bool{}, events: map[string]any{}}, repos: &attachments{stored: map[HookSource]Attachment{}, host: host},
+		heads: &headChecks{asked: map[string]time.Time{}, runs: map[string][]gitprovider.CheckRun{}}, clock: time.Unix(1_800_000_000, 0)}
 	for _, src := range attached {
 		h.repos.stored[src] = Attachment{Owner: "acme@git.example.com", Name: "widgets"}
 	}
@@ -100,9 +131,29 @@ func newReceiver(t *testing.T, host *Client, attached ...HookSource) *harness {
 func (h *harness) take(src HookSource, event string, body []byte) {
 	h.t.Helper()
 	require.Equal(h.t, http.StatusOK, deliver(h.mux, src.Path(), perRepo(src), event, "d1", body))
+	require.NoError(h.t, h.translate(h.envelope()))
+}
+
+// envelope is the last delivery as it was recorded.
+func (h *harness) envelope() []byte {
+	h.t.Helper()
 	raw, err := json.Marshal(h.rec.events[gitprovider.TopicProviderEvent])
 	require.NoError(h.t, err)
-	require.NoError(h.t, NewTranslator(h.repos, h.rec).Handle(h.t.Context(), eventbus.Event{Topic: gitprovider.TopicProviderEvent, Payload: raw}))
+	return raw
+}
+
+func (h *harness) translate(envelope []byte) error {
+	queue := &memoryQueue{payload: envelope}
+	tr := NewTranslator(h.repos, h.rec, tickets{}, h.heads, queue)
+	tr.now = func() time.Time {
+		h.clock = h.clock.Add(time.Second)
+		return h.clock
+	}
+	err := tr.Handle(h.t.Context(), eventbus.Event{ID: "ev-1", Topic: gitprovider.TopicProviderEvent, Payload: envelope})
+	if err != nil || queue.waiting == nil {
+		return err
+	}
+	return tr.ask(h.t.Context(), envelope)
 }
 
 func deliver(h http.Handler, path, secret, event, id string, body []byte) int {
@@ -193,7 +244,7 @@ func TestTranslator_FollowsTheHostsNameForARepositoryAndNeverADeliverys(t *testi
 	require.Equal(t, http.StatusOK, deliver(h.mux, widgets.Path(), perRepo(widgets), "push", "d1", named("payroll")))
 	raw, err := json.Marshal(h.rec.events[gitprovider.TopicProviderEvent])
 	require.NoError(t, err)
-	err = NewTranslator(h.repos, h.rec).Handle(t.Context(), eventbus.Event{Payload: raw})
-	require.ErrorIs(t, err, apperrors.ErrRetryable, "an answer about another repository is no answer")
+	err = h.translate(raw)
+	require.ErrorIs(t, err, apperrors.ErrInvalid, "an answer about another repository is no answer")
 	assert.Equal(t, []string{gitprovider.TopicProviderEvent}, h.rec.topics)
 }

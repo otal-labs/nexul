@@ -1,11 +1,13 @@
 import { useCallback, useMemo } from "react";
 
+import { repoHostName } from "@nexul/client-core/gitHosts";
 import { lineKey, patchRows, rowLine, showHidden, type DiffLineRef } from "@nexul/client-core/patch";
 
 import { DiffFileCard } from "@/components/diff/DiffFileCard";
 import { LineComment } from "@/components/diff/LineComment";
 import { InlineNotice } from "@/components/InlineNotice";
 import { useFetchLineComments, usePostLineComment } from "@/hooks/DiffHooks";
+import { useRepoLinks } from "@/hooks/GitHostHooks";
 import { useActionState } from "@/hooks/useActionState";
 import type { Message } from "@/models/Chat";
 import type { DiffFile, PRDiff } from "@/models/Diff";
@@ -57,6 +59,7 @@ const place = (comments: Message[], pr: PRLink, diff: PRDiff) => {
 
 export const PRDiffView = ({ ticket, workspaceId, pr, diff, onDirty }: PRDiffViewProps) => {
   const { data } = useFetchLineComments(ticket.id);
+  const links = useRepoLinks(pr);
   const { mutateAsync } = usePostLineComment(workspaceId, ticket.id);
   const canComment = useActionState({ permission: "channels:post", projectId: ticket.project_id }).state === "live";
   const open = useMemo(() => opensAtFirst(diff.files), [diff.files]);
@@ -76,8 +79,8 @@ export const PRDiffView = ({ ticket, workspaceId, pr, diff, onDirty }: PRDiffVie
       {diff.cut && (
         <InlineNotice tone="info" title="Part of this diff is not shown">
           It stops at 300 files, 200 KB a file and 1 MB in all.{" "}
-          <a className="underline" href={`https://github.com/${pr.owner}/${pr.repo}/pull/${pr.number}/files`} target="_blank" rel="noreferrer">
-            Read all of it on GitHub
+          <a className="underline" href={links.pullFiles(pr.number)} target="_blank" rel="noreferrer">
+            Read all of it on {repoHostName(pr.owner)}
           </a>
         </InlineNotice>
       )}

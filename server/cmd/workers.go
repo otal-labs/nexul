@@ -174,6 +174,9 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	logging.Loop(ctx, logger, "stackSyncSvc.Run", func(ctx context.Context) {
 		svc.stackSyncSvc.Run(ctx, store.CommitsTo(storage.StackSyncWrites...).Next, logger)
 	})
+	logging.Loop(ctx, logger, "gitHostEvents.Run", func(ctx context.Context) {
+		svc.gitHostEvents.Run(ctx, store.CommitsTo(storage.GitHostDeliveryWrites...).Next, logger)
+	})
 	logging.Loop(ctx, logger, "docs.RunSettleLoop", func(ctx context.Context) {
 		docs.RunSettleLoop(ctx, store.Docs, store.CommitsTo(storage.SettleWrites...).Next, logger)
 	})
