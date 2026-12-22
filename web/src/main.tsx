@@ -6,10 +6,12 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { installBrowserLogs } from "./lib/browserLogs";
+import { keepFocusWhileBusy } from "./lib/keepFocus";
 import "./lib/motion";
 import "./index.css";
 
 installBrowserLogs();
+keepFocusWhileBusy();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
