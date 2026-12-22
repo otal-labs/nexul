@@ -91,7 +91,7 @@ type EvidenceStore interface {
 	ClassifyTest(ctx context.Context, ticketID, resultID string, l TestLabel, move *StatusMove, evts ...eventbus.OutboxEvent) error
 	// TestHistory returns a ticket's newest test results, newest first, up to 100.
 	TestHistory(ctx context.Context, ticketID string) ([]EvidenceItem, error)
-	// LatestEvidenceInProject is LatestEvidence for every ticket of a project.
+	// LatestEvidenceInProject is LatestEvidence for the tickets of a project that can be proven: those with a test result and a note.
 	LatestEvidenceInProject(ctx context.Context, projectID string) (map[string][]EvidenceItem, error)
 	// TicketOfThread returns the ticket a conversation is the thread of, or ErrNotFound.
 	TicketOfThread(ctx context.Context, conversationID string) (ticketID, projectID string, err error)

@@ -19,15 +19,21 @@ func TestLatestEvidenceInProject_ReadsABodyOnlyWhereItMentionsADefinitionOfDone(
 	ctx := context.Background()
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
 	checked := "Fix it.\n\n## Definition of done\n\n- [x] Tests added\n"
-	for id, body := range map[string]string{"t-done": checked, "t-plain": "A long body nobody needs on the board."} {
+	for id, body := range map[string]string{"t-done": checked, "t-plain": "A long body nobody needs on the board.", "t-untested": checked, "t-unnoted": checked} {
 		require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{ID: id, ProjectID: "p-1", Title: id, Body: body, Status: "open", CreatedAt: time.Now(), UpdatedAt: time.Now()})))
-		require.NoError(t, s.Tickets.RecordEvidence(ctx, tickets.EvidenceItem{
-			ID: "test-" + id, TicketID: id, Kind: tickets.EvidenceTest, Passed: true, Heads: []string{"aaa111"}, Attachments: []string{}, CreatedAt: time.Now(),
-		}, nil))
+		for _, kind := range []string{tickets.EvidenceTest, tickets.EvidenceNote} {
+			if id == "t-untested" && kind == tickets.EvidenceTest || id == "t-unnoted" && kind == tickets.EvidenceNote {
+				continue
+			}
+			require.NoError(t, s.Tickets.RecordEvidence(ctx, tickets.EvidenceItem{
+				ID: kind + "-" + id, TicketID: id, Kind: kind, Passed: true, Heads: []string{"aaa111"}, Attachments: []string{}, CreatedAt: time.Now(),
+			}, nil))
+		}
 	}
 
 	got, err := s.Tickets.LatestEvidenceInProject(ctx, "p-1")
 	require.NoError(t, err)
+	require.Len(t, got, 2, "a ticket without a test result or without a note cannot be proven, so it is never read")
 	require.Len(t, got["t-done"], 1)
 	require.Len(t, got["t-plain"], 1)
 	assert.Equal(t, checked, got["t-done"][0].DoneBody)

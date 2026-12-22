@@ -12,10 +12,13 @@ WHERE e.ticket_id IN (sqlc.slice('ids')) AND e.id = (
 );
 
 -- name: LatestTicketEvidenceInProject :many
+-- Of the tickets with a test result and a note, the only ones that can be proven: most tickets have notes and no test.
 -- done_body is the ticket's body only where it may hold a Definition of done, so the board reads no other body.
 SELECT sqlc.embed(e), CAST(CASE WHEN instr(lower(t.body), 'definition of done') > 0 THEN t.body ELSE '' END AS TEXT) AS done_body
 FROM ticket_evidence e JOIN tickets t ON t.id = e.ticket_id
-WHERE t.project_id = ? AND e.id = (
+WHERE t.id IN (SELECT r.ticket_id FROM ticket_evidence r WHERE r.kind = 'test')
+  AND EXISTS (SELECT 1 FROM ticket_evidence n WHERE n.ticket_id = t.id AND n.kind = 'note')
+  AND t.project_id = ? AND e.id = (
     SELECT x.id FROM ticket_evidence x LEFT JOIN messages m ON m.id = x.message_id
     WHERE x.ticket_id = e.ticket_id AND x.kind = e.kind AND (x.kind = 'test' OR (m.id IS NOT NULL AND m.deleted_at IS NULL))
     ORDER BY x.created_at DESC, x.id DESC LIMIT 1
