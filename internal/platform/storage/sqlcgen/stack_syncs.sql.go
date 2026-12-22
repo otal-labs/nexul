@@ -60,9 +60,12 @@ func (q *Queries) GetStackSync(ctx context.Context, projectID string) (StackSync
 }
 
 const listWaitingStackSyncs = `-- name: ListWaitingStackSyncs :many
-SELECT project_id, owner, repo, path, enabled, enabled_by, updated_at, commit_sha, asked, compared, compared_at, differences, last_error FROM stack_syncs WHERE enabled = 1 AND asked <> compared ORDER BY project_id
+SELECT project_id, owner, repo, path, enabled, enabled_by, updated_at, commit_sha, asked, compared, compared_at, differences, last_error FROM stack_syncs WHERE enabled = 1 AND asked <> compared
+  AND NOT EXISTS (SELECT 1 FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = stack_syncs.project_id AND w.archived_at IS NOT NULL)
+ORDER BY project_id
 `
 
+// One in an archived workspace waits for its restore: nobody may read its project until then, which would switch it off.
 func (q *Queries) ListWaitingStackSyncs(ctx context.Context) ([]StackSync, error) {
 	rows, err := q.db.QueryContext(ctx, listWaitingStackSyncs)
 	if err != nil {

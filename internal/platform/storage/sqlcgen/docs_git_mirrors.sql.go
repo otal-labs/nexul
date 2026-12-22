@@ -43,7 +43,9 @@ func (q *Queries) GetDocsGitMirror(ctx context.Context, projectID string) (DocsG
 }
 
 const listEnabledDocsGitMirrors = `-- name: ListEnabledDocsGitMirrors :many
-SELECT project_id, repository, path, enabled, tried_hash, pushed_at, pushed_docs, last_error, updated_by, updated_at, pushed_sha FROM docs_git_mirrors WHERE enabled = 1 ORDER BY project_id
+SELECT project_id, repository, path, enabled, tried_hash, pushed_at, pushed_docs, last_error, updated_by, updated_at, pushed_sha FROM docs_git_mirrors WHERE enabled = 1
+  AND NOT EXISTS (SELECT 1 FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = docs_git_mirrors.project_id AND w.archived_at IS NOT NULL)
+ORDER BY project_id
 `
 
 func (q *Queries) ListEnabledDocsGitMirrors(ctx context.Context) ([]DocsGitMirror, error) {

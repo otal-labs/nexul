@@ -275,6 +275,7 @@ func (q *Queries) GetIssueLinkByTicket(ctx context.Context, ticketID string) (Gi
 
 const getIssueSync = `-- name: GetIssueSync :one
 SELECT project_id, owner, repo, label, mode, enabled, last_swept_at FROM github_issue_sync WHERE owner = ? AND repo = ?
+  AND NOT EXISTS (SELECT 1 FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = github_issue_sync.project_id AND w.archived_at IS NOT NULL)
 `
 
 type GetIssueSyncParams struct {
@@ -282,6 +283,7 @@ type GetIssueSyncParams struct {
 	Repo  string
 }
 
+// The sweeps, webhooks and pushes read it, so an archived workspace's repository has none.
 func (q *Queries) GetIssueSync(ctx context.Context, arg GetIssueSyncParams) (GithubIssueSync, error) {
 	row := q.db.QueryRowContext(ctx, getIssueSync, arg.Owner, arg.Repo)
 	var i GithubIssueSync
@@ -298,7 +300,9 @@ func (q *Queries) GetIssueSync(ctx context.Context, arg GetIssueSyncParams) (Git
 }
 
 const listEnabledIssueSyncs = `-- name: ListEnabledIssueSyncs :many
-SELECT project_id, owner, repo, label, mode, enabled, last_swept_at FROM github_issue_sync WHERE enabled = 1 ORDER BY owner, repo
+SELECT project_id, owner, repo, label, mode, enabled, last_swept_at FROM github_issue_sync WHERE enabled = 1
+  AND NOT EXISTS (SELECT 1 FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = github_issue_sync.project_id AND w.archived_at IS NOT NULL)
+ORDER BY owner, repo
 `
 
 func (q *Queries) ListEnabledIssueSyncs(ctx context.Context) ([]GithubIssueSync, error) {
