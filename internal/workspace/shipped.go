@@ -77,7 +77,8 @@ type ShippedCount struct {
 
 // ShippedRepo reads what shipped, filtered in SQL to the projects and stacks a reader may read (ADR 0140).
 type ShippedRepo interface {
-	ShippedTickets(ctx context.Context, projectIDs []string, w ShippedWindow, limit int) ([]ShippedTicket, error)
+	// ShippedTickets reads the newest limit of them and counts them all.
+	ShippedTickets(ctx context.Context, projectIDs []string, w ShippedWindow, limit int) ([]ShippedTicket, int, error)
 	ShippedDeploys(ctx context.Context, projectIDs []string, stacks permissions.StackReach, w ShippedWindow, limit int) ([]ShippedDeploy, error)
 	// ShippedCounts counts both sections per project: tickets in ticketProjects, deploys of stacks in deployProjects.
 	ShippedCounts(ctx context.Context, ticketProjects, deployProjects []string, stacks permissions.StackReach, w ShippedWindow) (map[string]ShippedCount, error)
@@ -140,10 +141,9 @@ func (s *Service) Shipped(ctx context.Context, projectID string, w ShippedWindow
 		return nil, err
 	}
 	out := &Shipped{ProjectID: p.ID, Since: w.Since, Until: w.Until, Tickets: []ShippedTicket{}, Deploys: []ShippedDeploy{}}
-	var ticketProjects []string
 	err = s.requireOn(ctx, p.ID, permissions.TicketsRead)
 	if err == nil {
-		ticketProjects = []string{p.ID}
+		out.Tickets, out.TicketsTotal, err = s.shipped.ShippedTickets(ctx, []string{p.ID}, w, shippedLimit)
 	}
 	if err != nil && !errors.Is(err, apperrs.ErrForbidden) {
 		return nil, err
@@ -152,16 +152,11 @@ func (s *Service) Shipped(ctx context.Context, projectID string, w ShippedWindow
 	if err != nil {
 		return nil, err
 	}
-	counts, err := s.shipped.ShippedCounts(ctx, ticketProjects, []string{p.ID}, stacks, w)
+	counts, err := s.shipped.ShippedCounts(ctx, nil, []string{p.ID}, stacks, w)
 	if err != nil {
 		return nil, err
 	}
-	out.TicketsTotal, out.DeploysTotal = counts[p.ID].Tickets, counts[p.ID].Deploys
-	if out.TicketsTotal > 0 {
-		if out.Tickets, err = s.shipped.ShippedTickets(ctx, ticketProjects, w, shippedLimit); err != nil {
-			return nil, err
-		}
-	}
+	out.DeploysTotal = counts[p.ID].Deploys
 	for i := range out.Tickets {
 		if p.Prefix != "" {
 			out.Tickets[i].Key = p.Prefix + "-" + strconv.Itoa(out.Tickets[i].Number)

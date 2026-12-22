@@ -141,7 +141,7 @@ WITH shipped AS (
       AND c.created_at = (SELECT MAX(l.created_at) FROM ticket_changes l WHERE l.ticket_id = t.id AND l.field = 'status')
     WHERE s.kind = 'done' AND s.project_id IN (SELECT value FROM json_each(?2))
 )
-SELECT t.id, CAST(COALESCE(t.project_id, '') AS TEXT) AS project_id, t.number, t.title, CAST(MAX(x.at) AS INTEGER) AS shipped_at
+SELECT t.id, CAST(COALESCE(t.project_id, '') AS TEXT) AS project_id, t.number, t.title, CAST(MAX(x.at) AS INTEGER) AS shipped_at, COUNT(*) OVER () AS total
 FROM shipped x JOIN tickets t ON t.id = x.ticket_id
 WHERE t.id NOT IN (SELECT ticket_id FROM ticket_merges WHERE state = 'merged')
 GROUP BY t.id
@@ -162,11 +162,13 @@ type ListShippedTicketsRow struct {
 	Number    int64
 	Title     string
 	ShippedAt int64
+	Total     int64
 }
 
 // The tickets of the projects that shipped in [since, until), newest first: finished by a merged pull request, or whose
 // last move, into the done column they sit in now, falls in the window. Done tickets come through
 // idx_tickets_status_category_position and their moves through idx_ticket_changes_ticket, so open tickets are never read.
+// total counts them all, past the limit too, so nobody finds them a second time to count them.
 // A merged duplicate closed with no status change of its own, so its last move would read as shipping it (ADR 0265).
 func (q *Queries) ListShippedTickets(ctx context.Context, arg ListShippedTicketsParams) ([]ListShippedTicketsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listShippedTickets,
@@ -188,6 +190,7 @@ func (q *Queries) ListShippedTickets(ctx context.Context, arg ListShippedTickets
 			&i.Number,
 			&i.Title,
 			&i.ShippedAt,
+			&i.Total,
 		); err != nil {
 			return nil, err
 		}
