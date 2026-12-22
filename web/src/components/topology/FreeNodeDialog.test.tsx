@@ -59,6 +59,18 @@ describe("FreeNodeDialog", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("opens filled in when a node is picked after the canvas drew it empty", () => {
+    const client = new QueryClient();
+    const dialog = (node: NetworkNode | null) => (
+      <QueryClientProvider client={client}>
+        <FreeNodeDialog node={node} onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(dialog(null));
+    rerender(dialog(networkNode));
+    expect(screen.getByLabelText(/network name/i)).toHaveValue("app-net");
+  });
+
   it("deletes a free node via DELETE /api/topology/nodes/{id}", async () => {
     const onClose = vi.fn();
     render(wrap(<FreeNodeDialog node={networkNode} onClose={onClose} />));
