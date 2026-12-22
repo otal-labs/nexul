@@ -12064,6 +12064,10 @@
                     "type": "string"
                   }
                 },
+                "require_login": {
+                  "type": "boolean",
+                  "description": "True when a copy of this rule opens only for a signed-in member who may read the stack."
+                },
                 "sleep_after_minutes": {
                   "type": "integer",
                   "description": "Idle minutes until a copy of this rule sleeps; absent for never."
@@ -12080,6 +12084,10 @@
           },
           "branch": {
             "type": "string"
+          },
+          "require_login": {
+            "type": "boolean",
+            "description": "True for a branch deployment whose hostnames ask for a Nexul sign-in first."
           },
           "managed": {
             "type": "boolean"
@@ -12435,6 +12443,10 @@
                     "type": "string"
                   }
                 },
+                "require_login": {
+                  "type": "boolean",
+                  "description": "True when a copy of this rule opens only for a signed-in member who may read the stack."
+                },
                 "sleep_after_minutes": {
                   "type": "integer",
                   "description": "Idle minutes until a copy of this rule sleeps; absent for never."
@@ -12451,6 +12463,10 @@
           },
           "branch": {
             "type": "string"
+          },
+          "require_login": {
+            "type": "boolean",
+            "description": "True for a branch deployment whose hostnames ask for a Nexul sign-in first."
           },
           "managed": {
             "type": "boolean"

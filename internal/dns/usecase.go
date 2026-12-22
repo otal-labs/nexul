@@ -87,15 +87,17 @@ type Service struct {
 	tokens      TokenProvider
 	key         []byte
 	settings    SettingsReader
-	sleepRoutes SleepRoutes
+	copyRoutes  CopyRoutes
 	// routeLocks is one *sync.Mutex a gateway, by id.
 	routeLocks sync.Map
-	origin     string
-	placement  InstancePlacement
-	resolver   HostResolver
-	httpc      *http.Client
-	gate       Gate
-	now        func() time.Time
+	// strays is the exposures, by id, that ask for a sign-in because their container is not known.
+	strays    sync.Map
+	origin    string
+	placement InstancePlacement
+	resolver  HostResolver
+	httpc     *http.Client
+	gate      Gate
+	now       func() time.Time
 	// atProvider lets one exposure create, re-route or removal reach the provider at a time: a hostname's route and
 	// record have no owner until its row is saved, so a revert and a create interleaving there undo each other.
 	// ponytail: one slot for every hostname; a slot per hostname if exposure work ever queues.

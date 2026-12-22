@@ -1896,6 +1896,15 @@ type PlayTrail struct {
 	Archived            int64
 }
 
+type PreviewSession struct {
+	TokenHash string
+	SessionID string
+	UserID    string
+	StackID   string
+	Host      string
+	ExpiresAt int64
+}
+
 type PrivateNetworkSetting struct {
 	ID        int64
 	Enabled   int64
@@ -2254,6 +2263,7 @@ type Stack struct {
 	Template                  string
 	ComposeFile               string
 	BuildMachine              string
+	RequireLogin              int64
 }
 
 type StackCheck struct {

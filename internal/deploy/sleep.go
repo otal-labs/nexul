@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"context"
+	"crypto/hmac"
 	"errors"
 	"fmt"
 	"maps"
@@ -48,6 +49,8 @@ type SleepState struct {
 // CopyState is a branch copy and its sleep, nil when it never slept and none of its requests were followed.
 type CopyState struct {
 	StackID, BaseID, Branch string
+	// RequireLogin is that its hostnames ask for a sign-in first.
+	RequireLogin bool
 	*SleepState
 }
 
@@ -60,6 +63,11 @@ type SleepRepo interface {
 	CopiesOn(ctx context.Context, machine string) ([]CopyState, error)
 	// CopiesOfContainers is the branch copy each container belongs to; a container of any other stack is left out.
 	CopiesOfContainers(ctx context.Context, containerIDs []string) (map[string]CopyState, error)
+	// StrayRoutesToClose is the ids of the routes on machine that may lead to a copy that asks for a sign-in though their container's
+	// own row does not say so: it is not known, or another stack's row holds the copy's container.
+	StrayRoutesToClose(ctx context.Context, machine string, routes []GatewayRoute) ([]string, error)
+	// ClosedCopyNamed is whether Docker's name for a container is that of a stack that asks for a sign-in, on any machine.
+	ClosedCopyNamed(ctx context.Context, name string) (bool, error)
 	// SleepOf is a stack's state, nil when it has none.
 	SleepOf(ctx context.Context, stackID string) (*SleepState, error)
 	AsleepAmong(ctx context.Context, stackIDs []string) (map[string]bool, error)
@@ -268,7 +276,8 @@ func (s *Service) followCopies(ctx context.Context, p requestCountsEvent, routes
 	var errs []error
 	for _, c := range copies {
 		if c.asleep() {
-			if asked[c.StackID] {
+			// Behind a sign-in the count is anyone's; whoever is let in reaches the waiting page, which wakes it.
+			if asked[c.StackID] && !c.RequireLogin {
 				errs = append(errs, s.wake(ctx, c.StackID))
 			}
 			continue
@@ -445,13 +454,21 @@ func (s *Service) WakeStack(ctx context.Context, stackID string) (*StackSleep, e
 
 // wakeFor wakes the copy a hostname's container belongs to and answers its state, nil when it never slept. It is a
 // stranger's request, so it takes no right and gives nothing but the state away.
-func (s *Service) wakeFor(ctx context.Context, containerID string) (*SleepState, error) {
+func (s *Service) wakeFor(ctx context.Context, containerID, proof string) (*SleepState, error) {
 	if s.sleeps == nil {
 		return nil, apperrs.ErrNotFound
 	}
 	c, err := s.services.Get(ctx, containerID)
 	if err != nil {
 		return nil, err
+	}
+	stack, err := s.stacks.GetByID(ctx, c.StackID)
+	if err != nil {
+		return nil, err
+	}
+	// Its gateway asked for the sign-in; anyone else who knows the address did not pass it.
+	if stack.RequireLogin && !hmac.Equal([]byte(proof), []byte(s.GatewayProof(containerID))) {
+		return nil, apperrs.ErrNotFound
 	}
 	if err := s.wake(ctx, c.StackID); err != nil {
 		return nil, err
@@ -635,12 +652,36 @@ func (s *Service) settleSleep(ctx context.Context, stack *Stack, running map[str
 	return s.markAwake(ctx, stack)
 }
 
-// RouteSleep is how a hostname of a container is routed now: whether its stack may sleep, and whether it does.
-type RouteSleep struct{ May, Asleep bool }
+// RouteState is how a hostname of a container is routed now: whether its stack may sleep, whether it does, and whether it asks
+// for a sign-in first.
+type RouteState struct{ May, Asleep, Login bool }
 
-// RouteSleeps answers for each container of a branch copy that sleeps or may; the rest are left out.
-func (s *Service) RouteSleeps(ctx context.Context, containerIDs []string) (map[string]RouteSleep, error) {
-	out := map[string]RouteSleep{}
+// GatewayRoute is one hostname's way to a container, by the id it was made with and by Docker's name.
+type GatewayRoute struct {
+	ID        string `json:"id"`
+	Container string `json:"container"`
+	Name      string `json:"name"`
+}
+
+// StrayRoutesToClose is the ids of the routes on machine that may lead to a closed copy through a row that is not the copy's own.
+func (s *Service) StrayRoutesToClose(ctx context.Context, machine string, routes []GatewayRoute) ([]string, error) {
+	if s.sleeps == nil {
+		return nil, nil
+	}
+	return s.sleeps.repo.StrayRoutesToClose(ctx, machine, routes)
+}
+
+// IsClosedCopy is whether name, one Docker knows a container by, belongs to a stack that asks for a sign-in.
+func (s *Service) IsClosedCopy(ctx context.Context, name string) (bool, error) {
+	if s.sleeps == nil || name == "" {
+		return false, nil
+	}
+	return s.sleeps.repo.ClosedCopyNamed(ctx, name)
+}
+
+// RouteStates answers for each container of a branch copy that sleeps, may, or asks for a sign-in; the rest are left out.
+func (s *Service) RouteStates(ctx context.Context, containerIDs []string) (map[string]RouteState, error) {
+	out := map[string]RouteState{}
 	if s.sleeps == nil {
 		return out, nil
 	}
@@ -653,7 +694,7 @@ func (s *Service) RouteSleeps(ctx context.Context, containerIDs []string) (map[s
 		return nil, err
 	}
 	for id, c := range copies {
-		if r := (RouteSleep{May: bases.sleepAfter(c) > 0, Asleep: c.asleep()}); r.May || r.Asleep {
+		if r := (RouteState{May: bases.sleepAfter(c) > 0, Asleep: c.asleep(), Login: c.RequireLogin}); r != (RouteState{}) {
 			out[id] = r
 		}
 	}

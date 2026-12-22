@@ -4,9 +4,9 @@ INSERT INTO stacks (id, project_id, name, slug, machine, strategy, compose_path,
     build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path,
     branch_deploy_rules, derived_from, branch, managed, crash_tickets,
     error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests,
-    crash_notice_conversation_id, crash_notice_bot_id, template, compose_file, build_machine,
+    crash_notice_conversation_id, crash_notice_bot_id, template, compose_file, build_machine, require_login,
     created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetStack :one
 SELECT * FROM stacks WHERE id = ?;
@@ -70,6 +70,10 @@ WHERE (env NOT IN ('{}', '') AND env NOT LIKE 'enc1:%')
 
 -- name: SetStackSecrets :exec
 UPDATE stacks SET env = ?, branch_deploy_rules = ? WHERE id = ?;
+
+-- name: SetStacksRequireLogin :many
+UPDATE stacks SET require_login = sqlc.arg(require_login)
+WHERE id IN (SELECT value FROM json_each(sqlc.arg(ids))) AND require_login <> sqlc.arg(require_login) RETURNING id;
 
 -- name: SetStackSecretsChanged :execrows
 UPDATE stacks SET secrets_changed = ? WHERE id = ?;

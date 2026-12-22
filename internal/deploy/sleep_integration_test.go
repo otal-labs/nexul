@@ -65,7 +65,11 @@ type sleepRig struct {
 
 func newSleepRig(t *testing.T) *sleepRig {
 	t.Helper()
-	store := openStore(t)
+	return newSleepRigOn(t, openStore(t))
+}
+
+func newSleepRigOn(t *testing.T, store *storage.Store) *sleepRig {
+	t.Helper()
 	base := seedStack(t, store)
 	base.BranchDeployRules = []deploy.BranchDeployRule{{Pattern: "feature/*", DockerNetwork: "web", SleepAfterMinutes: 30}}
 	base.BuildSource = &deploy.BuildSource{RepoOwner: "acme", RepoName: "api"}

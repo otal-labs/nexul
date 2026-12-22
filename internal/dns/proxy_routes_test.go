@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
@@ -43,7 +45,7 @@ func parseRoutes(t *testing.T, raw string) routesFragment {
 }
 
 func TestProxyRoutes_RouteEachExposureToItsContainerOverTLS(t *testing.T) {
-	f := parseRoutes(t, proxyRoutes([]*Exposure{{ID: "e1", Hostname: "web.example.com", Service: "webby-web-1", Port: 8000}}, nil, SleepRoutes{}, ""))
+	f := parseRoutes(t, proxyRoutes([]*Exposure{{ID: "e1", Hostname: "web.example.com", Service: "webby-web-1", Port: 8000}}, nil, CopyRoutes{}, ""))
 
 	name := RouterName("e1")
 	require.Contains(t, f.Routers, name)
@@ -228,8 +230,8 @@ func TestProxyRoutes_ASleepingCopysHostnameGoesToTheWaitingPage(t *testing.T) {
 		{ID: "e2", Hostname: "y.example.com", ServiceID: "c2", Service: "api-y-web-1", Port: 80},
 		{ID: "e3", Hostname: "api.example.com", ServiceID: "c3", Service: "api-web-1", Port: 80},
 	}
-	raw := proxyRoutes(exps, map[string]RouteSleep{"c1": {May: true, Asleep: true}, "c2": {May: true}},
-		SleepRoutes{Path: "/pub/asleep/", AsleepSuffix: "-asleep", CheckSuffix: "-check", CheckAgent: "Nexul-Check/1"}, "https://nexul.example.com")
+	raw := proxyRoutes(exps, map[string]RouteState{"e1": {May: true, Asleep: true}, "e2": {May: true}},
+		CopyRoutes{Path: "/pub/asleep/", AsleepSuffix: "-asleep", CheckSuffix: "-check", CheckAgent: "Nexul-Check/1"}, "https://nexul.example.com")
 	var f struct {
 		Routers map[string]struct {
 			Rule, Service string
@@ -268,8 +270,8 @@ func TestSyncMachineRoutes_TheLastOneSentIsTheLastOneRead(t *testing.T) {
 	asleep.Store(true)
 	read, goOn := make(chan struct{}), make(chan struct{})
 	var once sync.Once
-	s.SetSleepRoutes(SleepRoutes{Path: "/pub/asleep/", AsleepSuffix: "-asleep", Sleeps: func(context.Context, []string) (map[string]RouteSleep, error) {
-		now := map[string]RouteSleep{"c-web": {May: true, Asleep: asleep.Load()}}
+	s.SetCopyRoutes(CopyRoutes{Path: "/pub/asleep/", AsleepSuffix: "-asleep", Sleeps: func(context.Context, []string) (map[string]RouteState, error) {
+		now := map[string]RouteState{"c-web": {May: true, Asleep: asleep.Load()}}
 		once.Do(func() { close(read); <-goOn })
 		return now, nil
 	}})
@@ -297,11 +299,135 @@ func TestSyncMachineRoutes_AnUnreadableInstanceAddressLeavesEveryRouteToItsConta
 	_, err := s.CreateExposure(t.Context(), in)
 	require.NoError(t, err)
 	s.settings = &fakeSettings{instanceURL: "not an address"}
-	s.SetSleepRoutes(SleepRoutes{AsleepSuffix: "-asleep", Sleeps: func(context.Context, []string) (map[string]RouteSleep, error) {
-		return map[string]RouteSleep{"c-web": {Asleep: true}}, nil
+	s.SetCopyRoutes(CopyRoutes{AsleepSuffix: "-asleep", Sleeps: func(context.Context, []string) (map[string]RouteState, error) {
+		return map[string]RouteState{"c-web": {Asleep: true}}, nil
 	}})
 	require.NoError(t, s.SyncMachineRoutes(t.Context(), "host1"))
 	last := joiner.routes[len(joiner.routes)-1].Routes
 	assert.Contains(t, last, "http://web-1:8000")
 	assert.NotContains(t, last, "-asleep")
+}
+
+// TestProxyRoutes_APreviewThatAsksForASignInIsClosedEverywhere: every router of its hostname goes through the sign-in, asleep or
+// awake and for the instance's own checks too, and with no address to ask at there is none.
+func TestProxyRoutes_APreviewThatAsksForASignInIsClosedEverywhere(t *testing.T) {
+	cr := CopyRoutes{
+		Path: "/pub/asleep/", AsleepSuffix: "-asleep", CheckSuffix: "-check", CheckAgent: "Nexul-Check/1", CheckHeader: "X-Nexul-Check",
+		LoginPath: "/pub/preview-login/", EnterRoute: "/pub/preview-enter/", EnterPath: "/.nexul/enter", GatewayProof: func(id string) string { return "proof-" + id },
+	}
+	exps := []*Exposure{
+		{ID: "e1", Hostname: "x.example.com", ServiceID: "c1", Service: "api-x-web-1", Port: 80},
+		{ID: "e2", Hostname: "api.example.com", ServiceID: "c2", Service: "api-web-1", Port: 80},
+	}
+	type fragment struct {
+		Routers map[string]struct {
+			Rule, Service string
+			Middlewares   []string
+		}
+		Middlewares map[string]struct {
+			ReplacePath *struct{ Path string }
+			ForwardAuth *struct {
+				Address             string
+				AuthResponseHeaders []string
+			}
+		}
+	}
+	at := func(state RouteState, base string) (f fragment) {
+		require.NoError(t, json.Unmarshal([]byte(proxyRoutes(exps, map[string]RouteState{"e1": state}, cr, base)), &f))
+		return f
+	}
+	awake := at(RouteState{Login: true, May: true}, "https://nexul.example.com")
+	assert.Equal(t, []string{"nexul-e1", "nexul-e1-check", "nexul-e1-enter", "nexul-e2"}, slices.Sorted(maps.Keys(awake.Routers)))
+	for _, name := range []string{"nexul-e1", "nexul-e1-check"} {
+		assert.Equal(t, []string{"nexul-e1-login"}, awake.Routers[name].Middlewares)
+	}
+	assert.Empty(t, awake.Routers["nexul-e2"].Middlewares)
+	ask := awake.Middlewares["nexul-e1-login"].ForwardAuth
+	assert.Equal(t, "https://nexul.example.com/pub/preview-login/c1/x.example.com", ask.Address)
+	assert.Equal(t, []string{"Cookie", "X-Nexul-Check"}, ask.AuthResponseHeaders)
+	assert.Equal(t, "Host(`x.example.com`) && Path(`/.nexul/enter`)", awake.Routers["nexul-e1-enter"].Rule)
+	assert.Equal(t, "/pub/preview-enter/c1/x.example.com", awake.Middlewares["nexul-e1-enter"].ReplacePath.Path)
+
+	asleep := at(RouteState{Login: true, Asleep: true}, "https://nexul.example.com")
+	assert.Equal(t, []string{"nexul-e1-login", "nexul-e1-asleep"}, asleep.Routers["nexul-e1-asleep"].Middlewares, "the sign-in comes first")
+	assert.Equal(t, "/pub/asleep/c1/proof-c1", asleep.Middlewares["nexul-e1-asleep"].ReplacePath.Path)
+
+	assert.Equal(t, []string{"nexul-e2"}, slices.Sorted(maps.Keys(at(RouteState{Login: true}, "").Routers)))
+}
+
+func TestCreateExposure_ATunnelTakesNoPreviewThatAsksForASignIn(t *testing.T) {
+	s, _, _, _, _ := newAgentOnlyFixture(t)
+	s.SetCopyRoutes(CopyRoutes{Sleeps: func(_ context.Context, ids []string) (map[string]RouteState, error) {
+		return map[string]RouteState{ids[0]: {Login: true}}, nil
+	}})
+	_, err := s.CreateExposure(t.Context(), whoamiExposure)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.ErrorContains(t, err, "a tunnel gateway would send visitors past it")
+}
+
+func TestTunnelHostnames_OnlyThoseOfTheStacksOnATunnel(t *testing.T) {
+	s, repo, _, _, _ := newAgentOnlyFixture(t)
+	repo.gateways["g-proxy"], repo.gateways["g-tunnel"] = &Gateway{ID: "g-proxy", Kind: GatewayProxy}, &Gateway{ID: "g-tunnel", Kind: GatewayTunnel}
+	for id, gateway := range map[string]string{"b": "g-tunnel", "a": "g-tunnel", "c": "g-proxy", "other": "g-tunnel"} {
+		repo.exposures[id] = &Exposure{ID: id, GatewayID: gateway, Hostname: id + ".example.com"}
+	}
+	repo.exposures["second"] = &Exposure{ID: "second", GatewayID: "g-tunnel", Hostname: "second.example.com", Service: "api-x-web-1"}
+	repo.stackExposures = map[string][]string{"copy-1": {"b", "c"}, "copy-2": {"a"}, "elsewhere": {"other"}}
+	for id, service := range map[string]string{"own": "http://api-x-web-1.:80", "not": "http://api-web-1:80"} {
+		require.NoError(t, repo.SaveTunnel(t.Context(), Tunnel{ID: id, Hostname: id + ".example.com", Service: service}))
+	}
+	got, err := s.TunnelHostnames(t.Context(), []string{"copy-1", "copy-2"}, []string{"API-x-web-1"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a.example.com", "b.example.com", "own.example.com", "second.example.com"}, got)
+	repo.gateways["g-proxy"].Machine, repo.gateways["g-tunnel"].Machine = "host1", "host2"
+	machines, err := s.GatewayMachines(t.Context(), []string{"copy-1", "copy-2"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"host1"}, machines, "a tunnel has no routes to be told")
+}
+
+// TestSyncMachineRoutes_AHostnameToAnUnknownContainerAsksWhenItMayBeAClosedCopys: it stays closed, whoever signs in.
+func TestSyncMachineRoutes_AHostnameToAnUnknownContainerAsksWhenItMayBeAClosedCopys(t *testing.T) {
+	s, repo, joiner, g := proxyFixture(t)
+	s.settings = &fakeSettings{instanceURL: "https://nexul.example.com"}
+	repo.exposures["e-stray"] = &Exposure{ID: "e-stray", GatewayID: g.ID, Hostname: "x.example.com", Service: "api-x", Port: 80}
+	s.SetCopyRoutes(CopyRoutes{
+		LoginPath: "/pub/preview-login/", GatewayProof: func(string) string { return "" },
+		Sleeps: func(context.Context, []string) (map[string]RouteState, error) { return nil, nil },
+		Strays: func(_ context.Context, machine string, exps []*Exposure) ([]string, error) {
+			assert.Equal(t, "host1", machine)
+			require.Len(t, exps, 1)
+			return []string{exps[0].ID}, nil
+		},
+	})
+	var log bytes.Buffer
+	ctx := logging.CtxWithLogger(t.Context(), slog.New(slog.NewTextHandler(&log, nil)))
+	require.NoError(t, s.SyncMachineRoutes(ctx, "host1"))
+	require.NoError(t, s.SyncMachineRoutes(ctx, "host1"))
+	assert.Contains(t, joiner.routes[len(joiner.routes)-1].Routes, "https://nexul.example.com/pub/preview-login/unknown/x.example.com")
+	assert.Equal(t, 1, strings.Count(log.String(), "x.example.com"), "named once, when it starts to ask")
+}
+
+// TestCreateExposure_ACopyClosedWhileTheTunnelIsRoutedGetsNoHostname: the provider is asked between the check and the save.
+func TestCreateExposure_ACopyClosedWhileTheTunnelIsRoutedGetsNoHostname(t *testing.T) {
+	s, repo, tunnel, _, _ := newAgentOnlyFixture(t)
+	s.SetCopyRoutes(CopyRoutes{Sleeps: func(_ context.Context, ids []string) (map[string]RouteState, error) {
+		return map[string]RouteState{ids[0]: {Login: len(tunnel.routeCalls) > 0}}, nil
+	}})
+	_, err := s.CreateExposure(t.Context(), whoamiExposure)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Empty(t, repo.exposures)
+	require.Len(t, tunnel.routeCalls, 1)
+	assert.Len(t, tunnel.removeCalls, 1, "the route is taken back")
+}
+
+func TestRouteTunnelHostname_ATunnelsOwnHostnameTakesNoPreviewThatAsksForASignIn(t *testing.T) {
+	s, _, tunnel, _, _ := newAgentOnlyFixture(t)
+	s.SetCopyRoutes(CopyRoutes{Closed: func(_ context.Context, name string) (bool, error) { return name == "api-x-web-1", nil }})
+	in := RouteTunnelInput{TunnelID: "t1", Hostname: "x.example.com", ZoneID: "z1", Zone: "example.com", Service: "http://API-X-web-1.:80"}
+	_, err := s.RouteTunnelHostname(t.Context(), in)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Empty(t, tunnel.routeCalls)
+	in.Service = "http://api-web-1:80"
+	_, err = s.RouteTunnelHostname(t.Context(), in)
+	require.NoError(t, err)
 }

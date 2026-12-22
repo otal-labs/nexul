@@ -164,7 +164,7 @@ func TestDestinations_SendAFailedDeployOncePerDestinationAndKeepTheReceipt(t *te
 	t.Parallel()
 	f, _, r := destinationFixture(t)
 	ctx := context.Background()
-	_, err := f.svc.authSvc.UpdateInstanceURL(as(uOwner), uOwner, "https://nexul.example.com")
+	_, err := f.svc.authSvc.UpdateInstanceURL(identitytest.OwnDevice(signedIn(uOwner)), uOwner, "https://nexul.example.com")
 	require.NoError(t, err)
 	signed := addDestination(t, f, r, "ops", "/ok", workspace.DestinationWebhook, workspace.AlertDeployFailed, workspace.AlertServiceDown)
 	addDestination(t, f, r, "#ops", "/slack", workspace.DestinationSlack, workspace.AlertDeployFailed)

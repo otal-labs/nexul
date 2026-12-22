@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -135,12 +137,12 @@ func TestUpdateInstanceURL_OwnerOnly(t *testing.T) {
 	memberID := mustVerify(t, s, memberToken)
 
 	t.Run("member forbidden", func(t *testing.T) {
-		_, err := s.UpdateInstanceURL(context.Background(), memberID, "https://evil.example.com")
+		_, err := s.UpdateInstanceURL(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: memberID, Session: true})), memberID, "https://evil.example.com")
 		require.ErrorIs(t, err, apperrs.ErrForbidden)
 	})
 
 	t.Run("owner updates and bumps version", func(t *testing.T) {
-		st, err := s.UpdateInstanceURL(context.Background(), ownerID, "https://new.example.com")
+		st, err := s.UpdateInstanceURL(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: ownerID, Session: true})), ownerID, "https://new.example.com")
 		require.NoError(t, err)
 		assert.Equal(t, "https://new.example.com", st.InstanceURL)
 		got, err := settings.Get(context.Background())
@@ -254,7 +256,7 @@ func TestGenerateConnectionToken_RequiresInstanceURLAndOwner(t *testing.T) {
 	})
 
 	t.Run("regenerates after url change", func(t *testing.T) {
-		_, err := s.UpdateInstanceURL(context.Background(), ownerID, "https://new.example.com")
+		_, err := s.UpdateInstanceURL(identitytest.OwnDevice(identity.WithActor(context.Background(), identity.Actor{ID: ownerID, Session: true})), ownerID, "https://new.example.com")
 		require.NoError(t, err)
 		ct, err := s.GenerateConnectionToken(context.Background(), ownerID)
 		require.NoError(t, err)
@@ -327,4 +329,21 @@ func TestParseConnectionToken_RejectsBad(t *testing.T) {
 		_, err = parseConnectionToken(s, ct2.Token)
 		require.ErrorIs(t, err, apperrs.ErrUnauthorized)
 	})
+}
+
+// TestCompleteOwnerWizard_ATokenMovesNoAddressByRunningItAgain: the gateways of previews ask for sign-ins at that address.
+func TestCompleteOwnerWizard_ATokenMovesNoAddressByRunningItAgain(t *testing.T) {
+	s, _, _, settings := newTestHarness(&fakeGitHub{user: ghUser("1", "owner")})
+	token, err := s.Login(t.Context(), "good-code")
+	require.NoError(t, err)
+	ownerID := mustVerify(t, s, token)
+	withToken := identity.WithActor(t.Context(), identity.Actor{ID: ownerID})
+	require.NoError(t, s.CompleteOwnerWizard(withToken, ownerID, "https://deploy.example.com"))
+	require.NoError(t, s.CompleteOwnerWizard(withToken, ownerID, "https://deploy.example.com"), "a finish sent twice")
+	require.ErrorIs(t, s.CompleteOwnerWizard(withToken, ownerID, "https://evil.example.org"), apperrs.ErrForbidden)
+	st, err := settings.Get(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "https://deploy.example.com", st.InstanceURL)
+	own := identity.WithActor(t.Context(), identity.Actor{ID: ownerID, Session: true})
+	require.NoError(t, s.CompleteOwnerWizard(own, ownerID, "https://new.example.com"))
 }

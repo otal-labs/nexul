@@ -62,8 +62,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	svc.deploySvc.SetLogSource(deployLogSourceAdapter{handler: wsHandler})
 	svc.deploySvc.SetJobs(store.StackJobs, stackJobRunner{handler: wsHandler})
 	svc.deploySvc.SetMachineOnline(wsHandler.MachineOnline)
-	svc.deploySvc.SetSleep(store.StackSleep, stackSleeper{wsHandler}, svc.dnsSvc.SyncMachineRoutes)
-	svc.dnsSvc.SetSleepRoutes(sleepRoutes(svc.deploySvc))
+	wireCopyRoutes(svc, store, stackSleeper{wsHandler}, cfg.AuthSecret)
 	releaseClient := release.New(release.Config{
 		TokenSource: func(ctx context.Context) (string, error) {
 			return svc.connectorsSvc.AccessToken(ctx, "github")

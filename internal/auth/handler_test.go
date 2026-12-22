@@ -14,6 +14,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/still"
 )
 
@@ -506,7 +507,8 @@ func TestHandler_Settings(t *testing.T) {
 
 	t.Run("update by owner", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, protectedRequest(t, s, users, http.MethodPut, "/api/auth/settings", "u1", `{"instance_url":"https://new.example.com"}`))
+		req := protectedRequest(t, s, users, http.MethodPut, "/api/auth/settings", "u1", `{"instance_url":"https://new.example.com"}`)
+		h.ServeHTTP(rec, req.WithContext(identity.WithActor(req.Context(), identity.Actor{ID: "u1", Session: true})))
 		assert.Equal(t, http.StatusOK, rec.Code)
 		assert.Contains(t, rec.Body.String(), `"instance_url":"https://new.example.com"`)
 	})

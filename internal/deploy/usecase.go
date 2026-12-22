@@ -38,6 +38,8 @@ type ProjectStore interface {
 // GatewayLookup is the dns seam checking a rule's network has a gateway before its hostname template resolves (ADR 0017).
 type GatewayLookup interface {
 	NetworkHasGateway(ctx context.Context, dockerNetwork string) (bool, error)
+	// NetworkHasProxy is whether that gateway is a proxy, which can ask for a sign-in and wake a copy.
+	NetworkHasProxy(ctx context.Context, dockerNetwork string) (bool, error)
 }
 
 // HostnameRoute sends a hostname to a port of one of a stack's containers.
@@ -54,6 +56,11 @@ type ExposureManager interface {
 	EnsureExposures(ctx context.Context, stack *Stack, dockerNetwork string, want []HostnameRoute) error
 	// HostnamesOf lists the hostnames routed to a stack, oldest first.
 	HostnamesOf(ctx context.Context, stackID string) ([]HostnameRoute, error)
+	// TunnelHostnames lists the hostnames a tunnel sends to these stacks: their exposures, and a tunnel's own hostname that names one
+	// of containers, their names on Docker's networks.
+	TunnelHostnames(ctx context.Context, stackIDs, containers []string) ([]string, error)
+	// GatewayMachines lists the machines whose proxy gateways route a hostname to these stacks.
+	GatewayMachines(ctx context.Context, stackIDs []string) ([]string, error)
 	// RemoveExposures releases every hostname routed to a stack, whose containers these are; it can hold several.
 	RemoveExposures(ctx context.Context, stack *Stack, containers []*Container) error
 }
@@ -112,6 +119,8 @@ type Service struct {
 	// jobsFrom is when this process began to run jobs: one due earlier was missed by no fault of its runner.
 	jobsFrom      time.Time
 	machineOnline func(machine string) bool
+	// logins asks for a sign-in in front of branch copies (ADR 0422).
+	logins *previewLogins
 	// sleeps stops idle branch copies and wakes them (ADR 0420).
 	sleeps *sleepWiring
 	// unanswered and settleFrom are the scheduler's own: the uptime checks nothing answered since episodes were last
@@ -268,17 +277,26 @@ func (s *Service) loadStack(ctx context.Context, id string, action permissions.A
 
 // loadForUpdate fetches the stack an update replaces; the caller needs stacks:write on it, whose own rule beats the
 // project's (ADR 0148), and in the project it moves to.
-func (s *Service) loadForUpdate(ctx context.Context, stack Stack) (*Stack, error) {
+func (s *Service) loadForUpdate(ctx context.Context, stack *Stack) (*Stack, error) {
 	existing, err := s.loadStack(ctx, stack.ID, permissions.StacksWrite)
 	if err != nil {
 		return nil, err
 	}
+	// What makes a branch copy one is not the caller's to change, nor to leave out.
+	stack.DerivedFrom, stack.Branch, stack.RequireLogin = existing.DerivedFrom, existing.Branch, existing.RequireLogin
+	if existing.DerivedFrom != "" {
+		stack.ProjectID = cmp.Or(stack.ProjectID, existing.ProjectID)
+	}
+	stack.BranchDeployRules = keepLogins(existing.BranchDeployRules, stack.BranchDeployRules)
 	if existing.ProjectID != stack.ProjectID {
 		if err := s.requireIn(ctx, stack.ProjectID, permissions.StacksWrite); err != nil {
 			return nil, err
 		}
 	}
-	if err := s.requireBuildOn(ctx, existing, &stack); err != nil {
+	if actor, _ := identity.ActorFromCtx(ctx); len(switchedOff(existing.BranchDeployRules, stack.BranchDeployRules)) > 0 && !actor.OnOwnDevice() {
+		return nil, errOpenOnOwnDevice
+	}
+	if err := s.requireBuildOn(ctx, existing, stack); err != nil {
 		return nil, err
 	}
 	if existing.Machine == stack.Machine {
@@ -882,7 +900,7 @@ func (s *Service) UpdateStack(ctx context.Context, stack Stack) (*Stack, error) 
 	if err := stack.Validate(); err != nil {
 		return nil, err
 	}
-	existing, err := s.loadForUpdate(ctx, stack)
+	existing, err := s.loadForUpdate(ctx, &stack)
 	if err != nil {
 		return nil, fmt.Errorf("update stack %s: %w", stack.ID, err)
 	}
@@ -918,14 +936,49 @@ func (s *Service) UpdateStack(ctx context.Context, stack Stack) (*Stack, error) 
 		Topic:   TopicStackUpdated,
 		Payload: newStackEvent(stack, nil),
 	}
-	if err := s.stacks.Update(ctx, &stack, evt); err != nil {
+	if err := s.saveStack(ctx, existing, &stack, evt); err != nil {
 		return nil, fmt.Errorf("update stack %s: %w", stack.ID, err)
 	}
 	if s.stackMoved != nil && stack.ProjectID != existing.ProjectID {
 		s.stackMoved()
 	}
-	s.sleepRulesChanged(ctx, existing, &stack)
 	return &stack, nil
+}
+
+// saveStack saves a definition with what its rules mean for the copies that run: those that are to ask for a sign-in do so
+// before the rule says it, and those that no longer do only once it does.
+func (s *Service) saveStack(ctx context.Context, existing, stack *Stack, evt eventbus.OutboxEvent) (err error) {
+	closing, opening, err := s.loginChanges(ctx, existing, stack)
+	if err != nil {
+		return err
+	}
+	if err := s.closeCopies(ctx, closing); err != nil {
+		return err
+	}
+	// Whatever comes of the save, and also when the caller has gone: a copy closed in the database alone is open.
+	defer func() {
+		if told := s.tellClosedCopies(context.WithoutCancel(ctx), existing, stack, opening); told != nil {
+			err = errors.Join(err, fmt.Errorf("the gateway was not told which copies ask for a sign-in; save again: %w", told))
+		}
+	}()
+	if err := s.stacks.Update(ctx, stack, evt); err != nil {
+		return err
+	}
+	if len(opening) > 0 {
+		if _, err := s.stacks.SetRequireLogin(ctx, stackIDs(opening), false); err != nil {
+			return err
+		}
+	}
+	// A push that read the old rules may have made a copy since the first look.
+	late, _, err := s.loginChanges(ctx, existing, stack)
+	if err != nil {
+		return err
+	}
+	if err := s.closeCopies(ctx, late); err != nil {
+		return err
+	}
+	s.sleepRulesChanged(ctx, existing, stack)
+	return nil
 }
 
 // linkNewRepo links the repository a stack has just been given to its project.
@@ -1112,6 +1165,9 @@ func (s *Service) CreateStackWithOptions(ctx context.Context, in Stack, declared
 
 // checkBranchDeployRules rejects a hostname template whose docker network has no gateway to ever satisfy it.
 func (s *Service) checkBranchDeployRules(ctx context.Context, stack *Stack) error {
+	if err := s.checkLoginGateways(ctx, stack); err != nil {
+		return err
+	}
 	if s.gateways == nil {
 		return nil
 	}
@@ -1705,6 +1761,7 @@ func applyStackDefaults(stack Stack) Stack {
 	stack = trimNoticeTarget(stack)
 	stack.EnvMasked = false
 	stack.ErrorRate = stack.ErrorRate.WithDefaults()
+	stack.RequireLogin = stack.RequireLogin && stack.DerivedFrom != ""
 	if stack.Strategy == StrategyCompose && strings.TrimSpace(stack.ComposePath) == "" {
 		stack.ComposePath = defaultComposePath
 	}

@@ -215,7 +215,7 @@ func (s *Service) requireImport(ctx context.Context, machineID string, req Impor
 
 // requireUnclaimed refuses a selection that names a stack or a container another project has on the machine, before
 // anything is written: a slug is unique per machine, whatever the project, and joining theirs would hand it over. A
-// gateway may join the instance's own stack. A stack the caller already has there still takes stacks:write on it.
+// gateway may join the instance's own stack. Nor does a container leave a branch copy that asks for a sign-in. A stack the caller already has there still takes stacks:write on it.
 func (s *Service) requireUnclaimed(ctx context.Context, machineName string, req ImportRequest) error {
 	bySlug, byContainer, err := s.claimsOn(ctx, machineName)
 	if err != nil {
@@ -236,6 +236,11 @@ func (s *Service) requireUnclaimed(ctx context.Context, machineName string, req 
 		}
 		if j := slices.IndexFunc(pick.Containers, func(name string) bool { return foreign(byContainer[name]) }); j >= 0 {
 			return fmt.Errorf("%w: container %q on %s belongs to a stack outside this project", apperrs.ErrConflict, pick.Containers[j], machineName)
+		}
+		// Under a second stack, a hostname would lead to the preview past its sign-in.
+		closed := func(st *Stack) bool { return st != nil && st.RequireLogin && st != holder }
+		if j := slices.IndexFunc(pick.Containers, func(name string) bool { return closed(byContainer[name]) || closed(bySlug[name]) }); j >= 0 {
+			return fmt.Errorf("%w: container %q on %s is a branch copy's that asks for a Nexul sign-in", apperrs.ErrConflict, pick.Containers[j], machineName)
 		}
 		if holder == nil {
 			continue

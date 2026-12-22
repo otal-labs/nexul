@@ -37,7 +37,7 @@ func (s *Service) CheckStack(ctx context.Context, stack Stack) error {
 		return err
 	}
 	if stack.ID != "" {
-		existing, err := s.loadForUpdate(ctx, stack)
+		existing, err := s.loadForUpdate(ctx, &stack)
 		if err != nil {
 			return err
 		}

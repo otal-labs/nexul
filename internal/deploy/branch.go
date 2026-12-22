@@ -95,6 +95,9 @@ func (s *Service) applyBranchDeployRule(ctx context.Context, base *Stack, rule B
 		if err != nil {
 			return err
 		}
+		if err := s.closeIfAsked(ctx, base.ID, derived); err != nil {
+			return err
+		}
 		target = derived
 	}
 	if err := s.deployBranchTarget(ctx, target, base, p); err != nil {
@@ -131,6 +134,7 @@ func (s *Service) upsertBranchDeployment(ctx context.Context, base *Stack, rule 
 			DockerNetwork: rule.DockerNetwork,
 			BuildSource:   base.BuildSource,
 			DerivedFrom:   base.ID,
+			RequireLogin:  rule.RequireLogin,
 			Branch:        branch,
 		}, services)
 		if err != nil {

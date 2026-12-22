@@ -184,6 +184,16 @@ func forgetTicketsOfMoved(ctx context.Context, q *sqlcgen.Queries, stack *deploy
 	return nil
 }
 
+func (r *StacksRepo) SetRequireLogin(ctx context.Context, ids []string, on bool) (changed []string, err error) {
+	err = r.w.WithTx(ctx, r.db, func(tx *sql.Tx) (err error) {
+		if changed, err = r.q.WithTx(tx).SetStacksRequireLogin(ctx, sqlcgen.SetStacksRequireLoginParams{RequireLogin: boolToInt(on), Ids: idsJSON(ids)}); err != nil {
+			return fmt.Errorf("set the sign-in of %d stacks: %w", len(ids), classifyWriteErr(err))
+		}
+		return nil
+	})
+	return changed, err
+}
+
 // SetSecretsChanged keeps the notice apart from Update, so editing a stack never clears or brings one back.
 func (r *StacksRepo) SetSecretsChanged(ctx context.Context, id string, names []string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
@@ -224,7 +234,7 @@ func insertStack(ctx context.Context, q *sqlcgen.Queries, encKey []byte, stack *
 		ErrorRateEnabled: boolToInt(stack.ErrorRate.Enabled), ErrorRatePercent: stack.ErrorRate.Percent,
 		ErrorRateMinutes: int64(stack.ErrorRate.Minutes), ErrorRateMinRequests: int64(stack.ErrorRate.MinRequests),
 		CrashNoticeConversationID: stack.CrashNoticeConversationID, CrashNoticeBotID: stack.CrashNoticeBotID,
-		Template: stack.Template, ComposeFile: stack.ComposeFile, BuildMachine: stack.BuildMachine,
+		Template: stack.Template, ComposeFile: stack.ComposeFile, BuildMachine: stack.BuildMachine, RequireLogin: boolToInt(stack.RequireLogin),
 		CreatedAt: stack.CreatedAt.Unix(), UpdatedAt: stack.UpdatedAt.Unix(),
 	})
 	if err != nil {
@@ -252,6 +262,7 @@ func toStack(encKey []byte, row sqlcgen.Stack) (*deploy.Stack, error) {
 		Template:                  row.Template,
 		ComposeFile:               row.ComposeFile,
 		BuildMachine:              row.BuildMachine,
+		RequireLogin:              row.RequireLogin != 0,
 		ErrorRate: deploy.ErrorRateRule{
 			Enabled: row.ErrorRateEnabled != 0, Percent: row.ErrorRatePercent, Minutes: int(row.ErrorRateMinutes), MinRequests: int(row.ErrorRateMinRequests),
 		}.WithDefaults(),

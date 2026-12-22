@@ -16,6 +16,7 @@ import (
 	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/platform/config"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/runner"
@@ -24,14 +25,15 @@ import (
 type routesPushed struct {
 	mu    sync.Mutex
 	calls []string
+	last  string
 }
 
 func (p *routesPushed) JoinNetworks(context.Context, string, string, []string) error { return nil }
 
-func (p *routesPushed) SetRoutes(_ context.Context, machine, container, _ string) error {
+func (p *routesPushed) SetRoutes(_ context.Context, machine, container, routes string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.calls = append(p.calls, machine+"/"+container)
+	p.calls, p.last = append(p.calls, machine+"/"+container), routes
 	return nil
 }
 
@@ -68,4 +70,48 @@ func TestProxyRoutes_ARunnerConnectingGetsItsMachinesProxyRoutes(t *testing.T) {
 
 	require.Eventually(t, func() bool { return len(pushed.got()) > 0 }, loopWait, 10*time.Millisecond)
 	assert.Equal(t, []string{"m1/traefik-1"}, pushed.got(), "only the connecting runner's machine")
+}
+
+// TestCopyRoutes_TheGatewayHearsOfEveryChangeWhoeverMadeIt: the gateway's own stack is the instance's, which someone who may change a
+// project's stack need not be able to see.
+func TestCopyRoutes_TheGatewayHearsOfEveryChangeWhoeverMadeIt(t *testing.T) {
+	t.Parallel()
+	f := machinesFixture(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	pushed := &routesPushed{}
+	f.svc.dnsSvc.SetRunnerJoin(pushed)
+	wireCopyRoutes(f.svc, f.store, stackSleeper{}, "0123456789abcdef0123456789abcdef")
+	own := identitytest.OwnDevice(signedIn(uOwner))
+	_, err := f.svc.authSvc.UpdateInstanceURL(own, uOwner, "https://nexul.example.com")
+	require.NoError(t, err)
+
+	_, err = f.db.ExecContext(ctx, `UPDATE roles SET permissions = '["stacks:read","stacks:write"]' WHERE id = 'role-nodns'`)
+	require.NoError(t, err)
+	_, err = f.db.ExecContext(ctx, `INSERT INTO project_repos (project_id, owner, name, full_name, added_at) VALUES (?, 'acme', 'shop', 'acme/shop', 1)`, pGeneral)
+	require.NoError(t, err)
+	rule := deploy.BranchDeployRule{Pattern: "feature/*", DockerNetwork: "edge", HostnameTemplate: "{branch}.example.com", Port: 80}
+	for _, st := range []deploy.Stack{
+		{ID: "st-proxy", Name: "proxy", Slug: "proxy"},
+		{ID: "st-base", ProjectID: pGeneral, Name: "shop", Slug: "shop", BuildSource: &deploy.BuildSource{RepoOwner: "acme", RepoName: "shop"}, BranchDeployRules: []deploy.BranchDeployRule{rule}},
+		{ID: "st-copy", ProjectID: pGeneral, Name: "shop-x", Slug: "shop-x", DerivedFrom: "st-base", Branch: "feature/x"},
+	} {
+		st.Machine, st.Strategy, st.DockerNetwork, st.Managed, st.CreatedAt, st.UpdatedAt = "m1", deploy.StrategyRun, "edge", true, now, now
+		require.NoError(t, f.store.Stacks.Create(ctx, &st))
+		require.NoError(t, f.store.Services.Create(ctx, &deploy.Container{ID: "c-" + st.ID, StackID: st.ID, Name: st.Slug, ContainerName: st.Slug}))
+	}
+	require.NoError(t, f.store.DNS.SaveGateway(ctx, dns.Gateway{ID: "gw-1", Kind: dns.GatewayProxy, DockerNetwork: "edge", Machine: "m1", ServiceID: "st-proxy", CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, f.store.DNS.SaveExposure(ctx, dns.Exposure{ID: "e1", GatewayID: "gw-1", Hostname: "x.example.com", ServiceID: "c-st-copy", Service: "shop-x", Port: 80, CreatedAt: now, UpdatedAt: now}))
+
+	editor := as(uNoDNS)
+	base, err := f.svc.deploySvc.GetStack(editor, "st-base")
+	require.NoError(t, err)
+	base.BranchDeployRules[0].RequireLogin = true
+	_, err = f.svc.deploySvc.UpdateStack(editor, *base)
+	require.NoError(t, err)
+	assert.Contains(t, pushed.last, "https://nexul.example.com/pub/preview-login/c-st-copy/x.example.com")
+
+	_, err = f.svc.authSvc.UpdateInstanceURL(own, uOwner, "https://nexul.example.org")
+	require.NoError(t, err)
+	assert.Contains(t, pushed.last, "https://nexul.example.org/pub/preview-login/", "the address the gateways ask at moved")
 }

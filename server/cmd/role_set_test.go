@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/tenancy"
@@ -24,7 +25,7 @@ func TestRoleSet_EveryEvaluatorAgrees(t *testing.T) {
     ('u-plain', 'workspace-default', 'role-reader', 3),
     ('u-writer', 'workspace-default', 'role-owner', 2)`)
 	require.NoError(t, err)
-	_, err = svc.authSvc.UpdateInstanceURL(as(uOwner), uOwner, "https://nexul.example.com")
+	_, err = svc.authSvc.UpdateInstanceURL(identitytest.OwnDevice(signedIn(uOwner)), uOwner, "https://nexul.example.com")
 	require.NoError(t, err)
 
 	t.Run("the access grid", func(t *testing.T) {

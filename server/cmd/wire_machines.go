@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/runner"
@@ -136,18 +139,52 @@ func (r stackJobRunner) StopRun(ctx context.Context, runID string) error {
 // stackSleeper adapts the runner WS handler to deploy's StackSleeper seam (ADR 0017).
 type stackSleeper struct{ *runner.Handler }
 
-// sleepRoutes adapts deploy's sleeping copies to the routes dns gives a proxy gateway (ADR 0420).
-func sleepRoutes(svc *deploy.Service) dns.SleepRoutes {
-	return dns.SleepRoutes{
-		Sleeps: func(ctx context.Context, containerIDs []string) (map[string]dns.RouteSleep, error) {
-			sleeps, err := svc.RouteSleeps(ctx, containerIDs)
-			out := make(map[string]dns.RouteSleep, len(sleeps))
+// wireCopyRoutes joins deploy's branch copies, which sleep and ask for a sign-in, to the routes dns gives their gateways.
+func wireCopyRoutes(svc *coreServices, store *storage.Store, sleeper deploy.StackSleeper, authSecret string) {
+	svc.deploySvc.SetSleep(store.StackSleep, sleeper, func(ctx context.Context, machine string) error {
+		return svc.dnsSvc.SyncMachineRoutes(asServer(ctx), machine)
+	})
+	svc.deploySvc.SetPreviewLogin(store.PreviewSessions, crypto.DeriveKey("nexul preview login key:"+authSecret), func(ctx context.Context) string {
+		if ses := auth.SessionFromCtx(ctx); ses != nil {
+			return ses.ID
+		}
+		return ""
+	})
+	svc.dnsSvc.SetCopyRoutes(copyRoutes(svc.deploySvc))
+}
+
+// asServer is a request's context without whoever made it: a gateway must hear of a change also when its author may not see the
+// gateway's own stack, which would leave a closed preview open.
+func asServer(ctx context.Context) context.Context {
+	return logging.CtxWithLogger(nobody{ctx}, logging.FromCtx(ctx))
+}
+
+// nobody is a context without its values, the person who asked among them.
+type nobody struct{ context.Context }
+
+func (nobody) Value(any) any { return nil }
+
+// copyRoutes adapts deploy's sleeping copies to the routes dns gives a proxy gateway (ADR 0420).
+func copyRoutes(svc *deploy.Service) dns.CopyRoutes {
+	return dns.CopyRoutes{
+		Sleeps: func(ctx context.Context, containerIDs []string) (map[string]dns.RouteState, error) {
+			sleeps, err := svc.RouteStates(ctx, containerIDs)
+			out := make(map[string]dns.RouteState, len(sleeps))
 			for id, r := range sleeps {
-				out[id] = dns.RouteSleep(r)
+				out[id] = dns.RouteState(r)
 			}
 			return out, err
 		},
-		Path: deploy.AsleepPath, AsleepSuffix: deploy.AsleepSuffix, CheckSuffix: deploy.CheckSuffix, CheckAgent: deploy.CheckAgent,
+		Strays: func(ctx context.Context, machine string, exps []*dns.Exposure) ([]string, error) {
+			routes := make([]deploy.GatewayRoute, 0, len(exps))
+			for _, e := range exps {
+				routes = append(routes, deploy.GatewayRoute{ID: e.ID, Container: e.ServiceID, Name: e.Service})
+			}
+			return svc.StrayRoutesToClose(ctx, machine, routes)
+		},
+		Closed: svc.IsClosedCopy,
+		Path:   deploy.AsleepPath, AsleepSuffix: deploy.AsleepSuffix, CheckSuffix: deploy.CheckSuffix, CheckAgent: deploy.CheckAgent, CheckHeader: deploy.ProbeHeader,
+		LoginPath: deploy.PreviewLoginPath, EnterRoute: deploy.PreviewEnterRoute, EnterPath: deploy.PreviewEnterPath, GatewayProof: svc.GatewayProof,
 	}
 }
 

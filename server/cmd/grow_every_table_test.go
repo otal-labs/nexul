@@ -83,6 +83,7 @@ var columnValues = map[string]string{
 	"ticket_links.target_id":             "(SELECT id FROM tickets ORDER BY id LIMIT 1)",
 	"services.name":                      "'web'",
 	"stack_syncs.enabled":                "1",
+	"sessions.expires_at":                "unixepoch() + 864000",
 	"saml_settings.idp_certificates":     "'[]'",
 	"booking_pages.slug":                 "'acme'",
 	"pipelines.steps":                    `'[{"kind":"play","play_id":"p"},{"kind":"gate","name":"Read it","role_id":"role-reader"}]'`,

@@ -524,11 +524,12 @@ POST /api/plays/runs/{trailID}/stop tool trail_update
 GET /api/plays/sweeps legacy
 GET /api/plays/sweeps/{sweepID} legacy
 POST /api/plays/{id}/assign tool play_run
-GET /api/plays/{id}/history tool play_list
 POST /api/plays/{id}/attempts tool play_run
+GET /api/plays/{id}/history tool play_list
 POST /api/plays/{id}/run tool play_run
 GET /api/plays/{id}/versions/{n} tool play_list
 POST /api/plays/{id}/versions/{n}/restore tool play_update
+POST /api/previews/{container}/pass browser a redirect that signs a browser in to one hostname
 GET /api/projects tool project_list
 POST /api/projects tool project_create
 POST /api/projects/reorder tool project_update

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -38,6 +39,15 @@ func (s *Service) CompleteOwnerWizard(ctx context.Context, userID, instanceURL s
 	// Idempotent for the owner themself: a double-submitted finish re-runs instead of conflicting.
 	if len(owners) > 0 && !slices.Contains(owners, user.ID) {
 		return fmt.Errorf("%w: this instance already has an owner", apperrs.ErrConflict)
+	}
+	if actor, _ := identity.ActorFromCtx(ctx); len(owners) > 0 && !actor.OnOwnDevice() {
+		st, err := s.cfg.Settings.Get(ctx)
+		if err != nil {
+			return fmt.Errorf("get settings: %w", err)
+		}
+		if st.InstanceURL != instanceURL {
+			return errAddressOnOwnDevice
+		}
 	}
 	if _, err := s.cfg.Settings.Set(ctx, instanceURL); err != nil {
 		return fmt.Errorf("set instance url: %w", err)
@@ -224,8 +234,12 @@ func (s *Service) bootstrapInstanceURL(ctx context.Context, given string) (insta
 	return st.InstanceURL, true, nil
 }
 
+// errAddressOnOwnDevice refuses moving the instance's address to anything but a person signed in as themselves.
+var errAddressOnOwnDevice = fmt.Errorf("%w: change this instance's address in the web app, signed in as yourself; previews ask for their sign-in there, so a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
 // UpdateInstanceURL changes the instance URL (instance:write), bumping the version so new connection tokens carry it.
-func (s *Service) UpdateInstanceURL(ctx context.Context, userID, instanceURL string) (Settings, error) {
+func (s *Service) UpdateInstanceURL(own identity.OwnDevice, userID, instanceURL string) (Settings, error) {
+	ctx := own.Context()
 	if err := validateInstanceURL(instanceURL); err != nil {
 		return Settings{}, err
 	}

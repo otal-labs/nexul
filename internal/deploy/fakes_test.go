@@ -348,6 +348,15 @@ func (f *fakeStackRepo) GetByID(_ context.Context, id string) (*Stack, error) {
 	return &cp, nil
 }
 
+func (f *fakeStackRepo) SetRequireLogin(_ context.Context, ids []string, on bool) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, id := range ids {
+		f.stored[id].RequireLogin = on
+	}
+	return ids, nil
+}
+
 func (f *fakeStackRepo) ListByIDs(ctx context.Context, ids []string) ([]*Stack, error) {
 	var out []*Stack
 	for _, id := range ids {

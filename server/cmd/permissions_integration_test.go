@@ -25,6 +25,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/release"
@@ -513,7 +514,7 @@ func TestIntegration_PermissionTable(t *testing.T) {
 		// Everything below took the instance administrator flag before ADR 0088; the gate runs before any lookup, so
 		// a holder reaching a missing id or an unset instance URL proves the gate let them through.
 		{"instance: change the instance URL", func(ctx context.Context) error {
-			_, err := s.authSvc.UpdateInstanceURL(ctx, actorID(ctx), "https://nexul.example.com")
+			_, err := s.authSvc.UpdateInstanceURL(identitytest.OwnDevice(signedIn(actorID(ctx))), actorID(ctx), "https://nexul.example.com")
 			return err
 		}, instance},
 		{"instance: turn a sign-in provider off", func(ctx context.Context) error {

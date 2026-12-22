@@ -191,6 +191,7 @@ stack_ownership one-per # one per stack
 stack_scorecards one-per # one per stack
 on_call_rotations one-per # one per project
 stack_sleep one-per # one per branch copy, gone with it
+preview_sessions deleted:PruneExpiredPreviewSessions # each one saved drops the ones past twelve hours
 scorecard_campaigns one-per # one per project and scorecard rule
 scorecard_campaign_tickets one-per # one per stack and scorecard rule
 stack_request_minutes deleted:PruneStackRequestMinutes # each count drops the old ones
