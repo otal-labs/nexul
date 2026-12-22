@@ -31,6 +31,8 @@ func (r *siteRepo) PublicationBySite(_ context.Context, site string) (*Publicati
 func (r *siteRepo) SavePublication(context.Context, *Publication, ...eventbus.OutboxEvent) error {
 	return nil
 }
+func (r *siteRepo) DocIsPublic(context.Context, string, time.Time) (bool, error) { return false, nil }
+
 func (r *siteRepo) DeletePublication(context.Context, string, ...eventbus.OutboxEvent) error {
 	return nil
 }

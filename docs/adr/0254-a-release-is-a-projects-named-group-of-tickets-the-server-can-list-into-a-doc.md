@@ -7,8 +7,8 @@ versioned text, but nothing grouped tickets into a release.
 Decision: a release is a row a project owns (`releases`: name, an optional day, a state of planned or shipped, an
 archived flag, and the id of the doc its tickets were listed into). Tickets join through `release_tickets`, keyed by
 the ticket, so a ticket is in at most one release. It lives in the tickets domain, beside saved views, because it is a
-way of grouping tickets and its rules are ticket rules. This is part of the feature: the play that drafts the notes
-themselves, its button, and deleting a release are not built yet.
+way of grouping tickets and its rules are ticket rules. The play that drafts the notes
+themselves, its button, and deleting a release came later (ADR 0342).
 
 - **Who.** Reading a release needs `tickets:read` in its project; creating, changing, shipping, archiving it, adding a
   ticket, and listing it into a doc need `tickets:write` there. Adding a ticket also needs `tickets:write` on the

@@ -88,3 +88,11 @@ func (r *DocsRepo) PublishedBodies(ctx context.Context, folderID string, ids []s
 	}
 	return out, nil
 }
+
+func (r *DocsRepo) DocIsPublic(ctx context.Context, docID string, now time.Time) (bool, error) {
+	public, err := r.q.DocIsPublic(ctx, sqlcgen.DocIsPublicParams{DocID: docID, Now: now.Unix()})
+	if err != nil {
+		return false, fmt.Errorf("is doc %s public: %w", docID, err)
+	}
+	return public != 0, nil
+}

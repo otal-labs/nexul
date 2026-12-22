@@ -11,6 +11,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -123,4 +124,34 @@ func holds(ctx context.Context, checks runbookChecks, userID string, n deploy.Re
 		return false, fmt.Errorf("check who holds %s in project %s: %w", n.Action, n.ProjectID, err)
 	}
 	return ok, nil
+}
+
+// playsReleaseNotes reads a release for the play that drafts its notes, and refuses a public or locked doc before a run
+// spends a turn on what it could not save.
+type playsReleaseNotes struct {
+	tickets *tickets.Service
+	docs    *docs.Service
+}
+
+func (n playsReleaseNotes) NotesSource(ctx context.Context, docID string) (plays.NotesSource, error) {
+	listing, projectIDs, err := n.tickets.NotesSource(ctx, docID)
+	if err != nil {
+		return plays.NotesSource{}, err
+	}
+	public, err := n.docs.IsPublic(ctx, docID)
+	if err != nil {
+		return plays.NotesSource{}, err
+	}
+	if public {
+		return plays.NotesSource{}, fmt.Errorf("%w: anyone can open the release's doc, through a public site or a share link, and drafted notes are never "+
+			"written straight onto the internet; move it out of the published folder and revoke its share links, then draft", apperrs.ErrConflict)
+	}
+	locked, err := n.docs.Locked(ctx, docID)
+	if err != nil {
+		return plays.NotesSource{}, err
+	}
+	if locked {
+		return plays.NotesSource{}, fmt.Errorf("%w: the release's doc is locked; unlock it to draft its notes", apperrs.ErrConflict)
+	}
+	return plays.NotesSource{Listing: listing, ProjectIDs: projectIDs}, nil
 }

@@ -164,7 +164,7 @@ func (s *Service) requireLinksRevived(ctx context.Context, d *Doc) error {
 	if err != nil {
 		return fmt.Errorf("share links of doc %s: %w", d.ID, err)
 	}
-	if len(live) == 0 || (publisher(ctx) && s.canPublishDoc(ctx, d)) {
+	if len(live) == 0 || (s.publisher(ctx) && s.canPublishDoc(ctx, d)) {
 		return nil
 	}
 	return fmt.Errorf("%w: this doc has a live share link, so restoring it makes it public again; that takes docs:publish, or revoke the link first", apperrs.ErrForbidden)
@@ -172,7 +172,7 @@ func (s *Service) requireLinksRevived(ctx context.Context, d *Doc) error {
 
 // requireDocPublish is docs:publish on the doc by its own rules, as every per-doc verb is, for a caller that may publish.
 func (s *Service) requireDocPublish(ctx context.Context, d *Doc) error {
-	if !publisher(ctx) {
+	if !s.publisher(ctx) {
 		return fmt.Errorf("%w: sharing a doc publicly takes docs:publish, and this credential doesn't carry it", apperrs.ErrForbidden)
 	}
 	return s.require(ctx, d.ID, permissions.DocsPublish)
@@ -187,10 +187,11 @@ func (s *Service) canPublishDoc(ctx context.Context, d *Doc) bool {
 }
 
 // publisher is a call a person stands behind whose credential may publish: a scoped token needs the docs:publish scope
-// itself, whatever its creator may do, and a call with no person behind it, such as a shipped automation's, never may.
-func publisher(ctx context.Context) bool {
+// itself, whatever its creator may do, and a call with no person behind it, such as a shipped automation's, never may, nor a run whose words
+// no person has read.
+func (s *Service) publisher(ctx context.Context) bool {
 	actor, ok := identity.ActorFromCtx(ctx)
-	return ok && actor.ID != "" && (actor.Scopes == nil || slices.Contains(actor.Scopes, string(permissions.DocsPublish)))
+	return !s.writesPrivately(ctx) && ok && actor.ID != "" && (actor.Scopes == nil || slices.Contains(actor.Scopes, string(permissions.DocsPublish)))
 }
 
 // ownSession is a person on their own device session, and not over MCP.

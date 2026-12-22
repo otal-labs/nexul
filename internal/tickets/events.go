@@ -34,6 +34,7 @@ const (
 	TopicReleaseCreated  = "release.created"
 	TopicReleaseUpdated  = "release.updated"
 	TopicReleaseShipped  = "release.shipped"
+	TopicReleaseDeleted  = "release.deleted"
 	TopicClaimed         = "ticket.claimed"
 	TopicClaimReleased   = "ticket.claim_released"
 	TopicClaimExpired    = "ticket.claim_expired"
@@ -74,6 +75,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicReleaseCreated, Payload: ReleaseEvent{}, Description: "A release was added to a project."},
 		{Name: TopicReleaseUpdated, Payload: ReleaseEvent{}, Description: "A release was renamed, re-dated, shipped or unshipped, archived or restored, was listed into a doc, or a ticket joined or left it; ticket_id names that ticket."},
 		{Name: TopicReleaseShipped, Payload: ReleaseEvent{}, Description: "A person marked a release shipped; it follows the release.updated for the same change. Nothing is published or sent by it."},
+		{Name: TopicReleaseDeleted, Payload: ReleaseEvent{}, Description: "A release was deleted; its tickets and its doc stay as they were."},
 		{Name: TopicClaimed, Payload: ClaimEvent{}, Description: "Someone claimed a ticket or renewed their claim; the ticket's claim says who holds it and until when. Each renewal publishes it again."},
 		{Name: TopicClaimReleased, Payload: ClaimEvent{}, Description: "A ticket's claim was released, by its holder or by anyone who may change the ticket; claim is the one that ended."},
 		{Name: TopicClaimExpired, Payload: ClaimEvent{}, Description: "A ticket's claim lapsed unrenewed, once per claim; the ticket is free to claim again and nothing else about it changed, so no run starts."},
@@ -90,7 +92,7 @@ func Topics() []eventbus.Topic {
 // WireShape is the type a ticket encodes as, which its event schemas describe.
 func (Ticket) WireShape() any { return ticketJSON{} }
 
-// ReleaseEvent is the payload of every release topic: the release after the change.
+// ReleaseEvent is the payload of every release topic: the release after the change, or as it was when deleted.
 type ReleaseEvent struct {
 	Release Release `json:"release"`
 	// TicketID is the ticket that joined or left the release, on release.updated.

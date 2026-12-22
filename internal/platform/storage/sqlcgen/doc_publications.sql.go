@@ -22,6 +22,23 @@ func (q *Queries) DeleteDocPublication(ctx context.Context, folderID string) (in
 	return result.RowsAffected()
 }
 
+const docIsPublic = `-- name: DocIsPublic :one
+SELECT CAST(EXISTS (SELECT 1 FROM docs d JOIN doc_publications p ON p.folder_id = d.folder_id WHERE d.id = ?1)
+    OR EXISTS (SELECT 1 FROM doc_share_links l WHERE l.doc_id = ?1 AND l.expires_at > ?2) AS INTEGER)
+`
+
+type DocIsPublicParams struct {
+	DocID string
+	Now   int64
+}
+
+func (q *Queries) DocIsPublic(ctx context.Context, arg DocIsPublicParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, docIsPublic, arg.DocID, arg.Now)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getDocPublicationBySite = `-- name: GetDocPublicationBySite :one
 SELECT p.folder_id, p.site, p.indexable, p.published_by, p.published_at, f.name AS folder_name FROM doc_publications p
 JOIN doc_folders f ON f.id = p.folder_id

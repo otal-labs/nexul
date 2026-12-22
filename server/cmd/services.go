@@ -398,6 +398,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	accessSvc.SetMachines(accessMachines{machines: store.Machines})
 	docsSvc.SetClarifyGate(clarifyPlayGate{access: accessSvc, plays: store.Plays, projects: store.Projects})
 	docsSvc.SetRunningPlays(store.PlayTrails)
+	docsSvc.SetPrivateRuns(store.PlayTrails)
 	ticketsSvc.SetRunningPlays(store.PlayTrails)
 	// accessSvc.Can already matches chat.DocAccess's shape (ADR 0017 seam), so it wires in directly.
 	chatSvc.SetDocAccess(accessSvc)

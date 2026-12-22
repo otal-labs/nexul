@@ -185,6 +185,16 @@ func (r *PlayTrailsRepo) RunningOn(ctx context.Context, userID, targetType, targ
 	return row.PlayLabel, row.ID, true, nil
 }
 
+// WritesPrivately reports a run of the play that drafts release notes, whose words come from private tickets (ADR 0342). A
+// run whose play was deleted meanwhile counts, since it may have been that one.
+func (r *PlayTrailsRepo) WritesPrivately(ctx context.Context, trailID string) (bool, error) {
+	row, err := r.q.PlayTrailBuiltin(ctx, trailID)
+	if err != nil {
+		return false, fmt.Errorf("play of run %s: %w", trailID, notFoundIfNoRows(err))
+	}
+	return row.PlayGone != 0 || row.BuiltinKey == plays.DraftNotesKey, nil
+}
+
 func (r *PlayTrailsRepo) ListTrailsByTarget(ctx context.Context, targetType plays.TargetType, targetID string) ([]*plays.Trail, error) {
 	rows, err := r.q.ListPlayTrailsByTarget(ctx, sqlcgen.ListPlayTrailsByTargetParams{TargetType: string(targetType), TargetID: targetID})
 	if err != nil {

@@ -59,6 +59,19 @@ func (q *Queries) CreateRelease(ctx context.Context, arg CreateReleaseParams) er
 	return err
 }
 
+const deleteRelease = `-- name: DeleteRelease :execrows
+DELETE FROM releases WHERE id = ?
+`
+
+// Its tickets leave it by cascade.
+func (q *Queries) DeleteRelease(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteRelease, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteTicketRelease = `-- name: DeleteTicketRelease :exec
 DELETE FROM release_tickets WHERE ticket_id = ?
 `
@@ -94,6 +107,28 @@ SELECT id, project_id, name, released_on, state, notes_doc_id, archived, created
 
 func (q *Queries) GetRelease(ctx context.Context, id string) (Release, error) {
 	row := q.db.QueryRowContext(ctx, getRelease, id)
+	var i Release
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Name,
+		&i.ReleasedOn,
+		&i.State,
+		&i.NotesDocID,
+		&i.Archived,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getReleaseByNotesDoc = `-- name: GetReleaseByNotesDoc :one
+SELECT id, project_id, name, released_on, state, notes_doc_id, archived, created_by, created_at, updated_at FROM releases WHERE notes_doc_id = ? AND notes_doc_id <> '' LIMIT 1
+`
+
+func (q *Queries) GetReleaseByNotesDoc(ctx context.Context, notesDocID string) (Release, error) {
+	row := q.db.QueryRowContext(ctx, getReleaseByNotesDoc, notesDocID)
 	var i Release
 	err := row.Scan(
 		&i.ID,

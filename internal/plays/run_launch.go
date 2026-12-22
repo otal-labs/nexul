@@ -128,11 +128,11 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 		}
 		return nil, err
 	}
-	inputs, err := resolveInputs(play.Inputs, tgt.inputs)
+	heldCtx, err := r.takeInputs(ctx, play, trail, &tgt)
 	if err != nil {
 		return refuse(err)
 	}
-	trail.Inputs = inputs
+	ctx = heldCtx
 	release, err := r.starts.acquire(ctx, trail.StarterID)
 	if err != nil {
 		return nil, err
@@ -203,6 +203,16 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 	return &snapshot, nil
 }
 
+// takeInputs settles what the run works from: its press's inputs and, for a notes run, its release and the hold on it.
+func (r *Runner) takeInputs(ctx context.Context, play *Play, trail *Trail, tgt *target) (context.Context, error) {
+	inputs, err := resolveInputs(play.Inputs, tgt.inputs)
+	if err != nil {
+		return nil, err
+	}
+	trail.Inputs = inputs
+	return r.readRelease(ctx, play, trail, tgt)
+}
+
 // recordChoice keeps where the run resolved to on its trail; only a queued run's insert is held to its computer's room.
 func recordChoice(trail *Trail, choice HarnessChoice, mode launchMode) {
 	trail.ComputerID, trail.Provider, trail.Model, trail.ModelOptions = choice.ComputerID, choice.Provider, choice.Model, choice.ModelOptions
@@ -222,6 +232,7 @@ func (r *Runner) runBlocks(ctx context.Context, play *Play, trail *Trail, tgt ta
 	links = append(links, r.interviewBlocks(ctx, play, trail, tgt)...)
 	links = append(links, stackBlocks(trail, tgt)...)
 	links = append(links, wakeBlocks(tgt)...)
+	links = append(links, releaseBlocks(tgt)...)
 	links = append(links, ticketTextBlocks(play, trail, tgt)...)
 	links = append(links, memoryBlocks(play)...)
 	return append(links, inputsBlocks(play.Inputs, trail.Inputs)...), nil
@@ -421,9 +432,10 @@ func (r *Runner) checkoutPaths(ctx context.Context, trail *Trail) func(projectID
 	}
 }
 
-// prepareDoc locks a doc play's doc and, for a Clarify or Update doc run, opens its round, which the agent posts to (ADR 0121).
+// prepareDoc locks a doc play's doc and, for a Clarify or Update doc run, opens its round, which the agent posts to (ADR
+// 0121). A notes run's doc stays unlocked: writing it is the run's job.
 func (r *Runner) prepareDoc(ctx context.Context, play *Play, trail *Trail) error {
-	if trail.TargetType != TargetDoc {
+	if trail.TargetType != TargetDoc || play.BuiltinKey == DraftNotesKey {
 		return nil
 	}
 	clarify := (play.BuiltinKey == ClarifyKey || play.BuiltinKey == UpdateDocKey) && r.rounds != nil

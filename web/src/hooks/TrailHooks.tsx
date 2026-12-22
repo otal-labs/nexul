@@ -294,6 +294,12 @@ export const useActiveTrail = (targetType: PlayType, targetId: string): Trail | 
   return usePlayRunStore((s) => trails?.find((t) => isTrailActive(s.frames[t.id]?.state ?? t.state)));
 };
 
+// Whether a run of the play has finished on the doc, so what the doc holds is notes and no longer the bare list.
+export const useNotesDrafted = (docId: string, playId: string | undefined): boolean => {
+  const { data: trails } = useFetchTrails("doc", docId);
+  return usePlayRunStore((s) => trails?.some((t) => t.play_id === playId && (s.frames[t.id]?.state ?? t.state) === "done") ?? false);
+};
+
 // Joins the on-load batch answer with live frames so a start, a question, or an end flips it without a refetch.
 const runStateOf = (s: PlayRunStore, targetType: PlayType, targetId: string, known: ActiveTargets | undefined): TrailState | undefined => {
   const trailId = s.activeByTarget[targetKey(targetType, targetId)] ?? known?.active[targetId];
