@@ -25,7 +25,9 @@ them and goes on.
   round, the machine that runs the stack can have it build the deploy's own ref or a commit of its repository, and nothing else.
 - **Nothing of the build is the build machine's.** It builds in a folder of its own, and every image under a name for that one
   build, given to compose by a second file: a service's own `image:` and `tags` may be those of a stack that runs there. The
-  names go again however the build or the send ends, and so does the `.env` a compose build read. The checkout stays. An image
+  names go again however the build or the send ends, and so does the `.env` a compose build read. A runner that is killed in
+  between does it as it starts again, from a note it kept beside its credential; it leaves a `.env` alone while another runner
+  builds in that folder. The checkout stays. An image
   gets the name the stack starts it by only on the machine that runs it, which ups with `--no-build`, so that a `pull_policy` of
   `build` does not build it there after all.
 - **It fails rather than building in the wrong place.** With the build machine away, too old, unable to read the stack's secrets

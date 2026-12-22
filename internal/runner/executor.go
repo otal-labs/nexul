@@ -131,6 +131,8 @@ type ExecutorConfig struct {
 	Registry func() secretref.Registry
 	// Fingerprints keeps what each deploy resolved for the secret check; nil keeps nothing.
 	Fingerprints *Fingerprints
+	// UnfinishedBuilds is this runner's own folder for notes of the builds it has under way (unfinished.go); "" keeps none.
+	UnfinishedBuilds string
 }
 
 // ShellExecutor runs builds and deploys on the host (ADR 0032).
@@ -153,6 +155,7 @@ type ShellExecutor struct {
 	registry       func() secretref.Registry
 	// fingerprints is shared with the secret check, so a copy of the executor made per deploy still writes the same files.
 	fingerprints *Fingerprints
+	unfinished   unfinishedBuilds
 }
 
 // NewShellExecutor wires the host executor; a nil cmd falls back to the real shell runner.
@@ -168,7 +171,7 @@ func NewShellExecutor(cmd CommandRunner, cfg ExecutorConfig, log *slog.Logger) *
 	return &ShellExecutor{
 		cmd: cmd, rawCmd: cmd, streams: streams, pipe: shellPipe, gitToken: cfg.GitToken, stackRoot: cfg.StackRoot, ctl: cfg.Ctl,
 		tempDir: os.TempDir(), reportPoll: 2 * time.Second, healthyTimeout: healthyTimeout, healthyPoll: healthyPoll, log: log, registry: cfg.Registry,
-		fingerprints: cfg.Fingerprints,
+		fingerprints: cfg.Fingerprints, unfinished: unfinishedBuilds{dir: cfg.UnfinishedBuilds, log: log},
 	}
 }
 

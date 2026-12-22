@@ -178,6 +178,15 @@ func (c *RunnerConfig) StateDir() string {
 	return filepath.Dir(c.CredentialFile)
 }
 
+// UnfinishedBuildsDir is where the runner notes the builds it has under way, by its own name: runners may share a directory.
+// "" for a runner with no directory, and for a personal one, which builds for nobody.
+func (c *RunnerConfig) UnfinishedBuildsDir() string {
+	if c.StateDir() == "" || c.Mode == ModePersonal {
+		return ""
+	}
+	return filepath.Join(c.StateDir(), "unfinished-builds", c.Name)
+}
+
 // defaultT3Home is T3 Code's own default base directory, ~/.t3.
 func defaultT3Home() string {
 	home, err := os.UserHomeDir()
