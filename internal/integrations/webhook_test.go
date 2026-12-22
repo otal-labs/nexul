@@ -221,7 +221,7 @@ func TestRelay(t *testing.T) {
 		deliveries, err := svc.ListDeliveries(context.Background(), "user-1", install.ID)
 		require.NoError(t, err)
 		require.Len(t, deliveries, 1)
-		relay.deliver(context.Background(), deliveries[0])
+		require.NoError(t, relay.deliver(context.Background(), deliveries[0]))
 
 		updated, err := svc.ListDeliveries(context.Background(), "user-1", install.ID)
 		require.NoError(t, err)
@@ -259,21 +259,21 @@ func TestRelay(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, deliveries, 1)
 
-		relay.deliver(context.Background(), deliveries[0])
+		require.NoError(t, relay.deliver(context.Background(), deliveries[0]))
 		deliveries, err = svc.ListDeliveries(context.Background(), "user-1", install.ID)
 		require.NoError(t, err)
 		assert.Equal(t, DeliveryFailed, deliveries[0].Status)
 		assert.Equal(t, 1, deliveries[0].Attempts)
 
 		deliveries[0].NextAttemptAt = time.Unix(0, 0)
-		relay.deliver(context.Background(), deliveries[0])
+		require.NoError(t, relay.deliver(context.Background(), deliveries[0]))
 		deliveries, err = svc.ListDeliveries(context.Background(), "user-1", install.ID)
 		require.NoError(t, err)
 		assert.Equal(t, DeliveryFailed, deliveries[0].Status)
 		assert.Equal(t, 2, deliveries[0].Attempts)
 
 		deliveries[0].NextAttemptAt = time.Unix(0, 0)
-		relay.deliver(context.Background(), deliveries[0])
+		require.NoError(t, relay.deliver(context.Background(), deliveries[0]))
 		deliveries, err = svc.ListDeliveries(context.Background(), "user-1", install.ID)
 		require.NoError(t, err)
 		assert.Equal(t, DeliveryDead, deliveries[0].Status)
@@ -302,7 +302,7 @@ func TestRelay(t *testing.T) {
 			relay := NewRelay(&fakeDeliveryStore{d: f}, RelayConfig{Client: client, BackoffInitial: time.Millisecond, BackoffMax: time.Millisecond})
 			deliveries, err := svc.ListDeliveries(context.Background(), "user-1", install.ID)
 			require.NoError(t, err)
-			relay.deliver(context.Background(), deliveries[0])
+			require.NoError(t, relay.deliver(context.Background(), deliveries[0]))
 			deliveries, err = svc.ListDeliveries(context.Background(), "user-1", install.ID)
 			require.NoError(t, err)
 			return deliveries[0]
@@ -338,7 +338,7 @@ func TestRelay(t *testing.T) {
 		relay.client = &http.Client{Timeout: 50 * time.Millisecond}
 		deliveries, err := svc.ListDeliveries(context.Background(), "user-1", install.ID)
 		require.NoError(t, err)
-		relay.deliver(context.Background(), deliveries[0])
+		require.NoError(t, relay.deliver(context.Background(), deliveries[0]))
 		deliveries, err = svc.ListDeliveries(context.Background(), "user-1", install.ID)
 		require.NoError(t, err)
 		assert.Equal(t, DeliveryFailed, deliveries[0].Status)
@@ -410,10 +410,10 @@ func TestRelayRun(t *testing.T) {
 type errorDeliveryStore struct{}
 
 func (e *errorDeliveryStore) Create(ctx context.Context, d *Delivery) error { return nil }
-func (e *errorDeliveryStore) Due(ctx context.Context, limit int, now int64) ([]*Delivery, error) {
+func (e *errorDeliveryStore) Due(ctx context.Context, limit int, now int64, except []string) ([]*Delivery, error) {
 	return nil, fmt.Errorf("boom")
 }
-func (e *errorDeliveryStore) NextAttempt(context.Context) (time.Time, bool, error) {
+func (e *errorDeliveryStore) NextAttempt(context.Context, []string) (time.Time, bool, error) {
 	return time.Time{}, false, nil
 }
 func (e *errorDeliveryStore) MarkDelivered(ctx context.Context, id string, at int64) error {

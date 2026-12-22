@@ -7,9 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/rand"
 	"net/http"
 	"net/netip"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -167,6 +170,13 @@ type Relay struct {
 	wake     func() <-chan struct{}
 	release  func(ctx context.Context, d *Delivery) (refused string, err error)
 	log      *slog.Logger
+
+	// sending are the workers under way, one per install in busy.
+	sending sync.WaitGroup
+	mu      sync.Mutex
+	busy    map[string]bool
+	// freed wakes Run when an install leaves busy, whose rows a pass left alone meanwhile.
+	freed wake.Broadcast
 }
 
 // NewRelay wires a delivery relay over the store and cfg.Client, the guarded NewDeliveryClient unless a test sets one.
@@ -205,31 +215,51 @@ func NewRelay(store DeliveryStore, cfg RelayConfig) *Relay {
 		wake:     cfg.Wake,
 		release:  cfg.Release,
 		log:      cfg.Logger,
+		busy:     map[string]bool{},
 	}
 }
 
 // Run flushes the due queue at start, after every commit, and when the next retry comes due, until cancelled, so an
 // idle relay reads nothing; a failed pass is logged and tried again after the interval, never dropping a row.
 func (r *Relay) Run(ctx context.Context) error {
+	defer r.sending.Wait()
 	for {
-		committed := r.wake()
+		committed, freed := r.wake(), r.freed.Next()
 		wait, err := r.pass(ctx)
 		if err != nil {
 			r.log.Error("webhook relay flush", "err", err)
 		}
-		if !wake.Sleep(ctx, wait, committed) {
+		if !sleep(ctx, wait, committed, freed) {
 			return nil
 		}
 	}
 }
 
-// pass delivers what is due and returns how long until the next retry comes due, -1 when none waits. A row still due
-// after the pass had its mark fail, so it waits the interval instead of spinning.
+// sleep is wake.Sleep over two channels.
+func sleep(ctx context.Context, wait time.Duration, committed, freed <-chan struct{}) bool {
+	var due <-chan time.Time
+	if wait >= 0 {
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
+		due = timer.C
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-due:
+	case <-committed:
+	case <-freed:
+	}
+	return true
+}
+
+// pass hands what is due to its installs' workers and returns how long until the next retry comes due, -1 when none
+// waits. The rows of a busy install are its worker's end to look for.
 func (r *Relay) pass(ctx context.Context) (time.Duration, error) {
 	if err := r.flush(ctx); err != nil {
 		return r.interval, err
 	}
-	next, ok, err := r.store.NextAttempt(ctx)
+	next, ok, err := r.store.NextAttempt(ctx, r.busyInstalls())
 	if err != nil {
 		return r.interval, fmt.Errorf("webhook next attempt: %w", err)
 	}
@@ -242,50 +272,90 @@ func (r *Relay) pass(ctx context.Context) (time.Duration, error) {
 	return r.interval, nil
 }
 
-// flush delivers every due row in one batch.
+// flush starts a worker for each install with due rows that has none, so a receiver that never answers holds up its own
+// deliveries and nobody else's. A full batch may be one install's backlog, so it reads again without those.
 func (r *Relay) flush(ctx context.Context) error {
-	due, err := r.store.Due(ctx, r.batch, time.Now().Unix())
-	if err != nil {
-		return fmt.Errorf("webhook due batch: %w", err)
-	}
-	for _, d := range due {
-		r.deliver(ctx, d)
+	for ctx.Err() == nil {
+		due, err := r.store.Due(ctx, r.batch, time.Now().Unix(), r.busyInstalls())
+		if err != nil {
+			return fmt.Errorf("webhook due batch: %w", err)
+		}
+		byInstall := map[string][]*Delivery{}
+		for _, d := range due {
+			byInstall[d.InstallID] = append(byInstall[d.InstallID], d)
+		}
+		for install, rows := range byInstall {
+			r.start(ctx, install, rows)
+		}
+		if len(due) < r.batch {
+			break
+		}
 	}
 	return nil
 }
 
+func (r *Relay) busyInstalls() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Collect(maps.Keys(r.busy))
+}
+
+// start sends an install's rows in order, one at a time. After a mark that failed it keeps the install busy for the
+// interval: its row is still due, and would be posted again at once.
+func (r *Relay) start(ctx context.Context, install string, rows []*Delivery) {
+	r.mu.Lock()
+	r.busy[install] = true
+	r.mu.Unlock()
+	r.sending.Add(1)
+	logging.Go(r.log, "webhook deliveries", func() {
+		defer r.sending.Done()
+		defer func() {
+			r.mu.Lock()
+			delete(r.busy, install)
+			r.mu.Unlock()
+			r.freed.Notify()
+		}()
+		unmarked := false
+		for _, d := range rows {
+			if ctx.Err() != nil {
+				return
+			}
+			if err := r.deliver(ctx, d); err != nil {
+				r.log.Error("webhook relay mark", "delivery", d.ID, "install", d.InstallID, "err", err)
+				unmarked = true
+			}
+		}
+		if unmarked {
+			wake.Sleep(ctx, r.interval, nil)
+		}
+	})
+}
+
 // released reports whether d may be sent now: a refused one is given up, and one nothing could be decided about waits
-// without using up an attempt, so a database that is away costs no delivery.
-func (r *Relay) released(ctx context.Context, d *Delivery) bool {
+// without using up an attempt, so a database that is away costs no delivery. err is a mark that failed.
+func (r *Relay) released(ctx context.Context, d *Delivery) (ok bool, err error) {
 	if r.release == nil {
-		return true
+		return true, nil
 	}
 	refused, err := r.release(ctx, d)
 	if err != nil {
 		r.log.Error("webhook delivery waits", "delivery", d.ID, "install", d.InstallID, "topic", d.Topic, "err", err)
-		if err := r.store.MarkFailed(ctx, d.ID, d.Attempts, time.Now().Add(r.backoff.max).Unix(), "waits: the server could not read whether it may be sent"); err != nil {
-			r.log.Error("webhook relay mark failed", "delivery", d.ID, "err", err)
-		}
-		return false
+		return false, r.store.MarkFailed(ctx, d.ID, d.Attempts, time.Now().Add(r.backoff.max).Unix(), "waits: the server could not read whether it may be sent")
 	}
 	if refused == "" {
-		return true
+		return true, nil
 	}
-	if err := r.store.MarkDead(ctx, d.ID, refused); err != nil {
-		r.log.Error("webhook relay mark dead", "delivery", d.ID, "err", err)
-	}
-	return false
+	return false, r.store.MarkDead(ctx, d.ID, refused)
 }
 
-// deliver POSTs one signed delivery and advances its state.
-func (r *Relay) deliver(ctx context.Context, d *Delivery) {
-	if !r.released(ctx, d) {
-		return
+// deliver POSTs one signed delivery and advances its state; its error is a mark that failed, which leaves the row due.
+func (r *Relay) deliver(ctx context.Context, d *Delivery) error {
+	if ok, err := r.released(ctx, d); !ok {
+		return err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.URL, bytes.NewReader(d.Payload))
 	if err != nil {
-		r.log.Error("webhook relay build request", "delivery", d.ID, "install", d.InstallID, "err", err)
-		return
+		return r.recordFailure(ctx, d, err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(webhooksig.Header, d.Signature)
@@ -293,12 +363,10 @@ func (r *Relay) deliver(ctx context.Context, d *Delivery) {
 
 	resp, err := r.client.Do(req)
 	if errors.Is(err, netguard.ErrRefused) {
-		r.refuse(ctx, d, err)
-		return
+		return r.refuse(ctx, d, err)
 	}
 	if err != nil {
-		r.recordFailure(ctx, d, err)
-		return
+		return r.recordFailure(ctx, d, err)
 	}
 	defer func() {
 		if cerr := resp.Body.Close(); cerr != nil {
@@ -306,46 +374,38 @@ func (r *Relay) deliver(ctx context.Context, d *Delivery) {
 		}
 	}()
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		if err := r.store.MarkDelivered(ctx, d.ID, time.Now().Unix()); err != nil {
-			r.log.Error("webhook relay mark delivered", "delivery", d.ID, "err", err)
-		}
-		return
+		return r.store.MarkDelivered(ctx, d.ID, time.Now().Unix())
 	}
-	r.recordFailure(ctx, d, fmt.Errorf("webhook returned %d", resp.StatusCode))
+	return r.recordFailure(ctx, d, fmt.Errorf("webhook returned %d", resp.StatusCode))
 }
 
 // refuse dead-letters a delivery whose address the outbound rule refuses, naming the rule: trying again reaches the
 // same address, so it is never retried.
-func (r *Relay) refuse(ctx context.Context, d *Delivery, cause error) {
-	if err := r.store.MarkDead(ctx, d.ID, "refused: the address is "+netguard.RuleOf(cause)); err != nil {
-		r.log.Error("webhook relay mark dead", "delivery", d.ID, "err", err)
-	}
+func (r *Relay) refuse(ctx context.Context, d *Delivery, cause error) error {
 	r.log.Warn("webhook delivery refused", "delivery", d.ID, "install", d.InstallID, "topic", d.Topic, "cause", cause)
+	return r.store.MarkDead(ctx, d.ID, "refused: the address is "+netguard.RuleOf(cause))
 }
 
 // recordFailure advances a delivery one retry step, or dead-letters it after
 // the attempt budget is exhausted.
-func (r *Relay) recordFailure(ctx context.Context, d *Delivery, cause error) {
+func (r *Relay) recordFailure(ctx context.Context, d *Delivery, cause error) error {
 	attempts := d.Attempts + 1
 	if attempts >= r.max {
-		if err := r.store.MarkDead(ctx, d.ID, cause.Error()); err != nil {
-			r.log.Error("webhook relay mark dead", "delivery", d.ID, "err", err)
-		}
 		r.log.Warn("webhook delivery dead", "delivery", d.ID, "install", d.InstallID, "topic", d.Topic, "attempts", attempts, "cause", cause)
-		return
+		return r.store.MarkDead(ctx, d.ID, cause.Error())
 	}
 	next := time.Now().Add(r.backoff.Delay(attempts)).Unix()
-	if err := r.store.MarkFailed(ctx, d.ID, attempts, next, cause.Error()); err != nil {
-		r.log.Error("webhook relay mark failed", "delivery", d.ID, "err", err)
-	}
 	r.log.Warn("webhook delivery failed", "delivery", d.ID, "install", d.InstallID, "topic", d.Topic, "attempts", attempts, "next", next, "cause", cause)
+	return r.store.MarkFailed(ctx, d.ID, attempts, next, cause.Error())
 }
 
 // RelayBackoff computes exponential retry delays with jitter: min(max, initial*2^n) + jitter in [0, delay/2].
 type RelayBackoff struct {
 	initial time.Duration
 	max     time.Duration
-	rng     *rand.Rand
+	// mu guards rng, which the installs' workers share.
+	mu  sync.Mutex
+	rng *rand.Rand
 }
 
 // NewRelayBackoff wires a backoff with an injectable rng for deterministic tests.
@@ -365,5 +425,7 @@ func (b *RelayBackoff) Delay(attempt int) time.Duration {
 	if d <= 0 || b.rng == nil {
 		return d
 	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	return d + time.Duration(b.rng.Int63n(int64(d/2)))
 }

@@ -182,17 +182,17 @@ func TestIntegrationDeliveriesRepo(t *testing.T) {
 	})
 
 	t.Run("due returns pending + failed", func(t *testing.T) {
-		due, err := deliveryRepo.Due(ctx, 10, now.Add(time.Minute).Unix())
+		due, err := deliveryRepo.Due(ctx, 10, now.Add(time.Minute).Unix(), nil)
 		require.NoError(t, err)
 		require.Len(t, due, 1)
 	})
 
 	t.Run("future next_attempt not due", func(t *testing.T) {
 		require.NoError(t, deliveryRepo.MarkFailed(ctx, "d1", 1, now.Add(time.Hour).Unix(), "webhook returned 500"))
-		due, err := deliveryRepo.Due(ctx, 10, now.Add(time.Minute).Unix())
+		due, err := deliveryRepo.Due(ctx, 10, now.Add(time.Minute).Unix(), nil)
 		require.NoError(t, err)
 		assert.Empty(t, due)
-		next, ok, err := deliveryRepo.NextAttempt(ctx)
+		next, ok, err := deliveryRepo.NextAttempt(ctx, nil)
 		require.NoError(t, err)
 		assert.True(t, ok)
 		assert.Equal(t, now.Add(time.Hour), next, "the relay's next read is when the retry comes due")
@@ -204,7 +204,7 @@ func TestIntegrationDeliveriesRepo(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, integrations.DeliveryDelivered, got[0].Status)
 		require.NotNil(t, got[0].DeliveredAt)
-		_, ok, err := deliveryRepo.NextAttempt(ctx)
+		_, ok, err := deliveryRepo.NextAttempt(ctx, nil)
 		require.NoError(t, err)
 		assert.False(t, ok, "nothing waits once it is delivered")
 	})

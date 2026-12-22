@@ -95,8 +95,8 @@ func TestLoopWrites_CoverEveryTableTheLoopsPassReads(t *testing.T) {
 			_, _ = s.Outbox.Unpublished(ctx, 100)
 		}},
 		{"webhook relay", WebhookRelayWrites, nil, func(ctx context.Context, s *Store) {
-			_, _ = s.IntegrationDeliveries.Due(ctx, 50, now.Unix())
-			_, _, _ = s.IntegrationDeliveries.NextAttempt(ctx)
+			_, _ = s.IntegrationDeliveries.Due(ctx, 50, now.Unix(), nil)
+			_, _, _ = s.IntegrationDeliveries.NextAttempt(ctx, nil)
 		}},
 		{"automation dial-in", DialinWrites, []string{"automation_cursors"}, func(ctx context.Context, s *Store) {
 			_, _ = s.Automations.Get(ctx, "auto-acme")

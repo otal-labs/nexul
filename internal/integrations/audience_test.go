@@ -91,7 +91,7 @@ func TestWebhooks_AnInstallersFailedRead_WaitsWithoutHoldingUpTheOthers(t *testi
 	assert.Nil(t, deliveryOf(t, f, installs["carol"]), "nothing is kept of an event its installer may not read")
 	relay := NewRelay(&fakeDeliveryStore{d: f}, RelayConfig{Client: srv.Client(), Release: svc.Release, MaxAttempts: 2, BackoffMax: time.Nanosecond})
 	for range 5 {
-		require.NoError(t, relay.flush(t.Context()))
+		require.NoError(t, relay.FlushOnce(t.Context()))
 	}
 	assert.Equal(t, []string{`{"n":"alice"}`}, posted)
 	waiting := deliveryOf(t, f, installs["bob"])
@@ -100,7 +100,7 @@ func TestWebhooks_AnInstallersFailedRead_WaitsWithoutHoldingUpTheOthers(t *testi
 	assert.NotContains(t, waiting.LastError, "disk", "the server's own failure stays in its log")
 
 	says.set("bob", `{"n":"bob"}`)
-	require.NoError(t, relay.flush(t.Context()))
+	require.NoError(t, relay.FlushOnce(t.Context()))
 	assert.Equal(t, []string{`{"n":"alice"}`, `{"n":"bob"}`}, posted)
 }
 
