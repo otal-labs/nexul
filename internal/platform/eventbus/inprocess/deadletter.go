@@ -11,7 +11,8 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 )
 
-// NewDeadLetter persists an escaping error and acks the event; cancellation nacks for redelivery instead.
+// NewDeadLetter persists an escaping error and acks the event; one that escapes while the bus shuts down is nacked for
+// redelivery instead. Only the bus's own context says so: a handler's client that ran out of time returns the same errors.
 func NewDeadLetter(store deadletter.Storer, log *slog.Logger) eventbus.Middleware {
 	return func(h eventbus.Handler) eventbus.Handler {
 		return func(ctx context.Context, ev eventbus.Event) error {
@@ -19,7 +20,7 @@ func NewDeadLetter(store deadletter.Storer, log *slog.Logger) eventbus.Middlewar
 			if err == nil {
 				return nil
 			}
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			if ctx.Err() != nil {
 				return err
 			}
 			attempts := 1

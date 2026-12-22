@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -255,7 +256,10 @@ func (m *memStore) readCount() int {
 	return m.reads
 }
 
-func (m *memStore) MarkPublished(_ context.Context, id string) error {
+func (m *memStore) MarkPublished(ctx context.Context, id string) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.markFails > 0 {
@@ -471,6 +475,98 @@ func TestRelay_Run_AFailedReadIsRetriedAtTheFallbackInterval(t *testing.T) {
 		assert.Equal(t, atStart+2, store.readCount(), "each failed read retries after the interval")
 		assert.Empty(t, pub.topics())
 	})
+}
+
+// settlingPublisher hands each row's settle func to the test, as a bus whose handlers return when the test says.
+type settlingPublisher struct{ handed chan func(error) }
+
+func (p *settlingPublisher) PublishTracked(_ context.Context, _, _ string, _ any, settled func(error)) error {
+	p.handed <- settled
+	return nil
+}
+
+// A stop ends the relay's context while handlers still finish; an unmarked row would run them again at the next start,
+// and one that was dead-lettered would be pending as well.
+func TestRelay_AHandlerThatReturnsAfterTheRelayStopped_StillMarksItsRow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &memStore{rows: []outbox.Entry{{ID: "e1", Topic: "ticket.created"}}}
+		pub := &settlingPublisher{handed: make(chan func(error), 1)}
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		go func() { _ = outbox.NewRelay(store, pub, outbox.RelayConfig{Logger: testutil.DiscardLogger()}).Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
+		settled := <-pub.handed
+
+		stop()
+		synctest.Wait()
+		settled(nil)
+
+		assert.Empty(t, store.rows)
+	})
+}
+
+// hookedStore runs a hook once after a read or a mark returned from the database, before the relay goes on.
+type hookedStore struct {
+	*memStore
+	afterRead, afterMark func()
+}
+
+func (h *hookedStore) Unpublished(ctx context.Context, limit int) ([]outbox.Entry, error) {
+	rows, err := h.memStore.Unpublished(ctx, limit)
+	if f := h.afterRead; f != nil && len(rows) > 0 {
+		h.afterRead = nil
+		f()
+	}
+	return rows, err
+}
+
+func (h *hookedStore) MarkPublished(ctx context.Context, id string) error {
+	err := h.memStore.MarkPublished(ctx, id)
+	if f := h.afterMark; f != nil {
+		h.afterMark = nil
+		f()
+	}
+	return err
+}
+
+// A replay puts the row back between its mark and the relay noting that it settled. The replay's own commit is spent on
+// a read that finds the row still in flight, so the relay has to read once more by itself, whichever of the two is first.
+func TestRelay_ARowReplayedAsItSettles_IsHandedOutAgainWithNoOtherCommit(t *testing.T) {
+	for _, settledFirst := range []bool{false, true} {
+		t.Run(fmt.Sprintf("noted as settled before the read looks at the row: %t", settledFirst), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				row := outbox.Entry{ID: "e1", Topic: "ticket.created"}
+				store := &hookedStore{memStore: &memStore{rows: []outbox.Entry{row}}}
+				pub := &settlingPublisher{handed: make(chan func(error), 2)}
+				var commits wake.Broadcast
+				ctx, stop := context.WithCancel(t.Context())
+				defer stop()
+				relay := outbox.NewRelay(store, pub, outbox.RelayConfig{Wake: commits.Next, Logger: testutil.DiscardLogger()})
+				go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
+				settled := <-pub.handed
+
+				noted := make(chan struct{})
+				if settledFirst {
+					store.afterRead = func() { close(noted); time.Sleep(time.Nanosecond) }
+				}
+				store.afterMark = func() {
+					store.mu.Lock()
+					store.rows = append(store.rows, row)
+					store.mu.Unlock()
+					commits.Notify()
+					if settledFirst {
+						<-noted
+						return
+					}
+					time.Sleep(time.Nanosecond)
+				}
+				settled(nil)
+				time.Sleep(time.Second)
+				synctest.Wait()
+
+				assert.Len(t, pub.handed, 1, "the replayed row went out again")
+			})
+		})
+	}
 }
 
 func isPublished(t *testing.T, db *sql.DB, id string) bool {
