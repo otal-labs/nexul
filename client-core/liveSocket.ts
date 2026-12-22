@@ -57,6 +57,8 @@ export class LiveEventsClient {
   private attempt = 0;
   private closed = false;
   private missedFrames = false;
+  // Counts the tries to connect, so an address that resolves after a reopen opens no second socket.
+  private turn = 0;
   private readonly handlers = new Set<LiveEventsHandler>();
   private readonly wsFactory: (url: string) => LiveSocket;
   private readonly onReconnect: (() => void) | undefined;
@@ -78,10 +80,22 @@ export class LiveEventsClient {
       this.open(this.url);
       return;
     }
+    const turn = ++this.turn;
     this.url().then(
-      (url) => this.open(url),
-      () => this.scheduleReconnect(),
+      (url) => turn === this.turn && this.open(url),
+      () => turn === this.turn && this.scheduleReconnect(),
     );
+  }
+
+  // Opens a new socket at once in place of the one held, which a changed network or a sleep can leave dead without a close.
+  reopen() {
+    if (this.closed) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.letGo();
+    this.attempt = 0;
+    this.missedFrames = true;
+    this.connect();
   }
 
   private open(url: string) {
@@ -111,16 +125,19 @@ export class LiveEventsClient {
     this.closed = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    const socket = this.socket;
-    if (socket) {
-      // Detach handlers before closing, or a torn-down socket's error/close events fire and trigger a reconnect.
-      socket.onmessage = null;
-      socket.onerror = null;
-      socket.onclose = null;
-      closeSocket(socket);
-    }
-    this.socket = null;
+    this.letGo();
     this.handlers.clear();
+  }
+
+  private letGo() {
+    const socket = this.socket;
+    this.socket = null;
+    if (!socket) return;
+    // Detach handlers before closing, or a torn-down socket's error/close events fire and trigger a reconnect.
+    socket.onmessage = null;
+    socket.onerror = null;
+    socket.onclose = null;
+    closeSocket(socket);
   }
 
   private handleMessage(raw: string) {

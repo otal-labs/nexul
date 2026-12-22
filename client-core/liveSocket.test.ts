@@ -124,6 +124,37 @@ describe("LiveEventsClient", () => {
     expect(sockets).toHaveLength(3);
   });
 
+  it("on a reopen replaces a socket that never said it died, and catches up over the new one", () => {
+    const onReconnect = vi.fn();
+    const handler = vi.fn();
+    const held = new LiveEventsClient("ws://test", { wsFactory: factory, onReconnect });
+    held.subscribe(handler);
+    held.connect();
+    sockets[0]?.open();
+    held.reopen();
+    expect(sockets[0]?.close).toHaveBeenCalledTimes(1);
+    expect(sockets).toHaveLength(2);
+    sockets[1]?.open();
+    expect(onReconnect).toHaveBeenCalledTimes(1);
+    sockets[0]?.message('{"topic":"x","type":"y","payload":{}}');
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("on a reopen skips what is left of a long wait, and opens one socket however many times it is asked", async () => {
+    const held = new LiveEventsClient(() => Promise.resolve("ws://test"), { wsFactory: factory });
+    held.connect();
+    held.reopen();
+    held.reopen();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets).toHaveLength(1);
+    sockets[0]?.closeFromServer();
+    held.reopen();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sockets).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sockets).toHaveLength(2);
+  });
+
   it("does not reconnect after close()", () => {
     client.connect();
     sockets[0]?.open();

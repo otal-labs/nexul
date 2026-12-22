@@ -3,7 +3,7 @@ import type { SocketAddress } from "@nexul/client-core/socketAddress";
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
 import * as Y from "yjs";
 
-import type { LiveSocket } from "@nexul/client-core/liveSocket";
+import { closeSocket, type LiveSocket } from "@nexul/client-core/liveSocket";
 
 import { fromBase64, toBase64 } from "@/lib/collab/binary";
 import { parseServerFrame, type InitFrame } from "@/lib/collab/protocol";
@@ -44,6 +44,8 @@ export class RelayCollabProvider {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private commitTimer: ReturnType<typeof setInterval> | null = null;
   private attempt = 0;
+  // Counts the tries to connect, so an address that resolves after a reopen opens no second socket.
+  private turn = 0;
   private destroyed = false;
   private connected = false;
   private inited = false;
@@ -83,10 +85,29 @@ export class RelayCollabProvider {
       this.open(address);
       return;
     }
+    const turn = ++this.turn;
     address().then(
-      (url) => this.open(url),
-      () => this.scheduleReconnect(),
+      (url) => turn === this.turn && this.open(url),
+      () => turn === this.turn && this.scheduleReconnect(),
     );
+  }
+
+  /** Joins again at once over a new socket: a changed network or a sleep can leave the old one dead without a close. */
+  reopen() {
+    if (this.destroyed) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    const socket = this.socket;
+    this.socket = null;
+    if (socket) {
+      socket.onmessage = null;
+      socket.onclose = null;
+      closeSocket(socket);
+    }
+    this.connected = false;
+    this.attempt = 0;
+    this.options.onStatus?.("disconnected");
+    this.connect();
   }
 
   private open(base: string) {
