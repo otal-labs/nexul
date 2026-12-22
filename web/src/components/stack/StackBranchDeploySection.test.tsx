@@ -57,6 +57,12 @@ describe("StackBranchDeploySection overrides", () => {
     expect(screen.queryByText(/postgres:\/\/qa/)).not.toBeInTheDocument();
   });
 
+  it("puts the keyboard in the pattern of a rule being added", async () => {
+    await renderSection();
+    await userEvent.click(screen.getByRole("button", { name: "Add rule" }));
+    expect(screen.getByLabelText("Branch pattern")).toHaveFocus();
+  });
+
   it("offers overrides only on a rule that deploys its own copy", async () => {
     await renderSection();
     expect(screen.getAllByRole("button", { name: "Overrides" })).toHaveLength(1);

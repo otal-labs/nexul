@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 
-import { displayTitleClass } from "@/components/PageHeader";
+import { WizardStepTitle } from "@/components/wizard/WizardStepTitle";
 import { useWizardDoor, useWizardStepOrder } from "@/hooks/useWizardStepOrder";
 import { wizardStepLead, wizardStepTitle, type WizardStepId } from "@/models/ProjectWizard";
 import { useProjectWizardStore } from "@/stores/projectWizardStore";
@@ -32,7 +32,7 @@ export const WizardStepPanel = ({ step, children }: WizardStepPanelProps) => {
         forward ? "slide-in-from-right-2" : "slide-in-from-left-2",
       )}
     >
-      <h1 className={cn(displayTitleClass, "text-headline")}>{wizardStepTitle(step, door, projectName)}</h1>
+      <WizardStepTitle title={wizardStepTitle(step, door, projectName)} />
       {lead && <p className="mt-2 text-muted-foreground">{lead}</p>}
       <div className="mt-8">{children}</div>
     </div>

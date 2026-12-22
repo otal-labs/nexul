@@ -42,7 +42,7 @@ export const AddBranchDeployRuleForm = ({ stack, onDone }: AddBranchDeployRuleFo
       onSubmit={form.handleSubmit(addRule)}
       className="animate-in fade-in-0 slide-in-from-bottom-1 space-y-3 rounded-lg border border-border p-4 duration-150 ease-out"
     >
-      <FormInput control={form.control} name="pattern" label="Branch pattern" placeholder="feature/*" />
+      <FormInput control={form.control} name="pattern" label="Branch pattern" placeholder="feature/*" autoFocus />
       <FormInput control={form.control} name="docker_network" label="Docker network" placeholder="app-net" />
       <FormInput
         control={form.control}
