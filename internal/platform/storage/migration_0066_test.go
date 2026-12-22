@@ -29,12 +29,11 @@ func TestMigration0066_ClarificationsLiveAndDieWithTheirDoc(t *testing.T) {
 	round := &docs.ClarificationRound{DocID: "d-spec", Round: 1, StartedBy: "u-dev", TrailID: "trail-1", StartedAt: at, Running: true, TookLock: true}
 	require.NoError(t, repo.CreateClarificationRound(ctx, round))
 	require.ErrorIs(t, repo.CreateClarificationRound(ctx, round), apperrs.ErrConflict, "a doc numbers each round once")
-	round.Running, round.NoGapsAt = false, nil
 	questions := []*docs.ClarificationQuestion{
 		{ID: "q-1", DocID: "d-spec", Round: 1, Position: 1, Question: "Who signs in?", Options: []docs.QuestionOption{{Label: "Staff"}}, MultiSelect: true},
 		{ID: "q-2", DocID: "d-spec", Round: 1, Position: 2, Question: "Which devices?"},
 	}
-	require.NoError(t, repo.SaveClarification(ctx, []*docs.ClarificationRound{round}, questions))
+	require.NoError(t, repo.SaveClarification(ctx, []docs.RoundChange{{DocID: "d-spec", Round: 1, Ended: true}}, questions))
 
 	rounds, err := repo.ListClarificationRounds(ctx, "d-spec")
 	require.NoError(t, err)

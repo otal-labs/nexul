@@ -197,7 +197,8 @@ func (s *Service) SaveAnythingElse(ctx context.Context, docID string, round int,
 		r.AnythingElseBy, r.AnythingElseAt = "", nil
 	}
 	evt := roundEvent(TopicClarificationAnythingElseSaved, d, r, actor)
-	if err := s.repo.SaveClarification(ctx, []*ClarificationRound{r}, nil, evt); err != nil {
+	change := RoundChange{DocID: d.ID, Round: r.Round, AnythingElse: &SignedText{Text: r.AnythingElse, By: r.AnythingElseBy, At: r.AnythingElseAt}}
+	if err := s.repo.SaveClarification(ctx, []RoundChange{change}, nil, evt); err != nil {
 		return nil, fmt.Errorf("save anything else of doc %s round %d: %w", d.ID, round, err)
 	}
 	s.redact(ctx, d, s.canClose(ctx, d), r)
@@ -232,7 +233,8 @@ func (s *Service) CloseClarification(ctx context.Context, docID string) (*Clarif
 	if newest.ClosedAt == nil {
 		newest.ClosedBy, newest.ClosedAt = actor, s.stamp()
 		evt := roundEvent(TopicClarificationClosed, d, newest, actor)
-		if err := s.repo.SaveClarification(ctx, []*ClarificationRound{newest}, nil, evt); err != nil {
+		change := RoundChange{DocID: d.ID, Round: newest.Round, Closed: &SignedText{By: newest.ClosedBy, At: newest.ClosedAt}}
+		if err := s.repo.SaveClarification(ctx, []RoundChange{change}, nil, evt); err != nil {
 			return nil, fmt.Errorf("close clarification of doc %s: %w", d.ID, err)
 		}
 	}
@@ -272,7 +274,7 @@ func (s *Service) PostRound(ctx context.Context, docID string, questions []Clari
 }
 
 // replyTo sets the reply on the round before r, which must have had an "Anything else?" and no reply yet.
-func (s *Service) replyTo(ctx context.Context, docID string, r *ClarificationRound, reply string) ([]*ClarificationRound, error) {
+func (s *Service) replyTo(ctx context.Context, docID string, r *ClarificationRound, reply string) ([]RoundChange, error) {
 	if reply == "" {
 		return nil, nil
 	}
@@ -289,8 +291,7 @@ func (s *Service) replyTo(ctx context.Context, docID string, r *ClarificationRou
 	if prev.AnythingElseReply != "" {
 		return nil, fmt.Errorf("%w: round %d's Anything else? already has its reply", apperrs.ErrConflict, prev.Round)
 	}
-	prev.AnythingElseReply = reply
-	return []*ClarificationRound{prev}, nil
+	return []RoundChange{{DocID: docID, Round: prev.Round, Reply: &reply}}, nil
 }
 
 func (s *Service) newQuestions(r *ClarificationRound, questions []ClarificationQuestion) ([]*ClarificationQuestion, error) {
@@ -350,7 +351,7 @@ func (s *Service) WriteNoGaps(ctx context.Context, docID, body string) (*Doc, er
 		ClarificationRoundEvent: ClarificationRoundEvent{Doc: docRef(d), Round: r.Round, StartedBy: r.StartedBy, ActorID: r.StartedBy},
 		NoGaps:                  true,
 	}}
-	if err := s.repo.SaveClarification(ctx, []*ClarificationRound{r}, nil, evt); err != nil {
+	if err := s.repo.SaveClarification(ctx, []RoundChange{{DocID: d.ID, Round: r.Round, NoGapsAt: r.NoGapsAt}}, nil, evt); err != nil {
 		return nil, fmt.Errorf("record no gaps on doc %s round %d: %w", d.ID, r.Round, err)
 	}
 	return d, nil
@@ -452,7 +453,7 @@ func (s *Service) endRound(ctx context.Context, d *Doc, r *ClarificationRound, k
 		}
 		return nil
 	}
-	if err := s.repo.SaveClarification(ctx, []*ClarificationRound{r}, nil, unlessTrashed(d, evt)...); err != nil {
+	if err := s.repo.SaveClarification(ctx, []RoundChange{{DocID: d.ID, Round: r.Round, Ended: true}}, nil, unlessTrashed(d, evt)...); err != nil {
 		return fmt.Errorf("end round %d of doc %s: %w", r.Round, d.ID, err)
 	}
 	return nil

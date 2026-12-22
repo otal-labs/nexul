@@ -306,8 +306,7 @@ func TestDocsRepo_ClosedClarifications_NamesDocsWhoseNewestRoundIsClosed(t *test
 		r := &docs.ClarificationRound{DocID: docID, Round: n, StartedBy: "u-dev", StartedAt: at}
 		require.NoError(t, s.Docs.CreateClarificationRound(ctx, r))
 		if closed {
-			r.ClosedBy, r.ClosedAt = "u-dev", &at
-			require.NoError(t, s.Docs.SaveClarification(ctx, []*docs.ClarificationRound{r}, nil))
+			require.NoError(t, s.Docs.SaveClarification(ctx, []docs.RoundChange{{DocID: docID, Round: n, Closed: &docs.SignedText{By: "u-dev", At: &at}}}, nil))
 		}
 		return r
 	}

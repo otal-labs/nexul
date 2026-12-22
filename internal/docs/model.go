@@ -228,6 +228,26 @@ type ClarificationRound struct {
 	Questions []*ClarificationQuestion `json:"questions"`
 }
 
+// RoundChange is what one save sets on a round; what it leaves nil stays as stored, whatever landed since the read.
+type RoundChange struct {
+	DocID string
+	Round int
+	Ended bool
+	// AnythingElse replaces the box; an empty Text clears it with who wrote it and when.
+	AnythingElse *SignedText
+	Reply        *string
+	NoGapsAt     *time.Time
+	// Closed is who closed the clarification and when; its Text is unused.
+	Closed *SignedText
+}
+
+// SignedText is a text with who wrote it and when.
+type SignedText struct {
+	Text string
+	By   string
+	At   *time.Time
+}
+
 // ClarificationQuestion is one question of a round with its answer; no picks, no text, and not skipped is pending.
 type ClarificationQuestion struct {
 	ID          string           `json:"id"`

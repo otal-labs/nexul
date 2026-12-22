@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const countPendingDocClarificationQuestions = `-- name: CountPendingDocClarificationQuestions :one
@@ -269,24 +270,28 @@ func (q *Queries) UpdateDocClarificationAnswer(ctx context.Context, arg UpdateDo
 }
 
 const updateDocClarificationRound = `-- name: UpdateDocClarificationRound :execrows
-UPDATE doc_clarification_rounds SET running = ?, anything_else = ?, anything_else_by = ?, anything_else_at = ?,
-    anything_else_reply = ?, no_gaps_at = ?, closed_by = ?, closed_at = ?
-WHERE doc_id = ? AND round = ?
+UPDATE doc_clarification_rounds SET running = COALESCE(?1, running),
+    anything_else = COALESCE(?2, anything_else), anything_else_by = COALESCE(?3, anything_else_by),
+    anything_else_at = COALESCE(?4, anything_else_at),
+    anything_else_reply = COALESCE(?5, anything_else_reply), no_gaps_at = COALESCE(?6, no_gaps_at),
+    closed_by = COALESCE(?7, closed_by), closed_at = COALESCE(?8, closed_at)
+WHERE doc_id = ?9 AND round = ?10
 `
 
 type UpdateDocClarificationRoundParams struct {
-	Running           int64
-	AnythingElse      string
-	AnythingElseBy    string
-	AnythingElseAt    int64
-	AnythingElseReply string
-	NoGapsAt          int64
-	ClosedBy          string
-	ClosedAt          int64
+	Running           sql.NullInt64
+	AnythingElse      sql.NullString
+	AnythingElseBy    sql.NullString
+	AnythingElseAt    sql.NullInt64
+	AnythingElseReply sql.NullString
+	NoGapsAt          sql.NullInt64
+	ClosedBy          sql.NullString
+	ClosedAt          sql.NullInt64
 	DocID             string
 	Round             int64
 }
 
+// A NULL keeps the stored value.
 func (q *Queries) UpdateDocClarificationRound(ctx context.Context, arg UpdateDocClarificationRoundParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateDocClarificationRound,
 		arg.Running,
