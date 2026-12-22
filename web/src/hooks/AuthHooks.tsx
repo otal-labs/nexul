@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router";
 import { toast } from "sonner";
 
 import { requires } from "@nexul/client-core/requires";
@@ -7,8 +6,10 @@ import { requires } from "@nexul/client-core/requires";
 import { api, errorMessage } from "@/api/client";
 import { getLicenseKey } from "@/ee/hooks/LicenseHooks";
 import { forgetAccount } from "@/lib/forgetAccount";
+import { startOver } from "@/lib/startOver";
 import { useChatDraftStore } from "@/stores/chatDraftStore";
 import { useDeviceArrivalStore } from "@/stores/deviceArrivalStore";
+import { useSignInReturnStore } from "@/stores/signInReturnStore";
 import { useViewAsStore } from "@/stores/viewAsStore";
 import { useVoiceCallStore } from "@/stores/voiceCallStore";
 import { providerLabel } from "@/models/User";
@@ -251,9 +252,8 @@ export const useUnlinkIdentity = () => {
 };
 
 // Deletes the session server-side first; local state clears either way, since a failed delete still means leaving.
-// `to` is where the signed-out router opens, such as the invitation the person is switching accounts for.
+// `to` is where the signed-out app opens, such as the invitation the person is switching accounts for.
 export const useLogout = (to = "/") => {
-  const navigate = useNavigate();
   const client = useQueryClient();
   return useMutation({
     mutationFn: requires("none", async () => {
@@ -267,10 +267,10 @@ export const useLogout = (to = "/") => {
       return api.delete("/api/auth/sessions/current");
     }),
     onSettled: () => {
-      // A sign-in can follow in this tab without a reload (passkeys), so nothing of this account may stay for it.
       forgetAccount(client);
-      // Replace, not push: the current URL would 404 once the router rebuilds logged-out.
-      navigate(to, { replace: true });
+      useSignInReturnStore.getState().clear();
+      // Whoever signs in next in this tab starts from an empty memory: every store and cached read goes with the page.
+      startOver(to);
     },
   });
 };

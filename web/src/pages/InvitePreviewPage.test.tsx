@@ -5,12 +5,14 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
+import { startOver } from "@/lib/startOver";
 import { InvitePreviewPage } from "@/pages/InvitePreviewPage";
 import { useInvitationTokenStore } from "@/stores/invitationTokenStore";
 import { useSessionStore } from "@/stores/sessionStore";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn() }));
 const originalLocation = window.location;
+vi.mock("@/lib/startOver", () => ({ startOver: vi.fn() }));
 vi.mock("@/api/client", () => ({ api: { post: mocks.post, get: mocks.get, patch: vi.fn(), delete: mocks.delete }, errorMessage: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -201,7 +203,7 @@ describe("InvitePreviewPage", () => {
       expect(mocks.post).not.toHaveBeenCalled();
     });
 
-    it("signs a signed-in person out from the same Not you, and shows the providers for the same link", async () => {
+    it("signs a signed-in person out from the same Not you, and starts over on the same link", async () => {
       useSessionStore.setState({ token: "session", isLoggedIn: true });
       mocks.post.mockRejectedValueOnce(Object.assign(new Error("conflict"), { response: { status: 409, data: { code: "existing_account", message: "conflict", details: { provider: "github", login: "lena", name: "Lena Fischer", avatar_url: "" } } } })).mockResolvedValueOnce({ data: { grants: acceptance.data.grants, expires_at: "later" } });
       const user = userEvent.setup();
@@ -209,8 +211,8 @@ describe("InvitePreviewPage", () => {
       await user.click(await screen.findByRole("button", { name: "Not you?" }));
       expect(mocks.delete).toHaveBeenCalledWith("/api/auth/sessions/current");
       expect(useSessionStore.getState().isLoggedIn).toBe(false);
-      expect(await screen.findByText("Sign in to accept")).toBeInTheDocument();
-      expect(mocks.post).toHaveBeenLastCalledWith("/api/invitations/preview", { token: "raw-token" });
+      // The page loads again on the same link, which then asks for a sign-in.
+      expect(startOver).toHaveBeenCalledWith("/invite#raw-token");
     });
   });
 });

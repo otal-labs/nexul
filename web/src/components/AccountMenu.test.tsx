@@ -6,9 +6,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { AccountMenu } from "@/components/AccountMenu";
+import { startOver } from "@/lib/startOver";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
+vi.mock("@/lib/startOver", () => ({ startOver: vi.fn() }));
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   errorMessage: vi.fn(),
@@ -83,7 +85,7 @@ describe("AccountMenu", () => {
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   });
 
-  it("signs the session out server-side, clears local state, and redirects home when Sign out is clicked", async () => {
+  it("signs the session out server-side, clears local state, and starts over at home when Sign out is clicked", async () => {
     const logout = vi.fn();
     useSessionStore.setState({ logout });
     vi.mocked(api.delete).mockResolvedValue({ data: undefined });
@@ -93,7 +95,6 @@ describe("AccountMenu", () => {
         <MemoryRouter initialEntries={["/docs/d-1"]}>
           <Routes>
             <Route path="/docs/:docId" element={<AccountMenu collapsed={false} />} />
-            <Route path="/" element={<div>Home page</div>} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -101,7 +102,7 @@ describe("AccountMenu", () => {
     await user.click(await screen.findByText("Onik"));
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
-    expect(await screen.findByText("Home page")).toBeInTheDocument();
+    await waitFor(() => expect(startOver).toHaveBeenCalledWith("/"));
     expect(api.delete).toHaveBeenCalledWith("/api/auth/sessions/current");
     expect(logout).toHaveBeenCalledOnce();
   });
@@ -116,7 +117,6 @@ describe("AccountMenu", () => {
         <MemoryRouter initialEntries={["/docs/d-1"]}>
           <Routes>
             <Route path="/docs/:docId" element={<AccountMenu collapsed={false} />} />
-            <Route path="/" element={<div>Home page</div>} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -124,7 +124,7 @@ describe("AccountMenu", () => {
     await user.click(await screen.findByText("Onik"));
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
-    expect(await screen.findByText("Home page")).toBeInTheDocument();
+    await waitFor(() => expect(startOver).toHaveBeenCalledWith("/"));
     expect(logout).toHaveBeenCalledOnce();
   });
 
