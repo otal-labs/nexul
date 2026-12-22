@@ -459,15 +459,20 @@ func (w *ctrfWalk) tests(dec *json.Decoder) error {
 		if err := readTest(dec, &t); err != nil {
 			return err
 		}
-		if t.Status == "passed" && w.watch[t.Name] {
-			w.ran[t.Name] = true
+		if t.Status == "passed" && len(w.watch) > 0 {
+			if name := keptTestName(t.Name); w.watch[name] {
+				w.ran[name] = true
+			}
 		}
 		if t.Status == "failed" && len(w.failed) < ciFailedKept {
-			w.failed = append(w.failed, CIFailedTest{Name: fence.Plain(t.Name, ciNameRunes), Message: fence.Plain(t.Message, ciMessageRunes)})
+			w.failed = append(w.failed, CIFailedTest{Name: keptTestName(t.Name), Message: fence.Plain(t.Message, ciMessageRunes)})
 		}
 	}
 	return wantDelim(dec, ']')
 }
+
+// keptTestName is the name a test is tracked under; a pass and a failure go through it alike, or one never meets the other.
+func keptTestName(name string) string { return fence.Plain(name, ciNameRunes) }
 
 // readTest reads one test into t token by token: a Decode per element, or a fresh element, allocates per test, which
 // millions of empty tests would multiply, while tokens cost only the strings kept.

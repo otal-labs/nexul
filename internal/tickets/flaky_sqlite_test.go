@@ -148,3 +148,21 @@ func TestFlakyTests_ARerunThatFlipsMarksTheTestOnceAndTheTicketShowsItsRate(t *t
 	assert.True(t, e.Reports[0].FailedTests[0].Flakiness.Flaky)
 	assert.Equal(t, 100, e.Reports[0].FailedTests[0].Flakiness.FlakeRate)
 }
+
+// TestFlakyTests_APassClearsTheFailureOfATestWhoseNameWasCleaned: a report's names are the code under test's text, so a
+// failure is tracked under its cleaned name, and the pass that follows has to find it under the same one.
+func TestFlakyTests_APassClearsTheFailureOfATestWhoseNameWasCleaned(t *testing.T) {
+	for what, name := range map[string]string{
+		"plain": "pays by card", "a hidden character": "pays by\u200b card", "over the length kept": strings.Repeat("pays by card ", 30),
+	} {
+		t.Run(what, func(t *testing.T) {
+			f := newCIFixture(t)
+			f.send(t, "main", "a", []string{name}, nil)
+			f.send(t, "main", "a", nil, []string{name})
+			var results string
+			require.NoError(t, f.db.QueryRowContext(t.Context(), `SELECT results FROM ci_test_runs`).Scan(&results))
+			assert.Equal(t, "Fp", results, "the pass on the same commit is recorded after the failure")
+			assert.Equal(t, 1, f.flakyEvents(t))
+		})
+	}
+}
