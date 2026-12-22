@@ -113,6 +113,22 @@ describe("RunnersPanel", () => {
     expect(waiting.getAllByText("build").length).toBeGreaterThan(0);
   });
 
+  it("calls a job the viewer may not read another stack, where it runs and where it waits", async () => {
+    serve({
+      "/api/runners": [{ ...busyRunner, running_job: { id: "", kind: "deploy", other_stack: true } }],
+      "/api/machines": [machine],
+      "/api/runners/queue": [
+        { id: "", kind: "build", target: "prod", other_stack: true },
+        { id: "", kind: "deploy", target: "prod", other_stack: true },
+      ],
+    });
+    renderPanel();
+
+    const waiting = within(await screen.findByRole("region", { name: /Waiting for a runner/ }));
+    expect(waiting.getAllByText("another stack")).toHaveLength(2);
+    expect(screen.getAllByText("another stack")).toHaveLength(3);
+  });
+
   it("puts an unused code under its machine and revokes it from its menu", async () => {
     const user = userEvent.setup();
     serve({

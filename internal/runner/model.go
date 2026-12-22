@@ -65,6 +65,8 @@ type RunningJob struct {
 	// TriggeredBy is who started the job; StartedAt is when the hub assigned it to this runner.
 	TriggeredBy string    `json:"triggered_by,omitempty"`
 	StartedAt   time.Time `json:"started_at,omitzero"`
+	// OtherStack is a deploy the caller may not read: the runner is busy, and nothing says with whose.
+	OtherStack bool `json:"other_stack,omitempty"`
 }
 
 // EnrollmentCode is a stored one-time code: bound to the runner name it enrolls and, optionally, its machine; a
@@ -146,6 +148,8 @@ type QueuedJob struct {
 	// RequestedAt is when the deploy was created, which is when it began to wait; TriggeredBy is who started it.
 	RequestedAt time.Time `json:"requested_at,omitzero"`
 	TriggeredBy string    `json:"triggered_by,omitempty"`
+	// OtherStack is a deploy the caller may not read: something waits on the machine, and nothing says whose.
+	OtherStack bool `json:"other_stack,omitempty"`
 }
 
 // instanceRunnerName names the bundled runner beside the server; upgrades dispatch to it, never to a pool.

@@ -3,7 +3,7 @@ import { JobName } from "@/components/runner/JobName";
 import { fleetTracks } from "@/components/runner/fleetTracks";
 import type { QueuedJob } from "@/models/Runner";
 import { cn } from "@/lib/utils";
-import type { QueueReason } from "@/utils/RunnerFleetUtility";
+import { jobName, type QueueReason } from "@/utils/RunnerFleetUtility";
 
 interface WaitingRowProps {
   job: QueuedJob;
@@ -19,7 +19,7 @@ export const WaitingRow = ({ job, position, reason, className }: WaitingRowProps
       <span className="w-3.5 shrink-0 text-right font-mono text-xs text-muted-foreground tabular-nums" aria-label={`Queue position ${position}`}>
         {position}
       </span>
-      <JobName name={job.service || job.kind} />
+      <JobName name={jobName(job)} />
     </span>
     <span className="@container/doing min-w-0 text-muted-foreground">
       {reason} on {job.target && <span className="font-mono text-xs whitespace-nowrap">{job.target}</span>}

@@ -33,4 +33,11 @@ describe("RunnersScreen", () => {
     expect(screen.getByText("spare-box")).toBeTruthy();
     expect(screen.getByText("v0.1.9")).toBeTruthy();
   });
+
+  test("calls a job of a stack the person may not read another stack", async () => {
+    jest.mocked(api.get).mockResolvedValue([{ ...runners[0], running_job: { id: "", kind: "deploy", other_stack: true } }]);
+    await renderScreen();
+
+    expect(await screen.findByText(/deploy · another stack/)).toBeTruthy();
+  });
 });

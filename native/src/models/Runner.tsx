@@ -2,6 +2,8 @@ export interface RunningJob {
   id: string;
   kind: string;
   service?: string;
+  // A deploy the viewer may not read, so nothing says whose it is.
+  other_stack?: boolean;
 }
 
 // A machine's connected runner. Enrollment and removal stay web-only; the phone reads this list to answer

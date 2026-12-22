@@ -13,6 +13,8 @@ export const RunningJobSchema = z.object({
   service: z.string().optional(),
   triggered_by: z.string().optional(),
   started_at: z.string().optional(),
+  // A deploy the viewer may not read, so its id is empty and nothing says whose it is.
+  other_stack: z.boolean().optional(),
 });
 
 // One secrets manager as a runner last reported it; manager is the scheme of the references it resolves, such as op.
@@ -62,9 +64,11 @@ export const MachineSchema = z.object({
 export type Machine = z.infer<typeof MachineSchema>;
 
 export const QueuedJobSchema = z.object({
-  id: z.string().min(1),
+  id: z.string(),
   kind: z.string(),
   service: z.string().optional(),
+  // A deploy the viewer may not read, so its id is empty and nothing says whose it is.
+  other_stack: z.boolean().optional(),
   // The machine the job must run on; empty when any machine's runner may take it.
   target: z.string().optional(),
   triggered_by: z.string().optional(),

@@ -28,7 +28,7 @@ export const WaitingSection = ({ queue, runners }: WaitingSectionProps) => {
       </Microheader>
       <EnterList className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
         {shown.map((job, index) => (
-          <WaitingRow key={job.id} job={job} position={index + 1} reason={queueReason(job, runners)} className={cn(!all && index >= NARROW && "@max-[44rem]:hidden")} />
+          <WaitingRow key={job.id || index} job={job} position={index + 1} reason={queueReason(job, runners)} className={cn(!all && index >= NARROW && "@max-[44rem]:hidden")} />
         ))}
       </EnterList>
       {queue.length > NARROW && (

@@ -97,6 +97,8 @@ type Service struct {
 	shells     MachineShells
 	shellQueue *shelljob.Queue
 	terminals  *shelljob.Terminals
+	// readableDeploys is which deploys, by id, the caller may read; nil lets a person read none.
+	readableDeploys func(ctx context.Context, ids []string) (map[string]bool, error)
 	// metrics stores machines' samples and their disk rule; nil drops samples.
 	metrics MetricsRepo
 	// now is the clock UpgradeStatus/ResolvePendingUpgrade check the 15-minute timeout against; overridden only
@@ -124,6 +126,12 @@ func (s *Service) WithInstall(cfg InstallConfig) *Service {
 // WithMachines attaches the machine repo and returns the same Service, for chaining onto NewService.
 func (s *Service) WithMachines(machines MachineRepo) *Service {
 	s.machines = machines
+	return s
+}
+
+// WithReadableDeploys wires which deploys a caller may read, so a machine they see names only those of its jobs.
+func (s *Service) WithReadableDeploys(readable func(ctx context.Context, ids []string) (map[string]bool, error)) *Service {
+	s.readableDeploys = readable
 	return s
 }
 
@@ -261,9 +269,22 @@ func (s *Service) ListRunners(ctx context.Context) ([]RunnerView, error) {
 	}
 	running := make(map[string]*RunningJob, len(rs))
 	shell := make(map[string]string, len(rs))
+	var jobs []string
 	for _, st := range s.live.Runners() {
 		running[st.RunnerID] = st.RunningJob
 		shell[st.RunnerID] = st.Shell
+		if st.RunningJob != nil {
+			jobs = append(jobs, st.RunningJob.ID)
+		}
+	}
+	readable, err := s.readable(ctx, jobs)
+	if err != nil {
+		return nil, err
+	}
+	for id, job := range running {
+		if job != nil && !readable(job.ID) {
+			running[id] = &RunningJob{Kind: job.Kind, StartedAt: job.StartedAt, OtherStack: true}
+		}
 	}
 	machineNames, err := s.machineNames(ctx, r)
 	if err != nil {
@@ -353,26 +374,55 @@ func (s *Service) machineNames(ctx context.Context, r reach) (map[string]string,
 	return out, nil
 }
 
+// readable tells which of the jobs, by deploy id, the caller may read; the server reads all.
+func (s *Service) readable(ctx context.Context, jobs []string) (func(id string) bool, error) {
+	if identity.Internal(ctx) {
+		return func(string) bool { return true }, nil
+	}
+	if s.readableDeploys == nil || len(jobs) == 0 {
+		return func(string) bool { return false }, nil
+	}
+	allowed, err := s.readableDeploys(ctx, jobs)
+	if err != nil {
+		return nil, fmt.Errorf("deploys the caller may read: %w", err)
+	}
+	return func(id string) bool { return allowed[id] }, nil
+}
+
 // ListQueue returns the deploys waiting for a runner on a machine the caller sees, FIFO order; a deploy aimed at no
-// machine in particular is the server's and the instance Owner's to see.
+// machine in particular is the server's and the instance Owner's to see. One they may not read keeps its place in the
+// line, its kind, its machine and since when it waits, and nothing that says whose it is.
 func (s *Service) ListQueue(ctx context.Context) ([]QueuedJob, error) {
 	r, err := s.reach(ctx)
 	if err != nil {
 		return nil, err
 	}
-	queue := s.live.Queue()
-	if r.all {
-		return queue, nil
+	queue := slices.Clone(s.live.Queue())
+	if !r.all {
+		names, err := s.machineNames(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		seen := make(map[string]bool, len(names))
+		for _, name := range names {
+			seen[name] = true
+		}
+		queue = slices.DeleteFunc(queue, func(j QueuedJob) bool { return !seen[j.Target] })
 	}
-	names, err := s.machineNames(ctx, r)
+	ids := make([]string, len(queue))
+	for i, j := range queue {
+		ids[i] = j.ID
+	}
+	readable, err := s.readable(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	seen := make(map[string]bool, len(names))
-	for _, name := range names {
-		seen[name] = true
+	for i, j := range queue {
+		if !readable(j.ID) {
+			queue[i] = QueuedJob{Kind: j.Kind, Target: j.Target, RequestedAt: j.RequestedAt, OtherStack: true}
+		}
 	}
-	return slices.DeleteFunc(slices.Clone(queue), func(j QueuedJob) bool { return !seen[j.Target] }), nil
+	return queue, nil
 }
 
 // ListMachines returns the machines the caller sees.
