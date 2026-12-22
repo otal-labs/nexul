@@ -68,7 +68,8 @@ func runStoppable(ctx context.Context, stopWait time.Duration, dir string, logf 
 	return nil
 }
 
-// stopGit asks git to stop instead of killing it, so it takes its lock files, and a clone its half-made directory, along;
+// stopGit asks git to stop instead of killing it, so it takes its lock files along, and a clone its half-made directory,
+// save a piece a child of it was still writing, which fetchStep builds on;
 // after WaitDelay it is killed. Windows has no such signal and kills it at once.
 func stopGit(cmd *exec.Cmd) {
 	cmd.Cancel = func() error {

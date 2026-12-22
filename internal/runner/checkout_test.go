@@ -106,7 +106,7 @@ func TestShellExecutor_Checkout_AStoppedBuildCleansUpAndTheNextOneRuns(t *testin
 	h := newGitHost(t)
 
 	h.stoppedMidDownload()
-	assert.NoDirExists(t, h.checkout, "a stopped clone takes its half-made directory along")
+	assert.Empty(t, locksIn(t, h.checkout), "a stopped clone takes its locks along")
 	require.NoError(t, h.build(t.Context()))
 	h.requireCheckedOut("one")
 
@@ -134,6 +134,11 @@ func TestShellExecutor_Checkout_AKilledGitNeverBlocksTheNextBuild(t *testing.T) 
 		"a checkout's locks": lock("index.lock", "HEAD.lock", "refs/heads/side.lock"),
 		"a clone that made only its first folders": func(h *gitHost) {
 			require.NoError(h.t, os.MkdirAll(filepath.Join(h.checkout, ".git", "refs"), 0o755)) //nolint:gosec // a test folder
+		},
+		"a stopped clone whose child was still writing a pack": func(h *gitHost) {
+			pack := filepath.Join(h.checkout, ".git", "objects", "pack")
+			require.NoError(h.t, os.MkdirAll(pack, 0o755)) //nolint:gosec // a test folder
+			require.NoError(h.t, os.WriteFile(filepath.Join(pack, "tmp_pack_c1p77q"), []byte("PACK"), 0o600))
 		},
 		"a clone that never named its remote": func(h *gitHost) {
 			require.NoError(h.t, os.MkdirAll(h.checkout, 0o755)) //nolint:gosec // a test folder
