@@ -502,17 +502,21 @@ func WroteMemories(builtinKey string) bool {
 // instructions for it; no permission gate, the same way CreateOwnerRole seeds a workspace's first role: there is no
 // member yet to hold plays:write.
 // Idempotent: the default workspace already carries its plays from migrations by the time the Owner
-// Wizard binds someone to it, so a workspace that already has plays is left alone.
+// Wizard binds someone to it, and one that stopped halfway has some, so each is made only where it is missing.
 func (s *Service) SeedDefaults(ctx context.Context, workspaceID string) error {
 	existing, err := s.repo.List(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("check existing plays for workspace %s: %w", workspaceID, err)
 	}
-	if len(existing) > 0 {
-		return nil
+	seeded := map[string]bool{}
+	for _, p := range existing {
+		seeded[p.BuiltinKey] = true
 	}
 	now := s.now().UTC()
 	for _, b := range Builtins() {
+		if seeded[b.Key] {
+			continue
+		}
 		instructions, err := s.instanceInstructions(ctx, b)
 		if err != nil {
 			return err

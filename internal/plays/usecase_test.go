@@ -451,6 +451,18 @@ func TestSeedDefaults_AlreadySeeded_IsANoOp(t *testing.T) {
 	assert.Len(t, repo.autoPlays, 10, "the seeded auto plays are seeded once")
 }
 
+func TestSeedDefaults_StoppedHalfway_MakesTheRestNextTime(t *testing.T) {
+	repo := newFakeRepo()
+	s := newTestService(repo, newFakePerm(nil))
+	first := Builtins()[0]
+	require.NoError(t, repo.Create(context.Background(), &Play{ID: "p-1", WorkspaceID: workspaceID, Label: first.Label, BuiltinKey: first.Key}, Revision{}))
+	require.NoError(t, s.SeedDefaults(context.Background(), workspaceID))
+
+	list, err := repo.List(context.Background(), workspaceID)
+	require.NoError(t, err)
+	assert.Len(t, list, len(Builtins()))
+}
+
 func TestSeedDefaults_TicketPlaysGetTheirAutoPlaysSwitchedOff(t *testing.T) {
 	repo := newFakeRepo()
 	s := newTestService(repo, newFakePerm(nil))

@@ -347,9 +347,13 @@ func (g *fakeChannelGate) CreateGeneralChannel(_ context.Context, _, _ string) e
 // about workspace/role/membership bookkeeping, not plays.
 type fakeDefaultsGate struct {
 	seedErr error
+	seeded  int
 }
 
 func (g *fakeDefaultsGate) SeedWorkspaceDefaults(_ context.Context, _ string) error {
+	if g.seedErr == nil {
+		g.seeded++
+	}
 	return g.seedErr
 }
 
@@ -592,6 +596,16 @@ func TestCreate(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "owner-role-"+w.ID, roleID)
 	})
+	t.Run("nobody is in a workspace whose defaults are missing", func(t *testing.T) {
+		repo, defaults := newFakeRepo(), &fakeDefaultsGate{seedErr: errors.New("stopped")}
+		s := newTestService(repo)
+		s.defaults = defaults
+		_, err := s.Create(context.Background(), "u-1", "Acme")
+		require.ErrorIs(t, err, defaults.seedErr)
+		got, err := s.ListForUser(context.Background(), "u-1")
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	})
 	t.Run("role gate error propagates and skips adding the member", func(t *testing.T) {
 		repo := newFakeRepo()
 		s := NewService(repo, repo, newFakeInviteRepo(), &fakeRoleGate{createErr: errors.New("roles unavailable")}, newFakePermissionGate(), newFakeRoleNameGate(), newFakeWorkspacePermissionGate(), newFakeAllowlistGate(), newFakeUserLookupGate(), &fakeChannelGate{}, &fakeDefaultsGate{}, newFakeAccountGate())
@@ -764,6 +778,17 @@ func TestBindDefaultWorkspaceOwner(t *testing.T) {
 		err := s.BindDefaultWorkspaceOwner(context.Background(), "u-1")
 		require.Error(t, err)
 		assert.ErrorContains(t, err, "roles unavailable")
+	})
+	t.Run("a finish that stopped before the defaults is taken up by the next", func(t *testing.T) {
+		repo, defaults := newFakeRepo(), &fakeDefaultsGate{seedErr: errors.New("stopped")}
+		repo.workspaces[DefaultWorkspaceID] = &Workspace{ID: DefaultWorkspaceID, Name: "Default"}
+		s := newTestService(repo)
+		s.defaults = defaults
+		require.ErrorIs(t, s.BindDefaultWorkspaceOwner(context.Background(), "u-1"), defaults.seedErr)
+
+		defaults.seedErr = nil
+		require.NoError(t, s.BindDefaultWorkspaceOwner(context.Background(), "u-1"))
+		assert.Equal(t, 1, defaults.seeded, "the workspace got its roles, plays and automations")
 	})
 	t.Run("second bind is an idempotent no-op, not a duplicate role + member conflict", func(t *testing.T) {
 		repo := newFakeRepo()

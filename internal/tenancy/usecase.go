@@ -88,22 +88,31 @@ func (s *Service) Create(ctx context.Context, userID, name string) (*Workspace, 
 	if err := s.repo.Create(ctx, w); err != nil {
 		return nil, fmt.Errorf("create workspace: %w", err)
 	}
-	roleID, err := s.roles.CreateOwnerRole(ctx, w.ID)
-	if err != nil {
-		return nil, fmt.Errorf("create owner role for workspace %s: %w", w.ID, err)
-	}
-	// The creator becomes the workspace's first member so it shows up in their own ListForUser call.
-	if err := s.members.AddMember(ctx, &Member{UserID: userID, WorkspaceID: w.ID, RoleID: roleID, CreatedAt: now}); err != nil {
-		return nil, fmt.Errorf("add workspace creator as member: %w", err)
-	}
-	// #general gives every new workspace somewhere for chat to land immediately.
-	if err := s.channels.CreateGeneralChannel(ctx, w.ID, userID); err != nil {
-		return nil, fmt.Errorf("create general channel for workspace %s: %w", w.ID, err)
-	}
-	if err := s.defaults.SeedWorkspaceDefaults(ctx, w.ID); err != nil {
-		return nil, fmt.Errorf("seed defaults for workspace %s: %w", w.ID, err)
+	if err := s.furnish(ctx, w.ID, userID); err != nil {
+		return nil, err
 	}
 	return w, s.withChips(ctx, w)
+}
+
+// furnish gives a workspace its defaults and #general, and userID as its Owner last: whoever is in a workspace finds all of
+// it there, and one that stopped halfway has nobody in it, which is what a retry goes by.
+func (s *Service) furnish(ctx context.Context, workspaceID, userID string) error {
+	// A closed tab must not stop it halfway.
+	ctx = context.WithoutCancel(ctx)
+	if err := s.defaults.SeedWorkspaceDefaults(ctx, workspaceID); err != nil {
+		return fmt.Errorf("seed defaults for workspace %s: %w", workspaceID, err)
+	}
+	if err := s.channels.CreateGeneralChannel(ctx, workspaceID, userID); err != nil {
+		return fmt.Errorf("create general channel for workspace %s: %w", workspaceID, err)
+	}
+	roleID, err := s.roles.CreateOwnerRole(ctx, workspaceID)
+	if err != nil {
+		return fmt.Errorf("create owner role for workspace %s: %w", workspaceID, err)
+	}
+	if err := s.members.AddMember(ctx, &Member{UserID: userID, WorkspaceID: workspaceID, RoleID: roleID, CreatedAt: s.now().UTC()}); err != nil {
+		return fmt.Errorf("bind %s as owner of workspace %s: %w", userID, workspaceID, err)
+	}
+	return nil
 }
 
 // freeSlug returns base, or base-2, base-3, and so on: the first that is neither reserved nor taken.
@@ -260,21 +269,7 @@ func (s *Service) BindDefaultWorkspaceOwner(ctx context.Context, userID string) 
 	if _, err := s.members.RoleIDFor(ctx, DefaultWorkspaceID, userID); err == nil {
 		return nil
 	}
-	roleID, err := s.roles.CreateOwnerRole(ctx, DefaultWorkspaceID)
-	if err != nil {
-		return fmt.Errorf("create default workspace owner role: %w", err)
-	}
-	if err := s.members.AddMember(ctx, &Member{UserID: userID, WorkspaceID: DefaultWorkspaceID, RoleID: roleID, CreatedAt: s.now().UTC()}); err != nil {
-		return fmt.Errorf("bind %s as default workspace owner: %w", userID, err)
-	}
-	// The pre-seeded default workspace never goes through Create, so it needs its own #general seed here.
-	if err := s.channels.CreateGeneralChannel(ctx, DefaultWorkspaceID, userID); err != nil {
-		return fmt.Errorf("create general channel for default workspace: %w", err)
-	}
-	if err := s.defaults.SeedWorkspaceDefaults(ctx, DefaultWorkspaceID); err != nil {
-		return fmt.Errorf("seed defaults for default workspace: %w", err)
-	}
-	return nil
+	return s.furnish(ctx, DefaultWorkspaceID, userID)
 }
 
 // MemberRoleID is the first role userID holds in workspaceID, "" for none; apperrs.ErrNotFound for a non-member.
