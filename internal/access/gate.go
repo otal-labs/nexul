@@ -119,7 +119,12 @@ func (s *Service) CallerStacks(ctx context.Context, workspaceID string, action p
 	if err != nil || len(ruled) == 0 {
 		return reach, false, err
 	}
-	if reach.Allowed, reach.Denied, err = s.repo.StackRuleTurns(ctx, userID, action, ruled, reach.ProjectIDs); err != nil {
+	given, err := s.projectAnswers(ctx, userID, workspaceIDs, reach.ProjectIDs, action, permissions.StacksRead)
+	if err != nil {
+		return permissions.StackReach{}, false, err
+	}
+	reach.ProjectIDs = given.both
+	if reach.Allowed, reach.Denied, err = s.repo.StackRuleTurns(ctx, userID, action, ruled, given.acting, given.readDenied); err != nil {
 		return permissions.StackReach{}, false, fmt.Errorf("stack rules of %s: %w", userID, err)
 	}
 	return reach, false, nil

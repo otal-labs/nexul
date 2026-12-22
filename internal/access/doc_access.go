@@ -89,34 +89,53 @@ func (s *Service) DocsWith(ctx context.Context, userID, projectID string, action
 	if len(ruled) == 0 {
 		return permissions.DocReach{ProjectIDs: projectIDs, AllowedFolders: []string{}, DeniedFolders: []string{}, Allowed: []string{}, Denied: []string{}}, nil
 	}
-	readDenied, err := s.readDenied(ctx, userID, workspaceIDs, action)
+	given, err := s.projectAnswers(ctx, userID, workspaceIDs, projectIDs, action, permissions.DocsRead)
 	if err != nil {
 		return permissions.DocReach{}, err
 	}
-	reach, err := s.repo.DocRuleTurns(ctx, userID, action, ruled, projectIDs, readDenied)
+	reach, err := s.repo.DocRuleTurns(ctx, userID, action, ruled, given.acting, given.readDenied)
 	if err != nil {
 		return permissions.DocReach{}, fmt.Errorf("doc rules of %s: %w", userID, err)
 	}
-	reach.ProjectIDs = projectIDs
+	reach.ProjectIDs = given.both
 	return reach, nil
 }
 
-// readDenied is the projects of workspaceIDs where a rule on the project denies userID docs:read, which takes another
-// doc action with it as decideOn does; a read list needs none, its own answer already carrying the rule.
-func (s *Service) readDenied(ctx context.Context, userID string, workspaceIDs []string, action permissions.Action) ([]string, error) {
-	out := []string{}
-	if action == permissions.DocsRead {
+// projectAnswers is what projects say about an action before the rules nearer the thing: those that give it by itself,
+// those where a rule denies the read it needs, and those that give both. A nearer rule may allow the read again, so a
+// list needs the first two apart.
+type projectAnswers struct{ acting, readDenied, both []string }
+
+// projectAnswers splits held, the projects of workspaceIDs where userID holds action, by what each says about read.
+func (s *Service) projectAnswers(ctx context.Context, userID string, workspaceIDs, held []string, action, read permissions.Action) (projectAnswers, error) {
+	out := projectAnswers{acting: held, readDenied: []string{}, both: held}
+	if action == read {
 		return out, nil
 	}
 	for _, workspaceID := range workspaceIDs {
 		denied, err := s.projectsWhere(ctx, userID, workspaceID, func(ws workspaceLayers) bool {
-			reads, src := decide(ws, permissions.DocsRead, noRules)
+			reads, src := decide(ws, read, noRules)
 			return !reads && src.Kind == SourceRule
 		})
 		if err != nil {
-			return nil, err
+			return projectAnswers{}, err
 		}
-		out = append(out, denied...)
+		out.readDenied = append(out.readDenied, denied...)
+	}
+	if len(out.readDenied) == 0 {
+		return out, nil
+	}
+	out.both = slices.DeleteFunc(slices.Clone(held), func(id string) bool { return slices.Contains(out.readDenied, id) })
+	out.acting = slices.Clone(out.both)
+	for _, workspaceID := range workspaceIDs {
+		acting, err := s.projectsWhere(ctx, userID, workspaceID, func(ws workspaceLayers) bool {
+			alone, _ := decideAlone(ws, action, noRules)
+			return alone && slices.Contains(out.readDenied, ws.projectID)
+		})
+		if err != nil {
+			return projectAnswers{}, err
+		}
+		out.acting = append(out.acting, acting...)
 	}
 	return out, nil
 }

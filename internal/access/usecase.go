@@ -128,11 +128,15 @@ func (s *Service) check(ctx context.Context, userID, workspaceID, projectID stri
 }
 
 // decideOn is decide for a resource of resourceType: on a doc or a folder a rule that denies docs:read takes every
-// action with it, the ones outside the docs domain too, such as managing its rules.
+// action with it, the ones outside the docs domain too, such as managing its rules; on a stack so does one that denies
+// stacks:read, as RequireStack answers.
 func decideOn(resourceType string, ws workspaceLayers, action permissions.Action, chain func() []*Rules) (bool, Source) {
 	held, src := decide(ws, action, chain)
 	if held && (resourceType == resourceTypeDoc || resourceType == resourceTypeFolder) {
 		return unlessReadDenied(ws, action, permissions.DocsRead, chain, src)
+	}
+	if held && resourceType == resourceTypeStack {
+		return unlessReadDenied(ws, action, permissions.StacksRead, chain, src)
 	}
 	return held, src
 }

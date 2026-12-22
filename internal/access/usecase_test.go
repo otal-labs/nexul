@@ -149,7 +149,7 @@ func (f *fakeRepo) DocRules(_ context.Context, docIDs []string, userID string) (
 	return out, nil
 }
 
-// DocRuleTurns decides the person's own doc rules alone; the storage tests cover roles and folders.
+// DocRuleTurns decides the person's own doc rules alone, in projects that deny no read; the storage tests cover the rest.
 func (f *fakeRepo) DocRuleTurns(_ context.Context, userID string, action permissions.Action, ruled, readable, _ []string) (permissions.DocReach, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -173,8 +173,8 @@ func (f *fakeRepo) DocRuleTurns(_ context.Context, userID string, action permiss
 	return permissions.DocReach{AllowedFolders: []string{}, DeniedFolders: []string{}, Allowed: allowed, Denied: denied}, nil
 }
 
-// StackRuleTurns decides the person's own stack rules alone; the storage tests cover roles.
-func (f *fakeRepo) StackRuleTurns(_ context.Context, userID string, action permissions.Action, ruled, readable []string) ([]string, []string, error) {
+// StackRuleTurns decides the person's own stack rules alone, in projects that deny no read; the storage tests cover the rest.
+func (f *fakeRepo) StackRuleTurns(_ context.Context, userID string, action permissions.Action, ruled, readable, _ []string) ([]string, []string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++

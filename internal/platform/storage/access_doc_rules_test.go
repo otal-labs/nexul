@@ -106,10 +106,10 @@ func TestAccessRepo_DocRuleTurns_FoldersSitBetweenProjectAndDoc(t *testing.T) {
 
 	general := []string{"project-general"}
 	tests := []struct {
-		name                        string
-		action                      permissions.Action
-		ruled, readable, readDenied []string
-		want                        permissions.DocReach
+		name                      string
+		action                    permissions.Action
+		ruled, acting, readDenied []string
+		want                      permissions.DocReach
 	}{
 		{"a readable project", permissions.DocsRead, general, general, nil, permissions.DocReach{
 			AllowedFolders: []string{}, DeniedFolders: []string{"f-ops"}, Allowed: []string{"doc-05"}, Denied: []string{"doc-01", "doc-03"}}},
@@ -120,11 +120,11 @@ func TestAccessRepo_DocRuleTurns_FoldersSitBetweenProjectAndDoc(t *testing.T) {
 		{"a read Deny takes another action with it", permissions.DocsWrite, general, general, nil, permissions.DocReach{
 			AllowedFolders: []string{}, DeniedFolders: []string{"f-ops"}, Allowed: []string{"doc-05"}, Denied: []string{"doc-01", "doc-03"}}},
 		{"so does one on the project, down to a nearer Allow", permissions.DocsWrite, general, general, general, permissions.DocReach{
-			AllowedFolders: []string{}, DeniedFolders: []string{"f-ops", "folder-general-main"}, Allowed: []string{"doc-05"}, Denied: []string{"doc-01"}}},
+			AllowedFolders: []string{"f-plan"}, DeniedFolders: []string{}, Allowed: []string{"doc-05"}, Denied: []string{"doc-01"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			reach, err := s.Access.DocRuleTurns(ctx, "u-r", tt.action, tt.ruled, tt.readable, tt.readDenied)
+			reach, err := s.Access.DocRuleTurns(ctx, "u-r", tt.action, tt.ruled, tt.acting, tt.readDenied)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, reach)
 		})

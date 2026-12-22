@@ -534,15 +534,18 @@ WITH RECURSIVE folder_own AS (
   ) u
   GROUP BY u.resource_id
 )
-SELECT 'folder' AS kind, fs.resource_id, CASE WHEN fs.read_state = 0 THEN 0 ELSE fs.state END AS state FROM folder_states fs JOIN doc_folders f ON f.id = fs.resource_id
-WHERE ((fs.state = 0 OR fs.read_state = 0) AND f.project_id IN (SELECT value FROM json_each(?5)))
-   OR (fs.state = 1 AND COALESCE(fs.read_state, 1) = 1 AND f.project_id NOT IN (SELECT value FROM json_each(?5)))
+SELECT 'folder' AS kind, t.resource_id, t.state FROM (
+  SELECT fs.resource_id, CASE WHEN fs.read_state = 0 THEN 0 ELSE COALESCE(fs.state, f.project_id IN (SELECT value FROM json_each(?5))) END AS state,
+    f.project_id IN (SELECT value FROM json_each(?5)) AND f.project_id NOT IN (SELECT value FROM json_each(?4)) AS in_project
+  FROM folder_states fs JOIN doc_folders f ON f.id = fs.resource_id
+) t
+WHERE t.state != t.in_project
 UNION ALL
 SELECT 'doc' AS kind, t.resource_id, t.state FROM (
   SELECT ds.resource_id,
-    CASE WHEN COALESCE(ds.read_state, fs.read_state) = 0 THEN 0
+    CASE WHEN COALESCE(ds.read_state, fs.read_state, CASE WHEN d.project_id IN (SELECT value FROM json_each(?4)) THEN 0 END) = 0 THEN 0
       ELSE COALESCE(ds.state, fs.state, d.project_id IN (SELECT value FROM json_each(?5))) END AS state,
-    CASE WHEN fs.read_state = 0 THEN 0
+    CASE WHEN COALESCE(fs.read_state, CASE WHEN d.project_id IN (SELECT value FROM json_each(?4)) THEN 0 END) = 0 THEN 0
       ELSE COALESCE(fs.state, d.project_id IN (SELECT value FROM json_each(?5))) END AS folder_state
   FROM doc_states ds JOIN docs d ON d.id = ds.resource_id
   LEFT JOIN folder_states fs ON fs.resource_id = d.folder_id
@@ -556,7 +559,7 @@ type ListDocRuleTurnsParams struct {
 	UserID       sql.NullString
 	Ruled        interface{}
 	ReadDenied   interface{}
-	Readable     interface{}
+	Acting       interface{}
 }
 
 type ListDocRuleTurnsRow struct {
@@ -571,7 +574,7 @@ func (q *Queries) ListDocRuleTurns(ctx context.Context, arg ListDocRuleTurnsPara
 		arg.UserID,
 		arg.Ruled,
 		arg.ReadDenied,
-		arg.Readable,
+		arg.Acting,
 	)
 	if err != nil {
 		return nil, err
@@ -995,34 +998,36 @@ func (q *Queries) ListRoleOverwritesInResource(ctx context.Context, arg ListRole
 
 const listStackRuleTurns = `-- name: ListStackRuleTurns :many
 SELECT r.stack_id, r.held FROM (
-SELECT u.resource_id AS stack_id, st.project_id IN (SELECT value FROM json_each(?1)) AS in_project,
-  CASE WHEN COALESCE(MAX(CASE WHEN u.by_role = 0 THEN u.read_state END), MAX(CASE WHEN u.by_role = 1 THEN u.read_state END)) = 0 THEN 0
+SELECT u.resource_id AS stack_id, st.project_id IN (SELECT value FROM json_each(?1)) AND st.project_id NOT IN (SELECT value FROM json_each(?2)) AS in_project,
+  CASE WHEN COALESCE(MAX(CASE WHEN u.by_role = 0 THEN u.read_state END), MAX(CASE WHEN u.by_role = 1 THEN u.read_state END),
+      CASE WHEN st.project_id IN (SELECT value FROM json_each(?2)) THEN 0 END) = 0 THEN 0
     ELSE COALESCE(MAX(CASE WHEN u.by_role = 0 THEN u.state END), MAX(CASE WHEN u.by_role = 1 THEN u.state END),
       st.project_id IN (SELECT value FROM json_each(?1))) END AS held
 FROM (
   SELECT po.resource_id, 0 AS by_role,
-    CASE WHEN instr(po.deny, ?2) > 0 THEN 0 WHEN instr(po.allow, ?2) > 0 THEN 1 END AS state,
+    CASE WHEN instr(po.deny, ?3) > 0 THEN 0 WHEN instr(po.allow, ?3) > 0 THEN 1 END AS state,
     CASE WHEN instr(po.deny, '"stacks:read"') > 0 THEN 0 WHEN instr(po.allow, '"stacks:read"') > 0 THEN 1 END AS read_state
   FROM permission_overwrites po
-  WHERE po.user_id = ?3 AND po.resource_type = 'stack' AND po.target = 'person'
-    AND (instr(po.allow || po.deny, ?2) > 0 OR instr(po.allow || po.deny, '"stacks:read"') > 0)
+  WHERE po.user_id = ?4 AND po.resource_type = 'stack' AND po.target = 'person'
+    AND (instr(po.allow || po.deny, ?3) > 0 OR instr(po.allow || po.deny, '"stacks:read"') > 0)
   UNION ALL
   SELECT pr.resource_id, 1 AS by_role,
-    CASE WHEN instr(pr.deny, ?2) > 0 THEN 0 WHEN instr(pr.allow, ?2) > 0 THEN 1 END AS state,
+    CASE WHEN instr(pr.deny, ?3) > 0 THEN 0 WHEN instr(pr.allow, ?3) > 0 THEN 1 END AS state,
     CASE WHEN instr(pr.deny, '"stacks:read"') > 0 THEN 0 WHEN instr(pr.allow, '"stacks:read"') > 0 THEN 1 END AS read_state
   FROM member_roles mr CROSS JOIN permission_overwrites pr CROSS JOIN stacks rs CROSS JOIN projects rp
-  WHERE mr.user_id = ?3 AND pr.role_id = mr.role_id AND pr.resource_type = 'stack'
-    AND (instr(pr.allow || pr.deny, ?2) > 0 OR instr(pr.allow || pr.deny, '"stacks:read"') > 0)
+  WHERE mr.user_id = ?4 AND pr.role_id = mr.role_id AND pr.resource_type = 'stack'
+    AND (instr(pr.allow || pr.deny, ?3) > 0 OR instr(pr.allow || pr.deny, '"stacks:read"') > 0)
     AND rs.id = pr.resource_id
     AND rp.id = rs.project_id AND rp.workspace_id = mr.workspace_id
 ) u JOIN stacks st ON st.id = u.resource_id
-WHERE st.project_id IN (SELECT value FROM json_each(?4))
+WHERE st.project_id IN (SELECT value FROM json_each(?5))
 GROUP BY u.resource_id
 ) r WHERE r.held != r.in_project
 `
 
 type ListStackRuleTurnsParams struct {
-	Readable     interface{}
+	Acting       interface{}
+	ReadDenied   interface{}
 	QuotedAction string
 	UserID       sql.NullString
 	Ruled        interface{}
@@ -1035,7 +1040,8 @@ type ListStackRuleTurnsRow struct {
 
 func (q *Queries) ListStackRuleTurns(ctx context.Context, arg ListStackRuleTurnsParams) ([]ListStackRuleTurnsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listStackRuleTurns,
-		arg.Readable,
+		arg.Acting,
+		arg.ReadDenied,
 		arg.QuotedAction,
 		arg.UserID,
 		arg.Ruled,

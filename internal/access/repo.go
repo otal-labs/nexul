@@ -20,11 +20,13 @@ type Repo interface {
 	RulesOfType(ctx context.Context, resourceType, userID string) (map[string]*Rules, error)
 	// DocRules returns the rules naming userID or a role they hold on each of docIDs and its folder, by doc id, in one read.
 	DocRules(ctx context.Context, docIDs []string, userID string) (map[string]*DocRules, error)
-	// DocRuleTurns decides in one read the folders and docs in ruled whose rules for userID turn readable's answer.
-	DocRuleTurns(ctx context.Context, userID string, action permissions.Action, ruled, readable, readDenied []string) (permissions.DocReach, error)
+	// DocRuleTurns decides in one read the folders and docs in ruled whose rules for userID turn their project's answer:
+	// acting are the projects that give action by itself, readDenied those a rule denies reading, so a project gives
+	// action when it is in the first and not in the second.
+	DocRuleTurns(ctx context.Context, userID string, action permissions.Action, ruled, acting, readDenied []string) (permissions.DocReach, error)
 	// StackRuleTurns decides in one read the stacks of the projects in ruled whose rules for userID or a role they hold in
-	// its workspace turn readable's answer for action, as RequireStack decides it: allowed outside readable, denied in it.
-	StackRuleTurns(ctx context.Context, userID string, action permissions.Action, ruled, readable []string) (allowed, denied []string, err error)
+	// its workspace turn their project's answer for action, given as DocRuleTurns takes it, the way RequireStack decides.
+	StackRuleTurns(ctx context.Context, userID string, action permissions.Action, ruled, acting, readDenied []string) (allowed, denied []string, err error)
 	// OwnRules returns the rules naming userID on each of projectIDs that has one, keyed by project id, in one read.
 	OwnRules(ctx context.Context, userID string, projectIDs []string) (map[string]*Overwrite, error)
 	// RoleRules returns the rules for roleIDs on each of resourceIDs that has any, keyed by resource id in role order,
