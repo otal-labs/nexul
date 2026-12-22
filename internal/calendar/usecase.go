@@ -309,7 +309,7 @@ func (s *Service) changeWhole(ctx context.Context, m *Meeting, c Change) (*Meeti
 			out.Meetings, replaced[first.ReplacesAt.Unix()] = append(out.Meetings, first), true
 			out.Notes = []NotesWrite{{Meeting: first}, {Meeting: m}}
 		}
-		m.planReminder(now, replaced)
+		m.replanReminder(before, now, replaced)
 		return m, out, nil
 	})
 	if err != nil {
@@ -380,8 +380,8 @@ func (s *Service) changeOne(ctx context.Context, m *Meeting, slot time.Time, rep
 		if err := c.applyTo(one, now); err != nil {
 			return nil, Changed{}, err
 		}
-		one.planReminder(now, nil)
-		m.planReminder(now, slotSet(append(replacements, one)))
+		one.replanReminder(before, now, nil)
+		m.replanReminder(m.clone(), now, slotSet(append(replacements, one)))
 		topic := TopicMeetingUpdated
 		if one.Cancelled() {
 			topic = TopicMeetingCancelled
@@ -429,8 +429,8 @@ func (s *Service) changeFollowing(ctx context.Context, m *Meeting, slot time.Tim
 			moved[at.Unix()] = true
 			out.Meetings = append(out.Meetings, r)
 		}
-		m.planReminder(now, kept)
-		rest.planReminder(now, moved)
+		m.replanReminder(before, now, kept)
+		rest.replanReminder(restBefore, now, moved)
 
 		topic := TopicMeetingCreated
 		if rest.Cancelled() {
@@ -529,6 +529,10 @@ func (m *Meeting) occurrenceCopy(slot, now time.Time) *Meeting {
 	c := m.clone()
 	c.ID = ids.New()
 	c.StartsAt, c.EndsAt = slot, slot.Add(m.EndsAt.Sub(m.StartsAt))
+	// The first occurrence at or after slot that nobody was reminded of yet.
+	if m.NextOccurrence != nil && m.NextOccurrence.Before(slot) {
+		c.NextOccurrence = &slot
+	}
 	c.Repeats, c.RepeatUntil, c.SeriesID, c.ReplacesAt = RepeatNone, nil, "", nil
 	c.CallNotes, c.CallNoteLinks, c.CallNotesBy, c.CallNotesAt = "", []NoteLink{}, "", nil
 	c.CreatedAt, c.UpdatedAt = now, now

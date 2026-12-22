@@ -137,6 +137,24 @@ func (m *Meeting) planReminder(after time.Time, replaced map[int64]bool) {
 	m.NextRemindAt, m.NextOccurrence = &at, &slot
 }
 
+// replanReminder plans m's next reminder after a change of before. While the meeting keeps its dates it goes on from the
+// occurrence planned before, since those ahead of it were reminded of already.
+func (m *Meeting) replanReminder(before *Meeting, now time.Time, replaced map[int64]bool) {
+	kept := before.StartsAt.Equal(m.StartsAt) && before.Repeats == m.Repeats && before.Timezone == m.Timezone && !before.Cancelled()
+	if kept && before.NextOccurrence == nil && !m.Repeating() {
+		m.NextRemindAt = nil
+		return
+	}
+	from := now
+	if kept && before.NextOccurrence != nil && before.NextOccurrence.After(now) {
+		from = before.NextOccurrence.Add(-time.Second)
+	}
+	if kept && before.NextOccurrence == nil && before.RepeatUntil != nil && before.RepeatUntil.After(now) {
+		from = *before.RepeatUntil
+	}
+	m.planReminder(from, replaced)
+}
+
 // dueReminderAt is when a ticket's developer hears of its due date: 09:00 the day before, in their own timezone.
 func dueReminderAt(dueOn, timezone string) (remind, dueEnd time.Time, ok bool) {
 	loc, err := time.LoadLocation(timezone)

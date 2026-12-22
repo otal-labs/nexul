@@ -48,6 +48,54 @@ func TestSendReminders_TellsEveryAttendeeWhenItFallsDue(t *testing.T) {
 	assert.Len(t, filterTopics(h.repo.topics(), TopicReminderDue), 1, "a reminder goes once")
 }
 
+// A change that keeps a meeting's dates reminds nobody a second time; one that moves it reminds them of the new time.
+func TestUpdate_AfterItsReminderWent_RemindsAgainOnlyOfANewDate(t *testing.T) {
+	soon, next := at("2026-11-02T10:00:00Z"), at("2026-11-09T10:00:00Z")
+	third := at("2026-11-16T10:00:00Z")
+	title := Details{Title: ptr("Planning")}
+	for name, tc := range map[string]struct {
+		repeats Repeat
+		change  Change
+		again   int
+	}{
+		"a single meeting renamed":         {RepeatNone, Change{Details: title}, 0},
+		"a single meeting moved":           {RepeatNone, Change{Details: Details{StartsAt: ptr(soon.Add(time.Hour)), EndsAt: ptr(soon.Add(2 * time.Hour))}}, 1},
+		"a series renamed":                 {RepeatWeekly, Change{Details: title}, 0},
+		"another week of it renamed":       {RepeatWeekly, Change{Details: title, Slot: &third, Scope: ScopeThis}, 0},
+		"that very week renamed":           {RepeatWeekly, Change{Details: title, Slot: &soon, Scope: ScopeThis}, 0},
+		"it and the ones after it renamed": {RepeatWeekly, Change{Details: title, Slot: &next, Scope: ScopeFollowing}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness()
+			d := standup()
+			d.Repeats = ptr(tc.repeats)
+			m := mustCreate(t, h, d)
+			h.now = soon.Add(-5 * time.Minute)
+			_, err := h.svc.SendReminders(t.Context())
+			require.NoError(t, err)
+			require.Len(t, filterTopics(h.repo.topics(), TopicReminderDue), 1)
+
+			_, err = h.svc.Update(as(t, "alice"), m.ID, tc.change)
+			require.NoError(t, err)
+			for _, now := range []time.Time{h.now, soon.Add(time.Hour - 5*time.Minute)} {
+				h.now = now
+				_, err = h.svc.SendReminders(t.Context())
+				require.NoError(t, err)
+			}
+			assert.Len(t, filterTopics(h.repo.topics(), TopicReminderDue), 1+tc.again)
+
+			h.now = next.Add(-5 * time.Minute)
+			_, err = h.svc.SendReminders(t.Context())
+			require.NoError(t, err)
+			weekly := 0
+			if tc.repeats == RepeatWeekly {
+				weekly = 1
+			}
+			assert.Len(t, filterTopics(h.repo.topics(), TopicReminderDue), 1+tc.again+weekly, "next week's still goes")
+		})
+	}
+}
+
 func filterTopics(topics []string, want string) []string {
 	var out []string
 	for _, tp := range topics {

@@ -116,7 +116,7 @@ func notesTarget(ctx context.Context, m *Meeting, replacements []*Meeting, slot 
 	one.SeriesID, one.ReplacesAt = m.ID, &at
 	one.planReminder(now, nil)
 	replaced[at.Unix()] = true
-	m.planReminder(now, replaced)
+	m.replanReminder(m.clone(), now, replaced)
 	return one, []*Meeting{m, one}, nil
 }
 
