@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -93,6 +94,7 @@ type ProjectDetail struct {
 	Statuses     []statusResult                    `json:"statuses"`
 	Categories   []categoryResult                  `json:"categories"`
 	TicketTypes  []ticketTypeResult                `json:"ticket_types"`
+	TicketFields []*tickets.Field                  `json:"ticket_fields"`
 	Labels       []labelResult                     `json:"labels"`
 	DocFolders   []docFolderResult                 `json:"doc_folders"`
 	DocsMirror   *docs.Mirror                      `json:"docs_mirror,omitempty"`
@@ -177,12 +179,11 @@ func projectGetTool(w *workspace.Service, t *tickets.Service, r projectReaders) 
 	return mcptool.New("project_get", "Get project",
 		"Returns one project with what filing and moving its tickets needs: its status columns in board "+
 			"order (each with its stage: backlog, progress, review, testing, or done), categories, ticket types "+
-			"(each with the body_template a new ticket fills), labels with colors, repositories "+
-			"(each with its role, app or tests), where its tests live, and its doc folders (the default Main first, "+
-			"where a new doc goes unless doc_create names another), its GitHub issue syncs and secret scans, the views you see, "+
+			"(each with the body_template a new ticket fills), custom ticket fields, labels with colors, repositories "+
+			"(each with its role, app or tests), where its tests live, its doc folders (the default Main first, "+
+			"where a new doc goes unless doc_create names another), GitHub issue syncs, secret scans, the views you see, "+
 			"which ticket_list runs, and its newest live releases, which release_update changes. It also returns delete_impact, "+
-			"the tickets, repositories, services, and docs that block deleting it, and its setup: whether the project "+
-			"wizard was finished and which steps were done or skipped. "+
+			"what blocks deleting it, and its setup: whether the project wizard was finished and which steps were done or skipped. "+
 			"shipped_since adds shipped: tickets finished or moved to done with their pull requests, and deploys that "+
 			"ended. "+
 			"Who is in the project is set by its rules, which permission_overwrite_list "+
@@ -249,6 +250,7 @@ func projectView(ctx context.Context, w *workspace.Service, t *tickets.Service, 
 	}{
 		{"repositories", func() (err error) { d.Repositories, err = w.ListRepos(ctx, id); return err }},
 		{"statuses", func() error { return d.addBoard(ctx, w, id) }},
+		{"ticket_fields", func() (err error) { d.TicketFields, err = t.ListFields(ctx, p.ID, true); return err }},
 		{"labels", func() (err error) { d.Labels, err = projectLabels(ctx, t, id); return err }},
 		{"doc_folders", func() (err error) { d.DocFolders, err = projectDocFolders(ctx, r.folders, id); return err }},
 		{"docs_mirror", func() (err error) { d.DocsMirror, err = r.folders.GetMirror(ctx, id); return err }},
@@ -401,24 +403,25 @@ func projectIssueSyncs(ctx context.Context, syncs IssueSyncs, projectID string) 
 }
 
 type projectUpdateIn struct {
-	ID            string             `json:"id" jsonschema:"The project's id, from project_list."`
-	Name          *string            `json:"name,omitempty" jsonschema:"A new display name."`
-	Icon          *string            `json:"icon,omitempty" jsonschema:"A display icon: Box, Rocket, Server, Globe, Database, Layers, Terminal, Shield, Zap, Package, Cpu, or Cloud. An empty string clears it."`
-	Prefix        *string            `json:"prefix,omitempty" jsonschema:"2 to 5 letters or digits, starting with a letter, such as REF, for a project that has no prefix yet; an existing prefix never changes."`
-	Position      *int               `json:"position,omitempty" jsonschema:"The project's place in the workspace's order, 0 for first."`
-	TestsLocation *string            `json:"tests_location,omitempty" jsonschema:"Where the tests live: same (the repository that deploys), separate (a tests repository), or empty to withdraw it."`
-	AddRepos      []repoAddIn        `json:"add_repos,omitempty" jsonschema:"Repositories to attach; a repository belongs to one project only."`
-	RemoveRepos   []repoRefIn        `json:"remove_repos,omitempty" jsonschema:"Repositories of this project to detach."`
-	IssueSync     *issueSyncIn       `json:"github_issue_sync,omitempty" jsonschema:"Syncs one of its GitHub repositories' issues to tickets."`
-	SecretScan    *secretScanIn      `json:"secret_scan,omitempty" jsonschema:"A repository's secret scan."`
-	MailAddress   *bool              `json:"mail_address,omitempty" jsonschema:"True makes a new address mail files tickets through; false stops it."`
-	Statuses      *statusChanges     `json:"statuses,omitempty" jsonschema:"Status columns to create, change, or delete."`
-	Categories    *categoryChanges   `json:"categories,omitempty" jsonschema:"Categories to create, change, or delete."`
-	TicketTypes   *ticketTypeChanges `json:"ticket_types,omitempty" jsonschema:"Ticket types to create, change, or delete."`
-	LabelColors   []labelColorIn     `json:"label_colors,omitempty" jsonschema:"Colors for labels in this project; coloring a label no ticket uses yet makes it."`
-	RemoveLabels  []string           `json:"remove_labels,omitempty" jsonschema:"Labels to delete; only a label no ticket in the project carries can go."`
-	DocFolders    *docFolderChanges  `json:"doc_folders,omitempty" jsonschema:"Doc folders to create, rename, move, or delete; the default, Main, takes new docs and is never deleted."`
-	Setup         *setupIn           `json:"setup,omitempty" jsonschema:"The project wizard's record of this project, as project_get shows it under setup."`
+	ID            string              `json:"id" jsonschema:"The project's id, from project_list."`
+	Name          *string             `json:"name,omitempty" jsonschema:"A new display name."`
+	Icon          *string             `json:"icon,omitempty" jsonschema:"Box, Rocket, Server, Globe, Database, Layers, Terminal, Shield, Zap, Package, Cpu, or Cloud; empty clears it."`
+	Prefix        *string             `json:"prefix,omitempty" jsonschema:"2 to 5 letters or digits, starting with a letter, such as REF; once set it never changes."`
+	Position      *int                `json:"position,omitempty" jsonschema:"The project's place in the workspace's order, 0 for first."`
+	TestsLocation *string             `json:"tests_location,omitempty" jsonschema:"Where the tests live: same (the repository that deploys), separate (a tests repository), or empty."`
+	AddRepos      []repoAddIn         `json:"add_repos,omitempty" jsonschema:"Repositories to attach; a repository belongs to one project only."`
+	RemoveRepos   []repoRefIn         `json:"remove_repos,omitempty" jsonschema:"Repositories of this project to detach."`
+	IssueSync     *issueSyncIn        `json:"github_issue_sync,omitempty" jsonschema:"Syncs one of its GitHub repositories' issues to tickets."`
+	SecretScan    *secretScanIn       `json:"secret_scan,omitempty" jsonschema:"A repository's secret scan."`
+	MailAddress   *bool               `json:"mail_address,omitempty" jsonschema:"True makes a new address mail files tickets through; false stops it."`
+	Statuses      *statusChanges      `json:"statuses,omitempty" jsonschema:"Status columns."`
+	Categories    *categoryChanges    `json:"categories,omitempty" jsonschema:"Categories."`
+	TicketTypes   *ticketTypeChanges  `json:"ticket_types,omitempty" jsonschema:"Ticket types."`
+	TicketFields  *ticketFieldChanges `json:"ticket_fields,omitempty" jsonschema:"Custom fields on its tickets."`
+	LabelColors   []labelColorIn      `json:"label_colors,omitempty" jsonschema:"Label colors; coloring a new label makes it."`
+	RemoveLabels  []string            `json:"remove_labels,omitempty" jsonschema:"Labels to delete; one a ticket carries is refused."`
+	DocFolders    *docFolderChanges   `json:"doc_folders,omitempty" jsonschema:"Doc folders; the default, Main, takes new docs and is never deleted."`
+	Setup         *setupIn            `json:"setup,omitempty" jsonschema:"The project wizard's record, as project_get shows it."`
 }
 
 type issueSyncIn struct {
@@ -439,24 +442,24 @@ type secretScanIn struct {
 type setupIn struct {
 	StackID  *string           `json:"stack_id,omitempty" jsonschema:"The exact stack the wizard created or adopted; empty clears it."`
 	EnvKeys  *[]string         `json:"env_keys,omitempty" jsonschema:"Detected env var names; empty clears them."`
-	Finished *bool             `json:"finished,omitempty" jsonschema:"true finishes setup, so the sidebar lists the project's pages, not Continue setup; false reopens it."`
-	Steps    map[string]string `json:"steps,omitempty" jsonschema:"Wizard steps to mark, each done or skipped, keyed by step: project, people, repository, service, env, reach, or branches. A step already done stays done when marked skipped."`
+	Finished *bool             `json:"finished,omitempty" jsonschema:"true finishes setup; false reopens it."`
+	Steps    map[string]string `json:"steps,omitempty" jsonschema:"Marks wizard steps done or skipped, by step: project, people, repository, service, env, reach, or branches. A done step stays done."`
 }
 
 type docFolderChanges struct {
-	Create []docFolderCreateIn `json:"create,omitempty" jsonschema:"New folders, listed after the existing ones."`
+	Create []docFolderCreateIn `json:"create,omitempty" jsonschema:"New folders, added last."`
 	Update []docFolderUpdateIn `json:"update,omitempty" jsonschema:"Folders to rename or move."`
-	Delete []string            `json:"delete,omitempty" jsonschema:"Ids of folders to delete, with those inside; their docs move to the parent folder, or Main when it is published."`
+	Delete []string            `json:"delete,omitempty" jsonschema:"Ids to delete, with the folders inside; their docs move to the parent folder, or Main when it is published."`
 }
 
 type docFolderCreateIn struct {
-	Name     string `json:"name" jsonschema:"The folder's name, unique among its siblings."`
-	ParentID string `json:"parent_id,omitempty" jsonschema:"The folder to create it in; omitted for top level."`
+	Name     string `json:"name" jsonschema:"Its name, unique among its siblings."`
+	ParentID string `json:"parent_id,omitempty" jsonschema:"Its parent folder; omitted for top level."`
 }
 
 type docFolderUpdateIn struct {
-	ID       string  `json:"id" jsonschema:"The folder's id, from project_get's doc_folders."`
-	Name     string  `json:"name,omitempty" jsonschema:"The new name; omitted keeps it."`
+	ID       string  `json:"id" jsonschema:"Its id."`
+	Name     string  `json:"name,omitempty" jsonschema:"A new name."`
 	ParentID *string `json:"parent_id,omitempty" jsonschema:"The folder to move it into; empty for top level."`
 	Public   *bool   `json:"public,omitempty" jsonschema:"true publishes it as a public site (docs:publish); false unpublishes it."`
 	// Indexable rides on a publish, so a site's indexing is never turned on by itself.
@@ -466,8 +469,8 @@ type docFolderUpdateIn struct {
 type repoAddIn struct {
 	Owner       string `json:"owner" jsonschema:"Repo owner."`
 	Name        string `json:"name" jsonschema:"Repo name."`
-	ConnectorID string `json:"connector_id,omitempty" jsonschema:"The git connector that hosts it. Defaults to github."`
-	Role        string `json:"role,omitempty" jsonschema:"app (the default, the repository stacks build from) or tests (a tests repository, never deployed; attaching one records the tests location as separate)."`
+	ConnectorID string `json:"connector_id,omitempty" jsonschema:"Its git connector, github by default."`
+	Role        string `json:"role,omitempty" jsonschema:"app (the default, what stacks build from) or tests (never deployed; sets tests_location to separate)."`
 }
 
 type repoRefIn struct {
@@ -476,33 +479,33 @@ type repoRefIn struct {
 }
 
 type statusChanges struct {
-	Create []statusCreateIn `json:"create,omitempty" jsonschema:"New columns, added at the end of the board."`
-	Update []statusUpdateIn `json:"update,omitempty" jsonschema:"Changes to existing columns."`
-	Delete []string         `json:"delete,omitempty" jsonschema:"Ids of columns to delete; a column still holding tickets is refused."`
+	Create []statusCreateIn `json:"create,omitempty" jsonschema:"New columns, added last."`
+	Update []statusUpdateIn `json:"update,omitempty" jsonschema:"Changes to columns."`
+	Delete []string         `json:"delete,omitempty" jsonschema:"Ids to delete; a column holding tickets is refused."`
 }
 
 type statusCreateIn struct {
-	Name  string `json:"name" jsonschema:"The column's name."`
-	Stage string `json:"stage,omitempty" jsonschema:"The stage rules read: backlog, progress, review, testing, or done. Defaults to backlog."`
-	Icon  string `json:"icon,omitempty" jsonschema:"A display icon: CircleDashed, Circle, CircleDot, CircleEllipsis, CircleCheckBig, or CircleX."`
+	Name  string `json:"name" jsonschema:"Its name."`
+	Stage string `json:"stage,omitempty" jsonschema:"backlog (the default), progress, review, testing, or done."`
+	Icon  string `json:"icon,omitempty" jsonschema:"CircleDashed, Circle, CircleDot, CircleEllipsis, CircleCheckBig, or CircleX."`
 }
 
 type statusUpdateIn struct {
-	ID       string  `json:"id" jsonschema:"The column's id, from project_get."`
+	ID       string  `json:"id" jsonschema:"Its id."`
 	Name     *string `json:"name,omitempty" jsonschema:"A new name."`
-	Stage    *string `json:"stage,omitempty" jsonschema:"A new stage: backlog, progress, review, testing, or done."`
-	Icon     *string `json:"icon,omitempty" jsonschema:"A new icon from the list statuses.create gives; an empty string clears it."`
-	Position *int    `json:"position,omitempty" jsonschema:"The column's place on the board, 0 for first."`
+	Stage    *string `json:"stage,omitempty" jsonschema:"A new stage."`
+	Icon     *string `json:"icon,omitempty" jsonschema:"A new icon, as in create; empty clears it."`
+	Position *int    `json:"position,omitempty" jsonschema:"Its place, 0 for first."`
 }
 
 type categoryChanges struct {
 	Create []categoryCreateIn `json:"create,omitempty" jsonschema:"New categories, added last."`
-	Update []categoryUpdateIn `json:"update,omitempty" jsonschema:"Changes to existing categories."`
+	Update []categoryUpdateIn `json:"update,omitempty" jsonschema:"Changes to categories."`
 	Delete []string           `json:"delete,omitempty" jsonschema:"Ids to delete; their tickets become uncategorized."`
 }
 
 type categoryCreateIn struct {
-	Name  string `json:"name" jsonschema:"The category's name."`
+	Name  string `json:"name" jsonschema:"Its name."`
 	Color string `json:"color,omitempty" jsonschema:"A display color."`
 	cycleDays
 }
@@ -522,32 +525,50 @@ func (d cycleDays) days() *workspace.CycleDays {
 }
 
 type categoryUpdateIn struct {
-	ID       string  `json:"id" jsonschema:"The category's id, from project_get."`
+	ID       string  `json:"id" jsonschema:"Its id."`
 	Name     *string `json:"name,omitempty" jsonschema:"A new name."`
-	Color    *string `json:"color,omitempty" jsonschema:"A new color; an empty string clears it."`
-	Position *int    `json:"position,omitempty" jsonschema:"Its place in the order, 0 for first."`
+	Color    *string `json:"color,omitempty" jsonschema:"A new color; empty clears it."`
+	Position *int    `json:"position,omitempty" jsonschema:"Its place, 0 for first."`
 	cycleDays
 }
 
 type ticketTypeChanges struct {
-	Create []ticketTypeCreateIn `json:"create,omitempty" jsonschema:"New ticket types, added last."`
-	Update []ticketTypeUpdateIn `json:"update,omitempty" jsonschema:"Changes to existing ticket types."`
+	Create []ticketTypeCreateIn `json:"create,omitempty" jsonschema:"New types, added last."`
+	Update []ticketTypeUpdateIn `json:"update,omitempty" jsonschema:"Changes to types."`
 	Delete []string             `json:"delete,omitempty" jsonschema:"Ids to delete; a type still in use is refused."`
 }
 
 type ticketTypeCreateIn struct {
-	Name         string `json:"name" jsonschema:"The type's name. A type named bug requires a found-in on its tickets."`
+	Name         string `json:"name" jsonschema:"Its name; bug requires a found-in on its tickets."`
 	Color        string `json:"color,omitempty" jsonschema:"A display color."`
-	BodyTemplate string `json:"body_template,omitempty" jsonschema:"Markdown sections that pre-fill a new ticket of this type."`
+	BodyTemplate string `json:"body_template,omitempty" jsonschema:"Markdown its new tickets start with."`
 }
 
 type ticketTypeUpdateIn struct {
-	ID            string    `json:"id" jsonschema:"The ticket type's id, from project_get."`
+	ID            string    `json:"id" jsonschema:"Its id."`
 	Name          *string   `json:"name,omitempty" jsonschema:"A new name."`
-	Color         *string   `json:"color,omitempty" jsonschema:"A new color; an empty string clears it."`
+	Color         *string   `json:"color,omitempty" jsonschema:"A new color; empty clears it."`
 	BodyTemplate  *string   `json:"body_template,omitempty" jsonschema:"Pre-fills new tickets; existing ones keep theirs; empty clears."`
 	DoneChecklist *[]string `json:"done_checklist,omitempty" jsonschema:"Lines new tickets get to tick; [] clears."`
-	Position      *int      `json:"position,omitempty" jsonschema:"Its place in the order, 0 for first."`
+	Position      *int      `json:"position,omitempty" jsonschema:"Its place, 0 for first."`
+}
+
+type ticketFieldChanges struct {
+	Create []ticketFieldCreateIn `json:"create,omitempty" jsonschema:"New fields."`
+	Update []ticketFieldUpdateIn `json:"update,omitempty" jsonschema:"Changes to fields."`
+}
+
+type ticketFieldCreateIn struct {
+	Name    string   `json:"name" jsonschema:"Its name."`
+	Kind    string   `json:"kind" jsonschema:"text, choice or date; never changes."`
+	Options []string `json:"options,omitempty" jsonschema:"What a choice takes."`
+}
+
+type ticketFieldUpdateIn struct {
+	ID      string    `json:"id" jsonschema:"Its id."`
+	Name    *string   `json:"name,omitempty" jsonschema:"A new name."`
+	Options *[]string `json:"options,omitempty" jsonschema:"The whole new list."`
+	Removed *bool     `json:"removed,omitempty" jsonschema:"true hides it and its values; false restores both."`
 }
 
 type labelColorIn struct {
@@ -562,10 +583,9 @@ type projectUpdateResult struct {
 
 func projectUpdateTool(w *workspace.Service, t *tickets.Service, r projectReaders) mcptool.Tool {
 	return mcptool.New("project_update", "Update project",
-		"Changes a project's name, icon, prefix (only when it has none), place in the workspace, and tests "+
-			"location; attaches and detaches repositories, syncs their GitHub issues and scans them for secrets; creates, changes, reorders (position), and deletes its "+
-			"status columns, categories, and ticket types; colors and deletes labels; creates, renames, nests, publishes, and deletes doc "+
-			"folders (doc_update moves a doc between them); and sets its setup and wizard steps. The changes apply in the order the fields are listed here, creates "+
+		"Changes a project's name, icon, prefix, place in the workspace and tests location; its repositories, "+
+			"their GitHub issue sync and secret scans; its status columns, categories, ticket types, custom ticket fields, labels and doc "+
+			"folders (doc_update moves a doc between them); and its setup. The changes apply in the order the fields are listed here, creates "+
 			"before updates before deletes, and stop at the first failure. Colors are cyan, emerald, orange, fuchsia, lime, or a #rrggbb hex. "+
 			"Owners only, except label colors and doc folders, which take docs:write. Returns the updated project as project_get "+
 			"shows it, with new ids.",
@@ -634,6 +654,7 @@ func (u projectUpdate) steps(in projectUpdateIn) []step {
 	steps = append(steps, u.statusSteps(in.Statuses)...)
 	steps = append(steps, u.categorySteps(in.Categories)...)
 	steps = append(steps, u.ticketTypeSteps(in.TicketTypes)...)
+	steps = append(steps, u.ticketFieldSteps(in.TicketFields)...)
 	for i, lc := range in.LabelColors {
 		steps = append(steps, step{fmt.Sprintf("label_colors[%d]", i), "", func(ctx context.Context) error {
 			return discard(u.t.SetLabelColor(ctx, u.id, lc.Label, colors.Color(lc.Color)))
@@ -655,6 +676,39 @@ func (u projectUpdate) steps(in projectUpdateIn) []step {
 		}})
 	}
 	return steps
+}
+
+func (u projectUpdate) ticketFieldSteps(c *ticketFieldChanges) []step {
+	if c == nil {
+		return nil
+	}
+	var steps []step
+	for i, f := range c.Create {
+		steps = append(steps, step{fmt.Sprintf("ticket_fields.create[%d]", i), "", func(ctx context.Context) error {
+			return discard(u.t.CreateField(ctx, u.id, f.Name, tickets.FieldKind(f.Kind), f.Options))
+		}})
+	}
+	for i, f := range c.Update {
+		steps = append(steps, step{fmt.Sprintf("ticket_fields.update[%d]", i), idHint, func(ctx context.Context) error {
+			if err := u.ownsField(ctx, f.ID); err != nil {
+				return err
+			}
+			return discard(u.t.UpdateField(ctx, f.ID, tickets.FieldPatch{Name: f.Name, Options: f.Options, Removed: f.Removed}))
+		}})
+	}
+	return steps
+}
+
+// ownsField refuses a field of another project, which the use-case would change by id alone.
+func (u projectUpdate) ownsField(ctx context.Context, id string) error {
+	fields, err := u.t.ListFields(ctx, u.id, true)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(fields, func(f *tickets.Field) bool { return f.ID == id }) {
+		return fmt.Errorf("%w: ticket field %s is not in this project", apperrs.ErrInvalid, id)
+	}
+	return nil
 }
 
 const docFolderHint = "project_get lists the project's doc folders"

@@ -10,6 +10,7 @@ import { useFetchProjectDeleteImpact, useFetchProjectRepos } from "@/hooks/Proje
 import { useFetchServices } from "@/hooks/ServiceHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchAllLabels, useFetchLabelColors } from "@/hooks/LabelHooks";
+import { useFetchProjectTicketFields } from "@/hooks/TicketFieldHooks";
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { holdsNothing, type Project } from "@/models/Project";
 import { projectPeopleRules } from "@/models/ProjectPeople";
@@ -76,6 +77,11 @@ const TypesMeta = ({ projectId }: { projectId: string }) => {
   return <Facts parts={[types && count(types.length, "type")]} />;
 };
 
+const FieldsMeta = ({ projectId }: { projectId: string }) => {
+  const { data: fields } = useFetchProjectTicketFields(projectId);
+  return <Facts parts={[fields && count(fields.filter((field) => !field.removed).length, "field")]} />;
+};
+
 const LabelsMeta = ({ projectId }: { projectId: string }) => {
   const { data: labels } = useFetchAllLabels(projectId);
   const { data: colors } = useFetchLabelColors(projectId);
@@ -113,6 +119,7 @@ export const ProjectSettingsMeta = ({ project, section }: ProjectSettingsMetaPro
     {section === "statuses" && <StatusesMeta projectId={project.id} />}
     {section === "categories" && <CategoriesMeta projectId={project.id} />}
     {section === "types" && <TypesMeta projectId={project.id} />}
+    {section === "fields" && <FieldsMeta projectId={project.id} />}
     {section === "labels" && <LabelsMeta projectId={project.id} />}
     {section === "repositories" && <ReposMeta projectId={project.id} />}
     {section === "services" && <ServicesMeta projectId={project.id} />}

@@ -203,6 +203,7 @@ const enterKeyFiles = {
   "src/components/settings/StatusRow.tsx": endsEdit,
   "src/components/settings/TicketTypeRow.tsx": endsEdit,
   "src/components/ticket/TicketDueRow.tsx": endsEdit,
+  "src/components/ticket/TicketFieldRow.tsx": endsEdit,
   "src/components/TitleTextarea.tsx": endsEdit,
   "src/components/memory/MemoryWhenToUse.tsx": "Enter does nothing",
   "src/components/play/PlayNeedsField.tsx": "Enter adds a label to the form, once each",

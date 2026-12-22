@@ -12,8 +12,14 @@ const FIELD_NAMES: Record<string, string> = {
   merge_proposed: "Merge proposed into",
 };
 
-// "due_on" reads "Due", an unlisted field its own name capitalised.
-export const fieldName = (field: string): string => FIELD_NAMES[field] ?? field.charAt(0).toUpperCase() + field.slice(1).replaceAll("_", " ");
+// A project's own field is recorded as "field:" and the name it had (internal/tickets/fields.go).
+const CUSTOM_FIELD = "field:";
+
+// "due_on" reads "Due", a project's own field as it was named, an unlisted field its own name capitalised.
+export const fieldName = (field: string): string =>
+  field.startsWith(CUSTOM_FIELD) ? field.slice(CUSTOM_FIELD.length) : builtInName(field);
+
+const builtInName = (field: string): string => FIELD_NAMES[field] ?? field.charAt(0).toUpperCase() + field.slice(1).replaceAll("_", " ");
 
 // A label or a blocker is added or removed one at a time, so the change reads "+ security", not "None → security".
 const DELTA_FIELDS = new Set(["labels", "blocked_by"]);

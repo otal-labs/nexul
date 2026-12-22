@@ -1,0 +1,66 @@
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { api } from "@/api/client";
+import { TicketFieldRows } from "@/components/ticket/TicketFieldRows";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { makeTicket } from "@/test/makeTicket";
+import { renderWithClient } from "@/test/renderWithClient";
+import { withOwner } from "@/test/viewer";
+
+vi.mock("@/api/client", () => ({ api: { get: vi.fn(), patch: vi.fn() }, errorMessage: vi.fn() }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+const field = (id: string, name: string, kind: string, extra = {}) => ({ id, project_id: "p-1", name, kind, options: [], removed: false, ...extra });
+const area = field("f-1", "Area", "choice", { options: ["Web", "API"] });
+
+const answer = (fields: unknown[], values: unknown[]) =>
+  vi.mocked(api.get).mockImplementation(
+    withOwner((url: string) => Promise.resolve({ data: { "/api/ticket-fields": fields, "/api/tickets/t-1/fields": values }[url] ?? [] })),
+  );
+
+const renderRows = () => renderWithClient(<TicketFieldRows ticket={makeTicket({ id: "t-1", project_id: "p-1" })} />);
+
+beforeEach(() => {
+  useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
+  vi.mocked(api.get).mockReset();
+  vi.mocked(api.patch).mockReset().mockResolvedValue({ data: {} });
+});
+
+describe("TicketFieldRows", () => {
+  it("draws nothing and reads no values for a project whose fields are all removed", async () => {
+    answer([{ ...area, removed: true }], []);
+    renderRows();
+    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/ticket-fields", expect.anything()));
+    expect(screen.queryByText("Area")).not.toBeInTheDocument();
+    expect(vi.mocked(api.get).mock.calls.map(([url]) => url)).not.toContain("/api/tickets/t-1/fields");
+  });
+
+  it("saves a picked option at once, and nothing when it is the one already set", async () => {
+    answer([area], [{ field_id: "f-1", name: "Area", kind: "choice", value: "Web" }]);
+    const user = userEvent.setup();
+    renderRows();
+
+    await user.click(await screen.findByRole("button", { name: "Area: Web" }));
+    await user.click(screen.getByRole("button", { name: "Web" }));
+    expect(api.patch).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Area: Web" }));
+    await user.click(screen.getByRole("button", { name: "API" }));
+    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/fields", { field: "f-1", value: "API" });
+  });
+
+  it("saves a text once, when it is done", async () => {
+    answer([field("f-2", "Customer", "text")], []);
+    const user = userEvent.setup();
+    renderRows();
+
+    await user.click(await screen.findByRole("button", { name: "Customer: none" }));
+    await user.type(await screen.findByLabelText("Customer"), "Acme");
+    expect(api.patch).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    expect(api.patch).toHaveBeenCalledTimes(1);
+    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/fields", { field: "f-2", value: "Acme" });
+  });
+});

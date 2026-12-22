@@ -4,6 +4,7 @@ import { ProjectRepos } from "@/components/project/ProjectRepos";
 import { ProjectServices } from "@/components/project/ProjectServices";
 import { BoardLabelColorsSection } from "@/components/settings/BoardLabelColorsSection";
 import { BoardStatusColumnsSection } from "@/components/settings/BoardStatusColumnsSection";
+import { BoardTicketFieldsSection } from "@/components/settings/BoardTicketFieldsSection";
 import { BoardTicketTypesSection } from "@/components/settings/BoardTicketTypesSection";
 import { ProjectDangerZoneSection } from "@/components/settings/ProjectDangerZoneSection";
 import { ProjectCIReportsCard } from "@/components/settings/ProjectCIReportsCard";
@@ -32,6 +33,7 @@ export const ProjectSettingsContent = ({ project, section, canManageAccess }: Pr
     {section === "statuses" && <BoardStatusColumnsSection projectId={project.id} />}
     {section === "categories" && <ProjectCategories projectId={project.id} />}
     {section === "types" && <BoardTicketTypesSection projectId={project.id} />}
+    {section === "fields" && <BoardTicketFieldsSection projectId={project.id} />}
     {section === "labels" && <BoardLabelColorsSection projectId={project.id} />}
     {section === "repositories" && <ProjectRepos projectId={project.id} />}
     {section === "repositories" && <ProjectCIReportsCard projectId={project.id} />}

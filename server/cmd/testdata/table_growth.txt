@@ -205,6 +205,8 @@ ticket_pr_links kept # one per pull request a ticket is linked to
 ticket_pr_reviews kept # one per pull request head a review play commented on
 tickets person # someone adds each one and can delete or archive it
 ticket_types person # someone adds each one and can delete or archive it
+ticket_fields person # someone adds each one and can remove it; a project keeps at most 50
+ticket_field_values one-per # one per ticket and field
 ticket_views person # someone adds each one and can delete or archive it
 tool_approvals kept # one per call a person was asked to allow
 topology one-per # one per environment name

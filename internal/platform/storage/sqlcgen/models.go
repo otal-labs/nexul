@@ -2369,6 +2369,22 @@ type TicketEvidence struct {
 	ClassifiedByPerson int64
 }
 
+type TicketField struct {
+	ID        string
+	ProjectID string
+	Name      string
+	Kind      string
+	Options   string
+	Removed   int64
+	CreatedAt int64
+}
+
+type TicketFieldValue struct {
+	TicketID string
+	FieldID  string
+	Value    string
+}
+
 type TicketLabel struct {
 	TicketID string
 	Label    string

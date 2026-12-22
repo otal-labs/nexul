@@ -551,9 +551,9 @@ POST /api/projects/{id}/tickets/{ticketID} tool ticket_update
 GET /api/projects/{projectID}/people legacy
 GET /api/releases tool project_get
 POST /api/releases tool release_update
+DELETE /api/releases/{id} tool release_update
 GET /api/releases/{id} legacy
 PATCH /api/releases/{id} tool release_update
-DELETE /api/releases/{id} tool release_update
 POST /api/releases/{id}/notes tool release_update
 GET /api/releases/{id}/tickets legacy
 GET /api/repos/{owner}/{repo} legacy
@@ -640,6 +640,9 @@ POST /api/templates/reset tool template_update
 DELETE /api/templates/{kind} tool template_update
 GET /api/templates/{kind} tool template_get
 PUT /api/templates/{kind} tool template_update
+GET /api/ticket-fields tool project_get
+POST /api/ticket-fields tool project_update
+PATCH /api/ticket-fields/{id} tool project_update
 GET /api/ticket-types tool project_get
 POST /api/ticket-types tool project_update
 POST /api/ticket-types/reorder tool project_update
@@ -679,6 +682,8 @@ PUT /api/tickets/{id}/claim tool ticket_update
 PATCH /api/tickets/{id}/developer tool ticket_update
 PATCH /api/tickets/{id}/due-date tool ticket_update
 GET /api/tickets/{id}/evidence tool ticket_get
+GET /api/tickets/{id}/fields tool ticket_get
+PATCH /api/tickets/{id}/fields tool ticket_update
 DELETE /api/tickets/{id}/found-in tool ticket_update
 PUT /api/tickets/{id}/found-in legacy
 GET /api/tickets/{id}/history tool ticket_get

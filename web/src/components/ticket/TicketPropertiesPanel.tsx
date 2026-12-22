@@ -6,6 +6,7 @@ import { microheaderClass } from "@/components/Microheader";
 import { TicketCategoryRow } from "@/components/ticket/TicketCategoryRow";
 import { TicketClaimRow } from "@/components/ticket/TicketClaimRow";
 import { TicketDueRow } from "@/components/ticket/TicketDueRow";
+import { TicketFieldRows } from "@/components/ticket/TicketFieldRows";
 import { TicketLabelsRow } from "@/components/ticket/TicketLabelsRow";
 import { TicketPersonRow } from "@/components/ticket/TicketPersonRow";
 import { TicketPriorityRow } from "@/components/ticket/TicketPriorityRow";
@@ -49,6 +50,7 @@ export const TicketPropertiesPanel = ({
         <TicketCategoryRow ticket={ticket} />
         <TicketTypeRow ticket={ticket} onSetType={onSetType} />
         <TicketReleaseRow ticket={ticket} />
+        <TicketFieldRows ticket={ticket} />
       </div>
     </section>
     {children}

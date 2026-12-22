@@ -349,8 +349,8 @@ PUT /api/projects/{id}/status-page/incidents/{incident_id} live stack.status_pag
 PUT /api/projects/{id}/tests-location gap the project's settings keep its old repositories, tests answer or switch
 POST /api/projects/{id}/tickets/{ticketID} live ticket.project_changed
 POST /api/releases live release.created
-PATCH /api/releases/{id} live release.shipped release.updated
 DELETE /api/releases/{id} live release.deleted
+PATCH /api/releases/{id} live release.shipped release.updated
 POST /api/releases/{id}/notes live release.updated
 DELETE /api/repositories/installations/{account}/workspaces/{workspaceID} live repository.installation.unassigned
 PUT /api/repositories/installations/{account}/workspaces/{workspaceID} live repository.installation.assigned
@@ -395,6 +395,8 @@ POST /api/templates/delete live instance_template.updated
 POST /api/templates/reset live instance_template.updated
 DELETE /api/templates/{kind} live instance_template.updated
 PUT /api/templates/{kind} live instance_template.updated
+POST /api/ticket-fields live ticket_field.changed
+PATCH /api/ticket-fields/{id} live ticket_field.changed
 POST /api/ticket-types live ticket_type.created
 POST /api/ticket-types/reorder live ticket_type.reordered
 DELETE /api/ticket-types/{id} live ticket_type.deleted
@@ -421,6 +423,7 @@ DELETE /api/tickets/{id}/claim live ticket.claim_released
 PUT /api/tickets/{id}/claim live ticket.claimed
 PATCH /api/tickets/{id}/developer live ticket.developer_changed
 PATCH /api/tickets/{id}/due-date live ticket.due_date_changed
+PATCH /api/tickets/{id}/fields live ticket.field_changed
 DELETE /api/tickets/{id}/found-in live ticket.link_deleted
 PUT /api/tickets/{id}/found-in live ticket.link_created ticket.link_deleted
 POST /api/tickets/{id}/labels live ticket.labels_changed
