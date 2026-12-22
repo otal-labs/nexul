@@ -420,7 +420,7 @@ func (r ticketRepo) UpdateStatus(_ context.Context, id string, status tickets.St
 	return r.edit(id, func(t *tickets.Ticket) { t.Status = status })
 }
 
-func (r ticketRepo) SetPosition(_ context.Context, id string, position int) error {
+func (r ticketRepo) SetPosition(_ context.Context, id string, position int, _ time.Time, _ func(tickets.Cell) eventbus.OutboxEvent) error {
 	return r.edit(id, func(t *tickets.Ticket) { t.Position = position })
 }
 
@@ -733,7 +733,7 @@ func (r projectRepo) List(_ context.Context, workspaceID string) ([]*workspace.P
 	return r.w.projects.where(func(p *workspace.Project) bool { return p.WorkspaceID == workspaceID }), nil
 }
 
-func (r projectRepo) Update(_ context.Context, p *workspace.Project) error {
+func (r projectRepo) Update(_ context.Context, p *workspace.Project, _ ...eventbus.OutboxEvent) error {
 	return r.w.projects.put(p)
 }
 
@@ -877,7 +877,7 @@ func (r categoryRepo) Delete(_ context.Context, id string, _ ...eventbus.OutboxE
 	return r.w.categories.remove(id)
 }
 
-func (r categoryRepo) Reorder(_ context.Context, _ string, ids []string) error {
+func (r categoryRepo) Reorder(_ context.Context, _ string, ids []string, _ ...eventbus.OutboxEvent) error {
 	return r.w.categories.reorder(ids)
 }
 

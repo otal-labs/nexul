@@ -319,6 +319,7 @@ skipped and lint errors do not.
 | No goroutine outlives a package's tests | `goleak.VerifyTestMain` in each goroutine-owning package's `main_test.go` |
 | The web shell loads no page, editor, canvas, voice or shader | `web/src/pageChunks.test.tsx` |
 | A gated page's chunk loads only for a viewer who may open it | the gated page chunks cases in `web/src/RouterPermissions.test.tsx` |
+| Every writing route names the live frame it sends, says why none is needed, or is a counted gap that no new route may add | `TestLiveWrites_EveryWritingRouteNamesAFrameOrSaysWhyNot` over `server/cmd/testdata/live_writes.txt`, and `make live-writes` |
 | An open board and thread end like a fresh read, whatever order live frames and answers arrive in | `web/src/hooks/liveFrames.property.test.tsx` |
 | Requests one live frame or one phone session sends | `web/src/hooks/liveRequests.test.tsx`, `native/src/hooks/requestCounts.test.tsx` |
 | `client-core/` lint, tests and coverage | the web job: `bun run lint` covers the folder, and vitest runs its tests and counts its code toward the 80% gate; each app's typecheck compiles what it imports |

@@ -62,6 +62,7 @@ func TestLabels_PublishWhatChanged(t *testing.T) {
 	added := evts[0].Payload.(LabelsChangedEvent)
 	assert.Equal(t, []string{"bug"}, added.Added)
 	assert.Equal(t, []string{"bug"}, added.Ticket.Labels)
+	assert.Equal(t, created.UpdatedAt, added.Ticket.UpdatedAt, "a label leaves the row's updated_at, so the event must not claim a newer one")
 	removed := evts[1].Payload.(LabelsChangedEvent)
 	assert.Equal(t, []string{"bug"}, removed.Removed)
 	assert.Empty(t, removed.Ticket.Labels)

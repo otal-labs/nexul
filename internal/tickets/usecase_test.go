@@ -563,7 +563,7 @@ func (f *fakeRepo) UpdateDoc(_ context.Context, id, docID string, _ []Change, ev
 	return nil
 }
 
-func (f *fakeRepo) SetPosition(_ context.Context, id string, position int) error {
+func (f *fakeRepo) SetPosition(_ context.Context, id string, position int, _ time.Time, moved func(Cell) eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.positionErr != nil {
@@ -574,6 +574,7 @@ func (f *fakeRepo) SetPosition(_ context.Context, id string, position int) error
 		return apperrs.ErrNotFound
 	}
 	t.Position = position
+	f.events = append(f.events, moved(Cell{ProjectID: t.ProjectID, Status: t.Status, CategoryID: t.CategoryID}))
 	return nil
 }
 

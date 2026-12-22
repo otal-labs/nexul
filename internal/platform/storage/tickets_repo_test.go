@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sync"
 	"testing"
@@ -11,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
@@ -389,6 +392,41 @@ func TestTicketsRepo_ListByProjectWithoutBody_ReturnsEmptyBodiesAndNeverSelectsT
 	assert.NotContains(t, texts[0], "tickets.body", "the ticket read leaves the body column unread")
 }
 
+// positionMoved is the event a reorder of id publishes, one per call.
+func positionMoved(id string) func(tickets.Cell) eventbus.OutboxEvent {
+	return func(at tickets.Cell) eventbus.OutboxEvent {
+		return eventbus.OutboxEvent{ID: ids.New(), Topic: tickets.TopicPositionChanged, Payload: tickets.PositionChangedEvent{TicketID: id, ProjectID: at.ProjectID, Status: at.Status, CategoryID: at.CategoryID}}
+	}
+}
+
+// A ticket that changed column since the caller read it is announced where the write found it, and a refused write announces nothing.
+func TestTicketsRepo_SetPosition_PublishesThePlaceTheWriteFound(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-1", "Backend", 0)))
+	require.NoError(t, s.Categories.Create(ctx, newTestCategory("c-1", "p-1", "Sprint 1", 0)))
+	created := inFirstColumn(t, s, &tickets.Ticket{ID: "t-1", ProjectID: "p-1", Title: "Login", Status: "open", CategoryID: "c-1", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	require.NoError(t, s.Tickets.Create(ctx, created))
+	require.ErrorIs(t, s.Tickets.SetPosition(ctx, "gone", 1, time.Now(), positionMoved("gone")), apperrs.ErrNotFound)
+	require.NoError(t, s.Tickets.SetPosition(ctx, "t-1", 3, time.Now(), positionMoved("t-1")))
+
+	var payloads []string
+	rows, err := s.db.QueryContext(ctx, `SELECT payload FROM outbox WHERE topic = ?`, tickets.TopicPositionChanged)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, rows.Close()) }()
+	for rows.Next() {
+		var p string
+		require.NoError(t, rows.Scan(&p))
+		payloads = append(payloads, p)
+	}
+	require.NoError(t, rows.Err())
+	require.Len(t, payloads, 1)
+	var got tickets.PositionChangedEvent
+	require.NoError(t, json.Unmarshal([]byte(payloads[0]), &got))
+	assert.Equal(t, tickets.Cell{ProjectID: "p-1", Status: created.Status, CategoryID: "c-1"}, tickets.Cell{ProjectID: got.ProjectID, Status: got.Status, CategoryID: got.CategoryID})
+}
+
 // Two people reorder one column from the same view; the web sends one position call per card, so their calls interleave.
 func TestTicketsRepo_SetPosition_InterleavedReordersKeepPositionsUnique(t *testing.T) {
 	t.Parallel()
@@ -403,7 +441,7 @@ func TestTicketsRepo_SetPosition_InterleavedReordersKeepPositionsUnique(t *testi
 		pos int
 	}{{"c", 0}, {"b", 0}, {"a", 1}, {"c", 1}, {"b", 2}, {"a", 2}}
 	for _, c := range calls {
-		require.NoError(t, s.Tickets.SetPosition(ctx, c.id, c.pos))
+		require.NoError(t, s.Tickets.SetPosition(ctx, c.id, c.pos, time.Now(), positionMoved(c.id)))
 	}
 	seen := map[int]string{}
 	for _, id := range []string{"a", "b", "c"} {

@@ -29,6 +29,7 @@ export interface EventPayloads {
   "calendar.feed_changed": { "user_id": string; "on": boolean; };
   "category.created": { "category": { "id": string; "project_id": string; "name": string; "position": number; "color": string; "starts_on": string; "ends_on": string; "created_at": string; "updated_at": string; }; };
   "category.deleted": { "category": { "id": string; "project_id": string; "name": string; "position": number; "color": string; "starts_on": string; "ends_on": string; "created_at": string; "updated_at": string; }; };
+  "category.reordered": { "project_id": string; "category_ids": string[]; "actor_id"?: string; };
   "category.updated": { "category": { "id": string; "project_id": string; "name": string; "position": number; "color": string; "starts_on": string; "ends_on": string; "created_at": string; "updated_at": string; }; };
   "chat.bot_message.posted": { "workspace_id": string; "conversation_id": string; "message_id": string; "bot_id": string; "bot_name": string; "author_name": string; "content": string; "embeds"?: unknown[]; "posted_at": string; "members_only"?: boolean; };
   "chat.conversation.created": { "conversation": { "id": string; "workspace_id": string; "kind": string; "name"?: string; "ticket_id"?: string; "doc_id"?: string; "doc_title"?: string; "project_id"?: string; "stack_id"?: string; "parent_message_id"?: string; "created_by": string; "created_at": string; "updated_at": string; "general"?: boolean; "private": boolean; "participant_ids"?: string[]; }; "members_only"?: boolean; };
@@ -191,6 +192,7 @@ export interface EventPayloads {
   "play.updated": { "play": { "id": string; "workspace_id": string; "label": string; "type": string; "description": string; "instructions": string; "enabled": boolean; "show_when_stage": null | string; "excluded_project_ids": string[]; "repository": "app" | "tests"; "needs": string[]; "toolset": "full" | "read_only" | "tickets_docs"; "inputs": ({ "name": string; "type": "text" | "number" | "choice" | "boolean"; "required"?: boolean; "default"?: string; "options"?: string[]; })[]; "builtin_key": string; "created_by": string; "created_at": string; "updated_at": string; }; };
   "project.mail_address_changed": { "project_id": string; "on": boolean; "actor_id": string; };
   "project.setup_changed": { "project_id": string; "workspace_id": string; "setup": { "stack_id"?: string; "env_keys"?: string[]; "finished": boolean; "steps": Record<string, string>; }; };
+  "project.updated": { "project_id": string; "workspace_id": string; "name": string; "icon": string; "updated_at": string; "actor_id"?: string; };
   "release.created": { "release": { "id": string; "project_id": string; "name": string; "date": string; "state": "planned" | "shipped"; "notes_doc_id": string; "archived": boolean; "created_by": string; "created_at": string; "updated_at": string; }; "ticket_id"?: string; "actor_id"?: string; };
   "release.shipped": { "release": { "id": string; "project_id": string; "name": string; "date": string; "state": "planned" | "shipped"; "notes_doc_id": string; "archived": boolean; "created_by": string; "created_at": string; "updated_at": string; }; "ticket_id"?: string; "actor_id"?: string; };
   "release.updated": { "release": { "id": string; "project_id": string; "name": string; "date": string; "state": "planned" | "shipped"; "notes_doc_id": string; "archived": boolean; "created_by": string; "created_at": string; "updated_at": string; }; "ticket_id"?: string; "actor_id"?: string; };
@@ -252,6 +254,7 @@ export interface EventPayloads {
   "ticket.merge_dismissed": { "ticket_id": string; "into_id": string; "project_id": string; "actor": { "kind": "user" | "user:mcp" | "automation" | "play" | "play:mcp"; "automation_id"?: string; "automation_name"?: string; "play_label"?: string; "trail_id"?: string; "user_id"?: string; }; };
   "ticket.merge_proposed": { "ticket_id": string; "into_id": string; "project_id": string; "actor": { "kind": "user" | "user:mcp" | "automation" | "play" | "play:mcp"; "automation_id"?: string; "automation_name"?: string; "play_label"?: string; "trail_id"?: string; "user_id"?: string; }; };
   "ticket.merged": { "ticket_id": string; "into_id": string; "project_id": string; "actor": { "kind": "user" | "user:mcp" | "automation" | "play" | "play:mcp"; "automation_id"?: string; "automation_name"?: string; "play_label"?: string; "trail_id"?: string; "user_id"?: string; }; };
+  "ticket.position_changed": { "ticket_id": string; "project_id": string; "status": string; "category_id": string; "position": number; "updated_at": string; "actor"?: { "kind": "user" | "user:mcp" | "automation" | "play" | "play:mcp"; "automation_id"?: string; "automation_name"?: string; "play_label"?: string; "trail_id"?: string; "user_id"?: string; }; };
   "ticket.project_changed": { "ticket_id": string; "project_id": string; "previous_project_id": string; };
   "ticket.review_posted": { "review": { "ticket_id": string; "owner": string; "repo": string; "number": number; "head_sha": string; "html_url": string; "reviewer_id": string; "created_at": string; }; "project_id": string; };
   "ticket.status_changed": { "ticket": { "id": string; "project_id": string; "category_id": string; "type_id": string; "title": string; "body": string; "status": string; "position": number; "number": number; "doc_id": string; "developer": string; "developer_id": string; "tester": string; "tester_id": string; "reporter": { "kind": "user" | "user:mcp" | "automation" | "github" | "import" | "email" | "public" | "form"; "login"?: string; "automation_id"?: string; "automation_name"?: string; "source"?: string; }; "due_on": string; "priority": "" | "urgent" | "high" | "normal" | "low"; "created_at": string; "updated_at": string; "finished_at"?: string; "labels": string[]; "claim"?: { "by": string; "until"?: string; }; "assignee": string; }; "from": string; "to": string; "actor"?: { "kind": "user" | "user:mcp" | "automation" | "play" | "play:mcp"; "automation_id"?: string; "automation_name"?: string; "play_label"?: string; "trail_id"?: string; "user_id"?: string; }; "run_id"?: string; };
@@ -309,6 +312,7 @@ export const TOPICS: Topic[] = [
   "calendar.feed_changed",
   "category.created",
   "category.deleted",
+  "category.reordered",
   "category.updated",
   "chat.bot_message.posted",
   "chat.conversation.created",
@@ -471,6 +475,7 @@ export const TOPICS: Topic[] = [
   "play.updated",
   "project.mail_address_changed",
   "project.setup_changed",
+  "project.updated",
   "release.created",
   "release.shipped",
   "release.updated",
@@ -532,6 +537,7 @@ export const TOPICS: Topic[] = [
   "ticket.merge_dismissed",
   "ticket.merge_proposed",
   "ticket.merged",
+  "ticket.position_changed",
   "ticket.project_changed",
   "ticket.review_posted",
   "ticket.status_changed",
@@ -587,6 +593,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "calendar.feed_changed": {"user_id":"fixture-user_id","on":false},
   "category.created": {"category":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"color":"fixture-color","starts_on":"fixture-starts_on","ends_on":"fixture-ends_on","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
   "category.deleted": {"category":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"color":"fixture-color","starts_on":"fixture-starts_on","ends_on":"fixture-ends_on","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
+  "category.reordered": {"project_id":"fixture-project_id","category_ids":["fixture-category_ids"],"actor_id":"fixture-actor_id"},
   "category.updated": {"category":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","position":1,"color":"fixture-color","starts_on":"fixture-starts_on","ends_on":"fixture-ends_on","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
   "chat.bot_message.posted": {"workspace_id":"fixture-workspace_id","conversation_id":"fixture-conversation_id","message_id":"fixture-message_id","bot_id":"fixture-bot_id","bot_name":"fixture-bot_name","author_name":"fixture-author_name","content":"fixture-content","embeds":[],"posted_at":"2026-01-01T00:00:00Z","members_only":false},
   "chat.conversation.created": {"conversation":{"id":"fixture-id","workspace_id":"fixture-workspace_id","kind":"fixture-kind","name":"fixture-name","ticket_id":"fixture-ticket_id","doc_id":"fixture-doc_id","doc_title":"fixture-doc_title","project_id":"fixture-project_id","stack_id":"fixture-stack_id","parent_message_id":"fixture-parent_message_id","created_by":"fixture-created_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","general":false,"private":false,"participant_ids":["fixture-participant_ids"]},"members_only":false},
@@ -749,6 +756,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "play.updated": {"play":{"id":"fixture-id","workspace_id":"fixture-workspace_id","label":"fixture-label","type":"fixture-type","description":"fixture-description","instructions":"fixture-instructions","enabled":false,"show_when_stage":"fixture-show_when_stage","excluded_project_ids":["fixture-excluded_project_ids"],"repository":"app","needs":["fixture-needs"],"toolset":"full","inputs":[{"name":"fixture-name","type":"text","required":false,"default":"fixture-default","options":["fixture-options"]}],"builtin_key":"fixture-builtin_key","created_by":"fixture-created_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
   "project.mail_address_changed": {"project_id":"fixture-project_id","on":false,"actor_id":"fixture-actor_id"},
   "project.setup_changed": {"project_id":"fixture-project_id","workspace_id":"fixture-workspace_id","setup":{"stack_id":"fixture-stack_id","env_keys":["fixture-env_keys"],"finished":false,"steps":{}}},
+  "project.updated": {"project_id":"fixture-project_id","workspace_id":"fixture-workspace_id","name":"fixture-name","icon":"fixture-icon","updated_at":"2026-01-01T00:00:00Z","actor_id":"fixture-actor_id"},
   "release.created": {"release":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","date":"fixture-date","state":"planned","notes_doc_id":"fixture-notes_doc_id","archived":false,"created_by":"fixture-created_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"ticket_id":"fixture-ticket_id","actor_id":"fixture-actor_id"},
   "release.shipped": {"release":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","date":"fixture-date","state":"planned","notes_doc_id":"fixture-notes_doc_id","archived":false,"created_by":"fixture-created_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"ticket_id":"fixture-ticket_id","actor_id":"fixture-actor_id"},
   "release.updated": {"release":{"id":"fixture-id","project_id":"fixture-project_id","name":"fixture-name","date":"fixture-date","state":"planned","notes_doc_id":"fixture-notes_doc_id","archived":false,"created_by":"fixture-created_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},"ticket_id":"fixture-ticket_id","actor_id":"fixture-actor_id"},
@@ -810,6 +818,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "ticket.merge_dismissed": {"ticket_id":"fixture-ticket_id","into_id":"fixture-into_id","project_id":"fixture-project_id","actor":{"kind":"user","automation_id":"fixture-automation_id","automation_name":"fixture-automation_name","play_label":"fixture-play_label","trail_id":"fixture-trail_id","user_id":"fixture-user_id"}},
   "ticket.merge_proposed": {"ticket_id":"fixture-ticket_id","into_id":"fixture-into_id","project_id":"fixture-project_id","actor":{"kind":"user","automation_id":"fixture-automation_id","automation_name":"fixture-automation_name","play_label":"fixture-play_label","trail_id":"fixture-trail_id","user_id":"fixture-user_id"}},
   "ticket.merged": {"ticket_id":"fixture-ticket_id","into_id":"fixture-into_id","project_id":"fixture-project_id","actor":{"kind":"user","automation_id":"fixture-automation_id","automation_name":"fixture-automation_name","play_label":"fixture-play_label","trail_id":"fixture-trail_id","user_id":"fixture-user_id"}},
+  "ticket.position_changed": {"ticket_id":"fixture-ticket_id","project_id":"fixture-project_id","status":"fixture-status","category_id":"fixture-category_id","position":1,"updated_at":"2026-01-01T00:00:00Z","actor":{"kind":"user","automation_id":"fixture-automation_id","automation_name":"fixture-automation_name","play_label":"fixture-play_label","trail_id":"fixture-trail_id","user_id":"fixture-user_id"}},
   "ticket.project_changed": {"ticket_id":"fixture-ticket_id","project_id":"fixture-project_id","previous_project_id":"fixture-previous_project_id"},
   "ticket.review_posted": {"review":{"ticket_id":"fixture-ticket_id","owner":"fixture-owner","repo":"fixture-repo","number":1,"head_sha":"fixture-head_sha","html_url":"fixture-html_url","reviewer_id":"fixture-reviewer_id","created_at":"2026-01-01T00:00:00Z"},"project_id":"fixture-project_id"},
   "ticket.status_changed": {"ticket":{"id":"fixture-id","project_id":"fixture-project_id","category_id":"fixture-category_id","type_id":"fixture-type_id","title":"fixture-title","body":"fixture-body","status":"fixture-status","position":1,"number":1,"doc_id":"fixture-doc_id","developer":"fixture-developer","developer_id":"fixture-developer_id","tester":"fixture-tester","tester_id":"fixture-tester_id","reporter":{"kind":"user","login":"fixture-login","automation_id":"fixture-automation_id","automation_name":"fixture-automation_name","source":"fixture-source"},"due_on":"fixture-due_on","priority":"","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:00:00Z","labels":["fixture-labels"],"claim":{"by":"fixture-by","until":"2026-01-01T00:00:00Z"},"assignee":"fixture-assignee"},"from":"fixture-from","to":"fixture-to","actor":{"kind":"user","automation_id":"fixture-automation_id","automation_name":"fixture-automation_name","play_label":"fixture-play_label","trail_id":"fixture-trail_id","user_id":"fixture-user_id"},"run_id":"fixture-run_id"},

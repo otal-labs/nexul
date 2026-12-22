@@ -21,6 +21,7 @@ const categoriesQuery = defineQuery({
     "category.created": { key: (p) => p.category.project_id },
     "category.updated": { key: (p) => p.category.project_id },
     "category.deleted": { key: (p) => p.category.project_id },
+    "category.reordered": { key: (p) => p.project_id },
   },
 });
 

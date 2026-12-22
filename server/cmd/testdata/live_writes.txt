@@ -1,0 +1,467 @@
+# How another open tab, browser or agent's page learns that each writing API route changed something: the web refetches
+# nothing on focus, so a write that sends no live frame stays unseen until the next reconnect. One row per writing route,
+# checked by TestLiveWrites_EveryWritingRouteNamesAFrameOrSaysWhyNot; `make live-writes` adds a new route as `unclassified`.
+#
+#   METHOD /path live <topic>...  a frame the write sends itself; each topic has a rule in liveRules
+#   METHOD /path silent <why>     nothing an open page shows changes, or the frame comes from the work it starts
+#   METHOD /path gap <what>       what stays old on an open page; never added, only closed by an event
+#
+POST /api/agent/conversations/{id}/answer live chat.message.created
+POST /api/agent/conversations/{id}/interrupt silent the turn's own frames show it
+POST /api/agent/conversations/{id}/secret live chat.message.created
+POST /api/agent/conversations/{id}/steer silent the turn's own frames show it
+POST /api/attachments silent an upload: the body or message that names it is what changes
+DELETE /api/attachments/{id} gap an entity's file list keeps a deleted file
+DELETE /api/auth/accounts/{id} live account.removed
+PATCH /api/auth/accounts/{id} live account.disabled account.reactivated account.restored
+POST /api/auth/accounts/{id}/disable live account.disabled
+POST /api/auth/accounts/{id}/reactivate live account.reactivated
+POST /api/auth/accounts/{id}/restore live account.restored
+POST /api/auth/approvals/{id}/approve live approval.decided
+POST /api/auth/approvals/{id}/deny live approval.decided
+POST /api/auth/bootstrap live session.created
+POST /api/auth/bootstrap/verify live session.created
+POST /api/auth/connect-codes silent answers with a one-time code, ticket or link and stores nothing a page lists
+POST /api/auth/connect-codes/exchange live session.created
+POST /api/auth/connection-token silent answers with a one-time code, ticket or link and stores nothing a page lists
+DELETE /api/auth/github-link gap the person's other tabs keep the old account settings
+POST /api/auth/identities/link silent answers with a one-time code, ticket or link and stores nothing a page lists
+DELETE /api/auth/identities/{provider} gap the person's other tabs keep the old account settings
+POST /api/auth/members gap the list of who may sign in keeps the old entry
+DELETE /api/auth/members/{login} gap the list of who may sign in keeps the old entry
+POST /api/auth/oauth/authorize silent answers with a one-time code, ticket or link and stores nothing a page lists
+POST /api/auth/onboarding/owner live play.created
+POST /api/auth/onboarding/profile silent the person's own first sign-in steps, on the one tab that shows them
+POST /api/auth/passkeys gap the person's other tabs keep the old account settings
+POST /api/auth/passkeys/login/finish live session.created
+POST /api/auth/passkeys/login/start silent answers with a one-time code, ticket or link and stores nothing a page lists
+POST /api/auth/passkeys/start silent answers with a one-time code, ticket or link and stores nothing a page lists
+DELETE /api/auth/passkeys/{id} gap the person's other tabs keep the old account settings
+PATCH /api/auth/passkeys/{id} gap the person's other tabs keep the old account settings
+PUT /api/auth/profile live account.profile_updated
+DELETE /api/auth/sessions/current live session.revoked
+PUT /api/auth/sessions/current/push-token silent the device's own push token; no page shows it
+DELETE /api/auth/sessions/others live session.revoked
+DELETE /api/auth/sessions/{id} live session.revoked
+PUT /api/auth/settings gap an open settings page keeps the old values
+PUT /api/auth/settings/oauth/{provider} gap an open settings page keeps the old values
+POST /api/auth/socket-tickets silent answers with a one-time code, ticket or link and stores nothing a page lists
+PUT /api/auth/timezone gap the person's other tabs keep the old account settings
+POST /api/auth/tokens live personal_access_token.minted
+DELETE /api/auth/tokens/{id} live personal_access_token.revoked
+PATCH /api/auth/tokens/{id} gap the person's other tabs keep the old account settings
+POST /api/auth/tokens/{id}/deny-waiting live approval.decided
+POST /api/automation-hosts/enroll gap the automations pages keep the old automation, version, secret or host
+POST /api/automation-hosts/enrollments gap the automations pages keep the old automation, version, secret or host
+POST /api/automation-hosts/self/logs silent a report from a browser, a host or a service; the pages read it when opened
+POST /api/automation-hosts/self/managers silent a report from a browser, a host or a service; the pages read it when opened
+POST /api/automation-hosts/self/remove gap the automations pages keep the old automation, version, secret or host
+DELETE /api/automation-hosts/{id} gap the automations pages keep the old automation, version, secret or host
+DELETE /api/automation-secrets/{name} gap the automations pages keep the old automation, version, secret or host
+PUT /api/automation-secrets/{name} gap the automations pages keep the old automation, version, secret or host
+POST /api/automations gap the automations pages keep the old automation, version, secret or host
+DELETE /api/automations/{id} gap the automations pages keep the old automation, version, secret or host
+PATCH /api/automations/{id}/config gap the automations pages keep the old automation, version, secret or host
+PATCH /api/automations/{id}/enabled gap the automations pages keep the old automation, version, secret or host
+PATCH /api/automations/{id}/host gap the automations pages keep the old automation, version, secret or host
+DELETE /api/automations/{id}/token gap the automations pages keep the old automation, version, secret or host
+POST /api/automations/{id}/token gap the automations pages keep the old automation, version, secret or host
+POST /api/automations/{id}/versions gap the automations pages keep the old automation, version, secret or host
+POST /api/automations/{id}/versions/{versionID}/merge gap the automations pages keep the old automation, version, secret or host
+POST /api/automations/{id}/versions/{versionID}/rollback gap the automations pages keep the old automation, version, secret or host
+PATCH /api/booking-page gap the person's other tabs keep the old booking page
+POST /api/booking-pages/{slug}/bookings live meeting.created
+POST /api/bookings/{id}/cancel live meeting.cancelled
+POST /api/bookings/{id}/reschedule live meeting.updated
+POST /api/bookings/{id}/view silent a read sent as POST: its input is too long for a query
+DELETE /api/botwebhooks/{id} live botwebhook.deleted
+PATCH /api/botwebhooks/{id} live botwebhook.updated botwebhook.restored
+POST /api/botwebhooks/{id}/{token} live chat.message.created
+POST /api/browser-reports silent a report from a browser, a host or a service; the pages read it when opened
+DELETE /api/calendar-feed live calendar.feed_changed
+PUT /api/calendar-feed live calendar.feed_changed
+POST /api/categories live category.created
+POST /api/categories/reorder live category.reordered
+DELETE /api/categories/tickets/{ticketID} live ticket.category_changed
+DELETE /api/categories/{id} live category.deleted
+PATCH /api/categories/{id} live category.updated
+POST /api/categories/{id}/tickets/{ticketID} live ticket.category_changed
+POST /api/chat/channels live chat.conversation.created
+DELETE /api/chat/conversations/{id} live chat.conversation.deleted
+PATCH /api/chat/conversations/{id} live chat.conversation.updated
+POST /api/chat/conversations/{id}/leave live chat.conversation.members_changed
+POST /api/chat/conversations/{id}/members live chat.conversation.members_changed
+DELETE /api/chat/conversations/{id}/members/{userID} live chat.conversation.members_changed
+POST /api/chat/conversations/{id}/messages live chat.message.created
+PUT /api/chat/conversations/{id}/private live chat.conversation.members_changed
+POST /api/chat/conversations/{id}/read gap the person's other tabs keep the old unread counts
+POST /api/chat/conversations/{id}/scheduled-messages live chat.scheduled_message.changed
+POST /api/chat/dms live chat.conversation.created
+POST /api/chat/docs/{docID}/thread live chat.conversation.created
+DELETE /api/chat/messages/{id} live chat.message.deleted
+PATCH /api/chat/messages/{id} live chat.message.updated
+PUT /api/chat/messages/{id}/ask live chat.message.updated
+PUT /api/chat/messages/{id}/note live chat.message.updated
+PUT /api/chat/messages/{id}/reactions live chat.message.reactions_changed
+PUT /api/chat/messages/{id}/resolved live chat.message.updated
+POST /api/chat/projects/{projectID}/interview-thread live chat.conversation.created
+DELETE /api/chat/scheduled-messages/{id} live chat.scheduled_message.changed
+PATCH /api/chat/scheduled-messages/{id} live chat.scheduled_message.changed
+POST /api/chat/scheduled-messages/{id}/send live chat.message.created chat.scheduled_message.changed
+POST /api/chat/tickets/{ticketID}/thread live chat.conversation.created
+POST /api/chat/voice-channels live chat.conversation.created
+POST /api/ci-reports live ticket.evidence_changed
+PUT /api/connectors/{id}/app-config gap the integrations and connectors pages keep the old connection
+POST /api/connectors/{id}/disconnect gap the integrations and connectors pages keep the old connection
+POST /api/connectors/{id}/manual gap the integrations and connectors pages keep the old connection
+POST /api/connectors/{id}/manual/verify silent a check: it answers whether the values work and saves nothing
+DELETE /api/connectors/{id}/private-key gap the integrations and connectors pages keep the old connection
+PUT /api/connectors/{id}/private-key gap the integrations and connectors pages keep the old connection
+POST /api/connectors/{id}/private-key/verify silent a check: it answers whether the values work and saves nothing
+POST /api/conversations/{id}/botwebhooks live botwebhook.created
+POST /api/crash-reports live ticket.created
+POST /api/deploys gap a new deploy is not in an open history until its first status or log
+POST /api/deploys/{id}/cancel silent asks the runner or worker; what it then does arrives as deploy.updated
+POST /api/deploys/{id}/retry gap a new deploy is not in an open history until its first status or log
+POST /api/dns/exposures live dns.exposure_changed
+DELETE /api/dns/exposures/{exposureID} live dns.exposure_changed
+POST /api/dns/gateways live dns.gateway_changed
+DELETE /api/dns/gateways/{gatewayID} live dns.gateway_changed
+POST /api/dns/instance-proxy live dns.gateway_changed
+POST /api/dns/instance-record live dns.record_changed
+POST /api/dns/reverse-proxy live dns.gateway_changed
+POST /api/dns/service-hostnames live dns.record_changed
+DELETE /api/dns/service-hostnames/{service} live dns.record_changed
+PUT /api/dns/trial-settings live dns.trial_changed
+POST /api/dns/trials/{trialID}/confirm live dns.trial_changed
+POST /api/dns/trials/{trialID}/revert gap a reverted trial shows until it is read again
+POST /api/dns/tunnels live dns.tunnel_changed
+DELETE /api/dns/tunnels/{tunnelID} live dns.tunnel_changed
+POST /api/dns/tunnels/{tunnelID}/agent live service.created service.updated
+POST /api/dns/tunnels/{tunnelID}/rotate live dns.tunnel_changed
+POST /api/dns/tunnels/{tunnelID}/route live dns.tunnel_changed
+POST /api/dns/tunnels/{tunnelID}/verify silent a check: it answers whether the values work and saves nothing
+POST /api/dns/verify silent a check: it answers whether the values work and saves nothing
+POST /api/dns/zones/{zoneID}/records live dns.record_changed
+DELETE /api/dns/zones/{zoneID}/records/{recordID} live dns.record_changed
+PATCH /api/dns/zones/{zoneID}/records/{recordID} live dns.record_changed
+POST /api/docs live doc.created
+POST /api/docs/folders live doc.folder.created
+DELETE /api/docs/folders/{id} live doc.folder.deleted
+PUT /api/docs/folders/{id} live doc.folder.updated
+POST /api/docs/folders/{id}/move live doc.folder.updated
+DELETE /api/docs/folders/{id}/publication live doc.folder.updated
+PUT /api/docs/folders/{id}/publication live doc.folder.updated
+PUT /api/docs/folders/{id}/review live doc.folder.updated
+POST /api/docs/import live doc.created
+DELETE /api/docs/mirror gap the docs mirror's settings and last sync stay old; only a failed push is announced
+PUT /api/docs/mirror gap the docs mirror's settings and last sync stay old; only a failed push is announced
+POST /api/docs/mirror/sync gap the docs mirror's settings and last sync stay old; only a failed push is announced
+DELETE /api/docs/trash/{id} live doc.deleted
+POST /api/docs/trash/{id}/restore live doc.restored
+DELETE /api/docs/{id} live doc.trashed
+PUT /api/docs/{id} live doc.updated
+POST /api/docs/{id}/archive live doc.updated
+POST /api/docs/{id}/change-requests live doc.change_proposed
+POST /api/docs/{id}/change-requests/{requestId}/accept live doc.change_accepted
+POST /api/docs/{id}/change-requests/{requestId}/decline live doc.change_declined
+POST /api/docs/{id}/clarification/close live doc.clarification.closed
+DELETE /api/docs/{id}/clarification/questions/{questionId} live doc.clarification.answer_cleared
+PUT /api/docs/{id}/clarification/questions/{questionId} live doc.clarification.answer_saved
+PUT /api/docs/{id}/clarification/rounds/{round}/anything-else live doc.clarification.anything_else_saved
+POST /api/docs/{id}/clone live doc.created
+POST /api/docs/{id}/lock live doc.updated
+POST /api/docs/{id}/move live doc.moved
+POST /api/docs/{id}/restore live doc.updated
+POST /api/docs/{id}/share-links live doc.share_link.created
+POST /api/docs/{id}/share-links/{linkId}/revoke live doc.share_link.revoked
+POST /api/docs/{id}/unlock live doc.updated
+POST /api/docs/{id}/versions gap an open doc's history does not show the new version
+POST /api/docs/{id}/versions/{version}/restore live doc.updated
+DELETE /api/docs/{id}/watchers/me live doc.watchers.changed
+PUT /api/docs/{id}/watchers/me live doc.watchers.changed
+PATCH /api/email gap an open settings page keeps the old values
+PUT /api/email/preference live mail.preference_changed
+POST /api/email/test silent sends one mail or message; nothing stored that a page shows
+POST /api/email/unsubscribe live mail.preference_changed
+PATCH /api/error-groups/{id} live error.group_updated
+POST /api/exports silent starts the export; its end arrives as export.completed or export.failed
+POST /api/heartbeats/{token} gap the stack's check keeps its old last ping until it fails or recovers
+POST /api/imports live import.progress
+POST /api/imports/uploads silent an upload: the body or message that names it is what changes
+POST /api/imports/{id}/cancel live import.progress
+POST /api/imports/{id}/confirm live import.progress
+POST /api/inbound-email live ticket.created
+DELETE /api/instance/audit live instance.audit_settings_changed
+PUT /api/instance/audit live instance.audit_settings_changed
+POST /api/instance/audit/stream/retry live instance.audit_settings_changed
+POST /api/instance/audit/stream/rotate-secret live instance.audit_settings_changed
+POST /api/instance/audit/stream/test silent a check: it answers whether the values work and saves nothing
+POST /api/instance/backups live instance.backup_started
+DELETE /api/instance/backups/settings live instance.backup_settings_changed
+PUT /api/instance/backups/settings live instance.backup_settings_changed
+POST /api/instance/backups/settings/verify silent a check: it answers whether the values work and saves nothing
+POST /api/instance/backups/{id}/restore live instance.restore_changed
+DELETE /api/instance/branding live instance.branding_changed
+PATCH /api/instance/branding live instance.branding_changed
+DELETE /api/instance/branding/logo live instance.branding_changed
+PUT /api/instance/branding/logo live instance.branding_changed
+DELETE /api/instance/license live instance.license_changed
+PUT /api/instance/license live instance.license_changed
+PUT /api/instance/license/auto-refresh live instance.license_auto_refresh_changed
+PUT /api/instance/play-traces live instance.play_traces_changed
+PUT /api/instance/private-network-targets gap an open settings page keeps the old values
+DELETE /api/instance/saml live instance.saml_changed
+PUT /api/instance/saml live instance.saml_changed
+POST /api/instance/saml/retire live instance.saml_changed
+POST /api/instance/saml/rotate live instance.saml_changed
+POST /api/instance/saml/verify silent a check: it answers whether the values work and saves nothing
+DELETE /api/instance/sso live instance.sso_changed
+PUT /api/instance/sso live instance.sso_changed
+DELETE /api/instance/sso/expected/{account_id} live instance.sso_expected_changed
+PUT /api/instance/sso/expected/{account_id} live instance.sso_expected_changed
+POST /api/instance/sso/move live identity.linked
+POST /api/instance/sso/moves live identity.linked
+POST /api/instance/sso/verify silent a check: it answers whether the values work and saves nothing
+POST /api/instance/upgrade live instance.upgrade_changed
+POST /api/integrations gap the integrations and connectors pages keep the old connection
+DELETE /api/integrations/{id} gap the integrations and connectors pages keep the old connection
+POST /api/integrations/{id}/subscriptions gap the integrations and connectors pages keep the old connection
+DELETE /api/integrations/{id}/subscriptions/{topic} gap the integrations and connectors pages keep the old connection
+POST /api/invitations gap the lists of open invitations stay old
+POST /api/invitations/acceptance live session.created
+POST /api/invitations/oauth live session.created
+POST /api/invitations/preview silent a read sent as POST: its input is too long for a query
+POST /api/invitations/redeem live session.created
+DELETE /api/invitations/{invitationID} gap the lists of open invitations stay old
+POST /api/invitations/{invitationID}/send gap the lists of open invitations stay old
+POST /api/logs silent a report from a browser, a host or a service; the pages read it when opened
+DELETE /api/machines/{id} live machine.deleted
+PATCH /api/machines/{id} gap the machines page keeps the old name or shell switch
+POST /api/machines/{id}/discover silent a check: it answers whether the values work and saves nothing
+POST /api/machines/{id}/import live service.created
+PUT /api/machines/{id}/shell gap the machines page keeps the old name or shell switch
+POST /api/me/welcome/first-run live welcome.progress_changed
+DELETE /api/me/welcome/{step}/skip live welcome.progress_changed
+POST /api/me/welcome/{step}/skip live welcome.progress_changed
+PATCH /api/meetings/{id} live meeting.updated meeting.cancelled meeting.restored
+PUT /api/meetings/{id}/call-notes live meeting.call_notes_saved
+PUT /api/meetings/{id}/reply live meeting.replied
+POST /api/memories live memory.created
+POST /api/memories/interview live memory.created
+PUT /api/memories/interview-answers live interview_answer.saved
+POST /api/memories/interview-answers/clear live interview_answer.cleared
+POST /api/memories/interview-answers/skip live interview_answer.saved
+DELETE /api/memories/interview-drafts/{id} live interview_draft.dismissed
+POST /api/memories/interview-sources live interview_source.added
+DELETE /api/memories/interview-sources/{id} live interview_source.removed
+PATCH /api/memories/interview-sources/{id} live interview_source.changed
+PUT /api/memories/interview-template gap an open settings page keeps the old values
+POST /api/memories/proposals live memory.proposed
+DELETE /api/memories/proposals/{id} live memory_proposal.dismissed
+POST /api/memories/proposals/{id}/accept live memory.created memory_proposal.accepted
+PUT /api/memories/review live memory.review_changed
+DELETE /api/memories/{id} live memory.deleted
+PUT /api/memories/{id} live memory.updated
+POST /api/memories/{id}/clone live memory.created
+POST /api/memories/{id}/discard live memory.updated
+POST /api/memories/{id}/publish live memory.published
+POST /api/memories/{id}/versions/{version}/restore live memory.updated
+POST /api/mentions/resolve silent a read sent as POST: its input is too long for a query
+DELETE /api/notification-destinations/{id} live notification.destination_changed
+PATCH /api/notification-destinations/{id} live notification.destination_changed
+POST /api/notification-destinations/{id}/test gap a destination's last delivery stays old
+POST /api/notifications/read-all gap the person's other tabs keep the old unread counts
+PUT /api/notifications/shipped-digest live notification.shipped_digest_changed
+POST /api/notifications/{id}/read gap the person's other tabs keep the old unread counts
+POST /api/notifications/{id}/unread gap the person's other tabs keep the old unread counts
+POST /api/pairing/commands/{jobID}/cancel silent asks the runner; what it then does arrives as computer.shell_job_changed
+POST /api/pairing/computers gap a computer still being set up is not in the other tabs' list
+POST /api/pairing/computers/enrollments gap a computer still being set up is not in the other tabs' list
+PUT /api/pairing/computers/order gap the person's other tabs keep the old computer order, defaults or project link
+POST /api/pairing/computers/tunnel gap a computer still being set up is not in the other tabs' list
+DELETE /api/pairing/computers/{id} live computer.tunnel_removed
+PATCH /api/pairing/computers/{id} gap the person's other tabs keep the old computer order, defaults or project link
+POST /api/pairing/computers/{id}/commands silent asks the runner; what it then does arrives as computer.shell_job_changed
+POST /api/pairing/computers/{id}/git-identity silent asks the computer; what it then does arrives as computer.facts_changed
+DELETE /api/pairing/computers/{id}/mcp-token live personal_access_token.revoked
+POST /api/pairing/computers/{id}/mcp-token live personal_access_token.minted personal_access_token.revoked
+DELETE /api/pairing/computers/{id}/order gap the person's other tabs keep the old computer order, defaults or project link
+POST /api/pairing/computers/{id}/order gap the person's other tabs keep the old computer order, defaults or project link
+POST /api/pairing/computers/{id}/pair live computer.paired computer.pair_failed
+POST /api/pairing/computers/{id}/projects live computer.facts_changed
+POST /api/pairing/computers/{id}/repair silent asks the computer; what it then does arrives as computer.facts_changed
+POST /api/pairing/computers/{id}/restart silent asks the computer; what it then does arrives as computer.facts_changed
+PUT /api/pairing/computers/{id}/setup/choices gap the person's other tabs keep the old setup choices
+DELETE /api/pairing/computers/{id}/setup/providers/{provider} live computer.setup_confirmed computer.setup_unconfirmed
+POST /api/pairing/computers/{id}/setup/providers/{provider}/retry live computer.setup_turn_changed
+POST /api/pairing/computers/{id}/setup/providers/{provider}/stop silent stops the run; its end arrives as computer.setup_finished
+POST /api/pairing/computers/{id}/setup/runs live computer.setup_turn_changed
+POST /api/pairing/computers/{id}/setup/skills live computer.setup_turn_changed
+POST /api/pairing/computers/{id}/terminals silent the terminal's own stream shows it
+POST /api/pairing/computers/{id}/tools silent asks the computer; what it then does arrives as computer.facts_changed
+PUT /api/pairing/defaults gap the person's other tabs keep the old computer order, defaults or project link
+DELETE /api/pairing/projects/{id} gap the person's other tabs keep the old computer order, defaults or project link
+PUT /api/pairing/projects/{id} gap the person's other tabs keep the old computer order, defaults or project link
+PUT /api/permissions live access.grant.changed
+POST /api/plays/breakers/{breakerID}/reset live auto_play.breaker_reset
+PATCH /api/plays/caps live auto_play.caps_updated
+POST /api/plays/decisions-check live play.run
+POST /api/plays/dry-run silent a check: it answers whether the values work and saves nothing
+POST /api/plays/queue live play.queued
+POST /api/plays/queue/{itemID}/cancel live play.queue_updated
+PATCH /api/plays/runs/{trailID} live play.run
+POST /api/plays/runs/{trailID}/answer live play.run
+POST /api/plays/runs/{trailID}/continue live play.run
+POST /api/plays/runs/{trailID}/steer live play.run
+POST /api/plays/runs/{trailID}/stop live play.run
+POST /api/plays/{id}/assign live play.queued
+POST /api/plays/{id}/run live play.run
+POST /api/plays/{id}/versions/{n}/restore live play.updated
+POST /api/projects gap the sidebar keeps the old list of projects or their order
+POST /api/projects/reorder gap the sidebar keeps the old list of projects or their order
+DELETE /api/projects/repos/{owner}/{name} gap the project's settings keep its old repositories, tests answer or switch
+DELETE /api/projects/{id} gap the sidebar keeps the old list of projects or their order
+PATCH /api/projects/{id} live project.updated
+PUT /api/projects/{id}/ci-reports gap the project's settings keep its old repositories, tests answer or switch
+PUT /api/projects/{id}/feedback-board live ticket.feedback_changed
+PUT /api/projects/{id}/feedback-board/requests/{request_id} live ticket.feedback_changed
+POST /api/projects/{id}/feedback-board/requests/{request_id}/ticket live ticket.feedback_changed ticket.created
+PUT /api/projects/{id}/intake-form live ticket.intake_form_changed
+PUT /api/projects/{id}/issue-sync gap the project's settings keep its old repositories, tests answer or switch
+PUT /api/projects/{id}/mail-address live project.mail_address_changed
+POST /api/projects/{id}/prefix gap the project's keys show without its new prefix
+POST /api/projects/{id}/repos gap the project's settings keep its old repositories, tests answer or switch
+DELETE /api/projects/{id}/secret-findings/{finding}/dismiss live secret_scan.changed
+POST /api/projects/{id}/secret-findings/{finding}/dismiss live secret_scan.changed
+PUT /api/projects/{id}/secret-scans live secret_scan.changed
+PUT /api/projects/{id}/setup live project.setup_changed
+PUT /api/projects/{id}/status-page live stack.status_page_changed
+PUT /api/projects/{id}/status-page/incidents/{incident_id} live stack.status_page_changed
+PUT /api/projects/{id}/tests-location gap the project's settings keep its old repositories, tests answer or switch
+POST /api/projects/{id}/tickets/{ticketID} live ticket.project_changed
+POST /api/releases live release.created
+PATCH /api/releases/{id} live release.shipped release.updated
+POST /api/releases/{id}/notes live release.updated
+DELETE /api/repositories/installations/{account}/workspaces/{workspaceID} live repository.installation.unassigned
+PUT /api/repositories/installations/{account}/workspaces/{workspaceID} live repository.installation.assigned
+POST /api/repositories/scan silent a check: it answers whether the values work and saves nothing
+POST /api/runners/commands/{jobID}/cancel silent asks the runner; what it then does arrives as runner.shell_job_changed
+POST /api/runners/enroll live runner.personal_changed
+POST /api/runners/enrollments gap the enrollment codes waiting stay old
+DELETE /api/runners/enrollments/{id} gap the enrollment codes waiting stay old
+POST /api/runners/self/remove live runner.disconnected runner.personal_changed
+DELETE /api/runners/{id} live runner.disconnected runner.personal_changed
+POST /api/runners/{id}/commands silent asks the runner; what it then does arrives as runner.shell_job_changed
+POST /api/runners/{id}/terminals silent the terminal's own stream shows it
+POST /api/setup/github-app/callback silent the person's own first sign-in steps, on the one tab that shows them
+POST /api/setup/github-app/start silent answers with a one-time code, ticket or link and stores nothing a page lists
+PUT /api/setup/instance-url silent the person's own first sign-in steps, on the one tab that shows them
+POST /api/setup/unlock live session.created
+POST /api/stacks live service.created
+DELETE /api/stacks/{id} live service.deleted
+PATCH /api/stacks/{id} live service.updated
+POST /api/stacks/{id}/checks live stack.checks_changed
+DELETE /api/stacks/{id}/checks/{check_id} live stack.checks_changed
+PATCH /api/stacks/{id}/checks/{check_id} live stack.checks_changed
+DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement live stack.episode_unacknowledged
+PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement live stack.episode_acknowledged
+POST /api/stacks/{id}/episodes/{episode_id}/retrospective live stack.episode_retrospective_written
+PUT /api/stacks/{id}/errors live error.group_updated
+PUT /api/stacks/{id}/ownership live stack.ownership_changed
+POST /api/stacks/{id}/rollback gap a new deploy is not in an open history until its first status or log
+DELETE /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
+PUT /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
+DELETE /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch
+PUT /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch
+POST /api/statuses live status.created
+POST /api/statuses/reorder gap the board keeps the old order of columns or types
+DELETE /api/statuses/{id} live status.deleted
+PATCH /api/statuses/{id} live status.updated
+POST /api/templates/clone live instance_template.updated
+POST /api/templates/delete live instance_template.updated
+POST /api/templates/reset live instance_template.updated
+DELETE /api/templates/{kind} live instance_template.updated
+PUT /api/templates/{kind} live instance_template.updated
+POST /api/ticket-types live ticket_type.created
+POST /api/ticket-types/reorder gap the board keeps the old order of columns or types
+DELETE /api/ticket-types/{id} live ticket_type.deleted
+PATCH /api/ticket-types/{id} live ticket_type.updated
+PUT /api/ticket-types/{id}/done-checklist live ticket_type.updated
+PUT /api/ticket-types/{id}/template live ticket_type.updated
+POST /api/ticket-views gap the board's saved views stay old
+DELETE /api/ticket-views/{id} gap the board's saved views stay old
+PATCH /api/ticket-views/{id} gap the board's saved views stay old
+POST /api/tickets live ticket.created
+POST /api/tickets/dev-status silent a read sent as POST: its input is too long for a query
+POST /api/tickets/doc-feedback live ticket.created chat.message.created
+POST /api/tickets/from-message live ticket.created chat.message.updated
+POST /api/tickets/labels/colors gap labels keep their old color
+DELETE /api/tickets/labels/colors/{label} gap labels keep their old color
+PUT /api/tickets/labels/{label}/color gap labels keep their old color
+DELETE /api/tickets/{id} live ticket.deleted
+PATCH /api/tickets/{id} live ticket.updated
+POST /api/tickets/{id}/blocked-by live ticket.link_created
+DELETE /api/tickets/{id}/blocked-by/{blockerId} live ticket.link_deleted
+DELETE /api/tickets/{id}/branches gap the ticket's Development section keeps its old branches
+POST /api/tickets/{id}/branches gap the ticket's Development section keeps its old branches
+DELETE /api/tickets/{id}/claim live ticket.claim_released
+PUT /api/tickets/{id}/claim live ticket.claimed
+PATCH /api/tickets/{id}/developer live ticket.developer_changed
+PATCH /api/tickets/{id}/due-date live ticket.due_date_changed
+DELETE /api/tickets/{id}/found-in live ticket.link_deleted
+PUT /api/tickets/{id}/found-in live ticket.link_created ticket.link_deleted
+POST /api/tickets/{id}/labels live ticket.labels_changed
+DELETE /api/tickets/{id}/labels/{label} live ticket.labels_changed
+DELETE /api/tickets/{id}/merge live ticket.unmerged
+POST /api/tickets/{id}/merge live ticket.merge_proposed ticket.merged
+DELETE /api/tickets/{id}/merge-proposal live ticket.merge_dismissed
+DELETE /api/tickets/{id}/parent live ticket.link_deleted
+PUT /api/tickets/{id}/parent live ticket.link_created ticket.link_deleted
+PATCH /api/tickets/{id}/position live ticket.position_changed
+PATCH /api/tickets/{id}/priority live ticket.updated
+DELETE /api/tickets/{id}/prs live ticket.evidence_changed
+POST /api/tickets/{id}/prs live ticket.evidence_changed ticket.finished
+PUT /api/tickets/{id}/release live release.updated
+POST /api/tickets/{id}/reviews gap the ticket's page does not show the new review until it is read again
+PATCH /api/tickets/{id}/source live ticket.updated
+PATCH /api/tickets/{id}/status live ticket.status_changed
+POST /api/tickets/{id}/test/fail live ticket.status_changed
+POST /api/tickets/{id}/test/pass live ticket.status_changed
+PATCH /api/tickets/{id}/tester live ticket.tester_changed
+PUT /api/tickets/{id}/tests/{resultID}/classification live ticket.evidence_changed
+PATCH /api/tickets/{id}/type gap the ticket keeps its old type on an open board
+POST /api/tickets/{id}/versions/{version}/restore live ticket.updated
+PUT /api/topology silent the canvas consumer pushes the topology frame after it
+POST /api/topology/edges silent the canvas consumer pushes the topology frame after it
+DELETE /api/topology/edges/{id} silent the canvas consumer pushes the topology frame after it
+POST /api/topology/nodes silent the canvas consumer pushes the topology frame after it
+DELETE /api/topology/nodes/{id} silent the canvas consumer pushes the topology frame after it
+POST /api/voice/{conversationID}/leave live voice.occupancy.changed
+POST /api/voice/{conversationID}/listen silent answers with a one-time code, ticket or link and stores nothing a page lists
+POST /api/voice/{conversationID}/token live voice.occupancy.changed
+POST /api/workspaces gap the workspace switcher of the person's other tabs does not show it
+PATCH /api/workspaces/{workspaceID} live workspace.updated
+PUT /api/workspaces/{workspaceID}/access live access.grant.changed
+POST /api/workspaces/{workspaceID}/archive live workspace.archived workspace.restored
+DELETE /api/workspaces/{workspaceID}/invites/{login} gap the lists of open invitations stay old
+POST /api/workspaces/{workspaceID}/meetings live meeting.created
+POST /api/workspaces/{workspaceID}/members gap the lists of open invitations stay old
+DELETE /api/workspaces/{workspaceID}/members/{userID} live workspace.member.removed
+PATCH /api/workspaces/{workspaceID}/members/{userID} live workspace.member.updated
+PUT /api/workspaces/{workspaceID}/members/{userID} live workspace.member.added
+POST /api/workspaces/{workspaceID}/members/{userID}/view-as silent a read sent as POST: its input is too long for a query
+PATCH /api/workspaces/{workspaceID}/mention-chip-template live workspace.updated
+POST /api/workspaces/{workspaceID}/notification-destinations live notification.destination_changed
+POST /api/workspaces/{workspaceID}/plays live play.created
+DELETE /api/workspaces/{workspaceID}/plays/{playID} live play.deleted
+PATCH /api/workspaces/{workspaceID}/plays/{playID} live play.updated
+POST /api/workspaces/{workspaceID}/plays/{playID}/auto-plays live auto_play.created
+DELETE /api/workspaces/{workspaceID}/plays/{playID}/auto-plays/{autoPlayID} live auto_play.deleted
+PATCH /api/workspaces/{workspaceID}/plays/{playID}/auto-plays/{autoPlayID} live auto_play.updated
+POST /api/workspaces/{workspaceID}/restore live workspace.archived workspace.restored
+POST /api/workspaces/{workspaceID}/roles gap the roles list does not show the new role
+DELETE /api/workspaces/{workspaceID}/roles/{roleID} live role.updated
+PATCH /api/workspaces/{workspaceID}/roles/{roleID} live role.updated
+POST /api/workspaces/{workspaceID}/roles/{roleID}/clone gap the roles list does not show the new role
+POST /api/{number}/envelope/{$} live error.group_created error.group_updated

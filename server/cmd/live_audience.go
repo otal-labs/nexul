@@ -134,6 +134,8 @@ var liveRules = map[string]liveRule{
 	tickets.TopicTesterChanged:           ticketFrame,
 	tickets.TopicDueDateChanged:          ticketFrame,
 	tickets.TopicFinished:                ticketFrame,
+	tickets.TopicLabelsChanged:           ticketFrame,
+	tickets.TopicPositionChanged:         projectTicketsFrame,
 	tickets.TopicClaimed:                 ticketFrame,
 	tickets.TopicClaimReleased:           ticketFrame,
 	tickets.TopicClaimExpired:            ticketFrame,
@@ -155,6 +157,7 @@ var liveRules = map[string]liveRule{
 	workspace.TopicCategoryCreated:     boardFrame("category"),
 	workspace.TopicCategoryUpdated:     boardFrame("category"),
 	workspace.TopicCategoryDeleted:     boardFrame("category"),
+	workspace.TopicCategoryReordered:   projectFrame,
 	workspace.TopicTicketTypeCreated:   boardFrame("ticket_type"),
 	workspace.TopicTicketTypeUpdated:   boardFrame("ticket_type"),
 	workspace.TopicTicketTypeDeleted:   boardFrame("ticket_type"),
@@ -162,6 +165,7 @@ var liveRules = map[string]liveRule{
 	workspace.TopicStatusUpdated:       boardFrame("status"),
 	workspace.TopicStatusDeleted:       boardFrame("status"),
 	workspace.TopicProjectSetupChanged: projectFrame,
+	workspace.TopicProjectUpdated:      projectFrame,
 	secretscan.TopicFound:              findingsFrame,
 	secretscan.TopicChanged:            repositoriesFrame,
 
@@ -544,10 +548,13 @@ var ticketProjectChangedFrame = perPerson(func(ctx context.Context, a liveAudien
 	return readsIn(p.ProjectID) || readsIn(p.PreviousProjectID)
 })
 
-// ticketDeletedFrame carries the gone ticket's title, which a reader of its project's tickets saw on the board.
-var ticketDeletedFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
+// projectTicketsFrame reaches whoever reads the project's tickets, whose board holds the one the frame names.
+var projectTicketsFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
 	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.TicketsRead) == nil
 })
+
+// ticketDeletedFrame carries the gone ticket's title, which a reader of its project's tickets saw on the board.
+var ticketDeletedFrame = projectTicketsFrame
 
 func readsTicket(a liveAudience, id string) liveCheck {
 	return readsRow(a.tickets.ReadCheck, id)

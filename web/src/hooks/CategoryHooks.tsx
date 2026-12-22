@@ -134,11 +134,13 @@ interface CategoryPayload {
 }
 
 // The instance-wide list and the category's project list are the two that hold it.
-const holders = (category: Category) => [[getCategoriesKey], [getProjectCategoriesKey, category.project_id]];
+const holders = (category: Pick<Category, "project_id">) => [[getCategoriesKey], [getProjectCategoriesKey, category.project_id]];
 
 export const categoryFollower: LiveFollower = {
   "category.created": ({ category }: CategoryPayload, { client }) =>
     Promise.all(holders(category).map((queryKey) => client.invalidateQueries({ queryKey, exact: true }))),
+  "category.reordered": (order: { project_id: string }, { client }) =>
+    Promise.all(holders(order).map((queryKey) => client.invalidateQueries({ queryKey, exact: true }))),
   "category.updated": ({ category }: CategoryPayload, { client }) =>
     Promise.all(holders(category).map((queryKey) => replaceRow(client, queryKey, category))),
   "category.deleted": ({ category }: CategoryPayload, { client }) => holders(category).forEach((queryKey) => dropRow(client, queryKey, category.id)),

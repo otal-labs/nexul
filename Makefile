@@ -92,5 +92,10 @@ migrations-ledger:
 mcp-parity:
 	go test ./server/cmd -run TestMCPParity -update-mcp-parity
 
+# Adds a row for every new writing route to the live-writes ledger as unclassified, for its builder to choose.
+.PHONY: live-writes
+live-writes:
+	go test ./server/cmd -run TestLiveWrites -update-live-writes
+
 clean:
 	rm -rf $(BIN_DIR) server/webui/dist

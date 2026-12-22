@@ -187,6 +187,13 @@ export const ticketCreated = (client: QueryClient, ticket: Ticket): Promise<void
   return settle([...cachedLists(client).filter(({ view, key }) => view.holds(ticket, key[1])).map(({ key }) => refetch(client, key)), ...rowViewsChanged(client, ticket)]);
 };
 
+// Cards of the project changed places by hand, so its board, and every list or page holding one of its tickets, rereads.
+export const ticketsReordered = (client: QueryClient, projectId: string): Promise<void> => {
+  const lists = cachedLists(client).filter(({ key, list }) => key[1] === projectId || list?.some((t) => t.project_id === projectId));
+  const pages = client.getQueriesData<Ticket>({ queryKey: [getTicketKey] }).filter(([, ticket]) => ticket?.project_id === projectId);
+  return settle([...lists.map(({ key }) => refetch(client, key)), ...pages.map(([key]) => refetch(client, key))]);
+};
+
 // A deleted ticket leaves every list, and an open page of it refetches into its not-found state.
 export const ticketRemoved = (client: QueryClient, id: string): Promise<void> => {
   for (const { key, list } of cachedLists(client)) {

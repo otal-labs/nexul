@@ -314,6 +314,20 @@ describe("with the app's socket", () => {
     expect([...sent.values()]).toEqual([1, 1, 1, 1, 1]);
   });
 
+  it("a drag that moves many cards reads the board once, and no other project's", async () => {
+    const { read, push, pass, sent } = openApp();
+    read(["getTicketsByProject", "p-1"], 50, [ticket("t-1", 1)]);
+    read(["getTicketsByProject", "p-2"], 50, []);
+    await pass(100);
+    sent.clear();
+    for (let i = 0; i < 10; i++) {
+      push("ticket.position_changed", { ticket_id: `t-${i}`, project_id: "p-1", status: "todo", category_id: "", position: i });
+      await pass(100);
+    }
+    await pass(1000);
+    expect(Object.fromEntries(sent)).toEqual({ '["getTicketsByProject","p-1"]': 1 });
+  });
+
   it("a run that finishes during a page load costs each query it moves one more read", async () => {
     const { client, read, push, pass, sent } = openApp();
     client.setQueryData(["getMe"], { user: { id: "u-1" } });

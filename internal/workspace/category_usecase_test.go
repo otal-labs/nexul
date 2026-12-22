@@ -107,6 +107,9 @@ func TestReorderCategories(t *testing.T) {
 		require.NoError(t, s.ReorderCategories(context.Background(), "p-1", []string{"c-2", "c-1"}))
 		assert.Equal(t, 0, catRepo(s).cats["c-2"].Position)
 		assert.Equal(t, 1, catRepo(s).cats["c-1"].Position)
+		require.Len(t, catRepo(s).events, 1)
+		assert.Equal(t, TopicCategoryReordered, catRepo(s).events[0].Topic)
+		assert.Equal(t, CategoryReorderedEvent{ProjectID: "p-1", CategoryIDs: []string{"c-2", "c-1"}}, catRepo(s).events[0].Payload)
 	})
 }
 

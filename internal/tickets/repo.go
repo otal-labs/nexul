@@ -139,8 +139,9 @@ type Repo interface {
 	UpdateTicket(ctx context.Context, id string, title, body *string, guard SaveGuard, changes []Change, credit *Credit, events SavedEvents) error
 	// UpdateDoc sets the ticket's source doc; empty clears it. The ticket must exist.
 	UpdateDoc(ctx context.Context, id, docID string, changes []Change, evts ...eventbus.OutboxEvent) error
-	// SetPosition orders a ticket within its current (status, category) pair (ADR 0002).
-	SetPosition(ctx context.Context, id string, position int) error
+	// SetPosition orders a ticket within its current (status, category) pair (ADR 0002), enqueueing the event moved builds
+	// from where the write found the ticket.
+	SetPosition(ctx context.Context, id string, position int, at time.Time, moved func(Cell) eventbus.OutboxEvent) error
 	// AddLabel attaches a cross-cutting tag, enqueueing evts with it; a duplicate is a no-op that enqueues nothing.
 	AddLabel(ctx context.Context, id, label string, changes []Change, evts ...eventbus.OutboxEvent) error
 	// RemoveLabel detaches a tag, enqueueing evts with it; a missing label is a no-op that enqueues nothing.

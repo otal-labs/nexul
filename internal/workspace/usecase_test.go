@@ -158,7 +158,7 @@ func (f *fakeRepo) ListByPrefix(_ context.Context, prefix string) ([]*Project, e
 	return out, nil
 }
 
-func (f *fakeRepo) Update(_ context.Context, p *Project) error {
+func (f *fakeRepo) Update(_ context.Context, p *Project, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.updateErr != nil {
@@ -172,6 +172,7 @@ func (f *fakeRepo) Update(_ context.Context, p *Project) error {
 	cur.Prefix = p.Prefix
 	cur.TestsLocation = p.TestsLocation
 	cur.UpdatedAt = p.UpdatedAt
+	f.saved = append(f.saved, evts...)
 	return nil
 }
 
@@ -407,6 +408,7 @@ func newTestService(repo *fakeRepo, owner Gate) *Service {
 // fakeCategoryRepo is an in-memory CategoryRepo for use-case tests.
 type fakeCategoryRepo struct {
 	mu        sync.Mutex
+	events    []eventbus.OutboxEvent
 	cats      map[string]*Category
 	createErr error
 	getErr    error
@@ -498,7 +500,7 @@ func (f *fakeCategoryRepo) Delete(_ context.Context, id string, _ ...eventbus.Ou
 	return nil
 }
 
-func (f *fakeCategoryRepo) Reorder(_ context.Context, projectID string, ids []string) error {
+func (f *fakeCategoryRepo) Reorder(_ context.Context, projectID string, ids []string, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for i, id := range ids {
@@ -508,6 +510,7 @@ func (f *fakeCategoryRepo) Reorder(_ context.Context, projectID string, ids []st
 		}
 		c.Position = i
 	}
+	f.events = append(f.events, evts...)
 	return nil
 }
 
@@ -910,6 +913,19 @@ func TestRename(t *testing.T) {
 		p, err := s.Rename(context.Background(), "p-1", "New name", nil)
 		require.NoError(t, err)
 		assert.Equal(t, ProjectIconRocket, p.Icon)
+	})
+	t.Run("publishes the new name and icon, and nothing when both stay", func(t *testing.T) {
+		s, repo, _ := newOwnerRepo(t, true)
+		repo.projects["p-1"] = &Project{ID: "p-1", WorkspaceID: "ws-1", Name: "Old"}
+		_, err := s.Rename(context.Background(), "p-1", "Old", nil)
+		require.NoError(t, err)
+		require.Empty(t, repo.saved)
+		globe := ProjectIconGlobe
+		_, err = s.Rename(context.Background(), "p-1", "New name", &globe)
+		require.NoError(t, err)
+		require.Len(t, repo.saved, 1)
+		assert.Equal(t, TopicProjectUpdated, repo.saved[0].Topic)
+		assert.Equal(t, ProjectUpdatedEvent{ProjectID: "p-1", WorkspaceID: "ws-1", Name: "New name", Icon: globe, UpdatedAt: wsFixedNow}, repo.saved[0].Payload)
 	})
 }
 
