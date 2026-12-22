@@ -7,8 +7,9 @@ import { api } from "@/api/client";
 import { HistoryFieldValue } from "@/components/history/HistoryFieldValue";
 import { useFetchMe } from "@/hooks/AuthHooks";
 import { useFetchBotwebhooks } from "@/hooks/BotwebhookHooks";
+import { useFetchDueTickets } from "@/hooks/CalendarHooks";
 import { useFetchCategories, useFetchProjectCategories } from "@/hooks/CategoryHooks";
-import { useFetchChatUnread, useFetchConversations, useFetchMessages } from "@/hooks/ChatHooks";
+import { useFetchChatThreadIndicators, useFetchChatUnread, useFetchConversations, useFetchMessages } from "@/hooks/ChatHooks";
 import { useFetchComputerSetup } from "@/hooks/ComputerSetupHooks";
 import { useFetchDeploy, useFetchDeployLog } from "@/hooks/DeployHooks";
 import { useFetchDoc, useFetchDocClarification, useFetchDocs, useFetchDocsByProject } from "@/hooks/DocHooks";
@@ -19,10 +20,11 @@ import { useFetchMemories, useFetchMemoriesByProject, useFetchMemory, memoryHist
 import { useFetchInbox, useFetchUnreadByWorkspace, useFetchUnreadCount } from "@/hooks/NotificationHooks";
 import { useFetchProjectPeople, useFetchWorkspacePeople } from "@/hooks/PeopleHooks";
 import { useFetchApplicablePlays, useFetchWorkspacePlays } from "@/hooks/PlayHooks";
-import { useFetchProject, useFetchWorkspaceProjects } from "@/hooks/ProjectHooks";
+import { useFetchProject, useFetchProjectTicketCounts, useFetchWorkspaceProjects } from "@/hooks/ProjectHooks";
 import { useFetchWorkspaceRoles } from "@/hooks/RoleHooks";
 import { useRunnerQueue, useRunners } from "@/hooks/RunnerHooks";
 import { useSearchRepositories } from "@/hooks/RepositoryHooks";
+import { useFetchShipped } from "@/hooks/ShippedHooks";
 import { useFetchStackDeployHistory, useFetchStackDeploys } from "@/hooks/StackHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchTeam } from "@/hooks/TeamHooks";
@@ -546,6 +548,49 @@ describe("requests a live frame sends", () => {
     );
     expect(await requestsAfter(topic, payload)).toEqual(requests);
     expect(client.getQueryData(["getProjectCategories", "p-1"])).toHaveLength(topic === "category.deleted" ? 0 : 1);
+  });
+
+  // The calendar, a duplicate's links, what shipped, and a project's counts, each showing a ticket that changes elsewhere.
+  const shown = { id: "t-1", project_id: "p-1", title: "Login", status: "st-1", due_on: "2026-10-05", updated_at: "2026-10-01T10:00:00Z" };
+  const linkSet = { found_in: null, origin_unknown: false, bugs_found: [], blocked_by: [], blocks: [], blocked: false, parent: null, children: [] };
+  const showingTickets: Record<string, unknown> = {
+    "/api/tickets/due": { items: [shown] },
+    "/api/tickets/t-7/ticket-links": { ...linkSet, merged_into: { id: "t-1", title: "Login", status: "st-1", finished: false } },
+    "/api/projects/p-1/shipped": { tickets: [{ id: "t-1", title: "Login" }], deploys: [] },
+    "/api/projects/p-2/shipped": { tickets: [], deploys: [] },
+  };
+  const renamed = { ...shown, title: "Login hangs", updated_at: "2026-10-01T10:00:05Z" };
+
+  it.each([
+    ["ticket.updated", { ticket: { ...shown, body: "more", updated_at: "2026-10-01T10:00:05Z" } }, []],
+    ["ticket.updated", { ticket: renamed }, ["/api/projects/p-1/shipped", "/api/tickets/t-7/ticket-links"]],
+    ["ticket.status_changed", { ticket: { ...shown, status: "st-2", updated_at: "2026-10-01T10:00:05Z" } }, ["/api/projects/p-1/shipped", "/api/tickets/t-7/ticket-links"]],
+    ["ticket.deleted", { id: "t-1", project_id: "p-1" }, ["/api/projects/p-1/shipped", "/api/tickets/due", "/api/tickets/t-7/ticket-links"]],
+  ])("keeps the calendar, a duplicate's links and what shipped in step on %s", async (topic, payload, paths) => {
+    const { client, requestsAfter } = await mountLive(
+      view(() => {
+        useFetchDueTickets("ws-1", "2026-10-01", "2026-10-31");
+        useFetchTicketLinkSet("t-7");
+        useFetchShipped("p-1");
+        useFetchShipped("p-2");
+      }),
+      (url) => showingTickets[url] ?? respond(url),
+    );
+    const requests = await requestsAfter(topic, payload);
+    expect(requests.map((request) => request.split("?")[0]).filter((path) => path !== "/api/tickets/t-1").sort()).toEqual(paths);
+    const due = client.getQueryData<{ title: string; status: string }[]>(["getDueTickets", "ws-1", "2026-10-01", "2026-10-31"]);
+    if ("ticket" in payload) expect(due).toEqual([payload.ticket]);
+  });
+
+  it.each(["ticket.merged", "ticket.unmerged"])("rereads a project's ticket counts and thread marks on %s", async (topic) => {
+    const { requestsAfter } = await mountLive(
+      view(() => {
+        useFetchProjectTicketCounts("ws-1");
+        useFetchChatThreadIndicators("p-1");
+      }),
+      () => ({}),
+    );
+    expect(await requestsAfter(topic, { ticket_id: "t-1", into_id: "t-2", project_id: "p-1" })).toHaveLength(2);
   });
 
   it("refetches only the viewer's instance permissions when a role changes in another workspace", async () => {

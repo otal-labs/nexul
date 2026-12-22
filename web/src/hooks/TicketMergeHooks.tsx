@@ -7,7 +7,7 @@ import { mergeConfirmText, unmergeConfirmText } from "@nexul/client-core/ticketM
 
 import { api, errorMessage } from "@/api/client";
 import { getAttachmentsKey } from "@/hooks/AttachmentHooks";
-import { getChatMessagesKey, getChatTicketThreadStatusKey } from "@/hooks/ChatHooks";
+import { getChatMessagesKey, getChatThreadIndicatorsKey, getChatTicketThreadStatusKey } from "@/hooks/ChatHooks";
 import { ticketChanged } from "@/hooks/TicketCache";
 import { getTicketEvidenceKey } from "@/hooks/TicketEvidenceHooks";
 import { getTicketLinksKey } from "@/hooks/TicketHooks";
@@ -64,6 +64,7 @@ const mergeMoved = (client: QueryClient, ids: string[]) =>
     client.invalidateQueries({ queryKey: [getSubProgressKey], exact: true }),
     client.invalidateQueries({ queryKey: [getChatMessagesKey] }),
     client.invalidateQueries({ queryKey: [getChatTicketThreadStatusKey] }),
+    client.invalidateQueries({ queryKey: [getChatThreadIndicatorsKey] }),
     client.invalidateQueries({ queryKey: [getAttachmentsKey] }),
   ]);
 

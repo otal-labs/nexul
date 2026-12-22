@@ -7,7 +7,7 @@ import type { MentionRef } from "@nexul/client-core/mention";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage, type ApiErrorBody } from "@/api/client";
-import { followEach, type LiveFollower } from "@/lib/live";
+import { followEach, refetchHolding, type LiveFollower } from "@/lib/live";
 import type { MeetingBody, MeetingScope } from "@/models/Meeting";
 import type { Ticket } from "@/models/Ticket";
 
@@ -145,6 +145,9 @@ const refreshMeeting = (client: QueryClient, workspaceId: string, id: string) =>
 const reaches = (days: string[]) => ({ queryKey: [, , from, to] }: { queryKey: readonly unknown[] }) =>
   days.some((day) => !!day && String(from) <= day && day <= String(to));
 
+const refetchDue = (client: QueryClient, ids: string[]) =>
+  refetchHolding(client, [getDueTicketsKey], (due: Ticket[]) => due.some((t) => ids.includes(t.id)));
+
 // Only the calendar and the open meeting refresh: a frame names the meeting, and the ranges that show it can't be told apart.
 export const calendarFollower: LiveFollower = {
   ...followEach(
@@ -161,6 +164,19 @@ export const calendarFollower: LiveFollower = {
   // The frame names a ticket, not a workspace, so the due queries of every workspace are asked about the two days.
   "ticket.due_date_changed": ({ ticket, previous_due_on: previous }: DueDatePayload, { client }) =>
     client.invalidateQueries({ queryKey: [getDueTicketsKey], predicate: reaches([ticket.due_on, previous]) }),
+  // A ticket on the calendar shows its title, column and people as the frame has them.
+  ...followEach(
+    ["ticket.updated", "ticket.status_changed", "ticket.developer_changed", "ticket.tester_changed", "ticket.finished", "ticket.labels_changed"],
+    ({ ticket }: { ticket: Ticket }, { client }) =>
+      client.setQueriesData<Ticket[]>({ queryKey: [getDueTicketsKey] }, (due) =>
+        due?.some((t) => t.id === ticket.id && Date.parse(t.updated_at) <= Date.parse(ticket.updated_at)) ? due.map((t) => (t.id === ticket.id ? ticket : t)) : due,
+      ),
+  ),
+  "ticket.deleted": ({ id }: { id: string }, { client }) => refetchDue(client, [id]),
+  "ticket.project_changed": ({ ticket_id: id }: { ticket_id: string }, { client }) => refetchDue(client, [id]),
+  ...followEach(["ticket.merged", "ticket.unmerged"], ({ ticket_id, into_id }: { ticket_id: string; into_id: string }, { client }) =>
+    refetchDue(client, [ticket_id, into_id]),
+  ),
   // Reaches only the feed's owner, so a reset or turn-off on another device hides the link this tab made.
   "calendar.feed_changed": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getCalendarFeedKey] }),
 };

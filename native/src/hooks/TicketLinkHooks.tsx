@@ -37,7 +37,7 @@ const naming = {
       queryKey: [getTicketLinkSetKey],
       predicate: (q) => {
         const set = q.state.data as TicketLinkSet | undefined;
-        return !!set && [set.parent, ...set.children].some((t) => t?.id === p.ticket.id);
+        return !!set && [set.parent, ...set.children, set.merged_into, ...(set.merged_from ?? []), set.merge_proposed_into].some((t) => t?.id === p.ticket.id);
       },
     }),
 };
@@ -64,6 +64,7 @@ const ticketLinkSetQuery = defineQuery({
     "ticket.merge_dismissed": { key: (p) => p.ticket_id },
     "ticket.updated": naming,
     "ticket.status_changed": naming,
+    "ticket.finished": naming,
     "ticket.deleted": "all",
     "ticket.project_changed": "all",
     "status.updated": { patch: (client, p) => inStatus(client, p.status.id, p.previous_kind !== p.status.kind) },

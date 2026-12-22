@@ -261,5 +261,5 @@ export const projectFollower: LiveFollower = {
   "project.deleted": (place: WorkspacePlace, live) =>
     Promise.all([projectsMoved(place, live), refetchHolding(live.client, [getProjectKey], (project: Project) => project.workspace_id === place.workspace_id)]),
   "project.updated": (payload: ProjectUpdatedPayload, { client }) => projectRenamed(client, payload),
-  ...followEach(["ticket.created", "ticket.updated", "ticket.status_changed", "ticket.category_changed", "ticket.project_changed", "ticket.deleted"], ticketCountsChanged),
+  ...followEach(["ticket.created", "ticket.updated", "ticket.status_changed", "ticket.category_changed", "ticket.project_changed", "ticket.deleted", "ticket.merged", "ticket.unmerged"], ticketCountsChanged),
 };
