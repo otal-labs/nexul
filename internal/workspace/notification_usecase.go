@@ -656,11 +656,16 @@ func (s *NotificationService) onOnCallOver(ctx context.Context, e onCallOverEven
 		how = " was taken out of "
 	}
 	n := notice{subjectType: SubjectStack, subjectID: e.StackID, subjectTitle: "It's over: " + e.Service + how + e.StackName, workspaceID: e.WorkspaceID, projectID: e.ProjectID}
-	people, err := s.repo.PeopleNotifiedOf(ctx, KindOnCallPaged, n.subjectType, n.subjectID)
-	if err != nil {
-		return err
+	people := []string{e.UserID}
+	if !e.Since.IsZero() {
+		paged, err := s.repo.PeopleNotifiedSince(ctx, KindOnCallPaged, n.subjectType, n.subjectID, e.Since)
+		if err != nil {
+			return err
+		}
+		people = append(people, paged...)
 	}
-	for _, userID := range people {
+	slices.Sort(people)
+	for _, userID := range slices.Compact(people) {
 		if !s.canOpen(ctx, n, userID) {
 			continue
 		}

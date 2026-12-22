@@ -13482,6 +13482,11 @@
       "removed": {
         "type": "boolean",
         "description": "True when a deploy took that service out of the stack instead."
+      },
+      "since": {
+        "type": "string",
+        "description": "When the outage that ended began; everyone paged since hears it is over.",
+        "format": "date-time"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -13491,7 +13496,8 @@
       "stack_id",
       "stack_name",
       "user_id",
-      "service"
+      "service",
+      "since"
     ]
   },
   "stack.on_call_paged": {

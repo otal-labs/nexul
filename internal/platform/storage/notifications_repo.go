@@ -23,15 +23,6 @@ type NotificationsRepo struct {
 	q  *sqlcgen.Queries
 }
 
-// CreateMany enqueues the outbox events only if a row was newly inserted or an unread one lifted by a repeat.
-func (r *NotificationsRepo) PeopleNotifiedOf(ctx context.Context, kind workspace.Kind, subjectType workspace.SubjectType, subjectID string) ([]string, error) {
-	people, err := r.q.ListPeopleNotifiedOf(ctx, sqlcgen.ListPeopleNotifiedOfParams{Kind: string(kind), SubjectType: string(subjectType), SubjectID: subjectID})
-	if err != nil {
-		return nil, fmt.Errorf("list who was told %s of %s %s: %w", kind, subjectType, subjectID, err)
-	}
-	return people, nil
-}
-
 func (r *NotificationsRepo) CloseNotice(ctx context.Context, n *workspace.Notification, from workspace.Kind, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		rows, err := r.q.WithTx(tx).CloseNewestNotification(ctx, sqlcgen.CloseNewestNotificationParams{
@@ -48,6 +39,7 @@ func (r *NotificationsRepo) CloseNotice(ctx context.Context, n *workspace.Notifi
 	})
 }
 
+// CreateMany enqueues the outbox events only if a row was newly inserted or an unread one lifted by a repeat.
 func (r *NotificationsRepo) CreateMany(ctx context.Context, ns []*workspace.Notification, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
@@ -205,6 +197,14 @@ func (r *NotificationsRepo) Reword(ctx context.Context, userID string, kind work
 }
 
 // DeleteExpired deletes every notification created before createdBefore, then every one read before readBefore.
+func (r *NotificationsRepo) PeopleNotifiedSince(ctx context.Context, kind workspace.Kind, subjectType workspace.SubjectType, subjectID string, since time.Time) ([]string, error) {
+	people, err := r.q.ListPeopleNotifiedSince(ctx, sqlcgen.ListPeopleNotifiedSinceParams{Since: since.Unix(), Kind: string(kind), SubjectType: string(subjectType), SubjectID: subjectID})
+	if err != nil {
+		return nil, fmt.Errorf("list who was told %s of %s %s: %w", kind, subjectType, subjectID, err)
+	}
+	return people, nil
+}
+
 func (r *NotificationsRepo) DeleteExpired(ctx context.Context, readBefore, createdBefore time.Time) (read, old int64, err error) {
 	err = r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)

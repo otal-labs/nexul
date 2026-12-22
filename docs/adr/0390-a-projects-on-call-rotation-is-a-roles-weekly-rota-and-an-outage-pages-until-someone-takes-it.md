@@ -22,8 +22,8 @@ stacks goes down, that person gets a **page**: an inbox notice and a push to eac
   over. The five minutes hold across a stack's services; an acknowledgement and the hour are each service's own, so another
   service going down still pages.
 - **The person paged hears that it is over.** Once nothing on the stack that sent a page is down, the page's notice turns
-  into one saying so, in place, with an ordinary push. Everyone the outage paged hears it, as the week may have
-  changed hands meanwhile.
+  into one saying so, in place, with an ordinary push. Everyone paged since the outage began hears it, as the
+  week may have changed hands meanwhile.
 - **People hear that they were put on call**: everyone in the role when it goes on call for a project, and whoever is given
   the role later, each with who did it and the first week that is theirs. **They can't decline in Nexul**; they ask whoever
   set it. A role's holders are put there by someone allowed to give it, and a no in the rota would leave a week nobody

@@ -82,18 +82,17 @@ func (f *fakeNotifRepo) Reword(_ context.Context, userID string, kind Kind, subj
 	return nil
 }
 
-func (f *fakeNotifRepo) PeopleNotifiedOf(_ context.Context, kind Kind, subjectType SubjectType, subjectID string) ([]string, error) {
+func (f *fakeNotifRepo) PeopleNotifiedSince(_ context.Context, kind Kind, subjectType SubjectType, subjectID string, since time.Time) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []string
 	for userID, notices := range f.byUser {
-		if slices.ContainsFunc(notices, func(n *Notification) bool {
-			return n.Kind == kind && n.SubjectType == subjectType && n.SubjectID == subjectID
-		}) {
-			out = append(out, userID)
+		for _, n := range notices {
+			if n.Kind == kind && n.SubjectType == subjectType && n.SubjectID == subjectID && !n.CreatedAt.Before(since) {
+				out = append(out, userID)
+			}
 		}
 	}
-	slices.Sort(out)
 	return out, nil
 }
 

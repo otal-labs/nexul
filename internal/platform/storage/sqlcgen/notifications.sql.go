@@ -208,19 +208,25 @@ func (q *Queries) ListNotificationsByIDs(ctx context.Context, ids interface{}) (
 	return items, nil
 }
 
-const listPeopleNotifiedOf = `-- name: ListPeopleNotifiedOf :many
-SELECT DISTINCT user_id FROM notifications WHERE kind = ? AND subject_type = ? AND subject_id = ? ORDER BY user_id
+const listPeopleNotifiedSince = `-- name: ListPeopleNotifiedSince :many
+SELECT user_id FROM notifications WHERE created_at >= ?1 AND kind = ?2 AND subject_type = ?3 AND subject_id = ?4
 `
 
-type ListPeopleNotifiedOfParams struct {
+type ListPeopleNotifiedSinceParams struct {
+	Since       int64
 	Kind        string
 	SubjectType string
 	SubjectID   string
 }
 
-// Everyone with a notice of the kind on the subject.
-func (q *Queries) ListPeopleNotifiedOf(ctx context.Context, arg ListPeopleNotifiedOfParams) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listPeopleNotifiedOf, arg.Kind, arg.SubjectType, arg.SubjectID)
+// Whose notices of the kind on the subject came since, a person once for each; idx_notifications_created serves it.
+func (q *Queries) ListPeopleNotifiedSince(ctx context.Context, arg ListPeopleNotifiedSinceParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listPeopleNotifiedSince,
+		arg.Since,
+		arg.Kind,
+		arg.SubjectType,
+		arg.SubjectID,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -389,7 +389,7 @@ func (s *Service) overEvents(ctx context.Context, stack *Stack, o *Outage, remov
 		return nil, fmt.Errorf("find workspace of project %s: %w", stack.ProjectID, err)
 	}
 	return []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicOnCallOver, Payload: OnCallOverEvent{
-		WorkspaceID: workspaceID, ProjectID: stack.ProjectID, StackID: stack.ID, StackName: stack.Name, UserID: o.PagedUserID, Service: o.Service, Removed: removed,
+		WorkspaceID: workspaceID, ProjectID: stack.ProjectID, StackID: stack.ID, StackName: stack.Name, UserID: o.PagedUserID, Service: o.Service, Removed: removed, Since: o.StartedAt,
 	}}}, nil
 }
 
