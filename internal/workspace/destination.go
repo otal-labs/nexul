@@ -108,13 +108,13 @@ const (
 
 // DestinationInput is a new destination.
 type DestinationInput struct {
-	Name      string          `json:"name" jsonschema:"Its name, such as #ops."`
-	Kind      DestinationKind `json:"kind" jsonschema:"slack, discord or webhook (a signed JSON POST)."`
-	URL       string          `json:"url" jsonschema:"The https URL to post to, never returned."`
-	Events    []AlertEvent    `json:"events" jsonschema:"Any of deploy_failed, service_down, error_rate, play_waiting."`
-	ProjectID string          `json:"project_id,omitempty" jsonschema:"Only this project's events."`
+	Name      string          `json:"name"`
+	Kind      DestinationKind `json:"kind"`
+	URL       string          `json:"url"`
+	Events    []AlertEvent    `json:"events"`
+	ProjectID string          `json:"project_id,omitempty"`
 	// Secret is write-only; left out, a webhook gets one the server makes.
-	Secret string `json:"secret,omitempty" jsonschema:"A webhook's signing key, 16+ characters; left out, one is made and returned once as new_secret."`
+	Secret string `json:"secret,omitempty"`
 }
 
 // DestinationPatch changes a destination; an omitted field keeps its value.

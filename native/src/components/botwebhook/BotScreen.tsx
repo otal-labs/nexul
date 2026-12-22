@@ -62,7 +62,7 @@ const Credential = ({ bot }: { bot: Botwebhook }) => {
           </View>
         </>
       )}
-      {email && !value && <Text className="text-xs text-muted-foreground">Inbound mail is off, so this bot has no address. An admin turns it on under Settings, Email.</Text>}
+      {email && !value && <Text className="text-xs text-muted-foreground">Inbound mail is off, so this bot has no address. An admin turns it on under Settings, Connectors, Email.</Text>}
       {!!bot.dropped_last_hour && (
         <Text className="text-xs text-muted-foreground">
           {bot.dropped_last_hour} {bot.dropped_last_hour === 1 ? "mail" : "mails"} dropped in the last hour

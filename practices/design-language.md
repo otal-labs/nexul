@@ -2986,7 +2986,7 @@ System.
   edges.
 
 Sections, in order.
-- The hero: the headline, lede and Install pill top left; under them the
+- The hero: the headline, lede and Install pill top right; under them the
   Accounts board in a frame the beam lands on; then a row naming Nexul's
   areas, each a link to its guide page.
 - One feature, from spec to rollout (paper): the passkey feature's four
@@ -3007,8 +3007,8 @@ skirt, in drifting ember smoke that leans away from the copy; where it lands
 a bright line runs along the frame's top edge toward its right corner and a
 rim lights down the right side. One fragment shader, plain WebGL, at most 1.5x
 device pixels, screen-blended so it only adds light. The flare and cloud
-narrow with the screen, and below 1024px the shaft lands further right
-(0.78, then 0.86, then 0.94 of the frame) and starts under the header, so it
+narrow with the screen. The shaft lands at 0.31 of the frame, and below 1024px
+further left (0.22, then 0.14, then 0.06) and starts under the header, so it
 never crosses the copy. Rejected: a pre-rendered video (bytes, and no way to
 keep it on the frame's edge at every width).
 

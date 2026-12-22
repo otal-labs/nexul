@@ -217,7 +217,7 @@ func (s *Service) mailOn(ctx context.Context, kind string) error {
 		}
 	}
 	if addr == "" {
-		return fmt.Errorf("%w: inbound mail is off; an admin sets it up under Settings, Email first", apperrs.ErrInvalid)
+		return fmt.Errorf("%w: inbound mail is off; an admin sets it up under Settings, Connectors, Email first", apperrs.ErrInvalid)
 	}
 	return nil
 }

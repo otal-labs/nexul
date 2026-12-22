@@ -29,7 +29,7 @@ export const ConnectScreen = () => {
             Connect this phone to Nexul
           </Text>
           <Text className="text-base leading-6 text-muted-foreground">
-            On the web, open Your settings, Security, Devices and show the connect code. This phone signs in as you.
+            On the web, open Your settings, Security, Connect a device and show the code. This phone signs in as you.
           </Text>
         </View>
         <View className="gap-3">

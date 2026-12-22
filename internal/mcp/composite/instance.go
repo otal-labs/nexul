@@ -101,46 +101,46 @@ type instanceUpdateIn struct {
 	SSO                *ssoIn      `json:"sso,omitempty" jsonschema:"The single sign-on provider; needs a key unlocking sso."`
 	SAML               *samlIn     `json:"saml,omitempty" jsonschema:"The single sign-on provider when it speaks SAML; needs a key unlocking sso."`
 	Branding           *brandingIn `json:"branding,omitempty" jsonschema:"The instance's own look; needs a key unlocking branding."`
-	Audit              *auditIn    `json:"audit,omitempty" jsonschema:"How long the audit log is kept and where it streams; needs a key unlocking audit."`
-	Email              *emailIn    `json:"email,omitempty" jsonschema:"The SMTP server, inbound mail, and whether each is on."`
-	Backups            *backupsIn  `json:"backups,omitempty" jsonschema:"Nightly database backups to an S3-compatible bucket."`
+	Audit              *auditIn    `json:"audit,omitempty" jsonschema:"retry_failed or remove; a person sets the rest in the web app."`
+	Email              *emailIn    `json:"email,omitempty" jsonschema:"test_to; a person sets the rest in the web app."`
+	Backups            *backupsIn  `json:"backups,omitempty" jsonschema:"run_now or remove; a person sets the rest in the web app."`
 	PlayTraces         *bool       `json:"play_traces,omitempty" jsonschema:"True sends each ended play run to the log store as a trace, without its text."`
 }
 
 type backupsIn struct {
-	Enabled         *bool   `json:"enabled,omitempty" jsonschema:"True backs up nightly at 02:00 UTC."`
-	Endpoint        *string `json:"endpoint,omitempty" jsonschema:"Such as https://s3.example.com."`
-	Region          *string `json:"region,omitempty" jsonschema:"The bucket's region; empty asks the storage."`
-	Bucket          *string `json:"bucket,omitempty" jsonschema:"The bucket."`
-	Prefix          *string `json:"prefix,omitempty" jsonschema:"A folder in the bucket."`
-	AccessKeyID     *string `json:"access_key_id,omitempty" jsonschema:"The access key's id."`
-	SecretAccessKey *string `json:"secret_access_key,omitempty" jsonschema:"The secret key or a secret reference; never returned."`
-	Keep            *int    `json:"keep,omitempty" jsonschema:"Backups kept, 1 to 365."`
+	Enabled         *bool   `json:"enabled,omitempty" jsonschema:"Refused."`
+	Endpoint        *string `json:"endpoint,omitempty" jsonschema:"Refused."`
+	Region          *string `json:"region,omitempty" jsonschema:"Refused."`
+	Bucket          *string `json:"bucket,omitempty" jsonschema:"Refused."`
+	Prefix          *string `json:"prefix,omitempty" jsonschema:"Refused."`
+	AccessKeyID     *string `json:"access_key_id,omitempty" jsonschema:"Refused."`
+	SecretAccessKey *string `json:"secret_access_key,omitempty" jsonschema:"Refused."`
+	Keep            *int    `json:"keep,omitempty" jsonschema:"Refused."`
 	RunNow          bool    `json:"run_now,omitempty" jsonschema:"True starts a backup now."`
 	Remove          *bool   `json:"remove,omitempty" jsonschema:"True deletes the settings; the bucket keeps its backups."`
 }
 
 type emailIn struct {
-	Host     *string `json:"host,omitempty" jsonschema:"Such as smtp.example.com."`
-	Port     *string `json:"port,omitempty" jsonschema:"587 STARTTLS or 465 TLS."`
-	Username *string `json:"username,omitempty" jsonschema:"Sign-in name."`
-	Password *string `json:"password,omitempty" jsonschema:"Or a secret reference; never returned."`
-	From     *string `json:"from,omitempty" jsonschema:"Such as Acme <team@example.com>."`
-	Enabled  *bool   `json:"enabled,omitempty" jsonschema:"True sends mail; off by default."`
+	Host     *string `json:"host,omitempty" jsonschema:"Refused."`
+	Port     *string `json:"port,omitempty" jsonschema:"Refused."`
+	Username *string `json:"username,omitempty" jsonschema:"Refused."`
+	Password *string `json:"password,omitempty" jsonschema:"Refused."`
+	From     *string `json:"from,omitempty" jsonschema:"Refused."`
+	Enabled  *bool   `json:"enabled,omitempty" jsonschema:"Refused."`
 	TestTo   string  `json:"test_to,omitempty" jsonschema:"Mail a test here, even with mail off."`
-	Remove   bool    `json:"remove,omitempty" jsonschema:"True deletes the server; mail stops."`
+	Remove   bool    `json:"remove,omitempty" jsonschema:"Refused."`
 
-	InboundAddress *string `json:"inbound_address,omitempty" jsonschema:"Such as tickets@example.com."`
-	InboundSecret  *string `json:"inbound_secret,omitempty" jsonschema:"Signing secret; never returned."`
-	InboundEnabled *bool   `json:"inbound_enabled,omitempty" jsonschema:"True files mail as tickets."`
-	RepliesEnabled *bool   `json:"replies_enabled,omitempty" jsonschema:"True takes replies as comments."`
+	InboundAddress *string `json:"inbound_address,omitempty" jsonschema:"Refused."`
+	InboundSecret  *string `json:"inbound_secret,omitempty" jsonschema:"Refused."`
+	InboundEnabled *bool   `json:"inbound_enabled,omitempty" jsonschema:"Refused."`
+	RepliesEnabled *bool   `json:"replies_enabled,omitempty" jsonschema:"Refused."`
 }
 
 type auditIn struct {
-	RetentionDays *int    `json:"retention_days,omitempty" jsonschema:"Days audit rows are kept, 45 to 1095."`
-	StreamURL     *string `json:"stream_url,omitempty" jsonschema:"The https URL each audit row is posted to, signed; empty removes it."`
-	StreamSecret  *string `json:"stream_secret,omitempty" jsonschema:"Signing secret or a secret reference, never returned; left out, one is made, shown on rotating."`
-	StreamEnabled *bool   `json:"stream_enabled,omitempty" jsonschema:"True queues each new audit row for the destination."`
+	RetentionDays *int    `json:"retention_days,omitempty" jsonschema:"Refused."`
+	StreamURL     *string `json:"stream_url,omitempty" jsonschema:"Refused."`
+	StreamSecret  *string `json:"stream_secret,omitempty" jsonschema:"Refused."`
+	StreamEnabled *bool   `json:"stream_enabled,omitempty" jsonschema:"Refused."`
 	RetryFailed   bool    `json:"retry_failed,omitempty" jsonschema:"True sends the dead deliveries, those that failed 8 times, again."`
 	Remove        *bool   `json:"remove,omitempty" jsonschema:"True deletes the settings: rows are kept 45 days and nothing streams."`
 }
@@ -198,10 +198,9 @@ func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 			"the provider is reached before anything is stored. saml saves a SAML provider instead; an instance holds one, so "+
 			"remove the other first. branding sets the product name, logo, accent, an imported VS Code "+
 			"theme and css shown instead of Nexul's, which needs a key unlocking branding; "+
-			"instance_get with styling_guide explains the css. audit keeps the audit log longer and streams each row to a signed "+
-			"https webhook, which needs a key unlocking audit. email sets the SMTP server and turns mail on. "+
-			"backups saves the bucket the database is copied to nightly, reached before anything is stored; a restore is "+
-			"the Backups page's or `nexul server restore`'s, never a tool's. "+
+			"instance_get with styling_guide explains the css. audit sends failed rows again, email sends a test mail and "+
+			"backups starts a backup; a person changes those settings in the web app. A restore is "+
+			"the Backups card's or `nexul server restore`'s, never a tool's. "+
 			"Returns them all as instance_get shows them.",
 		mcptool.Hints{Idempotent: true, Local: false},
 		func(ctx context.Context, in instanceUpdateIn) (any, error) {
