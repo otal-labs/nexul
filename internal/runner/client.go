@@ -353,13 +353,13 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 	c.jobDone = done
 	c.mu.Unlock()
 	run := func(job func()) {
-		go func() {
+		logging.Go(c.log, "runner job", func() {
 			defer close(done)
 			if last != nil {
 				<-last
 			}
 			job()
-		}()
+		})
 	}
 
 	if f.Type == FrameAssignUpgrade {
