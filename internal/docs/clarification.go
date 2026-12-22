@@ -339,11 +339,10 @@ func (s *Service) WriteNoGaps(ctx context.Context, docID, body string) (*Doc, er
 		return nil, fmt.Errorf("%w: round %d is already posted; end the turn", apperrs.ErrConflict, r.Round)
 	}
 	mentioned := richtext.AddedPersonMentions(d.Body, body)
-	bodyChanged := body != d.Body
+	d.KeepTitle, d.KeepBody = true, body == d.Body
 	d.Body = body
-	d.Version++
 	d.UpdatedAt = s.now().UTC()
-	if err := s.persistUpdate(ctx, d, bodyChanged, mentioned); err != nil {
+	if err := s.persistUpdate(ctx, d, mentioned); err != nil {
 		return nil, fmt.Errorf("write doc %s: %w", d.ID, err)
 	}
 	r.NoGapsAt = s.stamp()

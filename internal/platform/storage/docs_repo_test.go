@@ -80,7 +80,7 @@ func TestDocsRepo_Update_PersistsChanges(t *testing.T) {
 	d.Title = "Renamed"
 	d.Body = "changed body"
 	d.Version = 2
-	require.NoError(t, s.Docs.Update(context.Background(), d, "", ""))
+	require.NoError(t, s.Docs.Update(context.Background(), d, "", "", nil))
 
 	got, err := s.Docs.GetByID(context.Background(), "doc-1")
 	require.NoError(t, err)
@@ -97,8 +97,8 @@ func TestDocsRepo_Update_TwoWritersFromTheSameRead_BothLand(t *testing.T) {
 	first, second := newTestDoc("doc-1"), newTestDoc("doc-1")
 	first.Version, second.Version = 2, 2
 	second.Title = "Renamed last"
-	require.NoError(t, s.Docs.Update(t.Context(), first, "", ""))
-	require.NoError(t, s.Docs.Update(t.Context(), second, "", ""))
+	require.NoError(t, s.Docs.Update(t.Context(), first, "", "", nil))
+	require.NoError(t, s.Docs.Update(t.Context(), second, "", "", nil))
 
 	got, err := s.Docs.GetByID(t.Context(), "doc-1")
 	require.NoError(t, err)
@@ -126,7 +126,7 @@ func TestDocsRepo_UpdateRewritesSearchText(t *testing.T) {
 	updated := newTestDoc("doc-1")
 	updated.Body = `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"new searchable content"}]}]}`
 	updated.Version = 2
-	require.NoError(t, s.Docs.Update(context.Background(), updated, "", ""))
+	require.NoError(t, s.Docs.Update(context.Background(), updated, "", "", nil))
 
 	got, err := s.Docs.Search(context.Background(), "new", 10)
 	require.NoError(t, err)
@@ -149,7 +149,7 @@ func TestDocsRepo_CommitBody_NoVersionRowAndReindexes(t *testing.T) {
 	updated.Title = "Committed"
 	updated.Body = `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"merged-state"}]}]}`
 	updated.Version = 2
-	require.NoError(t, s.Docs.CommitBody(ctx, updated, ""))
+	require.NoError(t, s.Docs.CommitBody(ctx, updated, "", nil))
 
 	got, err := s.Docs.GetByID(ctx, "doc-1")
 	require.NoError(t, err)
@@ -177,8 +177,7 @@ func TestDocsRepo_CreateNamedVersion_AdvancesCounter(t *testing.T) {
 	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
 
 	v := &docs.DocVersion{
-		DocID: "doc-1", Version: 2, Title: "Storage Spine", Body: "SQLite, migrations, FTS5",
-		Name: "MVP cut", AuthorID: "user-1", CreatedAt: time.Now().UTC(),
+		DocID: "doc-1", Name: "MVP cut", AuthorID: "user-1", CreatedAt: time.Now().UTC(),
 	}
 	require.NoError(t, s.Docs.CreateNamedVersion(ctx, v))
 
@@ -197,18 +196,6 @@ func TestDocsRepo_CreateNamedVersion_AdvancesCounter(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "MVP cut", back.Name)
 	assert.Equal(t, "user-1", back.AuthorID)
-}
-
-func TestDocsRepo_CreateNamedVersion_RejectsDuplicateKey(t *testing.T) {
-	t.Parallel()
-	s := newTestStore(t)
-	ctx := context.Background()
-	require.NoError(t, s.Docs.Create(ctx, newTestDoc("doc-1")))
-
-	// A named version at an already-occupied key must be refused, never
-	// silently overwritten (the use-case always bumps to a fresh key).
-	v := &docs.DocVersion{DocID: "doc-1", Version: 1, Title: "x", Body: "y", Name: "dup", CreatedAt: time.Now().UTC()}
-	require.Error(t, s.Docs.CreateNamedVersion(ctx, v))
 }
 
 // seedPagedDocs files 40 docs, three to a second, across two projects and two folders, a sixth of them archived.

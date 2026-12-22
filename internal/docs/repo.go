@@ -58,6 +58,17 @@ type ClarificationRepo interface {
 	SaveClarificationAnswer(ctx context.Context, q *ClarificationQuestion, roundAnswered *eventbus.OutboxEvent, evts ...eventbus.OutboxEvent) error
 }
 
+// SavedEvents builds a save's events from the doc as the write stored it, inside the write; nil enqueues none.
+type SavedEvents func(saved Doc) []eventbus.OutboxEvent
+
+// Of is the events of a save that stored d.
+func (e SavedEvents) Of(d *Doc) []eventbus.OutboxEvent {
+	if e == nil {
+		return nil
+	}
+	return e(*d)
+}
+
 // Repo is the consumer-side persistence contract for docs; a save also makes its creator or editor a watcher (ADR 0101).
 type Repo interface {
 	FolderRepo
@@ -69,10 +80,10 @@ type Repo interface {
 	List(ctx context.Context) ([]*Doc, error)
 	// ListByProject returns the docs belonging to one project with their snippets but without their bodies.
 	ListByProject(ctx context.Context, projectID string) ([]*Doc, error)
-	// Update writes the new title and body and, unless they equal the newest version's, a version crediting editorID and
-	// via, then prunes the unnamed versions past KeptUnnamedVersions. With d.Accepting it also accepts that change
-	// request, ErrConflict when it is no longer open or the doc moved past d.Accepting.AtVersion.
-	Update(ctx context.Context, d *Doc, editorID, via string, evts ...eventbus.OutboxEvent) error
+	// Update writes the new title and body, but for one d keeps, on the version after the stored one, which d then holds.
+	// Unless they equal the newest version's it adds a version crediting editorID and via, then prunes the unnamed
+	// versions past KeptUnnamedVersions. With d.Accepting it also accepts that change request, ErrConflict when it is no longer open or the doc moved past d.Accepting.AtVersion.
+	Update(ctx context.Context, d *Doc, editorID, via string, events SavedEvents) error
 	SetArchived(ctx context.Context, id string, archived bool, evts ...eventbus.OutboxEvent) error
 	SetLocked(ctx context.Context, id string, locked bool, evts ...eventbus.OutboxEvent) error
 	// GetTrashed reads a doc in the trash, which GetByID reads as gone.
@@ -91,11 +102,13 @@ type Repo interface {
 	GetVersion(ctx context.Context, docID string, version int) (*DocVersion, error)
 	// ListVersionSummaries returns the doc's versions newest first, without their bodies.
 	ListVersionSummaries(ctx context.Context, docID string) ([]VersionSummary, error)
-	// CommitBody writes a converged collaboration state to the canonical doc without appending a version row.
-	CommitBody(ctx context.Context, d *Doc, editorID string, evts ...eventbus.OutboxEvent) error
+	// CommitBody writes a converged collaboration state to the canonical doc without appending a version row; like Update
+	// it numbers the save itself and keeps the stored title when d says so.
+	CommitBody(ctx context.Context, d *Doc, editorID string, events SavedEvents) error
 	// AppendSittingVersion writes the doc's current title and body as a version crediting editorIDs, the first as
 	// author, unless the newest version already holds them, then prunes like Update.
 	AppendSittingVersion(ctx context.Context, id string, editorIDs []string, at time.Time) error
-	// CreateNamedVersion appends a milestone version, capturing the doc's current state under a name and author.
+	// CreateNamedVersion appends a milestone version under v's name and author, filling in v's number, title and body
+	// from the stored doc.
 	CreateNamedVersion(ctx context.Context, v *DocVersion) error
 }

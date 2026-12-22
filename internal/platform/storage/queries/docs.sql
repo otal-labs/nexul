@@ -32,9 +32,12 @@ WHERE d.id IN (SELECT value FROM json_each(sqlc.arg(ids)));
 -- name: UpdateDoc :execrows
 UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, version = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL;
 
--- name: CommitDocBody :execrows
--- An editing session still open on a doc moved to the trash writes nothing into it.
-UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, version = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL;
+-- name: CommitDocBody :one
+-- An editing session still open on a doc moved to the trash writes nothing into it; a NULL title keeps the stored one.
+UPDATE docs SET title = COALESCE(sqlc.narg(title), title), body = sqlc.arg(body), body_md = sqlc.arg(body_md), snippet = sqlc.arg(snippet),
+    version = version + 1, updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id) AND deleted_at IS NULL
+RETURNING title, version;
 
 -- name: SetDocArchived :execrows
 UPDATE docs SET archived = ?, updated_at = ? WHERE id = ?;
@@ -94,8 +97,8 @@ WHERE doc_versions.doc_id = sqlc.arg(for_doc) AND doc_versions.name = ''
     SELECT k.version FROM doc_versions k WHERE k.doc_id = sqlc.arg(for_doc) AND k.name = '' ORDER BY k.version DESC LIMIT sqlc.arg(keep)
   );
 
--- name: BumpDocVersion :execrows
-UPDATE docs SET version = ? WHERE id = ?;
+-- name: BumpDocVersion :one
+UPDATE docs SET version = version + 1 WHERE id = ? AND deleted_at IS NULL RETURNING title, body, version;
 
 -- name: ListDocHeadsByIDs :many
 -- What a search hit shows of each doc, for many in one read; never the body.

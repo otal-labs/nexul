@@ -42,9 +42,9 @@ func TestDocChangeRequests_CapFenceAndDecisions(t *testing.T) {
 	assert.Equal(t, 2, n)
 
 	// Someone saved version 2 after the reviewer's check read version 1.
-	require.NoError(t, s.Docs.Update(ctx, &docs.Doc{ID: "d-1", Title: "Runbook", Body: "v1 edited", UpdatedAt: now}, "u-bob", ""))
+	require.NoError(t, s.Docs.Update(ctx, &docs.Doc{ID: "d-1", Title: "Runbook", Body: "v1 edited", UpdatedAt: now}, "u-bob", "", nil))
 	stale := &docs.Doc{ID: "d-1", Title: "Runbook", Body: "v2", UpdatedAt: now, Accepting: &docs.ChangeAcceptance{RequestID: "c-1", AtVersion: 1, DecidedBy: "u-bob", DecidedAt: now}}
-	require.ErrorIs(t, s.Docs.Update(ctx, stale, "u-bob", ""), apperrs.ErrConflict)
+	require.ErrorIs(t, s.Docs.Update(ctx, stale, "u-bob", "", nil), apperrs.ErrConflict)
 	got, err := s.Docs.GetByID(ctx, "d-1")
 	require.NoError(t, err)
 	assert.Equal(t, 2, got.Version, "the refused accept saved nothing")
@@ -52,7 +52,7 @@ func TestDocChangeRequests_CapFenceAndDecisions(t *testing.T) {
 	fresh := &docs.Doc{ID: "d-1", Title: "Runbook", Body: "v2 edited", UpdatedAt: now, Accepting: &docs.ChangeAcceptance{
 		RequestID: "c-1", AtVersion: 2, DecidedBy: "u-bob", DecidedAt: now, ProposedBy: "u-alice", ProposedVia: "mcp",
 	}}
-	require.NoError(t, s.Docs.Update(ctx, fresh, "u-bob", ""))
+	require.NoError(t, s.Docs.Update(ctx, fresh, "u-bob", "", nil))
 	history, err := s.Docs.ListVersionSummaries(ctx, "d-1")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"u-alice", "u-bob"}, history[0].EditorIDs, "the proposer wrote the text; the person who accepted it is credited after")

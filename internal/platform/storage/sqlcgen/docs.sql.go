@@ -11,21 +11,21 @@ import (
 	"strings"
 )
 
-const bumpDocVersion = `-- name: BumpDocVersion :execrows
-UPDATE docs SET version = ? WHERE id = ?
+const bumpDocVersion = `-- name: BumpDocVersion :one
+UPDATE docs SET version = version + 1 WHERE id = ? AND deleted_at IS NULL RETURNING title, body, version
 `
 
-type BumpDocVersionParams struct {
+type BumpDocVersionRow struct {
+	Title   string
+	Body    string
 	Version int64
-	ID      string
 }
 
-func (q *Queries) BumpDocVersion(ctx context.Context, arg BumpDocVersionParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, bumpDocVersion, arg.Version, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+func (q *Queries) BumpDocVersion(ctx context.Context, id string) (BumpDocVersionRow, error) {
+	row := q.db.QueryRowContext(ctx, bumpDocVersion, id)
+	var i BumpDocVersionRow
+	err := row.Scan(&i.Title, &i.Body, &i.Version)
+	return i, err
 }
 
 const clearTicketsSourceDoc = `-- name: ClearTicketsSourceDoc :exec
@@ -38,35 +38,40 @@ func (q *Queries) ClearTicketsSourceDoc(ctx context.Context, docID sql.NullStrin
 	return err
 }
 
-const commitDocBody = `-- name: CommitDocBody :execrows
-UPDATE docs SET title = ?, body = ?, body_md = ?, snippet = ?, version = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL
+const commitDocBody = `-- name: CommitDocBody :one
+UPDATE docs SET title = COALESCE(?1, title), body = ?2, body_md = ?3, snippet = ?4,
+    version = version + 1, updated_at = ?5
+WHERE id = ?6 AND deleted_at IS NULL
+RETURNING title, version
 `
 
 type CommitDocBodyParams struct {
-	Title     string
+	Title     sql.NullString
 	Body      string
 	BodyMd    string
 	Snippet   string
-	Version   int64
 	UpdatedAt int64
 	ID        string
 }
 
-// An editing session still open on a doc moved to the trash writes nothing into it.
-func (q *Queries) CommitDocBody(ctx context.Context, arg CommitDocBodyParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, commitDocBody,
+type CommitDocBodyRow struct {
+	Title   string
+	Version int64
+}
+
+// An editing session still open on a doc moved to the trash writes nothing into it; a NULL title keeps the stored one.
+func (q *Queries) CommitDocBody(ctx context.Context, arg CommitDocBodyParams) (CommitDocBodyRow, error) {
+	row := q.db.QueryRowContext(ctx, commitDocBody,
 		arg.Title,
 		arg.Body,
 		arg.BodyMd,
 		arg.Snippet,
-		arg.Version,
 		arg.UpdatedAt,
 		arg.ID,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+	var i CommitDocBodyRow
+	err := row.Scan(&i.Title, &i.Version)
+	return i, err
 }
 
 const createDoc = `-- name: CreateDoc :exec

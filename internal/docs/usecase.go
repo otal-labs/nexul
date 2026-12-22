@@ -459,7 +459,7 @@ func (s *Service) requireProject(ctx context.Context, projectID string, action p
 // Update replaces the title/body, bumps the version, appends a version row unless nothing changed since the newest one,
 // and enqueues doc.updated; requires the edit bit.
 func (s *Service) Update(ctx context.Context, id, title, body string) (*Doc, error) {
-	return s.update(ctx, id, title, body, saveOpts{})
+	return s.update(ctx, id, &title, &body, saveOpts{})
 }
 
 // ApplyEdits is the body doc_get shows with edits applied, ready for UpdateEdited with the version it was applied to;
@@ -487,8 +487,9 @@ func (s *Service) ApplyEdits(ctx context.Context, id string, edits []textedit.Ed
 }
 
 // UpdateEdited is Update for a body ApplyEdits built on version basedOn: a save landing in between refuses it as a
-// conflict, so the edits are applied again to the newer text instead of overwriting it.
-func (s *Service) UpdateEdited(ctx context.Context, id, title, body string, basedOn int) (*Doc, error) {
+// conflict, so the edits are applied again to the newer text instead of overwriting it. A nil title or body is not
+// written, so what someone else saved there meanwhile stays; basedOn 0 checks nothing.
+func (s *Service) UpdateEdited(ctx context.Context, id string, title, body *string, basedOn int) (*Doc, error) {
 	return s.update(ctx, id, title, body, saveOpts{basedOn: basedOn})
 }
 
@@ -500,26 +501,21 @@ type saveOpts struct {
 	events       []eventbus.OutboxEvent
 }
 
-// update is Update with what opts records.
-func (s *Service) update(ctx context.Context, id, title, body string, opts saveOpts) (*Doc, error) {
+// update is Update with what opts records, writing only the title or body that is given and differs from the one read.
+func (s *Service) update(ctx context.Context, id string, title, body *string, opts saveOpts) (*Doc, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
-	title = strings.TrimSpace(title)
-	if title == "" {
+	if title != nil && strings.TrimSpace(*title) == "" {
 		return nil, fmt.Errorf("%w: title is required", apperrs.ErrInvalid)
 	}
-	fromMarkdown := !richtext.IsStructured(body)
-	body, err := richtext.Normalize(body)
+	newBody, err := normalizeGiven(body)
 	if err != nil {
-		return nil, fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
+		return nil, err
 	}
 	current, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("update doc %s: %w", id, err)
-	}
-	if fromMarkdown {
-		body = richtext.KeepTableSizes(current.Body, body)
 	}
 	if err := s.require(ctx, current.ID, permissions.DocsWrite); err != nil {
 		return nil, err
@@ -527,36 +523,60 @@ func (s *Service) update(ctx context.Context, id, title, body string, opts saveO
 	if current.Locked {
 		return nil, errLocked(current.ID)
 	}
-	mentioned := richtext.AddedPersonMentions(current.Body, body)
-	bodyChanged := body != current.Body
-	current.Settler = settler(ctx, bodyChanged || title != current.Title)
-	current.Title = title
-	current.Body = body
-	current.Version++
+	read := *current
+	if title != nil {
+		current.Title = strings.TrimSpace(*title)
+	}
+	if body != nil {
+		current.Body = newBody
+		if !richtext.IsStructured(*body) {
+			current.Body = richtext.KeepTableSizes(read.Body, newBody)
+		}
+	}
+	mentioned := richtext.AddedPersonMentions(read.Body, current.Body)
+	current.KeepTitle, current.KeepBody = current.Title == read.Title, current.Body == read.Body
+	current.Settler = settler(ctx, !current.KeepTitle || !current.KeepBody)
 	current.RestoredFrom = opts.restoredFrom
 	current.Accepting = opts.accepting
 	current.BasedOn = opts.basedOn
 	current.UpdatedAt = s.now().UTC()
-	if err := s.persistUpdate(ctx, current, bodyChanged, mentioned, opts.events...); err != nil {
+	if err := s.persistUpdate(ctx, current, mentioned, opts.events...); err != nil {
 		return nil, fmt.Errorf("update doc %s: %w", id, err)
 	}
 	return current, nil
 }
 
+func normalizeGiven(body *string) (string, error) {
+	if body == nil {
+		return "", nil
+	}
+	normalized, err := richtext.Normalize(*body)
+	if err != nil {
+		return "", fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
+	}
+	return normalized, nil
+}
+
 // persistUpdate saves an edit unless it skips review; a new body goes through the live session reset, so an open
 // editor cannot overwrite it.
-func (s *Service) persistUpdate(ctx context.Context, d *Doc, bodyChanged bool, mentioned []string, extra ...eventbus.OutboxEvent) error {
+func (s *Service) persistUpdate(ctx context.Context, d *Doc, mentioned []string, extra ...eventbus.OutboxEvent) error {
 	if err := s.requireReviewed(ctx, d); err != nil {
 		return err
 	}
-	evts := append([]eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: *d, ActorID: actorID(ctx), MentionedUserIDs: mentioned}}}, extra...)
 	write := func(ctx context.Context) error {
-		return s.repo.Update(ctx, d, actorID(ctx), viaOf(ctx), evts...)
+		return s.repo.Update(ctx, d, actorID(ctx), viaOf(ctx), updatedEvents(ctx, mentioned, extra...))
 	}
-	if !bodyChanged || s.live == nil {
+	if d.KeepBody || s.live == nil {
 		return write(ctx)
 	}
 	return s.live.Reset(ctx, d.ID, write)
+}
+
+// updatedEvents is a save's doc.updated, carrying the doc as stored, and what else it records.
+func updatedEvents(ctx context.Context, mentioned []string, extra ...eventbus.OutboxEvent) SavedEvents {
+	return func(saved Doc) []eventbus.OutboxEvent {
+		return append([]eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: saved, ActorID: actorID(ctx), MentionedUserIDs: mentioned}}}, extra...)
+	}
 }
 
 // Archive marks a doc archived (hidden from search), requiring the archive bit; Restore is the inverse.
@@ -853,7 +873,7 @@ func (s *Service) RestoreVersion(ctx context.Context, docID string, version int)
 	if err != nil {
 		return nil, err
 	}
-	return s.update(ctx, docID, v.Title, v.Body, saveOpts{restoredFrom: version})
+	return s.update(ctx, docID, &v.Title, &v.Body, saveOpts{restoredFrom: version})
 }
 
 // CommitCollab persists a converged collaboration state to the canonical doc without a heavyweight version row.
@@ -879,14 +899,14 @@ func (s *Service) CommitCollab(ctx context.Context, id, title, body string) erro
 	current.Settler = settler(ctx, body != current.Body || title != "" && title != current.Title)
 	// An empty title means "unchanged": commits carry the title only from the
 	// client that actually renamed, so a peer's body commit never resets it.
-	if title != "" {
+	current.KeepTitle = title == ""
+	if !current.KeepTitle {
 		current.Title = title
 	}
 	mentioned := richtext.AddedPersonMentions(current.Body, body)
 	current.Body = body
-	current.Version++
 	current.UpdatedAt = s.now().UTC()
-	if err := s.repo.CommitBody(ctx, current, actorID(ctx), eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Doc: *current, ActorID: actorID(ctx), MentionedUserIDs: mentioned}}); err != nil {
+	if err := s.repo.CommitBody(ctx, current, actorID(ctx), updatedEvents(ctx, mentioned)); err != nil {
 		return fmt.Errorf("commit doc %s: %w", id, err)
 	}
 	return nil
@@ -926,9 +946,6 @@ func (s *Service) CreateNamedVersion(ctx context.Context, docID, name string) (*
 	}
 	v := &DocVersion{
 		DocID:     current.ID,
-		Version:   current.Version + 1,
-		Title:     current.Title,
-		Body:      current.Body,
 		Name:      name,
 		AuthorID:  actor.ID,
 		EditorIDs: []string{actor.ID},
