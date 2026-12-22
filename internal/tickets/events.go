@@ -1,6 +1,8 @@
 package tickets
 
 import (
+	"time"
+
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 )
@@ -22,6 +24,7 @@ const (
 	TopicTestFailed       = "ticket.test_failed"
 	TopicUnblocked        = "ticket.unblocked"
 	TopicLabelsChanged    = "ticket.labels_changed"
+	TopicPositionChanged  = "ticket.position_changed"
 	TopicEvidenceChanged  = "ticket.evidence_changed"
 	TopicTestRegressed    = "ticket.test_regressed"
 	TopicTestFlaky        = "ticket.test_flaky_marked"
@@ -59,6 +62,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicTestPassed, Payload: TestedEvent{}, Description: "A ticket passed testing and moved to a done-stage column; tester is the login of whoever passed it, report the note posted to its thread, and actor's kind ends in :mcp when an agent passed it."},
 		{Name: TopicTestFailed, Payload: TestedEvent{}, Description: "A ticket failed testing and moved back to a progress-stage column; report is the bug report posted to its thread, and actor's kind ends in :mcp when an agent failed it. A fail labelled anything but product_bug leaves the ticket in its column (ADR 0284)."},
 		{Name: TopicLabelsChanged, Payload: LabelsChangedEvent{}, Description: "A label was added to a ticket or removed from it; a label already on it, or never on it, publishes nothing."},
+		{Name: TopicPositionChanged, Payload: PositionChangedEvent{}, Description: "A ticket was put at a place by hand within its column and category. When another ticket held that place, it and every one after it moved down one, which publishes nothing of its own. A ticket that changes column or category goes to the end there and publishes that change instead."},
 		{Name: TopicReviewPosted, Payload: ReviewPostedEvent{}, Description: "An advisory review comment was posted on a ticket's open linked pull request, pinned to head_sha; each head is reviewed once."},
 		{Name: TopicEvidenceChanged, Payload: EvidenceChangedEvent{}, Description: "A ticket's evidence changed: a test result was recorded, a note was posted or deleted, a linked pull request's checks or head commit moved, which can leave its recorded evidence stale, a pull request was linked, unlinked or closed, a linked pull request's review moved, which moves its lane, or a CI test report landed on its head or linked branch."},
 		{Name: TopicTestRegressed, Payload: RegressedEvent{}, Description: "A ticket failed testing right after it passed, in the order the results were made: fail is the failed result and pass the one before it. A second fail in a row publishes nothing, so each regression is announced once (ADR 0251)."},
@@ -155,6 +159,24 @@ func personTopic(role Role) string {
 // FinishedEvent publishes exactly once per ticket, once a PR merges and none remain open.
 type FinishedEvent struct {
 	Ticket Ticket `json:"ticket"`
+}
+
+// Cell is the column and category a ticket is ordered within, and the project they belong to.
+type Cell struct {
+	ProjectID  string
+	Status     Status
+	CategoryID string
+}
+
+// PositionChangedEvent is the payload for ticket.position_changed; it carries the place alone, read in the write.
+type PositionChangedEvent struct {
+	TicketID   string    `json:"ticket_id"`
+	ProjectID  string    `json:"project_id"`
+	Status     Status    `json:"status" jsonschema:"The column the ticket is ordered in, by id."`
+	CategoryID string    `json:"category_id" jsonschema:"The category the ticket is ordered in, by id; empty for none."`
+	Position   int       `json:"position" jsonschema:"Its place there, counted from 0; places may have gaps."`
+	UpdatedAt  time.Time `json:"updated_at"`
+	Actor      Actor     `json:"actor,omitzero" jsonschema:"Who moved it: a member, or an automation."`
 }
 
 // LabelsChangedEvent is the payload for ticket.labels_changed; Ticket carries its labels after the change.

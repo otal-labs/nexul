@@ -164,7 +164,7 @@ func (r *ProjectsRepo) ListByPrefix(ctx context.Context, prefix string) ([]*work
 	return toProjects(rows)
 }
 
-func (r *ProjectsRepo) Update(ctx context.Context, p *workspace.Project) error {
+func (r *ProjectsRepo) Update(ctx context.Context, p *workspace.Project, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).UpdateProject(ctx, sqlcgen.UpdateProjectParams{
 			Name: p.Name, Prefix: p.Prefix, Icon: string(p.Icon), TestsLocation: string(p.TestsLocation),
@@ -176,7 +176,7 @@ func (r *ProjectsRepo) Update(ctx context.Context, p *workspace.Project) error {
 		if n == 0 {
 			return fmt.Errorf("update project %s: %w", p.ID, apperrs.ErrNotFound)
 		}
-		return nil
+		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
 }
 

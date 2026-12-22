@@ -28,10 +28,10 @@ const mcpParityChoices = "give it one of: `tool <name>` (the MCP tool that does 
 
 type parityRow struct{ route, class, detail string }
 
-// readParity reads the ledger: its leading comment block, and one row per route.
-func readParity(t *testing.T) (header []string, rows []parityRow) {
+// readLedger reads a route ledger: its leading comment block, and one row per route.
+func readLedger(t *testing.T, file string) (header []string, rows []parityRow) {
 	t.Helper()
-	f, err := os.Open(mcpParityFile)
+	f, err := os.Open(file) //nolint:gosec // a ledger under testdata
 	require.NoError(t, err)
 	defer func() { _ = f.Close() }() //nolint:errcheck // read-only
 	for s := bufio.NewScanner(f); s.Scan(); {
@@ -43,7 +43,7 @@ func readParity(t *testing.T) (header []string, rows []parityRow) {
 			continue
 		}
 		fields := strings.Fields(line)
-		require.GreaterOrEqual(t, len(fields), 3, "%s: %q needs METHOD /path class", mcpParityFile, line)
+		require.GreaterOrEqual(t, len(fields), 3, "%s: %q needs METHOD /path class", file, line)
 		rows = append(rows, parityRow{route: fields[0] + " " + fields[1], class: fields[2], detail: strings.Join(fields[3:], " ")})
 	}
 	return header, rows
@@ -55,10 +55,10 @@ func TestMCPParity_EveryRouteSaysHowAnAgentDoesIt(t *testing.T) {
 	t.Parallel()
 	c, _ := newPrivacyCast(t)
 	served := allRoutes(t, c.h)
-	header, rows := readParity(t)
+	header, rows := readLedger(t, mcpParityFile)
 	if *updateMCPParity {
-		writeParity(t, header, rows, served)
-		_, rows = readParity(t)
+		writeLedger(t, mcpParityFile, header, rows, served)
+		_, rows = readLedger(t, mcpParityFile)
 	}
 
 	tools := toolProperties(t, c.h, c.owner)
@@ -95,8 +95,8 @@ func TestMCPParity_EveryRouteSaysHowAnAgentDoesIt(t *testing.T) {
 	assert.Equal(t, legacyRows, legacy, "a new route is never legacy (%s); when you classify a legacy row, lower legacyRows to match", mcpParityChoices)
 }
 
-// writeParity rewrites the ledger with a row per served route: kept rows as they are, new routes unclassified.
-func writeParity(t *testing.T, header []string, rows []parityRow, served []string) {
+// writeLedger rewrites the ledger with a row per served route: kept rows as they are, new routes unclassified.
+func writeLedger(t *testing.T, file string, header []string, rows []parityRow, served []string) {
 	t.Helper()
 	kept := map[string]parityRow{}
 	for _, row := range rows {
@@ -116,5 +116,5 @@ func writeParity(t *testing.T, header []string, rows []parityRow, served []strin
 		}
 		out = append(out, strings.TrimSpace(row.route+" "+row.class+" "+row.detail))
 	}
-	require.NoError(t, os.WriteFile(mcpParityFile, []byte(strings.Join(out, "\n")+"\n"), 0o600))
+	require.NoError(t, os.WriteFile(file, []byte(strings.Join(out, "\n")+"\n"), 0o600))
 }

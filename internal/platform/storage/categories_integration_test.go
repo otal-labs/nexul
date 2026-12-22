@@ -119,7 +119,7 @@ func TestCategoriesRepo_SetTicketCategory_SameCategoryIsNoOpForPosition(t *testi
 	require.NoError(t, s.Tickets.Create(ctx, inFirstColumn(t, s, &tickets.Ticket{
 		ID: "t-2", ProjectID: "p-1", Title: "y", Status: "open", CategoryID: "c-1", CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	})))
-	require.NoError(t, s.Tickets.SetPosition(ctx, "t-1", 7))
+	require.NoError(t, s.Tickets.SetPosition(ctx, "t-1", 7, time.Now(), positionMoved("t-1")))
 
 	// Re-sending t-1's current category (a redundant move, e.g. a drop back
 	// into the same lane) must not bump it to the end of the pair.

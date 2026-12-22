@@ -454,7 +454,11 @@ test.each(TOPICS)("%s reaches exactly the queries that declare it", (topic) => {
     return [];
   });
 
+  // A query may wait for a burst of its topic to end, so the clock runs out before what was reached is read.
+  jest.useFakeTimers();
   dispatch(client)({ topic, type: "event", payload: eventFixtures[topic] });
+  jest.runOnlyPendingTimers();
+  jest.useRealTimers();
 
   const declared = [...liveQueries()].filter((query) => topic in query.refreshes).map((query) => query.key);
   expect(reached).toEqual(new Set(declared));

@@ -32,6 +32,8 @@ const (
 	TopicCategoryCreated = "category.created"
 	TopicCategoryUpdated = "category.updated"
 	TopicCategoryDeleted = "category.deleted"
+	// TopicCategoryReordered is one drag of a project's categories, so every open board shows the lanes in the new order.
+	TopicCategoryReordered = "category.reordered"
 )
 
 // TicketType topics (ws-15) refetch the filter bar's type dimension via WS push.
@@ -57,6 +59,9 @@ const TopicTicketProjectChanged = "ticket.project_changed"
 // TopicProjectSetupChanged flips the project's sidebar between Continue setup and its pages (ADR 0143).
 const TopicProjectSetupChanged = "project.setup_changed"
 
+// TopicProjectUpdated is a project's name or icon changed, so every sidebar and page showing it follows.
+const TopicProjectUpdated = "project.updated"
+
 // Topics returns every topic the workspace domain publishes.
 func Topics() []eventbus.Topic {
 	return []eventbus.Topic{
@@ -67,6 +72,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicCategoryCreated, Payload: CategoryEvent{}},
 		{Name: TopicCategoryUpdated, Payload: CategoryEvent{}},
 		{Name: TopicCategoryDeleted, Payload: CategoryEvent{}},
+		{Name: TopicCategoryReordered, Payload: CategoryReorderedEvent{}, Description: "A project's categories were put in a new order by hand."},
 		{Name: TopicTicketTypeCreated, Payload: TicketTypeEvent{}},
 		{Name: TopicTicketTypeUpdated, Payload: TicketTypeEvent{}},
 		{Name: TopicTicketTypeDeleted, Payload: TicketTypeEvent{}},
@@ -76,6 +82,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicTicketCategoryChanged, Payload: TicketCategoryChangedEvent{}},
 		{Name: TopicTicketProjectChanged, Payload: TicketProjectChangedEvent{}},
 		{Name: TopicProjectSetupChanged, Payload: ProjectSetupChangedEvent{}},
+		{Name: TopicProjectUpdated, Payload: ProjectUpdatedEvent{}, Description: "A project was renamed or its icon changed; saving both as they were publishes nothing."},
 	}
 }
 
@@ -88,6 +95,13 @@ type ShippedDigestChangedEvent struct {
 // CategoryEvent is the payload for category.created/updated/deleted.
 type CategoryEvent struct {
 	Category Category `json:"category"`
+}
+
+// CategoryReorderedEvent is the payload for category.reordered.
+type CategoryReorderedEvent struct {
+	ProjectID   string   `json:"project_id"`
+	CategoryIDs []string `json:"category_ids" jsonschema:"Every category of the project, in its new order."`
+	ActorID     string   `json:"actor_id,omitempty" jsonschema:"The user who moved them; empty for an automation."`
 }
 
 // TicketTypeEvent is the payload for ticket_type.created/updated/deleted.
@@ -109,6 +123,16 @@ type ProjectSetupChangedEvent struct {
 	ProjectID   string       `json:"project_id"`
 	WorkspaceID string       `json:"workspace_id"`
 	Setup       ProjectSetup `json:"setup"`
+}
+
+// ProjectUpdatedEvent is the payload for project.updated: what every member who may open the project sees in its header.
+type ProjectUpdatedEvent struct {
+	ProjectID   string      `json:"project_id"`
+	WorkspaceID string      `json:"workspace_id"`
+	Name        string      `json:"name"`
+	Icon        ProjectIcon `json:"icon" jsonschema:"The project's icon; empty for the default one."`
+	UpdatedAt   time.Time   `json:"updated_at"`
+	ActorID     string      `json:"actor_id,omitempty" jsonschema:"The user who made the change; empty for an automation."`
 }
 
 // TicketCategoryChangedEvent is the payload for ticket.category_changed.

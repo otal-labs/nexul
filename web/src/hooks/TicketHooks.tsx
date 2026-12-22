@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { createAfterBurst, dragQuietMs } from "@nexul/client-core/afterBurst";
 import { requires } from "@nexul/client-core/requires";
 import { isTrailActive } from "@nexul/client-core/trail";
 
@@ -18,6 +19,7 @@ import {
   ticketFetched,
   ticketProjectMoved,
   ticketRemoved,
+  ticketsReordered,
   ticketStagesMoved,
   type TicketEdit,
 } from "@/hooks/TicketCache";
@@ -334,8 +336,15 @@ type StatusFrame = { status: { id: string; project_id: string; kind: string }; p
 
 const changedTopics = [
   "ticket.updated", "ticket.status_changed", "ticket.developer_changed", "ticket.tester_changed", "ticket.due_date_changed", "ticket.finished",
-  "ticket.claimed", "ticket.claim_released", "ticket.claim_expired",
+  "ticket.claimed", "ticket.claim_released", "ticket.claim_expired", "ticket.labels_changed",
 ];
+
+interface PositionPayload {
+  ticket_id: string;
+  project_id: string;
+}
+
+const afterDrag = createAfterBurst(dragQuietMs);
 
 export const ticketFollower: LiveFollower = {
   "ticket.created": ({ ticket }: TicketPayload, { client }) => ticketCreated(client, ticket),
@@ -343,6 +352,8 @@ export const ticketFollower: LiveFollower = {
   "ticket.project_changed": ({ ticket_id, project_id, previous_project_id }: { ticket_id: string; project_id: string; previous_project_id: string }, { client }) =>
     ticketProjectMoved(client, ticket_id, project_id, previous_project_id),
   "ticket.category_changed": ({ ticket_id, category_id }: { ticket_id: string; category_id: string }, { client, again }) => ticketCategoryMoved(client, ticket_id, category_id, again),
+  // A drag sends a frame per card it moved, and one card can push others down, so the board is read once when they stop.
+  "ticket.position_changed": ({ project_id }: PositionPayload, { client }) => afterDrag(project_id, () => void ticketsReordered(client, project_id)),
   "ticket.deleted": ({ id }: { id: string }, { client }) => ticketRemoved(client, id),
   // A column changing stage or going may add, drop or reorder the project's tickets on the viewer.
   "status.updated": ({ status, previous_kind }: StatusFrame, { client }) => previous_kind !== status.kind && ticketStagesMoved(client, status.project_id),

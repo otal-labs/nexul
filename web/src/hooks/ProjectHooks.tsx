@@ -100,6 +100,17 @@ const followSetup = (client: QueryClient, payload: SetupChangedPayload) => {
   ]);
 };
 
+interface ProjectUpdatedPayload extends Pick<Project, "name" | "icon" | "updated_at"> {
+  project_id: string;
+  workspace_id: string;
+}
+
+const projectRenamed = (client: QueryClient, { project_id, workspace_id, name, icon, updated_at }: ProjectUpdatedPayload) => {
+  const renamed = (project: Project): Project => ({ ...project, name, icon, updated_at });
+  client.setQueryData<Project[]>([getProjectsKey, workspace_id], (list) => list?.map((p) => (p.id === project_id ? renamed(p) : p)));
+  client.setQueryData<Project>([getProjectKey, project_id], (project) => project && renamed(project));
+};
+
 export interface SetupChangeInput {
   projectId: string;
   finished?: boolean;
@@ -235,5 +246,6 @@ const ticketCountsChanged = (_: unknown, { client }: { client: QueryClient }) =>
 
 export const projectFollower: LiveFollower = {
   "project.setup_changed": (payload: SetupChangedPayload, { client }) => followSetup(client, payload),
+  "project.updated": (payload: ProjectUpdatedPayload, { client }) => projectRenamed(client, payload),
   ...followEach(["ticket.created", "ticket.updated", "ticket.status_changed", "ticket.category_changed", "ticket.project_changed", "ticket.deleted"], ticketCountsChanged),
 };

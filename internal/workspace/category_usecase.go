@@ -135,7 +135,7 @@ func (s *Service) UpdateCategory(ctx context.Context, id, name string, color col
 }
 
 // ReorderCategories sets a project's category display order (projects:write); every category appears exactly once.
-func (s *Service) ReorderCategories(ctx context.Context, projectID string, ids []string) error {
+func (s *Service) ReorderCategories(ctx context.Context, projectID string, order []string) error {
 	if err := s.requireOn(ctx, projectID, permissions.ProjectsWrite); err != nil {
 		return err
 	}
@@ -150,10 +150,12 @@ func (s *Service) ReorderCategories(ctx context.Context, projectID string, ids [
 	for i, c := range cats {
 		existingIDs[i] = c.ID
 	}
-	if err := validateReorderIDs(ids, existingIDs, "category"); err != nil {
+	if err := validateReorderIDs(order, existingIDs, "category"); err != nil {
 		return err
 	}
-	return s.cats.Reorder(ctx, projectID, ids)
+	return s.cats.Reorder(ctx, projectID, order, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCategoryReordered, Payload: CategoryReorderedEvent{
+		ProjectID: projectID, CategoryIDs: order, ActorID: actorID(ctx),
+	}})
 }
 
 // DeleteCategory removes a category (projects:delete); its tickets become uncategorized rather than being deleted.

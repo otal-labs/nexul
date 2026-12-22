@@ -19,6 +19,7 @@ import { useFetchMemories, useFetchMemoriesByProject, useFetchMemory, memoryHist
 import { useFetchInbox, useFetchUnreadByWorkspace, useFetchUnreadCount } from "@/hooks/NotificationHooks";
 import { useFetchProjectPeople, useFetchWorkspacePeople } from "@/hooks/PeopleHooks";
 import { useFetchApplicablePlays, useFetchWorkspacePlays } from "@/hooks/PlayHooks";
+import { useFetchWorkspaceProjects } from "@/hooks/ProjectHooks";
 import { useFetchWorkspaceRoles } from "@/hooks/RoleHooks";
 import { useRunnerQueue, useRunners } from "@/hooks/RunnerHooks";
 import { useSearchRepositories } from "@/hooks/RepositoryHooks";
@@ -471,6 +472,24 @@ describe("requests a live frame sends", () => {
       respond,
     );
     expect(await requestsAfter("workspace.member.added", { user_id: "u-3", workspace_id: "ws-2" })).toEqual(["/api/team"]);
+  });
+
+  it("shows a label, and a project's new name, without a request, and rereads the categories of a reordered project", async () => {
+    const { client, requestsAfter } = await mountLive(
+      view(() => {
+        useFetchTicketsByProject("p-1");
+        useFetchWorkspaceProjects("ws-1");
+        useFetchProjectCategories("p-1");
+        useFetchProjectCategories("p-2");
+      }),
+      (url) => (url === "/api/projects" ? [{ id: "p-1", name: "Core", icon: "", workspace_id: "ws-1" }] : respond(url)),
+    );
+    const labelled = { id: "t-1", project_id: "p-1", doc_id: "", category_id: "cat-1", status: "st-1", position: 0, title: "Login", updated_at: "", labels: ["bug"] };
+    expect(await requestsAfter("ticket.labels_changed", { ticket: labelled, added: ["bug"], removed: [] })).toEqual([]);
+    expect(client.getQueryData(["getTicketsByProject", "p-1"])).toEqual([labelled]);
+    expect(await requestsAfter("project.updated", { project_id: "p-1", workspace_id: "ws-1", name: "Platform", icon: "globe", updated_at: "" })).toEqual([]);
+    expect(client.getQueryData(["getProjects", "ws-1"])).toMatchObject([{ id: "p-1", name: "Platform", icon: "globe" }]);
+    expect(await requestsAfter("category.reordered", { project_id: "p-1", category_ids: ["cat-1"] })).toEqual(["/api/categories?project_id=p-1"]);
   });
 
   it("refetches only the viewer's instance permissions when a role changes in another workspace", async () => {

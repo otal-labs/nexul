@@ -1031,7 +1031,6 @@ func (s *Service) AddLabel(ctx context.Context, id, label string) (*Ticket, erro
 	}
 	updated := *current
 	updated.Labels = append(slices.Clone(current.Labels), label)
-	updated.UpdatedAt = s.now().UTC()
 	evt := s.labelsChanged(ctx, updated, []string{label}, nil)
 	if err := s.repo.AddLabel(ctx, id, label, s.changed(ActorOf(ctx), FieldLabels, "", label), evt); err != nil {
 		return nil, fmt.Errorf("add label to ticket %s: %w", id, err)
@@ -1060,7 +1059,6 @@ func (s *Service) RemoveLabel(ctx context.Context, id, label string) (*Ticket, e
 	}
 	updated := *current
 	updated.Labels = labels
-	updated.UpdatedAt = s.now().UTC()
 	evt := s.labelsChanged(ctx, updated, nil, []string{label})
 	if err := s.repo.RemoveLabel(ctx, id, label, s.changed(ActorOf(ctx), FieldLabels, label, ""), evt); err != nil {
 		return nil, fmt.Errorf("remove label from ticket %s: %w", id, err)
@@ -1256,12 +1254,18 @@ func (s *Service) SetPosition(ctx context.Context, id string, position int) (*Ti
 	if err != nil {
 		return nil, fmt.Errorf("set position on ticket %s: %w", id, err)
 	}
-	if err := s.repo.SetPosition(ctx, id, position); err != nil {
-		return nil, fmt.Errorf("set position on ticket %s: %w", id, err)
-	}
 	updated := *current
 	updated.Position = position
-	updated.UpdatedAt = s.now().UTC()
+	// The row keeps seconds, so the frame carries what a fresh read shows.
+	updated.UpdatedAt = s.now().UTC().Truncate(time.Second)
+	moved := func(at Cell) eventbus.OutboxEvent {
+		return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicPositionChanged, Payload: PositionChangedEvent{
+			TicketID: current.ID, ProjectID: at.ProjectID, Status: at.Status, CategoryID: at.CategoryID, Position: position, UpdatedAt: updated.UpdatedAt, Actor: ActorOf(ctx),
+		}}
+	}
+	if err := s.repo.SetPosition(ctx, id, position, updated.UpdatedAt, moved); err != nil {
+		return nil, fmt.Errorf("set position on ticket %s: %w", id, err)
+	}
 	return &updated, nil
 }
 

@@ -571,7 +571,7 @@ func (r *TicketsRepo) updateStatusTx(ctx context.Context, tx *sql.Tx, id string,
 }
 
 // SetPosition puts a ticket at position in its current (status, category) pair, pushing an occupant down; the ticket must exist.
-func (r *TicketsRepo) SetPosition(ctx context.Context, id string, position int) error {
+func (r *TicketsRepo) SetPosition(ctx context.Context, id string, position int, at time.Time, moved func(tickets.Cell) eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		cell, err := q.GetTicketStatusAndCategory(ctx, id)
@@ -587,7 +587,7 @@ func (r *TicketsRepo) SetPosition(ctx context.Context, id string, position int) 
 			return fmt.Errorf("set position on ticket %s: %w", id, err)
 		}
 		n, err := q.SetTicketPosition(ctx, sqlcgen.SetTicketPositionParams{
-			Position: int64(position), UpdatedAt: time.Now().Unix(), ID: id,
+			Position: int64(position), UpdatedAt: at.Unix(), ID: id,
 		})
 		if err != nil {
 			return fmt.Errorf("set position on ticket %s: %w", id, err)
@@ -595,7 +595,9 @@ func (r *TicketsRepo) SetPosition(ctx context.Context, id string, position int) 
 		if n == 0 {
 			return fmt.Errorf("set position on ticket %s: %w", id, apperrs.ErrNotFound)
 		}
-		return nil
+		return enqueueTicketsOutbox(ctx, tx, []eventbus.OutboxEvent{moved(tickets.Cell{
+			ProjectID: cell.ProjectID.String, Status: tickets.Status(cell.Status), CategoryID: cell.CategoryID.String,
+		})})
 	})
 }
 

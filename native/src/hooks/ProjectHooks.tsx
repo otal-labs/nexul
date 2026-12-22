@@ -15,7 +15,7 @@ const projectsQuery = defineQuery({
   key: getProjectsKey,
   fetch: (workspaceId: string | undefined) =>
     api.get<Project[]>(`/api/projects?workspace_id=${encodeURIComponent(workspaceId ?? "")}`),
-  refreshes: {},
+  refreshes: { "project.updated": { key: (p) => p.workspace_id } },
 });
 
 export const useFetchProjects = () => {
@@ -26,7 +26,7 @@ export const useFetchProjects = () => {
 const projectQuery = defineQuery({
   key: getProjectKey,
   fetch: (id: string | undefined) => api.get<Project>(`/api/projects/${id}`),
-  refreshes: {},
+  refreshes: { "project.updated": { key: (p) => p.project_id } },
 });
 
 export const useFetchProject = (id: string | undefined) => useQuery({ ...projectQuery.options(id), enabled: !!id });

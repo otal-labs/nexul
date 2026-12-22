@@ -1788,6 +1788,31 @@
       "category"
     ]
   },
+  "category.reordered": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      },
+      "category_ids": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Every category of the project, in its new order."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "The user who moved them; empty for an automation."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A project's categories were put in a new order by hand.",
+    "required": [
+      "project_id",
+      "category_ids"
+    ]
+  },
   "category.updated": {
     "type": "object",
     "properties": {
@@ -10228,6 +10253,41 @@
       "setup"
     ]
   },
+  "project.updated": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "icon": {
+        "type": "string",
+        "description": "The project's icon; empty for the default one."
+      },
+      "updated_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "The user who made the change; empty for an automation."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A project was renamed or its icon changed; saving both as they were publishes nothing.",
+    "required": [
+      "project_id",
+      "workspace_id",
+      "name",
+      "icon",
+      "updated_at"
+    ]
+  },
   "release.created": {
     "type": "object",
     "properties": {
@@ -14909,6 +14969,77 @@
       "into_id",
       "project_id",
       "actor"
+    ]
+  },
+  "ticket.position_changed": {
+    "type": "object",
+    "properties": {
+      "ticket_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string",
+        "description": "The column the ticket is ordered in, by id."
+      },
+      "category_id": {
+        "type": "string",
+        "description": "The category the ticket is ordered in, by id; empty for none."
+      },
+      "position": {
+        "type": "integer",
+        "description": "Its place there, counted from 0; places may have gaps."
+      },
+      "updated_at": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "actor": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "user:mcp",
+              "automation",
+              "play",
+              "play:mcp"
+            ]
+          },
+          "automation_id": {
+            "type": "string"
+          },
+          "automation_name": {
+            "type": "string"
+          },
+          "play_label": {
+            "type": "string"
+          },
+          "trail_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "description": "Who moved it: a member, or an automation.",
+        "required": [
+          "kind"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A ticket was put at a place by hand within its column and category. When another ticket held that place, it and every one after it moved down one, which publishes nothing of its own. A ticket that changes column or category goes to the end there and publishes that change instead.",
+    "required": [
+      "ticket_id",
+      "project_id",
+      "status",
+      "category_id",
+      "position",
+      "updated_at"
     ]
   },
   "ticket.project_changed": {

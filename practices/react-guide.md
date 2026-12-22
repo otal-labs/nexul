@@ -1037,6 +1037,11 @@ server and the browser together (the phone's is in `practices/native.md`):
   server never pushes, or when a pushed topic is followed by no follower and
   not listed in its `ignoredTopics` with the reason.
 
+Every writing route has a row in `server/cmd/testdata/live_writes.txt` naming the
+topic it sends or why it needs none (`TestLiveWrites_*`), since the web refetches
+nothing on focus. A row marked `gap` is a change other open pages miss; publishing
+its event closes it, and no new route may be one.
+
 Adding a live topic is four steps in one change:
 
 1. Publish it from the domain (`events.go`, `practices/architecture.md`

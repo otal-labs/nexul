@@ -274,7 +274,13 @@ func (s *Service) Rename(ctx context.Context, id, name string, icon *ProjectIcon
 		updated.Icon = *icon
 	}
 	updated.UpdatedAt = s.now().UTC()
-	if err := s.repo.Update(ctx, &updated); err != nil {
+	var evts []eventbus.OutboxEvent
+	if updated.Name != current.Name || updated.Icon != current.Icon {
+		evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectUpdated, Payload: ProjectUpdatedEvent{
+			ProjectID: updated.ID, WorkspaceID: updated.WorkspaceID, Name: updated.Name, Icon: updated.Icon, UpdatedAt: updated.UpdatedAt, ActorID: actorID(ctx),
+		}})
+	}
+	if err := s.repo.Update(ctx, &updated, evts...); err != nil {
 		return nil, fmt.Errorf("rename project %s: %w", id, err)
 	}
 	return s.forViewer(ctx, &updated), nil
