@@ -128,16 +128,8 @@ func (s *NotificationService) inboxScope(ctx context.Context, userID string) (*I
 	return &InboxScope{WorkspaceIDs: workspaceIDs, ProjectIDs: projectIDs}, nil
 }
 
-// opensProject keeps a notice about a project its reader can no longer open out of their inbox; the row stays, so
-// access given back brings it back.
-func (s *NotificationService) opensProject(ctx context.Context, userID, projectID string) bool {
-	if projectID == "" || s.access == nil {
-		return true
-	}
-	return s.access.CanInProject(ctx, userID, projectID, permissions.Member)
-}
-
-// UnreadByWorkspace returns the user's unread notification count per workspace that has any, the switcher's badges.
+// UnreadByWorkspace returns the user's unread notification count per workspace that has any, the switcher's badges,
+// counting only what their inbox shows; a row left out stays, so access given back brings it back.
 func (s *NotificationService) UnreadByWorkspace(ctx context.Context, userID, workspaceID string) (map[string]int, error) {
 	if strings.TrimSpace(userID) == "" {
 		return nil, fmt.Errorf("%w: user id is required", apperrs.ErrInvalid)
@@ -146,9 +138,13 @@ func (s *NotificationService) UnreadByWorkspace(ctx context.Context, userID, wor
 	if err != nil {
 		return nil, fmt.Errorf("unread count: %w", err)
 	}
+	scope, err := s.inboxScope(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]int{}
 	for _, g := range groups {
-		if s.opensProject(ctx, userID, g.ProjectID) {
+		if scope.shows(g.WorkspaceID, g.ProjectID) {
 			out[g.WorkspaceID] += g.Unread
 		}
 	}

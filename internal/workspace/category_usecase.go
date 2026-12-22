@@ -150,7 +150,7 @@ func (s *Service) ReorderCategories(ctx context.Context, projectID string, order
 	for i, c := range cats {
 		existingIDs[i] = c.ID
 	}
-	if err := validateReorderIDs(order, existingIDs, "category"); err != nil {
+	if order, err = cleanReorderIDs(order, existingIDs, "category"); err != nil {
 		return err
 	}
 	return s.cats.Reorder(ctx, projectID, order, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCategoryReordered, Payload: CategoryReorderedEvent{

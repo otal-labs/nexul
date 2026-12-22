@@ -138,20 +138,11 @@ func (f *fakeNotifRepo) Page(_ context.Context, userID string, filter InboxFilte
 	}
 	var all []*Notification
 	for _, n := range f.byUser[userID] {
-		if inWorkspace(n, filter.WorkspaceID) && (!filter.UnreadOnly || !n.Read) && scope.shows(n) {
+		if inWorkspace(n, filter.WorkspaceID) && (!filter.UnreadOnly || !n.Read) && scope.shows(n.WorkspaceID, n.ProjectID) {
 			all = append(all, n)
 		}
 	}
 	return all[min(w.Offset, len(all)):min(w.Offset+w.Limit, len(all))], len(all), nil
-}
-
-// shows mirrors the storage scope: a nil scope shows everything, an empty workspace or project passes its part.
-func (scope *InboxScope) shows(n *Notification) bool {
-	if scope == nil {
-		return true
-	}
-	return (n.WorkspaceID == "" || slices.Contains(scope.WorkspaceIDs, n.WorkspaceID)) &&
-		(n.ProjectID == "" || slices.Contains(scope.ProjectIDs, n.ProjectID))
 }
 
 func (f *fakeNotifRepo) UnreadByProject(_ context.Context, userID, workspaceID string) ([]UnreadGroup, error) {
