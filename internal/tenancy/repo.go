@@ -130,6 +130,8 @@ type WorkspacePermissionGate interface {
 	// GrantablePermissions is WorkspacePermissions without the instance-area actions userID does not hold at instance
 	// level, which an Owner of the workspace does not hold by being its Owner (ADR 0151).
 	GrantablePermissions(ctx context.Context, userID, workspaceID string) []string
+	// RequireRoleRules refuses giving, or with taking set taking away, roles whose rules open what userID doesn't hold.
+	RequireRoleRules(ctx context.Context, userID, workspaceID string, roleIDs []string, taking bool) error
 }
 
 // ProjectGate reads where a project lives and what someone holds inside it, without tenancy importing workspace or

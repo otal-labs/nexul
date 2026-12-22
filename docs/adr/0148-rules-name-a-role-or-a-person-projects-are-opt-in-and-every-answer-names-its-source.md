@@ -17,7 +17,12 @@ Decision: roles are the only grouping, projects are opt-in, and things carry rul
 - **Roles.** A member holds a set of roles, or none. A role only allows; several combine as the union. Zero roles
   shows no project and no play; what needs only membership (People, public channels, DMs, the inbox) still works, and
   a DM with the workspace's Owners takes membership alone. Giving a role keeps ADR 0088's rule, and a role you
-  couldn't give you can't take away. An invitation gives at least one role and nothing per person.
+  couldn't give you can't take away. What a role gives is its own permissions and everything the rules naming it allow,
+  each held where the rule sits; taking one away also takes holding what its rules deny, since that hands it back. The
+  workspace's Owner is never refused. The check is one read of the roles' rules in the use-case, for a member, an
+  account, a pending invite, a link, the role a first single sign-on gives, and deleting a role someone holds. The
+  refusal names the permission and the kind of thing, never the thing. An invitation gives at least one role and nothing
+  per person.
 - **Three states, two targets.** A rule holds each permission as Allow, Fallback or Deny, stored as ADR 0010's string
   sets with Fallback in neither. It names a role or a person: `permission_overwrites` gains `target` and a nullable
   `role_id` beside `user_id`, each cascading. There is no Everyone target and no rule on the workspace itself.

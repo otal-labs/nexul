@@ -443,7 +443,7 @@ func (s *Service) InviteMember(ctx context.Context, actorID, workspaceID, login 
 	if err := s.requireManageWorkspaceMembers(ctx, actorID, workspaceID); err != nil {
 		return err
 	}
-	if err := s.requireGivable(ctx, actorID, workspaceID, roleIDs); err != nil {
+	if err := s.RequireGivable(ctx, actorID, workspaceID, roleIDs); err != nil {
 		return err
 	}
 	allowed, err := s.allowlist.IsAllowlisted(ctx, login)
@@ -472,8 +472,15 @@ func (s *Service) InviteMember(ctx context.Context, actorID, workspaceID, login 
 	return nil
 }
 
-// requireGivable refuses giving any of roleIDs: the Owner role, or a role holding more than actorID holds (ADR 0088).
-func (s *Service) requireGivable(ctx context.Context, actorID, workspaceID string, roleIDs []string) error {
+// RequireGivable refuses giving any of roleIDs: the Owner role, or a role that opens more than actorID holds, through its
+// own permissions or the rules naming it (ADR 0088, ADR 0148).
+func (s *Service) RequireGivable(ctx context.Context, actorID, workspaceID string, roleIDs []string) error {
+	return s.requireMovable(ctx, actorID, workspaceID, roleIDs, false)
+}
+
+// requireMovable is RequireGivable, and with taking set the check on taking them away, which also hands back what their
+// rules deny.
+func (s *Service) requireMovable(ctx context.Context, actorID, workspaceID string, roleIDs []string, taking bool) error {
 	for _, roleID := range roleIDs {
 		isOwner, err := s.roleNames.IsOwnerRole(ctx, workspaceID, roleID)
 		if err != nil {
@@ -486,7 +493,7 @@ func (s *Service) requireGivable(ctx context.Context, actorID, workspaceID strin
 			return err
 		}
 	}
-	return nil
+	return s.wsPerms.RequireRoleRules(ctx, actorID, workspaceID, roleIDs, taking)
 }
 
 // trimmedIDs is ids trimmed, without blanks or repeats, in their order.
@@ -597,10 +604,10 @@ func (s *Service) UpdateMemberRoles(ctx context.Context, actorID, workspaceID, u
 	}
 	add = slices.DeleteFunc(trimmedIDs(add), func(id string) bool { return slices.Contains(m.RoleIDs, id) })
 	remove = slices.DeleteFunc(trimmedIDs(remove), func(id string) bool { return !slices.Contains(m.RoleIDs, id) })
-	if err := s.requireGivable(ctx, actorID, workspaceID, add); err != nil {
+	if err := s.RequireGivable(ctx, actorID, workspaceID, add); err != nil {
 		return err
 	}
-	if err := s.requireGivable(ctx, actorID, workspaceID, remove); err != nil {
+	if err := s.requireMovable(ctx, actorID, workspaceID, remove, true); err != nil {
 		if errors.Is(err, apperrs.ErrForbidden) {
 			return fmt.Errorf("you can't take away a role you couldn't give: %w", err)
 		}
@@ -808,7 +815,7 @@ func (s *Service) AddMember(ctx context.Context, actorID, workspaceID, userID st
 	if err := s.requireManageWorkspaceMembers(ctx, actorID, workspaceID); err != nil {
 		return err
 	}
-	if err := s.requireGivable(ctx, actorID, workspaceID, roleIDs); err != nil {
+	if err := s.RequireGivable(ctx, actorID, workspaceID, roleIDs); err != nil {
 		return err
 	}
 	account, err := s.accounts.Account(ctx, userID)

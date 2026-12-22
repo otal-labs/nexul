@@ -246,6 +246,9 @@ func (s *Service) checkJoinRole(ctx context.Context, roleID string) error {
 	if !ok {
 		return fmt.Errorf("%w: join_role_id must be a role of the default workspace other than Owner; workspace_list with the default workspace id lists its roles", apperrs.ErrInvalid)
 	}
+	if s.cfg.MayGive != nil {
+		return s.cfg.MayGive(ctx, roleID)
+	}
 	return nil
 }
 

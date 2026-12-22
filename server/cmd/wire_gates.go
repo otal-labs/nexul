@@ -587,3 +587,11 @@ func (g githubManifestConverter) Convert(ctx context.Context, code string) (auth
 	}
 	return auth.GitHubAppCredentials{ClientID: app.ClientID, ClientSecret: app.ClientSecret, Slug: app.Slug, PrivateKey: app.PrivateKey}, nil
 }
+
+// mayGiveJoinRole holds the role a first single sign-on gives to what the caller choosing it may give anyone.
+func mayGiveJoinRole(svc *tenancy.Service) func(context.Context, string) error {
+	return func(ctx context.Context, roleID string) error {
+		actor, _ := identity.ActorFromCtx(ctx)
+		return svc.RequireGivable(ctx, actor.ID, tenancy.DefaultWorkspaceID, []string{roleID})
+	}
+}

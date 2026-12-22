@@ -437,6 +437,26 @@ func TestUpdate_WithoutALicense_SavesOnlyTurningSSOOnlyOff(t *testing.T) {
 	}
 }
 
+// Choosing what a first sign-in gives is giving that role, so it is held to what the person choosing it may give; saving
+// the settings again without changing the role is not.
+func TestUpdate_AJoinRoleTheCallerCouldNotGive_IsRefused(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, true)
+	h.accounts.roles["ops"] = true
+	var asked []string
+	h.svc.cfg.MayGive = func(_ context.Context, roleID string) error {
+		asked = append(asked, roleID)
+		return fmt.Errorf("%w: a rule of this role allows machines:see on a machine", apperrs.ErrForbidden)
+	}
+
+	_, err := h.svc.Update(asActor(t), patch(map[string]any{"join_role_id": "ops"}))
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	assert.Equal(t, "member", h.repo.st.JoinRoleID)
+	_, err = h.svc.Update(asActor(t), patch(map[string]any{"display_name": "Acme"}))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ops"}, asked)
+}
+
 func TestUpdate_Refusals_StoreNothing(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

@@ -638,6 +638,45 @@ func (q *Queries) ListEndedComputerRules(ctx context.Context) ([]ListEndedComput
 	return items, nil
 }
 
+const listEveryRoleOverwrite = `-- name: ListEveryRoleOverwrite :many
+SELECT resource_type, resource_id, target, user_id, role_id, allow, deny, created_at, updated_at FROM permission_overwrites
+WHERE role_id IN (SELECT value FROM json_each(?1)) ORDER BY resource_type, resource_id, role_id
+`
+
+// Every rule naming one of the roles, on anything: what giving or taking the role opens.
+func (q *Queries) ListEveryRoleOverwrite(ctx context.Context, roleIds interface{}) ([]PermissionOverwrite, error) {
+	rows, err := q.db.QueryContext(ctx, listEveryRoleOverwrite, roleIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PermissionOverwrite
+	for rows.Next() {
+		var i PermissionOverwrite
+		if err := rows.Scan(
+			&i.ResourceType,
+			&i.ResourceID,
+			&i.Target,
+			&i.UserID,
+			&i.RoleID,
+			&i.Allow,
+			&i.Deny,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOverwriteRules = `-- name: ListOverwriteRules :many
 SELECT po.resource_type, po.resource_id, po.target, po.user_id, po.role_id, po.allow, po.deny, po.created_at, po.updated_at FROM permission_overwrites po
 WHERE po.resource_type = ?1

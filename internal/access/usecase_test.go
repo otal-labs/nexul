@@ -275,6 +275,18 @@ func (f *fakeRepo) Rules(_ context.Context, resourceType string, resourceIDs []s
 	return out, nil
 }
 
+func (f *fakeRepo) EveryRuleOfRoles(_ context.Context, roleIDs []string) ([]*Overwrite, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []*Overwrite
+	for _, ow := range f.overwrites {
+		if slices.Contains(roleIDs, ow.RoleID) {
+			out = append(out, ow)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeRepo) ListByResource(_ context.Context, resourceType, resourceID string) ([]*Overwrite, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

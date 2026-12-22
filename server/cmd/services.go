@@ -562,6 +562,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Repo: store.SSO, SAML: store.SSO, Accounts: store.SSO, Moves: store.SSO, Licenses: licenseSvc, Gate: accessSvc, Secrets: secretCache,
 		InstanceURL: dnsSettingsAdapter{store.Settings}.GetInstanceURL, OwnerHasPasskey: authSvc.InstanceOwnerHasPasskey,
 		InstanceOwners: accessSvc.InstanceOwners, Secret: []byte(cfg.AuthSecret),
+		MayGive: mayGiveJoinRole(tenancySvc),
 	})
 	authSvc.SetSSOOnly(ssoSvc.OnlySSO)
 	auditlogSvc := auditlog.NewService(auditlog.Config{

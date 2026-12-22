@@ -275,6 +275,14 @@ func (r *AccessRepo) GetRole(ctx context.Context, resourceType, resourceID, role
 	return toOverwrite(row)
 }
 
+func (r *AccessRepo) EveryRuleOfRoles(ctx context.Context, roleIDs []string) ([]*access.Overwrite, error) {
+	rows, err := r.q.ListEveryRoleOverwrite(ctx, idsJSON(roleIDs))
+	if err != nil {
+		return nil, fmt.Errorf("list the rules of roles: %w", err)
+	}
+	return toOverwrites(rows)
+}
+
 func (r *AccessRepo) Set(ctx context.Context, resourceType, resourceID, userID string, allow, deny permissions.Set, events ...eventbus.OutboxEvent) error {
 	return r.set(ctx, resourceType+"/"+resourceID+"/"+userID, allow, deny, events, func(q *sqlcgen.Queries) (int64, error) {
 		return q.DeleteOverwrite(ctx, sqlcgen.DeleteOverwriteParams{ResourceType: resourceType, ResourceID: resourceID, UserID: nullString(userID)})

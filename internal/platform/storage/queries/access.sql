@@ -65,6 +65,11 @@ SELECT * FROM permission_overwrites WHERE user_id = ? AND resource_type = 'proje
 SELECT * FROM permission_overwrites
 WHERE role_id IN (SELECT value FROM json_each(sqlc.arg(role_ids))) AND resource_type = sqlc.arg(resource_type);
 
+-- name: ListEveryRoleOverwrite :many
+-- Every rule naming one of the roles, on anything: what giving or taking the role opens.
+SELECT * FROM permission_overwrites
+WHERE role_id IN (SELECT value FROM json_each(sqlc.arg(role_ids))) ORDER BY resource_type, resource_id, role_id;
+
 -- name: ListRoleOverwritesInResource :many
 SELECT * FROM permission_overwrites
 WHERE resource_type = sqlc.arg(resource_type) AND resource_id = sqlc.arg(resource_id) AND target = 'role'
