@@ -10,6 +10,7 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 const access = vi.hoisted(() => ({ areas: ["projects", "topology", "editProjects", "editStacks", "editDeploys", "dns"] as string[] }));
 vi.mock("@/hooks/AccessHooks", () => ({
+  useSeesTeam: () => true,
   useAreaAccess: () => (area: string) => access.areas.includes(area),
   useHasInstancePermission: (value: string) => access.areas.includes(value.split(":")[0] ?? ""),
 }));
