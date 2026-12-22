@@ -10,6 +10,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { settingsListClass } from "@/components/settings/SettingsRow";
 import { AccessReviewCredentialsSection } from "@/components/team/AccessReviewCredentialsSection";
 import { AccessReviewRow } from "@/components/team/AccessReviewRow";
+import { AccessReviewSignOffSection } from "@/components/team/AccessReviewSignOffSection";
 import { useIsInstanceOwner } from "@/hooks/AccessHooks";
 import { useFetchAccessReview } from "@/hooks/AccessReviewHooks";
 
@@ -67,6 +68,7 @@ export const AccessReviewFeed = () => {
         </Button>
       )}
       {owner && <AccessReviewCredentialsSection staleDays={staleDays} />}
+      {owner && <AccessReviewSignOffSection />}
     </div>
   );
 };

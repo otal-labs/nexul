@@ -9,6 +9,7 @@ import {
   MailXIcon,
   MessageCircleQuestionIcon,
   ServerIcon,
+  UserRoundCheckIcon,
   type LucideIcon,
 } from "lucide-react";
 import { Link } from "react-router";
@@ -98,6 +99,12 @@ const noticeLinks: Partial<Record<SubjectType, NoticeLink>> = {
     message: "Nothing runs until you agree. Your Agent answers on your computer, with your access.",
     label: "Open the conversation",
     path: (id, inWorkspace) => inWorkspace(`/chat/${id}`),
+  },
+  [SubjectType.AccessReview]: {
+    icon: UserRoundCheckIcon,
+    message: "Check who still needs what, then sign it off at the end of the page. The reminder is switched off there too.",
+    label: "Open review",
+    path: () => "/settings/team/review",
   },
 };
 

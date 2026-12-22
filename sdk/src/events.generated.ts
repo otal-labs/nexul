@@ -4,6 +4,9 @@
 
 export interface EventPayloads {
   "access.grant.changed": { "resource_type": "doc" | "folder" | "play" | "project" | "channel" | "stack" | "workspace" | "instance_area" | "machine"; "resource_id": string; "target": "person" | "role"; "user_id": string; "role_id"?: string; "actor_id"?: string; };
+  "access_review.due": { "month": string; };
+  "access_review.reminder_changed": { "on": boolean; };
+  "access_review.signed_off": { "sign_off_id": string; "user_id": string; };
   "account.admitted": { "account_id"?: string; "actor_id"?: string; "invitation_id"?: string; "user_id"?: string; "workspace_id"?: string; "reason"?: string; "role_ids_added"?: string[]; };
   "account.disabled": { "account_id": string; "actor_id"?: string; };
   "account.profile_updated": { "account_id": string; "actor_id"?: string; };
@@ -295,6 +298,9 @@ export type Topic = keyof EventPayloads;
 
 export const TOPICS: Topic[] = [
   "access.grant.changed",
+  "access_review.due",
+  "access_review.reminder_changed",
+  "access_review.signed_off",
   "account.admitted",
   "account.disabled",
   "account.profile_updated",
@@ -584,6 +590,9 @@ export const TOPICS: Topic[] = [
 
 export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "access.grant.changed": {"resource_type":"doc","resource_id":"fixture-resource_id","target":"person","user_id":"fixture-user_id","role_id":"fixture-role_id","actor_id":"fixture-actor_id"},
+  "access_review.due": {"month":"fixture-month"},
+  "access_review.reminder_changed": {"on":false},
+  "access_review.signed_off": {"sign_off_id":"fixture-sign_off_id","user_id":"fixture-user_id"},
   "account.admitted": {"account_id":"fixture-account_id","actor_id":"fixture-actor_id","invitation_id":"fixture-invitation_id","user_id":"fixture-user_id","workspace_id":"fixture-workspace_id","reason":"fixture-reason","role_ids_added":["fixture-role_ids_added"]},
   "account.disabled": {"account_id":"fixture-account_id","actor_id":"fixture-actor_id"},
   "account.profile_updated": {"account_id":"fixture-account_id","actor_id":"fixture-actor_id"},

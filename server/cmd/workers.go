@@ -168,6 +168,9 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	logging.Loop(ctx, logger, "notifSvc.RunShippedDigestLoop", func(ctx context.Context) {
 		svc.notifSvc.RunShippedDigestLoop(ctx, store.CommitsTo(storage.ShippedDigestWrites...).Next, logger)
 	})
+	logging.Loop(ctx, logger, "authSvc.RunAccessReviewReminderLoop", func(ctx context.Context) {
+		svc.authSvc.RunAccessReviewReminderLoop(ctx, store.CommitsTo(storage.AccessReviewReminderWrites...).Next, logger)
+	})
 	logging.Loop(ctx, logger, "ticketsSvc.RunClaimExpiry", func(ctx context.Context) {
 		svc.ticketsSvc.RunClaimExpiry(ctx, store.CommitsTo(storage.ClaimExpiryWrites...).Next, logger)
 	})

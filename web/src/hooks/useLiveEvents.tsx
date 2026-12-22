@@ -8,6 +8,7 @@ import { createLiveReplay, type LiveReplay } from "@nexul/client-core/liveReplay
 import { LiveEventsClient, type LiveEventsClientOptions, type ServerFrame } from "@nexul/client-core/liveSocket";
 import type { SocketAddress } from "@nexul/client-core/socketAddress";
 
+import { accessReviewFollower } from "@/hooks/AccessReviewHooks";
 import { accessGridFollower } from "@/hooks/AccessGridHooks";
 import { authFollower, getMeKey } from "@/hooks/AuthHooks";
 import { backupFollower } from "@/hooks/BackupHooks";
@@ -117,6 +118,7 @@ const permissionFollower: LiveFollower = {
 // Each domain follows its own topics next to its keys (ADR 0134); the socket only routes.
 const followers: LiveFollower[] = [
   accessGridFollower,
+  accessReviewFollower,
   approvalFollower,
   authFollower,
   botwebhookFollower,

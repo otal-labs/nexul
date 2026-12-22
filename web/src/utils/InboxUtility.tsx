@@ -45,6 +45,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.ShippedDigest]: "weekly digest",
   [NotificationKind.SecretsFound]: "secret pushed",
   [NotificationKind.AgentAsked]: "agent question",
+  [NotificationKind.AccessReviewDue]: "access review due",
 };
 
 /** One inbox row: a doc or ticket with every notification about it, or any other notification on its own. */

@@ -112,6 +112,14 @@ type fakeStatusSetter struct {
 	removed []string
 }
 
+func (f *fakeStatusSetter) AccessReviewSignOffs(_ context.Context, _ string, w paging.Window) ([]auth.AccessReviewSignOff, int, error) {
+	return []auth.AccessReviewSignOff{{ID: "signed-1"}}, w.Offset + 3, nil
+}
+
+func (f *fakeStatusSetter) AccessReviewReminderOn(context.Context, string) (bool, error) {
+	return true, nil
+}
+
 func (f *fakeStatusSetter) RemoveAccount(_ context.Context, _, id string) error {
 	f.removed = append(f.removed, id)
 	return nil
@@ -247,6 +255,15 @@ func TestAccountList_OldSignIn_ListsWhoIsStillOnTheOtherProtocolWithTheirMatch(t
 	refused := &fakeTeam{failOn: "moves"}
 	_, err = callAccountTool(t, AccountTools(&fakeStatusSetter{}, refused, refused), "account_list", `{"old_sign_in":true}`)
 	require.ErrorIs(t, err, apperrs.ErrForbidden)
+}
+
+func TestAccountList_SignOffs_ReadsWhoSignedOffAndTheReminder(t *testing.T) {
+	got, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, &fakeTeam{}, &fakeTeam{}), "account_list", `{"sign_offs":true,"limit":1,"offset":1}`)
+	require.NoError(t, err)
+	raw, err := json.Marshal(got)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"items":[{"id":"signed-1","signed_off_by":{"id":"","login":"","name":""},"signed_off_at":"0001-01-01T00:00:00Z"}],
+		"total":4,"has_more":true,"next_offset":2,"reminder_on":true}`, string(raw))
 }
 
 func TestAccountUpdate_StatusGoesToTheAccountAndTheResultOmitsAnUnreadableTeam(t *testing.T) {

@@ -61,7 +61,13 @@ On the [phone app](/docs/guide/phone-app/), **More → Access review** shows the
 
 The Owner also sees **Other credentials** under the people: integration tokens, automation tokens, doc share links that haven't expired, published folders, calendar feeds, notification destinations, CI report tokens, email bots and status pages, each with where it lives and who made it (a status page shows who last changed it). Integration tokens, doc share links, CI report tokens and email bots record when they were last used, and turn **Stale** when they haven't been for the window you picked; the others say **Use not recorded**. Each row opens the page where that kind is removed, in its own workspace. A calendar feed is turned off by its owner on their calendar, and an integration token is revoked over the API (`DELETE /api/integrations/{id}`). This list is the Owner's alone, since it names docs, folders, projects and channels across every workspace.
 
-There's no reminder or recorded sign-off yet.
+#### Sign off a review
+
+When you have been through the lists, press **Sign off** under **Sign-off**, at the end of the page, and confirm. It records your name and the time, and changes nobody's access. The list below shows every review signed off so far, newest first. A sign-off can't be edited or deleted.
+
+**Monthly reminder** is off until an Owner switches it on. While it's on, every Owner gets an inbox item on the 1st of each month (UTC) that opens the review. The first comes on the next 1st. If the server was down on the 1st, the reminder comes when it starts, once, for the current month only. A reminder you haven't read yet moves back to the top instead of doubling.
+
+Signing off and the reminder belong to the instance Owner, from a signed-in browser. A token or an agent can't sign off or change the reminder. An agent acting as the Owner can read both: `account_list` with `sign_offs` lists who signed off and when, and says whether the reminder is on. Both stay on the web for now.
 
 ## Give someone a role
 

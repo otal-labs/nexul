@@ -46,6 +46,8 @@ export const NotificationKind = {
   SecretsFound: "secret_scan.found",
   // Another member's agent asked the viewer's Agent a question that waits on their agreement (ADR 0302).
   AgentAsked: "chat.agent_asked",
+  // A month started with the access review reminder on; told to the instance Owners.
+  AccessReviewDue: "access_review.due",
 } as const;
 
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
@@ -83,6 +85,8 @@ export const SubjectType = {
   // The project's id; its settings show the push error.
   DocsMirror: "docs_mirror",
   Conversation: "conversation",
+  // Always "access_review".
+  AccessReview: "access_review",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

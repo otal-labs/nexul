@@ -16,10 +16,12 @@ import (
 	"github.com/otal-labs/nexul/internal/tenancy"
 )
 
-// AccountStatusSetter is the slice of the auth use-cases account_update and account_delete call.
+// AccountStatusSetter is the slice of the auth use-cases the account tools call.
 type AccountStatusSetter interface {
 	UpdateAccountStatus(ctx context.Context, actorID, targetID string, status auth.AccountStatus) error
 	RemoveAccount(ctx context.Context, actorID, targetID string) error
+	AccessReviewSignOffs(ctx context.Context, actorID string, w paging.Window) ([]auth.AccessReviewSignOff, int, error)
+	AccessReviewReminderOn(ctx context.Context, actorID string) (bool, error)
 }
 
 // Team is the slice of the tenancy use-cases the account tools read and change workspace access through.
@@ -42,7 +44,7 @@ type SignInMover interface {
 
 // AccountTools are the account tools that carry workspace access, which the tenancy domain owns.
 func AccountTools(a AccountStatusSetter, t Team, m SignInMover) []mcptool.Tool {
-	return []mcptool.Tool{accountListTool(t, m), accountUpdateTool(a, t, m), accountDeleteTool(a, t)}
+	return []mcptool.Tool{accountListTool(a, t, m), accountUpdateTool(a, t, m), accountDeleteTool(a, t)}
 }
 
 // accountResult is one person on the Team: the account with the providers it signs in through but none of their identities, plus its workspace access.
@@ -72,6 +74,7 @@ type membershipResult struct {
 
 type accountListIn struct {
 	OldSignIn bool `json:"old_sign_in,omitempty" jsonschema:"True lists instead the accounts still on the other single sign-on protocol, with email, match (a duplicate for sso_from) and expected_sign_in."`
+	SignOffs  bool `json:"sign_offs,omitempty" jsonschema:"True lists the access review sign-offs instead, for the instance Owner."`
 	mcptool.PageArgs
 }
 
@@ -121,20 +124,22 @@ type accountDeleteResult struct {
 	ownersLeft
 }
 
-func accountListTool(t Team, m SignInMover) mcptool.Tool {
+func accountListTool(a AccountStatusSetter, t Team, m SignInMover) mcptool.Tool {
 	return mcptool.New("account_list", "List accounts",
 		"Lists the Team: accounts with their status (active, disabled, or removed), whether they are online now, "+
-			"when they were last seen, providers (the sign-in accounts linked), and their workspace access, one entry per workspace with roles "+
-			"(id, name, whether it is the Owner role), is_owner, and can_manage_members, whether you hold members:write there and so may change their roles; "+
+			"when they were last seen, providers (the sign-in accounts linked), and their access per workspace: roles, "+
+			"is_owner, and can_manage_members, whether you may change their roles there; "+
 			"welcome is their Welcome wizard progress and joined the first invitation they accepted. "+
 			"Which projects someone is in is set on each project, through permission_overwrite_list and permission_overwrite_update. "+
 			"With accounts:read in any workspace you see every account, otherwise only the people in workspaces where you hold members:write. "+
-			"Use account_get for your own account, account_update to change an account's status or roles, and "+
-			"account_delete to remove it.",
+			"account_get reads your own account, account_update changes one, and account_delete removes it.",
 		mcptool.Hints{ReadOnly: true, Local: true},
 		func(ctx context.Context, in accountListIn) (any, error) {
 			if in.OldSignIn {
 				return listOldSignIns(ctx, m, in.PageArgs)
+			}
+			if in.SignOffs {
+				return listSignOffs(ctx, a, in.PageArgs)
 			}
 			team, err := t.ListTeam(ctx, accountActor(ctx))
 			if err != nil {
@@ -252,6 +257,25 @@ func expectSignIn(ctx context.Context, m SignInMover, accountID, email string) e
 	}
 	_, err := m.ExpectSignIn(ctx, accountID, email)
 	return err
+}
+
+// signOffPage is the access review sign-offs with whether Owners are reminded each month.
+type signOffPage struct {
+	mcptool.Page[auth.AccessReviewSignOff]
+	ReminderOn bool `json:"reminder_on"`
+}
+
+func listSignOffs(ctx context.Context, a AccountStatusSetter, page mcptool.PageArgs) (any, error) {
+	w := page.Window()
+	signOffs, total, err := a.AccessReviewSignOffs(ctx, accountActor(ctx), w)
+	if err != nil {
+		return nil, err
+	}
+	on, err := a.AccessReviewReminderOn(ctx, accountActor(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return signOffPage{Page: mcptool.PageOf(signOffs, total, w), ReminderOn: on}, nil
 }
 
 func listOldSignIns(ctx context.Context, m SignInMover, page mcptool.PageArgs) (any, error) {

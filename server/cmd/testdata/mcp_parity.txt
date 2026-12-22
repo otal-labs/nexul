@@ -23,6 +23,10 @@ GET /api/audit/proof browser a file download
 GET /api/audit/verify legacy
 GET /api/auth/access-review legacy
 GET /api/auth/access-review/credentials legacy
+GET /api/auth/access-review/reminder tool account_list
+PUT /api/auth/access-review/reminder session SetAccessReviewReminder takes identity.OwnDevice
+GET /api/auth/access-review/sign-offs tool account_list
+POST /api/auth/access-review/sign-offs session SignOffAccessReview takes identity.OwnDevice
 GET /api/auth/accounts legacy
 DELETE /api/auth/accounts/{id} tool account_delete
 PATCH /api/auth/accounts/{id} legacy

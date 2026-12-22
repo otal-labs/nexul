@@ -1,5 +1,7 @@
 [
   "access.grant.changed",
+  "access_review.reminder_changed",
+  "access_review.signed_off",
   "account.admitted",
   "account.disabled",
   "account.presence_changed",

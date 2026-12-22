@@ -27,6 +27,7 @@ import {
   PackageCheckIcon,
   SparklesIcon,
   UserPlusIcon,
+  UserRoundCheckIcon,
   type LucideIcon,
 } from "lucide-react";
 
@@ -76,4 +77,5 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.ShippedDigest]: PackageCheckIcon,
   [NotificationKind.SecretsFound]: KeyRoundIcon,
   [NotificationKind.AgentAsked]: MessageCircleQuestionIcon,
+  [NotificationKind.AccessReviewDue]: UserRoundCheckIcon,
 };

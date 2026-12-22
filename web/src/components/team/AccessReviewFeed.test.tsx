@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,8 +9,9 @@ import type { AccessReviewPerson } from "@nexul/client-core/accessReview";
 import { AccessReviewFeed } from "@/components/team/AccessReviewFeed";
 import type { AccessReviewCredential } from "@/models/AccessReview";
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock("@/api/client", () => ({ api: { get: mocks.get }, errorMessage: () => "error" }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), confirm: vi.fn() }));
+vi.mock("@/api/client", () => ({ api: { get: mocks.get, post: mocks.post }, errorMessage: () => "error" }));
+vi.mock("@/hooks/useConfirmationDialog", () => ({ useConfirmationDialog: () => ({ open: mocks.confirm }) }));
 
 const credential = (over: Partial<AccessReviewCredential>): AccessReviewCredential => ({
   kind: "automation_token",
@@ -55,6 +57,9 @@ const serve = (owner: boolean, people: AccessReviewPerson[] = []) =>
           credential({ kind: "calendar_feed", id: "u-alice", name: "", place: "", workspace_slug: "", target_id: "u-alice" }),
         ]),
       };
+    if (url === "/api/auth/access-review/sign-offs")
+      return { data: page([{ id: "s-1", signed_off_by: { id: "u-alice", login: "alice", name: "Alice Lee" }, signed_off_at: "2026-11-23T10:00:00Z" }]) };
+    if (url === "/api/auth/access-review/reminder") return { data: { on: false } };
     throw new Error(`unexpected GET ${url}`);
   });
 
@@ -69,6 +74,8 @@ const renderFeed = () =>
 
 beforeEach(() => {
   mocks.get.mockReset();
+  mocks.post.mockReset().mockResolvedValue({});
+  mocks.confirm.mockReset();
 });
 
 describe("AccessReviewFeed", () => {
@@ -99,6 +106,23 @@ describe("AccessReviewFeed", () => {
     expect(screen.getByText("No sign-in recorded")).toBeTruthy();
   });
 
+  it("signs the review off only once the Owner confirms, and lists it", async () => {
+    serve(true);
+    renderFeed();
+    expect(await screen.findByText("Signed off by Alice Lee")).toBeTruthy();
+    expect((await screen.findByRole("switch", { name: "Monthly reminder" })).getAttribute("aria-checked")).toBe("false");
+    const reads = () => mocks.get.mock.calls.filter(([url]) => url === "/api/auth/access-review/sign-offs").length;
+
+    mocks.confirm.mockResolvedValueOnce(false);
+    await userEvent.click(screen.getByRole("button", { name: "Sign off" }));
+    expect(mocks.post).not.toHaveBeenCalled();
+
+    mocks.confirm.mockResolvedValueOnce(true);
+    await userEvent.click(screen.getByRole("button", { name: "Sign off" }));
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("/api/auth/access-review/sign-offs"));
+    await waitFor(() => expect(reads()).toBe(2));
+  });
+
   it("never asks for them for a reviewer who is not the Owner", async () => {
     serve(false);
     renderFeed();
@@ -106,5 +130,6 @@ describe("AccessReviewFeed", () => {
     await screen.findByText("No accounts to review.");
     expect(mocks.get.mock.calls.map(([url]) => url)).not.toContain("/api/auth/access-review/credentials");
     expect(screen.queryByText("Other credentials")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign off" })).toBeNull();
   });
 });

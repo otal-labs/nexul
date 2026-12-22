@@ -14,7 +14,10 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
-var _ auth.AccessReviewStore = (*UsersRepo)(nil)
+var (
+	_ auth.AccessReviewStore        = (*UsersRepo)(nil)
+	_ auth.AccessReviewSignOffStore = (*UsersRepo)(nil)
+)
 
 // AccessReview reads one page in five statements however many people, tokens and projects it holds.
 func (r *UsersRepo) AccessReview(ctx context.Context, now, cutoff, grantAfter time.Time, w paging.Window) ([]auth.AccessReviewPerson, int, error) {

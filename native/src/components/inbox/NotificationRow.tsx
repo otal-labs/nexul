@@ -59,6 +59,7 @@ const kindLabels: Record<NotificationKind, string> = {
   [NotificationKind.SecretsFound]: "Secret pushed",
   [NotificationKind.DocsMirrorFailed]: "Docs push failed",
   [NotificationKind.MailDropped]: "Mail dropped",
+  [NotificationKind.AccessReviewDue]: "Access review due",
 };
 
 interface NotificationRowProps {

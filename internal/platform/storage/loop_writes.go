@@ -45,6 +45,8 @@ var (
 	// ShippedDigestWrites wakes the weekly digest for someone turning it on or changing the timezone their week ends in;
 	// the next week's end wakes it by timer. What shipped only fills a digest, so it wakes nothing.
 	ShippedDigestWrites = []TableWrite{Writes("shipped_digests"), Writes("users")}
+	// AccessReviewReminderWrites wakes the monthly review reminder for it turned on or off; the next month wakes it by timer.
+	AccessReviewReminderWrites = []TableWrite{Writes("access_review_reminder")}
 	// RequestCountWrites wakes request counting, which sleeps while no stack has an error-rate rule, for one switched on;
 	// only such a stack is counted.
 	RequestCountWrites = []TableWrite{Writes("stacks")}
