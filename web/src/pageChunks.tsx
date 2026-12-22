@@ -35,6 +35,8 @@ export const ConfigurationPage = page(() => import("@/pages/ConfigurationPage"),
 export const DeployPage = page(() => import("@/pages/DeployPage"), (m) => m.DeployPage);
 export const EpisodePage = page(() => import("@/pages/EpisodePage"), (m) => m.EpisodePage);
 export const DnsOnboardingPage = page(() => import("@/pages/DnsOnboardingPage"), (m) => m.DnsOnboardingPage);
+// The doc beside the docs list, or in the Inbox: a chunk of its own, since the list needs no editor.
+export const DocPage = page(() => import("@/pages/DocPage"), (m) => m.DocPage);
 export const DocsPage = page(() => import("@/pages/DocsPage"), (m) => m.DocsPage);
 export const HomePage = page(() => import("@/pages/HomePage"), (m) => m.HomePage);
 export const InboxPage = page(() => import("@/pages/InboxPage"), (m) => m.InboxPage);
@@ -71,6 +73,7 @@ const warmed: (() => Promise<unknown>)[] = [
   DeployPage.preload,
   EpisodePage.preload,
   DnsOnboardingPage.preload,
+  DocPage.preload,
   DocsPage.preload,
   HomePage.preload,
   InboxPage.preload,

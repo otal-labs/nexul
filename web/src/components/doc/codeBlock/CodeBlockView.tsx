@@ -1,9 +1,10 @@
 import type { NodeViewProps } from "@tiptap/react";
 import { NodeViewContent, NodeViewWrapper } from "@tiptap/react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import { HTML_PAGE_LANGUAGE } from "@nexul/client-core/htmlPage";
 import { codeLanguageOptions } from "@/components/doc/codeBlock/lowlight";
+import { showPageSource } from "@/components/doc/codeBlock/pageSource";
 import { HtmlPageSourceToggle } from "@/components/doc/codeBlock/HtmlPageSourceToggle";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -25,12 +26,19 @@ export interface CodeBlockPageOptions {
 // Changing the language attribute alone re-runs CodeBlockLowlight's highlight — no separate call needed.
 // Read-only renders show the language as a plain label instead of a control, and an HTML page without its source.
 // While editing, a written page folds its source away until asked; a new, empty one opens on it.
-export const CodeBlockView = ({ node, updateAttributes, editor, extension }: NodeViewProps) => {
+export const CodeBlockView = ({ node, updateAttributes, editor, extension, getPos }: NodeViewProps) => {
   const { pageAuthor } = extension.options as CodeBlockPageOptions;
   const language = (node.attrs.language as string | null) ?? "plaintext";
   const page = language === HTML_PAGE_LANGUAGE && node.textContent.trim() !== "";
   const [sourceOpen, setSourceOpen] = useState(!page);
   const folded = page && !sourceOpen;
+  const sourceShown = language === HTML_PAGE_LANGUAGE && !folded;
+  // Again on each new node: a write from elsewhere can swap the block under a source left open.
+  useEffect(() => showPageSource(editor.view, getPos(), sourceShown), [editor, getPos, sourceShown, node]);
+  const toggleSource = (open: boolean) => {
+    setSourceOpen(open);
+    showPageSource(editor.view, getPos(), open);
+  };
 
   return (
     <NodeViewWrapper className="code-block-view">
@@ -55,7 +63,7 @@ export const CodeBlockView = ({ node, updateAttributes, editor, extension }: Nod
           ) : (
             <span>{codeLanguageOptions.find((opt) => opt.value === language)?.label ?? language}</span>
           )}
-          {page && editor.isEditable && <HtmlPageSourceToggle open={sourceOpen} onOpenChange={setSourceOpen} />}
+          {page && editor.isEditable && <HtmlPageSourceToggle open={sourceOpen} onOpenChange={toggleSource} />}
         </div>
         <pre hidden={folded}>
           <NodeViewContent<"code"> as="code" />

@@ -81,7 +81,7 @@ const renderPage = (path: string, permissions: string[], overrides: Record<strin
     ...overrides,
   };
   vi.mocked(api.get).mockImplementation(async (url: string) => {
-    const data = endpoints[url];
+    const data = await endpoints[url];
     if (data instanceof Error) throw data;
     return { data: data ?? [] };
   });
@@ -121,6 +121,19 @@ describe("DocsPage", () => {
     expect(within(mainFolder).getByRole("link", { name: /Storage Spine/ })).not.toHaveAttribute("aria-current");
     expect(screen.queryByText("Salaries")).not.toBeInTheDocument();
     expect(await screen.findByText("editing doc-2")).toBeInTheDocument();
+  });
+
+  it("reads the doc the URL names at once, without waiting for the list beside it, and once", async () => {
+    let answerList: (docs: unknown[]) => void = () => {};
+    renderPage("/acme/docs/BE/doc-2", ["docs:read"], { "/api/docs": new Promise((resolve) => (answerList = resolve)) });
+    const reads = () => vi.mocked(api.get).mock.calls.filter(([url]) => url === "/api/docs/doc-2").length;
+
+    await vi.waitFor(() => expect(reads()).toBe(1));
+    expect(screen.queryByText("editing doc-2")).not.toBeInTheDocument();
+
+    answerList(docs);
+    expect(await screen.findByText("editing doc-2")).toBeInTheDocument();
+    expect(reads()).toBe(1);
   });
 
   it.each([
