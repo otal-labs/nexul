@@ -89,10 +89,12 @@ interface PageTabsContentProps {
   value: string;
   children: ReactNode;
   className?: string;
+  /** Set for a tab whose content stays mounted behind the others: whether another tab is the one shown. */
+  behind?: boolean;
 }
 
-export const PageTabsContent = ({ value, children, className }: PageTabsContentProps) => (
-  <TabsContent value={value} className={cn("min-w-0 space-y-6", className)}>
+export const PageTabsContent = ({ value, children, className, behind }: PageTabsContentProps) => (
+  <TabsContent value={value} {...(behind !== undefined && { forceMount: true, hidden: behind })} className={cn("min-w-0 space-y-6", className)}>
     {children}
   </TabsContent>
 );

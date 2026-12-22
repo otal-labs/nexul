@@ -60,6 +60,7 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
   const unapproved = visual?.shots.some((shot) => shot.state !== "same") ?? false;
   const wide = onNotes || onChanges || onVisual;
   const onThread = hasThread && current === "thread";
+  const onTicket = !wide && !onThread;
   const body = ticketBodyLayout(onThread);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsId = useId();
@@ -95,12 +96,14 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
               className={cn(body.tabs, wide && layout.tabsWide)}
               trailing={onThread && <TicketThreadMenu workspaceId={workspaceId} ticketId={ticket.id} />}
             >
-              <PageTabsContent value="ticket" className={layout.ticketTab}>
+              {/* The body stays mounted behind the other tabs: the page is still in its live room, which may pick it to load the
+                  body, and a rename there commits the body as its editor holds it. */}
+              <PageTabsContent value="ticket" behind={!onTicket} className={layout.ticketTab}>
                 {article}
-                <TicketSubTicketsSection ticket={ticket} />
-                <TicketPipelineSection ticket={ticket} />
-                <AttemptsSection ticketId={ticket.id} workspaceId={workspaceId} />
-                {hasThread && <TicketThreadPreview workspaceId={workspaceId} ticketId={ticket.id} threadPath={tabPath("thread")} />}
+                {onTicket && <TicketSubTicketsSection ticket={ticket} />}
+                {onTicket && <TicketPipelineSection ticket={ticket} />}
+                {onTicket && <AttemptsSection ticketId={ticket.id} workspaceId={workspaceId} />}
+                {onTicket && hasThread && <TicketThreadPreview workspaceId={workspaceId} ticketId={ticket.id} threadPath={tabPath("thread")} />}
               </PageTabsContent>
               {hasThread && (
                 <PageTabsContent value="thread" className={layout.thread}>
