@@ -294,6 +294,10 @@ var liveRules = map[string]liveRule{
 	deploy.TopicRunbooksChanged:        outageFrame,
 	deploy.TopicOwnershipChanged:       outageFrame,
 	deploy.TopicEpisodeAcknowledged:    outageFrame,
+	deploy.TopicOnCallPaged:            outageFrame,
+	deploy.TopicOnCallOver:             outageFrame,
+	deploy.TopicOnCallAssigned:         campaignFrame,
+	deploy.TopicOnCallChanged:          campaignFrame,
 	deploy.TopicEpisodeUnacknowledged:  outageFrame,
 	deploy.TopicEpisodeRetrospective:   outageFrame,
 	crashintake.TopicGroupRegressed:    errorGroupFrame,
@@ -1143,7 +1147,7 @@ var statusPageFrame = perPerson(func(ctx context.Context, a liveAudience, p proj
 	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.StacksRead) == nil
 })
 
-// campaignFrame reaches whoever reads the project's stacks, as its campaigns do.
+// campaignFrame reaches whoever reads the project's stacks, as its campaigns and its on-call rotation do.
 var campaignFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
 	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.StacksRead) == nil
 })

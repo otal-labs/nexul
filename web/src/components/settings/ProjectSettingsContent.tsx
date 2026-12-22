@@ -12,6 +12,7 @@ import { ProjectDocsMirrorCard } from "@/components/settings/ProjectDocsMirrorCa
 import { ProjectGeneralSection } from "@/components/settings/ProjectGeneralSection";
 import { ProjectIntakeFormCard } from "@/components/settings/ProjectIntakeFormCard";
 import { ProjectMailCard } from "@/components/settings/ProjectMailCard";
+import { ProjectOnCallCard } from "@/components/settings/ProjectOnCallCard";
 import { ProjectPeopleSection } from "@/components/settings/ProjectPeopleSection";
 import { ProjectSettingsNav, type ProjectSettingsSection } from "@/components/settings/ProjectSettingsNav";
 import { SettingsShell } from "@/components/settings/SettingsShell";
@@ -39,6 +40,7 @@ export const ProjectSettingsContent = ({ project, section, canManageAccess }: Pr
     {section === "repositories" && <ProjectCIReportsCard projectId={project.id} />}
     {section === "repositories" && <ProjectDocsMirrorCard projectId={project.id} />}
     {section === "services" && <ProjectServices projectId={project.id} />}
+    {section === "services" && <ProjectOnCallCard projectId={project.id} />}
     {section === "status" && <StatusPageSection projectId={project.id} />}
     {section === "feedback" && <FeedbackBoardSection projectId={project.id} />}
     {section === "danger" && <ProjectDangerZoneSection project={project} />}

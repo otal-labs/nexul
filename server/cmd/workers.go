@@ -147,6 +147,9 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	}
 	logging.Loop(ctx, logger, "deploySvc.RunChecks", func(ctx context.Context) { svc.deploySvc.RunChecks(ctx, logger) })
 	logging.Loop(ctx, logger, "deploySvc.RunJobs", func(ctx context.Context) { svc.deploySvc.RunJobs(ctx, logger) })
+	logging.Loop(ctx, logger, "deploySvc.RunPages", func(ctx context.Context) {
+		svc.deploySvc.RunPages(ctx, store.CommitsTo(storage.PageWrites...).Next, logger)
+	})
 	logging.Loop(ctx, logger, "integrationsSvc.RunAuditRetention", func(ctx context.Context) {
 		svc.integrationsSvc.RunAuditRetention(ctx, svc.auditlogSvc.RetentionDays, logger)
 	})

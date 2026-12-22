@@ -1482,6 +1482,13 @@ type OauthClient struct {
 	CreatedAt    int64
 }
 
+type OnCallRotation struct {
+	ProjectID string
+	RoleID    string
+	SetBy     string
+	Since     int64
+}
+
 type Outbox struct {
 	ID        string
 	Topic     string
@@ -2041,6 +2048,9 @@ type ServiceOutage struct {
 	AcknowledgedBy     string
 	AcknowledgedAt     int64
 	RetrospectiveDocID string
+	PageCount          int64
+	PagedAt            int64
+	PagedUserID        string
 }
 
 type ServiceStat struct {

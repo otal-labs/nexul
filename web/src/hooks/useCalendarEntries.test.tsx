@@ -27,6 +27,13 @@ describe("shownIn", () => {
     expect(counts(day(6, 0), 4)).toEqual([4, 0, 2, 0]);
   });
 
+  it("keeps a line for who takes over the on-call week", () => {
+    const shift = { project_id: "p-1", login: "alice", starts_at: "2026-12-21T00:00:00Z", ends_at: "2026-12-28T00:00:00Z" };
+    const busy = { ...day(3, 6), onCall: [shift] };
+    expect(counts(busy, 5)).toEqual([2, 2, 1, 4]);
+    expect(shownIn(busy, 5).onCall).toEqual([shift]);
+  });
+
   it("gives meetings the lines due tickets don't need", () => {
     expect(counts(day(0, 7), 4)).toEqual([0, 4, 0, 3]);
   });

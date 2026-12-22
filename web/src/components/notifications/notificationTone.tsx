@@ -9,6 +9,8 @@ import { playRunOutcome, type PlayRunOutcome } from "@/utils/InboxUtility";
 // The notices that carry a state draw their kind icon in its hue; every other kind stays muted.
 export const notificationToneText: Partial<Record<NotificationKind, string>> = {
   [NotificationKind.ServiceStopped]: "text-destructive",
+  [NotificationKind.OnCallPaged]: "text-destructive",
+  [NotificationKind.OnCallOver]: "text-success",
   [NotificationKind.ErrorRateCrossed]: "text-destructive",
   [NotificationKind.CheckFailed]: "text-destructive",
   [NotificationKind.CheckRecovered]: "text-success",

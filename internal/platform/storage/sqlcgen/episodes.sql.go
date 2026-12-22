@@ -252,7 +252,7 @@ func (q *Queries) EpisodeGetErrorRate(ctx context.Context, id string) (ErrorRate
 
 const episodeGetOutage = `-- name: EpisodeGetOutage :one
 
-SELECT id, stack_id, service, container, started_at, exit_code, oom, restart_count, ended_at, acknowledged_by, acknowledged_at, retrospective_doc_id FROM service_outages WHERE id = ?
+SELECT id, stack_id, service, container, started_at, exit_code, oom, restart_count, ended_at, acknowledged_by, acknowledged_at, retrospective_doc_id, page_count, paged_at, paged_user_id FROM service_outages WHERE id = ?
 `
 
 // An episode's timeline (ADR 0259) reads each source between the episode's window and a (time, id) cursor, newest
@@ -273,6 +273,9 @@ func (q *Queries) EpisodeGetOutage(ctx context.Context, id string) (ServiceOutag
 		&i.AcknowledgedBy,
 		&i.AcknowledgedAt,
 		&i.RetrospectiveDocID,
+		&i.PageCount,
+		&i.PagedAt,
+		&i.PagedUserID,
 	)
 	return i, err
 }

@@ -74,6 +74,9 @@ type NotificationRepo interface {
 	MarkAllRead(ctx context.Context, userID, workspaceID string, at time.Time) error
 	// Reword retitles userID's newest notice of kind on the subject, and writes evts, only while its title is still from.
 	Reword(ctx context.Context, userID string, kind Kind, subjectType SubjectType, subjectID, from, to string, evts ...eventbus.OutboxEvent) error
+	// CloseNotice turns userID's newest notice of from on n's subject into n, unread, and writes evts; one already of n's kind
+	// changes nothing.
+	CloseNotice(ctx context.Context, n *Notification, from Kind, evts ...eventbus.OutboxEvent) error
 	// DeleteExpired returns how many read notifications and how many old ones it deleted.
 	DeleteExpired(ctx context.Context, readBefore, createdBefore time.Time) (read, old int64, err error)
 }

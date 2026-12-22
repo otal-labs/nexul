@@ -338,6 +338,7 @@ POST /api/projects/{id}/feedback-board/requests/{request_id}/ticket live ticket.
 PUT /api/projects/{id}/intake-form live ticket.intake_form_changed
 PUT /api/projects/{id}/issue-sync gap the project's settings keep its old repositories, tests answer or switch
 PUT /api/projects/{id}/mail-address live project.mail_address_changed
+PUT /api/projects/{id}/on-call live stack.on_call_changed
 POST /api/projects/{id}/prefix live project.updated
 POST /api/projects/{id}/repos gap the project's settings keep its old repositories, tests answer or switch
 DELETE /api/projects/{id}/secret-findings/{finding}/dismiss live secret_scan.changed
@@ -373,14 +374,15 @@ PATCH /api/stacks/{id} live service.updated
 POST /api/stacks/{id}/checks live stack.checks_changed
 DELETE /api/stacks/{id}/checks/{check_id} live stack.checks_changed
 PATCH /api/stacks/{id}/checks/{check_id} live stack.checks_changed
-POST /api/stacks/{id}/jobs live stack.jobs_changed
-DELETE /api/stacks/{id}/jobs/{job_id} live stack.jobs_changed
-PATCH /api/stacks/{id}/jobs/{job_id} live stack.jobs_changed
 DELETE /api/stacks/{id}/episodes/{episode_id}/acknowledgement live stack.episode_unacknowledged
 PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement live stack.episode_acknowledged
 POST /api/stacks/{id}/episodes/{episode_id}/retrospective live stack.episode_retrospective_written
 PUT /api/stacks/{id}/errors live error.group_updated
+POST /api/stacks/{id}/jobs live stack.jobs_changed
+DELETE /api/stacks/{id}/jobs/{job_id} live stack.jobs_changed
+PATCH /api/stacks/{id}/jobs/{job_id} live stack.jobs_changed
 PUT /api/stacks/{id}/ownership live stack.ownership_changed
+PUT /api/stacks/{id}/page-acknowledgement live stack.episode_acknowledged
 POST /api/stacks/{id}/rollback gap a new deploy is not in an open history until its first status or log
 DELETE /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
 PUT /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed

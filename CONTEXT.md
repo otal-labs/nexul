@@ -1130,6 +1130,16 @@ crashed service or the error's path, then the repository's CODEOWNERS mapped thr
 then the stack's owner (ADR 0276). An owner is a member, or a role whose holders take a week each (ADR 0355). It picks who is asked first and grants nothing.
 _Avoid_: Assignment rule, on-call, code owner (for the person)
 
+**On-call rotation**:
+The workspace role a project names to answer for its stacks being down; its holders take a week each, in the turns a role
+that owns a stack uses (ADR 0390). A project has none until a person sets it.
+_Avoid_: Schedule, shift plan, escalation policy
+
+**Page**:
+A notice to the person on call that a stack has services down, sent again every 5 minutes until someone acknowledges the
+outage, the services are back, or an hour has passed.
+_Avoid_: Alert (which goes to whoever watches the stack), alarm
+
 **Runbook**:
 A doc of a stack's project that holds the team's steps for that stack, linked from the stack's Settings → Alerts (at most
 five). It is still the doc: its editor, versions and access rules are the doc's, and a reader who can't open the doc

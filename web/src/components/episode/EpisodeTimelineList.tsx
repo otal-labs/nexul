@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { BellIcon, BugIcon, HandIcon, CheckCircle2Icon, LightbulbIcon, MessageSquareIcon, PlayIcon, RocketIcon, TicketIcon, XCircleIcon } from "lucide-react";
+import { BellIcon, BugIcon, HandIcon, CheckCircle2Icon, LightbulbIcon, MessageSquareIcon, PlayIcon, RocketIcon, SirenIcon, TicketIcon, XCircleIcon } from "lucide-react";
 import { Link } from "react-router";
 
 import { episodeLineText, episodeQuiet, type EpisodeLine, type EpisodeLineKind } from "@nexul/client-core/episode";
@@ -34,6 +34,7 @@ const statusTone: Record<string, string> = {
 
 const icons: Record<EpisodeLineKind, LucideIcon> = {
   opened: XCircleIcon,
+  paged: SirenIcon,
   acknowledged: HandIcon,
   recovered: CheckCircle2Icon,
   suspect: RocketIcon,

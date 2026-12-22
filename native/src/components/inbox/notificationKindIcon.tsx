@@ -60,6 +60,9 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.ChecksPaused]: CirclePause,
   [NotificationKind.MachineThresholdCrossed]: CircleX,
   [NotificationKind.MachineThresholdRecovered]: CircleCheck,
+  [NotificationKind.OnCallPaged]: BellRing,
+  [NotificationKind.OnCallOver]: CircleCheck,
+  [NotificationKind.OnCallAssigned]: BellRing,
   [NotificationKind.MeetingInvited]: CalendarPlus,
   [NotificationKind.MeetingCancelled]: CalendarX,
   [NotificationKind.MeetingReminder]: BellRing,
@@ -84,6 +87,8 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
 // The notices that carry a state draw their icon in its hue, the web's table; every other kind stays muted.
 export const notificationKindTone: Partial<Record<NotificationKind, "destructive" | "success" | "warning">> = {
   [NotificationKind.ServiceStopped]: "destructive",
+  [NotificationKind.OnCallPaged]: "destructive",
+  [NotificationKind.OnCallOver]: "success",
   [NotificationKind.ErrorRateCrossed]: "destructive",
   [NotificationKind.CheckFailed]: "destructive",
   [NotificationKind.ServiceRecovered]: "success",

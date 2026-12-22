@@ -41,6 +41,8 @@ type fakePeople struct {
 	github  map[string]string
 	// rotas are the workspace's roles by id: a name, then the logins on its rota in order.
 	rotas map[string][]string
+	// closed are the user ids who can't read the stack.
+	closed map[string]bool
 }
 
 func (f *fakePeople) Rota(_ context.Context, _, roleID string) (string, []string, error) {
@@ -49,6 +51,10 @@ func (f *fakePeople) Rota(_ context.Context, _, roleID string) (string, []string
 		return "", nil, nil
 	}
 	return r[0], r[1:], nil
+}
+
+func (f *fakePeople) ReadsStack(_ context.Context, userID, _, _ string) bool {
+	return !f.closed[userID]
 }
 
 func (f *fakePeople) Member(_ context.Context, projectID, login string) (string, string, bool, error) {

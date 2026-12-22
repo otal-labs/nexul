@@ -88,6 +88,7 @@ type pushItem struct {
 	ID          string `json:"id"`
 	UserID      string `json:"user_id"`
 	WorkspaceID string `json:"workspace_id"`
+	Page        bool   `json:"page"`
 }
 
 // message is one Expo push message; data is id-only so nothing sensitive passes through Expo.
@@ -95,7 +96,9 @@ type message struct {
 	To    string `json:"to"`
 	Title string `json:"title"`
 	Body  string `json:"body"`
-	Data  struct {
+	// Priority "high" wakes a sleeping phone; empty leaves the message to its battery saver.
+	Priority string `json:"priority,omitempty"`
+	Data     struct {
 		NotificationID string `json:"notification_id"`
 		Host           string `json:"host"`
 	} `json:"data"`
@@ -159,6 +162,9 @@ func (s *Sender) messages(ctx context.Context, items []pushItem) ([]message, err
 	for _, it := range items {
 		for _, t := range byUser[it.UserID] {
 			m := message{To: t.Token, Title: title, Body: "New activity in " + s.workspaceName(ctx, names, it.WorkspaceID), target: t}
+			if it.Page {
+				m.Body, m.Priority = "You're on call: something is down in "+s.workspaceName(ctx, names, it.WorkspaceID), "high"
+			}
 			m.Data.NotificationID = it.ID
 			m.Data.Host = host
 			msgs = append(msgs, m)

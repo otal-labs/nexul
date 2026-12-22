@@ -5,6 +5,7 @@ import { HeaderFacts } from "@/components/HeaderFacts";
 import type { ProjectSettingsSection } from "@/components/settings/ProjectSettingsNav";
 import { useFetchProjectCategories } from "@/hooks/CategoryHooks";
 import { useAreaAccess } from "@/hooks/AccessHooks";
+import { useFetchOnCall } from "@/hooks/OnCallHooks";
 import { useFetchGrants } from "@/hooks/PermissionHooks";
 import { useFetchProjectDeleteImpact, useFetchProjectRepos } from "@/hooks/ProjectHooks";
 import { useFetchServices } from "@/hooks/ServiceHooks";
@@ -39,6 +40,7 @@ const SizeMeta = ({ project }: { project: Project }) => {
   const canReadStacks = useAreaAccess(project.id)?.("stacks") ?? false;
   const { data: services } = useFetchServices(project.id, canReadStacks);
   const serviceCount = canReadStacks ? services?.length : impact?.services;
+  const { data: onCall } = useFetchOnCall(project.id, canReadStacks);
   const empty = impact && holdsNothing(impact);
   return (
     <Facts
@@ -49,6 +51,7 @@ const SizeMeta = ({ project }: { project: Project }) => {
         impact && !empty && count(impact.repos, "repo"),
         impact && !empty && serviceCount !== undefined && count(serviceCount, "service"),
         impact && !empty && count(impact.docs, "doc"),
+        !!onCall?.on_now && `${onCall.on_now} is on call`,
       ]}
     />
   );
@@ -98,6 +101,7 @@ const ReposMeta = ({ projectId }: { projectId: string }) => {
 const ServicesMeta = ({ projectId }: { projectId: string }) => {
   const { data: services } = useFetchServices(projectId);
   const machines = services && [...new Set(services.map((s) => s.machine || s.target).filter(Boolean))];
+  const { data: onCall } = useFetchOnCall(projectId);
   const only = machines?.length === 1 && machines[0];
   return (
     <Facts
@@ -105,6 +109,7 @@ const ServicesMeta = ({ projectId }: { projectId: string }) => {
         only && <>On <span className="font-mono">{only}</span></>,
         !!machines && machines.length > 1 && `On ${count(machines.length, "machine")}`,
         services?.length === 0 && "Nothing deployed yet",
+        !!onCall?.on_now && `${onCall.on_now} is on call`,
       ]}
     />
   );

@@ -49,6 +49,45 @@ func (q *Queries) BumpUnreadNotification(ctx context.Context, arg BumpUnreadNoti
 	return result.RowsAffected()
 }
 
+const closeNewestNotification = `-- name: CloseNewestNotification :execrows
+UPDATE notifications SET id = ?1, kind = ?2, subject_title = ?3, created_at = ?4, read = 0, read_at = NULL
+WHERE notifications.kind = ?5 AND notifications.id = (
+  SELECT n.id FROM notifications n
+  WHERE n.user_id = ?6 AND n.kind IN (?5, ?2) AND n.subject_type = ?7 AND n.subject_id = ?8
+  ORDER BY n.created_at DESC, n.id DESC LIMIT 1
+)
+`
+
+type CloseNewestNotificationParams struct {
+	ID           string
+	Kind         string
+	SubjectTitle string
+	CreatedAt    int64
+	FromKind     string
+	UserID       string
+	SubjectType  string
+	SubjectID    string
+}
+
+// Turns the newest notice of from_kind on the subject into one of kind, unread and at the top again, unless it was turned
+// already.
+func (q *Queries) CloseNewestNotification(ctx context.Context, arg CloseNewestNotificationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, closeNewestNotification,
+		arg.ID,
+		arg.Kind,
+		arg.SubjectTitle,
+		arg.CreatedAt,
+		arg.FromKind,
+		arg.UserID,
+		arg.SubjectType,
+		arg.SubjectID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const createNotificationIfAbsent = `-- name: CreateNotificationIfAbsent :execrows
 INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, read_at, created_at)
 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10

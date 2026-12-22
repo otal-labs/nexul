@@ -4,21 +4,24 @@ import {
   DatabaseBackupIcon,
   GaugeIcon,
   GitBranchIcon,
+  HandIcon,
   HardDriveIcon,
   KeyRoundIcon,
   MailXIcon,
   MessageCircleQuestionIcon,
   RadarIcon,
   ServerIcon,
+  SirenIcon,
   UserRoundCheckIcon,
   type LucideIcon,
 } from "lucide-react";
 import { Link } from "react-router";
 
-import { SubjectType } from "@nexul/client-core/notifications";
+import { NotificationKind, SubjectType } from "@nexul/client-core/notifications";
 
 import { EmptyState } from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
+import { useAcknowledgePage } from "@/hooks/OnCallHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { agentTabPath } from "@/models/Agent";
 import type { Notification } from "@/models/Notification";
@@ -108,6 +111,13 @@ const noticeLinks: Partial<Record<SubjectType, NoticeLink>> = {
     label: "Open the conversation",
     path: (id, inWorkspace) => inWorkspace(`/chat/${id}`),
   },
+  // Nobody declines a rotation in Nexul, so the notice says who to ask.
+  [SubjectType.OnCall]: {
+    icon: SirenIcon,
+    message: "When a service of this project crashes in your week, you are paged until you acknowledge it. If that doesn't suit you, ask whoever put you on call.",
+    label: "Open on call",
+    path: (id, inWorkspace) => inWorkspace(`/projects/${id}/settings/services#on-call`),
+  },
   [SubjectType.AccessReview]: {
     icon: UserRoundCheckIcon,
     message: "Check who still needs what, then sign it off at the end of the page. The reminder is switched off there too.",
@@ -116,20 +126,34 @@ const noticeLinks: Partial<Record<SubjectType, NoticeLink>> = {
   },
 };
 
+const AcknowledgePageButton = ({ stackId }: { stackId: string }) => {
+  const ack = useAcknowledgePage(stackId);
+  return (
+    <Button size="sm" disabled={ack.isPending || ack.isSuccess} onClick={() => ack.mutate()}>
+      <HandIcon />
+      {ack.isSuccess ? "Acknowledged" : "Acknowledge"}
+    </Button>
+  );
+};
+
 // A notice that opens elsewhere: its title says what happened, the button leads to the page that shows the rest.
 export const NoticeLinkDetail = ({ notification }: { notification: Notification }) => {
   const wsPath = useWorkspacePath();
   const link = noticeLinks[notification.subject_type];
   if (!link) return null;
+  const paged = notification.kind === NotificationKind.OnCallPaged;
   return (
     <EmptyState
       icon={link.icon}
       title={notification.subject_title}
-      message={link.message}
+      message={paged ? "This page comes again every 5 minutes, for up to an hour, until you acknowledge it or the service is back." : link.message}
       action={
-        <Button asChild size="sm">
-          <Link to={link.path(notification.subject_id, wsPath)}>{link.label}</Link>
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          {paged && <AcknowledgePageButton key={notification.subject_id} stackId={notification.subject_id} />}
+          <Button asChild size="sm" variant={paged ? "outline" : "default"}>
+            <Link to={link.path(notification.subject_id, wsPath)}>{link.label}</Link>
+          </Button>
+        </div>
       }
     />
   );

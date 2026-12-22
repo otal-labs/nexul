@@ -65,7 +65,10 @@ var (
 	// or removed, a session signed out, a token revoked or since held to MCP. A row inserted ends nobody's.
 	SocketHolderWrites = []TableWrite{Changes("users"), Changes("sessions"), Changes("personal_access_tokens")}
 	// TrialWrites wakes the dns trial revert loop: a new trial moves its next deadline, a confirm removes one.
-	TrialWrites    = []TableWrite{Writes("dns_trials")}
+	TrialWrites = []TableWrite{Writes("dns_trials")}
+	// PageWrites wakes the on-call page loop for an outage opened, acknowledged or over, its own marks, and a rotation
+	// changed; who holds the role is read when a page goes, so it wakes nothing.
+	PageWrites     = []TableWrite{Writes("service_outages"), Writes("on_call_rotations")}
 	ReminderWrites = []TableWrite{
 		Writes("meetings"), Writes("meeting_invitees"), Writes("tickets"), Writes("projects"), Writes("users"),
 		Writes("statuses"), Writes("ticket_due_reminders"),

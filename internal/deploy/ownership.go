@@ -61,7 +61,7 @@ const rotaTurn = 7 * 24 * time.Hour
 var firstMonday = time.Date(1970, 1, 5, 0, 0, 0, 0, time.UTC)
 
 // onRota is whose turn it is among people at now, "" for nobody.
-// shortcut: a holder joining or leaving moves the turns; on-call rotations with their own dates replace this.
+// shortcut: a holder joining or leaving moves the turns; rotations with their own dates and swaps would end that.
 func onRota(people []string, now time.Time) string {
 	if len(people) == 0 {
 		return ""
@@ -118,6 +118,8 @@ type People interface {
 	// Rota is the name of a role of projectID's workspace, "" for any other, and the logins of its holders who may open
 	// the project, in the order their accounts were made.
 	Rota(ctx context.Context, projectID, roleID string) (name string, people []string, err error)
+	// ReadsStack says whether userID reads a stack of projectID, or the project's stacks when stackID is empty.
+	ReadsStack(ctx context.Context, userID, projectID, stackID string) bool
 }
 
 // CodeOwnersReader reads a repository's CODEOWNERS on branch, its default branch when empty, through the git provider.

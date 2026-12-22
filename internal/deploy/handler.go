@@ -69,6 +69,10 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/stacks/{id}/job-runs", h.listJobRuns)
 	mux.HandleFunc("GET /api/stacks/{id}/job-runs/{run_id}", h.getJobRun)
 	mux.HandleFunc("GET /api/projects/{id}/campaigns", h.listCampaigns)
+	mux.HandleFunc("GET /api/projects/{id}/on-call", h.onCall)
+	mux.HandleFunc("PUT /api/projects/{id}/on-call", h.setOnCall)
+	mux.HandleFunc("GET /api/workspaces/{workspaceID}/on-call", h.onCallShifts)
+	mux.HandleFunc("PUT /api/stacks/{id}/page-acknowledgement", h.acknowledgePage)
 	mux.HandleFunc("PUT /api/projects/{id}/campaigns/{rule}", h.setCampaign)
 	mux.HandleFunc("GET /api/projects/{id}/status-page", h.getStatusPage)
 	mux.HandleFunc("PUT /api/projects/{id}/status-page", h.saveStatusPage)
@@ -404,6 +408,47 @@ func (h *Handler) unacknowledge(w http.ResponseWriter, r *http.Request) {
 	}
 	timeline, err := h.svc.UnacknowledgeEpisode(own, r.PathValue("id"), r.PathValue("episode_id"))
 	writeTimeline(w, timeline, err)
+}
+
+func (h *Handler) onCall(w http.ResponseWriter, r *http.Request) {
+	v, err := h.svc.OnCall(r.Context(), r.PathValue("id"))
+	httpx.Reply(w, http.StatusOK, v, err)
+}
+
+func (h *Handler) setOnCall(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, errOnCallOnOwnDevice)
+	if !ok {
+		return
+	}
+	var req struct {
+		RoleID string `json:"role_id"`
+	}
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	v, err := h.svc.SetOnCallRole(own, r.PathValue("id"), req.RoleID)
+	httpx.Reply(w, http.StatusOK, v, err)
+}
+
+func (h *Handler) onCallShifts(w http.ResponseWriter, r *http.Request) {
+	from, err := time.Parse(time.RFC3339, r.URL.Query().Get("from"))
+	to, toErr := time.Parse(time.RFC3339, r.URL.Query().Get("to"))
+	if err != nil || toErr != nil {
+		httpx.WriteError(w, fmt.Errorf("%w: from and to are RFC 3339 times such as 2026-12-21T00:00:00Z", apperrs.ErrInvalid))
+		return
+	}
+	shifts, err := h.svc.OnCallShifts(r.Context(), r.PathValue("workspaceID"), from, to)
+	httpx.Reply(w, http.StatusOK, map[string]any{"shifts": shifts}, err)
+}
+
+func (h *Handler) acknowledgePage(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, errAckOnOwnDevice)
+	if !ok {
+		return
+	}
+	n, err := h.svc.AcknowledgePage(own, r.PathValue("id"))
+	httpx.Reply(w, http.StatusOK, map[string]int{"acknowledged": n}, err)
 }
 
 // writeRetrospective answers 201 with a new doc, or 200 with the one already written.

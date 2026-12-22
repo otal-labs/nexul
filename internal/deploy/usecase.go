@@ -141,6 +141,8 @@ type Service struct {
 	campaigns      CampaignRepo
 	campaignAccess CampaignAccess
 	campaignMu     sync.Mutex
+	// onCall are projects' on-call rotations and the pages their outages sent (ADR 0390).
+	onCall OnCallRepo
 }
 
 // Gate is the permission check a stack or deploy passes before the caller touches it (the access domain, ADR 0042).

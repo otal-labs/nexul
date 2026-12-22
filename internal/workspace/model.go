@@ -314,15 +314,21 @@ const (
 	KindCheckRecovered       Kind = "stack.check_recovered"
 	KindCertificateExpiring  Kind = "stack.check_certificate_expiring"
 	KindCheckSwitchedOff     Kind = "stack.check_switched_off"
-	KindMeetingInvited       Kind = "meeting.invited"
-	KindMeetingCancelled     Kind = "meeting.cancelled"
-	KindMeetingReminder      Kind = "meeting.reminder"
-	KindMeetingBooked        Kind = "meeting.booked"
-	KindTicketDueSoon        Kind = "ticket.due_soon"
-	KindSweepFinished        Kind = "auto_play.sweep_finished"
-	KindTokenRejected        Kind = "secret_manager.token_rejected"
-	KindMachineThreshold     Kind = "machine.threshold_crossed"
-	KindMachineRecovered     Kind = "machine.threshold_recovered"
+	// KindOnCallPaged is a page to whoever is on call; it goes again every 5 minutes, lifting the unread row (ADR 0390).
+	KindOnCallPaged Kind = "stack.on_call_paged"
+	// KindOnCallOver is what a page's notice turns into once the stack is back.
+	KindOnCallOver Kind = "stack.on_call_over"
+	// KindOnCallAssigned tells someone a role put them on call for a project, and from when.
+	KindOnCallAssigned   Kind = "stack.on_call_assigned"
+	KindMeetingInvited   Kind = "meeting.invited"
+	KindMeetingCancelled Kind = "meeting.cancelled"
+	KindMeetingReminder  Kind = "meeting.reminder"
+	KindMeetingBooked    Kind = "meeting.booked"
+	KindTicketDueSoon    Kind = "ticket.due_soon"
+	KindSweepFinished    Kind = "auto_play.sweep_finished"
+	KindTokenRejected    Kind = "secret_manager.token_rejected"
+	KindMachineThreshold Kind = "machine.threshold_crossed"
+	KindMachineRecovered Kind = "machine.threshold_recovered"
 	// KindDestinationOff tells a notification destination's owner it was switched off after its sends kept failing.
 	KindDestinationOff Kind = "notification.destination_switched_off"
 	KindBackupFailed   Kind = "instance.backup_failed"
@@ -398,6 +404,8 @@ const (
 	SubjectConversation SubjectType = "conversation"
 	// SubjectAccessReview opens Settings, Team, Review; its id is always access_review.
 	SubjectAccessReview SubjectType = "access_review"
+	// SubjectOnCall opens the project's services settings, where its On call card is; its id is the project's.
+	SubjectOnCall SubjectType = "on_call"
 )
 
 // Notification's SubjectTitle is denormalized so the frontend renders the list without extra fetches.

@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -236,4 +237,57 @@ func TestHandleErrorRateRecovered(t *testing.T) {
 
 		assert.ErrorIs(t, err, apperrs.ErrFatal)
 	})
+}
+
+func TestHandleOnCallPaged(t *testing.T) {
+	page := func(overrides map[string]any) map[string]any {
+		payload := map[string]any{
+			"workspace_id": "ws-1", "project_id": "p-1", "stack_id": "st-1", "stack_name": "acme-web",
+			"user_id": "bob", "services": []string{"api"}, "reason": "exit 137", "page": 1,
+		}
+		maps.Copy(payload, overrides)
+		return payload
+	}
+
+	for want, overrides := range map[string]map[string]any{
+		"You're on call: api is down on acme-web, exit 137":                                  nil,
+		"You're on call: api is down on acme-web, exit 137 (page 3)":                         {"page": 3},
+		"You're on call: 4 services are down on acme-web: api, web, db and more (last page)": {"services": []string{"api", "web", "db", "mq"}, "reason": "", "page": 12, "last": true},
+	} {
+		t.Run(want, func(t *testing.T) {
+			repo := newFakeNotifRepo()
+			s := newStackNotifService(repo, &fakeAccessChecker{}, &fakeStackUnwatchers{byStack: map[string][]string{"st-1": {"bob"}}})
+			require.NoError(t, HandleOnCallPaged(t.Context(), s, notifEvFor(t, "stack.on_call_paged", page(overrides))))
+			require.Len(t, repo.notifsFor("bob"), 1, "a page reaches someone who turned the stack's notices off")
+			assert.Equal(t, want, repo.notifsFor("bob")[0].SubjectTitle)
+			assert.Empty(t, repo.notifsFor("alice"), "and nobody else")
+		})
+	}
+
+	t.Run("not someone who lost the stack since", func(t *testing.T) {
+		repo := newFakeNotifRepo()
+		s := newStackNotifService(repo, &fakeAccessChecker{denyStack: map[string]bool{"bob:st-1": true}}, &fakeStackUnwatchers{})
+		require.NoError(t, HandleOnCallPaged(t.Context(), s, notifEvFor(t, "stack.on_call_paged", page(nil))))
+		assert.Empty(t, repo.notifsFor("bob"))
+	})
+}
+
+func TestHandleOnCallOver_ClosesThePageInPlaceOnce(t *testing.T) {
+	repo := newFakeNotifRepo()
+	s := newStackNotifService(repo, &fakeAccessChecker{}, &fakeStackUnwatchers{})
+	page := map[string]any{"workspace_id": "ws-1", "project_id": "p-1", "stack_id": "st-1", "stack_name": "acme-web", "user_id": "bob", "services": []string{"api"}, "page": 1}
+	over := map[string]any{"workspace_id": "ws-1", "project_id": "p-1", "stack_id": "st-1", "stack_name": "acme-web", "user_id": "bob", "service": "api"}
+	require.NoError(t, HandleOnCallPaged(t.Context(), s, notifEvFor(t, "stack.on_call_paged", page)))
+
+	require.NoError(t, HandleOnCallOver(t.Context(), s, notifEvFor(t, "stack.on_call_over", over)))
+	require.Len(t, repo.notifsFor("bob"), 1, "the same notice, not one beside it")
+	n := repo.notifsFor("bob")[0]
+	assert.Equal(t, KindOnCallOver, n.Kind)
+	assert.Equal(t, "It's over: api is back on acme-web", n.SubjectTitle)
+	last := repo.outbox[len(repo.outbox)-1].Payload.(NotificationPushRequestedEvent)
+	assert.False(t, last.Notifications[0].Page, "good news doesn't ring like a page")
+
+	sent := len(repo.outbox)
+	require.NoError(t, HandleOnCallOver(t.Context(), s, notifEvFor(t, "stack.on_call_over", over)))
+	assert.Len(t, repo.outbox, sent)
 }

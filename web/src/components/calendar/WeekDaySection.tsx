@@ -12,7 +12,7 @@ interface WeekDaySectionProps {
 
 // One day of the week: its number and name as a heading, its items in time order under it on the shared tracks.
 export const WeekDaySection = ({ day, entries, today }: WeekDaySectionProps) => {
-  const empty = entries.due.length + entries.meetings.length === 0;
+  const empty = entries.due.length + entries.meetings.length === 0 && !entries.onCall;
   return (
     <section aria-label={formatLongDay(day.toISOString())} className="py-2">
       <h3 className="flex h-6 items-center gap-2 px-1.5 text-row font-medium">

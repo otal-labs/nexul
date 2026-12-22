@@ -97,7 +97,7 @@ const AckButton = ({ timeline, stack }: { timeline: EpisodeTimeline; stack: Stac
     <ActionButton
       permission="stacks:write"
       projectId={stack.project_id || undefined}
-      answer={answer("stacks:write")}
+      answer={timeline.paged_you ? { allowed: true, source: { sentence: "" } } : answer("stacks:write")}
       verb="acknowledge this episode"
       size="sm"
       variant={live ? "outline" : "default"}

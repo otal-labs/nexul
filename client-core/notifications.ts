@@ -22,6 +22,12 @@ export const NotificationKind = {
   CheckRecovered: "stack.check_recovered",
   CertificateExpiring: "stack.check_certificate_expiring",
   CheckSwitchedOff: "stack.check_switched_off",
+  // The viewer is on call for a stack with a service down; it comes again every 5 minutes until acknowledged.
+  OnCallPaged: "stack.on_call_paged",
+  // The stack that paged the viewer is back.
+  OnCallOver: "stack.on_call_over",
+  // A role put the viewer on call for a project.
+  OnCallAssigned: "stack.on_call_assigned",
   MeetingInvited: "meeting.invited",
   MeetingCancelled: "meeting.cancelled",
   MeetingReminder: "meeting.reminder",
@@ -91,6 +97,8 @@ export const SubjectType = {
   Conversation: "conversation",
   // Always "access_review".
   AccessReview: "access_review",
+  // The project's id.
+  OnCall: "on_call",
 } as const;
 
 export type SubjectType = (typeof SubjectType)[keyof typeof SubjectType];

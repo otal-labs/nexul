@@ -99,6 +99,13 @@ func (p ownershipPeople) Rota(ctx context.Context, projectID, roleID string) (st
 	return role.Name, people, nil
 }
 
+func (p ownershipPeople) ReadsStack(ctx context.Context, userID, projectID, stackID string) bool {
+	if stackID == "" {
+		return p.access.CanInProject(ctx, userID, projectID, permissions.StacksRead)
+	}
+	return p.access.CanStack(ctx, userID, stackID, permissions.StacksRead)
+}
+
 // codeOwnersReader reads CODEOWNERS where GitHub looks for it, through the repository's own git provider connection.
 type codeOwnersReader struct {
 	git gitProviderRouter

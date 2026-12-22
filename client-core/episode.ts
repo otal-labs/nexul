@@ -27,7 +27,7 @@ export interface ErrorRateEpisode {
 }
 
 // One thing that happened during an episode; id is the record it was read from (internal/deploy/episode.go).
-export type EpisodeLineKind = "opened" | "acknowledged" | "recovered" | "suspect" | "deploy" | "ticket" | "comment" | "run" | "error" | "lesson" | "sent";
+export type EpisodeLineKind = "opened" | "paged" | "acknowledged" | "recovered" | "suspect" | "deploy" | "ticket" | "comment" | "run" | "error" | "lesson" | "sent";
 
 export interface EpisodeLine {
   at: string;
@@ -74,6 +74,8 @@ export interface EpisodeTimelineOf<D> {
   lines: EpisodeLine[];
   before?: string;
   partial: boolean;
+  // The episode's last on-call page went to the viewer, who may acknowledge it without stacks:write.
+  paged_you?: boolean;
   // Set only when the reader may open the episode's retrospective doc.
   retrospective_doc_id?: string;
 }
@@ -146,6 +148,8 @@ export const episodeLineText = (line: EpisodeLine, name: (id: string | undefined
       return { lead: `Deploy ${line.status ?? ""}`.trim(), body: ref };
     case "ticket":
       return { lead: `Ticket ${line.detail ?? ""} filed`.trim(), body: line.title };
+    case "paged":
+      return { lead: `${name(line.actor_id) ?? "Someone"} was paged${line.status && line.status !== "1" ? `, the last of ${line.status} pages` : ""}` };
     case "acknowledged":
       return { lead: `${name(line.actor_id) ?? "Someone"} acknowledged it` };
     case "comment":

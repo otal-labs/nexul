@@ -1,0 +1,468 @@
+package deploy
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/wake"
+)
+
+const (
+	// pageEvery is how long a page waits for someone to acknowledge the outage before it goes again.
+	pageEvery = 5 * time.Minute
+	// maxPages ends an outage's pages after an hour, so one nobody means to fix doesn't page for good.
+	maxPages = 12
+	// pageRetry is how soon a failed pass runs again, and pageIdle how long one with nothing due sleeps; a commit wakes both.
+	pageRetry = 5 * time.Second
+	pageIdle  = 24 * time.Hour
+	// maxShiftRange bounds what one read of a calendar works out, as a range of meetings is bounded.
+	maxShiftRange = 62 * 24 * time.Hour
+	// maxShiftReach is how far from now a calendar may ask, since the weeks are worked out one by one from this one on.
+	maxShiftReach = 366 * 24 * time.Hour
+)
+
+// Rotation is a project's on-call rotation: the role whose holders take a week each, in ADR 0355's turns.
+type Rotation struct {
+	ProjectID string
+	RoleID    string
+}
+
+// OnCall is a project's rotation as its readers see it; RoleID is empty while it has none.
+type OnCall struct {
+	RoleID string `json:"role_id"`
+	// Role is the role's name, empty once it was deleted.
+	Role string `json:"role"`
+	// OnNow is the login of who has this week, empty when no holder can open the project's stacks.
+	OnNow string `json:"on_now"`
+	// Until is when the next person's week starts.
+	Until time.Time `json:"until,omitzero"`
+}
+
+// OnCallShift is one person's week on a project's rotation, worked out from who holds the role now.
+type OnCallShift struct {
+	ProjectID string    `json:"project_id"`
+	Login     string    `json:"login"`
+	StartsAt  time.Time `json:"starts_at"`
+	EndsAt    time.Time `json:"ends_at"`
+}
+
+// PageableOutage is an open outage of a project with a rotation, with where it is and what it has paged so far.
+type PageableOutage struct {
+	Outage
+	StackName   string
+	ProjectID   string
+	WorkspaceID string
+	RoleID      string
+	// AckedAt is the service's newest acknowledgement, on this outage or one just before it; zero for none.
+	AckedAt time.Time
+	// StackPagedAt is the stack's newest page for a service that came back a moment ago and nobody took up; zero for none.
+	StackPagedAt time.Time
+}
+
+// OnCallRepo stores rotations and marks the outages a page covered.
+type OnCallRepo interface {
+	// Rotation is projectID's, ErrNotFound when it has none; Rotations are a workspace's.
+	Rotation(ctx context.Context, projectID string) (Rotation, error)
+	Rotations(ctx context.Context, workspaceID string) ([]Rotation, error)
+	// SetRotation turns a project's rotation on or gives it another role, and off with an empty RoleID.
+	SetRotation(ctx context.Context, r Rotation, by string, at time.Time, evt eventbus.OutboxEvent) error
+	// Pageable lists the open outages of base stacks on a rotation with fewer than limit pages, by stack. An outage that
+	// ended since recent still counts for its service's acknowledgement and its stack's last page.
+	Pageable(ctx context.Context, limit int, recent time.Time) ([]PageableOutage, error)
+	// MarkPaged counts one more page to userID on each outage still open whose service nobody took up since recent, and
+	// writes evt when any was.
+	MarkPaged(ctx context.Context, outages []PageableOutage, userID string, at, recent time.Time, evt eventbus.OutboxEvent) error
+	// Announce writes evt alone.
+	Announce(ctx context.Context, evt eventbus.OutboxEvent) error
+}
+
+// SetOnCall wires rotations; unset, no project has one and nobody is paged.
+func (s *Service) SetOnCall(repo OnCallRepo) { s.onCall = repo }
+
+// OnCall is who is on call for a project, needing stacks:read on it.
+func (s *Service) OnCall(ctx context.Context, projectID string) (OnCall, error) {
+	if err := s.requireIn(ctx, projectID, permissions.StacksRead); err != nil {
+		return OnCall{}, err
+	}
+	return s.onCallOf(ctx, projectID)
+}
+
+func (s *Service) onCallOf(ctx context.Context, projectID string) (OnCall, error) {
+	if s.onCall == nil {
+		return OnCall{}, nil
+	}
+	r, err := s.onCall.Rotation(ctx, projectID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return OnCall{}, nil
+	}
+	if err != nil {
+		return OnCall{}, err
+	}
+	name, people, err := s.people.Rota(ctx, projectID, r.RoleID)
+	if err != nil {
+		return OnCall{}, fmt.Errorf("read the rota of role %s: %w", r.RoleID, err)
+	}
+	now := s.now().UTC()
+	_, login, err := s.onCallFor(ctx, projectID, "", people, now)
+	return OnCall{RoleID: r.RoleID, Role: name, OnNow: login, Until: turnStart(now).Add(rotaTurn)}, err
+}
+
+// OnCallShifts is each week between from and to on every rotation of a workspace whose stacks the caller reads. A week
+// that is over is left out: who had it isn't kept, and today's holders would name someone else.
+func (s *Service) OnCallShifts(ctx context.Context, workspaceID string, from, to time.Time) ([]OnCallShift, error) {
+	if !to.After(from) || to.Sub(from) > maxShiftRange {
+		return nil, fmt.Errorf("%w: a range runs from an earlier time to a later one, at most 62 days apart", apperrs.ErrInvalid)
+	}
+	if now := s.now(); from.Before(now.Add(-maxShiftReach)) || from.After(now.Add(maxShiftReach)) {
+		return nil, fmt.Errorf("%w: a range starts within a year of today", apperrs.ErrInvalid)
+	}
+	out := []OnCallShift{}
+	if s.onCall == nil {
+		return out, nil
+	}
+	rotations, err := s.onCall.Rotations(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rotations {
+		can, err := allowed(s.requireIn(ctx, r.ProjectID, permissions.StacksRead))
+		if err != nil {
+			return nil, err
+		}
+		if !can {
+			continue
+		}
+		_, people, err := s.people.Rota(ctx, r.ProjectID, r.RoleID)
+		if err != nil {
+			return nil, fmt.Errorf("read the rota of role %s: %w", r.RoleID, err)
+		}
+		week := turnStart(s.now().UTC())
+		if later := turnStart(from.UTC()); later.After(week) {
+			week = later
+		}
+		for ; week.Before(to); week = week.Add(rotaTurn) {
+			_, login, err := s.onCallFor(ctx, r.ProjectID, "", people, week)
+			if err != nil {
+				return nil, err
+			}
+			if login == "" {
+				break
+			}
+			out = append(out, OnCallShift{ProjectID: r.ProjectID, Login: login, StartsAt: week, EndsAt: week.Add(rotaTurn)})
+		}
+	}
+	return out, nil
+}
+
+// turnStart is the start of the turn at falls in.
+func turnStart(at time.Time) time.Time {
+	return firstMonday.Add(at.Sub(firstMonday) / rotaTurn * rotaTurn)
+}
+
+// onCallFor is whose turn it is at a time among people who can open the stack, or the project's stacks when it is
+// empty: the turn's own person, else the next on the rota who can, "" when nobody can.
+func (s *Service) onCallFor(ctx context.Context, projectID, stackID string, people []string, at time.Time) (userID, login string, err error) {
+	turn := int(at.Sub(firstMonday) / rotaTurn)
+	for i := range people {
+		login := people[(turn+i)%len(people)]
+		id, own, ok, err := s.people.Member(ctx, projectID, login)
+		if err != nil {
+			return "", "", fmt.Errorf("check %s on the rota: %w", login, err)
+		}
+		if ok && s.people.ReadsStack(ctx, id, projectID, stackID) {
+			return id, own, nil
+		}
+	}
+	return "", "", nil
+}
+
+// A token or an agent could otherwise have people woken at night whom no person put on call.
+var errOnCallOnOwnDevice = fmt.Errorf("%w: set who is on call in the web app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
+
+// SetOnCallRole names the role on call for a project, or nobody with an empty one, needing stacks:write on it.
+func (s *Service) SetOnCallRole(own identity.OwnDevice, projectID, roleID string) (OnCall, error) {
+	ctx := own.Context()
+	projectID, roleID = strings.TrimSpace(projectID), strings.TrimSpace(roleID)
+	if projectID == "" {
+		return OnCall{}, fmt.Errorf("%w: a rotation needs a project", apperrs.ErrInvalid)
+	}
+	if err := s.requireIn(ctx, projectID, permissions.StacksWrite); err != nil {
+		return OnCall{}, err
+	}
+	if s.onCall == nil {
+		return OnCall{}, fmt.Errorf("%w: on-call rotations are not available on this server", apperrs.ErrInvalid)
+	}
+	if roleID != "" {
+		name, _, err := s.people.Rota(ctx, projectID, roleID)
+		if err != nil {
+			return OnCall{}, fmt.Errorf("check role %s: %w", roleID, err)
+		}
+		if name == "" {
+			return OnCall{}, fmt.Errorf("%w: the project's workspace has no role %s, or it was deleted: pick another", apperrs.ErrInvalid, roleID)
+		}
+	}
+	// Saving the role it already has tells nobody again.
+	was, err := s.onCall.Rotation(ctx, projectID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return OnCall{}, err
+	}
+	if was.RoleID == roleID {
+		return s.onCallOf(ctx, projectID)
+	}
+	by := watcherID(ctx)
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicOnCallChanged, Payload: OnCallChangedEvent{ProjectID: projectID, RoleID: roleID, ActorID: by}}
+	if err := s.onCall.SetRotation(ctx, Rotation{ProjectID: projectID, RoleID: roleID}, by, s.now().UTC(), evt); err != nil {
+		return OnCall{}, fmt.Errorf("set the rotation of project %s: %w", projectID, err)
+	}
+	return s.onCallOf(ctx, projectID)
+}
+
+// RunPages sends each page when it falls due, sleeping until the next one or a commit that may start or stop one.
+func (s *Service) RunPages(ctx context.Context, commits func() <-chan struct{}, logger *slog.Logger) {
+	for {
+		committed := commits()
+		wait, err := s.SendPages(ctx)
+		if err != nil {
+			logger.Error("send on-call pages", "error", err)
+			wait = pageRetry
+		}
+		if !wake.Sleep(ctx, wait, committed) {
+			return
+		}
+	}
+}
+
+// SendPages pages whoever is on call for each stack with an outage nobody has acknowledged, once every pageEvery however
+// many of its services are down, and returns how long until the next page falls due.
+func (s *Service) SendPages(ctx context.Context) (time.Duration, error) {
+	if s.onCall == nil {
+		return pageIdle, nil
+	}
+	now := s.now().UTC()
+	open, err := s.onCall.Pageable(ctx, maxPages, now.Add(-AckSilence))
+	if err != nil {
+		return 0, err
+	}
+	wait := pageIdle
+	for len(open) > 0 {
+		n := slices.IndexFunc(open, func(o PageableOutage) bool { return o.StackID != open[0].StackID })
+		if n < 0 {
+			n = len(open)
+		}
+		next, err := s.pageStack(ctx, open[:n], now)
+		if err != nil {
+			return 0, err
+		}
+		wait, open = min(wait, next), open[n:]
+	}
+	return wait, nil
+}
+
+// pageStack sends stack's page when it is due and returns how long until its next one.
+func (s *Service) pageStack(ctx context.Context, outages []PageableOutage, now time.Time) (time.Duration, error) {
+	wait := pageIdle
+	var last time.Time
+	var loud []PageableOutage
+	for _, o := range outages {
+		if quiet := o.AckedAt.Add(AckSilence).Sub(now); quiet > 0 {
+			wait = min(wait, quiet)
+			continue
+		}
+		loud = append(loud, o)
+		for _, at := range []time.Time{o.PagedAt, o.StackPagedAt} {
+			if at.After(last) {
+				last = at
+			}
+		}
+	}
+	if len(loud) == 0 {
+		return wait, nil
+	}
+	if due := last.Add(pageEvery).Sub(now); due > 0 {
+		return min(wait, due), nil
+	}
+	first := loud[0]
+	_, people, err := s.people.Rota(ctx, first.ProjectID, first.RoleID)
+	if err != nil {
+		return 0, fmt.Errorf("read the rota of role %s: %w", first.RoleID, err)
+	}
+	userID, _, err := s.onCallFor(ctx, first.ProjectID, first.StackID, people, now)
+	if err != nil {
+		return 0, err
+	}
+	if userID == "" {
+		slog.WarnContext(ctx, "nobody on call can open the stack that is down", "stack_id", first.StackID, "role_id", first.RoleID)
+		return min(wait, pageEvery), nil
+	}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicOnCallPaged, Payload: pagedEvent(loud, userID)}
+	if err := s.onCall.MarkPaged(ctx, loud, userID, now, now.Add(-AckSilence), evt); err != nil {
+		return 0, fmt.Errorf("page for stack %s: %w", first.StackID, err)
+	}
+	return min(wait, pageEvery), nil
+}
+
+func pagedEvent(outages []PageableOutage, userID string) OnCallPagedEvent {
+	first := outages[0]
+	e := OnCallPagedEvent{WorkspaceID: first.WorkspaceID, ProjectID: first.ProjectID, StackID: first.StackID, StackName: first.StackName, UserID: userID, Last: true}
+	for _, o := range outages {
+		e.Services = append(e.Services, o.Service)
+		e.Page = max(e.Page, o.PageCount+1)
+		e.Last = e.Last && o.PageCount+1 >= maxPages
+	}
+	if len(outages) == 1 {
+		e.Reason = crashReason(OutageEvent{ExitCode: first.ExitCode, OOM: first.OOM})
+	}
+	return e
+}
+
+// AcknowledgePage takes up every outage of a stack the caller was paged for, or every one that paged anyone for a caller
+// with stacks:write, and returns how many it took up.
+func (s *Service) AcknowledgePage(own identity.OwnDevice, stackID string) (int, error) {
+	open, err := s.outages.ListOpenByStack(own.Context(), strings.TrimSpace(stackID))
+	if err != nil {
+		return 0, fmt.Errorf("list open outages of stack %s: %w", stackID, err)
+	}
+	taken := 0
+	for _, o := range open {
+		if o.PageCount == 0 {
+			continue
+		}
+		_, err := s.AcknowledgeEpisode(own, stackID, o.ID)
+		if errors.Is(err, apperrs.ErrForbidden) || errors.Is(err, apperrs.ErrConflict) {
+			continue
+		}
+		if err != nil {
+			return taken, err
+		}
+		taken++
+	}
+	if taken == 0 {
+		return 0, fmt.Errorf("%w: nothing on this stack is paging you any more", apperrs.ErrConflict)
+	}
+	return taken, nil
+}
+
+// overEvents tells who was paged that closing o ended it: nothing else on the stack that sent a page is still down.
+func (s *Service) overEvents(ctx context.Context, stack *Stack, o *Outage) ([]eventbus.OutboxEvent, error) {
+	if o.PageCount == 0 || o.PagedUserID == "" {
+		return nil, nil
+	}
+	open, err := s.outages.ListOpenByStack(ctx, stack.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list open outages of stack %s: %w", stack.ID, err)
+	}
+	if slices.ContainsFunc(open, func(other *Outage) bool { return other.ID != o.ID && other.PageCount > 0 }) {
+		return nil, nil
+	}
+	workspaceID, err := s.projects.WorkspaceOf(ctx, stack.ProjectID)
+	if err != nil {
+		return nil, fmt.Errorf("find workspace of project %s: %w", stack.ProjectID, err)
+	}
+	return []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicOnCallOver, Payload: OnCallOverEvent{
+		WorkspaceID: workspaceID, ProjectID: stack.ProjectID, StackID: stack.ID, StackName: stack.Name, UserID: o.PagedUserID, Service: o.Service,
+	}}}, nil
+}
+
+// HandleOnCallChanged consumes stack.on_call_changed: everyone the role puts on call hears of it, with their first week.
+func (s *Service) HandleOnCallChanged(ctx context.Context, ev eventbus.Event) error {
+	var p OnCallChangedEvent
+	if err := json.Unmarshal(ev.Payload, &p); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	if s.onCall == nil || p.RoleID == "" {
+		return nil
+	}
+	r, err := s.onCall.Rotation(ctx, p.ProjectID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil || r.RoleID != p.RoleID {
+		return err
+	}
+	return s.tellOnCall(ctx, ev.ID, r, p.ActorID, "")
+}
+
+// rolesGiven is the part of a membership event that says who was just given which roles.
+type rolesGiven struct {
+	UserID       string   `json:"user_id"`
+	WorkspaceID  string   `json:"workspace_id"`
+	ActorID      string   `json:"actor_id"`
+	RoleIDsAdded []string `json:"role_ids_added"`
+}
+
+// HandleRolesGiven consumes the membership events: someone given a role that is on call hears that they are now.
+func (s *Service) HandleRolesGiven(ctx context.Context, ev eventbus.Event) error {
+	var p rolesGiven
+	if err := json.Unmarshal(ev.Payload, &p); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	if s.onCall == nil || p.UserID == "" || len(p.RoleIDsAdded) == 0 {
+		return nil
+	}
+	rotations, err := s.onCall.Rotations(ctx, p.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	for _, r := range rotations {
+		if !slices.Contains(p.RoleIDsAdded, r.RoleID) {
+			continue
+		}
+		if err := s.tellOnCall(ctx, ev.ID, r, p.ActorID, p.UserID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// tellOnCall announces who a rotation puts on call and each one's first week, only userID when it is set. Someone who can't
+// open the project's stacks has no week, and hears nothing.
+func (s *Service) tellOnCall(ctx context.Context, cause string, r Rotation, by, userID string) error {
+	name, people, err := s.people.Rota(ctx, r.ProjectID, r.RoleID)
+	if err != nil {
+		return fmt.Errorf("read the rota of role %s: %w", r.RoleID, err)
+	}
+	var told []OnCallFirstWeek
+	week := turnStart(s.now().UTC())
+	for range people {
+		id, _, err := s.onCallFor(ctx, r.ProjectID, "", people, week)
+		if err != nil {
+			return err
+		}
+		known := slices.ContainsFunc(told, func(p OnCallFirstWeek) bool { return p.UserID == id })
+		if id != "" && !known && (userID == "" || id == userID) {
+			told = append(told, OnCallFirstWeek{UserID: id, StartsAt: week})
+		}
+		week = week.Add(rotaTurn)
+	}
+	if len(told) == 0 {
+		return nil
+	}
+	workspaceID, err := s.projects.WorkspaceOf(ctx, r.ProjectID)
+	if err != nil {
+		return fmt.Errorf("find workspace of project %s: %w", r.ProjectID, err)
+	}
+	// The id comes from its cause, so the same change delivered twice is told once.
+	err = s.onCall.Announce(ctx, eventbus.OutboxEvent{ID: ids.From("on-call\x00" + cause + "\x00" + r.ProjectID), Topic: TopicOnCallAssigned, Payload: OnCallAssignedEvent{
+		WorkspaceID: workspaceID, ProjectID: r.ProjectID, Role: name, ActorID: by, People: told,
+	}})
+	if errors.Is(err, apperrs.ErrConflict) {
+		return nil
+	}
+	return err
+}
+
+// wasPaged says whether userID is who ep's last page went to.
+func wasPaged(ep *Episode, userID string) bool {
+	return ep.Outage != nil && ep.Outage.PageCount > 0 && ep.Outage.PagedUserID == userID && userID != ""
+}

@@ -65,10 +65,11 @@ type fakeInstance struct{ url string }
 func (f fakeInstance) GetInstanceURL(context.Context) (string, error) { return f.url, nil }
 
 type sentMessage struct {
-	To    string `json:"to"`
-	Title string `json:"title"`
-	Body  string `json:"body"`
-	Data  struct {
+	To       string `json:"to"`
+	Title    string `json:"title"`
+	Body     string `json:"body"`
+	Priority string `json:"priority"`
+	Data     struct {
 		NotificationID string `json:"notification_id"`
 		Host           string `json:"host"`
 	} `json:"data"`
@@ -268,4 +269,19 @@ func TestNew_Defaults(t *testing.T) {
 	assert.NotNil(t, s.cfg.Client)
 	assert.NotNil(t, s.cfg.Logger)
 	assert.Equal(t, "", s.host(t.Context()), "no instance gate means no host")
+}
+
+func TestHandleNotificationPushRequested_APageSaysSoAndWakesThePhone(t *testing.T) {
+	expo := &fakeExpo{}
+	tokens := &fakeTokens{targets: []Target{{SessionID: "s-1", UserID: "alice", Token: "ExponentPushToken[a]"}}}
+	s := newSender(t, expo, tokens, &fakeNamer{names: map[string]string{"ws-1": "Acme"}})
+
+	require.NoError(t, s.HandleNotificationPushRequested(t.Context(), event(t,
+		pushItem{ID: "n-page", UserID: "alice", WorkspaceID: "ws-1", Page: true}, pushItem{ID: "n-other", UserID: "alice", WorkspaceID: "ws-1"})))
+
+	sent := expo.sent()
+	require.Len(t, sent, 2)
+	assert.Equal(t, "You're on call: something is down in Acme", sent[0].Body, "names no service or stack to the push service")
+	assert.Equal(t, "high", sent[0].Priority)
+	assert.Empty(t, sent[1].Priority)
 }

@@ -157,6 +157,8 @@ var routePermissions = map[string][]string{
 	"POST /api/stacks/{id}/jobs":                                          {"stacks:write", "deploys:write"},
 	"PATCH /api/stacks/{id}/jobs/{job_id}":                                {"stacks:write", "deploys:write"},
 	"DELETE /api/stacks/{id}/jobs/{job_id}":                               {"stacks:write", "deploys:write"},
+	"PUT /api/projects/{id}/on-call":                                      {"stacks:write"},
+	"PUT /api/stacks/{id}/page-acknowledgement":                           {"stacks:read"},
 	"PUT /api/projects/{id}/campaigns/{rule}":                             {"stacks:write", "tickets:write"},
 	"PUT /api/projects/{id}/status-page":                                  {"stacks:publish"},
 	"PUT /api/projects/{id}/feedback-board":                               {"tickets:publish"},
@@ -596,7 +598,9 @@ var consentRoutes = []string{
 	"PUT /api/projects/{id}/feedback-board",
 	"PUT /api/projects/{id}/feedback-board/requests/{request_id}",
 	"PUT /api/projects/{id}/intake-form",
+	"PUT /api/projects/{id}/on-call",
 	"PUT /api/projects/{id}/status-page",
 	"PUT /api/projects/{id}/status-page/incidents/{incident_id}",
 	"PUT /api/stacks/{id}/episodes/{episode_id}/acknowledgement",
+	"PUT /api/stacks/{id}/page-acknowledgement",
 }

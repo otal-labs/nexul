@@ -54,6 +54,14 @@ const (
 	TopicRunbooksChanged = "stack.runbooks_changed"
 	// TopicOwnershipChanged is a stack's owner, owner rules or CODEOWNERS switch changing; only open pages follow it.
 	TopicOwnershipChanged = "stack.ownership_changed"
+	// TopicOnCallChanged is a project's on-call rotation turned on or off, or given another role.
+	TopicOnCallChanged = "stack.on_call_changed"
+	// TopicOnCallPaged is one page to whoever is on call, for the services of a stack that are down (ADR 0390).
+	TopicOnCallPaged = "stack.on_call_paged"
+	// TopicOnCallOver tells who was paged that every service of the stack that paged them is back.
+	TopicOnCallOver = "stack.on_call_over"
+	// TopicOnCallAssigned tells people a role put them on call, once when it goes on call and once when they are given it.
+	TopicOnCallAssigned = "stack.on_call_assigned"
 	// TopicEpisodeAcknowledged and TopicEpisodeUnacknowledged are a person taking up an open episode, or letting it go.
 	TopicEpisodeAcknowledged   = "stack.episode_acknowledged"
 	TopicEpisodeUnacknowledged = "stack.episode_unacknowledged"
@@ -86,6 +94,10 @@ func Topics() []eventbus.Topic {
 		{Name: TopicErrorRateRecovered, Payload: ErrorRateEvent{}},
 		{Name: TopicRunbooksChanged, Payload: RunbooksChangedEvent{}},
 		{Name: TopicOwnershipChanged, Payload: OwnershipChangedEvent{}},
+		{Name: TopicOnCallChanged, Payload: OnCallChangedEvent{}},
+		{Name: TopicOnCallPaged, Payload: OnCallPagedEvent{}},
+		{Name: TopicOnCallOver, Payload: OnCallOverEvent{}},
+		{Name: TopicOnCallAssigned, Payload: OnCallAssignedEvent{}},
 		{Name: TopicEpisodeAcknowledged, Payload: EpisodeAckEvent{}},
 		{Name: TopicEpisodeUnacknowledged, Payload: EpisodeAckEvent{}},
 		{Name: TopicEpisodeRetrospective, Payload: EpisodeAckEvent{}},
@@ -273,6 +285,51 @@ type RunbooksChangedEvent struct {
 type OwnershipChangedEvent struct {
 	ProjectID string `json:"project_id" jsonschema:"The stack's project."`
 	StackID   string `json:"stack_id" jsonschema:"The stack whose ownership changed; stack_get reads it."`
+}
+
+// OnCallChangedEvent is the stack.on_call_changed payload.
+type OnCallChangedEvent struct {
+	ProjectID string `json:"project_id" jsonschema:"The rotation's project; project_get reads it."`
+	RoleID    string `json:"role_id" jsonschema:"The workspace role on call now; empty when the rotation was turned off."`
+	ActorID   string `json:"actor_id" jsonschema:"Who changed it."`
+}
+
+// OnCallPagedEvent is the stack.on_call_paged payload.
+type OnCallPagedEvent struct {
+	WorkspaceID string   `json:"workspace_id" jsonschema:"The workspace of the stack's project."`
+	ProjectID   string   `json:"project_id" jsonschema:"The stack's project."`
+	StackID     string   `json:"stack_id" jsonschema:"The stack whose services are down."`
+	StackName   string   `json:"stack_name" jsonschema:"The stack's name."`
+	UserID      string   `json:"user_id" jsonschema:"Who was paged: the person whose week it is."`
+	Services    []string `json:"services" jsonschema:"The services that are down and that nobody has acknowledged."`
+	Reason      string   `json:"reason,omitempty" jsonschema:"How the service died, such as exit 137, when one is down."`
+	Page        int      `json:"page" jsonschema:"1 for the first page; it goes again every 5 minutes, and a service that crashes again within half an hour goes on counting."`
+	Last        bool     `json:"last" jsonschema:"True when no more follow: an outage pages for an hour at most."`
+}
+
+// OnCallOverEvent is the stack.on_call_over payload.
+type OnCallOverEvent struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"The workspace of the stack's project."`
+	ProjectID   string `json:"project_id" jsonschema:"The stack's project."`
+	StackID     string `json:"stack_id" jsonschema:"The stack that is back."`
+	StackName   string `json:"stack_name" jsonschema:"The stack's name."`
+	UserID      string `json:"user_id" jsonschema:"Who was paged last."`
+	Service     string `json:"service" jsonschema:"The service that came back last."`
+}
+
+// OnCallAssignedEvent is the stack.on_call_assigned payload.
+type OnCallAssignedEvent struct {
+	WorkspaceID string            `json:"workspace_id" jsonschema:"The workspace of the rotation's project."`
+	ProjectID   string            `json:"project_id" jsonschema:"The rotation's project."`
+	Role        string            `json:"role" jsonschema:"The role on call."`
+	ActorID     string            `json:"actor_id" jsonschema:"Who put the role on call, or gave it to the person."`
+	People      []OnCallFirstWeek `json:"people" jsonschema:"Each person now on call."`
+}
+
+// OnCallFirstWeek is a person on call and the start of the first week that is theirs, this one's when they have it now.
+type OnCallFirstWeek struct {
+	UserID   string    `json:"user_id"`
+	StartsAt time.Time `json:"starts_at"`
 }
 
 // RuleFailingEvent is the stack.rule_failing payload. The instance's backups rule is never one: it covers every stack.

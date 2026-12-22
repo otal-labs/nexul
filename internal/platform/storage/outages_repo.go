@@ -91,6 +91,10 @@ func toOutage(row sqlcgen.ServiceOutage) *deploy.Outage {
 	o := &deploy.Outage{
 		ID: row.ID, StackID: row.StackID, Service: row.Service, Container: row.Container,
 		StartedAt: time.Unix(row.StartedAt, 0).UTC(), ExitCode: int(row.ExitCode), OOM: row.Oom != 0, RestartCount: int(row.RestartCount),
+		PageCount: int(row.PageCount), PagedUserID: row.PagedUserID,
+	}
+	if row.PagedAt > 0 {
+		o.PagedAt = time.Unix(row.PagedAt, 0).UTC()
 	}
 	if row.EndedAt.Valid {
 		end := time.Unix(row.EndedAt.Int64, 0).UTC()
