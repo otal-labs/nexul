@@ -201,6 +201,8 @@ func (q *Queries) BookingPageUpsert(ctx context.Context, arg BookingPageUpsertPa
 const meetingListBusy = `-- name: MeetingListBusy :many
 SELECT id, workspace_id, organiser_id, title, notes, starts_at, ends_at, timezone, voice_channel_id, link, repeats, repeat_until, remind_minutes, series_id, replaces_at, cancelled_at, next_remind_at, next_occurrence, created_at, updated_at, call_notes, call_note_links, call_notes_by, call_notes_at FROM meetings
 WHERE cancelled_at IS NULL
+  AND EXISTS (SELECT 1 FROM workspace_members wm JOIN workspaces w ON w.id = wm.workspace_id AND w.archived_at IS NULL
+    WHERE wm.workspace_id = meetings.workspace_id AND wm.user_id = ?1)
   AND (organiser_id = ?1
     OR id IN (SELECT meeting_id FROM meeting_invitees WHERE user_id = ?1 AND reply != 'declined'))
   AND starts_at < ?2
@@ -215,6 +217,7 @@ type MeetingListBusyParams struct {
 	FromAt int64
 }
 
+// Only in the workspaces a person is in and that aren't archived: elsewhere they can't open a meeting to decline it.
 func (q *Queries) MeetingListBusy(ctx context.Context, arg MeetingListBusyParams) ([]Meeting, error) {
 	rows, err := q.db.QueryContext(ctx, meetingListBusy, arg.UserID, arg.ToAt, arg.FromAt)
 	if err != nil {
