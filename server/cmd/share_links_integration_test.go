@@ -47,6 +47,7 @@ func TestShareLinks_ThroughTheRouter(t *testing.T) {
 	path := link.URL[strings.Index(link.URL, "/pub/"):]
 	require.Regexp(t, `^/pub/[A-Za-z0-9_-]{43}/$`, path)
 
+	visited := time.Now().UTC().Format(time.DateOnly)
 	page := visit(h, http.MethodGet, path, "")
 	require.Equal(t, http.StatusOK, page.Code, page.Body.String())
 	assert.Contains(t, page.Body.String(), "Ship in May.")
@@ -64,7 +65,7 @@ func TestShareLinks_ThroughTheRouter(t *testing.T) {
 	listed := mustJSON[[]map[string]any](t, callAPI(t, h, http.MethodGet, links, editorToken, ""))
 	require.Len(t, listed, 1)
 	assert.Equal(t, "u-alice", listed[0]["created_by"])
-	assert.Equal(t, time.Now().UTC().Format(time.DateOnly), listed[0]["last_used_on"])
+	assert.Contains(t, []any{visited, time.Now().UTC().Format(time.DateOnly)}, listed[0]["last_used_on"], "the day of the visit, or the next if it turned meanwhile")
 	assert.NotContains(t, listed[0], "url", "nothing shows the link again")
 
 	missing := visit(h, http.MethodGet, "/pub/"+strings.Repeat("A", 43)+"/", "")

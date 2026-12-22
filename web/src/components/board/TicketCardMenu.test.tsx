@@ -1,9 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { dayKey } from "@nexul/client-core/calendar";
 
 import { api } from "@/api/client";
 import { BoardCardProvider } from "@/components/board/BoardCardProvider";
@@ -79,6 +78,8 @@ const openSub = async (name: RegExp) => {
   return (await screen.findAllByRole("menu")).at(-1)!;
 };
 
+afterEach(() => vi.useRealTimers());
+
 beforeEach(() => {
   viewer.canWrite = true;
   confirmDialog.answer = true;
@@ -120,18 +121,16 @@ describe("TicketCardMenu", () => {
   });
 
   it("saves a quick due date once, as the local day it names, and closes the menu", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 4, 12) });
     renderBoard({ due_on: "2026-01-05" });
     await openMenu();
     const sub = await openSub(/^Due date/);
-    const now = new Date();
 
     await userEvent.click(within(sub).getByRole("menuitem", { name: /^Tomorrow/ }));
 
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(api.patch).toHaveBeenCalledTimes(1);
-    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/due-date", {
-      due_on: dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)),
-    });
+    expect(api.patch).toHaveBeenCalledWith("/api/tickets/t-1/due-date", { due_on: "2026-11-05" });
   });
 
   it("saves a typed due date on Enter, not on each change while the year is half typed", async () => {

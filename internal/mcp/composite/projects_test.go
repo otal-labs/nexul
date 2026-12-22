@@ -337,7 +337,8 @@ func TestProjectTools_DocFolders_PublishAndUnpublish(t *testing.T) {
 func TestProjectUpdate_MakesACategoryACycleThatProjectGetReads(t *testing.T) {
 	f := newFixture(t)
 	f.w.usage = workspace.TicketUsage{ByCategory: map[string]int{"c-1": 3}, DoneByCategory: map[string]int{"c-1": 1}}
-	day := func(offset int) string { return time.Now().UTC().AddDate(0, 0, offset).Format(time.DateOnly) }
+	today := time.Now().UTC()
+	day := func(offset int) string { return today.AddDate(0, 0, offset).Format(time.DateOnly) }
 	args := fmt.Sprintf(`{"id":"p-1","categories":{"update":[{"id":"c-1","starts_on":%q,"ends_on":%q}],"create":[{"name":"Next","starts_on":%q,"ends_on":%q}]}}`,
 		day(-3), day(3), day(4), day(10))
 	_, err := call(t, asUser(t.Context()), f.projectTools(), "project_update", args)

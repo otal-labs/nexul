@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { actorLabel, dayLabel, deltaSign } from "@/utils/HistoryChangeUtility";
 
@@ -22,10 +22,12 @@ describe("deltaSign", () => {
 });
 
 describe("dayLabel", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("reads a day on the calendar it names, keeping the year only when it is not this one", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 1) });
     expect(dayLabel("2020-11-17")).toMatch(/17.*2020|2020.*17/);
-    const thisYear = new Date().getFullYear();
-    expect(dayLabel(`${thisYear}-11-17`)).not.toContain(String(thisYear));
+    expect(dayLabel("2026-11-17")).not.toContain("2026");
     expect(dayLabel("someday")).toBe("someday");
   });
 });

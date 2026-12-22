@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -137,51 +138,54 @@ func shippedNotices(t *testing.T, f permFixture, user string) []string {
 // timezone moved west files no second notice; and turning it off stops it.
 func TestShippedDigest_FilesEachWeekOnceAcrossARestart(t *testing.T) {
 	parallel(t)
-	f := newPermFixture(t)
-	today := time.Now().UTC().Truncate(24 * time.Hour)
-	lastWeek := today.AddDate(0, 0, -(int(today.Weekday())+6)%7-3)
-	shipLastWeek(t, f, lastWeek)
-	notices := f.svc.notifSvc
-	for _, user := range []string{uReader, uWriter, uPlain} {
-		require.NoError(t, notices.SetShippedDigest(t.Context(), user, true))
-	}
-	// The reader still has the week before's notice unread.
-	weekBefore := today.AddDate(0, 0, -(int(today.Weekday())+6)%7-7)
-	_, err := f.db.Exec(`INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, created_at)
-		VALUES (?, ?, ?, 'shipped.digest', 'shipped', ?, 'Shipped in General last week: 9 tickets', 0, ?)`,
-		"shipped:"+strconv.FormatInt(weekBefore.Unix(), 10)+":"+pGeneral+":"+uReader, uReader, wsDefault, pGeneral, weekBefore.Unix())
-	require.NoError(t, err)
-	_, err = f.db.Exec(`UPDATE shipped_digests SET sent_through = ? WHERE user_id = ?`, weekBefore.Unix(), uReader)
-	require.NoError(t, err)
-	assert.Empty(t, shippedNotices(t, f, uOwner), "nobody gets it before turning it on")
+	// The bubble's clock stands still, so no week turns between its days and the digest's.
+	synctest.Test(t, func(t *testing.T) {
+		f := newPermFixture(t)
+		today := time.Now().UTC().Truncate(24 * time.Hour)
+		lastWeek := today.AddDate(0, 0, -(int(today.Weekday())+6)%7-3)
+		shipLastWeek(t, f, lastWeek)
+		notices := f.svc.notifSvc
+		for _, user := range []string{uReader, uWriter, uPlain} {
+			require.NoError(t, notices.SetShippedDigest(t.Context(), user, true))
+		}
+		// The reader still has the week before's notice unread.
+		weekBefore := today.AddDate(0, 0, -(int(today.Weekday())+6)%7-7)
+		_, err := f.db.Exec(`INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, created_at)
+			VALUES (?, ?, ?, 'shipped.digest', 'shipped', ?, 'Shipped in General last week: 9 tickets', 0, ?)`,
+			"shipped:"+strconv.FormatInt(weekBefore.Unix(), 10)+":"+pGeneral+":"+uReader, uReader, wsDefault, pGeneral, weekBefore.Unix())
+		require.NoError(t, err)
+		_, err = f.db.Exec(`UPDATE shipped_digests SET sent_through = ? WHERE user_id = ?`, weekBefore.Unix(), uReader)
+		require.NoError(t, err)
+		assert.Empty(t, shippedNotices(t, f, uOwner), "nobody gets it before turning it on")
 
-	_, err = notices.FileShippedDigests(t.Context())
-	require.NoError(t, err)
-	_, err = notices.FileShippedDigests(t.Context())
-	require.NoError(t, err)
-	restarted, _ := wiredOver(t, f.db)
-	_, err = restarted.notifSvc.FileShippedDigests(t.Context())
-	require.NoError(t, err)
-	require.NoError(t, notices.MarkAllRead(t.Context(), uReader, ""))
-	_, err = f.db.Exec(`UPDATE shipped_digests SET sent_through = 0`)
-	require.NoError(t, err)
-	_, err = restarted.notifSvc.FileShippedDigests(t.Context())
-	require.NoError(t, err)
+		_, err = notices.FileShippedDigests(t.Context())
+		require.NoError(t, err)
+		_, err = notices.FileShippedDigests(t.Context())
+		require.NoError(t, err)
+		restarted, _ := wiredOver(t, f.db)
+		_, err = restarted.notifSvc.FileShippedDigests(t.Context())
+		require.NoError(t, err)
+		require.NoError(t, notices.MarkAllRead(t.Context(), uReader, ""))
+		_, err = f.db.Exec(`UPDATE shipped_digests SET sent_through = 0`)
+		require.NoError(t, err)
+		_, err = restarted.notifSvc.FileShippedDigests(t.Context())
+		require.NoError(t, err)
 
-	assert.Equal(t, []string{"Shipped in General last week: 2 tickets, 1 deploy"}, shippedNotices(t, f, uReader),
-		"a new week takes over the week before's unread notice, never skipped behind it")
-	assert.Equal(t, []string{"Shipped in General last week: 2 tickets"}, shippedNotices(t, f, uWriter), "counted as the reader")
-	assert.Empty(t, shippedNotices(t, f, uPlain), "an empty week files nothing")
+		assert.Equal(t, []string{"Shipped in General last week: 2 tickets, 1 deploy"}, shippedNotices(t, f, uReader),
+			"a new week takes over the week before's unread notice, never skipped behind it")
+		assert.Equal(t, []string{"Shipped in General last week: 2 tickets"}, shippedNotices(t, f, uWriter), "counted as the reader")
+		assert.Empty(t, shippedNotices(t, f, uPlain), "an empty week files nothing")
 
-	require.NoError(t, notices.MarkAllRead(t.Context(), uWriter, ""))
-	_, err = f.db.Exec(`UPDATE users SET timezone = 'America/New_York' WHERE id = ?`, uWriter)
-	require.NoError(t, err)
-	_, err = notices.FileShippedDigests(t.Context())
-	require.NoError(t, err)
-	assert.Len(t, shippedNotices(t, f, uWriter), 1, "moving west a few hours files no second notice for the same week")
+		require.NoError(t, notices.MarkAllRead(t.Context(), uWriter, ""))
+		_, err = f.db.Exec(`UPDATE users SET timezone = 'America/New_York' WHERE id = ?`, uWriter)
+		require.NoError(t, err)
+		_, err = notices.FileShippedDigests(t.Context())
+		require.NoError(t, err)
+		assert.Len(t, shippedNotices(t, f, uWriter), 1, "moving west a few hours files no second notice for the same week")
 
-	require.NoError(t, notices.SetShippedDigest(t.Context(), uReader, false))
-	on, err := notices.ShippedDigestOn(t.Context(), uReader)
-	require.NoError(t, err)
-	assert.False(t, on)
+		require.NoError(t, notices.SetShippedDigest(t.Context(), uReader, false))
+		on, err := notices.ShippedDigestOn(t.Context(), uReader)
+		require.NoError(t, err)
+		assert.False(t, on)
+	})
 }

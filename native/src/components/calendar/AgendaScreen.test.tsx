@@ -14,6 +14,9 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
 notifyManager.setScheduler((callback) => callback());
 
+// Noon, so no day turns between the agenda's own read of today and the days below.
+jest.useFakeTimers({ now: new Date(2026, 10, 4, 12), advanceTimers: true });
+
 const day = (offset: number, hour: number) => {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, hour, 0).toISOString();
