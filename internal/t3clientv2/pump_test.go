@@ -239,7 +239,7 @@ func TestPump_StopDuringAResubscribeBackoff_EndsInterruptedAtOnceWithItsNote(t *
 		synctest.Wait()
 
 		p.live.setNotes([]string{childUnreadable})
-		p.live.halt()
+		p.live.halt(errStopped)
 		synctest.Wait()
 
 		assert.Equal(t, []string{"note " + childUnreadable, "end " + string(harness.TurnInterrupted)}, labels(collect(out)))
@@ -455,4 +455,16 @@ func TestPump_RunCutByAT3RestartThatNeverContinues_EndsInterruptedAfterTheRestar
 		synctest.Wait()
 		assert.Equal(t, []string{"end " + string(harness.TurnInterrupted)}, labels(collect(out)))
 	})
+}
+
+func TestPump_TurnsOwnContextEnding_IsNotAStop(t *testing.T) {
+	followed, unfollow := context.WithCancel(t.Context())
+	p := &pump{w: newWatch("msg-1"), log: slog.Default(), live: newRunningTurn(followed, "msg-1")}
+	p.w.apply(decodeItem(p.log, event(5, "run.created", runAt(1, "msg-1", runQueued))))
+	require.True(t, p.w.queued())
+
+	unfollow()
+
+	assert.False(t, p.stopped(t.Context(), make(chan harness.Update, 1)))
+	assert.True(t, p.w.queued(), "the queued run nobody follows is still there to cancel")
 }

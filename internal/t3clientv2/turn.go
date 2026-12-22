@@ -641,7 +641,7 @@ func (t *turn) live(ctx context.Context) (*t3rpc.Conn, error) {
 // end lets the thread go once the pump stops; a run T3 still holds queued is cancelled, since nobody would read its reply.
 func (t *turn) end(ctx context.Context, w *watch, l *runningTurn) {
 	defer t.close()
-	l.halt() // frees the context only Stop would have cancelled
+	l.halt(nil) // frees the context only Stop would have cancelled
 	t.h.turns.CompareAndDelete(turnKey{t.threadID, l.messageID}, l)
 	if !w.queued() {
 		return
