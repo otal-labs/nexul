@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -114,6 +115,7 @@ func TestShellExecutor_Deploy_SwapFailures_LeaveTheOldContainerServing(t *testin
 		name    string
 		script  func() *scriptCmd
 		wantErr []string
+		removed string
 	}{
 		{
 			name:    "the new container turns unhealthy",
@@ -144,9 +146,22 @@ func TestShellExecutor_Deploy_SwapFailures_LeaveTheOldContainerServing(t *testin
 			script: func() *scriptCmd {
 				s := swapRunScript()
 				s.answers["docker run"] = []scripted{{err: errors.New("port is already allocated")}}
+				s.answers["docker ps -a"] = []scripted{{}, {out: "c1 api api\nc2 api-next api\n"}}
 				return s
 			},
 			wantErr: []string{"port is already allocated"},
+			removed: "docker rm -f c2",
+		},
+		{
+			name: "another stack's container came by the new one's name",
+			script: func() *scriptCmd {
+				s := swapRunScript()
+				s.answers["docker run"] = []scripted{{err: errors.New("the container name is already in use")}}
+				s.answers["docker ps -a"] = []scripted{{}, {out: "c1 api api\nc3 api-next api-next\n"}}
+				return s
+			},
+			wantErr: []string{"already in use"},
+			removed: "none",
 		},
 	}
 	for _, tt := range tests {
@@ -161,7 +176,14 @@ func TestShellExecutor_Deploy_SwapFailures_LeaveTheOldContainerServing(t *testin
 				for _, want := range tt.wantErr {
 					assert.Contains(t, result.Error, want)
 				}
-				assert.True(t, cmd.ran("docker rm -f api-next"), "the new container is removed")
+				switch tt.removed {
+				case "none":
+					assert.Empty(t, cmd.order("docker rm"))
+				case "":
+					assert.Equal(t, []string{"docker rm -f api-next"}, cmd.order("docker rm"), "the new container is removed")
+				default:
+					assert.Equal(t, []string{tt.removed}, cmd.order("docker rm"), "the new container is removed")
+				}
 				assert.False(t, cmd.ran("docker rename"), "the old container keeps its name")
 				assert.False(t, cmd.ran("docker stop"), "the old container keeps serving")
 				assert.NotContains(t, cmd.order("docker rm"), "docker rm -f api", "the old container is never removed")
@@ -193,7 +215,6 @@ func TestShellExecutor_Deploy_SwapRenameFails_GivesTheOldContainerItsNameBack(t 
 		require.Equal(t, DeployStatusFailed, rec.last().Status)
 		assert.Contains(t, rec.last().Error, "swap api: daemon gone")
 		assert.Equal(t, []string{
-			"docker rm -f api-next api-old",
 			"docker rename api api-old",
 			"docker rename api-next api",
 			"docker rename api-old api",
@@ -225,13 +246,14 @@ func TestShellExecutor_Deploy_SwapCancelled_RemovesTheNewContainer(t *testing.T)
 func TestShellExecutor_Deploy_Swap_StartsWaitsSwapsThenStopsTheOld(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cmd := swapRunScript(stateStarting, stateStarting, stateHealthy)
+		cmd.answers["docker ps -a"] = []scripted{{out: "c1 api api\nc2 api-next api\nc3 api-old api\nc4 web web"}}
 		rec := &frameRecorder{}
 		newTestExecutor(cmd.run).Deploy(t.Context(), swapRunRequest(), rec.send)
 
 		require.Equal(t, DeployStatusHealthy, rec.last().Status, rec.last().Error)
 		assert.Equal(t, []string{
-			"docker rm -f api-next api-old",
-			"docker run -d --restart unless-stopped --name api-next --add-host host.docker.internal:host-gateway --network app-net img:2",
+			"docker rm -f c2 c3",
+			"docker run -d --restart unless-stopped --name api-next --label io.nexul.stack=api --add-host host.docker.internal:host-gateway --network app-net img:2",
 			"docker rename api api-old",
 			"docker rename api-next api",
 			"docker stop api-old",
@@ -264,6 +286,8 @@ func TestShellExecutor_Deploy_NoSwap_RestartsInPlaceAndSaysWhy(t *testing.T) {
 		req     func(*DeployRequestedEvent)
 		script  func(*scriptCmd)
 		wantLog string
+		// replaces is the one removal of a deploy in place, "" for only the old container's.
+		replaces string
 	}{
 		{name: "no gateway routes to it", req: func(r *DeployRequestedEvent) { r.SwapServices = nil }},
 		{name: "it publishes a host port", req: func(r *DeployRequestedEvent) { r.Ports = []string{"8080:80"} }, wantLog: noSwapHostPort},
@@ -286,6 +310,14 @@ func TestShellExecutor_Deploy_NoSwap_RestartsInPlaceAndSaysWhy(t *testing.T) {
 			},
 			wantLog: noSwapNotRunning,
 		},
+		{
+			name: "a container that may be another's has a name the swap needs",
+			script: func(s *scriptCmd) {
+				s.answers["docker ps -a"] = []scripted{{out: "c1 api api\nc2 api-next api\nc3 api-old"}}
+			},
+			wantLog:  noSwapNameTaken,
+			replaces: "docker rm -f api c2",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -301,7 +333,7 @@ func TestShellExecutor_Deploy_NoSwap_RestartsInPlaceAndSaysWhy(t *testing.T) {
 			newTestExecutor(cmd.run).Deploy(t.Context(), req, rec.send)
 
 			require.Equal(t, DeployStatusHealthy, rec.last().Status)
-			assert.True(t, cmd.ran("docker rm -f api"), "the old container is replaced as before")
+			assert.Equal(t, []string{cmp.Or(tt.replaces, "docker rm -f api")}, cmd.order("docker rm"), "the old container is replaced as before")
 			assert.True(t, cmd.ran("docker run -d --restart unless-stopped --name api "))
 			assert.False(t, cmd.ran("docker rename"))
 			log := rec.logText(LogPhaseDeploy)
@@ -310,6 +342,7 @@ func TestShellExecutor_Deploy_NoSwap_RestartsInPlaceAndSaysWhy(t *testing.T) {
 				return
 			}
 			assert.Contains(t, log, "api restarts in place: "+tt.wantLog+"\n")
+			assert.Equal(t, tt.replaces != "", strings.Contains(log, "left alone, not labelled as this stack's: api-old\n"))
 		})
 	}
 }
@@ -374,7 +407,6 @@ func TestShellExecutor_Build_ComposeSwap_SwapsTheRoutedServiceAndUpdatesTheRest(
 		require.Equal(t, DeployStatusHealthy, rec.last().Status, rec.last().Error)
 		assert.Equal(t, []string{
 			"docker compose -p api up -d --no-deps worker",
-			"docker rm -f api-web-1-old",
 			"docker compose -p api up -d --no-deps --no-recreate --scale web=2 web",
 			"docker rename api-web-1 api-web-1-old",
 			"docker rename api-web-2 api-web-1",
@@ -449,6 +481,14 @@ func TestShellExecutor_Build_ComposeNoSwap_UpsAsBeforeAndSaysWhy(t *testing.T) {
 			script:  func(s *scriptCmd) { s.answers[composeWebPS] = []scripted{{out: ""}} },
 			wantLog: noSwapNotRunning,
 		},
+		{
+			name:   "another stack has the name its old container would take",
+			config: composeConfig,
+			script: func(s *scriptCmd) {
+				s.answers["docker ps -a"] = []scripted{{out: "c1 api-web-1 api\nc2 api-web-1-old"}}
+			},
+			wantLog: noSwapNameTaken,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -462,6 +502,7 @@ func TestShellExecutor_Build_ComposeNoSwap_UpsAsBeforeAndSaysWhy(t *testing.T) {
 			require.Equal(t, DeployStatusHealthy, rec.last().Status, rec.last().Error)
 			assert.Equal(t, []string{"docker compose -p api up -d --remove-orphans"}, cmd.order("docker compose -p api up"))
 			assert.False(t, cmd.ran("docker rename"))
+			assert.False(t, cmd.ran("docker rm"))
 			assert.Contains(t, rec.logText(LogPhaseDeploy), "web restarts in place: "+tt.wantLog+"\n")
 		})
 	}
@@ -500,13 +541,14 @@ func TestShellExecutor_Build_ComposeSwap_ARebuiltImageIsSwappedEvenWithTheSameCo
 		cmd.answers["docker compose -p api config --hash web"] = []scripted{{out: "web f7b86ac1\n"}}
 		cmd.answers["docker image inspect --format {{.Id}} web:2"] = []scripted{{out: "sha256:b000"}}
 		cmd.answers[`docker inspect --format {{index .Config.Labels "com.docker.compose.config-hash"}} {{.Image}} api-web-1`] = []scripted{{out: "f7b86ac1 sha256:a462"}}
+		cmd.answers["docker ps -a"] = []scripted{{out: "c1 api-web-1 api\nc2 api-web-1-old api"}}
 		rec := &frameRecorder{}
 		newTestExecutor(cmd.run).Build(t.Context(), composeSwapRequest(t), rec.send)
 
 		require.Equal(t, DeployStatusHealthy, rec.last().Status, rec.last().Error)
 		assert.True(t, cmd.ran("docker rename api-web-2 api-web-1"))
-		assert.Equal(t, []string{"docker rm -f api-web-1-old", "docker compose -p api up -d --no-deps --no-recreate --scale web=2 web"},
-			cmd.order("docker rm -f api-web-1-old", "docker compose -p api up -d --no-deps --no-recreate")[:2],
+		assert.Equal(t, []string{"docker rm -f c2", "docker compose -p api up -d --no-deps --no-recreate --scale web=2 web"},
+			cmd.order("docker rm -f c2", "docker compose -p api up -d --no-deps --no-recreate")[:2],
 			"a stopped leftover of an earlier swap is removed before compose could restart it as the second container")
 	})
 }
@@ -548,6 +590,37 @@ func TestShellExecutor_Build_ComposeUp_WaitsOnHealthchecks(t *testing.T) {
 					assert.Contains(t, rec.last().Error, tt.wantErr)
 					assert.NotContains(t, rec.last().Error, "the old one goes on serving", "there is no old one")
 				}
+			})
+		})
+	}
+}
+
+// The runner finishes the swap an earlier one was killed in as it starts, and only when it is sure that is what it sees.
+func TestShellExecutor_FinishSwaps_FinishesOnlyASwapThatStaysHalfDone(t *testing.T) {
+	const half = "c1 api-old api\nc2 api-next api\nc3 web web\n"
+	for name, tc := range map[string]struct {
+		looks []scripted
+		want  []string
+	}{
+		"killed between the renames": {
+			looks: []scripted{{out: half}}, want: []string{"docker rename c2 api", "docker stop c1", "docker rm -f c1"},
+		},
+		"the old container is from a runner that set no label": {
+			looks: []scripted{{out: "c1 api-old\nc2 api-next api\n"}}, want: []string{"docker rename c2 api"},
+		},
+		"another runner is between its renames":           {looks: []scripted{{out: half}, {out: "c1 api-old api\nc2 api api\n"}}},
+		"another runner has begun the next deploy":        {looks: []scripted{{out: half}, {out: "c1 api-old api\nc5 api-next api\n"}}},
+		"the new container does not say whose it is":      {looks: []scripted{{out: "c1 api-old api\nc2 api-next\n"}}},
+		"a stack is named api-next, and api is not there": {looks: []scripted{{out: "c1 api-old api\nc2 api-next api-next\n"}}},
+		"the old container still has the name":            {looks: []scripted{{out: "c1 api api\nc2 api-next api\nc3 api-old\n"}}},
+		"someone removed the stack's container":           {looks: []scripted{{out: "c2 api-next api\n"}}},
+		"Docker does not answer":                          {looks: []scripted{{err: errors.New("cannot connect to the daemon")}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				docker := &scriptCmd{answers: map[string][]scripted{"docker ps -a": tc.looks}}
+				newTestExecutor(docker.run).FinishSwaps(t.Context())
+				assert.Equal(t, tc.want, docker.order("docker rename", "docker stop", "docker rm"))
 			})
 		})
 	}

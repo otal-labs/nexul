@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -176,20 +177,56 @@ type dockerHost struct {
 	ran     map[string]time.Time // when each image was first asked of docker run
 	touched time.Time            // the first command since the story's deploy
 	calls   int
+	made    int    // containers so far
 	hung    string // the command that never answered
 	story   deployStory
-	next    bool // the next deploy is under way: nothing of its own hangs or turns out sick
-	calm    bool // the story is over: every command is quick and works
+	begun   chan struct{} // closed as the command starts that the runner dies at
+	next    bool          // the next deploy is under way: nothing of its own hangs or turns out sick
+	calm    bool          // the story is over: every command is quick and works
 }
 
 type hostContainer struct {
-	image   string
-	started time.Time
-	sick    bool
+	id, stack string // stack is what the runner's label says, "" without one
+	image     string
+	started   time.Time
+	sick      bool
+}
+
+// neighbour is another stack's container, which has a name the swap of api would use.
+func neighbour(name string) hostContainer {
+	return hostContainer{id: "neighbour", stack: name, image: "acme/neighbour:1"}
+}
+
+// ofStack are the containers there are but the neighbour. Callers hold h.mu.
+func (h *dockerHost) ofStack() map[string]hostContainer {
+	up := maps.Clone(h.up)
+	delete(up, h.story.neighbour)
+	return up
+}
+
+// robbed says so when the neighbour is gone. Callers hold h.mu.
+func (h *dockerHost) robbed() string {
+	if name := h.story.neighbour; name != "" && h.up[name] != neighbour(name) {
+		return "the neighbour " + name + " is gone"
+	}
+	return ""
+}
+
+// of runs the commands of one runner's process: they end with it, and it starts none after, not even to clean up.
+func (h *dockerHost) of(process context.Context) runner.CommandRunner {
+	return func(ctx context.Context, dir string, logf func(string), name string, args ...string) error {
+		if process.Err() != nil {
+			return process.Err()
+		}
+		ctx, end := context.WithCancel(ctx)
+		defer end()
+		defer context.AfterFunc(process, end)()
+		return h.run(ctx, dir, logf, name, args...)
+	}
 }
 
 func (h *dockerHost) run(ctx context.Context, _ string, logf func(string), name string, args ...string) error {
-	takes, meant := h.takes(name, args), h.byName()
+	takes, meant := h.takes(name, askedOfDocker(ctx, args)), h.byName()
 	select {
 	case <-ctx.Done():
 		if h.story.doneAnyway && name == "docker" {
@@ -208,50 +245,69 @@ func (h *dockerHost) run(ctx context.Context, _ string, logf func(string), name 
 	return err
 }
 
+// askedOfDocker is the command as one line. An in-place deploy asks the same of Docker as a teardown, which has minutes for it.
+func askedOfDocker(ctx context.Context, args []string) string {
+	line := strings.Join(args, " ")
+	if until, limited := ctx.Deadline(); line == teardownOfAPI && (!limited || time.Until(until) > 10*time.Minute) {
+		return line + " to replace it"
+	}
+	return line
+}
+
 // takes is how long the command that starts now needs: for ever for the one that hangs.
-func (h *dockerHost) takes(name string, args []string) time.Duration {
+func (h *dockerHost) takes(name, line string) time.Duration {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.touched.IsZero() {
 		h.touched = time.Now()
 	}
 	h.calls++
-	line := strings.Join(args, " ")
+	if !h.calm && line == h.story.diesAt {
+		h.story.diesAt = ""
+		close(h.begun)
+	}
 	if h.calm || h.next && line != teardownOfAPI {
 		return 100 * time.Millisecond
 	}
-	if h.hung == "" && name == "docker" && (line == h.story.hangs || args[0] == h.story.hangs) {
+	if h.hung == "" && name == "docker" && (line == h.story.hangs || strings.HasPrefix(line, h.story.hangs+" ")) {
 		h.hung = line
 		return 1000 * time.Hour
 	}
 	return h.story.commands[h.calls%len(h.story.commands)]
 }
 
-// byName says when each container started, by its name now: Docker looks a name up as a command begins, so one that takes
-// long leaves a container that has come by the name since.
-func (h *dockerHost) byName() map[string]time.Time {
+// byName is each container's id, by its name now: Docker looks a name up as a command begins, so one that takes long leaves
+// a container that has come by the name since.
+func (h *dockerHost) byName() map[string]string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	started := map[string]time.Time{}
+	ids := map[string]string{}
 	for name, c := range h.up {
-		started[name] = c.started
+		ids[name] = c.id
 	}
-	return started
+	return ids
 }
 
-func (h *dockerHost) do(a []string, meant map[string]time.Time) (string, error) {
+func (h *dockerHost) do(a []string, meant map[string]string) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	last := a[len(a)-1]
 	switch a[0] {
 	case "run":
-		return "", h.start(a[slices.Index(a, "--name")+1], last)
+		label, _ := strings.CutPrefix(a[slices.Index(a, "--label")+1], "io.nexul.stack=")
+		return "", h.start(a[slices.Index(a, "--name")+1], last, label)
 	case "rm":
 		for _, n := range a[2:] {
-			if h.up[n].started.Equal(meant[n]) {
-				delete(h.up, n)
+			maps.DeleteFunc(h.up, func(_ string, c hostContainer) bool { return c.id == n || c.id == meant[n] })
+		}
+	case "ps":
+		var out strings.Builder
+		if slices.Contains(a, `{{.ID}} {{.Names}} {{.Label "io.nexul.stack"}}`) {
+			for name, c := range h.up {
+				fmt.Fprintln(&out, c.id, name, c.stack)
 			}
 		}
+		return out.String(), nil
 	case "rename":
 		return "", h.rename(a[1], a[2])
 	case "image":
@@ -271,7 +327,7 @@ const composeContainer = "api-web-1"
 func (h *dockerHost) compose(a []string) string {
 	switch {
 	case slices.Contains(a, "up"):
-		h.up[composeContainer] = hostContainer{image: nextImage, started: time.Now()}
+		h.up[composeContainer] = hostContainer{id: composeContainer, image: nextImage, started: time.Now()}
 	case slices.Contains(a, "down"):
 		delete(h.up, composeContainer)
 	case slices.Contains(a, "config"):
@@ -297,7 +353,7 @@ func (h *dockerHost) left(container string) string {
 	if h.hung == teardownOfAPI {
 		return "" // a teardown that fails is not tried again (ADR 0158)
 	}
-	for name := range h.up {
+	for name := range h.ofStack() {
 		if name != container {
 			return fmt.Sprintf("%s of the deleted stack stays: %v", name, h.up)
 		}
@@ -305,18 +361,24 @@ func (h *dockerHost) left(container string) string {
 	return ""
 }
 
-func (h *dockerHost) start(name, image string) error {
+func (h *dockerHost) start(name, image, stack string) error {
 	if _, taken := h.up[name]; taken {
 		return errors.New("name in use")
 	}
 	if _, before := h.ran[image]; !before {
 		h.ran[image] = time.Now()
 	}
-	h.up[name] = hostContainer{image: image, started: time.Now(), sick: h.story.sick && !h.calm && !h.next}
+	h.made++
+	h.up[name] = hostContainer{id: fmt.Sprint("c", h.made), stack: stack, image: image, started: time.Now(), sick: h.story.sick && !h.calm && !h.next}
 	return nil
 }
 
 func (h *dockerHost) rename(from, to string) error {
+	for name, c := range h.up {
+		if c.id == from {
+			from = name
+		}
+	}
 	c, ok := h.up[from]
 	if !ok {
 		return errors.New("No such container")
@@ -592,16 +654,20 @@ func (w *deployWorld) die() {
 
 func (w *deployWorld) startRunner(r *deployRunner) {
 	ctx, stop := context.WithCancel(context.Background())
-	r.stop, r.done = stop, make(chan struct{})
+	process, end := context.WithCancel(context.Background())
+	// Its commands end last, or one could fail before the runner knows that it was stopped.
+	r.stop, r.done = func() { stop(); end() }, make(chan struct{})
 	log := slog.New(slog.DiscardHandler)
+	executor := runner.NewShellExecutor(w.docker.of(process), runner.ExecutorConfig{StackRoot: w.database.root}, log)
 	client := runner.NewClient(runner.ClientConfig{
 		URL: "ws://" + w.address + "/ws/runner", Credential: r.credential, Name: "box", Version: "dev", Logger: log,
-		Executor:          runner.NewShellExecutor(w.docker.run, runner.ExecutorConfig{StackRoot: w.database.root}, log),
+		Executor:          executor,
 		HeartbeatInterval: deployBeat, ConnectTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, BackoffBase: time.Second, BackoffMax: 10 * time.Second,
 	})
 	done := r.done
 	go func() {
 		defer close(done)
+		executor.FinishSwaps(ctx)
 		_ = client.Run(ctx) //nolint:errcheck // it returns only once this process is gone
 	}()
 }

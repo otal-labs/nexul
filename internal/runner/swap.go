@@ -26,6 +26,7 @@ const (
 	noSwapNotRunning    = "nothing is running yet"
 	noSwapReplicas      = "it runs more than one container"
 	noSwapFixedName     = "it sets container_name"
+	noSwapNameTaken     = "another container has a name the swap needs"
 	// noSwapUnchanged is never logged: `up` leaves a service whose container matches its config alone, as it always did.
 	noSwapUnchanged = "unchanged"
 )
@@ -58,23 +59,32 @@ func (h *healthcheckConfig) present() bool {
 
 // runContainer deploys a run stack: a swap when its container can run twice, else a fresh `docker run` in its place.
 func (e *ShellExecutor) runContainer(ctx context.Context, req DeployRequestedEvent, logs *logStream) error {
-	reason := e.runSwapBlocker(ctx, req)
+	own, others, err := e.runLeftovers(ctx, req.StackSlug)
+	if err != nil {
+		return fmt.Errorf("look for containers an earlier deploy left: %w", err)
+	}
+	sayLeftAlone(logs, others)
+	reason := e.runSwapBlocker(ctx, req, len(others) > 0)
 	if reason == "" {
-		return e.swapRun(ctx, req, logs)
+		return e.swapRun(ctx, req, own, logs)
 	}
 	if reason != noSwapNoRoute {
 		logs.step(LogPhaseDeploy, req.StackSlug+" restarts in place: "+reason)
 	}
-	return e.replaceContainer(ctx, req, logs)
+	return e.replaceContainer(ctx, req, own, logs)
 }
 
-// runSwapBlocker says why a run stack's container cannot be swapped, or "" when it can.
-func (e *ShellExecutor) runSwapBlocker(ctx context.Context, req DeployRequestedEvent) string {
+// runSwapBlocker says why a run stack's container cannot be swapped, or "" when it can. taken is that another container
+// has one of the names a swap uses.
+func (e *ShellExecutor) runSwapBlocker(ctx context.Context, req DeployRequestedEvent, taken bool) string {
 	if !slices.Contains(req.SwapServices, req.StackSlug) {
 		return noSwapNoRoute
 	}
 	if len(req.Ports) > 0 {
 		return noSwapHostPort
+	}
+	if taken {
+		return noSwapNameTaken
 	}
 	if status, err := e.output(ctx, "docker", "inspect", "--format", "{{.State.Status}}", req.StackSlug); err != nil || status != "running" {
 		return noSwapNotRunning
@@ -97,16 +107,23 @@ func (e *ShellExecutor) imageHasHealthcheck(ctx context.Context, image string) b
 	return h.present()
 }
 
-// swapRun starts the new container beside the old one under a second name, then hands it to swapIn.
-func (e *ShellExecutor) swapRun(ctx context.Context, req DeployRequestedEvent, logs *logStream) error {
+// swapRun starts the new container beside the old one under a second name, then hands it to swapIn. leftovers are the ids of
+// what a swap the runner died in left.
+func (e *ShellExecutor) swapRun(ctx context.Context, req DeployRequestedEvent, leftovers []string, logs *logStream) error {
 	old := req.StackSlug
 	next := old + "-next"
-	//nolint:errcheck // Leftovers of a swap the runner died in the middle of; a missing container is the normal answer.
-	_ = e.cmd(ctx, "", discardLog, "docker", "rm", "-f", next, old+"-old")
+	if len(leftovers) > 0 {
+		_ = e.cmd(ctx, "", discardLog, "docker", append([]string{"rm", "-f"}, leftovers...)...) //nolint:errcheck // one that stays fails the run or the rename below
+	}
 	e.ensureNetwork(ctx, req.Network)
 	label := "start new: docker run --name " + next + " " + req.Image
 	if err := e.runStreamed(ctx, "", logs, label, "docker", runArgsNamed(req, next)...); err != nil {
-		e.removeContainer(ctx, next)
+		cctx, cancel := cleanupCtx(ctx)
+		defer cancel()
+		// Not by its name: the run also fails when another stack's container came by it.
+		if rerr := e.removeRunLeftovers(cctx, old); rerr != nil {
+			e.log.Warn("remove new container failed", "container", next, "error", rerr)
+		}
 		return err
 	}
 	return e.swapIn(ctx, logs, next, old)
@@ -144,8 +161,13 @@ func (e *ShellExecutor) swapIn(ctx context.Context, logs *logStream, next, old s
 		e.removeContainer(ctx, next)
 		return fmt.Errorf("swap %s: %w", old, err)
 	}
-	// The new container already serves; an old one that will not stop is reported, never a failed deploy.
-	stop := logs.step(LogPhaseDeploy, "stop old: "+retired)
+	e.stopOld(ctx, retired, logs.step(LogPhaseDeploy, "stop old: "+retired))
+	return nil
+}
+
+// stopOld stops and removes the container a swap replaced. The new one already serves, so one that will not stop is
+// reported, never a failed deploy.
+func (e *ShellExecutor) stopOld(ctx context.Context, retired string, stop func(string)) {
 	cctx, cancel := cleanupCtx(ctx)
 	if err := e.cmd(cctx, "", stop, "docker", "stop", retired); err != nil {
 		stop("stop old failed: " + err.Error() + "\n")
@@ -157,7 +179,6 @@ func (e *ShellExecutor) swapIn(ctx context.Context, logs *logStream, next, old s
 	if err := e.cmd(cctx, "", stop, "docker", "rm", "-f", retired); err != nil {
 		stop("remove old failed: " + err.Error() + "\n")
 	}
-	return nil
 }
 
 // oldServes ends a failed swap's error: the container it would have replaced is still up.
@@ -330,10 +351,11 @@ func (e *ShellExecutor) waitUp(ctx context.Context, req DeployRequestedEvent, lo
 	return nil
 }
 
-// composeSwap is one compose service a deploy swaps, and the container now serving it.
+// composeSwap is one compose service a deploy swaps, the container now serving it, and the ids of what an earlier swap left.
 type composeSwap struct {
-	service string
-	old     string
+	service   string
+	old       string
+	leftovers []string
 }
 
 // composeSwaps splits the services into those a deploy swaps and the rest; an unreadable config swaps nothing.
@@ -366,12 +388,21 @@ func (e *ShellExecutor) composeSwaps(ctx context.Context, req DeployRequestedEve
 			rest = append(rest, name)
 			continue
 		}
+		var leftovers []string
+		if reason == "" {
+			own, others, err := e.leftovers(ctx, composeProjectLabel, req.StackSlug, old+"-old")
+			leftovers = own
+			sayLeftAlone(logs, others)
+			if err != nil || len(others) > 0 {
+				reason = noSwapNameTaken
+			}
+		}
 		if reason != "" {
 			logs.step(LogPhaseDeploy, name+" restarts in place: "+reason)
 			rest = append(rest, name)
 			continue
 		}
-		swaps = append(swaps, composeSwap{service: name, old: old})
+		swaps = append(swaps, composeSwap{service: name, old: old, leftovers: leftovers})
 	}
 	return swaps, rest
 }
@@ -408,7 +439,7 @@ func (e *ShellExecutor) composeSwapBlocker(ctx context.Context, req DeployReques
 // serviceContainers names the running containers of one compose service.
 func (e *ShellExecutor) serviceContainers(ctx context.Context, project, service string) []string {
 	out, err := e.output(ctx, "docker", "ps",
-		"--filter", "label=com.docker.compose.project="+project,
+		"--filter", "label="+composeProjectLabel+"="+project,
 		"--filter", "label=com.docker.compose.service="+service,
 		"--format", "{{.Names}}")
 	if err != nil || out == "" {
@@ -429,7 +460,9 @@ func (e *ShellExecutor) pullMissing(ctx context.Context, req DeployRequestedEven
 // swapCompose scales the service to two, the second built from the new config, and swaps that one in.
 func (e *ShellExecutor) swapCompose(ctx context.Context, req DeployRequestedEvent, checkout string, logs *logStream, s composeSwap) error {
 	// A stopped leftover of a swap the runner died in would otherwise be restarted as the second container.
-	_ = e.cmd(ctx, "", discardLog, "docker", "rm", "-f", s.old+"-old") //nolint:errcheck // a missing container is the normal answer
+	if len(s.leftovers) > 0 {
+		_ = e.cmd(ctx, "", discardLog, "docker", append([]string{"rm", "-f"}, s.leftovers...)...) //nolint:errcheck // one that stays fails the rename
+	}
 	args := composeArgs(req, "up", "-d", "--no-deps", "--no-recreate", "--scale", s.service+"=2", s.service)
 	if err := e.runStreamed(ctx, checkout, logs, "start new: "+cmdString("docker", args), "docker", args...); err != nil {
 		e.removeNewReplicas(ctx, req.StackSlug, s)

@@ -1,0 +1,129 @@
+package runner
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+)
+
+// stackLabel is on each run stack's container and says whose it is. Its name cannot: a swap of api names containers
+// api-next and api-old, which other stacks may be called.
+const stackLabel = "io.nexul.stack"
+
+// ownedContainer is one of the host's containers; owner is what the label asked for says, "" without it.
+type ownedContainer struct{ id, name, owner string }
+
+func (e *ShellExecutor) ownedContainers(ctx context.Context, label string) ([]ownedContainer, error) {
+	out, err := e.output(ctx, "docker", "ps", "-a", "--no-trunc", "--format", `{{.ID}} {{.Names}} {{.Label "`+label+`"}}`)
+	if err != nil {
+		return nil, err
+	}
+	var all []ownedContainer
+	for line := range strings.Lines(out) {
+		id, rest, _ := strings.Cut(strings.TrimSpace(line), " ")
+		name, owner, _ := strings.Cut(rest, " ")
+		all = append(all, ownedContainer{id: id, name: name, owner: owner})
+	}
+	return all, nil
+}
+
+// leftovers looks at the names a swap uses beside the stack's own: own are the ids of the containers there that a killed
+// runner left, and others the names some other container has. They are removed by id, since a name can change hands.
+func (e *ShellExecutor) leftovers(ctx context.Context, label, owner string, names ...string) (own, others []string, err error) {
+	all, err := e.ownedContainers(ctx, label)
+	for _, c := range all {
+		if !slices.Contains(names, c.name) {
+			continue
+		}
+		if c.owner == owner {
+			own = append(own, c.id)
+			continue
+		}
+		others = append(others, c.name)
+	}
+	return own, others, err
+}
+
+func sayLeftAlone(logs *logStream, others []string) {
+	if len(others) > 0 {
+		logs.step(LogPhaseDeploy, "left alone, not labelled as this stack's: "+strings.Join(others, ", "))
+	}
+}
+
+func (e *ShellExecutor) runLeftovers(ctx context.Context, slug string) (own, others []string, err error) {
+	return e.leftovers(ctx, stackLabel, slug, slug+"-next", slug+"-old")
+}
+
+func (e *ShellExecutor) removeRunLeftovers(ctx context.Context, slug string) error {
+	own, _, err := e.runLeftovers(ctx, slug)
+	if err != nil || len(own) == 0 {
+		return err
+	}
+	return e.cmd(ctx, "", discardLog, "docker", append([]string{"rm", "-f"}, own...)...)
+}
+
+// halfSwapWait is how long a half done swap must stay so before it is a dead runner's: another runner on the machine may
+// be between its two renames, which take it milliseconds.
+const halfSwapWait = 5 * time.Second
+
+// halfSwap is a run stack whose name no container has, while its new container waits to take it. old is "" when the
+// container it replaces does not say that it is the stack's.
+type halfSwap struct{ slug, next, old string }
+
+func (e *ShellExecutor) halfSwaps(ctx context.Context) []halfSwap {
+	ctx, cancel := context.WithTimeout(ctx, swapCleanupTimeout)
+	defer cancel()
+	all, err := e.ownedContainers(ctx, stackLabel)
+	if err != nil {
+		e.log.Debug("no look for half done swaps", "error", err)
+		return nil
+	}
+	byName := map[string]ownedContainer{}
+	for _, c := range all {
+		byName[c.name] = c
+	}
+	var halves []halfSwap
+	for _, next := range all {
+		_, named := byName[next.owner]
+		old, retired := byName[next.owner+"-old"]
+		if next.owner == "" || next.name != next.owner+"-next" || named || !retired {
+			continue
+		}
+		if old.owner != next.owner {
+			old.id = ""
+		}
+		halves = append(halves, halfSwap{slug: next.owner, next: next.id, old: old.id})
+	}
+	return halves
+}
+
+// FinishSwaps gives a run stack its name back when its runner was killed between a swap's two renames. The new container
+// takes it, as it was about to: it was healthy, and it always has the label. Call it before the runner takes jobs.
+func (e *ShellExecutor) FinishSwaps(ctx context.Context) {
+	before := e.halfSwaps(ctx)
+	if len(before) == 0 {
+		return
+	}
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(halfSwapWait):
+	}
+	for _, s := range e.halfSwaps(ctx) {
+		if !slices.Contains(before, s) {
+			continue
+		}
+		cctx, cancel := cleanupCtx(ctx)
+		err := e.cmd(cctx, "", discardLog, "docker", "rename", s.next, s.slug)
+		cancel()
+		if err != nil {
+			e.log.Warn("half done swap not finished", "stack", s.slug, "error", err)
+			continue
+		}
+		e.log.Info("finished the swap an earlier runner was killed in", "stack", s.slug)
+		if s.old != "" {
+			e.stopOld(ctx, s.old, func(line string) { e.log.Info("stop old", "stack", s.slug, "output", strings.TrimSpace(line)) })
+		}
+	}
+}

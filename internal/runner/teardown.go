@@ -370,7 +370,7 @@ func (h *Handler) flushTeardowns(ctx context.Context, c *runnerConn) {
 }
 
 // Teardown implements Executor.Teardown: a compose stack's project comes down with its orphans, a run stack's container
-// is force-removed. Volumes, networks and the checkout stay.
+// is force-removed, with what an unfinished swap left beside it. Volumes, networks and the checkout stay.
 func (e *ShellExecutor) Teardown(ctx context.Context, slug, strategy string, send func(Frame)) {
 	result := Frame{Type: FrameStackTeardownResult, StackSlug: slug, Status: BuildStatusSuccess}
 	err := e.teardownStack(ctx, slug, strategy)
@@ -407,9 +407,11 @@ func (e *ShellExecutor) teardownStack(ctx context.Context, slug, strategy string
 	if strategy == "compose" {
 		return e.cmd(ctx, "", discardLog, "docker", "compose", "-p", slug, "down", "--remove-orphans")
 	}
+	// A swap its runner died in leaves a second container, which runs on with the stack's environment.
+	left := e.removeRunLeftovers(ctx, slug)
 	err := e.cmd(ctx, "", discardLog, "docker", "rm", "-f", slug)
 	if err != nil && strings.Contains(err.Error(), "No such container") {
-		return nil
+		err = nil
 	}
-	return err
+	return errors.Join(left, err)
 }

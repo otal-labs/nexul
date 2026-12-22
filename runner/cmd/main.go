@@ -57,13 +57,15 @@ func main() {
 		execCfg.Registry = managers.DeployRegistry
 		secretCheck = runner.NewSecretCheck(execCfg.Fingerprints, managers.Registry, cfg.SecretCheckInterval, logger)
 	}
+	executor := runner.NewShellExecutor(nil, execCfg, logger)
+	executor.FinishSwaps(ctx)
 	client := runner.NewClient(runner.ClientConfig{
 		URL:               cfg.WSURL(),
 		Credential:        cfg.Credential,
 		Name:              cfg.Name,
 		Version:           version.Version,
 		Logger:            logger,
-		Executor:          runner.NewShellExecutor(nil, execCfg, logger),
+		Executor:          executor,
 		HeartbeatInterval: cfg.HeartbeatInterval,
 		ConnectTimeout:    cfg.ConnectTimeout,
 		BackoffBase:       cfg.BackoffBase,

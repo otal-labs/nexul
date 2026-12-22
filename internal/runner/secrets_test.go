@@ -103,7 +103,7 @@ func TestShellExecutor_MixedEnv_SubstitutesReferencesAndLeavesLiterals(t *testin
 		secretExecutor(cmd, fake).Deploy(context.Background(), req, rec.send)
 
 		assert.Equal(t, DeployStatusHealthy, rec.last().Status)
-		run := cmd.argsFor("docker")[2]
+		run := cmd.argsFor("docker")[3]
 		assert.Equal(t, []string{
 			"-e", "DB_PASSWORD=s3cret-pw", "-e", "PLAIN=hello", "-e", "SAME=s3cret-pw", "-e", "TOKEN=tok-live-9", "-e", "URL=postgres://example.com/db", "img:1",
 		}, run[len(run)-11:])
