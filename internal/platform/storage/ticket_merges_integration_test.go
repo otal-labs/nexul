@@ -303,9 +303,10 @@ func TestShipped_AMergedDuplicate_IsNotShipped(t *testing.T) {
 	require.NoError(t, err)
 
 	week := workspace.ShippedWindow{Since: time.Now().Add(-7 * 24 * time.Hour), Until: time.Now().Add(time.Hour)}
-	shipped, err := f.s.Shipped.ShippedTickets(t.Context(), []string{"project-general"}, week, 50)
+	shipped, total, err := f.s.Shipped.ShippedTickets(t.Context(), []string{"project-general"}, week, 50)
 	require.NoError(t, err)
 	assert.Empty(t, shipped)
+	assert.Zero(t, total)
 	counts, err := f.s.Shipped.ShippedCounts(t.Context(), []string{"project-general"}, nil, permissions.StackReach{}, week)
 	require.NoError(t, err)
 	assert.Zero(t, counts["project-general"].Tickets)

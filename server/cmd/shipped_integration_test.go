@@ -1,7 +1,9 @@
 package main
 
 import (
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,6 +92,28 @@ func TestShipped_EachReaderSeesOnlyWhatTheyMayRead(t *testing.T) {
 	titles, deploys, err = shippedSeen(t, f, uReader, workspace.ShippedWindow{Since: at.Add(-48 * time.Hour), Until: at.Add(-24 * time.Hour)})
 	require.NoError(t, err)
 	assert.Empty(t, append(titles, deploys...), "nothing from outside the window")
+}
+
+// Finding what shipped walks every done ticket of the project, so a digest does it once: the total comes with the rows,
+// also when there are more than it shows.
+func TestShipped_FindsTheTicketsOnce(t *testing.T) {
+	parallel(t)
+	f, st := newCountedFixture(t)
+	at := time.Now().Add(-2 * 24 * time.Hour)
+	shipLastWeek(t, f, at)
+	week := workspace.ShippedWindow{Since: at.Add(-24 * time.Hour), Until: time.Now()}
+
+	st.Reset()
+	got, err := f.svc.workspaceSvc.Shipped(as(uReader), pGeneral, week)
+	require.NoError(t, err)
+	assert.Equal(t, 2, got.TicketsTotal)
+	walks := slices.DeleteFunc(st.Texts(), func(q string) bool { return !strings.Contains(q, "WITH shipped AS") })
+	assert.Len(t, walks, 1)
+
+	rows, total, err := f.store.Shipped.ShippedTickets(t.Context(), []string{pGeneral}, week, 1)
+	require.NoError(t, err)
+	assert.Len(t, rows, 1)
+	assert.Equal(t, 2, total)
 }
 
 func shippedNotices(t *testing.T, f permFixture, user string) []string {

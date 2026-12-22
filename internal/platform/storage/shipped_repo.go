@@ -25,15 +25,16 @@ func shippedArgs(projectIDs []string, w workspace.ShippedWindow) (string, sql.Nu
 	return idsJSON(projectIDs), sql.NullInt64{Int64: w.Since.Unix(), Valid: true}, sql.NullInt64{Int64: w.Until.Unix(), Valid: true}
 }
 
-// ShippedTickets reads the newest limit tickets that shipped, each with its linked pull requests in one more read.
-func (r *ShippedRepo) ShippedTickets(ctx context.Context, projectIDs []string, w workspace.ShippedWindow, limit int) ([]workspace.ShippedTicket, error) {
+// ShippedTickets reads the newest limit tickets that shipped, each with its linked pull requests in one more read, and how
+// many shipped in all.
+func (r *ShippedRepo) ShippedTickets(ctx context.Context, projectIDs []string, w workspace.ShippedWindow, limit int) ([]workspace.ShippedTicket, int, error) {
 	ids, since, until := shippedArgs(projectIDs, w)
 	rows, err := r.q.ListShippedTickets(ctx, sqlcgen.ListShippedTicketsParams{ProjectIds: ids, Since: since, Until: until, PageLimit: int64(limit)})
 	if err != nil {
-		return nil, fmt.Errorf("list shipped tickets: %w", err)
+		return nil, 0, fmt.Errorf("list shipped tickets: %w", err)
 	}
 	if len(rows) == 0 {
-		return []workspace.ShippedTicket{}, nil
+		return []workspace.ShippedTicket{}, 0, nil
 	}
 	ticketIDs := make([]string, len(rows))
 	for i, row := range rows {
@@ -41,7 +42,7 @@ func (r *ShippedRepo) ShippedTickets(ctx context.Context, projectIDs []string, w
 	}
 	links, err := r.q.ListTicketPRLinksBatch(ctx, ticketIDs)
 	if err != nil {
-		return nil, fmt.Errorf("pull requests of shipped tickets: %w", err)
+		return nil, 0, fmt.Errorf("pull requests of shipped tickets: %w", err)
 	}
 	prs := map[string][]workspace.ShippedPR{}
 	for _, l := range links {
@@ -54,7 +55,7 @@ func (r *ShippedRepo) ShippedTickets(ctx context.Context, projectIDs []string, w
 			PullRequests: prs[row.ID],
 		}
 	}
-	return out, nil
+	return out, int(rows[0].Total), nil
 }
 
 // shippedDeploysWhere keeps the deploys of base stacks in projectIDs that stacks reaches, started in w and ended healthy
