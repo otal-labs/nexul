@@ -8,7 +8,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { settingsListClass } from "@/components/settings/SettingsRow";
 import { ServiceRow } from "@/components/stack/ServiceRow";
-import { useAreaAccess } from "@/hooks/AccessHooks";
+import { useHasInstancePermission } from "@/hooks/AccessHooks";
 import { useFetchExposures } from "@/hooks/DnsHooks";
 import { useFetchStack, useFetchStackServices } from "@/hooks/StackHooks";
 import { isServiceDown, type Container } from "@/models/Stack";
@@ -43,7 +43,7 @@ const rank = (c: Container, outages: ServiceOutage[] | undefined): number => {
 export const ServicesSection = ({ stackId }: ServicesSectionProps) => {
   const { data: services, isPending, error } = useFetchStackServices(stackId);
   const { data: stack } = useFetchStack(stackId);
-  const canSeeDns = useAreaAccess()?.("dns") ?? false;
+  const canSeeDns = useHasInstancePermission("dns:read");
   const { data: exposures } = useFetchExposures(canSeeDns);
   const hostnamesOf = (id: string) => (exposures ?? []).filter((e) => e.service_id === id).map((e) => e.hostname);
   const outageOf = (c: Container) => stack?.outages?.find((o) => o.service === c.name);

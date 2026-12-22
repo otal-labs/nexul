@@ -6,6 +6,7 @@ import { formatShare } from "@nexul/client-core/share";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { microheaderClass } from "@/components/Microheader";
 import { MonoRef } from "@/components/MonoRef";
+import { useHasInstancePermission } from "@/hooks/AccessHooks";
 import { useFetchStackRequests } from "@/hooks/StackHooks";
 import type { Stack } from "@/models/Stack";
 import { cn } from "@/lib/utils";
@@ -45,9 +46,10 @@ const HostLink = ({ hostname, className }: { hostname: string; className?: strin
 // The first hostname with its domain kept whole; the rest one click away rather than a count nobody can open.
 export const StackHostnamesCell = ({ hostnames }: { hostnames: string[] }) => {
   const [first, ...more] = hostnames;
+  const readsDns = useHasInstancePermission("dns:read");
   return (
     <HeroCell label="Hostnames">
-      {!first && <p className="text-sm text-muted-foreground">None</p>}
+      {!first && <p className="text-sm text-muted-foreground">{readsDns ? "None" : "Not visible to you"}</p>}
       {first && <HostLink hostname={first} />}
       {more.length > 0 && (
         <Popover>

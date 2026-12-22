@@ -10,7 +10,10 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { resetViewer, viewer } from "@/test/viewerActions";
 
 const access = vi.hoisted(() => ({ areas: ["stacks"] as string[] }));
-vi.mock("@/hooks/AccessHooks", () => ({ useAreaAccess: () => (area: string) => access.areas.includes(area) }));
+vi.mock("@/hooks/AccessHooks", () => ({
+  useAreaAccess: () => (area: string) => access.areas.includes(area),
+  useHasInstancePermission: (value: string) => access.areas.includes(value.split(":")[0] ?? ""),
+}));
 
 vi.mock("@/hooks/useActionState", async () => (await import("@/test/viewerActions")).mockedActionState);
 

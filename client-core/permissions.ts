@@ -12,7 +12,6 @@ export const AREA_PERMISSION = {
   stackLogs: "stacks:logs",
   deploys: "deploys:read",
   editDeploys: "deploys:write",
-  dns: "dns:read",
   newConversation: "chat:write",
   editChannels: "channels:write",
   deleteChannels: "channels:delete",

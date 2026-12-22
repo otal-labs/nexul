@@ -232,6 +232,14 @@ describe("StackPage", () => {
     expect(await screen.findByRole("link", { name: "Logs of api" })).toHaveAttribute("href", "/acme/stacks/stack-1/logs/api");
   });
 
+  it("says hostnames are not visible, not that there are none, to a viewer who may not read DNS", async () => {
+    access.areas = ["stackLogs"];
+    renderPage();
+    const status = await screen.findByRole("region", { name: "Live status" });
+    expect(within(status).getByText("Not visible to you")).toBeInTheDocument();
+    expect(within(status).queryByText("None")).not.toBeInTheDocument();
+  });
+
   it("offers no Logs entry or link without stacks:logs", async () => {
     renderPage();
     await screen.findByRole("heading", { name: "Services" });
