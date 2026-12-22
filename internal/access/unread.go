@@ -2,8 +2,9 @@ package access
 
 import (
 	"context"
+	"errors"
 
-	"github.com/otal-labs/nexul/internal/platform/permissions"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
 type unreadKey struct{}
@@ -15,10 +16,19 @@ func WithUnread(ctx context.Context) (checked context.Context, unread func() err
 	return context.WithValue(ctx, unreadKey{}, &first), func() error { return first }
 }
 
-// NoteUnread leaves err in ctx's note unless it is an answer, a refusal or something not found, rather than a failure.
+// answers are the errors that say what is so, such as a machine's name nobody bears any more: asking again changes nothing.
+var answers = []error{apperrs.ErrNotFound, apperrs.ErrForbidden, apperrs.ErrUnauthorized, apperrs.ErrInvalid, apperrs.ErrConflict, apperrs.ErrFatal}
+
+// NoteUnread leaves err in ctx's note when asking again could mend it: a failure of the database, or one no class names.
 func NoteUnread(ctx context.Context, err error) {
 	first, ok := ctx.Value(unreadKey{}).(*error)
-	if ok && *first == nil && err != nil && !permissions.Refused(err) {
-		*first = err
+	if !ok || *first != nil || err == nil {
+		return
 	}
+	for _, answer := range answers {
+		if errors.Is(err, answer) {
+			return
+		}
+	}
+	*first = err
 }

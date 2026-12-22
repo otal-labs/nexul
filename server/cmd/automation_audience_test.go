@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"io/fs"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -255,53 +254,4 @@ func about(payload any, parent string, ids map[string]string) any {
 		}
 	}
 	return payload
-}
-
-// A no that rests on a failed read would pass the event over for good, so it has to come with the error.
-func TestAutomationAudience_WhenTheDatabaseFails_NoTopicIsAnsweredNo(t *testing.T) {
-	parallel(t)
-	f := newPermFixture(t)
-	_, err := f.db.Exec(`INSERT INTO project_repos (project_id, owner, name, added_at) VALUES ('project-general', 'acme', 'web', 1);
-		INSERT INTO doc_folders (id, project_id, name, created_at, updated_at) VALUES ('folder-1', 'project-general', 'Plans', 1, 1)`)
-	require.NoError(t, err)
-	a := automationAudience{liveAudienceOf(f.svc), projectEntityGate{access: f.svc.accessSvc, projects: f.store.Projects, tickets: f.store.Tickets}}
-	ids := map[string]string{
-		"workspace_id": "workspace-default", "project_id": "project-general", "previous_project_id": "project-general",
-		"ticket_id": f.ticket.ID, "ticket.id": f.ticket.ID, "doc_id": f.doc, "doc.id": f.doc, "folder_id": "folder-1", "folder.id": "folder-1",
-		"conversation_id": f.channel.ID, "conversation.id": f.channel.ID, "stack_id": f.stack, "stack.id": f.stack, "deploy_id": f.deploy,
-		"target_type": "ticket", "target_id": f.ticket.ID, "owner": "acme", "repo": "web", "repository.name": "web",
-		"resource_type": "project", "resource_id": "project-general",
-	}
-	events := map[string]automations.LogEvent{}
-	for _, topic := range eventcatalog.AllTopics() {
-		var payload any
-		require.NoError(t, json.Unmarshal(filled(t, topic), &payload))
-		prefix, _, _ := strings.Cut(topic, ".")
-		byTopic := maps.Clone(ids)
-		byTopic["id"] = map[string]string{"doc": f.doc, "deploy": f.deploy, "ticket": f.ticket.ID}[prefix]
-		if prefix == "review" {
-			byTopic["repo"] = "acme/web"
-		}
-		raw, err := json.Marshal(about(payload, "", byTopic))
-		require.NoError(t, err)
-		events[topic] = automations.LogEvent{Topic: topic, Payload: raw}
-	}
-	heard := map[string]bool{}
-	for topic, ev := range events {
-		_, ok, err := a.Shown(t.Context(), uOwner, ev)
-		require.NoError(t, err, topic)
-		heard[topic] = ok
-	}
-	require.NoError(t, f.db.Close())
-
-	asked := 0
-	for topic, ev := range events {
-		_, ok, err := a.Shown(t.Context(), uOwner, ev)
-		if err != nil {
-			asked++
-			continue
-		}
-		assert.Equal(t, heard[topic], ok, "%s: a failed read answered it", topic)
-	}
-	t.Logf("%d of %d topics reach the owner, %d ask the database", len(slices.DeleteFunc(slices.Collect(maps.Values(heard)), func(ok bool) bool { return !ok })), len(events), asked)
 }

@@ -31,7 +31,6 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
-	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
@@ -1046,7 +1045,7 @@ func stackReaders(gate *access.Service, store *storage.Store) func(context.Conte
 			return nil, err
 		}
 		payload := stackPayload{ID: stack.ID, ProjectID: stack.ProjectID, DerivedFrom: stack.DerivedFrom, Machine: stack.Machine}
-		return whoPasses(ctx, gate, candidates, stack.ID, func(ctx context.Context) error { return requireStackRead(ctx, gate, payload) }), nil
+		return whoPasses(ctx, gate, candidates, stack.ID, func(ctx context.Context) error { return requireStackRead(ctx, gate, payload) })
 	}
 }
 
@@ -1057,25 +1056,24 @@ func projectReaders(gate *access.Service, store *storage.Store) func(context.Con
 		if err != nil {
 			return nil, err
 		}
-		return whoPasses(ctx, gate, candidates, p.ID, func(ctx context.Context) error { return gate.RequireProject(ctx, p.ID, permissions.Member) }), nil
+		return whoPasses(ctx, gate, candidates, p.ID, func(ctx context.Context) error { return gate.RequireProject(ctx, p.ID, permissions.Member) })
 	}
 }
 
-// whoPasses is the candidates check lets through, each asked as themselves, before the thing called id is deleted.
-func whoPasses(ctx context.Context, gate *access.Service, candidates []string, id string, check func(context.Context) error) []string {
-	ctx = access.WithMemo(ctx, gate.NewMemo())
+// whoPasses is the candidates check lets through, each asked as themselves, before the thing called id is deleted. A read
+// that fails fails the delete, which can be tried again: whoever it left out would never hear of it.
+func whoPasses(ctx context.Context, gate *access.Service, candidates []string, id string, check func(context.Context) error) ([]string, error) {
+	ctx, unread := access.WithUnread(access.WithMemo(ctx, gate.NewMemo()))
 	readers := []string{}
 	for _, userID := range candidates {
-		err := check(identity.WithActor(ctx, identity.Actor{ID: userID}))
-		if err == nil {
+		if passes(ctx, check(identity.WithActor(ctx, identity.Actor{ID: userID}))) {
 			readers = append(readers, userID)
-			continue
 		}
-		if !permissions.Refused(err) {
-			logging.FromCtx(ctx).Warn("a deletion's event leaves out a person whose access could not be read", "id", id, "user_id", userID, "error", err)
+		if err := unread(); err != nil {
+			return nil, fmt.Errorf("read whether %s could see %s: %w", userID, id, err)
 		}
 	}
-	return readers
+	return readers, nil
 }
 
 func stackCandidates(ctx context.Context, store *storage.Store, projectID string) ([]string, error) {
