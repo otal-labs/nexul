@@ -51,7 +51,7 @@ func (r *MeetingsRepo) Busy(ctx context.Context, userID string, f calendar.Range
 	if err != nil {
 		return nil, fmt.Errorf("list busy meetings of %s: %w", userID, err)
 	}
-	return r.withInvitees(ctx, rows)
+	return withInvitees(ctx, r.q, rows)
 }
 
 func (r *MeetingsRepo) Booking(ctx context.Context, id string) (*calendar.Booking, error) {

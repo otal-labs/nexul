@@ -284,6 +284,46 @@ func TestBook_MakesTheMembersMeeting(t *testing.T) {
 	assert.Equal(t, "Alice Smith", page.Name)
 }
 
+// betweenRepo lets someone else save right before a change's own write.
+type betweenRepo struct {
+	*fakeRepo
+	before func()
+}
+
+func (b betweenRepo) Change(ctx context.Context, id string, change MeetingChange) error {
+	b.before()
+	return b.fakeRepo.Change(ctx, id, change)
+}
+
+func TestManageBooking_TheMemberChangedTheMeetingMeanwhile_KeepsBoth(t *testing.T) {
+	for name, manage := range map[string]func(h *harness, r *BookingReceipt) error{
+		"cancel": func(h *harness, r *BookingReceipt) error {
+			_, err := h.svc.CancelBooking(t.Context(), r.ID, r.Token)
+			return err
+		},
+		"move": func(h *harness, r *BookingReceipt) error {
+			_, err := h.svc.RescheduleBooking(t.Context(), r.ID, r.Token, at("2026-11-02T10:00:00Z"))
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness()
+			openAlicePage(t, h)
+			receipt, err := h.svc.Book(t.Context(), "alice", "203.0.113.7", visitor(t, h, "2026-11-02T09:00:00Z"))
+			require.NoError(t, err)
+			var id string
+			for _, m := range h.repo.meetings {
+				id = m.ID
+			}
+			h.svc.repo = betweenRepo{h.repo, func() { h.repo.meetings[id].Title = "Intro with Bob" }}
+			require.NoError(t, manage(h, receipt))
+			assert.Equal(t, "Intro with Bob", h.repo.meetings[id].Title)
+			changed := h.repo.meetings[id]
+			assert.True(t, changed.Cancelled() || changed.StartsAt.Equal(at("2026-11-02T10:00:00Z")))
+		})
+	}
+}
+
 func TestManageBooking(t *testing.T) {
 	h := newHarness()
 	openAlicePage(t, h)

@@ -55,7 +55,7 @@ func (r *MeetingsRepo) FeedMeetings(ctx context.Context, userID string, workspac
 	if err != nil {
 		return nil, fmt.Errorf("list feed meetings of %s: %w", userID, err)
 	}
-	return r.withInvitees(ctx, rows)
+	return withInvitees(ctx, r.q, rows)
 }
 
 func (r *MeetingsRepo) FeedTickets(ctx context.Context, userID string, projectIDs []string, from, to string, limit int) ([]calendar.FeedTicket, error) {

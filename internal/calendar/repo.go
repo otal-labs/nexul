@@ -24,18 +24,26 @@ type Repo interface {
 	// Save inserts or updates each meeting with its invitees, keeping a reply already stored, in one transaction. A new
 	// meeting standing in for an occurrence another one already stands in for is ErrConflict.
 	Save(ctx context.Context, meetings []*Meeting, evts ...eventbus.OutboxEvent) error
-	// SaveOccurrence stores one in place of an occurrence of its series, as Save does, and then the series' next reminder as
-	// plan sets it on the series as stored, given every meeting standing in for an occurrence. Nothing else of the series is
-	// written, and an error from plan stores nothing.
-	SaveOccurrence(ctx context.Context, one *Meeting, plan func(series *Meeting, replacements []*Meeting) error, evts ...eventbus.OutboxEvent) error
-	// SaveCallNotes stores meetings as Save does, then each write's call notes, in one transaction. A checked write
-	// whose meeting's notes were saved after its Base is ErrConflict, one whose meeting is gone ErrNotFound.
-	SaveCallNotes(ctx context.Context, meetings []*Meeting, writes []NotesWrite, evts ...eventbus.OutboxEvent) error
+	// Change reads meeting id, with every meeting standing in for one of its occurrences, and stores what change makes of
+	// them, all in one transaction: whatever someone else saved since the caller read them is what change starts from.
+	// Its error stores nothing. ErrNotFound for a meeting that is gone.
+	Change(ctx context.Context, id string, change MeetingChange) error
 	// FindVisible returns up to limit meetings in a workspace userID organises or is invited to whose title or call
 	// notes hold every one of words, lowercase, most recently changed first.
 	FindVisible(ctx context.Context, workspaceID, userID string, words []string, limit int) ([]*Meeting, error)
 	// SaveReply stores an invitee's reply; ErrNotFound when they are not invited.
 	SaveReply(ctx context.Context, meetingID, userID string, reply Reply, at time.Time, evts ...eventbus.OutboxEvent) error
+}
+
+// MeetingChange turns a meeting as stored into what to store.
+type MeetingChange func(m *Meeting, replacements []*Meeting) (Changed, error)
+
+// Changed is what one change stores: meetings as Save does, then call notes, then its events. A checked write whose
+// meeting's notes were saved after its Base is ErrConflict, one whose meeting is gone ErrNotFound.
+type Changed struct {
+	Meetings []*Meeting
+	Notes    []NotesWrite
+	Events   []eventbus.OutboxEvent
 }
 
 // NotesWrite is one meeting's call notes to store; Checked stores them only when the ones stored were saved at Base,

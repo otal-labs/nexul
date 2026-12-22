@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -233,7 +234,7 @@ func TestMeetingsRepo_CallNotes_OutliveAnOrganisersSaveAndRefuseAStaleSave(t *te
 	noted := *m
 	noted.CallNotes, noted.CallNoteLinks, noted.CallNotesBy, noted.CallNotesAt = "Ship the Acme release", []calendar.NoteLink{{Type: "ticket", ID: "REF-7"}}, "u-bob", &at
 	write := []calendar.NotesWrite{{Meeting: &noted, Checked: true}}
-	require.NoError(t, s.Meetings.SaveCallNotes(ctx, nil, write, eventbus.OutboxEvent{ID: "evt-notes", Topic: calendar.TopicCallNotesSaved, Payload: calendar.CallNotesEvent{}}))
+	require.NoError(t, saveNotesOn(ctx, s, nil, write, eventbus.OutboxEvent{ID: "evt-notes", Topic: calendar.TopicCallNotesSaved, Payload: calendar.CallNotesEvent{}}))
 	assert.Equal(t, 1, count(t, s.db, `SELECT COUNT(*) FROM outbox WHERE id = 'evt-notes'`))
 
 	stale.Title = "Sync"
@@ -248,7 +249,7 @@ func TestMeetingsRepo_CallNotes_OutliveAnOrganisersSaveAndRefuseAStaleSave(t *te
 
 	over := noted
 	over.CallNotes = "Bob owns the release"
-	require.ErrorIs(t, s.Meetings.SaveCallNotes(ctx, nil, []calendar.NotesWrite{{Meeting: &over, Checked: true}}, eventbus.OutboxEvent{ID: "evt-stale", Topic: calendar.TopicCallNotesSaved, Payload: calendar.CallNotesEvent{}}),
+	require.ErrorIs(t, saveNotesOn(ctx, s, nil, []calendar.NotesWrite{{Meeting: &over, Checked: true}}, eventbus.OutboxEvent{ID: "evt-stale", Topic: calendar.TopicCallNotesSaved, Payload: calendar.CallNotesEvent{}}),
 		apperrs.ErrConflict, "the save read no notes, but some were saved")
 	assert.Zero(t, count(t, s.db, `SELECT COUNT(*) FROM outbox WHERE id = 'evt-stale'`), "a refused save sends nothing")
 	got, err = s.Meetings.Get(ctx, "m-1")
@@ -260,15 +261,15 @@ func TestMeetingsRepo_CallNotes_OutliveAnOrganisersSaveAndRefuseAStaleSave(t *te
 		return newTestMeeting(id, "2026-11-09T10:00:00Z", func(o *calendar.Meeting) { o.SeriesID, o.ReplacesAt = "m-1", &slot })
 	}
 	first := split("m-first")
-	require.NoError(t, s.Meetings.SaveCallNotes(ctx, []*calendar.Meeting{first}, []calendar.NotesWrite{{Meeting: first, Checked: true}}))
+	require.NoError(t, saveNotesOn(ctx, s, []*calendar.Meeting{first}, []calendar.NotesWrite{{Meeting: first, Checked: true}}))
 	second := split("m-second")
-	require.ErrorIs(t, s.Meetings.SaveCallNotes(ctx, []*calendar.Meeting{second}, []calendar.NotesWrite{{Meeting: second, Checked: true}}), apperrs.ErrConflict)
+	require.ErrorIs(t, saveNotesOn(ctx, s, []*calendar.Meeting{second}, []calendar.NotesWrite{{Meeting: second, Checked: true}}), apperrs.ErrConflict)
 	_, err = s.Meetings.Get(ctx, "m-second")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "an occurrence splits off once")
 
 	gone := *m
 	gone.ID = "m-gone"
-	require.ErrorIs(t, s.Meetings.SaveCallNotes(ctx, nil, []calendar.NotesWrite{{Meeting: &gone, Checked: true}}), apperrs.ErrNotFound)
+	require.ErrorIs(t, saveNotesOn(ctx, s, nil, []calendar.NotesWrite{{Meeting: &gone, Checked: true}}), apperrs.ErrNotFound)
 }
 
 // TestMeetingsRepo_Save_OneMeetingPerOccurrence: a second new stand-in is refused, while the ones stored still move.
@@ -317,7 +318,7 @@ func TestMeetingsRepo_FindVisible_ReadsOnlyThePersonsOwnMeetings(t *testing.T) {
 		m.CallNotes = "Decided: ship the release on Friday"
 		notes[i] = calendar.NotesWrite{Meeting: m}
 	}
-	require.NoError(t, s.Meetings.SaveCallNotes(ctx, nil, notes))
+	require.NoError(t, saveNotesOn(ctx, s, nil, notes))
 
 	found, err := s.Meetings.FindVisible(ctx, "workspace-default", "u-alice", []string{"friday"}, 200)
 	require.NoError(t, err)
@@ -416,4 +417,15 @@ INSERT INTO tickets (id, project_id, title, status, number, developer, due_on, c
 	ms, err = s.Meetings.FeedMeetings(ctx, "u-bob", []string{"workspace-default"}, window, 1)
 	require.NoError(t, err)
 	assert.Len(t, ms, 1, "the limit holds in SQL")
+}
+
+// saveNotesOn stores meetings and call notes in one change of the first of them that is stored.
+func saveNotesOn(ctx context.Context, s *Store, meetings []*calendar.Meeting, notes []calendar.NotesWrite, evts ...eventbus.OutboxEvent) error {
+	id := notes[0].Meeting.ID
+	if len(meetings) > 0 && meetings[0].SeriesID != "" {
+		id = meetings[0].SeriesID
+	}
+	return s.Meetings.Change(ctx, id, func(*calendar.Meeting, []*calendar.Meeting) (calendar.Changed, error) {
+		return calendar.Changed{Meetings: meetings, Notes: notes, Events: evts}, nil
+	})
 }

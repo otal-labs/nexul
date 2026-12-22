@@ -15,8 +15,11 @@ import (
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
-// overlapStandup is when a world's weekly meeting starts, long after the bubble's clock.
-var overlapStandup = time.Date(2000, 2, 1, 9, 0, 0, 0, time.UTC)
+// A world's weekly meeting starts long after the bubble's clock, and its call was over before.
+var (
+	overlapStandup = time.Date(2000, 2, 1, 9, 0, 0, 0, time.UTC)
+	overlapCall    = time.Date(1999, 12, 20, 9, 0, 0, 0, time.UTC)
+)
 
 // overlapSaves are groups of saves that each change another part of one thing.
 var overlapSaves = map[string]overlapFamily{
@@ -24,7 +27,8 @@ var overlapSaves = map[string]overlapFamily{
 	"lane":    {writes: draws{renameLane, dateLane, dateLane}},
 	"type":    {writes: draws{renameType, setTypeTemplate, setTypeChecklist}},
 	"view":    {writes: draws{adminRenamesView, ownerSharesView, ownerSharesView, ownerFiltersView}},
-	"meeting": {writes: draws{changeOccurrence, changeOccurrence, renameSeries}},
+	"meeting": {writes: draws{changeOccurrence, changeOccurrence, renameSeries, noteSeries, inviteToSeries, inviteToSeries, moveSeries, splitSeries}},
+	"call":    {writes: draws{writeCallNotes, writeCallNotes, renameCall, repeatCall}},
 }
 
 func maybeUnprefixed(t *rapid.T) overlapStart {
@@ -135,12 +139,60 @@ func changeOccurrence(t *rapid.T) overlapWrite {
 	})
 }
 
-func renameSeries(t *rapid.T) overlapWrite {
-	title := drawName(t)
-	return plain("the whole series is called "+title, func(ctx context.Context, w *overlapWorld) error {
-		_, err := w.svc.calendarSvc.Update(ctx, w.series, calendar.Change{Details: calendar.Details{Title: &title}})
+// onSeries changes the world's weekly meeting, all of it unless c names an occurrence.
+func onSeries(name string, c calendar.Change) overlapWrite {
+	return plain(name, func(ctx context.Context, w *overlapWorld) error {
+		_, err := w.svc.calendarSvc.Update(ctx, w.series, c)
 		return err
 	})
+}
+
+func renameSeries(t *rapid.T) overlapWrite {
+	title := drawName(t)
+	return onSeries("the whole series is called "+title, calendar.Change{Details: calendar.Details{Title: &title}})
+}
+
+func noteSeries(*rapid.T) overlapWrite {
+	return onSeries("the whole series gets notes", calendar.Change{Details: calendar.Details{Notes: ptr("Bring the numbers")}})
+}
+
+func inviteToSeries(t *rapid.T) overlapWrite {
+	who := rapid.SampledFrom([]string{simAlice, simBob}).Draw(t, "who")
+	return onSeries(who+" is invited to the series", calendar.Change{Details: calendar.Details{AddInviteeIDs: []string{who}}})
+}
+
+func moveSeries(*rapid.T) overlapWrite {
+	from := overlapStandup.Add(time.Hour)
+	return onSeries("the whole series moves an hour", calendar.Change{Details: calendar.Details{StartsAt: &from, EndsAt: ptr(from.Add(time.Hour))}})
+}
+
+func splitSeries(t *rapid.T) overlapWrite {
+	title, slot := drawName(t), overlapStandup.AddDate(0, 0, 7)
+	return onSeries("from week 1 on it is called "+title, calendar.Change{Details: calendar.Details{Title: &title}, Slot: &slot, Scope: calendar.ScopeFollowing})
+}
+
+func writeCallNotes(t *rapid.T) overlapWrite {
+	text := drawName(t)
+	return plain("call notes "+text, func(ctx context.Context, w *overlapWorld) error {
+		_, err := w.svc.calendarSvc.SaveCallNotes(ctx, w.call, nil, nil, &text, nil)
+		return err
+	})
+}
+
+func onCall(name string, d calendar.Details) overlapWrite {
+	return plain(name, func(ctx context.Context, w *overlapWorld) error {
+		_, err := w.svc.calendarSvc.Update(ctx, w.call, calendar.Change{Details: d})
+		return err
+	})
+}
+
+func renameCall(t *rapid.T) overlapWrite {
+	title := drawName(t)
+	return onCall("the call is called "+title, calendar.Details{Title: &title})
+}
+
+func repeatCall(*rapid.T) overlapWrite {
+	return onCall("the call repeats weekly", calendar.Details{Repeats: ptr(calendar.RepeatWeekly)})
 }
 
 // overlapSaved is every part the saves above can change. A new world's own name and prefix carry its number, so they show as
@@ -150,7 +202,10 @@ var overlapSaved = []overlapFact{
 	{"lanes", `SELECT name || ' ' || starts_on || '..' || ends_on FROM categories WHERE project_id = :project ORDER BY position`},
 	{"types", `SELECT name || ' template ' || body_template || ' done ' || done_checklist FROM ticket_types WHERE project_id = :project ORDER BY position`},
 	{"views", `SELECT name || ' shared ' || shared || ' ' || filter FROM ticket_views WHERE project_id = :project`},
-	{"meetings", `SELECT title || ' stands in for ' || COALESCE(replaces_at, 'none') || ' cancelled ' || (cancelled_at IS NOT NULL) FROM meetings WHERE link = 'https://example.com/' || :project ORDER BY replaces_at, id`},
+	{"meetings", `SELECT m.title || ' notes ' || m.notes || ' at ' || m.starts_at || '-' || m.ends_at || ' ' || m.repeats || ' until ' || COALESCE(m.repeat_until, 'ever') || ' stands in for ' || COALESCE(m.replaces_at, 'none')
+		|| ' of ' || COALESCE((SELECT o.title || o.starts_at FROM meetings o WHERE o.id = m.series_id), 'none') || ' reminds ' || COALESCE(m.next_remind_at, 'never') || ' of ' || COALESCE(m.next_occurrence, 'none') || ' call notes ' || m.call_notes
+		|| ' with ' || COALESCE((SELECT group_concat(user_id) FROM (SELECT user_id FROM meeting_invitees WHERE meeting_id = m.id ORDER BY user_id)), '')
+		FROM meetings m WHERE m.link = 'https://example.com/' || :project ORDER BY m.starts_at, m.repeats, m.replaces_at, m.title`},
 }
 
 // Two people who save another part of one thing at the same moment both keep what they saved: it ends as if one had saved

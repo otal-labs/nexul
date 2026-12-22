@@ -137,6 +137,43 @@ func (m *Meeting) planReminder(after time.Time, replaced map[int64]bool) {
 	m.NextRemindAt, m.NextOccurrence = &at, &slot
 }
 
+// replanReminder plans m's next reminder after a change of before. While the first occurrence stays where it was, it goes
+// on after the last one people were reminded of.
+func (m *Meeting) replanReminder(before *Meeting, now time.Time, replaced map[int64]bool) {
+	if before.StartsAt.Equal(m.StartsAt) && !before.Cancelled() {
+		now = before.remindedTo(now, replaced)
+	}
+	m.planReminder(now, replaced)
+}
+
+// remindedTo is the start of the last occurrence ahead that people were reminded of, or now without one.
+func (m *Meeting) remindedTo(now time.Time, replaced map[int64]bool) time.Time {
+	end := m.NextOccurrence
+	if end == nil {
+		end = m.lastEnd()
+	}
+	if end == nil {
+		return now
+	}
+	for _, o := range m.Occurrences(now, *end, replaced) {
+		if o.StartsAt.After(now) {
+			now = o.StartsAt
+		}
+	}
+	return now
+}
+
+// lastEnd is just after the last start m can have, nil for a series without an end.
+func (m *Meeting) lastEnd() *time.Time {
+	if !m.Repeating() {
+		return new(m.StartsAt.Add(time.Second))
+	}
+	if m.RepeatUntil == nil {
+		return nil
+	}
+	return new(m.RepeatUntil.Add(time.Second))
+}
+
 // dueReminderAt is when a ticket's developer hears of its due date: 09:00 the day before, in their own timezone.
 func dueReminderAt(dueOn, timezone string) (remind, dueEnd time.Time, ok bool) {
 	loc, err := time.LoadLocation(timezone)

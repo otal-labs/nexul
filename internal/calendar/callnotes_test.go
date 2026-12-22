@@ -206,12 +206,6 @@ func TestSaveCallNotes_TwoSavesAtOnce_SplitTheOccurrenceOnce(t *testing.T) {
 	series, err := h.svc.Create(as(t, "alice"), "ws-1", startedStandup())
 	require.NoError(t, err)
 	slot := at("2026-10-26T10:00:00Z")
-	var reads sync.WaitGroup
-	reads.Add(2)
-	var left atomic.Int32
-	left.Store(2)
-	h.svc.repo = barrierRepo{h.repo, &reads, &left}
-
 	errs := make([]error, 2)
 	var done sync.WaitGroup
 	for i, who := range []string{"alice", "bob"} {
@@ -220,7 +214,6 @@ func TestSaveCallNotes_TwoSavesAtOnce_SplitTheOccurrenceOnce(t *testing.T) {
 		})
 	}
 	done.Wait()
-	h.svc.repo = h.repo
 
 	assert.Len(t, meetingsAt(t, h, slot), 1, "one occurrence, one meeting")
 	var conflict *CallNotesConflict
