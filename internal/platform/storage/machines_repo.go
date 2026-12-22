@@ -108,6 +108,7 @@ func renameMachineRefs(ctx context.Context, q *sqlcgen.Queries, from, to string)
 	return errors.Join(
 		q.RenameMachineInStacks(ctx, sqlcgen.RenameMachineInStacksParams{NewName: to, OldName: from}),
 		q.RenameBuildMachineInStacks(ctx, sqlcgen.RenameBuildMachineInStacksParams{NewName: to, OldName: from}),
+		q.RenameMachineInDeploys(ctx, sqlcgen.RenameMachineInDeploysParams{NewName: to, OldName: from}),
 		q.RenameMachineInGateways(ctx, sqlcgen.RenameMachineInGatewaysParams{NewName: to, OldName: from}),
 		q.RenameMachineInTeardowns(ctx, sqlcgen.RenameMachineInTeardownsParams{NewName: to, OldName: from}),
 		q.RenameMachineInRunnerEnrollments(ctx, sqlcgen.RenameMachineInRunnerEnrollmentsParams{NewName: to, OldName: from}),

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/automations"
+	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -132,9 +133,11 @@ func TestMachinesRepo_Rename_CarriesEveryReferenceAlong(t *testing.T) {
 	}
 	require.NoError(t, s.AutomationHosts.EnrollHost(ctx, "h-host", &automations.Host{ID: "ah-1", Name: "jobs", Machine: "prod", LastSeen: now, CreatedAt: now}, "cred", now))
 
+	require.NoError(t, s.Deploys.Create(ctx, &deploy.Deploy{ID: "d-1", StackID: "svc-1", ServiceID: "svc-1", Service: "api", Target: "prod", Status: deploy.StatusHealthy, CreatedAt: now, UpdatedAt: now}))
+
 	require.NoError(t, s.Machines.Update(ctx, "m-1", runner.MachinePatch{Name: "prod-primary"}))
 
-	for _, col := range machineNameColumns {
+	for _, col := range append([]string{"deploys.target"}, machineNameColumns...) {
 		table, column, _ := strings.Cut(col, ".")
 		var old, renamed int
 		require.NoError(t, s.db.QueryRow(`SELECT COUNT(*) FILTER (WHERE `+column+` = 'prod'), COUNT(*) FILTER (WHERE `+column+` = 'prod-primary') FROM `+table).Scan(&old, &renamed))

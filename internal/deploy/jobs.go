@@ -208,7 +208,8 @@ func (s *Service) ListJobs(ctx context.Context, stackID string) ([]*StackJob, er
 }
 
 // movedFrom is the machine a stack still runs on when it was moved to another and has not deployed there, else "". One
-// that Nexul never deployed runs where it was imported.
+// that Nexul never deployed runs where it was imported, and one whose old machine is no machine's name saw it renamed:
+// deploys from before they followed a rename name it as it was called then.
 func (s *Service) movedFrom(ctx context.Context, stack *Stack) (string, error) {
 	last, err := s.repo.LastHealthy(ctx, stack.ID)
 	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && (last == nil || last.Target == stack.Machine)) {
@@ -216,6 +217,16 @@ func (s *Service) movedFrom(ctx context.Context, stack *Stack) (string, error) {
 	}
 	if err != nil {
 		return "", fmt.Errorf("last deploy of stack %s: %w", stack.ID, err)
+	}
+	if s.machines == nil {
+		return last.Target, nil
+	}
+	machines, err := s.machines.Machines(ctx)
+	if err != nil {
+		return "", fmt.Errorf("list machines: %w", err)
+	}
+	if !slices.ContainsFunc(machines, func(m MachineRef) bool { return m.Name == last.Target }) {
+		return "", nil
 	}
 	return last.Target, nil
 }
