@@ -589,6 +589,46 @@ func (s *Service) StackOn(ctx context.Context, name, machine string) (*Stack, er
 	return stack, nil
 }
 
+// NameHolder is the stack that has a slug on a machine, with what a deleted stack's teardown must know of it.
+type NameHolder struct {
+	Stack *Stack
+	// LastDeploy is the id of its newest deploy, "" before the first, and Deployed is that one of its deploys has ended.
+	LastDeploy string
+	Deployed   bool
+	// Containers are the names its containers were last seen under.
+	Containers []string
+}
+
+// HolderOf returns the stack that has slug on machine now, for the runner that is to remove a deleted stack of that name.
+func (s *Service) HolderOf(ctx context.Context, slug, machine string) (*NameHolder, error) {
+	stack, err := s.stacks.GetBySlugAndMachine(ctx, slug, machine)
+	if err != nil {
+		return nil, fmt.Errorf("get stack %s on %s: %w", slug, machine, err)
+	}
+	// A stack has one deploy at a time, so of its two newest only the first can still be under way.
+	newest, err := s.repo.ListRecentByStackID(ctx, stack.ID, 2)
+	if err != nil {
+		return nil, fmt.Errorf("list deploys of stack %s: %w", stack.ID, err)
+	}
+	containers, err := s.services.ListByStack(ctx, stack.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list services of stack %s: %w", stack.ID, err)
+	}
+	holder := &NameHolder{Stack: stack}
+	for i, d := range newest {
+		if i == 0 {
+			holder.LastDeploy = d.ID
+		}
+		holder.Deployed = holder.Deployed || d.Status == StatusHealthy || d.Status == StatusFailed
+	}
+	for _, c := range containers {
+		if c.ContainerName != "" {
+			holder.Containers = append(holder.Containers, c.ContainerName)
+		}
+	}
+	return holder, nil
+}
+
 // EnvOf returns the environment of the stack a deploy belongs to, for the runner's dispatch.
 func (s *Service) EnvOf(ctx context.Context, deployID string) (map[string]string, error) {
 	d, err := s.repo.GetByID(ctx, deployID)

@@ -136,18 +136,24 @@ func (e *ShellExecutor) swapIn(ctx context.Context, logs *logStream, next, old s
 	if err := e.cmd(ctx, "", stream, "docker", "rename", next, old); err != nil {
 		// Give the old container its name back, so it goes on serving under it.
 		cctx, cancel := cleanupCtx(ctx)
-		_ = e.cmd(cctx, "", stream, "docker", "rename", retired, old) //nolint:errcheck // its output goes to the deploy log; the rename error above is the one returned
+		back := e.cmd(cctx, "", stream, "docker", "rename", retired, old)
 		cancel()
+		if back != nil {
+			e.retire(ctx, old, retired)
+		}
 		e.removeContainer(ctx, next)
 		return fmt.Errorf("swap %s: %w", old, err)
 	}
 	// The new container already serves; an old one that will not stop is reported, never a failed deploy.
 	stop := logs.step(LogPhaseDeploy, "stop old: "+retired)
 	cctx, cancel := cleanupCtx(ctx)
-	defer cancel()
 	if err := e.cmd(cctx, "", stop, "docker", "stop", retired); err != nil {
 		stop("stop old failed: " + err.Error() + "\n")
 	}
+	cancel()
+	// Its own time, or a stop that takes all of it leaves the old container there.
+	cctx, cancel = cleanupCtx(ctx)
+	defer cancel()
 	if err := e.cmd(cctx, "", stop, "docker", "rm", "-f", retired); err != nil {
 		stop("remove old failed: " + err.Error() + "\n")
 	}
@@ -235,6 +241,15 @@ func (e *ShellExecutor) containerHealth(ctx context.Context, container string) (
 // cleanupCtx outlives a cancelled job but not a hung Docker daemon.
 func cleanupCtx(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), swapCleanupTimeout)
+}
+
+// retire removes the old container when the new one turns out to have its name: the rename was killed after Docker did it.
+func (e *ShellExecutor) retire(ctx context.Context, name, retired string) {
+	cctx, cancel := cleanupCtx(ctx)
+	defer cancel()
+	if _, err := e.containerHealth(cctx, name); err == nil {
+		e.removeContainer(ctx, retired)
+	}
 }
 
 // removeContainer drops a new container that will not take over, even when the job was cancelled.

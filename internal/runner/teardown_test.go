@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -557,4 +558,140 @@ func TestHandler_StackDeleted_ATeardownNoRunnerWasSentHoldsNothing(t *testing.T)
 	s.connect(t, "r-1")
 	assert.Equal(t, "api", readTeardownFrame(t, t.Context(), s.peers["r-1"]).StackSlug)
 	assert.True(t, s.mayDeploy("r-1"))
+}
+
+// namedStacks also answers which stack has the name now.
+type namedStacks struct {
+	goneStacks
+	holder *NameHolder
+	err    error
+}
+
+func (n *namedStacks) NameHolder(context.Context, string, string) (*NameHolder, error) {
+	return n.holder, n.err
+}
+
+func TestHandler_StackDeleted_WhatHasTheNameNowDecidesWhetherItsContainersGo(t *testing.T) {
+	compose, run := &NameHolder{Strategy: "compose", Deployed: true}, &NameHolder{Strategy: "run", Deployed: true}
+	for name, tt := range map[string]struct {
+		holder    *NameHolder
+		deploying string // the kind of the new stack whose deploy the runner has
+		oldRunner bool
+		sent      bool
+		kept      int
+	}{
+		"nobody has it":                                               {sent: true, kept: 1},
+		"a new stack that has not deployed yet":                       {holder: &NameHolder{Strategy: "run"}, sent: true, kept: 1},
+		"a new stack of the same kind, whose deploy replaced them":    {holder: run},
+		"one whose deploy ended a moment ago and is not recorded yet": {holder: &NameHolder{Strategy: "run", LastDeploy: "d-ended"}},
+		"a new stack of another kind, whose deploy left them":         {holder: compose, sent: true, kept: 1},
+		"one of another kind with a container of just that name":      {holder: &NameHolder{Strategy: "compose", Deployed: true, Containers: []string{"api"}}},
+		"a new stack of the same kind that is deploying":              {deploying: "run"},
+		"a new stack of another kind that is deploying":               {deploying: "compose", sent: true, kept: 1},
+		"the same, on a runner that would stop the deploy: it waits":  {deploying: "compose", oldRunner: true, kept: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newHeldSlug(t, newFakeTeardownRepo(), "r-1")
+			s.cfg.Envs = &namedStacks{holder: tt.holder}
+			s.ended["d-ended"] = s.now
+			c := s.conns["r-1"]
+			c.answersCancel = !tt.oldRunner
+			if tt.deploying != "" {
+				c.setJob(&DeployRequestedEvent{ID: "d-new", StackSlug: "api", Target: "host1", Strategy: tt.deploying}, s.now)
+			}
+			s.deleteStack(t)
+			require.NoError(t, s.sendFrame(t.Context(), c, Frame{Type: FrameStackTeardown, StackSlug: "marker"}))
+
+			first := readTeardownFrame(t, t.Context(), s.peers["r-1"])
+			assert.Equal(t, tt.sent, first.StackSlug == "api" && first.Strategy == "run", "%+v", first)
+			assert.Equal(t, tt.kept, s.store.total())
+			assert.Equal(t, tt.deploying != "", c.jobSnapshot() != nil, "the new stack's deploy goes on")
+			if tt.oldRunner {
+				c.clearJob("d-new")
+				s.connect(t, "r-1")
+				assert.Equal(t, "api", readTeardownFrame(t, t.Context(), s.peers["r-1"]).StackSlug, "it gets the teardown when it comes back")
+			}
+		})
+	}
+}
+
+func TestHandler_StackDeleted_WhenItCannotTellWhoHasTheNameItTriesAgain(t *testing.T) {
+	s := newHeldSlug(t, newFakeTeardownRepo(), "r-1")
+	e := StackDeletedEvent{Machine: "host1", Slug: "api", Strategy: "run", Managed: true}
+	s.cfg.Envs = &namedStacks{err: errors.New("database is locked")}
+	require.Error(t, stackDeleted(t, s.Handler, e))
+
+	s.cfg.Envs = &fakeEnvLookup{err: errors.New("database is locked")}
+	job := &DeployRequestedEvent{ID: "d-1", StackSlug: "api", Target: "host1", Strategy: "run"}
+	s.conns["r-1"].setJob(job, s.now)
+	require.Error(t, stackDeleted(t, s.Handler, e))
+	assert.True(t, s.conns["r-1"].wants("d-1"), "a repeat would cancel it twice, which ends it at once")
+
+	assert.Zero(t, s.store.total())
+	assert.Empty(t, s.deleting, "nobody waits for the next try")
+}
+
+func TestHandler_ADeployForgetsOnlyTheTeardownItMakesNeedless(t *testing.T) {
+	for strategy, kept := range map[string]int{"run": 0, "compose": 1} {
+		store := newFakeTeardownRepo()
+		require.NoError(t, store.Save(t.Context(), "host1", Frame{Type: FrameStackTeardown, StackSlug: "api", Strategy: "run"}))
+		h := newTeardownHandler(newFakeRunnerRepo(), store)
+		require.NoError(t, h.dropReplaced(t.Context(), "host1", DeployRequestedEvent{StackSlug: "api", Strategy: strategy}))
+		assert.Equal(t, kept, store.total(), strategy)
+	}
+}
+
+func TestHandler_ADeployThatWaitsForItsNameSaysSoOnce(t *testing.T) {
+	s := newHeldSlug(t, newFakeTeardownRepo(), "r-1")
+	s.deleteStack(t)
+	s.disconnect("r-1")
+	s.connect(t, "r-2")
+	s.pending = []DeployRequestedEvent{
+		{ID: "d-new", Kind: RequestDeploy, Service: "api", Image: "acme/api:1", StackSlug: "api", Target: "host1"},
+		{ID: "d-far", Kind: RequestDeploy, Service: "api", Image: "acme/api:1", StackSlug: "api", Target: "host2"},
+	}
+	for range 3 {
+		s.dispatchPending(t.Context(), s.conns["r-2"])
+	}
+	logs := s.bus.(*fakeBus).topicEvents(TopicDeployLog)
+	require.Len(t, logs, 1)
+	line := decodeEvent[DeployLogEvent](t, logs[0])
+	assert.Equal(t, "d-new", line.ID)
+	assert.Contains(t, line.Log, "the deleted stack of this name")
+}
+
+func TestClient_StackTeardown_OfAnotherKindWaitsForTheNewStacksDeploy(t *testing.T) {
+	exec := &orderExecutor{letGo: map[string]chan struct{}{"d-new": make(chan struct{})}, done: make(chan string, 2)}
+	c := NewClient(ClientConfig{Executor: exec, Logger: testLogger()})
+	c.startJob(t.Context(), nil, Frame{Type: FrameAssignBuild, ID: "d-new", StackSlug: "api", Strategy: "compose"})
+	c.startTeardown(t.Context(), nil, Frame{Type: FrameStackTeardown, StackSlug: "api", Strategy: "run"})
+	c.mu.Lock()
+	assert.False(t, c.job.wasEnded(), "the new stack's deploy goes on")
+	c.mu.Unlock()
+	close(exec.letGo["d-new"])
+	assert.Equal(t, "d-new", <-exec.done)
+	assert.Equal(t, "teardown", <-exec.done)
+}
+
+func TestShellExecutor_Teardown_ANewStackOfTheOtherKindKeepsItsSecretCheckRecord(t *testing.T) {
+	for _, strategy := range []string{"compose", "run"} {
+		for _, newStackRuns := range []bool{true, false} {
+			prints := NewFingerprints(t.TempDir())
+			require.NoError(t, prints.save("api", stackFingerprints{}))
+			docker := func(_ context.Context, _ string, logf func(string), _ string, args ...string) error {
+				line := strings.Join(args, " ")
+				if strategy == "compose" && strings.HasPrefix(line, "inspect") && !newStackRuns {
+					return errors.New("No such container: api")
+				}
+				if strategy == "run" && strings.HasPrefix(line, "ps") && strings.HasSuffix(line, "project=api") && newStackRuns {
+					logf("3f2a\n")
+				}
+				return nil
+			}
+			NewShellExecutor(docker, ExecutorConfig{Fingerprints: prints}, testLogger()).Teardown(t.Context(), "api", strategy, func(Frame) {})
+			left, err := prints.slugs()
+			require.NoError(t, err)
+			assert.Equal(t, newStackRuns, len(left) == 1, "a %s stack goes, a new stack runs: %v", strategy, newStackRuns)
+		}
+	}
 }
