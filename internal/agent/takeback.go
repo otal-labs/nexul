@@ -122,7 +122,7 @@ func (s *Service) holdNews(conversationID string) (release func()) {
 		s.mu.Unlock()
 		// Whether something works there may have changed since, and the turn taken back was; its latest run says enough.
 		h.update.Working = false
-		s.OnSessionUpdate(h.userID, h.computerID, h.update)
+		s.lookAt(h.userID, h.computerID, h.update)
 	}
 }
 

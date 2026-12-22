@@ -48,10 +48,17 @@ func TestGoOn_ItsComputerIsAway_KeepsTheAnswerForAnotherTry(t *testing.T) {
 		f := newRunnerFixture()
 		tr := keptAnswer(f)
 		tr.HarnessProjectID = "proj-t3"
-		f.harness.err = &HarnessRefusal{Reason: "offline", Err: errors.New("laptop is offline")}
+		f.trails.byID["tr-1"].HarnessProjectID = "proj-t3"
+		f.harness.err = &HarnessRefusal{Reason: "offline", Computer: "laptop", Err: errors.New("laptop is offline.")}
 		pass := &queuePass{now: fixedNow}
 		f.runner.goOn(t.Context(), pass, tr)
 		assert.Equal(t, fixedNow.Add(heldRetry), pass.next)
+		assert.Empty(t, f.threads.noteBodies(), "right after a boot it may only have to reconnect")
+		for range 2 {
+			f.runner.goOn(t.Context(), &queuePass{now: fixedNow.Add(heldRetry)}, f.trails.all()[0])
+		}
+		assert.Equal(t, []string{"The run goes on with this answer once laptop can take it: laptop is offline."}, f.threads.noteBodies(), "said once")
+		assert.Equal(t, "laptop", f.trails.all()[0].Question.WaitsFor)
 		assert.Empty(t, f.turns.reqs)
 		assertStillKept(t, f)
 	})
@@ -89,4 +96,67 @@ func TestAnswer_WhileTheRunIsBeingStopped_IsRefused(t *testing.T) {
 	_, err = f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), id, yesAnswer())
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 	assert.Empty(t, f.turns.answered)
+}
+
+// T3 Code has the answer when Nexul restarts, and the computer is away past the boot's wait: it is asked for that answer's
+// turn before the answer goes out again.
+func TestGoOn_AnswerTheHarnessMayHave_IsLookedForFirst(t *testing.T) {
+	f := newRunnerFixture()
+	keptAnswer(f)
+	f.trails.byID["tr-1"].State = TrailStarting
+	turn := func(result harness.TurnResult) agent.TurnRequest {
+		t.Helper()
+		<-f.turns.done
+		req := f.turns.last()
+		req.Observer.OnFinished(result, "")
+		return req
+	}
+	require.NoError(t, f.runner.ResumeRunsAfterRestart(t.Context()))
+	turn(harness.TurnResult{State: harness.TurnError, Unreached: true})
+	assertStillKept(t, f)
+
+	f.runner.goOn(t.Context(), &queuePass{now: fixedNow}, f.trails.all()[0])
+	looked := turn(harness.TurnResult{State: harness.TurnError, SessionGone: true})
+	assert.True(t, looked.Watch, "asked for, not sent")
+	assertStillKept(t, f)
+
+	f.runner.goOn(t.Context(), &queuePass{now: fixedNow}, f.trails.all()[0])
+	sent := turn(harness.TurnResult{State: harness.TurnDone})
+	assert.False(t, sent.Watch, "it never got there")
+	assert.Equal(t, looked.TurnID, sent.TurnID)
+	assert.Equal(t, TrailDone, f.trails.all()[0].State)
+}
+
+// The computer turns out offline just as a Stop lands: the Stop wins, or the answer would go out later after all.
+func TestStop_AsTheAnswersComputerGoesAway_EndsTheRun(t *testing.T) {
+	f := heldFixture(t)
+	tr := keptAnswer(f)
+	f.runner.goOn(t.Context(), &queuePass{now: fixedNow}, tr)
+	<-f.turns.done
+	_, err := f.runner.Stop(ctxAs(starter), "tr-1")
+	require.NoError(t, err)
+	f.turns.last().Observer.OnFinished(harness.TurnResult{State: harness.TurnError, Unreached: true}, "")
+	assert.Equal(t, TrailInterrupted, f.trails.all()[0].State)
+}
+
+// A run whose computer never comes back is reminded of and stopped like one whose question nobody answers, from when
+// that wait began.
+func TestChaseQuestions_AnswerWaitsForItsComputer_RemindsThenStops(t *testing.T) {
+	f := newRunnerFixture()
+	keptAnswer(f)
+	since := fixedNow.Add(-QuestionReminder)
+	q := f.trails.byID["tr-1"].Question
+	q.AskedAt, q.WaitsFor, q.WaitsSince = fixedNow.Add(-2*QuestionLimit), "laptop", &since
+	_, err := f.runner.chaseQuestions(t.Context())
+	require.NoError(t, err)
+	reminders := f.trails.eventsFor(TopicRunWaiting)
+	require.Len(t, reminders, 1)
+	assert.Equal(t, "laptop", reminders[0].Payload.(RunWaitingEvent).WaitsFor)
+
+	since = fixedNow.Add(-QuestionLimit)
+	q.WaitsSince = &since
+	_, err = f.runner.chaseQuestions(t.Context())
+	require.NoError(t, err)
+	got := f.trails.all()[0]
+	assert.Equal(t, []any{TrailInterrupted, "stopped after a day waiting for laptop"}, []any{got.State, got.LastError})
 }

@@ -23,6 +23,7 @@ type endedTurn struct {
 // ponytail: last turns live in memory, so a restart forgets them; persist the computer per conversation if that matters.
 func (s *Service) endTurn(ctx context.Context, conv Conversation, turn *activeTurn) {
 	s.clearActive(conv.ID, turn)
+	defer s.retryCut(conv.ID)
 	if turn.target.SessionID == "" || turn.steer {
 		return
 	}

@@ -24,8 +24,10 @@ a run lands on are the ones every auto play uses.
   at a time across every auto play that names it. A held run waits as "one at a time". A run stopped on a question lets
   go, since it is not using the resource. When its answer comes while another run has the resource, the answer is kept
   on the run, which goes on waiting and says so; it goes on ahead of the queued runs once the resource is free and its
-  computer can take it, tried again every minute like a queued run. An answer the agent never got, because its computer
-  went away or Nexul restarted, stays on the run the same way. Until
+  computer can take it, tried again every minute like a queued run. The thread says once which computer it waits for, and
+  the starter is reminded after an hour and the run stopped after a day, counted from there (ADR 0256). An answer the
+  agent never got, because its computer went away or Nexul restarted, stays on the run the same way; one T3 Code may
+  have is looked for by its id before it goes out again. Until
   2026-12-22 it went on at once, beside the run that had taken the resource. A question answered in T3 Code itself
   can't be held back: the agent there is already at work.
 - **Setup and teardown are automations.** A sweep publishes `auto_play.sweep_started` and `auto_play.sweep_finished`; an

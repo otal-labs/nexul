@@ -240,9 +240,10 @@ func (f *fakeTrailRepo) ListWaitingQuestions(_ context.Context) ([]WaitingQuesti
 	}
 	var out []WaitingQuestion
 	for _, t := range f.byID {
-		if t.State == TrailWaiting && t.Question != nil {
+		if t.State == TrailWaiting && t.Question != nil && (t.Question.Answer == nil || t.Question.WaitsFor != "") {
 			at, ok := f.reminded[t.ID]
-			out = append(out, WaitingQuestion{TrailID: t.ID, AskedAt: t.Question.AskedAt, Reminded: ok && !at.Before(t.Question.AskedAt)})
+			since := t.Question.WaitingSince()
+			out = append(out, WaitingQuestion{TrailID: t.ID, AskedAt: since, WaitsFor: t.Question.WaitsFor, Reminded: ok && !at.Before(since)})
 		}
 	}
 	return out, nil

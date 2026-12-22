@@ -73,9 +73,11 @@ FROM trail_memory_reads r LEFT JOIN memories m ON m.id = r.memory_id
 WHERE r.trail_id = ? ORDER BY r.read_at, r.rowid;
 
 -- name: ListWaitingPlayQuestions :many
--- Served by idx_play_trails_waiting: every run waiting on a question, with when its starter was last reminded.
+-- Served by idx_play_trails_waiting: every run waiting on a person, for an answer or for the computer to take one, with
+-- when its starter was last reminded.
 SELECT id, question, question_reminded_at FROM play_trails
-WHERE state = 'waiting' AND question IS NOT NULL AND json_extract(question, '$.answer') IS NULL;
+WHERE state = 'waiting' AND question IS NOT NULL
+  AND (json_extract(question, '$.answer') IS NULL OR json_extract(question, '$.waits_for') IS NOT NULL);
 
 -- name: ListAnsweredWaitingPlayTrails :many
 -- Served by idx_play_trails_waiting: the runs whose answer waits for the resource they share, longest asked first.

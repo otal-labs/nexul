@@ -14,6 +14,8 @@ export const latestRunOf = (trails: Trail[] | undefined, playId: string): Trail 
 export interface TrailQuestion extends HarnessQuestion {
   answer?: QuestionAnswer;
   asked_at: string;
+  // The computer an answered run waits for.
+  waits_for?: string;
 }
 
 // Mirrors internal/harness.ActivityKind plus plays.ActivityNote: what one transcript step is; a note is the

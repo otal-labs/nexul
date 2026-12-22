@@ -309,8 +309,9 @@ func (r *PlayTrailsRepo) ListWaitingQuestions(ctx context.Context) ([]plays.Wait
 		if err := json.Unmarshal([]byte(row.Question.String), &q); err != nil {
 			return nil, fmt.Errorf("decode question for trail %s: %w", row.ID, err)
 		}
-		reminded := row.QuestionRemindedAt.Valid && row.QuestionRemindedAt.Int64 >= q.AskedAt.Unix()
-		out = append(out, plays.WaitingQuestion{TrailID: row.ID, AskedAt: q.AskedAt, Reminded: reminded})
+		since := q.WaitingSince()
+		reminded := row.QuestionRemindedAt.Valid && row.QuestionRemindedAt.Int64 >= since.Unix()
+		out = append(out, plays.WaitingQuestion{TrailID: row.ID, AskedAt: since, WaitsFor: q.WaitsFor, Reminded: reminded})
 	}
 	return out, nil
 }

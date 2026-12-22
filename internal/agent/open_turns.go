@@ -21,6 +21,10 @@ type openTurnRecord struct {
 	ComputerID string `json:"computer,omitempty"`
 	// Answer is a turn that delivers an answer, which the harness may have taken without a message of its own.
 	Answer bool `json:"answer,omitempty"`
+	// ThreadID is the harness thread the prompt went to, "" before it did. A conversation's own moves on with each turn.
+	ThreadID string `json:"thread,omitempty"`
+	// Told is a turn whose computer was away at a boot, and whose person has read so.
+	Told bool `json:"told,omitempty"`
 }
 
 // seenMark is what a conversation's seen marker holds: the marker alone, or with the chat turns under way beside it.
@@ -77,6 +81,17 @@ func (s *Service) noteEnded(ctx context.Context, conversationID, turnID string, 
 	})
 }
 
+// noteTurn changes what the conversation keeps of one of its open turns.
+func (s *Service) noteTurn(ctx context.Context, conversationID, turnID string, change func(t *openTurnRecord)) {
+	s.updateSeen(ctx, conversationID, func(m *seenMark) {
+		for i := range m.Turns {
+			if m.Turns[i].ID == turnID {
+				change(&m.Turns[i])
+			}
+		}
+	})
+}
+
 // updateSeen changes what the conversation's marker holds and saves it; one at a time, so the row ends as the last change.
 func (s *Service) updateSeen(ctx context.Context, conversationID string, change func(m *seenMark)) {
 	s.seenMu.Lock()
@@ -107,6 +122,19 @@ func (s *Service) keepOpen(ctx context.Context, conv Conversation, req *TurnRequ
 		}
 		fresh := *thread != conv.ThreadID && (out.result == nil || out.result.State != harness.TurnDone)
 		s.noteEnded(ctx, conv.ID, t.ID, fresh)
+	}
+}
+
+// notedOpening adds to a tracked turn's record where its prompt goes, before it does; "" is the harness refusing it.
+func (s *Service) notedOpening(ctx context.Context, tracked bool, conversationID, turnID, computerID string, opening func(string)) func(string) {
+	if !tracked {
+		return opening
+	}
+	return func(threadID string) {
+		opening(threadID)
+		s.noteTurn(ctx, conversationID, turnID, func(t *openTurnRecord) {
+			t.ThreadID, t.ComputerID = threadID, cmp.Or(t.ComputerID, computerID)
+		})
 	}
 }
 
@@ -143,37 +171,106 @@ func (s *Service) ResumeTurnsAfterRestart(ctx context.Context) error {
 		s.mu.Lock()
 		s.cutTurns[conv.ID] = slices.Clone(m.Turns)
 		s.mu.Unlock()
-		if s.claimFollow(conv.ID) {
-			logging.Go(s.log, "agent resume turns", func() { s.resumeCut(context.WithoutCancel(ctx), conv.ID) })
-		}
+		s.startCut(conv.ID, anyComputer)
 	}
 	return nil
 }
 
-// resumeCut follows the conversation's cut turns to their replies, or says of one that it never reached the agent. One
-// whose computer is away stays, for the news that comes once it is back.
-func (s *Service) resumeCut(ctx context.Context, conversationID string) {
-	defer s.releaseFollow(conversationID)
+// anyComputer is resumeCut for every cut turn of a conversation.
+const anyComputer = ""
+
+// startCut runs resumeCut, once whatever has the conversation is over; news on its thread waits meanwhile and is looked at
+// after.
+func (s *Service) startCut(conversationID, computerID string) {
 	s.mu.Lock()
-	turns := s.cutTurns[conversationID]
-	delete(s.cutTurns, conversationID)
+	if len(s.active[conversationID]) > 0 || s.following[conversationID] {
+		s.cutDue[conversationID] = computerID
+		s.mu.Unlock()
+		return
+	}
+	s.following[conversationID] = true
 	s.mu.Unlock()
-	for _, t := range turns {
+	release := s.holdNews(conversationID)
+	logging.Go(s.log, "agent resume turns", func() {
+		defer release()
+		defer s.releaseFollow(conversationID)
+		s.resumeCut(context.Background(), conversationID, computerID)
+	})
+}
+
+// resumeCut follows the conversation's cut turns on computerID to their replies, or says of one that it never reached the
+// agent. One whose computer is away stays until that computer is heard from again.
+func (s *Service) resumeCut(ctx context.Context, conversationID, computerID string) {
+	for _, t := range s.takeCut(conversationID, computerID) {
 		out := s.followCut(ctx, conversationID, t)
 		if s.cut(out) {
 			return
 		}
 		if out.result.Unreached {
-			s.postSystemMessage(ctx, conversationID, t.UserID, cutAwayLine)
-			s.mu.Lock()
-			s.cutTurns[conversationID] = append(s.cutTurns[conversationID], t)
-			s.mu.Unlock()
+			s.leaveCut(ctx, conversationID, t)
 			continue
 		}
 		if out.result.SessionGone || t.Answer && out.replyID == "" && out.result.State == harness.TurnDone {
 			s.postSystemMessage(ctx, conversationID, t.UserID, neverReachedLine)
 		}
 		s.noteEnded(ctx, conversationID, t.ID, false)
+	}
+}
+
+// retryCut starts the resumeCut that found the conversation taken.
+func (s *Service) retryCut(conversationID string) {
+	s.mu.Lock()
+	computerID, due := s.cutDue[conversationID]
+	delete(s.cutDue, conversationID)
+	s.mu.Unlock()
+	if due {
+		s.startCut(conversationID, computerID)
+	}
+}
+
+// takeCut takes the conversation's cut turns that ran on computerID, or may have, out of those left to follow.
+func (s *Service) takeCut(conversationID, computerID string) []openTurnRecord {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var taken, left []openTurnRecord
+	for _, t := range s.cutTurns[conversationID] {
+		if computerID == anyComputer || t.ComputerID == "" || t.ComputerID == computerID {
+			taken = append(taken, t)
+			continue
+		}
+		left = append(left, t)
+	}
+	s.cutTurns[conversationID] = left
+	if len(left) == 0 {
+		delete(s.cutTurns, conversationID)
+	}
+	return taken
+}
+
+// leaveCut keeps a turn whose computer is away, and says so once.
+func (s *Service) leaveCut(ctx context.Context, conversationID string, t openTurnRecord) {
+	if !t.Told {
+		t.Told = true
+		s.postSystemMessage(ctx, conversationID, t.UserID, cutAwayLine)
+		s.noteTurn(ctx, conversationID, t.ID, func(kept *openTurnRecord) { kept.Told = true })
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cutTurns[conversationID] = append(s.cutTurns[conversationID], t)
+}
+
+// resumeCutOn takes up the cut turns waiting for computerID, which Nexul hears again.
+func (s *Service) resumeCutOn(computerID string) {
+	s.mu.Lock()
+	var waiting []string
+	for id, turns := range s.cutTurns {
+		if slices.ContainsFunc(turns, func(t openTurnRecord) bool { return t.ComputerID == computerID || t.ComputerID == "" }) {
+			waiting = append(waiting, id)
+		}
+	}
+	s.mu.Unlock()
+	for _, id := range waiting {
+		s.startCut(id, computerID)
 	}
 }
 
@@ -189,23 +286,17 @@ func (s *Service) followCut(ctx context.Context, conversationID string, t openTu
 	if err != nil {
 		s.log.Warn("agent: read the conversation of a cut turn failed", "conversation", conversationID, "error", err)
 	}
-	if err != nil || conv.ThreadID == "" {
+	threadID := cmp.Or(t.ThreadID, conv.ThreadID)
+	if err != nil || threadID == "" {
 		return out
 	}
-	req := TurnRequest{ConversationID: conversationID, ViaUserID: t.UserID, Watch: true, TurnID: t.ID, OnlyTurn: !t.Answer, Observer: out}
-	if t.Answer {
+	req := TurnRequest{ConversationID: conversationID, ViaUserID: t.UserID, Watch: true, TurnID: t.ID, OnlyTurn: !t.Answer, Observer: out, Aside: threadID != conv.ThreadID}
+	if t.Answer && !req.Aside {
 		req.Since = parseSeen(conv.SeenMarker).Since
 	}
 	if t.ComputerID != "" {
-		req.Target = &TargetOverride{ComputerID: t.ComputerID}
+		req.Target = &TargetOverride{ComputerID: t.ComputerID, ThreadID: threadID}
 	}
 	s.runChatTurn(ctx, req)
 	return out
-}
-
-// hasCut is whether a cut turn still waits for its computer.
-func (s *Service) hasCut(conversationID string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return len(s.cutTurns[conversationID]) > 0
 }

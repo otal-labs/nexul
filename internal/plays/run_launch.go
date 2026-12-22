@@ -549,7 +549,10 @@ func (r *Runner) resumeParked(ctx context.Context, trail *Trail, body string, an
 		return nil, fmt.Errorf("%w: the run is not waiting for an answer", apperrs.ErrConflict)
 	}
 	ctx = context.WithoutCancel(ctx) // the run is going again, whatever becomes of the request
-	trail.Question.Answer = &answer
+	question := *trail.Question
+	question.Answer, question.AnswerSent = &answer, false
+	question.WaitsFor, question.WaitsSince = "", nil
+	trail.Question = &question
 	trail.State = TrailStarting
 	r.save(ctx, trail)
 	turnID, _ := trail.promptID()

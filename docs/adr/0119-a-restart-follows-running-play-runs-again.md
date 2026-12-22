@@ -29,9 +29,11 @@ started turn, so the trail records the real steps, reply and outcome, and Stop a
   and the thread says the reconnect failed.
 - Steps the harness ran while Nexul was down are not replayed onto the trail; the reply and outcome are.
 - A chat turn has no trail, so its conversation keeps it beside the seen marker (`conversations.agent_seen`, ADR 0127)
-  from its start to its end: its id, whose it is and the computer picked. The next boot finds those a stop cut off and
-  follows each by its id to its reply. One whose prompt never arrived says so in the thread, and one whose computer is
-  offline says its reply comes once the computer is back. A turn answering an ask is not followed again: its ask ends.
+  from its start to its end: its id, whose it is, its computer and the thread its prompt went to. The next boot finds
+  those a stop cut off and follows each by its id, on that thread, to its reply. One whose prompt never arrived says so
+  in the thread. One whose computer is offline says once that its reply comes when the computer is back, and is followed
+  when Nexul hears that computer again; news of the conversation's other work shows meanwhile. A turn answering an ask
+  is not followed again: its ask ends.
 - A `running` trail keeps no id for its latest message, so Watch follows the thread's newest turn (on protocol 2, the run T3 ran
   last, by T3's own order, or the run whose hand-off or restart led to it). A message typed into the T3 thread during
   the restart would be the turn followed.

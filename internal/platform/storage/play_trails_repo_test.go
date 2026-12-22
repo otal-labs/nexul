@@ -316,6 +316,23 @@ func TestPlayTrailsRepo_ListRunning_SkipsWaitingAndEnded(t *testing.T) {
 	assert.ElementsMatch(t, []string{"starting", "running"}, ids)
 }
 
+func TestPlayTrailsRepo_ListWaitingQuestions_CountsAnAnsweredRunOnlyWhileItWaitsForItsComputer(t *testing.T) {
+	t.Parallel()
+	s := newTrailStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	yes, since := harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q": {Text: "yes"}}}, now.Add(-time.Minute)
+	for id, q := range map[string]*plays.TrailQuestion{
+		"asked": {AskedAt: now}, "its-turn": {AskedAt: now, Answer: &yes}, "away": {AskedAt: now.Add(-time.Hour), Answer: &yes, WaitsFor: "laptop", WaitsSince: &since},
+	} {
+		tr := newTestTrail(id, now.Add(-2*time.Hour))
+		tr.TargetID, tr.State, tr.Question = "t-"+id, plays.TrailWaiting, q
+		require.NoError(t, s.PlayTrails.CreateTrail(t.Context(), tr))
+	}
+	got, err := s.PlayTrails.ListWaitingQuestions(t.Context())
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []plays.WaitingQuestion{{TrailID: "asked", AskedAt: now}, {TrailID: "away", AskedAt: since, WaitsFor: "laptop"}}, got)
+}
+
 func TestPlayTrailsRepo_ListStopped_FindsOnlyRecentlyStoppedRunsWithAThread(t *testing.T) {
 	t.Parallel()
 	s := newTrailStore(t)

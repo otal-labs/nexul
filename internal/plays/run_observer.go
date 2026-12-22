@@ -66,10 +66,12 @@ func (o *trailObserver) OnOpening(sessionID string) {
 	if o.done.Load() {
 		return
 	}
-	if sessionID == "" {
+	opened := sessionID != ""
+	if !opened {
 		sessionID = o.priorThread
 	}
 	o.trail.HarnessSessionID = sessionID
+	o.sent(opened)
 	o.r.save(o.ctx, o.trail)
 }
 
@@ -81,7 +83,7 @@ func (o *trailObserver) end(result harness.TurnResult, replyMessageID, note stri
 		return
 	}
 	if o.keepsAnswer(result) {
-		o.waitAgain()
+		o.waitAgain(result)
 		return
 	}
 	if o.trail.State == TrailStarting && result.SessionGone {
@@ -397,20 +399,26 @@ func (r *Runner) ResumeRunsAfterRestart(ctx context.Context) error {
 		}
 		r.note(ctx, trail, "Nexul restarted; following the run in T3 Code again.")
 		r.save(ctx, trail)
-		req := agent.TurnRequest{ConversationID: trail.ConversationID, ViaUserID: trail.StarterID, Watch: true, Target: trailTarget(trail)}
-		// Its prompt was on the way: the turn is found by its own id, and a first turn announces the start nobody has heard of.
-		o := &trailObserver{trail: trail, targetTitle: tgt.title, resumed: true}
-		if trail.State == TrailStarting {
-			id, answer := trail.promptID()
-			req.TurnID, req.OnlyTurn = id, !answer
-			o.reopened, o.resumed, o.priorThread = true, id != trail.ID, trail.HarnessSessionID
-		}
-		if !o.resumed {
-			o.priorThread = ""
-		}
-		r.start(ctx, o, req)
+		r.followAgain(ctx, trail, tgt.title)
 	}
 	return errors.Join(r.endLeftoverRounds(ctx), r.finishStops(ctx))
+}
+
+// followAgain follows a run whose turn nobody here watches: a starting one by the id its latest prompt went out under.
+func (r *Runner) followAgain(ctx context.Context, trail *Trail, title string) {
+	req := agent.TurnRequest{ConversationID: trail.ConversationID, ViaUserID: trail.StarterID, Watch: true, Target: trailTarget(trail)}
+	// Its prompt was on the way: the turn is found by its own id, and a first turn announces the start nobody has heard of.
+	o := &trailObserver{trail: trail, targetTitle: title, resumed: true}
+	if trail.State == TrailStarting {
+		id, answer := trail.promptID()
+		req.TurnID, req.OnlyTurn = id, !answer
+		o.reopened, o.resumed, o.priorThread = true, id != trail.ID, trail.HarnessSessionID
+		o.sent(true)
+	}
+	if !o.resumed {
+		o.priorThread = ""
+	}
+	r.start(ctx, o, req)
 }
 
 // endLeftoverRounds frees the docs a crash between saving a run's end and ending its round left locked.

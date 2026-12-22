@@ -10070,6 +10070,10 @@
       "reminder": {
         "type": "boolean",
         "description": "true when the run has waited an hour and its starter is reminded; the question is the one already announced."
+      },
+      "waits_for": {
+        "type": "string",
+        "description": "The computer an answered run waits for to go on, on a reminder; empty while the run waits for its answer."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

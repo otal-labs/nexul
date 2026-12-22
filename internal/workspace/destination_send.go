@@ -218,6 +218,9 @@ func (s *NotificationService) alertPlayWaiting(ctx context.Context, e playRunFin
 	if e.Reminder {
 		title = fmt.Sprintf("%s is still waiting on an answer", e.PlayLabel)
 	}
+	if e.WaitsFor != "" {
+		title = fmt.Sprintf("%s still waits for %s", e.PlayLabel, e.WaitsFor)
+	}
 	return s.sendAlert(ctx, alert{event: AlertPlayWaiting, key: evtKey(ctx), n: n, title: title, path: subjectPath(n)})
 }
 

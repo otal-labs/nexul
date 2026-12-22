@@ -939,7 +939,8 @@ func (q *Queries) ListTrailMemoryReads(ctx context.Context, trailID string) ([]L
 
 const listWaitingPlayQuestions = `-- name: ListWaitingPlayQuestions :many
 SELECT id, question, question_reminded_at FROM play_trails
-WHERE state = 'waiting' AND question IS NOT NULL AND json_extract(question, '$.answer') IS NULL
+WHERE state = 'waiting' AND question IS NOT NULL
+  AND (json_extract(question, '$.answer') IS NULL OR json_extract(question, '$.waits_for') IS NOT NULL)
 `
 
 type ListWaitingPlayQuestionsRow struct {
@@ -948,7 +949,8 @@ type ListWaitingPlayQuestionsRow struct {
 	QuestionRemindedAt sql.NullInt64
 }
 
-// Served by idx_play_trails_waiting: every run waiting on a question, with when its starter was last reminded.
+// Served by idx_play_trails_waiting: every run waiting on a person, for an answer or for the computer to take one, with
+// when its starter was last reminded.
 func (q *Queries) ListWaitingPlayQuestions(ctx context.Context) ([]ListWaitingPlayQuestionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listWaitingPlayQuestions)
 	if err != nil {

@@ -62,6 +62,16 @@ func (s *Service) OnSessionUpdate(userID, computerID string, u harness.SessionUp
 	if u.SessionID == "" || userID == "" {
 		return
 	}
+	// News from a computer says it is there, for the turns a restart cut off on it.
+	s.resumeCutOn(computerID)
+	s.lookAt(userID, computerID, u)
+}
+
+// lookAt is OnSessionUpdate for one thread.
+func (s *Service) lookAt(userID, computerID string, u harness.SessionUpdate) {
+	if u.SessionID == "" {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), lookupWithin)
 	defer cancel()
 	if u.Gone || !u.Background {
@@ -82,10 +92,6 @@ func (s *Service) OnSessionUpdate(userID, computerID string, u harness.SessionUp
 		s.noteBackground(ctx, u.SessionID, computerID, conv)
 	}
 	if s.keepNews(conv.ID, userID, computerID, u) || !s.claimFollow(conv.ID) {
-		return
-	}
-	if s.hasCut(conv.ID) {
-		logging.Go(s.log, "agent resume turns", func() { s.resumeCut(context.Background(), conv.ID) })
 		return
 	}
 	since, news := s.newsSince(ctx, conv, u)
@@ -136,6 +142,7 @@ func (s *Service) claimFollow(conversationID string) bool {
 
 func (s *Service) releaseFollow(conversationID string) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	delete(s.following, conversationID)
+	s.mu.Unlock()
+	s.retryCut(conversationID)
 }

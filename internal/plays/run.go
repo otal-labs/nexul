@@ -159,6 +159,8 @@ type PassedOver struct {
 
 // HarnessRefusal is a resolver refusal naming its computer and provider, kept on the failed trail so the web can offer the fix.
 type HarnessRefusal struct {
+	// Computer is the name of the computer that can't take the run, "" when no one computer was asked for.
+	Computer   string
 	Reason     string
 	ComputerID string
 	Provider   string
@@ -353,6 +355,8 @@ type Runner struct {
 	targetStarts startLocks
 	// resumes holds a parked run from an answer's claim to its fresh turn's start, so a Stop closing it sees one or the other.
 	resumes startLocks
+	// booted is when the runner was made, for what is given time to reconnect after a restart.
+	booted time.Time
 	// shutdown is RunnerConfig.Shutdown.
 	shutdown <-chan struct{}
 	// lockStarts holds a one-at-a-time lock from the check that nothing holds it to the run being marked as holding it.
@@ -384,8 +388,8 @@ func NewRunner(cfg RunnerConfig) *Runner {
 		harness: cfg.Harness, memories: cfg.Memories, threads: redactedThreads{cfg.Threads}, turns: cfg.Turns,
 		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts,
 		pulls: cfg.PullRequests, stacks: cfg.Stacks,
-		shutdown: cfg.Shutdown,
-		log:      cfg.Logger, now: cfg.Now, silence: cfg.SilenceTimeout, kick: make(chan struct{}, 1), scheduleKick: make(chan struct{}, 1), questionKick: make(chan struct{}, 1),
+		shutdown: cfg.Shutdown, booted: cfg.Now(),
+		log: cfg.Logger, now: cfg.Now, silence: cfg.SilenceTimeout, kick: make(chan struct{}, 1), scheduleKick: make(chan struct{}, 1), questionKick: make(chan struct{}, 1),
 		runs: map[string]*trailObserver{},
 	}
 }

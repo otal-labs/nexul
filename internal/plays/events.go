@@ -122,6 +122,8 @@ type RunStartedEvent struct {
 type RunWaitingEvent struct {
 	RunRef
 	Reminder bool `json:"reminder,omitempty" jsonschema:"true when the run has waited an hour and its starter is reminded; the question is the one already announced."`
+	// WaitsFor is set on the reminder of a run whose answer waits for its computer.
+	WaitsFor string `json:"waits_for,omitempty" jsonschema:"The computer an answered run waits for to go on, on a reminder; empty while the run waits for its answer."`
 }
 
 // RunResumedEvent is the play.run_resumed payload; Was is how the run had ended before it went on.

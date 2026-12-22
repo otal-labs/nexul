@@ -11,6 +11,8 @@ export interface TrailQuestion {
   questions: QuestionItem[];
   answer?: { answers: Record<string, AnswerValue> };
   asked_at: string;
+  // The computer an answered run waits for.
+  waits_for?: string;
 }
 
 // Mirrors internal/plays.Trail, the persisted record of one play run, as the phone reads it.
