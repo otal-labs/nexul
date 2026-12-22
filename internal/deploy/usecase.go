@@ -144,7 +144,8 @@ func (s *Service) SetGate(g Gate) { s.gate = g }
 // SetStackMoved wires what runs once a stack has changed project, where other rules decide who reads it.
 func (s *Service) SetStackMoved(moved func()) { s.stackMoved = moved }
 
-// SetStackReaders wires who can read a stack, which its deleted event names; unset, the event names nobody.
+// SetStackReaders wires who can read a stack: the audience of its deleted event, asked before the delete takes the
+// stack's rules with it. Unset, that event's live frame reaches nobody.
 func (s *Service) SetStackReaders(readers func(ctx context.Context, stack Stack) ([]string, error)) {
 	s.stackReaders = readers
 }
@@ -746,20 +747,18 @@ func (s *Service) DeleteStack(ctx context.Context, id string) error {
 			return fmt.Errorf("remove exposures for stack %s: %w", stack.Name, err)
 		}
 	}
-	var readers []string
+	var payload any = StackDeletedEvent{
+		ID: stack.ID, Name: stack.Name, ServiceIDs: serviceIDs, ProjectID: stack.ProjectID,
+		Machine: stack.Machine, Slug: stack.Slug, Strategy: stack.Strategy, Managed: stack.Managed,
+	}
 	if s.stackReaders != nil {
-		if readers, err = s.stackReaders(ctx, *stack); err != nil {
+		readers, err := s.stackReaders(ctx, *stack)
+		if err != nil {
 			return fmt.Errorf("who reads stack %s: %w", stack.Name, err)
 		}
+		payload = eventbus.ToPeople(payload, readers)
 	}
-	evt := eventbus.OutboxEvent{
-		ID:    ids.New(),
-		Topic: TopicStackDeleted,
-		Payload: StackDeletedEvent{
-			ID: stack.ID, Name: stack.Name, ServiceIDs: serviceIDs, ProjectID: stack.ProjectID,
-			Machine: stack.Machine, Slug: stack.Slug, Strategy: stack.Strategy, Managed: stack.Managed, UserIDs: readers,
-		},
-	}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicStackDeleted, Payload: payload}
 	if err := s.stacks.Delete(ctx, id, evt); err != nil {
 		return fmt.Errorf("delete stack %s: %w", id, err)
 	}

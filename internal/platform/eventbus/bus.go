@@ -30,6 +30,8 @@ type Event struct {
 	HeldTo []string `json:"held_to,omitempty"`
 	// Narrowed marks an event a play run held to a narrowed toolset caused; it starts no auto play (ADR 0250).
 	Narrowed bool `json:"narrowed,omitempty"`
+	// Audience are the only people the event's live frame may reach, for a payload made with ToPeople; never sent anywhere.
+	Audience []string `json:"-"`
 }
 
 type heldToKey struct{}

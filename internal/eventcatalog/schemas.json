@@ -11588,13 +11588,6 @@
       },
       "managed": {
         "type": "boolean"
-      },
-      "user_ids": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "description": "The people who could read the stack when it went; the live frame reaches only them."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

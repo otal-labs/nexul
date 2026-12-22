@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -27,7 +28,9 @@ import (
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/pairing"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
@@ -254,7 +257,7 @@ var liveRules = map[string]liveRule{
 
 	deploy.TopicStackCreated:           stackFrame,
 	deploy.TopicStackUpdated:           stackFrame,
-	deploy.TopicStackDeleted:           recipientFrame,
+	deploy.TopicStackDeleted:           audienceOnly,
 	deploy.TopicSecretsChanged:         outageFrame,
 	deploy.TopicContainerStopped:       outageFrame,
 	deploy.TopicContainerRecovered:     outageFrame,
@@ -317,6 +320,9 @@ var liveRules = map[string]liveRule{
 func (a liveAudience) frame(topic string, payload any) liveCheck {
 	if p, ok := payload.(anchorHidden); ok {
 		return anchorHiddenFrame(a, json.RawMessage(p))
+	}
+	if p, ok := payload.(toPeople); ok {
+		return func(ctx context.Context) bool { return slices.Contains(p.userIDs, actorID(ctx)) }
 	}
 	if p, ok := payload.(folderHidden); ok {
 		return folderHiddenFrame(a, json.RawMessage(p))
@@ -772,8 +778,24 @@ type anchorHidden json.RawMessage
 
 func (p anchorHidden) MarshalJSON() ([]byte, error) { return p, nil }
 
+// toPeople is the frame of an event that names its audience, which decides alone who gets it and is not in it.
+type toPeople struct {
+	payload json.RawMessage
+	userIDs []string
+}
+
+// MarshalJSON sends the event's payload.
+func (p toPeople) MarshalJSON() ([]byte, error) { return p.payload, nil }
+
+// audienceOnly is the rule of a topic whose events name their audience: one that names none reaches nobody.
+func audienceOnly(liveAudience, json.RawMessage) liveCheck { return never }
+
 // liveFrames is what one bus event pushes: the event, for a doc comment also its anchor-hidden copy, and docFrames.
-func liveFrames(topic string, raw json.RawMessage) []any {
+func liveFrames(ev eventbus.Event) []any {
+	topic, raw := ev.Topic, ev.Payload
+	if ev.Audience != nil {
+		return []any{toPeople{payload: raw, userIDs: ev.Audience}}
+	}
 	if frames, ok := docFrames(topic, raw); ok {
 		return frames
 	}
@@ -915,49 +937,77 @@ var autoPlayFrame = perPerson(func(ctx context.Context, a liveAudience, p struct
 	return playID == "" || a.access.HasPermission(ctx, actorID(ctx), workspaceID, permissions.PlaysRead, "play", playID)
 })
 
-// stackFrame reaches who reads the stack: through its rules, a branch deployment's base stack's; an instance stack's
-// readers see its machine and read dns (ADR 0151).
+// stackPayload is what decides who reads a stack.
+type stackPayload struct {
+	ID          string `json:"id"`
+	ProjectID   string `json:"project_id"`
+	DerivedFrom string `json:"derived_from"`
+	Machine     string `json:"machine"`
+}
+
+// requireStackRead checks the caller reads the stack: through its rules, a branch deployment's base stack's; an instance
+// stack's readers see its machine and read dns (ADR 0151).
+func requireStackRead(ctx context.Context, gate *access.Service, p stackPayload) error {
+	if p.ProjectID != "" {
+		return gate.RequireStack(ctx, p.ProjectID, cmp.Or(p.DerivedFrom, p.ID), permissions.StacksRead)
+	}
+	if err := gate.RequireAnywhere(ctx, permissions.StacksRead); err != nil {
+		return err
+	}
+	if err := gate.RequireAnywhere(ctx, permissions.DNSRead); err != nil {
+		return err
+	}
+	return gate.RequireMachineOfStack(ctx, p.Machine, permissions.MachinesSee)
+}
+
 var stackFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
-	Stack struct {
-		ID          string `json:"id"`
-		ProjectID   string `json:"project_id"`
-		DerivedFrom string `json:"derived_from"`
-		Machine     string `json:"machine"`
-	} `json:"stack"`
+	Stack stackPayload `json:"stack"`
 }) bool {
-	if p.Stack.ProjectID == "" {
-		return a.access.RequireAnywhere(ctx, permissions.StacksRead) == nil &&
-			a.access.RequireAnywhere(ctx, permissions.DNSRead) == nil &&
-			a.access.RequireMachineOfStack(ctx, p.Stack.Machine, permissions.MachinesSee) == nil
-	}
-	ruled := p.Stack.ID
-	if p.Stack.DerivedFrom != "" {
-		ruled = p.Stack.DerivedFrom
-	}
-	return a.access.RequireStack(ctx, p.Stack.ProjectID, ruled, permissions.StacksRead) == nil
+	return requireStackRead(ctx, a.access, p.Stack) == nil
 })
 
-// stackReaders is who stackFrame reaches, asked for every account before a delete takes the stack's rules with it.
-func stackReaders(gate *access.Service, users *storage.UsersRepo) func(context.Context, deploy.Stack) ([]string, error) {
+// stackReaders asks requireStackRead for everyone who might pass it, before a delete takes the stack's rules with it: the
+// members of its project's workspace, or every account for an instance stack.
+func stackReaders(gate *access.Service, store *storage.Store) func(context.Context, deploy.Stack) ([]string, error) {
 	return func(ctx context.Context, stack deploy.Stack) ([]string, error) {
-		raw, err := json.Marshal(deploy.StackEvent{Stack: deploy.Stack{ID: stack.ID, ProjectID: stack.ProjectID, DerivedFrom: stack.DerivedFrom, Machine: stack.Machine}})
+		candidates, err := stackCandidates(ctx, store, stack.ProjectID)
 		if err != nil {
 			return nil, err
 		}
-		all, err := users.ListUsers(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("list users: %w", err)
-		}
-		reads := stackFrame(liveAudience{access: gate}, raw)
 		ctx = access.WithMemo(ctx, gate.NewMemo())
-		out := []string{}
-		for _, u := range all {
-			if reads(identity.WithActor(ctx, identity.Actor{ID: u.ID})) {
-				out = append(out, u.ID)
+		readers := []string{}
+		for _, id := range candidates {
+			err := requireStackRead(identity.WithActor(ctx, identity.Actor{ID: id}), gate,
+				stackPayload{ID: stack.ID, ProjectID: stack.ProjectID, DerivedFrom: stack.DerivedFrom, Machine: stack.Machine})
+			if err == nil {
+				readers = append(readers, id)
+				continue
+			}
+			if !permissions.Refused(err) {
+				logging.FromCtx(ctx).Warn("a deleted stack's live frame leaves out a person whose access could not be read", "stack_id", stack.ID, "user_id", id, "error", err)
 			}
 		}
-		return out, nil
+		return readers, nil
 	}
+}
+
+func stackCandidates(ctx context.Context, store *storage.Store, projectID string) ([]string, error) {
+	if projectID != "" {
+		p, err := store.Projects.Get(ctx, projectID)
+		if err != nil {
+			return nil, fmt.Errorf("get project %s: %w", projectID, err)
+		}
+		return workspaceMembersStore{members: store.WorkspaceMembers}.ListMemberUserIDs(ctx, p.WorkspaceID)
+	}
+	users, err := store.Users.ListUsers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
+	}
+	out := make([]string, len(users))
+	for i, u := range users {
+		out[i] = u.ID
+	}
+	return out, nil
 }
 
 // outageFrame reaches whoever reads the stack an outage, an error-rate episode or a changed secret is on, through the same read the stack's own fetch runs.

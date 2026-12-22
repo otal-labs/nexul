@@ -25,6 +25,7 @@ import (
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
 	"github.com/otal-labs/nexul/internal/memories"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/live"
 	"github.com/otal-labs/nexul/internal/platform/opensocket/opensockettest"
@@ -150,7 +151,7 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		require.NoError(t, err)
 		for user, anchor := range map[string]string{uWriter: "", uOwner: "Quoted."} {
 			var got []chat.MessageCreatedEvent
-			for _, frame := range liveFrames(topic, raw) {
+			for _, frame := range liveFrames(eventbus.Event{Topic: topic, Payload: raw}) {
 				if a.allows(as(user), topic, frame) {
 					b, err := json.Marshal(frame)
 					require.NoError(t, err)
@@ -375,7 +376,7 @@ func TestLiveAudience_AHeldCommentReachesItsReaderOnce(t *testing.T) {
 	mark := hub.Mark(time.Minute)
 	raw, err := json.Marshal(chat.MessageCreatedEvent{Message: chat.Message{ID: "m-1", ConversationID: thread.ID, Body: "fix", Anchor: "Quoted."}})
 	require.NoError(t, err)
-	for _, frame := range liveFrames(chat.TopicMessageCreated, raw) {
+	for _, frame := range liveFrames(eventbus.Event{Topic: chat.TopicMessageCreated, Payload: raw}) {
 		require.NoError(t, hub.Publish(t.Context(), chat.TopicMessageCreated, frame))
 	}
 	require.NoError(t, hub.Publish(t.Context(), auth.TopicAccountRestored, nil))

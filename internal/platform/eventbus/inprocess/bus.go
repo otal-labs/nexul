@@ -308,6 +308,7 @@ func (b *Bus) buildEvent(ctx context.Context, topic string, payload any) (eventb
 	if traceID == "" {
 		traceID = logging.NewTraceID()
 	}
+	data, audience := eventbus.SplitAudience(data)
 	return eventbus.Event{
 		ID:        logging.NewTraceID(),
 		TraceID:   traceID,
@@ -316,6 +317,7 @@ func (b *Bus) buildEvent(ctx context.Context, topic string, payload any) (eventb
 		Topic:     topic,
 		Timestamp: time.Now().UTC(),
 		Payload:   data,
+		Audience:  audience,
 	}, nil
 }
 
