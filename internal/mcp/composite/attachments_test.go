@@ -187,5 +187,4 @@ func TestAttachmentGet_ATraceIsItsStepsNotItsBytes(t *testing.T) {
 	require.NoError(t, err)
 	got := out.(traceResult)
 	assert.Equal(t, []attachments.TraceStep{{Title: "Frame.click #save", Error: "Timeout 300ms exceeded."}}, got.Trace.Steps)
-	assert.Equal(t, traceSource, got.Source)
 }

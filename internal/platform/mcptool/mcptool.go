@@ -165,4 +165,6 @@ type File struct {
 	URI      string
 	MIMEType string
 	Data     []byte
+	// Outside is a file no person uploaded, such as a mail's.
+	Outside bool
 }

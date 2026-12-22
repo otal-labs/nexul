@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -35,9 +36,6 @@ func (r *TicketsRepo) ListLinkEnds(ctx context.Context, id string) ([]tickets.Li
 			}
 		}
 		from = append(from, end)
-	}
-	if err := r.markStrangers(ctx, from); err != nil {
-		return nil, nil, err
 	}
 	to := make([]tickets.LinkEnd, 0, len(toRows))
 	for _, row := range toRows {
@@ -71,7 +69,7 @@ func (r *TicketsRepo) withMergeEnds(ctx context.Context, id string, from, to []t
 			Number: int(row.Number), Title: row.Title, Status: tickets.Status(row.Status), Done: isDoneStage(row.Stage), Finished: row.FinishedAt.Valid,
 		}})
 	}
-	return from, to, nil
+	return from, to, r.markStrangers(ctx, slices.Concat(from, to))
 }
 
 // BlockerIDs returns the ids a ticket is directly blocked by.

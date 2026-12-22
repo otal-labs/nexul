@@ -63,7 +63,7 @@ func toolJSON(t *testing.T, h http.Handler, token, tool, args string) map[string
 	require.False(t, out.Result.IsError, body)
 	var obj map[string]any
 	require.NoError(t, json.Unmarshal([]byte(out.Result.Content[0].Text), &obj), body)
-	return obj
+	return unfenced(obj).(map[string]any)
 }
 
 // toolText is a call's text and whether it failed.

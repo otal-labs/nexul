@@ -395,7 +395,7 @@ func TestResultContent_FilesArriveAsWhatTheModelCanUse(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.file.Meta = map[string]string{"id": "a-1"}
-			content, err := resultContent(tt.file)
+			content, err := resultContent("attachment_get", tt.file)
 			require.NoError(t, err)
 			require.Len(t, content, 2)
 			meta, ok := content[0].(*sdk.TextContent)
@@ -405,7 +405,7 @@ func TestResultContent_FilesArriveAsWhatTheModelCanUse(t *testing.T) {
 		})
 	}
 	t.Run("unserializable metadata fails", func(t *testing.T) {
-		_, err := resultContent(mcptool.File{Meta: make(chan int)})
+		_, err := resultContent("attachment_get", mcptool.File{Meta: make(chan int)})
 		require.Error(t, err)
 	})
 }

@@ -260,7 +260,7 @@ func toolHandler(t mcptool.Tool, limits *ratelimit.Keyed, audit func(context.Con
 			log.Info("mcp tool call refused", "duration", time.Since(start), "outcome", errorClass(err))
 			return errorResult(message), nil
 		}
-		content, err := resultContent(out)
+		content, err := resultContent(t.Name, out)
 		if err != nil {
 			log.Error("mcp tool result not serializable", "err", err)
 			return errorResult(internalMessage(traceID)), nil
@@ -364,13 +364,16 @@ func internalMessage(traceID string) string {
 	return "internal error (trace " + traceID + ")"
 }
 
-func resultContent(out any) ([]sdk.Content, error) {
+func resultContent(tool string, out any) ([]sdk.Content, error) {
 	f, isFile := out.(mcptool.File)
 	if isFile {
 		out = f.Meta
 	}
 	text, err := resultText(out)
 	if err != nil {
+		return nil, err
+	}
+	if text, err = fenceOutside(tool, text); err != nil {
 		return nil, err
 	}
 	content := []sdk.Content{&sdk.TextContent{Text: text}}
@@ -388,9 +391,17 @@ func fileContent(f mcptool.File) sdk.Content {
 		return &sdk.ImageContent{Data: f.Data, MIMEType: f.MIMEType}
 	}
 	if strings.HasPrefix(f.MIMEType, "text/") {
-		return &sdk.TextContent{Text: string(f.Data)}
+		return &sdk.TextContent{Text: fileText(f)}
 	}
 	return &sdk.EmbeddedResource{Resource: &sdk.ResourceContents{URI: f.URI, MIMEType: f.MIMEType, Blob: f.Data}}
+}
+
+// fileText is a text file as the model reads it: one no person uploaded, such as a mail's, is fenced like any outside text.
+func fileText(f mcptool.File) string {
+	if !f.Outside {
+		return string(f.Data)
+	}
+	return fencedText(string(f.Data))
 }
 
 func resultText(out any) (string, error) {

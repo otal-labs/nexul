@@ -148,6 +148,9 @@ func ticketUpdateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
+			if err := markStrangers(ctx, t, &shaped); err != nil {
+				return nil, err
+			}
 			return ticketUpdateResult{Applied: applied, Ticket: shaped, ClaimID: *u.claimID, Merge: *u.merge}, nil
 		})
 }
