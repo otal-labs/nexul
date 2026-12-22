@@ -53,5 +53,5 @@ with its roles, its last sign-in and its live tokens, stale first.
   too: its scheduled messages (ADR 0207) and its booking page (ADR 0217). A guard test lists every credential
   column and fails on a new one until someone says which it is.
 
-This is the first part of the doc's first version. It isn't a scheduled play that writes a review doc. Not covered
-yet: a stored sign-off with reviewer and date, a monthly reminder to Owners, and export.
+This is the first part of the doc's first version. It isn't a scheduled play that writes a review doc. The stored
+sign-off and the monthly reminder are ADR 0350. Not covered yet: export.

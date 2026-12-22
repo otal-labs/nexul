@@ -9,6 +9,8 @@
   "GET /api/audit/verify",
   "GET /api/auth/access-review",
   "GET /api/auth/access-review/credentials",
+  "GET /api/auth/access-review/reminder",
+  "GET /api/auth/access-review/sign-offs",
   "GET /api/auth/accounts",
   "GET /api/auth/approvals",
   "GET /api/auth/approvals/{id}",

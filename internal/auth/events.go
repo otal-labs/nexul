@@ -24,7 +24,27 @@ const (
 	TopicPasskeyRemoved     = "passkey.removed"
 	TopicApprovalRequested  = "approval.requested"
 	TopicApprovalDecided    = "approval.decided"
+
+	TopicAccessReviewSignedOff       = "access_review.signed_off"
+	TopicAccessReviewReminderChanged = "access_review.reminder_changed"
+	TopicAccessReviewDue             = "access_review.due"
 )
+
+// AccessReviewSignedOffEvent names an access review's sign-off and the Owner who made it.
+type AccessReviewSignedOffEvent struct {
+	SignOffID string `json:"sign_off_id"`
+	UserID    string `json:"user_id"`
+}
+
+// AccessReviewReminderChangedEvent says whether Owners are now reminded each month.
+type AccessReviewReminderChangedEvent struct {
+	On bool `json:"on"`
+}
+
+// AccessReviewDueEvent names the month whose access review is due.
+type AccessReviewDueEvent struct {
+	Month string `json:"month" jsonschema:"The month, such as 2027-01."`
+}
 
 // ApprovalEvent is the payload for both approval topics; it never carries the call's arguments, which hold bodies and secrets.
 type ApprovalEvent struct {
@@ -121,5 +141,8 @@ func Topics() []eventbus.Topic {
 		{Name: TopicPasskeyRemoved, Payload: PasskeyChangedEvent{}},
 		{Name: TopicApprovalRequested, Payload: ApprovalEvent{}},
 		{Name: TopicApprovalDecided, Payload: ApprovalEvent{}},
+		{Name: TopicAccessReviewSignedOff, Payload: AccessReviewSignedOffEvent{}, Description: "An Owner signed off an access review."},
+		{Name: TopicAccessReviewReminderChanged, Payload: AccessReviewReminderChangedEvent{}, Description: "An Owner turned the monthly access review reminder on or off."},
+		{Name: TopicAccessReviewDue, Payload: AccessReviewDueEvent{}, Description: "A month started with the access review reminder on; sent once a month."},
 	}
 }

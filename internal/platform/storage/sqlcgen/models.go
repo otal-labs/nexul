@@ -8,6 +8,17 @@ import (
 	"database/sql"
 )
 
+type AccessReviewReminder struct {
+	ID          int64
+	SentThrough int64
+}
+
+type AccessReviewSignOff struct {
+	ID          string
+	UserID      string
+	SignedOffAt int64
+}
+
 type Allowlist struct {
 	Login   string
 	AddedAt int64

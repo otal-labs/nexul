@@ -189,6 +189,8 @@ type Config struct {
 	PATs          PATStore
 	// AccessReview reads every account's grants for a reviewer; nil refuses the review.
 	AccessReview AccessReviewStore
+	// ReviewSignOffs keeps who signed a review off and the monthly reminder; nil refuses both.
+	ReviewSignOffs AccessReviewSignOffStore
 	// Approvals keeps the approvals a token's ask-first calls wait on; nil refuses every such call.
 	Approvals ApprovalStore
 	// OAuthClients keeps registered MCP clients; nil turns MCP sign-in off.

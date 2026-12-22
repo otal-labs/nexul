@@ -20,6 +20,7 @@ const (
 // open page is that route's gap in testdata/live_writes.txt; a reason here names the frame that says it instead, or why
 // no page needs one.
 var unpushedTopics = map[string]string{
+	"access_review.due":              "becomes a notification, whose notification.created is pushed",
 	"chat.bot_message.posted":        "published beside the chat.message.created that open clients follow",
 	"computer.move_requested":        "a one-time notice to the owner, whose notification.created is pushed",
 	"computer.placement_changed":     "wakes the run queue; the runs it moves send play.queue_updated",

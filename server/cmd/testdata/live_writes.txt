@@ -12,6 +12,8 @@ POST /api/agent/conversations/{id}/secret live chat.message.created
 POST /api/agent/conversations/{id}/steer silent the turn's own frames show it
 POST /api/attachments silent an upload: the body or message that names it is what changes
 DELETE /api/attachments/{id} gap an entity's file list keeps a deleted file
+PUT /api/auth/access-review/reminder live access_review.reminder_changed
+POST /api/auth/access-review/sign-offs live access_review.signed_off
 DELETE /api/auth/accounts/{id} live account.removed
 PATCH /api/auth/accounts/{id} live account.disabled account.reactivated account.restored
 POST /api/auth/accounts/{id}/disable live account.disabled

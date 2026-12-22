@@ -811,6 +811,16 @@ func HandleBackupFailed(ctx context.Context, svc *NotificationService, ev eventb
 	return onEvent(ctx, ev, "its name", func(e backupFailedEvent) bool { return e.Name != "" }, svc.onBackupFailed)
 }
 
+// accessReviewDueEvent mirrors the auth domain's access_review.due payload.
+type accessReviewDueEvent struct {
+	Month string `json:"month"`
+}
+
+// HandleAccessReviewDue reminds the instance Owners the month's access review is due.
+func HandleAccessReviewDue(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "its month", func(e accessReviewDueEvent) bool { return e.Month != "" }, svc.onAccessReviewDue)
+}
+
 // restoreChangedEvent is the slice of instance.restore_changed the notifier reads.
 type restoreChangedEvent struct {
 	Name        string `json:"name"`

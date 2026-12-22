@@ -104,6 +104,8 @@ var liveRules = map[string]liveRule{
 	auth.TopicProfileUpdated:               everyone,
 	auth.TopicIdentityLinked:               anywhere(permissions.SignInsMove),
 	templates.TopicUpdated:                 everyone,
+	auth.TopicAccessReviewSignedOff:        instanceOwnerFrame,
+	auth.TopicAccessReviewReminderChanged:  instanceOwnerFrame,
 	branding.TopicChanged:                  everyone,
 
 	auth.TopicTokenMinted:            ownFrame,
@@ -485,6 +487,12 @@ var grantFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 		return a.access.RequireMachine(ctx, p.ResourceID, permissions.MachinesWrite) == nil
 	}
 	return false
+})
+
+// instanceOwnerFrame reaches the instance Owners alone.
+var instanceOwnerFrame = perPerson(func(ctx context.Context, a liveAudience, _ struct{}) bool {
+	owner, err := a.access.IsInstanceOwner(ctx, actorID(ctx))
+	return err == nil && owner
 })
 
 var memberFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {

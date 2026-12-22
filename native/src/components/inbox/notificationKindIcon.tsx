@@ -27,6 +27,7 @@ import PackageCheck from "lucide-react-native/icons/package-check";
 import ShieldQuestion from "lucide-react-native/icons/shield-question-mark";
 import Sparkles from "lucide-react-native/icons/sparkles";
 import UserPlus from "lucide-react-native/icons/user-plus";
+import UserRoundCheck from "lucide-react-native/icons/user-round-check";
 import type { LucideIcon } from "lucide-react-native";
 
 import { NotificationKind } from "@nexul/client-core/notifications";
@@ -75,6 +76,7 @@ export const notificationKindIcon: Record<NotificationKind, LucideIcon> = {
   [NotificationKind.SecretsFound]: KeyRound,
   [NotificationKind.DocsMirrorFailed]: GitBranch,
   [NotificationKind.MailDropped]: MailX,
+  [NotificationKind.AccessReviewDue]: UserRoundCheck,
 };
 
 // The notices that carry a state draw their icon in its hue, the web's table; every other kind stays muted.

@@ -727,6 +727,11 @@ func (s *NotificationService) onBackupFailed(ctx context.Context, e backupFailed
 	return s.tellOwners(ctx, KindBackupFailed, notice{subjectType: SubjectBackups, subjectID: e.Name, subjectTitle: fmt.Sprintf("Backup %s failed: %s", e.Name, e.Error)})
 }
 
+// onAccessReviewDue reminds the instance Owners; every month shares one subject, so an unread notice is lifted, not doubled.
+func (s *NotificationService) onAccessReviewDue(ctx context.Context, _ accessReviewDueEvent) error {
+	return s.tellOwners(ctx, KindAccessReviewDue, notice{subjectType: SubjectAccessReview, subjectID: "access_review", subjectTitle: "This month's access review is due"})
+}
+
 // onRestoreChanged tells the instance Owners a restore replaced the database, or was refused; whoever asked is left
 // out, as for every notice, and a restore still being prepared tells nobody.
 func (s *NotificationService) onRestoreChanged(ctx context.Context, e restoreChangedEvent) error {

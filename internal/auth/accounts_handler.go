@@ -134,6 +134,58 @@ func (h *Handler) accessReviewCredentials(w http.ResponseWriter, r *http.Request
 	})
 }
 
+type accessReviewSignOffsPage struct {
+	Items      []AccessReviewSignOff `json:"items"`
+	Total      int                   `json:"total"`
+	HasMore    bool                  `json:"has_more"`
+	NextOffset int                   `json:"next_offset"`
+}
+
+// accessReviewSignOffs pages who signed off each access review and when, newest first, for the instance Owner.
+func (h *Handler) accessReviewSignOffs(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
+	limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
+	window := paging.Window{Offset: offset, Limit: limit}.Clamped()
+	items, total, err := h.svc.AccessReviewSignOffs(r.Context(), currentUserID(r), window)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	next := window.Offset + len(items)
+	httpx.WriteJSON(w, http.StatusOK, accessReviewSignOffsPage{Items: items, Total: total, HasMore: next < total, NextOffset: next})
+}
+
+func (h *Handler) signOffAccessReview(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, errReviewOnOwnDevice)
+	if !ok {
+		return
+	}
+	httpx.NoContent(w, h.svc.SignOffAccessReview(own))
+}
+
+type accessReviewReminderState struct {
+	On bool `json:"on"`
+}
+
+func (h *Handler) accessReviewReminder(w http.ResponseWriter, r *http.Request) {
+	on, err := h.svc.AccessReviewReminderOn(r.Context(), currentUserID(r))
+	httpx.Reply(w, http.StatusOK, accessReviewReminderState{On: on}, err)
+}
+
+func (h *Handler) setAccessReviewReminder(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, errReviewOnOwnDevice)
+	if !ok {
+		return
+	}
+	var req accessReviewReminderState
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.Reply(w, http.StatusOK, req, h.svc.SetAccessReviewReminder(own, req.On))
+}
+
 type accountResponse struct {
 	ID        string        `json:"id"`
 	Login     string        `json:"login"`

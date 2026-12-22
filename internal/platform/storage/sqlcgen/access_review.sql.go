@@ -11,6 +11,31 @@ import (
 	"strings"
 )
 
+const addAccessReviewReminder = `-- name: AddAccessReviewReminder :exec
+INSERT INTO access_review_reminder (id, sent_through) VALUES (1, ?) ON CONFLICT (id) DO NOTHING
+`
+
+// Turning it on again keeps the month already reminded of.
+func (q *Queries) AddAccessReviewReminder(ctx context.Context, sentThrough int64) error {
+	_, err := q.db.ExecContext(ctx, addAccessReviewReminder, sentThrough)
+	return err
+}
+
+const addAccessReviewSignOff = `-- name: AddAccessReviewSignOff :exec
+INSERT INTO access_review_sign_offs (id, user_id, signed_off_at) VALUES (?, ?, ?)
+`
+
+type AddAccessReviewSignOffParams struct {
+	ID          string
+	UserID      string
+	SignedOffAt int64
+}
+
+func (q *Queries) AddAccessReviewSignOff(ctx context.Context, arg AddAccessReviewSignOffParams) error {
+	_, err := q.db.ExecContext(ctx, addAccessReviewSignOff, arg.ID, arg.UserID, arg.SignedOffAt)
+	return err
+}
+
 const countAccessReviewPeople = `-- name: CountAccessReviewPeople :one
 SELECT COUNT(*) FROM users WHERE account_status != 'removed'
 `
@@ -20,6 +45,37 @@ func (q *Queries) CountAccessReviewPeople(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const countAccessReviewSignOffs = `-- name: CountAccessReviewSignOffs :one
+SELECT COUNT(*) FROM access_review_sign_offs
+`
+
+func (q *Queries) CountAccessReviewSignOffs(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAccessReviewSignOffs)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteAccessReviewReminder = `-- name: DeleteAccessReviewReminder :exec
+DELETE FROM access_review_reminder
+`
+
+func (q *Queries) DeleteAccessReviewReminder(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAccessReviewReminder)
+	return err
+}
+
+const getAccessReviewReminder = `-- name: GetAccessReviewReminder :one
+SELECT sent_through FROM access_review_reminder WHERE id = 1
+`
+
+func (q *Queries) GetAccessReviewReminder(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getAccessReviewReminder)
+	var sent_through int64
+	err := row.Scan(&sent_through)
+	return sent_through, err
 }
 
 const listAccessReviewCredentials = `-- name: ListAccessReviewCredentials :many
@@ -319,6 +375,54 @@ func (q *Queries) ListAccessReviewRoles(ctx context.Context, userIds []string) (
 	return items, nil
 }
 
+const listAccessReviewSignOffs = `-- name: ListAccessReviewSignOffs :many
+SELECT s.id, s.user_id, COALESCE(u.login, '') AS login, COALESCE(NULLIF(u.display_name, ''), u.name, '') AS name, s.signed_off_at
+FROM access_review_sign_offs s LEFT JOIN users u ON u.id = s.user_id
+ORDER BY s.signed_off_at DESC, s.id DESC LIMIT ? OFFSET ?
+`
+
+type ListAccessReviewSignOffsParams struct {
+	Limit  int64
+	Offset int64
+}
+
+type ListAccessReviewSignOffsRow struct {
+	ID          string
+	UserID      string
+	Login       string
+	Name        string
+	SignedOffAt int64
+}
+
+func (q *Queries) ListAccessReviewSignOffs(ctx context.Context, arg ListAccessReviewSignOffsParams) ([]ListAccessReviewSignOffsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAccessReviewSignOffs, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAccessReviewSignOffsRow
+	for rows.Next() {
+		var i ListAccessReviewSignOffsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Login,
+			&i.Name,
+			&i.SignedOffAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAccessReviewTokens = `-- name: ListAccessReviewTokens :many
 SELECT id, user_id, name, computer_id, oauth_client_id, project_ids, created_at, last_used_at
 FROM personal_access_tokens
@@ -387,4 +491,16 @@ func (q *Queries) ListAccessReviewTokens(ctx context.Context, arg ListAccessRevi
 		return nil, err
 	}
 	return items, nil
+}
+
+const markAccessReviewReminder = `-- name: MarkAccessReviewReminder :execrows
+UPDATE access_review_reminder SET sent_through = ?1 WHERE id = 1 AND sent_through < ?1
+`
+
+func (q *Queries) MarkAccessReviewReminder(ctx context.Context, through int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markAccessReviewReminder, through)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

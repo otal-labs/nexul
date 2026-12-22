@@ -29,6 +29,7 @@ var noticeProjects = []noticeSubject{
 	{workspace.SubjectMachine, ""},
 	{workspace.SubjectDestination, ""},
 	{workspace.SubjectBackups, ""},
+	{workspace.SubjectAccessReview, ""},
 	{workspace.SubjectApproval, ""},
 	{workspace.SubjectRunCaps, ""},
 	{workspace.SubjectConversation, ""},

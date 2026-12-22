@@ -86,3 +86,27 @@ FROM (
 ) AS c LEFT JOIN users u ON u.id = c.maker_id
 ORDER BY stale DESC, c.kind, c.created_at, c.id
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
+
+-- name: AddAccessReviewSignOff :exec
+INSERT INTO access_review_sign_offs (id, user_id, signed_off_at) VALUES (?, ?, ?);
+
+-- name: ListAccessReviewSignOffs :many
+SELECT s.id, s.user_id, COALESCE(u.login, '') AS login, COALESCE(NULLIF(u.display_name, ''), u.name, '') AS name, s.signed_off_at
+FROM access_review_sign_offs s LEFT JOIN users u ON u.id = s.user_id
+ORDER BY s.signed_off_at DESC, s.id DESC LIMIT ? OFFSET ?;
+
+-- name: CountAccessReviewSignOffs :one
+SELECT COUNT(*) FROM access_review_sign_offs;
+
+-- name: GetAccessReviewReminder :one
+SELECT sent_through FROM access_review_reminder WHERE id = 1;
+
+-- name: AddAccessReviewReminder :exec
+-- Turning it on again keeps the month already reminded of.
+INSERT INTO access_review_reminder (id, sent_through) VALUES (1, ?) ON CONFLICT (id) DO NOTHING;
+
+-- name: DeleteAccessReviewReminder :exec
+DELETE FROM access_review_reminder;
+
+-- name: MarkAccessReviewReminder :execrows
+UPDATE access_review_reminder SET sent_through = sqlc.arg(through) WHERE id = 1 AND sent_through < sqlc.arg(through);

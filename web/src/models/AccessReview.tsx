@@ -4,6 +4,23 @@ export const getAccessReviewKey = "getAccessReview";
 // Mirrors AccessReviewCredential (GET /api/auth/access-review/credentials), read by the instance Owner alone.
 export const getAccessReviewCredentialsKey = "getAccessReviewCredentials";
 
+// GET /api/auth/access-review/sign-offs, newest first, and GET /api/auth/access-review/reminder: the instance Owner's alone.
+export const getAccessReviewSignOffsKey = "getAccessReviewSignOffs";
+export const getAccessReviewReminderKey = "getAccessReviewReminder";
+
+export interface AccessReviewSignOff {
+  id: string;
+  signed_off_by: { id: string; login: string; name: string };
+  signed_off_at: string;
+}
+
+export interface AccessReviewSignOffsPage {
+  items: AccessReviewSignOff[];
+  total: number;
+  has_more: boolean;
+  next_offset: number;
+}
+
 export type AccessReviewCredentialKind =
   | "integration_token"
   | "automation_token"

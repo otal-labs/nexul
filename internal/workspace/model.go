@@ -340,6 +340,8 @@ const (
 	KindSecretsFound Kind = "secret_scan.found"
 	// KindAgentAsked tells a member another member's agent asked their Agent a question that waits on them (ADR 0302).
 	KindAgentAsked Kind = "chat.agent_asked"
+	// KindAccessReviewDue reminds the instance Owners of the monthly access review, once they turned the reminder on (ADR 0350).
+	KindAccessReviewDue Kind = "access_review.due"
 )
 
 // LiftsOnRepeat says a repeat while the row is unread lifts it to the top and pushes again; an edit kind stays collapsed,
@@ -389,6 +391,8 @@ const (
 	SubjectDocsMirror SubjectType = "docs_mirror"
 	// SubjectConversation opens a chat conversation; its id is the conversation's.
 	SubjectConversation SubjectType = "conversation"
+	// SubjectAccessReview opens Settings, Team, Review; its id is always access_review.
+	SubjectAccessReview SubjectType = "access_review"
 )
 
 // Notification's SubjectTitle is denormalized so the frontend renders the list without extra fetches.

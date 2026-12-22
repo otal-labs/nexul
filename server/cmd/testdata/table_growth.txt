@@ -1,6 +1,8 @@
 # How each table's growth ends (table_growth_test.go): "one" row for good; "one-per" row of the tables its key names;
 # "person": people write the rows and can remove them; "swept" by age, which the test proves; "deleted:<query>" by the
 # query that drops them; "kept": the server adds rows nobody asked for one by one and nothing removes them.
+access_review_reminder one # settings
+access_review_sign_offs person # an Owner makes each one; the record is kept on purpose
 allowlist person # someone adds each one and can delete or archive it
 attachments person # someone adds each one and can delete or archive it
 audit_chain_checkpoint one # where the purged part of the audit chain ends

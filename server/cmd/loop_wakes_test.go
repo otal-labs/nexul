@@ -27,6 +27,7 @@ func TestLoops_ACommitStartsThePassTheyWouldHaveSleptUntil(t *testing.T) {
 		"exports":            func(ctx context.Context, n next) { f.svc.exportsSvc.Run(ctx, n) },
 		"imports":            func(ctx context.Context, n next) { f.svc.importsSvc.Run(ctx, n) },
 		"ticket claims":      func(ctx context.Context, n next) { f.svc.ticketsSvc.RunClaimExpiry(ctx, n, quiet) },
+		"review reminder":    func(ctx context.Context, n next) { f.svc.authSvc.RunAccessReviewReminderLoop(ctx, n, quiet) },
 		"shipped digests":    func(ctx context.Context, n next) { f.svc.notifSvc.RunShippedDigestLoop(ctx, n, quiet) },
 	} {
 		t.Run(name, func(t *testing.T) {

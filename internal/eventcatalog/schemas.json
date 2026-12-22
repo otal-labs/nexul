@@ -47,6 +47,50 @@
       "user_id"
     ]
   },
+  "access_review.due": {
+    "type": "object",
+    "properties": {
+      "month": {
+        "type": "string",
+        "description": "The month, such as 2027-01."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A month started with the access review reminder on; sent once a month.",
+    "required": [
+      "month"
+    ]
+  },
+  "access_review.reminder_changed": {
+    "type": "object",
+    "properties": {
+      "on": {
+        "type": "boolean"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "An Owner turned the monthly access review reminder on or off.",
+    "required": [
+      "on"
+    ]
+  },
+  "access_review.signed_off": {
+    "type": "object",
+    "properties": {
+      "sign_off_id": {
+        "type": "string"
+      },
+      "user_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "An Owner signed off an access review.",
+    "required": [
+      "sign_off_id",
+      "user_id"
+    ]
+  },
   "account.admitted": {
     "type": "object",
     "properties": {
