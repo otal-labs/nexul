@@ -37,6 +37,8 @@ type publicLinks struct {
 	host string
 	// noFiles drops the page's attachments, as a share link shows none.
 	noFiles bool
+	// files, when set, collects the id of each of the page's files a link or an image points at.
+	files map[string]bool
 }
 
 // forDoc is l for one page, whose files its links point at.
@@ -47,6 +49,14 @@ func (l publicLinks) forDoc(docID string) publicLinks {
 
 // href is where raw points for a stranger, false when it must point nowhere.
 func (l publicLinks) href(raw string) (string, bool) {
+	to, ok := l.target(raw)
+	if id, file := strings.CutPrefix(to, l.prefix+l.docID+"/files/"); file && l.files != nil {
+		l.files[id] = true
+	}
+	return to, ok
+}
+
+func (l publicLinks) target(raw string) (string, bool) {
 	raw = strings.TrimSpace(raw)
 	if strings.HasPrefix(raw, "#") {
 		return raw, true
