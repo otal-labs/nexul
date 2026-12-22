@@ -369,6 +369,37 @@ func TestRelay_ASlowTopic_HoldsBackNoOther(t *testing.T) {
 	}
 }
 
+// Pull requests caught up when a repository is attached are published straight on the bus, on a topic the relay hands
+// rows over for as well. However many of them wait for a slow handler, the relay does not.
+func TestRelay_EventsPublishedStraightOnTheBus_HoldBackNoRow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var commits wake.Broadcast
+		bus, start := runOverBus(t, &memStore{rows: append(backlog("git.pr_merged", 300), outbox.Entry{ID: "chat-1", Topic: "chat.message.created"})}, &commits)
+		require.NoError(t, bus.Subscribe(t.Context(), "git.pr_merged", func(ctx context.Context, _ eventbus.Event) error {
+			select {
+			case <-time.After(10 * time.Second):
+			case <-ctx.Done():
+			}
+			return nil
+		}))
+		waited := time.Duration(-1)
+		began := time.Now()
+		require.NoError(t, bus.Subscribe(t.Context(), "chat.message.created", func(context.Context, eventbus.Event) error {
+			waited = time.Since(began)
+			return nil
+		}))
+		for range eventbus.SubscriberBuffer {
+			require.NoError(t, bus.Publish(t.Context(), "git.pr_merged", struct{}{}))
+		}
+
+		start()
+		time.Sleep(2 * time.Hour)
+		synctest.Wait()
+
+		assert.Zero(t, waited)
+	})
+}
+
 // Each subscriber gets its topic's events once and in the order they were committed, whatever the handlers take and
 // whenever rows come in.
 func TestRelay_EachSubscriberGetsItsTopicInCommitOrder(t *testing.T) {

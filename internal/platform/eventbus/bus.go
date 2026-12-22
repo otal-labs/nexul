@@ -14,8 +14,8 @@ var (
 	ErrDrainTimeout = errors.New("eventbus: drain timeout")
 )
 
-// SubscriberBuffer is how many events may wait for one subscriber before a publish to it blocks. The outbox relay has no
-// more rows of a topic than this in flight, so its publishes never do.
+// SubscriberBuffer is how many events may wait for one subscriber before a publish to it blocks, counted apart for those
+// the outbox relay hands over. It has no more rows of a topic than this in flight, so its publishes never do.
 const SubscriberBuffer = 256
 
 // Event is the envelope every message carries. ID and TraceID

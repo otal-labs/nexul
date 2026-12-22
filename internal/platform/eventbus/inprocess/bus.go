@@ -126,7 +126,7 @@ func (b *Bus) publish(ctx context.Context, ev eventbus.Event, settled func(error
 
 	ack := settleAll(len(subs), settled)
 	for i, s := range subs {
-		if err := b.deliver(ctx, s, delivery{ev: ev, ack: ack}); err != nil {
+		if err := b.deliver(ctx, s, &delivery{ev: ev, ack: ack}); err != nil {
 			for range subs[i:] {
 				ack.done(err)
 			}
@@ -271,10 +271,11 @@ func (b *Bus) addSubscriber(topic, consumer string, h eventbus.Handler, cfg subs
 	b.wg.Add(1)
 	return &subscriber{
 		topic: topic, consumer: consumer,
-		ch:    make(chan delivery, eventbus.SubscriberBuffer),
-		stop:  make(chan struct{}),
-		chain: b.buildChain(h, consumer, cfg),
-		bus:   b,
+		ch:      make(chan *delivery, eventbus.SubscriberBuffer),
+		relayed: make(chan *delivery, eventbus.SubscriberBuffer),
+		stop:    make(chan struct{}),
+		chain:   b.buildChain(h, consumer, cfg),
+		bus:     b,
 	}
 }
 
@@ -323,10 +324,14 @@ func (b *Bus) buildEvent(ctx context.Context, topic string, payload any) (eventb
 
 // deliver sends ev to one subscriber, honoring ctx cancellation and the
 // subscriber's stop signal so a concurrent Close never deadlocks a publish.
-func (b *Bus) deliver(ctx context.Context, s *subscriber, d delivery) error {
+func (b *Bus) deliver(ctx context.Context, s *subscriber, d *delivery) error {
 	s.waiting.Add(1)
+	buffer := s.ch
+	if d.ack != nil {
+		buffer = s.relayed
+	}
 	select {
-	case s.ch <- d:
+	case buffer <- d:
 		return nil
 	case <-ctx.Done():
 		s.waiting.Add(-1)

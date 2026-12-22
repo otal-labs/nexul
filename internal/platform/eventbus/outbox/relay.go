@@ -43,9 +43,7 @@ type Relay struct {
 }
 
 // laneSize is how many rows of one topic may be in flight. Each subscriber takes one topic, so none is handed more rows
-// than it buffers, and a publish does not wait for a slow one while other topics' rows stand behind it. A few events
-// share that buffer without going through the outbox: gitprovider's pr_merged and pr_closed caught up when a repository
-// is attached, secretref's token_rejected, and a replay whose row is gone. Enough of those can still make one wait.
+// than it buffers for the relay, and a publish never waits for a slow one while other topics' rows stand behind it.
 const laneSize = eventbus.SubscriberBuffer
 
 // stuckAfter is how long a lane stays full before the log says which handler it waits on.
