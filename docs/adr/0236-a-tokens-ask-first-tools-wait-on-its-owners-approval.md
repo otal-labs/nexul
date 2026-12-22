@@ -49,13 +49,15 @@ approval lets one identical call run, once; a denied one fails the call with the
   computer as well as on someone else's (ADR 0210, ADR 0228). An @Agent turn a held call's message starts (a chat post,
   a test report's text, or a doc feedback report, which post to a ticket's thread as the caller) opens the same way, and a scheduled @Agent
   post, which a loop would send later with no list, is refused for a gated token. A list only grows along a chain.
+  An automation's calls carry the list of the event it was last handed, on its own token or a host's, so a run its
+  `runPlay` queues is held too. The event log it reads is the outbox, so the list was there already. It stays until the
+  automation's next event rather than its run's end: a call the handler did not wait for arrives on a connection of its
+  own, after the run reported.
 - **What the chain does not cover**, each failing toward a run with no extra asks rather than an ask that hangs:
   - Moments from outside Nexul carry no list: a pull request's failed check or requested change, a container crash, an
     error rate. A gated agent with push rights can therefore wake Fix PR with AI on code and text it wrote.
   - A schedule sweep carries none, since no call sets it off.
   - Dead letters store no list, so a person's replay of one (always asked for a gated token) runs unheld.
-  - An automation reacting to a held call's event acts on its own token with no list, so a `runPlay` it calls queues an
-    unheld run (follow-up NEXUL-263).
   - A restart revokes every run token (ADR 0228), so a held run is cut off from Nexul until its next turn mints a new
     one; it fails closed.
 - **A token has at most 5 calls waiting.** Past that a call is refused, saying why, until one is answered or expires,

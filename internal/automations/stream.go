@@ -14,6 +14,8 @@ type LogEvent struct {
 	CreatedAt time.Time
 	// Audience are the only people the event is about something they could read, for one that names them; never sent.
 	Audience []string
+	// HeldTo are the ask-first tools of the call that wrote the event; the automation's calls about it are held to them.
+	HeldTo []string
 }
 
 // Cursor is a log position, the event it stands on; zero means "from the beginning". Only the log orders two of them, by

@@ -26,7 +26,7 @@ func (q *Queries) LatestOutboxPosition(ctx context.Context) (LatestOutboxPositio
 }
 
 const listOutboxAfterCursor = `-- name: ListOutboxAfterCursor :many
-SELECT id, topic, payload, created_at FROM outbox
+SELECT id, topic, payload, created_at, held_to FROM outbox
 WHERE topic IN (SELECT value FROM json_each(?1))
   AND rowid > COALESCE((SELECT c.rowid FROM outbox AS c WHERE c.id = ?2), (SELECT MAX(c.rowid) FROM outbox AS c WHERE c.created_at <= ?3), 0)
 ORDER BY rowid LIMIT ?4
@@ -44,6 +44,7 @@ type ListOutboxAfterCursorRow struct {
 	Topic     string
 	Payload   []byte
 	CreatedAt int64
+	HeldTo    string
 }
 
 // rowid is the order rows committed in. An id is minted before its write waits its turn, and the clock can step back, so neither
@@ -67,6 +68,7 @@ func (q *Queries) ListOutboxAfterCursor(ctx context.Context, arg ListOutboxAfter
 			&i.Topic,
 			&i.Payload,
 			&i.CreatedAt,
+			&i.HeldTo,
 		); err != nil {
 			return nil, err
 		}

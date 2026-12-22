@@ -18,11 +18,13 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/automations"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/testutil"
 	"github.com/otal-labs/nexul/internal/platform/hostcred"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -46,6 +48,8 @@ type recordingConns struct {
 func (c *recordingConns) SkipBacklog(ctx context.Context, automationID string) error {
 	return c.next.SkipBacklog(ctx, automationID)
 }
+
+func (c *recordingConns) HeldTo(automationID string) []string { return c.next.HeldTo(automationID) }
 
 func (c *recordingConns) Disconnect(automationID, reason string) {
 	c.mu.Lock()
@@ -922,4 +926,50 @@ func (f *hostsFixture) hostMachine(t *testing.T, name string) string {
 	host, err := f.store.AutomationHosts.GetHostByName(t.Context(), name)
 	require.NoError(t, err)
 	return host.Machine
+}
+
+// TestRequireAutomation_CallsAreHeldToTheEventTheyReactTo: a call made while an event is handled carries the ask-first
+// list of the token whose call wrote it, on the automation's own token and on a host's alike, until the next event.
+func TestRequireAutomation_CallsAreHeldToTheEventTheyReactTo(t *testing.T) {
+	f := newHostsFixture(t)
+	f.svc.SetGateway(func(string, string, []string) bool { return true }, nil)
+	created, own, err := f.svc.Create(adminCtx(), "admin", "ws-1", "Notes", []string{"tickets:read"})
+	require.NoError(t, err)
+	_, err = f.svc.SetEnabled(adminCtx(), "admin", created.ID, true)
+	require.NoError(t, err)
+	_, credential := f.enroll(t, automations.InstanceHostName)
+	host := f.tokenFor(t, credential, created.ID)
+
+	heldTo := func(token string) []string {
+		var held []string
+		h := f.svc.RequireAutomation(fellThroughUserAuth, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { held = eventbus.HeldTo(r.Context()) }))
+		r := httptest.NewRequest(http.MethodPost, "/api/plays/queue", nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		return held
+	}
+	conn := dialAnnounce(t, "ws"+strings.TrimPrefix(f.srv.URL, "http")+"/ws/automations?token="+host, automations.Frame{Subscriptions: []string{"ticket.created"}})
+	assert.Empty(t, heldTo(own), "nothing handled yet")
+
+	deliver := func(id, held string) automations.Frame {
+		_, err := f.db.Exec(`INSERT INTO outbox (id, topic, payload, created_at, published, held_to) VALUES (?, 'ticket.created', '{}', ?, 0, ?)`, id, time.Now().Unix(), held)
+		require.NoError(t, err)
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		var ev automations.Frame
+		require.NoError(t, wsjson.Read(ctx, conn, &ev))
+		require.Equal(t, id, ev.EventID)
+		return ev
+	}
+	ev := deliver("ev-held", "stack_deploy,project:p-1")
+	want := []string{"project:p-1", "stack_deploy"}
+	assert.Equal(t, want, heldTo(own))
+	assert.Equal(t, want, heldTo(host))
+
+	require.NoError(t, wsjson.Write(t.Context(), conn, automations.Frame{Type: automations.FrameRunFinished, RunID: ev.RunID, Outcome: automations.OutcomeSuccess}))
+	assert.Equal(t, want, heldTo(own), "a call the handler did not wait for can land after it reports, on a connection of its own")
+
+	deliver("ev-free", "")
+	assert.Empty(t, heldTo(own))
+	assert.Empty(t, heldTo(host))
 }

@@ -67,6 +67,9 @@ type DialinHandler struct {
 
 	mu    sync.Mutex
 	conns map[string]*automationConn
+	// held is what each automation's calls are held to: its last event's list. It outlives the run and its connection, since
+	// a call the handler did not wait for arrives on its own, after the report; the next event replaces it.
+	held map[string][]string
 }
 
 // NewDialinHandler wires the server-side automations dial-in handler.
@@ -98,7 +101,7 @@ func NewDialinHandler(svc *Service, cfg DialinConfig) *DialinHandler {
 	if cfg.Secrets == nil {
 		cfg.Secrets = NoopSecretsProvider{}
 	}
-	return &DialinHandler{log: cfg.Logger, svc: svc, cfg: cfg, conns: make(map[string]*automationConn)}
+	return &DialinHandler{log: cfg.Logger, svc: svc, cfg: cfg, conns: make(map[string]*automationConn), held: make(map[string][]string)}
 }
 
 // automationConn is one live dial-in connection: at most one run in flight, so delivery is strictly sequential.
@@ -136,6 +139,22 @@ func (h *DialinHandler) Disconnect(automationID, reason string) {
 	}
 	h.log.Info("automation connection force-closed", "automation_id", automationID, "reason", reason)
 	_ = c.ws.CloseNow() //nolint:errcheck // force-closing: the read loop sees the close and ends the connection
+}
+
+// HeldTo is the ask-first list of the event the automation was last handed.
+func (h *DialinHandler) HeldTo(automationID string) []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.held[automationID]
+}
+
+func (h *DialinHandler) hold(automationID string, tools []string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.held, automationID)
+	if len(tools) > 0 {
+		h.held[automationID] = tools
+	}
 }
 
 // CloseAll drops every live connection, e.g. on server shutdown.
@@ -585,6 +604,7 @@ func (h *DialinHandler) deliverOne(ctx context.Context, c *automationConn, ev Lo
 		done:       done,
 	}
 	c.setActive(a)
+	h.hold(c.id, ev.HeldTo)
 	frame := Frame{Type: FrameEvent, RunID: a.id, EventID: ev.ID, Topic: ev.Topic, Payload: ev.Payload, Steps: steps}
 	if err := h.sendFrame(ctx, c, frame); err != nil {
 		h.log.Warn("event send failed", "automation_id", c.id, "error", err)

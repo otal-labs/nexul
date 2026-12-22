@@ -509,6 +509,8 @@ func (f *fakeConnRegistry) Disconnect(automationID, reason string) {
 	f.reasons = append(f.reasons, reason)
 }
 
+func (f *fakeConnRegistry) HeldTo(string) []string { return nil }
+
 func (f *fakeConnRegistry) SkipBacklog(context.Context, string) error {
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 )
@@ -58,6 +59,9 @@ func (s *Service) RequireAutomation(userAuth func(http.Handler) http.Handler, ne
 			Automation: &identity.AutomationRef{ID: a.ID, Name: a.Name, WorkspaceID: a.WorkspaceID},
 			Scopes:     a.Scopes,
 		})
+		if s.conns != nil {
+			ctx = eventbus.WithHeldTo(ctx, s.conns.HeldTo(a.ID))
+		}
 		r = r.WithContext(ctx)
 		next.ServeHTTP(w, r)
 	})
