@@ -350,9 +350,10 @@ func (s *Service) MemberRoleName(ctx context.Context, workspaceID, userID string
 	return name, nil
 }
 
-// MemberPermissions returns an empty list, not an error, for an unresolvable member.
+// MemberPermissions returns an empty list, not an error, for an unresolvable member. An instance action is in it only
+// when they hold it at instance level: being Owner of a workspace doesn't give it (ADR 0151).
 func (s *Service) MemberPermissions(ctx context.Context, workspaceID, userID string) []string {
-	return s.wsPerms.WorkspacePermissions(ctx, userID, workspaceID)
+	return s.wsPerms.GrantablePermissions(ctx, userID, workspaceID)
 }
 
 // MyAccess is userID's own access in workspaceID: their roles, what they hold outside any project, and each project
