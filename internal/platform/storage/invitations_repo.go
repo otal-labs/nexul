@@ -146,7 +146,8 @@ func (r *InvitationsRepo) List(ctx context.Context, actorID string, now time.Tim
 		if err != nil {
 			return fmt.Errorf("list invitations: %w", err)
 		}
-		for _, row := range rows {
+		for _, listed := range rows {
+			row := listed.Invitation
 			if row.RedeemedAt.Valid {
 				continue
 			}
@@ -166,6 +167,7 @@ func (r *InvitationsRepo) List(ctx context.Context, actorID string, now time.Tim
 				}
 				continue
 			}
+			invitation.CreatorInactive = listed.CreatorInactive
 			invitations = append(invitations, invitation)
 		}
 		return nil

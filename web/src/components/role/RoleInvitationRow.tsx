@@ -54,6 +54,7 @@ export const RoleInvitationRow = ({ invitation, workspaceId, openName, inviter, 
               </span>
             )}
           </span>
+          {invitation.stopped && <span className="block text-xs text-pretty text-warning">Stopped: {invitation.stopped}</span>}
         </span>
         <span className="flex [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100 [@media(hover:hover)]:has-data-[state=open]:opacity-100">
           <RowActionsMenu subject={`Invite link, ${when}, by ${inviter}`} actions={[{ label: "Revoke link", destructive: true, permission: "members:write", verb: "revoke invitations", onSelect: () => void revoke() }]} />

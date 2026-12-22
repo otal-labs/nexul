@@ -23,7 +23,7 @@ FROM invitations i
 WHERE i.id = ? AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = i.invited_by AND u.account_status <> 'active');
 
 -- name: ListManageableInvitationHeaders :many
-SELECT i.id, i.token_hash, i.invited_by, i.created_at, i.expires_at, i.redeemed_at, i.redeemed_by
+SELECT sqlc.embed(i), EXISTS (SELECT 1 FROM users u WHERE u.id = i.invited_by AND u.account_status <> 'active') AS creator_inactive
 FROM invitations i
 WHERE i.redeemed_at IS NULL
   AND i.expires_at > ?

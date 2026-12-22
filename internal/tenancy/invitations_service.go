@@ -236,7 +236,7 @@ func (s *InvitationService) mailCreated(ctx context.Context, actorID string, cre
 }
 
 // Send mails an open invitation's link to one address. The caller proves they hold the link with its token, since only
-// its hash is kept, and must be someone who may manage the invitation.
+// its hash is kept, and must be someone who may manage the invitation, who is told why a link that admits nobody does not.
 func (s *InvitationService) Send(ctx context.Context, actorID, invitationID, rawToken, to string) error {
 	if s.mailer == nil {
 		return fmt.Errorf("%w: this server cannot send mail", apperrs.ErrInvalid)
@@ -250,19 +250,27 @@ func (s *InvitationService) Send(ctx context.Context, actorID, invitationID, raw
 		return invalidInvitation()
 	}
 	now := s.now().UTC()
+	mine, err := s.repo.List(ctx, strings.TrimSpace(actorID), now)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(mine, func(i *Invitation) bool { return i.ID == invitationID })
+	if i < 0 {
+		return fmt.Errorf("%w: invitation %s", apperrs.ErrNotFound, invitationID)
+	}
+	stopped, err := s.whyStopped(ctx, mine[i])
+	if err != nil {
+		return err
+	}
+	if stopped != "" {
+		return fmt.Errorf("%w: this link lets nobody in right now: %s", apperrs.ErrConflict, stopped)
+	}
 	invitation, err := s.byToken(ctx, tokenHash)
 	if err != nil {
 		return invalidInvitationIfNeeded(err)
 	}
 	if invitation.ID != invitationID {
 		return invalidInvitation()
-	}
-	mine, err := s.repo.List(ctx, strings.TrimSpace(actorID), now)
-	if err != nil {
-		return err
-	}
-	if !slices.ContainsFunc(mine, func(i *Invitation) bool { return i.ID == invitationID }) {
-		return fmt.Errorf("%w: invitation %s", apperrs.ErrNotFound, invitationID)
 	}
 	if err := s.repo.ClaimMail(ctx, invitation.ID, InvitationMailLimit); err != nil {
 		return err
@@ -274,6 +282,25 @@ func (s *InvitationService) Send(ctx context.Context, actorID, invitationID, raw
 		Text: "You have been invited to " + name + ".\n\nAccept the invitation: " + link + "\n\nThe link works once and expires on " +
 			invitation.ExpiresAt.UTC().Format("2 January 2006 at 15:04 UTC") + ". If you did not expect it, ignore this mail.\n",
 	})
+}
+
+// whyStopped is why an open link admits nobody right now, for the people who manage it; empty while it works. Someone
+// opening the link is told only that it is gone.
+func (s *InvitationService) whyStopped(ctx context.Context, invitation *Invitation) (string, error) {
+	if invitation.CreatorInactive {
+		return "the account that made it is not active", nil
+	}
+	err := s.requireHeldInstanceAreas(ctx, invitation.InvitedBy, invitation.Grants)
+	if err == nil {
+		return "", nil
+	}
+	if lacks, ok := errors.AsType[permissions.NotHeldError](err); ok {
+		return fmt.Sprintf("whoever made it no longer holds %s, which its roles give", strings.ReplaceAll(lacks.Missing.String(), ",", ", ")), nil
+	}
+	if errors.Is(err, apperrs.ErrForbidden) {
+		return "whoever made it no longer holds everything its roles give", nil
+	}
+	return "", err
 }
 
 // InvitationMailLimit is how many times one link may be mailed, so a link cannot be sent to any number of addresses.
@@ -304,6 +331,11 @@ func (s *InvitationService) List(ctx context.Context, actorID string) (*Invitati
 	open, err := s.repo.List(ctx, actorID, now)
 	if err != nil {
 		return nil, err
+	}
+	for _, invitation := range open {
+		if invitation.Stopped, err = s.whyStopped(ctx, invitation); err != nil {
+			return nil, err
+		}
 	}
 	accepted, ended, err := s.repo.History(ctx, actorID, now.Add(-InvitationHistory), now)
 	if err != nil {

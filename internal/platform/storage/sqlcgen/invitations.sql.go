@@ -534,7 +534,7 @@ func (q *Queries) ListInvitationRoleProjects(ctx context.Context, roleIds interf
 }
 
 const listManageableInvitationHeaders = `-- name: ListManageableInvitationHeaders :many
-SELECT i.id, i.token_hash, i.invited_by, i.created_at, i.expires_at, i.redeemed_at, i.redeemed_by
+SELECT i.id, i.token_hash, i.invited_by, i.created_at, i.expires_at, i.redeemed_at, i.redeemed_by, EXISTS (SELECT 1 FROM users u WHERE u.id = i.invited_by AND u.account_status <> 'active') AS creator_inactive
 FROM invitations i
 WHERE i.redeemed_at IS NULL
   AND i.expires_at > ?
@@ -561,23 +561,29 @@ type ListManageableInvitationHeadersParams struct {
 	Limit     int64
 }
 
-func (q *Queries) ListManageableInvitationHeaders(ctx context.Context, arg ListManageableInvitationHeadersParams) ([]Invitation, error) {
+type ListManageableInvitationHeadersRow struct {
+	Invitation      Invitation
+	CreatorInactive bool
+}
+
+func (q *Queries) ListManageableInvitationHeaders(ctx context.Context, arg ListManageableInvitationHeadersParams) ([]ListManageableInvitationHeadersRow, error) {
 	rows, err := q.db.QueryContext(ctx, listManageableInvitationHeaders, arg.ExpiresAt, arg.UserID, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Invitation
+	var items []ListManageableInvitationHeadersRow
 	for rows.Next() {
-		var i Invitation
+		var i ListManageableInvitationHeadersRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.TokenHash,
-			&i.InvitedBy,
-			&i.CreatedAt,
-			&i.ExpiresAt,
-			&i.RedeemedAt,
-			&i.RedeemedBy,
+			&i.Invitation.ID,
+			&i.Invitation.TokenHash,
+			&i.Invitation.InvitedBy,
+			&i.Invitation.CreatedAt,
+			&i.Invitation.ExpiresAt,
+			&i.Invitation.RedeemedAt,
+			&i.Invitation.RedeemedBy,
+			&i.CreatorInactive,
 		); err != nil {
 			return nil, err
 		}

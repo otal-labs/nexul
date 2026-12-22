@@ -18,4 +18,9 @@ describe("InvitationRow", () => {
     await user.click(screen.getByRole("button", { name: "Confirm" }));
     expect(onRevoke).toHaveBeenCalledWith("inv-12345678");
   });
+
+  it("says why a link that lets nobody in right now is stopped", () => {
+    render(<InvitationRow inviter="Alice" invitation={{ id: "inv-1", invited_by: "owner-1", created_at: "2026-09-20T00:00:00Z", expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(), grants: [], stopped: "the account that made it is not active" }} onRevoke={vi.fn()} disabled={false} />);
+    expect(screen.getByText("Stopped: the account that made it is not active")).toBeInTheDocument();
+  });
 });

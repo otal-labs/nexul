@@ -58,8 +58,17 @@ func RequireHeld(grant, held Set) error {
 	if len(missing) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%w: you can only grant permissions you hold yourself; you lack %s", apperrs.ErrForbidden, missing)
+	return NotHeldError{Missing: missing}
 }
+
+// NotHeldError is RequireHeld's refusal, with the actions the giver does not hold.
+type NotHeldError struct{ Missing Set }
+
+func (e NotHeldError) Error() string {
+	return fmt.Sprintf("%s: you can only grant permissions you hold yourself; you lack %s", apperrs.ErrForbidden, e.Missing)
+}
+
+func (e NotHeldError) Unwrap() error { return apperrs.ErrForbidden }
 
 // DocReach is what a doc list filters by in SQL: the projects an action holds in, and the folders and docs that turn it.
 type DocReach struct {

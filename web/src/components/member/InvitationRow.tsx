@@ -23,6 +23,7 @@ export const InvitationRow = ({ invitation, inviter, onRevoke, disabled }: Invit
     <div className="min-w-0 flex-1">
       <p className="truncate text-sm font-medium" title={invitationLinkLabel(invitation)}>{invitationLinkLabel(invitation)}</p>
       <p className="truncate text-xs text-muted-foreground">by {inviter} · {expiresLabel(invitation.expires_at)}</p>
+      {invitation.stopped && <p className="text-xs text-pretty text-warning">Stopped: {invitation.stopped}</p>}
     </div>
     <ConfirmDestroyButton gate={{ permission: "members:write", verb: "revoke invitations" }} icon={Link2Off} idleLabel="Revoke invitation" onConfirm={() => onRevoke(invitation.id)} disabled={disabled} />
   </li>

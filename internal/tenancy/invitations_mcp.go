@@ -35,6 +35,7 @@ type invitationResult struct {
 	RedeemedAt *time.Time              `json:"redeemed_at,omitempty"`
 	RedeemedBy string                  `json:"redeemed_by,omitempty"`
 	Grants     []invitationGrantResult `json:"grants"`
+	Stopped    string                  `json:"stopped,omitempty"`
 }
 
 type invitationGrantResult struct {
@@ -145,7 +146,7 @@ func (l *InvitationList) inState(state string) ([]*Invitation, error) {
 
 func toInvitationResult(inv *Invitation) invitationResult {
 	out := invitationResult{ID: inv.ID, InvitedBy: inv.InvitedBy, CreatedAt: inv.CreatedAt, ExpiresAt: inv.ExpiresAt, RedeemedAt: inv.RedeemedAt,
-		RedeemedBy: inv.RedeemedBy, Grants: make([]invitationGrantResult, len(inv.Grants))}
+		RedeemedBy: inv.RedeemedBy, Stopped: inv.Stopped, Grants: make([]invitationGrantResult, len(inv.Grants))}
 	for i, g := range inv.Grants {
 		roles := g.Roles
 		if roles == nil {
