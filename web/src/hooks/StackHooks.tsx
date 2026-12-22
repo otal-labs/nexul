@@ -1,9 +1,9 @@
-import { queryOptions, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "sonner";
 
 import type { Runbook } from "@nexul/client-core/deployStates";
-import type { CatalogEntry } from "@nexul/client-core/catalog";
+import type { CatalogFilter, CatalogPage } from "@nexul/client-core/catalog";
 import { latestDeploy } from "@nexul/client-core/deployLog";
 import { deployPagePath, latestDeployPath, nextDeployOffset, type DeployPage } from "@nexul/client-core/deployPages";
 import { requires } from "@nexul/client-core/requires";
@@ -41,13 +41,18 @@ export const stacksQuery = (projectId?: string) =>
 
 export const useFetchStacks = (projectId?: string) => useQuery(stacksQuery(projectId));
 
-// Under getStacksKey, so whatever refetches the stack lists refetches the catalog too.
-export const useFetchCatalog = () => {
+// Filtered and paged by the server. Under getStacksKey, so whatever refetches the stack lists refetches the catalog too.
+export const useFetchCatalog = ({ query, projectId, health, failing }: CatalogFilter) => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
-  return useQuery({
-    queryKey: [getStacksKey, "catalog", workspaceId],
-    queryFn: async () => (await api.get<CatalogEntry[]>("/api/stacks/catalog", { params: { workspace_id: workspaceId } })).data,
+  const params = { workspace_id: workspaceId, project_id: projectId, q: query.trim(), health, failing };
+  return useInfiniteQuery({
+    queryKey: [getStacksKey, "catalog", params],
+    queryFn: async ({ pageParam, signal }) =>
+      (await api.get<CatalogPage>("/api/stacks/catalog", { params: { ...params, limit: 50, offset: pageParam }, signal })).data,
+    initialPageParam: 0,
+    getNextPageParam: (_last, pages) => nextDeployOffset(pages),
     enabled: !!workspaceId,
+    placeholderData: keepPreviousData,
   });
 };
 
@@ -295,6 +300,8 @@ export const stackFollower: LiveFollower = {
       predicate: (query) => query.queryKey[2] === "ownership" && !!(query.state.data as OwnershipView | undefined)?.roles?.length,
     }),
   ),
+  // An open catalog shows the rule the stack started failing.
+  "stack.rule_failing": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStacksKey, "catalog"] }),
   // A stack's rule can hide it or its deploys from whom it names, so its lists and its own reads refetch; a machine's
   // rule does the same to the instance's stacks on it.
   "access.grant.changed": ({ resource_type, resource_id }: { resource_type: string; resource_id: string }, { client }) => {

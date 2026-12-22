@@ -13,6 +13,22 @@ export const SCORECARD_RULE_LABEL: Record<ScorecardRule, string> = {
   status_page: "Status page",
 };
 
+// The rules a stack passes by its own settings, which a campaign can file tickets for; backups cover every stack at once.
+export const CAMPAIGN_RULES: ScorecardRule[] = SCORECARD_RULES.filter((rule) => rule !== "backups");
+
+// A project's campaign for one rule: while enabled, each stack failing it gets a ticket. play is empty for a play the
+// viewer can't see, or one that no longer runs on the project's tickets.
+export interface Campaign {
+  rule: ScorecardRule;
+  play_id: string;
+  play: string;
+  enabled: boolean;
+  // failing counts the project's stacks the viewer reads that fail the rule; left_out those of them that get no ticket,
+  // since someone who reads the project's tickets can't open them.
+  failing: number;
+  left_out: number;
+}
+
 export type CatalogHealth = "ok" | "degraded" | "down";
 
 export const CATALOG_HEALTH_LABEL: Record<CatalogHealth, string> = { ok: "Up", degraded: "Degraded", down: "Down" };
@@ -39,7 +55,14 @@ export interface CatalogFilter {
   failing: ScorecardRule | "";
 }
 
-// The rows a filter keeps: the text matches the stack's name, owner or repository; the other filters match exactly.
+// One window of GET /api/stacks/catalog: total counts every stack the filter keeps, passing those of them that pass every rule.
+export interface CatalogPage {
+  items: CatalogEntry[];
+  total: number;
+  passing: number;
+}
+
+// The rows a filter keeps, for the phone, which reads the whole catalog: the text matches the stack's name, owner or repository; the other filters match exactly.
 export const filterCatalog = (entries: CatalogEntry[], filter: CatalogFilter): CatalogEntry[] => {
   const query = filter.query.trim().toLowerCase();
   return entries.filter((entry) => {

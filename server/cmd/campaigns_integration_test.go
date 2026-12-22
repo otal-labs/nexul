@@ -1,0 +1,168 @@
+package main
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/deploy"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/tickets"
+)
+
+// TestCampaigns_FileOneTicketPerFailingStackWhileSwitchedOn walks a campaign through the wired services: who may switch
+// it, which plays it may name, and that a stack has one open ticket for a rule however often the campaign runs.
+func TestCampaigns_FileOneTicketPerFailingStackWhileSwitchedOn(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	d := f.svc.deploySvc
+	openStacksToTicketReaders(t, f)
+	_, err := f.db.Exec(`INSERT INTO stacks (id, project_id, name, slug, machine, strategy, created_at, updated_at) VALUES ('s-two', ?, 'worker', 'worker', 'm1', 'run', 1, 1);
+		INSERT INTO plays (id, workspace_id, label, type, instructions, enabled, created_at, updated_at) VALUES
+			('p-fix', 'workspace-default', 'Add a runbook', 'ticket', 'x', 1, 1, 1), ('p-doc', 'workspace-default', 'Tidy', 'doc', 'x', 1, 1, 1)`, pGeneral)
+	require.NoError(t, err)
+	require.NoError(t, d.LookAtScorecards(t.Context(), deploy.ScorecardScope{}))
+	set := func(user string, rule deploy.ScorecardRule, play string, enabled bool) ([]deploy.Campaign, error) {
+		return d.SetCampaign(as(user), pGeneral, rule, deploy.CampaignChange{PlayID: &play, Enabled: &enabled})
+	}
+	before := len(projectTickets(t, f))
+	filed := func() []*tickets.Ticket { return projectTickets(t, f)[before:] }
+	event := func(topic string, payload any) eventbus.Event {
+		raw, err := json.Marshal(payload)
+		require.NoError(t, err)
+		return eventbus.Event{Topic: topic, Payload: raw}
+	}
+	changed := event(deploy.TopicCampaignChanged, deploy.CampaignChangedEvent{ProjectID: pGeneral, Rule: deploy.RuleRunbook, Enabled: true})
+
+	for _, user := range []string{uReader, uWriter} {
+		_, err = set(user, deploy.RuleRunbook, "p-fix", true)
+		require.ErrorIs(t, err, apperrs.ErrForbidden, "%s can't both change stacks and write tickets", user)
+	}
+	_, err = d.Campaigns(as(uOutsider), pGeneral)
+	require.Error(t, err)
+	for _, bad := range []deploy.Campaign{{Rule: deploy.RuleBackups}, {Rule: "tests"}, {Rule: deploy.RuleOwner, PlayID: "p-doc"}} {
+		_, err = set(uOwner, bad.Rule, bad.PlayID, true)
+		require.ErrorIs(t, err, apperrs.ErrInvalid, "%+v", bad)
+	}
+	require.NoError(t, d.HandleCampaignChanged(t.Context(), changed))
+	assert.Empty(t, filed(), "a project has no campaign until someone switches one on")
+
+	list, err := set(uOwner, deploy.RuleRunbook, "p-fix", true)
+	require.NoError(t, err)
+	assert.Contains(t, list, deploy.Campaign{Rule: deploy.RuleRunbook, PlayID: "p-fix", Play: "Add a runbook", Enabled: true, Failing: 2})
+	require.NoError(t, d.HandleCampaignChanged(t.Context(), changed))
+	require.NoError(t, d.HandleCampaignChanged(t.Context(), changed))
+	require.Len(t, filed(), 2, "one per failing stack, however often it runs")
+	first := filed()[0]
+	assert.Contains(t, first.Title, "has no runbook")
+	assert.Contains(t, first.Body, "run the play `Add a runbook` on this ticket. Nothing has started it.")
+	assert.Empty(t, first.Reporter.Login, "filed by the instance, whose tickets start no auto play")
+
+	_, err = f.db.Exec(`UPDATE tickets SET status = 'done' WHERE id = ?`, first.ID)
+	require.NoError(t, err)
+	stackOf := func(ticketID string) (id string) {
+		require.NoError(t, f.db.QueryRow(`SELECT stack_id FROM scorecard_campaign_tickets WHERE ticket_id = ?`, ticketID).Scan(&id))
+		return id
+	}
+	again := event(deploy.TopicRuleFailing, deploy.RuleFailingEvent{ProjectID: pGeneral, StackID: stackOf(first.ID), Rule: deploy.RuleRunbook})
+	require.NoError(t, d.HandleRuleFailing(t.Context(), again))
+	require.Len(t, filed(), 3, "the rule failed again after its ticket was done")
+
+	_, err = set(uOwner, deploy.RuleRunbook, "", false)
+	require.NoError(t, err)
+	_, err = f.db.Exec(`UPDATE tickets SET status = 'done' WHERE project_id = ?`, pGeneral)
+	require.NoError(t, err)
+	require.NoError(t, d.HandleRuleFailing(t.Context(), again))
+	assert.Len(t, filed(), 3, "switched off it files no more, and the filed ones stay")
+}
+
+// TestCampaigns_LeaveOutAStackSomeTicketReaderCannotOpen: a ticket names its stack to everyone who reads the project's
+// tickets, so a stack hidden from one of them gets none, whoever switched the campaign on and whenever it fails.
+func TestCampaigns_LeaveOutAStackSomeTicketReaderCannotOpen(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	d := f.svc.deploySvc
+	openStacksToTicketReaders(t, f)
+	_, err := f.db.Exec(`INSERT INTO stacks (id, project_id, name, slug, machine, strategy, created_at, updated_at) VALUES ('s-hidden', ?, 'secret-api', 'secret-api', 'm1', 'run', 1, 1)`, pGeneral)
+	require.NoError(t, err)
+	_, err = f.db.Exec(`INSERT INTO permission_overwrites (resource_type, resource_id, target, user_id, allow, deny, created_at, updated_at) VALUES ('stack', 's-hidden', 'person', ?, '[]', '["stacks:read"]', 1, 1)`, uReader)
+	require.NoError(t, err)
+	require.NoError(t, d.LookAtScorecards(t.Context(), deploy.ScorecardScope{}))
+	before := len(projectTickets(t, f))
+	update := tool(t, deploy.MCPTools(d), "campaign_update")
+	call := func(args string) string {
+		out, err := update.Call(as(uOwner), json.RawMessage(args))
+		require.NoError(t, err)
+		raw, err := json.Marshal(out)
+		require.NoError(t, err)
+		return string(raw)
+	}
+	handle := func(topic string, payload any) {
+		raw, err := json.Marshal(payload)
+		require.NoError(t, err)
+		consume := d.HandleCampaignChanged
+		if topic == deploy.TopicRuleFailing {
+			consume = d.HandleRuleFailing
+		}
+		require.NoError(t, consume(t.Context(), eventbus.Event{Topic: topic, Payload: raw}))
+	}
+
+	call(`{"project_id":"` + pGeneral + `","rule":"runbook","enabled":true}`)
+	handle(deploy.TopicCampaignChanged, deploy.CampaignChangedEvent{ProjectID: pGeneral, Rule: deploy.RuleRunbook, Enabled: true})
+	handle(deploy.TopicRuleFailing, deploy.RuleFailingEvent{ProjectID: pGeneral, StackID: "s-hidden", Rule: deploy.RuleRunbook})
+	filed := projectTickets(t, f)[before:]
+	require.Len(t, filed, 1, "the fixture's own stack, which every ticket reader opens")
+	assert.NotContains(t, filed[0].Title+filed[0].Body, "secret-api")
+
+	leftOut := func(user string) (failing, left int) {
+		list, err := d.Campaigns(as(user), pGeneral)
+		require.NoError(t, err)
+		for _, c := range list {
+			if c.Rule == deploy.RuleRunbook {
+				failing, left = c.Failing, c.LeftOut
+			}
+		}
+		return failing, left
+	}
+	failing, left := leftOut(uOwner)
+	assert.Equal(t, []int{2, 1}, []int{failing, left}, "whoever reads the hidden stack is told one is left out")
+	failing, left = leftOut(uReader)
+	assert.Equal(t, []int{1, 0}, []int{failing, left}, "the number is no hint to someone who can't see it")
+}
+
+// TestCampaignUpdate_ChangesOnlyWhatItNames: naming a play leaves a running campaign on, and switching keeps its play.
+func TestCampaignUpdate_ChangesOnlyWhatItNames(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	_, err := f.db.Exec(`INSERT INTO plays (id, workspace_id, label, type, instructions, enabled, created_at, updated_at) VALUES ('p-fix', 'workspace-default', 'Add a runbook', 'ticket', 'x', 1, 1, 1)`)
+	require.NoError(t, err)
+	update := tool(t, deploy.MCPTools(f.svc.deploySvc), "campaign_update")
+	stored := func(args string) (play string, enabled bool) {
+		_, err := update.Call(as(uOwner), json.RawMessage(`{"project_id":"`+pGeneral+`","rule":"runbook",`+args+`}`))
+		require.NoError(t, err)
+		require.NoError(t, f.db.QueryRow(`SELECT play_id, enabled FROM scorecard_campaigns WHERE rule = 'runbook'`).Scan(&play, &enabled))
+		return play, enabled
+	}
+
+	_, on := stored(`"enabled":true`)
+	assert.True(t, on)
+	play, on := stored(`"play_id":"p-fix"`)
+	assert.Equal(t, "p-fix", play)
+	assert.True(t, on, "naming a play leaves it on")
+	play, on = stored(`"enabled":false`)
+	assert.False(t, on)
+	assert.Equal(t, "p-fix", play, "switching it keeps its play")
+	play, _ = stored(`"play_id":""`)
+	assert.Empty(t, play)
+}
+
+// openStacksToTicketReaders gives every role that reads the project's tickets its stacks too.
+func openStacksToTicketReaders(t *testing.T, f permFixture) {
+	t.Helper()
+	_, err := f.db.Exec(`UPDATE roles SET permissions = json_insert(permissions, '$[#]', 'stacks:read')
+		WHERE is_owner_role = 0 AND permissions LIKE '%tickets:read%' AND permissions NOT LIKE '%stacks:read%'`)
+	require.NoError(t, err)
+}

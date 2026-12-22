@@ -73,3 +73,6 @@ UPDATE stacks SET env = ?, branch_deploy_rules = ? WHERE id = ?;
 
 -- name: SetStackSecretsChanged :execrows
 UPDATE stacks SET secrets_changed = ? WHERE id = ?;
+
+-- name: ListStacksByIDs :many
+SELECT * FROM stacks WHERE id IN (SELECT value FROM json_each(sqlc.arg(ids)));

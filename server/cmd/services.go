@@ -241,7 +241,8 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	deploySvc.SetStatusPages(store.StatusPages)
 	ticketsSvc.SetBoards(store.FeedbackBoards, encKey, dnsSettingsAdapter{store.Settings}.GetInstanceURL)
 	deploySvc.SetStackWatchRepo(store.StackWatchers)
-	deploySvc.SetRunbooks(store.StackRunbooks, runbookAccess{access: accessSvc, projects: store.Projects, members: workspaceMembersStore{members: store.WorkspaceMembers}})
+	runbookReach := runbookAccess{access: accessSvc, projects: store.Projects, members: workspaceMembersStore{members: store.WorkspaceMembers}}
+	deploySvc.SetRunbooks(store.StackRunbooks, runbookReach)
 	reviewSvc := codereview.NewService(store.CodeReviews)
 	reviewSvc.SetGate(projectEntityGate{access: accessSvc, projects: store.Projects, tickets: store.Tickets})
 	automationsSvc := automations.NewService(store.Automations, accessSvc)
@@ -447,6 +448,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	// gitRouter resolves per-repo since different projects' repos can live on different git hosts.
 	gitRouter := gitProviderRouter{workspace: workspaceSvc, connectors: connectorsSvc, appConfigs: appConfigs, apps: githubApps, scope: githubScope}
 	deploySvc.SetCatalog(store.Stacks)
+	deploySvc.SetCampaigns(store.Campaigns, campaignAccess{runbookAccess: runbookReach, plays: store.Plays, who: accessSvc})
 	deploySvc.SetOwnership(store.StackOwnership, ownershipPeople{users: userLookupGate{svc: authSvc}, access: accessSvc, repo: store.StackOwnership, projects: store.Projects, members: store.WorkspaceMembers, roles: store.Roles}, codeOwnersReader{git: gitRouter})
 	computers.tokens = cloneTokens{repos: workspaceSvc, access: accessSvc, git: gitRouter}
 	docsSvc.SetMirror(store.Docs, docsMirrorTargets{checks: accessSvc, projects: store.Projects, members: workspaceMembersStore{members: store.WorkspaceMembers}}, docs.GitPusher{Remote: docsMirrorRemote(gitRouter)})

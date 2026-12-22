@@ -121,6 +121,10 @@ type Service struct {
 	codeOwners *codeOwnersCache
 	// catalog derives each stack's scorecard and catalog row (ADR 0292).
 	catalog CatalogRepo
+	// campaigns keeps each stack's last scorecard and the campaigns over them (ADR 0356); campaignMu files one ticket a stack.
+	campaigns      CampaignRepo
+	campaignAccess CampaignAccess
+	campaignMu     sync.Mutex
 }
 
 // Gate is the permission check a stack or deploy passes before the caller touches it (the access domain, ADR 0042).
@@ -674,6 +678,27 @@ func (s *Service) ListScopedStacks(ctx context.Context, projectID, workspaceID s
 		return nil, fmt.Errorf("list stacks: %w", err)
 	}
 	return readable, nil
+}
+
+// PageStacks reads one window of the base stacks the caller reads in f, filtered and paged in SQL (ADR 0140).
+func (s *Service) PageStacks(ctx context.Context, f StackFilter, w paging.Window) ([]*Stack, int, error) {
+	scope, err := s.stackScope(ctx, f, permissions.StacksRead)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list stacks: %w", err)
+	}
+	stacks, total, err := s.stacks.Page(ctx, f, scope, w.Clamped())
+	if err != nil {
+		return nil, 0, fmt.Errorf("list stacks: %w", err)
+	}
+	readable, err := s.readableListBy(ctx, stacks, f.WorkspaceID, f.ProjectID == "" && f.WorkspaceID == "")
+	if err != nil {
+		return nil, 0, fmt.Errorf("list stacks: %w", err)
+	}
+	return readable, total, nil
+}
+
+func (s *Service) stackScope(ctx context.Context, f StackFilter, action permissions.Action) (DeployScope, error) {
+	return s.listScope(ctx, f.WorkspaceID, action, f.ProjectID == "" && f.WorkspaceID == "")
 }
 
 func baseStacks(stacks []*Stack) []*Stack {

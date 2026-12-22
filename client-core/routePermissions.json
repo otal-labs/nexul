@@ -434,6 +434,7 @@
   "PUT /api/pairing/defaults": ["none"],
   "PUT /api/pairing/projects/{id}": ["none"],
   "PUT /api/permissions": ["permissions:write","plays:write","projects:access","stacks:write","channels:write","machines:write","none"],
+  "PUT /api/projects/{id}/campaigns/{rule}": ["stacks:write","tickets:write"],
   "PUT /api/projects/{id}/ci-reports": ["projects:write"],
   "PUT /api/projects/{id}/feedback-board": ["tickets:publish"],
   "PUT /api/projects/{id}/feedback-board/requests/{request_id}": ["tickets:publish"],

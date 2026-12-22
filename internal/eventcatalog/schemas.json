@@ -12233,6 +12233,42 @@
       "label"
     ]
   },
+  "stack.campaign_changed": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "The campaign's project."
+      },
+      "rule": {
+        "type": "string",
+        "description": "The scorecard rule it files tickets for.",
+        "enum": [
+          "owner",
+          "runbook",
+          "health_check",
+          "crash_tickets",
+          "error_rate",
+          "status_page"
+        ]
+      },
+      "enabled": {
+        "type": "boolean",
+        "description": "Whether it files tickets now."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "Who changed it."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "project_id",
+      "rule",
+      "enabled",
+      "actor_id"
+    ]
+  },
   "stack.check_certificate_expiring": {
     "type": "object",
     "properties": {
@@ -12908,6 +12944,47 @@
     "required": [
       "project_id",
       "stack_id"
+    ]
+  },
+  "stack.rule_failing": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string",
+        "description": "The workspace of the stack's project."
+      },
+      "project_id": {
+        "type": "string",
+        "description": "The stack's project."
+      },
+      "stack_id": {
+        "type": "string",
+        "description": "The stack that started failing the rule."
+      },
+      "stack_name": {
+        "type": "string",
+        "description": "The stack's name."
+      },
+      "rule": {
+        "type": "string",
+        "description": "The rule it passed before and fails now.",
+        "enum": [
+          "owner",
+          "runbook",
+          "health_check",
+          "crash_tickets",
+          "error_rate",
+          "status_page"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "workspace_id",
+      "project_id",
+      "stack_id",
+      "stack_name",
+      "rule"
     ]
   },
   "stack.runbooks_changed": {

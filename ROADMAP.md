@@ -512,7 +512,8 @@ members' linked GitHub accounts only, then the stack's owner; it grants no acces
 be a role whose holders take a week each, and a CODEOWNERS team maps to one by a rule. A Catalog page lists every stack a person can read with its owner,
 repository, last deploy, health and a score on seven fixed rules (owner, runbook, health check, crash tickets, error-rate
 rule, backups, status page), each read from those records when asked; agents read the score from `stack_list`.
-Campaigns, custom rules and score history are later. A bug in Nexul itself becomes a diagnosed issue
+A rule that starts failing sends an event, and a campaign files one
+ticket per stack failing a rule. Custom rules and score history are later. A bug in Nexul itself becomes a diagnosed issue
 through a triage skill the person's own agent runs, posted only after they
 approve the draft.
 

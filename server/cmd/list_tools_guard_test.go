@@ -38,11 +38,9 @@ var wholeLists = map[string]string{
 	"project_list":              "configuration rows: a workspace's projects",
 	"pull_request_list":         "external API: the git provider's newest prScan pull requests",
 	"repository_list":           "external API: the repositories the caller's GitHub account can open, cached for a minute",
-	"stack_list":                "NEXUL-405: the base stack list reads every stack in scope and pages in memory",
 	"workspace_list":            "bounded by the team: the workspaces the caller belongs to",
 
 	"internal/automations/mcp.go:readAutomation":                      "bounded by N: one automation's versions, without code, that someone pushed and made active",
-	"internal/deploy/mcp.go:scoredSummaries":                          "NEXUL-405: the catalog filters failing in Go over every stack in scope",
 	"internal/mcp/composite/workspaces.go:workspaceWithRoles":         "bounded by N: the one workspace asked for by id",
 	"internal/mcp/composite/workspaces_archive.go:archivedWorkspaces": "bounded by the team: the workspaces an Owner archived by hand",
 	"internal/mentions/mcp.go:find":                                   "bounded by N: 50 hits of one kind, or findPerKind of each",
@@ -54,6 +52,8 @@ var wholeLists = map[string]string{
 var wholeRoutes = map[string]string{
 	"GET /api/chat/conversations":  "opt-in paging: limit or offset answer one window, and kind narrows either answer; without them the route answers every conversation the caller reads, as the phone app and callers before paging expect",
 	"GET /api/deploys":             "opt-in paging: limit, offset or workspace_id answer one window; without them the route answers every deploy the caller reads, as callers before paging expect",
+	"GET /api/stacks":              "configuration rows: the topology canvas and the pickers draw every stack in scope, already chosen in SQL",
+	"GET /api/stacks/catalog":      "opt-in paging: limit or offset answer one window with its totals; without them the route answers every stack the caller reads, as the phone app expects",
 	"GET /api/stacks/{id}/deploys": "opt-in paging: limit, offset or status answer one window with the last healthy deploy; without them the route answers the stack's whole history, as older phone apps expect",
 }
 

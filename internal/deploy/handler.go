@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
@@ -66,6 +67,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/stacks/{id}/jobs/{job_id}", h.deleteJob)
 	mux.HandleFunc("GET /api/stacks/{id}/job-runs", h.listJobRuns)
 	mux.HandleFunc("GET /api/stacks/{id}/job-runs/{run_id}", h.getJobRun)
+	mux.HandleFunc("GET /api/projects/{id}/campaigns", h.listCampaigns)
+	mux.HandleFunc("PUT /api/projects/{id}/campaigns/{rule}", h.setCampaign)
 	mux.HandleFunc("GET /api/projects/{id}/status-page", h.getStatusPage)
 	mux.HandleFunc("PUT /api/projects/{id}/status-page", h.saveStatusPage)
 	mux.HandleFunc("PUT /api/projects/{id}/status-page/incidents/{incident_id}", h.saveIncidentSummary)
@@ -241,11 +244,39 @@ func (h *Handler) listStacks(w http.ResponseWriter, r *http.Request) {
 	httpx.Reply(w, http.StatusOK, stacks, err)
 }
 
-// catalog is the service catalog: every base stack the viewer reads, with its owner, state and scorecard.
+// catalog is the service catalog: the base stacks the viewer reads, with their owner, state and scorecard. Without a
+// paging parameter it answers every one, as the phone app expects.
 func (h *Handler) catalog(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	entries, err := h.svc.Catalog(r.Context(), q.Get("project_id"), q.Get("workspace_id"), ScorecardRule(q.Get("failing")))
+	f := stackFilter(q.Get("project_id"), q.Get("workspace_id"))
+	f.Query, f.Health, f.Failing = strings.TrimSpace(q.Get("q")), q.Get("health"), ScorecardRule(q.Get("failing"))
+	if q.Has("limit") || q.Has("offset") {
+		offset, _ := strconv.Atoi(q.Get("offset")) //nolint:errcheck // not a number reads as the first page
+		limit, _ := strconv.Atoi(q.Get("limit"))   //nolint:errcheck // not a number reads as the default size
+		page, err := h.svc.PageCatalog(r.Context(), f, paging.Window{Offset: offset, Limit: limit}.Clamped())
+		httpx.Reply(w, http.StatusOK, page, err)
+		return
+	}
+	entries, err := h.svc.Catalog(r.Context(), f)
 	httpx.Reply(w, http.StatusOK, entries, err)
+}
+
+func (h *Handler) listCampaigns(w http.ResponseWriter, r *http.Request) {
+	list, err := h.svc.Campaigns(r.Context(), r.PathValue("id"))
+	httpx.Reply(w, http.StatusOK, list, err)
+}
+
+func (h *Handler) setCampaign(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		PlayID  *string `json:"play_id"`
+		Enabled *bool   `json:"enabled"`
+	}
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	list, err := h.svc.SetCampaign(r.Context(), r.PathValue("id"), ScorecardRule(r.PathValue("rule")), CampaignChange{PlayID: req.PlayID, Enabled: req.Enabled})
+	httpx.Reply(w, http.StatusOK, list, err)
 }
 
 // stackResponse wraps a stack with its branch deployments so the SPA renders both from one fetch.

@@ -301,6 +301,8 @@ var liveRules = map[string]liveRule{
 	deploy.TopicJobSucceeded:           outageFrame,
 	deploy.TopicJobFailed:              outageFrame,
 	deploy.TopicStatusPageChanged:      statusPageFrame,
+	deploy.TopicRuleFailing:            outageFrame,
+	deploy.TopicCampaignChanged:        campaignFrame,
 	tickets.TopicFeedbackChanged:       feedbackBoardFrame,
 	deploy.TopicCheckSwitchedOff:       outageFrame,
 	deploy.TopicStatsSampled:           statsFrame,
@@ -1127,6 +1129,11 @@ var mailAddressFrame = perPerson(func(ctx context.Context, a liveAudience, p pro
 
 // statusPageFrame reaches whoever reads the project's stacks, as the page's settings do.
 var statusPageFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
+	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.StacksRead) == nil
+})
+
+// campaignFrame reaches whoever reads the project's stacks, as its campaigns do.
+var campaignFrame = perPerson(func(ctx context.Context, a liveAudience, p projectPayload) bool {
 	return p.ProjectID != "" && a.access.RequireProject(ctx, p.ProjectID, permissions.StacksRead) == nil
 })
 

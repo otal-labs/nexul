@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
@@ -18,13 +19,13 @@ import (
 
 func TestCatalog_RefusesARuleItDoesNotKnow(t *testing.T) {
 	svc := newService(t, openStore(t))
-	_, err := svc.Catalog(t.Context(), "", "", "owner")
+	_, err := svc.Catalog(t.Context(), deploy.StackFilter{Failing: "owner"})
 	require.ErrorIs(t, err, apperrs.ErrFatal, "unwired, the catalog says so instead of scoring every stack zero")
 
 	store := openStore(t)
 	svc = newService(t, store)
 	svc.SetCatalog(store.Stacks)
-	_, err = svc.Catalog(t.Context(), "", "", "has_tests")
+	_, err = svc.Catalog(t.Context(), deploy.StackFilter{Failing: "has_tests"})
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.Contains(t, err.Error(), "failing is one of")
 }
@@ -103,7 +104,7 @@ func newCatalogRig(t *testing.T) *deploy.Service {
 func TestCatalog_ScoresEachStackFromTheRecordsThatHoldIt(t *testing.T) {
 	svc := newCatalogRig(t)
 
-	entries, err := svc.Catalog(t.Context(), "", "", "")
+	entries, err := svc.Catalog(t.Context(), deploy.StackFilter{})
 	require.NoError(t, err)
 	require.Len(t, entries, 3)
 	full, bare, other := entries[0], entries[1], entries[2]
@@ -129,7 +130,7 @@ func TestCatalog_ScoresEachStackFromTheRecordsThatHoldIt(t *testing.T) {
 	assert.NotContains(t, other.Scorecard.Failing, deploy.RuleOwner)
 	assert.Contains(t, other.Scorecard.Failing, deploy.RuleStatusPage, "another project's page and a page with no address do not count")
 
-	failing, err := svc.Catalog(t.Context(), "project-general", "", deploy.RuleRunbook)
+	failing, err := svc.Catalog(t.Context(), deploy.StackFilter{ProjectID: "project-general", Failing: deploy.RuleRunbook})
 	require.NoError(t, err)
 	require.Len(t, failing, 1)
 	assert.Equal(t, "s-bare", failing[0].ID)
@@ -141,16 +142,62 @@ func TestCatalog_ShowsTheBackupsRuleOnlyToWhoeverReadsTheInstance(t *testing.T) 
 	caller := identity.WithActor(t.Context(), identity.Actor{ID: "u-alice", Session: true})
 
 	svc.SetGate(noInstanceRead{})
-	entries, err := svc.Catalog(caller, "project-general", "", "")
+	entries, err := svc.Catalog(caller, deploy.StackFilter{ProjectID: "project-general"})
 	require.NoError(t, err)
 	assert.Equal(t, deploy.Scorecard{Score: 6, Total: 6, Failing: []deploy.ScorecardRule{}}, entries[0].Scorecard)
 	assert.NotContains(t, entries[1].Scorecard.Failing, deploy.RuleBackups)
-	hidden, err := svc.Catalog(caller, "project-general", "", deploy.RuleBackups)
+	hidden, err := svc.Catalog(caller, deploy.StackFilter{ProjectID: "project-general", Failing: deploy.RuleBackups})
 	require.NoError(t, err)
 	assert.Empty(t, hidden, "filtering by the hidden rule tells nothing either")
 
 	svc.SetGate(allowGate{})
-	entries, err = svc.Catalog(caller, "project-general", "", "")
+	entries, err = svc.Catalog(caller, deploy.StackFilter{ProjectID: "project-general"})
 	require.NoError(t, err)
 	assert.Equal(t, 7, entries[0].Scorecard.Total)
+}
+
+// TestCatalog_FiltersInSQLAsTheScorecardsRead: each filter's page holds exactly the stacks whose own row says so, since
+// the filter's SQL and the scorecard read the same records by two statements.
+func TestCatalog_FiltersInSQLAsTheScorecardsRead(t *testing.T) {
+	svc := newCatalogRig(t)
+	all, err := svc.Catalog(t.Context(), deploy.StackFilter{})
+	require.NoError(t, err)
+	page := func(f deploy.StackFilter) []string {
+		p, err := svc.PageCatalog(t.Context(), f, paging.Window{Limit: 50})
+		require.NoError(t, err)
+		require.Len(t, p.Items, p.Total)
+		return namesWhere(p.Items, func(deploy.CatalogEntry) bool { return true })
+	}
+
+	for _, rule := range deploy.ScorecardRules {
+		want := namesWhere(all, func(e deploy.CatalogEntry) bool { return slices.Contains(e.Scorecard.Failing, rule) })
+		assert.Equal(t, want, page(deploy.StackFilter{Failing: rule}), rule)
+	}
+	for _, health := range []string{"ok", "degraded", "down"} {
+		want := namesWhere(all, func(e deploy.CatalogEntry) bool { return e.Health == health })
+		assert.Equal(t, want, page(deploy.StackFilter{Health: health}), health)
+	}
+	assert.Equal(t, []string{"api"}, page(deploy.StackFilter{Query: "ALICE"}), "the owner")
+	assert.Equal(t, []string{"zeta"}, page(deploy.StackFilter{Query: "web team"}), "an owner role")
+	assert.Equal(t, []string{"api"}, page(deploy.StackFilter{Query: "acme/a"}), "the repository")
+	assert.Empty(t, page(deploy.StackFilter{Query: "%"}), "a wildcard is only text")
+
+	second, err := svc.PageCatalog(t.Context(), deploy.StackFilter{}, paging.Window{Offset: 1, Limit: 1})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"worker"}, namesWhere(second.Items, func(deploy.CatalogEntry) bool { return true }))
+	assert.Equal(t, 3, second.Total)
+	assert.Equal(t, 1, second.Passing, "of every stack the filter keeps, not the page's")
+
+	_, err = svc.PageCatalog(t.Context(), deploy.StackFilter{Health: "sick"}, paging.Window{Limit: 1})
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+}
+
+func namesWhere(entries []deploy.CatalogEntry, keep func(deploy.CatalogEntry) bool) []string {
+	out := []string{}
+	for _, e := range entries {
+		if keep(e) {
+			out = append(out, e.Name)
+		}
+	}
+	return out
 }

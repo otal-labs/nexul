@@ -38,9 +38,7 @@ scorecard. Health is down while a service is down or an enabled check fails, deg
 rule, and up otherwise. The list is narrowed by access in SQL exactly as every stack list is (ADR 0140), then the facts
 are read for those ids only: one more statement for any number of stacks.
 
-This departs from the project rule that lists page and filter in SQL: the `failing` filter runs in Go over the scored
-list, the web's search, project and health filters run in the browser over the one answer, and nothing is paged. The
-base stack list it builds on is unpaged already. Paging and filtering both in SQL is a follow-up ticket.
+Its filters and pages run in SQL since ADR 0356, as `stack_list`'s do. The phone still reads the whole catalog.
 
 `stack_list` carries scorecards only when asked (`scorecard: true`, implied by `failing`), so a plain call costs what it
 did, the same statements and no more text per stack; `TestStatements_StackRulesCostTheSameAtAnyLength` holds both.
@@ -63,9 +61,8 @@ runbook, a check, an alert switch) refetch only that one stack. The guide says s
 This is a part of the doc's first version:
 
 - **A score column on a web Stacks list.** The web has no stack list page; the score lives on the Catalog page.
-- **A "rule newly failing" event**, which the doc lists as a surface. "Newly" needs the previous state stored, which this
-  decision refuses.
-- Campaigns, custom rules and score history, the doc's later items.
+- Custom rules and score history, the doc's later items. The "rule newly failing" event and campaigns came with ADR 0356,
+  which stores what each stack failed at its last look; the score itself is still derived on every read.
 
 ## Cost
 

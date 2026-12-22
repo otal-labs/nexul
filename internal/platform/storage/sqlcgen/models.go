@@ -1908,6 +1908,21 @@ type ScheduledMessage struct {
 	UpdatedAt      int64
 }
 
+type ScorecardCampaign struct {
+	ProjectID string
+	Rule      string
+	PlayID    string
+	Enabled   int64
+	UpdatedBy string
+	UpdatedAt int64
+}
+
+type ScorecardCampaignTicket struct {
+	StackID  string
+	Rule     string
+	TicketID string
+}
+
 type SecretFinding struct {
 	ID            string
 	ProjectID     string
@@ -2152,6 +2167,12 @@ type StackRunbook struct {
 	StackID   string
 	DocID     string
 	CreatedAt int64
+}
+
+type StackScorecard struct {
+	StackID   string
+	Failing   string
+	CheckedAt int64
 }
 
 type StackUnwatcher struct {
