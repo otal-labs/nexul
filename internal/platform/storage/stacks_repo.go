@@ -143,6 +143,9 @@ func (r *StacksRepo) Update(ctx context.Context, stack *deploy.Stack, evts ...ev
 		return err
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		if err := forgetTicketsOfMoved(ctx, r.q.WithTx(tx), stack); err != nil {
+			return err
+		}
 		n, err := r.q.WithTx(tx).UpdateStack(ctx, sqlcgen.UpdateStackParams{
 			ProjectID: nullStringOrNil(stack.ProjectID), Name: stack.Name, Slug: stack.Slug, Machine: stack.Machine,
 			Strategy: string(stack.Strategy), ComposePath: stack.ComposePath,
@@ -164,6 +167,18 @@ func (r *StacksRepo) Update(ctx context.Context, stack *deploy.Stack, evts ...ev
 		}
 		return enqueueServicesOutbox(ctx, tx, evts)
 	})
+}
+
+func forgetTicketsOfMoved(ctx context.Context, q *sqlcgen.Queries, stack *deploy.Stack) error {
+	projectID := nullStringOrNil(stack.ProjectID)
+	err := q.ForgetCrashTicketsOfMovedStack(ctx, sqlcgen.ForgetCrashTicketsOfMovedStackParams{StackID: stack.ID, ProjectID: projectID})
+	if err == nil {
+		err = q.ForgetCampaignTicketsOfMovedStack(ctx, sqlcgen.ForgetCampaignTicketsOfMovedStackParams{StackID: stack.ID, ProjectID: projectID})
+	}
+	if err != nil {
+		return fmt.Errorf("forget the tickets of moved stack %s: %w", stack.ID, err)
+	}
+	return nil
 }
 
 // SetSecretsChanged keeps the notice apart from Update, so editing a stack never clears or brings one back.

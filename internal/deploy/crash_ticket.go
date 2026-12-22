@@ -18,8 +18,9 @@ type TicketDesk interface {
 	// File opens a ticket in the project with developer, a login or empty for nobody, and returns its id. key names what it
 	// is filed for: the same key again, as after a crash before the id was kept, returns the ticket it opened.
 	File(ctx context.Context, key, projectID, title, body, developer string) (string, error)
-	// Open reports whether the ticket still exists and is not in the done stage.
-	Open(ctx context.Context, ticketID string) (bool, error)
+	// Open reports whether the ticket still exists, is not in the done stage, and sits in projectID's workspace: one moved
+	// to another is read by people who know nothing of the stack.
+	Open(ctx context.Context, projectID, ticketID string) (bool, error)
 	// Comment adds body to the ticket's thread.
 	Comment(ctx context.Context, ticketID, body string) error
 }
@@ -163,7 +164,7 @@ func (s *Service) FileOrComment(ctx context.Context, stack *Stack, subject, titl
 	if !s.ticketsOn(stack) {
 		return "", nil
 	}
-	last, open, err := s.lastCrashTicket(ctx, stack.ID, subject)
+	last, open, err := s.lastCrashTicket(ctx, stack, subject)
 	if err != nil {
 		return "", err
 	}
@@ -171,7 +172,7 @@ func (s *Service) FileOrComment(ctx context.Context, stack *Stack, subject, titl
 		return last, s.desk.Comment(ctx, last, repeat)
 	}
 	owner := s.assignee(ctx, stack, serviceOf(subject), "")
-	id, err := s.desk.File(ctx, "crash\x00"+stack.ID+"\x00"+subject+"\x00"+last, stack.ProjectID, title, body+s.runbookSection(ctx, stack)+owner.Reason, owner.Login)
+	id, err := s.desk.File(ctx, "crash\x00"+stack.ProjectID+"\x00"+stack.ID+"\x00"+subject+"\x00"+last, stack.ProjectID, title, body+s.runbookSection(ctx, stack)+owner.Reason, owner.Login)
 	if err != nil {
 		return "", fmt.Errorf("open ticket for %s on stack %s: %w", subject, stack.ID, err)
 	}
@@ -191,7 +192,7 @@ func (s *Service) CommentOpen(ctx context.Context, stack *Stack, subject, commen
 	if !s.ticketsOn(stack) {
 		return "", nil
 	}
-	id, open, err := s.lastCrashTicket(ctx, stack.ID, subject)
+	id, open, err := s.lastCrashTicket(ctx, stack, subject)
 	if err != nil || !open {
 		return "", err
 	}
@@ -199,15 +200,15 @@ func (s *Service) CommentOpen(ctx context.Context, stack *Stack, subject, commen
 }
 
 // lastCrashTicket is the id of subject's newest linked ticket, "" for none, and whether it is open.
-func (s *Service) lastCrashTicket(ctx context.Context, stackID, subject string) (id string, open bool, err error) {
-	id, err = s.crashLinks.Get(ctx, stackID, subject)
+func (s *Service) lastCrashTicket(ctx context.Context, stack *Stack, subject string) (id string, open bool, err error) {
+	id, err = s.crashLinks.Get(ctx, stack.ID, subject)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return "", false, nil
 	}
 	if err != nil {
 		return "", false, err
 	}
-	if open, err = s.desk.Open(ctx, id); err != nil {
+	if open, err = s.desk.Open(ctx, stack.ProjectID, id); err != nil {
 		return "", false, fmt.Errorf("check ticket %s: %w", id, err)
 	}
 	return id, open, nil

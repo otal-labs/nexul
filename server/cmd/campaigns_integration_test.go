@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -278,4 +279,57 @@ func TestStackTickets_FiledAgainAfterACrashAreTheSameTicket(t *testing.T) {
 	require.Len(t, again, 4, "the newer two were deleted, so nothing is on record, and the older ones are done")
 	open := slices.DeleteFunc(again, func(tk *tickets.Ticket) bool { return tk.Status == "done" })
 	assert.Len(t, open, 2, "a live crash and a failing rule each have an open ticket")
+}
+
+// TestStackTickets_AMovedStackOrTicketStartsAnew: a stack in another project has other people looking after it, and a ticket
+// in another workspace is read by people who know nothing of the stack. A ticket moved inside the workspace goes on.
+func TestStackTickets_AMovedStackOrTicketStartsAnew(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	d, owner := f.svc.deploySvc, as(uOwner)
+	switchCrashTickets(t, f, f.stack, true)
+	crashed := 0
+	crash := func() {
+		crashed++
+		require.NoError(t, d.HandleContainerStopped(t.Context(), crashEvent(t, deploy.TopicContainerStopped, f.stack, "o"+strconv.Itoa(crashed))))
+	}
+	in := func(projectID string) (ids []string) {
+		ts, err := f.svc.ticketsSvc.ListByProject(owner, projectID)
+		require.NoError(t, err)
+		for _, tk := range ts {
+			if strings.Contains(tk.Title, "web crashed") {
+				ids = append(ids, tk.ID)
+			}
+		}
+		return ids
+	}
+	project := func(workspaceID, name, prefix string) string {
+		p, err := f.svc.workspaceSvc.Create(owner, workspaceID, name, prefix, "")
+		require.NoError(t, err)
+		return p.ID
+	}
+	bugs, shop := project(wsDefault, "Bugs", "BUG"), project(wsDefault, "Shop", "SHOP")
+	globex, err := f.svc.tenancySvc.Create(owner, uOwner, "Globex")
+	require.NoError(t, err)
+	elsewhere := project(globex.ID, "Elsewhere", "ELSE")
+
+	crash()
+	first := in(pGeneral)
+	require.Len(t, first, 1)
+	require.NoError(t, f.svc.workspaceSvc.MoveTicket(owner, first[0], bugs))
+	crash()
+	assert.Empty(t, in(pGeneral), "the ticket someone moved to another project of the workspace is still the stack's")
+
+	st, err := f.store.Stacks.GetByID(t.Context(), f.stack)
+	require.NoError(t, err)
+	st.ProjectID = shop
+	_, err = d.UpdateStack(owner, *st)
+	require.NoError(t, err)
+	crash()
+	moved := in(shop)
+	require.Len(t, moved, 1, "the stack's new project gets its own")
+
+	require.NoError(t, f.svc.workspaceSvc.MoveTicket(owner, moved[0], elsewhere))
+	crash()
+	assert.Len(t, in(shop), 1, "its ticket went to another workspace")
 }

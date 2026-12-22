@@ -37,7 +37,7 @@ func (f *fakeDesk) File(_ context.Context, _, projectID, title, body, developer 
 	return "t" + string(rune('0'+len(f.filed))), nil
 }
 
-func (f *fakeDesk) Open(_ context.Context, id string) (bool, error) {
+func (f *fakeDesk) Open(_ context.Context, _, id string) (bool, error) {
 	return !f.closed[id], f.openErr
 }
 
