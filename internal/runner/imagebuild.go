@@ -24,6 +24,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
 
@@ -79,7 +80,7 @@ func shellPipe(ctx context.Context, in io.Reader, out io.Writer, name string, ar
 // ---- the machine that builds ----
 
 // BuildImages implements Executor.BuildImages: it checks req out in a folder of its own, builds its images and starts nothing.
-func (e *ShellExecutor) BuildImages(ctx context.Context, req DeployRequestedEvent, platform string, send func(Frame)) ([]ImageTag, error) {
+func (e *ShellExecutor) BuildImages(ctx context.Context, req DeployRequestedEvent, platform string, send func(Frame)) (images []ImageTag, err error) {
 	if !slugPattern.MatchString(req.StackID) || !slugPattern.MatchString(req.StackSlug) {
 		return nil, errors.New("the build names no stack")
 	}
@@ -88,7 +89,7 @@ func (e *ShellExecutor) BuildImages(ctx context.Context, req DeployRequestedEven
 	}
 	logs := newLogStream(req.ID, send)
 	defer logs.close()
-	e, req, _, err := e.withSecrets(ctx, req, send, logs)
+	e, req, _, err = e.withSecrets(ctx, req, send, logs)
 	if err != nil {
 		return nil, err
 	}
@@ -101,10 +102,24 @@ func (e *ShellExecutor) BuildImages(ctx context.Context, req DeployRequestedEven
 	}
 	dir, slug := filepath.Join(root, buildDir, req.StackID), req.StackSlug
 	req.StackSlug = buildPrefix + req.StackID
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, fmt.Errorf("create the build's folder: %w", err)
+	}
+	held, err := osfile.Acquire(ctx, filepath.Join(dir, folderLock), "a build")
+	if err != nil {
+		return nil, fmt.Errorf("take the build's folder: %w", err)
+	}
+	defer func() { _ = held.Release() }() //nolint:errcheck // the lock goes with the process at the latest
+	defer func() {
+		if len(images) == 0 {
+			e.unfinished.end(req.ID)
+		}
+	}()
 	if req.Strategy == "compose" {
 		return e.buildCompose(ctx, req, dir, slug, logs)
 	}
-	images := []ImageTag{{Built: buildPrefix + req.StackID + ":" + req.ID, As: e.imageTag(DeployRequestedEvent{ID: req.ID, StackSlug: slug})}}
+	e.unfinished.begin(req.ID, buildNote{})
+	images = []ImageTag{{Built: buildPrefix + req.StackID + ":" + req.ID, As: e.imageTag(DeployRequestedEvent{ID: req.ID, StackSlug: slug})}}
 	if err := e.buildAll(ctx, req, filepath.Join(dir, "repo"), images, logs); err != nil {
 		return nil, err
 	}
@@ -113,14 +128,13 @@ func (e *ShellExecutor) BuildImages(ctx context.Context, req DeployRequestedEven
 
 // buildCompose builds the services of slug's compose file that have a build.
 func (e *ShellExecutor) buildCompose(ctx context.Context, req DeployRequestedEvent, dir, slug string, logs *logStream) ([]ImageTag, error) {
-	checkout := filepath.Join(dir, "repo")
+	checkout, note := filepath.Join(dir, "repo"), buildNote{}
 	if len(req.Env) > 0 {
 		// The values are the stack's, which does not live here.
-		defer func() { _ = os.Remove(filepath.Join(checkout, filepath.Dir(req.ComposePath), ".env")) }() //nolint:errcheck // a build that failed before writing it left none
+		note = buildNote{Folder: dir, Env: filepath.Join(checkout, filepath.Dir(req.ComposePath), ".env")}
+		defer func() { _ = os.Remove(note.Env) }() //nolint:errcheck // a build that failed before writing it left none
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, fmt.Errorf("create the build's folder: %w", err)
-	}
+	e.unfinished.begin(req.ID, note)
 	if err := e.checkoutStep(req, checkout).run(ctx, logs.step(LogPhaseBuild, "clone "+req.Repo+"@"+req.Ref)); err != nil {
 		return nil, err
 	}
@@ -287,7 +301,13 @@ func (w *imageWriter) finish() error {
 
 // DropImages implements Executor.DropImages: it takes a build's own names off, however the build or the send ended. The layers
 // stay in the build cache.
-func (e *ShellExecutor) DropImages(ctx context.Context, images []ImageTag) { e.dropImages(ctx, images) }
+func (e *ShellExecutor) DropImages(ctx context.Context, images []ImageTag) {
+	e.dropImages(ctx, images)
+	for _, im := range images {
+		_, deployID, _ := strings.Cut(im.Built, ":")
+		e.unfinished.end(deployID)
+	}
+}
 
 func (e *ShellExecutor) dropImages(ctx context.Context, images []ImageTag) {
 	ctx, cancel := cleanupCtx(ctx)
@@ -324,6 +344,8 @@ func (e *ShellExecutor) remoteStep(req DeployRequestedEvent, checkout string) bu
 				commit = req.Ref
 			}
 			return req.remote(ctx, commit, e.platform(ctx), func(images []ImageTag, r io.Reader) error {
+				e.unfinished.begin(req.ID, buildNote{})
+				defer e.unfinished.end(req.ID)
 				return e.loadImages(ctx, req.BuildOn, images, r, logf)
 			})
 		},
