@@ -17,7 +17,9 @@ func TestBookingsRepo_PagesBusyTimeAndBookings(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()
 	_, err := s.db.ExecContext(ctx, `INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-alice', 'alice', 1, 1), ('u-bob', 'bob', 1, 1);
-INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('ws-other', 'Other', 'other', 1, 1);`)
+INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('ws-other', 'Other', 'other', 1, 1), ('ws-left', 'Left', 'left', 1, 1);
+INSERT INTO workspaces (id, name, slug, created_at, updated_at, archived_at) VALUES ('ws-archived', 'Archived', 'archived', 1, 1, 1);
+INSERT INTO workspace_members (user_id, workspace_id, created_at) VALUES ('u-alice', 'workspace-default', 1), ('u-alice', 'ws-other', 1), ('u-alice', 'ws-archived', 1);`)
 	require.NoError(t, err)
 
 	_, err = s.Meetings.BookingPage(ctx, "u-alice")
@@ -44,14 +46,16 @@ INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('ws-othe
 	})
 	cancelled := newTestMeeting("m-cancelled", "2026-11-02T13:00:00Z", func(m *calendar.Meeting) { m.CancelledAt = &now })
 	others := newTestMeeting("m-others", "2026-11-02T14:00:00Z", func(m *calendar.Meeting) { m.OrganiserID = "u-bob" })
-	require.NoError(t, s.Meetings.Save(ctx, []*calendar.Meeting{organised, invited, declined, cancelled, others}))
+	left := newTestMeeting("m-left", "2026-11-02T15:00:00Z", func(m *calendar.Meeting) { m.WorkspaceID = "ws-left" })
+	archived := newTestMeeting("m-archived", "2026-11-02T16:00:00Z", func(m *calendar.Meeting) { m.WorkspaceID = "ws-archived" })
+	require.NoError(t, s.Meetings.Save(ctx, []*calendar.Meeting{organised, invited, declined, cancelled, others, left, archived}))
 	busy, err := s.Meetings.Busy(ctx, "u-alice", calendar.RangeFilter{From: now, To: now.Add(48 * time.Hour)})
 	require.NoError(t, err)
 	var ids []string
 	for _, m := range busy {
 		ids = append(ids, m.ID)
 	}
-	assert.Equal(t, []string{"m-own", "m-invited"}, ids, "busy is every workspace's meetings alice keeps, not declined, cancelled or others'")
+	assert.Equal(t, []string{"m-own", "m-invited"}, ids, "busy is every workspace's meetings alice keeps, not declined, cancelled or others', nor where she can't open them")
 
 	call := newTestMeeting("m-call", "2026-11-02T15:00:00Z", func(m *calendar.Meeting) { m.Invitees = []calendar.Invitee{} })
 	b := &calendar.Booking{ID: "b-1", MeetingID: "m-call", UserID: "u-alice", Name: "Bob Jones", Company: "Acme", Email: "bob@example.com", Note: "Hi", Timezone: "America/New_York", CreatedAt: now}

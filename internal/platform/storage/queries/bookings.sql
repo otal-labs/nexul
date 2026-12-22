@@ -18,8 +18,11 @@ ON CONFLICT(user_id) DO UPDATE SET
     notice_minutes = excluded.notice_minutes, link = excluded.link, email = excluded.email, updated_at = excluded.updated_at;
 
 -- name: MeetingListBusy :many
+-- Only in the workspaces a person is in and that aren't archived: elsewhere they can't open a meeting to decline it.
 SELECT * FROM meetings
 WHERE cancelled_at IS NULL
+  AND EXISTS (SELECT 1 FROM workspace_members wm JOIN workspaces w ON w.id = wm.workspace_id AND w.archived_at IS NULL
+    WHERE wm.workspace_id = meetings.workspace_id AND wm.user_id = sqlc.arg(user_id))
   AND (organiser_id = sqlc.arg(user_id)
     OR id IN (SELECT meeting_id FROM meeting_invitees WHERE user_id = sqlc.arg(user_id) AND reply != 'declined'))
   AND starts_at < sqlc.arg(to_at)

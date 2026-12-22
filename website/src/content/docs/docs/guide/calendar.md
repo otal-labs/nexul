@@ -81,7 +81,7 @@ A booking page lets people outside Nexul book a call with you without an account
 - **Calls land in** is the workspace whose calendar gets each call. It needs **Create meetings** (`calendar:write`) there.
 - **Video link** is where every booked call takes place, such as your own video meeting room. Voice channels need an account, so a booked call never uses one.
 - **Your invites** is the address your own copy of each invite goes to.
-- **Availability** sets your **Timezone**, **Call length**, a **Buffer** kept free before and after every meeting, the **Notice** needed before a call, and the **Weekly hours** for each day. Your meetings in every workspace are taken out of those hours, except ones you declined. Visitors see the next 30 days, in their own timezone.
+- **Availability** sets your **Timezone**, **Call length**, a **Buffer** kept free before and after every meeting, the **Notice** needed before a call, and the **Weekly hours** for each day. Your meetings in every workspace you are in are taken out of those hours, except ones you declined. Visitors see the next 30 days, in their own timezone.
 
 A visitor picks a day and a time, then gives their name, company, email and a short note. The call becomes a meeting you organise, with their details in its notes, and you get an inbox notice. Moving or cancelling it on your calendar emails them.
 
