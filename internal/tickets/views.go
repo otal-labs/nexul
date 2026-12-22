@@ -233,12 +233,8 @@ func (s *Service) UpdateView(ctx context.Context, id string, p ViewPatch) (*View
 	if err != nil {
 		return nil, err
 	}
-	if p.Name != nil {
-		name, err := shownName("view", *p.Name, maxViewName)
-		if err != nil {
-			return nil, err
-		}
-		p.Name = &name
+	if err := p.clean(); err != nil {
+		return nil, err
 	}
 	var mayShare error
 	if p.Shared != nil && *p.Shared {
@@ -246,13 +242,6 @@ func (s *Service) UpdateView(ctx context.Context, id string, p ViewPatch) (*View
 	}
 	if mayShare != nil && !read.Shared {
 		return nil, mayShare
-	}
-	if p.Filter != nil {
-		filter, err := cleanViewFilter(*p.Filter)
-		if err != nil {
-			return nil, err
-		}
-		p.Filter = &filter
 	}
 	v, err := s.views.UpdateView(ctx, id, func(v *View) ([]eventbus.OutboxEvent, error) {
 		wasShared := v.Shared
@@ -262,15 +251,7 @@ func (s *Service) UpdateView(ctx context.Context, id string, p ViewPatch) (*View
 		if mayShare != nil && !wasShared {
 			return nil, mayShare
 		}
-		if p.Name != nil {
-			v.Name = *p.Name
-		}
-		if p.Shared != nil {
-			v.Shared = *p.Shared
-		}
-		if p.Filter != nil {
-			v.Filter = *p.Filter
-		}
+		p.apply(v)
 		v.UpdatedAt = s.now().UTC()
 		return []eventbus.OutboxEvent{viewChanged(v, wasShared || v.Shared, false)}, nil
 	})
@@ -279,6 +260,38 @@ func (s *Service) UpdateView(ctx context.Context, id string, p ViewPatch) (*View
 	}
 	v.Mine, v.CanEdit = read.Mine, read.CanEdit
 	return v, nil
+}
+
+// clean checks the name and filter p gives and tidies them.
+func (p *ViewPatch) clean() error {
+	if p.Name != nil {
+		name, err := shownName("view", *p.Name, maxViewName)
+		if err != nil {
+			return err
+		}
+		p.Name = &name
+	}
+	if p.Filter == nil {
+		return nil
+	}
+	filter, err := cleanViewFilter(*p.Filter)
+	if err != nil {
+		return err
+	}
+	p.Filter = &filter
+	return nil
+}
+
+func (p *ViewPatch) apply(v *View) {
+	if p.Name != nil {
+		v.Name = *p.Name
+	}
+	if p.Shared != nil {
+		v.Shared = *p.Shared
+	}
+	if p.Filter != nil {
+		v.Filter = *p.Filter
+	}
 }
 
 // DeleteView removes a view for everyone who sees it.
