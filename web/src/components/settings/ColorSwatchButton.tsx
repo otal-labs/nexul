@@ -16,15 +16,13 @@ interface ColorSwatchButtonProps extends Pick<ActionGate, "permission" | "projec
   value: string;
   onChange: (color: string) => void;
   allowNone?: boolean;
-  // The dot's fill when it isn't the value's own hue, such as the color a label falls back to.
-  dotClass?: string;
   // Draws the button as the label's own pill, its dot leading the text, so the label is what you click to recolour it.
   pill?: string;
 }
 
 // One dot, not an inline swatch row, so a long list of rows keeps its colors as signal.
 // The color is data first: a viewer who can't change it still sees the dot, locked beside a lock.
-export const ColorSwatchButton = ({ label, value, onChange, allowNone = true, permission, projectId, verb, dotClass, pill }: ColorSwatchButtonProps) => {
+export const ColorSwatchButton = ({ label, value, onChange, allowNone = true, permission, projectId, verb, pill }: ColorSwatchButtonProps) => {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   // A drag only previews; the color saves once, when the popover closes or a quick color is picked.
@@ -34,7 +32,7 @@ export const ColorSwatchButton = ({ label, value, onChange, allowNone = true, pe
   };
   const action = useActionState({ permission, projectId, verb });
   const dot = (
-    <span className={cn("size-2 rounded-full", dotClass ?? hueDotClass(value) ?? "border border-muted-foreground")} style={hueStyle(value)} aria-hidden />
+    <span className={cn("size-2 rounded-full", hueDotClass(value) ?? "border border-muted-foreground")} style={hueStyle(value)} aria-hidden />
   );
   // A colored label draws exactly as the board card's pill; an unset one stays neutral with the hollow ring, since the board's hashed fallback isn't a choice.
   const face = pill ? (

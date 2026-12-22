@@ -19,17 +19,13 @@ interface ChatSidebarRowProps {
   isPrivate?: boolean | undefined;
   unreadCount: number;
   onClick?: (() => void) | undefined;
-  /** Controls that take the unread badge's place on hover, focus, and while open. */
-  actions?: ReactNode;
   /** The row's right-click menu. */
   menu?: RowMenu | undefined;
 }
 
 // The sidebar is chat's only conversation list (ADR 0093), so the open conversation is the active row.
-export const ChatSidebarRow = ({ conversationId, label, icon: Icon, leading, isPrivate, unreadCount, onClick, actions, menu }: ChatSidebarRowProps) => {
+export const ChatSidebarRow = ({ conversationId, label, icon: Icon, leading, isPrivate, unreadCount, onClick, menu }: ChatSidebarRowProps) => {
   const wsPath = useWorkspacePath();
-  const hasActions = !!actions;
-  const revealed = "group-hover/row:hidden group-has-[:focus-visible]/row:hidden group-has-[[data-state=open]]/row:hidden";
   return (
     <RowContextMenu menu={menu}>
       <div className="group/row relative rounded-md">
@@ -37,12 +33,7 @@ export const ChatSidebarRow = ({ conversationId, label, icon: Icon, leading, isP
           to={wsPath(`/chat/${conversationId}`)}
           onClick={onClick}
           title={label}
-          className={(state) =>
-            cn(
-              navLinkClass(state),
-              hasActions && "group-hover/row:pr-9 group-has-[:focus-visible]/row:pr-9 group-has-[[data-state=open]]/row:pr-9",
-            )
-          }
+          className={navLinkClass}
         >
           <span className="flex w-8 shrink-0 justify-center">
             {leading}
@@ -50,13 +41,8 @@ export const ChatSidebarRow = ({ conversationId, label, icon: Icon, leading, isP
             {!leading && !isPrivate && <Icon className="size-4" aria-hidden />}
           </span>
           <span className={cn("min-w-0 flex-1 truncate text-left", unreadCount > 0 && "font-medium text-foreground")}>{label}</span>
-          <UnreadBadge count={unreadCount} className={hasActions ? revealed : undefined} />
+          <UnreadBadge count={unreadCount} />
         </NavLink>
-        {hasActions && (
-          <div className="absolute inset-y-0 right-1 hidden items-center group-has-[:focus-visible]/row:flex group-hover/row:flex has-[[data-state=open]]:flex">
-            {actions}
-          </div>
-        )}
       </div>
     </RowContextMenu>
   );

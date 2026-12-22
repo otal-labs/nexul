@@ -27,7 +27,6 @@ export const DocTitleField = ({ editable, title, staticTitle, onChange, onBlur, 
         value={title}
         onValueChange={onChange}
         onBlur={onBlur}
-        blurOnEnter
         aria-label="Title"
         className={cn(pageTitleClassFor(title), "text-start")}
         data-testid="doc-title-input"

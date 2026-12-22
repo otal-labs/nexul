@@ -8,14 +8,11 @@ interface QuestionSectionProps {
   meta: string;
   folded: boolean;
   onToggle: () => void;
-  // A control trailing the header, outside the fold button.
-  action?: ReactNode;
   children: ReactNode;
 }
 
-// A foldable group of question rows with the board swimlane's header: label left, muted count and chevron right; an
-// action that doesn't fit beside the whole count wraps to its own line rather than cutting the count short.
-export const QuestionSection = ({ label, meta, folded, onToggle, action, children }: QuestionSectionProps) => (
+// A foldable group of question rows with the board swimlane's header: label left, muted count and chevron right.
+export const QuestionSection = ({ label, meta, folded, onToggle, children }: QuestionSectionProps) => (
   <section aria-label={label} className="space-y-2">
     <h3 className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 border-b border-border pb-1">
       <button
@@ -33,7 +30,6 @@ export const QuestionSection = ({ label, meta, folded, onToggle, action, childre
           />
         </span>
       </button>
-      {action}
     </h3>
     <div inert={folded} aria-hidden={folded} data-closed={folded || undefined} className="disclosure">
       <div className="min-h-0 overflow-hidden">{children}</div>

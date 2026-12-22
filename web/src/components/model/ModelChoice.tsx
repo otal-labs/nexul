@@ -15,15 +15,13 @@ interface ModelChoiceProps {
   onOptions: (next: OptionSetting[]) => void;
   // The model button's accessible name, such as "Claude model"; the options button adds "options".
   label: string;
-  allowDefault?: boolean;
   defaultLabel?: string;
-  disabled?: boolean;
   mark?: boolean;
   className?: string;
 }
 
 // The model button, a hairline, the options' name, then its options button, in one frame; a model with no options shows the model alone.
-export const ModelChoice = ({ providers, value, options, onPick, onOptions, label, allowDefault = false, defaultLabel, disabled = false, mark = true, className }: ModelChoiceProps) => {
+export const ModelChoice = ({ providers, value, options, onPick, onOptions, label, defaultLabel, mark = true, className }: ModelChoiceProps) => {
   const modelOptions = findModel(providers, value)?.options ?? [];
   const frame = "flex h-full items-center rounded-md border border-input shadow-xs dark:bg-input/20";
   return (
@@ -35,9 +33,8 @@ export const ModelChoice = ({ providers, value, options, onPick, onOptions, labe
           value={value}
           onChange={onPick}
           label={label}
-          allowDefault={allowDefault}
+          allowDefault
           {...(defaultLabel && { defaultLabel })}
-          disabled={disabled}
           mark={mark}
           className={cn(INNER, "min-w-0 flex-1")}
         />
@@ -47,7 +44,7 @@ export const ModelChoice = ({ providers, value, options, onPick, onOptions, labe
           <span aria-hidden className="pl-2.5 text-xs text-muted-foreground">
             Effort
           </span>
-          <ModelOptionsPicker options={modelOptions} value={options} onChange={onOptions} label={`${label} options`} disabled={disabled} className={cn(INNER, "min-w-0 flex-1")} />
+          <ModelOptionsPicker options={modelOptions} value={options} onChange={onOptions} label={`${label} options`} className={cn(INNER, "min-w-0 flex-1")} />
         </div>
       )}
     </div>

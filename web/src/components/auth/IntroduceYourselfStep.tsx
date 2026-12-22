@@ -17,7 +17,7 @@ export const IntroduceYourselfStep = ({ onContinue }: IntroduceYourselfStepProps
     <div className="space-y-6">
       {isPending && <LoadingDisplay />}
       {error && <ErrorDisplay error={error} />}
-      {data && <ProfileForm user={data.user} submitLabel="Continue" onSaved={onContinue} onBack={back} />}
+      {data && <ProfileForm user={data.user} onSaved={onContinue} onBack={back} />}
     </div>
   );
 };

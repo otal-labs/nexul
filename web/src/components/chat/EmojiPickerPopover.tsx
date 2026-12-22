@@ -10,17 +10,16 @@ interface EmojiPickerPopoverProps {
   onPick: (emoji: string) => void;
   // children is the trigger button the picker anchors to.
   children: ReactNode;
-  align?: "start" | "end";
   // restoreFocus false leaves focus to onPick, so the composer keeps typing where the emoji landed.
   restoreFocus?: boolean;
 }
 
-export const EmojiPickerPopover = ({ onPick, children, align = "start", restoreFocus = true }: EmojiPickerPopoverProps) => {
+export const EmojiPickerPopover = ({ onPick, children, restoreFocus = true }: EmojiPickerPopoverProps) => {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align={align} className="w-fit p-0" onCloseAutoFocus={(e) => !restoreFocus && e.preventDefault()}>
+      <PopoverContent align="end" className="w-fit p-0" onCloseAutoFocus={(e) => !restoreFocus && e.preventDefault()}>
         <EmojiPicker
           className="h-80"
           emojibaseUrl={emojibaseUrl}

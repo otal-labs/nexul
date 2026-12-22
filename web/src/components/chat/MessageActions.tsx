@@ -37,7 +37,7 @@ export const MessageActions = ({ message, onEdit, onDelete, corner = "bubble" }:
   const fileTicket = useMessageTicketDialog();
   return (
     <div className={cn("pointer-events-none absolute z-10 flex rounded-md pointer-coarse:gap-5 border border-input bg-popover text-popover-foreground opacity-0 shadow-card transition-opacity duration-150 ease-standard group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus]:pointer-events-auto group-has-[:focus]:opacity-100 [@media(hover:none)]:group-focus:pointer-events-auto [@media(hover:none)]:group-focus:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100", corner === "bubble" ? "-top-3.5 -right-2 pointer-coarse:right-0" : "top-0 right-3")}>
-      <EmojiPickerPopover onPick={toggle} align="end">
+      <EmojiPickerPopover onPick={toggle}>
         <Button size="icon" variant="ghost" className="hit-area size-6" aria-label="Add reaction">
           <SmilePlus className="size-3.5" aria-hidden />
         </Button>

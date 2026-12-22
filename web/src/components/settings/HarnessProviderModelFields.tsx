@@ -49,7 +49,6 @@ export const HarnessProviderModelFields = <T extends FieldValues>({
           onPick={(next) => onPick(next.provider, next.model, [])}
           onOptions={(next) => onPick(provider, model, next)}
           label="Model"
-          allowDefault
           defaultLabel={defaultLabel}
           className="h-9 w-full"
         />
