@@ -76,6 +76,9 @@ error_rate_episodes kept # one per stretch of errors, for the stack's page
 feedback_boards person # someone adds each one and can delete or archive it
 feedback_comments kept # one per comment a visitor sent, through the public gate
 feedback_requests kept # one per request a visitor sent, through the public gate
+feedback_ship_mails deleted:DeleteFeedbackShipMail # one per visitor on a request that shipped, gone once sent
+feedback_sign_ins deleted:PruneFeedbackSignIns # one per mailed link, kept a day
+feedback_visitors deleted:PruneFeedbackVisitors # one per person signed in to a board, gone a year after they last did
 feedback_votes kept # one per visitor and request, through the public gate
 github_comment_links kept # one per issue comment synced
 github_comment_pushes deleted:DeleteCommentPush # goes as it is sent

@@ -93,7 +93,8 @@ func (g *Gate) wrap(maxBytes int64, next http.HandlerFunc) http.HandlerFunc {
 		hdr.Set("Cache-Control", "no-store")
 		hdr.Set("X-Robots-Tag", "noindex, nofollow")
 		hdr.Set("X-Content-Type-Options", "nosniff")
-		hdr.Set("Referrer-Policy", "no-referrer")
+		// Not no-referrer: under it a browser posts a page's own form with "Origin: null", which reads as another site's.
+		hdr.Set("Referrer-Policy", "same-origin")
 		hdr.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 		addr := httpx.LimitKey(httpx.ClientAddr(r))
 		if !g.limits.Of(addr).Allow() {

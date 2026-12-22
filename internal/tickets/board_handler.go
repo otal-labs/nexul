@@ -80,6 +80,13 @@ func (h *BoardHandler) Routes() http.Handler {
 	mux.HandleFunc("GET /pub/feedback/{site}/r/{id}", h.gate.Wrap(h.request))
 	mux.HandleFunc("POST /pub/feedback/{site}/r/{id}/vote", h.gate.WrapUpload(maxBoardForm, h.vote))
 	mux.HandleFunc("POST /pub/feedback/{site}/r/{id}/comments", h.gate.WrapUpload(maxBoardForm, h.comment))
+	mux.HandleFunc("GET /pub/feedback/{site}/sign-in", h.gate.Wrap(h.signInPage))
+	mux.HandleFunc("POST /pub/feedback/{site}/sign-in", h.gate.WrapUpload(maxBoardForm, h.askSignIn))
+	mux.HandleFunc("POST /pub/feedback/{site}/session", h.gate.WrapUpload(maxBoardForm, h.signIn))
+	mux.HandleFunc("POST /pub/feedback/{site}/sign-out", h.gate.WrapUpload(maxBoardForm, h.signOut))
+	mux.HandleFunc("POST /pub/feedback/{site}/forget", h.gate.WrapUpload(maxBoardForm, h.forget))
+	mux.HandleFunc("GET /pub/feedback/unsubscribe", h.gate.Wrap(h.unsubscribePage))
+	mux.HandleFunc("POST /pub/feedback/unsubscribe", h.gate.WrapUpload(maxBoardForm, h.unsubscribe))
 	// Any other path under the board answers inside the gate too, with its headers and its budget.
 	mux.HandleFunc("/pub/feedback/", h.gate.Wrap(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "Not found.", http.StatusNotFound) }))
 	return mux
@@ -87,7 +94,98 @@ func (h *BoardHandler) Routes() http.Handler {
 
 func (h *BoardHandler) board(w http.ResponseWriter, r *http.Request) {
 	b, err := h.svc.PublicFeedbackBoard(r.Context(), r.PathValue("site"))
-	h.render(w, r, "board", b, err)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	v, err := h.svc.FeedbackVisitor(r.Context(), b.Site, boardSession(r))
+	h.render(w, r, "board", struct {
+		*PublicBoard
+		Visitor BoardVisitor
+	}{b, v}, err)
+}
+
+// boardCookie holds a signed-in visitor's session, sent only to the board that gave it.
+const boardCookie = "nexul_feedback"
+
+func boardSession(r *http.Request) string {
+	c, err := r.Cookie(boardCookie)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+func (h *BoardHandler) setSession(w http.ResponseWriter, r *http.Request, site, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: boardCookie, Value: value, Path: BoardPath + site, MaxAge: maxAge, HttpOnly: true,
+		SameSite: http.SameSiteLaxMode, Secure: h.svc.SecureBoardCookies(r.Context())})
+}
+
+// caller is whom a write counts against: a signed-in visitor by their email address, anyone else by network address.
+func (h *BoardHandler) caller(r *http.Request, site string) (string, error) {
+	return h.svc.FeedbackCaller(r.Context(), site, httpx.LimitKey(httpx.ClientAddr(r)), boardSession(r))
+}
+
+// signInPage shows what a mailed link does before a button does it, or, with no link, that one is on its way.
+func (h *BoardHandler) signInPage(w http.ResponseWriter, r *http.Request) {
+	site, token := r.PathValue("site"), r.URL.Query().Get("t")
+	page := struct{ Title, Site, Token, Address string }{Site: site, Token: token}
+	var err error
+	if token == "" {
+		_, err = h.svc.signInBoard(r.Context(), site)
+	}
+	if token != "" {
+		page.Title, page.Address, err = h.svc.FeedbackSignInLink(r.Context(), site, token)
+	}
+	h.render(w, r, "sign-in", page, err)
+}
+
+func (h *BoardHandler) askSignIn(w http.ResponseWriter, r *http.Request) {
+	site := r.PathValue("site")
+	h.write(w, r, BoardPath+site, func() (string, error) {
+		return BoardPath + site + "/sign-in", h.svc.AskFeedbackSignIn(r.Context(), site, httpx.LimitKey(httpx.ClientAddr(r)), r.PostFormValue("email"))
+	})
+}
+
+func (h *BoardHandler) signIn(w http.ResponseWriter, r *http.Request) {
+	site := r.PathValue("site")
+	h.write(w, r, BoardPath+site, func() (string, error) {
+		value, err := h.svc.SignInToFeedbackBoard(r.Context(), site, r.PostFormValue("t"))
+		if err == nil {
+			h.setSession(w, r, site, value, int(VisitorSession.Seconds()))
+		}
+		return BoardPath + site, err
+	})
+}
+
+func (h *BoardHandler) signOut(w http.ResponseWriter, r *http.Request) {
+	site := r.PathValue("site")
+	h.write(w, r, BoardPath+site, func() (string, error) {
+		h.setSession(w, r, site, "", -1)
+		return BoardPath + site, nil
+	})
+}
+
+func (h *BoardHandler) forget(w http.ResponseWriter, r *http.Request) {
+	site := r.PathValue("site")
+	h.write(w, r, BoardPath+site, func() (string, error) {
+		if err := h.svc.ForgetFeedbackVisitor(r.Context(), site, boardSession(r)); err != nil {
+			return "", err
+		}
+		h.setSession(w, r, site, "", -1)
+		return BoardPath + site, nil
+	})
+}
+
+// unsubscribePage asks before it does anything, so a mail scanner that opens the link changes nothing.
+func (h *BoardHandler) unsubscribePage(w http.ResponseWriter, r *http.Request) {
+	h.render(w, r, "unsubscribe", r.URL.Query().Get("t"), nil)
+}
+
+func (h *BoardHandler) unsubscribe(w http.ResponseWriter, r *http.Request) {
+	h.write(w, r, BoardPath+"unsubscribe", func() (string, error) {
+		return BoardPath + "unsubscribe", h.svc.StopFeedbackMail(r.Context(), r.PostFormValue("t"))
+	})
 }
 
 func (h *BoardHandler) request(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +196,11 @@ func (h *BoardHandler) request(w http.ResponseWriter, r *http.Request) {
 func (h *BoardHandler) post(w http.ResponseWriter, r *http.Request) {
 	site := r.PathValue("site")
 	h.write(w, r, BoardPath+site, func() (string, error) {
-		id, err := h.svc.PostFeedbackRequest(r.Context(), site, httpx.LimitKey(httpx.ClientAddr(r)), r.PostFormValue("title"), r.PostFormValue("body"))
+		who, err := h.caller(r, site)
+		if err != nil {
+			return "", err
+		}
+		id, err := h.svc.PostFeedbackRequest(r.Context(), site, who, r.PostFormValue("title"), r.PostFormValue("body"))
 		return BoardPath + site + "/r/" + id, err
 	})
 }
@@ -106,14 +208,22 @@ func (h *BoardHandler) post(w http.ResponseWriter, r *http.Request) {
 func (h *BoardHandler) vote(w http.ResponseWriter, r *http.Request) {
 	site, id := r.PathValue("site"), r.PathValue("id")
 	h.write(w, r, BoardPath+site, func() (string, error) {
-		return BoardPath + site + "/r/" + id, h.svc.VoteFeedbackRequest(r.Context(), site, id, httpx.LimitKey(httpx.ClientAddr(r)))
+		who, err := h.caller(r, site)
+		if err != nil {
+			return "", err
+		}
+		return BoardPath + site + "/r/" + id, h.svc.VoteFeedbackRequest(r.Context(), site, id, who)
 	})
 }
 
 func (h *BoardHandler) comment(w http.ResponseWriter, r *http.Request) {
 	site, id := r.PathValue("site"), r.PathValue("id")
 	h.write(w, r, BoardPath+site+"/r/"+id, func() (string, error) {
-		return BoardPath + site + "/r/" + id, h.svc.CommentFeedbackRequest(r.Context(), site, id, httpx.LimitKey(httpx.ClientAddr(r)), r.PostFormValue("body"))
+		who, err := h.caller(r, site)
+		if err != nil {
+			return "", err
+		}
+		return BoardPath + site + "/r/" + id, h.svc.CommentFeedbackRequest(r.Context(), site, id, who, r.PostFormValue("body"))
 	})
 }
 
@@ -220,6 +330,8 @@ form{display:grid;gap:8px;margin:0}
 input,textarea{font:inherit;font-size:16px;color:inherit;background:var(--card);border:1px solid var(--border);border-radius:6px;padding:8px 10px;min-height:44px;width:100%}
 textarea{min-height:96px;resize:vertical}
 button{font:inherit;font-weight:500;justify-self:start;min-height:44px;padding:10px 16px;border-radius:6px;border:1px solid var(--border);background:var(--primary);color:var(--primary-foreground);cursor:pointer}
+.quiet{background:var(--card);color:inherit}
+.row{display:flex;flex-wrap:wrap;gap:8px}
 .trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 .empty{margin:0;font-size:13px;color:var(--muted-foreground)}
 </style>
@@ -233,7 +345,10 @@ button{font:inherit;font-weight:500;justify-self:start;min-height:44px;padding:1
 {{define "trap"}}<label class="trap" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>{{end}}
 {{define "board"}}{{template "head" .Title}}
 <h1>{{.Title}}</h1>
-<h2>Requests</h2>
+{{if .Visitor.Address}}<p class="meta">Signed in as {{.Visitor.Address}}. Your votes count once for this address{{if .Visitor.ShipMail}}, and it gets a mail when a request you posted or voted on ships{{end}}.</p>
+<div class="row"><form method="post" action="/pub/feedback/{{.Site}}/sign-out"><button class="quiet" type="submit">Sign out</button></form>
+<form method="post" action="/pub/feedback/{{.Site}}/forget"><button class="quiet" type="submit">Delete my address</button></form></div>
+{{end}}<h2>Requests</h2>
 {{if .Requests}}<ul>{{range .Requests}}<li><span class="votes"><strong>{{.Votes}}</strong>votes</span><span class="name"><a href="/pub/feedback/{{$.Site}}/r/{{.ID}}">{{.Title}}</a><br><span class="meta">{{.Comments}} comments · {{when .CreatedAt}}</span></span><span class="state {{.State}}">{{state .State}}</span></li>{{end}}</ul>
 {{else}}<p class="empty">No requests yet. Be the first.</p>
 {{end}}<h2>New request</h2>
@@ -242,7 +357,29 @@ button{font:inherit;font-weight:500;justify-self:start;min-height:44px;padding:1
 <textarea name="body" maxlength="2000" placeholder="Details (optional)" aria-label="Details"></textarea>
 {{template "trap"}}<button type="submit">Post request</button>
 </form>
-{{template "foot"}}{{end}}
+{{if and .Visitor.SignIn (not .Visitor.Address)}}<h2>Sign in</h2>
+<p class="meta">Optional. A link in your mail signs you in: your votes then count for your address{{if .Visitor.ShipMail}}, and you get a mail when a request you posted or voted on ships{{end}}.</p>
+<form method="post" action="/pub/feedback/{{.Site}}/sign-in">
+<input type="email" name="email" maxlength="254" required autocomplete="email" placeholder="you@example.com" aria-label="Email address">
+{{template "trap"}}<button type="submit">Mail me a link</button>
+</form>
+{{end}}{{template "foot"}}{{end}}
+{{define "sign-in"}}{{template "head" "Sign in"}}
+{{if .Token}}<h1>Sign in to {{.Title}}</h1>
+<p>As {{.Address}}.</p>
+<p class="meta">The board keeps this address, encrypted, to count your votes once and, if it sends such mail, to tell you when a request you posted or voted on ships. It never shows the address to the people who run the board. It is deleted when you ask, or a year after you last signed in.</p>
+<form method="post" action="/pub/feedback/{{.Site}}/session"><input type="hidden" name="t" value="{{.Token}}"><button type="submit">Sign in</button></form>
+{{else}}<h1>Check your mail</h1>
+<p>If the address was right, a sign-in link is on its way. It works once, for 30 minutes.</p>
+<p class="meta"><a class="back" href="/pub/feedback/{{.Site}}">← Back to the board</a></p>
+{{end}}{{template "foot"}}{{end}}
+{{define "unsubscribe"}}{{template "head" "Stop these mails"}}
+{{if .}}<h1>Stop these mails?</h1>
+<p>This deletes your address from the board, so it mails you nothing more. Your votes stay counted.</p>
+<form method="post" action="/pub/feedback/unsubscribe"><input type="hidden" name="t" value="{{.}}"><button type="submit">Stop and delete my address</button></form>
+{{else}}<h1>Done</h1>
+<p>Your address is gone from the board, and it mails you nothing more.</p>
+{{end}}{{template "foot"}}{{end}}
 {{define "request"}}{{template "head" .Request.Title}}
 <p class="meta"><a class="back" href="/pub/feedback/{{.Site}}">← {{.Title}}</a></p>
 <h1>{{.Request.Title}}</h1>

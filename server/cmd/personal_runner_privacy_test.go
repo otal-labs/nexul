@@ -297,7 +297,7 @@ func TestComputerSteps_ThroughTheRouter_AnswersAStrangerOnceAndWithinTheBudget(t
 	assert.Contains(t, rec.Body.String(), "curl -fsSL https://nexul.io/computer.sh | sudo sh -s -- "+token)
 	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	assert.Equal(t, "noindex", rec.Header().Get("X-Robots-Tag"))
-	assert.Equal(t, "no-referrer", rec.Header().Get("Referrer-Policy"))
+	assert.Equal(t, "same-origin", rec.Header().Get("Referrer-Policy"))
 	assert.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
 	assert.Contains(t, rec.Header().Get("Content-Security-Policy"), "default-src 'none'")
 

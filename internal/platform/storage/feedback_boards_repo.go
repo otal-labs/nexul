@@ -23,11 +23,11 @@ type FeedbackBoardsRepo struct {
 const boardDay = int64(24 * time.Hour / time.Second)
 
 func (r *FeedbackBoardsRepo) Board(ctx context.Context, projectID string) (*tickets.Board, error) {
-	return r.board(ctx, `SELECT project_id, site, title, updated_by, updated_at FROM feedback_boards WHERE project_id = ?`, projectID)
+	return r.board(ctx, `SELECT project_id, site, title, sign_in, ship_mail, updated_by, updated_at FROM feedback_boards WHERE project_id = ?`, projectID)
 }
 
 func (r *FeedbackBoardsRepo) BoardBySite(ctx context.Context, site string) (*tickets.Board, error) {
-	return r.board(ctx, `SELECT b.project_id, b.site, b.title, b.updated_by, b.updated_at FROM feedback_boards b
+	return r.board(ctx, `SELECT b.project_id, b.site, b.title, b.sign_in, b.ship_mail, b.updated_by, b.updated_at FROM feedback_boards b
 JOIN projects p ON p.id = b.project_id JOIN workspaces w ON w.id = p.workspace_id
 WHERE b.site = ? AND b.site <> '' AND w.archived_at IS NULL`, site)
 }
@@ -35,7 +35,7 @@ WHERE b.site = ? AND b.site <> '' AND w.archived_at IS NULL`, site)
 func (r *FeedbackBoardsRepo) board(ctx context.Context, query, arg string) (*tickets.Board, error) {
 	var b tickets.Board
 	var at int64
-	if err := r.db.QueryRowContext(ctx, query, arg).Scan(&b.ProjectID, &b.Site, &b.Title, &b.UpdatedBy, &at); err != nil {
+	if err := r.db.QueryRowContext(ctx, query, arg).Scan(&b.ProjectID, &b.Site, &b.Title, &b.SignIn, &b.ShipMail, &b.UpdatedBy, &at); err != nil {
 		return nil, notFoundIfNoRows(err)
 	}
 	b.UpdatedAt = time.Unix(at, 0).UTC()
@@ -44,11 +44,18 @@ func (r *FeedbackBoardsRepo) board(ctx context.Context, query, arg string) (*tic
 
 func (r *FeedbackBoardsRepo) SaveBoard(ctx context.Context, b *tickets.Board, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO feedback_boards (project_id, site, title, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (project_id) DO UPDATE SET site = excluded.site, title = excluded.title, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-			b.ProjectID, b.Site, b.Title, b.UpdatedBy, b.UpdatedAt.Unix())
+		_, err := tx.ExecContext(ctx, `INSERT INTO feedback_boards (project_id, site, title, sign_in, ship_mail, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (project_id) DO UPDATE SET site = excluded.site, title = excluded.title, sign_in = excluded.sign_in, ship_mail = excluded.ship_mail, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+			b.ProjectID, b.Site, b.Title, b.SignIn, b.ShipMail, b.UpdatedBy, b.UpdatedAt.Unix())
 		if err != nil {
 			return fmt.Errorf("save feedback board of project %s: %w", b.ProjectID, classifyWriteErr(err))
+		}
+		if !b.SignIn {
+			for _, stmt := range []string{`DELETE FROM feedback_visitors WHERE project_id = ?`, `DELETE FROM feedback_sign_ins WHERE project_id = ?`} {
+				if _, err := tx.ExecContext(ctx, stmt, b.ProjectID); err != nil {
+					return fmt.Errorf("forget the visitors of project %s: %w", b.ProjectID, classifyWriteErr(err))
+				}
+			}
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})

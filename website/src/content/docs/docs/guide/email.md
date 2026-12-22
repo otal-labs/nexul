@@ -22,7 +22,7 @@ Nexul signs in to the server before saving, so a wrong password or host is caugh
 
 The Email row then shows **Mail is off** with a switch. Press **Send test** first and mail yourself: the test goes out whether mail is on or not. Once it arrives, flip the switch to **Mail is on**.
 
-Turning the switch off, or pressing **Disconnect**, stops every mail at once: invitations, missed items and booking invites.
+Turning the switch off, or pressing **Disconnect**, stops every mail at once: invitations, missed items, booking invites and [feedback board](/docs/guide/feedback-board/) mail.
 
 If a mail doesn't go, say the server's password changed, the Email row shows **Last mail failed** with the server's answer, until the next mail goes.
 

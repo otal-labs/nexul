@@ -69,19 +69,24 @@ func RequestStateOf(stage string) RequestState {
 
 // Board is a project's feedback board; Site is its address while public, empty while off.
 type Board struct {
-	ProjectID string    `json:"project_id"`
-	Title     string    `json:"title"`
-	Public    bool      `json:"public"`
+	ProjectID string `json:"project_id"`
+	Title     string `json:"title"`
+	Public    bool   `json:"public"`
+	// SignIn lets a visitor sign in with a mailed link; ShipMail mails signed-in visitors when a request of theirs ships.
+	SignIn    bool      `json:"sign_in"`
+	ShipMail  bool      `json:"ship_mail"`
 	URL       string    `json:"url,omitempty"`
 	Site      string    `json:"-"`
 	UpdatedBy string    `json:"updated_by"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// BoardInput is what an Owner saves.
+// BoardInput is what an Owner saves; a switch left out keeps what the board has, for a client from before it.
 type BoardInput struct {
-	Title  string `json:"title"`
-	Public bool   `json:"public"`
+	Title    string `json:"title"`
+	Public   bool   `json:"public"`
+	SignIn   *bool  `json:"sign_in"`
+	ShipMail *bool  `json:"ship_mail"`
 }
 
 // BoardRequest is one request a visitor posted; Stage is its ticket's stage, read in the same statement.
@@ -98,7 +103,7 @@ type BoardRequest struct {
 	Stage     string       `json:"-"`
 }
 
-// BoardComment is a visitor's comment; it carries no author, as nobody signs in.
+// BoardComment is a visitor's comment; it carries no author, since no page names a visitor to anyone else.
 type BoardComment struct {
 	Body      string    `json:"body"`
 	CreatedAt time.Time `json:"created_at"`
@@ -108,6 +113,8 @@ type BoardComment struct {
 type BoardView struct {
 	Board    *Board         `json:"board"`
 	Requests []BoardRequest `json:"requests"`
+	// MailReady says whether sign-in and mail on ship can be switched on: the instance's mail is on and its address set.
+	MailReady bool `json:"mail_ready"`
 }
 
 // PublicBoard is all a stranger reads of a board.
@@ -125,7 +132,8 @@ type PublicRequest struct {
 	Comments []BoardComment
 }
 
-// NewBoardPost is one stranger write, already validated; Client is the keyed hash of the visitor's address.
+// NewBoardPost is one stranger write, already validated; Client is the keyed hash of the visitor's network address, or of
+// their email address once signed in.
 type NewBoardPost struct {
 	ID, ProjectID, RequestID, Title, Body, Client string
 	At                                            time.Time
@@ -147,6 +155,7 @@ type BoardRepo interface {
 	CommentRequest(ctx context.Context, p NewBoardPost, evts ...eventbus.OutboxEvent) error
 	ArchiveRequest(ctx context.Context, projectID, id string, at *time.Time, evts ...eventbus.OutboxEvent) error
 	LinkRequest(ctx context.Context, projectID, id, ticketID string, evts ...eventbus.OutboxEvent) error
+	VisitorRepo
 }
 
 // SetBoards wires feedback boards; key keys the hash a visitor's address is stored as, and instanceURL gives a public
@@ -162,7 +171,7 @@ func (s *Service) FeedbackBoard(ctx context.Context, projectID string) (*BoardVi
 	}
 	b, err := s.boards.Board(ctx, projectID)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		return &BoardView{Requests: []BoardRequest{}}, nil
+		return &BoardView{Requests: []BoardRequest{}, MailReady: s.boardMailOn(ctx)}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -172,11 +181,11 @@ func (s *Service) FeedbackBoard(ctx context.Context, projectID string) (*BoardVi
 	if err != nil {
 		return nil, err
 	}
-	return &BoardView{Board: b, Requests: reqs}, nil
+	return &BoardView{Board: b, Requests: reqs, MailReady: s.boardMailOn(ctx)}, nil
 }
 
 // SaveFeedbackBoard saves the title and puts the board in front of strangers or takes it away; switching it on mints a
-// new address, so an old link never comes back.
+// new address, so an old link never comes back. Switching sign-in off deletes the addresses of everyone who signed in.
 func (s *Service) SaveFeedbackBoard(own identity.OwnDevice, projectID string, in BoardInput) (*Board, error) {
 	ctx := own.Context()
 	if err := s.requireBoardWriter(ctx, projectID); err != nil {
@@ -191,6 +200,9 @@ func (s *Service) SaveFeedbackBoard(own identity.OwnDevice, projectID string, in
 		b, err = &Board{ProjectID: projectID}, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := s.setBoardMail(ctx, b, in); err != nil {
 		return nil, err
 	}
 	b.Title, b.UpdatedBy, b.UpdatedAt = title, actorOf(ctx), s.now().UTC()
@@ -277,7 +289,7 @@ func (s *Service) PublicFeedbackRequest(ctx context.Context, site, id string) (*
 	return &PublicRequest{Title: b.Title, Site: site, Request: *r, Comments: comments}, nil
 }
 
-// PostFeedbackRequest is a stranger's new request; addr is the visitor's address as the public gate counts it.
+// PostFeedbackRequest is a stranger's new request; addr is whom it counts against, as FeedbackCaller names them.
 func (s *Service) PostFeedbackRequest(ctx context.Context, site, addr, title, body string) (string, error) {
 	b, err := s.publicBoard(ctx, site)
 	if err != nil {
@@ -300,7 +312,7 @@ func (s *Service) PostFeedbackRequest(ctx context.Context, site, addr, title, bo
 	return p.ID, nil
 }
 
-// VoteFeedbackRequest adds a stranger's vote, once per visitor address per request.
+// VoteFeedbackRequest adds a stranger's vote, once per network address or signed-in email address per request.
 func (s *Service) VoteFeedbackRequest(ctx context.Context, site, id, addr string) error {
 	b, r, err := s.publicRequest(ctx, site, id)
 	if err != nil {
@@ -377,12 +389,7 @@ func (s *Service) withBoardURL(ctx context.Context, b *Board) {
 		return
 	}
 	b.URL = BoardPath + b.Site
-	if s.instanceURL == nil {
-		return
-	}
-	if base, err := s.instanceURL(ctx); err == nil && base != "" {
-		b.URL = strings.TrimRight(base, "/") + b.URL
-	}
+	b.URL = s.boardBase(ctx) + b.URL
 }
 
 func boardText(raw, what string, maxRunes int) (string, error) {

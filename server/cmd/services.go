@@ -240,6 +240,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	deploySvc.SetChecks(store.StackChecks, deploy.NewProber(), dnsSettingsAdapter{store.Settings}.GetInstanceURL)
 	deploySvc.SetStatusPages(store.StatusPages)
 	ticketsSvc.SetBoards(store.FeedbackBoards, encKey, dnsSettingsAdapter{store.Settings}.GetInstanceURL)
+	ticketsSvc.SetBoardMail(emailSvc)
 	deploySvc.SetStackWatchRepo(store.StackWatchers)
 	runbookReach := runbookAccess{access: accessSvc, projects: store.Projects, members: workspaceMembersStore{members: store.WorkspaceMembers}}
 	deploySvc.SetRunbooks(store.StackRunbooks, runbookReach)

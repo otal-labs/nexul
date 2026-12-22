@@ -39,7 +39,7 @@ version: visitors are anonymous, and sign-in with an email link and mail on ship
 - **Events.** Every change writes `ticket.feedback_changed` naming the project, the request and what changed, never a
   stranger's text, so an open settings page refetches and the audit log records it.
 
-Left for later: sign-in with an email link, mail to everyone who posted or voted when a request ships, the public
+Sign-in with an email link and mail on ship came with ADR 0357. Left for later: the public
 roadmap page, merging duplicates, vote counts on tickets, search over requests and a custom domain.
 
 Rejected: unbounded anonymous votes (one script ranks the board), storing the visitor's address (personal data for a

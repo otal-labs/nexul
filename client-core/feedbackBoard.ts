@@ -5,6 +5,9 @@ export interface FeedbackBoard {
   project_id: string;
   title: string;
   public: boolean;
+  // Visitors may sign in with a mailed link, and signed-in ones are mailed when a request of theirs ships.
+  sign_in?: boolean;
+  ship_mail?: boolean;
   url?: string;
   updated_at: string;
 }
@@ -24,6 +27,8 @@ export interface FeedbackRequest {
 export interface FeedbackBoardView {
   board: FeedbackBoard | null;
   requests: FeedbackRequest[];
+  // Whether the two mail switches can be turned on: the instance's mail is on and its address is set.
+  mail_ready?: boolean;
 }
 
 export type RequestTone = "muted" | "info" | "warning" | "success";
@@ -33,12 +38,19 @@ export const requestStateTone: Record<RequestState, RequestTone> = { open: "mute
 
 export const FEEDBACK_BOARD_MAX_TITLE = 80;
 
-export const FEEDBACK_BOARD_LEAD = "A public page where anyone posts requests, votes and comments, without signing in. You promote a request to a ticket.";
+export const FEEDBACK_BOARD_LEAD = "A public page where anyone posts requests, votes and comments, without an account. You promote a request to a ticket.";
 
 export const FEEDBACK_BOARD_PUBLIC_HINT =
   "Anyone with the address reads it and posts. Turned off, the address stops working at once; on again, it gets a new one.";
 
 export const FEEDBACK_BOARD_TITLE_HINT = "The board's heading, such as your product's name.";
+
+export const FEEDBACK_BOARD_SIGN_IN_HINT =
+  "Lets a visitor sign in with a link in their mail, so their votes count once for their address. Nexul stores the address encrypted and shows it to nobody but them. Turned off, every stored address is deleted.";
+
+export const FEEDBACK_BOARD_SHIP_MAIL_HINT = "Mails everyone who posted or voted on a request while signed in, once, when its ticket is done. Each mail has a link that stops them.";
+
+export const FEEDBACK_BOARD_MAIL_OFF = "Needs the instance's mail turned on, under Settings, Connectors, Email, and its address set.";
 
 export const FEEDBACK_REQUESTS_LEAD = "Most voted first; archived ones last and off the public board.";
 
