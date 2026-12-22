@@ -291,6 +291,22 @@ func (r *PairingRepo) SetComputerPlacement(ctx context.Context, userID, computer
 	})
 }
 
+func (r *PairingRepo) SharedWithAnyone(ctx context.Context, computerID string) (bool, error) {
+	shared, err := r.q.IsPairingComputerShared(ctx, computerID)
+	if err != nil {
+		return false, fmt.Errorf("read whether computer %s is shared: %w", computerID, err)
+	}
+	return shared != 0, nil
+}
+
+func (r *PairingRepo) OwnSessions(ctx context.Context, computerID, userID string, sessionIDs []string) ([]string, error) {
+	own, err := r.q.ListPairingOwnSessions(ctx, sqlcgen.ListPairingOwnSessionsParams{ComputerID: computerID, StarterID: userID, SessionIds: sessionIDs})
+	if err != nil {
+		return nil, fmt.Errorf("list own sessions on computer %s: %w", computerID, err)
+	}
+	return own, nil
+}
+
 func (r *PairingRepo) ListSharedRuns(ctx context.Context, computerID, ownerID string, limit int) ([]pairing.SharedRun, error) {
 	rows, err := r.q.ListPairingSharedRuns(ctx, sqlcgen.ListPairingSharedRunsParams{ComputerID: computerID, OwnerID: ownerID, Lim: int64(limit)})
 	if err != nil {

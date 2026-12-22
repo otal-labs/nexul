@@ -34,6 +34,9 @@ const (
 	TopicPlacementChanged = "computer.placement_changed"
 	// TopicPresenceChanged is ephemeral: Nexul's held connection to a computer's T3 Code connected, dropped or was refused.
 	TopicPresenceChanged = "computer.presence_changed"
+	// TopicSessionsChanged is ephemeral: a live session on a computer began, ended or changed how it stands; which one, and
+	// its title, are read by the owner.
+	TopicSessionsChanged = "computer.sessions_changed"
 	// TopicShellJobChanged names a command on a computer that was queued, started or ended; its output is never in it.
 	TopicShellJobChanged = "computer.shell_job_changed"
 )
@@ -57,6 +60,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicMoveRequested, Payload: MoveRequestedEvent{}},
 		{Name: TopicPlacementChanged, Payload: PlacementChangedEvent{}},
 		{Name: TopicPresenceChanged, Payload: PresenceChangedEvent{}},
+		{Name: TopicSessionsChanged, Payload: SessionsChangedEvent{}},
 		{Name: TopicShellJobChanged, Payload: ShellJobChangedEvent{}},
 	}
 }
@@ -204,6 +208,13 @@ type PresenceChangedEvent struct {
 	ComputerID  string `json:"computer_id"`
 	UserID      string `json:"user_id" jsonschema:"The computer's owner."`
 	State       string `json:"state" jsonschema:"connecting, connected or rejected; empty once Nexul no longer holds a connection to it."`
+	MembersOnly bool   `json:"members_only" jsonschema:"Always true: a person's computer is never delivered to integrations or automations."`
+}
+
+// SessionsChangedEvent names a computer whose live sessions changed, and nothing about them.
+type SessionsChangedEvent struct {
+	ComputerID  string `json:"computer_id"`
+	UserID      string `json:"user_id" jsonschema:"The computer's owner, the only person who reads its sessions."`
 	MembersOnly bool   `json:"members_only" jsonschema:"Always true: a person's computer is never delivered to integrations or automations."`
 }
 

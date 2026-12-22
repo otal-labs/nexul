@@ -163,6 +163,7 @@
   "GET /api/pairing/projects/{id}",
   "GET /api/pairing/projects/{id}/placement",
   "GET /api/pairing/resolve",
+  "GET /api/pairing/sessions",
   "GET /api/people/{userID}/avatar",
   "GET /api/permissions",
   "GET /api/permissions/catalog",

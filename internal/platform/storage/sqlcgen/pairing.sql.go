@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
 
 const clearPairingComputerTunnel = `-- name: ClearPairingComputerTunnel :execrows
@@ -351,6 +352,17 @@ func (q *Queries) InsertPairingOrderShare(ctx context.Context, arg InsertPairing
 	return err
 }
 
+const isPairingComputerShared = `-- name: IsPairingComputerShared :one
+SELECT CAST(EXISTS (SELECT 1 FROM permission_overwrites WHERE resource_type = 'computer' AND resource_id = ?1) AS INTEGER)
+`
+
+func (q *Queries) IsPairingComputerShared(ctx context.Context, computerID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, isPairingComputerShared, computerID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listPairingComputers = `-- name: ListPairingComputers :many
 SELECT id, user_id, name, server_url, bearer_token, token_expires_at, harness_version, created_at, updated_at, kind, setup_confirmed_at, tunnel_id, tunnel_hostname, tunnel_zone_id, tunnel_record_id, tunnel_access_app_id, setup_mcp_token, setup_skipped_providers, setup_models, setup_model_options, setup_folder, facts, facts_at, position, runs_at_once, chat_project_id, shell_enabled, plays_off, labels, auto_plays_off, skip_when_spent FROM pairing_computers WHERE user_id = ? ORDER BY position, created_at DESC
 `
@@ -587,6 +599,55 @@ func (q *Queries) ListPairingOrderShares(ctx context.Context, userID string) ([]
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPairingOwnSessions = `-- name: ListPairingOwnSessions :many
+SELECT DISTINCT harness_session_id FROM play_trails
+WHERE +computer_id = ?1 AND +starter_id = ?2
+  AND harness_session_id != '' AND harness_session_id IN (/*SLICE:session_ids*/?)
+`
+
+type ListPairingOwnSessionsParams struct {
+	ComputerID string
+	StarterID  string
+	SessionIds []string
+}
+
+// Served by idx_play_trails_session: the runs on these sessions alone, however many the computer ran. The + keeps SQLite
+// from walking every run of the computer instead.
+func (q *Queries) ListPairingOwnSessions(ctx context.Context, arg ListPairingOwnSessionsParams) ([]string, error) {
+	query := listPairingOwnSessions
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ComputerID)
+	queryParams = append(queryParams, arg.StarterID)
+	if len(arg.SessionIds) > 0 {
+		for _, v := range arg.SessionIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:session_ids*/?", strings.Repeat(",?", len(arg.SessionIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:session_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var harness_session_id string
+		if err := rows.Scan(&harness_session_id); err != nil {
+			return nil, err
+		}
+		items = append(items, harness_session_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

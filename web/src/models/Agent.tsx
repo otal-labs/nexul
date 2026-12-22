@@ -25,10 +25,12 @@ export const agentTabPath = (tab: AgentTab) => `${AGENT_PATH}/${tab}`;
 // A play's row, open: what a link to a play points at.
 export const agentPlayPath = (tab: AgentTab, id: string) => `${agentTabPath(tab)}?${OPEN_PARAM}=${encodeURIComponent(id)}`;
 
-// Where the Computers dialog opens for a computer, "defaults" or "project:<id>".
+// Where the Computers dialog opens for a computer, "sessions", "defaults" or "project:<id>".
 export const computersDialogPath = (target: string) => `${agentTabPath("ticket")}?${COMPUTERS_PARAM}=${encodeURIComponent(target)}`;
 
 export const DEFAULTS_ID = "defaults";
+
+export const SESSIONS_ID = "sessions";
 
 // With a computer's id, opens that computer's Set up step beside it.
 export const SETUP_PARAM = "setup";

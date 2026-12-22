@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
 	"github.com/otal-labs/nexul/internal/gitprovider"
+	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/integrations"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/pairing"
@@ -482,7 +483,10 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	// News on a harness thread nobody here watches is caught up: a play's trail first, else a plain turn (ADR 0127).
 	agentSvc.SetFollower(svc.playsRunner)
 	agentSvc.SetContinuer(svc.playsRunner)
-	svc.presenceKeeper.SetOnSession(agentSvc.OnSessionUpdate)
+	svc.presenceKeeper.SetOnSession(func(userID, computerID string, u harness.SessionUpdate) {
+		svc.pairingSvc.NoteSession(userID, computerID, u)
+		agentSvc.OnSessionUpdate(userID, computerID, u)
+	})
 	mustSubscribe(ctx, bus, "agent.background", pairing.TopicPresenceChanged, " to forget a dropped computer's background work", agentSvc.HandlePresenceChanged)
 
 	// A moment an auto play waits for queues its run; a run ending frees a slot in someone's queue (ADR 0132).

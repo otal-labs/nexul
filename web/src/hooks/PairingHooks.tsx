@@ -6,6 +6,7 @@ import { orderComputers } from "@nexul/client-core/computerOrder";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage, type ApiErrorBody } from "@/api/client";
+import { getLiveSessionsKey } from "@/hooks/LiveSessionHooks";
 import { useChange } from "@/hooks/useChange";
 import { getPATsKey } from "@/hooks/AuthHooks";
 import {
@@ -381,13 +382,16 @@ export const pairingFollower: LiveFollower = {
       client.invalidateQueries({ queryKey: [getHarnessProvidersKey, computer_id], exact: true }),
     ]),
   // Readiness follows Nexul's held connection to a computer's T3 Code; the frame carries the whole new state.
-  "computer.presence_changed": ({ computer_id, state }: PresencePayload, { client }) =>
+  "computer.presence_changed": ({ computer_id, state }: PresencePayload, { client }) => {
     client.setQueryData<Record<string, string>>([getPairingPresenceKey], (old) => {
       if (!old) return old;
       const next = { ...old, [computer_id]: state };
       if (!state) delete next[computer_id];
       return next;
-    }),
+    });
+    return client.invalidateQueries({ queryKey: [getLiveSessionsKey] });
+  },
+  "computer.sessions_changed": (_p: unknown, { client }) => client.invalidateQueries({ queryKey: [getLiveSessionsKey] }),
   // The pickers' "needs setup" tags and the settings dot follow a setup turn confirming or withdrawing a provider.
   ...followEach(["computer.setup_confirmed", "computer.setup_unconfirmed", "computer.setup_finished"], ({ computer_id }: ComputerPayload, { client }) =>
     Promise.all([

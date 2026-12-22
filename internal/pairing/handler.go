@@ -66,6 +66,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/pairing/computers/{id}/setup/providers/{provider}/stop", h.stopSetupProvider)
 	mux.HandleFunc("DELETE /api/pairing/computers/{id}/setup/providers/{provider}", h.forgetSetupProvider)
 	mux.HandleFunc("POST /api/pairing/computers/{id}/setup/skills", h.updateSkills)
+	mux.HandleFunc("GET /api/pairing/sessions", h.listLiveSessions)
 	mux.HandleFunc("GET /api/pairing/resolve", h.resolve)
 	mux.HandleFunc("GET /api/pairing/defaults", h.getDefaults)
 	mux.HandleFunc("PUT /api/pairing/defaults", h.setDefaults)
@@ -84,6 +85,15 @@ func (h *Handler) listComputers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"computers": cs})
+}
+
+func (h *Handler) listLiveSessions(w http.ResponseWriter, r *http.Request) {
+	sessions, err := h.svc.LiveSessions(r.Context(), actorID(r))
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"computers": sessions})
 }
 
 func (h *Handler) listProjects(w http.ResponseWriter, r *http.Request) {

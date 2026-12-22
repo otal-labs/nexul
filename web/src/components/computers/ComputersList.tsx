@@ -1,15 +1,21 @@
+import { ActivityIcon } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { ComputerListRow } from "@/components/computers/ComputerListRow";
+import { DrillChevron } from "@/components/computers/DrillChevron";
 import { SortableComputerOrder } from "@/components/computers/DefaultsOrderList";
 import { RunSettingsGroup } from "@/components/computers/RunSettingsGroup";
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { ListPaneGroup } from "@/components/listpane/ListPaneGroup";
+import { ListPaneRow } from "@/components/listpane/ListPaneRow";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { OpenComputerCodes } from "@/components/settings/OpenComputerCodes";
 import { useListSharedComputers } from "@/hooks/ComputerHooks";
+import { useFetchLiveSessions } from "@/hooks/LiveSessionHooks";
 import { useListOrderComputers, useClearUnfinishedComputers, useListComputers } from "@/hooks/PairingHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
+import { computersSearch, SESSIONS_ID } from "@/models/Agent";
 import { sharedOutOfOrder, unfinishedComputers } from "@/models/SharedComputer";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
@@ -53,6 +59,29 @@ const UnfinishedSetupsRow = () => {
   );
 };
 
+interface LiveSessionsRowProps {
+  selected: boolean;
+}
+
+const LiveSessionsRow = ({ selected }: LiveSessionsRowProps) => {
+  const { data: computers } = useFetchLiveSessions();
+  const sessions = computers?.flatMap((c) => c.sessions) ?? [];
+  const waiting = sessions.filter((s) => s.state === "waiting").length;
+
+  return (
+    <ListPaneGroup plain label="Going on now" count={sessions.length}>
+      <ListPaneRow
+        to={computersSearch(SESSIONS_ID)}
+        title="Live sessions"
+        leading={<ActivityIcon aria-hidden className="size-3.5 text-muted-foreground" />}
+        snippet={waiting > 0 ? `${waiting} waiting for you` : ""}
+        trailing={<DrillChevron />}
+        selected={selected}
+      />
+    </ListPaneGroup>
+  );
+};
+
 interface ComputersListProps {
   current: string;
 }
@@ -91,6 +120,7 @@ export const ComputersList = ({ current }: ComputersListProps) => {
         </ListPaneGroup>
       )}
       <UnfinishedSetupsRow />
+      {computers && computers.length > 0 && <LiveSessionsRow selected={current === SESSIONS_ID} />}
       <div className="px-3 empty:hidden">
         <OpenComputerCodes />
       </div>

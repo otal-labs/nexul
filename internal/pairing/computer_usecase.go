@@ -426,6 +426,7 @@ func (s *Service) publishPairFailed(ctx context.Context, c Computer) {
 
 // PublishPresence tells the owner's open views a computer's held connection changed state.
 func (s *Service) PublishPresence(userID, computerID, state string) {
+	s.noteHeld(computerID, state)
 	if s.bus == nil {
 		return
 	}
