@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { DryCall } from "./dry-run-recorder.ts";
+import { cut, type DryCall } from "./dry-run-recorder.ts";
 import { log } from "./log.ts";
 
 // DryRunSpec is one dry run as the server hands it over; Go's DryRunJob mirrors it.
@@ -11,6 +11,7 @@ export interface DryRunSpec {
   // Reads as the automation and is refused every write, until the dry run ends.
   token: string;
   automation_id: string;
+  workspace_id: string;
   code: string;
   topic: string;
   // True runs on the topic's sample event, and payload is absent.
@@ -23,6 +24,8 @@ export interface DryRunSpec {
 export interface DryRunJob extends DryRunSpec {
   server_url: string;
   timeout_ms: number;
+  // When the host ends the process whatever the code does.
+  end_ms: number;
   memory_mb: number;
 }
 
@@ -80,8 +83,9 @@ export async function runDryRun(spec: DryRunSpec, serverUrl: string, limits: Dry
   let ended = false;
   let late = false;
 
-  const onMessage = (msg: DryRunMessage) => {
+  const onMessage = (raw: unknown) => {
     if (ended) return;
+    const msg = messageOf(raw) ?? { type: "end", outcome: "failure", error: "the code sent the host a message no dry run sends" };
     if (msg.type === "end") {
       ended = true;
       const { type: _, ...end } = msg;
@@ -105,7 +109,7 @@ export async function runDryRun(spec: DryRunSpec, serverUrl: string, limits: Dry
     serialization: "json",
     ipc: onMessage,
   });
-  const job: DryRunJob = { ...spec, server_url: serverUrl, timeout_ms: limits.timeoutMs, memory_mb: limits.memoryMb };
+  const job: DryRunJob = { ...spec, server_url: serverUrl, timeout_ms: limits.timeoutMs, end_ms: limits.timeoutMs + limits.graceMs, memory_mb: limits.memoryMb };
   proc.send(job);
   const deadline = setTimeout(() => {
     late = true;
@@ -119,6 +123,33 @@ export async function runDryRun(spec: DryRunSpec, serverUrl: string, limits: Dry
   return report;
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+const isText = (v: unknown): v is string => typeof v === "string";
+const isTextOrNone = (v: unknown): v is string | undefined => v === undefined || isText(v);
+const KINDS = ["api", "web", "connection", "program"];
+
+function callOf(v: unknown): DryCall | undefined {
+  if (!isRecord(v)) return undefined;
+  const { kind, method, target, body, status, made_up } = v;
+  if (!KINDS.includes(kind as string) || !isText(method) || !isText(target) || !isTextOrNone(body) || typeof made_up !== "boolean") return undefined;
+  if (status !== undefined && !Number.isInteger(status)) return undefined;
+  return { kind: kind as DryCall["kind"], method: cut(method, 100), target: cut(target), made_up, ...(body && { body: cut(body) }), ...(status !== undefined && { status: status as number }) };
+}
+
+// The code runs beside what sends these, so it can send anything: a message is rebuilt from what it should hold, and one
+// that isn't a dry run's is undefined.
+function messageOf(raw: unknown): DryRunMessage | undefined {
+  if (!isRecord(raw)) return undefined;
+  if (raw.type === "log" && isText(raw.line)) return { type: "log", line: cut(raw.line) };
+  if (raw.type === "call") {
+    const call = callOf(raw.call);
+    return call && { type: "call", call };
+  }
+  const { outcome, returned, error } = raw;
+  if (raw.type !== "end" || (outcome !== "success" && outcome !== "failure") || !isTextOrNone(returned) || !isTextOrNone(error)) return undefined;
+  return { type: "end", outcome, ...(returned !== undefined && { returned: cut(returned) }), ...(error !== undefined && { error: cut(error) }) };
+}
+
 function whyEnded(late: boolean, signal: NodeJS.Signals | number | null, limits: DryRunLimits): string {
   if (late) return `the code never let go and was ended after ${limits.timeoutMs + limits.graceMs}ms`;
   if (signal === "SIGKILL") return `the code was ended for using more than ${limits.memoryMb} MB of memory`;
@@ -130,10 +161,23 @@ export interface DryRunner {
   start(specs: DryRunSpec[]): void;
 }
 
-export function dryRunner(serverUrl: string, limits: DryRunLimits, report: (id: string, report: DryRunReport) => Promise<void>): DryRunner {
+const OTHER_WORKSPACE = "this automations host holds a 1Password token for another workspace, so it did not run the code";
+
+// serves is the rule every automation on this host passes (ADR 0182): the server refuses what breaks it, but learns of a new
+// token only once the host has reported it.
+export function dryRunner(
+  serverUrl: string,
+  limits: DryRunLimits,
+  serves: (workspaceId: string) => boolean,
+  report: (id: string, report: DryRunReport) => Promise<void>,
+): DryRunner {
   const one = async (spec: DryRunSpec): Promise<void> => {
-    log("info", "dry run started", { automationId: spec.automation_id, topic: spec.topic });
     try {
+      if (!serves(spec.workspace_id)) {
+        log("error", `dry run not run: ${OTHER_WORKSPACE}`, { automationId: spec.automation_id });
+        return await report(spec.id, { outcome: "failure", error: OTHER_WORKSPACE, duration_ms: 0, logs: "", calls: [], truncated: false });
+      }
+      log("info", "dry run started", { automationId: spec.automation_id, topic: spec.topic });
       await report(spec.id, await runDryRun(spec, serverUrl, limits));
     } catch (err) {
       log("error", "dry run failed", { automationId: spec.automation_id, error: err instanceof Error ? err.message : String(err) });

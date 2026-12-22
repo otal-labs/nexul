@@ -77,7 +77,7 @@ func automationAudienceOf(svc *coreServices, store *storage.Store) automationAud
 	return automationAudience{liveAudienceOf(svc), projectEntityGate{access: svc.accessSvc, projects: store.Projects, tickets: store.Tickets}}
 }
 
-// newAutomationDryRuns wires the dry runs: the event an automation is run on is one it hears and its caller may read.
+// newAutomationDryRuns wires the dry runs: the event an automation is run on is one it hears and its caller is shown the same of.
 func newAutomationDryRuns(svc *coreServices, store *storage.Store) *automations.DryRunService {
 	audience := automationAudienceOf(svc, store)
 	return automations.NewDryRunService(automations.DryRunDeps{
@@ -86,11 +86,8 @@ func newAutomationDryRuns(svc *coreServices, store *storage.Store) *automations.
 		Events:      store.AutomationEventLog,
 		Scope:       automationScope{lookup: store.EventWorkspaces},
 		Audience:    audience,
-		CallerReads: func(ctx context.Context, ev automations.LogEvent) (bool, error) {
-			_, ok, err := audience.shownTo(ctx, ev)
-			return ok, err
-		},
-		Topics: eventcatalog.AllTopics(),
+		CallerShown: audience.shownTo,
+		Topics:      eventcatalog.AllTopics(),
 	})
 }
 

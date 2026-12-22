@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/auditnote"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/ids"
@@ -37,20 +39,22 @@ const (
 
 // DryRunWarning is what every answer says about how far a dry run holds the code back (ADR 0500).
 const DryRunWarning = "Not a full lock: this stops and lists Nexul calls, web requests and the usual ways to open a connection or start a program. " +
-	"Code that finds another way out is not stopped."
+	"Code that finds another way out is not stopped, and could use the automations' own sign-in on that computer."
 
 // DryRunRequest names what to dry run: a version, the active one when empty, on a past event or a topic's sample.
 type DryRunRequest struct {
-	VersionID string `json:"version_id,omitempty" jsonschema:"The version; omitted, the active one."`
+	VersionID string `json:"version_id,omitempty" jsonschema:"Omitted, the active version."`
 	EventID   string `json:"event_id,omitempty" jsonschema:"From automation_list with events."`
 	Topic     string `json:"topic,omitempty" jsonschema:"Instead of event_id: runs on its sample."`
 }
 
 // DryRunJob is a dry run as its host is handed it. It holds the secrets' names, never a value.
 type DryRunJob struct {
-	ID           string          `json:"id"`
-	Token        string          `json:"token"`
-	AutomationID string          `json:"automation_id"`
+	ID           string `json:"id"`
+	Token        string `json:"token"`
+	AutomationID string `json:"automation_id"`
+	// WorkspaceID is what the host checks its secrets manager token against, as it does for a worker (ADR 0182).
+	WorkspaceID  string          `json:"workspace_id"`
 	Code         string          `json:"code"`
 	Topic        string          `json:"topic"`
 	Sample       bool            `json:"sample"`
@@ -123,8 +127,8 @@ type DryRunDeps struct {
 	Events      PastEvents
 	Scope       EventScope
 	Audience    EventAudience
-	// CallerReads reports whether the caller on ctx may read ev's subject.
-	CallerReads func(ctx context.Context, ev LogEvent) (bool, error)
+	// CallerShown is ev's payload as the caller on ctx is shown it, false when they may not read its subject.
+	CallerShown func(ctx context.Context, ev LogEvent) (shown []byte, ok bool, err error)
 	// Topics is the event catalog.
 	Topics []string
 }
@@ -251,7 +255,7 @@ func (s *DryRunService) Run(ctx context.Context, actorID, automationID string, r
 	if err != nil {
 		return nil, err
 	}
-	version, err := s.version(ctx, a.ID, req.VersionID)
+	version, err := s.version(ctx, a.ID, req.VersionID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +271,7 @@ func (s *DryRunService) Run(ctx context.Context, actorID, automationID string, r
 	token := tokenPrefix + "dry_" + crypto.RandomToken(32)
 	job := &dryRunJob{
 		spec: DryRunJob{
-			ID: ids.New(), Token: token, AutomationID: a.ID, Code: version.Code, Topic: event.Topic, Sample: event.ID == "", Payload: payload,
+			ID: ids.New(), Token: token, AutomationID: a.ID, WorkspaceID: a.WorkspaceID, Code: version.Code, Topic: event.Topic, Sample: event.ID == "", Payload: payload,
 			ConfigValues: a.ConfigValues, SecretNames: secrets,
 		},
 		tokenHash: crypto.Digest(token), hostID: host.ID, taken: make(chan struct{}), done: make(chan dryRunEnd, 1),
@@ -275,7 +279,14 @@ func (s *DryRunService) Run(ctx context.Context, actorID, automationID string, r
 	if err := s.jobs.add(job); err != nil {
 		return nil, err
 	}
-	defer s.jobs.remove(job.spec.ID)
+	defer func() {
+		s.jobs.remove(job.spec.ID)
+		select {
+		case <-job.taken:
+			auditnote.Ran(ctx, fmt.Sprintf("version %s (code sha256 %s)", version.ID, crypto.Digest(version.Code)))
+		default:
+		}
+	}()
 	report, err := job.wait(ctx, host.Name)
 	if err != nil {
 		return nil, err
@@ -336,8 +347,9 @@ func (s *DryRunService) hostFor(ctx context.Context, a *Automation) (*Host, erro
 	return host, nil
 }
 
-// version is the one id names, else the active one, else the pending one.
-func (s *DryRunService) version(ctx context.Context, automationID, id string) (*Version, error) {
+// version is the one id names, else the active one. Without either, orPending picks the pending one, which is only read:
+// running it takes its id, so whoever approves the call knows unmerged code runs, and which (ADR 0332).
+func (s *DryRunService) version(ctx context.Context, automationID, id string, orPending bool) (*Version, error) {
 	if id != "" {
 		v, err := s.Versions.Get(ctx, automationID, id)
 		if err != nil {
@@ -346,6 +358,9 @@ func (s *DryRunService) version(ctx context.Context, automationID, id string) (*
 		return v, nil
 	}
 	v, err := s.Versions.Active(ctx, automationID)
+	if errors.Is(err, apperrs.ErrNotFound) && !orPending {
+		return nil, fmt.Errorf("%w: this automation has no active version; pass a pending one's id as version_id", apperrs.ErrConflict)
+	}
 	if errors.Is(err, apperrs.ErrNotFound) {
 		v, err = s.Versions.Pending(ctx, automationID)
 	}
@@ -383,14 +398,21 @@ func (s *DryRunService) event(ctx context.Context, a *Automation, req DryRunRequ
 	return pastEvent(ev), ev.Payload, nil
 }
 
-// showsBoth reports whether the automation hears ev and the caller may read it too, since the answer shows it to them. It
-// leaves in ev the payload the automation hears.
+// showsBoth reports whether the automation hears ev and the caller is shown the very same of it: the code can print what
+// it is handed, and an event such as a comment on a doc can hold a quote only one of them may read. It leaves in ev the
+// payload both see.
 func (s *DryRunService) showsBoth(ctx context.Context, a *Automation, ev *LogEvent) (bool, error) {
-	reads, err := s.CallerReads(ctx, *ev)
-	if err != nil || !reads {
+	callers, ok, err := s.CallerShown(ctx, *ev)
+	if err != nil || !ok {
 		return false, err
 	}
-	return hears(ctx, s.Scope, s.Audience, a, ev)
+	heard, err := hears(ctx, s.Scope, s.Audience, a, ev)
+	return heard && sameJSON(callers, ev.Payload), err
+}
+
+func sameJSON(a, b []byte) bool {
+	var x, y any
+	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
 }
 
 // secretNames are the workspace's secrets by name: the values stay here.
@@ -412,7 +434,7 @@ func (s *DryRunService) ListEvents(ctx context.Context, actorID, automationID, v
 	if err != nil {
 		return nil, err
 	}
-	version, err := s.version(ctx, a.ID, versionID)
+	version, err := s.version(ctx, a.ID, versionID, true)
 	if err != nil {
 		return nil, err
 	}

@@ -31,8 +31,8 @@ test("the compiled host starts on a machine without the build's node_modules, an
     const child = Bun.spawn([binary, DRY_RUN_ARG], { cwd: work, env: {}, serialization: "json", ipc: resolve, onExit: () => resolve({ type: "log", line: "ended" }) });
     const code = `export default { subscriptions: [], getHandler: () => async (payload) => payload.ticket.title === "Broken login" };`;
     const job: DryRunJob = {
-      id: "d1", token: "dat_dry_1", automation_id: "a1", code, topic: "ticket.created", sample: false, payload: { ticket: { title: "Broken login" } },
-      config_values: {}, secret_names: [], server_url: "http://127.0.0.1:1", timeout_ms: 10_000, memory_mb: 512,
+      id: "d1", token: "dat_dry_1", automation_id: "a1", workspace_id: "ws-1", code, topic: "ticket.created", sample: false, payload: { ticket: { title: "Broken login" } },
+      config_values: {}, secret_names: [], server_url: "http://127.0.0.1:1", timeout_ms: 10_000, end_ms: 12_000, memory_mb: 512,
     };
     child.send(job);
   });

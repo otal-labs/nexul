@@ -198,3 +198,28 @@ describe("threadWorkerFactory (real worker_thread)", () => {
     }
   });
 });
+
+test("a thread that posts the host something it cannot read leaves the host and the thread running", async () => {
+  const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+  let told: (line: string) => void = () => {};
+  const unread = new Promise<string>((resolve) => (told = resolve));
+  const logSpy = spyOn(console, "log").mockImplementation((line: unknown) => {
+    if (String(line).includes("cannot read")) told(String(line));
+  });
+  let stale = false;
+  const handle = threadWorkerFactory.spawn(
+    {
+      automationId: "odd-1", automationName: "odd", code: `globalThis.postMessage(null); ${STUB_BUNDLE}`, url: "http://127.0.0.1:1", token: "dat_odd",
+      timeoutMs: 30_000, heartbeatTimeoutMs: 60_000, memoryMb: 64, resolvePool: async () => ({}), onRunState: () => {},
+    },
+    () => (stale = true),
+  );
+  try {
+    expect(await unread).toContain("odd-1");
+    expect(stale).toBe(false);
+  } finally {
+    await handle.terminate();
+    logSpy.mockRestore();
+    errorSpy.mockRestore();
+  }
+});

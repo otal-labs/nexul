@@ -83,7 +83,7 @@ const DryRunPanel = ({ automationId }: { automationId: string }) => {
         )}
         <p className="text-xs text-pretty text-muted-foreground">
           Not a full lock. It stops and lists Nexul calls, web requests and the usual ways to open a connection or start a program. Code that finds another
-          way out is not stopped.
+          way out is not stopped, and could use the automations' own sign-in on that computer.
         </p>
         {dryRun.data && <AutomationDryRunResult run={dryRun.data} />}
       </DialogBody>

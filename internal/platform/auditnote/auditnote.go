@@ -1,4 +1,4 @@
-// Package auditnote lets a use-case name the computer a request acted on, so the audit row the adapter writes after
+// Package auditnote lets a use-case name the computer a request acted on, or the code it ran, so the audit row the adapter writes after
 // it carries the computer, its owner and any command it started (the personal runners spec, Access and privacy rule 5).
 package auditnote
 
@@ -12,6 +12,8 @@ type Note struct {
 	ComputerID string
 	OwnerID    string
 	JobID      string
+	// Ran names the code the request ran, for a row whose action alone doesn't say.
+	Ran string
 }
 
 type holder struct {
@@ -46,6 +48,17 @@ func Job(ctx context.Context, computerID, ownerID, jobID string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.note = Note{ComputerID: computerID, OwnerID: ownerID, JobID: jobID}
+}
+
+// Ran records which code the request ran.
+func Ran(ctx context.Context, code string) {
+	h, ok := ctx.Value(key{}).(*holder)
+	if !ok {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.note.Ran = code
 }
 
 // Read is the note the request left; empty without one.

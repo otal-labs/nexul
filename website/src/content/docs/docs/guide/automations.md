@@ -98,7 +98,7 @@ Two events mark a moment rather than one change. `ticket.unblocked` fires when a
 
 ## Dry run
 
-**Dry run** at the top of an automation's page runs a version on one event and shows what it would do, without doing it. Pick the active or the pending version, so you can test a push before you merge it, and an event: one of the newest 20 past events you may read, or a sample of a topic the code names. The automation can be switched off. It takes **Create and update automations**, like merging, because it runs that version's code on the automation's host. It starts within about 10 seconds.
+**Dry run** at the top of an automation's page runs a version on one event and shows what it would do, without doing it. Pick the active or the pending version, so you can test a push before you merge it, and an event: one of the newest 20 past events you may read in full, or a sample of a topic the code names. The automation can be switched off. It takes **Create and update automations**, like merging, because it runs that version's code on the automation's host. It starts within about 10 seconds.
 
 The answer shows how the handler ended and what it returned, its logs, and every call in order:
 
@@ -111,13 +111,13 @@ The answer shows how the handler ended and what it returned, its logs, and every
 
 A sample's ids name nothing on your instance, so reading its ticket gets a 404. Use a past event for a handler that reads.
 
-Nothing of a dry run is kept: it adds no run to **Runs**, no event, no notification and no play. The handler has 30 seconds and 512 MB of memory, and a host does two dry runs at once.
+Nothing of a dry run is kept but a line in the [audit log](/docs/guide/audit-log/) with the version and a hash of its code: it adds no run to **Runs**, no event, no notification and no play. The handler has 30 seconds and 512 MB of memory, and a host does two dry runs at once.
 
-**It is not a full lock.** It stops and lists Nexul calls, web requests and the usual ways to open a connection or start a program. Code that finds another way out is not stopped, and files it writes on the host are written. Its token can't change anything in Nexul. Dry run code you would let run there.
+**It is not a full lock.** It stops and lists Nexul calls, web requests and the usual ways to open a connection or start a program. Code that finds another way out is not stopped. It could write files on that computer, or use the automations' own sign-in there and act as any automation on that host. The token a dry run is given can't change anything in Nexul. Dry run code you would let run there.
 
 If the answer says the host is older than dry runs, update Nexul on that machine.
 
-Agents do the same over [MCP](/docs/guide/mcp-server/): `automation_list` with an `id` and `events` lists the events, and `automation_update` with `dry_run` and an `event_id` or a `topic`, and a `version_id` for a version that isn't active, answers with the same. A token with [ask-first tools](/docs/guide/mcp-server/#ask-before-a-risky-call) asks first. Over HTTP it is `POST /api/automations/{id}/dry-run`.
+Agents do the same over [MCP](/docs/guide/mcp-server/): `automation_list` with an `id` and `events` lists the events, and `automation_update` with `dry_run` and an `event_id` or a `topic`, and the `version_id` of a version that isn't active, answers with the same. A token with [ask-first tools](/docs/guide/mcp-server/#ask-before-a-risky-call) asks first. Over HTTP it is `POST /api/automations/{id}/dry-run`.
 
 ## Start a play
 

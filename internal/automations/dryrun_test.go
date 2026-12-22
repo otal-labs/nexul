@@ -15,6 +15,30 @@ func waitingDryRun(id, hostID string) *dryRunJob {
 	return &dryRunJob{spec: DryRunJob{ID: id, AutomationID: "a1"}, tokenHash: "hash-" + id, hostID: hostID, taken: make(chan struct{}), done: make(chan dryRunEnd, 1)}
 }
 
+type shownAs string
+
+func (s shownAs) Shown(context.Context, string, LogEvent) ([]byte, bool, error) {
+	return []byte(s), true, nil
+}
+
+// TestDryRun_AnEventTheCallerIsShownLessOfIsNotForThem: the code can print what it is handed, so an event whose creator is
+// shown a quote the caller is not is neither offered nor taken.
+func TestDryRun_AnEventTheCallerIsShownLessOfIsNotForThem(t *testing.T) {
+	a := &Automation{ID: "a1", WorkspaceID: "ws-1", CreatedBy: "alice"}
+	for shown, want := range map[string]bool{
+		`{"message":{"id":"m1","body":"Agreed"}}`:                      false,
+		`{"message":{"anchor":"the quote","body":"Agreed","id":"m1"}}`: true,
+	} {
+		s := &DryRunService{DryRunDeps: DryRunDeps{
+			Audience:    shownAs(`{"message":{"id":"m1","body":"Agreed","anchor":"the quote"}}`),
+			CallerShown: func(context.Context, LogEvent) ([]byte, bool, error) { return []byte(shown), true, nil },
+		}}
+		got, err := s.showsBoth(t.Context(), a, &LogEvent{Topic: "chat.message_created", Payload: []byte(`{}`)})
+		require.NoError(t, err)
+		assert.Equal(t, want, got, shown)
+	}
+}
+
 func newDryRunJobs() *dryRunJobs { return &dryRunJobs{live: map[string]*dryRunJob{}} }
 
 func TestDryRunJobs_AHostTakesTwoAtOnceAndEachOnce(t *testing.T) {

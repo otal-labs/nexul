@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/automations"
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
@@ -120,7 +121,7 @@ func TestAutomationDryRun_ItsTokenOnlyReadsAndNothingIsKept(t *testing.T) {
 	t.Parallel()
 	d := newDryRunCast(t)
 	before := d.rowCounts(t)
-	answer := d.press(t, d.everyBits, `{"event_id":"`+d.storeEvent+`"}`)
+	answer := d.press(t, d.everyBits, `{"event_id":"`+d.storeEvent+`","version_id":"`+d.version+`"}`)
 	job := d.fetch(t)
 
 	raw, err := json.Marshal(job)
@@ -128,6 +129,7 @@ func TestAutomationDryRun_ItsTokenOnlyReadsAndNothingIsKept(t *testing.T) {
 	assert.NotContains(t, string(raw), "hunter2")
 	assert.Equal(t, []string{"API_KEY"}, job.SecretNames)
 	assert.Contains(t, string(job.Payload), "Fix the cart")
+	assert.Equal(t, "workspace-default", job.WorkspaceID, "the host checks its own token against it")
 
 	as := func(method, path string) int { return callAPI(t, d.h, method, path, job.Token, `{}`).Code }
 	assert.Equal(t, http.StatusOK, as(http.MethodGet, "/api/tickets/"+d.storeTicket))
@@ -161,6 +163,9 @@ func TestAutomationDryRun_ItsTokenOnlyReadsAndNothingIsKept(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, as(http.MethodGet, "/api/tickets/"+d.storeTicket), "the token ends with the answer")
 	assert.Equal(t, http.StatusNotFound, d.report(t, job.ID, `{"outcome":"success"}`))
 	assert.Equal(t, before, d.rowCounts(t))
+	var action string
+	require.NoError(t, d.db.QueryRow(`SELECT action FROM audit_log WHERE action LIKE '%/dry-run%'`).Scan(&action))
+	assert.Equal(t, "POST /api/automations/"+d.automation+"/dry-run ran version "+d.version+" (code sha256 "+crypto.Digest(job.Code)+")", action)
 	a, err := d.store.Automations.Get(t.Context(), d.automation)
 	require.NoError(t, err)
 	assert.False(t, a.Enabled)
@@ -182,23 +187,25 @@ func TestAutomationDryRun_OffersAndTakesOnlyEventsItsCallerReads(t *testing.T) {
 	assert.Equal(t, d.storeEvent, events.Events[0].ID)
 	assert.Equal(t, "Fix the cart", strings.TrimPrefix(events.Events[0].Subject, "STO-1 "))
 
-	assert.Equal(t, http.StatusNotFound, (<-d.press(t, d.everyBits, `{"event_id":"`+d.hiddenEvent+`"}`)).Code)
+	assert.Equal(t, http.StatusNotFound, (<-d.press(t, d.everyBits, `{"event_id":"`+d.hiddenEvent+`","version_id":"`+d.version+`"}`)).Code)
 }
 
 // TestAutomationDryRun_Refused covers who and what may not dry run, before any host hears of it.
 func TestAutomationDryRun_Refused(t *testing.T) {
 	t.Parallel()
 	d := newDryRunCast(t)
-	sample := `{"topic":"ticket.created"}`
+	version := `"version_id":"` + d.version + `"`
+	sample := `{"topic":"ticket.created",` + version + `}`
 	for _, tc := range []struct {
 		name, token, body, change string
 		want                      int
 	}{
 		{name: "without permission to edit it", token: d.alice, body: sample, want: http.StatusForbidden},
-		{name: "naming no event", token: d.everyBits, body: `{}`, want: http.StatusBadRequest},
-		{name: "naming two", token: d.everyBits, body: `{"topic":"ticket.created","event_id":"e"}`, want: http.StatusBadRequest},
-		{name: "on a topic there is none of", token: d.everyBits, body: `{"topic":"ticket.vanished"}`, want: http.StatusBadRequest},
+		{name: "naming no event", token: d.everyBits, body: `{` + version + `}`, want: http.StatusBadRequest},
+		{name: "naming two", token: d.everyBits, body: `{"topic":"ticket.created","event_id":"e",` + version + `}`, want: http.StatusBadRequest},
+		{name: "on a topic there is none of", token: d.everyBits, body: `{"topic":"ticket.vanished",` + version + `}`, want: http.StatusBadRequest},
 		{name: "a version of another automation", token: d.everyBits, body: `{"topic":"ticket.created","version_id":"v-other"}`, want: http.StatusNotFound},
+		{name: "unmerged code nobody named", token: d.everyBits, body: `{"topic":"ticket.created"}`, want: http.StatusConflict},
 		{name: "a revoked token", token: d.everyBits, body: sample, change: `UPDATE automations SET token_revoked_at = 1`, want: http.StatusConflict},
 		{name: "a host that is away", token: d.everyBits, body: sample, change: `UPDATE automations SET token_revoked_at = NULL; UPDATE automation_hosts SET last_seen = 1`, want: http.StatusConflict},
 	} {
@@ -217,4 +224,26 @@ func TestStore_ARequestThatOnlyReadsIsRefusedEveryWrite(t *testing.T) {
 	c, _ := newPrivacyCast(t)
 	_, err := c.store.Settings.Set(identity.WithReadOnly(as("u-bob")), "https://changed.example.com")
 	require.ErrorContains(t, err, "only reads")
+}
+
+// TestAutomationDryRun_AnAgentReadsAStrangersTitleFenced: an event's subject can be a mailed ticket's title.
+func TestAutomationDryRun_AnAgentReadsAStrangersTitleFenced(t *testing.T) {
+	t.Parallel()
+	d := newDryRunCast(t)
+	_, err := d.db.Exec(`UPDATE outbox SET payload = json_set(CAST(payload AS TEXT), '$.ticket.title', ?) WHERE id = ?`, outside("tickets.title"), d.storeEvent)
+	require.NoError(t, err)
+
+	requireFenced(t, callToolResult(t, d.h, d.everyBits, "automation_list", `{"id":"`+d.automation+`","events":true}`), "tickets.title")
+
+	answer := make(chan string, 1)
+	go func() {
+		answer <- callToolResult(t, d.h, d.everyBits, "automation_update", `{"id":"`+d.automation+`","dry_run":{"event_id":"`+d.storeEvent+`","version_id":"`+d.version+`"}}`)
+	}()
+	job := d.fetch(t)
+	require.Equal(t, http.StatusNoContent, d.report(t, job.ID, `{"outcome":"failure","returned":"`+outside("dry.returned")+`","error":"`+outside("dry.error")+`","logs":"`+outside("dry.logs")+`",
+		"calls":[{"kind":"web","method":"POST","target":"`+outside("dry.calls")+`","made_up":true}]}`))
+	body := <-answer
+	for _, where := range []string{"tickets.title", "dry.returned", "dry.error", "dry.logs", "dry.calls"} {
+		requireFenced(t, body, where)
+	}
 }

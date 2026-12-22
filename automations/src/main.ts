@@ -45,7 +45,12 @@ async function main(): Promise<void> {
   const secretCheck = new SecretCheck(supervisor, managers, cfg.secretCheckIntervalMs);
   secretCheck.start();
   if (cfg.secretCheckIntervalMs === 0) log("info", "secret check is off");
-  const dryRuns = dryRunner(cfg.serverUrl, dryRunLimits(cfg.runTimeoutMs), (id, report) => reportDryRun(cfg.serverUrl, credential, id, report));
+  const dryRuns = dryRunner(
+    cfg.serverUrl,
+    dryRunLimits(cfg.runTimeoutMs),
+    (workspaceId) => managers.serves(workspaceId),
+    (id, report) => reportDryRun(cfg.serverUrl, credential, id, report),
+  );
   const deps = { api: httpAutomationsApi, supervisor, managers, dryRuns, serverUrl: cfg.serverUrl, credential };
 
   const tick = async (): Promise<void> => {

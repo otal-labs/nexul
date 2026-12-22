@@ -1,5 +1,8 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { runDryRun, type DryRunLimits, type DryRunSpec } from "../src/dry-run.ts";
+import { fileURLToPath } from "node:url";
+import { DRY_RUN_ARG, dryRunner, runDryRun, type DryRunJob, type DryRunLimits, type DryRunMessage, type DryRunReport, type DryRunSpec } from "../src/dry-run.ts";
+import { WorkspaceManagers } from "../src/managers.ts";
+import { FakeResolver } from "./fake-resolver.ts";
 
 const ticket = { id: "t1", project_id: "project-1", title: "Broken login", status: "open" };
 
@@ -38,9 +41,13 @@ const handles = (body: string, imports = "") => `${imports}
 export default { name: "probe", description: "", configSchema: {}, subscriptions: ["ticket.created"],
   getHandler: (topic) => topic === "ticket.created" ? async (payload, ctx) => { ${body} } : undefined };`;
 
+const specOf = (code: string): DryRunSpec => ({
+  id: "d1", token: "dat_dry_1", automation_id: "a1", workspace_id: "ws-1", code, topic: "ticket.created", sample: false, payload: { ticket }, config_values: {}, secret_names: ["API_KEY"],
+});
+
 const dryRun = (code: string, over: Partial<DryRunSpec & DryRunLimits> = {}) =>
   runDryRun(
-    { id: "d1", token: "dat_dry_1", automation_id: "a1", code, topic: "ticket.created", sample: false, payload: { ticket }, config_values: {}, secret_names: ["API_KEY"], ...over },
+    { ...specOf(code), ...over },
     instance.url.href.replace(/\/$/, ""),
     { ...limits, ...over },
   );
@@ -71,6 +78,27 @@ describe("a dry run's code", () => {
     [`setTimeout(() => { throw new Error("stray"); }, 1); await new Promise(() => {});`, "stray"],
   ])("that ends itself early says why: %s", async (body, error) => {
     expect(await dryRun(handles(body))).toMatchObject({ outcome: "failure", error });
+  });
+
+  // Every one of these would otherwise be read in the host's own process, beside every other automation.
+  test.each([
+    "null",
+    "7",
+    `"end"`,
+    `{ type: "call" }`,
+    `{ type: "call", call: { kind: "api", method: 1, target: "/", made_up: true } }`,
+    `{ type: "log", line: { length: 1 } }`,
+    `{ type: "end", outcome: "won" }`,
+  ])("that sends the host %s fails alone", async (message) => {
+    const report = await dryRun(handles(`globalThis.postMessage(${message}); await new Promise(() => {});`));
+
+    expect(report).toMatchObject({ outcome: "failure", error: "the code sent the host a message no dry run sends" });
+  });
+
+  test("that writes over the host's channel fails alone", async () => {
+    const report = await dryRun(handles(`for (let fd = 3; fd < 20; fd++) try { fs.writeSync(fd, "not json\n{]"); } catch {} await new Promise(() => {});`, `import fs from "node:fs";`), { timeoutMs: 500 });
+
+    expect(report.outcome).toBe("failure");
   });
 
   test("with no handler for the event names what it hears", async () => {
@@ -171,5 +199,50 @@ describe("a dry run's code", () => {
     } finally {
       delete process.env.NEXUL_CREDENTIAL_FILE;
     }
+  });
+});
+
+// Starts the process itself, as the host does, and answers once it is gone.
+const startChild = (job: Partial<DryRunJob>) => {
+  const child = Bun.spawn([process.execPath, fileURLToPath(new URL("../src/main.ts", import.meta.url)), DRY_RUN_ARG], { stdio: ["ignore", "ignore", "ignore"], serialization: "json", ipc: (m: DryRunMessage) => started(m) });
+  let started: (m: DryRunMessage) => void = () => {};
+  const running = new Promise<DryRunMessage>((resolve) => (started = resolve));
+  child.send({ ...specOf(handles(`ctx.log("up"); while (true) {}`)), server_url: "http://127.0.0.1:1", timeout_ms: 60_000, end_ms: 60_000, memory_mb: 512, ...job });
+  return { child, running };
+};
+
+describe("a dry run's process", () => {
+  test("ends with the host, though its code never lets go", async () => {
+    const { child, running } = startChild({});
+    await running;
+
+    child.disconnect();
+
+    await child.exited;
+    expect(child.signalCode).toBe("SIGKILL");
+  });
+
+  test("ends itself a while after a host that is stuck should have", async () => {
+    const { child } = startChild({ end_ms: -4500 });
+
+    await child.exited;
+    expect(child.signalCode).toBe("SIGKILL");
+  });
+});
+
+describe("dryRunner", () => {
+  test("runs no code of a workspace the host's 1Password token is not for, and reports that", async () => {
+    // The host holds the token from its start; the server learns of it from a later report.
+    const managers = new WorkspaceManagers(new Map([["ws-other", "ops_1"]]), () => new FakeResolver("op", {}));
+    const reported = new Promise<[string, DryRunReport]>((resolve) => {
+      const runner = dryRunner(instance.url.href, limits, (ws) => managers.serves(ws), async (id, report) => resolve([id, report]));
+      runner.start([specOf(handles(`await ctx.api.request("GET", "/api/tickets/t1"); return true;`))]);
+    });
+
+    const [id, report] = await reported;
+
+    expect(id).toBe("d1");
+    expect(report).toMatchObject({ outcome: "failure", error: expect.stringContaining("another workspace"), calls: [] });
+    expect(seen).toEqual([]);
   });
 });
