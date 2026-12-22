@@ -374,6 +374,7 @@ func TestCategoryTypeAndStatusUsecases_Refusals(t *testing.T) {
 			_, err := s.UpdateCategory(ctx, "c-1", ptrTo("  "), ptrTo(colors.Color("")), nil)
 			return err
 		}, apperrs.ErrInvalid},
+		{"change nothing of a category", true, seedCats, func(s *Service) error { _, err := s.UpdateCategory(ctx, "c-1", nil, nil, nil); return err }, apperrs.ErrInvalid},
 		{"rename a missing category", true, nil, func(s *Service) error {
 			_, err := s.UpdateCategory(ctx, "nope", ptrTo("Sprint 2"), ptrTo(colors.Color("")), nil)
 			return err
@@ -410,6 +411,7 @@ func TestCategoryTypeAndStatusUsecases_Refusals(t *testing.T) {
 			_, err := s.RenameTicketType(ctx, "t-1", ptrTo("  "), ptrTo(colors.Color("")))
 			return err
 		}, apperrs.ErrInvalid},
+		{"change nothing of a ticket type", true, seedTypes, func(s *Service) error { _, err := s.RenameTicketType(ctx, "t-1", nil, nil); return err }, apperrs.ErrInvalid},
 		{"rename a missing ticket type", true, nil, func(s *Service) error {
 			_, err := s.RenameTicketType(ctx, "nope", ptrTo("bug"), ptrTo(colors.Color("")))
 			return err

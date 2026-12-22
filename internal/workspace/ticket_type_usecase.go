@@ -54,7 +54,7 @@ func (s *Service) ListTicketTypesByProject(ctx context.Context, projectID string
 // RenameTicketType changes a ticket type's name and color (projects:write), each only when given; its identity never changes.
 func (s *Service) RenameTicketType(ctx context.Context, id string, name *string, color *colors.Color) (*TicketType, error) {
 	if name == nil && color == nil {
-		return nil, fmt.Errorf("%w: ticket type name is required", apperrs.ErrInvalid)
+		return nil, fmt.Errorf("%w: a ticket type change needs a name or a color", apperrs.ErrInvalid)
 	}
 	rename, err := nameAndColor("ticket type", name, color)
 	if err != nil {

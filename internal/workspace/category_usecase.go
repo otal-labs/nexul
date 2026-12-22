@@ -73,7 +73,7 @@ func (s *Service) ListCategoriesByProject(ctx context.Context, projectID string)
 // one event: an overlap with another of the project's cycles refuses all of it. Its identity never changes.
 func (s *Service) UpdateCategory(ctx context.Context, id string, name *string, color *colors.Color, days *CycleDays) (*Category, error) {
 	if name == nil && color == nil && days == nil {
-		return nil, fmt.Errorf("%w: category name is required", apperrs.ErrInvalid)
+		return nil, fmt.Errorf("%w: a category change needs a name, a color or its cycle days", apperrs.ErrInvalid)
 	}
 	rename, err := nameAndColor("category", name, color)
 	if err != nil {
