@@ -3,8 +3,13 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,6 +21,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 // gatedTokens holds every clone-token lookup until release, the way GitHub's token exchange takes a moment.
@@ -287,14 +293,17 @@ func (a tokenAnswers) RepoToken(ctx context.Context, _ string) (CloneCredentials
 
 func TestHandler_Dispatch_ADeployThatCannotBePreparedEndsAfterItsPatience(t *testing.T) {
 	down := errors.New("github is down")
-	for name, broken := range map[string]func(*HandlerConfig){
-		"its clone token": func(c *HandlerConfig) { c.GitTokens = fakeGitTokens{err: down} },
-		"its environment": func(c *HandlerConfig) { c.Envs = &fakeEnvLookup{err: down} },
+	for name, tt := range map[string]struct {
+		broken func(*HandlerConfig)
+		reason string
+	}{
+		"its clone token": {broken: func(c *HandlerConfig) { c.GitTokens = fakeGitTokens{err: down} }, reason: "GitHub gave no clone token"},
+		"its environment": {broken: func(c *HandlerConfig) { c.Envs = &fakeEnvLookup{err: down} }, reason: "its environment could not be read"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			now := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
 			bus := newFakeBus()
-			h := newTestHandler(bus, newFakeRunnerRepo(), broken, func(c *HandlerConfig) { c.Now = func() time.Time { return now } })
+			h := newTestHandler(bus, newFakeRunnerRepo(), tt.broken, func(c *HandlerConfig) { c.Now = func() time.Time { return now } })
 			c := newTestConn()
 			h.conns[c.id] = c
 			require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, waitingBuild("d-1"))}))
@@ -314,9 +323,164 @@ func TestHandler_Dispatch_ADeployThatCannotBePreparedEndsAfterItsPatience(t *tes
 			assert.Empty(t, h.Queue())
 			got := statusEvents(t, bus)
 			require.Len(t, got, 1)
-			assert.Contains(t, got[0].Error, "github is down")
+			assert.Equal(t, tt.reason, got[0].Error)
 		})
 	}
+}
+
+// The deploy's page shows its log, so the log says what a build without its clone token waits for: once, not with every try.
+// A host that names a time is not asked before it, however long that is, and a wait is no failure until prepareLimit.
+func TestHandler_Dispatch_ABuildSaysWhatItWaitsForAndKeepsToTheHostsRetryTime(t *testing.T) {
+	now := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	bus := newFakeBus()
+	tokens := make(tokenAnswers, 8)
+	h := newTestHandler(bus, newFakeRunnerRepo(), func(c *HandlerConfig) { c.GitTokens, c.Now = tokens, func() time.Time { return now } })
+	c := newTestConn()
+	h.conns[c.id] = c
+	h.queue(waitingBuild("d-1"))
+	try := func(err error) {
+		tokens <- err
+		h.dispatchPending(t.Context(), c)
+	}
+	logged := func() []string {
+		var out []string
+		for _, ev := range bus.topicEvents(TopicDeployLog) {
+			line := decodeEvent[DeployLogEvent](t, ev)
+			assert.Equal(t, LogPhaseCheckout, line.Phase)
+			out = append(out, line.Log)
+		}
+		return out
+	}
+
+	try(errors.New("github: 503"))
+	try(errors.New("github: 503"))
+	assert.Equal(t, []string{
+		"Getting a clone token for acme/d-1.\n",
+		"Not ready to deploy yet: GitHub gave no clone token.\nTrying again every few seconds.\n",
+	}, logged())
+
+	limited := &apperrs.RetryAfterError{Wait: time.Hour, Err: errors.New("github: rate limit")}
+	try(limited)
+	require.Len(t, logged(), 3)
+	assert.Contains(t, logged()[2], "Trying again at 10:00:00 UTC.")
+	now = now.Add(59 * time.Minute)
+	try(nil)
+	require.Len(t, tokens, 1, "asked before the time GitHub gave")
+	<-tokens
+
+	for range 5 {
+		now = now.Add(time.Hour)
+		try(limited)
+		require.Empty(t, tokens)
+	}
+	require.Len(t, h.Queue(), 1, "hours of a rate limit do not fail it")
+	require.Empty(t, statusEvents(t, bus))
+	now = now.Add(time.Hour)
+	try(limited)
+	assert.Empty(t, h.Queue())
+	assert.Len(t, statusEvents(t, bus), 1, "a deploy that is never ready still ends")
+}
+
+// askEvery tries the queued build on every heartbeat for d, each time failing with what fail returns, and gives back what
+// its log was told after the first line.
+func askEvery(t *testing.T, d time.Duration, fail func() error) (*Handler, *fakeBus, []string) {
+	t.Helper()
+	now := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	bus := newFakeBus()
+	tokens := make(tokenAnswers, 1)
+	h := newTestHandler(bus, newFakeRunnerRepo(), func(c *HandlerConfig) { c.GitTokens, c.Now = tokens, func() time.Time { return now } })
+	c := newTestConn()
+	h.conns[c.id] = c
+	h.queue(waitingBuild("d-1"))
+	for end := now.Add(d); now.Before(end); now = now.Add(10 * time.Second) {
+		if len(tokens) == 0 {
+			tokens <- fail()
+		}
+		h.dispatchPending(t.Context(), c)
+	}
+	var said []string
+	for _, ev := range bus.topicEvents(TopicDeployLog)[1:] {
+		said = append(said, decodeEvent[DeployLogEvent](t, ev).Log)
+	}
+	return h, bus, said
+}
+
+func TestHandler_Dispatch_AShortWaitTheHostNamesIsNoFailureAndIsSaidOnce(t *testing.T) {
+	h, _, said := askEvery(t, time.Hour, func() error {
+		return &apperrs.RetryAfterError{Wait: time.Minute, Err: errors.New("github: secondary rate limit")}
+	})
+	assert.Len(t, h.Queue(), 1)
+	assert.Equal(t, []string{"Not ready to deploy yet: GitHub gave no clone token, and asked to wait.\nTrying again as soon as it allows.\n"}, said)
+}
+
+// The host may name any time, and this server's clock may be behind the host's.
+func TestHandler_Dispatch_AWaitPastTheLimitEndsAtTheLimit(t *testing.T) {
+	limited := func() error {
+		return &apperrs.RetryAfterError{Wait: 72 * time.Hour, Err: errors.New("github: rate limit")}
+	}
+	h, _, said := askEvery(t, prepareLimit, limited)
+	assert.Len(t, h.Queue(), 1)
+	require.Len(t, said, 1)
+	assert.Contains(t, said[0], "Trying again at 15:00:00 UTC.")
+	h, bus, _ := askEvery(t, prepareLimit+time.Minute, limited)
+	assert.Empty(t, h.Queue())
+	assert.Len(t, statusEvents(t, bus), 1)
+}
+
+// A network error names this server's inner address, and another local port with every try.
+func TestHandler_Dispatch_ANetworkErrorIsSaidByItsKind(t *testing.T) {
+	port := 40000
+	h, bus, said := askEvery(t, preparePatience+time.Minute, func() error {
+		port++
+		return &net.OpError{Op: "read", Net: "tcp", Source: &net.TCPAddr{IP: net.IPv4(192, 0, 2, 5), Port: port}, Err: errors.New("connection reset by peer")}
+	})
+	assert.Equal(t, []string{"Not ready to deploy yet: GitHub gave no clone token: it could not be reached.\nTrying again every few seconds.\n"}, said)
+	assert.Empty(t, h.Queue())
+	got := statusEvents(t, bus)
+	require.Len(t, got, 1)
+	assert.Equal(t, "GitHub gave no clone token: it could not be reached", got[0].Error)
+}
+
+// Whatever fails, nothing the deploy's readers get names an address or a path inside, from the first try to the end.
+func TestHandler_Dispatch_NothingADeployShowsNamesAnInnerAddress(t *testing.T) {
+	const host, path = "github.internal.example.com", "/api/v3/app/installations/7/access_tokens"
+	reset := &net.OpError{Op: "read", Net: "tcp", Source: &net.TCPAddr{IP: net.IPv4(192, 0, 2, 5), Port: 40001}, Err: errors.New("connection reset by peer")}
+	for name, cause := range map[string]error{
+		"a reset":      reset,
+		"no such host": &net.DNSError{Err: "no such host", Name: host, Server: "192.0.2.2:53"},
+		"a timeout":    os.ErrDeadlineExceeded,
+	} {
+		sent := &url.Error{Op: "Post", URL: "https://" + host + path, Err: cause}
+		for kind, err := range map[string]error{
+			"retried":      apperrs.Retryable(fmt.Errorf("mint a token for installation 7: %w", sent)),
+			"rate limited": &apperrs.RetryAfterError{Wait: time.Hour, Err: sent},
+		} {
+			t.Run(name+", "+kind, func(t *testing.T) {
+				h, bus, _ := askEvery(t, prepareLimit+time.Hour, func() error { return err })
+				require.Empty(t, h.Queue())
+				var shown strings.Builder
+				for _, topic := range []string{TopicDeployLog, TopicDeployStatusChanged, TopicDeployBuildCompleted} {
+					for _, ev := range bus.topicEvents(topic) {
+						shown.Write(ev.Payload)
+					}
+				}
+				for _, inner := range []string{"192.0.2", host, "40001", "access_tokens"} {
+					assert.NotContains(t, shown.String(), inner)
+				}
+			})
+		}
+	}
+}
+
+func TestWhyNotReady(t *testing.T) {
+	for want, err := range map[string]error{
+		"no token: no answer in time":                          context.DeadlineExceeded,
+		"no token: this server may not connect to its address": fmt.Errorf("get token: %w", netguard.ErrRefused),
+	} {
+		assert.Equal(t, want, whyNotReady(&notReadyError{"no token", err}))
+	}
+	assert.Equal(t, "it could not be prepared", whyNotReady(errors.New("database is locked")))
+	assert.Equal(t, "fatal: the stack was deleted", whyNotReady(apperrs.Fatal(errors.New("the stack was deleted"))))
 }
 
 func TestHandler_Cancel_WhileItsCloneTokenIsRead_LeavesNothingBehind(t *testing.T) {

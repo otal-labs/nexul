@@ -24,6 +24,9 @@ const OUTCOME: Record<DeployStatus, string> = {
   [DeployStatus.Failed]: "Deploy failed",
 };
 
+// A deploy stays pending until it ends, and its log starts once a runner is there for it.
+const outcome = (deploy: Deploy, started: boolean) => (deploy.status === DeployStatus.Pending && started ? OUTCOME[DeployStatus.Running] : (OUTCOME[deploy.status] ?? deploy.status));
+
 const DeployMeta = ({ deploy }: { deploy: Deploy }) => (
   <>
     <View className={cn("size-2 rounded-full", deployStatusDot(deploy.status))} />
@@ -44,7 +47,7 @@ export const DeployScreen = () => {
       <Stack.Screen options={{ title: "Deploy" }} />
       {deployPending && <LoadingDisplay message="Loading the deploy" />}
       {deployError && <ErrorDisplay error={deployError} notFound="This deploy doesn't exist or was deleted." />}
-      {deploy && <ScreenHeader title={OUTCOME[deploy.status] ?? deploy.status} meta={<DeployMeta deploy={deploy} />} className="pt-2" />}
+      {deploy && <ScreenHeader title={outcome(deploy, !!lines?.length)} meta={<DeployMeta deploy={deploy} />} className="pt-2" />}
       {deploy && <CancelDeployRow deploy={deploy} />}
       {deploy && <DiagnoseDeployRow deploy={deploy} />}
       {logPending && <LoadingDisplay message="Loading the log" />}
