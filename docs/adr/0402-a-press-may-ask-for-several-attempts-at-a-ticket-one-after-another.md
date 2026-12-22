@@ -25,7 +25,8 @@ Decision: **attempts**. Pressing a ticket play may ask for two or three (`POST /
   ticket where it is, and does not say that there are others. That is an instruction, not a wall: an agent that looks at
   the ticket can find an earlier attempt's pull request.
 - **Keeping one is its presser's decision, on their own device** (ADR 0309), since they paid and it closes work. The others
-  stop, their runs are archived (out of the ticket's list, steps kept), and their open pull requests are closed: only
+  stop, their runs are archived (out of the ticket's list, steps kept), the ticket's thread goes on in the kept one's agent
+  session, and their open pull requests are closed: only
   those linked to the ticket whose branch is exactly another attempt's, in the project's own repositories, for someone who
   may change the ticket and read the repository. Nothing is merged and no branch deleted. An attempt that is picking its
   computer meanwhile is refused by the write that would record its run.

@@ -100,8 +100,8 @@ WHERE gp.item_id = sqlc.arg(item_id) AND gp.ticket_id = sqlc.arg(ticket_id)
   AND NOT EXISTS (SELECT 1 FROM play_trails ran WHERE ran.target_type = 'ticket' AND ran.target_id = t.id AND ran.started_at >= gp.agreed_at);
 
 -- name: ListGoalPieces :many
--- Every piece of a goal with whose yes stands, as ListDueGoalPieces reads it, its newest run and its waiting one, in one
--- statement however many there are.
+-- Every piece of a goal with whose yes stands, as ListDueGoalPieces reads it, its newest run that is not put away and its
+-- waiting one, in one statement however many there are.
 SELECT t.id AS ticket_id, t.developer, CAST(COALESCE(s.kind, '') = 'done' OR t.finished_at IS NOT NULL AS INTEGER) AS done,
     COALESCE(gp.person_id, '') AS giver_id, COALESCE(gp.item_id, '') AS item_id,
     CAST(COALESCE(CASE
@@ -122,7 +122,7 @@ LEFT JOIN goal_runs g ON g.goal_id = l.target_id
 LEFT JOIN statuses s ON s.id = t.status
 LEFT JOIN goal_run_pieces gp ON gp.ticket_id = t.id
 LEFT JOIN users u ON u.id = COALESCE(gp.person_id, t.developer) AND u.account_status = 'active'
-LEFT JOIN play_trails tr ON tr.id = (SELECT x.id FROM play_trails x WHERE x.target_type = 'ticket' AND x.target_id = t.id ORDER BY x.started_at DESC, x.id DESC LIMIT 1)
+LEFT JOIN play_trails tr ON tr.id = (SELECT x.id FROM play_trails x WHERE x.target_type = 'ticket' AND x.target_id = t.id AND x.archived = 0 ORDER BY x.started_at DESC, x.id DESC LIMIT 1)
 LEFT JOIN play_queue q ON q.id = (SELECT y.id FROM play_queue y WHERE y.target_type = 'ticket' AND y.target_id = t.id AND y.status IN ('queued', 'dispatching') ORDER BY y.queued_at, y.id LIMIT 1)
 WHERE l.target_id = sqlc.arg(goal_id) AND l.kind = 'parent'
 ORDER BY t.number, t.id;

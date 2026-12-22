@@ -73,3 +73,17 @@ UPDATE play_attempts SET closed_prs = ? WHERE id = ? AND rev = ?;
 -- Archives every run of the press but the kept one; with no kept one, brings them all back.
 UPDATE play_trails SET archived = CASE WHEN sqlc.arg(kept) = '' OR id = sqlc.arg(kept) THEN 0 ELSE 1 END
 WHERE attempts_id != '' AND attempts_id = sqlc.arg(attempts_id);
+
+-- name: NewestAttemptSession :one
+-- The agent session of a press's newest run that is not put away, with the thread it ran in.
+SELECT conversation_id, harness_session_id FROM play_trails
+WHERE attempts_id != '' AND attempts_id = ? AND archived = 0 AND harness_session_id != ''
+ORDER BY started_at DESC, id DESC LIMIT 1;
+
+-- name: MoveThreadToAttempt :exec
+-- Unless the thread moved on to a session of no attempt since. How far the one before was read says nothing of this one, so
+-- that starts over.
+UPDATE conversations SET agent_thread_id = sqlc.arg(session_id),
+    agent_seen = CASE WHEN agent_seen LIKE '{%' THEN json_set(agent_seen, '$.since', '') ELSE '' END
+WHERE conversations.id = sqlc.arg(conversation_id) AND conversations.agent_thread_id != sqlc.arg(session_id)
+  AND conversations.agent_thread_id IN (SELECT o.harness_session_id FROM play_trails o WHERE o.attempts_id != '' AND o.attempts_id = sqlc.arg(attempts_id) AND o.harness_session_id != '');
