@@ -59,7 +59,7 @@ export const GoalPieceRun = ({ goalId, projectId, goal, piece, siblings }: GoalP
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       {run && (
-        <button type="button" className="inline-flex items-center gap-1 underline-offset-4 hover:underline" onClick={() => setOpen(true)}>
+        <button type="button" className="hit-area inline-flex items-center gap-1 underline-offset-4 hover:underline" onClick={() => setOpen(true)}>
           <TrailStateIcon state={run} />
           {RUN_LABEL[run]}
         </button>

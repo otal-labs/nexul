@@ -59,7 +59,7 @@ const AttemptRow = ({ attempt, press, mine, onOpen }: AttemptRowProps) => {
         {(pr || attempt.trail_id) && (
           <p className="flex min-w-0 flex-wrap items-center gap-x-3">
             {attempt.trail_id && (
-              <button type="button" onClick={() => onOpen(attempt.trail_id ?? "")} className="cursor-pointer rounded-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+              <button type="button" onClick={() => onOpen(attempt.trail_id ?? "")} className="hit-area cursor-pointer rounded-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
                 Open run
               </button>
             )}
