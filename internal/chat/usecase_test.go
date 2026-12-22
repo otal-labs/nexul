@@ -2010,7 +2010,7 @@ func TestQuestionAsker_NoRequestIdNamesNobody(t *testing.T) {
 }
 
 // Asks live on the real database (ask_sqlite_test.go); the fake holds none.
-func (f *fakeRepo) DecideAsk(context.Context, string, string, time.Time, func(*Message) eventbus.OutboxEvent) (*Message, error) {
+func (f *fakeRepo) DecideAsk(context.Context, string, string, time.Time, func(*Message) eventbus.OutboxEvent, *Message, ...eventbus.OutboxEvent) (*Message, error) {
 	return nil, apperrs.ErrConflict
 }
 

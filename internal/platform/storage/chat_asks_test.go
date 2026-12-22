@@ -40,10 +40,10 @@ INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at,
 	}
 	assert.Empty(t, reply("r-0", "bob", "q-1").Via, "nobody agreed yet")
 
-	got, err := s.Chat.DecideAsk(ctx, "q-1", string(chat.AskAccepted), at, evt)
+	got, err := s.Chat.DecideAsk(ctx, "q-1", string(chat.AskAccepted), at, evt, nil)
 	require.NoError(t, err)
 	assert.Equal(t, chat.AskAccepted, got.Ask.Status)
-	_, err = s.Chat.DecideAsk(ctx, "q-1", string(chat.AskDeclined), at, evt)
+	_, err = s.Chat.DecideAsk(ctx, "q-1", string(chat.AskDeclined), at, evt, nil)
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 
 	assert.Empty(t, reply("r-1", "alice", "q-1").Via, "alice was not asked")

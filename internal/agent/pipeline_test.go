@@ -88,10 +88,10 @@ func (f *fakeConversations) GetConversation(_ context.Context, id string) (Conve
 	return c, nil
 }
 
-func (f *fakeConversations) AskLive(_ context.Context, messageID string) (bool, error) {
+func (f *fakeConversations) AskLive(_ context.Context, messageID string) (live, withdrawn bool, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.liveAsks[messageID], nil
+	return f.liveAsks[messageID], !f.liveAsks[messageID], nil
 }
 
 func (f *fakeConversations) ConversationsWithOpenTurns(context.Context) ([]Conversation, error) {

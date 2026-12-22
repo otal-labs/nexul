@@ -111,8 +111,8 @@ type Repo interface {
 	// ListDocComments returns a doc thread's live comments and replies oldest first, only the open ones when openOnly.
 	ListDocComments(ctx context.Context, conversationID string, openOnly bool, w paging.Window) ([]*Message, int, error)
 	// DecideAsk moves an asked ask to status and returns the message, enqueueing evt in the same transaction; ErrConflict
-	// when it is no longer asked.
-	DecideAsk(ctx context.Context, id, status string, at time.Time, evt func(*Message) eventbus.OutboxEvent) (*Message, error)
+	// when it is no longer asked. An agreed one's request to the Agent, nil when declined, is stored with it and never apart.
+	DecideAsk(ctx context.Context, id, status string, at time.Time, evt func(*Message) eventbus.OutboxEvent, request *Message, requested ...eventbus.OutboxEvent) (*Message, error)
 	// FailAsk moves an accepted ask to failed and writes evt for it; false when it was no longer accepted.
 	FailAsk(ctx context.Context, id string, at time.Time, evt func(*Message) eventbus.OutboxEvent) (bool, error)
 	// ListAcceptedAsks lists the ids of the asks a member agreed to that have no answer yet.

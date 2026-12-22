@@ -59,7 +59,7 @@ func (a agentConversations) projectName(ctx context.Context, c *chat.Conversatio
 	return p.Name
 }
 
-func (a agentConversations) AskLive(ctx context.Context, messageID string) (bool, error) {
+func (a agentConversations) AskLive(ctx context.Context, messageID string) (live, withdrawn bool, err error) {
 	return a.svc.AskLive(ctx, messageID)
 }
 

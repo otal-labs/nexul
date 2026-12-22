@@ -162,6 +162,8 @@ func (s *Service) DecideAsk(own identity.OwnDevice, messageID, userID string, ac
 		return nil, fmt.Errorf("decide ask %s: %w", messageID, err)
 	}
 	status := AskDeclined
+	var request *Message
+	var requested []eventbus.OutboxEvent
 	if accept {
 		if err := s.requirePost(ctx, c, userID); err != nil {
 			return nil, err
@@ -170,16 +172,15 @@ func (s *Service) DecideAsk(own identity.OwnDevice, messageID, userID string, ac
 			return nil, err
 		}
 		status = AskAccepted
-	}
-	updated, err := s.repo.DecideAsk(ctx, m.ID, string(status), now, s.askUpdated(c))
-	if err != nil {
-		return nil, fmt.Errorf("decide ask %s: %w", messageID, err)
-	}
-	if accept {
 		// The request names no person's text: the question itself reaches the turn fenced from the history (ADR 0302).
-		if _, err := s.postUserMessage(ctx, m.ConversationID, userID, "@Agent answer the agent's question above.", AgentTurn{AskID: m.ID}); err != nil {
+		if request, err = s.newMessage(m.ConversationID, userID, "@Agent answer the agent's question above.", AuthorUser); err != nil {
 			return nil, fmt.Errorf("start the answering turn: %w", err)
 		}
+		requested = append(requested, messageCreated(request, c, AgentTurn{AskID: m.ID}))
+	}
+	updated, err := s.repo.DecideAsk(ctx, m.ID, string(status), now, s.askUpdated(c), request, requested...)
+	if err != nil {
+		return nil, fmt.Errorf("decide ask %s: %w", messageID, err)
 	}
 	return updated, nil
 }
@@ -261,15 +262,18 @@ func (s *Service) FailInterruptedAsks(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// AskLive reports whether messageID is still a question nobody deleted, so an answering turn never answers something
-// else; the server's own seam, so unchecked.
-func (s *Service) AskLive(ctx context.Context, messageID string) (bool, error) {
+// AskLive reports whether messageID is an agreed question still waiting for its answer, so an answering turn never
+// answers something else or one already ended, and whether it was withdrawn; the server's own seam, so unchecked.
+func (s *Service) AskLive(ctx context.Context, messageID string) (live, withdrawn bool, err error) {
 	m, err := s.repo.GetMessage(ctx, messageID)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		return false, nil
+		return false, true, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("read ask %s: %w", messageID, err)
+		return false, false, fmt.Errorf("read ask %s: %w", messageID, err)
 	}
-	return m.Ask != nil && m.DeletedAt == nil, nil
+	if m.Ask == nil || m.DeletedAt != nil {
+		return false, true, nil
+	}
+	return m.Ask.Status == AskAccepted, false, nil
 }

@@ -168,6 +168,10 @@ func (s *Service) postAgentMessage(ctx context.Context, conversationID, viaUserI
 	if m.Handoffs, err = storedHandoffs(handoffs); err != nil {
 		return nil, err
 	}
+	// Even when the ask ended meanwhile: whoever reads the answer must still see that no person wrote it (ADR 0302).
+	if askID != "" {
+		m.Via = ViaAskReply
+	}
 	c, err := s.repo.GetConversation(ctx, m.ConversationID)
 	if err != nil {
 		return nil, fmt.Errorf("post agent reply to conversation %s: %w", conversationID, err)

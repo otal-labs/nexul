@@ -9,6 +9,7 @@ internal/runner/fakes_test.go 1 debt: the package's eventually helper polls ever
 internal/runner/metrics_sqlite_test.go 1 false positive: the minutes helper is called only inside synctest.Test
 internal/runner/shelljobs_test.go 1 a real child process: waits out the shell's own sleep to show the child was killed
 internal/runner/shelljobs_windows_test.go 1 a real child process: waits out the PowerShell child's own sleep to show it was killed
+server/cmd/ask_ends_property_test.go 4 false positive: the story runs only inside the property's synctest.Test
 server/cmd/consent_routes_test.go 1 waits out the per-person tool rate limit, which runs on the wall clock
 server/cmd/dns_trial_ends_property_test.go 1 false positive: the story's steps run only inside synctest.Test
 server/cmd/edits_race_integration_test.go 1 waits out the per-person tool rate limit, which runs on the wall clock
