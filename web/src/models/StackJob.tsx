@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { describeSchedule } from "@nexul/client-core/autoPlayText";
+
 import { looksLikeCron, validZone } from "@/models/Schedule";
 
 export type JobRunStatus = "running" | "succeeded" | "failed";
@@ -66,6 +68,30 @@ export const jobFormValues = (services: string[], job?: StackJob): JobFormData =
   service: job?.service ?? services[0] ?? "",
   command: job?.command ?? "",
 });
+
+// What the server calls a job nobody named (internal/deploy/jobs.go, defaultJobName): never its command, since a name goes
+// into events and a command may hold a password.
+const defaultName = (service: string, cron: string): string => {
+  const letters = [...`${service}, ${cron}`];
+  return letters.length > 80 ? `${letters.slice(0, 79).join("")}…` : letters.join("");
+};
+
+// A stored name as a person reads it: "worker, */15 * * * *" is "worker, every 15 minutes"; a name someone gave is as it is.
+export const storedJobName = (name: string, service: string): string => {
+  const cron = name.startsWith(`${service}, `) ? name.slice(service.length + 2) : "";
+  if (!looksLikeCron(cron)) return name;
+  const words = describeSchedule(cron, "UTC").replace(/, UTC$/, "");
+  return words === "" || words.startsWith("A custom schedule") ? name : `${service}, ${words.charAt(0).toLowerCase()}${words.slice(1)}`;
+};
+
+// Without a name a job's command is what tells it apart, for a viewer who may read it: its first line, comments aside.
+export const jobCommandTitle = (job: StackJob): string => {
+  if (job.name !== defaultName(job.service, job.cron)) return "";
+  const lines = job.command.split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#"));
+  return lines.length > 1 ? `${lines[0]} …` : (lines[0] ?? "");
+};
+
+export const jobTitle = (job: StackJob): string => jobCommandTitle(job) || storedJobName(job.name, job.service);
 
 // "Exit 1", or why there is no exit code; a success needs no second word.
 export const jobRunDetail = (run: JobRun): string => {

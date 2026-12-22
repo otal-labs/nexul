@@ -5,7 +5,7 @@ import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useFormDialog } from "@/hooks/useFormDialog";
 import { sendChanges } from "@/lib/changes";
 import type { Stack } from "@/models/Stack";
-import { jobFormSchema, jobFormValues, type JobFormData, type StackJob } from "@/models/StackJob";
+import { jobFormSchema, jobFormValues, jobTitle, type JobFormData, type StackJob } from "@/models/StackJob";
 
 const write = { permission: "stacks:write" as const, verb: "change this stack's jobs" };
 
@@ -18,7 +18,7 @@ export const useStackJobActions = (stack: Stack, job: StackJob, services: string
 
   const edit = () =>
     void openForm<JobFormData>({
-      title: `Edit ${job.name}`,
+      title: `Edit ${jobTitle(job)}`,
       schema: jobFormSchema,
       okLabel: "Save",
       formOptions: { defaultValues: jobFormValues(services, job) },
@@ -27,7 +27,7 @@ export const useStackJobActions = (stack: Stack, job: StackJob, services: string
 
   const del = async () => {
     const ok = await confirm({
-      title: `Remove ${job.name}?`,
+      title: `Remove ${jobTitle(job)}?`,
       message: "It never runs again. Its runs stay listed until they are 30 days old, and one running now finishes.",
       confirmLabel: "Remove",
       destructive: true,
