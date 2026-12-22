@@ -18,12 +18,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/chat"
+	"github.com/otal-labs/nexul/internal/docs"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/tenancy"
+	"github.com/otal-labs/nexul/internal/tickets"
 )
 
 var chatFixedNow = time.Date(2026, 8, 26, 12, 0, 0, 0, time.UTC)
@@ -74,6 +77,30 @@ func TestChatRepo_GetChannelByName_RoundTrip(t *testing.T) {
 
 	_, err = s.Chat.GetChannelByName(context.Background(), "workspace-default", "does-not-exist")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
+}
+
+// The write itself places a thread, so one built from an older read still lands where its ticket, doc or project is.
+func TestChatRepo_CreateConversation_PlacesAThreadWithWhatItIsAbout(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	seedChatUser(t, s, "u-1")
+	require.NoError(t, s.Workspaces.Create(ctx, &tenancy.Workspace{ID: "w-globex", Name: "Globex", Slug: "globex", CreatedAt: chatFixedNow, UpdatedAt: chatFixedNow}))
+	shop := newTestProject("p-shop", "Shop", 0)
+	shop.WorkspaceID = "w-globex"
+	require.NoError(t, s.Projects.Create(ctx, shop))
+	require.NoError(t, s.Tickets.Create(ctx, &tickets.Ticket{ID: "t-1", ProjectID: "p-shop", Title: "x", Status: "open", CreatedAt: chatFixedNow, UpdatedAt: chatFixedNow}))
+	require.NoError(t, s.Docs.Create(ctx, &docs.Doc{ID: "d-1", ProjectID: "p-shop", Title: "x", CreatedAt: chatFixedNow, UpdatedAt: chatFixedNow}))
+	for _, c := range []*chat.Conversation{
+		newTestConversation("conv-ticket", chat.KindTicketThread, "", "t-1", "u-1"),
+		newTestDocThreadConversation("conv-doc", "d-1", "u-1"),
+		{ID: "conv-interview", WorkspaceID: "workspace-default", Kind: chat.KindInterviewThread, ProjectID: "p-shop", CreatedBy: "u-1", CreatedAt: chatFixedNow, UpdatedAt: chatFixedNow},
+	} {
+		require.NoError(t, s.Chat.CreateConversation(ctx, c, []string{"u-1"}))
+		got, err := s.Chat.GetConversation(ctx, c.ID)
+		require.NoError(t, err)
+		assert.Equal(t, "w-globex", got.WorkspaceID, c.ID)
+	}
 }
 
 func TestChatRepo_InterviewThread_OnePerProject(t *testing.T) {

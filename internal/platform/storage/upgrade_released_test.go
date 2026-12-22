@@ -23,6 +23,7 @@ var upgradeRewrites = map[string]string{
 	"pairing_computers.token_expires_at": "0288 stores Go's zero time as 0",
 	"connector_credentials.expires_at":   "0288 stores Go's zero time as 0",
 	"connector_credentials.connected_at": "0288 stores Go's zero time as 0",
+	"conversations.workspace_id":         "0290 moves a ticket's thread to the workspace its ticket is in",
 }
 
 // upgradeShrinks are the tables a migration since the oldest supported release empties or drops on purpose, and why.

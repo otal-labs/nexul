@@ -304,6 +304,20 @@ describe("dispatch", () => {
     expect(client.getQueryState([getChatConversationsKey, "ws-2"])?.isInvalidated).toBe(everyList);
   });
 
+  test.each([
+    ["rereads the conversation lists when one shows its thread", "t-1", true],
+    ["leaves them alone when none does", "t-9", false],
+  ])("a moved ticket %s", (_, ticketId, reread) => {
+    const client = new QueryClient();
+    client.setQueryData([getChatConversationsKey, "ws-1"], [{ id: "c1", kind: "ticket_thread", ticket_id: "t-1", workspace_id: "ws-1" }]);
+    client.setQueryData([getChatConversationsKey, "ws-2"], []);
+
+    dispatch(client)({ topic: "ticket.project_changed", type: "event", payload: { ticket_id: ticketId, project_id: "p-2", previous_project_id: "p-1" } });
+
+    expect(client.getQueryState([getChatConversationsKey, "ws-1"])?.isInvalidated).toBe(reread);
+    expect(client.getQueryState([getChatConversationsKey, "ws-2"])?.isInvalidated).toBe(reread);
+  });
+
   // A DM lists in every workspace its people share, so its message moves each one's unread counts.
   test("a DM's message refetches every workspace's unread counts", () => {
     const client = new QueryClient();

@@ -1,6 +1,17 @@
 -- name: CreateConversation :exec
 INSERT INTO conversations (id, workspace_id, kind, name, ticket_id, doc_id, project_id, stack_id, parent_message_id, created_by, created_at, updated_at, is_general, private) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
+-- name: ThreadWorkspace :one
+-- The workspace of the ticket, doc or project a thread is about; empty for a conversation about none of them.
+SELECT CAST(COALESCE(
+    (SELECT p.workspace_id FROM tickets t JOIN projects p ON p.id = t.project_id WHERE t.id = sqlc.arg(ticket_id)),
+    (SELECT p.workspace_id FROM docs d JOIN projects p ON p.id = d.project_id WHERE d.id = sqlc.arg(doc_id)),
+    (SELECT p.workspace_id FROM projects p WHERE p.id = sqlc.arg(project_id)), '') AS TEXT) AS workspace_id;
+
+-- name: MoveTicketThread :exec
+UPDATE conversations SET workspace_id = (SELECT p.workspace_id FROM projects p WHERE p.id = sqlc.arg(project_id))
+WHERE kind = 'ticket_thread' AND ticket_id = sqlc.arg(ticket_id);
+
 -- name: RenameConversation :execrows
 UPDATE conversations SET name = ?, updated_at = ? WHERE id = ?;
 

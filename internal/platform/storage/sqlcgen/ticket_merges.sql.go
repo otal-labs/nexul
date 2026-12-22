@@ -80,7 +80,8 @@ func (q *Queries) CopyTicketLabels(ctx context.Context, arg CopyTicketLabelsPara
 
 const copyTicketThread = `-- name: CopyTicketThread :exec
 INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at)
-SELECT ?1, workspace_id, kind, ?2, created_by, ?3, ?3 FROM conversations WHERE conversations.id = ?4
+SELECT ?1, COALESCE((SELECT p.workspace_id FROM tickets t JOIN projects p ON p.id = t.project_id WHERE t.id = ?2), c.workspace_id),
+       c.kind, ?2, c.created_by, ?3, ?3 FROM conversations c WHERE c.id = ?4
 `
 
 type CopyTicketThreadParams struct {
@@ -90,7 +91,7 @@ type CopyTicketThreadParams struct {
 	FromID   string
 }
 
-// The survivor's thread when it had none: the folded thread's workspace, kind and creator.
+// The survivor's thread when it had none: its own project's workspace, the folded thread's kind and creator.
 func (q *Queries) CopyTicketThread(ctx context.Context, arg CopyTicketThreadParams) error {
 	_, err := q.db.ExecContext(ctx, copyTicketThread,
 		arg.ID,

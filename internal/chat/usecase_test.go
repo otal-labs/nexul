@@ -59,7 +59,7 @@ func newFakeRepo() *fakeRepo {
 	}
 }
 
-func (f *fakeRepo) CreateConversation(_ context.Context, c *Conversation, participantIDs []string, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) CreateConversation(_ context.Context, c *Conversation, participantIDs []string, evts ...ConversationEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.createConversationErr != nil {
@@ -77,7 +77,9 @@ func (f *fakeRepo) CreateConversation(_ context.Context, c *Conversation, partic
 		set[uid] = true
 	}
 	f.participants[c.ID] = set
-	f.events = append(f.events, evts...)
+	for _, evt := range evts {
+		f.events = append(f.events, evt(*c))
+	}
 	return nil
 }
 

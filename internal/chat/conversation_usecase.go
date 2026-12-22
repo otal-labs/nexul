@@ -426,8 +426,10 @@ func (s *Service) createConversation(ctx context.Context, c *Conversation, parti
 	c.ID = ids.New()
 	c.CreatedAt = now
 	c.UpdatedAt = now
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicConversationCreated, Payload: ConversationCreatedEvent{Conversation: *c, MembersOnly: c.MembersOnly()}}
-	if err := s.repo.CreateConversation(ctx, c, participantIDs, evt); err != nil {
+	created := func(c Conversation) eventbus.OutboxEvent {
+		return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicConversationCreated, Payload: ConversationCreatedEvent{Conversation: c, MembersOnly: c.MembersOnly()}}
+	}
+	if err := s.repo.CreateConversation(ctx, c, participantIDs, created); err != nil {
 		return nil, fmt.Errorf("create %s conversation: %w", c.Kind, err)
 	}
 	return c, nil

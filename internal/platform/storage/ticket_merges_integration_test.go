@@ -61,6 +61,20 @@ func (f mergeFixture) ticket(t *testing.T, title string) *tickets.Ticket {
 	return tk
 }
 
+// The survivor may move to another workspace after the merge was checked: the thread made for it there is there too.
+func TestTicketsRepo_Merge_AThreadMadeForTheSurvivor_IsInItsWorkspace(t *testing.T) {
+	f := newMergeFixture(t)
+	f.exec(t, `INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('w-globex', 'Globex', 'globex', 1, 1)`)
+	f.exec(t, `INSERT INTO projects (id, name, position, prefix, workspace_id, created_at, updated_at) VALUES ('p-shop', 'Shop', 0, 'SHOP', 'w-globex', 1, 1)`)
+	f.exec(t, `INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at) VALUES ('c-dup', 'workspace-default', 'ticket_thread', ?, 'alice', 1, 1)`, f.dup.ID)
+	require.NoError(t, f.s.Projects.MoveTicket(t.Context(), f.keep.ID, "p-shop"))
+
+	require.NoError(t, f.s.Tickets.Merge(t.Context(), tickets.MergePlan{TicketID: f.dup.ID, IntoID: f.keep.ID, ActorID: "alice", At: time.Now()}))
+	thread, err := f.s.Chat.GetTicketThread(t.Context(), f.keep.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "w-globex", thread.WorkspaceID)
+}
+
 // snapshot reads where everything a merge moves sits, keyed by what it is.
 func (f mergeFixture) snapshot(t *testing.T) map[string]string {
 	t.Helper()
