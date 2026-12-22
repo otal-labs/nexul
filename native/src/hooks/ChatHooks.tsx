@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { applyReaction, conversationLabel, upsertMessage, type Conversation, type DMLabelContext, type UnreadCounts } from "@nexul/client-core/chat";
+import { applyReaction, conversationLabel, dropUnsent, upsertMessage, type Conversation, type DMLabelContext, type UnreadCounts } from "@nexul/client-core/chat";
 import { linksNewTicket, renameMessageTicket } from "@nexul/client-core/messageTicket";
 import { requires } from "@nexul/client-core/requires";
 import { pauseReads } from "@nexul/client-core/pausedReads";
@@ -131,11 +131,6 @@ export const useConversationLabel = (conversation: Conversation, dmCtx: DMLabelC
 export const upsertCachedMessage = (client: QueryClient, message: Message) =>
   client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey, message.conversation_id] }, (old) => old && upsertMessage(old, message));
 
-const removeCachedMessage = (client: QueryClient, conversationId: string, messageId: string) =>
-  client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey, conversationId] }, (old) =>
-    old?.filter((m) => m.id !== messageId),
-  );
-
 const patchCachedMessage = (client: QueryClient, conversationId: string, messageId: string, patch: (m: Message) => Message) =>
   client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey, conversationId] }, (old) =>
     old?.map((m) => (m.id === messageId ? patch(m) : m)),
@@ -200,8 +195,9 @@ export const usePostMessage = (conversationId: string) => {
       return { pendingId: pending.id, askAgain };
     },
     onSuccess: (message) => upsertCachedMessage(client, message),
-    onError: (_error, _body, context) => {
-      if (context) removeCachedMessage(client, conversationId, context.pendingId);
+    onError: (_error, { body }, context) => {
+      if (!context) return;
+      client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey, conversationId] }, (old) => old && dropUnsent(old, context.pendingId, body));
     },
     onSettled: (_message, _error, _input, context) => context?.askAgain(),
   });

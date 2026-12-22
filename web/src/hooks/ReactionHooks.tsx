@@ -24,7 +24,7 @@ export const applyCachedReaction = (client: QueryClient, conversationId: string,
     ),
   );
 
-// Reacting toggles the chip at once; a refused reaction is put back as it was.
+// Reacting toggles the chip at once; a refused one is taken back and the thread read again.
 export const useReactToMessage = (conversationId: string) => {
   const client = useQueryClient();
   return useMutation({
@@ -34,6 +34,8 @@ export const useReactToMessage = (conversationId: string) => {
     onSuccess: (message) => upsertCachedMessage(client, message),
     onError: (error, change) => {
       applyCachedReaction(client, conversationId, { ...change, reacted: !change.reacted });
+      // Taking one back puts it last, so the thread is read again for the order it had.
+      void client.invalidateQueries({ queryKey: [getChatMessagesKey, conversationId] });
       toast.error(errorMessage(error));
     },
   });

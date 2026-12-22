@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { useLocation, useNavigate, type Location, type NavigateFunction } from "react-router";
 import { toast } from "sonner";
 
-import { upsertMessage, type Conversation, type UnreadCounts } from "@nexul/client-core/chat";
+import { dropUnsent, upsertMessage, type Conversation, type UnreadCounts } from "@nexul/client-core/chat";
 import { linksNewTicket, renameMessageTicket } from "@nexul/client-core/messageTicket";
 import { requires } from "@nexul/client-core/requires";
 import { pauseReads } from "@nexul/client-core/pausedReads";
@@ -206,10 +206,8 @@ export const linksNewCachedTicket = (client: QueryClient, message: Message): boo
 export const renameCachedTicket = (client: QueryClient, ticketId: string, title: string | undefined) =>
   client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey] }, (old) => old && renameMessageTicket(old, ticketId, title));
 
-export const removeCachedMessage = (client: QueryClient, conversationId: string, messageId: string) =>
-  client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey, conversationId] }, (old) =>
-    old?.filter((m) => m.id !== messageId),
-  );
+const dropCachedUnsent = (client: QueryClient, conversationId: string, pendingId: string, body: string) =>
+  client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey, conversationId] }, (old) => old && dropUnsent(old, pendingId, body));
 
 export const markCachedMessageDeleted = (client: QueryClient, conversationId: string, messageId: string, deletedAt: string) =>
   client.setQueriesData<Message[]>({ queryKey: [getChatMessagesKey, conversationId] }, (old) =>
@@ -247,8 +245,8 @@ export const usePostMessage = (conversationId: string) => {
       return { pendingId: pending.id, askAgain };
     },
     onSuccess: (message) => upsertCachedMessage(client, message),
-    onError: (error, _body, context) => {
-      if (context) removeCachedMessage(client, conversationId, context.pendingId);
+    onError: (error, { body }, context) => {
+      if (context) dropCachedUnsent(client, conversationId, context.pendingId, body);
       toast.error(errorMessage(error));
     },
     onSettled: (_message, _error, _input, context) => context?.askAgain(),
