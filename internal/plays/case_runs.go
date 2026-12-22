@@ -271,7 +271,8 @@ func tail(s string, n int) string {
 }
 
 // StopCaseRun stops a run its starter pressed, or anyone's for a plays:write holder; the other text's run goes on.
-func (r *Runner) StopCaseRun(ctx context.Context, runID string) error {
+func (r *Runner) StopCaseRun(own identity.OwnDevice, runID string) error {
+	ctx := own.Context()
 	if r.cases == nil {
 		return fmt.Errorf("%w: cases are not available on this server", apperrs.ErrNotFound)
 	}

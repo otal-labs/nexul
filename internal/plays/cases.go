@@ -188,8 +188,9 @@ type CaseChangedEvent struct {
 }
 
 var (
-	errCaseOnDevice    = fmt.Errorf("%w: a person saves a case, since its check runs on a computer, in Nexul's web app, signed in as themselves", apperrs.ErrForbidden)
-	errRunCaseOnDevice = fmt.Errorf("%w: only a person spends their own computer and tokens on a case, in Nexul's web app, signed in as themselves", apperrs.ErrForbidden)
+	errCaseOnDevice       = fmt.Errorf("%w: a person saves a case, since its check runs on a computer, in Nexul's web app, signed in as themselves", apperrs.ErrForbidden)
+	errRunCaseOnDevice    = fmt.Errorf("%w: only a person spends their own computer and tokens on a case, in Nexul's web app, signed in as themselves", apperrs.ErrForbidden)
+	errCaseChangeOnDevice = fmt.Errorf("%w: a person archives or deletes a case, or stops its run, in Nexul's web app, signed in as themselves", apperrs.ErrForbidden)
 	// ErrCaseAgentGoing is a run whose agent could not be seen to end.
 	ErrCaseAgentGoing = fmt.Errorf("%w: its agent could not be reached, and may still be going", apperrs.ErrConflict)
 	errCaseStopped    = errors.New("stopped")
@@ -412,7 +413,8 @@ func (r *Runner) SaveCase(own identity.OwnDevice, trailID string, in CaseInput) 
 }
 
 // ArchiveCase puts a case away or brings it back; its results stay with it.
-func (r *Runner) ArchiveCase(ctx context.Context, caseID string, archived bool) error {
+func (r *Runner) ArchiveCase(own identity.OwnDevice, caseID string, archived bool) error {
+	ctx := own.Context()
 	c, play, err := r.caseOf(ctx, caseID, permissions.PlaysWrite)
 	if err != nil {
 		return err
@@ -426,7 +428,8 @@ func (r *Runner) ArchiveCase(ctx context.Context, caseID string, archived bool) 
 }
 
 // DeleteCase removes a case with its copy of the ticket and its runs, after stopping the ones going.
-func (r *Runner) DeleteCase(ctx context.Context, caseID string) error {
+func (r *Runner) DeleteCase(own identity.OwnDevice, caseID string) error {
+	ctx := own.Context()
 	c, play, err := r.caseOf(ctx, caseID, permissions.PlaysWrite)
 	if err != nil {
 		return err

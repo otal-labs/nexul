@@ -322,7 +322,7 @@ func TestPlayCases_ARefusedRunStartsNoAgent(t *testing.T) {
 	c := g.save(t, plays.CaseInput{Check: "true"})
 	missing := g.save(t, plays.CaseInput{Check: "true", BaseCommit: "0123abc"})
 	put := g.save(t, plays.CaseInput{Check: "true"})
-	require.NoError(t, g.runner.ArchiveCase(signedIn(uOwner), put.ID, true))
+	require.NoError(t, g.runner.ArchiveCase(identitytest.OwnDevice(signedIn(uOwner)), put.ID, true))
 	for name, tt := range map[string]struct {
 		user, id string
 		versions []int
@@ -378,8 +378,8 @@ func TestPlayCases_AStoppedRunEndsAndOneARestartCutSaysSo(t *testing.T) {
 	<-g.working
 	_, err = g.press(t, c.ID, 1)
 	require.ErrorIs(t, err, apperrs.ErrConflict, "one press at a time")
-	assert.ErrorIs(t, g.runner.StopCaseRun(signedIn(uReader), runs[0].ID), apperrs.ErrForbidden)
-	require.NoError(t, g.runner.StopCaseRun(signedIn(uOwner), runs[0].ID))
+	assert.ErrorIs(t, g.runner.StopCaseRun(identitytest.OwnDevice(signedIn(uReader)), runs[0].ID), apperrs.ErrForbidden)
+	require.NoError(t, g.runner.StopCaseRun(identitytest.OwnDevice(signedIn(uOwner)), runs[0].ID))
 	assert.Equal(t, plays.CaseRunStopped, g.ended(t).Runs[0].State)
 
 	_, err = g.press(t, c.ID, 2)
@@ -409,9 +409,9 @@ func TestPlayCases_APlayKeepsFiftyLiveCases(t *testing.T) {
 	}
 	_, err := g.runner.SaveCase(identitytest.OwnDevice(signedIn(uOwner)), g.trail, plays.CaseInput{Check: "true"})
 	require.ErrorIs(t, err, apperrs.ErrConflict)
-	require.NoError(t, g.runner.ArchiveCase(signedIn(uOwner), first.ID, true))
+	require.NoError(t, g.runner.ArchiveCase(identitytest.OwnDevice(signedIn(uOwner)), first.ID, true))
 	g.save(t, plays.CaseInput{Check: "true"})
-	assert.ErrorIs(t, g.runner.ArchiveCase(signedIn(uOwner), first.ID, false), apperrs.ErrConflict, "restoring counts too")
+	assert.ErrorIs(t, g.runner.ArchiveCase(identitytest.OwnDevice(signedIn(uOwner)), first.ID, false), apperrs.ErrConflict, "restoring counts too")
 }
 
 func TestCaseCheck_OnlyAnExitCodeIsAVerdict(t *testing.T) {
@@ -492,7 +492,9 @@ func TestPlayCases_ADeleteEndsTheAgentAndStartsNoOther(t *testing.T) {
 			g.svc.playsSvc.SetRunner(g.runner)
 			return g.svc.playsSvc.Delete(signedIn(uOwner), wsDefault, "play-location")
 		},
-		"case": func(g *caseRig, caseID string) error { return g.runner.DeleteCase(signedIn(uOwner), caseID) },
+		"case": func(g *caseRig, caseID string) error {
+			return g.runner.DeleteCase(identitytest.OwnDevice(signedIn(uOwner)), caseID)
+		},
 		"project": func(g *caseRig, _ string) error {
 			if _, err := g.db.Exec(`DELETE FROM play_cases`); err != nil {
 				return err
@@ -533,7 +535,7 @@ func TestPlayCases_AStopThatReachesNobodySaysSoAndStartsNothing(t *testing.T) {
 	runs, err := g.press(t, c.ID, 1, 2)
 	require.NoError(t, err)
 	<-g.working
-	require.NoError(t, g.runner.StopCaseRun(signedIn(uOwner), runs[0].ID))
+	require.NoError(t, g.runner.StopCaseRun(identitytest.OwnDevice(signedIn(uOwner)), runs[0].ID))
 	require.Eventually(t, func() bool {
 		second, err := g.store.PlayCases.GetRun(as(uOwner), runs[1].ID)
 		return err == nil && second.State == plays.CaseRunError
@@ -655,8 +657,8 @@ func TestPlayCases_ADeletedCaseTakesItsTextsAndRunsAndAnArchivedOneGoesAfterAYea
 		return n
 	}
 	require.Eventually(t, func() bool { return rows(`SELECT COUNT(*) FROM play_case_runs WHERE ended_at IS NOT NULL`) == 1 }, loopWait, 10*time.Millisecond)
-	require.ErrorIs(t, g.runner.DeleteCase(signedIn(uReader), c.ID), apperrs.ErrForbidden)
-	require.NoError(t, g.runner.DeleteCase(signedIn(uOwner), c.ID))
+	require.ErrorIs(t, g.runner.DeleteCase(identitytest.OwnDevice(signedIn(uReader)), c.ID), apperrs.ErrForbidden)
+	require.NoError(t, g.runner.DeleteCase(identitytest.OwnDevice(signedIn(uOwner)), c.ID))
 	assert.Zero(t, rows(`SELECT COUNT(*) FROM play_case_runs`))
 
 	for id, age := range map[string]int{old.ID: 366, recent.ID: 364} {

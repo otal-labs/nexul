@@ -27,7 +27,11 @@ func (h *RunHandler) getCase(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *RunHandler) deleteCase(w http.ResponseWriter, r *http.Request) {
-	httpx.NoContent(w, h.runner.DeleteCase(r.Context(), r.PathValue("caseID")))
+	own, ok := httpx.OwnDevice(w, r, errCaseChangeOnDevice)
+	if !ok {
+		return
+	}
+	httpx.NoContent(w, h.runner.DeleteCase(own, r.PathValue("caseID")))
 }
 
 func (h *RunHandler) saveCase(w http.ResponseWriter, r *http.Request) {
@@ -52,7 +56,11 @@ func (h *RunHandler) archiveCase(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	httpx.NoContent(w, h.runner.ArchiveCase(r.Context(), r.PathValue("caseID"), in.Archived))
+	own, ok := httpx.OwnDevice(w, r, errCaseChangeOnDevice)
+	if !ok {
+		return
+	}
+	httpx.NoContent(w, h.runner.ArchiveCase(own, r.PathValue("caseID"), in.Archived))
 }
 
 func (h *RunHandler) runCase(w http.ResponseWriter, r *http.Request) {
@@ -75,5 +83,9 @@ func (h *RunHandler) runCase(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *RunHandler) stopCaseRun(w http.ResponseWriter, r *http.Request) {
-	httpx.NoContent(w, h.runner.StopCaseRun(r.Context(), r.PathValue("runID")))
+	own, ok := httpx.OwnDevice(w, r, errCaseChangeOnDevice)
+	if !ok {
+		return
+	}
+	httpx.NoContent(w, h.runner.StopCaseRun(own, r.PathValue("runID")))
 }

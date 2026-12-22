@@ -483,11 +483,11 @@ PUT /api/plays/attempts/{attemptsID}/kept session KeepAttempt takes identity.Own
 POST /api/plays/breakers/{breakerID}/reset tool trail_update
 GET /api/plays/caps legacy
 PATCH /api/plays/caps legacy
-POST /api/plays/case-runs/{runID}/stop session stops a run only a person starts
+POST /api/plays/case-runs/{runID}/stop session StopCaseRun takes identity.OwnDevice
 GET /api/plays/cases tool play_list
-DELETE /api/plays/cases/{caseID} session removes what a person saved
+DELETE /api/plays/cases/{caseID} session DeleteCase takes identity.OwnDevice
 GET /api/plays/cases/{caseID} tool play_list
-PATCH /api/plays/cases/{caseID} session puts away or brings back what a person saved
+PATCH /api/plays/cases/{caseID} session ArchiveCase takes identity.OwnDevice
 POST /api/plays/cases/{caseID}/runs session RunCase takes identity.OwnDevice
 POST /api/plays/decisions-check tool play_run
 POST /api/plays/dry-run tool play_update
