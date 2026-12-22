@@ -7,6 +7,14 @@ sidebar:
 
 Every part of Nexul runs as a native service under the system's service manager: systemd on Linux, launchd on a Mac, Windows services on Windows. Nothing of Nexul runs in a container. Docker still gets installed, because the runner deploys your stacks with it.
 
+## What you need
+
+- **A Linux server with systemd**, on amd64 or arm64, where you can use `sudo`. To try Nexul first, a Mac or a Windows PC is enough.
+- **A domain**, on a server. Nobody can sign in before Nexul has an `https://` address; the [setup wizard](/docs/guide/setup-wizard/#2-give-nexul-a-domain) helps you point it at the server.
+- **A GitHub account.** The wizard creates a GitHub App in it, and you sign in as the owner with it.
+
+To have agents work on tickets, you also need a computer with an agent such as Claude Code or Codex signed in on it. You [add it](/docs/guide/paired-computers/#add-a-computer) after setup.
+
 ## On a Linux server
 
 Run this as root, or as a user who can `sudo`:
@@ -141,4 +149,4 @@ To run only the server, download `nexul-server-<os>-<arch>` from the [releases](
 ./nexul-server
 ```
 
-It serves the web app and the API on port 8080 (`NEXUL_HTTP_ADDR` changes it). There is no runner and no OpenObserve: add runners from the **Runners** page, and send logs elsewhere with `NEXUL_OTLP_ENDPOINT` (see [Logs](/docs/guide/logs/#a-server-run-by-hand)). Its database goes in `./data` (`NEXUL_DB_PATH` changes it), and the [setup code](/docs/guide/setup-wizard/#1-enter-the-setup-code) is in `data/enroll/setup` until the first person signs in.
+It serves the web app and the API on port 8080 (`NEXUL_HTTP_ADDR` changes it). There is no runner and no OpenObserve: add runners from the **Runners** page, and send logs elsewhere with `NEXUL_OTLP_ENDPOINT` (see [Logs](/docs/guide/logs/#a-server-run-by-hand)). Its database goes in `./data` (`NEXUL_DB_PATH` changes it). Setup asks for a domain, as on a server; to try it on your own computer, start it with `NEXUL_LOCAL=1` and it stays on `http://localhost:8080`. The [setup code](/docs/guide/setup-wizard/#1-enter-the-setup-code) is in `data/enroll/setup` until the first person signs in.

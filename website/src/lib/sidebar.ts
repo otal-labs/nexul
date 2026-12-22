@@ -51,8 +51,8 @@ export const guideGroups = [
 	{
 		label: 'Agents',
 		items: [
-			guide('computer-setup'),
 			guide('paired-computers'),
+			guide('computer-setup'),
 			guide('plays'),
 			guide('running-plays'),
 			guide('built-in-plays'),

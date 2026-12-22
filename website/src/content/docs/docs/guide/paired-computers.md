@@ -9,6 +9,8 @@ Agent work in Nexul runs on your own computer, through T3 Code, with your permis
 
 ## Add a computer
 
+The computer needs an agent T3 Code can run, such as Claude Code or Codex, installed and signed in with your own account; the command below installs neither.
+
 Adding a computer needs no Cloudflare and no domain: one command installs the Nexul app on the computer, and Nexul reaches T3 Code through it. The computer needs Linux or macOS with an account that can use `sudo`, Windows, or a Linux host with no systemd such as a container (see [A computer with no systemd](#a-computer-with-no-systemd)), and a way out to the internet. On a Mac, T3 Code answers only while you are logged in at it, and on Windows the Nexul app itself runs only while you are logged on (see [What the command does on the computer](#what-the-command-does-on-the-computer)).
 
 1. Open **Computers** (the button in the Agent page's header, or **Settings → Computers**) and press **Add a computer**. The [Welcome wizard](/docs/guide/welcome-wizard/)'s **Your computer** step runs the same steps.

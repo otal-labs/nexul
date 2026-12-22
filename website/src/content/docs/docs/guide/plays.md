@@ -9,7 +9,7 @@ A play is a button that starts an agent on a piece of work, such as **Fix with A
 
 ## Your first run
 
-1. [Add a computer](/docs/guide/paired-computers/#add-a-computer) and [set it up](/docs/guide/computer-setup/). Every play needs one.
+1. [Add a computer](/docs/guide/paired-computers/#add-a-computer) and [set it up](/docs/guide/computer-setup/). Every play needs one, with a copy of the project's repository on it. If it has none, [**Add**](/docs/guide/paired-computers/#defaults-and-each-project) clones it there.
 2. Open a ticket that says what to build and move it to an **In progress** column. That is where **Fix with AI** shows its button.
 3. Press **Fix with AI**. The dialog names the computer it will run on, or says what is missing. Press **Run**.
 4. Watch it under **Trail** on the ticket. If it has a question, a card asks you; answer there and it carries on. The stop square beside the button ends it.
