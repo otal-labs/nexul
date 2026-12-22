@@ -78,7 +78,7 @@ export const SettingsListRow = ({ lead, name, meta, count, control, actions, sho
           </span>
         )}
       </span>
-      {control && <span className="relative flex shrink-0 items-center">{control}</span>}
+      {control && <span className="relative flex shrink-0 items-center pointer-coarse:pl-2">{control}</span>}
     </li>
   );
 };
