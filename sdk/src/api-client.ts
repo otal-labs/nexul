@@ -27,8 +27,6 @@ export interface ApiClientOptions {
 // The waits before a failed request is sent again: 3 s in all, a tenth of a handler's default timeout.
 const RETRY_WAITS_MS = [200, 800, 2000];
 const PASSING = [429, 500, 502, 503, 504];
-// A POST whose reply was lost may have done its work, so it is sent again only when the answer says it did none.
-const PASSING_POST = [429, 503];
 
 export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -43,6 +41,15 @@ export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> 
     };
     signal?.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+// passed says whether answer is a failure worth sending the call again after. A POST whose work may be done is not sent
+// twice: not when its reply was lost, and not after a RETRYABLE 503, which can come from halfway through the work.
+function passed(verb: string, answer: Error): boolean {
+  if (!(answer instanceof ApiError)) return verb !== "POST";
+  if (verb !== "POST") return PASSING.includes(answer.status);
+  const code = typeof answer.body === "object" && answer.body !== null && "code" in answer.body ? answer.body.code : undefined;
+  return answer.status === 429 || (answer.status === 503 && code !== "RETRYABLE");
 }
 
 export class ApiClient {
@@ -68,10 +75,9 @@ export class ApiClient {
       const answer = await this.send(method, path, body).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));
       this.signal?.throwIfAborted();
       if (!(answer instanceof Error)) return (answer ? JSON.parse(answer) : undefined) as T;
-      const status = answer instanceof ApiError ? answer.status : undefined;
       // An earlier try deleted it and only that reply was lost.
-      if (failed && verb === "DELETE" && status === 404) break;
-      const passing = status === undefined ? verb !== "POST" : (verb === "POST" ? PASSING_POST : PASSING).includes(status);
+      if (failed && verb === "DELETE" && answer instanceof ApiError && answer.status === 404) break;
+      const passing = passed(verb, answer);
       // A refusal of the second try can be the first one's own work, so it carries what the first one met.
       if (!passing && failed) answer.message += ` (sent again after: ${failed.message})`;
       if (!passing || wait === undefined) throw answer;

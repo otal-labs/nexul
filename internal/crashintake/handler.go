@@ -1,8 +1,11 @@
 package crashintake
 
 import (
+	"context"
+	"errors"
 	"net/http"
 
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 )
 
@@ -36,8 +39,20 @@ func (h *Handler) intake(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.svc.Intake(r.Context(), req.Config, req.Post)
 	if err != nil {
-		httpx.WriteError(w, err)
+		httpx.WriteError(w, h.sendAgain(r.Context(), err))
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, res)
+}
+
+// sendAgain answers a failure that is the server's own with a 503 under a code of its own: a report sent twice still
+// files one ticket, so the SDK's client may repeat this POST, which it doesn't after a RETRYABLE one (ADR 0291).
+func (h *Handler) sendAgain(ctx context.Context, err error) error {
+	for _, refused := range []error{apperrs.ErrNotFound, apperrs.ErrConflict, apperrs.ErrUnauthorized, apperrs.ErrForbidden, apperrs.ErrInvalid} {
+		if errors.Is(err, refused) {
+			return err
+		}
+	}
+	h.svc.log.ErrorContext(ctx, "crash intake: a report failed", "error", err)
+	return apperrs.WithCode("SEND_AGAIN", apperrs.Retryable(errors.New("the crash report could not be filed just now; it is safe to send it again")))
 }

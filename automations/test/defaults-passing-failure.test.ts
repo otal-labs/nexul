@@ -23,7 +23,7 @@ const shipped = [
   { name: "Crash intake", automation: crashIntake, topic: "chat.bot_message.posted", payload: report, config: { channel: "c1", projectId: "p1" }, calls: 1 },
 ] satisfies Array<{ name: string; automation: unknown; topic: Topic; payload: unknown; config: Record<string, unknown>; calls: number }>;
 
-// run hands one event to the automation over the real client, with the server answering 503 to the calls fails names,
+// run hands one event to the automation over the real client, with the server answering the 503 it has for each call fails names,
 // and returns the calls that got through and how the run was reported.
 async function run(d: (typeof shipped)[number], fails: (nth: number) => boolean) {
   const done: string[] = [];
@@ -34,7 +34,7 @@ async function run(d: (typeof shipped)[number], fails: (nth: number) => boolean)
     fetch(req, srv) {
       if (srv.upgrade(req)) return undefined;
       const call = `${req.method} ${new URL(req.url).pathname}`;
-      if (fails(nth++)) return Response.json({ message: "the database is busy" }, { status: 503 });
+      if (fails(nth++)) return Response.json({ message: "try again", code: call.startsWith("POST") ? "SEND_AGAIN" : "RETRYABLE" }, { status: 503 });
       done.push(call);
       return Response.json(answers[call] ?? {});
     },

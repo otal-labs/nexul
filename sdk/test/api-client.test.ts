@@ -5,12 +5,14 @@ function fakeFetch(response: { status: number; body?: unknown }) {
   return mock(async (_input: string, _init?: RequestInit) => new Response(response.body !== undefined ? JSON.stringify(response.body) : null, { status: response.status }));
 }
 
-// answers replies with each entry in turn, the last one over and over: a status, or "lost" for no reply at all.
-function answers(...script: Array<number | "lost">) {
+// answers replies with each entry in turn, the last one over and over: a status, "lost" for no reply at all, or
+// "retryable" for the 503 of a call that may have stopped halfway.
+function answers(...script: Array<number | "lost" | "retryable">) {
   let n = 0;
   const fetchImpl = mock(async (_input: string, _init?: RequestInit) => {
     const next = script[Math.min(n++, script.length - 1)]!;
     if (next === "lost") throw new Error("The socket connection was closed unexpectedly");
+    if (next === "retryable") return Response.json({ message: `answer ${n}`, code: "RETRYABLE" }, { status: 503 });
     return new Response(JSON.stringify({ message: `answer ${n}` }), { status: next });
   });
   const controller = new AbortController();
@@ -37,7 +39,7 @@ describe("ApiClient, when a call fails in passing", () => {
   beforeEach(() => void jest.useFakeTimers());
   afterEach(() => void jest.useRealTimers());
 
-  const passing = [429, 500, 502, 503, 504, "lost"] as const;
+  const passing = [429, 500, 502, 503, "retryable", 504, "lost"] as const;
   it.each(["GET", "PUT", "PATCH", "DELETE"].flatMap((method) => passing.map((failure) => [method, failure] as const)))(
     "sends a %s again after %p, and the caller sees only the answer",
     async (method, failure) => {
@@ -50,11 +52,12 @@ describe("ApiClient, when a call fails in passing", () => {
   it.each([
     [429, 2],
     [503, 2],
+    ["retryable", 1],
     [500, 1],
     [502, 1],
     [504, 1],
     ["lost", 1],
-  ] as const)("after %p a POST is sent %d time(s), since a lost one may have done its work", async (failure, times) => {
+  ] as const)("after %p a POST is sent %d time(s), since any other may have done its work", async (failure, times) => {
     const { api, fetchImpl } = answers(failure, 200);
     await settled(api.request("POST", "/api/tickets", {}));
     expect(fetchImpl).toHaveBeenCalledTimes(times);
