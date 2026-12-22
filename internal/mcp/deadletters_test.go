@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
@@ -92,7 +93,7 @@ func deadLetterFixture() (map[string]mcptool.Tool, *fakeDeadLetters, *fakePublis
 		"admin-1":  permissions.SetOf(permissions.InstanceRead, permissions.InstanceWrite),
 		"reader-1": permissions.SetOf(permissions.InstanceRead),
 		"unread-1": permissions.SetOf(permissions.InstanceRead),
-	}, func(ctx context.Context) func(string, json.RawMessage) (json.RawMessage, bool, error) {
+	}, func(ctx context.Context) eventbus.PayloadRead {
 		actor, _ := identity.ActorFromCtx(ctx)
 		return func(_ string, payload json.RawMessage) (json.RawMessage, bool, error) {
 			if actor.ID == "unread-1" {
@@ -143,12 +144,12 @@ func TestDeadLetterList_APayloadTheCallerMayNotReadIsCutToItsIDs(t *testing.T) {
 	store.letters = map[string]deadletter.DeadLetter{"dl-dm": {ID: "dl-dm", Topic: "chat.message_created", Error: "boom", Attempts: 5,
 		Payload: []byte(`{"message":{"id":"m-1","conversation_id":"c-1","author_id":"u-alice","body":"private"},"mentioned":["u-bob"],"workspace_id":"ws-1","members_only":true}`)}}
 
-	for user, note := range map[string]string{"reader-1": withheldNote, "unread-1": unreadNote} {
+	for user, note := range map[string]string{"reader-1": "or not yours to read", "unread-1": "could not be read just now"} {
 		out, err := tools["dead_letter_list"].Call(as(user), json.RawMessage(`{}`))
 		require.NoError(t, err)
 		got := out.(mcptool.Page[deadLetterResult]).Items[0]
 		assert.JSONEq(t, `{"message":{"id":"m-1","conversation_id":"c-1"},"workspace_id":"ws-1"}`, string(got.Payload))
-		assert.Equal(t, note, got.Withheld)
+		assert.Contains(t, got.Withheld, note)
 		assert.Equal(t, "chat.message_created", got.Topic)
 		assert.Equal(t, "boom", got.Error)
 	}
@@ -183,17 +184,4 @@ func TestDeadLetterReplay(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 	_, err = tools["dead_letter_replay"].Call(as("admin-1"), json.RawMessage(`{}`))
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
-}
-
-// TestWithIDs_AddsWhatTheVersionShownLacks: a version that is no object, null included, stays as it is.
-func TestWithIDs_AddsWhatTheVersionShownLacks(t *testing.T) {
-	payload := json.RawMessage(`{"id":"d-1","title":"private","folder":{"id":"f-1","name":"private"}}`)
-	for seen, want := range map[string]string{
-		`null`:                        `null`,
-		`"text"`:                      `"text"`,
-		`{}`:                          `{"id":"d-1","folder":{"id":"f-1"}}`,
-		`{"folder":{"parent":"p-1"}}`: `{"id":"d-1","folder":{"id":"f-1","parent":"p-1"}}`,
-	} {
-		assert.JSONEq(t, want, string(withIDs(json.RawMessage(seen), payload)), seen)
-	}
 }

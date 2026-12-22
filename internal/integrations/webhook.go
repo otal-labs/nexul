@@ -14,6 +14,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 	"github.com/otal-labs/nexul/internal/platform/webhooksig"
@@ -39,7 +40,8 @@ type deliveryEnvelope struct {
 	Data       json.RawMessage `json:"data"`
 }
 
-// HandleEvent enqueues one delivery per active subscription on the event's topic.
+// HandleEvent enqueues one delivery per active subscription on the event's topic whose installer may read the event; one
+// that fails leaves the others theirs, and the event comes again for it.
 func (f *FanoutHandler) HandleEvent(ctx context.Context, ev eventbus.Event) error {
 	if eventbus.MembersOnly(ev.Payload) {
 		return nil
@@ -48,12 +50,11 @@ func (f *FanoutHandler) HandleEvent(ctx context.Context, ev eventbus.Event) erro
 	if err != nil {
 		return fmt.Errorf("fanout: list subscriptions for %s: %w", ev.Topic, err)
 	}
+	var failed error
 	for _, sub := range subs {
-		if err := f.enqueue(ctx, sub.InstallID, ev); err != nil {
-			return err
-		}
+		failed = errors.Join(failed, f.enqueue(ctx, sub.InstallID, ev))
 	}
-	return nil
+	return failed
 }
 
 // enqueue builds one signed delivery for an install and writes it idempotently.
@@ -62,36 +63,31 @@ func (f *FanoutHandler) enqueue(ctx context.Context, installID string, ev eventb
 	if err != nil {
 		return fmt.Errorf("fanout: get install %s: %w", installID, err)
 	}
-	if install.RevokedAt != nil || install.WebhookURL == "" || install.WebhookSecret == "" {
+	if install.refusal() != "" {
 		return nil
 	}
-	data, err := redactEventPayload(ev.Topic, ev.Payload)
+	shown, ok, err := f.service.shown(ctx, install, ev)
+	if err == nil && !ok {
+		return nil
+	}
 	if err != nil {
-		return fmt.Errorf("fanout: redact %s: %w", ev.Topic, err)
+		// Release asks again before anything is sent.
+		logging.FromCtx(ctx).Warn("a webhook delivery waits: what its installer may read could not be read", "install", installID, "topic", ev.Topic, "event_id", ev.ID, "error", err)
+		shown = ev.Payload
 	}
 	now := f.now().UTC()
-	envelope := deliveryEnvelope{
-		DeliveryID: ids.New(),
-		EventID:    ev.ID,
-		Topic:      ev.Topic,
-		Timestamp:  now,
-		Data:       data,
-	}
-	payload, err := json.Marshal(envelope)
-	if err != nil {
-		return fmt.Errorf("fanout: marshal envelope: %w", err)
-	}
 	delivery := &Delivery{
 		ID:            ids.New(),
 		InstallID:     install.ID,
 		Topic:         ev.Topic,
 		EventID:       ev.ID,
-		Payload:       payload,
-		Signature:     webhooksig.Sign(install.WebhookSecret, payload),
 		URL:           install.WebhookURL,
 		Status:        DeliveryPending,
 		NextAttemptAt: now,
 		CreatedAt:     now,
+	}
+	if err := delivery.carry(deliveryEnvelope{DeliveryID: ids.New(), EventID: ev.ID, Topic: ev.Topic, Timestamp: now}, shown, install.WebhookSecret); err != nil {
+		return fmt.Errorf("fanout: %w", err)
 	}
 	if err := f.service.cfg.Deliveries.Create(ctx, delivery); err != nil {
 		return fmt.Errorf("fanout: enqueue delivery: %w", err)
@@ -136,6 +132,8 @@ type RelayConfig struct {
 	// Wake returns a channel that closes at the next commit, which is when a delivery gets queued. Optional; nil
 	// reads only at start and when a retry comes due.
 	Wake func() <-chan struct{}
+	// Release decides on each delivery as it is sent, Service.Release; nil sends every one as it was queued.
+	Release func(ctx context.Context, d *Delivery) (refused string, err error)
 	// Client posts the deliveries; nil is a NewDeliveryClient that reaches public addresses only.
 	Client *http.Client
 }
@@ -167,6 +165,7 @@ type Relay struct {
 	max      int
 	backoff  *RelayBackoff
 	wake     func() <-chan struct{}
+	release  func(ctx context.Context, d *Delivery) (refused string, err error)
 	log      *slog.Logger
 }
 
@@ -204,6 +203,7 @@ func NewRelay(store DeliveryStore, cfg RelayConfig) *Relay {
 		max:      cfg.MaxAttempts,
 		backoff:  NewRelayBackoff(cfg.BackoffInitial, cfg.BackoffMax, rand.New(rand.NewSource(time.Now().UnixNano()))),
 		wake:     cfg.Wake,
+		release:  cfg.Release,
 		log:      cfg.Logger,
 	}
 }
@@ -254,8 +254,34 @@ func (r *Relay) flush(ctx context.Context) error {
 	return nil
 }
 
+// released reports whether d may be sent now: a refused one is given up, and one nothing could be decided about waits
+// without using up an attempt, so a database that is away costs no delivery.
+func (r *Relay) released(ctx context.Context, d *Delivery) bool {
+	if r.release == nil {
+		return true
+	}
+	refused, err := r.release(ctx, d)
+	if err != nil {
+		r.log.Error("webhook delivery waits", "delivery", d.ID, "install", d.InstallID, "topic", d.Topic, "err", err)
+		if err := r.store.MarkFailed(ctx, d.ID, d.Attempts, time.Now().Add(r.backoff.max).Unix(), "waits: the server could not read whether it may be sent"); err != nil {
+			r.log.Error("webhook relay mark failed", "delivery", d.ID, "err", err)
+		}
+		return false
+	}
+	if refused == "" {
+		return true
+	}
+	if err := r.store.MarkDead(ctx, d.ID, refused); err != nil {
+		r.log.Error("webhook relay mark dead", "delivery", d.ID, "err", err)
+	}
+	return false
+}
+
 // deliver POSTs one signed delivery and advances its state.
 func (r *Relay) deliver(ctx context.Context, d *Delivery) {
+	if !r.released(ctx, d) {
+		return
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.URL, bytes.NewReader(d.Payload))
 	if err != nil {
 		r.log.Error("webhook relay build request", "delivery", d.ID, "install", d.InstallID, "err", err)

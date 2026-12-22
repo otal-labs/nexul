@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -33,6 +34,19 @@ func (r *OutboxRepo) Unpublished(ctx context.Context, limit int, except ...strin
 		})
 	}
 	return out, nil
+}
+
+// Event is the event stored as id with the people it names as its readers, or false once retention deleted it.
+func (r *OutboxRepo) Event(ctx context.Context, id string) (eventbus.Event, bool, error) {
+	row, err := r.q.GetOutboxEvent(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return eventbus.Event{}, false, nil
+	}
+	if err != nil {
+		return eventbus.Event{}, false, fmt.Errorf("get event %s: %w", id, err)
+	}
+	payload, audience := eventbus.SplitAudience(row.Payload)
+	return eventbus.Event{ID: id, Topic: row.Topic, Payload: payload, Audience: audience}, true, nil
 }
 
 func (r *OutboxRepo) MarkPublished(ctx context.Context, id string) error {

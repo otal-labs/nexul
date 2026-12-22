@@ -60,6 +60,18 @@ Single sign-on and the audit stream are not under that setting: their provider a
 
 The mail server and the backup bucket are held to the same rule: each may stay on your own network or on the same host, and a link-local address is refused. A mail server entered as `0.0.0.0` is refused too, so before you upgrade, change it to `127.0.0.1` in the email settings.
 
+## Integrations and what their installer can open
+
+An integration's webhook gets only the events the person who registered it may read. From this version on, it no longer gets:
+
+- tickets, docs, stacks and anything else in a project that person can't open;
+- meetings;
+- another person's sign-ins, passkeys, tokens and approvals, and mail that failed unless that person may read accounts;
+- an event about something that was deleted before it could be sent, for example while your receiver was down;
+- anything at all once that person's account is disabled or removed.
+
+An integration the instance Owner registered loses the meetings and other people's own things, and keeps the projects. If one goes quiet that shouldn't, have someone who can open what it needs register it again. Deliveries still waiting during the upgrade follow the same rule: `GET /api/integrations/{id}/deliveries` shows one that isn't sent as `dead`, with the reason.
+
 ## What happens to the database
 
 Before the server applies a database migration, it copies the database to `data/backups/` in the install directory and keeps the newest five copies. No migration, no copy. These snapshots sit on the same disk as the database; [Backups](/docs/guide/backups/), once you switch them on, copies it off the machine every night.

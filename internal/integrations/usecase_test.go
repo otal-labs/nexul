@@ -3,6 +3,7 @@ package integrations
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -374,7 +376,7 @@ func (o fakeOwner) HoldsAnywhere(context.Context, string, permissions.Action) (b
 }
 
 func newTestServiceWithOwner(f *fakeData, allowCreate bool) *Service {
-	return NewService(Config{
+	svc := NewService(Config{
 		Installs:   &fakeInstallStore{d: f},
 		Tokens:     &fakeTokenStore{d: f},
 		Subs:       &fakeSubStore{d: f},
@@ -383,7 +385,28 @@ func newTestServiceWithOwner(f *fakeData, allowCreate bool) *Service {
 		Audit:      &fakeAuditStore{d: f},
 		Perms:      fakeOwner{ok: allowCreate},
 		Now:        func() time.Time { return time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC) },
+		Topics:     []string{"chat.message.created", "deploy.requested", "ticket.claimed", "ticket.created", "ticket.deleted", "voice.occupancy.changed"},
+		Events:     fakeEvents{},
 	})
+	svc.SetAudience(everyone{}, func(context.Context) eventbus.PayloadRead {
+		return func(_ string, payload json.RawMessage) (json.RawMessage, bool, error) { return payload, true, nil }
+	})
+	return svc
+}
+
+// everyone lets every installer read every event.
+type everyone struct{}
+
+func (everyone) Shown(_ context.Context, _ string, ev eventbus.Event) (json.RawMessage, bool, error) {
+	return ev.Payload, true, nil
+}
+
+// fakeEvents holds stored events by id.
+type fakeEvents map[string]eventbus.Event
+
+func (f fakeEvents) Event(_ context.Context, id string) (eventbus.Event, bool, error) {
+	ev, ok := f[id]
+	return ev, ok, nil
 }
 
 func TestInstall(t *testing.T) {

@@ -50,10 +50,11 @@ func (r *IntegrationInstallsRepo) GetByID(ctx context.Context, id string) (*inte
 	if err != nil {
 		return nil, fmt.Errorf("get install %s: %w", id, notFoundIfNoRows(err))
 	}
-	install, err := toInstall(row)
+	install, err := toInstall(row.IntegrationInstall)
 	if err != nil {
 		return nil, fmt.Errorf("get install %s: %w", id, err)
 	}
+	install.InstallerInactive = row.InstallerInactive
 	return install, nil
 }
 

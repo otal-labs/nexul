@@ -32,6 +32,7 @@ import (
 	"github.com/otal-labs/nexul/internal/dns/cloudflare"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/email"
+	"github.com/otal-labs/nexul/internal/eventcatalog"
 	"github.com/otal-labs/nexul/internal/exports"
 	"github.com/otal-labs/nexul/internal/gitprovider/github"
 	"github.com/otal-labs/nexul/internal/harness"
@@ -491,6 +492,8 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		ErrorRetention:    crashintake.Retention,
 		DocTrashRetention: docs.TrashRetention,
 		Perms:             accessSvc,
+		Topics:            eventcatalog.AllTopics(),
+		Events:            store.Outbox,
 	})
 	// ScopeAllows is injected as a function value rather than automations importing integrations (ADR 0017 seam rule).
 	automationsSvc.SetGateway(integrations.ScopeAllows, integrations.ResolveScopes)

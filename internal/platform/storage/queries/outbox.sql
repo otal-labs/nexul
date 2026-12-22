@@ -10,6 +10,9 @@ ORDER BY created_at, rowid LIMIT sqlc.arg('limit');
 -- name: MarkOutboxPublished :execrows
 UPDATE outbox SET published = 1 WHERE id = ?;
 
+-- name: GetOutboxEvent :one
+SELECT topic, payload FROM outbox WHERE id = ?;
+
 -- name: OutboxPublished :one
 SELECT published FROM outbox WHERE id = ?;
 

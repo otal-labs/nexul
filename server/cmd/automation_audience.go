@@ -11,7 +11,6 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/codereview"
 	"github.com/otal-labs/nexul/internal/deploy"
-	"github.com/otal-labs/nexul/internal/mcp"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -62,15 +61,26 @@ func (a automationAudience) shown(ctx context.Context, ev automations.LogEvent) 
 	return nil, false
 }
 
+// integrationAudience sends an integration what an automation of its installer's would be sent (ADR 0043).
+type integrationAudience struct{ of automationAudience }
+
+// Shown implements integrations.Audience. A meeting shows only to the people in it, so its events leave with neither (ADR 0168).
+func (a integrationAudience) Shown(ctx context.Context, installerID string, ev eventbus.Event) (json.RawMessage, bool, error) {
+	if eventbus.MembersOnly(ev.Payload) || strings.HasPrefix(ev.Topic, "meeting.") {
+		return nil, false, nil
+	}
+	return a.of.Shown(ctx, installerID, automations.LogEvent{Topic: ev.Topic, Payload: ev.Payload, Audience: ev.Audience})
+}
+
 func automationAudienceOf(svc *coreServices, store *storage.Store) automationAudience {
 	return automationAudience{liveAudienceOf(svc), projectEntityGate{access: svc.accessSvc, projects: store.Projects, tickets: store.Tickets}}
 }
 
-// deadLetterReader shows of a failed event what an automation of the caller's would be sent of it. What is for its
-// members only is shown to nobody.
-func deadLetterReader(svc *coreServices, store *storage.Store) mcp.PayloadReader {
+// payloadReader shows of a stored event, one that failed or was sent to an integration, what an automation of the
+// caller's would be sent of it. What is for its members only is shown to nobody.
+func payloadReader(svc *coreServices, store *storage.Store) eventbus.PayloadReader {
 	audience := automationAudienceOf(svc, store)
-	return func(ctx context.Context) func(string, json.RawMessage) (json.RawMessage, bool, error) {
+	return func(ctx context.Context) eventbus.PayloadRead {
 		ctx = access.WithMemo(ctx, svc.accessSvc.NewMemo())
 		return func(topic string, payload json.RawMessage) (json.RawMessage, bool, error) {
 			if eventbus.MembersOnly(payload) {

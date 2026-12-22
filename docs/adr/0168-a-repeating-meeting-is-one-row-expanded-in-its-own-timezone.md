@@ -15,8 +15,8 @@ read, never stored one per date.
   along. A reply covers the whole row, so declining a repeating meeting declines every occurrence.
 - **Only the people in it see it.** A meeting shows to its organiser and its invitees alone, like a private channel,
   so the calendar has no read permission: `calendar:write` creates meetings and `calendar:delete` changes or cancels
-  anyone's. Both start off for every role but the Owner. No automation receives a meeting's events, for the same
-  reason.
+  anyone's. Both start off for every role but the Owner. No automation and no integration receives a
+  meeting's events, for the same reason.
 - **Reminders wait on the next one due.** Each row stores its next reminder and the occurrence it is for. One loop
   sleeps until the earliest, or until a commit that may plan an earlier one, sends what is due through the outbox and
   plans the following occurrence. A ticket's developer hears the day before its due date at 09:00 in the timezone

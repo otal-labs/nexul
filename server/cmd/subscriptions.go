@@ -327,6 +327,7 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 
 // wireIntegrationFanout subscribes the fan-out per topic, starts the delivery relay, and publishes the catalog.
 func wireIntegrationFanout(ctx context.Context, bus *inprocess.Bus, store *storage.Store, svc *coreServices, logger *slog.Logger) {
+	svc.integrationsSvc.SetAudience(integrationAudience{automationAudienceOf(svc, store)}, payloadReader(svc, store))
 	fanout := integrations.NewFanoutHandler(svc.integrationsSvc)
 	for _, topic := range eventcatalog.AllTopics() {
 		// Delivery rows are unique per (install, event, topic) and a redelivery's insert is a no-op, so no dedupe record.
@@ -334,7 +335,8 @@ func wireIntegrationFanout(ctx context.Context, bus *inprocess.Bus, store *stora
 	}
 	deliveryRelay := integrations.NewRelay(store.IntegrationDeliveries, integrations.RelayConfig{
 		Wake: store.CommitsTo(storage.WebhookRelayWrites...).Next, Logger: logger,
-		Client: integrations.NewDeliveryClient(netguard.Outbound(svc.privateTargets.Allowed)),
+		Release: svc.integrationsSvc.Release,
+		Client:  integrations.NewDeliveryClient(netguard.Outbound(svc.privateTargets.Allowed)),
 	})
 	logging.Loop(ctx, logger, "integration delivery relay", func(ctx context.Context) {
 		if err := deliveryRelay.Run(ctx); err != nil {

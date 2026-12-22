@@ -32,6 +32,22 @@ func (q *Queries) EnqueueOutbox(ctx context.Context, arg EnqueueOutboxParams) er
 	return err
 }
 
+const getOutboxEvent = `-- name: GetOutboxEvent :one
+SELECT topic, payload FROM outbox WHERE id = ?
+`
+
+type GetOutboxEventRow struct {
+	Topic   string
+	Payload []byte
+}
+
+func (q *Queries) GetOutboxEvent(ctx context.Context, id string) (GetOutboxEventRow, error) {
+	row := q.db.QueryRowContext(ctx, getOutboxEvent, id)
+	var i GetOutboxEventRow
+	err := row.Scan(&i.Topic, &i.Payload)
+	return i, err
+}
+
 const listUnpublishedOutbox = `-- name: ListUnpublishedOutbox :many
 SELECT id, topic, payload, created_at, held_to, narrowed FROM outbox
 WHERE published = 0 AND topic NOT IN (SELECT value FROM json_each(?1))

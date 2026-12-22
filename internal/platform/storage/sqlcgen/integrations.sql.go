@@ -67,22 +67,29 @@ func (q *Queries) CreateIntegrationToken(ctx context.Context, arg CreateIntegrat
 }
 
 const getIntegrationInstall = `-- name: GetIntegrationInstall :one
-SELECT id, name, trust_tier, webhook_url, webhook_secret, scopes, created_by, created_at, revoked_at FROM integration_installs WHERE id = ?
+SELECT integration_installs.id, integration_installs.name, integration_installs.trust_tier, integration_installs.webhook_url, integration_installs.webhook_secret, integration_installs.scopes, integration_installs.created_by, integration_installs.created_at, integration_installs.revoked_at, EXISTS (SELECT 1 FROM users u WHERE u.id = created_by AND u.account_status <> 'active') AS installer_inactive
+FROM integration_installs WHERE integration_installs.id = ?
 `
 
-func (q *Queries) GetIntegrationInstall(ctx context.Context, id string) (IntegrationInstall, error) {
+type GetIntegrationInstallRow struct {
+	IntegrationInstall IntegrationInstall
+	InstallerInactive  bool
+}
+
+func (q *Queries) GetIntegrationInstall(ctx context.Context, id string) (GetIntegrationInstallRow, error) {
 	row := q.db.QueryRowContext(ctx, getIntegrationInstall, id)
-	var i IntegrationInstall
+	var i GetIntegrationInstallRow
 	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.TrustTier,
-		&i.WebhookUrl,
-		&i.WebhookSecret,
-		&i.Scopes,
-		&i.CreatedBy,
-		&i.CreatedAt,
-		&i.RevokedAt,
+		&i.IntegrationInstall.ID,
+		&i.IntegrationInstall.Name,
+		&i.IntegrationInstall.TrustTier,
+		&i.IntegrationInstall.WebhookUrl,
+		&i.IntegrationInstall.WebhookSecret,
+		&i.IntegrationInstall.Scopes,
+		&i.IntegrationInstall.CreatedBy,
+		&i.IntegrationInstall.CreatedAt,
+		&i.IntegrationInstall.RevokedAt,
+		&i.InstallerInactive,
 	)
 	return i, err
 }

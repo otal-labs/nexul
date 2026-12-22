@@ -19,3 +19,17 @@ than a numeric rating: ratings need volume to mean anything, and a score of
 "4.8 from three installs" is worse than no score at all.
 
 Decided: 2026-07-25.
+
+Amended 2026-12-22: a webhook is sent an event only when the person who installed the integration may read what the event
+is about, by the rule that decides what an automation of theirs hears (ADR 0095). The token already acts as its
+installer, so the webhook said more than the API would. A meeting's events go to no integration (ADR 0168), and
+nothing is sent once the installer's account is disabled or removed.
+
+- **Asked twice.** As the event happens, so nothing is kept of one the installer may not read, and again as each delivery
+  is sent, so a delivery that waited follows what holds by then. The second question reads the stored event again, which
+  alone names who could read a thing that is deleted.
+- **A read that fails decides nothing.** The delivery waits and is asked about again, without using up one of its
+  attempts, and holds up no other.
+- **The delivery list** shows a payload to someone who may read its event, and only ids to anyone else with
+  `integrations:read`.
+- **Subscribing takes a topic that exists.** The install's scopes still say nothing about topics.

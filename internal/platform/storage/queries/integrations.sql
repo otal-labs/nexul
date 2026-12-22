@@ -3,7 +3,8 @@ INSERT INTO integration_installs (id, name, trust_tier, webhook_url, webhook_sec
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetIntegrationInstall :one
-SELECT * FROM integration_installs WHERE id = ?;
+SELECT sqlc.embed(integration_installs), EXISTS (SELECT 1 FROM users u WHERE u.id = created_by AND u.account_status <> 'active') AS installer_inactive
+FROM integration_installs WHERE integration_installs.id = ?;
 
 -- name: ListIntegrationInstalls :many
 SELECT * FROM integration_installs ORDER BY created_at;
