@@ -649,7 +649,7 @@ func (r *TicketsRepo) SetPosition(ctx context.Context, id string, position int, 
 			return err
 		}
 		return enqueueTicketsOutbox(ctx, tx, []eventbus.OutboxEvent{moved(tickets.Cell{
-			ProjectID: cell.ProjectID.String, Status: tickets.Status(cell.Status), CategoryID: cell.CategoryID.String,
+			ProjectID: cell.ProjectID.String, Status: tickets.Status(cell.Status), CategoryID: cell.CategoryID.String, Revision: int(cell.Revision) + 1,
 		})})
 	})
 }

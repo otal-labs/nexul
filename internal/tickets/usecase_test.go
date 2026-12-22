@@ -587,7 +587,8 @@ func (f *fakeRepo) SetPosition(_ context.Context, id string, position int, _ tim
 		return apperrs.ErrNotFound
 	}
 	t.Position = position
-	f.events = append(f.events, moved(Cell{ProjectID: t.ProjectID, Status: t.Status, CategoryID: t.CategoryID}))
+	t.Revision++
+	f.events = append(f.events, moved(Cell{ProjectID: t.ProjectID, Status: t.Status, CategoryID: t.CategoryID, Revision: t.Revision}))
 	return nil
 }
 

@@ -70,7 +70,7 @@ FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON
 WHERE tickets.project_id = ? ORDER BY tickets.created_at;
 
 -- name: GetTicketStatusAndCategory :one
-SELECT status, category_id, project_id FROM tickets WHERE id = ?;
+SELECT status, category_id, project_id, revision FROM tickets WHERE id = ?;
 
 -- name: UpdateTicketStatus :execrows
 UPDATE tickets SET revision = revision + 1, status = ?, position = ?, updated_at = ? WHERE id = ?;

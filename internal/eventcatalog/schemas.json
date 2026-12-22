@@ -16312,6 +16312,10 @@
         "type": "integer",
         "description": "Its place there, counted from 0; places may have gaps."
       },
+      "revision": {
+        "type": "integer",
+        "description": "The ticket's revision after the move: a copy that takes the place takes this too, or its next save with expected_revision is refused."
+      },
       "updated_at": {
         "type": "string",
         "format": "date-time"
@@ -16359,6 +16363,7 @@
       "status",
       "category_id",
       "position",
+      "revision",
       "updated_at"
     ]
   },
