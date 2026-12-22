@@ -784,9 +784,7 @@ func TestHandler_UpdateProfile(t *testing.T) {
 		assert.Equal(t, still.PersonLink("u1", "data:image/png;base64,aGVsbG8="), *got.AvatarOverrideURL, "the picture goes out as its link")
 		assert.Equal(t, "GitHub Name", got.Name, "provider-sourced name is untouched")
 		assert.Equal(t, "https://avatar/gh", got.AvatarURL, "provider-sourced avatar is untouched")
-		stored, err := users.GetUserByID(context.Background(), "u1")
-		require.NoError(t, err)
-		assert.Equal(t, "data:image/png;base64,aGVsbG8=", *stored.AvatarOverrideURL)
+		assert.Equal(t, "data:image/png;base64,aGVsbG8=", users.pictures["u1"])
 	})
 
 	t.Run("sending back the link it was given keeps the picture", func(t *testing.T) {
@@ -801,7 +799,7 @@ func TestHandler_UpdateProfile(t *testing.T) {
 		stored, err := users.GetUserByID(context.Background(), "u9")
 		require.NoError(t, err)
 		assert.Equal(t, "Renamed", *stored.DisplayName)
-		assert.Equal(t, "data:image/png;base64,aGVsbG8=", *stored.AvatarOverrideURL)
+		assert.Equal(t, picture, users.pictures["u9"])
 	})
 
 	t.Run("another person's link is refused, never stored", func(t *testing.T) {

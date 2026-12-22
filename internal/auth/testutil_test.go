@@ -48,6 +48,8 @@ type fakeUserStore struct {
 	byKey      map[string]string
 	identities map[string]*Identity
 	seq        int
+	// pictures is each person's uploaded picture by id; their user carries its link.
+	pictures map[string]string
 	// profileEvents records what SetProfileOverride was asked to write to the outbox.
 	profileEvents []eventbus.OutboxEvent
 	// owners hold some workspace's Owner role, and with it every permission.
@@ -55,7 +57,7 @@ type fakeUserStore struct {
 }
 
 func newFakeUserStore() *fakeUserStore {
-	return &fakeUserStore{byID: map[string]*User{}, byKey: map[string]string{}, identities: map[string]*Identity{},
+	return &fakeUserStore{byID: map[string]*User{}, pictures: map[string]string{}, byKey: map[string]string{}, identities: map[string]*Identity{},
 		owners: map[string]bool{}}
 }
 
@@ -233,6 +235,12 @@ func (f *fakeUserStore) GetUserByID(_ context.Context, id string) (*User, error)
 	return u, nil
 }
 
+func (f *fakeUserStore) GetUserPicture(_ context.Context, id string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.pictures[id], nil
+}
+
 func (f *fakeUserStore) GetUserByLogin(_ context.Context, login string) (*User, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -303,7 +311,11 @@ func (f *fakeUserStore) SetProfileOverride(_ context.Context, id string, display
 		return apperrs.ErrNotFound
 	}
 	u.DisplayName = displayName
-	u.AvatarOverrideURL = avatarOverrideURL
+	f.pictures[id], u.AvatarOverrideURL = deref(avatarOverrideURL), nil
+	if avatarOverrideURL != nil {
+		link := pictureLink(id, *avatarOverrideURL)
+		u.AvatarOverrideURL = &link
+	}
 	f.profileEvents = append(f.profileEvents, events...)
 	return nil
 }

@@ -52,13 +52,17 @@ func (g testAccountGate) Account(ctx context.Context, userID string) (*tenancy.T
 	return testTeamAccount(u), nil
 }
 
+func (g testAccountGate) Picture(ctx context.Context, userID string) (string, error) {
+	return g.users.GetUserPicture(ctx, userID)
+}
+
 func testTeamAccount(u *auth.User) *tenancy.TeamAccount {
 	a := &tenancy.TeamAccount{ID: u.ID, Login: u.Login, Name: u.Name, AvatarURL: u.AvatarURL, Status: string(u.AccountStatus)}
 	if u.DisplayName != nil {
 		a.DisplayName = *u.DisplayName
 	}
 	if u.AvatarOverrideURL != nil {
-		a.AvatarOverride = *u.AvatarOverrideURL
+		a.PictureLink = *u.AvatarOverrideURL
 	}
 	return a
 }

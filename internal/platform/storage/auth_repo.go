@@ -23,9 +23,10 @@ var (
 )
 
 type UsersRepo struct {
-	db *sql.DB
-	w  *Serializer
-	q  *sqlcgen.Queries
+	db       *sql.DB
+	w        *Serializer
+	q        *sqlcgen.Queries
+	pictures *pictureLinks
 }
 
 // UpsertUser syncs a known identity, and the user's profile when that identity is their first, else creates the user.
@@ -213,7 +214,16 @@ func (r *UsersRepo) GetUserByID(ctx context.Context, id string) (*auth.User, err
 	if err != nil {
 		return nil, fmt.Errorf("get user %s: %w", id, notFoundIfNoRows(err))
 	}
-	return toUser(row), nil
+	return r.user(ctx, r.q, row)
+}
+
+// GetUserPicture is the picture a person uploaded, as the data URI it is stored as, empty when they have none.
+func (r *UsersRepo) GetUserPicture(ctx context.Context, id string) (string, error) {
+	picture, err := r.q.GetUserPicture(ctx, id)
+	if err != nil {
+		return "", fmt.Errorf("get picture of %s: %w", id, notFoundIfNoRows(err))
+	}
+	return picture.String, nil
 }
 
 func (r *UsersRepo) GetUserByProvider(ctx context.Context, provider auth.Provider, providerUserID string) (*auth.User, error) {
@@ -254,7 +264,7 @@ func (r *UsersRepo) SetAccountStatus(ctx context.Context, id string, status auth
 	})
 }
 
-func setAccountStatus(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, user sqlcgen.User, status auth.AccountStatus, events []eventbus.OutboxEvent) error {
+func setAccountStatus(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, user userRow, status auth.AccountStatus, events []eventbus.OutboxEvent) error {
 	id := user.ID
 	now := time.Now().Unix()
 	if status == auth.AccountRemoved {
@@ -295,7 +305,7 @@ func validAccountStatus(status auth.AccountStatus) bool {
 
 // protectLastActiveOwner keeps an active Owner on the default workspace, the one person holding the instance (ADR 0151),
 // and one on any workspace, since with none left the owner wizard opens to whoever signs in.
-func protectLastActiveOwner(ctx context.Context, q *sqlcgen.Queries, user sqlcgen.User, status auth.AccountStatus) error {
+func protectLastActiveOwner(ctx context.Context, q *sqlcgen.Queries, user userRow, status auth.AccountStatus) error {
 	if user.AccountStatus != string(auth.AccountActive) || status == auth.AccountActive {
 		return nil
 	}
@@ -391,14 +401,20 @@ func (r *UsersRepo) SetTimezone(ctx context.Context, id, timezone string) error 
 }
 
 func (r *UsersRepo) getByProvider(ctx context.Context, q *sqlcgen.Queries, provider auth.Provider, providerUserID string) (*auth.User, error) {
-	return userRow(q.GetUserByIdentity(ctx, sqlcgen.GetUserByIdentityParams{
-		Provider: string(provider), ProviderUserID: providerUserID,
-	}))
+	row, err := q.GetUserByIdentity(ctx, sqlcgen.GetUserByIdentityParams{Provider: string(provider), ProviderUserID: providerUserID})
+	if err != nil {
+		return nil, fmt.Errorf("get user: %w", notFoundIfNoRows(err))
+	}
+	return r.user(ctx, q, userRow(row))
 }
 
 // GetUserByLogin resolves a user by provider login, case-insensitive (GitHub usernames are case-insensitive).
 func (r *UsersRepo) GetUserByLogin(ctx context.Context, login string) (*auth.User, error) {
-	return userRow(r.q.GetUserByLogin(ctx, login))
+	row, err := r.q.GetUserByLogin(ctx, login)
+	if err != nil {
+		return nil, fmt.Errorf("get user: %w", notFoundIfNoRows(err))
+	}
+	return r.user(ctx, r.q, userRow(row))
 }
 
 // UserIDByIdentityLogin is the user who signs in with the provider account named login, ignoring case; found is false
@@ -422,7 +438,11 @@ func (r *UsersRepo) ListUsers(ctx context.Context) ([]*auth.User, error) {
 	}
 	var out []*auth.User
 	for _, row := range rows {
-		out = append(out, toUser(row))
+		u, err := r.user(ctx, r.q, userRow(row))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, u)
 	}
 	return out, nil
 }
@@ -435,20 +455,20 @@ func (r *UsersRepo) UsersByID(ctx context.Context, ids []string) ([]*auth.User, 
 	}
 	out := make([]*auth.User, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, toUser(row))
+		u, err := r.user(ctx, r.q, userRow(row))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, u)
 	}
 	return out, nil
 }
 
-// userRow wraps a single-user query result the way every UsersRepo lookup but GetUserByID does (no id in the message).
-func userRow(row sqlcgen.User, err error) (*auth.User, error) {
-	if err != nil {
-		return nil, fmt.Errorf("get user: %w", notFoundIfNoRows(err))
-	}
-	return toUser(row), nil
-}
+// userRow is a person as every query reads them: all but the uploaded picture itself.
+type userRow = sqlcgen.GetUserByIDRow
 
-func toUser(row sqlcgen.User) *auth.User {
+// user is the row read through q as auth sees it, with the link to the uploaded picture.
+func (r *UsersRepo) user(ctx context.Context, q *sqlcgen.Queries, row userRow) (*auth.User, error) {
 	u := &auth.User{
 		ID:             row.ID,
 		Login:          row.Login,
@@ -463,10 +483,15 @@ func toUser(row sqlcgen.User) *auth.User {
 	if row.DisplayName.Valid {
 		u.DisplayName = &row.DisplayName.String
 	}
-	if row.AvatarOverrideUrl.Valid {
-		u.AvatarOverrideURL = &row.AvatarOverrideUrl.String
+	if row.PictureBytes < 0 {
+		return u, nil
 	}
-	return u
+	link, err := r.pictures.of(ctx, q, row.ID, row.PictureBytes, row.UpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	u.AvatarOverrideURL = &link
+	return u, nil
 }
 
 // nullStringPtr converts an optional override value to the column's nullable param type; nil clears back to SQL NULL.

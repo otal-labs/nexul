@@ -9,7 +9,6 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
-	"github.com/otal-labs/nexul/internal/platform/still"
 )
 
 // ListPeople needs only membership of workspaceID, never members:write: seeing who you work with is not managing them (ADR 0086).
@@ -143,12 +142,12 @@ func toPerson(a *TeamAccount) Person {
 	return Person{UserID: a.ID, Login: a.Login, DisplayName: name, AvatarURL: effectiveAvatarURL(a), Providers: a.Providers, Usernames: a.Usernames}
 }
 
-// effectiveAvatarURL versions an uploaded picture by its content, so no cache can serve the old one after a new upload.
+// effectiveAvatarURL is the picture they uploaded, whose link names its version, before the one of their sign-in account.
 func effectiveAvatarURL(a *TeamAccount) string {
-	if a.AvatarOverride == "" {
+	if a.PictureLink == "" {
 		return a.AvatarURL
 	}
-	return still.PersonLink(a.ID, a.AvatarOverride)
+	return a.PictureLink
 }
 
 // Avatar returns a person's uploaded picture to themselves, to anyone sharing a workspace with them, and to a holder of accounts:read.
@@ -161,10 +160,14 @@ func (s *Service) Avatar(ctx context.Context, actorID, userID string) (contentTy
 	if err != nil {
 		return "", nil, fmt.Errorf("get account %s: %w", userID, err)
 	}
-	if a.AvatarOverride == "" {
+	picture, err := s.accounts.Picture(ctx, userID)
+	if err != nil {
+		return "", nil, fmt.Errorf("get picture of %s: %w", userID, err)
+	}
+	if picture == "" {
 		return "", nil, fmt.Errorf("%w: %s has not uploaded a picture", apperrs.ErrNotFound, a.Login)
 	}
-	return decodeAvatar(a.AvatarOverride)
+	return decodeAvatar(picture)
 }
 
 func (s *Service) requireSeesPerson(ctx context.Context, actorID, userID string) error {

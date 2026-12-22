@@ -355,27 +355,27 @@ func (r *SSORepo) MoveSignIn(ctx context.Context, fromID, toID, actorID string) 
 
 // checkMove refuses a move that would leave someone without a way in or give an account a second single sign-on, and
 // returns the account moved from with its single sign-on identity.
-func checkMove(ctx context.Context, q *sqlcgen.Queries, fromID, toID string) (sqlcgen.User, sqlcgen.UserIdentity, error) {
+func checkMove(ctx context.Context, q *sqlcgen.Queries, fromID, toID string) (userRow, sqlcgen.UserIdentity, error) {
 	from, err := q.GetUserByID(ctx, fromID)
 	if err != nil {
-		return sqlcgen.User{}, sqlcgen.UserIdentity{}, fmt.Errorf("get account %s: %w", fromID, notFoundIfNoRows(err))
+		return userRow{}, sqlcgen.UserIdentity{}, fmt.Errorf("get account %s: %w", fromID, notFoundIfNoRows(err))
 	}
 	to, err := q.GetUserByID(ctx, toID)
 	if err != nil {
-		return sqlcgen.User{}, sqlcgen.UserIdentity{}, fmt.Errorf("get account %s: %w", toID, notFoundIfNoRows(err))
+		return userRow{}, sqlcgen.UserIdentity{}, fmt.Errorf("get account %s: %w", toID, notFoundIfNoRows(err))
 	}
 	if to.AccountStatus == string(auth.AccountRemoved) {
-		return sqlcgen.User{}, sqlcgen.UserIdentity{}, fmt.Errorf("%w: the account to move single sign-on to was removed; restore it first", apperrs.ErrInvalid)
+		return userRow{}, sqlcgen.UserIdentity{}, fmt.Errorf("%w: the account to move single sign-on to was removed; restore it first", apperrs.ErrInvalid)
 	}
 	moved, err := onlySSOIdentity(ctx, q, fromID)
 	if err != nil {
-		return sqlcgen.User{}, sqlcgen.UserIdentity{}, err
+		return userRow{}, sqlcgen.UserIdentity{}, err
 	}
 	if err := hasNoSignInOf(ctx, q, toID, moved.Provider); err != nil {
-		return sqlcgen.User{}, sqlcgen.UserIdentity{}, err
+		return userRow{}, sqlcgen.UserIdentity{}, err
 	}
 	if err := protectLastActiveOwner(ctx, q, from, auth.AccountDisabled); err != nil {
-		return sqlcgen.User{}, sqlcgen.UserIdentity{}, err
+		return userRow{}, sqlcgen.UserIdentity{}, err
 	}
 	return from, moved, nil
 }

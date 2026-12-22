@@ -173,12 +173,26 @@ func (q *Queries) GetSettings(ctx context.Context) (InstanceSetting, error) {
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, login, name, avatar_url, first_login_done, display_name, avatar_override_url, account_status, created_at, updated_at, timezone FROM users WHERE id = ?
+SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE(octet_length(avatar_override_url), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users WHERE id = ?
 `
 
-func (q *Queries) GetUserByID(ctx context.Context, id string) (User, error) {
+type GetUserByIDRow struct {
+	ID             string
+	Login          string
+	Name           string
+	AvatarUrl      string
+	FirstLoginDone int64
+	DisplayName    sql.NullString
+	PictureBytes   int64
+	AccountStatus  string
+	CreatedAt      int64
+	UpdatedAt      int64
+	Timezone       string
+}
+
+func (q *Queries) GetUserByID(ctx context.Context, id string) (GetUserByIDRow, error) {
 	row := q.db.QueryRowContext(ctx, getUserByID, id)
-	var i User
+	var i GetUserByIDRow
 	err := row.Scan(
 		&i.ID,
 		&i.Login,
@@ -186,7 +200,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id string) (User, error) {
 		&i.AvatarUrl,
 		&i.FirstLoginDone,
 		&i.DisplayName,
-		&i.AvatarOverrideUrl,
+		&i.PictureBytes,
 		&i.AccountStatus,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -196,7 +210,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id string) (User, error) {
 }
 
 const getUserByIdentity = `-- name: GetUserByIdentity :one
-SELECT u.id, u.login, u.name, u.avatar_url, u.first_login_done, u.display_name, u.avatar_override_url, u.account_status, u.created_at, u.updated_at, u.timezone FROM users u JOIN user_identities i ON i.user_id = u.id
+SELECT u.id, u.login, u.name, u.avatar_url, u.first_login_done, u.display_name, CAST(COALESCE(octet_length(u.avatar_override_url), -1) AS INTEGER) AS picture_bytes, u.account_status, u.created_at, u.updated_at, u.timezone FROM users u JOIN user_identities i ON i.user_id = u.id
 WHERE i.provider = ? AND i.provider_user_id = ?
 `
 
@@ -205,9 +219,24 @@ type GetUserByIdentityParams struct {
 	ProviderUserID string
 }
 
-func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityParams) (User, error) {
+type GetUserByIdentityRow struct {
+	ID             string
+	Login          string
+	Name           string
+	AvatarUrl      string
+	FirstLoginDone int64
+	DisplayName    sql.NullString
+	PictureBytes   int64
+	AccountStatus  string
+	CreatedAt      int64
+	UpdatedAt      int64
+	Timezone       string
+}
+
+// A person's row is read without their uploaded picture, which runs to megabytes: picture_bytes says whether there is one.
+func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityParams) (GetUserByIdentityRow, error) {
 	row := q.db.QueryRowContext(ctx, getUserByIdentity, arg.Provider, arg.ProviderUserID)
-	var i User
+	var i GetUserByIdentityRow
 	err := row.Scan(
 		&i.ID,
 		&i.Login,
@@ -215,7 +244,7 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 		&i.AvatarUrl,
 		&i.FirstLoginDone,
 		&i.DisplayName,
-		&i.AvatarOverrideUrl,
+		&i.PictureBytes,
 		&i.AccountStatus,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -225,12 +254,26 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 }
 
 const getUserByLogin = `-- name: GetUserByLogin :one
-SELECT id, login, name, avatar_url, first_login_done, display_name, avatar_override_url, account_status, created_at, updated_at, timezone FROM users WHERE lower(login) = lower(?)
+SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE(octet_length(avatar_override_url), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users WHERE lower(login) = lower(?)
 `
 
-func (q *Queries) GetUserByLogin(ctx context.Context, lower string) (User, error) {
+type GetUserByLoginRow struct {
+	ID             string
+	Login          string
+	Name           string
+	AvatarUrl      string
+	FirstLoginDone int64
+	DisplayName    sql.NullString
+	PictureBytes   int64
+	AccountStatus  string
+	CreatedAt      int64
+	UpdatedAt      int64
+	Timezone       string
+}
+
+func (q *Queries) GetUserByLogin(ctx context.Context, lower string) (GetUserByLoginRow, error) {
 	row := q.db.QueryRowContext(ctx, getUserByLogin, lower)
-	var i User
+	var i GetUserByLoginRow
 	err := row.Scan(
 		&i.ID,
 		&i.Login,
@@ -238,7 +281,7 @@ func (q *Queries) GetUserByLogin(ctx context.Context, lower string) (User, error
 		&i.AvatarUrl,
 		&i.FirstLoginDone,
 		&i.DisplayName,
-		&i.AvatarOverrideUrl,
+		&i.PictureBytes,
 		&i.AccountStatus,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -261,6 +304,17 @@ func (q *Queries) GetUserIDByIdentityLogin(ctx context.Context, arg GetUserIDByI
 	var user_id string
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const getUserPicture = `-- name: GetUserPicture :one
+SELECT avatar_override_url FROM users WHERE id = ?
+`
+
+func (q *Queries) GetUserPicture(ctx context.Context, id string) (sql.NullString, error) {
+	row := q.db.QueryRowContext(ctx, getUserPicture, id)
+	var avatar_override_url sql.NullString
+	err := row.Scan(&avatar_override_url)
+	return avatar_override_url, err
 }
 
 const insertIdentity = `-- name: InsertIdentity :exec
@@ -485,18 +539,32 @@ func (q *Queries) ListIdentityProviders(ctx context.Context) ([]ListIdentityProv
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, login, name, avatar_url, first_login_done, display_name, avatar_override_url, account_status, created_at, updated_at, timezone FROM users ORDER BY login
+SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE(octet_length(avatar_override_url), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users ORDER BY login
 `
 
-func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
+type ListUsersRow struct {
+	ID             string
+	Login          string
+	Name           string
+	AvatarUrl      string
+	FirstLoginDone int64
+	DisplayName    sql.NullString
+	PictureBytes   int64
+	AccountStatus  string
+	CreatedAt      int64
+	UpdatedAt      int64
+	Timezone       string
+}
+
+func (q *Queries) ListUsers(ctx context.Context) ([]ListUsersRow, error) {
 	rows, err := q.db.QueryContext(ctx, listUsers)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []User
+	var items []ListUsersRow
 	for rows.Next() {
-		var i User
+		var i ListUsersRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Login,
@@ -504,7 +572,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.AvatarUrl,
 			&i.FirstLoginDone,
 			&i.DisplayName,
-			&i.AvatarOverrideUrl,
+			&i.PictureBytes,
 			&i.AccountStatus,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -524,18 +592,32 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 }
 
 const listUsersByIDs = `-- name: ListUsersByIDs :many
-SELECT id, login, name, avatar_url, first_login_done, display_name, avatar_override_url, account_status, created_at, updated_at, timezone FROM users WHERE id IN (SELECT value FROM json_each(?1))
+SELECT id, login, name, avatar_url, first_login_done, display_name, CAST(COALESCE(octet_length(avatar_override_url), -1) AS INTEGER) AS picture_bytes, account_status, created_at, updated_at, timezone FROM users WHERE id IN (SELECT value FROM json_each(?1))
 `
 
-func (q *Queries) ListUsersByIDs(ctx context.Context, userIds interface{}) ([]User, error) {
+type ListUsersByIDsRow struct {
+	ID             string
+	Login          string
+	Name           string
+	AvatarUrl      string
+	FirstLoginDone int64
+	DisplayName    sql.NullString
+	PictureBytes   int64
+	AccountStatus  string
+	CreatedAt      int64
+	UpdatedAt      int64
+	Timezone       string
+}
+
+func (q *Queries) ListUsersByIDs(ctx context.Context, userIds interface{}) ([]ListUsersByIDsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listUsersByIDs, userIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []User
+	var items []ListUsersByIDsRow
 	for rows.Next() {
-		var i User
+		var i ListUsersByIDsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Login,
@@ -543,7 +625,7 @@ func (q *Queries) ListUsersByIDs(ctx context.Context, userIds interface{}) ([]Us
 			&i.AvatarUrl,
 			&i.FirstLoginDone,
 			&i.DisplayName,
-			&i.AvatarOverrideUrl,
+			&i.PictureBytes,
 			&i.AccountStatus,
 			&i.CreatedAt,
 			&i.UpdatedAt,

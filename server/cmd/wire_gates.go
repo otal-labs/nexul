@@ -105,6 +105,10 @@ func (g accountGate) Account(ctx context.Context, userID string) (*tenancy.TeamA
 	return toTeamAccount(u), nil
 }
 
+func (g accountGate) Picture(ctx context.Context, userID string) (string, error) {
+	return g.svc.UserPicture(ctx, userID)
+}
+
 func toTeamAccount(u *auth.User) *tenancy.TeamAccount {
 	status := u.AccountStatus
 	if status == "" {
@@ -118,7 +122,7 @@ func toTeamAccount(u *auth.User) *tenancy.TeamAccount {
 		a.DisplayName = *u.DisplayName
 	}
 	if u.AvatarOverrideURL != nil {
-		a.AvatarOverride = *u.AvatarOverrideURL
+		a.PictureLink = *u.AvatarOverrideURL
 	}
 	return a
 }

@@ -15,6 +15,7 @@ import (
 type Statements struct {
 	n       atomic.Int64
 	rows    atomic.Int64
+	bytes   atomic.Int64
 	maxArgs atomic.Int64
 	mu      sync.Mutex
 	last    string
@@ -42,6 +43,9 @@ func (s *Statements) Count() int64 { return s.n.Load() }
 // Rows is how many rows the driver handed back since the last Reset, across every statement.
 func (s *Statements) Rows() int64 { return s.rows.Load() }
 
+// Bytes is how many bytes of text and blobs those rows carried.
+func (s *Statements) Bytes() int64 { return s.bytes.Load() }
+
 // MaxArgs is the most values one statement bound since the last Reset.
 func (s *Statements) MaxArgs() int64 { return s.maxArgs.Load() }
 
@@ -66,6 +70,7 @@ func (s *Statements) Reset() {
 	s.mu.Unlock()
 	s.n.Store(0)
 	s.rows.Store(0)
+	s.bytes.Store(0)
 	s.maxArgs.Store(0)
 }
 
@@ -172,8 +177,17 @@ type countingRows struct {
 
 func (r countingRows) Next(dest []driver.Value) error {
 	err := r.Rows.Next(dest)
-	if err == nil {
-		r.st.rows.Add(1)
+	if err != nil {
+		return err
 	}
-	return err
+	r.st.rows.Add(1)
+	for _, v := range dest {
+		switch v := v.(type) {
+		case string:
+			r.st.bytes.Add(int64(len(v)))
+		case []byte:
+			r.st.bytes.Add(int64(len(v)))
+		}
+	}
+	return nil
 }

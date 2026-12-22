@@ -27,6 +27,8 @@ type IdentityStore interface {
 type UserStore interface {
 	IdentityStore
 	GetUserByID(ctx context.Context, id string) (*User, error)
+	// GetUserPicture is the uploaded picture as a data URI, empty when they have none; no other read carries it.
+	GetUserPicture(ctx context.Context, id string) (string, error)
 	// GetUserByLogin looks up a user by login (ErrNotFound if none); tenancy checks if a login already has a User.
 	GetUserByLogin(ctx context.Context, login string) (*User, error)
 	ListUsers(ctx context.Context) ([]*User, error)
@@ -35,7 +37,7 @@ type UserStore interface {
 	SetAccountStatus(ctx context.Context, id string, status AccountStatus, events ...eventbus.OutboxEvent) error
 	CountUsers(ctx context.Context) (int, error)
 	MarkFirstLoginDone(ctx context.Context, id string) error
-	// SetProfileOverride sets the caller's profile override; nil clears to provider-sourced; UpsertUser never calls this.
+	// SetProfileOverride sets the caller's name and uploaded picture (its data URI); nil clears to provider-sourced; UpsertUser never calls this.
 	SetProfileOverride(ctx context.Context, id string, displayName, avatarOverrideURL *string, events ...eventbus.OutboxEvent) error
 	// SetTimezone records the IANA timezone the person's app reported.
 	SetTimezone(ctx context.Context, id, timezone string) error
