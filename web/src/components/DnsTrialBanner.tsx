@@ -3,13 +3,14 @@ import { Timer, TriangleAlert } from "lucide-react";
 import { trialCountdown, type DnsTrial } from "@nexul/client-core/dnsTrials";
 
 import { ActionButton } from "@/components/action/ActionButton";
+import { useHasInstancePermission } from "@/hooks/AccessHooks";
 import { useConfirmTrial, useFetchTrials, useRetryTrial } from "@/hooks/DnsHooks";
 import { useNow } from "@/hooks/useNow";
-import { useHasPermission } from "@/hooks/WorkspaceHooks";
 
 // App-wide, so a person sees an agent's change on trial wherever they are; the server reverts it, not this page.
 export const DnsTrialBanner = () => {
-  const canRead = useHasPermission("dns:read");
+  // Held on the account: a role of a second workspace lists it, and the server refuses it.
+  const canRead = useHasInstancePermission("dns:read");
   const { data: trials } = useFetchTrials(canRead);
   const shown = trials ?? [];
   const now = useNow(shown.some((trial) => trial.state !== "failed"));

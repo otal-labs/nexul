@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DnsTrialBanner } from "@/components/DnsTrialBanner";
 import { resetViewer, viewer } from "@/test/viewerActions";
 import { renderWithClient } from "@/test/renderWithClient";
+import { settle } from "@/test/viewer";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -19,7 +20,7 @@ vi.mock("@/api/client", () => ({
 }));
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 vi.mock("@/hooks/useActionState", async () => (await import("@/test/viewerActions")).mockedActionState);
-vi.mock("@/hooks/WorkspaceHooks", () => ({ useHasPermission: () => true }));
+vi.mock("@/hooks/AuthHooks", () => ({ useFetchMe: () => ({ data: { instance_permissions: viewer.instance } }) }));
 
 const failed = {
   id: "tr-1",
@@ -49,6 +50,13 @@ describe("DnsTrialBanner", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Retry revert" }));
     expect(mocks.post).toHaveBeenCalledWith("/api/dns/trials/tr-1/revert");
+  });
+
+  it("asks for no trial when the account does not hold DNS, whatever a workspace role lists", async () => {
+    viewer.instance = [];
+    renderBanner();
+    await settle();
+    expect(mocks.get).not.toHaveBeenCalled();
   });
 
   it("keeps what a failed revert left", async () => {
