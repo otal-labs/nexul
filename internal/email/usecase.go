@@ -114,7 +114,7 @@ func (s *Service) Update(own identity.OwnDevice, p Patch) (Settings, error) {
 	if err := s.require(ctx, permissions.ConnectorsWrite); err != nil {
 		return Settings{}, err
 	}
-	actor := identity.UserID(ctx)
+	actor, _ := identity.ActorFromCtx(ctx)
 	if p.Remove {
 		if err := s.cfg.Connector.Remove(ctx); err != nil {
 			return Settings{}, err
@@ -128,16 +128,16 @@ func (s *Service) Update(own identity.OwnDevice, p Patch) (Settings, error) {
 		}
 	}
 	if len(fields) > 0 {
-		if err := s.cfg.Connector.Save(ctx, actor, fields); err != nil {
+		if err := s.cfg.Connector.Save(ctx, actor.ID, fields); err != nil {
 			return Settings{}, err
 		}
 	}
 	if p.Enabled != nil {
-		if err := s.cfg.Repo.SetEnabled(ctx, *p.Enabled, actor, s.cfg.Now().UTC()); err != nil {
+		if err := s.cfg.Repo.SetEnabled(ctx, *p.Enabled, actor.ID, s.cfg.Now().UTC()); err != nil {
 			return Settings{}, err
 		}
 	}
-	if err := s.updateInbound(ctx, p, actor); err != nil {
+	if err := s.updateInbound(ctx, p, actor.ID); err != nil {
 		return Settings{}, err
 	}
 	return s.settings(ctx)

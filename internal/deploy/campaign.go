@@ -12,7 +12,6 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
-	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -270,7 +269,7 @@ func (s *Service) SetCampaign(ctx context.Context, projectID string, rule Scorec
 	if after.PlayID != "" && after.Enabled && label == "" {
 		return nil, fmt.Errorf("%w: pick a play that runs on this project's tickets and is switched on", apperrs.ErrInvalid)
 	}
-	by := identity.UserID(ctx)
+	by := actorID(ctx)
 	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCampaignChanged, Payload: CampaignChangedEvent{ProjectID: projectID, Rule: rule, Enabled: after.Enabled, ActorID: by}}
 	if err := s.campaigns.SetCampaign(ctx, projectID, rule, c, by, s.now().UTC(), evt); err != nil {
 		return nil, err

@@ -8,7 +8,6 @@ import (
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
-	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
@@ -40,7 +39,7 @@ func (c campaignAccess) TicketPlay(ctx context.Context, projectID, playID string
 	if p.WorkspaceID != project.WorkspaceID || !p.Enabled || p.Type != plays.TypeTicket || slices.Contains(p.ExcludedProjectIDs, projectID) {
 		return "", false, nil
 	}
-	if user := identity.UserID(ctx); user != "" && !c.who.PlaysWith(ctx, user, p.WorkspaceID, permissions.PlaysRead, []string{p.ID})[p.ID] {
+	if user := actorID(ctx); user != "" && !c.who.PlaysWith(ctx, user, p.WorkspaceID, permissions.PlaysRead, []string{p.ID})[p.ID] {
 		return "", false, nil
 	}
 	return p.Label, true, nil

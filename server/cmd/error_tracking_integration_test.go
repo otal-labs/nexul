@@ -114,6 +114,9 @@ func TestErrorTracking_AnSDKsEventsOpenOneTicketPerGroupWithinTheDSNsLimits(t *t
 	resolved, err := svc.SetGroupStatus(as(uOwner), g.ID, crashintake.StatusResolved)
 	require.NoError(t, err)
 	assert.Equal(t, crashintake.StatusResolved, resolved.Status)
+	var by string
+	require.NoError(t, f.db.QueryRow(`SELECT json_extract(payload, '$.actor_id') FROM outbox WHERE topic = ? ORDER BY rowid DESC LIMIT 1`, crashintake.TopicGroupUpdated).Scan(&by))
+	assert.Equal(t, uOwner, by)
 
 	_, err = svc.SetTracking(as(uOwner), f.stack, false)
 	require.NoError(t, err)

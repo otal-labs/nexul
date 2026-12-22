@@ -132,7 +132,8 @@ func WithUserID(ctx context.Context, userID string) context.Context {
 	return context.WithValue(ctx, userIDKey{}, userID)
 }
 
-// UserID returns the id WithUserID attached, or "" when none is.
+// UserID returns the id WithUserID attached, or "" when none is: over MCP and on some routes, so only a handler whose routes
+// attach it reads it. A use-case asks ActorFromCtx.
 func UserID(ctx context.Context) string {
 	id, _ := ctx.Value(userIDKey{}).(string)
 	return id

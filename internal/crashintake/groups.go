@@ -382,7 +382,8 @@ func (s *Service) SetGroupStatus(ctx context.Context, id, status string) (Group,
 		return g, nil
 	}
 	g.Status = status
-	if err := s.groups.SetStatus(ctx, id, status, s.now().UTC(), groupEvent(TopicGroupUpdated, &g, stack.ProjectID, identity.UserID(ctx))); err != nil {
+	by, _ := identity.ActorFromCtx(ctx)
+	if err := s.groups.SetStatus(ctx, id, status, s.now().UTC(), groupEvent(TopicGroupUpdated, &g, stack.ProjectID, by.ID)); err != nil {
 		return Group{}, err
 	}
 	return g, nil

@@ -157,9 +157,9 @@ func (s *Service) SetProjectAddress(ctx context.Context, projectID string, on bo
 		token = crypto.RandomLower(10)
 		redact.Learn(token)
 	}
-	by := identity.UserID(ctx)
-	ev := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectAddressChanged, Payload: ProjectAddressChangedEvent{ProjectID: projectID, On: on, ActorID: by}}
-	if err := s.cfg.Repo.SetProjectToken(ctx, projectID, token, by, s.cfg.Now().UTC(), ev); err != nil {
+	by, _ := identity.ActorFromCtx(ctx)
+	ev := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectAddressChanged, Payload: ProjectAddressChangedEvent{ProjectID: projectID, On: on, ActorID: by.ID}}
+	if err := s.cfg.Repo.SetProjectToken(ctx, projectID, token, by.ID, s.cfg.Now().UTC(), ev); err != nil {
 		return ProjectAddress{}, err
 	}
 	return s.projectAddress(ctx, projectID)
