@@ -318,10 +318,10 @@ POST /api/plays/runs/{trailID}/stop live play.run
 POST /api/plays/{id}/assign live play.queued
 POST /api/plays/{id}/run live play.run
 POST /api/plays/{id}/versions/{n}/restore live play.updated
-POST /api/projects gap the sidebar keeps the old list of projects or their order
-POST /api/projects/reorder gap the sidebar keeps the old list of projects or their order
+POST /api/projects live project.created
+POST /api/projects/reorder live project.reordered
 DELETE /api/projects/repos/{owner}/{name} gap the project's settings keep its old repositories, tests answer or switch
-DELETE /api/projects/{id} gap the sidebar keeps the old list of projects or their order
+DELETE /api/projects/{id} live project.deleted
 PATCH /api/projects/{id} live project.updated
 PUT /api/projects/{id}/ci-reports gap the project's settings keep its old repositories, tests answer or switch
 PUT /api/projects/{id}/feedback-board live ticket.feedback_changed
@@ -330,7 +330,7 @@ POST /api/projects/{id}/feedback-board/requests/{request_id}/ticket live ticket.
 PUT /api/projects/{id}/intake-form live ticket.intake_form_changed
 PUT /api/projects/{id}/issue-sync gap the project's settings keep its old repositories, tests answer or switch
 PUT /api/projects/{id}/mail-address live project.mail_address_changed
-POST /api/projects/{id}/prefix gap the project's keys show without its new prefix
+POST /api/projects/{id}/prefix live project.updated
 POST /api/projects/{id}/repos gap the project's settings keep its old repositories, tests answer or switch
 DELETE /api/projects/{id}/secret-findings/{finding}/dismiss live secret_scan.changed
 POST /api/projects/{id}/secret-findings/{finding}/dismiss live secret_scan.changed

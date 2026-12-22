@@ -746,7 +746,9 @@ func (r projectRepo) SaveSetup(_ context.Context, id string, apply func(*workspa
 	return p, r.w.projects.put(p)
 }
 
-func (r projectRepo) Reorder(_ context.Context, ids []string) error { return r.w.projects.reorder(ids) }
+func (r projectRepo) Reorder(_ context.Context, ids []string, _ ...eventbus.OutboxEvent) error {
+	return r.w.projects.reorder(ids)
+}
 
 func (r projectRepo) CountTickets(_ context.Context, projectID string) (int, error) {
 	if err := r.w.check("CountTickets"); err != nil {

@@ -103,7 +103,7 @@ func newFakeRepo() *fakeRepo {
 	}
 }
 
-func (f *fakeRepo) Create(_ context.Context, p *Project) error {
+func (f *fakeRepo) Create(_ context.Context, p *Project, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.createErr != nil {
@@ -113,6 +113,7 @@ func (f *fakeRepo) Create(_ context.Context, p *Project) error {
 		return apperrs.ErrConflict
 	}
 	f.projects[p.ID] = p
+	f.saved = append(f.saved, evts...)
 	return nil
 }
 
@@ -190,7 +191,7 @@ func (f *fakeRepo) SaveSetup(_ context.Context, id string, apply func(*Project) 
 	return cur, nil
 }
 
-func (f *fakeRepo) Delete(_ context.Context, id string) error {
+func (f *fakeRepo) Delete(_ context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.deleteErr != nil {
@@ -200,10 +201,11 @@ func (f *fakeRepo) Delete(_ context.Context, id string) error {
 		return apperrs.ErrNotFound
 	}
 	delete(f.projects, id)
+	f.saved = append(f.saved, evts...)
 	return nil
 }
 
-func (f *fakeRepo) Reorder(_ context.Context, ids []string) error {
+func (f *fakeRepo) Reorder(_ context.Context, ids []string, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for i, id := range ids {
@@ -212,6 +214,7 @@ func (f *fakeRepo) Reorder(_ context.Context, ids []string) error {
 		}
 		f.projects[id].Position = i
 	}
+	f.saved = append(f.saved, evts...)
 	return nil
 }
 
@@ -1076,6 +1079,30 @@ func TestDelete(t *testing.T) {
 		_, err := s.Get(context.Background(), "p-1")
 		require.ErrorIs(t, err, apperrs.ErrNotFound)
 	})
+}
+
+// A sidebar reads its list of projects again only when it is told, so each change to that list says so once.
+func TestProjectListChanges_AreAnnounced(t *testing.T) {
+	ctx := t.Context()
+	s, repo, _ := newOwnerRepo(t, true)
+	repo.projects["p-old"] = &Project{ID: "p-old", WorkspaceID: "ws-1", Name: "Old"}
+	made, err := s.Create(ctx, "ws-1", "Web", "WEB", ProjectIconGlobe)
+	require.NoError(t, err)
+	_, err = s.SetPrefix(ctx, "p-old", "OLD")
+	require.NoError(t, err)
+	require.NoError(t, s.Reorder(ctx, "ws-1", []string{made.ID, "p-old"}))
+	require.NoError(t, s.Delete(ctx, "p-old"))
+
+	got := make([][]any, 0, len(repo.saved))
+	for _, evt := range repo.saved {
+		got = append(got, []any{evt.Topic, evt.Payload})
+	}
+	assert.Equal(t, [][]any{
+		{TopicProjectCreated, ProjectCreatedEvent{ProjectID: made.ID, WorkspaceID: "ws-1", Name: "Web", Prefix: "WEB", Icon: ProjectIconGlobe}},
+		{TopicProjectUpdated, ProjectUpdatedEvent{ProjectID: "p-old", WorkspaceID: "ws-1", Name: "Old", Prefix: "OLD", UpdatedAt: wsFixedNow}},
+		{TopicProjectReordered, ProjectReorderedEvent{WorkspaceID: "ws-1"}},
+		{TopicProjectDeleted, ProjectDeletedEvent{ProjectID: "p-old", WorkspaceID: "ws-1"}},
+	}, got)
 }
 
 func TestAddRepo(t *testing.T) {
