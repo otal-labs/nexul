@@ -1,0 +1,66 @@
+import { SparklesIcon } from "lucide-react";
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { useOneAtATime } from "@/hooks/useOneAtATime";
+
+interface LineCommentComposerProps {
+  label: string;
+  /** Resolves once posted; a refusal keeps the text for another try. */
+  onSubmit: (body: string) => Promise<unknown>;
+  onClose: () => void;
+}
+
+// Send to agent is the same comment with an @Agent mention, which is what starts or steers a turn in any thread.
+export const LineCommentComposer = ({ label, onSubmit, onClose }: LineCommentComposerProps) => {
+  const [body, setBody] = useState("");
+  const [sending, setSending] = useState(false);
+  const empty = body.trim() === "";
+  const post = useOneAtATime(async (toAgent: boolean) => {
+    if (empty) return;
+    setSending(true);
+    try {
+      await onSubmit(toAgent ? `@Agent ${body.trim()}` : body.trim());
+      onClose();
+    } catch {
+      setSending(false);
+    }
+  });
+
+  return (
+    <form
+      className="space-y-1.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void post(false);
+      }}
+    >
+      <Textarea
+        autoFocus
+        rows={2}
+        value={body}
+        placeholder="Comment on this line"
+        aria-label={label}
+        className="min-h-14 text-sm"
+        onChange={(event) => setBody(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void post(false);
+          if (event.key === "Escape") onClose();
+        }}
+      />
+      <div className="flex justify-end gap-1">
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="button" variant="outline" size="sm" disabled={empty || sending} onClick={() => void post(true)}>
+          <SparklesIcon aria-hidden />
+          Send to agent
+        </Button>
+        <Button type="submit" size="sm" disabled={empty || sending}>
+          Comment
+        </Button>
+      </div>
+    </form>
+  );
+};

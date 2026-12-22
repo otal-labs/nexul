@@ -111,7 +111,7 @@ func (s *Service) ListMessagesSince(ctx context.Context, conversationID string, 
 // PostMessage posts a markdown message to a conversation, parsing @user/@Agent mentions; a doc thread
 // gates the post behind docs:thread so the gateway and MCP tools agree (ADR 0057), and a channel behind channels:post.
 func (s *Service) PostMessage(ctx context.Context, conversationID, authorID, body string) (*Message, error) {
-	return s.postUserMessage(ctx, conversationID, authorID, body, AgentTurn{})
+	return s.postUserMessage(ctx, conversationID, authorID, body, nil, AgentTurn{})
 }
 
 // AgentTurn is how a post's @Agent turn runs: queued behind the one under way instead of steering into it (ADR 0172),
@@ -128,14 +128,16 @@ type AgentTurn struct {
 // PostMessageFor posts like PostMessage, with turn saying how an Agent turn it starts runs.
 func (s *Service) PostMessageFor(ctx context.Context, conversationID, authorID, body string, turn AgentTurn) (*Message, error) {
 	turn.ComputerID = strings.TrimSpace(turn.ComputerID)
-	return s.postUserMessage(ctx, conversationID, authorID, body, turn)
+	return s.postUserMessage(ctx, conversationID, authorID, body, nil, turn)
 }
 
-func (s *Service) postUserMessage(ctx context.Context, conversationID, authorID, body string, turn AgentTurn) (*Message, error) {
+// postUserMessage posts a person's message, about line when it is a line comment.
+func (s *Service) postUserMessage(ctx context.Context, conversationID, authorID, body string, line *DiffLine, turn AgentTurn) (*Message, error) {
 	m, err := s.newMessage(conversationID, authorID, body, AuthorUser)
 	if err != nil {
 		return nil, err
 	}
+	m.DiffLine = line
 	// A run held to a toolset never starts an @Agent turn, which would run on its person's full token (ADR 0228); nor does an
 	// automation, whose turns would pass the caps on automatic runs (ADR 0242), nor a token held to scopes (ADR 0298).
 	if actor, _ := identity.ActorFromCtx(ctx); turn.None || mcptool.Toolset(actor.Toolset).Narrowed() || actor.Automation != nil || actor.Scopes != nil {

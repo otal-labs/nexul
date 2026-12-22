@@ -43,14 +43,15 @@ type messagePostIn struct {
 	messageTarget
 	WorkspaceID string      `json:"workspace_id,omitempty" jsonschema:"The workspace of the doc, ticket, or project; needed only when its thread does not exist yet."`
 	Body        string      `json:"body,omitempty" jsonschema:"The message as markdown, required for a post. @login mentions a member and @Agent starts an agent turn."`
-	File        *noteFileIn `json:"file,omitempty" jsonschema:"A markdown file to carry with the message, which makes the post a note, under the file's name when body is empty; only a ticket's thread takes one. Lasting context on a ticket goes here, since the ticket body is the person's spec."`
-	Reaction    *reactionIn `json:"reaction,omitempty" jsonschema:"Reacts to an existing message with an emoji instead of posting, and leaves out the target, body, and file."`
-	Queue       bool        `json:"queue,omitempty" jsonschema:"True makes the @Agent turn the post starts wait behind the one under way instead of steering into it."`
+	File        *noteFileIn `json:"file,omitempty" jsonschema:"A markdown file, which makes the post a note; only a ticket's thread takes one. Lasting context on a ticket goes here, since its body is the person's spec."`
+	Reaction    *reactionIn `json:"reaction,omitempty" jsonschema:"Reacts to a message instead of posting; leave out the target, body, and file."`
+	Queue       bool        `json:"queue,omitempty" jsonschema:"True makes the @Agent turn wait behind the one under way instead of steering into it."`
 	ComputerID  string      `json:"computer_id,omitempty" jsonschema:"Runs that turn on this computer, from computer_list."`
 	Ask         string      `json:"ask,omitempty" jsonschema:"A member's user id: asks their agent body, answered here once they agree; see ask in message_list."`
 	Schedule    *scheduleIn `json:"schedule,omitempty" jsonschema:"Posts the body later instead, once or on a repeat; with id changes one of yours."`
 	Anchor      string      `json:"anchor,omitempty" jsonschema:"Comments on this quoted doc text."`
 	ReplyTo     string      `json:"reply_to,omitempty" jsonschema:"Replies to this doc comment."`
+	DiffLine    string      `json:"diff_line,omitempty" jsonschema:"Comments on a line of the ticket's linked pull request: owner/name#number@head_sha:line:path, with -line for a removed one."`
 	Resolve     *resolveIn  `json:"resolve,omitempty" jsonschema:"Resolves a doc comment instead of posting."`
 }
 
@@ -66,7 +67,7 @@ type reactionIn struct {
 }
 
 type noteFileIn struct {
-	NoteID   string `json:"note_id,omitempty" jsonschema:"An existing note's message id, from message_list: replaces that note's file with markdown instead of posting, and leaves out the target, body, and name."`
+	NoteID   string `json:"note_id,omitempty" jsonschema:"A note's message id: replaces its file with markdown instead of posting; leave out the target, body, and name."`
 	Name     string `json:"name,omitempty" jsonschema:"The new note's file name, such as handoff.md; it always ends in .md."`
 	Markdown string `json:"markdown" jsonschema:"The file's content as markdown."`
 }
@@ -129,6 +130,7 @@ type messageResult struct {
 	Via      string           `json:"via,omitempty"`
 	// Anchor, ReplyTo and ResolvedAt mark a doc comment, a reply to one, and a resolved one.
 	Anchor     string     `json:"anchor,omitempty"`
+	DiffLine   *DiffLine  `json:"diff_line,omitempty"`
 	ReplyTo    string     `json:"reply_to,omitempty"`
 	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
 	Ask        *Ask       `json:"ask,omitempty"`
@@ -329,11 +331,11 @@ func messagePostTool(s *Service) mcptool.Tool {
 	return mcptool.New("message_post", "Post message",
 		"Posts a markdown message as you to a conversation, or to a doc's, ticket's, or project interview's thread, "+
 			"starting that thread if it does not exist yet (which needs workspace_id). "+
-			"Name the target the same way as message_list: conversation_id, or exactly one of doc_id, ticket_id, or project_id. "+
+			"Name the target as in message_list. "+
 			"Mentioning @Agent starts an agent turn on your own paired computer; while another is under way on the thread, the message steers into it unless queue is set. "+
-			"With file, the post is a note on a ticket's thread: it shows as the Agent on your behalf, starts no turn, and carries the file; message_list returns it. "+
-			"With file.note_id it replaces that note's file instead, even while people are editing it live; their unsaved typing is dropped. "+
-			"With reaction it adds or removes your emoji reaction on a message instead of posting. "+
+			"With file, the post is a note on a ticket's thread: it shows as the Agent on your behalf and starts no turn. "+
+			"With file.note_id it replaces that note's file instead; unsaved typing in it is dropped. "+
+			""+
 			"With schedule it posts later as you, if you may still post there; only you see it until then. "+
 			"Returns the posted, replaced, or reacted-to message and its conversation_id.",
 		mcptool.Hints{},
@@ -373,6 +375,17 @@ func postTo(ctx context.Context, s *Service, id string, in messagePostIn, caller
 	}
 	if in.Anchor != "" || in.ReplyTo != "" {
 		m, err := s.PostComment(ctx, Comment{ConversationID: id, AuthorID: caller, Body: in.Body, Anchor: in.Anchor, ReplyTo: in.ReplyTo})
+		if err != nil {
+			return nil, err
+		}
+		return toMessageResult(m, nil, caller), nil
+	}
+	if in.DiffLine != "" {
+		line, err := parseDiffLine(in.DiffLine)
+		if err != nil {
+			return nil, err
+		}
+		m, err := s.PostLineComment(ctx, id, caller, in.Body, line, AgentTurn{Queue: in.Queue, ComputerID: in.ComputerID})
 		if err != nil {
 			return nil, err
 		}
@@ -519,7 +532,7 @@ func toMessageResult(m *Message, file *NoteFile, reader string) messageResult {
 	out := messageResult{
 		ID: m.ID, ConversationID: m.ConversationID, AuthorID: m.AuthorID, AuthorKind: m.AuthorKind, Body: m.Body,
 		Mentions: m.Mentions, EditedAt: m.EditedAt, CreatedAt: m.CreatedAt, Reactions: m.Reactions, Via: m.Via,
-		Anchor: m.Anchor, ReplyTo: m.ReplyTo, ResolvedAt: m.ResolvedAt, TicketKey: m.TicketKey, TicketTitle: m.TicketTitle,
+		Anchor: m.Anchor, DiffLine: m.DiffLine, ReplyTo: m.ReplyTo, ResolvedAt: m.ResolvedAt, TicketKey: m.TicketKey, TicketTitle: m.TicketTitle,
 	}
 	// Mail, imported text and another member's agent's ask reach an agent fenced as a stranger's text (ADR 0253, 0302);
 	// the reader's own agent's reply to an ask is named as theirs.

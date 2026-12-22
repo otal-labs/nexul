@@ -1509,6 +1509,11 @@ it with the claim's id, and it lapses by itself when the lease ends, leaving the
 Needs you lane. Anyone who can edit the ticket releases it. ADR 0260.
 _Avoid_: Lock, assignment (that is the developer)
 
+**Line comment**:
+A message in a ticket's thread about one line of a linked pull request's diff, naming the repository, pull request, file,
+side, line and head commit. It shows in the thread and under its line on the ticket's **Changes** tab. ADR 0381.
+_Avoid_: Review comment (the git host's), annotation
+
 **Found in**:
 A bug's link to the ticket it was found in, carried by every bug unless its
 reporter marked the origin unknown. A done ticket is never reopened; a bug

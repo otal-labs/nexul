@@ -1,6 +1,7 @@
 import type { Repeat } from "@nexul/client-core/calendar";
 import type { Embed } from "@nexul/client-core/embed";
 import { HTML_PAGE_LANGUAGE } from "@nexul/client-core/htmlPage";
+import type { DiffLineRef } from "@nexul/client-core/patch";
 import { personLabel, type Person } from "@nexul/client-core/person";
 
 // queue makes an Agent turn the message starts wait behind the one under way; without it the message steers into that turn.
@@ -95,6 +96,8 @@ export interface ChatMessage {
   reply_to?: string;
   resolved_at?: string;
   resolved_by?: string;
+  // The line of a pull request's diff a ticket-thread message is about (ADR 0381).
+  diff_line?: DiffLineRef;
   // Client-only: an optimistic row shown before the server acks the post.
   pending?: boolean;
   // Client-only: the optimistic row's id this server copy confirmed, so the row keeps its identity (and its entrance) on screen.

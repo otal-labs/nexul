@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/auth"
@@ -292,6 +293,25 @@ func (g projectEntityGate) RequireTickets(ctx context.Context, ticketIDs []strin
 		out[id] = true
 	}
 	return out, nil
+}
+
+// chatPullRequests answers whether a line comment may name a pull request: linked to the thread's ticket, in a repository
+// the caller may read.
+type chatPullRequests struct {
+	gate projectEntityGate
+}
+
+func (a chatPullRequests) Commentable(ctx context.Context, ticketID, repo string, number int) error {
+	links, err := a.gate.tickets.ListPRLinks(ctx, ticketID)
+	if err != nil {
+		return err
+	}
+	for _, l := range links {
+		if l.Number == number && strings.EqualFold(l.Owner+"/"+l.Repo, repo) {
+			return a.gate.RequireRepo(ctx, l.Owner, l.Repo, permissions.ReposRead)
+		}
+	}
+	return fmt.Errorf("%w: pull request %s#%d is not linked to the ticket", apperrs.ErrInvalid, repo, number)
 }
 
 // chatTicketRefs names the tickets a message list links to, only those the caller reads, in one lookup per list.

@@ -40,6 +40,7 @@ import { memoryFollower } from "@/hooks/MemoryHooks";
 import { memoryProposalFollower } from "@/hooks/MemoryProposalHooks";
 import { releaseFollower } from "@/hooks/ReleaseHooks";
 import { noteFollower } from "@/hooks/NoteHooks";
+import { diffFollower } from "@/hooks/DiffHooks";
 import { docCommentFollower } from "@/hooks/DocCommentHooks";
 import { notificationDestinationFollower } from "@/hooks/NotificationDestinationHooks";
 import { notificationFollower } from "@/hooks/NotificationHooks";
@@ -156,6 +157,7 @@ const followers: LiveFollower[] = [
   memoryFollower,
   memoryProposalFollower,
   noteFollower,
+  diffFollower,
   docCommentFollower,
   notificationFollower,
   pairingFollower,

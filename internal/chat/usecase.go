@@ -28,6 +28,7 @@ type Service struct {
 	noteLive  NoteLive
 	askCaps   AskCaps
 	tickets   TicketRefs
+	prs       PullRequests
 	bus       Publisher
 	now       func() time.Time
 }

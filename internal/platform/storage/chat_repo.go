@@ -410,6 +410,13 @@ func insertMessage(ctx context.Context, q *sqlcgen.Queries, m *chat.Message) err
 		Handoffs: handoffs, Embeds: nullStringOrNil(string(m.Embeds)), Via: m.Via, CreatedAt: m.CreatedAt.Unix(), UpdatedAt: m.UpdatedAt.Unix(),
 		Anchor: nullStringOrNil(m.Anchor), ReplyTo: nullStringOrNil(m.ReplyTo),
 	}
+	if m.DiffLine != nil {
+		raw, err := json.Marshal(m.DiffLine)
+		if err != nil {
+			return fmt.Errorf("marshal diff line: %w", err)
+		}
+		params.DiffLine = nullStringOrNil(string(raw))
+	}
 	if m.Ask != nil {
 		params.AskTargetID, params.AskStatus = nullStringOrNil(m.Ask.TargetID), nullStringOrNil(string(m.Ask.Status))
 	}
@@ -760,6 +767,19 @@ func (r *ChatRepo) SetMessageResolved(ctx context.Context, id, by string, at *ti
 
 // ListDocComments returns one window of a doc thread's live comments and replies oldest first, only the open ones when
 // openOnly, and how many there are.
+func (r *ChatRepo) ListLineComments(ctx context.Context, conversationID string, limit int) ([]*chat.Message, error) {
+	rows, err := r.q.ListLineComments(ctx, sqlcgen.ListLineCommentsParams{ConversationID: conversationID, Limit: int64(limit)})
+	if err != nil {
+		return nil, fmt.Errorf("list line comments of conversation %s: %w", conversationID, err)
+	}
+	slices.Reverse(rows)
+	ms, err := toMessages(rows)
+	if err != nil {
+		return nil, err
+	}
+	return ms, r.attachReactions(ctx, ms)
+}
+
 func (r *ChatRepo) ListDocComments(ctx context.Context, conversationID string, openOnly bool, w paging.Window) ([]*chat.Message, int, error) {
 	rows, err := r.q.ListDocComments(ctx, sqlcgen.ListDocCommentsParams{ConversationID: conversationID, OpenOnly: openOnly, MaxRows: int64(w.Limit), Skip: int64(w.Offset)})
 	if err != nil {
@@ -857,6 +877,11 @@ func toMessage(row sqlcgen.Message) (*chat.Message, error) {
 	if row.Handoffs.Valid {
 		if err := json.Unmarshal([]byte(row.Handoffs.String), &m.Handoffs); err != nil {
 			return nil, fmt.Errorf("unmarshal hand-offs for message %s: %w", m.ID, err)
+		}
+	}
+	if row.DiffLine.Valid {
+		if err := json.Unmarshal([]byte(row.DiffLine.String), &m.DiffLine); err != nil {
+			return nil, fmt.Errorf("unmarshal diff line of message %s: %w", m.ID, err)
 		}
 	}
 	if row.EditedAt.Valid {

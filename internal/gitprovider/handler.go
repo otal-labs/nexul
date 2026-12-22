@@ -36,6 +36,7 @@ func (h *Handler) Routes() http.Handler {
 	}
 	mux.HandleFunc("GET /api/repos/{owner}/{repo}/prs", h.listPRs)
 	mux.HandleFunc("GET /api/repos/{owner}/{repo}/prs/{number}", h.getPR)
+	mux.HandleFunc("GET /api/repos/{owner}/{repo}/prs/{number}/diff", h.getPRDiff)
 	mux.HandleFunc("GET /api/repos/{owner}/{repo}", h.getRepo)
 	return mux
 }
@@ -55,6 +56,16 @@ func (h *Handler) getPR(w http.ResponseWriter, r *http.Request) {
 	}
 	pr, err := GetPR(r.Context(), h.g, h.p, r.PathValue("owner"), r.PathValue("repo"), number)
 	httpx.Reply(w, http.StatusOK, pr, err)
+}
+
+func (h *Handler) getPRDiff(w http.ResponseWriter, r *http.Request) {
+	number, err := strconv.Atoi(r.PathValue("number"))
+	if err != nil || number < 1 {
+		httpx.WriteError(w, fmt.Errorf("%w: number must be a positive integer", apperrs.ErrInvalid))
+		return
+	}
+	d, err := GetPRDiff(r.Context(), h.g, h.p, r.PathValue("owner"), r.PathValue("repo"), number, AllFiles, PageDiff)
+	httpx.Reply(w, http.StatusOK, d, err)
 }
 
 func (h *Handler) getRepo(w http.ResponseWriter, r *http.Request) {

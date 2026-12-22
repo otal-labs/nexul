@@ -10,6 +10,7 @@ import { ChatHtmlPage } from "@/components/chat/ChatHtmlPage";
 import { ChatQuestionCard } from "@/components/chat/ChatQuestionCard";
 import { ChatSecretCard } from "@/components/chat/ChatSecretCard";
 import { MessageActions } from "@/components/chat/MessageActions";
+import { MessageDiffLine } from "@/components/chat/MessageDiffLine";
 import { MessageTicketLink } from "@/components/chat/MessageTicketLink";
 import { MessageBody } from "@/components/chat/MessageBody";
 import { MessageEditForm } from "@/components/chat/MessageEditForm";
@@ -166,6 +167,7 @@ const MessageRowImpl = ({ message, author: resolved, isOwn, continuation = false
             {editing && (
               <MessageEditForm draft={draft} onDraftChange={setDraft} onCancel={() => setEditing(false)} onSave={() => void saveEdit()} />
             )}
+            {!editing && message.diff_line && ticketId && <MessageDiffLine line={message.diff_line} ticketId={ticketId} own={align === "end"} />}
             {!editing && !isAgent && (
               <MessageBubble
                 message={message}

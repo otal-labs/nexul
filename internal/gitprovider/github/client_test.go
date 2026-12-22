@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -655,6 +657,29 @@ func TestCompare(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []gitprovider.FileDiff{{Path: "a.env", Status: "added", Patch: "@@ -0,0 +1 @@\n+A=1"}, {Path: "logo.png", Status: "added"}}, got)
 	_, err = c.Compare(context.Background(), "acme", "app", "beef", "gone")
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+}
+
+// TestPRFiles reads every page of a pull request's files up to the most a diff holds, and says when there are more.
+func TestPRFiles(t *testing.T) {
+	pages := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("/repos/acme/app/pulls/7/files", func(w http.ResponseWriter, r *http.Request) {
+		pages++
+		page, _ := strconv.Atoi(r.URL.Query().Get("page")) //nolint:errcheck // the first page names none
+		w.Header().Set("Link", fmt.Sprintf(`<http://%s%s?page=%d>; rel="next"`, r.Host, r.URL.Path, max(page, 1)+1))
+		file := `{"filename":"new.go","previous_filename":"old.go","status":"renamed","additions":1,"deletions":2,"patch":"@@ -1 +1 @@"}`
+		_, _ = fmt.Fprintf(w, "[%s]", strings.TrimSuffix(strings.Repeat(file+",", 100), ",")) //nolint:errcheck // test server: write errors are irrelevant
+	})
+	c := newTestClient(t, mux)
+
+	files, more, err := c.PRFiles(t.Context(), "acme", "app", 7)
+	require.NoError(t, err)
+	assert.True(t, more)
+	assert.Equal(t, 3, pages)
+	assert.Len(t, files, gitprovider.MaxDiffFiles)
+	assert.Equal(t, gitprovider.PRFile{Path: "new.go", PreviousPath: "old.go", Status: "renamed", Additions: 1, Deletions: 2, Patch: "@@ -1 +1 @@"}, files[0])
+	_, _, err = c.PRFiles(t.Context(), "acme", "app", 8)
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 

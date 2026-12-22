@@ -1418,6 +1418,7 @@ type Message struct {
 	AskStatus       sql.NullString
 	AskDecidedAt    sql.NullInt64
 	AskReplyID      sql.NullString
+	DiffLine        sql.NullString
 }
 
 type MessageReaction struct {

@@ -1,5 +1,8 @@
 # Code review is a mirror of the provider's review state, and provider events are its only writer
 
+Amended by ADR 0381: the ticket now shows a linked pull request's diff and takes comments on its lines. Review state, and
+who writes it, stay as decided here.
+
 Nexul unifies the software lifecycle, so hosting diff review alongside
 docs, tickets, and deploys is the expected move — it is an explicit non-goal.
 Review happens on the git host; Nexul keeps one record per pull request

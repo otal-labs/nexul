@@ -311,6 +311,13 @@ is refused once the pull request moved on or that commit was already reviewed,
 so each commit gets one review. Its auto play, switched off, reviews a ticket
 that enters Review with a linked pull request. ADR 0224.
 
+### A pull request's diff on the ticket
+
+A ticket's Changes tab shows a linked pull request's files and lines, read from
+the git host on each open and never stored. A comment on a line is a message in
+the ticket's thread, and Send to agent asks the agent with it. Agents read the
+diff with `pull_request_get`. Review state stays on the git host. ADR 0381.
+
 ### Saved views on the board
 
 A board filter can be saved as a named view, private or shared with the

@@ -4,12 +4,14 @@ import { TicketThreadMenu } from "@/components/chat/TicketThreadMenu";
 import { TicketThreadSection } from "@/components/chat/TicketThreadSection";
 import { TicketNotesTab } from "@/components/note/TicketNotesTab";
 import { PageTabs, PageTabsContent, type PageTab } from "@/components/PageTabs";
+import { TicketChangesTab } from "@/components/diff/TicketChangesTab";
 import { TicketDetail } from "@/components/ticket/TicketDetail";
 import { TicketDetailsToggle } from "@/components/ticket/TicketDetailsToggle";
 import { ticketBodyLayout, ticketPageLayout } from "@/components/ticket/ticketPageLayout";
 import { TicketRail } from "@/components/ticket/TicketRail";
 import { TicketThreadPreview } from "@/components/ticket/TicketThreadPreview";
 import { useFetchTicketNotes } from "@/hooks/NoteHooks";
+import { useFetchTicketLinks } from "@/hooks/TicketHooks";
 import { useTicketRunState } from "@/hooks/TrailHooks";
 import { useTabPath } from "@/hooks/useTabPath";
 import type { Project } from "@/models/Project";
@@ -34,9 +36,13 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
   const projectProp = project ? { project } : {};
   const { data: notes } = useFetchTicketNotes(ticket.id);
   const hasNotes = !!notes && notes.notes.length > 0;
+  const { data: links } = useFetchTicketLinks(ticket.id);
+  const prs = links?.prs ?? [];
   const waiting = useTicketRunState(ticket.project_id, ticket.id) === "waiting";
   const { current, tabPath } = useTabPath();
   const onNotes = hasNotes && current === "notes";
+  const onChanges = prs.length > 0 && current === "changes";
+  const wide = onNotes || onChanges;
   const onThread = hasThread && current === "thread";
   const body = ticketBodyLayout(onThread);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -45,6 +51,7 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
   const tabs: PageTab[] = [
     { value: "ticket", label: "Ticket" },
     { value: "thread", label: "Thread", hidden: !hasThread, dot: waiting ? "needs your answer" : undefined },
+    { value: "changes", label: "Changes", hidden: prs.length === 0 },
     { value: "notes", label: "Notes", hidden: !hasNotes },
   ];
   return (
@@ -57,8 +64,8 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
         {...projectProp}
         frameBody={(article) => (
           <div className={body.body}>
-            {!onNotes && <TicketDetailsToggle open={detailsOpen} onOpenChange={setDetailsOpen} controls={detailsId} className={layout.detailsToggle} />}
-            {!onNotes && (
+            {!wide && <TicketDetailsToggle open={detailsOpen} onOpenChange={setDetailsOpen} controls={detailsId} className={layout.detailsToggle} />}
+            {!wide && (
               <div id={detailsId} className={cn(body.rail, detailsOpen && layout.railOpen)}>
                 <div className={body.railScroll}>
                   <TicketRail ticket={ticket} workspaceId={workspaceId} {...handlers} />
@@ -68,7 +75,7 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
             <PageTabs
               label="Ticket sections"
               tabs={tabs}
-              className={cn(body.tabs, onNotes && layout.tabsWide)}
+              className={cn(body.tabs, wide && layout.tabsWide)}
               trailing={onThread && <TicketThreadMenu workspaceId={workspaceId} ticketId={ticket.id} />}
             >
               <PageTabsContent value="ticket" className={layout.ticketTab}>
@@ -78,6 +85,11 @@ export const TicketPageBody = ({ ticket, project, workspaceId, embedded, ...hand
               {hasThread && (
                 <PageTabsContent value="thread" className={layout.thread}>
                   <TicketThreadSection workspaceId={workspaceId} ticketId={ticket.id} pane />
+                </PageTabsContent>
+              )}
+              {prs.length > 0 && (
+                <PageTabsContent value="changes" className={layout.ticketTab}>
+                  <TicketChangesTab ticket={ticket} workspaceId={workspaceId} prs={prs} />
                 </PageTabsContent>
               )}
               {notes && hasNotes && (

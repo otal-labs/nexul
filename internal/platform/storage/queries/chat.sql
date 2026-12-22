@@ -103,7 +103,7 @@ WHERE c.id IN (sqlc.slice('ids'));
 SELECT conversation_id, user_id FROM conversation_participants WHERE conversation_id IN (sqlc.slice('ids'));
 
 -- name: CreateMessage :exec
-INSERT INTO messages (id, conversation_id, author_id, author_kind, author_name, author_avatar_url, body, mentions, attachment_id, handoffs, embeds, via, anchor, reply_to, ask_target_id, ask_status, edited_at, deleted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?);
+INSERT INTO messages (id, conversation_id, author_id, author_kind, author_name, author_avatar_url, body, mentions, attachment_id, handoffs, embeds, via, anchor, diff_line, reply_to, ask_target_id, ask_status, edited_at, deleted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?);
 
 -- name: SetAgentThread :execrows
 UPDATE conversations SET agent_thread_id = ? WHERE id = ?;
@@ -183,6 +183,10 @@ WHERE m.conversation_id = sqlc.arg(conversation_id) AND m.deleted_at IS NULL
   AND (m.anchor IS NOT NULL OR (root.anchor IS NOT NULL AND root.deleted_at IS NULL))
   AND (NOT sqlc.arg(open_only) OR (m.anchor IS NOT NULL AND m.resolved_at IS NULL) OR (m.reply_to IS NOT NULL AND root.resolved_at IS NULL))
 ORDER BY m.created_at, m.rowid LIMIT sqlc.arg(max_rows) OFFSET sqlc.arg(skip);
+
+-- name: ListLineComments :many
+-- The newest live comments on a diff's lines, which the caller turns oldest first.
+SELECT * FROM messages WHERE conversation_id = ? AND diff_line IS NOT NULL AND deleted_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT ?;
 
 -- name: CountDocComments :one
 SELECT COUNT(*) FROM messages m

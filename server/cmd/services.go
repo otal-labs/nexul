@@ -409,6 +409,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	chatSvc.SetGate(accessSvc)
 	chatSvc.SetMembership(membershipGate{members: store.WorkspaceMembers})
 	chatSvc.SetStanding(accessSvc)
+	chatSvc.SetPullRequests(chatPullRequests{gate: projectEntityGate{access: accessSvc, projects: store.Projects, tickets: store.Tickets}})
 	chatSvc.SetTicketRefs(chatTicketRefs{gate: projectEntityGate{access: accessSvc, projects: store.Projects, tickets: store.Tickets}})
 	attachmentsSvc.SetConversations(chatAttachmentConversations{svc: chatSvc, gate: accessSvc})
 	botwebhookSvc := botwebhook.NewService(botwebhook.Config{

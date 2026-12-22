@@ -53,7 +53,7 @@ func (q *Queries) ReadinessDocs(ctx context.Context) ([]Doc, error) {
 }
 
 const readinessMessages = `-- name: ReadinessMessages :many
-SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by, ask_target_id, ask_status, ask_decided_at, ask_reply_id FROM messages LIMIT 1
+SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by, ask_target_id, ask_status, ask_decided_at, ask_reply_id, diff_line FROM messages LIMIT 1
 `
 
 func (q *Queries) ReadinessMessages(ctx context.Context) ([]Message, error) {
@@ -91,6 +91,7 @@ func (q *Queries) ReadinessMessages(ctx context.Context) ([]Message, error) {
 			&i.AskStatus,
 			&i.AskDecidedAt,
 			&i.AskReplyID,
+			&i.DiffLine,
 		); err != nil {
 			return nil, err
 		}

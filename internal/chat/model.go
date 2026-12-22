@@ -151,6 +151,8 @@ type Message struct {
 	TicketTitle string `json:"ticket_title,omitempty" jsonschema:"The title of the ticket made from the message, set only on a message list for a caller who reads that ticket."`
 	// Anchor is the doc text a doc comment is about, found again by its words as the doc changes (ADR 0286).
 	Anchor string `json:"anchor,omitempty"`
+	// DiffLine is the line of a pull request's diff a ticket-thread message is about (ADR 0381).
+	DiffLine *DiffLine `json:"diff_line,omitempty"`
 	// ReplyTo is the doc comment a reply answers.
 	ReplyTo    string     `json:"reply_to,omitempty"`
 	ResolvedAt *time.Time `json:"resolved_at,omitempty"`

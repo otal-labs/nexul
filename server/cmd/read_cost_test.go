@@ -416,6 +416,7 @@ var routeArgs = map[string]string{
 	"/api/repos/{owner}/{repo}/change-context":       "/api/repos/acme/app/change-context?pr=7",
 	"/api/repos/{owner}/{repo}/prs":                  "/api/repos/acme/app/prs",
 	"/api/repos/{owner}/{repo}/prs/{number}":         "/api/repos/acme/app/prs/7",
+	"/api/repos/{owner}/{repo}/prs/{number}/diff":    "/api/repos/acme/app/prs/7/diff",
 	"/api/reviews":                                   "?ticket_id={tickets}",
 	"/api/templates/{kind}":                          "/api/templates/ticket_body?key=bug",
 	"/api/tickets/due":                               "?from=2026-10-01&to=2026-10-31&workspace_id=workspace-default",
