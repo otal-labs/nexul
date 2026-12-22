@@ -39,40 +39,75 @@ func waitingBuild(id string) DeployRequestedEvent {
 	return DeployRequestedEvent{ID: id, Kind: RequestBuild, Repo: "acme/" + id, Ref: "main"}
 }
 
-// A runner drops the job it has for the next one it is sent, and a dropped build reports no result. Two deploys are
-// handed to one idle runner while their clone tokens are read: the waiting one by its connect, the new one by its request.
-func TestHandler_Dispatch_TwoDeploysForOneRunner_BothEnd(t *testing.T) {
+// A runner drops the job it has for the next one it is sent, and a dropped build reports no result. Deploys that wait, or
+// come while the first one's clone token is read or it runs, go to the one runner in turn; a request the bus delivers
+// twice runs once.
+func TestHandler_Dispatch_DeploysForOneRunner_RunOneByOneAndAllEnd(t *testing.T) {
 	bus, repo := newFakeBus(), newFakeRunnerRepo()
 	tokens := gatedTokens{asked: make(chan string, 4), release: make(chan struct{})}
 	h := newTestHandler(bus, repo, func(c *HandlerConfig) { c.GitTokens = tokens })
 	srv := serveRunners(t, h)
 	request := func(id string) {
-		assert.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, waitingBuild(id))}))
+		require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, waitingBuild(id))}))
 	}
-	request("d-first")
-	require.Len(t, h.Queue(), 1)
-
-	var builds atomic.Int32
+	var running atomic.Int32
+	letGo := make(chan struct{})
+	started := make(chan string, 4)
 	startTestClient(t, srv.URL, repo, &fakeExecutor{buildFn: func(ctx context.Context, req DeployRequestedEvent, send func(Frame)) {
-		if builds.Add(1) == 1 {
-			assert.Eventually(t, func() bool { return ctx.Err() != nil || len(h.Queue()) == 1 }, 5*time.Second, 5*time.Millisecond)
+		assert.Equal(t, int32(1), running.Add(1), "%s started beside another", req.ID)
+		started <- req.ID
+		<-letGo
+		running.Add(-1)
+		if assert.NoError(t, ctx.Err(), "%s was dropped for the next", req.ID) {
+			send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusHealthy})
 		}
-		if ctx.Err() != nil {
-			send(Frame{Type: FrameBuildResult, ID: req.ID, Status: BuildStatusFailed, Error: "cancelled"})
-			return
-		}
-		send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusHealthy})
 	}})
-	require.Equal(t, "acme/d-first", <-tokens.asked)
-	second := make(chan struct{})
-	go func() { defer close(second); request("d-second") }()
-	require.Equal(t, "acme/d-second", <-tokens.asked, "the runner still shows no job, so the second deploy picks it too")
+	request("d-1")
+	<-tokens.asked
+	request("d-2")
+	request("d-1")
 	close(tokens.release)
-	<-second
+	require.Equal(t, "d-1", <-started)
+	request("d-3")
+	request("d-1")
+	close(letGo)
 
-	eventually(t, 5*time.Second, func() bool { return len(statusEvents(t, bus)) == 2 })
-	assert.ElementsMatch(t, []DeployStatusChangedEvent{{ID: "d-first", Status: DeployStatusHealthy}, {ID: "d-second", Status: DeployStatusHealthy}}, statusEvents(t, bus))
+	eventually(t, 5*time.Second, func() bool { return len(statusEvents(t, bus)) == 3 })
+	request("d-1")
+	assert.Equal(t, []DeployStatusChangedEvent{{ID: "d-1", Status: DeployStatusHealthy}, {ID: "d-2", Status: DeployStatusHealthy}, {ID: "d-3", Status: DeployStatusHealthy}}, statusEvents(t, bus))
 	assert.Empty(t, h.Queue())
+}
+
+// GitHub answers no clone token for one machine's build: a deploy for another machine, and one for a second idle runner
+// of the same machine, go out meanwhile.
+func TestHandler_Dispatch_ASlowCloneTokenHoldsUpOnlyItsOwnBuild(t *testing.T) {
+	repo := newFakeRunnerRepo()
+	tokens := gatedTokens{asked: make(chan string, 4), release: make(chan struct{})}
+	h := newTestHandler(newFakeBus(), repo, func(c *HandlerConfig) { c.GitTokens = tokens })
+	srv := serveRunners(t, h)
+	connect := func(id, machine string) *websocket.Conn {
+		conn, _, err := dialRunner(t.Context(), srv, repo.enrolled(id, id, machine), "?version=dev")
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
+		return conn
+	}
+	request := func(req DeployRequestedEvent) {
+		require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, req)}))
+	}
+	image := func(id, machine string) DeployRequestedEvent {
+		return DeployRequestedEvent{ID: id, Kind: RequestDeploy, Service: "api", Image: "api:1", Target: machine}
+	}
+	connect("r-1", "prod")
+	build := waitingBuild("d-build")
+	build.Target = "prod"
+	request(build)
+	<-tokens.asked
+
+	request(image("d-staging", "staging"))
+	assert.Equal(t, "d-staging", readFrame(t, connect("r-staging", "staging"), 5*time.Second).ID)
+	request(image("d-prod", "prod"))
+	assert.Equal(t, "d-prod", readFrame(t, connect("r-2", "prod"), 5*time.Second).ID, "it leaves the build to the runner preparing it")
+	assert.Empty(t, tokens.asked)
 }
 
 func TestHandler_Claim_ARunnerThatIsBusyOrGone_LeavesTheDeployInItsPlace(t *testing.T) {
@@ -98,7 +133,7 @@ func TestHandler_Claim_ARunnerThatIsBusyOrGone_LeavesTheDeployInItsPlace(t *test
 	}
 }
 
-// dialedConn is a live connection in h with no read loop or dispatch of its own, and the runner's end of it.
+// dialedConn is a live connection in h with no read loop, and the runner's end of it.
 func dialedConn(t *testing.T, h *Handler) (*runnerConn, *websocket.Conn) {
 	t.Helper()
 	served := make(chan *websocket.Conn, 1)
@@ -117,8 +152,9 @@ func dialedConn(t *testing.T, h *Handler) (*runnerConn, *websocket.Conn) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = peer.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
 	c := newTestConn()
-	c.ws = <-served
+	c.ws, c.wake = <-served, make(chan struct{}, 1)
 	h.conns[c.id] = c
+	go h.dispatchOnWake(t.Context(), c)
 	return c, peer
 }
 
@@ -133,7 +169,7 @@ func TestHandler_Dispatch_AFrameWhoseJobWasCancelledIsNotSent(t *testing.T) {
 
 	c.writeMu.Lock()
 	var work sync.WaitGroup
-	work.Go(func() { h.dispatchOne(t.Context(), c, req, nil) })
+	work.Go(func() { h.dispatchPending(t.Context(), c) })
 	eventually(t, 5*time.Second, func() bool { return c.jobSnapshot() != nil })
 	work.Go(func() { assert.NoError(t, h.Cancel(t.Context(), "d-1")) })
 	eventually(t, 5*time.Second, func() bool { return c.jobSnapshot() == nil })
@@ -262,13 +298,19 @@ func TestHandler_Dispatch_ADeployThatCannotBePreparedEndsAfterItsPatience(t *tes
 			c := newTestConn()
 			h.conns[c.id] = c
 			require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, waitingBuild("d-1"))}))
-			now = now.Add(preparePatience - time.Second)
+			tryFor := func(d time.Duration) {
+				for ; d > 0; d -= time.Minute {
+					h.dispatchPending(t.Context(), c)
+					now = now.Add(time.Minute)
+				}
+			}
+			tryFor(preparePatience)
+			now = now.Add(time.Hour)
 			h.dispatchPending(t.Context(), c)
-			require.Len(t, h.Queue(), 1, "an outage may still pass")
+			require.Len(t, h.Queue(), 1, "an outage may still pass, and an hour in which nothing was tried does not count")
 			require.Empty(t, statusEvents(t, bus))
 
-			now = now.Add(time.Second)
-			h.dispatchPending(t.Context(), c)
+			tryFor(2 * time.Minute)
 			assert.Empty(t, h.Queue())
 			got := statusEvents(t, bus)
 			require.Len(t, got, 1)

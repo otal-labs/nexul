@@ -266,6 +266,15 @@ func TestHandler_idleConnected_TargetRouting(t *testing.T) {
 	}
 }
 
+// taken is what a dispatch for c alone would send next.
+func taken(t *testing.T, h *Handler, c *runnerConn) (DeployRequestedEvent, map[string]string, bool) {
+	t.Helper()
+	h.conns[c.id] = c
+	req, env, ok := h.nextFitting(t.Context(), c, map[string]bool{})
+	h.prepared(c, req)
+	return req, env, ok
+}
+
 // A runner skips jobs targeted at someone else's machine and takes the first it fits.
 func TestHandler_nextFitting_SkipsToFirstMatchingJob(t *testing.T) {
 	h := newTestHandler(newFakeBus(), newFakeRunnerRepo())
@@ -274,7 +283,7 @@ func TestHandler_nextFitting_SkipsToFirstMatchingJob(t *testing.T) {
 	h.pending = []DeployRequestedEvent{prodJob, anyJob}
 	qa := &runnerConn{id: "r-qa", name: "qa", machine: "qa"}
 
-	got, _, ok := h.nextFitting(t.Context(), qa, map[string]bool{})
+	got, _, ok := taken(t, h, qa)
 	require.True(t, ok)
 	assert.Equal(t, "d-any", got.ID)
 }
@@ -334,10 +343,10 @@ func TestHandler_Dispatch_ReferencesReachOnlyAReadyRunner(t *testing.T) {
 		require.Len(t, h.Queue(), 1)
 		assert.Nil(t, bad.jobSnapshot())
 
-		_, _, taken := h.nextFitting(t.Context(), bad, map[string]bool{})
-		assert.False(t, taken, "a runner that is not ready never takes it from the queue")
-		_, _, taken = h.nextFitting(t.Context(), &runnerConn{id: "r-ok", machine: "prod", managers: ready}, map[string]bool{})
-		assert.True(t, taken)
+		_, _, ok := taken(t, h, bad)
+		assert.False(t, ok, "a runner that is not ready never takes it from the queue")
+		_, _, ok = taken(t, h, &runnerConn{id: "r-ok", machine: "prod", managers: ready})
+		assert.True(t, ok)
 	})
 
 	// The request carries no managers: the stack's env gained its reference after the deploy was requested.
@@ -352,12 +361,12 @@ func TestHandler_Dispatch_ReferencesReachOnlyAReadyRunner(t *testing.T) {
 
 		envs.values["d1"] = map[string]string{"PORT": "8080", "DB_PASSWORD": "op://vault/item/password"}
 		bad := &runnerConn{id: "r-bad", machine: "prod", managers: rejected}
-		_, _, taken := h.nextFitting(t.Context(), bad, map[string]bool{})
-		assert.False(t, taken, "a runner without the token never takes the deploy")
+		_, _, ok := taken(t, h, bad)
+		assert.False(t, ok, "a runner without the token never takes the deploy")
 		require.Len(t, h.Queue(), 1)
 
-		got, env, taken := h.nextFitting(t.Context(), &runnerConn{id: "r-ok", machine: "prod", managers: ready}, map[string]bool{})
-		require.True(t, taken)
+		got, env, ok := taken(t, h, &runnerConn{id: "r-ok", machine: "prod", managers: ready})
+		require.True(t, ok)
 		assert.Equal(t, "d1", got.ID)
 		assert.Equal(t, "op://vault/item/password", env["DB_PASSWORD"], "the managers were read from the env the frame carries")
 	})
@@ -1057,23 +1066,19 @@ func TestHandler_DispatchRefusesAppAuthorizationAndOnlyPermitsExplicitLegacyFall
 		h := newTestHandler(bus, newFakeRunnerRepo(), func(c *HandlerConfig) { c.GitTokens = fakeGitTokens{err: deny} })
 		h.conns[connection.id] = connection
 		require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, req)}))
+		h.dispatchPending(t.Context(), connection)
 		assert.Nil(t, connection.jobSnapshot(), "a denied build never acquires or dispatches work to the runner")
 		assert.Empty(t, h.pending)
 		failed := bus.topicEvents(TopicDeployBuildCompleted)
 		require.Len(t, failed, 1)
 		assert.Equal(t, BuildStatusFailed, decodeEvent[BuildCompletedEvent](t, failed[0]).Status)
-		h.queue(req)
-		h.dispatchPending(t.Context(), connection)
-		assert.Nil(t, connection.jobSnapshot())
-		assert.Empty(t, h.pending)
-		assert.Len(t, bus.topicEvents(TopicDeployBuildCompleted), 2)
 	}
 	h := newTestHandler(newFakeBus(), newFakeRunnerRepo(), func(c *HandlerConfig) {
 		c.GitTokens = fakeGitTokens{err: errors.New("legacy connector not configured"), allowFallback: true}
 	})
 	h.conns[connection.id] = connection
 	h.queue(req)
-	h.dispatchOne(t.Context(), connection, req, nil)
+	h.dispatchPending(t.Context(), connection)
 	var frame Frame
 	require.NoError(t, wsjson.Read(t.Context(), client, &frame))
 	assert.Equal(t, FrameAssignBuild, frame.Type)
@@ -1124,10 +1129,12 @@ func statusEvents(t *testing.T, bus *fakeBus) []DeployStatusChangedEvent {
 func TestHandler_ADeniedBuildReportsItsDeployFailed(t *testing.T) {
 	bus := newFakeBus()
 	h := newTestHandler(bus, newFakeRunnerRepo(), func(c *HandlerConfig) { c.GitTokens = fakeGitTokens{err: apperrs.ErrForbidden} })
-	h.conns["r-1"] = newTestConn()
+	c := newTestConn()
+	h.conns[c.id] = c
 
 	req := DeployRequestedEvent{ID: "b1", Kind: RequestBuild, Repo: "acme/api", Ref: "main"}
 	require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, req)}))
+	h.dispatchPending(t.Context(), c)
 
 	got := statusEvents(t, bus)
 	require.Len(t, got, 1, "nothing else ever ends the deploy, so the stack would keep it active for good")

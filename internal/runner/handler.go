@@ -100,6 +100,8 @@ type Handler struct {
 	joined uint64
 	// pending are the deploys no runner has. A deploy stays here while a runner's frame for it is built, until claim.
 	pending []DeployRequestedEvent
+	// preparing are the pending deploys some connection is building the frame for, so another takes the next one.
+	preparing map[string]bool
 	// ended holds when each deploy that ended in the last endedFor was reported, so none is reported twice.
 	ended map[string]time.Time
 	// cancelled holds the deploys a cancel reached before the handler had them, so their request never runs.
@@ -208,6 +210,7 @@ func NewHandler(cfg HandlerConfig) *Handler {
 		joining:         map[*runnerConn]bool{},
 		cancelled:       map[string]bool{},
 		ended:           map[string]time.Time{},
+		preparing:       map[string]bool{},
 		discoverWaiters: make(map[string]chan Frame),
 		logSubs:         make(map[string]logSub),
 		shellSubs:       make(map[string]shellSub),
@@ -482,19 +485,8 @@ func (h *Handler) handleRequest(ctx context.Context, ev eventbus.Event) error {
 	if _, err := req.toFrame(nil); err != nil {
 		return apperrs.Fatal(fmt.Errorf("deploy.requested %s: %w", req.ID, err))
 	}
-	if !h.queue(req) {
-		return nil
-	}
-	env, err := h.resolveEnv(ctx, req)
-	if err != nil {
-		h.prepareFailed(ctx, req, err)
-		return nil
-	}
-	// The managers come from the env the frame will carry, never from the copy taken when the deploy was requested.
-	req.SecretManagers = secretref.Schemes(env)
-	if c := h.idleConnected(req); c != nil {
-		h.dispatchOne(ctx, c, req, env)
-	}
+	h.queue(req)
+	h.wakeIdle(req.Target)
 	return nil
 }
 
@@ -519,16 +511,35 @@ func (h *Handler) idleConnected(req DeployRequestedEvent) *runnerConn {
 	return nil
 }
 
-// queue appends a request to the pending list, unless a cancel for it came first, which already reported its end.
-func (h *Handler) queue(req DeployRequestedEvent) bool {
+// queue appends a request to the pending list, unless a cancel for it came first, which already reported its end. The bus
+// may deliver a request twice, so one that waits, runs or just ended is left alone.
+func (h *Handler) queue(req DeployRequestedEvent) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.cancelled[req.ID] {
 		delete(h.cancelled, req.ID)
-		return false
+		return
+	}
+	if h.queuedAt(req.ID) >= 0 || h.runningOn(req.ID) != nil || h.justEnded(req.ID) {
+		return
 	}
 	h.pending = append(h.pending, req)
-	return true
+}
+
+// runningOn returns the connection whose job is the deploy id, or nil. Callers hold h.mu.
+func (h *Handler) runningOn(id string) *runnerConn {
+	for _, c := range h.conns {
+		if job := c.jobSnapshot(); job != nil && job.ID == id {
+			return c
+		}
+	}
+	return nil
+}
+
+// justEnded reports whether the deploy's end was published within endedFor. Callers hold h.mu.
+func (h *Handler) justEnded(id string) bool {
+	at, ok := h.ended[id]
+	return ok && h.cfg.Now().Sub(at) <= endedFor
 }
 
 // unqueue drops the pending deploy id and reports whether it was still there. Callers hold h.mu.
@@ -554,16 +565,14 @@ const endedFor = time.Minute
 // the end may close while it is published.
 func (h *Handler) endDeploy(ctx context.Context, ev DeployStatusChangedEvent) error {
 	h.mu.Lock()
-	now := h.cfg.Now()
-	maps.DeleteFunc(h.ended, func(_ string, at time.Time) bool { return now.Sub(at) > endedFor })
-	_, again := h.ended[ev.ID]
-	if !again {
-		h.ended[ev.ID] = now
-	}
-	h.mu.Unlock()
-	if again {
+	if h.justEnded(ev.ID) {
+		h.mu.Unlock()
 		return nil
 	}
+	now := h.cfg.Now()
+	maps.DeleteFunc(h.ended, func(_ string, at time.Time) bool { return now.Sub(at) > endedFor })
+	h.ended[ev.ID] = now
+	h.mu.Unlock()
 	return h.bus.Publish(context.WithoutCancel(ctx), TopicDeployStatusChanged, ev)
 }
 
@@ -574,8 +583,12 @@ func (h *Handler) failDeploy(ctx context.Context, id, reason string) {
 	}
 }
 
-// preparePatience is how long a deploy whose environment or clone token cannot be read waits for that to pass.
-const preparePatience = 15 * time.Minute
+// preparePatience is how long a deploy whose environment or clone token cannot be read is tried again. Tries come with
+// every heartbeat; a longer gap than prepareGap is time in which nothing was tried, as during another job, and not counted.
+const (
+	preparePatience = 15 * time.Minute
+	prepareGap      = 2 * time.Minute
+)
 
 // prepareFailed leaves a deploy that could not be prepared in the queue for the next try, or ends it when the error is
 // final or has lasted preparePatience: its stack refuses every other deploy meanwhile.
@@ -589,11 +602,12 @@ func (h *Handler) prepareFailed(ctx context.Context, req DeployRequestedEvent, e
 		h.mu.Unlock()
 		return
 	}
-	now := h.cfg.Now()
-	if h.pending[i].failingSince.IsZero() {
-		h.pending[i].failingSince = now
+	waiting, now := &h.pending[i], h.cfg.Now()
+	if gap := now.Sub(waiting.failedAt); gap <= prepareGap {
+		waiting.failingFor += gap
 	}
-	final := errors.Is(err, apperrs.ErrFatal) || now.Sub(h.pending[i].failingSince) >= preparePatience
+	waiting.failedAt = now
+	final := errors.Is(err, apperrs.ErrFatal) || waiting.failingFor >= preparePatience
 	if final {
 		h.unqueue(req.ID)
 	}
@@ -634,6 +648,9 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 func (h *Handler) claim(c *runnerConn, req DeployRequestedEvent) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if i := h.queuedAt(req.ID); i >= 0 {
+		h.pending[i].failingFor, h.pending[i].failedAt = 0, time.Time{}
+	}
 	if !h.free(c) || !h.unqueue(req.ID) {
 		return false
 	}
@@ -732,6 +749,17 @@ func (h *Handler) wake(c *runnerConn) {
 	}
 }
 
+// wakeIdle wakes every idle connection a deploy to machine could go to; an empty machine is any.
+func (h *Handler) wakeIdle(machine string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, c := range h.conns {
+		if c.idle() && !c.personal && (machine == "" || c.machine == machine) {
+			h.wake(c)
+		}
+	}
+}
+
 func (h *Handler) dispatchOnWake(ctx context.Context, c *runnerConn) {
 	for {
 		select {
@@ -748,43 +776,66 @@ func (h *Handler) dispatchOnWake(ctx context.Context, c *runnerConn) {
 func (h *Handler) dispatchPending(ctx context.Context, c *runnerConn) {
 	tried := map[string]bool{}
 	for {
-		h.mu.Lock()
-		free := h.free(c)
-		h.mu.Unlock()
-		if !free {
-			return
-		}
 		req, env, ok := h.nextFitting(ctx, c, tried)
 		if !ok {
 			return
 		}
-		tried[req.ID] = true
 		h.dispatchOne(ctx, c, req, env)
+		h.prepared(c, req)
 	}
 }
 
-// nextFitting returns the first pending job not yet tried that fits c, with the env it will be sent. A job fits on the
-// managers of its env as it is now, not as it was when requested.
+// nextFitting returns the first pending job not yet tried that fits c, with the env it will be sent, and marks it as being
+// prepared until prepared. A job fits on the managers of its env as it is now, not as it was when requested.
 func (h *Handler) nextFitting(ctx context.Context, c *runnerConn, tried map[string]bool) (DeployRequestedEvent, map[string]string, bool) {
-	h.mu.Lock()
-	candidates := slices.Clone(h.pending)
-	h.mu.Unlock()
-	for _, req := range candidates {
-		if tried[req.ID] || c.personal || (req.Target != "" && req.Target != c.machine) {
-			continue
+	for {
+		req, ok := h.nextFor(c, tried)
+		if !ok {
+			return DeployRequestedEvent{}, nil, false
 		}
+		tried[req.ID] = true
 		env, err := h.resolveEnv(ctx, req)
 		if err != nil {
-			tried[req.ID] = true
 			h.prepareFailed(ctx, req, err)
+			h.prepared(c, req)
 			continue
 		}
 		req.SecretManagers = secretref.Schemes(env)
 		if req.fits(c) {
 			return req, env, true
 		}
+		h.prepared(c, req)
 	}
-	return DeployRequestedEvent{}, nil, false
+}
+
+// nextFor picks the first pending deploy for c's machine that is not tried and that no other connection is preparing;
+// none when c is not free.
+func (h *Handler) nextFor(c *runnerConn, tried map[string]bool) (DeployRequestedEvent, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.free(c) || c.personal {
+		return DeployRequestedEvent{}, false
+	}
+	i := slices.IndexFunc(h.pending, func(r DeployRequestedEvent) bool {
+		return !tried[r.ID] && !h.preparing[r.ID] && (r.Target == "" || r.Target == c.machine)
+	})
+	if i < 0 {
+		return DeployRequestedEvent{}, false
+	}
+	h.preparing[h.pending[i].ID] = true
+	return h.pending[i], true
+}
+
+// prepared lets other connections at the deploy again, and wakes them when it still waits because c took other work or
+// went away meanwhile.
+func (h *Handler) prepared(c *runnerConn, req DeployRequestedEvent) {
+	h.mu.Lock()
+	delete(h.preparing, req.ID)
+	lost := h.queuedAt(req.ID) >= 0 && !h.free(c)
+	h.mu.Unlock()
+	if lost {
+		h.wakeIdle(req.Target)
+	}
 }
 
 // readLoop drains inbound frames until close; a dropped mid-job runner fails the job, never requeues it.
@@ -1187,17 +1238,14 @@ func (h *Handler) Queue() []QueuedJob {
 // mark then drops, or one whose end was lost, which nothing else would settle.
 func (h *Handler) Cancel(ctx context.Context, id string) error {
 	h.mu.Lock()
-	if at, ok := h.ended[id]; ok && h.cfg.Now().Sub(at) <= endedFor {
+	if h.justEnded(id) {
 		h.mu.Unlock()
 		return nil
 	}
 	queued := h.unqueue(id)
-	var c *runnerConn
-	for _, conn := range h.conns {
-		if conn.clearJob(id) {
-			c = conn
-			break
-		}
+	c := h.runningOn(id)
+	if c != nil {
+		c.clearJob(id)
 	}
 	if !queued && c == nil {
 		h.cancelled[id] = true

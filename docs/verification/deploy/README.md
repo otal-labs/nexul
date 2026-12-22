@@ -10,8 +10,9 @@ Each read or lock section that the Go code acts on later is a separate step.
 
 - One deploy of a stack, pending, with its request row in the outbox. The relay is the fixed one
   (`docs/verification/outbox/`): a row stays unpublished until its handler returned.
-- Two starters: `handleRequest` (it queues the deploy and picks an idle runner) and `dispatchPending` on a runner
-  that connects, goes idle or sends a heartbeat. Each builds the frame, which reads a clone token over the network,
+- Two starters that can hand the deploy over at once: one from the request itself, as before the fixes, and
+  `dispatchPending` on a runner that connects, goes idle or sends a heartbeat. The code now queues the request and wakes
+  the runners, and one of them prepares a deploy at a time, which is less than the model allows. Each builds the frame, which reads a clone token over the network,
   claims the job (`setJob`), sends the assign frame, and on a failed send drops the job and queues the deploy again.
   Every other step can come between the pick and the claim, as during a slow token read. The read can fail for now,
   and the deploy is tried again, or for good, and the deploy fails.
