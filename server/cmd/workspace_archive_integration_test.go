@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/email"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -291,4 +293,42 @@ func TestIntegration_ArchivedWorkspace_ClosesWhatStrangersReach(t *testing.T) {
 	_, err = f.svc.calendarSvc.PublicBookingPage(t.Context(), "clerk")
 	require.NoError(t, err)
 	assert.Equal(t, email.OutcomeFiled, mailed())
+}
+
+// TestArchivedWorkspace_KeepsWhatPeopleScheduled: nobody may post in an archived workspace, which is no reason to drop
+// their messages. A restore sends nothing late: a repeat goes on, and a message for one time waits for a new one.
+func TestArchivedWorkspace_KeepsWhatPeopleScheduled(t *testing.T) {
+	t.Parallel()
+	f := newArchiveFixture(t)
+	channel, err := f.svc.chatSvc.CreateChannel(as(uClerk), f.acme.ID, uClerk, "standup")
+	require.NoError(t, err)
+	past := time.Now().Add(-time.Hour).Truncate(time.Second)
+	for id, repeats := range map[string]chat.Repeat{"sm-weekly": chat.RepeatWeekly, "sm-once": chat.RepeatNone} {
+		require.NoError(t, f.store.Chat.CreateScheduledMessage(t.Context(), &chat.ScheduledMessage{
+			ID: id, ConversationID: channel.ID, AuthorID: uClerk, Body: "What are you on today?", StartsAt: past, SendAt: past,
+			Repeats: repeats, Timezone: "UTC", CreatedAt: past, UpdatedAt: past,
+		}))
+	}
+	sendDue := func() {
+		t.Helper()
+		_, err := f.svc.chatSvc.SendDueScheduledMessages(t.Context(), slog.New(slog.DiscardHandler))
+		require.NoError(t, err)
+	}
+
+	_, err = f.svc.tenancySvc.Archive(as(uClerk), uClerk, f.acme.ID)
+	require.NoError(t, err)
+	sendDue()
+	_, err = f.svc.tenancySvc.Restore(as(uOwner), uOwner, f.acme.ID)
+	require.NoError(t, err)
+	sendDue()
+
+	weekly, err := f.store.Chat.GetScheduledMessage(t.Context(), "sm-weekly")
+	require.NoError(t, err)
+	assert.Equal(t, past.AddDate(0, 0, 7).UTC(), weekly.SendAt)
+	once, err := f.store.Chat.GetScheduledMessage(t.Context(), "sm-once")
+	require.NoError(t, err)
+	assert.True(t, once.Missed, "it stays in its author's list as not sent")
+	msgs, err := f.store.Chat.ListMessages(t.Context(), channel.ID, 50)
+	require.NoError(t, err)
+	assert.Empty(t, msgs)
 }

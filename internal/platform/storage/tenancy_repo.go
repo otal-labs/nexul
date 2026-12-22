@@ -112,6 +112,9 @@ func (r *WorkspacesRepo) SetArchived(ctx context.Context, id string, at *time.Ti
 			if err := skipBacklogs(ctx, q, held, now); err != nil {
 				return err
 			}
+			if err := passMissedSchedulesIn(ctx, q, id, now); err != nil {
+				return err
+			}
 		}
 		return insertOutboxRows(ctx, tx, events)
 	})

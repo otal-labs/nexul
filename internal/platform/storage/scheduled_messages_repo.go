@@ -147,6 +147,19 @@ func passMissedSchedules(ctx context.Context, q *sqlcgen.Queries, authorID strin
 	if err != nil {
 		return fmt.Errorf("scheduled messages %s missed: %w", authorID, err)
 	}
+	return passMissed(ctx, q, rows, now)
+}
+
+// passMissedSchedulesIn is passMissedSchedules for everyone's in a workspace, in the transaction that restores it.
+func passMissedSchedulesIn(ctx context.Context, q *sqlcgen.Queries, workspaceID string, now time.Time) error {
+	rows, err := q.ScheduledMessagesMissedIn(ctx, sqlcgen.ScheduledMessagesMissedInParams{WorkspaceID: workspaceID, SendAt: now.Unix()})
+	if err != nil {
+		return fmt.Errorf("scheduled messages missed in workspace %s: %w", workspaceID, err)
+	}
+	return passMissed(ctx, q, rows, now)
+}
+
+func passMissed(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.ScheduledMessage, now time.Time) error {
 	for _, m := range toScheduledMessages(rows) {
 		next, repeats := m.NextAfter(now)
 		m.SendAt, m.Missed = next, !repeats
