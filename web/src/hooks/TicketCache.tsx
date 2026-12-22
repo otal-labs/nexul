@@ -1,6 +1,6 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
-import type { SubProgressByTicket } from "@nexul/client-core/ticketLinks";
+import type { LinkedTicket, SubProgressByTicket } from "@nexul/client-core/ticketLinks";
 import { pauseReads } from "@nexul/client-core/pausedReads";
 
 import { byStage, isOnYou } from "@/components/home/homeTickets";
@@ -36,21 +36,24 @@ const cachedTicket = (client: QueryClient, id: string): Ticket | undefined =>
 
 const refetch = (client: QueryClient, queryKey: QueryKey) => client.invalidateQueries({ queryKey, exact: true });
 
-const linkedIds = (set: TicketLinkSet): string[] => linkedTickets(set).map((t) => t.id);
+// Whether a view's own copy of the ticket shows another title, column or merge than ticket has; a bare id counts as different.
+const differs = (shown: LinkedTicket, ticket: Ticket | undefined) =>
+  !ticket || shown.title !== ticket.title || shown.status !== ticket.status || !!shown.finished !== !!ticket.finished_at;
 
-// Other tickets' link sets, the board's blockers and sub-ticket counts show a ticket's title, stage and whether it merged, so they follow those.
-const refetchMentions = (client: QueryClient, id: string, stageMayMove: boolean) => {
+// Other tickets' link sets, the board's blockers and sub-ticket counts show a ticket's title, stage and whether it merged.
+// Each is judged by its own copy, since the board may have read the change before they did. A ticket that starts
+// blocking, and the counts, which name parents alone, can't be judged so: they refetch when the stage may have moved.
+const refetchMentions = (client: QueryClient, id: string, ticket: Ticket | undefined, stageMayMove: boolean) => {
+  const behind = (shown: LinkedTicket[]) => shown.some((t) => t.id === id && differs(t, ticket));
   const sets = client
     .getQueriesData<TicketLinkSet>({ queryKey: [getTicketLinkSetKey] })
-    .filter(([, set]) => set && linkedIds(set).includes(id))
+    .filter(([, set]) => set && behind(linkedTickets(set)))
     .map(([key]) => refetch(client, key));
   const blockers = client.getQueryData<BlockersByTicket>([getBlockersKey]);
-  const named = !!blockers && Object.values(blockers).some((list) => list.some((t) => t.id === id));
-  // The counts name parents, not children, so any stage move refetches them while some parent is on show.
   const parents = Object.keys(client.getQueryData<SubProgressByTicket>([getSubProgressKey]) ?? {}).length > 0;
   return [
     ...sets,
-    ...(stageMayMove || named ? [refetch(client, [getBlockersKey])] : []),
+    ...(stageMayMove || (blockers && behind(Object.values(blockers).flat())) ? [refetch(client, [getBlockersKey])] : []),
     ...(stageMayMove && parents ? [refetch(client, [getSubProgressKey])] : []),
   ];
 };
@@ -60,21 +63,21 @@ const settle = async (work: Promise<unknown>[]) => {
 };
 
 // A bare id, from an endpoint that returns no ticket, refetches the views holding it instead of patching them.
-// previous is the copy the change is measured against; an edit passes the one from before it showed. A frame followed
-// again measures against its own first patch, so every view naming the ticket counts as behind then.
+// previous is the copy the change is measured against; an edit passes the one from before it showed. stageMoved says the
+// column or the merge changed whatever previous shows: a fresher read, or the frame's own first follow, may have it already.
 export const ticketChanged = (
   client: QueryClient,
   ticket: Ticket | string,
   previous = cachedTicket(client, typeof ticket === "string" ? ticket : ticket.id),
-  again = false,
+  stageMoved = false,
 ): Promise<void> => {
   if (typeof ticket === "string") {
     const holders = cachedLists(client).filter(({ list }) => list?.some((t) => t.id === ticket));
     const rows = rowViewsHolding(client, ticket).map((key) => refetch(client, key));
-    return settle([refetch(client, [getTicketKey, ticket]), ...holders.map(({ key }) => refetch(client, key)), ...rows, ...refetchMentions(client, ticket, false)]);
+    return settle([refetch(client, [getTicketKey, ticket]), ...holders.map(({ key }) => refetch(client, key)), ...rows, ...refetchMentions(client, ticket, undefined, false)]);
   }
   // A frame can trail a newer copy the viewer's own save already wrote.
-  if (previous && Date.parse(ticket.updated_at) < Date.parse(previous.updated_at)) return settle(again ? refetchMentions(client, ticket.id, true) : []);
+  if (previous && Date.parse(ticket.updated_at) < Date.parse(previous.updated_at)) return settle(refetchMentions(client, ticket.id, previous, stageMoved));
   client.setQueryData<Ticket>([getTicketKey, ticket.id], (old) => old && ticket);
   const work = rowViewsChanged(client, ticket);
   for (const { view, key, list } of cachedLists(client)) {
@@ -85,8 +88,8 @@ export const ticketChanged = (
     if (present && !belongs) client.setQueryData<Ticket[]>(key, list.filter((t) => t.id !== ticket.id));
     if (!present && belongs) work.push(refetch(client, key));
   }
-  const cleared = again || previous?.status !== ticket.status || previous?.finished_at !== ticket.finished_at;
-  if (cleared || previous?.title !== ticket.title) work.push(...refetchMentions(client, ticket.id, cleared));
+  const moved = stageMoved || previous?.status !== ticket.status || previous?.finished_at !== ticket.finished_at;
+  work.push(...refetchMentions(client, ticket.id, ticket, moved));
   return settle(work);
 };
 
@@ -175,7 +178,7 @@ export const ticketProjectMoved = (client: QueryClient, id: string, projectId: s
   const onYou = [projectId, previousProjectId].map((project) => [getTicketsOnYouKey, project]);
   const keys = [[getTicketKey, id], [getTicketsByProjectKey, projectId], [getTicketsByProjectKey, previousProjectId], ...onYou, ...holders, ...rowViewsHolding(client, id)];
   const unique = new Map(keys.map((key) => [JSON.stringify(key), key]));
-  return settle([...[...unique.values()].map((key) => refetch(client, key)), ...refetchMentions(client, id, false)]);
+  return settle([...[...unique.values()].map((key) => refetch(client, key)), ...refetchMentions(client, id, undefined, false)]);
 };
 
 // A ticket read another way (by its key) becomes its own view, so the page that opens it by id reads nothing again.
@@ -203,7 +206,7 @@ export const ticketRemoved = (client: QueryClient, id: string): Promise<void> =>
     if (rows?.some((t) => t.id === id)) client.setQueryData<TicketRow[]>(key, rows.filter((t) => t.id !== id));
   }
   const onYou = onYouPages(client).filter(([, page]) => page?.items.some((t) => t.id === id)).map(([key]) => refetch(client, key));
-  return settle([refetch(client, [getTicketKey, id]), ...onYou, ...refetchMentions(client, id, true)]);
+  return settle([refetch(client, [getTicketKey, id]), ...onYou, ...refetchMentions(client, id, undefined, true)]);
 };
 
 // A deleted column's tickets move to another one server-side, so every view holding one of them refetches.
