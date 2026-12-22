@@ -88,6 +88,7 @@ func targetService(t *testing.T, deploys *fakeRepo, stacks *fakeStackRepo, hostn
 		require.NoError(t, containers.Create(t.Context(), &Container{ID: "c-" + stackID, StackID: stackID, Name: stackID}))
 		exposures.exposures[stackID] = []HostnameRoute{{Hostname: hostname, ContainerID: "c-" + stackID, Port: 80}}
 	}
+	stacks.containers = containers
 	s := NewService(deploys, stacks, containers, newFakeProjects())
 	s.SetExposureManager(exposures)
 	return s

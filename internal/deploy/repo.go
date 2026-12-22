@@ -57,6 +57,8 @@ type Repo interface {
 // StackRepo is the persistence contract for stacks; mutations write events atomically.
 type StackRepo interface {
 	Create(ctx context.Context, s *Stack, evts ...eventbus.OutboxEvent) error
+	// CreateWith is Create with the stack's containers in the same transaction.
+	CreateWith(ctx context.Context, s *Stack, containers []Container, evts ...eventbus.OutboxEvent) error
 	GetByID(ctx context.Context, id string) (*Stack, error)
 	// ListByIDs reads many stacks in one statement, leaving out the ones that are gone.
 	ListByIDs(ctx context.Context, ids []string) ([]*Stack, error)

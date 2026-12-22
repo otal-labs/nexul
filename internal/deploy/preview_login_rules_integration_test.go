@@ -132,8 +132,8 @@ type racingStacks struct {
 	created, updating func()
 }
 
-func (r *racingStacks) Create(ctx context.Context, s *deploy.Stack, evts ...eventbus.OutboxEvent) error {
-	err := r.StacksRepo.Create(ctx, s, evts...)
+func (r *racingStacks) CreateWith(ctx context.Context, s *deploy.Stack, containers []deploy.Container, evts ...eventbus.OutboxEvent) error {
+	err := r.StacksRepo.CreateWith(ctx, s, containers, evts...)
 	if r.created != nil {
 		r.created()
 	}

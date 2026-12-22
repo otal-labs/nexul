@@ -659,13 +659,8 @@ func (s *Service) CreateStack(ctx context.Context, stack Stack, declared map[str
 		Topic:   TopicStackCreated,
 		Payload: newStackEvent(stack, services),
 	}
-	if err := s.stacks.Create(ctx, &stack, evt); err != nil {
+	if err := s.stacks.CreateWith(ctx, &stack, services, evt); err != nil {
 		return nil, fmt.Errorf("create stack %s: %w", stack.Name, err)
-	}
-	for _, svc := range services {
-		if err := s.services.Create(ctx, &svc); err != nil {
-			return nil, fmt.Errorf("create service %s for stack %s: %w", svc.Name, stack.Name, err)
-		}
 	}
 	return &stack, nil
 }

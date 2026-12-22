@@ -30,9 +30,19 @@ type StacksRepo struct {
 }
 
 func (r *StacksRepo) Create(ctx context.Context, stack *deploy.Stack, evts ...eventbus.OutboxEvent) error {
+	return r.CreateWith(ctx, stack, nil, evts...)
+}
+
+func (r *StacksRepo) CreateWith(ctx context.Context, stack *deploy.Stack, containers []deploy.Container, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		if err := insertStack(ctx, r.q.WithTx(tx), r.encKey, stack); err != nil {
+		q := r.q.WithTx(tx)
+		if err := insertStack(ctx, q, r.encKey, stack); err != nil {
 			return err
+		}
+		for i := range containers {
+			if err := q.CreateContainer(ctx, toCreateContainerParams(&containers[i])); err != nil {
+				return fmt.Errorf("insert service %s of stack %s: %w", containers[i].Name, stack.Name, classifyWriteErr(err))
+			}
 		}
 		return enqueueServicesOutbox(ctx, tx, evts)
 	})

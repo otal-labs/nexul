@@ -55,6 +55,7 @@ func (f fakeMachineDiscoverer) DiscoverContainers(context.Context, string) ([]Di
 func newImportTestService(discovered []DiscoveredContainer) (*Service, *fakeStackRepo, *fakeContainerRepo) {
 	stacks := newFakeStackRepo()
 	containers := newFakeContainerRepo()
+	stacks.containers = containers
 	s := NewService(newFakeRepo(), stacks, containers, newFakeProjects())
 	s.now = func() time.Time { return time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC) }
 	s.SetMachineLookup(fakeMachineLookup{names: map[string]string{"m-1": "prod"}})
