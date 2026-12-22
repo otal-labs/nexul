@@ -85,7 +85,7 @@ func (q *Queries) DropEndedDeployRequests(ctx context.Context) error {
 }
 
 const getDeploy = `-- name: GetDeploy :one
-SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys WHERE id = ?
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves FROM deploys WHERE id = ?
 `
 
 func (q *Queries) GetDeploy(ctx context.Context, id string) (Deploy, error) {
@@ -111,12 +111,13 @@ func (q *Queries) GetDeploy(ctx context.Context, id string) (Deploy, error) {
 		&i.Address,
 		&i.Ref,
 		&i.CommitSha,
+		&i.OldServes,
 	)
 	return i, err
 }
 
 const healthyDeployAt = `-- name: HealthyDeployAt :one
-SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys WHERE stack_id = ? AND +status = 'healthy' AND updated_at <= ? ORDER BY updated_at DESC, id DESC LIMIT 1
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves FROM deploys WHERE stack_id = ? AND +status = 'healthy' AND updated_at <= ? ORDER BY updated_at DESC, id DESC LIMIT 1
 `
 
 type HealthyDeployAtParams struct {
@@ -148,12 +149,13 @@ func (q *Queries) HealthyDeployAt(ctx context.Context, arg HealthyDeployAtParams
 		&i.Address,
 		&i.Ref,
 		&i.CommitSha,
+		&i.OldServes,
 	)
 	return i, err
 }
 
 const lastHealthyDeploy = `-- name: LastHealthyDeploy :one
-SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys WHERE stack_id = ? AND +status = 'healthy' ORDER BY created_at DESC LIMIT 1
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves FROM deploys WHERE stack_id = ? AND +status = 'healthy' ORDER BY created_at DESC LIMIT 1
 `
 
 // +status keeps SQLite on the stack's index; the status index walks every healthy deploy on the instance first.
@@ -180,12 +182,13 @@ func (q *Queries) LastHealthyDeploy(ctx context.Context, stackID sql.NullString)
 		&i.Address,
 		&i.Ref,
 		&i.CommitSha,
+		&i.OldServes,
 	)
 	return i, err
 }
 
 const listDeploys = `-- name: ListDeploys :many
-SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys ORDER BY created_at
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves FROM deploys ORDER BY created_at
 `
 
 func (q *Queries) ListDeploys(ctx context.Context) ([]Deploy, error) {
@@ -217,6 +220,7 @@ func (q *Queries) ListDeploys(ctx context.Context) ([]Deploy, error) {
 			&i.Address,
 			&i.Ref,
 			&i.CommitSha,
+			&i.OldServes,
 		); err != nil {
 			return nil, err
 		}
@@ -232,7 +236,7 @@ func (q *Queries) ListDeploys(ctx context.Context) ([]Deploy, error) {
 }
 
 const listDeploysByIDs = `-- name: ListDeploysByIDs :many
-SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys WHERE id IN (/*SLICE:ids*/?)
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves FROM deploys WHERE id IN (/*SLICE:ids*/?)
 `
 
 func (q *Queries) ListDeploysByIDs(ctx context.Context, ids []string) ([]Deploy, error) {
@@ -274,6 +278,7 @@ func (q *Queries) ListDeploysByIDs(ctx context.Context, ids []string) ([]Deploy,
 			&i.Address,
 			&i.Ref,
 			&i.CommitSha,
+			&i.OldServes,
 		); err != nil {
 			return nil, err
 		}
@@ -289,7 +294,7 @@ func (q *Queries) ListDeploysByIDs(ctx context.Context, ids []string) ([]Deploy,
 }
 
 const listDeploysByService = `-- name: ListDeploysByService :many
-SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys WHERE service = ? ORDER BY created_at DESC
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves FROM deploys WHERE service = ? ORDER BY created_at DESC
 `
 
 func (q *Queries) ListDeploysByService(ctx context.Context, service string) ([]Deploy, error) {
@@ -321,6 +326,7 @@ func (q *Queries) ListDeploysByService(ctx context.Context, service string) ([]D
 			&i.Address,
 			&i.Ref,
 			&i.CommitSha,
+			&i.OldServes,
 		); err != nil {
 			return nil, err
 		}
@@ -336,7 +342,7 @@ func (q *Queries) ListDeploysByService(ctx context.Context, service string) ([]D
 }
 
 const listDeploysByStackID = `-- name: ListDeploysByStackID :many
-SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys WHERE stack_id = ? ORDER BY created_at DESC
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves FROM deploys WHERE stack_id = ? ORDER BY created_at DESC
 `
 
 func (q *Queries) ListDeploysByStackID(ctx context.Context, stackID sql.NullString) ([]Deploy, error) {
@@ -368,6 +374,7 @@ func (q *Queries) ListDeploysByStackID(ctx context.Context, stackID sql.NullStri
 			&i.Address,
 			&i.Ref,
 			&i.CommitSha,
+			&i.OldServes,
 		); err != nil {
 			return nil, err
 		}
@@ -383,7 +390,7 @@ func (q *Queries) ListDeploysByStackID(ctx context.Context, stackID sql.NullStri
 }
 
 const listDeploysByStatus = `-- name: ListDeploysByStatus :many
-SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys WHERE status = ? ORDER BY created_at DESC
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves FROM deploys WHERE status = ? ORDER BY created_at DESC
 `
 
 func (q *Queries) ListDeploysByStatus(ctx context.Context, status string) ([]Deploy, error) {
@@ -415,6 +422,7 @@ func (q *Queries) ListDeploysByStatus(ctx context.Context, status string) ([]Dep
 			&i.Address,
 			&i.Ref,
 			&i.CommitSha,
+			&i.OldServes,
 		); err != nil {
 			return nil, err
 		}
@@ -430,7 +438,7 @@ func (q *Queries) ListDeploysByStatus(ctx context.Context, status string) ([]Dep
 }
 
 const listOrphanedDeploys = `-- name: ListOrphanedDeploys :many
-SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys AS d
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves FROM deploys AS d
 WHERE d.status IN ('pending', 'running')
   AND (NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.published = 0 AND o.topic = 'deploy.requested' AND json_extract(o.payload, '$.id') = d.id)
     OR EXISTS (SELECT 1 FROM outbox AS o WHERE o.topic = 'deploy.cancel_requested' AND json_extract(o.payload, '$.id') = d.id))
@@ -466,6 +474,7 @@ func (q *Queries) ListOrphanedDeploys(ctx context.Context) ([]Deploy, error) {
 			&i.Address,
 			&i.Ref,
 			&i.CommitSha,
+			&i.OldServes,
 		); err != nil {
 			return nil, err
 		}
@@ -481,7 +490,7 @@ func (q *Queries) ListOrphanedDeploys(ctx context.Context) ([]Deploy, error) {
 }
 
 const listRecentDeploysByStackID = `-- name: ListRecentDeploysByStackID :many
-SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys WHERE stack_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves FROM deploys WHERE stack_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
 `
 
 type ListRecentDeploysByStackIDParams struct {
@@ -518,6 +527,7 @@ func (q *Queries) ListRecentDeploysByStackID(ctx context.Context, arg ListRecent
 			&i.Address,
 			&i.Ref,
 			&i.CommitSha,
+			&i.OldServes,
 		); err != nil {
 			return nil, err
 		}
@@ -533,18 +543,18 @@ func (q *Queries) ListRecentDeploysByStackID(ctx context.Context, arg ListRecent
 }
 
 const rollbackDeploy = `-- name: RollbackDeploy :one
-SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha FROM deploys AS d WHERE d.stack_id = ?1 AND +d.status = 'healthy' AND d.created_at < COALESCE((
-    SELECT MIN(same.created_at) FROM deploys AS ended
-    JOIN deploys AS same ON same.stack_id = ended.stack_id AND +same.status = 'healthy' AND same.image = ''
-      AND COALESCE(NULLIF(same.commit_sha, ''), same.ref) = COALESCE(NULLIF(ended.commit_sha, ''), ended.ref)
-    WHERE ended.status = 'healthy' AND ended.image = '' AND ended.id = (
-        SELECT n.id FROM deploys AS n WHERE n.stack_id = ?1 AND +n.status IN ('healthy', 'failed')
+SELECT id, service, target, image, status, strategy, created_at, updated_at, stack_id, service_id, triggered_by, rule_id, rule_name, ticket_id, pr_number, kind, address, ref, commit_sha, old_serves FROM deploys AS d WHERE d.stack_id = ?1 AND +d.status = 'healthy' AND d.created_at < COALESCE((
+    SELECT MIN(same.created_at) FROM deploys AS up
+    JOIN deploys AS same ON same.stack_id = up.stack_id AND +same.status = 'healthy'
+      AND COALESCE(NULLIF(same.image, ''), NULLIF(same.commit_sha, ''), same.ref) = COALESCE(NULLIF(up.image, ''), NULLIF(up.commit_sha, ''), up.ref)
+    WHERE up.status = 'healthy' AND up.id = (
+        SELECT n.id FROM deploys AS n WHERE n.stack_id = ?1 AND +n.status IN ('healthy', 'failed') AND n.old_serves = 0
         ORDER BY n.created_at DESC, n.id DESC LIMIT 1)
 ), 9223372036854775807) ORDER BY d.created_at DESC, d.id DESC LIMIT 1
 `
 
-// The newest healthy deploy, or, while the last deploy to end is a healthy build, the newest from before that version was first
-// deployed: building what is up again, or going back to what was just left, is no rollback. An image deploy is its own target.
+// The newest healthy deploy, or, while its version is up, the newest from before that version was first deployed: going to what
+// runs, or back to what was just left, is no rollback. What is up came with the last deploy that took the one before it down.
 func (q *Queries) RollbackDeploy(ctx context.Context, stackID sql.NullString) (Deploy, error) {
 	row := q.db.QueryRowContext(ctx, rollbackDeploy, stackID)
 	var i Deploy
@@ -568,6 +578,7 @@ func (q *Queries) RollbackDeploy(ctx context.Context, stackID sql.NullString) (D
 		&i.Address,
 		&i.Ref,
 		&i.CommitSha,
+		&i.OldServes,
 	)
 	return i, err
 }
@@ -602,6 +613,18 @@ type SetDeployCommitParams struct {
 
 func (q *Queries) SetDeployCommit(ctx context.Context, arg SetDeployCommitParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setDeployCommit, arg.CommitSha, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setDeployOldServes = `-- name: SetDeployOldServes :execrows
+UPDATE deploys SET old_serves = 1 WHERE id = ?
+`
+
+func (q *Queries) SetDeployOldServes(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setDeployOldServes, id)
 	if err != nil {
 		return 0, err
 	}

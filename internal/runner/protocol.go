@@ -220,8 +220,10 @@ type Frame struct {
 	// Services is the deploy_result observation report: one entry per container the stack started.
 	Services []ObservedService `json:"services,omitempty"`
 	// ServicesPartial is that Services leaves out a container the runner could not read. Runners older than it never say so.
-	ServicesPartial bool   `json:"services_partial,omitempty"`
-	Commit          string `json:"commit,omitempty"`
+	ServicesPartial bool `json:"services_partial,omitempty"`
+	// OldServes is that a failed deploy never took the old version down, which goes on running. A runner older than it never says so.
+	OldServes bool   `json:"old_serves,omitempty"`
+	Commit    string `json:"commit,omitempty"`
 	// Containers and Networks carry a discover_result's report for the import wizard.
 	Containers []DiscoveredContainer `json:"containers,omitempty"`
 	Networks   []NetworkInfo         `json:"networks,omitempty"`

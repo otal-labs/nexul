@@ -3935,6 +3935,9 @@
       },
       "services_partial": {
         "type": "boolean"
+      },
+      "old_serves": {
+        "type": "boolean"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

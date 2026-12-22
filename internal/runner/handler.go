@@ -601,6 +601,13 @@ func (h *Handler) failDeploy(ctx context.Context, id, reason string) {
 	}
 }
 
+// failUnstarted fails a deploy no runner was given, so the old version runs on.
+func (h *Handler) failUnstarted(ctx context.Context, id, reason string) {
+	if err := h.endDeploy(ctx, DeployStatusChangedEvent{ID: id, Status: DeployStatusFailed, Error: reason, OldServes: true}); err != nil {
+		h.log.Warn("deploy end not published", "id", id, "error", err)
+	}
+}
+
 // preparePatience is how long a deploy whose environment or clone token cannot be read is tried again. Tries come with
 // every heartbeat; a longer gap than prepareGap is time in which nothing was tried, as during another job, and not counted,
 // nor is a wait the other end asked for. prepareLimit ends a deploy whose every try fails however far apart they are.
@@ -655,7 +662,7 @@ func (h *Handler) prepareFailed(ctx context.Context, req DeployRequestedEvent, e
 	if req.Kind == RequestBuild {
 		h.publish(context.WithoutCancel(ctx), TopicDeployBuildCompleted, BuildCompletedEvent{ID: req.ID, Status: BuildStatusFailed, Error: reason})
 	}
-	h.failDeploy(ctx, req.ID, reason)
+	h.failUnstarted(ctx, req.ID, reason)
 }
 
 func earlier(a, b time.Time) time.Time {
@@ -750,7 +757,7 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 		sent = h.takeBack(c, req)
 	}
 	if !sent && c.clearJob(req.ID) {
-		h.failDeploy(ctx, req.ID, DeployErrorCancelled)
+		h.failUnstarted(ctx, req.ID, DeployErrorCancelled)
 	}
 }
 
@@ -1051,7 +1058,7 @@ func (h *Handler) dispatchFrame(ctx context.Context, c *runnerConn, f Frame) err
 		return h.bus.Publish(ctx, TopicDeployLog, DeployLogEvent{ID: f.ID, Phase: f.Phase, Log: f.Log, TS: f.TS})
 	case FrameDeployResult:
 		err := h.endDeploy(ctx, DeployStatusChangedEvent{
-			ID: f.ID, Status: f.Status, Error: f.Error, Address: f.Address, Commit: f.Commit, Services: f.Services, ServicesPartial: f.ServicesPartial,
+			ID: f.ID, Status: f.Status, Error: f.Error, Address: f.Address, Commit: f.Commit, Services: f.Services, ServicesPartial: f.ServicesPartial, OldServes: f.OldServes,
 		})
 		c.clearJob(f.ID)
 		h.wake(c)
@@ -1414,6 +1421,10 @@ func (h *Handler) cancel(ctx context.Context, id string) *runnerConn {
 	}
 	h.mu.Unlock()
 
+	if queued {
+		h.failUnstarted(ctx, id, DeployErrorCancelled)
+		return nil
+	}
 	if c == nil {
 		h.failDeploy(ctx, id, DeployErrorCancelled)
 		return nil

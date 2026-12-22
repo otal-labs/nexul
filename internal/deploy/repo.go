@@ -23,7 +23,7 @@ type Repo interface {
 	Page(ctx context.Context, f DeployFilter, scope DeployScope, w paging.Window) ([]*Deploy, int, error)
 	HasActive(ctx context.Context, stackID string) (bool, error)
 	LastHealthy(ctx context.Context, stackID string) (*Deploy, error)
-	// RollbackTarget is the healthy deploy to go back to: the newest, or the one before it while a healthy build is up.
+	// RollbackTarget is the healthy deploy to go back to: the newest, or the one before it while that version is up.
 	RollbackTarget(ctx context.Context, stackID string) (*Deploy, error)
 	// HealthyAt returns the stack's newest deploy that had gone healthy by at; its UpdatedAt is when it did.
 	HealthyAt(ctx context.Context, stackID string, at time.Time) (*Deploy, error)
@@ -32,6 +32,8 @@ type Repo interface {
 	// SetAddress records the container's address on its docker network, reported by the runner at start.
 	SetAddress(ctx context.Context, id, address string) error
 	SetCommit(ctx context.Context, id, commit string) error
+	// SetOldServes notes that a deploy never took the version before it down, which RollbackTarget then reads as running.
+	SetOldServes(ctx context.Context, id string) error
 	// AppendLogLines stores the lines in order under one deploy and writes evts in the same transaction;
 	// Seq is assigned by the store.
 	AppendLogLines(ctx context.Context, id string, lines []LogLine, evts ...eventbus.OutboxEvent) error

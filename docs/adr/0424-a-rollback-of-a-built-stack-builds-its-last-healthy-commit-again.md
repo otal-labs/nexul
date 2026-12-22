@@ -8,11 +8,14 @@ stack with a repository was refused one, also when a failed deploy had already t
 Decision: such a rollback is an ordinary build deploy of the commit the last healthy deploy recorded, and the button, the log and
 the tool say that it builds.
 
-- **Which commit.** The newest healthy deploy's. While the last deploy to end is itself a healthy build, the newest from before that
-  version was first deployed, so a rollback never builds what is up, and a second one does not return to what was just left.
+- **Which version.** The newest healthy deploy's. While that version is up, the newest from before it was first deployed, so a
+  rollback never goes to what runs, and a second one does not return to what was just left.
+- **What is up** came with the last deploy that took the version before it down. A failed one says whether it did: its runner knows
+  the moment (ADR 0206), and a deploy no runner was given did not. A runner that predates this, or one that is lost, says nothing;
+  then the newest healthy version is named, which may be the one that runs.
 - **Only a commit.** A deploy that recorded only a branch is refused: the branch has moved on. A push's deploy has the commit as its ref.
 - **The settings are today's**, as for a retry. The code goes back, not the stack's environment or a database.
-- **An image deploy goes back to its image**, as before, and to the newest healthy one also while that is up.
+- **An image deploy goes back to its image.** The same tag deployed twice is one version, whatever it points at by now.
 
 It costs a build at a bad moment, less what Docker's cache saves, and it needs the repository.
 
