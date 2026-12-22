@@ -107,11 +107,15 @@ import { approvalFollower } from "@/hooks/ApprovalHooks";
 const viewersOwnChange = ({ user_id: userID }: { user_id?: string }, { client }: Live) =>
   !!userID && userID === client.getQueryData<MeResponse>([getMeKey])?.user.id && client.invalidateQueries();
 
+// What the server checks the viewer's reads against, so a role's new name or display setting is no reason to read again.
+const reachOf = (info: MyWorkspaceInfo | undefined) =>
+  info && [info.permissions, info.projects, info.new_project_actions, info.access_setup_finished, info.roles?.map((role) => role.id)];
+
 // The viewer's permissions that myRole matches are refetched with /api/auth/me, and every open read only if they moved.
 const refetchHeld = async ({ client, again }: Live, myRole: QueryFilters) => {
   // The first follow waited for the reads that were out, and refetched everything if they differ from what was held.
   if (again) return;
-  const held = () => JSON.stringify([client.getQueriesData<MyWorkspaceInfo>(myRole), client.getQueryData<MeResponse>([getMeKey])?.instance_permissions]);
+  const held = () => JSON.stringify([client.getQueriesData<MyWorkspaceInfo>(myRole).map(([key, info]) => [key, reachOf(info)]), client.getQueryData<MeResponse>([getMeKey])?.instance_permissions]);
   const before = held();
   await Promise.all([client.refetchQueries(myRole), client.refetchQueries({ queryKey: [getMeKey] })]);
   if (held() === before) return;
