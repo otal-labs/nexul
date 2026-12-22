@@ -55,6 +55,8 @@ export interface ActiveInvitation {
   grants: InvitationGrant[];
   redeemed_at?: string;
   redeemed_by?: string;
+  // Why an open link lets nobody in right now; absent while it works.
+  stopped?: string;
 }
 
 // The links the viewer may manage: those open, and those accepted or ended in the last 30 days, newest first.

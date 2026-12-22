@@ -118,6 +118,10 @@ type Invitation struct {
 	RedeemedAt *time.Time         `json:"redeemed_at,omitempty"`
 	RedeemedBy string             `json:"redeemed_by,omitempty"`
 	Grants     []*InvitationGrant `json:"grants"`
+	// Stopped is why an open link admits nobody right now, told only to those who manage it; empty while it works.
+	Stopped string `json:"stopped,omitempty"`
+	// CreatorInactive is read by the list only: the account that made the link is disabled or removed.
+	CreatorInactive bool `json:"-"`
 }
 
 // InvitationGrant is one workspace of an invitation: the roles it gives there and nothing per person (ADR 0148).

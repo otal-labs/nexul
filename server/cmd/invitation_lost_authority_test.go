@@ -50,6 +50,14 @@ func TestInvitation_CreatorLostTheInstancePermissionItGives_AdmitsNobody(t *test
 		return c.svc.invitationSvc.Redeem(ctx, acceptance, tenancy.InvitationIdentity{ID: "u-sam", Provider: string(auth.ProviderGitHub), ProviderUserID: "sam", Login: "sam"})
 	}
 
+	stopped := func() string {
+		list, err := c.svc.invitationSvc.List(as("u-alice"), "u-alice")
+		require.NoError(t, err)
+		require.Len(t, list.Invitations, 1)
+		return list.Invitations[0].Stopped
+	}
+	require.Empty(t, stopped())
+
 	accounts(access.StateFallback)
 	_, err = c.svc.invitationSvc.Preview(ctx, token)
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "opening the link")
@@ -57,8 +65,19 @@ func TestInvitation_CreatorLostTheInstancePermissionItGives_AdmitsNobody(t *test
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "accepting it after signing in")
 	_, err = c.store.Users.GetUserByID(ctx, "u-sam")
 	require.ErrorIs(t, err, apperrs.ErrNotFound, "no account is made")
+	assert.Equal(t, "whoever made it no longer holds accounts:read, accounts:write, which its roles give", stopped(), "who manages the link is told why")
+	err = c.svc.invitationSvc.Send(as("u-alice"), "u-alice", link.Invitation.ID, token, "sam@example.com")
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Contains(t, err.Error(), "accounts:write")
+	require.ErrorIs(t, c.svc.invitationSvc.Send(as("u-carol"), "u-carol", link.Invitation.ID, token, "sam@example.com"), apperrs.ErrNotFound, "someone who does not manage it learns nothing")
 
 	accounts(access.StateAllow)
+	assert.Empty(t, stopped())
+	_, err = c.db.Exec(`UPDATE users SET account_status = 'disabled' WHERE id = 'u-alice'`)
+	require.NoError(t, err)
+	assert.Equal(t, "the account that made it is not active", stopped())
+	_, err = c.db.Exec(`UPDATE users SET account_status = 'active' WHERE id = 'u-alice'`)
+	require.NoError(t, err)
 	admitted, err := redeem()
 	require.NoError(t, err, "the link works once its creator may give the role again")
 	assert.Equal(t, []string{"ws-beta"}, admitted.WorkspaceIDs)
