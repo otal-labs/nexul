@@ -19,6 +19,9 @@ is gone.
   machine and slug, and is sent when a runner on that machine connects, before queued deploys, so a slug reused in the
   meantime is cleared before it is deployed again. A row is dropped once its send succeeds, and a failed send leaves it and
   the rows after it for the next connect, so a server restart does not forget a deleted stack's containers.
+- **A deploy under way ends first.** The handler cancels the deleted stack's deploys, queued or running, before the frame
+  goes out, to the runner that ran one. The runner holds the teardown until that job has returned, so a container the job
+  still starts goes too, and holds the next job until the teardown is done. Another stack's job delays neither.
 - **Personal runners refuse the frame** like every other machine job, and the runner validates the slug against the slug
   alphabet because it reaches Docker's argument list.
 

@@ -105,6 +105,9 @@ func exposureReconcileHandler(deploySvc *deploy.Service, dnsSvc *dns.Service) ev
 		if err != nil {
 			return err
 		}
+		if d.StackID == "" {
+			return nil
+		}
 		stack, err := deploySvc.GetStack(ctx, d.StackID)
 		if err != nil {
 			return err

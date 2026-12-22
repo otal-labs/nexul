@@ -1094,6 +1094,9 @@ func (s *Service) reconcileServices(ctx context.Context, deployID string, observ
 	if err != nil {
 		return err
 	}
+	if d.StackID == "" {
+		return nil // the stack was deleted meanwhile, its services with it
+	}
 	existing, err := s.services.ListByStack(ctx, d.StackID)
 	if err != nil {
 		return err

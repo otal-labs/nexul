@@ -325,3 +325,96 @@ func TestShellExecutor_Teardown_RunsTheStacksOwnCommand(t *testing.T) {
 		})
 	}
 }
+
+// A deleted stack's deploys end before its teardown goes out, wherever they are; other deploys stay, one of a new stack
+// that reuses the name included.
+func TestHandler_StackDeleted_ItsDeploysEndBeforeItsTeardownIsSent(t *testing.T) {
+	bus := newFakeBus()
+	envs := &goneStacks{gone: map[string]bool{"d-running": true, "d-queued": true}}
+	h := newTestHandler(bus, newFakeRunnerRepo(), func(c *HandlerConfig) { c.Teardowns, c.Envs = newFakeTeardownRepo(), envs })
+	idle, _ := openConn(t, "prod")
+	idle.id = "r-idle"
+	idle.managers = nil
+	h.conns[idle.id] = idle
+	c, peer := openConn(t, "prod")
+	c.id = "r-running"
+	h.conns[c.id] = c
+	deployOf := func(id, slug, machine string) DeployRequestedEvent {
+		return DeployRequestedEvent{ID: id, Kind: RequestDeploy, Service: slug, Image: "acme/api:1", StackSlug: slug, Target: machine}
+	}
+	running := deployOf("d-running", "api", "prod")
+	c.setJob(&running, time.Now())
+	h.pending = []DeployRequestedEvent{deployOf("d-queued", "api", "prod"), deployOf("d-new-stack", "api", "prod"), deployOf("d-elsewhere", "api", "staging"), deployOf("d-other", "web", "prod")}
+
+	require.NoError(t, h.handleStackDeleted(t.Context(), eventbus.Event{Payload: mustJSON(t, StackDeletedEvent{Machine: "prod", Slug: "api", Strategy: "run", Managed: true})}))
+
+	assert.Equal(t, Frame{Type: FrameCancel, ID: "d-running"}, *readFrame(t, peer, 2*time.Second))
+	assert.Equal(t, FrameStackTeardown, readFrame(t, peer, 2*time.Second).Type, "to the runner still stopping the deploy, not the idle one")
+	assert.ElementsMatch(t, []DeployStatusChangedEvent{
+		{ID: "d-running", Status: DeployStatusFailed, Error: DeployErrorCancelled}, {ID: "d-queued", Status: DeployStatusFailed, Error: DeployErrorCancelled},
+	}, statusEvents(t, bus))
+	var left []string
+	for _, q := range h.Queue() {
+		left = append(left, q.ID)
+	}
+	assert.Equal(t, []string{"d-new-stack", "d-elsewhere", "d-other"}, left)
+}
+
+// goneStacks answers not found for the deploys whose stack was deleted.
+type goneStacks struct{ gone map[string]bool }
+
+func (g *goneStacks) ResolveEnv(_ context.Context, deployID string) (map[string]string, error) {
+	if g.gone[deployID] {
+		return nil, apperrs.ErrNotFound
+	}
+	return map[string]string{}, nil
+}
+
+func TestHandler_Request_OfADeletedStackEndsAtOnce(t *testing.T) {
+	bus := newFakeBus()
+	h := newTestHandler(bus, newFakeRunnerRepo(), func(c *HandlerConfig) { c.Envs = &goneStacks{gone: map[string]bool{"d-1": true}} })
+	require.NoError(t, h.handleRequest(t.Context(), eventbus.Event{Payload: mustJSON(t, DeployRequestedEvent{ID: "d-1", Kind: RequestDeploy, Service: "api", Image: "acme/api:1"})}))
+	assert.Empty(t, h.Queue())
+	got := statusEvents(t, bus)
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0].Error, "the stack was deleted")
+}
+
+// orderExecutor writes down when each piece of work returns; a build returns once let go.
+type orderExecutor struct {
+	fakeExecutor
+	letGo map[string]chan struct{}
+	done  chan string
+}
+
+func (e *orderExecutor) Build(_ context.Context, req DeployRequestedEvent, _ func(Frame)) {
+	<-e.letGo[req.ID]
+	e.done <- req.ID
+}
+
+func (e *orderExecutor) Teardown(context.Context, string, string, func(Frame)) { e.done <- "teardown" }
+
+func TestClient_StackTeardown_WaitsForTheStacksOwnJobAndHoldsUpTheNext(t *testing.T) {
+	exec := &orderExecutor{letGo: map[string]chan struct{}{"d-api": make(chan struct{}), "d-web": make(chan struct{}), "d-next": make(chan struct{})}, done: make(chan string, 4)}
+	c := NewClient(ClientConfig{Executor: exec, Logger: testLogger()})
+	build := func(id, slug string) {
+		c.startJob(t.Context(), nil, Frame{Type: FrameAssignBuild, ID: id, StackSlug: slug})
+	}
+	teardown := func(slug string) { c.startTeardown(t.Context(), nil, Frame{Type: FrameStackTeardown, StackSlug: slug}) }
+
+	build("d-api", "api")
+	c.cancelJob("d-api")
+	teardown("api")
+	close(exec.letGo["d-api"])
+	assert.Equal(t, "d-api", <-exec.done, "a container it starts last still goes with the teardown")
+	assert.Equal(t, "teardown", <-exec.done)
+
+	build("d-web", "web")
+	teardown("api")
+	assert.Equal(t, "teardown", <-exec.done, "another stack's build does not hold it up")
+	close(exec.letGo["d-next"])
+	build("d-next", "api")
+	close(exec.letGo["d-web"])
+	assert.Equal(t, "d-web", <-exec.done, "the next job starts after both")
+	assert.Equal(t, "d-next", <-exec.done)
+}

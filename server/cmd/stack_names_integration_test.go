@@ -146,3 +146,33 @@ func TestTwoStacksOfOneName_AnExposureByNameTakesTheGatewaysMachineOrIsRefused(t
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.ErrorContains(t, err, `runs on machine "m1", gateway gw-m2 is on "m2"`)
 }
+
+// The deploy's end comes after its stack is gone: the cancel the deletion brings, or a result that was on its way. An end
+// that cannot land leaves the deploy active for good.
+func TestDeleteStack_WhileItDeploys_TheDeployStillEnds(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]runner.DeployStatusChangedEvent{
+		"cancelled": {Status: runner.DeployStatusFailed, Error: runner.DeployErrorCancelled},
+		"went live": {Status: runner.DeployStatusHealthy, Services: []runner.ObservedService{{Name: "api", ContainerName: "api", Status: "running"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := twoStacksNamedAPI(t)
+			ctx := t.Context()
+			require.NoError(t, f.store.Machines.Create(ctx, &runner.Machine{ID: "machine-m1", Name: "m1", FirstSeen: time.Now(), LastSeen: time.Now()}))
+			d, err := f.svc.deploySvc.Deploy(as(uOwner), deploy.DeployRequest{StackID: "stack-bob", Image: "bob/api:1"})
+			require.NoError(t, err)
+			require.NoError(t, f.svc.deploySvc.DeleteStack(as(uOwner), "stack-bob"))
+			end.ID = d.ID
+			payload, err := json.Marshal(end)
+			require.NoError(t, err)
+
+			ev := eventbus.Event{ID: "ev-end", Payload: payload}
+			require.NoError(t, topologyDeployStatusHandler(f.svc.deploySvc, f.svc.topoSvc)(ctx, ev))
+			require.NoError(t, exposureReconcileHandler(f.svc.deploySvc, f.svc.dnsSvc)(ctx, ev))
+			got, err := f.store.Deploys.GetByID(ctx, d.ID)
+			require.NoError(t, err)
+			assert.Equal(t, end.Status, string(got.Status))
+		})
+	}
+}

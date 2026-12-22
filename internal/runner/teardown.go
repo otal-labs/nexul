@@ -3,7 +3,9 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,13 +16,14 @@ import (
 // stackTeardownTimeout bounds one teardown; `docker compose down` waits up to ten seconds per container to stop it.
 const stackTeardownTimeout = 2 * time.Minute
 
-// handleStackDeleted is the service.deleted consumer: a deleted managed stack's containers go with it. An unmanaged
-// stack's were started by someone else, so they stay.
+// handleStackDeleted is the service.deleted consumer: a deleted stack's deploy ends, and a managed stack's containers go
+// with it. An unmanaged stack's were started by someone else, so they stay.
 func (h *Handler) handleStackDeleted(ctx context.Context, ev eventbus.Event) error {
 	var e StackDeletedEvent
 	if err := json.Unmarshal(ev.Payload, &e); err != nil {
 		return apperrs.Fatal(fmt.Errorf("parse %s: %w", TopicStackDeleted, err))
 	}
+	ran := h.cancelDeploysOf(ctx, e)
 	if !e.Managed || e.Machine == "" {
 		return nil
 	}
@@ -29,15 +32,44 @@ func (h *Handler) handleStackDeleted(ctx context.Context, ev eventbus.Event) err
 		h.log.Warn("stack teardown skipped", "machine", e.Machine, "slug", e.Slug, "error", err)
 		return nil
 	}
-	h.teardown(ctx, e.Machine, f)
+	h.teardown(ctx, ran, e.Machine, f)
 	return nil
 }
 
-// teardown sends f to a connected runner on machine. With none connected, or a failed send, it is saved and sent when
-// one connects.
-func (h *Handler) teardown(ctx context.Context, machine string, f Frame) {
+// cancelDeploysOf ends the deleted stack's deploys the handler holds, before its teardown goes out, and returns the
+// runner that was running one. A deploy under the same slug whose stack is still there belongs to a new stack.
+func (h *Handler) cancelDeploysOf(ctx context.Context, e StackDeletedEvent) *runnerConn {
 	h.mu.Lock()
-	c := h.machineConnLocked(machine)
+	held := slices.Clone(h.pending)
+	for _, c := range h.conns {
+		if job := c.jobSnapshot(); job != nil {
+			held = append(held, *job)
+		}
+	}
+	h.mu.Unlock()
+	var ran *runnerConn
+	for _, req := range held {
+		if req.StackSlug != e.Slug || req.Target != e.Machine {
+			continue
+		}
+		if _, err := h.resolveEnv(ctx, req); h.cfg.Envs != nil && !errors.Is(err, apperrs.ErrNotFound) {
+			continue
+		}
+		if c := h.cancel(ctx, req.ID); c != nil {
+			ran = c
+		}
+	}
+	return ran
+}
+
+// teardown sends f to ran, the runner that may still be stopping the stack's deploy, else to a connected runner on
+// machine. With none connected, or a failed send, it is saved and sent when one connects.
+func (h *Handler) teardown(ctx context.Context, ran *runnerConn, machine string, f Frame) {
+	h.mu.Lock()
+	c := ran
+	if c == nil || h.conns[c.id] != c {
+		c = h.machineConnLocked(machine)
+	}
 	h.mu.Unlock()
 	if c == nil {
 		h.log.Info("stack teardown waits for a runner", "machine", machine, "slug", f.StackSlug)

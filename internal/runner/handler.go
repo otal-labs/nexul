@@ -486,6 +486,10 @@ func (h *Handler) handleRequest(ctx context.Context, ev eventbus.Event) error {
 		return apperrs.Fatal(fmt.Errorf("deploy.requested %s: %w", req.ID, err))
 	}
 	h.queue(req)
+	// Its stack may have been deleted just before, and with no runner connected nothing else would look at it.
+	if _, err := h.resolveEnv(ctx, req); errors.Is(err, apperrs.ErrFatal) {
+		h.prepareFailed(ctx, req, err)
+	}
 	h.wakeIdle(req.Target)
 	return nil
 }
@@ -734,6 +738,9 @@ func (h *Handler) resolveEnv(ctx context.Context, req DeployRequestedEvent) (map
 		return nil, fmt.Errorf("%w: resolve env for a deploy without an id", apperrs.ErrInvalid)
 	}
 	env, err := h.cfg.Envs.ResolveEnv(ctx, req.ID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil, apperrs.Fatal(fmt.Errorf("the stack was deleted: %w", err))
+	}
 	if err != nil {
 		return nil, fmt.Errorf("resolve env for deploy %s of %s: %w", req.ID, req.Service, err)
 	}
@@ -1237,6 +1244,12 @@ func (h *Handler) Queue() []QueuedJob {
 // Cancel stops a queued or running job, and ends a deploy the handler does not hold: one still on its way here, which the
 // mark then drops, or one whose end was lost, which nothing else would settle.
 func (h *Handler) Cancel(ctx context.Context, id string) error {
+	h.cancel(ctx, id)
+	return nil
+}
+
+// cancel is Cancel that returns the runner it took the job from, nil when none had it.
+func (h *Handler) cancel(ctx context.Context, id string) *runnerConn {
 	h.mu.Lock()
 	if h.justEnded(id) {
 		h.mu.Unlock()
@@ -1261,7 +1274,7 @@ func (h *Handler) Cancel(ctx context.Context, id string) error {
 	}
 	h.failDeploy(ctx, id, DeployErrorCancelled)
 	h.wake(c)
-	return nil
+	return c
 }
 
 // JoinNetworks pushes an ad hoc join_networks frame to the connected runner for machine: an exposure created
