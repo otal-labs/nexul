@@ -186,7 +186,7 @@ func campaignUpdateTool(s *Service) mcptool.Tool {
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in campaignUpdateIn) (any, error) {
 			read := func() ([]Campaign, error) { return s.Campaigns(ctx, in.ProjectID) }
-			if in.Rule != "" {
+			if in.Rule != "" || in.Enabled != nil || in.PlayID != nil {
 				read = func() ([]Campaign, error) {
 					return s.SetCampaign(ctx, in.ProjectID, in.Rule, CampaignChange{PlayID: in.PlayID, Enabled: in.Enabled})
 				}

@@ -66,7 +66,10 @@ func PipelineMCPTools(r *Runner) []mcptool.Tool {
 			mcptool.Hints{Idempotent: true, Local: true},
 			func(ctx context.Context, in pipelineUpdateIn) (any, error) {
 				steps := make([]PipelineStep, 0, len(in.Steps))
-				for _, s := range in.Steps {
+				for i, s := range in.Steps {
+					if s.PlayID != "" && (s.Gate != "" || s.RoleID != "") {
+						return nil, fmt.Errorf("%w: step %d is a play or a gate; make them two steps", apperrs.ErrInvalid, i+1)
+					}
 					steps = append(steps, s.step())
 				}
 				p, err := r.SavePipeline(ctx, in.ID, PipelineInput{WorkspaceID: in.WorkspaceID, Name: in.Name, Steps: steps})
