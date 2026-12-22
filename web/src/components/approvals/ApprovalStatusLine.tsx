@@ -1,4 +1,4 @@
-import type { Approval, ApprovalStatus } from "@nexul/client-core/approval";
+import { expiredDetail, type Approval, type ApprovalStatus } from "@nexul/client-core/approval";
 
 import { SettingsStatus, type SettingsStatusTone } from "@/components/settings/SettingsStatus";
 import { formatAheadTime, formatRelativeTime } from "@/utils/TimeUtility";
@@ -16,7 +16,7 @@ const detail = (a: Approval): string => {
   if (a.status === "approved") return "runs once when the agent calls it again";
   if (a.status === "used" && a.used_at) return `once, ${formatRelativeTime(a.used_at)}`;
   if (a.status === "denied") return a.reason ? `did not run · ${a.reason}` : "did not run";
-  return "nobody answered, so it did not run";
+  return expiredDetail(a);
 };
 
 // Where an approval stands, as a status dot beside plain text, with what that meant for the call.
