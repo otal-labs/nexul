@@ -12,7 +12,7 @@ Amended: switching an automation off also refuses its credentials. Its token and
 
 Amended: a read that finds nothing for an automation moves its cursor to the newest settled position, the last row older than the newest row's second, so a rare topic does not rescan the log tail on every wake. Stopping short of the newest second keeps a busy log from costing each idle automation a cursor write per commit.
 
-Amended: the log is read in the order its rows committed, which is the outbox's rowid, looked up from the event the cursor names. It was read by (created_at in seconds, id), but an id is minted before its write waits its turn, so an event could commit after one with a higher id in the same second and never be delivered. A cursor keeps storing the event's id and time, never a rowid, so a VACUUM that renumbers the rows changes nothing. Retention keeps the event each enabled automation's cursor stands on.
+Amended: the log is read in the order its rows committed, which is the outbox's rowid, looked up from the event the cursor names. It was read by (created_at in seconds, id), but an id is minted before its write waits its turn, so an event could commit after one with a higher id in the same second and never be delivered. A cursor keeps storing the event's id and time, never a rowid, so a VACUUM that renumbers the rows changes nothing. Retention keeps the event each enabled automation's cursor stands on. Around the upgrade that made this change, a cursor chosen under the old order can hand over an event once more, or skip one it had not reached in the second it stopped in.
 
 An automation opens one outbound WebSocket to the instance, authenticated by
 its own scoped token, announces the subscriptions declared in its code, and

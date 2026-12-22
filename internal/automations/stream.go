@@ -27,7 +27,7 @@ type EventLogReader interface {
 	After(ctx context.Context, topics []string, cursor Cursor, limit int) ([]LogEvent, error)
 	// Latest returns the newest event's position, or ok=false if empty; starts a new automation's cursor at "now" (ADR 0046).
 	Latest(ctx context.Context) (cursor Cursor, ok bool, err error)
-	// Settled returns the last position before the newest second when it is past cursor, else ok=false; a read that finds nothing may move its cursor there.
+	// Settled returns the last position before the newest row's second when it is past cursor, else ok=false; a read that finds nothing may move its cursor there.
 	Settled(ctx context.Context, cursor Cursor) (settled Cursor, ok bool, err error)
 }
 

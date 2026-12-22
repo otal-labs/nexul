@@ -83,7 +83,7 @@ func (q *Queries) ListOutboxAfterCursor(ctx context.Context, arg ListOutboxAfter
 
 const settledOutboxPositionAfter = `-- name: SettledOutboxPositionAfter :one
 SELECT id, created_at FROM outbox
-WHERE created_at < (SELECT MAX(created_at) FROM outbox)
+WHERE created_at <> (SELECT n.created_at FROM outbox AS n ORDER BY n.rowid DESC LIMIT 1)
   AND rowid > COALESCE((SELECT c.rowid FROM outbox AS c WHERE c.id = ?1), (SELECT MAX(c.rowid) FROM outbox AS c WHERE c.created_at <= ?2), 0)
 ORDER BY rowid DESC LIMIT 1
 `
@@ -98,7 +98,8 @@ type SettledOutboxPositionAfterRow struct {
 	CreatedAt int64
 }
 
-// Stops short of the newest second, so an automation with nothing to read moves its cursor at most once a second.
+// Stops short of the newest row's second, so an automation with nothing to read moves its cursor at most once a second, also
+// after a clock that ran ahead was set back.
 func (q *Queries) SettledOutboxPositionAfter(ctx context.Context, arg SettledOutboxPositionAfterParams) (SettledOutboxPositionAfterRow, error) {
 	row := q.db.QueryRowContext(ctx, settledOutboxPositionAfter, arg.CursorID, arg.CursorCreatedAt)
 	var i SettledOutboxPositionAfterRow

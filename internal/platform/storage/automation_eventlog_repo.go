@@ -56,7 +56,7 @@ func (r *AutomationEventLogRepo) Latest(ctx context.Context) (automations.Cursor
 	return automations.Cursor{CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), ID: row.ID}, true, nil
 }
 
-// Settled returns the last position before the newest second when it is past cursor, else ok=false.
+// Settled returns the last position before the newest row's second when it is past cursor, else ok=false.
 func (r *AutomationEventLogRepo) Settled(ctx context.Context, cursor automations.Cursor) (automations.Cursor, bool, error) {
 	row, err := r.q.SettledOutboxPositionAfter(ctx, sqlcgen.SettledOutboxPositionAfterParams{CursorID: cursor.ID, CursorCreatedAt: secondsOrZero(cursor.CreatedAt)})
 	if err != nil {

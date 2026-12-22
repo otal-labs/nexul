@@ -182,4 +182,10 @@ func TestAutomationEventLogRepo_Settled_StopsBeforeTheNewestSecond(t *testing.T)
 	_, ok, err = s.AutomationEventLog.Settled(t.Context(), got)
 	require.NoError(t, err)
 	assert.False(t, ok, "a cursor already there has nowhere to move")
+
+	insertOutboxTestRowAt(t, s, "e", "ticket.created", []byte(`{}`), base)
+	insertOutboxTestRowAt(t, s, "f", "ticket.created", []byte(`{}`), base)
+	got, _, err = s.AutomationEventLog.Settled(t.Context(), automations.Cursor{})
+	require.NoError(t, err)
+	assert.Equal(t, "d", got.ID, "with the clock set back, the newest second still waits for the next one")
 }
