@@ -535,8 +535,6 @@ func (c *Client) buildElsewhere(conn *websocket.Conn, deployID string) remoteBui
 
 // ---- the server ----
 
-var errBuilderGone = errors.New("its runner disconnected")
-
 // takesBuildOn reports whether a runner of version v builds for other machines and takes what they built.
 func takesBuildOn(v string) bool { return v != "" && version.Newer(v, lastWithoutBuildOn) }
 
@@ -595,7 +593,7 @@ func (h *Handler) relayImages(ctx context.Context, to *runnerConn, job DeployReq
 	defer gone(nil)
 	defer context.AfterFunc(b.ctx, func() {
 		defer logging.Recover(h.log, "image relay")
-		gone(errBuilderGone)
+		gone(errRunnerGone)
 	})()
 	// Until the images are on their way, the build machine is told when nobody wants them any more.
 	sending := false
@@ -606,8 +604,8 @@ func (h *Handler) relayImages(ctx context.Context, to *runnerConn, job DeployReq
 	}()
 	built, err := h.ask(bctx, b, build, imageBuildLimit)
 	if err != nil {
-		if errors.Is(context.Cause(bctx), errBuilderGone) {
-			return errBuilderGone
+		if errors.Is(err, errRunnerGone) || errors.Is(context.Cause(bctx), errRunnerGone) {
+			return errRunnerGone
 		}
 		return err
 	}

@@ -34,6 +34,29 @@ func TestHandler_SleepAndWakeStack(t *testing.T) {
 	assert.ErrorContains(t, h.WakeStack(t.Context(), "m1", "web", "run", "", nil), "no such container")
 }
 
+// TestHandler_ARequestEndsWithItsRunnersConnection: the answer comes over the connection that took the request, so once that is
+// gone a sleeping copy's visitor would otherwise wait out the whole limit.
+func TestHandler_ARequestEndsWithItsRunnersConnection(t *testing.T) {
+	exec := &fakeExecutor{sleepGate: make(chan struct{})}
+	h := connectLogsRunner(t, exec)
+	t.Cleanup(func() { close(exec.sleepGate) })
+	c := h.connOnMachine("m1")
+	c.version = "v9.0.0"
+	woken := make(chan error, 1)
+	go func() { woken <- h.WakeStack(t.Context(), "m1", "web", "run", "", nil) }()
+	eventually(t, 3*time.Second, func() bool { h.replyMu.Lock(); defer h.replyMu.Unlock(); return len(h.replyWaiters) == 1 })
+
+	require.NoError(t, c.ws.CloseNow())
+
+	select {
+	case err := <-woken:
+		require.ErrorIs(t, err, apperrs.ErrConflict)
+		assert.ErrorContains(t, err, "the runner on m1 disconnected before it answered")
+	case <-time.After(3 * time.Second):
+		t.Fatal("still waiting for a connection that is gone")
+	}
+}
+
 // TestClient_SleepIsTakenInTurnWithTheStacksDeploys: a stop that finds a deploy of its stack is refused, since that deploy
 // leaves the stack awake, and a deploy that finds a stop waits for it, or its new container would be the one stopped.
 func TestClient_SleepIsTakenInTurnWithTheStacksDeploys(t *testing.T) {
