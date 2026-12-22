@@ -26,7 +26,7 @@ interface InterviewTemplateFormProps {
 }
 
 export const InterviewTemplateForm = ({ template, canWrite }: InterviewTemplateFormProps) => {
-  const { text: body, setText: setBody, dirty, discard, onSaved } = useDraftText(template.body);
+  const { text: body, setText: setBody, dirty, discard, settle } = useDraftText(template.body);
   const [view, setView] = useState<"questions" | "markdown">("questions");
   const saveTemplate = useSaveInterviewTemplate();
   const [saved, flash] = useFlash();
@@ -37,14 +37,14 @@ export const InterviewTemplateForm = ({ template, canWrite }: InterviewTemplateF
     edited: template.edited,
     description: INTERVIEW_TEMPLATE_CARD.description,
     clonePermission: "memories:template",
-    onReset: discard,
+    onReset: () => settle(body),
   });
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     saveTemplate.mutate({ workspaceId: template.workspace_id, body }, {
       onSuccess: () => {
-        onSaved(body);
+        settle(body);
         flash();
       },
     });

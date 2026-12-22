@@ -34,10 +34,10 @@ export const StatusIncidentList = ({ projectId, incidents }: StatusIncidentListP
 const IncidentRow = ({ projectId, incident }: { projectId: string; incident: StatusIncident }) => {
   const save = useSaveIncidentSummary(projectId);
   const live = useActionState({ permission: "stacks:publish", projectId }).state === "live";
-  const { text: summary, setText: setSummary, onSaved } = useDraftText(incident.written ? incident.summary : "");
+  const { text: summary, setText: setSummary, settle } = useDraftText(incident.written ? incident.summary : "");
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    save.mutate({ id: incident.id, summary }, { onSuccess: () => onSaved(summary) });
+    save.mutate({ id: incident.id, summary }, { onSuccess: () => settle(summary) });
   };
   return (
     <li className="space-y-2 py-3">

@@ -18,15 +18,23 @@ it("follows the stored text until someone types, then keeps what they typed what
   expect(result.current).toMatchObject({ text: "renamed again", dirty: false });
 });
 
-it("lets go of the typed text once it is saved, but not of what was typed after the save left", () => {
+it("shows the saved text until the stored value has caught up, then follows the stored one again", () => {
+  const { result, rerender } = edit("old");
+  act(() => result.current.setText("mine"));
+  act(() => result.current.settle("mine"));
+  expect(result.current.text).toBe("mine");
+
+  rerender({ stored: "mine" });
+  expect(result.current).toMatchObject({ text: "mine", dirty: false });
+  rerender({ stored: "old" });
+  expect(result.current).toMatchObject({ text: "old", dirty: false });
+});
+
+it("keeps what was typed after the save left", () => {
   const { result, rerender } = edit("old");
   act(() => result.current.setText("mine"));
   act(() => result.current.setText("mine, longer"));
-  act(() => result.current.onSaved("mine"));
-  expect(result.current.text).toBe("mine, longer");
-
-  act(() => result.current.onSaved("mine, longer"));
-  rerender({ stored: "mine, longer" });
-  rerender({ stored: "theirs" });
-  expect(result.current).toMatchObject({ text: "theirs", dirty: false });
+  act(() => result.current.settle("mine"));
+  rerender({ stored: "mine" });
+  expect(result.current).toMatchObject({ text: "mine, longer", dirty: true });
 });

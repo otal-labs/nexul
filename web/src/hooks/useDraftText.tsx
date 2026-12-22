@@ -1,14 +1,20 @@
 import { useState } from "react";
 
+// `replaces` is set once the text is saved: what was stored when the save left.
+type Draft = { text: string; replaces?: string };
+
 // Text edited over a stored value: the field shows what is stored, anyone's change included, until this person types.
 export const useDraftText = (stored: string) => {
-  const [typed, setTyped] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  // Only once the refetch has landed: letting go on the save's answer showed the old text for a moment.
+  if (draft?.replaces !== undefined && draft.replaces !== stored) setDraft(null);
+  const text = draft?.text ?? stored;
   return {
-    text: typed ?? stored,
-    setText: (text: string) => setTyped(text),
-    dirty: typed !== null && typed !== stored,
-    discard: () => setTyped(null),
-    // Keeps what was typed after the save left.
-    onSaved: (sent: string) => setTyped((now) => (now === sent ? null : now)),
+    text,
+    setText: (next: string) => setDraft({ text: next }),
+    dirty: text !== stored,
+    discard: () => setDraft(null),
+    // For a save or a reset that landed; keeps what was typed after it left.
+    settle: (sent: string) => setDraft((now) => (now?.text === sent ? { text: sent, replaces: stored } : now)),
   };
 };

@@ -17,7 +17,7 @@ interface MentionChipLayoutSectionProps {
 const FORM_ID = "mention-chip-form";
 
 export const MentionChipLayoutSection = ({ workspace }: MentionChipLayoutSectionProps) => {
-  const { text: template, setText: setTemplate, dirty, discard, onSaved } = useDraftText(workspace.mention_chip_template);
+  const { text: template, setText: setTemplate, dirty, discard, settle } = useDraftText(workspace.mention_chip_template);
   const updateTemplate = useUpdateMentionChipTemplate();
   const [saved, flash] = useFlash();
   const head = useWorkspaceTemplateHead({
@@ -27,13 +27,13 @@ export const MentionChipLayoutSection = ({ workspace }: MentionChipLayoutSection
     edited: workspace.mention_chip_template_edited,
     description: "What a ticket mention shows in chat and docs.",
     clonePermission: "workspaces:write",
-    onReset: discard,
+    onReset: () => settle(template),
   });
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     await updateTemplate.mutateAsync({ id: workspace.id, template });
-    onSaved(template);
+    settle(template);
     flash();
   };
 

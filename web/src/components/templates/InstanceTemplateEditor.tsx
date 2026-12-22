@@ -13,7 +13,7 @@ interface InstanceTemplateEditorProps {
 }
 
 export const InstanceTemplateEditor = ({ template, onSaved }: InstanceTemplateEditorProps) => {
-  const { text: body, setText: setBody, dirty, discard, onSaved: settle } = useDraftText(template.body);
+  const { text: body, setText: setBody, dirty, settle } = useDraftText(template.body);
   const save = useSaveInstanceTemplate();
   const reset = useResetInstanceTemplate();
   const openClone = useCloneTemplateDialog();
@@ -26,7 +26,7 @@ export const InstanceTemplateEditor = ({ template, onSaved }: InstanceTemplateEd
       message: `The instance's ${name} template goes back to the text Nexul ships with.`,
       confirmLabel: "Reset",
     });
-    if (ok) reset.mutate({ kind, key }, { onSuccess: discard });
+    if (ok) reset.mutate({ kind, key }, { onSuccess: () => settle(body) });
   };
 
   return (
