@@ -13,6 +13,10 @@ func JSONToMarkdown(body string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return docToMarkdown(doc)
+}
+
+func docToMarkdown(doc *Doc) (string, error) {
 	var blocks []string
 	for _, n := range upgradeChecklists(doc.Content) {
 		rendered, err := renderBlock(n)
