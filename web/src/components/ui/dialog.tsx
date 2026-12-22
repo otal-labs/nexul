@@ -2,16 +2,10 @@ import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { createContext, useContext, useState } from "react";
 
+import { focusWhenLive, homeOf } from "@/lib/keepFocus";
 import { cn } from "@/lib/utils";
 
 const OpenerContext = createContext<HTMLElement | null>(null);
-
-// What had focus, or the trigger of the menu or popover it is in: that is gone by the time the dialog closes.
-const openerOf = (from: Element | null): HTMLElement | null => {
-  const floating = from?.closest("[data-radix-popper-content-wrapper]")?.querySelector("[id]");
-  if (floating) return openerOf(document.querySelector(`[aria-controls="${CSS.escape(floating.id)}"]`));
-  return from instanceof HTMLElement && from !== document.body ? from : null;
-};
 
 // Radix hands focus back only to a DialogTrigger, and a dialog opened by state has none. The opener is read while
 // rendering, since a menu whose item opens a dialog leaves the page in that same commit.
@@ -20,7 +14,7 @@ function Dialog({ open, ...props }: React.ComponentProps<typeof DialogPrimitive.
   const [opener, setOpener] = useState<HTMLElement | null>(null);
   if (open !== undefined && open !== wasOpen) {
     setWasOpen(open);
-    if (open) setOpener(openerOf(document.activeElement));
+    if (open) setOpener(homeOf(document.activeElement));
   }
   return (
     <OpenerContext value={opener}>
@@ -83,7 +77,7 @@ function DialogContent({
           onCloseAutoFocus?.(event);
           if (event.defaultPrevented || !opener?.isConnected) return;
           event.preventDefault();
-          opener.focus();
+          focusWhenLive(opener);
         }}
         {...props}
       >

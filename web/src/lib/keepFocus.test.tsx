@@ -1,8 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { keepFocusWhileBusy } from "@/lib/keepFocus";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { focusWhenLive, keepFocusWhileBusy } from "@/lib/keepFocus";
 
 const Row = ({ busy }: { busy: boolean }) => (
   <>
@@ -10,6 +12,28 @@ const Row = ({ busy }: { busy: boolean }) => (
     <button>Deploy</button>
   </>
 );
+
+// Busy for a moment after each pick, as a setting saved on its pick is.
+const RolePicker = () => {
+  const [role, setRole] = useState("none");
+  const [busy, setBusy] = useState(false);
+  const pick = (next: string) => {
+    setRole(next);
+    setBusy(true);
+    setTimeout(() => setBusy(false), 100);
+  };
+  return (
+    <Select value={role} onValueChange={pick} disabled={busy}>
+      <SelectTrigger>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="none">Nobody</SelectItem>
+        <SelectItem value="watch">Night watch</SelectItem>
+      </SelectContent>
+    </Select>
+  );
+};
 
 describe("keepFocusWhileBusy", () => {
   beforeAll(() => keepFocusWhileBusy());
@@ -45,5 +69,25 @@ describe("keepFocusWhileBusy", () => {
     done();
     await new Promise((resolve) => setTimeout(resolve));
     expect(document.body).toHaveFocus();
+  });
+
+  it("gives a select its focus back when its pick went busy as the list closed", async () => {
+    const user = userEvent.setup();
+    render(<RolePicker />);
+    screen.getByRole("combobox").focus();
+    await user.keyboard("{Enter}");
+    (await screen.findByRole("option", { name: "Night watch" })).focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByRole("combobox")).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole("combobox")).toHaveFocus());
+  });
+
+  it("waits for a busy button a closing dialog hands focus to", async () => {
+    const { rerender } = render(<Row busy />);
+    const button = screen.getByRole("button", { name: "Acknowledge" });
+    focusWhenLive(button);
+    expect(button).not.toHaveFocus();
+    rerender(<Row busy={false} />);
+    await waitFor(() => expect(button).toHaveFocus());
   });
 });
