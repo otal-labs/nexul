@@ -638,6 +638,18 @@ func TestCheck_NamesWhatTheKeyCannotDo_AndStoresNothing(t *testing.T) {
 	}
 }
 
+func TestCheck_AnAddressTheGuardRefuses_NamesTheRuleAndNotTheAddress(t *testing.T) {
+	_, patch := newBucket(t)
+	patch.Endpoint = ptr("https://169.254.0.1")
+	in := newInstance(t)
+	for _, check := range []string{backups.CheckList, backups.CheckWrite, backups.CheckRead, backups.CheckDelete} {
+		_, err := in.svc.Check(t.Context(), check, patch)
+		require.ErrorIs(t, err, apperrs.ErrInvalid, check)
+		require.ErrorContains(t, err, "the storage's address is link-local", check)
+		assert.NotContains(t, err.Error(), "169.254", check)
+	}
+}
+
 func TestCheck_Refused(t *testing.T) {
 	_, patch := newBucket(t)
 	_, err := newInstance(t).svc.Check(t.Context(), "everything", patch)

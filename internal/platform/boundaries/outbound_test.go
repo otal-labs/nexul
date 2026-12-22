@@ -124,6 +124,8 @@ func f() { _ = &http.Transport{DialContext: d.DialContext} }`, true},
 		{"new transport", `func f() { _ = new(http.Transport) }`, true},
 		{"a reverse proxy", `func f() { _ = &httputil.ReverseProxy{} }`, true},
 		{"the log exporter's own client", `func f() { _, _ = otlploghttp.New(nil) }`, true},
+		{"a bucket client on its own transport", `func f() { _, _ = minio.New("example.com", &minio.Options{Secure: true}) }`, true},
+		{"a bucket client given a transport", `func f() { _, _ = minio.New("example.com", &minio.Options{Transport: tr}) }`, false},
 		{"the first of two inits", `func init() { _, _ = net.Dial("tcp", "example.com:25") }
 func init() {}`, true},
 		{"a client someone else made", `type T struct{ c *http.Client }`, false},
@@ -280,12 +282,24 @@ func dialsByItself(x *ast.SelectorExpr) bool {
 // isClient reports a client or a transport by value, whose zero value dials by itself; a pointer to one was made elsewhere.
 func isClient(t ast.Expr) bool { return named(t, "http", "Client") || named(t, "http", "Transport") }
 
-// outboundCall reports new(http.Client) and a library's NewClient(nil), which falls back to its own default client.
+// outboundCall reports new(http.Client), a library's NewClient(nil), which falls back to its own default client, and a
+// minio.New whose options set no transport, which does the same.
 func outboundCall(x *ast.CallExpr) bool {
 	fn, isIdent := x.Fun.(*ast.Ident)
 	sel, isSel := x.Fun.(*ast.SelectorExpr)
 	return isIdent && fn.Name == "new" && len(x.Args) == 1 && isClient(x.Args[0]) ||
-		isSel && sel.Sel.Name == "NewClient" && len(x.Args) == 1 && isNil(x.Args[0])
+		isSel && sel.Sel.Name == "NewClient" && len(x.Args) == 1 && isNil(x.Args[0]) ||
+		named(x.Fun, "minio", "New") && !setsTransport(x.Args)
+}
+
+func setsTransport(args []ast.Expr) bool {
+	return slices.ContainsFunc(args, func(arg ast.Expr) bool {
+		if ptr, ok := arg.(*ast.UnaryExpr); ok {
+			arg = ptr.X
+		}
+		lit, ok := arg.(*ast.CompositeLit)
+		return ok && litField(lit, "Transport") != nil
+	})
 }
 
 // dialsThroughNetguard reports an expression rooted at a call into netguard, or at a name assigned from one.
