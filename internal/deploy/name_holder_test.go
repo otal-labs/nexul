@@ -12,6 +12,7 @@ import (
 
 func TestService_HolderOf_SaysWhetherTheStackHasDeployedAndWhatRuns(t *testing.T) {
 	repo, stacks, containers := newFakeRepo(), newFakeStackRepo(), newFakeContainerRepo()
+	stacks.containers = containers
 	s := NewService(repo, stacks, containers, nil)
 	_, err := s.HolderOf(t.Context(), "api", "host1")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)

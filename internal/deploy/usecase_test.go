@@ -49,6 +49,7 @@ func newTestService(repo *fakeRepo) *Service {
 }
 
 func newTestServiceWith(repo *fakeRepo, stacks *fakeStackRepo, containers *fakeContainerRepo, projects *fakeProjects) *Service {
+	stacks.containers = containers
 	s := NewService(repo, stacks, containers, projects)
 	s.SetGate(allowGate{})
 	s.now = func() time.Time { return time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC) }

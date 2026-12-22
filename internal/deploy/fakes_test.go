@@ -311,14 +311,16 @@ func (f *fakeRepo) ListLogTail(_ context.Context, id string, limit int) ([]LogLi
 
 // fakeStackRepo is an in-memory deploy.StackRepo for use-case tests.
 type fakeStackRepo struct {
-	mu        sync.Mutex
-	stored    map[string]*Stack
-	createErr error
-	getErr    error
-	updateErr error
-	deleteErr error
-	listErr   error
-	outbox    []eventbus.OutboxEvent
+	mu     sync.Mutex
+	stored map[string]*Stack
+	// containers is where CreateWith puts a stack's containers.
+	containers *fakeContainerRepo
+	createErr  error
+	getErr     error
+	updateErr  error
+	deleteErr  error
+	listErr    error
+	outbox     []eventbus.OutboxEvent
 }
 
 func newFakeStackRepo() *fakeStackRepo {
@@ -337,6 +339,18 @@ func (f *fakeStackRepo) Create(_ context.Context, stack *Stack, evts ...eventbus
 	cp := *stack
 	f.stored[stack.ID] = &cp
 	f.outbox = append(f.outbox, evts...)
+	return nil
+}
+
+func (f *fakeStackRepo) CreateWith(ctx context.Context, stack *Stack, containers []Container, evts ...eventbus.OutboxEvent) error {
+	if err := f.Create(ctx, stack, evts...); err != nil {
+		return err
+	}
+	for _, c := range containers {
+		if err := f.containers.Create(ctx, &c); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

@@ -501,3 +501,24 @@ func TestIntegration_RollbackOfABuiltStackBuildsTheCommitAgain(t *testing.T) {
 		})
 	}
 }
+
+// TestCreateStack_ItsServicesComeWithItOrNothingDoes: a server stopped between the two left a stack without its services,
+// whose name was then taken.
+func TestCreateStack_ItsServicesComeWithItOrNothingDoes(t *testing.T) {
+	db := migrated.DB(t)
+	store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
+	svc := newService(t, store)
+	seedStack(t, store)
+	_, err := db.Exec(`CREATE TRIGGER stop BEFORE INSERT ON services WHEN NEW.name = 'web' BEGIN SELECT RAISE(ABORT, 'stopped'); END`)
+	require.NoError(t, err)
+	create := func() error {
+		_, err := svc.CreateStack(t.Context(), deploy.Stack{ProjectID: "project-general", Name: "shop", Machine: "10.0.0.1:22", Strategy: deploy.StrategyCompose},
+			map[string]deploy.Declared{"db": {}, "web": {}})
+		return err
+	}
+	require.Error(t, create())
+	assert.Zero(t, countTopic(t, store, deploy.TopicStackCreated))
+	_, err = db.Exec(`DROP TRIGGER stop`)
+	require.NoError(t, err)
+	require.NoError(t, create(), "nothing of the first try holds its name")
+}

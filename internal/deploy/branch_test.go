@@ -136,6 +136,7 @@ func newBranchTestService() (*Service, *fakeStackRepo, *fakeRepo) {
 	projects := newFakeProjects()
 	projects.exists["proj-1"] = true
 	projects.repos["proj-1"] = []string{"acme/api"}
+	stacks.containers = containers
 	s := NewService(deploys, stacks, containers, projects)
 	s.now = func() time.Time { return time.Date(2026, 8, 27, 12, 0, 0, 0, time.UTC) }
 	return s, stacks, deploys
