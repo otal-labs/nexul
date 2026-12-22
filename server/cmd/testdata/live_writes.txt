@@ -260,7 +260,7 @@ DELETE /api/memories/interview-drafts/{id} live interview_draft.dismissed
 POST /api/memories/interview-sources live interview_source.added
 DELETE /api/memories/interview-sources/{id} live interview_source.removed
 PATCH /api/memories/interview-sources/{id} live interview_source.changed
-PUT /api/memories/interview-template gap an open settings page keeps the old values
+PUT /api/memories/interview-template live interview_template.updated
 POST /api/memories/proposals live memory.proposed
 DELETE /api/memories/proposals/{id} live memory_proposal.dismissed
 POST /api/memories/proposals/{id}/accept live memory.created memory_proposal.accepted

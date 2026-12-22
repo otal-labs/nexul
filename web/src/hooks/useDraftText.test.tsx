@@ -38,3 +38,18 @@ it("keeps what was typed after the save left", () => {
   rerender({ stored: "mine" });
   expect(result.current).toMatchObject({ text: "mine, longer", dirty: true });
 });
+
+it("says when someone else saved under the typing, and never for this person's own save", () => {
+  const { result, rerender } = edit("old");
+  act(() => result.current.setText("mine"));
+  act(() => result.current.setText("mine, longer"));
+  act(() => result.current.settle("mine"));
+  expect(result.current.behind).toBe(false);
+  rerender({ stored: "mine" });
+  expect(result.current.behind).toBe(false);
+
+  rerender({ stored: "theirs" });
+  expect(result.current).toMatchObject({ text: "mine, longer", behind: true });
+  act(() => result.current.discard());
+  expect(result.current).toMatchObject({ text: "theirs", behind: false });
+});

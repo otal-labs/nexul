@@ -245,6 +245,9 @@ export const memoryFollower: LiveFollower = {
   "memory.published": ({ memory }: { memory: MemoryPlace }, { client }) => refetchMemory(client, memory),
   "memory.review_changed": ({ project_id }: { project_id: string }, { client }) => refetch(client, [getMemoryReviewKey, project_id]),
   "memory.deleted": (memory: MemoryPlace, { client }) => refetchMemory(client, memory),
+  // A project's interview reads its workspace's template, and the frame names only the workspace.
+  "interview_template.updated": ({ workspace_id }: { workspace_id: string }, { client }) =>
+    Promise.all([refetch(client, [getInterviewTemplateKey, workspace_id]), client.invalidateQueries({ queryKey: [getInterviewTemplateKey, "project"] })]),
   ...followEach(["interview_answer.saved", "interview_answer.cleared"], ({ project_id }: { project_id: string }, { client }) =>
     refetch(client, [getInterviewAnswersKey, project_id]),
   ),

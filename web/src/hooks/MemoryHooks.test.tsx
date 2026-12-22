@@ -210,4 +210,11 @@ describe("the memory follower", () => {
     const keys = [["getMemories", "byProject", "p-1"], ["getInterviewAnswers", "p-1"], ["getMemories", "byWorkspace", "ws-1"], ["getMemories", "byProject", "p-2"], ["getMemories", "byWorkspace", "ws-2"]];
     expect(keys.map((key) => isStale(client, key))).toEqual([true, true, true, false, false]);
   });
+
+  it("rereads the workspace's interview template, and what its projects read of it, once someone saves it", async () => {
+    const keys = [["getInterviewTemplate", "ws-1"], ["getInterviewTemplate", "project", "p-1"], ["getInterviewTemplate", "ws-2"]];
+    const client = seeded(keys.map((key) => [key, {}]));
+    await followFrame(memoryFollower, "interview_template.updated", { workspace_id: "ws-1", author_id: "u-2", updated_at: "" }, client);
+    expect(keys.map((key) => isStale(client, key))).toEqual([true, true, false]);
+  });
 });
