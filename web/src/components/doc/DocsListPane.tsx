@@ -18,6 +18,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { useFetchDocFolders } from "@/hooks/DocFolderHooks";
 import { useDocRunStates } from "@/hooks/TrailHooks";
 import { useDocPins } from "@/hooks/useDocPins";
+import { useDocRowMenus } from "@/hooks/useDocRowActions";
 import { useNewDoc } from "@/hooks/useNewDoc";
 import { useDocArchiveStore } from "@/stores/docArchiveStore";
 import { useDocFolderStore } from "@/stores/docFolderStore";
@@ -51,6 +52,7 @@ export const DocsListPane = ({ docs, project, selectedId, search, onSearch }: Do
   const showArchived = useDocArchiveStore((s) => s.showArchived);
   const { pinnedIds } = useDocPins();
   const newDoc = useNewDoc(project);
+  const menuOf = useDocRowMenus(project.id);
   const { data: folders, error, isPending } = useFetchDocFolders(project.id);
   const openable = docs.filter((doc) => doc.can_open && doc.archived === showArchived);
   const query = search.trim().toLowerCase();
@@ -61,6 +63,7 @@ export const DocsListPane = ({ docs, project, selectedId, search, onSearch }: Do
   const token = projectToken(project);
   // Below 1024 the list is the whole page, so the docs a play holds lead it, wherever their folder is.
   const states = useDocRunStates(project.id, openable.map((doc) => doc.id));
+  const shared = { menuOf, runStates: new Map(openable.map((doc, i) => [doc.id, states[i]])) };
   const attention = overviewLists(openable, states).attention.map((item) => item.doc);
   const expandFolder = useDocFolderStore((s) => s.expand);
   const selectedFolderIds = folderChain(folders ?? [], docs.find((doc) => doc.id === selectedId)?.folder_id ?? "")
@@ -116,16 +119,16 @@ export const DocsListPane = ({ docs, project, selectedId, search, onSearch }: Do
           {groups && groups.folders.length === 0 && groups.pinned.length === 0 && searching && <ListPaneNoMatch onClear={() => onSearch("")} />}
           {groups && attention.length > 0 && !searching && (
             <div className="lg:hidden">
-              <DocGroupSection group={{ label: "Needs attention", docs: attention }} projectToken={token} selectedId={selectedId} />
+              <DocGroupSection group={{ label: "Needs attention", docs: attention }} projectToken={token} selectedId={selectedId} shared={shared} />
             </div>
           )}
           {groups && groups.pinned.length > 0 && (
             <div className="pb-2">
-              <DocGroupSection group={{ label: "Pinned", docs: groups.pinned }} projectToken={token} selectedId={selectedId} />
+              <DocGroupSection group={{ label: "Pinned", docs: groups.pinned }} projectToken={token} selectedId={selectedId} shared={shared} />
             </div>
           )}
           {groups && (!bare || searching || showArchived) && groups.folders.map((group) => (
-            <DocFolderSection key={group.folder.id} group={group} projectToken={token} selectedId={selectedId} forceOpen={searching} sortable={sortBy === "manual" && !searching} />
+            <DocFolderSection key={group.folder.id} group={group} projectToken={token} selectedId={selectedId} shared={shared} forceOpen={searching} sortable={sortBy === "manual" && !searching} />
           ))}
         </div>
       </DocDragContext>

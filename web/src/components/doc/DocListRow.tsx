@@ -1,15 +1,16 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { useReducedMotion } from "motion/react";
-import { useId } from "react";
+import { memo, useId } from "react";
+
+import type { TrailState } from "@nexul/client-core/trail";
 
 import type { DocDragItem } from "@/components/doc/docDrag";
 import { DocStateIcon } from "@/components/doc/DocStateIcon";
 import { formatShortAgo } from "@/components/doc/docTime";
 import { ListPaneRow } from "@/components/listpane/ListPaneRow";
 import { docQuery } from "@/hooks/DocHooks";
-import { useDocRunState } from "@/hooks/TrailHooks";
 import { useHoverPrefetch } from "@/hooks/useHoverPrefetch";
-import { useDocRowActions } from "@/hooks/useDocRowActions";
+import type { DocRowMenuOf } from "@/hooks/useDocRowActions";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
 import { EASE_OUT } from "@/lib/motion";
 import { useDocSortStore } from "@/stores/docSortStore";
@@ -21,15 +22,16 @@ interface DocListRowProps {
   doc: DocListItem;
   projectToken: string;
   selected: boolean;
+  menuOf: DocRowMenuOf;
+  runState: TrailState | undefined;
   /** Set on a folder's own rows, which the manual sort drags along the list; a pinned row is that doc listed twice. */
   listed?: boolean;
 }
 
-// One line: the state slot, the title, then the lock and the time the list is sorted by.
-export const DocListRow = ({ doc, projectToken, selected, listed = false }: DocListRowProps) => {
-  const menu = useDocRowActions(doc, selected);
+// One per doc, so it draws again only when something of its own changed. One line: the state slot, the title, then the lock and the time the list is sorted by.
+export const DocListRow = memo(({ doc, projectToken, selected, menuOf, runState, listed = false }: DocListRowProps) => {
+  const menu = menuOf(doc, selected);
   const wsPath = useWorkspacePath();
-  const runState = useDocRunState(doc.project_id, doc.id);
   const sortBy = useDocSortStore((s) => s.sortBy);
   const timeField = sortBy === "created_at" ? "created_at" : "updated_at";
   const reduced = useReducedMotion() ?? false;
@@ -61,4 +63,4 @@ export const DocListRow = ({ doc, projectToken, selected, listed = false }: DocL
       {...(menu.moveTo && { drag })}
     />
   );
-};
+});

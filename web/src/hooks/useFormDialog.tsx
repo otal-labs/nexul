@@ -13,7 +13,8 @@ const formConfirm = ContextAwareConfirmation.createConfirmation<FormDialogProps,
   0,
 );
 
-export const useFormDialog = () => ({
+// One object for good, so what is made from it can be kept between renders.
+const formDialog = {
   // The shell's types are fixed at createConfirmation time; per-call TFormValues is asserted for ergonomics.
   open: <TFormValues extends FieldValues>(
     props: FormDialogProps<TFormValues>,
@@ -21,4 +22,6 @@ export const useFormDialog = () => ({
     formConfirm(props as FormDialogProps<FieldValues>) as Promise<
       FormDialogResult<TFormValues>
     >,
-});
+};
+
+export const useFormDialog = () => formDialog;
