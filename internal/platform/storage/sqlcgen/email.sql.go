@@ -117,6 +117,28 @@ func (q *Queries) DeleteExpiredEmailReplyTokens(ctx context.Context, now int64) 
 	return err
 }
 
+const findTicketOfCutOffMail = `-- name: FindTicketOfCutOffMail :one
+SELECT t.id FROM tickets AS t
+WHERE t.reporter_kind = 'email' AND t.reporter_source = ?1 AND t.title = ?2 AND t.created_at >= ?3
+  AND NOT EXISTS (SELECT 1 FROM email_inbound AS e WHERE e.ticket_id = t.id)
+ORDER BY t.created_at LIMIT 1
+`
+
+type FindTicketOfCutOffMailParams struct {
+	Sender     string
+	Title      string
+	ReceivedAt int64
+}
+
+// The ticket of a claim that was cut off between the two writes: mailed by the same sender under the same title since, and no
+// claim names it.
+func (q *Queries) FindTicketOfCutOffMail(ctx context.Context, arg FindTicketOfCutOffMailParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, findTicketOfCutOffMail, arg.Sender, arg.Title, arg.ReceivedAt)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getEmailChannelClaim = `-- name: GetEmailChannelClaim :one
 SELECT posted_id, received_at FROM email_channel_inbound WHERE message_id = ? AND bot_id = ?
 `

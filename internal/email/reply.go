@@ -92,7 +92,7 @@ func (s *Service) reply(ctx context.Context, in Inbound, token string, raw []byt
 		return s.dropped(ctx, target.ProjectID, replyCapReason(capped))
 	}
 	if errors.Is(err, apperrs.ErrConflict) {
-		return Receipt{Outcome: OutcomeDuplicate, TicketID: filed}, nil
+		return s.receivedBefore(ctx, Receipt{Outcome: OutcomeDuplicate, TicketID: filed})
 	}
 	if err != nil {
 		return Receipt{}, err
@@ -105,7 +105,7 @@ func (s *Service) reply(ctx context.Context, in Inbound, token string, raw []byt
 		return s.dropped(ctx, target.ProjectID, "the person this reply address was mailed to can no longer open the ticket")
 	}
 	if err != nil {
-		return Receipt{}, errors.Join(err, s.cfg.Repo.Release(ctx, m.MessageID))
+		return Receipt{}, s.sendAgain(ctx, errors.Join(err, s.cfg.Repo.Release(ctx, m.MessageID)))
 	}
 	if err := s.cfg.Repo.Filed(ctx, m.MessageID, target.TicketID); err != nil {
 		return Receipt{}, err

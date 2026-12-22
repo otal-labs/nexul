@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	netmail "net/mail"
 	"strings"
+	"sync"
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -40,6 +41,8 @@ type Service struct {
 	cfg      Config
 	desk     Desk
 	channels Channels
+	// receiving holds the mails being filed now, by the hash of their text, each with a channel that closes when it ends.
+	receiving sync.Map
 }
 
 // NewService wires the email use-cases.

@@ -72,7 +72,7 @@ func (s *Service) postClaimed(ctx context.Context, ch Channel, m mail.Inbound) (
 		return s.channelDropped(ctx, ch.BotID, capped.Error())
 	}
 	if errors.Is(err, apperrs.ErrConflict) {
-		return Receipt{Outcome: OutcomeDuplicate, MessageID: posted}, nil
+		return s.receivedBefore(ctx, Receipt{Outcome: OutcomeDuplicate, MessageID: posted})
 	}
 	if err != nil {
 		return Receipt{}, err
@@ -85,7 +85,7 @@ func (s *Service) postClaimed(ctx context.Context, ch Channel, m mail.Inbound) (
 		return s.channelDropped(ctx, ch.BotID, "the person who made the address may no longer post in its channel")
 	}
 	if id == "" {
-		return Receipt{}, errors.Join(err, s.cfg.Repo.ReleaseChannel(ctx, m.MessageID, ch.BotID))
+		return Receipt{}, s.sendAgain(ctx, errors.Join(err, s.cfg.Repo.ReleaseChannel(ctx, m.MessageID, ch.BotID)))
 	}
 	if err != nil {
 		s.cfg.Logger.WarnContext(ctx, "mail posted without all its files", "bot_id", ch.BotID, "message_id", id, "error", err)

@@ -81,6 +81,14 @@ DELETE FROM email_project_addresses WHERE project_id = ?;
 -- name: GetEmailInboundClaim :one
 SELECT ticket_id, received_at FROM email_inbound WHERE message_id = ?;
 
+-- name: FindTicketOfCutOffMail :one
+-- The ticket of a claim that was cut off between the two writes: mailed by the same sender under the same title since, and no
+-- claim names it.
+SELECT t.id FROM tickets AS t
+WHERE t.reporter_kind = 'email' AND t.reporter_source = sqlc.arg(sender) AND t.title = sqlc.arg(title) AND t.created_at >= sqlc.arg(received_at)
+  AND NOT EXISTS (SELECT 1 FROM email_inbound AS e WHERE e.ticket_id = t.id)
+ORDER BY t.created_at LIMIT 1;
+
 -- name: CountEmailInboundRecent :one
 SELECT CAST(COALESCE(SUM(sender = sqlc.arg(sender)), 0) AS INTEGER) AS from_sender,
        CAST(COALESCE(SUM(project_id = sqlc.arg(project_id)), 0) AS INTEGER) AS to_project,

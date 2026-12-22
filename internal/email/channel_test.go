@@ -2,6 +2,7 @@ package email_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -118,6 +119,9 @@ func TestReceive_ToAChannel_PostsOnce_FencedAndCappedApartFromTicketMail(t *test
 	got, err = f.svc.Receive(ctx, signed(to, mailFrom("bob@example.com", "m2@example.com", "hi"), f.now, secret))
 	require.NoError(t, err)
 	assert.Contains(t, got.Reason, "may no longer post in its channel")
+	c.fail = errors.New("database is locked")
+	_, err = f.svc.Receive(ctx, signed(to, mailFrom("bob@example.com", "m2@example.com", "hi"), f.now, secret))
+	require.ErrorIs(t, err, apperrs.ErrRetryable, "a post that failed is asked for again")
 	c.fail = nil
 	got, err = f.svc.Receive(ctx, signed(to, mailFrom("bob@example.com", "m2@example.com", "hi"), f.now, secret))
 	require.NoError(t, err)

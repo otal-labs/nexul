@@ -103,7 +103,9 @@ type Claim struct {
 	MessageID string
 	ProjectID string
 	Sender    string
-	At        time.Time
+	// Title is the ticket's, which finds one a crash cut off from its claim.
+	Title string
+	At    time.Time
 }
 
 // Caps bound how much mail files tickets, counted from Since; a claim older than StaleBefore that filed nothing is taken

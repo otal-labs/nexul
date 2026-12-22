@@ -265,11 +265,31 @@ func (r *EmailRepo) SetProjectToken(ctx context.Context, projectID, token, by st
 	})
 }
 
+// takeStaleClaim ends a claim a crash cut off: it names the ticket that was written before the crash and returns its id,
+// or drops the claim so the mail is filed anew.
+func takeStaleClaim(ctx context.Context, q *sqlcgen.Queries, c email.Claim, receivedAt int64) (string, error) {
+	ticketID, err := q.FindTicketOfCutOffMail(ctx, sqlcgen.FindTicketOfCutOffMailParams{Sender: c.Sender, Title: c.Title, ReceivedAt: receivedAt})
+	if errors.Is(err, sql.ErrNoRows) {
+		if err := q.DeleteEmailInboundClaim(ctx, c.MessageID); err != nil {
+			return "", fmt.Errorf("take a stale claim: %w", err)
+		}
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("find the ticket of a cut off mail: %w", err)
+	}
+	if err := q.SetEmailInboundTicket(ctx, sqlcgen.SetEmailInboundTicketParams{TicketID: ticketID, MessageID: c.MessageID}); err != nil {
+		return "", fmt.Errorf("record filed mail: %w", err)
+	}
+	return ticketID, nil
+}
+
 // Claim records a mail for its project in one transaction: ErrConflict with the ticket it filed when its Message-ID
 // came before, ErrRateLimited when its sender, project or the instance is at the hourly cap. A claim that filed nothing
 // before caps.StaleBefore is a crash between the two writes, and is taken again.
 func (r *EmailRepo) Claim(ctx context.Context, c email.Claim, caps email.Caps) (string, error) {
 	var filed string
+	adopted := false
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		prior, err := q.GetEmailInboundClaim(ctx, c.MessageID)
@@ -281,8 +301,9 @@ func (r *EmailRepo) Claim(ctx context.Context, c email.Claim, caps email.Caps) (
 			return fmt.Errorf("%w: this mail was received before", apperrs.ErrConflict)
 		}
 		if err == nil {
-			if err := q.DeleteEmailInboundClaim(ctx, c.MessageID); err != nil {
-				return fmt.Errorf("take a stale claim: %w", err)
+			filed, err = takeStaleClaim(ctx, q, c, prior.ReceivedAt)
+			if adopted = filed != ""; err != nil || adopted {
+				return err
 			}
 		}
 		n, err := q.CountEmailInboundRecent(ctx, sqlcgen.CountEmailInboundRecentParams{Sender: c.Sender, ProjectID: c.ProjectID, Since: caps.Since.Unix()})
@@ -298,6 +319,9 @@ func (r *EmailRepo) Claim(ctx context.Context, c email.Claim, caps email.Caps) (
 		}
 		return nil
 	})
+	if err == nil && adopted {
+		return filed, fmt.Errorf("%w: this mail was filed before a crash", apperrs.ErrConflict)
+	}
 	return filed, err
 }
 
