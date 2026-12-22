@@ -375,3 +375,15 @@ func TestMerged_ADuplicate_RefusesAMoveOrATestResultUntilUnmerged(t *testing.T) 
 	_, err = f.svc.UpdateStatus(person(), f.dup.ID, "in_progress")
 	require.NoError(t, err, "un-merged, it moves like any ticket")
 }
+
+func TestMerge_SubTicketsUnderASubTicket_IsRefusedInOneSentence(t *testing.T) {
+	f := newMergeFixture(t)
+	epic, child := f.ticket(t, "epic").ID, f.ticket(t, "child").ID
+	for sub, parent := range map[string]string{f.keep.ID: epic, child: f.dup.ID} {
+		_, err := f.svc.SetParent(person(), sub, parent)
+		require.NoError(t, err)
+	}
+	_, err := f.svc.Merge(person(), f.dup.ID, f.keep.ID)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	require.Equal(t, 1, strings.Count(err.Error(), "merge ticket"), err.Error())
+}

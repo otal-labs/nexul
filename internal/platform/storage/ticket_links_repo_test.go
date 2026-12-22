@@ -381,6 +381,8 @@ func TestTicketLinks_AParentLinkIsRefusedInsideTheWriteWhenEitherEndIsNested(t *
 	far, err := svc.Create(ctx, "p-far", "Elsewhere", "", "", "")
 	require.NoError(t, err)
 	require.ErrorIs(t, parent(child, far.ID), apperrs.ErrInvalid, "a parent that has just moved to another project")
+	require.NoError(t, svc.Delete(ctx, far.ID))
+	require.ErrorIs(t, parent(child, far.ID), apperrs.ErrNotFound, "a parent that was deleted a moment ago")
 	require.NoError(t, parent(child, epic))
 	require.ErrorIs(t, parent(epic, child), apperrs.ErrConflict, "a cycle")
 	require.ErrorIs(t, parent(other, child), apperrs.ErrConflict, "a parent that is itself a sub-ticket")

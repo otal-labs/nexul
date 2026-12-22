@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -108,7 +109,7 @@ func (r *TicketsRepo) Merge(ctx context.Context, plan tickets.MergePlan, evts ..
 		}
 		for _, step := range steps {
 			if err := step(ctx, tx, q, plan, mv); err != nil {
-				return fmt.Errorf("merge ticket %s into %s: %w", plan.TicketID, plan.IntoID, err)
+				return err
 			}
 		}
 		moved, err := json.Marshal(mv)
@@ -364,13 +365,18 @@ func closeMerged(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, plan ticke
 	return err
 }
 
-// inOneProject refuses, inside the write, a pair one of which has just moved to another project.
+// inOneProject refuses, inside the write, a pair one of which has just moved to another project or been deleted.
 func inOneProject(ctx context.Context, q *sqlcgen.Queries, a, b string) error {
 	same, err := q.TicketsShareProject(ctx, sqlcgen.TicketsShareProjectParams{A: a, B: b})
-	if err == nil && same == 0 {
-		return fmt.Errorf("%w: the two tickets are not in one project; one may have just moved", apperrs.ErrInvalid)
+	if err != nil || same > 0 {
+		return err
 	}
-	return err
+	_, errA := ticketProject(ctx, q, a)
+	_, errB := ticketProject(ctx, q, b)
+	if gone := cmp.Or(errA, errB); gone != nil {
+		return gone
+	}
+	return fmt.Errorf("%w: the two tickets are not in one project; one may have just moved", apperrs.ErrInvalid)
 }
 
 func ticketProject(ctx context.Context, q *sqlcgen.Queries, id string) (string, error) {
