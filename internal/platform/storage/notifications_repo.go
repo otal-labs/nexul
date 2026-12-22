@@ -24,6 +24,22 @@ type NotificationsRepo struct {
 }
 
 // CreateMany enqueues the outbox events only if a row was newly inserted or an unread one lifted by a repeat.
+func (r *NotificationsRepo) CloseNotice(ctx context.Context, n *workspace.Notification, from workspace.Kind, evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		rows, err := r.q.WithTx(tx).CloseNewestNotification(ctx, sqlcgen.CloseNewestNotificationParams{
+			ID: n.ID, Kind: string(n.Kind), SubjectTitle: n.SubjectTitle, CreatedAt: n.CreatedAt.Unix(), FromKind: string(from), UserID: n.UserID,
+			SubjectType: string(n.SubjectType), SubjectID: n.SubjectID,
+		})
+		if err != nil {
+			return fmt.Errorf("close notification %s: %w", n.ID, err)
+		}
+		if rows == 0 {
+			return nil
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+}
+
 func (r *NotificationsRepo) CreateMany(ctx context.Context, ns []*workspace.Notification, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)

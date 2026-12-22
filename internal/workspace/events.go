@@ -235,6 +235,8 @@ type NotificationPushItem struct {
 	ID          string `json:"id"`
 	UserID      string `json:"user_id"`
 	WorkspaceID string `json:"workspace_id,omitempty"`
+	// Page is a page to whoever is on call, which a phone rings for at once.
+	Page bool `json:"page,omitempty"`
 }
 
 // ticketCreatedEvent is declared consumer-side so this package stays decoupled from tickets (ADR 0017).
@@ -302,6 +304,41 @@ type serviceOutageEvent struct {
 
 func (e serviceOutageEvent) stack() stackNotice {
 	return stackNotice{ID: e.StackID, WorkspaceID: e.WorkspaceID, ProjectID: e.ProjectID}
+}
+
+// onCallPagedEvent mirrors the deploy domain's stack.on_call_paged payload.
+type onCallPagedEvent struct {
+	WorkspaceID string   `json:"workspace_id"`
+	ProjectID   string   `json:"project_id"`
+	StackID     string   `json:"stack_id"`
+	StackName   string   `json:"stack_name"`
+	UserID      string   `json:"user_id"`
+	Services    []string `json:"services"`
+	Reason      string   `json:"reason"`
+	Page        int      `json:"page"`
+	Last        bool     `json:"last"`
+}
+
+// onCallOverEvent mirrors the deploy domain's stack.on_call_over payload.
+type onCallOverEvent struct {
+	WorkspaceID string `json:"workspace_id"`
+	ProjectID   string `json:"project_id"`
+	StackID     string `json:"stack_id"`
+	StackName   string `json:"stack_name"`
+	UserID      string `json:"user_id"`
+	Service     string `json:"service"`
+}
+
+// onCallAssignedEvent mirrors the deploy domain's stack.on_call_assigned payload.
+type onCallAssignedEvent struct {
+	WorkspaceID string `json:"workspace_id"`
+	ProjectID   string `json:"project_id"`
+	Role        string `json:"role"`
+	ActorID     string `json:"actor_id"`
+	People      []struct {
+		UserID   string    `json:"user_id"`
+		StartsAt time.Time `json:"starts_at"`
+	} `json:"people"`
 }
 
 // errorRateEvent mirrors the deploy domain's stack.error_rate_crossed and stack.error_rate_recovered payloads.
@@ -538,6 +575,21 @@ func HandleServiceStopped(ctx context.Context, svc *NotificationService, ev even
 // HandleServiceRecovered tells the stack's watchers the service has stayed up.
 func HandleServiceRecovered(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
 	return onEvent(ctx, ev, "stack id", func(e serviceOutageEvent) bool { return e.StackID != "" }, svc.onServiceRecovered)
+}
+
+// HandleOnCallPaged pages the person whose week it is.
+func HandleOnCallPaged(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "stack, user or services", func(e onCallPagedEvent) bool { return e.StackID != "" && e.UserID != "" && len(e.Services) > 0 }, svc.onOnCallPaged)
+}
+
+// HandleOnCallOver turns the page's notice into one saying the stack is back.
+func HandleOnCallOver(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "stack or user", func(e onCallOverEvent) bool { return e.StackID != "" && e.UserID != "" }, svc.onOnCallOver)
+}
+
+// HandleOnCallAssigned tells each person a role put on call when their first week is.
+func HandleOnCallAssigned(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "project", func(e onCallAssignedEvent) bool { return e.ProjectID != "" }, svc.onOnCallAssigned)
 }
 
 // HandleErrorRateCrossed tells the stack's watchers its 5xx share went over the rule.

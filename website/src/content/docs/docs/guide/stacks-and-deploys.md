@@ -168,6 +168,20 @@ With it on, the first crash of a service opens one ticket in the project, titled
 
 While that ticket is open, the next crash of the same service adds a comment to it instead of opening another, and so does the service coming back. A comment about a recovery does not close the ticket, because a crash that stopped is not a crash that was fixed. Once someone moves the ticket to a done stage, the next crash opens a fresh one. Each service has its own ticket. The comments appear in the ticket's thread, posted for the owner of the project's workspace.
 
+### On call
+
+A project can name who is woken when one of its services crashes. Open **Project settings → Services → On call** and pick a **role**: the people who hold it take a week each, from Monday 00:00 UTC, in the same turns as a role that owns a stack ([ownership](#ownership)). It is off until someone picks a role, and **Nobody** turns it off again. For people who only take turns, make a role that reads the project's stacks and nothing else.
+
+When a service goes down, the person whose week it is gets a page: a notice in their inbox and a push to each phone they are signed in on. It comes again every 5 minutes until someone acknowledges it, the service is back, or an hour has passed. Services of one stack that are down together are one page. An outage that began before the rotation was turned on pages nobody, and neither does a branch deployment.
+
+**Acknowledge** is on the notice in the web app's inbox and on the outage's page. The person who was paged can press it without permission to change the stack. It keeps the outage quiet for 30 minutes; one still open after that pages again. Agents and tokens can't acknowledge. The phone app shows the page and opens the stack, but has no Acknowledge button yet.
+
+Only someone who can open the stack is paged. When this week's person can't, the next one who can is. The card says who is on call now, or that nobody can be paged and why. The [calendar](/docs/guide/calendar/) shows who takes over each Monday, and agents read it with `project_get`. Picking the role needs permission to change the project's stacks, in the web app: an agent can't put people on call.
+
+A service that keeps crashing and coming back counts as one: its pages keep their five minutes and their hour, and an acknowledgement stays quiet across it, until the service has been up for half an hour. Another service of the stack going down pages again. Once everything that paged you is back, the notice changes to say it is over.
+
+Everyone in the role gets a notice when it goes on call for a project, and so does anyone given the role later. It says who did it and when their first week starts. You can't decline in Nexul: if the week doesn't suit you, ask whoever put you on call.
+
 ### Ownership
 
 A stack can say who its new crash, error-rate, check and [error tracking](/docs/guide/error-tracking/) tickets go to, so one of them doesn't wait for someone to read the stack and assign it. Under **Settings → Alerts → Ownership**, set any of:

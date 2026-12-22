@@ -180,7 +180,7 @@ export interface EventPayloads {
   "memory_proposal.dismissed": { "proposal_id": string; "workspace_id": string; "project_id": string; "ticket_id": string; "title": string; "memory_id"?: string; "author_id": string; "author_via"?: string; "at": string; };
   "notification.created": { "user_ids": string[]; "workspace_id": string; "project_id"?: string; };
   "notification.destination_changed": { "id": string; "workspace_id": string; "removed"?: boolean; };
-  "notification.push_requested": { "notifications": { "id": string; "user_id": string; "workspace_id"?: string; }[]; };
+  "notification.push_requested": { "notifications": { "id": string; "user_id": string; "workspace_id"?: string; "page"?: boolean; }[]; };
   "notification.read_changed": { "user_id": string; "members_only": boolean; };
   "notification.shipped_digest_changed": { "user_id": string; "on": boolean; };
   "passkey.added": { "user_id": string; "passkey_id": string; "name": string; };
@@ -245,6 +245,10 @@ export interface EventPayloads {
   "stack.job_failed": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "job_id": string; "job_name": string; "run_id": string; "service": string; "exit_code"?: number; "error"?: string; "started_at": string; "duration_ms": number; };
   "stack.job_succeeded": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "job_id": string; "job_name": string; "run_id": string; "service": string; "exit_code"?: number; "error"?: string; "started_at": string; "duration_ms": number; };
   "stack.jobs_changed": { "workspace_id": string; "project_id": string; "stack_id": string; };
+  "stack.on_call_assigned": { "workspace_id": string; "project_id": string; "role": string; "actor_id": string; "people": { "user_id": string; "starts_at": string; }[]; };
+  "stack.on_call_changed": { "project_id": string; "role_id": string; "actor_id": string; };
+  "stack.on_call_over": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "user_id": string; "service": string; };
+  "stack.on_call_paged": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "user_id": string; "services": string[]; "reason"?: string; "page": number; "last": boolean; };
   "stack.ownership_changed": { "project_id": string; "stack_id": string; };
   "stack.rule_failing": { "workspace_id": string; "project_id": string; "stack_id": string; "stack_name": string; "rule": "owner" | "runbook" | "health_check" | "crash_tickets" | "error_rate" | "status_page"; };
   "stack.runbooks_changed": { "project_id": string; "stack_id": string; };
@@ -551,6 +555,10 @@ export const TOPICS: Topic[] = [
   "stack.job_failed",
   "stack.job_succeeded",
   "stack.jobs_changed",
+  "stack.on_call_assigned",
+  "stack.on_call_changed",
+  "stack.on_call_over",
+  "stack.on_call_paged",
   "stack.ownership_changed",
   "stack.rule_failing",
   "stack.runbooks_changed",
@@ -790,7 +798,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "memory_proposal.dismissed": {"proposal_id":"fixture-proposal_id","workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","ticket_id":"fixture-ticket_id","title":"fixture-title","memory_id":"fixture-memory_id","author_id":"fixture-author_id","author_via":"fixture-author_via","at":"2026-01-01T00:00:00Z"},
   "notification.created": {"user_ids":["fixture-user_ids"],"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id"},
   "notification.destination_changed": {"id":"fixture-id","workspace_id":"fixture-workspace_id","removed":false},
-  "notification.push_requested": {"notifications":[{"id":"fixture-id","user_id":"fixture-user_id","workspace_id":"fixture-workspace_id"}]},
+  "notification.push_requested": {"notifications":[{"id":"fixture-id","user_id":"fixture-user_id","workspace_id":"fixture-workspace_id","page":false}]},
   "notification.read_changed": {"user_id":"fixture-user_id","members_only":false},
   "notification.shipped_digest_changed": {"user_id":"fixture-user_id","on":false},
   "passkey.added": {"user_id":"fixture-user_id","passkey_id":"fixture-passkey_id","name":"fixture-name"},
@@ -855,6 +863,10 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "stack.job_failed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","job_id":"fixture-job_id","job_name":"fixture-job_name","run_id":"fixture-run_id","service":"fixture-service","exit_code":1,"error":"fixture-error","started_at":"2026-01-01T00:00:00Z","duration_ms":1},
   "stack.job_succeeded": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","job_id":"fixture-job_id","job_name":"fixture-job_name","run_id":"fixture-run_id","service":"fixture-service","exit_code":1,"error":"fixture-error","started_at":"2026-01-01T00:00:00Z","duration_ms":1},
   "stack.jobs_changed": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id"},
+  "stack.on_call_assigned": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","role":"fixture-role","actor_id":"fixture-actor_id","people":[{"user_id":"fixture-user_id","starts_at":"2026-01-01T00:00:00Z"}]},
+  "stack.on_call_changed": {"project_id":"fixture-project_id","role_id":"fixture-role_id","actor_id":"fixture-actor_id"},
+  "stack.on_call_over": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","user_id":"fixture-user_id","service":"fixture-service"},
+  "stack.on_call_paged": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","user_id":"fixture-user_id","services":["fixture-services"],"reason":"fixture-reason","page":1,"last":false},
   "stack.ownership_changed": {"project_id":"fixture-project_id","stack_id":"fixture-stack_id"},
   "stack.rule_failing": {"workspace_id":"fixture-workspace_id","project_id":"fixture-project_id","stack_id":"fixture-stack_id","stack_name":"fixture-stack_name","rule":"owner"},
   "stack.runbooks_changed": {"project_id":"fixture-project_id","stack_id":"fixture-stack_id"},

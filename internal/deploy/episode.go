@@ -36,6 +36,7 @@ const (
 	LineLesson    = "lesson"
 	LineSent      = "sent"
 	LineAck       = "acknowledged"
+	LinePaged     = "paged"
 )
 
 // AckSilence is how long an acknowledgement holds an open episode's repeat notices back (ADR 0259).
@@ -145,6 +146,8 @@ type EpisodeTimeline struct {
 	Partial bool `json:"partial"`
 	// RetrospectiveDocID is the episode's retrospective, set only for a reader who may open that doc.
 	RetrospectiveDocID string `json:"retrospective_doc_id,omitempty"`
+	// PagedYou is that the episode's last on-call page went to the caller, who may acknowledge it without stacks:write.
+	PagedYou bool `json:"paged_you,omitempty"`
 }
 
 // EpisodeQuery names the sources one timeline page reads: Stack for the stack's deploys, runs and errors, TicketID for
@@ -227,7 +230,7 @@ func (s *Service) EpisodeTimeline(ctx context.Context, stackID, episodeID, befor
 	if !sight.stack && ticket == nil {
 		return nil, fmt.Errorf("%w: episode %s", apperrs.ErrNotFound, episodeID)
 	}
-	out := &EpisodeTimeline{Episode: ep, StackID: stack.ID, StackName: stack.Name, Ticket: ticket, Partial: !sight.stack || hiddenTicket}
+	out := &EpisodeTimeline{Episode: ep, StackID: stack.ID, StackName: stack.Name, Ticket: ticket, Partial: !sight.stack || hiddenTicket, PagedYou: sight.stack && wasPaged(ep, watcherID(ctx))}
 	if err := s.fillTimeline(ctx, out, sight, until, beforeAt, beforeKey); err != nil {
 		return nil, fmt.Errorf("read timeline of episode %s: %w", episodeID, err)
 	}
@@ -303,8 +306,8 @@ func (s *Service) holdAck(ep *Episode) {
 }
 
 // AcknowledgeEpisode records that the caller is on an open episode, holding its repeat notices back for AckSilence, and
-// returns its newest page. A second press while one holds changes nothing. It needs stacks:write and a person in the
-// web app: an agent that acknowledged would hide an outage from the people it pages (ADR 0259).
+// returns its newest page. A second press while one holds changes nothing. It needs stacks:write, or to be who was paged
+// for it, and a person in the web app: an agent that acknowledged would hide an outage from the people it pages (ADR 0259).
 func (s *Service) AcknowledgeEpisode(own identity.OwnDevice, stackID, episodeID string) (*EpisodeTimeline, error) {
 	ctx := own.Context()
 	actorID, ep, stack, err := s.ackTarget(ctx, stackID, episodeID)
@@ -348,7 +351,11 @@ func (s *Service) ackTarget(ctx context.Context, stackID, episodeID string) (str
 	if err != nil {
 		return "", nil, nil, err
 	}
-	if err := s.requireStack(ctx, stack, permissions.StacksWrite); err != nil {
+	needs := permissions.StacksWrite
+	if wasPaged(ep, actor.ID) {
+		needs = permissions.StacksRead
+	}
+	if err := s.requireStack(ctx, stack, needs); err != nil {
 		return "", nil, nil, err
 	}
 	if _, end := ep.span(); end != nil {
@@ -472,6 +479,10 @@ func episodePoints(ep *Episode) []EpisodeLine {
 		opened.Detail = fmt.Sprintf("worst window %s (%d of %d)", percentText(ep.ErrorRate.PeakPercent), ep.ErrorRate.Errors, ep.ErrorRate.Requests)
 	}
 	lines := []EpisodeLine{opened}
+	// One that carries the pages of the outage just before it shows only its own.
+	if o := ep.Outage; o != nil && o.PageCount > 0 && !o.PagedAt.Before(o.StartedAt) {
+		lines = append(lines, EpisodeLine{At: o.PagedAt, Kind: LinePaged, ID: ep.id(), Title: "Paged", Status: strconv.Itoa(o.PageCount), ActorID: o.PagedUserID, Key: "paged:" + ep.id()})
+	}
 	if a := ep.Acknowledged; a != nil {
 		lines = append(lines, EpisodeLine{At: a.At, Kind: LineAck, ID: ep.id(), Title: "Acknowledged", ActorID: a.By, Key: "acknowledged:" + ep.id()})
 	}

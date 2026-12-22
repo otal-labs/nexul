@@ -82,6 +82,23 @@ func (f *fakeNotifRepo) Reword(_ context.Context, userID string, kind Kind, subj
 	return nil
 }
 
+func (f *fakeNotifRepo) CloseNotice(_ context.Context, n *Notification, from Kind, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var newest *Notification
+	for _, have := range f.byUser[n.UserID] {
+		if (have.Kind == from || have.Kind == n.Kind) && have.SubjectType == n.SubjectType && have.SubjectID == n.SubjectID && (newest == nil || !have.CreatedAt.Before(newest.CreatedAt)) {
+			newest = have
+		}
+	}
+	if newest == nil || newest.Kind != from {
+		return nil
+	}
+	newest.ID, newest.Kind, newest.SubjectTitle, newest.Read = n.ID, n.Kind, n.SubjectTitle, false
+	f.outbox = append(f.outbox, evts...)
+	return nil
+}
+
 // create is a test-only convenience for seeding a single notification row outside of a fan-out.
 func (f *fakeNotifRepo) create(t *testing.T, n *Notification) {
 	t.Helper()

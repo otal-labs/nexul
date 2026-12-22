@@ -534,6 +534,8 @@ GET /api/projects/{id}/issue-sync legacy
 PUT /api/projects/{id}/issue-sync legacy
 GET /api/projects/{id}/mail-address legacy
 PUT /api/projects/{id}/mail-address legacy
+GET /api/projects/{id}/on-call tool project_get
+PUT /api/projects/{id}/on-call session SetOnCallRole takes identity.OwnDevice
 POST /api/projects/{id}/prefix tool project_update
 GET /api/projects/{id}/repos tool project_get
 POST /api/projects/{id}/repos tool project_update
@@ -619,6 +621,7 @@ DELETE /api/stacks/{id}/jobs/{job_id} tool stack_update
 PATCH /api/stacks/{id}/jobs/{job_id} tool stack_update
 GET /api/stacks/{id}/ownership tool stack_get
 PUT /api/stacks/{id}/ownership tool stack_update
+PUT /api/stacks/{id}/page-acknowledgement session AcknowledgePage takes identity.OwnDevice
 GET /api/stacks/{id}/requests tool stack_get
 POST /api/stacks/{id}/rollback tool stack_deploy
 DELETE /api/stacks/{id}/runbooks/{doc_id} tool stack_update
@@ -748,6 +751,7 @@ POST /api/workspaces/{workspaceID}/members/{userID}/view-as legacy
 PATCH /api/workspaces/{workspaceID}/mention-chip-template legacy
 GET /api/workspaces/{workspaceID}/notification-destinations tool notification_list
 POST /api/workspaces/{workspaceID}/notification-destinations session CreateDestination takes identity.OwnDevice
+GET /api/workspaces/{workspaceID}/on-call tool project_get
 GET /api/workspaces/{workspaceID}/people legacy
 GET /api/workspaces/{workspaceID}/plays tool play_list
 POST /api/workspaces/{workspaceID}/plays tool play_create

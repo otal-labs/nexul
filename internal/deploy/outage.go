@@ -61,6 +61,10 @@ type Outage struct {
 	OOM          bool       `json:"oom"`
 	RestartCount int        `json:"restart_count"`
 	EndedAt      *time.Time `json:"ended_at,omitempty"`
+	// PageCount is how many on-call pages it sent, PagedAt when the last one went and PagedUserID to whom (ADR 0390).
+	PageCount   int       `json:"-"`
+	PagedAt     time.Time `json:"-"`
+	PagedUserID string    `json:"-"`
 }
 
 // OutageEvent is the service.container_stopped and service.container_recovered payload. It carries no output lines:
@@ -350,7 +354,11 @@ func (s *Service) closeOutage(ctx context.Context, stack *Stack, open *Outage) e
 	if err != nil {
 		return err
 	}
-	if err := s.outages.Close(ctx, open.ID, end, evt); err != nil {
+	over, err := s.overEvents(ctx, stack, open)
+	if err != nil {
+		return err
+	}
+	if err := s.outages.Close(ctx, open.ID, end, append(over, evt)...); err != nil {
 		return fmt.Errorf("close outage %s: %w", open.ID, err)
 	}
 	return nil

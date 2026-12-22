@@ -522,7 +522,9 @@ its unread notice's mail back for half an hour. Once it recovers, its timeline i
 doc holding only what every reader of the doc may open, with sections left for a person to write. A stack's ownership gives its new crash and error tickets
 a developer: a rule for the crashed service or the error's path, then the repository's CODEOWNERS mapped through
 members' linked GitHub accounts only, then the stack's owner; it grants no access, and filing starts no auto play. An owner can
-be a role whose holders take a week each, and a CODEOWNERS team maps to one by a rule. A Catalog page lists every stack a person can read with its owner,
+be a role whose holders take a week each, and a CODEOWNERS team maps to one by a rule. A project can put such a role on
+call: a crash then pages whoever has the week, in the inbox and by push, until they acknowledge it. Escalation, swaps and
+SMS are later. A Catalog page lists every stack a person can read with its owner,
 repository, last deploy, health and a score on seven fixed rules (owner, runbook, health check, crash tickets, error-rate
 rule, backups, status page), each read from those records when asked; agents read the score from `stack_list`.
 A rule that starts failing sends an event, and a campaign files one

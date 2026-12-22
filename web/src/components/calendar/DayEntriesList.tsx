@@ -1,5 +1,6 @@
 import { DueTicketRow } from "@/components/calendar/DueTicketRow";
 import { MeetingEntryRow } from "@/components/calendar/MeetingEntryRow";
+import { OnCallRow } from "@/components/calendar/OnCallRow";
 import type { DayEntries } from "@/hooks/useCalendarEntries";
 import { cn } from "@/lib/utils";
 import { overlapsEarlier } from "@/utils/CalendarUtility";
@@ -15,6 +16,11 @@ export const DayEntriesList = ({ entries, detailed = false }: DayEntriesListProp
   const overlaps = detailed ? overlapsEarlier(live) : [];
   return (
     <ul className={cn(!detailed && "space-y-px")}>
+      {entries.onCall && (
+        <li className={cn(!detailed && "pb-px")}>
+          <OnCallRow shifts={entries.onCall} detailed={detailed} />
+        </li>
+      )}
       {entries.due.map((ticket) => (
         // A box gives a pixel of its line to the gap, so two stacked boxes never read as one doubled hairline.
         <li key={ticket.id} className={cn(!detailed && "pb-px")}>

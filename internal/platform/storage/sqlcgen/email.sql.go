@@ -475,6 +475,8 @@ SELECT n.id, n.kind, n.subject_type, n.subject_id, n.subject_title, n.created_at
          WHEN 'service.container_stopped' THEN (SELECT MAX(o.acknowledged_at) FROM service_outages o
            WHERE o.stack_id = n.subject_id AND o.ended_at IS NULL AND o.acknowledged_at > 0 AND o.started_at <= n.created_at
              AND substr(n.subject_title, 1, length(o.service) + 12) = o.service || ' crashed on ')
+         WHEN 'stack.on_call_paged' THEN (SELECT MAX(o.acknowledged_at) FROM service_outages o
+           WHERE o.stack_id = n.subject_id AND o.ended_at IS NULL AND o.acknowledged_at > 0 AND o.started_at <= n.created_at)
          WHEN 'stack.error_rate_crossed' THEN (SELECT e.acknowledged_at FROM error_rate_episodes e
            WHERE e.stack_id = n.subject_id AND e.ended_at IS NULL AND e.acknowledged_at > 0 AND e.started_at <= n.created_at)
        END, 0) AS INTEGER) AS acknowledged_at

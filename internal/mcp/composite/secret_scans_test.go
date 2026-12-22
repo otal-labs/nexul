@@ -54,7 +54,7 @@ func (f *fakeScans) Restore(_ context.Context, _, id string) (secretscan.Finding
 func TestProjectGet_SecretFindingsListsOneRepositorysNewest100(t *testing.T) {
 	f := newFixture(t)
 	scans := &fakeScans{}
-	tools := ProjectTools(f.projects, f.tickets, f.folders, f.syncs, nil, scans)
+	tools := ProjectTools(f.projects, f.tickets, f.folders, f.syncs, nil, scans, nil)
 
 	_, err := call(t, t.Context(), tools, "project_get", `{"id":"p-1","secret_findings":"app"}`)
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "a repository is owner/name")
@@ -72,7 +72,7 @@ func TestProjectGet_SecretFindingsListsOneRepositorysNewest100(t *testing.T) {
 // named in omitted, instead of refusing the whole project.
 func TestProjectGet_AReaderWithoutTheRepositoriesGetsTheProjectWithoutItsScans(t *testing.T) {
 	f := newFixture(t)
-	tools := ProjectTools(f.projects, f.tickets, f.folders, f.syncs, nil, &fakeScans{refused: true})
+	tools := ProjectTools(f.projects, f.tickets, f.folders, f.syncs, nil, &fakeScans{refused: true}, nil)
 	got, err := call(t, t.Context(), tools, "project_get", `{"id":"p-1"}`)
 	require.NoError(t, err)
 	d := got.(ProjectDetail)
@@ -83,7 +83,7 @@ func TestProjectGet_AReaderWithoutTheRepositoriesGetsTheProjectWithoutItsScans(t
 func TestProjectUpdate_SecretScanTurnsOnDismissesAndRestores(t *testing.T) {
 	f := newFixture(t)
 	scans := &fakeScans{}
-	tools := ProjectTools(f.projects, f.tickets, f.folders, f.syncs, nil, scans)
+	tools := ProjectTools(f.projects, f.tickets, f.folders, f.syncs, nil, scans, nil)
 
 	got, err := call(t, asUser(t.Context()), tools, "project_update",
 		`{"id":"p-1","secret_scan":{"repository":"acme/app","enabled":true,"dismiss":["f-1","f-2"],"reason":"a test fixture","restore":["f-3"]}}`)

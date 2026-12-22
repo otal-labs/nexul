@@ -454,6 +454,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	deploySvc.SetCatalog(store.Stacks)
 	deploySvc.SetCampaigns(store.Campaigns, campaignAccess{runbookAccess: runbookReach, plays: store.Plays, who: accessSvc})
 	deploySvc.SetOwnership(store.StackOwnership, ownershipPeople{users: userLookupGate{svc: authSvc}, access: accessSvc, repo: store.StackOwnership, projects: store.Projects, members: store.WorkspaceMembers, roles: store.Roles}, codeOwnersReader{git: gitRouter})
+	deploySvc.SetOnCall(store.OnCall)
 	computers.tokens = cloneTokens{repos: workspaceSvc, access: accessSvc, git: gitRouter}
 	docsSvc.SetMirror(store.Docs, docsMirrorTargets{checks: accessSvc, projects: store.Projects, members: workspaceMembersStore{members: store.WorkspaceMembers}}, docs.GitPusher{Remote: docsMirrorRemote(gitRouter)})
 	repoScanner := newRepositoryScanner(gitRouter, appConfigs)

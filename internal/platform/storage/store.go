@@ -42,6 +42,7 @@ type Store struct {
 	StackRunbooks         *StackRunbooksRepo
 	StackOwnership        *StackOwnershipRepo
 	Campaigns             *CampaignsRepo
+	OnCall                *OnCallRepo
 	Topology              *TopologyRepo
 	Runners               *RunnersRepo
 	Machines              *MachinesRepo
@@ -160,6 +161,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		StackRunbooks:         &StackRunbooksRepo{db: db, w: w, q: q},
 		StackOwnership:        &StackOwnershipRepo{db: db, w: w, q: q},
 		Campaigns:             &CampaignsRepo{db: db, w: w, q: q},
+		OnCall:                &OnCallRepo{db: db, w: w, q: q},
 		Topology:              &TopologyRepo{db: db, w: w, q: q},
 		Runners:               &RunnersRepo{db: db, w: w, q: q},
 		Machines:              &MachinesRepo{db: db, w: w, q: q},

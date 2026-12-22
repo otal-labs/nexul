@@ -39,6 +39,16 @@ WHERE id = (
   ORDER BY n.created_at DESC, n.id DESC LIMIT 1
 ) AND notifications.subject_title = sqlc.arg(from_title);
 
+-- name: CloseNewestNotification :execrows
+-- Turns the newest notice of from_kind on the subject into one of kind, unread and at the top again, unless it was turned
+-- already.
+UPDATE notifications SET id = sqlc.arg(id), kind = sqlc.arg(kind), subject_title = sqlc.arg(subject_title), created_at = sqlc.arg(created_at), read = 0, read_at = NULL
+WHERE notifications.kind = sqlc.arg(from_kind) AND notifications.id = (
+  SELECT n.id FROM notifications n
+  WHERE n.user_id = sqlc.arg(user_id) AND n.kind IN (sqlc.arg(from_kind), sqlc.arg(kind)) AND n.subject_type = sqlc.arg(subject_type) AND n.subject_id = sqlc.arg(subject_id)
+  ORDER BY n.created_at DESC, n.id DESC LIMIT 1
+);
+
 -- name: MarkNotificationUnread :execrows
 -- Clearing read_at takes the row out of the read-retention sweep until it is read again.
 UPDATE notifications SET read = 0, read_at = NULL WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);

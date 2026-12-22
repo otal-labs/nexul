@@ -1,0 +1,100 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+
+	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
+)
+
+var _ deploy.OnCallRepo = (*OnCallRepo)(nil)
+
+// OnCallRepo backs deploy.OnCallRepo: projects' rotations, and the pages counted on service_outages.
+type OnCallRepo struct {
+	db *sql.DB
+	w  *Serializer
+	q  *sqlcgen.Queries
+}
+
+func (r *OnCallRepo) Rotation(ctx context.Context, projectID string) (deploy.Rotation, error) {
+	row, err := r.q.GetOnCallRotation(ctx, projectID)
+	if err != nil {
+		return deploy.Rotation{}, fmt.Errorf("get the rotation of project %s: %w", projectID, notFoundIfNoRows(err))
+	}
+	return deploy.Rotation{ProjectID: row.ProjectID, RoleID: row.RoleID}, nil
+}
+
+func (r *OnCallRepo) Rotations(ctx context.Context, workspaceID string) ([]deploy.Rotation, error) {
+	rows, err := r.q.ListOnCallRotations(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list the rotations of workspace %s: %w", workspaceID, err)
+	}
+	out := make([]deploy.Rotation, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, deploy.Rotation{ProjectID: row.ProjectID, RoleID: row.RoleID})
+	}
+	return out, nil
+}
+
+func (r *OnCallRepo) SetRotation(ctx context.Context, rot deploy.Rotation, by string, at time.Time, evt eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		if rot.RoleID == "" {
+			if err := q.DeleteOnCallRotation(ctx, rot.ProjectID); err != nil {
+				return err
+			}
+			return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
+		}
+		err := q.SetOnCallRotation(ctx, sqlcgen.SetOnCallRotationParams{ProjectID: rot.ProjectID, RoleID: rot.RoleID, SetBy: by, Since: at.Unix()})
+		if err != nil {
+			return classifyWriteErr(err)
+		}
+		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
+	})
+}
+
+func (r *OnCallRepo) Pageable(ctx context.Context, limit int, recent time.Time) ([]deploy.PageableOutage, error) {
+	rows, err := r.q.ListPageableOutages(ctx, sqlcgen.ListPageableOutagesParams{MaxPages: int64(limit), Recent: sql.NullInt64{Int64: recent.Unix(), Valid: true}})
+	if err != nil {
+		return nil, fmt.Errorf("list the outages to page for: %w", err)
+	}
+	out := make([]deploy.PageableOutage, 0, len(rows))
+	for _, row := range rows {
+		o := deploy.PageableOutage{Outage: *toOutage(row.ServiceOutage), StackName: row.StackName, ProjectID: row.ProjectID, WorkspaceID: row.WorkspaceID, RoleID: row.RoleID}
+		if row.AckedAt > 0 {
+			o.AckedAt = time.Unix(row.AckedAt, 0).UTC()
+		}
+		if row.StackPagedAt > 0 {
+			o.StackPagedAt = time.Unix(row.StackPagedAt, 0).UTC()
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+func (r *OnCallRepo) MarkPaged(ctx context.Context, outages []deploy.PageableOutage, userID string, at, recent time.Time, evt eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		marked := int64(0)
+		for _, o := range outages {
+			n, err := r.q.WithTx(tx).MarkOutagePaged(ctx, sqlcgen.MarkOutagePagedParams{At: at.Unix(), UserID: userID, ID: o.ID, Recent: recent.Unix()})
+			if err != nil {
+				return fmt.Errorf("mark outage %s paged: %w", o.ID, err)
+			}
+			marked += n
+		}
+		if marked == 0 {
+			return nil
+		}
+		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
+	})
+}
+
+func (r *OnCallRepo) Announce(ctx context.Context, evt eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		return insertOutboxRows(ctx, tx, []eventbus.OutboxEvent{evt})
+	})
+}

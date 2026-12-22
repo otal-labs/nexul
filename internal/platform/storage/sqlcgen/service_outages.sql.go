@@ -28,8 +28,12 @@ func (q *Queries) CloseOutage(ctx context.Context, arg CloseOutageParams) (int64
 }
 
 const createOutage = `-- name: CreateOutage :exec
-INSERT INTO service_outages (id, stack_id, service, container, started_at, exit_code, oom, restart_count)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO service_outages (id, stack_id, service, container, started_at, exit_code, oom, restart_count, page_count, paged_at, paged_user_id)
+SELECT ?1, ?2, ?3, ?4, CAST(?5 AS INTEGER), ?6, ?7, ?8,
+    COALESCE(p.page_count, 0), COALESCE(p.paged_at, 0), COALESCE(p.paged_user_id, '')
+FROM (SELECT 1) AS one LEFT JOIN service_outages AS p ON p.id = (SELECT b.id FROM service_outages AS b
+    WHERE b.stack_id = ?2 AND b.service = ?3 AND b.ended_at >= CAST(?5 AS INTEGER) - 1800
+    ORDER BY b.ended_at DESC LIMIT 1)
 `
 
 type CreateOutageParams struct {
@@ -43,6 +47,8 @@ type CreateOutageParams struct {
 	RestartCount int64
 }
 
+// A service down again within half an hour of coming back goes on with the pages it had sent, so one that keeps crashing
+// pages like one outage (ADR 0390).
 func (q *Queries) CreateOutage(ctx context.Context, arg CreateOutageParams) error {
 	_, err := q.db.ExecContext(ctx, createOutage,
 		arg.ID,
@@ -58,7 +64,7 @@ func (q *Queries) CreateOutage(ctx context.Context, arg CreateOutageParams) erro
 }
 
 const getOpenOutage = `-- name: GetOpenOutage :one
-SELECT id, stack_id, service, container, started_at, exit_code, oom, restart_count, ended_at, acknowledged_by, acknowledged_at, retrospective_doc_id FROM service_outages WHERE stack_id = ? AND service = ? AND ended_at IS NULL
+SELECT id, stack_id, service, container, started_at, exit_code, oom, restart_count, ended_at, acknowledged_by, acknowledged_at, retrospective_doc_id, page_count, paged_at, paged_user_id FROM service_outages WHERE stack_id = ? AND service = ? AND ended_at IS NULL
 `
 
 type GetOpenOutageParams struct {
@@ -82,6 +88,9 @@ func (q *Queries) GetOpenOutage(ctx context.Context, arg GetOpenOutageParams) (S
 		&i.AcknowledgedBy,
 		&i.AcknowledgedAt,
 		&i.RetrospectiveDocID,
+		&i.PageCount,
+		&i.PagedAt,
+		&i.PagedUserID,
 	)
 	return i, err
 }
@@ -103,7 +112,7 @@ func (q *Queries) LatestOutageEnd(ctx context.Context, arg LatestOutageEndParams
 }
 
 const listOpenOutagesByStack = `-- name: ListOpenOutagesByStack :many
-SELECT id, stack_id, service, container, started_at, exit_code, oom, restart_count, ended_at, acknowledged_by, acknowledged_at, retrospective_doc_id FROM service_outages WHERE stack_id = ? AND ended_at IS NULL ORDER BY started_at, id
+SELECT id, stack_id, service, container, started_at, exit_code, oom, restart_count, ended_at, acknowledged_by, acknowledged_at, retrospective_doc_id, page_count, paged_at, paged_user_id FROM service_outages WHERE stack_id = ? AND ended_at IS NULL ORDER BY started_at, id
 `
 
 func (q *Queries) ListOpenOutagesByStack(ctx context.Context, stackID string) ([]ServiceOutage, error) {
@@ -128,6 +137,9 @@ func (q *Queries) ListOpenOutagesByStack(ctx context.Context, stackID string) ([
 			&i.AcknowledgedBy,
 			&i.AcknowledgedAt,
 			&i.RetrospectiveDocID,
+			&i.PageCount,
+			&i.PagedAt,
+			&i.PagedUserID,
 		); err != nil {
 			return nil, err
 		}

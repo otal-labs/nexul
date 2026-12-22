@@ -1,0 +1,39 @@
+-- name: GetOnCallRotation :one
+SELECT * FROM on_call_rotations WHERE project_id = ?;
+
+-- name: ListOnCallRotations :many
+SELECT r.* FROM on_call_rotations r JOIN projects p ON p.id = r.project_id WHERE p.workspace_id = ? ORDER BY p.name, p.id;
+
+-- name: SetOnCallRotation :exec
+-- Another role keeps since: the outages open now go on being paged, to whoever has the week in the new one.
+INSERT INTO on_call_rotations (project_id, role_id, set_by, since) VALUES (?, ?, ?, ?)
+ON CONFLICT (project_id) DO UPDATE SET role_id = excluded.role_id, set_by = excluded.set_by;
+
+-- name: DeleteOnCallRotation :exec
+DELETE FROM on_call_rotations WHERE project_id = ?;
+
+-- name: ListPageableOutages :many
+-- The open outages of base stacks whose project has a rotation, with pages left to send. The open index holds one row a
+-- service that is down, so this stays small however many outages are over. acked_at is the service's newest
+-- acknowledgement, given on this outage or one just before it; stack_paged_at is the stack's newest page for a service that
+-- came back since recent and that nobody took up.
+SELECT sqlc.embed(o), s.name AS stack_name, r.project_id, r.role_id, p.workspace_id,
+    CAST(COALESCE((SELECT MAX(a.acknowledged_at) FROM service_outages a WHERE a.stack_id = o.stack_id AND a.service = o.service
+        AND (a.ended_at IS NULL OR a.ended_at >= sqlc.arg(recent))), 0) AS INTEGER) AS acked_at,
+    CAST(COALESCE((SELECT MAX(b.paged_at) FROM service_outages b WHERE b.stack_id = o.stack_id AND b.ended_at >= sqlc.arg(recent)
+        AND NOT EXISTS (SELECT 1 FROM service_outages k WHERE k.stack_id = b.stack_id AND k.service = b.service AND k.acknowledged_at > 0
+            AND k.acknowledged_at >= b.paged_at AND (k.ended_at IS NULL OR k.ended_at >= sqlc.arg(recent)))), 0) AS INTEGER) AS stack_paged_at
+FROM service_outages o
+JOIN stacks s ON s.id = o.stack_id AND s.derived_from = ''
+JOIN on_call_rotations r ON r.project_id = s.project_id
+JOIN projects p ON p.id = r.project_id
+JOIN workspaces w ON w.id = p.workspace_id AND w.archived_at IS NULL
+WHERE o.ended_at IS NULL AND o.started_at >= r.since AND o.page_count < sqlc.arg(max_pages)
+ORDER BY o.stack_id, o.started_at, o.id;
+
+-- name: MarkOutagePaged :execrows
+-- One over since it was read, or whose service someone took up since recent, is left alone, so its page doesn't go.
+UPDATE service_outages SET page_count = page_count + 1, paged_at = sqlc.arg(at), paged_user_id = sqlc.arg(user_id)
+WHERE service_outages.id = sqlc.arg(id) AND service_outages.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM service_outages k
+    WHERE k.stack_id = service_outages.stack_id AND k.service = service_outages.service AND k.acknowledged_at > sqlc.arg(recent)
+        AND (k.ended_at IS NULL OR k.ended_at >= sqlc.arg(recent)));

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/issuesync"
@@ -54,18 +55,24 @@ type MailAddresses interface {
 	SetProjectAddress(ctx context.Context, projectID string, on bool) (email.ProjectAddress, error)
 }
 
+// OnCalls is the slice of the deploy use-cases project_get reads who is on call through.
+type OnCalls interface {
+	OnCall(ctx context.Context, projectID string) (deploy.OnCall, error)
+}
+
 // projectReaders are what a project's view reads beyond the workspace and tickets.
 type projectReaders struct {
 	folders DocFolders
 	syncs   IssueSyncs
 	mail    MailAddresses
 	scans   SecretScans
+	onCall  OnCalls
 }
 
 // ProjectTools are the project tools that also read and set label colors, doc folders and issue syncs, which
 // tickets, docs and issuesync own.
-func ProjectTools(w *workspace.Service, t *tickets.Service, d DocFolders, syncs IssueSyncs, mail MailAddresses, scans SecretScans) []mcptool.Tool {
-	r := projectReaders{folders: d, syncs: syncs, mail: mail, scans: scans}
+func ProjectTools(w *workspace.Service, t *tickets.Service, d DocFolders, syncs IssueSyncs, mail MailAddresses, scans SecretScans, onCall OnCalls) []mcptool.Tool {
+	r := projectReaders{folders: d, syncs: syncs, mail: mail, scans: scans, onCall: onCall}
 	return []mcptool.Tool{projectGetTool(w, t, r), projectUpdateTool(w, t, r)}
 }
 
@@ -78,8 +85,8 @@ type ProjectReader struct {
 }
 
 // NewProjectReader wires a ProjectReader over the same use-cases ProjectTools takes.
-func NewProjectReader(w *workspace.Service, t *tickets.Service, d DocFolders, syncs IssueSyncs, mail MailAddresses, scans SecretScans) ProjectReader {
-	return ProjectReader{w: w, t: t, r: projectReaders{folders: d, syncs: syncs, mail: mail, scans: scans}}
+func NewProjectReader(w *workspace.Service, t *tickets.Service, d DocFolders, syncs IssueSyncs, mail MailAddresses, scans SecretScans, onCall OnCalls) ProjectReader {
+	return ProjectReader{w: w, t: t, r: projectReaders{folders: d, syncs: syncs, mail: mail, scans: scans, onCall: onCall}}
 }
 
 // Detail is the project with every part its caller may read; a part they may not read is named in Omitted.
@@ -102,6 +109,7 @@ type ProjectDetail struct {
 	SecretScans  []secretscan.Setting              `json:"secret_scans,omitempty"`
 	Findings     *mcptool.Page[secretscan.Finding] `json:"secret_findings,omitempty"`
 	MailAddress  *email.ProjectAddress             `json:"mail_address,omitempty"`
+	OnCall       *deploy.OnCall                    `json:"on_call,omitempty"`
 	Views        []viewResult                      `json:"views"`
 	Releases     []*tickets.Release                `json:"releases"`
 	DeleteImpact workspace.DeleteImpact            `json:"delete_impact"`
@@ -258,6 +266,7 @@ func projectView(ctx context.Context, w *workspace.Service, t *tickets.Service, 
 		{"secret_scans", func() (err error) { d.SecretScans, err = projectSecretScans(ctx, r.scans, id); return err }},
 		{"views", func() (err error) { d.Views, err = projectViews(ctx, t, p.ID); return err }},
 		{"mail_address", func() (err error) { d.MailAddress, err = projectMailAddress(ctx, r.mail, id); return err }},
+		{"on_call", func() (err error) { d.OnCall, err = projectOnCall(ctx, r.onCall, id); return err }},
 		{"releases", func() (err error) {
 			d.Releases, _, err = t.ListReleases(ctx, p.ID, false, paging.Window{Limit: paging.MaxLimit})
 			return err
@@ -276,6 +285,18 @@ func projectView(ctx context.Context, w *workspace.Service, t *tickets.Service, 
 		}
 	}
 	return d, nil
+}
+
+// projectOnCall is nil for a project with no rotation.
+func projectOnCall(ctx context.Context, r OnCalls, id string) (*deploy.OnCall, error) {
+	if r == nil {
+		return nil, nil
+	}
+	v, err := r.OnCall(ctx, id)
+	if err != nil || v.RoleID == "" {
+		return nil, err
+	}
+	return &v, nil
 }
 
 // getProject names the tool that lists projects when the one asked for is missing.

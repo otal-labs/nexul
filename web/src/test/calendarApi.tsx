@@ -54,6 +54,7 @@ export const calendarReads = (permissions: string[], data: CalendarData) =>
   asViewer(memberWho(permissions, false), (url) => {
     if (url === "/api/workspaces/ws-1/meetings") return data.range;
     if (url === "/api/tickets/due") return { items: data.due };
+    if (url === "/api/workspaces/ws-1/on-call") return { shifts: [] };
     if (url.startsWith("/api/meetings/")) return data.meetings.find((m) => url === `/api/meetings/${m.id}`);
     if (url === "/api/projects") return [{ id: "p-1", prefix: "ATL", name: "Atlas" }];
     if (url === "/api/chat/conversations") return [{ id: "vc-1", workspace_id: "ws-1", kind: "voice_channel", name: "huddle" }];

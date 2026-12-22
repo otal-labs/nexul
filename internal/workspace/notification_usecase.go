@@ -298,6 +298,8 @@ func (s *NotificationService) canOpen(ctx context.Context, n notice, userID stri
 		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.Member)
 	case SubjectSecretFindings:
 		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.RepositoriesFindings)
+	case SubjectOnCall:
+		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.StacksRead)
 	case SubjectDocsMirror:
 		return s.access.CanInProject(ctx, userID, n.subjectID, permissions.DocsRead)
 	}
@@ -634,6 +636,73 @@ func (s *NotificationService) onServiceStopped(ctx context.Context, e serviceOut
 func (s *NotificationService) onServiceRecovered(ctx context.Context, e serviceOutageEvent) error {
 	message := fmt.Sprintf("%s came back on %s", e.Service, e.StackName)
 	return s.notifyStackWatchers(ctx, e.stack(), KindServiceRecovered, message)
+}
+
+// onOnCallPaged pages the one person on call. The title says it all by itself, since a phone app from before pages shows
+// nothing else of one.
+func (s *NotificationService) onOnCallPaged(ctx context.Context, e onCallPagedEvent) error {
+	n := notice{subjectType: SubjectStack, subjectID: e.StackID, subjectTitle: pageTitle(e), workspaceID: e.WorkspaceID, projectID: e.ProjectID}
+	return s.fanOutByUserID(ctx, evtKey(ctx), n, KindOnCallPaged, []string{e.UserID})
+}
+
+// onOnCallOver closes the page in place rather than filing a second notice beside it; one already closed stays as it is.
+func (s *NotificationService) onOnCallOver(ctx context.Context, e onCallOverEvent) error {
+	n := notice{subjectType: SubjectStack, subjectID: e.StackID, subjectTitle: "It's over: " + e.Service + " is back on " + e.StackName, workspaceID: e.WorkspaceID, projectID: e.ProjectID}
+	if !s.canOpen(ctx, n, e.UserID) {
+		return nil
+	}
+	row := n.row(evtKey(ctx), e.UserID, KindOnCallOver, s.now().UTC())
+	created, push := noticeEvents(n, []*Notification{row})
+	if err := s.repo.CloseNotice(ctx, row, KindOnCallPaged, created, push); err != nil {
+		return fmt.Errorf("close the page of %s: %w", e.UserID, err)
+	}
+	return nil
+}
+
+// onOnCallAssigned names who did it, since nobody declines in Nexul: they ask that person.
+func (s *NotificationService) onOnCallAssigned(ctx context.Context, e onCallAssignedEvent) error {
+	project, err := s.projects.Get(ctx, e.ProjectID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get project %s: %w", e.ProjectID, err)
+	}
+	by := "Someone"
+	if name, err := s.users.NameForUserID(ctx, e.ActorID); err == nil && name != "" {
+		by = name
+	}
+	now := s.now().UTC()
+	recipients := make([]recipient, 0, len(e.People))
+	for _, p := range e.People {
+		when := "your first week starts " + p.StartsAt.UTC().Format("Mon 2 Jan")
+		if !p.StartsAt.After(now) {
+			when = "this week is yours, until " + p.StartsAt.UTC().AddDate(0, 0, 7).Format("Mon 2 Jan")
+		}
+		recipients = append(recipients, recipient{UserID: p.UserID, Kind: KindOnCallAssigned, Title: fmt.Sprintf("%s put you on call for %s, as %s: %s", by, project.Name, e.Role, when)})
+	}
+	return s.fanOut(ctx, evtKey(ctx), notice{subjectType: SubjectOnCall, subjectID: e.ProjectID, workspaceID: project.WorkspaceID, projectID: e.ProjectID}, recipients)
+}
+
+// pageTitle reads "You're on call: api is down on shop, exit 137 (page 3)".
+func pageTitle(e onCallPagedEvent) string {
+	down := e.Services[0] + " is down on " + e.StackName
+	if len(e.Services) > 1 {
+		down = fmt.Sprintf("%d services are down on %s: %s", len(e.Services), e.StackName, strings.Join(e.Services[:min(len(e.Services), 3)], ", "))
+	}
+	if len(e.Services) > 3 {
+		down += " and more"
+	}
+	if e.Reason != "" {
+		down += ", " + e.Reason
+	}
+	if e.Last {
+		return "You're on call: " + down + " (last page)"
+	}
+	if e.Page > 1 {
+		return fmt.Sprintf("You're on call: %s (page %d)", down, e.Page)
+	}
+	return "You're on call: " + down
 }
 
 // onErrorRateCrossed tells a stack's watchers its share of 5xx answers went over the rule.
@@ -1034,18 +1103,24 @@ func (s *NotificationService) create(ctx context.Context, n notice, toCreate []*
 	if len(toCreate) == 0 {
 		return nil
 	}
-	items := make([]NotificationPushItem, 0, len(toCreate))
-	userIDs := make([]string, 0, len(toCreate))
-	for _, row := range toCreate {
-		items = append(items, NotificationPushItem{ID: row.ID, UserID: row.UserID, WorkspaceID: row.WorkspaceID})
-		userIDs = append(userIDs, row.UserID)
-	}
-	created := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicNotificationCreated, Payload: NotificationCreatedEvent{UserIDs: userIDs, WorkspaceID: n.workspaceID, ProjectID: n.projectID}}
-	push := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicNotificationPushRequested, Payload: NotificationPushRequestedEvent{Notifications: items}}
+	created, push := noticeEvents(n, toCreate)
 	if err := s.repo.CreateMany(ctx, toCreate, created, push); err != nil {
 		return fmt.Errorf("create notifications: %w", err)
 	}
 	return nil
+}
+
+// noticeEvents are what rows' people hear: their open inboxes, and their phones.
+func noticeEvents(n notice, rows []*Notification) (created, push eventbus.OutboxEvent) {
+	items := make([]NotificationPushItem, 0, len(rows))
+	userIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, NotificationPushItem{ID: row.ID, UserID: row.UserID, WorkspaceID: row.WorkspaceID, Page: row.Kind == KindOnCallPaged})
+		userIDs = append(userIDs, row.UserID)
+	}
+	created = eventbus.OutboxEvent{ID: ids.New(), Topic: TopicNotificationCreated, Payload: NotificationCreatedEvent{UserIDs: userIDs, WorkspaceID: n.workspaceID, ProjectID: n.projectID}}
+	push = eventbus.OutboxEvent{ID: ids.New(), Topic: TopicNotificationPushRequested, Payload: NotificationPushRequestedEvent{Notifications: items}}
+	return created, push
 }
 
 // evtKey returns a stable per-event key for idempotent fan-out, injected by the composition root via the context.

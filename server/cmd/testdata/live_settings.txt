@@ -35,6 +35,7 @@ PUT /api/projects/{id}/intake-form ticket.intake_form_changed
 PUT /api/projects/{id}/issue-sync open
 PUT /api/projects/{id}/mail-address project.mail_address_changed
 PUT /api/projects/{id}/secret-scans secret_scan.changed
+PUT /api/projects/{id}/on-call stack.on_call_changed
 PUT /api/projects/{id}/status-page stack.status_page_changed
 PUT /api/stacks/{id}/errors open
 PUT /api/stacks/{id}/ownership stack.ownership_changed

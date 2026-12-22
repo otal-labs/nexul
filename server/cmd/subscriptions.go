@@ -291,6 +291,14 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicContainerStopped, "", handledBy(svc.notifSvc, workspace.HandleServiceStopped))
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicContainerRecovered, "", handledBy(svc.notifSvc, workspace.HandleServiceRecovered))
 
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicOnCallPaged, "", handledBy(svc.notifSvc, workspace.HandleOnCallPaged))
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicOnCallOver, "", handledBy(svc.notifSvc, workspace.HandleOnCallOver))
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicOnCallAssigned, "", handledBy(svc.notifSvc, workspace.HandleOnCallAssigned))
+	mustSubscribe(ctx, bus, "deploy.on_call", deploy.TopicOnCallChanged, "", svc.deploySvc.HandleOnCallChanged)
+	for _, topic := range []string{tenancy.TopicWorkspaceMemberAdded, tenancy.TopicWorkspaceMemberUpdated} {
+		mustSubscribe(ctx, bus, "deploy.on_call", topic, " for who a role puts on call", svc.deploySvc.HandleRolesGiven)
+	}
+
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicErrorRateCrossed, "", handledBy(svc.notifSvc, workspace.HandleErrorRateCrossed))
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicErrorRateRecovered, "", handledBy(svc.notifSvc, workspace.HandleErrorRateRecovered))
 
