@@ -479,6 +479,8 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 	svc.playsRunner.SetAskReader(playsRunAsks{store: store, auth: svc.authSvc})
 	wireCases(ctx, svc, store, logger)
 	mustSubscribe(ctx, bus, "plays.cases", workspace.TopicProjectDeleted, " to stop its cases' agents", svc.playsRunner.HandleProjectDeleted)
+	mustSubscribe(ctx, bus, "plays.cases", tenancy.TopicWorkspaceArchived, " to stop its cases' agents", svc.playsRunner.HandleWorkspaceArchived)
+	mustSubscribe(ctx, bus, "plays.cases", pairing.TopicComputerRemoved, " to end the case runs left on it", svc.playsRunner.HandleComputerRemoved)
 	svc.chatSvc.SetAskCaps(svc.playsRunner.AskCaps)
 	svc.playsSvc.SetRunner(svc.playsRunner)
 	// Before the runs, whose turns write to the marker these are kept in, and before any session update, which could take a cut

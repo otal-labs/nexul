@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
-	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -53,7 +52,7 @@ func (r *Runner) ListPlayRuns(ctx context.Context, playID string, waiting bool, 
 		return nil, 0, err
 	}
 	for i := range runs {
-		if !identity.IsSelf(ctx, runs[i].StarterID) {
+		if !isPerson(ctx, runs[i].StarterID) {
 			runs[i].PassedOver = nil
 		}
 	}

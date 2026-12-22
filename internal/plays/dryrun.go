@@ -10,7 +10,6 @@ import (
 	"github.com/otal-labs/nexul/internal/agent"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
-	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -240,7 +239,7 @@ func (r *Runner) dryQueue(ctx context.Context, play *Play, a *AutoPlay, all, mat
 // run's person alone, as in the queue (ADR 0165).
 func (r *Runner) dryLaunch(ctx context.Context, line DryRunLine, it *QueueItem, rec *dryRecord) DryRunLine {
 	line = r.dryWalk(ctx, line, it, rec)
-	if it != nil && !identity.IsSelf(ctx, it.PersonID) {
+	if it != nil && !isPerson(ctx, it.PersonID) {
 		line.WaitingOn, line.ComputerID, line.Computer = nil, "", ""
 	}
 	return line

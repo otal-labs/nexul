@@ -42,7 +42,7 @@ func (a playsCaseAgent) Run(ctx context.Context, t plays.CaseTurn, opening func(
 }
 
 func (a playsCaseAgent) End(ctx context.Context, t plays.CaseAgentTurn) error {
-	return mayGoOn(a.svc.EndCase(ctx, t.PersonID, t.ComputerID, t.SessionID, t.TurnID))
+	return mayGoOn(a.svc.EndCase(ctx, t.PersonID, t.ComputerID, t.SessionID, t.TurnID, t.OpenedAt))
 }
 
 // mayGoOn says in plays' own terms that an agent could not be seen to end.

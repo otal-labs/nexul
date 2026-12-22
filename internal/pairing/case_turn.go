@@ -19,6 +19,9 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 )
 
+// caseArrives is how long T3 Code may take to make a run's worktree, and with it the thread; one still missing then never comes.
+const caseArrives = 10 * time.Minute
+
 // caseReadyLimit bounds the look at a computer before a case's agent starts there.
 const caseReadyLimit = 30 * time.Second
 
@@ -133,9 +136,9 @@ func (s *Service) RunCase(ctx context.Context, t CaseTurn, opening func(sessionI
 		Session: resolved.Computer.Session(), ProjectID: resolved.HarnessProjectID, Provider: resolved.Provider, Model: resolved.Model,
 		ModelOptions: resolved.ModelOptions, Worktree: true, BaseRef: t.From, TurnID: ids.New(),
 	}
-	turnID := target.TurnID
+	turnID, opened := target.TurnID, time.Time{}
 	target.Opening = func(sessionID string) {
-		target.SessionID = sessionID
+		target.SessionID, opened = sessionID, s.now()
 		if sessionID == "" {
 			return
 		}
@@ -152,8 +155,16 @@ func (s *Service) RunCase(ctx context.Context, t CaseTurn, opening func(sessionI
 		if target.SessionID == "" {
 			return "", err
 		}
-		return "", errors.Join(stopCase(ctx, client, target), err)
+		if endErr := s.EndCase(ctx, t.UserID, t.Target.Computer.ID, target.SessionID, turnID, opened); endErr != nil {
+			err = errors.Join(ErrCaseAgentGoing, endErr, err)
+		}
+		return "", err
 	}
+	return caseFolder(ctx, client, teller, target, home)
+}
+
+// caseFolder is the worktree a run's agent worked in, whose thread is then put away.
+func caseFolder(ctx context.Context, client harness.Client, teller harness.FolderTeller, target harness.Target, home string) (string, error) {
 	folder, err := teller.SessionFolder(ctx, target)
 	if err != nil {
 		return "", fmt.Errorf("ask T3 Code where the run worked: %w", err)
@@ -197,20 +208,19 @@ func (s *Service) followCase(ctx context.Context, client harness.Client, target 
 	}
 }
 
-// stopCase stops target's turn whatever became of ctx, and is ErrCaseAgentGoing unless T3 Code says the turn is over.
-func stopCase(ctx context.Context, client harness.Client, target harness.Target) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), harness.TakeBackWithin(target))
-	defer cancel()
-	if _, err := client.TakeBack(ctx, target); err != nil && !errors.Is(err, harness.ErrSessionGone) {
-		logging.FromCtx(ctx).Warn("stop a case's agent", "session", target.SessionID, "error", err)
-		return ErrCaseAgentGoing
+// EndCase stops the agent of a case's turn, opened then, whatever became of ctx: nil once it is known to be over, and
+// ErrCaseAgentGoing while it may not be. A computer that was removed has nothing left to ask.
+func (s *Service) EndCase(ctx context.Context, userID, computerID, sessionID, turnID string, opened time.Time) error {
+	ctx = context.WithoutCancel(ctx)
+	err := s.takeBackCase(ctx, userID, computerID, sessionID, turnID, opened)
+	if errors.Is(err, ErrCaseAgentGoing) {
+		// The try took minutes: a thread that was still to come is over by now, and the computer may have been removed.
+		err = s.takeBackCase(ctx, userID, computerID, sessionID, turnID, opened)
 	}
-	return nil
+	return err
 }
 
-// EndCase stops the agent of a case's turn that nothing follows any more, nil once it is known to be over. A computer that
-// was removed has nothing left to ask.
-func (s *Service) EndCase(ctx context.Context, userID, computerID, sessionID, turnID string) error {
+func (s *Service) takeBackCase(ctx context.Context, userID, computerID, sessionID, turnID string, opened time.Time) error {
 	c, err := s.sessionComputer(ctx, userID, computerID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil
@@ -222,7 +232,14 @@ func (s *Service) EndCase(ctx context.Context, userID, computerID, sessionID, tu
 	if err != nil {
 		return err
 	}
-	return stopCase(ctx, client, harness.Target{Session: c.Session(), SessionID: sessionID, TurnID: turnID, Worktree: true})
+	target := harness.Target{Session: c.Session(), SessionID: sessionID, TurnID: turnID, Worktree: s.now().Sub(opened) < caseArrives}
+	ctx, cancel := context.WithTimeout(ctx, harness.TakeBackWithin(target))
+	defer cancel()
+	if _, err := client.TakeBack(ctx, target); err != nil && !errors.Is(err, harness.ErrSessionGone) {
+		logging.FromCtx(ctx).Warn("stop a case's agent", "session", sessionID, "error", err)
+		return ErrCaseAgentGoing
+	}
+	return nil
 }
 
 // CheckCase runs command in folder on the turn's computer and returns how it ended.

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,11 +24,14 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
+	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
+	"github.com/otal-labs/nexul/internal/tenancy"
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
@@ -54,6 +58,17 @@ func (hereShells) OpenTerminal(context.Context, string, string, shelljob.Termina
 	return nil, errors.New("no terminal here")
 }
 
+// countedCases counts the reads of the agents that may be going.
+type countedCases struct {
+	*storage.PlayCasesRepo
+	looks *atomic.Int64
+}
+
+func (c countedCases) Turns(ctx context.Context, computerID string) ([]plays.CaseAgentTurn, error) {
+	c.looks.Add(1)
+	return c.PlayCasesRepo.Turns(ctx, computerID)
+}
+
 // caseRig is a play with two versions of its instructions, an ended run on a ticket, and an agent that writes fixed.txt in
 // its worktree only when told "carefully"; with hold set, the agent waits until it is interrupted.
 type caseRig struct {
@@ -68,6 +83,11 @@ type caseRig struct {
 	// taken are the sessions whose turn was taken back, which ends a held one; unreachable fails that instead.
 	taken       []string
 	unreachable bool
+	// neverArrived is a computer that answers and has no such thread; stopping hears each turn as it is taken back.
+	neverArrived bool
+	stopping     func()
+	// looks counts the reads of the agents on record.
+	looks atomic.Int64
 	// working hears each agent as it starts; hold keeps them working until they are taken back.
 	working chan string
 	hold    chan struct{}
@@ -139,15 +159,7 @@ func newCaseRig(t *testing.T) *caseRig {
 			updates <- harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}}
 			return harness.StartResult{SessionID: target.TurnID, Updates: updates}, nil
 		},
-		TakeBackFn: func(_ context.Context, target harness.Target) (string, error) {
-			g.mu.Lock()
-			defer g.mu.Unlock()
-			if g.unreachable {
-				return "", apperrs.Retryable(errors.New("the computer is away"))
-			}
-			g.taken = append(g.taken, target.SessionID)
-			return "", nil
-		},
+		TakeBackFn: g.takeBack,
 		SessionFolderFn: func(_ context.Context, target harness.Target) (string, error) {
 			g.mu.Lock()
 			defer g.mu.Unlock()
@@ -180,13 +192,38 @@ func newCaseRig(t *testing.T) *caseRig {
 	return g
 }
 
+// takeBack is T3 Code stopping a turn, as the rig says it goes.
+func (g *caseRig) takeBack(_ context.Context, target harness.Target) (string, error) {
+	g.mu.Lock()
+	stopping := g.stopping
+	g.stopping = nil
+	g.mu.Unlock()
+	if stopping != nil {
+		stopping()
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	// T3 Code may still be making a new thread's worktree, so a missing one is only over when nobody expects it.
+	if g.neverArrived && target.Worktree {
+		return "", apperrs.Retryable(errors.New("no such thread yet"))
+	}
+	if g.neverArrived {
+		return "", harness.ErrSessionGone
+	}
+	if g.unreachable {
+		return "", apperrs.Retryable(errors.New("the computer is away"))
+	}
+	g.taken = append(g.taken, target.SessionID)
+	return "", nil
+}
+
 // server is a runner over the rig's stores, as each start of the server makes one.
 func (g *caseRig) server() *plays.Runner {
 	runner := plays.NewRunner(plays.RunnerConfig{Plays: g.store.Plays, Trails: g.store.PlayTrails, Perm: g.svc.accessSvc, Facts: playsFacts{store: g.store},
 		Targets:  playsTargetReader{tickets: g.svc.ticketsSvc, workspace: g.svc.workspaceSvc},
 		Projects: playsProjectLookup{memoriesProjectLookup{projects: g.store.Projects}}, Harness: playsHarnessResolver{svc: g.service},
 		Memories: playsMemoryReader{svc: g.svc.memoriesSvc}, Users: agentUserReader{users: g.store.Users}})
-	runner.SetCases(g.store.PlayCases, playsCaseAgent{svc: g.service})
+	runner.SetCases(countedCases{g.store.PlayCases, &g.looks}, playsCaseAgent{svc: g.service})
 	return runner
 }
 
@@ -631,4 +668,160 @@ func TestPlayCases_ADeletedCaseTakesItsTextsAndRunsAndAnArchivedOneGoesAfterAYea
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 	_, err = g.store.PlayCases.GetCase(as(uOwner), recent.ID)
 	require.NoError(t, err)
+}
+
+// left puts a run on record whose agent the last process opened age ago, and starts the server over it.
+func (g *caseRig) left(t *testing.T, caseID string, age time.Duration) {
+	t.Helper()
+	ctx := as(uOwner)
+	require.NoError(t, g.store.PlayCases.AddRuns(ctx, caseID, []plays.CaseRun{{ID: "left", Version: 1, PersonID: uOwner, State: plays.CaseRunRunning, CreatedAt: time.Now()}}))
+	require.NoError(t, g.store.PlayCases.OpenTurn(ctx, plays.CaseAgentTurn{RunID: "left", PersonID: uOwner, ComputerID: "computer", SessionID: "s-left", TurnID: "t-left", OpenedAt: time.Now().Add(-age)}))
+	g.runner = g.server()
+	require.NoError(t, g.runner.EndCaseRunsAfterRestart(ctx))
+}
+
+func (g *caseRig) onRecord(t *testing.T) int {
+	t.Helper()
+	turns, err := g.store.PlayCases.Turns(as(uOwner), "")
+	require.NoError(t, err)
+	return len(turns)
+}
+
+// TestPlayCases_APromptThatNeverArrivedIsOverOnceItsWorktreeHadTime: T3 Code makes a run's thread with its worktree, so a
+// missing one may still come, but not ten minutes on.
+func TestPlayCases_APromptThatNeverArrivedIsOverOnceItsWorktreeHadTime(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		age  time.Duration
+		left int
+	}{"a minute old": {time.Minute, 1}, "eleven minutes old": {11 * time.Minute, 0}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := newCaseRig(t)
+			g.neverArrived = true
+			c := g.save(t, plays.CaseInput{Check: "true"})
+			g.left(t, c.ID, tt.age)
+			if tt.left == 0 {
+				assert.Equal(t, plays.CaseRunStopped, g.ended(t).Runs[0].State)
+			}
+			require.Eventually(t, func() bool { return g.onRecord(t) == tt.left }, loopWait, 10*time.Millisecond)
+			run, err := g.store.PlayCases.GetRun(as(uOwner), "left")
+			require.NoError(t, err)
+			assert.Equal(t, tt.left == 1, run.EndedAt == nil)
+		})
+	}
+}
+
+// TestPlayCases_ARemovedComputerLeavesNoRunStopping: nothing can be asked of a computer that is gone, so its runs are over.
+func TestPlayCases_ARemovedComputerLeavesNoRunStopping(t *testing.T) {
+	t.Parallel()
+	g := newCaseRig(t)
+	g.unreachable = true
+	c := g.save(t, plays.CaseInput{Check: "true"})
+	asked := make(chan struct{})
+	g.stopping = func() { close(asked) }
+	g.left(t, c.ID, time.Minute)
+	<-asked
+	require.NoError(t, g.store.Pairing.DeleteComputer(as(uOwner), uOwner, "computer"))
+	require.Eventually(t, func() bool {
+		require.NoError(t, g.runner.HandleComputerRemoved(as(uOwner), eventbus.Event{Topic: pairing.TopicComputerRemoved, Payload: []byte(`{"computer_id":"computer"}`)}))
+		return g.onRecord(t) == 0
+	}, loopWait, 10*time.Millisecond)
+	assert.Equal(t, plays.CaseRunStopped, g.ended(t).Runs[0].State)
+}
+
+// TestPlayCases_APressDuringAPlaysDeleteIsEndedToo: a delete waits for the agents it stops, and a press on another case may
+// land meanwhile.
+func TestPlayCases_APressDuringAPlaysDeleteIsEndedToo(t *testing.T) {
+	t.Parallel()
+	g := newCaseRig(t)
+	g.hold = make(chan struct{})
+	first, second := g.save(t, plays.CaseInput{Check: "true"}), g.save(t, plays.CaseInput{Check: "true"})
+	_, err := g.press(t, first.ID, 1)
+	require.NoError(t, err)
+	<-g.working
+	var late string
+	g.mu.Lock()
+	g.stopping = func() {
+		_, err := g.press(t, second.ID, 1)
+		assert.NoError(t, err)
+		late = <-g.working
+	}
+	g.mu.Unlock()
+	g.svc.playsSvc.SetRunner(g.runner)
+	require.NoError(t, g.svc.playsSvc.Delete(signedIn(uOwner), wsDefault, "play-location"))
+	_, _, taken := g.seen()
+	require.NotEmpty(t, late)
+	assert.Contains(t, taken, late)
+}
+
+// TestPlayCases_AnArchivedWorkspaceEndsItsAgents: nobody can open an archived workspace, so nobody could stop them there.
+func TestPlayCases_AnArchivedWorkspaceEndsItsAgents(t *testing.T) {
+	t.Parallel()
+	g := newCaseRig(t)
+	g.hold = make(chan struct{})
+	c := g.save(t, plays.CaseInput{Check: "true"})
+	runs, err := g.press(t, c.ID, 1, 2)
+	require.NoError(t, err)
+	session := <-g.working
+	require.NoError(t, g.runner.HandleWorkspaceArchived(as(uOwner), eventbus.Event{Topic: tenancy.TopicWorkspaceArchived, Payload: []byte(`{"workspace_id":"` + wsDefault + `"}`)}))
+	_, _, taken := g.seen()
+	assert.Contains(t, taken, session)
+	for _, run := range runs {
+		got, err := g.store.PlayCases.GetRun(as(uOwner), run.ID)
+		require.NoError(t, err)
+		assert.Equal(t, plays.CaseRunError, got.State)
+		assert.Contains(t, got.Error, "archived")
+	}
+}
+
+// TestPlays_AnAutomationIsNotItsCreator: an automation carries its creator's id, and what a run says of a person's own
+// computers is for that person's eyes.
+func TestPlays_AnAutomationIsNotItsCreator(t *testing.T) {
+	t.Parallel()
+	g := newCaseRig(t)
+	c := g.save(t, plays.CaseInput{Check: "printf 'from my %s' laptop"})
+	_, err := g.press(t, c.ID, 1)
+	require.NoError(t, err)
+	require.Contains(t, g.ended(t).Runs[0].Output, "from my laptop")
+	now := time.Now().UTC()
+	require.NoError(t, g.store.PlayTrails.CreateTrail(as(uOwner), &plays.Trail{ID: "trail-own", WorkspaceID: wsDefault, PlayID: "play-location", PlayLabel: "Run",
+		TargetType: plays.TargetTicket, TargetID: g.ticket.ID, ProjectID: g.ticket.ProjectID, StarterID: uOwner, Via: plays.ViaWeb, State: plays.TrailDone,
+		StartedAt: now, EndedAt: &now, Toolset: mcptool.ToolsetFull, PassedOver: []plays.PassedOver{{ComputerID: "computer", Name: "Laptop", Why: "offline"}}}))
+
+	passedOver := func(ctx context.Context) []int {
+		one, err := g.runner.GetTrail(ctx, "trail-own")
+		require.NoError(t, err)
+		list, _, err := g.runner.ListPlayRuns(ctx, "play-location", false, paging.Window{})
+		require.NoError(t, err)
+		return []int{len(one.PassedOver), len(list[0].PassedOver)}
+	}
+	bot := identity.WithActor(t.Context(), identity.Actor{ID: uOwner, Automation: &identity.AutomationRef{ID: "automation-1", Name: "Nightly", WorkspaceID: wsDefault}})
+	assert.Equal(t, []int{1, 1}, passedOver(signedIn(uOwner)))
+	assert.Equal(t, []int{0, 0}, passedOver(bot))
+	detail, err := g.runner.GetCase(bot, c.ID)
+	require.NoError(t, err)
+	assert.Empty(t, detail.Runs[0].Output)
+	assert.Equal(t, plays.CaseRunPassed, detail.Runs[0].State)
+}
+
+// TestPlayCases_NewsFromAComputerReadsNothingWhenNothingIsLeft: every update of every session on a computer asks.
+func TestPlayCases_NewsFromAComputerReadsNothingWhenNothingIsLeft(t *testing.T) {
+	t.Parallel()
+	g := newCaseRig(t)
+	require.NoError(t, g.runner.EndCaseRunsAfterRestart(as(uOwner)))
+	boot := g.looks.Load()
+	for range 50 {
+		g.runner.ComputerBack(as(uOwner), "computer")
+	}
+	assert.Equal(t, boot, g.looks.Load())
+
+	g.unreachable = true
+	c := g.save(t, plays.CaseInput{Check: "true"})
+	g.left(t, c.ID, time.Minute)
+	boot = g.looks.Load()
+	for range 50 {
+		g.runner.ComputerBack(as(uOwner), "another")
+	}
+	assert.Equal(t, boot, g.looks.Load(), "another computer's news says nothing of this one")
 }
