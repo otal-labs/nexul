@@ -19,6 +19,7 @@ import { NO_ACTIONS, NO_STEPS, roleChangeCount, sameActions, type RoleTab } from
 import type { TeamPerson } from "@/models/Team";
 import { ROLE_TEMPLATE } from "@/models/Template";
 import { templateRoleBody } from "@/models/TemplateRole";
+import { withHeld, type HeldList } from "@/utils/HeldListUtility";
 
 // Where a template role's save goes: its key at the instance, none for a new one, and the template roles to start from.
 interface TemplateRoleTarget {
@@ -39,8 +40,8 @@ interface RoleEditorDialogProps {
 interface RoleEdits {
   name?: string;
   description?: string;
-  actions?: string[];
-  steps?: WelcomeStep[];
+  actions?: HeldList;
+  steps?: HeldList<WelcomeStep>;
   showLocked?: boolean;
   copiedFrom?: Role | undefined;
 }
@@ -61,9 +62,9 @@ export const RoleEditorDialog = ({ open, role, holders, template, onClose }: Rol
   const name = edits.name ?? loadedName;
   const loadedDescription = role?.description ?? "";
   const description = edits.description ?? loadedDescription;
-  const actions = edits.actions ?? loaded;
+  const actions = withHeld(edits.actions, loaded);
   const loadedSteps = role?.welcome_steps ?? NO_STEPS;
-  const steps = edits.steps ?? loadedSteps;
+  const steps = withHeld(edits.steps, loadedSteps);
   const loadedShowLocked = role?.show_locked_actions ?? false;
   const showLocked = edits.showLocked ?? loadedShowLocked;
   const named = name.trim().length > 0;
@@ -117,10 +118,10 @@ export const RoleEditorDialog = ({ open, role, holders, template, onClose }: Rol
   const draft = {
     actions,
     loaded,
-    setActions: (next: string[]) => setEdits((current) => ({ ...current, actions: next })),
+    setActions: (next: string[]) => setEdits((current) => ({ ...current, actions: { from: loaded, to: next } })),
     steps,
     loadedSteps,
-    setSteps: (next: WelcomeStep[]) => setEdits((current) => ({ ...current, steps: next })),
+    setSteps: (next: WelcomeStep[]) => setEdits((current) => ({ ...current, steps: { from: loadedSteps, to: next } })),
     showLocked,
     loadedShowLocked,
     setShowLocked: (next: boolean) => setEdits((current) => ({ ...current, showLocked: next })),
@@ -157,8 +158,8 @@ export const RoleEditorDialog = ({ open, role, holders, template, onClose }: Rol
               setEdits((current) => ({
                 ...current,
                 copiedFrom: from,
-                actions: from?.permissions ?? NO_ACTIONS,
-                steps: from?.welcome_steps ?? NO_STEPS,
+                actions: { from: loaded, to: from?.permissions ?? NO_ACTIONS },
+                steps: { from: loadedSteps, to: from?.welcome_steps ?? NO_STEPS },
                 showLocked: from?.show_locked_actions ?? false,
               }))
             }

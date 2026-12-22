@@ -1,7 +1,13 @@
 import { useShallow } from "zustand/react/shallow";
 
-import { useAccessDraftStore, type ProjectListing } from "@/stores/accessDraftStore";
+import { useAccessDraftStore, type HeldProject } from "@/stores/accessDraftStore";
 import type { AccessGrid, AccessGridSave } from "@/models/AccessGrid";
+import { withHeld, type HeldList } from "@/utils/HeldListUtility";
+
+interface ProjectListing {
+  roleIds: string[];
+  userIds: string[];
+}
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
 
@@ -14,23 +20,27 @@ export const useAccessDraft = (grid: AccessGrid) => {
   const draft = useAccessDraftStore(useShallow((s) => ({ projects: s.projects, channels: s.channels })));
   const { setProjects, setChannels, clearProjects, clearChannels } = useAccessDraftStore.getState();
 
+  const serverProject = (projectId: string) => grid.projects.find((p) => p.id === projectId);
+  const serverChannel = (channelId: string) => grid.channels.find((c) => c.id === channelId);
+
   const listing = (projectId: string): ProjectListing => {
     const held = draft.projects[projectId];
-    if (held) return held;
-    const project = grid.projects.find((p) => p.id === projectId);
-    return { roleIds: project?.role_ids ?? [], userIds: project?.user_ids ?? [] };
+    const project = serverProject(projectId);
+    return { roleIds: withHeld(held?.roleIds, project?.role_ids ?? []), userIds: withHeld(held?.userIds, project?.user_ids ?? []) };
   };
-  const hidden = (channelId: string): string[] =>
-    draft.channels[channelId] ?? grid.channels.find((c) => c.id === channelId)?.hidden_role_ids ?? [];
+  const hidden = (channelId: string): string[] => withHeld(draft.channels[channelId], serverChannel(channelId)?.hidden_role_ids ?? []);
+
+  const holdProject = (projectId: string, next: ProjectListing): HeldProject => ({
+    roleIds: { from: serverProject(projectId)?.role_ids ?? [], to: next.roleIds },
+    userIds: { from: serverProject(projectId)?.user_ids ?? [], to: next.userIds },
+  });
+  const holdChannel = (channelId: string, next: string[]): HeldList => ({ from: serverChannel(channelId)?.hidden_role_ids ?? [], to: next });
 
   const projectChanges: NonNullable<AccessGridSave["projects"]> = grid.projects
-    .filter((p) => {
-      const held = draft.projects[p.id];
-      return !!held && (!sameSet(held.roleIds, p.role_ids) || !sameSet(held.userIds, p.user_ids));
-    })
+    .filter((p) => !sameSet(listing(p.id).roleIds, p.role_ids) || !sameSet(listing(p.id).userIds, p.user_ids))
     .map((p) => ({ project_id: p.id, role_ids: listing(p.id).roleIds, user_ids: listing(p.id).userIds }));
   const channelChanges: NonNullable<AccessGridSave["channels"]> = grid.channels
-    .filter((c) => !!draft.channels[c.id] && !sameSet(hidden(c.id), c.hidden_role_ids))
+    .filter((c) => !sameSet(hidden(c.id), c.hidden_role_ids))
     .map((c) => ({ channel_id: c.id, hidden_role_ids: hidden(c.id) }));
 
   // How many boxes differ from the server: each role or person added or taken off a project, each role a channel's hiding changed.
@@ -42,8 +52,6 @@ export const useAccessDraft = (grid: AccessGrid) => {
     (n, change) => n + apart(change.hidden_role_ids, grid.channels.find((c) => c.id === change.channel_id)?.hidden_role_ids ?? []),
     0,
   );
-  const serverProject = (projectId: string) => grid.projects.find((p) => p.id === projectId);
-  const serverChannel = (channelId: string) => grid.channels.find((c) => c.id === channelId);
 
   return {
     listing,
@@ -58,18 +66,18 @@ export const useAccessDraft = (grid: AccessGrid) => {
     channelCells,
     toggleRole: (projectId: string, roleId: string) => {
       const now = listing(projectId);
-      setProjects({ [projectId]: { ...now, roleIds: flip(now.roleIds, roleId, !now.roleIds.includes(roleId)) } });
+      setProjects({ [projectId]: holdProject(projectId, { ...now, roleIds: flip(now.roleIds, roleId, !now.roleIds.includes(roleId)) }) });
     },
     togglePerson: (projectId: string, userId: string) => {
       const now = listing(projectId);
-      setProjects({ [projectId]: { ...now, userIds: flip(now.userIds, userId, !now.userIds.includes(userId)) } });
+      setProjects({ [projectId]: holdProject(projectId, { ...now, userIds: flip(now.userIds, userId, !now.userIds.includes(userId)) }) });
     },
     setRoleOnProjects: (roleId: string, projectIds: string[], on: boolean) =>
-      setProjects(Object.fromEntries(projectIds.map((id) => [id, { ...listing(id), roleIds: flip(listing(id).roleIds, roleId, on) }]))),
+      setProjects(Object.fromEntries(projectIds.map((id) => [id, holdProject(id, { ...listing(id), roleIds: flip(listing(id).roleIds, roleId, on) })]))),
     toggleHidden: (channelId: string, roleId: string) =>
-      setChannels({ [channelId]: flip(hidden(channelId), roleId, !hidden(channelId).includes(roleId)) }),
+      setChannels({ [channelId]: holdChannel(channelId, flip(hidden(channelId), roleId, !hidden(channelId).includes(roleId))) }),
     setRoleOnChannels: (roleId: string, channelIds: string[], visible: boolean) =>
-      setChannels(Object.fromEntries(channelIds.map((id) => [id, flip(hidden(id), roleId, !visible)]))),
+      setChannels(Object.fromEntries(channelIds.map((id) => [id, holdChannel(id, flip(hidden(id), roleId, !visible))]))),
     clearProjects,
     clearChannels,
   };

@@ -106,12 +106,13 @@ const mockRoles = (roles: unknown[], myPermissions: string[] = ["roles:write"], 
 
 const renderSection = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const page = render(
     <QueryClientProvider client={client}>
       <ContextAwareConfirmation.ConfirmationRoot />
       <RoleSettingsSection />
     </QueryClientProvider>,
   );
+  return { ...page, client };
 };
 
 describe("RoleSettingsSection", () => {
@@ -515,6 +516,22 @@ describe("RoleSettingsSection", () => {
       welcome_steps: ["github", "phone"],
       show_locked_actions: false,
     });
+  });
+
+  it("saves over what a colleague changed in the role meanwhile, without giving back what they took off", async () => {
+    mockRoles([ownerRole, role({ permissions: ["members:read", "roles:write"] })]);
+    mocks.patch.mockResolvedValue({ data: role() });
+    const user = userEvent.setup();
+    const { client } = renderSection();
+    await openMenu(user, "Editor", "Edit");
+    await user.click(tab("Workspace"));
+    await user.click(ability("Create projects"));
+    mockRoles([ownerRole, role({ permissions: ["members:read", "docs:read"] })]);
+    await client.invalidateQueries({ queryKey: ["getWorkspaceRoles"] });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const [, saved] = mocks.patch.mock.lastCall as [string, { actions: string[] }];
+    expect([...saved.actions].sort()).toEqual(["docs:read", "members:read", "projects:create"]);
   });
 
   it("counts a step switched back as no change, and asks before discarding one", async () => {
