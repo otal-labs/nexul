@@ -941,7 +941,7 @@ func (s *Service) UpdateStack(ctx context.Context, stack Stack) (*Stack, error) 
 	if s.stackMoved != nil && stack.ProjectID != existing.ProjectID {
 		s.stackMoved()
 	}
-	return &stack, nil
+	return &stack, s.nameOpenTunnels(ctx, &stack)
 }
 
 // saveStack saves a definition with what its rules mean for the copies that run: those that are to ask for a sign-in do so

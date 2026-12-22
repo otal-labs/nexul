@@ -431,3 +431,34 @@ func TestRouteTunnelHostname_ATunnelsOwnHostnameTakesNoPreviewThatAsksForASignIn
 	_, err = s.RouteTunnelHostname(t.Context(), in)
 	require.NoError(t, err)
 }
+
+// TestRouteTunnelHostname_OneClosedMeanwhileGivesWay: the row is there before the provider is asked, so that a switch either sees it
+// or is seen, and nothing has to be taken back at Cloudflare.
+func TestRouteTunnelHostname_OneClosedMeanwhileGivesWay(t *testing.T) {
+	s, repo, tunnel, _, _ := newAgentOnlyFixture(t)
+	asked := 0
+	s.SetCopyRoutes(CopyRoutes{Closed: func(ctx context.Context, _ string) (bool, error) {
+		if asked++; asked == 1 {
+			return false, nil
+		}
+		row, err := repo.GetTunnel(ctx, "t1")
+		require.NoError(t, err)
+		assert.Equal(t, "x.example.com", row.Hostname, "a switch looking now sees it")
+		return true, nil
+	}})
+	in := RouteTunnelInput{TunnelID: "t1", Hostname: "x.example.com", ZoneID: "z1", Zone: "example.com", Service: "http://api-x-web-1:80"}
+	_, err := s.RouteTunnelHostname(t.Context(), in)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	assert.Empty(t, tunnel.routeCalls)
+	row, err := repo.GetTunnel(t.Context(), "t1")
+	require.NoError(t, err)
+	assert.Empty(t, row.Hostname+row.Service)
+
+	s.SetCopyRoutes(CopyRoutes{})
+	tunnel.routeErr = errors.New("cloudflare says no")
+	_, err = s.RouteTunnelHostname(t.Context(), in)
+	require.Error(t, err)
+	row, err = repo.GetTunnel(t.Context(), "t1")
+	require.NoError(t, err)
+	assert.Empty(t, row.Hostname, "a route the provider refused is not kept")
+}

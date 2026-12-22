@@ -26,7 +26,8 @@ request (Traefik's forward-auth), and lets through only the browser of a signed-
   address there is no route. That address decides where every gateway asks, so changing it takes a person's own device, and then every
   gateway is told. A tunnel gateway cannot ask, so a rule on one is
   refused, so is a tunnel hostname added by hand, a tunnel's own hostname that names the copy's container, and the switch while a copy
-  still has either. An exposure and the switch each look again after their write, so of the two at the same moment one gives way. A hostname whose container
+  still has either. A hostname and the switch each look again after their write, so of the two at the same moment one gives way. Where the
+  provider would not take a hostname back, every save of the stack says so and names it. A hostname whose container
   nobody knows asks too, unless an open stack on that machine explains its name, and so does one that names a closed copy's container
   through another stack's row. An import takes no such container, and adopts no tunnel that serves one. The gateway is told as the server, since who
   switches it need not be able to see the gateway's own stack, of every closed copy at each save, and also when the save fails or

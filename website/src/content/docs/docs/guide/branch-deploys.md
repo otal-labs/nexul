@@ -46,7 +46,7 @@ The hostname from the template reaches one service, the one listening on the rul
 
 ### Who can open it
 
-A copy's hostname is open to anyone who has it. **Require a Nexul sign-in**, a switch on a saved rule that deploys copies to a hostname, lets only people through who can read the stack in Nexul. It is off by default, needs a proxy gateway, and covers the copies already running as well. A copy that has a hostname on a tunnel is refused by name: remove that hostname first, and the next push gives the copy its own one behind the proxy.
+A copy's hostname is open to anyone who has it. **Require a Nexul sign-in**, a switch on a saved rule that deploys copies to a hostname, lets only people through who can read the stack in Nexul. It is off by default, needs a proxy gateway, and covers the copies already running as well. A copy that has a hostname on a tunnel is refused by name: remove that hostname first, and the next push gives the copy its own one behind the proxy. If a tunnel still serves a closed copy, for instance because Cloudflare refused to drop a hostname, saving the stack names that hostname each time until it is gone.
 
 Someone who is not signed in gets a page with a **Sign in** link instead of the app, and lands on the page they asked for once they have. The link works in the browser that opened the preview, so passing it on lets nobody in. The app never sees Nexul's session, nor the cookie of the preview's own sign-in, which works on that one hostname. It ends after 12 hours, when the person signs out of Nexul, when their account is disabled, or when they can no longer read the stack.
 
