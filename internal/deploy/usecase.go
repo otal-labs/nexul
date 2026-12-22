@@ -1122,7 +1122,12 @@ func (s *Service) reconcileServices(ctx context.Context, deployID string, observ
 			return fmt.Errorf("upsert service %s: %w", o.Name, err)
 		}
 	}
-	placeholder, err := s.composePlaceholder(ctx, d.StackID)
+	return s.retireUnseen(ctx, d.StackID, existing, seen, now)
+}
+
+// retireUnseen marks each container missing from a report as stopped, and drops a compose stack's never-run placeholder.
+func (s *Service) retireUnseen(ctx context.Context, stackID string, existing []*Container, seen map[string]bool, now time.Time) error {
+	placeholder, err := s.composePlaceholder(ctx, stackID)
 	if err != nil {
 		return err
 	}
