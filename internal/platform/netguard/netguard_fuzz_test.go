@@ -14,7 +14,7 @@ var special = []netip.Prefix{
 	netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("203.0.113.0/24"),
 	netip.MustParsePrefix("224.0.0.0/3"),
 	netip.MustParsePrefix("::/96"), netip.MustParsePrefix("::ffff:0:0:0/96"),
-	netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("64:ff9b:1::/48"), netip.MustParsePrefix("100::/64"),
+	netip.MustParsePrefix("64:ff9b:1::/48"), netip.MustParsePrefix("100::/64"),
 	netip.MustParsePrefix("2001::/23"), netip.MustParsePrefix("2001:db8::/32"), netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("3fff::/20"),
 	netip.MustParsePrefix("fc00::/7"), netip.MustParsePrefix("fe80::/10"), netip.MustParsePrefix("fec0::/10"), netip.MustParsePrefix("ff00::/8"),
 }
@@ -24,14 +24,19 @@ func FuzzPublicAddr(f *testing.F) {
 	f.Add([]byte{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 127, 0, 0, 1}, uint16(80))
 	f.Add([]byte{0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0, 0, 169, 254, 169, 254}, uint16(80))
 	f.Add([]byte{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 10, 0, 0, 1}, uint16(443))
+	f.Add([]byte{0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0, 127, 0, 0, 1}, uint16(443))
 	f.Add([]byte{0x20, 0x01, 0x48, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x88, 0x88}, uint16(443))
 	f.Fuzz(func(t *testing.T, raw []byte, port uint16) {
 		var b [16]byte
 		copy(b[:], raw)
 		for _, ip := range []netip.Addr{netip.AddrFrom16(b), netip.AddrFrom4([4]byte(b[12:]))} {
-			// An IPv4-mapped address is its IPv4 address, so it is checked unmapped.
+			// An IPv4-mapped address, or one behind NAT64, is its IPv4 address, so it is checked as that.
+			means := ip.Unmap()
+			if nat64.Contains(ip) {
+				means = netip.AddrFrom4([4]byte(b[12:]))
+			}
 			for _, p := range special {
-				if (p.Contains(ip) || p.Contains(ip.Unmap())) && PublicAddr(netip.AddrPortFrom(ip, port)) {
+				if (p.Contains(ip) || p.Contains(means)) && PublicAddr(netip.AddrPortFrom(ip, port)) {
 					t.Fatalf("%s in %s is taken as public", ip, p)
 				}
 			}

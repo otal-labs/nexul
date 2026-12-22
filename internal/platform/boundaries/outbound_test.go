@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"iter"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -14,7 +15,7 @@ import (
 	"testing"
 )
 
-// fixedDestinations are the HTTP clients and transports made outside netguard, by "path:Func", each with the host it
+// fixedDestinations are the HTTP clients, transports and raw dials made outside netguard, by "path:Func", each with the host it
 // dials and why no person or admin can aim it elsewhere. A URL a person or admin sets dials through netguard (ADR 0306,
 // 0328); a reason that starts with a ticket key is a client that should and does not, and goes when the ticket is fixed.
 var fixedDestinations = map[string]string{
@@ -29,22 +30,31 @@ var fixedDestinations = map[string]string{
 	"internal/imports/rest.go:newRestAPI":                            "dials only Trello's and Asana's APIs, TrelloAPI and AsanaAPI, the bases its two callers pass",
 	"internal/imports/source_linear.go:NewLinearSource":              "dials only Linear's API, LinearAPI, the only endpoint production passes",
 	"internal/install/host.go:NewHost":                               "the install CLI, run by the operator on their own machine, dials release and installer hosts and the instance they type",
+	"internal/install/host.go:Host.PublicIP":                         "opens a UDP socket toward 1.1.1.1, set in code, to read the host's own address; it sends nothing",
+	"internal/platform/freshdns/freshdns.go:New":                     "dials only the public resolvers, publicServers, set in code; what it resolves is dialled through netguard",
 	"internal/platform/githubapp/manifest.go:ManifestClient.Convert": "dials only api.github.com, DefaultAPIBase, set in code",
+	"internal/platform/logging/otlp.go:newOTLPHandler":               "dials the OTLP endpoint the server's environment names, never the app (ADR 0328)",
 	"internal/platform/logstore/reader.go:New":                       "dials the log store the server's environment names, never the app (ADR 0328)",
 	"internal/platform/release/release.go:New":                       "dials only api.github.com, or the API root the install CLI's operator names",
 	"internal/platform/turnstile/turnstile.go:client":                "dials only Cloudflare's Turnstile verify endpoint, set in code",
 	"internal/plays/traces/traces.go:NewService":                     "dials the OTLP endpoint the server's environment names, never the app (ADR 0328)",
 	"internal/push/push.go:New":                                      "dials only Expo's push API, ExpoEndpoint; Endpoint is for tests",
+	"internal/runner/client.go:Client.runOnce":                       "the runner dials its own server, the URL whoever installed it on that computer gave",
+	"internal/runner/client.go:NewClient":                            "the runner reaches only T3 Code on its own loopback, at the port its runtime file names",
 	"internal/runner/requestcounts.go:hostMetricsFetch":              "the runner reads Traefik metrics at a gateway container's address on its own host, found by docker ps",
+	"internal/runner/streams.go:Client.stream":                       "the runner dials its own server back, the URL whoever installed it on that computer gave",
 	"internal/runner/t3code.go:Client.probeT3":                       "the runner reads T3 Code's descriptor at the loopback address it found on its own computer",
+	"internal/runner/terminal.go:Client.startTerminal":               "the runner dials its own server back, the URL whoever installed it on that computer gave",
 	"internal/runner/update.go:applyUpdate":                          "the runner downloads its update from the URL its own paired server sends",
+	"internal/t3rpc/conn.go:Connect":                                 "dials over the client it is given: the server's harnessHTTPClient, through a computer's runner alone (ADR 0146)",
 	"internal/t3rpc/conn.go:httpClient":                              "the nil default only tests reach: the server passes harnessHTTPClient and the runner probeT3's loopback client",
 	"runner/cmd/main.go:main":                                        "the runner enrolls with its own server, the URL whoever installed it on that computer gave",
+	"server/cmd/logs_proxy.go:logsProxy":                             "dials the log store the server's environment names, NEXUL_LOGS_URL, never the app (ADR 0328)",
 	"server/cmd/services.go:wireCoreServices":                        "the GitHub App check and manifest conversion dial only api.github.com, DefaultAPIBase",
 	"server/cmd/wire_computer_streams.go:harnessHTTPClient":          "dials a computer's T3 Code only through its runner and refuses every other address (ADR 0146)",
 }
 
-// TestOutbound_EveryClientDialsThroughNetguardOrIsListed: an HTTP client built anywhere else reaches whatever address its
+// TestOutbound_EveryClientDialsThroughNetguardOrIsListed: an HTTP client or a dialer built anywhere else reaches whatever address its
 // URL resolves to, the cloud metadata service included, so each one either dials through netguard or is listed.
 func TestOutbound_EveryClientDialsThroughNetguardOrIsListed(t *testing.T) {
 	found := map[string]string{}
@@ -67,7 +77,7 @@ func TestOutbound_EveryClientDialsThroughNetguardOrIsListed(t *testing.T) {
 	slices.Sort(unlisted)
 	slices.Sort(stale)
 	if len(unlisted) > 0 {
-		t.Errorf("these build an HTTP client or transport outside netguard: dial a URL a person sets through netguard.Client(timeout, netguard.Outbound(...)), one an admin sets through netguard.SetByAdmin (ADR 0306, 0328); a host fixed in code goes in fixedDestinations with that host:\n%s", strings.Join(unlisted, "\n"))
+		t.Errorf("these build an HTTP client, a transport or a dial outside netguard: dial a URL a person sets through netguard.Client(timeout, netguard.Outbound(...)), one an admin sets through netguard.SetByAdmin (ADR 0306, 0328); a host fixed in code goes in fixedDestinations with that host:\n%s", strings.Join(unlisted, "\n"))
 	}
 	if len(stale) > 0 {
 		t.Errorf("fixedDestinations lists what builds no client any more: delete these entries:\n%s", strings.Join(stale, "\n"))
@@ -99,6 +109,25 @@ func f() { _ = &http.Transport{DialContext: d.DialContext} }`, true},
 		{"a transport on netguard's dialer", `func f() { d := netguard.OutboundDialer(0, nil); _ = &http.Client{Transport: &http.Transport{DialContext: d.DialContext}} }`, false},
 		{"netguard's dialer inline", `func f() { _ = &http.Client{Transport: &http.Transport{DialContext: netguard.Dialer(0, nil).DialContext}} }`, false},
 		{"a client on netguard's transport", `func f() { _ = &http.Client{Transport: netguard.Client(0, nil).Transport} }`, false},
+		{"a bare dialer", `func f() { d := net.Dialer{}; _, _ = d.DialContext(nil, "tcp", "example.com:25") }`, true},
+		{"a bare dialer as a variable", `func f() { var d net.Dialer; _ = d }`, true},
+		{"a new dialer", `func f() { _ = new(net.Dialer) }`, true},
+		{"net.Dial", `func f() { _, _ = net.Dial("tcp", "example.com:25") }`, true},
+		{"net.DialTimeout", `func f() { _, _ = net.DialTimeout("tcp", "example.com:25", 0) }`, true},
+		{"tls.Dial", `func f() { _, _ = tls.Dial("tcp", "example.com:465", nil) }`, true},
+		{"smtp.SendMail", `func f() { _ = smtp.SendMail("example.com:25", nil, "", nil, nil) }`, true},
+		{"websocket.Dial", `func f() { _, _, _ = websocket.Dial(nil, "wss://example.com", nil) }`, true},
+		{"net.Dial passed as a value", `func f() { _ = T{dial: net.Dial} }`, true},
+		{"a dialer in a struct", `type T struct{ d net.Dialer }`, true},
+		{"a client's zero value", `func f() { var c http.Client; _, _ = c.Do(nil) }`, true},
+		{"a client in a struct", `type T struct{ c http.Client }`, true},
+		{"new transport", `func f() { _ = new(http.Transport) }`, true},
+		{"a reverse proxy", `func f() { _ = &httputil.ReverseProxy{} }`, true},
+		{"the log exporter's own client", `func f() { _, _ = otlploghttp.New(nil) }`, true},
+		{"the first of two inits", `func init() { _, _ = net.Dial("tcp", "example.com:25") }
+func init() {}`, true},
+		{"a client someone else made", `type T struct{ c *http.Client }`, false},
+		{"a dial on netguard's dialer", `func f() { _, _ = netguard.OutboundDialer(0, nil).DialContext(nil, "tcp", "example.com:25") }`, false},
 		{"a request on a client it was given", `func f(c *http.Client) { _, _ = c.Do(nil) }`, false},
 	} {
 		fset := token.NewFileSet()
@@ -148,38 +177,48 @@ func eachGuardedGoFile(t *testing.T, visit func(rel string, fset *token.FileSet,
 	}
 }
 
-// siteDecls names each top-level declaration the way the allowlists key it: Func, Type.Method, or a package var.
-func siteDecls(file *ast.File) map[string]ast.Node {
-	decls := map[string]ast.Node{}
-	for _, d := range file.Decls {
-		switch d := d.(type) {
-		case *ast.FuncDecl:
-			name := d.Name.Name
-			if d.Recv != nil && len(d.Recv.List) > 0 {
-				recv := d.Recv.List[0].Type
-				if star, ok := recv.(*ast.StarExpr); ok {
-					recv = star.X
-				}
-				if id, ok := recv.(*ast.Ident); ok {
-					name = id.Name + "." + name
-				}
+// siteDecls yields each top-level declaration under the name the allowlists key it by: Func, Type.Method, a type, or a
+// package var. A name may come twice, as init does.
+func siteDecls(file *ast.File) iter.Seq2[string, ast.Node] {
+	return func(yield func(string, ast.Node) bool) {
+		for _, d := range file.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && !yield(siteName(fn), fn) {
+				return
 			}
-			decls[name] = d
-		case *ast.GenDecl:
-			for _, spec := range d.Specs {
-				if vs, ok := spec.(*ast.ValueSpec); ok {
-					decls[vs.Names[0].Name] = vs
+			gen, ok := d.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, spec := range gen.Specs {
+				if v, ok := spec.(*ast.ValueSpec); ok && !yield(v.Names[0].Name, v) {
+					return
+				}
+				if t, ok := spec.(*ast.TypeSpec); ok && !yield(t.Name.Name, t) {
+					return
 				}
 			}
 		}
 	}
-	return decls
+}
+
+func siteName(fn *ast.FuncDecl) string {
+	if fn.Recv == nil || len(fn.Recv.List) == 0 {
+		return fn.Name.Name
+	}
+	recv := fn.Recv.List[0].Type
+	if star, ok := recv.(*ast.StarExpr); ok {
+		recv = star.X
+	}
+	if id, ok := recv.(*ast.Ident); ok {
+		return id.Name + "." + fn.Name.Name
+	}
+	return fn.Name.Name
 }
 
 type outboundSite struct{ key, at string }
 
-// outboundSites finds every client, transport, default client and package-level request that does not dial through
-// netguard, keyed by the declaration it is in.
+// outboundSites finds every client, transport, default client, raw dialer and package-level request or dial that does not
+// go through netguard, keyed by the declaration it is in.
 func outboundSites(fset *token.FileSet, file *ast.File, rel string) []outboundSite {
 	if strings.HasPrefix(rel, "internal/platform/netguard/") {
 		return nil
@@ -206,25 +245,47 @@ func outboundNode(n ast.Node, fromGuard map[string]bool) bool {
 				fromGuard[id.Name] = true
 			}
 		}
+	case *ast.ValueSpec:
+		return isClient(x.Type)
+	case *ast.Field:
+		return isClient(x.Type)
 	case *ast.CompositeLit:
 		return named(x.Type, "http", "Client") && !guardedClient(x, fromGuard) ||
 			named(x.Type, "http", "Transport") && !guardedTransport(x, fromGuard)
 	case *ast.CallExpr:
 		return outboundCall(x)
 	case *ast.SelectorExpr:
-		return named(x, "http", "DefaultClient") || named(x, "http", "DefaultTransport")
+		return dialsByItself(x)
 	}
 	return false
 }
 
-// outboundCall reports new(http.Client), a library's NewClient(nil), which falls back to its own default client, and the
-// package's own Get, Head, Post and PostForm, which use DefaultClient.
+// dialers are the names that dial, or hand out something that does, by package. Naming one is enough: called, passed as
+// a value or kept in a field, it reaches whatever address it is given.
+var dialers = map[string][]string{
+	"http":        {"Get", "Head", "Post", "PostForm", "DefaultClient", "DefaultTransport"},
+	"httputil":    {"ReverseProxy", "NewSingleHostReverseProxy"},
+	"net":         {"Dial", "DialTimeout", "DialTCP", "DialUDP", "DialIP", "Dialer"},
+	"tls":         {"Dial", "DialWithDialer", "Dialer"},
+	"smtp":        {"Dial", "SendMail"},
+	"websocket":   {"Dial"},
+	"otlploghttp": {"New"},
+}
+
+func dialsByItself(x *ast.SelectorExpr) bool {
+	pkg, ok := x.X.(*ast.Ident)
+	return ok && slices.Contains(dialers[pkg.Name], x.Sel.Name)
+}
+
+// isClient reports a client or a transport by value, whose zero value dials by itself; a pointer to one was made elsewhere.
+func isClient(t ast.Expr) bool { return named(t, "http", "Client") || named(t, "http", "Transport") }
+
+// outboundCall reports new(http.Client) and a library's NewClient(nil), which falls back to its own default client.
 func outboundCall(x *ast.CallExpr) bool {
 	fn, isIdent := x.Fun.(*ast.Ident)
 	sel, isSel := x.Fun.(*ast.SelectorExpr)
-	return isIdent && fn.Name == "new" && len(x.Args) == 1 && named(x.Args[0], "http", "Client") ||
-		isSel && sel.Sel.Name == "NewClient" && len(x.Args) == 1 && isNil(x.Args[0]) ||
-		slices.ContainsFunc([]string{"Get", "Head", "Post", "PostForm"}, func(f string) bool { return named(x.Fun, "http", f) })
+	return isIdent && fn.Name == "new" && len(x.Args) == 1 && isClient(x.Args[0]) ||
+		isSel && sel.Sel.Name == "NewClient" && len(x.Args) == 1 && isNil(x.Args[0])
 }
 
 // dialsThroughNetguard reports an expression rooted at a call into netguard, or at a name assigned from one.

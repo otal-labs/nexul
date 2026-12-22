@@ -50,7 +50,13 @@ func TestOutbound_EachAddressClassAgainstTheSetting(t *testing.T) {
 		{"link-local IPv4", "169.254.1.1", false, false, "link-local"},
 		{"link-local IPv6", "fe80::1", false, false, "link-local"},
 		{"metadata written as mapped IPv6", "::ffff:169.254.169.254", false, false, "link-local"},
-		{"metadata through NAT64", "64:ff9b::a9fe:a9fe", false, false, "not a routable"},
+		{"public IPv4 through NAT64", "64:ff9b::5db8:d822", true, true, ""},
+		{"RFC 1918 through NAT64", "64:ff9b::a01:203", false, true, "private network"},
+		{"link-local metadata through NAT64", "64:ff9b::a9fe:a9fe", false, false, "link-local"},
+		{"Alibaba Cloud metadata through NAT64", "64:ff9b::6464:64c8", false, false, "metadata"},
+		{"Azure's host endpoint through NAT64", "64:ff9b::a83f:8110", false, false, "metadata"},
+		{"unspecified through NAT64", "64:ff9b::", false, false, "not a routable"},
+		{"a network's own NAT64 prefix", "64:ff9b:1::5db8:d822", false, false, "not a routable"},
 		{"metadata as IPv4-compatible IPv6", "::a9fe:a9fe", false, false, "not a routable"},
 		{"metadata as IPv4-translated IPv6", "::ffff:0:a9fe:a9fe", false, false, "not a routable"},
 		{"loopback as IPv4-compatible IPv6", "::7f00:1", false, false, "not a routable"},
@@ -88,7 +94,7 @@ func inAny(t *rapid.T, prefixes []netip.Prefix) netip.Addr {
 }
 
 // The verdict is about the address, never its spelling: a zone changes nothing, an IPv4 address written as IPv4-mapped
-// gets its own verdict, and no other IPv6 form that embeds an IPv4 address reaches it.
+// or behind NAT64 gets its own verdict, and no other IPv6 form that embeds an IPv4 address reaches it.
 func TestOutbound_HoweverAnAddressIsWritten_TheVerdictIsTheSame(t *testing.T) {
 	anywhere := append([]netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0"), netip.MustParsePrefix("2000::/3")}, special...)
 	for _, ip := range metadata {
@@ -97,7 +103,7 @@ func TestOutbound_HoweverAnAddressIsWritten_TheVerdictIsTheSame(t *testing.T) {
 	for _, exact := range []string{"::/128", "::1/128", "0.0.0.0/32"} {
 		anywhere = append(anywhere, netip.MustParsePrefix(exact))
 	}
-	embedding := []string{"::", "::ffff:0:0:0", "64:ff9b::", "64:ff9b:1::", "2002::", "2001::"}
+	embedding := []string{"::", "::ffff:0:0:0", "64:ff9b:1::", "2002::", "2001::"}
 	rapid.Check(t, func(t *rapid.T) {
 		ip := inAny(t, anywhere)
 		zone := rapid.StringMatching(`[a-z][a-z0-9]{0,7}`).Draw(t, "zone")
@@ -106,7 +112,13 @@ func TestOutbound_HoweverAnAddressIsWritten_TheVerdictIsTheSame(t *testing.T) {
 		verdict := func(a netip.Addr) string { return refuse(netip.AddrPortFrom(a, 443)) }
 
 		wide := netip.AddrFrom16(ip.As16())
-		for _, same := range []netip.Addr{wide, wide.WithZone(zone)} {
+		spellings := []netip.Addr{wide, wide.WithZone(zone)}
+		if v4 := ip.Unmap(); v4.Is4() {
+			raw, last := nat64.Addr().As16(), v4.As4()
+			copy(raw[12:], last[:])
+			spellings = append(spellings, netip.AddrFrom16(raw), netip.AddrFrom16(raw).WithZone(zone))
+		}
+		for _, same := range spellings {
 			if verdict(same) != verdict(ip) || PublicAddr(netip.AddrPortFrom(same, 443)) != PublicAddr(netip.AddrPortFrom(ip, 443)) {
 				t.Fatalf("%s is judged %q, and written as %s %q", ip, verdict(ip), same, verdict(same))
 			}

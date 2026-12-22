@@ -15,6 +15,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 func TestParseServer(t *testing.T) {
@@ -177,4 +179,15 @@ func TestSend(t *testing.T) {
 		f := startSMTP(t, false)
 		require.NoError(t, serverAt(t, f.addr).Check(t.Context()))
 	})
+}
+
+// An admin sets the SMTP host, so it may be on the instance's own network, but never where a cloud's
+// metadata service answers (ADR 0328).
+func TestServer_NeverDialsTheMetadataAddress(t *testing.T) {
+	s := Server{Host: "169.254.169.254", Port: 587, From: "team@example.com"}
+
+	err := s.Check(t.Context())
+
+	require.ErrorIs(t, err, netguard.ErrRefused)
+	assert.Contains(t, err.Error(), "link-local")
 }

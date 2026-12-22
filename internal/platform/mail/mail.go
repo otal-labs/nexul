@@ -22,6 +22,7 @@ import (
 	"time"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 // ErrOff is a send while the instance's mail is off or no SMTP server is set; a domain behind its own port over the
@@ -122,8 +123,11 @@ func (s Server) Send(ctx context.Context, m Message) error {
 // open connects, with TLS from the start on port 465 and through STARTTLS otherwise, and signs in.
 func (s Server) open(ctx context.Context) (*smtp.Client, error) {
 	addr := net.JoinHostPort(s.Host, strconv.Itoa(s.Port))
-	d := net.Dialer{Timeout: 15 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", addr)
+	// An admin sets the host, and a mail server on the instance's own network is usual (ADR 0328).
+	conn, err := netguard.OutboundDialer(15*time.Second, netguard.SetByAdmin).DialContext(ctx, "tcp", addr)
+	if rule := netguard.RuleOf(err); rule != "" {
+		return nil, fmt.Errorf("connect to %s: %w: its address is %s", addr, netguard.ErrRefused, rule)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("connect to %s: %w", addr, err)
 	}

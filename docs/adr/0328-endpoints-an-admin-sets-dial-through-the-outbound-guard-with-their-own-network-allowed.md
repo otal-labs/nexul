@@ -20,6 +20,10 @@ Decision:
   self-hosted setup, and the switch is off on any instance that had no integration webhook (migration 0269). Reading it
   here would stop sign-in and the audit stream on upgrade with nothing to say why. Only an instance:write holder sets
   these URLs, where 0306's switch guards URLs any integration installer types.
+- **Mail too.** The SMTP server's host is set by whoever may change the email connector, so its dial takes `SetByAdmin`
+  as well: a relay on the instance's own network keeps working. A host typed as `0.0.0.0`, which some systems take for
+  this host, is refused as unspecified. `internal/platform/boundaries` lists every raw dialer made outside netguard
+  beside the HTTP clients, each with the one host it reaches.
 - **A refusal is final and names the rule, not the address.** A refused audit delivery is dead at once; SSO's check
   says which rule refused the provider.
 - **What stays outside.** The log store and the OTLP endpoint play traces go to come from the server's environment

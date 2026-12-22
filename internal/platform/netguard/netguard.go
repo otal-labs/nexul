@@ -34,7 +34,7 @@ var nonPublic = []netip.Prefix{
 }
 
 // globalV6 is all the IPv6 space IANA hands out as public; the forms that spell an IPv4 address (IPv4-compatible,
-// IPv4-translated, NAT64) lie outside it.
+// IPv4-translated, a network's own NAT64) lie outside it.
 var globalV6 = netip.MustParsePrefix("2000::/3")
 
 // metadata are the addresses outside link-local where a cloud answers its machines, credentials included.
@@ -49,8 +49,20 @@ var metadata = []netip.Addr{
 	netip.MustParseAddr("168.63.129.16"),      // Azure, inside public space
 }
 
-// judged is the one spelling every rule compares, since netip's checks tell apart spellings a dial does not.
-func judged(ap netip.AddrPort) netip.Addr { return ap.Addr().Unmap().WithZone("") }
+// nat64 is the prefix every NAT64 gateway takes (RFC 6052): on a network with IPv6 alone, DNS answers it for a host that
+// has only an IPv4 address, and the dial reaches that host.
+var nat64 = netip.MustParsePrefix("64:ff9b::/96")
+
+// judged is the one spelling every rule compares, since netip's checks tell apart spellings a dial does not. An address
+// behind NAT64 is the IPv4 address in its last four bytes.
+func judged(ap netip.AddrPort) netip.Addr {
+	ip := ap.Addr().Unmap().WithZone("")
+	if nat64.Contains(ip) {
+		raw := ip.As16()
+		return netip.AddrFrom4([4]byte(raw[12:]))
+	}
+	return ip
+}
 
 // PublicAddr is false for loopback, private (RFC 1918, ULA), link-local and metadata, multicast, and nonPublic.
 func PublicAddr(ap netip.AddrPort) bool {

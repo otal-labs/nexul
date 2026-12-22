@@ -11,7 +11,7 @@ Nexul sends mail through an SMTP server you already have, such as your mail prov
 
 Someone holding **Write** on the **Email** connector opens **Settings → Connectors** and presses **Connect** on **Email**. Fill in:
 
-- **SMTP host**, such as `smtp.example.com`.
+- **SMTP host**, such as `smtp.example.com`. It may be on your own network, but never on a link-local address such as a cloud's metadata service.
 - **Port**: 587 for STARTTLS, 465 for TLS from the start.
 - **Username** and **Password**. The password can be a [secret reference](/docs/guide/external-secrets/) instead. It is stored encrypted and never shown again.
 - **From**, the sender people see, such as `Acme <team@example.com>`.
