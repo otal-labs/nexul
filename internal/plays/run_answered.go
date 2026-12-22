@@ -17,6 +17,12 @@ import (
 // A run stopped on a question lets go of what it shares with other auto plays (ADR 0179), so another run may be using it
 // when the answer comes. The run then keeps waiting with its answer on it, and the queue lets it go on once that is free.
 
+// errNotWaiting refuses an answer to a run that asks nothing.
+var errNotWaiting = fmt.Errorf("%w: the run is not waiting for an answer", apperrs.ErrConflict)
+
+// errAsksOther refuses an answer to a question the run has moved on from, so it never reads as the answer to the next one.
+var errAsksOther = fmt.Errorf("%w: the agent is asking something else by now, so this answer was not sent; answer the question the run shows now", apperrs.ErrConflict)
+
 // errAnsweredAlready refuses a second answer while the first waits its turn.
 var errAnsweredAlready = fmt.Errorf("%w: the question is answered; the run goes on once what it shares is free", apperrs.ErrConflict)
 
@@ -38,10 +44,10 @@ func (r *Runner) keepAnswer(ctx context.Context, trail *Trail, actor, body, lock
 	ctx = context.WithoutCancel(ctx)
 	err := errTurnGone
 	if o := r.run(trail.ID); o != nil {
-		err = o.keepAnswer(answer)
+		err = o.keepAnswer(trail.Question.RequestID, answer)
 	}
 	if errors.Is(err, errTurnGone) {
-		err = r.keepParkedAnswer(ctx, trail.ID, answer)
+		err = r.keepParkedAnswer(ctx, trail, answer)
 	}
 	if err != nil {
 		return nil, err
@@ -59,23 +65,52 @@ func (r *Runner) keepAnswer(ctx context.Context, trail *Trail, actor, body, lock
 }
 
 // keepParkedAnswer is keepAnswer for a run whose turn closed under its question.
-func (r *Runner) keepParkedAnswer(ctx context.Context, trailID string, answer harness.QuestionAnswer) error {
-	release, err := r.resumes.acquire(ctx, trailID)
+func (r *Runner) keepParkedAnswer(ctx context.Context, read *Trail, answer harness.QuestionAnswer) error {
+	release, err := r.resumes.acquire(ctx, read.ID)
 	if err != nil {
 		return err
 	}
 	defer release()
-	trail, err := r.trails.GetTrail(ctx, trailID)
+	trail, err := r.stillAsking(ctx, read)
 	if err != nil {
-		return fmt.Errorf("get trail %s: %w", trailID, err)
-	}
-	if trail.State != TrailWaiting || trail.Question == nil {
-		return fmt.Errorf("%w: the run is not waiting for an answer", apperrs.ErrConflict)
+		return err
 	}
 	if trail.Question.Answer != nil {
 		return errAnsweredAlready
 	}
 	return r.storeAnswer(ctx, trail, answer)
+}
+
+// stillAsking reads the run again under its lock, and fails when it no longer waits on the question it was read with.
+func (r *Runner) stillAsking(ctx context.Context, read *Trail) (*Trail, error) {
+	trail, err := r.trails.GetTrail(ctx, read.ID)
+	if err != nil {
+		return nil, fmt.Errorf("get trail %s: %w", read.ID, err)
+	}
+	if trail.State != TrailWaiting || trail.Question == nil {
+		return nil, errNotWaiting
+	}
+	if trail.Question.RequestID != read.Question.RequestID {
+		return nil, errAsksOther
+	}
+	return trail, nil
+}
+
+// claimAnswered is stillAsking for whoever sets the run going again: it returns the run claimed, as starting.
+func (r *Runner) claimAnswered(ctx context.Context, read *Trail) (*Trail, error) {
+	trail, err := r.stillAsking(ctx, read)
+	if err != nil {
+		return nil, err
+	}
+	claimed, err := r.trails.ClaimTrail(ctx, trail.ID, TrailWaiting, TrailStarting)
+	if err != nil {
+		return nil, err
+	}
+	if !claimed {
+		return nil, errNotWaiting
+	}
+	trail.State = TrailStarting
+	return trail, nil
 }
 
 // storeAnswer writes the kept answer, or leaves the trail as it was when it cannot.
@@ -94,11 +129,14 @@ func (r *Runner) storeAnswer(ctx context.Context, trail *Trail, answer harness.Q
 
 // keepAnswer stores the answer on the live turn's trail without handing it to the harness; errTurnGone when the turn no
 // longer waits on the question.
-func (o *trailObserver) keepAnswer(answer harness.QuestionAnswer) error {
+func (o *trailObserver) keepAnswer(requestID string, answer harness.QuestionAnswer) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.done.Load() || o.trail.State != TrailWaiting || o.trail.Question == nil || o.trail.Question.Answer != nil {
 		return errTurnGone
+	}
+	if o.trail.Question.RequestID != requestID {
+		return errAsksOther
 	}
 	return o.r.storeAnswer(o.ctx, o.trail, answer)
 }
@@ -170,13 +208,12 @@ func (r *Runner) sendKept(ctx context.Context, trail *Trail, answer harness.Ques
 		return err
 	}
 	defer release()
-	claimed, err := r.trails.ClaimTrail(ctx, trail.ID, TrailWaiting, TrailStarting)
-	if err != nil || !claimed {
+	if trail, err = r.claimAnswered(ctx, trail); err != nil {
 		return err
 	}
 	question := *trail.Question
 	question.WaitsFor, question.WaitsSince = "", nil
-	trail.Question, trail.State = &question, TrailStarting
+	trail.Question = &question
 	r.followAgain(context.WithoutCancel(ctx), trail, r.targetTitleAs(ctx, trail))
 	return nil
 }
@@ -227,6 +264,12 @@ func (r *Runner) noteWait(ctx context.Context, pass *queuePass, trailID string, 
 		return
 	}
 	name, now := cmp.Or(refusal.Computer, "its computer"), r.now().UTC()
+	says := "The run goes on with this answer once " + name + " can take it: " + refusal.Error()
+	if refusal.Reason == RefusalUnpaired && refusal.Computer == "" {
+		// The run is tied to that one, so the refusal's own advice, to add a computer, would not help it.
+		name = "a computer that was removed"
+		says = "The run can't go on with this answer: the computer it is on was removed from Nexul, or is no longer shared with whoever started the run. It can only be stopped."
+	}
 	trail := r.updateWait(ctx, trailID, func(q *TrailQuestion) bool {
 		if q.WaitsFor == name {
 			return false
@@ -237,7 +280,7 @@ func (r *Runner) noteWait(ctx context.Context, pass *queuePass, trailID string, 
 	if trail == nil {
 		return
 	}
-	r.note(ctx, trail, "The run goes on with this answer once "+name+" can take it: "+refusal.Error())
+	r.note(ctx, trail, says)
 	r.kickQuestions()
 }
 

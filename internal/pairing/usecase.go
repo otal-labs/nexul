@@ -940,7 +940,7 @@ func (s *Service) fetchTargetComputer(ctx context.Context, userID, computerID st
 		return nil, fmt.Errorf("get computer %s: %w", computerID, err)
 	}
 	if !computer.Paired() {
-		return nil, &NotConfiguredError{Reason: ReasonUnpaired}
+		return nil, &NotConfiguredError{Reason: ReasonUnpaired, Computer: computer.Name}
 	}
 	if computer.TokenExpiresAt.Before(s.now()) {
 		return nil, &NotConfiguredError{Reason: ReasonExpiredToken}

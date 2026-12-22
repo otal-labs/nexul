@@ -48,7 +48,7 @@ func setState(t *testing.T, r *rig, tr *plays.Trail, state plays.TrailState) {
 
 func answerYes(t *testing.T, r *rig, trailID string) (*plays.Trail, error) {
 	own := identitytest.OwnDevice(identity.WithActor(t.Context(), identity.Actor{ID: dev, Session: true}))
-	return r.Runner.Answer(own, trailID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Text: "yes"}}})
+	return r.Runner.Answer(own, trailID, "", harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Text: "yes"}}})
 }
 
 func stateOf(t *testing.T, r *rig, trailID string) plays.TrailState {

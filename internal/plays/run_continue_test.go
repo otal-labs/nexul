@@ -361,7 +361,7 @@ func TestRunner_FollowUpsOfARun_GoOnItsOwnThread(t *testing.T) {
 	})
 	t.Run("answer", func(t *testing.T) {
 		f, _, asked := own(t, TrailWaiting, "th-own")
-		_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), "tr-1", yesAnswer())
+		_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), "tr-1", "", yesAnswer())
 		require.NoError(t, err)
 		<-f.trails.terminal
 		assert.Equal(t, "th-own", (<-asked).SessionID)

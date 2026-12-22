@@ -814,6 +814,7 @@ type fakeTurns struct {
 	takenBack    []agent.TurnRequest
 	interruptErr error
 	answered     []harness.QuestionAnswer
+	answeredTo   []string
 	answerErr    error
 	done         chan struct{}
 	// hold keeps RunTurn blocked until release, so the run stays live for Answer and Stop as a real turn would; a steer
@@ -862,13 +863,13 @@ func (f *fakeTurns) Interrupt(_ context.Context, conversationID string) error {
 	return nil
 }
 
-func (f *fakeTurns) Answer(_ context.Context, _, _ string, answer harness.QuestionAnswer) error {
+func (f *fakeTurns) Answer(_ context.Context, _, requestID string, answer harness.QuestionAnswer) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.answerErr != nil {
 		return f.answerErr
 	}
-	f.answered = append(f.answered, answer)
+	f.answered, f.answeredTo = append(f.answered, answer), append(f.answeredTo, requestID)
 	return nil
 }
 

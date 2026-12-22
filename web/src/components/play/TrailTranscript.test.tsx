@@ -2,6 +2,9 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { toast } from "sonner";
+
+import { api } from "@/api/client";
 import { TrailTranscript } from "@/components/play/TrailTranscript";
 import { getTrailKey } from "@/hooks/TrailHooks";
 import type { ActivityEntry, Trail, TrailQuestion } from "@/models/Trail";
@@ -150,6 +153,21 @@ describe("TrailTranscript with a question", () => {
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(screen.getByText("→ Yes")).toBeInTheDocument();
     expect(screen.getByText("Answered: Yes")).toBeInTheDocument();
+  });
+
+  it("an answer names the question it was given to, and one refused as out of date says so and fetches what the run asks now", async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: waiting() }).mockResolvedValue({ data: trail({ state: "waiting", ended_at: null, question: { ...question, request_id: "req-2", questions: [{ id: "q1", text: "Delete the old database?", options: [{ label: "Yes" }] }] } }) });
+    vi.mocked(api.post).mockRejectedValue(new Error("the agent is asking something else by now"));
+    const user = userEvent.setup();
+    renderTranscript(waiting());
+
+    await user.click(screen.getByRole("radio", { name: "Yes" }));
+    await user.click(screen.getByRole("button", { name: "Send answer" }));
+
+    expect(api.post).toHaveBeenCalledWith("/api/plays/runs/tr-1/answer", { request_id: "req-1", answers: { q1: { selected: ["Yes"] } } });
+    expect(await screen.findByRole("heading", { name: "Delete the old database?" })).toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith("the agent is asking something else by now");
+    expect(screen.getByRole("radio", { name: "Yes" })).not.toBeChecked();
   });
 
   it("the live frame's waiting state and question win over the fetched row", () => {

@@ -177,15 +177,20 @@ export const useStopTrail = () => {
 export const useAnswerTrail = () => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("plays:write", async ({ trailId, answers }: { trailId: string; answers: QuestionAnswers }) =>
-      (await api.post<Trail>(`/api/plays/runs/${trailId}/answer`, { answers })).data),
+    mutationFn: requires("plays:write", async ({ trailId, requestId, answers }: { trailId: string; requestId: string; answers: QuestionAnswers }) =>
+      (await api.post<Trail>(`/api/plays/runs/${trailId}/answer`, { request_id: requestId, answers })).data),
     onSuccess: async (trail) => {
       client.setQueryData<Trail>([getTrailKey, trail.id], trail);
       await client.invalidateQueries({ queryKey: [getTrailsKey, trail.target_type, trail.target_id] });
       await client.invalidateQueries({ queryKey: [getTrailKey, trail.id] });
       toast.success("Answer sent");
     },
-    onError: (error) => toast.error(errorMessage(error)),
+    onError: async (error, { trailId }) => {
+      toast.error(errorMessage(error));
+      // A refused answer means the page is behind: the run may ask something else by now.
+      await client.invalidateQueries({ queryKey: [getTrailKey, trailId] });
+      await client.invalidateQueries({ queryKey: [getTrailsKey] });
+    },
   });
 };
 

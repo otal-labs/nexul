@@ -209,8 +209,9 @@ func (o *trailObserver) OnAnswered(a harness.AnsweredQuestion) {
 	o.r.recordFollowUps(o.ctx, o.trail, o.trail.StarterID, a.Answer)
 }
 
-// answer hands the answer to the live turn and sets the run going again; errTurnGone when the turn is no longer here.
-func (o *trailObserver) answer(ctx context.Context, answer harness.QuestionAnswer) error {
+// answer hands the answer to the question requestID to the live turn and sets the run going again; errTurnGone when the turn
+// is no longer here.
+func (o *trailObserver) answer(ctx context.Context, requestID string, answer harness.QuestionAnswer) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.done.Load() || o.trail.Question == nil {
@@ -219,8 +220,14 @@ func (o *trailObserver) answer(ctx context.Context, answer harness.QuestionAnswe
 	if o.stopReason != "" {
 		return fmt.Errorf("%w: the run is being stopped", apperrs.ErrConflict)
 	}
+	if o.trail.Question.RequestID != requestID {
+		return errAsksOther
+	}
 	err := o.r.turns.Answer(ctx, o.trail.ConversationID, o.trail.Question.RequestID, answer)
 	if errors.Is(err, apperrs.ErrNotFound) {
+		// The answer goes on in a turn of its own, and what this one still hears would be saved over it.
+		o.done.Store(true)
+		o.timer.Stop()
 		return errTurnGone
 	}
 	// Answered already, in the harness or by a racing submit: the turn has its answer, so the run carries on.

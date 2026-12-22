@@ -217,7 +217,7 @@ func TestIntegration_PlayLocation_LinkChangedWhileARunWaits_TheAnswerGoesToTheRu
 
 	_, err = svc.SetProjectLink(ctx, uOwner, f.ticket.ProjectID, pairing.ProjectLink{Checkouts: []pairing.Checkout{{ComputerID: "computer", HarnessProjectID: "checkout-b"}}, Provider: "provider", Model: "model-b", StartIn: pairing.StartInFolder})
 	require.NoError(t, err)
-	_, err = runner.Answer(identitytest.OwnDevice(identity.WithActor(ctx, identity.Actor{ID: uOwner, Session: true})), trail.ID, harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Text: "Yes"}}})
+	_, err = runner.Answer(identitytest.OwnDevice(identity.WithActor(ctx, identity.Actor{ID: uOwner, Session: true})), trail.ID, "", harness.QuestionAnswer{Answers: map[string]harness.AnswerValue{"q1": {Text: "Yes"}}})
 	require.NoError(t, err)
 	<-turn.done
 

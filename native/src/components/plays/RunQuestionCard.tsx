@@ -15,9 +15,11 @@ import type { Trail } from "@/models/Trail";
 export const RunQuestionCard = ({ trail }: { trail: Trail }) => {
   const canAnswer = useCanActOnRun(trail);
   const answer = useAnswerRun();
-  const [drafts, setDrafts] = useState<Record<string, AnswerValue>>({});
+  const [picked, setPicked] = useState<{ requestId: string; drafts: Record<string, AnswerValue> }>({ requestId: "", drafts: {} });
   const question = trail.question;
   if (!question) return null;
+  // The run's next question may use the same ids; what was picked for this one is no answer to it.
+  const drafts = picked.requestId === question.request_id ? picked.drafts : {};
   const open = trail.state === "waiting" && question.answer === undefined && canAnswer;
   const ready = question.questions.every((item) => hasAnswer(drafts[item.id]));
 
@@ -27,14 +29,14 @@ export const RunQuestionCard = ({ trail }: { trail: Trail }) => {
         <View key={item.id} className="gap-1">
           {item.header && <Text className="font-mono text-xs text-muted-foreground">{item.header}</Text>}
           <Text className="text-body font-medium">{item.text}</Text>
-          {open && <ClarificationOptions item={item} draft={drafts[item.id]} onDraft={(value) => setDrafts({ ...drafts, [item.id]: value })} />}
+          {open && <ClarificationOptions item={item} draft={drafts[item.id]} onDraft={(value) => setPicked({ requestId: question.request_id, drafts: { ...drafts, [item.id]: value } })} />}
           {!open && question.answer && <Text className="text-row text-muted-foreground">{answerText(question.answer.answers[item.id]) || "No answer"}</Text>}
           {!open && !question.answer && <Text className="text-row text-muted-foreground">{"Waiting for the starter's answer"}</Text>}
         </View>
       ))}
       {answer.error && <ErrorDisplay error={answer.error} className="px-0" />}
       {open && (
-        <Button disabled={!ready || answer.isPending} onPress={() => answer.mutate({ trailId: trail.id, answers: drafts })}>
+        <Button disabled={!ready || answer.isPending} onPress={() => answer.mutate({ trailId: trail.id, requestId: question.request_id, answers: drafts })}>
           <Text>{answer.isPending ? "Sending…" : "Send answer"}</Text>
         </Button>
       )}

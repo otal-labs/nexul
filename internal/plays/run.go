@@ -149,6 +149,9 @@ type HarnessResolver interface {
 // RefusalNeedsLocation is the refusal of a person's run no computer of theirs has the project for: a question, not a failure.
 const RefusalNeedsLocation = "needs_location"
 
+// RefusalUnpaired is the refusal of a computer Nexul no longer reaches; with no name on it, one that is gone.
+const RefusalUnpaired = "unpaired"
+
 // PassedOver is one computer a run could not land on and why (ADR 0165).
 type PassedOver struct {
 	ComputerID string `json:"computer_id"`

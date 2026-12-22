@@ -20,7 +20,7 @@ export const TrailQuestionBody = ({ trail }: TrailQuestionBodyProps) => {
     <QuestionCard
       question={question}
       answer={question.answer}
-      onSubmit={waiting ? (answers) => answerTrail.mutate({ trailId: trail.id, answers }) : undefined}
+      onSubmit={waiting ? (answers) => answerTrail.mutate({ trailId: trail.id, requestId: question.request_id, answers }) : undefined}
       pending={answerTrail.isPending}
     />
   );

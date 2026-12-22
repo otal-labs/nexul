@@ -8,6 +8,7 @@ import { ApiError } from "@/api/errors";
 import { RunScreen } from "@/components/plays/RunScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
 import type { Trail } from "@/models/Trail";
+import { getTrailKey } from "@/hooks/TrailHooks";
 import { useRunNoticeStore } from "@/stores/runNoticeStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -123,7 +124,20 @@ describe("RunScreen", () => {
     await user.press(await screen.findByRole("radio", { name: "Yes" }));
     await user.press(screen.getByRole("button", { name: "Send answer" }));
 
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/plays/runs/r-1/answer", { answers: { q1: { selected: ["Yes"] } } }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/plays/runs/r-1/answer", { request_id: "q", answers: { q1: { selected: ["Yes"] } } }));
+  });
+
+  test("what was picked for one question is no answer to the next, though both number their questions alike", async () => {
+    const client = await renderRun();
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("radio", { name: "Yes" }));
+
+    trail = { ...trail, question: { ...question, request_id: "q-2", questions: [{ id: "q1", text: "Delete the old database?", options: [{ label: "Yes" }, { label: "No" }] }] } };
+    await act(() => client.setQueryData([getTrailKey, trail.id], trail));
+
+    expect(await screen.findByText("Delete the old database?", { exact: false })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Yes" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Send answer" })).toBeDisabled();
   });
 
   test("a teammate gets no steer box until the starter lets teammates steer, then a frame brings it in and Send steers", async () => {

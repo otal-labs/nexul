@@ -29,7 +29,7 @@ export const useInterviewLiveRound = (projectId: string, stored: InterviewSectio
     const left = section.rows.find((r) => r.item.id !== row.item.id && !(r.item.id in next));
     if (left) return left.key;
     answerTrail.mutate(
-      { trailId: trail.id, answers: next },
+      { trailId: trail.id, requestId: asking.request_id, answers: next },
       { onSuccess: () => void client.invalidateQueries({ queryKey: [getInterviewAnswersKey, projectId] }) },
     );
     return null;

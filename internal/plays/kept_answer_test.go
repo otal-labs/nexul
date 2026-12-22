@@ -93,7 +93,7 @@ func TestAnswer_WhileTheRunIsBeingStopped_IsRefused(t *testing.T) {
 	id := f.trails.all()[0].ID
 	_, err := f.runner.Stop(ctxAs(starter), id)
 	require.NoError(t, err)
-	_, err = f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), id, yesAnswer())
+	_, err = f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), id, "", yesAnswer())
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 	assert.Empty(t, f.turns.answered)
 }
@@ -185,4 +185,63 @@ func TestOnQuestion_AskedAgainWhatWasAnswered_SendsTheKeptAnswer(t *testing.T) {
 	require.NoError(t, f.runner.resumeAnswered(t.Context(), &queuePass{now: fixedNow}))
 	assert.Equal(t, []harness.QuestionAnswer{yesAnswer()}, f.turns.answered)
 	assert.Equal(t, TrailRunning, f.trails.all()[0].State)
+}
+
+// The queue has read the run and sits on another's hung computer as the agent asks something else: the kept "Yes" is no
+// answer to that.
+func TestGoOn_AskedSomethingElseSinceTheQueueRead_LeavesTheNewQuestionToThePerson(t *testing.T) {
+	f := heldFixture(t)
+	keptAnswer(f)
+	f.trails.byID["tr-1"].State = TrailStarting
+	require.NoError(t, f.runner.ResumeRunsAfterRestart(t.Context()))
+	<-f.turns.done
+	obs := f.turns.last().Observer
+	obs.OnStarted("th-1")
+	obs.OnQuestion(askedQuestion())
+	read, err := f.trails.ListAnsweredWaiting(t.Context())
+	require.NoError(t, err)
+	require.Len(t, read, 1)
+	next := askedQuestion()
+	next.RequestID = "req-2"
+	obs.OnQuestion(next)
+
+	f.runner.goOn(t.Context(), &queuePass{now: fixedNow}, read[0])
+
+	assert.Empty(t, f.turns.answered)
+	got := f.trails.all()[0]
+	assert.Equal(t, []any{TrailWaiting, "req-2"}, []any{got.State, got.Question.RequestID})
+	assert.Nil(t, got.Question.Answer)
+}
+
+// The harness closed the question as the answer came, so the answer goes on in a turn of its own; the old turn's last words
+// used to be saved over it, and the person had to answer again.
+func TestAnswer_AsTheHarnessClosesTheTurn_IsNotSavedOver(t *testing.T) {
+	f := heldFixture(t)
+	trail, obs := driveTurn(t, f, ticketRun())
+	obs.OnStarted("th-1")
+	obs.OnQuestion(askedQuestion())
+	f.turns.answerErr = apperrs.ErrNotFound
+	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, "req-1", yesAnswer())
+	require.NoError(t, err)
+
+	obs.OnActivity(harness.Activity{Kind: "text", Summary: "Waiting for an answer."})
+	obs.OnFinished(harness.TurnResult{State: harness.TurnDone}, "")
+
+	got := f.trails.all()[0]
+	assert.Equal(t, TrailStarting, got.State)
+	assert.NotNil(t, got.Question.Answer)
+}
+
+// The run is tied to its computer, so adding another would not help it.
+func TestGoOn_ItsComputerWasRemoved_SaysItCanOnlyBeStopped(t *testing.T) {
+	f := newRunnerFixture()
+	tr := keptAnswer(f)
+	tr.HarnessProjectID = "proj-t3"
+	f.harness.err = &HarnessRefusal{Reason: RefusalUnpaired, Err: errors.New("no computer is paired to run it on; add one in Settings → Computers")}
+	f.runner.goOn(t.Context(), &queuePass{now: fixedNow.Add(heldRetry)}, tr)
+	require.Len(t, f.threads.noteBodies(), 1)
+	assert.Contains(t, f.threads.noteBodies()[0], "It can only be stopped.")
+	assert.NotContains(t, f.threads.noteBodies()[0], "add one")
+	assert.Equal(t, "a computer that was removed", f.trails.all()[0].Question.WaitsFor)
+	assertStillKept(t, f)
 }

@@ -304,6 +304,10 @@ func TestRunHandler_Answer(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, doAs(t, h, http.MethodPost, "/api/plays/runs/"+tr.ID+"/answer", body, viewingAs).Code,
 		"someone viewing Nexul as the starter never answers as them")
 
+	behind := do(t, h, http.MethodPost, "/api/plays/runs/"+tr.ID+"/answer", `{"request_id":"req-0","answers":{"q1":{"selected":["Yes"]}}}`, starter)
+	assert.Equal(t, http.StatusConflict, behind.Code, "a page that still shows the question before")
+	assert.Contains(t, behind.Body.String(), "the agent is asking something else by now")
+
 	rec = do(t, h, http.MethodPost, "/api/plays/runs/"+tr.ID+"/answer", body, starter)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var answered Trail

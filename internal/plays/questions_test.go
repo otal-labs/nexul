@@ -42,7 +42,7 @@ func TestQuestions_UnansweredForADay_StopsTheRunWithItsReason(t *testing.T) {
 	require.Len(t, f.trails.eventsFor(TopicRunFinished), 1, "its starter hears it stopped")
 	assert.Equal(t, QuestionLimit, wait, "with nothing left waiting the loop sleeps a full limit, not a poll")
 
-	_, err = f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
+	_, err = f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, "", yesAnswer())
 	require.ErrorIs(t, err, apperrs.ErrConflict, "a stopped run takes no answer; Continue this run carries it on")
 }
 
@@ -89,7 +89,7 @@ func TestQuestions_RemindsTheStarterOnceAnHourIn(t *testing.T) {
 func TestQuestions_AnsweredInTime_NeitherRemindsNorStops(t *testing.T) {
 	f := newRunnerFixture()
 	trail := parkedQuestion(t, f)
-	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, yesAnswer())
+	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), trail.ID, "", yesAnswer())
 	require.NoError(t, err)
 	<-f.turns.done
 	waiting := len(f.trails.eventsFor(TopicRunWaiting))

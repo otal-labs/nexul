@@ -255,7 +255,9 @@ func (h *RunHandler) stop(w http.ResponseWriter, r *http.Request) {
 }
 
 type answerRequest struct {
-	Answers map[string]harness.AnswerValue `json:"answers"`
+	// RequestID is the question the page showed; "" from an app that doesn't say, which answers whatever the run asks.
+	RequestID string                         `json:"request_id"`
+	Answers   map[string]harness.AnswerValue `json:"answers"`
 }
 
 func (h *RunHandler) answer(w http.ResponseWriter, r *http.Request) {
@@ -268,7 +270,7 @@ func (h *RunHandler) answer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	trail, err := h.runner.Answer(own, r.PathValue("trailID"), harness.QuestionAnswer{Answers: req.Answers})
+	trail, err := h.runner.Answer(own, r.PathValue("trailID"), req.RequestID, harness.QuestionAnswer{Answers: req.Answers})
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
