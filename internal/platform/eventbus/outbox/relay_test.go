@@ -14,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -231,18 +232,22 @@ type memStore struct {
 	mu    sync.Mutex
 	rows  []outbox.Entry
 	reads int
-	err   error
+	// pastFull counts the reads that leave a topic out, which walk its whole backlog.
+	pastFull int
+	err      error
 	// markFails is how many marks fail before they succeed.
 	markFails int
 	// duringRead runs once, after the first read, as a commit that lands while the relay flushes.
 	duringRead func(*memStore)
 }
 
-func (m *memStore) Unpublished(_ context.Context, limit int) ([]outbox.Entry, error) {
+func (m *memStore) Unpublished(_ context.Context, limit int, except ...string) ([]outbox.Entry, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.reads++
-	rows := slices.Clone(m.rows[:min(limit, len(m.rows))])
+	m.pastFull += min(len(except), 1)
+	rows := slices.DeleteFunc(slices.Clone(m.rows), func(e outbox.Entry) bool { return slices.Contains(except, e.Topic) })
+	rows = rows[:min(limit, len(rows))]
 	if f := m.duringRead; f != nil {
 		m.duringRead = nil
 		f(m)
@@ -297,18 +302,236 @@ func TestRelay_RowsStillInFlightLeaveTheReadToTheRowsBehindThem(t *testing.T) {
 			{ID: "deploy-1", Topic: "deploy.updated"}, {ID: "deploy-2", Topic: "deploy.updated"}, {ID: "other-1", Topic: "chat.message.created"},
 		}}
 		pub := &heldPublisher{}
-		var commits wake.Broadcast
-		relay := outbox.NewRelay(store, pub, outbox.RelayConfig{BatchSize: 2, Wake: commits.Next, Logger: testutil.DiscardLogger()})
+		relay := outbox.NewRelay(store, pub, outbox.RelayConfig{BatchSize: 2, Logger: testutil.DiscardLogger()})
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 		synctest.Wait()
-		require.Equal(t, []string{"deploy-1", "deploy-2"}, pub.handed())
 
-		commits.Notify()
+		assert.Equal(t, []string{"deploy-1", "deploy-2", "other-1"}, pub.handed(), "the read after a full batch reaches past the rows in flight, with no commit to wake it")
+	})
+}
+
+// backlog is n rows of one topic, oldest first.
+func backlog(topic string, n int) []outbox.Entry {
+	rows := make([]outbox.Entry, n)
+	for i := range rows {
+		rows[i] = outbox.Entry{ID: fmt.Sprintf("%s-%05d", topic, i), Topic: topic}
+	}
+	return rows
+}
+
+// runOverBus runs the relay over the real bus in the test's bubble and returns the bus to subscribe to; start starts it.
+func runOverBus(t *testing.T, store outbox.Storer, commits *wake.Broadcast) (bus *inprocess.Bus, start func()) {
+	t.Helper()
+	bus = inprocess.New(inprocess.Options{Logger: testutil.DiscardLogger(), DrainTimeout: time.Second})
+	ctx, stop := context.WithCancel(t.Context())
+	t.Cleanup(func() {
+		stop()
+		_ = bus.Close() //nolint:errcheck // a slow handler may outlast the drain, which is not what the test checks
+	})
+	relay := outbox.NewRelay(store, bus, outbox.RelayConfig{Wake: commits.Next, Logger: testutil.DiscardLogger()})
+	return bus, func() { go func() { _ = relay.Run(ctx) }() } //nolint:errcheck // it returns only once the test cancels its context
+}
+
+// A person's message goes out at once however many events a slow handler still has before it: past one batch, and past
+// what one subscriber buffers.
+func TestRelay_ASlowTopic_HoldsBackNoOther(t *testing.T) {
+	for _, slow := range []int{100, eventbus.SubscriberBuffer + 1, 1_000} {
+		t.Run(fmt.Sprintf("%d slow rows ahead", slow), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var commits wake.Broadcast
+				bus, start := runOverBus(t, &memStore{rows: append(backlog("deploy.updated", slow), outbox.Entry{ID: "chat-1", Topic: "chat.message.created"})}, &commits)
+				require.NoError(t, bus.Subscribe(t.Context(), "deploy.updated", func(ctx context.Context, _ eventbus.Event) error {
+					select {
+					case <-time.After(10 * time.Second):
+					case <-ctx.Done():
+					}
+					return nil
+				}))
+				waited := time.Duration(-1)
+				began := time.Now()
+				require.NoError(t, bus.Subscribe(t.Context(), "chat.message.created", func(context.Context, eventbus.Event) error {
+					waited = time.Since(began)
+					return nil
+				}))
+
+				start()
+				time.Sleep(time.Hour)
+				synctest.Wait()
+
+				assert.Zero(t, waited)
+			})
+		})
+	}
+}
+
+// Each subscriber gets its topic's events once and in the order they were committed, whatever the handlers take and
+// whenever rows come in.
+func TestRelay_EachSubscriberGetsItsTopicInCommitOrder(t *testing.T) {
+	topics := []string{"a", "b", "c"}
+	rapid.Check(t, func(rt *rapid.T) {
+		bursts := rapid.SliceOfN(rapid.IntRange(0, 400), 1, 4).Draw(rt, "rows per burst")
+		pattern := rapid.SliceOfN(rapid.SampledFrom(topics), 1, 8).Draw(rt, "topics, repeated")
+		takes := rapid.SliceOfN(rapid.IntRange(0, 30), len(topics), len(topics)).Draw(rt, "milliseconds each handler takes")
+		synctest.Test(t, func(t *testing.T) {
+			store := &memStore{}
+			var commits wake.Broadcast
+			bus, start := runOverBus(t, store, &commits)
+			want, got := map[string][]string{}, make([][]string, len(topics))
+			for i, topic := range topics {
+				require.NoError(t, bus.Subscribe(t.Context(), topic, func(_ context.Context, ev eventbus.Event) error {
+					time.Sleep(time.Duration(takes[i]) * time.Millisecond)
+					got[i] = append(got[i], ev.ID)
+					return nil
+				}))
+			}
+			start()
+			n := 0
+			for _, burst := range bursts {
+				store.mu.Lock()
+				for range burst {
+					e := outbox.Entry{ID: fmt.Sprintf("e-%05d", n), Topic: pattern[n%len(pattern)]}
+					store.rows = append(store.rows, e)
+					want[e.Topic] = append(want[e.Topic], e.ID)
+					n++
+				}
+				store.mu.Unlock()
+				commits.Notify()
+				time.Sleep(700 * time.Millisecond)
+			}
+			time.Sleep(time.Hour)
+			synctest.Wait()
+			for i, topic := range topics {
+				assert.Equal(t, want[topic], got[i], topic)
+			}
+		})
+		if t.Failed() {
+			rt.FailNow()
+		}
+	})
+}
+
+// collectingPublisher keeps each row's settle func until settleAll, and runs onPublish once per row it is handed.
+type collectingPublisher struct {
+	mu        sync.Mutex
+	ids       []string
+	unsettled []func(error)
+	onPublish func(topic string)
+}
+
+func (c *collectingPublisher) PublishTracked(_ context.Context, id, topic string, _ any, settled func(error)) error {
+	c.mu.Lock()
+	c.ids = append(c.ids, id)
+	c.unsettled = append(c.unsettled, settled)
+	c.mu.Unlock()
+	if c.onPublish != nil {
+		c.onPublish(topic)
+	}
+	return nil
+}
+
+func (c *collectingPublisher) settleAll() {
+	c.mu.Lock()
+	all := c.unsettled
+	c.unsettled = nil
+	c.mu.Unlock()
+	for _, settled := range all {
+		settled(nil)
+	}
+}
+
+// A full topic that empties halfway through a batch has already been passed by in it, so its next row waits for the
+// next read, or it would overtake the ones passed by.
+func TestRelay_ATopicThatEmptiesMidBatch_KeepsItsOrder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slow := backlog("deploy.updated", eventbus.SubscriberBuffer+2)
+		rows := slices.Insert(slices.Clone(slow), len(slow)-1, outbox.Entry{ID: "chat-1", Topic: "chat.message.created"})
+		pub := &collectingPublisher{}
+		pub.onPublish = func(topic string) {
+			if topic == "chat.message.created" {
+				pub.settleAll()
+			}
+		}
+		relay := outbox.NewRelay(&memStore{rows: rows}, pub, outbox.RelayConfig{BatchSize: 1_000, Logger: testutil.DiscardLogger()})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 		synctest.Wait()
 
-		assert.Equal(t, []string{"deploy-1", "deploy-2", "other-1"}, pub.handed(), "the next read reaches past the rows in flight")
+		want := []string{}
+		for _, e := range slow {
+			want = append(want, e.ID)
+		}
+		assert.Equal(t, want, slices.DeleteFunc(slices.Clone(pub.ids), func(id string) bool { return id == "chat-1" }))
+	})
+}
+
+// A full topic gets room in the same instant another topic's row commits: whichever the relay hears of first, the row
+// goes out. The two are ready together, so which is first is the scheduler's pick, and twenty rounds see both.
+func TestRelay_ACommitBesideARefill_IsNotMissed(t *testing.T) {
+	for range 20 {
+		synctest.Test(t, func(t *testing.T) {
+			var commits wake.Broadcast
+			pub := &collectingPublisher{}
+			store := &hookedStore{memStore: &memStore{rows: backlog("deploy.updated", 10*eventbus.SubscriberBuffer)}}
+			relay := outbox.NewRelay(store, pub, outbox.RelayConfig{Wake: commits.Next, Logger: testutil.DiscardLogger()})
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
+			synctest.Wait()
+
+			store.mu.Lock()
+			store.rows = append(store.rows, outbox.Entry{ID: "ticket-1", Topic: "ticket.created"})
+			store.mu.Unlock()
+			store.afterRead = func() {
+				pub.settleAll()
+				store.mu.Lock()
+				store.rows = append(store.rows, outbox.Entry{ID: "chat-1", Topic: "chat.message.created"})
+				store.mu.Unlock()
+				commits.Notify()
+			}
+			commits.Notify()
+			synctest.Wait()
+
+			assert.Contains(t, pub.ids, "chat-1")
+		})
+	}
+}
+
+func TestRelay_ALongBacklogIsReadInStretchesNotOncePerRow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const rows = 20 * eventbus.SubscriberBuffer
+		store := &memStore{rows: backlog("ticket.created", rows)}
+		var commits wake.Broadcast
+		bus, start := runOverBus(t, store, &commits)
+		require.NoError(t, bus.Subscribe(t.Context(), "ticket.created", func(context.Context, eventbus.Event) error {
+			time.Sleep(time.Millisecond)
+			return nil
+		}))
+
+		start()
+		time.Sleep(time.Hour)
+		synctest.Wait()
+
+		assert.Empty(t, store.rows)
+		assert.LessOrEqual(t, store.readCount(), 3*rows/(eventbus.SubscriberBuffer/2), "a few reads each time the topic is half drained")
+		assert.LessOrEqual(t, store.pastFull, 2, "filling the topic up again walks past its backlog no more")
+	})
+}
+
+// A batch of rows that fail at once is full too, and reading on must not hand the same rows out again.
+func TestRelay_Run_AFullBatchOfFailingRowsWaitsOutTheInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pub := &failingHandlers{}
+		pub.n.Store(1_000)
+		relay := outbox.NewRelay(&memStore{rows: backlog("ticket.created", 4)}, pub, outbox.RelayConfig{BatchSize: 2, Logger: testutil.DiscardLogger()})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
+		synctest.Wait()
+
+		assert.EqualValues(t, 1_000-4, pub.n.Load(), "each row went out once")
 	})
 }
 
@@ -510,8 +733,8 @@ type hookedStore struct {
 	afterRead, afterMark func()
 }
 
-func (h *hookedStore) Unpublished(ctx context.Context, limit int) ([]outbox.Entry, error) {
-	rows, err := h.memStore.Unpublished(ctx, limit)
+func (h *hookedStore) Unpublished(ctx context.Context, limit int, except ...string) ([]outbox.Entry, error) {
+	rows, err := h.memStore.Unpublished(ctx, limit, except...)
 	if f := h.afterRead; f != nil && len(rows) > 0 {
 		h.afterRead = nil
 		f()

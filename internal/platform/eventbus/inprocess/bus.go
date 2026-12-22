@@ -17,10 +17,6 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
-// defaultChannelBuffer is the per-subscription delivery buffer size. Nothing
-// in this codebase needs a different buffer depth, so it isn't an Option.
-const defaultChannelBuffer = 256
-
 // Options configures the in-process bus. Zero values get documented defaults.
 type Options struct {
 	// Logger for lifecycle and failure logs. Defaults to slog.Default().
@@ -257,7 +253,7 @@ func (b *Bus) addSubscriber(topic, consumer string, h eventbus.Handler, cfg subs
 	b.wg.Add(1)
 	return &subscriber{
 		topic: topic,
-		ch:    make(chan delivery, defaultChannelBuffer),
+		ch:    make(chan delivery, eventbus.SubscriberBuffer),
 		stop:  make(chan struct{}),
 		chain: b.buildChain(h, consumer, cfg),
 		bus:   b,

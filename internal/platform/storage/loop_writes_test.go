@@ -19,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/wake"
 	"github.com/otal-labs/nexul/internal/runner"
@@ -287,6 +288,24 @@ func TestStore_CommitsTo_ACascadeWakesTheWatchOfTheTableItEmpties(t *testing.T) 
 	assert.False(t, woken(held), "a profile edit changes nothing a person holds")
 	write(`DELETE FROM users WHERE id = 'u-alice'`)
 	assert.True(t, woken(held), "the membership went with the account")
+}
+
+// The relay reads on by itself while rows wait, so its own marks must not wake it, or a long backlog is read once per
+// event; a replay, which only updates a row that is there, must.
+func TestStore_CommitsTo_TheRelaysMarkLeavesItAsleepAndAReplayWakesIt(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	insertOutboxTestRow(t, s, "evt-1", "ticket.created", []byte(`{}`))
+	require.NoError(t, s.DeadLetters.Put(ctx, deadletter.DeadLetter{ID: "evt-1", Topic: "ticket.created", Payload: []byte(`{}`), Error: "boom", Attempts: 3, CreatedAt: time.Now()}))
+	relay := s.CommitsTo(OutboxRelayWrites...)
+
+	held := relay.Next()
+	require.NoError(t, s.Outbox.MarkPublished(ctx, "evt-1"))
+	assert.False(t, woken(held), "a mark queues nothing")
+	requeued, err := s.DeadLetters.Requeue(ctx, "evt-1")
+	require.NoError(t, err)
+	require.True(t, requeued)
+	assert.True(t, woken(held), "a replay queues its row again")
 }
 
 func TestStore_CommitsTo_WakesOnTheWritesItNamesOnly(t *testing.T) {
