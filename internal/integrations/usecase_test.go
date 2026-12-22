@@ -47,10 +47,13 @@ func newFakeData() *fakeData {
 
 type fakeInstallStore struct{ d *fakeData }
 
-func (f *fakeInstallStore) Create(ctx context.Context, install *Install) error {
+func (f *fakeInstallStore) Create(ctx context.Context, install *Install, tokens ...*IntegrationToken) error {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()
 	f.d.installs[install.ID] = install
+	for _, token := range tokens {
+		f.d.tokens[token.ID] = token
+	}
 	return nil
 }
 
@@ -89,13 +92,6 @@ func (f *fakeInstallStore) Revoke(ctx context.Context, id string) error {
 }
 
 type fakeTokenStore struct{ d *fakeData }
-
-func (f *fakeTokenStore) Create(ctx context.Context, token *IntegrationToken) error {
-	f.d.mu.Lock()
-	defer f.d.mu.Unlock()
-	f.d.tokens[token.ID] = token
-	return nil
-}
 
 func (f *fakeTokenStore) GetByHash(ctx context.Context, hash string) (*IntegrationToken, error) {
 	f.d.mu.Lock()

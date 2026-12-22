@@ -112,9 +112,6 @@ func (s *Service) Install(own identity.OwnDevice, createdBy, name string, tier T
 		CreatedBy:     createdBy,
 		CreatedAt:     now,
 	}
-	if err := s.cfg.Installs.Create(ctx, install); err != nil {
-		return "", "", nil, fmt.Errorf("create install: %w", err)
-	}
 	raw := tokenPrefix + crypto.RandomToken(32)
 	token := &IntegrationToken{
 		ID:        ids.New(),
@@ -123,8 +120,8 @@ func (s *Service) Install(own identity.OwnDevice, createdBy, name string, tier T
 		Prefix:    raw[len(raw)-6:],
 		CreatedAt: now,
 	}
-	if err := s.cfg.Tokens.Create(ctx, token); err != nil {
-		return "", "", nil, fmt.Errorf("create token: %w", err)
+	if err := s.cfg.Installs.Create(ctx, install, token); err != nil {
+		return "", "", nil, fmt.Errorf("create install: %w", err)
 	}
 	return raw, secret, install, nil
 }
