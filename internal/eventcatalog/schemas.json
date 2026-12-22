@@ -10223,6 +10223,59 @@
       "play"
     ]
   },
+  "project.created": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "prefix": {
+        "type": "string"
+      },
+      "icon": {
+        "type": "string",
+        "description": "The project's icon; empty for the default one."
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "The user who made it; empty for an automation."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "project_id",
+      "workspace_id",
+      "name",
+      "prefix",
+      "icon"
+    ]
+  },
+  "project.deleted": {
+    "type": "object",
+    "properties": {
+      "project_id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "The user who deleted it; empty for an automation."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "An empty project was deleted. A browser's live frame leaves out project_id, since it also reaches members who could not open the project.",
+    "required": [
+      "workspace_id"
+    ]
+  },
   "project.mail_address_changed": {
     "type": "object",
     "properties": {
@@ -10245,6 +10298,23 @@
       "project_id",
       "on",
       "actor_id"
+    ]
+  },
+  "project.reordered": {
+    "type": "object",
+    "properties": {
+      "workspace_id": {
+        "type": "string"
+      },
+      "actor_id": {
+        "type": "string",
+        "description": "The user who moved them; empty for an automation."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Someone put the workspace's projects in a new order; read the list for it, since each person sees only the projects they may open.",
+    "required": [
+      "workspace_id"
     ]
   },
   "project.setup_changed": {
@@ -10311,6 +10381,10 @@
         "type": "string",
         "description": "The project's icon; empty for the default one."
       },
+      "prefix": {
+        "type": "string",
+        "description": "The letters its ticket keys start with; empty until it has one."
+      },
       "updated_at": {
         "type": "string",
         "format": "date-time"
@@ -10321,12 +10395,13 @@
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "description": "A project was renamed or its icon changed; saving both as they were publishes nothing.",
+    "description": "A project was renamed, its icon changed, or it got its prefix; saving all as they were publishes nothing.",
     "required": [
       "project_id",
       "workspace_id",
       "name",
       "icon",
+      "prefix",
       "updated_at"
     ]
   },

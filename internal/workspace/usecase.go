@@ -131,7 +131,10 @@ func (s *Service) create(ctx context.Context, workspaceID, name, prefix string, 
 	creator, _ := identity.ActorFromCtx(ctx)
 	p := &Project{ID: ids.New(), Name: name, Prefix: prefix, Position: position, WorkspaceID: workspaceID, Icon: icon, Setup: setup, CreatedAt: now, UpdatedAt: now, SeedTicketTypes: types, SeedMemories: seeds, CreatorID: creator.ID}
 	// Default statuses, types and memories are seeded by ProjectsRepo.Create in the same transaction, not here.
-	if err := s.repo.Create(ctx, p); err != nil {
+	created := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectCreated, Payload: ProjectCreatedEvent{
+		ProjectID: p.ID, WorkspaceID: p.WorkspaceID, Name: p.Name, Prefix: p.Prefix, Icon: p.Icon, ActorID: actorID(ctx),
+	}}
+	if err := s.repo.Create(ctx, p, created); err != nil {
 		return nil, fmt.Errorf("create project: %w", err)
 	}
 	return p, nil
@@ -276,14 +279,18 @@ func (s *Service) Rename(ctx context.Context, id, name string, icon *ProjectIcon
 	updated.UpdatedAt = s.now().UTC()
 	var evts []eventbus.OutboxEvent
 	if updated.Name != current.Name || updated.Icon != current.Icon {
-		evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectUpdated, Payload: ProjectUpdatedEvent{
-			ProjectID: updated.ID, WorkspaceID: updated.WorkspaceID, Name: updated.Name, Icon: updated.Icon, UpdatedAt: updated.UpdatedAt, ActorID: actorID(ctx),
-		}})
+		evts = append(evts, projectUpdated(ctx, &updated))
 	}
 	if err := s.repo.Update(ctx, &updated, evts...); err != nil {
 		return nil, fmt.Errorf("rename project %s: %w", id, err)
 	}
 	return s.forViewer(ctx, &updated), nil
+}
+
+func projectUpdated(ctx context.Context, p *Project) eventbus.OutboxEvent {
+	return eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectUpdated, Payload: ProjectUpdatedEvent{
+		ProjectID: p.ID, WorkspaceID: p.WorkspaceID, Name: p.Name, Icon: p.Icon, Prefix: p.Prefix, UpdatedAt: p.UpdatedAt, ActorID: actorID(ctx),
+	}}
 }
 
 // SetPrefix needs projects:write and is refused if the project already has one.
@@ -318,7 +325,7 @@ func (s *Service) SetPrefix(ctx context.Context, id, prefix string) (*Project, e
 	updated := *current
 	updated.Prefix = prefix
 	updated.UpdatedAt = s.now().UTC()
-	if err := s.repo.Update(ctx, &updated); err != nil {
+	if err := s.repo.Update(ctx, &updated, projectUpdated(ctx, &updated)); err != nil {
 		return nil, fmt.Errorf("set prefix for project %s: %w", id, err)
 	}
 	return s.forViewer(ctx, &updated), nil
@@ -352,7 +359,7 @@ func cleanReorderIDs(ids, existingIDs []string, noun string) ([]string, error) {
 
 // Reorder sets the display order of the workspace's projects the caller is in (projects:create): each must appear
 // exactly once, and a project hidden from them keeps its place among the others.
-func (s *Service) Reorder(ctx context.Context, workspaceID string, ids []string) error {
+func (s *Service) Reorder(ctx context.Context, workspaceID string, order []string) error {
 	workspaceID = strings.TrimSpace(workspaceID)
 	if workspaceID == "" {
 		return fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
@@ -368,10 +375,12 @@ func (s *Service) Reorder(ctx context.Context, workspaceID string, ids []string)
 	if err != nil {
 		return err
 	}
-	if ids, err = cleanReorderIDs(ids, projectIDs(visible), "project"); err != nil {
+	if order, err = cleanReorderIDs(order, projectIDs(visible), "project"); err != nil {
 		return err
 	}
-	return s.repo.Reorder(ctx, inTheirSlots(projectIDs(projects), projectIDs(visible), ids))
+	return s.repo.Reorder(ctx, inTheirSlots(projectIDs(projects), projectIDs(visible), order), eventbus.OutboxEvent{
+		ID: ids.New(), Topic: TopicProjectReordered, Payload: ProjectReorderedEvent{WorkspaceID: workspaceID, ActorID: actorID(ctx)},
+	})
 }
 
 func projectIDs(projects []*Project) []string {
@@ -447,6 +456,10 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if err := s.requireOn(ctx, id, permissions.ProjectsDelete); err != nil {
 		return err
 	}
+	current, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return fmt.Errorf("delete project %s: %w", id, err)
+	}
 	impact, err := s.deleteImpact(ctx, id)
 	if err != nil {
 		return err
@@ -455,7 +468,8 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		return fmt.Errorf("%w: project has %d ticket(s), %d repo(s), %d service(s) and %d doc(s), docs in its trash included; move or delete them first",
 			apperrs.ErrConflict, impact.Tickets, impact.Repos, impact.Services, impact.Docs)
 	}
-	if err := s.repo.Delete(ctx, id); err != nil {
+	deleted := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectDeleted, Payload: ProjectDeletedEvent{ProjectID: id, WorkspaceID: current.WorkspaceID, ActorID: actorID(ctx)}}
+	if err := s.repo.Delete(ctx, id, deleted); err != nil {
 		return fmt.Errorf("delete project %s: %w", id, err)
 	}
 	return nil

@@ -28,7 +28,7 @@ type ProjectsRepo struct {
 	q  *sqlcgen.Queries
 }
 
-func (r *ProjectsRepo) Create(ctx context.Context, p *workspace.Project) error {
+func (r *ProjectsRepo) Create(ctx context.Context, p *workspace.Project, evts ...eventbus.OutboxEvent) error {
 	steps, envKeys, err := setupJSON(p)
 	if err != nil {
 		return err
@@ -50,7 +50,10 @@ func (r *ProjectsRepo) Create(ctx context.Context, p *workspace.Project) error {
 		if len(types) == 0 {
 			types = workspace.DefaultTicketTypes
 		}
-		return seedProjectDefaults(ctx, q, p.WorkspaceID, p.ID, types, p.SeedMemories, p.CreatedAt.Unix())
+		if err := seedProjectDefaults(ctx, q, p.WorkspaceID, p.ID, types, p.SeedMemories, p.CreatedAt.Unix()); err != nil {
+			return err
+		}
+		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
 }
 
@@ -214,7 +217,7 @@ func (r *ProjectsRepo) SaveSetup(ctx context.Context, id string, apply func(*wor
 	return p, nil
 }
 
-func (r *ProjectsRepo) Delete(ctx context.Context, id string) error {
+func (r *ProjectsRepo) Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		if err := q.DeleteProjectFolderRules(ctx, id); err != nil {
@@ -230,12 +233,12 @@ func (r *ProjectsRepo) Delete(ctx context.Context, id string) error {
 		if err := q.DeleteOverwritesByResource(ctx, sqlcgen.DeleteOverwritesByResourceParams{ResourceType: projectResourceType, ResourceID: id}); err != nil {
 			return fmt.Errorf("delete access to project %s: %w", id, err)
 		}
-		return nil
+		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
 }
 
 // Reorder assigns each project's position by its index in ids, in one transaction so a reorder is atomic.
-func (r *ProjectsRepo) Reorder(ctx context.Context, ids []string) error {
+func (r *ProjectsRepo) Reorder(ctx context.Context, ids []string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		for i, id := range ids {
@@ -245,7 +248,7 @@ func (r *ProjectsRepo) Reorder(ctx context.Context, ids []string) error {
 				return fmt.Errorf("reorder project %s: %w", id, err)
 			}
 		}
-		return nil
+		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
 }
 

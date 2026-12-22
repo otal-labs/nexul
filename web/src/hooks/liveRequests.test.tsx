@@ -19,7 +19,7 @@ import { useFetchMemories, useFetchMemoriesByProject, useFetchMemory, memoryHist
 import { useFetchInbox, useFetchUnreadByWorkspace, useFetchUnreadCount } from "@/hooks/NotificationHooks";
 import { useFetchProjectPeople, useFetchWorkspacePeople } from "@/hooks/PeopleHooks";
 import { useFetchApplicablePlays, useFetchWorkspacePlays } from "@/hooks/PlayHooks";
-import { useFetchWorkspaceProjects } from "@/hooks/ProjectHooks";
+import { useFetchProject, useFetchWorkspaceProjects } from "@/hooks/ProjectHooks";
 import { useFetchWorkspaceRoles } from "@/hooks/RoleHooks";
 import { useRunnerQueue, useRunners } from "@/hooks/RunnerHooks";
 import { useSearchRepositories } from "@/hooks/RepositoryHooks";
@@ -502,6 +502,23 @@ describe("requests a live frame sends", () => {
     expect(await requestsAfter("project.updated", { project_id: "p-1", workspace_id: "ws-1", name: "Platform", icon: "globe", updated_at: "" })).toEqual([]);
     expect(client.getQueryData(["getProjects", "ws-1"])).toMatchObject([{ id: "p-1", name: "Platform", icon: "globe" }]);
     expect(await requestsAfter("category.reordered", { project_id: "p-1", category_ids: ["cat-1"] })).toEqual(["/api/categories?project_id=p-1"]);
+  });
+
+  it.each([
+    ["project.created", { project_id: "p-9", workspace_id: "ws-1", name: "Web", prefix: "WEB", icon: "" }, ["/api/projects?workspace_id=ws-1"]],
+    ["project.reordered", { workspace_id: "ws-1" }, ["/api/projects?workspace_id=ws-1"]],
+    ["project.deleted", { workspace_id: "ws-1" }, ["/api/projects/p-1", "/api/projects?workspace_id=ws-1"]],
+  ])("rereads one workspace's projects on %s, and an open project only when one was deleted", async (topic, payload, requests) => {
+    const { requestsAfter } = await mountLive(
+      view(() => {
+        useFetchWorkspaceProjects("ws-1");
+        useFetchWorkspaceProjects("ws-2");
+        useFetchProject("p-1");
+        useFetchProject("p-2");
+      }),
+      (url) => ({ "/api/projects/p-1": { id: "p-1", workspace_id: "ws-1" }, "/api/projects/p-2": { id: "p-2", workspace_id: "ws-2" } })[url] ?? respond(url),
+    );
+    expect((await requestsAfter(topic, payload)).sort()).toEqual(requests);
   });
 
   it("refetches only the viewer's instance permissions when a role changes in another workspace", async () => {

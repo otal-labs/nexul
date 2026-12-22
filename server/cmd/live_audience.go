@@ -182,6 +182,9 @@ var liveRules = map[string]liveRule{
 	workspace.TopicStatusDeleted:       boardFrame("status"),
 	workspace.TopicProjectSetupChanged: projectFrame,
 	workspace.TopicProjectUpdated:      projectFrame,
+	workspace.TopicProjectCreated:      projectFrame,
+	workspace.TopicProjectDeleted:      workspaceFrame,
+	workspace.TopicProjectReordered:    workspaceFrame,
 	secretscan.TopicFound:              findingsFrame,
 	secretscan.TopicChanged:            repositoriesFrame,
 
@@ -828,6 +831,10 @@ func liveFrames(ev eventbus.Event) []any {
 	topic, raw := ev.Topic, ev.Payload
 	if ev.Audience != nil {
 		return []any{toPeople{payload: raw, userIDs: ev.Audience}}
+	}
+	// Nobody can be asked any more who could open a deleted project, so its frame goes to the whole workspace without its id.
+	if topic == workspace.TopicProjectDeleted {
+		return without[workspacePayload](raw)
 	}
 	if frames, ok := docFrames(topic, raw); ok {
 		return frames

@@ -63,8 +63,14 @@ const TopicTicketProjectChanged = "ticket.project_changed"
 // TopicProjectSetupChanged flips the project's sidebar between Continue setup and its pages (ADR 0143).
 const TopicProjectSetupChanged = "project.setup_changed"
 
-// TopicProjectUpdated is a project's name or icon changed, so every sidebar and page showing it follows.
-const TopicProjectUpdated = "project.updated"
+// Project topics keep every open sidebar's list of projects as the server has it.
+const (
+	TopicProjectCreated = "project.created"
+	// TopicProjectUpdated is a project's name, icon or first prefix changed, so every page showing it follows.
+	TopicProjectUpdated   = "project.updated"
+	TopicProjectDeleted   = "project.deleted"
+	TopicProjectReordered = "project.reordered"
+)
 
 // Topics returns every topic the workspace domain publishes.
 func Topics() []eventbus.Topic {
@@ -87,7 +93,10 @@ func Topics() []eventbus.Topic {
 		{Name: TopicTicketCategoryChanged, Payload: TicketCategoryChangedEvent{}},
 		{Name: TopicTicketProjectChanged, Payload: TicketProjectChangedEvent{}},
 		{Name: TopicProjectSetupChanged, Payload: ProjectSetupChangedEvent{}},
-		{Name: TopicProjectUpdated, Payload: ProjectUpdatedEvent{}, Description: "A project was renamed or its icon changed; saving both as they were publishes nothing."},
+		{Name: TopicProjectUpdated, Payload: ProjectUpdatedEvent{}, Description: "A project was renamed, its icon changed, or it got its prefix; saving all as they were publishes nothing."},
+		{Name: TopicProjectCreated, Payload: ProjectCreatedEvent{}},
+		{Name: TopicProjectDeleted, Payload: ProjectDeletedEvent{}, Description: "An empty project was deleted. A browser's live frame leaves out project_id, since it also reaches members who could not open the project."},
+		{Name: TopicProjectReordered, Payload: ProjectReorderedEvent{}, Description: "Someone put the workspace's projects in a new order; read the list for it, since each person sees only the projects they may open."},
 	}
 }
 
@@ -136,8 +145,32 @@ type ProjectUpdatedEvent struct {
 	WorkspaceID string      `json:"workspace_id"`
 	Name        string      `json:"name"`
 	Icon        ProjectIcon `json:"icon" jsonschema:"The project's icon; empty for the default one."`
+	Prefix      string      `json:"prefix" jsonschema:"The letters its ticket keys start with; empty until it has one."`
 	UpdatedAt   time.Time   `json:"updated_at"`
 	ActorID     string      `json:"actor_id,omitempty" jsonschema:"The user who made the change; empty for an automation."`
+}
+
+// ProjectCreatedEvent is the payload for project.created.
+type ProjectCreatedEvent struct {
+	ProjectID   string      `json:"project_id"`
+	WorkspaceID string      `json:"workspace_id"`
+	Name        string      `json:"name"`
+	Prefix      string      `json:"prefix"`
+	Icon        ProjectIcon `json:"icon" jsonschema:"The project's icon; empty for the default one."`
+	ActorID     string      `json:"actor_id,omitempty" jsonschema:"The user who made it; empty for an automation."`
+}
+
+// ProjectDeletedEvent is the payload for project.deleted.
+type ProjectDeletedEvent struct {
+	ProjectID   string `json:"project_id,omitempty"`
+	WorkspaceID string `json:"workspace_id"`
+	ActorID     string `json:"actor_id,omitempty" jsonschema:"The user who deleted it; empty for an automation."`
+}
+
+// ProjectReorderedEvent is the payload for project.reordered.
+type ProjectReorderedEvent struct {
+	WorkspaceID string `json:"workspace_id"`
+	ActorID     string `json:"actor_id,omitempty" jsonschema:"The user who moved them; empty for an automation."`
 }
 
 // TicketCategoryChangedEvent is the payload for ticket.category_changed.

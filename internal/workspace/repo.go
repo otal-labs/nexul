@@ -30,15 +30,15 @@ type WorkspaceGate interface {
 
 // Repo is the consumer-side persistence contract for workspace's projects.
 type Repo interface {
-	Create(ctx context.Context, p *Project) error
+	Create(ctx context.Context, p *Project, evts ...eventbus.OutboxEvent) error
 	Get(ctx context.Context, id string) (*Project, error)
 	List(ctx context.Context, workspaceID string) ([]*Project, error)
 	ListByPrefix(ctx context.Context, prefix string) ([]*Project, error)
 	Update(ctx context.Context, p *Project, evts ...eventbus.OutboxEvent) error
 	// SaveSetup merges setup under the write transaction, so concurrent step marks cannot overwrite each other.
 	SaveSetup(ctx context.Context, id string, apply func(*Project) []eventbus.OutboxEvent) (*Project, error)
-	Delete(ctx context.Context, id string) error
-	Reorder(ctx context.Context, ids []string) error
+	Delete(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error
+	Reorder(ctx context.Context, ids []string, evts ...eventbus.OutboxEvent) error
 	CountTickets(ctx context.Context, projectID string) (int, error)
 	CountRepos(ctx context.Context, projectID string) (int, error)
 	CountServices(ctx context.Context, projectID string) (int, error)

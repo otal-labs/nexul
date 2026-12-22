@@ -132,6 +132,10 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 		{memories.TopicDraftSaved, memories.DraftEvent{WorkspaceID: "workspace-default", ProjectID: "project-general", DraftID: "d-1", Question: "Testing"}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{workspace.TopicProjectSetupChanged, workspace.ProjectSetupChangedEvent{ProjectID: "project-general", WorkspaceID: "workspace-default", Setup: workspace.NewSetup(true)}, map[string]bool{uReader: true, uOwner: true, uOutsider: false}},
 		{workspace.TopicProjectUpdated, workspace.ProjectUpdatedEvent{ProjectID: "project-general", WorkspaceID: "workspace-default", Name: "Core"}, map[string]bool{uReader: true, uOwner: true, uOutsider: false}},
+		{workspace.TopicProjectCreated, workspace.ProjectCreatedEvent{ProjectID: "project-general", WorkspaceID: "workspace-default", Name: "Core"}, map[string]bool{uReader: true, uOwner: true, uOutsider: false}},
+		{workspace.TopicProjectCreated, workspace.ProjectCreatedEvent{ProjectID: "project-hidden", WorkspaceID: "workspace-default", Name: "Core"}, map[string]bool{uReader: false, uOutsider: false}},
+		{workspace.TopicProjectDeleted, workspace.ProjectDeletedEvent{WorkspaceID: "workspace-default"}, map[string]bool{uReader: true, uPlain: true, uOutsider: false}},
+		{workspace.TopicProjectReordered, workspace.ProjectReorderedEvent{WorkspaceID: "workspace-default"}, map[string]bool{uReader: true, uPlain: true, uOutsider: false}},
 		{workspace.TopicCategoryReordered, workspace.CategoryReorderedEvent{ProjectID: "project-general", CategoryIDs: []string{"c-1"}}, map[string]bool{uReader: true, uOwner: true, uOutsider: false}},
 		{tickets.TopicPositionChanged, tickets.PositionChangedEvent{TicketID: f.ticket.ID, ProjectID: "project-general"}, map[string]bool{uReader: true, uPlain: false, uOutsider: false}},
 		{tickets.TopicPositionChanged, tickets.PositionChangedEvent{TicketID: f.ticket.ID}, map[string]bool{uOwner: false}},
@@ -437,4 +441,14 @@ func TestLiveAudience_AHeldCommentReachesItsReaderOnce(t *testing.T) {
 	}
 	assert.Contains(t, got[0], `"anchor":"Quoted."`)
 	assert.Contains(t, got[1], auth.TopicAccountRestored, "nothing between the comment and the next frame")
+}
+
+// TestLiveFrames_ADeletedProjectIsNotNamed: the frame goes to the whole workspace, some of whom never could open it.
+func TestLiveFrames_ADeletedProjectIsNotNamed(t *testing.T) {
+	t.Parallel()
+	raw, err := json.Marshal(workspace.ProjectDeletedEvent{ProjectID: "project-hidden", WorkspaceID: "workspace-default", ActorID: uOwner})
+	require.NoError(t, err)
+	frames, err := json.Marshal(liveFrames(eventbus.Event{Topic: workspace.TopicProjectDeleted, Payload: raw}))
+	require.NoError(t, err)
+	assert.JSONEq(t, `[{"workspace_id":"workspace-default"}]`, string(frames))
 }

@@ -10,7 +10,7 @@ import type { DeleteImpact, Project, TicketCounts, ProjectSetup, RepoRef, SetupM
 import type { Repo } from "@/models/Repository";
 import { getMyRoleKey } from "@/hooks/WorkspaceHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import { followEach, refetchHolding, type LiveFollower } from "@/lib/live";
+import { followEach, refetchHolding, type Live, type LiveFollower } from "@/lib/live";
 
 export const getProjectsKey = "getProjects";
 export const getProjectKey = "getProject";
@@ -100,16 +100,26 @@ const followSetup = (client: QueryClient, payload: SetupChangedPayload) => {
   ]);
 };
 
-interface ProjectUpdatedPayload extends Pick<Project, "name" | "icon" | "updated_at"> {
+interface ProjectUpdatedPayload extends Pick<Project, "name" | "icon" | "prefix" | "updated_at"> {
   project_id: string;
   workspace_id: string;
 }
 
-const projectRenamed = (client: QueryClient, { project_id, workspace_id, name, icon, updated_at }: ProjectUpdatedPayload) => {
-  const renamed = (project: Project): Project => ({ ...project, name, icon, updated_at });
+const projectRenamed = (client: QueryClient, { project_id, workspace_id, name, icon, prefix, updated_at }: ProjectUpdatedPayload) => {
+  const renamed = (project: Project): Project => ({ ...project, name, icon, prefix, updated_at });
   client.setQueryData<Project[]>([getProjectsKey, workspace_id], (list) => list?.map((p) => (p.id === project_id ? renamed(p) : p)));
   client.setQueryData<Project>([getProjectKey, project_id], (project) => project && renamed(project));
 };
+
+interface WorkspacePlace {
+  workspace_id: string;
+}
+
+const projectsMoved = ({ workspace_id }: WorkspacePlace, { client }: Live) =>
+  Promise.all([
+    client.invalidateQueries({ queryKey: [getProjectsKey, workspace_id], exact: true }),
+    client.invalidateQueries({ queryKey: [getAccessGridKey, workspace_id] }),
+  ]);
 
 export interface SetupChangeInput {
   projectId: string;
@@ -246,6 +256,10 @@ const ticketCountsChanged = (_: unknown, { client }: { client: QueryClient }) =>
 
 export const projectFollower: LiveFollower = {
   "project.setup_changed": (payload: SetupChangedPayload, { client }) => followSetup(client, payload),
+  ...followEach(["project.created", "project.reordered"], projectsMoved),
+  // The frame names no project, since members who could not open it hear of it too; an open page finds out by reading.
+  "project.deleted": (place: WorkspacePlace, live) =>
+    Promise.all([projectsMoved(place, live), refetchHolding(live.client, [getProjectKey], (project: Project) => project.workspace_id === place.workspace_id)]),
   "project.updated": (payload: ProjectUpdatedPayload, { client }) => projectRenamed(client, payload),
   ...followEach(["ticket.created", "ticket.updated", "ticket.status_changed", "ticket.category_changed", "ticket.project_changed", "ticket.deleted"], ticketCountsChanged),
 };
