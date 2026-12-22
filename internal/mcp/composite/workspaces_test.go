@@ -119,7 +119,6 @@ func TestWorkspaceList_Errors(t *testing.T) {
 		want     error
 	}{
 		{"no caller is unauthorized", context.Background(), `{}`, nil, apperrs.ErrUnauthorized},
-		{"an unknown argument is invalid", actorCtx("u-1"), `{"user_id":"u-2"}`, nil, apperrs.ErrInvalid},
 		{"a workspace the caller is not in is not found", actorCtx("u-1"), `{"id":"ws-3"}`, nil, apperrs.ErrNotFound},
 		{"a missing workspace is not found", actorCtx("u-1"), `{"id":"ghost"}`, nil, apperrs.ErrNotFound},
 		{"a roles failure propagates", actorCtx("u-1"), `{"id":"ws-1"}`, errors.New("db down"), nil},

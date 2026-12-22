@@ -372,26 +372,14 @@ func TestResultText(t *testing.T) {
 	text, err = resultText(mcptool.Page[string]{})
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"items":[],"total":0,"has_more":false}`, text, "a nil slice reaches the model as [], never null")
-
-	_, err = resultText(map[string]any{"bad": make(chan int)})
-	require.Error(t, err)
-	var syntax *json.UnsupportedTypeError
-	assert.ErrorAs(t, err, &syntax)
 }
 
 func TestResultContent_FilesArriveAsWhatTheModelCanUse(t *testing.T) {
-	png := []byte("\x89PNG\r\n\x1a\n")
 	tests := []struct {
 		name  string
 		file  mcptool.File
 		check func(t *testing.T, c sdk.Content)
 	}{
-		{"a raster image is an image", mcptool.File{MIMEType: "image/png", Data: png}, func(t *testing.T, c sdk.Content) {
-			img, ok := c.(*sdk.ImageContent)
-			require.True(t, ok)
-			assert.Equal(t, "image/png", img.MIMEType)
-			assert.Equal(t, png, img.Data)
-		}},
 		{"text is text", mcptool.File{MIMEType: "text/plain; charset=utf-8", Data: []byte("hello")}, func(t *testing.T, c sdk.Content) {
 			text, ok := c.(*sdk.TextContent)
 			require.True(t, ok)

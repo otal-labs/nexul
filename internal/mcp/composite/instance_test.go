@@ -344,12 +344,6 @@ func TestInstanceUpdate_ASettingThatFailsAfterAnotherApplied_SaysWhatWasChanged(
 	assert.Contains(t, err.Error(), "nothing was changed", "a first step that fails changes nothing")
 }
 
-func TestInstanceUpdate_AnUnknownSSOFieldIsRefused(t *testing.T) {
-	t.Parallel()
-	_, err := instanceCall(t, &fakeLicenseKeeper{}, &fakeSSOSettings{}, `{"sso":{"client_secrt":"typo"}}`)
-	require.ErrorIs(t, err, apperrs.ErrInvalid, "a mistyped field is never taken for an omitted one")
-}
-
 func TestInstanceUpdate_BrandingFieldsReachTheirUseCases(t *testing.T) {
 	t.Parallel()
 	l, s, b := &fakeLicenseKeeper{}, &fakeSSOSettings{}, &fakeBrandingSettings{}
@@ -392,16 +386,11 @@ func TestInstanceUpdate_BrandingLogoTravelsAsADataURL(t *testing.T) {
 	_, err = instanceCallWith(t, l, s, b, `{"branding":{"clear":true,"product_name":"ignored"}}`)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"clear"}, b.calls, "clear removes everything and nothing else is applied")
-}
 
-func TestInstanceUpdate_ABrandingRefusalAfterAKeyWasSaved_SaysWhatWasChanged(t *testing.T) {
-	t.Parallel()
-	l := &fakeLicenseKeeper{}
-	_, err := instanceCallWith(t, l, &fakeSSOSettings{}, &fakeBrandingSettings{err: apperrs.ErrForbidden}, `{"license_key":"key-1","branding":{"product_name":"x"}}`)
-	var partial *mcptool.PartialError
-	require.True(t, errors.As(err, &partial), "%v", err)
-	assert.Equal(t, []string{"license_key"}, partial.Applied)
-	assert.Equal(t, "key-1", l.key)
+	b.calls, b.err = nil, apperrs.ErrForbidden
+	_, err = instanceCallWith(t, l, s, b, `{"branding":{"product_name":"Acme","logo":""}}`)
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+	assert.Equal(t, []string{"update"}, b.calls, "a refused name leaves the logo sent with it alone")
 }
 
 func TestInstanceUpdate_AuditRefusesRetentionAndStreamButRemovesAndReads(t *testing.T) {

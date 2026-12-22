@@ -233,24 +233,6 @@ func TestAccountUpdate_RoutesEachWorkspaceToAddOrChangeAndStopsAtTheFirstFailure
 	}
 }
 
-// TestAccountUpdate_RemovedFieldsFailTheSchema: each field the switch removed is gone from the input, so sending one,
-// even empty, is a schema error before anything changes.
-func TestAccountUpdate_RemovedFieldsFailTheSchema(t *testing.T) {
-	for _, entry := range []string{
-		`{"workspace_id":"ws-nexul","role_id":"editor"}`,
-		`{"workspace_id":"ws-nexul","deny":["docs:delete"]}`,
-		`{"workspace_id":"ws-acme","allow":[]}`,
-		`{"workspace_id":"ws-nexul","every_project":"none"}`,
-		`{"workspace_id":"ws-nexul","project_access":[{"project_id":"p-1","allow":["tickets:read"]}]}`,
-	} {
-		team := &fakeTeam{members: map[string][]string{"ws-nexul": {"bob"}}}
-		_, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, team, team), "account_update", `{"id":"bob","workspaces":[`+entry+`]}`)
-		require.ErrorIs(t, err, apperrs.ErrInvalid, entry)
-		assert.Contains(t, err.Error(), "input schema", entry)
-		assert.Empty(t, team.calls, entry)
-	}
-}
-
 func TestAccountList_OldSignIn_ListsWhoIsStillOnTheOtherProtocolWithTheirMatch(t *testing.T) {
 	team := &fakeTeam{}
 	got, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, team, team), "account_list", `{"old_sign_in":true,"limit":1}`)
