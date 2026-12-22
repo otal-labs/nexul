@@ -9,7 +9,7 @@ import { DeployPage } from "@/pages/DeployPage";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 const access = vi.hoisted(() => ({ areas: ["stacks"] as string[] }));
-vi.mock("@/hooks/AccessHooks", () => ({ useAreaAccess: () => (area: string) => access.areas.includes(area) }));
+vi.mock("@/hooks/AccessHooks", () => ({ useSeesTeam: () => true, useAreaAccess: () => (area: string) => access.areas.includes(area) }));
 
 beforeEach(() => {
   access.areas = ["stacks"];
