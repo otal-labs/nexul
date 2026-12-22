@@ -1,11 +1,12 @@
 import { View } from "react-native";
 
 import { cycleTiming } from "@nexul/client-core/cycles";
+import { StatusKind } from "@nexul/client-core/boardStage";
 
 import { Text } from "@/components/ui/text";
 import type { Category } from "@/hooks/CategoryHooks";
 import { formatShortDay } from "@/lib/time";
-import { StatusKind, type BoardStatus } from "@/models/Status";
+import type { BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 
 interface BoardCycleLineProps {

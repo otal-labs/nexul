@@ -1,5 +1,5 @@
 import type { Conversation } from "@nexul/client-core/chat";
-import { isDocComment, type DocComments } from "@nexul/client-core/docComments";
+import { isDocComment, type DocComments, type DocCommentInput } from "@nexul/client-core/docComments";
 import { requires } from "@nexul/client-core/requires";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
@@ -56,12 +56,6 @@ const startThread = requires("docs:thread", (docId: string, workspaceId: string)
 // The route table names channels:post for any post; the server holds a comment to the doc thread's own check.
 const postComment = requires("channels:post", (conversationId: string, payload: { body: string; anchor?: string; reply_to?: string }) =>
   api.post<Message>(`/api/chat/conversations/${conversationId}/messages`, payload));
-
-export interface DocCommentInput {
-  body: string;
-  anchor?: string;
-  replyTo?: string;
-}
 
 // The first comment starts the doc's thread, the same idempotent call the web makes.
 export const usePostDocComment = (workspaceId: string | undefined, docId: string) => {

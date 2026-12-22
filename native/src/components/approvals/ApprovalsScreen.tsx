@@ -1,6 +1,8 @@
 import ShieldQuestion from "lucide-react-native/icons/shield-question-mark";
 import { FlatList, View } from "react-native";
 
+import { statusAt } from "@nexul/client-core/approval";
+
 import { ApprovalCard } from "@/components/approvals/ApprovalCard";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
@@ -8,7 +10,6 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { RefreshList } from "@/components/RefreshList";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useFetchTokenApprovals } from "@/hooks/ApprovalHooks";
-import { statusAt } from "@/models/Approval";
 import { useClockStore } from "@/stores/clockStore";
 
 // A token's newest calls, the screen its approval notice opens; the token's own settings stay in the web app.

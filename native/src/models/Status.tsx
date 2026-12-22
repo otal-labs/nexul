@@ -1,13 +1,4 @@
-// The fixed, ordered board stages a status column belongs to; mirrors internal/workspace's Status.Kind.
-export const StatusKind = {
-  Backlog: "backlog",
-  Progress: "progress",
-  Review: "review",
-  Testing: "testing",
-  Done: "done",
-} as const;
-
-export type StatusKind = (typeof StatusKind)[keyof typeof StatusKind];
+import { StatusKind } from "@nexul/client-core/boardStage";
 
 // The board's stages in order with their hues, the same table as the web's.
 export const STATUS_STAGES: { kind: StatusKind; label: string; dot: string }[] = [

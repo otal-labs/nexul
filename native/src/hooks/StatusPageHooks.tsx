@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 
+import type { StatusPageView } from "@nexul/client-core/statusPage";
+
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
-import type { StatusPageView } from "@/models/StatusPage";
 
 export const getStatusPageKey = "getStatusPage";
 

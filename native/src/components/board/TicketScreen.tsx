@@ -4,9 +4,10 @@ import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
-import { namesAccount, ticketDeveloper, ticketTester } from "@nexul/client-core/ticketPeople";
+import { namesAccount, ticketDeveloper, ticketTester, TicketRole } from "@nexul/client-core/ticketPeople";
 import { reporterLabel } from "@nexul/client-core/ticketReporter";
 import { reportedByMember, TICKET_PAGE_AUTHOR } from "@nexul/client-core/ticketText";
+import { StatusKind } from "@nexul/client-core/boardStage";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { TicketClaimField } from "@/components/board/TicketClaim";
@@ -42,8 +43,7 @@ import { useFetchTicket, useOpenTicketThread, useReleaseTicketClaim, useSetTicke
 import { useFetchProjectTicketTypes } from "@/hooks/TicketTypeHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { toggleTask } from "@/models/TaskList";
-import { StatusKind } from "@/models/Status";
-import { ticketKey, TicketRole } from "@/models/Ticket";
+import { ticketKey } from "@/models/Ticket";
 
 // The record's mono id under its title, the web detail header's id chip.
 const TicketKey = ({ label }: { label: string }) => <Text className="font-mono text-xs text-muted-foreground">{label}</Text>;

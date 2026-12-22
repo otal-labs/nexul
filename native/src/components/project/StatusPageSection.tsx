@@ -1,5 +1,7 @@
 import { View } from "react-native";
 
+import type { StatusIncident, StatusPage } from "@nexul/client-core/statusPage";
+
 import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { FactRow } from "@/components/FactRow";
@@ -10,7 +12,7 @@ import { Text } from "@/components/ui/text";
 import { useFetchStatusPage } from "@/hooks/StatusPageHooks";
 import { cn } from "@/lib/utils";
 import { formatSendTime } from "@/lib/time";
-import { incidentDot, type StatusIncident, type StatusPage } from "@/models/StatusPage";
+import { incidentDot } from "@/models/StatusPage";
 
 // Read-only: only the web has the form to change the page, so the phone points there.
 export const StatusPageSection = ({ projectId }: { projectId: string }) => {

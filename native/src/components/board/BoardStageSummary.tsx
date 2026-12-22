@@ -1,8 +1,10 @@
 import { View } from "react-native";
 
+import { StatusKind } from "@nexul/client-core/boardStage";
+
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
-import { STATUS_STAGES, StatusKind, type BoardStatus } from "@/models/Status";
+import { STATUS_STAGES, type BoardStatus } from "@/models/Status";
 import type { Ticket } from "@/models/Ticket";
 
 // Backlog is work not yet started, so its share reads quieter than the stages in motion.

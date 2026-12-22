@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, userEvent } from "@testing-library/react-native";
 
+import type { Approval } from "@nexul/client-core/approval";
+
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { ApprovalsScreen } from "@/components/approvals/ApprovalsScreen";
 import { dispatch } from "@/hooks/useLiveEvents";
-import type { Approval } from "@/models/Approval";
 import { useClockStore } from "@/stores/clockStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn() } }));

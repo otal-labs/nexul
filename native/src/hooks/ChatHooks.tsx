@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { applyReaction, conversationLabel, dropUnsent, upsertMessage, type Conversation, type DMLabelContext, type UnreadCounts } from "@nexul/client-core/chat";
+import { applyReaction, conversationLabel, dropUnsent, upsertMessage, type Conversation, type DMLabelContext, type UnreadCounts, type PostMessageInput } from "@nexul/client-core/chat";
 import { linksNewTicket, renameMessageTicket } from "@nexul/client-core/messageTicket";
 import { requires } from "@nexul/client-core/requires";
 import { pauseReads } from "@nexul/client-core/pausedReads";
@@ -167,14 +167,6 @@ export const applyCachedReaction = (client: QueryClient, change: ReactionChange)
     ...m,
     reactions: applyReaction(m.reactions, change.emoji, change.user_id, change.reacted),
   }));
-
-// queue makes an Agent turn the message starts wait behind the one under way; without it the message steers into that turn.
-// computerId runs that turn on one of the poster's computers instead of the run order.
-export interface PostMessageInput {
-  body: string;
-  queue?: boolean;
-  computerId?: string;
-}
 
 export const usePostMessage = (conversationId: string) => {
   const client = useQueryClient();

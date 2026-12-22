@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { answerFor, type EntityExplanation } from "@nexul/client-core/actionState";
+import type { VoiceOccupancy, VoiceOccupant } from "@nexul/client-core/voice";
 
 import { api } from "@/api/client";
 import { useFetchConversations } from "@/hooks/ChatHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { defineQuery } from "@/lib/liveQuery";
-import type { VoiceOccupancy, VoiceOccupant } from "@/models/Voice";
 
 export const getVoiceOccupancyKey = "getVoiceOccupancy";
 export const getChannelExplanationKey = "getChannelExplanation";

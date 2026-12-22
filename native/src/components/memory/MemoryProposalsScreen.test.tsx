@@ -2,11 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, userEvent } from "@testing-library/react-native";
 
 import type { MyWorkspaceInfo } from "@nexul/client-core/permissions";
+import type { MemoryProposal } from "@nexul/client-core/memoryProposal";
 
 import { api } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { MemoryProposalsScreen } from "@/components/memory/MemoryProposalsScreen";
-import type { MemoryProposal } from "@/models/MemoryProposal";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 jest.mock("@/api/client", () => ({ api: { get: jest.fn(), post: jest.fn(), delete: jest.fn() } }));

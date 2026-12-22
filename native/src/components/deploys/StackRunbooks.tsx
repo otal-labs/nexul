@@ -4,10 +4,11 @@ import FileText from "lucide-react-native/icons/file-text";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import type { Runbook } from "@nexul/client-core/deployStates";
+
 import { Microheader } from "@/components/Microheader";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
-import type { Runbook } from "@/models/Stack";
 
 // The team's steps for this stack, each opening its doc; linking and removing stay on the web.
 export const StackRunbooks = ({ runbooks }: { runbooks: Runbook[] }) => {

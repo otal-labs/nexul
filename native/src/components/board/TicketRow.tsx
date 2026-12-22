@@ -8,6 +8,7 @@ import Animated from "react-native-reanimated";
 import { claimTitle } from "@nexul/client-core/ticketClaim";
 import { subProgressLabel, type SubProgress } from "@nexul/client-core/ticketLinks";
 import { priorityLabel, ticketPriority } from "@nexul/client-core/ticketPriority";
+import type { StatusKind } from "@nexul/client-core/boardStage";
 
 import { BoardDragContext, useCardDrag, useLifted } from "@/components/board/boardDrag";
 import { BoardLabelColorsContext } from "@/components/board/boardLabelColors";
@@ -22,7 +23,6 @@ import { Text } from "@/components/ui/text";
 import { useTicketPersonLookup } from "@/hooks/PeopleHooks";
 import { useCurrentWorkspaceId } from "@/hooks/WorkspaceHooks";
 import { cn } from "@/lib/utils";
-import type { StatusKind } from "@/models/Status";
 import { cardPerson, ticketKey, type Ticket } from "@/models/Ticket";
 
 export interface TicketRowBodyProps {

@@ -4,6 +4,7 @@ import { ScrollView, View } from "react-native";
 import { latestDeploy } from "@nexul/client-core/deployLog";
 import { DEPLOY_PAGE_SIZE } from "@nexul/client-core/deployPages";
 import { failingCheckNames } from "@nexul/client-core/stackChecks";
+import { DeployStatus, DeployStrategy } from "@nexul/client-core/deployStates";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { ContainerRow } from "@/components/deploys/ContainerRow";
@@ -23,7 +24,6 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useFetchStack, useFetchStackChecks, useFetchStackDeployHistory, useFetchStackServices, useStackActions } from "@/hooks/StackHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
-import { DeployStatus, DeployStrategy } from "@/models/Stack";
 
 export const StackScreen = () => {
   const router = useRouter();

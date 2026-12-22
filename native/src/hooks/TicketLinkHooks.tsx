@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 
 import { requires } from "@nexul/client-core/requires";
 import type { LinkedTicket, SubProgressByTicket } from "@nexul/client-core/ticketLinks";
+import type { MergeResult } from "@nexul/client-core/ticketMerge";
 
 import { api } from "@/api/client";
 import { getTicketKey, getTicketsByProjectKey } from "@/hooks/TicketHooks";
@@ -151,12 +152,6 @@ const mergeSettled = (client: QueryClient, ids: string[]) =>
     ]),
     client.invalidateQueries({ queryKey: [getTicketsByProjectKey] }),
   ]);
-
-interface MergeResult {
-  ticket_id: string;
-  into_id: string;
-  state: "merged" | "proposed";
-}
 
 export const useMergeTicket = () => {
   const client = useQueryClient();

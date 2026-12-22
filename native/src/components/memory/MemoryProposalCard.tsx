@@ -1,4 +1,5 @@
 import { showInvisible } from "@nexul/client-core/visibleText";
+import type { MemoryProposal } from "@nexul/client-core/memoryProposal";
 import { useRouter } from "expo-router";
 import { View } from "react-native";
 
@@ -10,7 +11,6 @@ import { Text } from "@/components/ui/text";
 import { useAcceptMemoryProposal, useDismissMemoryProposal } from "@/hooks/MemoryProposalHooks";
 import { useAreaAccess } from "@/hooks/WorkspaceHooks";
 import { formatDayLabel } from "@/lib/time";
-import type { MemoryProposal } from "@/models/MemoryProposal";
 import { useClockStore } from "@/stores/clockStore";
 
 // "today" and "tomorrow" read as words; any other day takes "on".

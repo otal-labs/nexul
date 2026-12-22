@@ -1,3 +1,9 @@
+export interface MergeResult {
+  ticket_id: string;
+  into_id: string;
+  state: "merged" | "proposed";
+}
+
 // What a merge carries, said once for every confirmation (ADR 0265).
 const MOVES = "thread, files, evidence, pull requests, branches, labels and links";
 

@@ -1,5 +1,11 @@
 import type { ChatMessage } from "@nexul/client-core/chat";
 
+export interface DocCommentInput {
+  body: string;
+  anchor?: string;
+  replyTo?: string;
+}
+
 // A doc's comments and replies, oldest first, and the thread holding them; the thread is empty until someone comments.
 export interface DocComments<M extends ChatMessage = ChatMessage> {
   conversation_id: string;

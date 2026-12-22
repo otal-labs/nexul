@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 
+import type { MachineMetrics } from "@nexul/client-core/machineMetrics";
+
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
-import type { Machine, MachineMetrics } from "@/models/MachineMetrics";
+import type { Machine } from "@/models/MachineMetrics";
 
 export const getMachinesKey = "getMachines";
 export const getMachineMetricsKey = "getMachineMetrics";

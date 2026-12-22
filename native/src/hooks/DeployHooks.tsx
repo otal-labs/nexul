@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
-import { appendLogLines, lastLogSeq } from "@nexul/client-core/deployLog";
+import { appendLogLines, lastLogSeq, type DeployLogLine } from "@nexul/client-core/deployLog";
 import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
 import { defineQuery } from "@/lib/liveQuery";
-import type { Deploy, DeployLogLine } from "@/models/Stack";
+import type { Deploy } from "@/models/Stack";
 
 export const getDeployKey = "getDeploy";
 export const getDeployLogKey = "getDeployLog";

@@ -3,13 +3,14 @@ import { StyleSheet, View } from "react-native";
 import Animated, { measure, useAnimatedRef, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { runOnUI, scheduleOnRN } from "react-native-worklets";
 
+import { StatusKind } from "@nexul/client-core/boardStage";
+
 import { BoardDragContext, useLifted } from "@/components/board/boardDrag";
 import { BoardDropBar } from "@/components/board/BoardDropBar";
 import { TicketRowBody, ticketRowClass } from "@/components/board/TicketRow";
 import type { TicketType } from "@/hooks/TicketTypeHooks";
 import { ease, useReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { StatusKind } from "@/models/Status";
 
 interface BoardDragLayerProps {
   projectPrefix: string | undefined;
