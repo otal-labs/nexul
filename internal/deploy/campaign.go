@@ -40,39 +40,68 @@ type Campaign struct {
 	PlayID  string        `json:"play_id"`
 	Play    string        `json:"play"`
 	Enabled bool          `json:"enabled"`
+	// Failing counts the project's stacks the caller reads that fail the rule, and LeftOut those of them a campaign
+	// files nothing for, as someone who reads the project's tickets can't open them.
+	Failing int `json:"failing"`
+	LeftOut int `json:"left_out"`
+}
+
+// CampaignChange is a change to a rule's campaign; a field left nil keeps what is stored.
+type CampaignChange struct {
+	PlayID  *string
+	Enabled *bool
 }
 
 // CampaignRepo stores what each stack failed at its last look, and the campaigns with the tickets they filed.
 type CampaignRepo interface {
 	Seen(ctx context.Context, scope ScorecardScope) ([]SeenScorecard, error)
-	// Look records failing as what the stack fails now and writes evts, unless another look recorded one since was.
-	Look(ctx context.Context, was SeenScorecard, failing []ScorecardRule, at time.Time, evts ...eventbus.OutboxEvent) error
+	// Look records failing as what the stack fails now and writes evts; false, writing nothing, when another look
+	// recorded one since was.
+	Look(ctx context.Context, was SeenScorecard, failing []ScorecardRule, at time.Time, evts ...eventbus.OutboxEvent) (bool, error)
 	Campaigns(ctx context.Context, projectID string) ([]Campaign, error)
-	SetCampaign(ctx context.Context, projectID string, c Campaign, by string, at time.Time, evts ...eventbus.OutboxEvent) error
+	SetCampaign(ctx context.Context, projectID string, rule ScorecardRule, c CampaignChange, by string, at time.Time, evts ...eventbus.OutboxEvent) error
 	// Ticket is the newest ticket filed for the stack's rule, "" for none.
 	Ticket(ctx context.Context, stackID string, rule ScorecardRule) (string, error)
 	SetTicket(ctx context.Context, stackID string, rule ScorecardRule, ticketID string) error
 }
 
-// CampaignPlays names a play that may run on a project's tickets (the plays domain, ADR 0017); ok is false for any other.
-type CampaignPlays interface {
+// CampaignAccess is what a campaign asks the plays and access domains (ADR 0017).
+type CampaignAccess interface {
+	// TicketPlay names a play that may run on a project's tickets; ok is false for any other.
 	TicketPlay(ctx context.Context, projectID, playID string) (label string, ok bool, err error)
+	// StacksOpenToTicketReaders is which of stackIDs everyone who reads projectID's tickets may open too.
+	StacksOpenToTicketReaders(ctx context.Context, projectID string, stackIDs []string) (map[string]bool, error)
 }
 
 // SetCampaigns wires campaigns and the look at each stack's scorecard; unset, neither happens.
-func (s *Service) SetCampaigns(repo CampaignRepo, plays CampaignPlays) {
-	s.campaigns, s.campaignPlays = repo, plays
+func (s *Service) SetCampaigns(repo CampaignRepo, access CampaignAccess) {
+	s.campaigns, s.campaignAccess = repo, access
 }
 
+// lookTries bounds how often one look starts over because another recorded a scorecard first.
+const lookTries = 5
+
 // LookAtScorecards compares what the stacks in scope fail now with their last look and says which rules started
-// failing. A stack's first look says nothing: its gaps are not news.
+// failing. A stack's first look says nothing: its gaps are not news. A look another one overtook starts over, or a rule
+// only it saw fail would be missed.
 func (s *Service) LookAtScorecards(ctx context.Context, scope ScorecardScope) error {
 	if s.campaigns == nil || s.catalog == nil {
 		return nil
 	}
+	for range lookTries {
+		whole, err := s.lookOnce(ctx, scope)
+		if err != nil || whole {
+			return err
+		}
+	}
+	return apperrs.Retryable(errors.New("other looks at the same stacks' scorecards kept coming first"))
+}
+
+// lookOnce is false when another look recorded one of the stacks' scorecards meanwhile.
+func (s *Service) lookOnce(ctx context.Context, scope ScorecardScope) (whole bool, err error) {
 	seen, err := s.campaigns.Seen(ctx, scope)
 	if err != nil || len(seen) == 0 {
-		return err
+		return true, err
 	}
 	stackIDs := make([]string, 0, len(seen))
 	for _, st := range seen {
@@ -80,22 +109,25 @@ func (s *Service) LookAtScorecards(ctx context.Context, scope ScorecardScope) er
 	}
 	facts, err := s.catalog.Catalog(ctx, stackIDs)
 	if err != nil {
-		return fmt.Errorf("read the catalog: %w", err)
+		return false, fmt.Errorf("read the catalog: %w", err)
 	}
 	failing := make(map[string][]ScorecardRule, len(facts))
 	for _, f := range facts {
 		failing[f.StackID] = failingRules(f, len(f.RunbookDocIDs), stackRules)
 	}
+	whole = true
 	for _, was := range seen {
 		now, ok := failing[was.StackID]
 		if !ok || (was.Known && slices.Equal(was.Failing, now)) {
 			continue
 		}
-		if err := s.campaigns.Look(ctx, was, now, s.now().UTC(), startedFailing(was, now)...); err != nil {
-			return err
+		recorded, err := s.campaigns.Look(ctx, was, now, s.now().UTC(), startedFailing(was, now)...)
+		if err != nil {
+			return false, err
 		}
+		whole = whole && recorded
 	}
-	return nil
+	return whole, nil
 }
 
 func startedFailing(was SeenScorecard, now []ScorecardRule) []eventbus.OutboxEvent {
@@ -143,7 +175,7 @@ func (s *Service) HandleScorecardChange(ctx context.Context, ev eventbus.Event) 
 	return s.LookAtScorecards(ctx, scope)
 }
 
-// Campaigns lists a project's campaigns, needing stacks:read.
+// Campaigns is a project's campaign for each rule that can have one, needing stacks:read.
 func (s *Service) Campaigns(ctx context.Context, projectID string) ([]Campaign, error) {
 	if err := s.requireCampaigns(ctx, projectID, permissions.StacksRead); err != nil {
 		return nil, err
@@ -152,38 +184,93 @@ func (s *Service) Campaigns(ctx context.Context, projectID string) ([]Campaign, 
 }
 
 func (s *Service) campaignsOf(ctx context.Context, projectID string) ([]Campaign, error) {
-	list, err := s.campaigns.Campaigns(ctx, projectID)
+	stored, err := s.campaigns.Campaigns(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	for i := range list {
-		if list[i].Play, err = s.campaignPlay(ctx, projectID, list[i].PlayID); err != nil {
+	seen, open, err := s.campaignStacks(ctx, projectID, ScorecardScope{ProjectID: projectID})
+	if err != nil {
+		return nil, err
+	}
+	// Only stacks the caller reads are counted: a bigger number would tell them that others exist.
+	reads, err := s.listScope(ctx, "", permissions.StacksRead, false)
+	if err != nil {
+		return nil, err
+	}
+	seen = slices.DeleteFunc(seen, func(st SeenScorecard) bool { return !reads.covers(&Stack{ID: st.StackID, ProjectID: st.ProjectID}) })
+	out := make([]Campaign, 0, len(stackRules))
+	for _, rule := range stackRules {
+		c := storedCampaign(stored, rule)
+		if c.Play, err = s.campaignPlay(ctx, projectID, c.PlayID); err != nil {
 			return nil, err
 		}
+		for _, st := range seen {
+			if !slices.Contains(st.Failing, rule) {
+				continue
+			}
+			c.Failing++
+			if !open[st.StackID] {
+				c.LeftOut++
+			}
+		}
+		out = append(out, c)
 	}
-	return list, nil
+	return out, nil
 }
 
-// SetCampaign switches a rule's campaign on or off, needing stacks:write and tickets:write, which filing its tickets
-// by hand takes. On, the consumer of the event files them; off files no more and leaves the filed ones.
-func (s *Service) SetCampaign(ctx context.Context, projectID string, c Campaign) ([]Campaign, error) {
+// storedCampaign is rule's campaign, one that is off when nobody ever set it.
+func storedCampaign(stored []Campaign, rule ScorecardRule) Campaign {
+	if i := slices.IndexFunc(stored, func(c Campaign) bool { return c.Rule == rule }); i >= 0 {
+		return stored[i]
+	}
+	return Campaign{Rule: rule}
+}
+
+// campaignStacks is the stacks in scope with what they fail, and which of them a ticket may name: one everyone who
+// reads the project's tickets can open, since they all read the ticket.
+func (s *Service) campaignStacks(ctx context.Context, projectID string, scope ScorecardScope) ([]SeenScorecard, map[string]bool, error) {
+	seen, err := s.campaigns.Seen(ctx, scope)
+	if err != nil {
+		return nil, nil, err
+	}
+	seen = slices.DeleteFunc(seen, func(st SeenScorecard) bool { return st.ProjectID != projectID || len(st.Failing) == 0 })
+	if len(seen) == 0 || s.campaignAccess == nil {
+		return seen, map[string]bool{}, nil
+	}
+	stackIDs := make([]string, 0, len(seen))
+	for _, st := range seen {
+		stackIDs = append(stackIDs, st.StackID)
+	}
+	open, err := s.campaignAccess.StacksOpenToTicketReaders(ctx, projectID, stackIDs)
+	return seen, open, err
+}
+
+// SetCampaign changes a rule's campaign, needing stacks:write and tickets:write. On, the consumer of the event files its
+// tickets; off files no more and leaves the filed ones.
+func (s *Service) SetCampaign(ctx context.Context, projectID string, rule ScorecardRule, c CampaignChange) ([]Campaign, error) {
 	if err := s.requireCampaigns(ctx, projectID, permissions.StacksWrite, permissions.TicketsWrite); err != nil {
 		return nil, err
 	}
-	if !slices.Contains(stackRules, c.Rule) {
+	if !slices.Contains(stackRules, rule) {
 		return nil, fmt.Errorf("%w: a campaign's rule is one of %v", apperrs.ErrInvalid, stackRules)
 	}
-	c.PlayID = strings.TrimSpace(c.PlayID)
-	label, err := s.campaignPlay(ctx, projectID, c.PlayID)
+	stored, err := s.campaigns.Campaigns(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	if c.PlayID != "" && c.Enabled && label == "" {
+	after := storedCampaign(stored, rule)
+	set(&after.PlayID, c.PlayID)
+	set(&after.Enabled, c.Enabled)
+	label, err := s.campaignPlay(ctx, projectID, after.PlayID)
+	if err != nil {
+		return nil, err
+	}
+	if after.PlayID != "" && after.Enabled && label == "" {
 		return nil, fmt.Errorf("%w: pick a play that runs on this project's tickets and is switched on", apperrs.ErrInvalid)
 	}
 	by := identity.UserID(ctx)
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCampaignChanged, Payload: CampaignChangedEvent{ProjectID: projectID, Rule: c.Rule, Enabled: c.Enabled, ActorID: by}}
-	if err := s.campaigns.SetCampaign(ctx, projectID, c, by, s.now().UTC(), evt); err != nil {
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicCampaignChanged, Payload: CampaignChangedEvent{ProjectID: projectID, Rule: rule, Enabled: after.Enabled, ActorID: by}}
+	if err := s.campaigns.SetCampaign(ctx, projectID, rule, c, by, s.now().UTC(), evt); err != nil {
 		return nil, err
 	}
 	return s.campaignsOf(ctx, projectID)
@@ -205,10 +292,10 @@ func (s *Service) requireCampaigns(ctx context.Context, projectID string, action
 }
 
 func (s *Service) campaignPlay(ctx context.Context, projectID, playID string) (string, error) {
-	if playID == "" || s.campaignPlays == nil {
+	if playID == "" || s.campaignAccess == nil {
 		return "", nil
 	}
-	label, ok, err := s.campaignPlays.TicketPlay(ctx, projectID, playID)
+	label, ok, err := s.campaignAccess.TicketPlay(ctx, projectID, playID)
 	if err != nil || !ok {
 		return "", err
 	}
@@ -234,7 +321,8 @@ func (s *Service) HandleRuleFailing(ctx context.Context, ev eventbus.Event) erro
 	return s.fileCampaign(ctx, p.ProjectID, p.Rule, ScorecardScope{StackID: p.StackID})
 }
 
-// fileCampaign opens a ticket for each stack in scope that fails rule and has none open, while the campaign is on.
+// fileCampaign opens a ticket for each stack in scope that fails rule, may be named and has none open, while the campaign
+// is on.
 func (s *Service) fileCampaign(ctx context.Context, projectID string, rule ScorecardRule, scope ScorecardScope) error {
 	if s.campaigns == nil || s.desk == nil {
 		return nil
@@ -246,21 +334,21 @@ func (s *Service) fileCampaign(ctx context.Context, projectID string, rule Score
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(list, func(c Campaign) bool { return c.Rule == rule && c.Enabled })
-	if i < 0 {
+	campaign := storedCampaign(list, rule)
+	if !campaign.Enabled {
 		return nil
 	}
-	seen, err := s.campaigns.Seen(ctx, scope)
+	seen, open, err := s.campaignStacks(ctx, projectID, scope)
 	if err != nil {
 		return err
 	}
-	play, err := s.campaignPlay(ctx, projectID, list[i].PlayID)
+	play, err := s.campaignPlay(ctx, projectID, campaign.PlayID)
 	if err != nil {
 		return err
 	}
 	var failed []error
 	for _, st := range seen {
-		if st.ProjectID != projectID || !slices.Contains(st.Failing, rule) {
+		if !open[st.StackID] || !slices.Contains(st.Failing, rule) {
 			continue
 		}
 		// One stack whose ticket can't be filed must not keep the others from theirs; the retry skips the filed ones.

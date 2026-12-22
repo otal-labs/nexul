@@ -755,6 +755,10 @@ func TestStatements_StackRulesCostTheSameAtAnyLength(t *testing.T) {
 			_, err := tool(t, deploy.MCPTools(f.svc.deploySvc), "stack_list").Call(ctx, json.RawMessage(`{"scorecard":true}`))
 			return err
 		},
+		"the phone's whole catalog": func(ctx context.Context, f permFixture) error {
+			_, err := f.svc.deploySvc.Catalog(ctx, deploy.StackFilter{WorkspaceID: wsDefault})
+			return err
+		},
 		"deploy_list": func(ctx context.Context, f permFixture) error {
 			_, err := tool(t, deploy.MCPTools(f.svc.deploySvc), "deploy_list").Call(ctx, json.RawMessage(`{}`))
 			return err
@@ -809,12 +813,13 @@ UNION ALL SELECT 'stack', s.id, 'person', NULL, ?, '["stacks:read","deploys:read
 	// membership read and no instance check, which its workspace's stacks never need. The two lists that reach the
 	// instance's stacks add the machines the reader sees, one read of rules and of roles however many machines exist. The
 	// stacks hold env, so the two stack lists read one more statement for the stacks the reader may change, whose values they keep.
-	// stack_list pages in SQL, so it reads its count, its ids and its rows apart. Asked for, scorecards cost it three more:
+	// stack_list pages in SQL, so it reads its count, its ids and its rows apart. Asked for, scorecards cost it two more:
 	// the runbooks in reach, whether the caller reads the instance's settings, and every stack's facts.
-	assert.Equal(t, map[string]int64{"stack_list": 12, "stack_list with scorecards": 15, "deploy_list": 11, "the topology canvas's stacks": 7, "a stack's read": 6,
+	assert.Equal(t, map[string]int64{"stack_list": 12, "stack_list with scorecards": 14, "the phone's whole catalog": 12, "deploy_list": 11, "the topology canvas's stacks": 7, "a stack's read": 6,
 		"a deploy's read": 7, "a stack's frame": 5}, none, "with no stack rules")
 	assert.Equal(t, none, cost(2, true), "a few stacks, each with rules")
 	assert.Equal(t, none, cost(12, true), "many stacks, each with rules")
+	assert.Equal(t, none["the phone's whole catalog"], cost(250, false)["the phone's whole catalog"], "past the size of one page")
 }
 
 // TestStatements_ProjectRulesCostTheSameAtAnyLength: rules for every role and every member on every project cost the

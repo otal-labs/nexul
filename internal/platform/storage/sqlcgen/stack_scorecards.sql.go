@@ -10,6 +10,21 @@ import (
 	"database/sql"
 )
 
+const addScorecardCampaign = `-- name: AddScorecardCampaign :exec
+INSERT INTO scorecard_campaigns (project_id, rule, updated_at) VALUES (?, ?, ?) ON CONFLICT (project_id, rule) DO NOTHING
+`
+
+type AddScorecardCampaignParams struct {
+	ProjectID string
+	Rule      string
+	UpdatedAt int64
+}
+
+func (q *Queries) AddScorecardCampaign(ctx context.Context, arg AddScorecardCampaignParams) error {
+	_, err := q.db.ExecContext(ctx, addScorecardCampaign, arg.ProjectID, arg.Rule, arg.UpdatedAt)
+	return err
+}
+
 const addScorecardSeen = `-- name: AddScorecardSeen :execrows
 INSERT INTO stack_scorecards (stack_id, failing, checked_at) VALUES (?, ?, ?) ON CONFLICT (stack_id) DO NOTHING
 `
@@ -26,6 +41,34 @@ func (q *Queries) AddScorecardSeen(ctx context.Context, arg AddScorecardSeenPara
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const changeScorecardCampaign = `-- name: ChangeScorecardCampaign :exec
+UPDATE scorecard_campaigns SET play_id = COALESCE(?1, play_id), enabled = COALESCE(?2, enabled),
+    updated_by = ?3, updated_at = ?4
+WHERE project_id = ?5 AND rule = ?6
+`
+
+type ChangeScorecardCampaignParams struct {
+	PlayID    sql.NullString
+	Enabled   sql.NullInt64
+	UpdatedBy string
+	UpdatedAt int64
+	ProjectID string
+	Rule      string
+}
+
+// A null play or switch keeps the stored one, so two people changing one each both count.
+func (q *Queries) ChangeScorecardCampaign(ctx context.Context, arg ChangeScorecardCampaignParams) error {
+	_, err := q.db.ExecContext(ctx, changeScorecardCampaign,
+		arg.PlayID,
+		arg.Enabled,
+		arg.UpdatedBy,
+		arg.UpdatedAt,
+		arg.ProjectID,
+		arg.Rule,
+	)
+	return err
 }
 
 const getCampaignTicket = `-- name: GetCampaignTicket :one
@@ -168,32 +211,5 @@ type SetCampaignTicketParams struct {
 
 func (q *Queries) SetCampaignTicket(ctx context.Context, arg SetCampaignTicketParams) error {
 	_, err := q.db.ExecContext(ctx, setCampaignTicket, arg.StackID, arg.Rule, arg.TicketID)
-	return err
-}
-
-const setScorecardCampaign = `-- name: SetScorecardCampaign :exec
-INSERT INTO scorecard_campaigns (project_id, rule, play_id, enabled, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (project_id, rule) DO UPDATE SET play_id = excluded.play_id, enabled = excluded.enabled,
-    updated_by = excluded.updated_by, updated_at = excluded.updated_at
-`
-
-type SetScorecardCampaignParams struct {
-	ProjectID string
-	Rule      string
-	PlayID    string
-	Enabled   int64
-	UpdatedBy string
-	UpdatedAt int64
-}
-
-func (q *Queries) SetScorecardCampaign(ctx context.Context, arg SetScorecardCampaignParams) error {
-	_, err := q.db.ExecContext(ctx, setScorecardCampaign,
-		arg.ProjectID,
-		arg.Rule,
-		arg.PlayID,
-		arg.Enabled,
-		arg.UpdatedBy,
-		arg.UpdatedAt,
-	)
 	return err
 }

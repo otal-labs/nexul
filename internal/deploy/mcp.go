@@ -151,28 +151,28 @@ func stackFilter(projectID, workspaceID string) StackFilter {
 
 // scoredSummaries is stack_list's answer with each stack's scorecard.
 func (s *Service) scoredSummaries(ctx context.Context, f StackFilter, w paging.Window) (any, error) {
-	stacks, total, err := s.scoredStacks(ctx, &f, w)
+	page, err := s.readCatalog(ctx, f, w)
 	if err != nil {
 		return nil, err
 	}
-	entries, err := s.catalogOf(ctx, stacks)
+	stacks, err := s.readableListBy(ctx, page.stacks, f.WorkspaceID, f.ProjectID == "" && f.WorkspaceID == "")
 	if err != nil {
 		return nil, err
 	}
-	out := make([]stackSummary, 0, len(entries))
-	for i, e := range entries {
-		summary := toStackSummary(stacks[i])
-		summary.Scorecard = &e.Scorecard
+	out := make([]stackSummary, 0, len(stacks))
+	for i, st := range stacks {
+		summary := toStackSummary(st)
+		summary.Scorecard = &page.entries[i].Scorecard
 		out = append(out, summary)
 	}
-	return mcptool.PageOf(out, total, w), nil
+	return mcptool.PageOf(out, page.total, w), nil
 }
 
 type campaignUpdateIn struct {
 	ProjectID string        `json:"project_id" jsonschema:"The project."`
 	Rule      ScorecardRule `json:"rule,omitempty" jsonschema:"The rule, such as runbook; omit to only list."`
-	Enabled   bool          `json:"enabled,omitzero" jsonschema:"True switches it on."`
-	PlayID    string        `json:"play_id,omitempty" jsonschema:"A ticket play they name as the fix."`
+	Enabled   *bool         `json:"enabled,omitempty" jsonschema:"True switches it on."`
+	PlayID    *string       `json:"play_id,omitempty" jsonschema:"A ticket play they name as the fix."`
 }
 
 func campaignUpdateTool(s *Service) mcptool.Tool {
@@ -183,7 +183,7 @@ func campaignUpdateTool(s *Service) mcptool.Tool {
 			read := func() ([]Campaign, error) { return s.Campaigns(ctx, in.ProjectID) }
 			if in.Rule != "" {
 				read = func() ([]Campaign, error) {
-					return s.SetCampaign(ctx, in.ProjectID, Campaign{Rule: in.Rule, PlayID: in.PlayID, Enabled: in.Enabled})
+					return s.SetCampaign(ctx, in.ProjectID, in.Rule, CampaignChange{PlayID: in.PlayID, Enabled: in.Enabled})
 				}
 			}
 			list, err := read()

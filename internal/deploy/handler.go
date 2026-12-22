@@ -268,14 +268,14 @@ func (h *Handler) listCampaigns(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) setCampaign(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		PlayID  string `json:"play_id"`
-		Enabled bool   `json:"enabled"`
+		PlayID  *string `json:"play_id"`
+		Enabled *bool   `json:"enabled"`
 	}
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	list, err := h.svc.SetCampaign(r.Context(), r.PathValue("id"), Campaign{Rule: ScorecardRule(r.PathValue("rule")), PlayID: req.PlayID, Enabled: req.Enabled})
+	list, err := h.svc.SetCampaign(r.Context(), r.PathValue("id"), ScorecardRule(r.PathValue("rule")), CampaignChange{PlayID: req.PlayID, Enabled: req.Enabled})
 	httpx.Reply(w, http.StatusOK, list, err)
 }
 

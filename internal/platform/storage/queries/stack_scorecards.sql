@@ -17,10 +17,14 @@ WHERE stack_id = sqlc.arg(stack_id) AND failing = sqlc.arg(was);
 -- name: ListScorecardCampaigns :many
 SELECT rule, play_id, enabled FROM scorecard_campaigns WHERE project_id = ? ORDER BY rule;
 
--- name: SetScorecardCampaign :exec
-INSERT INTO scorecard_campaigns (project_id, rule, play_id, enabled, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (project_id, rule) DO UPDATE SET play_id = excluded.play_id, enabled = excluded.enabled,
-    updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+-- name: AddScorecardCampaign :exec
+INSERT INTO scorecard_campaigns (project_id, rule, updated_at) VALUES (?, ?, ?) ON CONFLICT (project_id, rule) DO NOTHING;
+
+-- name: ChangeScorecardCampaign :exec
+-- A null play or switch keeps the stored one, so two people changing one each both count.
+UPDATE scorecard_campaigns SET play_id = COALESCE(sqlc.narg(play_id), play_id), enabled = COALESCE(sqlc.narg(enabled), enabled),
+    updated_by = sqlc.arg(updated_by), updated_at = sqlc.arg(updated_at)
+WHERE project_id = sqlc.arg(project_id) AND rule = sqlc.arg(rule);
 
 -- name: GetCampaignTicket :one
 SELECT ticket_id FROM scorecard_campaign_tickets WHERE stack_id = ? AND rule = ?;

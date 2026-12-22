@@ -61,7 +61,7 @@ func (q *pageQuery) page(ctx context.Context, db *sql.DB, w paging.Window) (ids 
 	defer func() {
 		err = errors.Join(err, rows.Close())
 	}()
-	ids = make([]string, 0, w.Limit)
+	ids = make([]string, 0, min(w.Limit, paging.MaxLimit))
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {

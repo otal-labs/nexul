@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"time"
 
@@ -111,70 +112,72 @@ type CatalogPage struct {
 
 // Catalog lists every base stack the caller reads in f with its catalog facts and scorecard.
 func (s *Service) Catalog(ctx context.Context, f StackFilter) ([]CatalogEntry, error) {
-	out := []CatalogEntry{}
-	for {
-		stacks, total, err := s.scoredStacks(ctx, &f, paging.Window{Offset: len(out), Limit: paging.MaxLimit})
-		if err != nil {
-			return nil, err
-		}
-		entries, err := s.catalogOf(ctx, stacks)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, entries...)
-		if len(entries) == 0 || len(out) >= total {
-			return out, nil
-		}
-	}
+	page, err := s.readCatalog(ctx, f, paging.Window{Limit: math.MaxInt32})
+	return page.entries, err
 }
 
 // PageCatalog reads one window of the catalog, filtered and paged in SQL (ADR 0140).
 func (s *Service) PageCatalog(ctx context.Context, f StackFilter, w paging.Window) (CatalogPage, error) {
-	stacks, total, err := s.scoredStacks(ctx, &f, w)
-	if err != nil {
-		return CatalogPage{}, err
+	page, err := s.readCatalog(ctx, f, w)
+	if err != nil || page.total == 0 {
+		return CatalogPage{Items: page.entries}, err
 	}
-	entries, err := s.catalogOf(ctx, stacks)
-	if err != nil || total == 0 {
-		return CatalogPage{Items: entries}, err
-	}
-	rules, err := s.callerRules(ctx)
-	if err != nil {
-		return CatalogPage{}, err
-	}
-	scope, err := s.stackScope(ctx, f, permissions.StacksRead)
-	if err != nil {
-		return CatalogPage{}, err
-	}
-	passing, err := s.catalog.CountPassing(ctx, f, scope, rules)
-	return CatalogPage{Items: entries, Total: total, Passing: passing}, err
+	passing, err := s.catalog.CountPassing(ctx, page.filter, page.scope, page.rules)
+	return CatalogPage{Items: page.entries, Total: page.total, Passing: passing}, err
 }
 
-// scoredStacks reads one window of the stacks f keeps, once the caller's reach over their runbooks is known. A caller
-// who may not know whether backups are on finds no stack failing that rule.
-func (s *Service) scoredStacks(ctx context.Context, f *StackFilter, w paging.Window) ([]*Stack, int, error) {
-	if err := s.checkCatalog(*f); err != nil {
-		return nil, 0, err
-	}
-	rules, err := s.callerRules(ctx)
+// catalogRead is one window of the stacks a filter keeps, scored, with what it was read by.
+type catalogRead struct {
+	stacks  []*Stack
+	entries []CatalogEntry
+	total   int
+	filter  StackFilter
+	scope   DeployScope
+	rules   []ScorecardRule
+}
+
+// readCatalog reads the caller's reach over stacks and their runbooks once, then the window's stacks and their facts. A
+// caller who may not know whether backups are on finds no stack failing that rule.
+func (s *Service) readCatalog(ctx context.Context, f StackFilter, w paging.Window) (catalogRead, error) {
+	out := catalogRead{stacks: []*Stack{}, entries: []CatalogEntry{}, filter: f}
+	err := s.checkCatalog(f)
 	if err != nil {
-		return nil, 0, err
+		return out, err
 	}
-	if f.Failing != "" && !slices.Contains(rules, f.Failing) {
-		return []*Stack{}, 0, nil
+	if out.rules, err = s.callerRules(ctx); err != nil {
+		return out, err
 	}
-	scope, err := s.stackScope(ctx, *f, permissions.StacksRead)
+	if f.Failing != "" && !slices.Contains(out.rules, f.Failing) {
+		return out, nil
+	}
+	if out.scope, err = s.stackScope(ctx, f, permissions.StacksRead); err != nil {
+		return out, fmt.Errorf("read the catalog: %w", err)
+	}
+	docs, err := s.catalog.ReachedRunbooks(ctx, f, out.scope)
 	if err != nil {
-		return nil, 0, err
+		return out, err
 	}
-	if f.OpenDocs == nil {
-		docs, err := s.catalog.ReachedRunbooks(ctx, *f, scope)
-		if err != nil {
-			return nil, 0, err
-		}
-		f.OpenDocs = slices.Collect(maps.Keys(s.openRunbooks(ctx, docs)))
+	open := s.openRunbooks(ctx, docs)
+	out.filter.OpenDocs = slices.Collect(maps.Keys(open))
+	if out.stacks, out.total, err = s.stacks.Page(ctx, out.filter, out.scope, w); err != nil || len(out.stacks) == 0 {
+		return out, err
 	}
-	return s.PageStacks(ctx, *f, w)
+	stackIDs := make([]string, 0, len(out.stacks))
+	for _, st := range out.stacks {
+		stackIDs = append(stackIDs, st.ID)
+	}
+	facts, err := s.catalog.Catalog(ctx, stackIDs)
+	if err != nil {
+		return out, fmt.Errorf("read the catalog: %w", err)
+	}
+	byID := make(map[string]CatalogFacts, len(facts))
+	for _, f := range facts {
+		byID[f.StackID] = f
+	}
+	for _, st := range out.stacks {
+		out.entries = append(out.entries, catalogEntry(st, byID[st.ID], out.rules, open))
+	}
+	return out, nil
 }
 
 func (s *Service) checkCatalog(f StackFilter) error {
@@ -188,38 +191,6 @@ func (s *Service) checkCatalog(f StackFilter) error {
 		return fmt.Errorf("%w: the catalog is not wired", apperrs.ErrFatal)
 	}
 	return nil
-}
-
-func (s *Service) catalogOf(ctx context.Context, stacks []*Stack) ([]CatalogEntry, error) {
-	out := make([]CatalogEntry, 0, len(stacks))
-	if len(stacks) == 0 {
-		return out, nil
-	}
-	ids := make([]string, 0, len(stacks))
-	project := make(map[string]string, len(stacks))
-	for _, st := range stacks {
-		ids = append(ids, st.ID)
-		project[st.ID] = st.ProjectID
-	}
-	facts, err := s.catalog.Catalog(ctx, ids)
-	if err != nil {
-		return nil, fmt.Errorf("read the catalog: %w", err)
-	}
-	rules, err := s.callerRules(ctx)
-	if err != nil {
-		return nil, err
-	}
-	docs := map[string][]string{}
-	byID := make(map[string]CatalogFacts, len(facts))
-	for _, f := range facts {
-		byID[f.StackID] = f
-		docs[project[f.StackID]] = append(docs[project[f.StackID]], f.RunbookDocIDs...)
-	}
-	readable := s.openRunbooks(ctx, docs)
-	for _, st := range stacks {
-		out = append(out, catalogEntry(st, byID[st.ID], rules, readable))
-	}
-	return out, nil
 }
 
 // callerRules is every rule but backups for a caller who can't read the instance's settings, where backups are kept.

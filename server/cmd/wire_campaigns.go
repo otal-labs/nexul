@@ -14,17 +14,18 @@ import (
 	"github.com/otal-labs/nexul/internal/plays"
 )
 
-var _ deploy.CampaignPlays = campaignPlays{}
+var _ deploy.CampaignAccess = campaignAccess{}
 
-// campaignPlays adapts plays to deploy's CampaignPlays seam (ADR 0017).
-type campaignPlays struct {
-	plays    *storage.PlaysRepo
-	projects *storage.ProjectsRepo
-	access   *access.Service
+// campaignAccess adapts plays and access to deploy's CampaignAccess seam (ADR 0017); who may open a stack is asked as
+// for a runbook's doc.
+type campaignAccess struct {
+	runbookAccess
+	plays *storage.PlaysRepo
+	who   *access.Service
 }
 
 // TicketPlay names a play switched on for the project's tickets, and to a person only one they can see.
-func (c campaignPlays) TicketPlay(ctx context.Context, projectID, playID string) (string, bool, error) {
+func (c campaignAccess) TicketPlay(ctx context.Context, projectID, playID string) (string, bool, error) {
 	project, err := c.projects.Get(ctx, projectID)
 	if err != nil {
 		return "", false, err
@@ -39,7 +40,7 @@ func (c campaignPlays) TicketPlay(ctx context.Context, projectID, playID string)
 	if p.WorkspaceID != project.WorkspaceID || !p.Enabled || p.Type != plays.TypeTicket || slices.Contains(p.ExcludedProjectIDs, projectID) {
 		return "", false, nil
 	}
-	if user := identity.UserID(ctx); user != "" && !c.access.PlaysWith(ctx, user, p.WorkspaceID, permissions.PlaysRead, []string{p.ID})[p.ID] {
+	if user := identity.UserID(ctx); user != "" && !c.who.PlaysWith(ctx, user, p.WorkspaceID, permissions.PlaysRead, []string{p.ID})[p.ID] {
 		return "", false, nil
 	}
 	return p.Label, true, nil

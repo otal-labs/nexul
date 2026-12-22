@@ -40,18 +40,18 @@ func (r *CampaignsRepo) Seen(ctx context.Context, scope deploy.ScorecardScope) (
 	return out, nil
 }
 
-func (r *CampaignsRepo) Look(ctx context.Context, was deploy.SeenScorecard, failing []deploy.ScorecardRule, at time.Time, evts ...eventbus.OutboxEvent) error {
+func (r *CampaignsRepo) Look(ctx context.Context, was deploy.SeenScorecard, failing []deploy.ScorecardRule, at time.Time, evts ...eventbus.OutboxEvent) (bool, error) {
 	now, err := scorecardRulesJSON(failing)
 	if err != nil {
-		return err
+		return false, err
 	}
 	before, err := scorecardRulesJSON(was.Failing)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+	var n int64
+	err = r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		var n int64
 		if was.Known {
 			n, err = q.ReplaceScorecardSeen(ctx, sqlcgen.ReplaceScorecardSeenParams{Failing: now, CheckedAt: at.Unix(), StackID: was.StackID, Was: before})
 		}
@@ -66,6 +66,7 @@ func (r *CampaignsRepo) Look(ctx context.Context, was deploy.SeenScorecard, fail
 		}
 		return enqueueServicesOutbox(ctx, tx, evts)
 	})
+	return n > 0, err
 }
 
 func scorecardRulesJSON(rules []deploy.ScorecardRule) (string, error) {
@@ -88,13 +89,20 @@ func (r *CampaignsRepo) Campaigns(ctx context.Context, projectID string) ([]depl
 	return out, nil
 }
 
-func (r *CampaignsRepo) SetCampaign(ctx context.Context, projectID string, c deploy.Campaign, by string, at time.Time, evts ...eventbus.OutboxEvent) error {
+func (r *CampaignsRepo) SetCampaign(ctx context.Context, projectID string, rule deploy.ScorecardRule, c deploy.CampaignChange, by string, at time.Time, evts ...eventbus.OutboxEvent) error {
+	p := sqlcgen.ChangeScorecardCampaignParams{ProjectID: projectID, Rule: string(rule), UpdatedBy: by, UpdatedAt: at.Unix()}
+	if c.PlayID != nil {
+		p.PlayID = sql.NullString{String: *c.PlayID, Valid: true}
+	}
+	if c.Enabled != nil {
+		p.Enabled = sql.NullInt64{Int64: boolToInt(*c.Enabled), Valid: true}
+	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).SetScorecardCampaign(ctx, sqlcgen.SetScorecardCampaignParams{
-			ProjectID: projectID, Rule: string(c.Rule), PlayID: c.PlayID, Enabled: boolToInt(c.Enabled), UpdatedBy: by, UpdatedAt: at.Unix(),
-		})
+		q := r.q.WithTx(tx)
+		err := errors.Join(q.AddScorecardCampaign(ctx, sqlcgen.AddScorecardCampaignParams{ProjectID: projectID, Rule: string(rule), UpdatedAt: at.Unix()}),
+			q.ChangeScorecardCampaign(ctx, p))
 		if err != nil {
-			return fmt.Errorf("set the %s campaign of project %s: %w", c.Rule, projectID, classifyWriteErr(err))
+			return fmt.Errorf("set the %s campaign of project %s: %w", rule, projectID, classifyWriteErr(err))
 		}
 		return enqueueServicesOutbox(ctx, tx, evts)
 	})

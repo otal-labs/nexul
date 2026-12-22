@@ -122,9 +122,9 @@ type Service struct {
 	// catalog derives each stack's scorecard and catalog row (ADR 0292).
 	catalog CatalogRepo
 	// campaigns keeps each stack's last scorecard and the campaigns over them (ADR 0356); campaignMu files one ticket a stack.
-	campaigns     CampaignRepo
-	campaignPlays CampaignPlays
-	campaignMu    sync.Mutex
+	campaigns      CampaignRepo
+	campaignAccess CampaignAccess
+	campaignMu     sync.Mutex
 }
 
 // Gate is the permission check a stack or deploy passes before the caller touches it (the access domain, ADR 0042).

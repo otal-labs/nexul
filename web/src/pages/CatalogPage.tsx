@@ -51,7 +51,7 @@ export const CatalogPage = () => {
       />
       <CatalogFilterBar filter={filter} projects={projects} onChange={setFilter} />
       {filter.projectId && filter.failing && CAMPAIGN_RULES.includes(filter.failing) && (
-        <CatalogCampaign projectId={filter.projectId} rule={filter.failing} failing={filter.query || filter.health ? undefined : last?.total} />
+        <CatalogCampaign projectId={filter.projectId} rule={filter.failing} />
       )}
       {catalog.isPending && <LoadingDisplay />}
       {catalog.error && <ErrorDisplay error={catalog.error} title="Couldn't load the catalog." />}

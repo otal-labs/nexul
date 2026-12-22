@@ -253,7 +253,11 @@ func (r runbookOnly) CountPassing(context.Context, StackFilter, DeployScope, []S
 }
 
 func (r runbookOnly) ReachedRunbooks(context.Context, StackFilter, DeployScope) (map[string][]string, error) {
-	return map[string][]string{}, nil
+	docs := map[string][]string{}
+	for _, id := range r {
+		docs["proj-1"] = append(docs["proj-1"], "doc-"+id)
+	}
+	return docs, nil
 }
 
 // everyDoc is doc access that lets the caller open every doc.

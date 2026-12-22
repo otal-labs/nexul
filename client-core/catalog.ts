@@ -23,6 +23,10 @@ export interface Campaign {
   play_id: string;
   play: string;
   enabled: boolean;
+  // failing counts the project's stacks the viewer reads that fail the rule; left_out those of them that get no ticket,
+  // since someone who reads the project's tickets can't open them.
+  failing: number;
+  left_out: number;
 }
 
 export type CatalogHealth = "ok" | "degraded" | "down";

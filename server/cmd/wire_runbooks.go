@@ -44,6 +44,23 @@ func (a runbookAccess) Readable(ctx context.Context, projectID string, docIDs []
 
 // OpenToTicketReaders fails closed: a member whose check fails, or a workspace too big to check, names no doc.
 func (a runbookAccess) OpenToTicketReaders(ctx context.Context, projectID string, docIDs []string) (map[string]bool, error) {
+	return a.openToTicketReaders(ctx, projectID, docIDs, func(ctx context.Context, userID string) map[string]bool {
+		return a.access.CanDocs(ctx, userID, projectID, docIDs, permissions.DocsRead)
+	})
+}
+
+// StacksOpenToTicketReaders is OpenToTicketReaders for stacks, failing closed the same way.
+func (a runbookAccess) StacksOpenToTicketReaders(ctx context.Context, projectID string, stackIDs []string) (map[string]bool, error) {
+	return a.openToTicketReaders(ctx, projectID, stackIDs, func(ctx context.Context, userID string) map[string]bool {
+		can := make(map[string]bool, len(stackIDs))
+		for _, id := range stackIDs {
+			can[id] = a.access.CanStack(ctx, userID, id, permissions.StacksRead)
+		}
+		return can
+	})
+}
+
+func (a runbookAccess) openToTicketReaders(ctx context.Context, projectID string, itemIDs []string, reachOf func(ctx context.Context, userID string) map[string]bool) (map[string]bool, error) {
 	ctx = access.WithMemo(ctx, a.access.NewMemo())
 	project, err := a.projects.Get(ctx, projectID)
 	if err != nil {
@@ -56,8 +73,8 @@ func (a runbookAccess) OpenToTicketReaders(ctx context.Context, projectID string
 	if len(userIDs) > maxTicketReaderChecks {
 		return map[string]bool{}, nil
 	}
-	open := make(map[string]bool, len(docIDs))
-	for _, id := range docIDs {
+	open := make(map[string]bool, len(itemIDs))
+	for _, id := range itemIDs {
 		open[id] = true
 	}
 	for _, userID := range userIDs {
@@ -68,7 +85,7 @@ func (a runbookAccess) OpenToTicketReaders(ctx context.Context, projectID string
 		if !reads {
 			continue
 		}
-		can := a.access.CanDocs(ctx, userID, projectID, docIDs, permissions.DocsRead)
+		can := reachOf(ctx, userID)
 		for id := range open {
 			open[id] = open[id] && can[id]
 		}

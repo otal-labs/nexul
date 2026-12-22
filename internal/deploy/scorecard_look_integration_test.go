@@ -1,6 +1,7 @@
 package deploy_test
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -68,4 +69,45 @@ func TestLookAtScorecards_SaysOnlyWhichRulesStartedFailing(t *testing.T) {
 	assert.Equal(t, []string{"s-1 runbook", "s-1 runbook", "s-1 crash_tickets"}, said(), "a rule that passed again can fail again; an instance stack is no project's")
 
 	require.ErrorIs(t, svc.HandleScorecardChange(t.Context(), eventbus.Event{Payload: json.RawMessage(`{`)}), apperrs.ErrFatal)
+}
+
+// racedCampaigns lets another look record a scorecard between this one's read and its write, once.
+type racedCampaigns struct {
+	deploy.CampaignRepo
+	between func()
+}
+
+func (r *racedCampaigns) Seen(ctx context.Context, scope deploy.ScorecardScope) ([]deploy.SeenScorecard, error) {
+	seen, err := r.CampaignRepo.Seen(ctx, scope)
+	if between := r.between; between != nil {
+		r.between = nil
+		between()
+	}
+	return seen, err
+}
+
+func TestLookAtScorecards_ALookThatLosesARaceLooksAgain(t *testing.T) {
+	db := migrated.DB(t)
+	store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
+	svc := newService(t, store)
+	svc.SetCatalog(store.Stacks)
+	repo := &racedCampaigns{CampaignRepo: store.Campaigns}
+	svc.SetCampaigns(repo, nil)
+	exec := func(q string) {
+		t.Helper()
+		_, err := db.Exec(q)
+		require.NoError(t, err, q)
+	}
+	exec(`INSERT INTO stacks (id, project_id, name, slug, machine, strategy, crash_tickets, error_rate_enabled, created_at, updated_at) VALUES ('s-1', 'project-general', 'api', 'api', 'm1', 'compose', 1, 1, 1, 1)`)
+	require.NoError(t, svc.LookAtScorecards(t.Context(), deploy.ScorecardScope{}))
+
+	repo.between = func() {
+		exec(`UPDATE stacks SET crash_tickets = 0`)
+		require.NoError(t, svc.LookAtScorecards(t.Context(), deploy.ScorecardScope{StackID: "s-1"}))
+		exec(`UPDATE stacks SET error_rate_enabled = 0`)
+	}
+	require.NoError(t, svc.LookAtScorecards(t.Context(), deploy.ScorecardScope{StackID: "s-1"}))
+	var said string
+	require.NoError(t, db.QueryRow(`SELECT group_concat(json_extract(payload, '$.rule'), ' ') FROM (SELECT payload FROM outbox WHERE topic = ? ORDER BY rowid)`, deploy.TopicRuleFailing).Scan(&said))
+	assert.Equal(t, "crash_tickets error_rate", said, "neither rule is dropped, and neither is said twice")
 }

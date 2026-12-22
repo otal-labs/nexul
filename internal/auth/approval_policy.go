@@ -109,8 +109,8 @@ var toolRules = map[string]ToolRule{
 			return when(a.given("command", "mounts", "env", "build_source", "branch_deploy_rules", "ports", "machine", "docker_network",
 				"compose_path", "strategy", "project_id"), "stack_deploy")
 		}},
-	// Its tickets are filed by the instance, which starts no auto play.
-	"campaign_update":  {Class: Plain},
+	"campaign_update": {Class: Mapped, Why: "switched on, it files a ticket for each stack failing the rule, now and later.",
+		StandsFor: func(a CallArgs) []string { return when(a.is("enabled", "true"), "ticket_create") }},
 	"stack_delete":     {Class: Plain},
 	"stack_deploy":     {Class: Plain},
 	"machine_import":   {Class: Plain},

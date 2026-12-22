@@ -19,12 +19,13 @@ export const useFetchCampaigns = (projectId: string) =>
 export const useSetCampaign = (projectId: string) => {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: requires("stacks:write", async ({ rule, play_id, enabled }: Omit<Campaign, "play">) =>
-      (await api.put<Campaign[]>(`/api/projects/${projectId}/campaigns/${rule}`, { play_id, enabled })).data,
+    mutationFn: requires("stacks:write", async ({ rule, ...change }: Pick<Campaign, "rule"> & Partial<Pick<Campaign, "play_id" | "enabled">>) =>
+      (await api.put<Campaign[]>(`/api/projects/${projectId}/campaigns/${rule}`, change)).data,
     ),
     onSuccess: (campaigns, { enabled }) => {
       client.setQueryData([getCampaignsKey, projectId], campaigns);
-      toast.success(enabled ? "Campaign is on" : "Campaign is off");
+      if (enabled === undefined) return toast.success("Play saved");
+      return toast.success(enabled ? "Campaign is on" : "Campaign is off");
     },
     onError: (error) => toast.error(errorMessage(error)),
   });

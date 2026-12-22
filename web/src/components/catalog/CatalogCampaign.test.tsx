@@ -20,25 +20,25 @@ const show = (campaigns: unknown[]) => {
   mocks.get.mockImplementation(async (url: string) => (url === "/api/projects/p-1/campaigns" ? { data: campaigns } : { data: [{ id: "play-1", label: "Add a runbook" }] }));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <CatalogCampaign projectId="p-1" rule="runbook" failing={3} />
+      <CatalogCampaign projectId="p-1" rule="runbook" />
     </QueryClientProvider>,
   );
 };
 
-it("says how many tickets switching on files, and keeps the picked play when it does", async () => {
-  mocks.put.mockResolvedValue({ data: [{ rule: "runbook", play_id: "play-1", play: "Add a runbook", enabled: true }] });
-  show([{ rule: "runbook", play_id: "play-1", play: "Add a runbook", enabled: false }]);
+it("says how many tickets switching on files and how many stacks it leaves out, and changes only the switch", async () => {
+  mocks.put.mockResolvedValue({ data: [{ rule: "runbook", play_id: "play-1", play: "Add a runbook", enabled: true, failing: 3, left_out: 1 }] });
+  show([{ rule: "runbook", play_id: "play-1", play: "Add a runbook", enabled: false, failing: 3, left_out: 1 }]);
 
-  expect(await screen.findByText(/On files a ticket for 3 stacks now/)).toBeInTheDocument();
+  expect(await screen.findByText(/On files a ticket for 2 stacks now.*1 stack is left out, because not everyone who reads/)).toBeInTheDocument();
   const campaign = screen.getByRole("switch", { name: "Campaign for runbook" });
   await vi.waitFor(() => expect(campaign).toBeEnabled());
   await userEvent.click(campaign);
 
-  expect(mocks.put).toHaveBeenCalledWith("/api/projects/p-1/campaigns/runbook", { play_id: "play-1", enabled: true });
-  expect(await screen.findByText(/^On: each of these stacks has a ticket/)).toBeInTheDocument();
+  expect(mocks.put).toHaveBeenCalledWith("/api/projects/p-1/campaigns/runbook", { enabled: true });
+  expect(await screen.findByText(/^On: 2 stacks failing this rule have a ticket/)).toBeInTheDocument();
 });
 
 it("shows a picked play the viewer can't use instead of an empty picker", async () => {
-  show([{ rule: "runbook", play_id: "play-hidden", play: "", enabled: true }]);
+  show([{ rule: "runbook", play_id: "play-hidden", play: "", enabled: true, failing: 0, left_out: 0 }]);
   expect(await screen.findByText("A play you can't use")).toBeInTheDocument();
 });

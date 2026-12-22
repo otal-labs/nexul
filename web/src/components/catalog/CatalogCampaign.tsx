@@ -12,19 +12,26 @@ const NO_PLAY = "none";
 interface CatalogCampaignProps {
   projectId: string;
   rule: ScorecardRule;
-  // How many of the project's stacks fail the rule now, undefined while other filters narrow the list.
-  failing: number | undefined;
 }
 
-// Shown under the filters once they name a project and a rule: the campaign is over exactly those stacks.
-export const CatalogCampaign = ({ projectId, rule, failing }: CatalogCampaignProps) => {
+// What the campaign does to the stacks failing its rule now, and how many it can't file for.
+const campaignText = ({ enabled, failing, left_out }: Campaign) => {
+  const filed = countLabel(failing - left_out, "stack", "stacks");
+  const does = enabled
+    ? `On: ${filed} failing this rule ${failing - left_out === 1 ? "has" : "have"} a ticket, and one that starts failing gets one.`
+    : `Off. On files a ticket for ${filed} now, and for each one that starts failing. Nothing runs by itself.`;
+  if (left_out === 0) return does;
+  return `${does} ${countLabel(left_out, "stack is", "stacks are")} left out, because not everyone who reads this project's tickets can open ${left_out === 1 ? "it" : "them"}.`;
+};
+
+// Shown under the filters once they name a project and a rule.
+export const CatalogCampaign = ({ projectId, rule }: CatalogCampaignProps) => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   const { data: campaigns } = useFetchCampaigns(projectId);
   const { data: plays = [] } = useFetchAssignablePlays(workspaceId, projectId);
   const set = useSetCampaign(projectId);
-  const current: Campaign = campaigns?.find((c) => c.rule === rule) ?? { rule, play_id: "", play: "", enabled: false };
+  const current: Campaign = campaigns?.find((c) => c.rule === rule) ?? { rule, play_id: "", play: "", enabled: false, failing: 0, left_out: 0 };
   const disabled = !campaigns || set.isPending;
-  const save = (change: Partial<Campaign>) => set.mutate({ rule, play_id: current.play_id, enabled: current.enabled, ...change });
   const unlisted = current.play_id !== "" && !plays.some((p) => p.id === current.play_id);
   const label = SCORECARD_RULE_LABEL[rule].toLowerCase();
 
@@ -32,13 +39,9 @@ export const CatalogCampaign = ({ projectId, rule, failing }: CatalogCampaignPro
     <section aria-label="Campaign" className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-border bg-card px-4 py-3">
       <div className="min-w-60 flex-1">
         <p className="text-sm font-medium text-foreground">{`Campaign: ${label}`}</p>
-        <p className="text-xs text-muted-foreground">
-          {current.enabled
-            ? "On: each of these stacks has a ticket, and one that starts failing gets one."
-            : `Off. On files a ticket ${failing === undefined ? "for each stack failing this rule" : `for ${countLabel(failing, "stack", "stacks")} now`}, and for each one that starts failing. Nothing runs by itself.`}
-        </p>
+        <p className="text-xs text-muted-foreground">{campaigns && campaignText(current)}</p>
       </div>
-      <Select value={current.play_id || NO_PLAY} onValueChange={(v) => save({ play_id: v === NO_PLAY ? "" : v })} disabled={disabled}>
+      <Select value={current.play_id || NO_PLAY} onValueChange={(v) => set.mutate({ rule, play_id: v === NO_PLAY ? "" : v })} disabled={disabled}>
         <SelectTrigger aria-label="Play the tickets name" className="h-9 w-auto min-w-40">
           <SelectValue />
         </SelectTrigger>
@@ -58,7 +61,7 @@ export const CatalogCampaign = ({ projectId, rule, failing }: CatalogCampaignPro
         verb="run a campaign"
         checked={current.enabled}
         disabled={disabled}
-        onCheckedChange={(enabled) => save({ enabled })}
+        onCheckedChange={(enabled) => set.mutate({ rule, enabled })}
         aria-label={`Campaign for ${label}`}
       />
     </section>
