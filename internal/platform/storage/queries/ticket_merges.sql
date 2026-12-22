@@ -155,17 +155,11 @@ WHERE id = ? AND reporter_kind = 'email';
 UPDATE tickets SET status = sqlc.arg(old), position = sqlc.arg(position), updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id) AND status = sqlc.arg(new);
 
--- name: DeleteTicketPRLinkRow :execrows
+-- name: DeleteTicketPRLinkRow :exec
 DELETE FROM ticket_pr_links WHERE ticket_id = ? AND pr_owner = ? AND pr_repo = ? AND pr_number = ?;
 
--- name: CountTicketPRLink :one
-SELECT COUNT(*) FROM ticket_pr_links WHERE ticket_id = ? AND pr_owner = ? AND pr_repo = ? AND pr_number = ?;
-
--- name: DeleteTicketBranchLinkRow :execrows
+-- name: DeleteTicketBranchLinkRow :exec
 DELETE FROM ticket_branch_links WHERE ticket_id = ? AND branch_owner = ? AND branch_repo = ? AND branch_name = ?;
-
--- name: CountTicketBranchLink :one
-SELECT COUNT(*) FROM ticket_branch_links WHERE ticket_id = ? AND branch_owner = ? AND branch_repo = ? AND branch_name = ?;
 
 -- name: ListOtherMergesInto :many
 -- The duplicates merged into the survivor after ticket_id (or in the same second) and still there, the earliest first: what

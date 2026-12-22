@@ -102,52 +102,6 @@ func (q *Queries) CopyTicketThread(ctx context.Context, arg CopyTicketThreadPara
 	return err
 }
 
-const countTicketBranchLink = `-- name: CountTicketBranchLink :one
-SELECT COUNT(*) FROM ticket_branch_links WHERE ticket_id = ? AND branch_owner = ? AND branch_repo = ? AND branch_name = ?
-`
-
-type CountTicketBranchLinkParams struct {
-	TicketID    string
-	BranchOwner string
-	BranchRepo  string
-	BranchName  string
-}
-
-func (q *Queries) CountTicketBranchLink(ctx context.Context, arg CountTicketBranchLinkParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countTicketBranchLink,
-		arg.TicketID,
-		arg.BranchOwner,
-		arg.BranchRepo,
-		arg.BranchName,
-	)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countTicketPRLink = `-- name: CountTicketPRLink :one
-SELECT COUNT(*) FROM ticket_pr_links WHERE ticket_id = ? AND pr_owner = ? AND pr_repo = ? AND pr_number = ?
-`
-
-type CountTicketPRLinkParams struct {
-	TicketID string
-	PrOwner  string
-	PrRepo   string
-	PrNumber int64
-}
-
-func (q *Queries) CountTicketPRLink(ctx context.Context, arg CountTicketPRLinkParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countTicketPRLink,
-		arg.TicketID,
-		arg.PrOwner,
-		arg.PrRepo,
-		arg.PrNumber,
-	)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const deleteThreadParticipants = `-- name: DeleteThreadParticipants :exec
 DELETE FROM conversation_participants WHERE conversation_participants.conversation_id = ?1
   AND conversation_participants.user_id IN (SELECT value FROM json_each(?2))
@@ -165,7 +119,7 @@ func (q *Queries) DeleteThreadParticipants(ctx context.Context, arg DeleteThread
 	return err
 }
 
-const deleteTicketBranchLinkRow = `-- name: DeleteTicketBranchLinkRow :execrows
+const deleteTicketBranchLinkRow = `-- name: DeleteTicketBranchLinkRow :exec
 DELETE FROM ticket_branch_links WHERE ticket_id = ? AND branch_owner = ? AND branch_repo = ? AND branch_name = ?
 `
 
@@ -176,17 +130,14 @@ type DeleteTicketBranchLinkRowParams struct {
 	BranchName  string
 }
 
-func (q *Queries) DeleteTicketBranchLinkRow(ctx context.Context, arg DeleteTicketBranchLinkRowParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteTicketBranchLinkRow,
+func (q *Queries) DeleteTicketBranchLinkRow(ctx context.Context, arg DeleteTicketBranchLinkRowParams) error {
+	_, err := q.db.ExecContext(ctx, deleteTicketBranchLinkRow,
 		arg.TicketID,
 		arg.BranchOwner,
 		arg.BranchRepo,
 		arg.BranchName,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+	return err
 }
 
 const deleteTicketBranchLinks = `-- name: DeleteTicketBranchLinks :exec
@@ -236,7 +187,7 @@ func (q *Queries) DeleteTicketMergeProposal(ctx context.Context, ticketID string
 	return result.RowsAffected()
 }
 
-const deleteTicketPRLinkRow = `-- name: DeleteTicketPRLinkRow :execrows
+const deleteTicketPRLinkRow = `-- name: DeleteTicketPRLinkRow :exec
 DELETE FROM ticket_pr_links WHERE ticket_id = ? AND pr_owner = ? AND pr_repo = ? AND pr_number = ?
 `
 
@@ -247,17 +198,14 @@ type DeleteTicketPRLinkRowParams struct {
 	PrNumber int64
 }
 
-func (q *Queries) DeleteTicketPRLinkRow(ctx context.Context, arg DeleteTicketPRLinkRowParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteTicketPRLinkRow,
+func (q *Queries) DeleteTicketPRLinkRow(ctx context.Context, arg DeleteTicketPRLinkRowParams) error {
+	_, err := q.db.ExecContext(ctx, deleteTicketPRLinkRow,
 		arg.TicketID,
 		arg.PrOwner,
 		arg.PrRepo,
 		arg.PrNumber,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+	return err
 }
 
 const deleteTicketPRLinks = `-- name: DeleteTicketPRLinks :exec

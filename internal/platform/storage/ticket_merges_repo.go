@@ -432,17 +432,18 @@ func putBackThread(ctx context.Context, q *sqlcgen.Queries, src string, mv merge
 // putBackDevelopment returns the duplicate's pull request and branch links the survivor still holds, taking off the
 // survivor those the merge added; a link someone removed from the survivor since stays removed.
 func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into string, mv mergeMoved, others []*stillMerged) error {
+	prs, err := q.ListTicketPRLinkRows(ctx, into)
+	if err != nil {
+		return err
+	}
 	for _, pr := range mv.PRs {
-		held, err := q.CountTicketPRLink(ctx, sqlcgen.CountTicketPRLinkParams{TicketID: into, PrOwner: pr.PrOwner, PrRepo: pr.PrRepo, PrNumber: pr.PrNumber})
-		if err != nil {
-			return err
-		}
-		if held == 0 {
+		isPR := func(a sqlcgen.TicketPrLink) bool { return samePR(a, pr) }
+		if !slices.ContainsFunc(prs, isPR) {
 			continue
 		}
-		added := mv.hasSay(prKey(pr.PrOwner, pr.PrRepo, pr.PrNumber)) && slices.ContainsFunc(mv.PRsAdded, func(a sqlcgen.TicketPrLink) bool { return samePR(a, pr) })
+		added := mv.hasSay(prKey(pr.PrOwner, pr.PrRepo, pr.PrNumber)) && slices.ContainsFunc(mv.PRsAdded, isPR)
 		if added && !takesPR(others, into, pr) {
-			if _, err := q.DeleteTicketPRLinkRow(ctx, sqlcgen.DeleteTicketPRLinkRowParams{TicketID: into, PrOwner: pr.PrOwner, PrRepo: pr.PrRepo, PrNumber: pr.PrNumber}); err != nil {
+			if err := q.DeleteTicketPRLinkRow(ctx, sqlcgen.DeleteTicketPRLinkRowParams{TicketID: into, PrOwner: pr.PrOwner, PrRepo: pr.PrRepo, PrNumber: pr.PrNumber}); err != nil {
 				return err
 			}
 		}
@@ -451,17 +452,18 @@ func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into strin
 			return err
 		}
 	}
+	branches, err := q.ListTicketBranchLinkRows(ctx, into)
+	if err != nil {
+		return err
+	}
 	for _, b := range mv.Branches {
-		held, err := q.CountTicketBranchLink(ctx, sqlcgen.CountTicketBranchLinkParams{TicketID: into, BranchOwner: b.BranchOwner, BranchRepo: b.BranchRepo, BranchName: b.BranchName})
-		if err != nil {
-			return err
-		}
-		if held == 0 {
+		isBranch := func(a sqlcgen.TicketBranchLink) bool { return sameBranch(a, b) }
+		if !slices.ContainsFunc(branches, isBranch) {
 			continue
 		}
-		added := mv.hasSay(branchKey(b.BranchOwner, b.BranchRepo, b.BranchName)) && slices.ContainsFunc(mv.BranchesAdded, func(a sqlcgen.TicketBranchLink) bool { return sameBranch(a, b) })
+		added := mv.hasSay(branchKey(b.BranchOwner, b.BranchRepo, b.BranchName)) && slices.ContainsFunc(mv.BranchesAdded, isBranch)
 		if added && !takesBranch(others, into, b) {
-			if _, err := q.DeleteTicketBranchLinkRow(ctx, sqlcgen.DeleteTicketBranchLinkRowParams{TicketID: into, BranchOwner: b.BranchOwner, BranchRepo: b.BranchRepo, BranchName: b.BranchName}); err != nil {
+			if err := q.DeleteTicketBranchLinkRow(ctx, sqlcgen.DeleteTicketBranchLinkRowParams{TicketID: into, BranchOwner: b.BranchOwner, BranchRepo: b.BranchRepo, BranchName: b.BranchName}); err != nil {
 				return err
 			}
 		}
