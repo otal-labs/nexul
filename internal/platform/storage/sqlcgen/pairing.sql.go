@@ -352,17 +352,6 @@ func (q *Queries) InsertPairingOrderShare(ctx context.Context, arg InsertPairing
 	return err
 }
 
-const isPairingComputerShared = `-- name: IsPairingComputerShared :one
-SELECT CAST(EXISTS (SELECT 1 FROM permission_overwrites WHERE resource_type = 'computer' AND resource_id = ?1) AS INTEGER)
-`
-
-func (q *Queries) IsPairingComputerShared(ctx context.Context, computerID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, isPairingComputerShared, computerID)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const listPairingComputers = `-- name: ListPairingComputers :many
 SELECT id, user_id, name, server_url, bearer_token, token_expires_at, harness_version, created_at, updated_at, kind, setup_confirmed_at, tunnel_id, tunnel_hostname, tunnel_zone_id, tunnel_record_id, tunnel_access_app_id, setup_mcp_token, setup_skipped_providers, setup_models, setup_model_options, setup_folder, facts, facts_at, position, runs_at_once, chat_project_id, shell_enabled, plays_off, labels, auto_plays_off, skip_when_spent FROM pairing_computers WHERE user_id = ? ORDER BY position, created_at DESC
 `
@@ -1077,6 +1066,33 @@ func (q *Queries) ListRunningPairingSetupTurns(ctx context.Context) ([]ListRunni
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSharedPairingComputers = `-- name: ListSharedPairingComputers :many
+SELECT DISTINCT resource_id FROM permission_overwrites WHERE resource_type = 'computer' AND resource_id IN (SELECT value FROM json_each(?1))
+`
+
+func (q *Queries) ListSharedPairingComputers(ctx context.Context, computerIds interface{}) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listSharedPairingComputers, computerIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var resource_id string
+		if err := rows.Scan(&resource_id); err != nil {
+			return nil, err
+		}
+		items = append(items, resource_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

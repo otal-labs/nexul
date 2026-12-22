@@ -118,6 +118,8 @@ type People interface {
 	// Rota is the name of a role of projectID's workspace, "" for any other, and the logins of its holders who may open
 	// the project, in the order their accounts were made.
 	Rota(ctx context.Context, projectID, roleID string) (name string, people []string, err error)
+	// Rotas is Rota for each rotation of one workspace at once, by project, with who may open the project's stacks.
+	Rotas(ctx context.Context, workspaceID string, rotations []Rotation) (map[string][]RotaPerson, error)
 	// ReadsStack says whether userID reads a stack of projectID, or the project's stacks when stackID is empty.
 	ReadsStack(ctx context.Context, userID, projectID, stackID string) bool
 }

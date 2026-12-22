@@ -35,6 +35,20 @@ func (p *rotaPeople) Rota(_ context.Context, _, roleID string) (string, []string
 	return "Ops", p.rota, nil
 }
 
+func (p *rotaPeople) Rotas(ctx context.Context, _ string, rotations []deploy.Rotation) (map[string][]deploy.RotaPerson, error) {
+	out := map[string][]deploy.RotaPerson{}
+	for _, r := range rotations {
+		_, logins, err := p.Rota(ctx, r.ProjectID, r.RoleID)
+		if err != nil {
+			return nil, err
+		}
+		for _, login := range logins {
+			out[r.ProjectID] = append(out[r.ProjectID], deploy.RotaPerson{Login: login, Reads: p.ReadsStack(ctx, login, r.ProjectID, "")})
+		}
+	}
+	return out, nil
+}
+
 func (p *rotaPeople) Member(_ context.Context, _, login string) (string, string, bool, error) {
 	return login, login, true, nil
 }

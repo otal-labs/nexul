@@ -36,6 +36,7 @@ func (f *fakeOwnership) SetOwnership(_ context.Context, stackID string, o Owners
 // fakePeople knows accounts by id; members are the logins who may open proj-1, and github the GitHub accounts people
 // linked to sign in.
 type fakePeople struct {
+	People
 	logins  map[string]string
 	members map[string]bool
 	github  map[string]string

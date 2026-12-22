@@ -158,6 +158,35 @@ func (r *RolesRepo) Holders(ctx context.Context, roleID string) ([]string, error
 	return ids, nil
 }
 
+// Names is the name of each role of the workspace among roleIDs, by id, in one read.
+func (r *RolesRepo) Names(ctx context.Context, workspaceID string, roleIDs []string) (map[string]string, error) {
+	rows, err := r.q.ListRoleNames(ctx, sqlcgen.ListRoleNamesParams{WorkspaceID: workspaceID, RoleIds: idsJSON(roleIDs)})
+	if err != nil {
+		return nil, fmt.Errorf("name %d roles: %w", len(roleIDs), err)
+	}
+	out := make(map[string]string, len(rows))
+	for _, row := range rows {
+		out[row.ID] = row.Name
+	}
+	return out, nil
+}
+
+// Holder is an active account holding a role.
+type Holder struct{ UserID, Login string }
+
+// HoldersOf lists the active holders of each of a workspace's roles, by role, in one read.
+func (r *RolesRepo) HoldersOf(ctx context.Context, workspaceID string, roleIDs []string) (map[string][]Holder, error) {
+	rows, err := r.q.ListHoldersOfRoles(ctx, sqlcgen.ListHoldersOfRolesParams{WorkspaceID: workspaceID, RoleIds: idsJSON(roleIDs)})
+	if err != nil {
+		return nil, fmt.Errorf("list the holders of %d roles: %w", len(roleIDs), err)
+	}
+	out := map[string][]Holder{}
+	for _, row := range rows {
+		out[row.RoleID] = append(out[row.RoleID], Holder{row.UserID, row.Login})
+	}
+	return out, nil
+}
+
 func roleSteps(text string, owner int64) ([]string, error) {
 	if owner != 0 {
 		return welcomestep.Owner, nil

@@ -104,14 +104,19 @@ type plan struct {
 	readRepos bool
 }
 
-func (s *Service) place(ctx context.Context, req RunRequest, live bool) (*ResolvedTarget, error) {
-	if strings.TrimSpace(req.UserID) == "" {
-		return nil, fmt.Errorf("%w: user is required", apperrs.ErrUnauthorized)
+// mayRun refuses a run for nobody, for a closed account, or on a server that cannot read its computers' sessions.
+func (s *Service) mayRun(ctx context.Context, userID string) error {
+	if strings.TrimSpace(userID) == "" {
+		return fmt.Errorf("%w: user is required", apperrs.ErrUnauthorized)
 	}
 	if len(s.key) == 0 {
-		return nil, apperrs.Fatal(fmt.Errorf("%w: pairing encryption key is not configured", apperrs.ErrFatal))
+		return apperrs.Fatal(fmt.Errorf("%w: pairing encryption key is not configured", apperrs.ErrFatal))
 	}
-	if err := s.requireActive(ctx, req.UserID); err != nil {
+	return s.requireActive(ctx, userID)
+}
+
+func (s *Service) place(ctx context.Context, req RunRequest, live bool) (*ResolvedTarget, error) {
+	if err := s.mayRun(ctx, req.UserID); err != nil {
 		return nil, err
 	}
 	req.ProjectID, req.HarnessProjectID = strings.TrimSpace(req.ProjectID), strings.TrimSpace(req.HarnessProjectID)

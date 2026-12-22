@@ -34,6 +34,13 @@ func (g episodeGate) check(projectID string, action permissions.Action) error {
 	return nil
 }
 
+func (g episodeGate) CallerStacks(ctx context.Context, workspaceID string, action permissions.Action) (permissions.StackReach, bool, error) {
+	if slices.Contains(g.refused, action) {
+		return permissions.StackReach{}, false, nil
+	}
+	return g.allowGate.CallerStacks(ctx, workspaceID, action)
+}
+
 func (g episodeGate) RequireProject(_ context.Context, projectID string, action permissions.Action) error {
 	return g.check(projectID, action)
 }
