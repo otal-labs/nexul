@@ -8,6 +8,7 @@ import { FormInput } from "@/components/FormInput";
 import { MachinePicker } from "@/components/MachinePicker";
 import { ActionButton } from "@/components/action/ActionButton";
 import { SettingsHint } from "@/components/settings/SettingsHint";
+import { TemplateNotDeployed } from "@/components/wizard/TemplateNotDeployed";
 import { WizardFooter } from "@/components/wizard/WizardFooter";
 import { useCreateStack } from "@/hooks/StackHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
@@ -45,11 +46,14 @@ export const TemplateSettingsStep = ({ template, projectId, onBack }: TemplateSe
         env: filledValues(env),
         deploy: true,
       });
-      await navigate(wsPath(stack.deploy ? deployPath(stack.deploy) : `/stacks/${stack.id}`), { replace: true });
+      if (stack.deploy) await navigate(wsPath(deployPath(stack.deploy)), { replace: true });
     } catch {
       // Errors surface through the hook's toast; nothing was made, so the form is ready for another try.
     }
   };
+
+  const made = createStack.data;
+  if (made?.deploy_error) return <TemplateNotDeployed stack={made} reason={made.deploy_error} />;
 
   return (
     <form id={formId} onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
@@ -80,7 +84,7 @@ export const TemplateSettingsStep = ({ template, projectId, onBack }: TemplateSe
         </Fact>
         <Fact label="Backup">{template.backup}</Fact>
         <Fact label="First steps">{template.first_steps}</Fact>
-        {template.volumes.length > 0 && <Fact label="Volume">Its data stays on the machine when the stack is deleted.</Fact>}
+        {template.volumes.length > 0 && <Fact label="Volume">Its data stays on the machine when the stack is deleted, and a new stack of the same name is refused while it is there.</Fact>}
       </dl>
       <WizardFooter onBack={onBack}>
         <ActionButton permission={["stacks:write", "deploys:write"]} projectId={projectId} verb="create stacks and deploy" type="submit" form={formId} loading={createStack.isPending}>

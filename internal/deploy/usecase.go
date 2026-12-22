@@ -369,9 +369,8 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 	}
 	gatewayContainer, joinNetworks := s.resolveGatewayJoin(ctx, stack)
 	requested := req.toEvent(d, stack, gatewayContainer, joinNetworks)
-	// A swap runs two containers on one volume for a while, which a template's database or SQLite file does not survive.
-	if stack.ComposeFile == "" {
-		requested.SwapServices = s.routedServices(ctx, stack)
+	if err := s.addServices(ctx, stack, &requested); err != nil {
+		return nil, fmt.Errorf("deploy %s: %w", stack.Name, err)
 	}
 	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicDeployRequested, Payload: requested}}
 	if retryOf != "" {
@@ -383,6 +382,38 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 		return nil, fmt.Errorf("create deploy: %w", err)
 	}
 	return d, nil
+}
+
+// addServices says which services the runner swaps, or for a template's stack, which are never swapped, the volumes it makes:
+// a swap runs two containers on one volume for a while, which a database or an SQLite file does not survive.
+func (s *Service) addServices(ctx context.Context, stack *Stack, requested *DeployRequestedEvent) error {
+	if stack.ComposeFile == "" {
+		requested.SwapServices = s.routedServices(ctx, stack)
+		return nil
+	}
+	volumes, err := s.newVolumes(ctx, stack)
+	requested.StackID, requested.NewVolumes = stack.ID, volumes
+	return err
+}
+
+// newVolumes names the volumes a template's stack has never had up on its machine. Docker names them after the slug and a
+// delete keeps them, so one that is there already is another stack's data, which the runner must not hand over.
+func (s *Service) newVolumes(ctx context.Context, stack *Stack) ([]string, error) {
+	last, err := s.repo.LastHealthy(ctx, stack.ID)
+	if err == nil && last.Target == stack.Machine {
+		return nil, nil
+	}
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return nil, err
+	}
+	t, err := parseServiceTemplate(stack.Template, []byte(stack.ComposeFile))
+	if err != nil {
+		return nil, err
+	}
+	for i, v := range t.Volumes {
+		t.Volumes[i] = stack.Slug + "_" + v
+	}
+	return t.Volumes, nil
 }
 
 // requireReaders refuses a deploy whose env holds references to a manager no runner on the stack's machine can read, so

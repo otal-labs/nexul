@@ -641,11 +641,41 @@ func (e *ShellExecutor) Deploy(ctx context.Context, req DeployRequestedEvent, se
 	send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusHealthy, Address: primaryAddress(services, req.Network), Services: services, ServicesPartial: !whole})
 }
 
+// claimVolumes refuses a stack's first deploy here when a volume it would make already exists, before anything is written or
+// started: a deleted stack leaves its volumes under its name, and they may hold another project's data. The folder keeps
+// the id of the stack that made them, so a first deploy that failed can be tried again.
+func (e *ShellExecutor) claimVolumes(ctx context.Context, req DeployRequestedEvent, dir string) error {
+	owner := filepath.Join(dir, "stack-id")
+	if id, err := os.ReadFile(owner); len(req.NewVolumes) == 0 || (err == nil && string(id) == req.StackID) {
+		return nil
+	}
+	out, err := e.output(ctx, "docker", "volume", "ls", "--format", "{{.Name}}")
+	if err != nil {
+		return fmt.Errorf("look for volumes another stack left: %w", err)
+	}
+	there := strings.Fields(out)
+	for _, v := range req.NewVolumes {
+		if slices.Contains(there, v) {
+			return fmt.Errorf("the volume %s is already on this machine, left by a deleted stack of the same name or made by hand, and may hold another project's data. Make the stack again under another name, or have someone who knows the data is not needed run docker volume rm %s on the machine, then deploy again", v, v)
+		}
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("create the stack's folder: %w", err)
+	}
+	if err := os.WriteFile(owner, []byte(req.StackID), 0o600); err != nil {
+		return fmt.Errorf("note whose volumes these are: %w", err)
+	}
+	return nil
+}
+
 // deployComposeFile deploys a compose file that came with the job, from a folder of its own beside where a checkout goes.
 func (e *ShellExecutor) deployComposeFile(ctx context.Context, req DeployRequestedEvent, send func(Frame), logs *logStream) {
 	checkout, err := e.checkoutPath(req)
 	dir := filepath.Join(filepath.Dir(checkout), "template")
 	req.ComposePath = "compose.yaml"
+	if err == nil {
+		err = e.claimVolumes(ctx, req, dir)
+	}
 	if err == nil {
 		err = writeComposeEnv(dir, req)
 	}

@@ -184,6 +184,9 @@ type Frame struct {
 	ComposePath string `json:"compose_path,omitempty"`
 	// ComposeFile is the text of the compose file itself, for a deploy with no checkout to find it in.
 	ComposeFile string `json:"compose_file,omitempty"`
+	// NewVolumes are volumes the stack with StackID has never had up here, so one that exists is someone else's.
+	NewVolumes []string `json:"new_volumes,omitempty"`
+	StackID    string   `json:"stack_id,omitempty"`
 	// StackSlug names the compose project / run container (`-p`/`--name`) and the checkout under StackRoot.
 	StackSlug string `json:"stack_slug,omitempty"`
 	// StackRoot is the machine-wide checkout root; the checkout lives at "<StackRoot>/stacks/<StackSlug>/repo".

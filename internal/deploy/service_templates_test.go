@@ -1,7 +1,10 @@
 package deploy_test
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -126,6 +129,61 @@ func TestTemplateStack_DeploysOnlyItsComposeFileUntilARepositoryIsAttached(t *te
 	assert.Empty(t, attached.Template)
 	_, err = svc.Deploy(t.Context(), deploy.DeployRequest{StackID: stack.ID})
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "it builds from its repository now")
+}
+
+// The runner looks for another stack's volumes until this one has come up on the machine it deploys to.
+func TestTemplateStack_NamesItsVolumesUntilItHasComeUpOnItsMachine(t *testing.T) {
+	store := openStore(t)
+	svc := newService(t, store)
+	stack, d, err := svc.CreateStackWithOptions(t.Context(), postgresStack(nil), nil, deploy.CreateStackOptions{Deploy: true})
+	require.NoError(t, err)
+	next := func(ended deploy.Status) deploy.DeployRequestedEvent {
+		require.NoError(t, store.Deploys.UpdateStatus(t.Context(), d.ID, ended))
+		d, err = svc.Deploy(t.Context(), deploy.DeployRequest{StackID: stack.ID})
+		require.NoError(t, err)
+		return requested(t, store)
+	}
+	first := requested(t, store)
+	assert.Equal(t, []string{"shop-db_data"}, first.NewVolumes)
+	assert.Equal(t, stack.ID, first.StackID)
+	assert.Equal(t, []string{"shop-db_data"}, next(deploy.StatusFailed).NewVolumes, "a first deploy that failed proves nothing")
+	assert.Empty(t, next(deploy.StatusHealthy).NewVolumes)
+
+	moved := *stack
+	moved.Machine = "prod-2"
+	_, err = svc.UpdateStack(t.Context(), moved)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"shop-db_data"}, next(deploy.StatusHealthy).NewVolumes, "another machine may hold another stack's")
+}
+
+// noReader is a machine whose runner reads no secrets manager, which stops a deploy before it starts.
+type noReader struct{}
+
+func (noReader) ManagersOn(context.Context, string) ([]string, error) { return nil, nil }
+
+func TestHandler_CreateFromTemplate_SaysTheStackExistsWhenItsFirstDeployDoesNotStart(t *testing.T) {
+	store := openStore(t)
+	svc := newService(t, store)
+	svc.SetSecretReaders(noReader{})
+	post := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		deploy.NewHandler(svc).Routes().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/stacks", strings.NewReader(body)))
+		return rec
+	}
+	rec := post(`{"project_id":"project-general","name":"shop-db","machine":"prod-1","template":"postgres","deploy":true,"env":{"POSTGRES_PASSWORD":"op://acme/shop-db/password"}}`)
+	require.Equal(t, http.StatusCreated, rec.Code)
+	var got struct {
+		ID          string         `json:"id"`
+		Deploy      *deploy.Deploy `json:"deploy"`
+		DeployError string         `json:"deploy_error"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	assert.Nil(t, got.Deploy)
+	assert.Contains(t, got.DeployError, "no runner on prod-1 can read 1Password references")
+	_, err := svc.GetStack(t.Context(), got.ID)
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusBadRequest, post(`{"project_id":"project-general","name":"x","machine":"prod-1","template":"oracle","deploy":true}`).Code, "nothing made is still an error")
 }
 
 var pinned = regexp.MustCompile(`:v?\d+\.\d+(\.\d+)?(-[a-z-]+)?$`)

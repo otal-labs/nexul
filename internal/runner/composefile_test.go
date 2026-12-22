@@ -19,8 +19,11 @@ func composeFileRequest(root string) DeployRequestedEvent {
 }
 
 func TestAssignDeploy_CarriesAComposeFileInPlaceOfAnImage(t *testing.T) {
-	frame, err := composeFileRequest("/data/nexul").toFrame(nil)
+	req := composeFileRequest("/data/nexul")
+	req.StackID, req.NewVolumes = "stack-new", []string{"shop-db_data"}
+	frame, err := req.toFrame(nil)
 	require.NoError(t, err)
+	assert.Equal(t, []string{"stack-new", "shop-db_data"}, append([]string{frame.StackID}, frame.NewVolumes...))
 	require.NoError(t, frame.Validate())
 	assert.NotEmpty(t, frame.ComposeFile)
 	frame.ComposeFile = ""
@@ -57,6 +60,40 @@ func TestShellExecutor_Deploy_AComposeFileThatCannotBeWrittenFailsTheDeploy(t *t
 			assert.Empty(t, cmd.argsFor("docker"))
 		})
 	}
+}
+
+// A deleted stack leaves its volumes under its name. A new stack of that name must not open with them, whoever's they were,
+// and a refusal must leave no trace of the new one: the folder's .env is the last copy of the old password.
+func TestShellExecutor_Deploy_AVolumeAnotherStackLeftIsRefusedBeforeAnythingIsWritten(t *testing.T) {
+	req := composeFileRequest(t.TempDir())
+	req.StackID, req.NewVolumes = "stack-new", []string{"shop-db_data"}
+	dir := filepath.Join(req.StackRoot, "stacks", "shop-db", "template")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "stack-id"), []byte("stack-old"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".env"), []byte("POSTGRES_PASSWORD=old\n"), 0o600))
+	deploy := func(cmd *fakeCmd) Frame {
+		rec := &frameRecorder{}
+		newTestExecutor(cmd.run).Deploy(t.Context(), req, rec.send)
+		return rec.last()
+	}
+
+	for name, cmd := range map[string]*fakeCmd{
+		"it is there":       {stdout: "other_data\nshop-db_data\n"},
+		"docker cannot say": {failNext: 1, err: assert.AnError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := deploy(cmd)
+			assert.Equal(t, DeployStatusFailed, got.Status)
+			assert.Len(t, cmd.argsFor("docker"), 1, "only the look")
+			env, err := os.ReadFile(filepath.Join(dir, ".env"))
+			require.NoError(t, err)
+			assert.Equal(t, "POSTGRES_PASSWORD=old\n", string(env))
+		})
+	}
+	assert.Contains(t, deploy(&fakeCmd{stdout: "shop-db_data\n"}).Error, "docker volume rm shop-db_data")
+
+	require.Equal(t, DeployStatusHealthy, deploy(&fakeCmd{stdout: "shop-db_data2\n"}).Status, "a person removed it")
+	require.Equal(t, DeployStatusHealthy, deploy(&fakeCmd{stdout: "shop-db_data\n"}).Status, "a first deploy tried again finds its own")
 }
 
 func TestHandler_Dispatch_AComposeFileFailsAtOnceOnARunnerThatWouldIgnoreIt(t *testing.T) {

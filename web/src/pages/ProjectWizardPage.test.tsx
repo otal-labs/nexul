@@ -556,6 +556,7 @@ describe("ProjectWizardPage", () => {
       expect(mocks.post).toHaveBeenCalledWith("/api/repositories/scan", { owner, name, workspace_id: "ws-1" });
       expect(mocks.post).toHaveBeenCalledTimes(1);
       expect(useProjectWizardStore.getState().repository?.full_name).toBe(picked);
+      expect(await screen.findByRole("button", { name: "Start from a template" })).toBeInTheDocument();
     });
 
     it("asks which one when several wait and the link names none", async () => {

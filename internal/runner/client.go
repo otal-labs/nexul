@@ -405,6 +405,8 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		Dockerfile:       f.Dockerfile,
 		ComposePath:      f.ComposePath,
 		ComposeFile:      f.ComposeFile,
+		NewVolumes:       f.NewVolumes,
+		StackID:          f.StackID,
 		StackSlug:        f.StackSlug,
 		StackRoot:        f.StackRoot,
 		GatewayContainer: f.GatewayContainer,

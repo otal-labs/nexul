@@ -24,7 +24,7 @@ const (
 	// containerKillTimeout is how long stopping a command inside its container may take.
 	containerKillTimeout = 10 * time.Second
 	// lastWithoutContainerRun is the newest release whose runner does not answer container_run.
-	lastWithoutContainerRun = "v0.3.123-beta"
+	lastWithoutContainerRun = lastWithout0124
 )
 
 // containerRunScript prints the command's process id before it becomes the command: killing `docker exec` leaves what it

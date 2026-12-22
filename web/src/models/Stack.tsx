@@ -270,4 +270,5 @@ export interface StackDeployRef {
   kind: string;
 }
 
-export type CreateStackResponse = Stack & { deploy?: StackDeployRef };
+// deploy_error is why the first deploy of a stack made from a template did not start; the stack exists all the same.
+export type CreateStackResponse = Stack & { deploy?: StackDeployRef; deploy_error?: string };

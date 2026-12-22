@@ -79,4 +79,20 @@ describe("ProjectWizardTemplatePage", () => {
     await user.click(screen.getByRole("button", { name: "Create & deploy" }));
     expect(await screen.findByText("deploy page")).toBeInTheDocument();
   });
+
+  it("says the stack exists when its first deploy did not start, and then deploys that stack instead of making another", async () => {
+    mocks.post.mockResolvedValueOnce({ data: { id: "s-1", name: "postgres", project_id: "p-1", deploy_error: "no runner can read 1Password references" } });
+    mocks.post.mockResolvedValueOnce({ data: { id: "d-1", stack_id: "s-1" } });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: /PostgreSQL/ }));
+    await pickOption(user, "Machine", "prod");
+    await user.click(screen.getByRole("button", { name: "Create & deploy" }));
+
+    expect(await screen.findByText("postgres was created, but its first deploy did not start.")).toBeInTheDocument();
+    expect(screen.getByText("no runner can read 1Password references")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Deploy postgres" }));
+    expect(await screen.findByText("deploy page")).toBeInTheDocument();
+    expect(mocks.post.mock.calls.map((call) => call[0])).toEqual(["/api/stacks", "/api/deploys"]);
+  });
 });

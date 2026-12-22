@@ -222,6 +222,8 @@ type createStackRequest struct {
 type createStackResponse struct {
 	*Stack
 	Deploy *Deploy `json:"deploy,omitempty"`
+	// DeployError is why the first deploy of a stack made from a template did not start; the stack exists all the same.
+	DeployError string `json:"deploy_error,omitempty"`
 }
 
 func (h *Handler) createStack(w http.ResponseWriter, r *http.Request) {
@@ -232,6 +234,10 @@ func (h *Handler) createStack(w http.ResponseWriter, r *http.Request) {
 	}
 	opts := CreateStackOptions{LinkRepository: req.LinkRepository, Deploy: req.Deploy, Ref: req.Ref, TriggeredBy: triggeredBy(r)}
 	stack, d, err := h.svc.CreateStackWithOptions(r.Context(), req.Stack, req.Declared, opts)
+	if err != nil && stack != nil && stack.Template != "" {
+		httpx.WriteJSON(w, http.StatusCreated, createStackResponse{Stack: stack, DeployError: httpx.Message(err)})
+		return
+	}
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

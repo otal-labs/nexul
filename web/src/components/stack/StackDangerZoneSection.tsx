@@ -30,8 +30,10 @@ export const StackDangerZoneSection = ({ stack, projectPath, hostnames }: StackD
       hostnames.length > 0
         ? `${hostnames.join(", ")} stop routing to it`
         : "its hostnames stop routing to it";
+    // The runner refuses a template's first deploy over volumes it did not make, so the name is held until they are removed.
+    const templateClause = stack.template ? ` While its volumes are there, a new stack from a template can't be named ${stack.name} on ${stack.machine}.` : "";
     const ok = await confirmDelete({
-      message: `The stack is deleted and ${containersClause(stack.managed)}. Volumes stay on the machine, and ${releaseClause}. Deploy history is kept.`,
+      message: `The stack is deleted and ${containersClause(stack.managed)}. Volumes stay on the machine, and ${releaseClause}.${templateClause} Deploy history is kept.`,
       title: `Delete ${stack.name}?`,
       confirmLabel: "Delete stack",
     });

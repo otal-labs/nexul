@@ -1,6 +1,7 @@
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { Button } from "@/components/ui/button";
 import { RepositoryScanError } from "@/components/wizard/RepositoryScanError";
+import { TemplateDoorLink } from "@/components/wizard/TemplateDoorLink";
 import { WizardFooter } from "@/components/wizard/WizardFooter";
 import { WizardManualDockerfile } from "@/components/wizard/WizardManualDockerfile";
 import { WizardSkipLink } from "@/components/wizard/WizardSkipLink";
@@ -40,6 +41,7 @@ export const WizardScanState = ({ view, step, onBack, onLeave }: WizardScanState
         onBack={onBack}
         skip={
           <>
+            <TemplateDoorLink />
             {view !== "scanning" && onLeave && step === "deploy" && (
               <Button type="button" variant="ghost" className="text-muted-foreground" onClick={onLeave}>
                 Later

@@ -750,7 +750,7 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 }
 
 // lastWithoutComposeFile is the newest release whose runner drops a deploy with a compose file and no image, unanswered.
-const lastWithoutComposeFile = "v0.3.123-beta"
+const lastWithoutComposeFile = lastWithout0124
 
 func takesComposeFile(v string) bool { return v != "" && version.Newer(v, lastWithoutComposeFile) }
 

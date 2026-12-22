@@ -17,6 +17,10 @@ carrying its form in an `x-nexul` block. Creating a stack from one copies the fi
   out of a deploy while it is empty, so both can be set later. Nothing is published on the host until someone asks.
 - **A template's services are never swapped.** A swap runs two containers on one volume for a while, which a database
   or an SQLite file does not survive.
+- **A volume that is already there is never taken over.** Docker names a volume after the slug and a delete keeps it, so
+  a second `gitea` would open with a deleted stack's data, another project's perhaps. Until a stack has come up on its
+  machine, the server names the volumes it will make, and the runner refuses the deploy when one exists that its folder
+  does not say this stack made. A person picks another name or removes the volume; nothing does it for them.
 - **Attaching a repository is the way out.** It clears the template and its file, and the project keeps its slug, so a
   compose file with the same volume names finds the same data.
 - **A runner too old to know the field is refused by its version.** It would drop the job without an answer.
