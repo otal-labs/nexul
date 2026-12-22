@@ -39,6 +39,8 @@ type UserStore interface {
 	MarkFirstLoginDone(ctx context.Context, id string) error
 	// SetProfileOverride sets the caller's name and uploaded picture (its data URI); nil clears to provider-sourced; UpsertUser never calls this.
 	SetProfileOverride(ctx context.Context, id string, displayName, avatarOverrideURL *string, events ...eventbus.OutboxEvent) error
+	// SetDisplayName sets the caller's name and leaves their picture as it is stored.
+	SetDisplayName(ctx context.Context, id string, displayName *string, events ...eventbus.OutboxEvent) error
 	// SetTimezone records the IANA timezone the person's app reported.
 	SetTimezone(ctx context.Context, id, timezone string) error
 }

@@ -11,6 +11,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/platform/still"
 )
 
 // fakeGitHub implements GitHubClient without network access.
@@ -313,9 +314,21 @@ func (f *fakeUserStore) SetProfileOverride(_ context.Context, id string, display
 	u.DisplayName = displayName
 	f.pictures[id], u.AvatarOverrideURL = deref(avatarOverrideURL), nil
 	if avatarOverrideURL != nil {
-		link := pictureLink(id, *avatarOverrideURL)
+		link := still.PersonLink(id, *avatarOverrideURL)
 		u.AvatarOverrideURL = &link
 	}
+	f.profileEvents = append(f.profileEvents, events...)
+	return nil
+}
+
+func (f *fakeUserStore) SetDisplayName(_ context.Context, id string, displayName *string, events ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u, ok := f.byID[id]
+	if !ok {
+		return apperrs.ErrNotFound
+	}
+	u.DisplayName = displayName
 	f.profileEvents = append(f.profileEvents, events...)
 	return nil
 }

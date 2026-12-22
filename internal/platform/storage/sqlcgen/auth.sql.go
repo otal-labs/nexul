@@ -732,6 +732,24 @@ func (q *Queries) SetAccountStatus(ctx context.Context, arg SetAccountStatusPara
 	return result.RowsAffected()
 }
 
+const setDisplayName = `-- name: SetDisplayName :execrows
+UPDATE users SET display_name = ?, updated_at = ? WHERE id = ?
+`
+
+type SetDisplayNameParams struct {
+	DisplayName sql.NullString
+	UpdatedAt   int64
+	ID          string
+}
+
+func (q *Queries) SetDisplayName(ctx context.Context, arg SetDisplayNameParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setDisplayName, arg.DisplayName, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setInstanceURL = `-- name: SetInstanceURL :execrows
 UPDATE instance_settings SET instance_url = ?, settings_version = settings_version + 1, updated_at = ? WHERE id = 1
 `

@@ -1,6 +1,8 @@
 package storage
 
 import (
+	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -8,6 +10,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/otal-labs/nexul/internal/auth"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/still"
 )
@@ -103,4 +106,39 @@ func linksRead(t *rapid.T, s *Store, id string) []string {
 		}
 	}
 	return out
+}
+
+func TestUsersRepo_APictureReadInATransactionThatIsUndone_LeavesNoLink(t *testing.T) {
+	t.Parallel()
+	s, ctx := newTestStore(t), t.Context()
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("alice", "alice", "alice"))
+	require.NoError(t, err)
+	kept, undone := drawnPictures[0], drawnPictures[1]
+	require.NoError(t, s.Users.SetProfileOverride(ctx, "alice", nil, &kept))
+	err = s.w.WithTx(ctx, s.db, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE users SET avatar_override_url = ? WHERE id = 'alice'`, undone)
+		require.NoError(t, err)
+		u, err := s.Users.getByProvider(ctx, s.Users.q.WithTx(tx), auth.ProviderGitHub, "alice")
+		require.NoError(t, err)
+		require.Equal(t, still.PersonLink("alice", undone), *u.AvatarOverrideURL, "the transaction reads what it wrote")
+		return context.Canceled
+	})
+	require.ErrorIs(t, err, context.Canceled)
+	u, err := s.Users.GetUserByID(ctx, "alice")
+	require.NoError(t, err)
+	require.Equal(t, still.PersonLink("alice", kept), *u.AvatarOverrideURL)
+}
+
+func TestUsersRepo_SetDisplayName_LeavesThePicture(t *testing.T) {
+	t.Parallel()
+	s, ctx := newTestStore(t), t.Context()
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("alice", "alice", "alice"))
+	require.NoError(t, err)
+	name, picture := "Alice", drawnPictures[0]
+	require.NoError(t, s.Users.SetProfileOverride(ctx, "alice", nil, &picture))
+	require.NoError(t, s.Users.SetDisplayName(ctx, "alice", &name))
+	stored, err := s.Users.GetUserPicture(ctx, "alice")
+	require.NoError(t, err)
+	require.Equal(t, picture, stored)
+	require.ErrorIs(t, s.Users.SetDisplayName(ctx, "nobody", &name), apperrs.ErrNotFound)
 }

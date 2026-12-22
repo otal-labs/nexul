@@ -26,17 +26,14 @@ func (s *Service) UpdateProfileOverride(ctx context.Context, userID, displayName
 	}
 	link := deref(current.AvatarOverrideURL)
 	// A client sends back the link it was given for a picture it kept.
-	if link != "" && avatarOverrideURL == link {
-		if avatarOverrideURL, err = s.cfg.Users.GetUserPicture(ctx, userID); err != nil {
-			return nil, fmt.Errorf("get picture of %s: %w", userID, err)
-		}
-	}
-	if avatarOverrideURL != "" {
+	keepsPicture := avatarOverrideURL == link
+	if !keepsPicture && avatarOverrideURL != "" {
 		if err := validateAvatarOverrideURL(avatarOverrideURL); err != nil {
 			return nil, err
 		}
+		keepsPicture = still.PersonLink(userID, avatarOverrideURL) == link
 	}
-	if deref(current.DisplayName) == displayName && link == pictureLink(userID, avatarOverrideURL) {
+	if keepsPicture && deref(current.DisplayName) == displayName {
 		return current, nil
 	}
 	var namePtr, avatarPtr *string
@@ -47,7 +44,13 @@ func (s *Service) UpdateProfileOverride(ctx context.Context, userID, displayName
 		avatarPtr = &avatarOverrideURL
 	}
 	event := eventbus.OutboxEvent{ID: newUserID(), Topic: TopicProfileUpdated, Payload: AccountLifecycleEvent{AccountID: userID}}
-	if err := s.cfg.Users.SetProfileOverride(ctx, userID, namePtr, avatarPtr, event); err != nil {
+	if keepsPicture {
+		err = s.cfg.Users.SetDisplayName(ctx, userID, namePtr, event)
+	}
+	if !keepsPicture {
+		err = s.cfg.Users.SetProfileOverride(ctx, userID, namePtr, avatarPtr, event)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("set profile override %s: %w", userID, err)
 	}
 	return s.cfg.Users.GetUserByID(ctx, userID)
@@ -63,14 +66,6 @@ func (s *Service) SetTimezone(ctx context.Context, userID, timezone string) erro
 		return fmt.Errorf("set timezone of %s: %w", userID, err)
 	}
 	return nil
-}
-
-// pictureLink is where picture is served once it is userID's, empty for none.
-func pictureLink(userID, picture string) string {
-	if picture == "" {
-		return ""
-	}
-	return still.PersonLink(userID, picture)
 }
 
 func deref(s *string) string {
