@@ -171,7 +171,7 @@ func (s *Service) deployBranchTarget(ctx context.Context, target, base *Stack, p
 	// A compose stack always runs from its repository, also when only the stack names its file.
 	if base.Strategy == StrategyCompose || base.BuildSource.Buildable() {
 		req.Ref = p.SHA
-		return s.deployUnlessConflict(ctx, target, req)
+		return s.deployUnlessConflict(ctx, target, req, p.Before)
 	}
 	last, err := s.repo.LastHealthy(ctx, target.ID)
 	if errors.Is(err, apperrs.ErrNotFound) {
@@ -181,7 +181,7 @@ func (s *Service) deployBranchTarget(ctx context.Context, target, base *Stack, p
 		return fmt.Errorf("resolve image to redeploy %s: %w", target.Name, err)
 	}
 	req.Image = last.Image
-	return s.deployUnlessConflict(ctx, target, req)
+	return s.deployUnlessConflict(ctx, target, req, p.Before)
 }
 
 var (
@@ -191,13 +191,14 @@ var (
 	errNoReader = errors.New("no runner")
 )
 
-// deployUnlessConflict starts a push's deploy, or has it wait for the one under way.
-func (s *Service) deployUnlessConflict(ctx context.Context, target *Stack, req DeployRequest) error {
+// deployUnlessConflict starts a push's deploy, or has it wait for the one under way or for a runner that reads the stack's
+// secrets. before is the commit the push moved its branch from.
+func (s *Service) deployUnlessConflict(ctx context.Context, target *Stack, req DeployRequest, before string) error {
 	s.pushMu.Lock()
 	defer s.pushMu.Unlock()
 	_, err := s.Deploy(ctx, req)
-	if errors.Is(err, errDeployActive) {
-		return s.waitForDeploy(ctx, target, req)
+	if errors.Is(err, errDeployActive) || errors.Is(err, errNoReader) {
+		return s.waitForDeploy(ctx, target, req, before)
 	}
 	if errors.Is(err, apperrs.ErrConflict) {
 		return nil
@@ -208,15 +209,18 @@ func (s *Service) deployUnlessConflict(ctx context.Context, target *Stack, req D
 	return nil
 }
 
-// waitForDeploy keeps req as target's newest push, unless the deploy under way is of the same commit: a push is delivered
-// again when something after its deploy failed. Callers hold pushMu.
-func (s *Service) waitForDeploy(ctx context.Context, target *Stack, req DeployRequest) error {
+// waitForDeploy keeps req as target's newest push, unless the last deploy is of the same commit: a push is delivered again
+// when something after its deploy failed, or it took a waiting commit back, which is then forgotten. Callers hold pushMu.
+func (s *Service) waitForDeploy(ctx context.Context, target *Stack, req DeployRequest, before string) error {
 	under, err := s.newestDeploy(ctx, target.ID)
 	if err != nil {
 		return err
 	}
-	if req.Ref == "" || under.Ref == req.Ref {
+	if req.Ref == "" {
 		return nil
+	}
+	if under.Ref == req.Ref {
+		return s.dropPushWhere(ctx, target.ID, func(p *WaitingPush) bool { return p.RuleName == req.RuleName && p.Ref == before })
 	}
 	return s.repo.KeepPush(ctx, WaitingPush{StackID: target.ID, Ref: req.Ref, RuleName: req.RuleName, DeployID: under.ID})
 }
@@ -288,8 +292,13 @@ func (s *Service) deployPushBehind(ctx context.Context, deployID string) error {
 func (s *Service) dropPushOf(ctx context.Context, stackID, rule string) error {
 	s.pushMu.Lock()
 	defer s.pushMu.Unlock()
+	return s.dropPushWhere(ctx, stackID, func(p *WaitingPush) bool { return p.RuleName == rule })
+}
+
+// dropPushWhere drops the stack's waiting push when drop says so. Callers hold pushMu.
+func (s *Service) dropPushWhere(ctx context.Context, stackID string, drop func(*WaitingPush) bool) error {
 	push, err := s.repo.WaitingPush(ctx, stackID)
-	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && push.RuleName != rule) {
+	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && !drop(push)) {
 		return nil
 	}
 	if err != nil {

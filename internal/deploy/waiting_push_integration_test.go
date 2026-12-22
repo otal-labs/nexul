@@ -140,3 +140,32 @@ func TestWaitingPush_GoesWithItsStackAndItsBranch(t *testing.T) {
 	require.NoError(t, r.svc.DeleteStack(t.Context(), "svc-1"))
 	assert.Empty(t, r.waiting(t))
 }
+
+// TestWaitingPush_IsForgottenOnceItsCommitIsTakenBack: main was reset to sha1, which is still being deployed.
+func TestWaitingPush_IsForgottenOnceItsCommitIsTakenBack(t *testing.T) {
+	r := newWaitingRig(t)
+	push := func(before string) {
+		require.NoError(t, r.svc.HandlePush(t.Context(), busEvent(t, "git.push", map[string]string{
+			"owner": "acme", "repo": "api", "branch": "main", "sha": "sha1", "before": before,
+		})))
+	}
+	push("sha0")
+	assert.Equal(t, []string{"svc-1"}, r.waiting(t), "the first push, delivered again, takes nothing back")
+	push("sha2")
+	r.end(t, r.first, deploy.StatusHealthy)
+	assert.Equal(t, []string{"sha1"}, r.refs(t))
+	assert.Empty(t, r.waiting(t))
+}
+
+func TestWaitingPush_ANewerOneReplacesItWhileNoRunnerReadsTheSecrets(t *testing.T) {
+	r := newWaitingRig(t)
+	readers := &noReaders{}
+	r.svc.SetSecretReaders(readers)
+	r.end(t, r.first, deploy.StatusHealthy)
+	require.Equal(t, []string{"sha1"}, r.refs(t))
+	r.push(t, "sha3")
+
+	readers.managers = []string{"op"}
+	require.NoError(t, r.svc.DeployWaitingPushes(t.Context()))
+	assert.Equal(t, []string{"sha3", "sha1"}, r.refs(t))
+}

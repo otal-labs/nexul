@@ -398,6 +398,8 @@ type PushTrigger struct {
 	Repo   string `json:"repo"`
 	Branch string `json:"branch"`
 	SHA    string `json:"sha"`
+	// Before is the branch's head before the push.
+	Before string `json:"before"`
 }
 
 // BranchDeletedTrigger mirrors gitprovider's BranchDeletedEvent wire shape (ADR 0017).
