@@ -8,6 +8,7 @@ import (
 	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/chat"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
@@ -88,6 +89,6 @@ func (a ticketMessages) CopyFile(ctx context.Context, fileID, conversationID, ti
 	return copied.ID, nil
 }
 
-func (a ticketMessages) LinkTicket(ctx context.Context, messageID, ticketID string) error {
-	return a.chat.LinkTicket(ctx, messageID, ticketID)
+func (a ticketMessages) TicketLinked(ctx context.Context, messageID, ticketID string) (eventbus.OutboxEvent, error) {
+	return a.chat.TicketLinked(ctx, messageID, ticketID)
 }

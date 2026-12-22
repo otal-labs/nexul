@@ -108,7 +108,8 @@ type Desk interface {
 	// MessageTicket checks that a bot posted messageID in projectID's workspace, where the caller may use it, and returns
 	// the ticket already made from it, "" for none.
 	MessageTicket(ctx context.Context, projectID, messageID string) (string, error)
-	// File creates the bug, linked to its message when it names one, and returns its id.
+	// File creates the bug, linked in the same write to its message when it names one, and returns its id; ErrConflict
+	// when that message has a ticket by then.
 	File(ctx context.Context, bug Bug) (string, error)
 	// Reopen moves a done ticket back to its project's first column as the automation named by, and comments on it;
 	// a deleted ticket is skipped.
@@ -237,6 +238,10 @@ func cantTellReason(pr PR, build string, err error) string {
 	return fmt.Sprintf("GitHub didn't answer for %s", where)
 }
 
+func byHand(ticketID string) Result {
+	return Result{Outcome: OutcomeIgnored, TicketID: ticketID, Reason: "someone already made a ticket from this report"}
+}
+
 func (s *Service) file(ctx context.Context, cfg Config, r Report, messageID, foundIn string, outcome Outcome) (Result, error) {
 	if messageID != "" {
 		ticketID, err := s.desk.MessageTicket(ctx, cfg.ProjectID, messageID)
@@ -244,7 +249,7 @@ func (s *Service) file(ctx context.Context, cfg Config, r Report, messageID, fou
 			return Result{}, fmt.Errorf("file crash %s: %w", r.Fingerprint, err)
 		}
 		if ticketID != "" {
-			return Result{Outcome: OutcomeIgnored, TicketID: ticketID, Reason: "someone already made a ticket from this report"}, nil
+			return byHand(ticketID), nil
 		}
 	}
 	bug := Bug{ProjectID: cfg.ProjectID, TypeName: cfg.BugType, Title: bugTitle(r), Body: bugBody(r, foundIn != ""), FoundIn: foundIn, MessageID: messageID}
@@ -252,6 +257,12 @@ func (s *Service) file(ctx context.Context, cfg Config, r Report, messageID, fou
 		bug.Label, bug.High = cfg.Label, true
 	}
 	id, err := s.desk.File(ctx, bug)
+	if messageID != "" && errors.Is(err, apperrs.ErrConflict) {
+		// Someone made a ticket from the report by hand while this one was being filed; theirs stands.
+		if ticketID, readErr := s.desk.MessageTicket(ctx, cfg.ProjectID, messageID); readErr == nil && ticketID != "" {
+			return byHand(ticketID), nil
+		}
+	}
 	if err != nil {
 		return Result{}, fmt.Errorf("file crash %s: %w", r.Fingerprint, err)
 	}

@@ -124,8 +124,6 @@ type Repo interface {
 	CountOpenAsks(ctx context.Context, conversationID, a, b string, fresh time.Time) (int, error)
 	// CountAsksSince counts every ask between a and b, either way, asked since.
 	CountAsksSince(ctx context.Context, a, b string, since time.Time) (int, error)
-	// SetMessageTicket marks the ticket made from a live message, enqueueing evts in the same transaction.
-	SetMessageTicket(ctx context.Context, id, ticketID string, at time.Time, evts ...eventbus.OutboxEvent) error
 	// UpdateMessage enqueues the given outbox events in the same transaction; the message must exist.
 	UpdateMessage(ctx context.Context, id, body string, mentions []Mention, editedAt time.Time, evts ...eventbus.OutboxEvent) error
 	// DeleteMessage soft-deletes so thread ordering survives; enqueues outbox events in the same transaction.

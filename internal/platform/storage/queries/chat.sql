@@ -186,7 +186,7 @@ WHERE m.conversation_id = sqlc.arg(conversation_id) AND m.deleted_at IS NULL
   AND (NOT sqlc.arg(open_only) OR (m.anchor IS NOT NULL AND m.resolved_at IS NULL) OR (m.reply_to IS NOT NULL AND root.resolved_at IS NULL));
 
 -- name: SetMessageTicket :execrows
-UPDATE messages SET ticket_id = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL;
+UPDATE messages SET ticket_id = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL AND ticket_id IS NULL;
 
 -- name: DeleteMessage :execrows
 UPDATE messages SET body = '', mentions = '[]', attachment_id = NULL, handoffs = NULL, embeds = NULL, deleted_at = ?, updated_at = ? WHERE id = ?;

@@ -105,7 +105,28 @@ func (r *TicketsRepo) insertTicket(ctx context.Context, tx *sql.Tx, t *tickets.T
 	if err := insertTicketLabels(ctx, tx, t.ID, t.Labels); err != nil {
 		return err
 	}
+	if err := linkSourceMessage(ctx, q, t); err != nil {
+		return err
+	}
 	return recordCreated(ctx, q, t)
+}
+
+// linkSourceMessage ties a ticket made from a chat message to it in the ticket's own write: a second ticket from the
+// message is refused, and none is ever left whose text reads as a member's (ADR 0262).
+func linkSourceMessage(ctx context.Context, q *sqlcgen.Queries, t *tickets.Ticket) error {
+	if t.FromMessage == "" {
+		return nil
+	}
+	n, err := q.SetMessageTicket(ctx, sqlcgen.SetMessageTicketParams{
+		TicketID: sql.NullString{String: t.ID, Valid: true}, UpdatedAt: t.CreatedAt.Unix(), ID: t.FromMessage,
+	})
+	if err != nil {
+		return fmt.Errorf("set ticket of message %s: %w", t.FromMessage, classifyWriteErr(err))
+	}
+	if n == 0 {
+		return fmt.Errorf("%w: message %s was deleted or already has a ticket", apperrs.ErrConflict, t.FromMessage)
+	}
+	return nil
 }
 
 // laneInProject refuses a lane of another project, read in the transaction that writes it so a ticket moving meanwhile cannot slip past.

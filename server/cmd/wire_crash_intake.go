@@ -64,20 +64,13 @@ type crashIntakeDesk struct {
 // MessageTicket reads the message as the calling person may, or for a shipped default automation, which has none, only
 // where its whole workspace reads.
 func (d crashIntakeDesk) MessageTicket(ctx context.Context, projectID, messageID string) (string, error) {
-	read := d.chat.OpenBotMessage
-	if actor, _ := identity.ActorFromCtx(ctx); actor.ID != "" {
-		read = d.chat.MessageForTicket
-	}
-	m, c, err := read(ctx, messageID)
-	if err != nil {
-		return "", err
-	}
 	project, err := d.projects.Get(ctx, projectID)
 	if err != nil {
 		return "", err
 	}
-	if !m.ByBot() || c.WorkspaceID != project.WorkspaceID {
-		return "", fmt.Errorf("%w: message %s is not a bot's post in project %s's workspace", apperrs.ErrInvalid, messageID, projectID)
+	m, err := d.chat.BotMessageForReport(ctx, project.WorkspaceID, messageID)
+	if err != nil {
+		return "", err
 	}
 	return m.TicketID, nil
 }
@@ -178,13 +171,9 @@ func (d crashIntakeDesk) File(ctx context.Context, bug crashintake.Bug) (string,
 	if bug.Reporter != "" {
 		opt.Reporter = &tickets.Reporter{Kind: tickets.ActorKindAutomation, AutomationName: bug.Reporter}
 	}
-	create := func() (*tickets.Ticket, error) {
-		if bug.MessageID != "" {
-			return d.tickets.CreateFromBotMessage(ctx, bug.MessageID, bug.ProjectID, bug.Title, bug.Body, opt)
-		}
-		return createOwned(ctx, d.tickets, bug.ProjectID, bug.Title, bug.Body, bug.Developer, opt)
-	}
-	t, err := create()
+	// Linked to a bot's message, its text counts as a stranger's, whose filing starts no auto play (ADR 0262).
+	opt.FromMessage, opt.Quiet = bug.MessageID, bug.MessageID != ""
+	t, err := createOwned(ctx, d.tickets, bug.ProjectID, bug.Title, bug.Body, bug.Developer, opt)
 	if err != nil {
 		return "", err
 	}

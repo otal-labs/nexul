@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/chat"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
@@ -450,4 +451,36 @@ func TestTicketsRepo_SetPosition_InterleavedReordersKeepPositionsUnique(t *testi
 		require.Empty(t, seen[got.Position], "%s and %s share position %d", id, seen[got.Position], got.Position)
 		seen[got.Position] = id
 	}
+}
+
+// TestTicketsRepo_Create_FromAMessage_IsOneWriteWithItsLink: a second ticket from the message, or one from a deleted
+// message, leaves no row, no history and no event behind, so none exists whose text isn't marked by its link.
+func TestTicketsRepo_Create_FromAMessage_IsOneWriteWithItsLink(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	at := time.Unix(1_800_000_000, 0).UTC()
+	_, err := s.db.Exec(`INSERT INTO users (id, login, created_at, updated_at) VALUES ('alice', 'alice', 1, 1);
+INSERT INTO conversations (id, workspace_id, kind, name, created_by, created_at, updated_at) VALUES ('c-1', 'workspace-default', 'channel', 'crashes', 'alice', 1, 1)`)
+	require.NoError(t, err)
+	for _, id := range []string{"m-1", "m-gone"} {
+		require.NoError(t, s.Chat.CreateMessage(ctx, &chat.Message{ID: id, ConversationID: "c-1", AuthorID: "b-1", AuthorKind: chat.AuthorBot, Body: "SIGSEGV", Mentions: []chat.Mention{}, CreatedAt: at, UpdatedAt: at}))
+	}
+	_, err = s.db.Exec(`UPDATE messages SET deleted_at = created_at WHERE id = 'm-gone'`)
+	require.NoError(t, err)
+	create := func(id, message string) error {
+		tk := inFirstColumn(t, s, newTestTicket(id, ""))
+		tk.FromMessage = message
+		return s.Tickets.Create(ctx, tk, eventbus.OutboxEvent{ID: "ev-" + id, Topic: tickets.TopicCreated})
+	}
+
+	require.NoError(t, create("t-1", "m-1"))
+	require.ErrorIs(t, create("t-2", "m-1"), apperrs.ErrConflict)
+	require.ErrorIs(t, create("t-3", "m-gone"), apperrs.ErrConflict)
+	m, err := s.Chat.GetMessage(ctx, "m-1")
+	require.NoError(t, err)
+	assert.Equal(t, "t-1", m.TicketID)
+	var left int
+	require.NoError(t, s.db.QueryRow(`SELECT (SELECT COUNT(*) FROM tickets) + (SELECT COUNT(*) FROM outbox WHERE topic = 'ticket.created')`).Scan(&left))
+	assert.Equal(t, 2, left, "one ticket and its one event")
 }

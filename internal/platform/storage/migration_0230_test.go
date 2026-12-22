@@ -2,7 +2,6 @@ package storage
 
 import (
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,7 +28,8 @@ func TestMigration0230_AMessageLinksItsTicketUntilTheTicketGoes(t *testing.T) {
 	assert.Empty(t, m.TicketID)
 	_, err = db.Exec(`INSERT INTO tickets (id, title, status, created_at, updated_at) VALUES ('t-bug', 'Login loops', 'open', 1, 1)`)
 	require.NoError(t, err)
-	require.NoError(t, store.Chat.SetMessageTicket(t.Context(), "m-bug", "t-bug", time.Unix(2, 0)))
+	_, err = db.Exec(`UPDATE messages SET ticket_id = 't-bug' WHERE id = 'm-bug'`)
+	require.NoError(t, err)
 	_, err = db.Exec(`DELETE FROM tickets WHERE id = 't-bug'`)
 	require.NoError(t, err)
 	m, err = store.Chat.GetMessage(t.Context(), "m-bug")

@@ -26,7 +26,8 @@ type SourceMessages interface {
 	// CopyFile copies a file of the conversation onto the ticket as the caller and returns the copy's id; not found
 	// when the file belongs to anything else.
 	CopyFile(ctx context.Context, fileID, conversationID, ticketID string) (string, error)
-	LinkTicket(ctx context.Context, messageID, ticketID string) error
+	// TicketLinked is the event that shows the message's readers its new ticket.
+	TicketLinked(ctx context.Context, messageID, ticketID string) (eventbus.OutboxEvent, error)
 }
 
 // SourceMessage is what a ticket made from a chat message carries of it.
@@ -90,6 +91,13 @@ func (s *Service) CreateFromMessage(ctx context.Context, in MessageTicket) (Feed
 		return FeedbackResult{}, fmt.Errorf("ticket from message %s: %w", in.MessageID, err)
 	}
 	created, err := s.fileMessage(ctx, in, m)
+	if errors.Is(err, apperrs.ErrConflict) {
+		// Someone's automation filed the message first; theirs is the ticket.
+		if m, err := s.messages.SourceMessage(ctx, in.MessageID); err == nil && m.TicketID != "" {
+			existing, err := s.messageTicket(ctx, m)
+			return FeedbackResult{Ticket: existing, Joined: true}, err
+		}
+	}
 	if err != nil {
 		return FeedbackResult{}, fmt.Errorf("ticket from message %s: %w", in.MessageID, err)
 	}
@@ -140,8 +148,8 @@ func (s *Service) messageTicket(ctx context.Context, m SourceMessage) (*Ticket, 
 	return t, nil
 }
 
-// fileMessage files the ticket, gives it its files and links the message; a step after the create that fails takes
-// the ticket back out, so a retry files one ticket rather than a second beside an unlinked one.
+// fileMessage files the ticket linked to the message and gives it its files; a copy that fails takes the ticket and its
+// link back out, so a retry files it whole.
 func (s *Service) fileMessage(ctx context.Context, in MessageTicket, m SourceMessage) (*Ticket, error) {
 	typeID, err := s.typeOrDefault(ctx, in.ProjectID, "")
 	if err != nil {
@@ -161,7 +169,7 @@ func (s *Service) fileMessage(ctx context.Context, in MessageTicket, m SourceMes
 		mentioned = []string{m.AuthorID}
 	}
 	t, err := s.Create(ctx, in.ProjectID, title, messageMarkdown(m), "", "", CreateOptions{
-		TypeID: typeID, ViaMCP: in.ViaMCP, OriginUnknown: bug, Quiet: m.AuthorID == "", Mentioned: mentioned,
+		TypeID: typeID, ViaMCP: in.ViaMCP, OriginUnknown: bug, Quiet: m.AuthorID == "", Mentioned: mentioned, FromMessage: m.ID,
 	})
 	if err != nil {
 		return nil, err
@@ -169,27 +177,7 @@ func (s *Service) fileMessage(ctx context.Context, in MessageTicket, m SourceMes
 	if err := s.copyFiles(ctx, t, m); err != nil {
 		return nil, s.discard(ctx, t, err)
 	}
-	return s.link(ctx, t, m.ID)
-}
-
-// link ties the new ticket to the message it came from, or takes the ticket back out: unlinked, a stranger's text would
-// read as a member's.
-func (s *Service) link(ctx context.Context, t *Ticket, messageID string) (*Ticket, error) {
-	if err := s.messages.LinkTicket(ctx, messageID, t.ID); err != nil {
-		return nil, s.discard(ctx, t, err)
-	}
 	return t, nil
-}
-
-// CreateFromBotMessage is Create for a ticket whose text the caller worked out from a bot's message it already checked,
-// linked to that message like one filed by hand: a stranger's text, whose filing starts no auto play (ADR 0262).
-func (s *Service) CreateFromBotMessage(ctx context.Context, messageID, projectID, title, body string, opt CreateOptions) (*Ticket, error) {
-	opt.Quiet = true
-	t, err := s.Create(ctx, projectID, title, body, "", "", opt)
-	if err != nil {
-		return nil, err
-	}
-	return s.link(ctx, t, messageID)
 }
 
 // discard deletes a ticket its filing could not finish, even once the request is gone, and returns cause.

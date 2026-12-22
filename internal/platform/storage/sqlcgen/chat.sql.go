@@ -1638,7 +1638,7 @@ func (q *Queries) SetMessageResolved(ctx context.Context, arg SetMessageResolved
 }
 
 const setMessageTicket = `-- name: SetMessageTicket :execrows
-UPDATE messages SET ticket_id = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL
+UPDATE messages SET ticket_id = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL AND ticket_id IS NULL
 `
 
 type SetMessageTicketParams struct {
