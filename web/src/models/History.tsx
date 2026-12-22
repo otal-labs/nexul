@@ -25,7 +25,7 @@ export interface HistoryVersionSummary {
   status?: "active" | "pending" | "inactive";
 }
 
-// Who made a change and through what: "user:mcp" is a person's agent, "play" a play run, "automation" an automation.
+// Who made a change and through what: "user:mcp" is a person's agent, "play" a play run, "automation" an automation, "upgrade" a release's migration.
 export interface HistoryActor {
   kind?: string;
   user_id?: string;
