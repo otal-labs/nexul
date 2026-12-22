@@ -27,7 +27,10 @@
     }
     if (-not $tag) {
       # GitHub orders the list by tag text (beta.9 above beta.10); take the latest published server (v*) release, never a draft.
-      $tag = @(Invoke-RestMethod "$api/repos/$repo/releases?per_page=30") |
+      try { $list = Invoke-RestMethod "$api/repos/$repo/releases?per_page=30" } catch {
+        throw "GitHub did not say which Nexul release is the newest, often because too many requests came from this address. Try again in an hour, or pick one from https://github.com/$repo/releases, set `$env:NEXUL_VERSION = 'vX.Y.Z' and run the command again. ($_)"
+      }
+      $tag = @($list) |
         Where-Object { -not $_.draft -and $_.published_at -and $_.tag_name -like 'v*' } |
         Sort-Object { [datetime]$_.published_at } -Descending |
         Select-Object -First 1 -ExpandProperty tag_name

@@ -74,10 +74,10 @@ This also shows a code to type in your own browser. Use a GitHub account that ca
 ### 3. Pair it
 
 1. In Nexul on your own computer, open **Computers** from the **Agent** page and press **Add a computer**. Copy the command under **macOS / Linux**.
-2. Run it on the server **from your own account**, with one change: `sudo sh` becomes `sudo env SUDO_USER=agents sh`. That installs everything for `agents`, not for you.
+2. Run it on the server **from your own account**, with `--user agents` added at the end. That installs everything for `agents`, not for you.
 
    ```sh
-   curl -fsSL https://nexul.io/computer.sh | sudo env SUDO_USER=agents sh -s -- <token>
+   curl -fsSL https://nexul.io/computer.sh | sudo sh -s -- <token> --user agents
    ```
 
 3. Watch **Computer connected**, **T3 Code found** and **Paired** turn green. There is no link to open on the server.
