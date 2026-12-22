@@ -2,7 +2,6 @@ package storage
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -86,46 +85,4 @@ func copyLive(ctx context.Context, dbPath, copyPath string) (err error) {
 		return fmt.Errorf("copy %s: %w", filepath.Base(dbPath), err)
 	}
 	return nil
-}
-
-// compactMinFree is the least free space Compact rewrites the file for: below it a rewrite costs a full copy of the
-// database to give back little.
-const compactMinFree = 64 << 20
-
-// Compact rewrites the database without its free pages when they hold a quarter of the file and at least 64 MiB, as
-// a migration that deleted much leaves them (0267 freed 690 MB of a 1.7 GB file), and returns the bytes given back:
-// 0 when it left the file alone. It needs the database to itself, so it runs at start, before anything serves.
-func Compact(ctx context.Context, db *sql.DB) (int64, error) {
-	pageSize, pages, free, err := pageCounts(ctx, db)
-	if err != nil {
-		return 0, err
-	}
-	if free*pageSize < compactMinFree || free*4 < pages {
-		return 0, nil
-	}
-	if _, err := db.ExecContext(ctx, "VACUUM"); err != nil {
-		return 0, fmt.Errorf("compact the database: %w", err)
-	}
-	// Under WAL the rewritten pages sit in the log until a checkpoint copies them back and truncates the file.
-	if _, err := db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
-		return 0, fmt.Errorf("checkpoint the compacted database: %w", err)
-	}
-	_, after, _, err := pageCounts(ctx, db)
-	if err != nil {
-		return 0, err
-	}
-	return (pages - after) * pageSize, nil
-}
-
-func pageCounts(ctx context.Context, db *sql.DB) (pageSize, pages, free int64, err error) {
-	// hand-written: pragmas, which sqlc cannot express
-	for _, p := range []struct {
-		pragma string
-		dest   *int64
-	}{{"page_size", &pageSize}, {"page_count", &pages}, {"freelist_count", &free}} {
-		if err := db.QueryRowContext(ctx, "PRAGMA "+p.pragma).Scan(p.dest); err != nil {
-			return 0, 0, 0, fmt.Errorf("read %s: %w", p.pragma, err)
-		}
-	}
-	return pageSize, pages, free, nil
 }

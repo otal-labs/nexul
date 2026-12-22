@@ -70,38 +70,6 @@ func TestRehearse_NoDatabase_Refused(t *testing.T) {
 	assert.NoFileExists(t, path, "a rehearsal never creates the database it was pointed at")
 }
 
-func TestCompact_GivesBackWhatAMigrationDeleted(t *testing.T) {
-	db := freshDB(t)
-	_, err := db.Exec(`CREATE TABLE blobs (b BLOB); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 80)
-		INSERT INTO blobs SELECT zeroblob(1048576) FROM n`)
-	require.NoError(t, err)
-	_, err = db.Exec(`DELETE FROM blobs`)
-	require.NoError(t, err)
-
-	freed, err := Compact(t.Context(), db)
-	require.NoError(t, err)
-	assert.Greater(t, freed, int64(64<<20))
-	info, err := os.Stat(dbFile(t, db))
-	require.NoError(t, err)
-	assert.Less(t, info.Size(), int64(16<<20), "the file itself shrank")
-
-	freed, err = Compact(t.Context(), db)
-	require.NoError(t, err)
-	assert.Zero(t, freed, "nothing left to give back")
-}
-
-func TestCompact_LittleFreeSpace_LeavesTheFileAlone(t *testing.T) {
-	db := freshDB(t)
-	_, err := db.Exec(`CREATE TABLE blobs (b BLOB); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 8)
-		INSERT INTO blobs SELECT zeroblob(1048576) FROM n; DELETE FROM blobs`)
-	require.NoError(t, err)
-
-	freed, err := Compact(t.Context(), db)
-
-	require.NoError(t, err)
-	assert.Zero(t, freed, "8 MiB free is under the floor")
-}
-
 // dbFile is the file db was opened on.
 func dbFile(t *testing.T, db *sql.DB) string {
 	t.Helper()

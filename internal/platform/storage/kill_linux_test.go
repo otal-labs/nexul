@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"hash/maphash"
 	"io/fs"
+	"log/slog"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,6 +44,11 @@ func TestDatabaseFiles_KilledAtAnyStep_LoseNoDatabaseAndStartAgain(t *testing.T)
 			t.Helper()
 			require.NoError(t, runOp(t.Context(), "start", dbPath, time.Time{}))
 		},
+		freedWorld: func(t *testing.T, dbPath string) {
+			t.Helper()
+			require.NoError(t, runOp(t.Context(), "start", dbPath, time.Time{}))
+			freeSome(t, dbPath)
+		},
 		"a restore staged before an upgrade": func(t *testing.T, dbPath string) {
 			t.Helper()
 			stageUnchecked(t, dbPath, oldDatabase(t, "restored"))
@@ -74,6 +81,12 @@ func TestDatabaseFiles_KilledAtAnyStep_LoseNoDatabaseAndStartAgain(t *testing.T)
 			w.explore(filepath.Dir(live))
 			t.Logf("%d distinct folders", len(w.seen))
 			assert.Greater(t, len(w.seen), 8, "the kills were seen at all")
+			if name == freedWorld {
+				killed := slices.ContainsFunc(slices.Collect(maps.Keys(w.seen)), func(shape string) bool {
+					return strings.Contains(shape, compactMarker) && strings.Contains(shape, "nexul.db-wal")
+				})
+				assert.True(t, killed, "some of the kills fell inside the compaction")
+			}
 		})
 	}
 }
@@ -135,6 +148,20 @@ func oldDatabase(t *testing.T, mark string) string {
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 	return path
+}
+
+// freedWorld starts on a database a purge left a quarter empty, so its first start compacts it.
+const freedWorld = "a start that gives back what a purge freed"
+
+// freeSome leaves more than a quarter of the database as free pages.
+func freeSome(t *testing.T, path string) {
+	t.Helper()
+	db, err := OpenDB(path)
+	require.NoError(t, err)
+	_, err = db.Exec(`CREATE TABLE purged (b BLOB); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4)
+		INSERT INTO purged SELECT zeroblob(1048576) FROM n; DROP TABLE purged`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
 }
 
 // keepRowInLog adds a row that only the write-ahead log holds, as a killed server leaves it.
@@ -437,7 +464,10 @@ func runOp(ctx context.Context, op, dbPath string, since time.Time) (err error) 
 	if err != nil {
 		return err
 	}
-	_, err = MigrateWithBackup(db, backupDir, "v2", nil)
+	applied, err := MigrateWithBackup(db, backupDir, "v2", nil)
+	if err == nil {
+		smallCompactionOf(1<<20).atStart(ctx, db, dbPath, applied > 0, func() {}, slog.New(slog.DiscardHandler))
+	}
 	return errors.Join(err, db.Close())
 }
 
@@ -630,6 +660,10 @@ func readMarks(t *testing.T, body, log []byte) string {
 	var applied int
 	if err := db.QueryRow(`SELECT (SELECT group_concat(v, ' and ') FROM marks), (SELECT COUNT(*) FROM schema_migrations), (SELECT instance_id FROM backup_settings)`).Scan(&marks, &applied, &id); err != nil {
 		return "nothing yet"
+	}
+	var damage string
+	if err := db.QueryRow(`PRAGMA quick_check(1)`).Scan(&damage); err != nil || damage != "ok" {
+		return "damaged: " + damage
 	}
 	if id != "aaaaaaaa" {
 		id = "new"

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -43,29 +42,13 @@ func bootstrapStore(cfg *config.Config, lock *storage.DatabaseLock, logger *slog
 	if err != nil {
 		fail(fmt.Errorf("migrate db: %w", err))
 	}
-	if applied > 0 {
-		gate.say("Compacting the database")
-		compactAfterUpgrade(db, logger)
-	}
+	storage.CompactAtStart(context.Background(), db, cfg.DBPath, applied > 0, func() { gate.say("Compacting the database") }, logger)
 	encKey = crypto.DeriveKey(cfg.AuthSecret)
 	store = storage.New(db, encKey)
 	if err := store.Stacks.SealStackSecrets(context.Background()); err != nil {
 		fail(fmt.Errorf("seal stack secrets: %w", err))
 	}
 	return store, encKey, restored
-}
-
-// compactAfterUpgrade gives back the space the upgrade's migrations freed. A failure costs only disk, so the server
-// still starts.
-func compactAfterUpgrade(db *sql.DB, logger *slog.Logger) {
-	freed, err := storage.Compact(context.Background(), db)
-	if err != nil {
-		logger.Warn("compact the database after the upgrade failed", "error", err)
-		return
-	}
-	if freed > 0 {
-		logger.Info("compacted the database after the upgrade", "freed_bytes", freed)
-	}
 }
 
 // recordRestore tells the instance how the swap at start went, once the database it left is open.
