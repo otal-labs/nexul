@@ -19,6 +19,7 @@ var noticeProjects = []noticeSubject{
 	{workspace.SubjectInterview, "n.subject_id"},
 	{workspace.SubjectShipped, "n.subject_id"},
 	{workspace.SubjectSecretFindings, "n.subject_id"},
+	{workspace.SubjectOnCall, "n.subject_id"},
 	{workspace.SubjectMemoryProposals, "n.subject_id"},
 	{workspace.SubjectDocsMirror, "n.subject_id"},
 	{workspace.SubjectMailAddress, "n.subject_id"},
