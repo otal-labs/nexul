@@ -42,8 +42,8 @@ pixels, and the server compares it with the picture a person last approved for t
 - **There is no Reject.** Fail on the ticket already sends it back with a reason.
 
 One topic, `visual_check.changed`, covers the page list, a picture, an approval and an undo. `project_get`,
-`project_update`, `ticket_get`, `attachment_create` and `attachment_get` carry the rest; the text fits today's
-`advertisedBudget`.
+`project_update`, `ticket_get`, `attachment_create` and `attachment_get` carry the rest; their text raises
+`advertisedBudget` by its own cost, 335.
 
 Left for later: light and dark and touch runs, widths of a project's own, masks for moving parts, component baselines, a
 tolerance, and the phone app.
