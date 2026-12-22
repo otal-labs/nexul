@@ -994,8 +994,10 @@ A project can publish a feedback board at `/pub/feedback/<address>`: anyone
 posts requests, votes once per request and comments without an account,
 bounded per address and per board each day. An Owner promotes a request to a
 ticket from the web app, and the board shows it planned, in progress or
-shipped from the ticket's stage. Sign-in by email link, mail on ship, a public
-roadmap page and merging duplicates come later. ADR 0287.
+shipped from the ticket's stage. Where an Owner switches it on, a
+visitor can sign in with a link in their mail, and is mailed once when a request
+they posted or voted on ships; their address is encrypted and shown to nobody
+else. A public roadmap page and merging duplicates come later. ADR 0287, 0357.
 
 ---
 

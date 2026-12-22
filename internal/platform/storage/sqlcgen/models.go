@@ -857,6 +857,8 @@ type FeedbackBoard struct {
 	Title     string
 	UpdatedBy string
 	UpdatedAt int64
+	SignIn    int64
+	ShipMail  int64
 }
 
 type FeedbackComment struct {
@@ -869,15 +871,40 @@ type FeedbackComment struct {
 }
 
 type FeedbackRequest struct {
-	ID         string
-	ProjectID  string
-	Title      string
-	Body       string
-	Client     string
-	Votes      int64
-	TicketID   sql.NullString
-	ArchivedAt sql.NullInt64
-	CreatedAt  int64
+	ID            string
+	ProjectID     string
+	Title         string
+	Body          string
+	Client        string
+	Votes         int64
+	TicketID      sql.NullString
+	ArchivedAt    sql.NullInt64
+	CreatedAt     int64
+	ShippedMailAt sql.NullInt64
+}
+
+type FeedbackShipMail struct {
+	RequestID string
+	ProjectID string
+	Client    string
+	Tries     int64
+	NextAt    int64
+}
+
+type FeedbackSignIn struct {
+	ID        string
+	ProjectID string
+	Asker     string
+	Mailbox   string
+	CreatedAt int64
+	UsedAt    sql.NullInt64
+}
+
+type FeedbackVisitor struct {
+	ProjectID string
+	Client    string
+	Address   string
+	SeenAt    int64
 }
 
 type FeedbackVote struct {

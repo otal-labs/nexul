@@ -7927,7 +7927,7 @@
       },
       "kind": {
         "type": "string",
-        "description": "What the mail was for: test, invitation, missed or booking."
+        "description": "What the mail was for: test, invitation, missed, booking, feedback_sign_in or feedback_shipped."
       },
       "user_id": {
         "type": "string",
@@ -7935,7 +7935,7 @@
       },
       "error": {
         "type": "string",
-        "description": "Why the server refused it or could not be reached, on mail.failed."
+        "description": "Why the server refused it or could not be reached, on mail.failed. It can quote the address, which is cut out of the feedback board kinds."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -7977,7 +7977,7 @@
       },
       "kind": {
         "type": "string",
-        "description": "What the mail was for: test, invitation, missed or booking."
+        "description": "What the mail was for: test, invitation, missed, booking, feedback_sign_in or feedback_shipped."
       },
       "user_id": {
         "type": "string",
@@ -7985,7 +7985,7 @@
       },
       "error": {
         "type": "string",
-        "description": "Why the server refused it or could not be reached, on mail.failed."
+        "description": "Why the server refused it or could not be reached, on mail.failed. It can quote the address, which is cut out of the feedback board kinds."
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

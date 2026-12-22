@@ -23,11 +23,11 @@ type FeedbackBoardsRepo struct {
 const boardDay = int64(24 * time.Hour / time.Second)
 
 func (r *FeedbackBoardsRepo) Board(ctx context.Context, projectID string) (*tickets.Board, error) {
-	return r.board(ctx, `SELECT project_id, site, title, updated_by, updated_at FROM feedback_boards WHERE project_id = ?`, projectID)
+	return r.board(ctx, `SELECT project_id, site, title, sign_in, ship_mail, updated_by, updated_at FROM feedback_boards WHERE project_id = ?`, projectID)
 }
 
 func (r *FeedbackBoardsRepo) BoardBySite(ctx context.Context, site string) (*tickets.Board, error) {
-	return r.board(ctx, `SELECT b.project_id, b.site, b.title, b.updated_by, b.updated_at FROM feedback_boards b
+	return r.board(ctx, `SELECT b.project_id, b.site, b.title, b.sign_in, b.ship_mail, b.updated_by, b.updated_at FROM feedback_boards b
 JOIN projects p ON p.id = b.project_id JOIN workspaces w ON w.id = p.workspace_id
 WHERE b.site = ? AND b.site <> '' AND w.archived_at IS NULL`, site)
 }
@@ -35,7 +35,7 @@ WHERE b.site = ? AND b.site <> '' AND w.archived_at IS NULL`, site)
 func (r *FeedbackBoardsRepo) board(ctx context.Context, query, arg string) (*tickets.Board, error) {
 	var b tickets.Board
 	var at int64
-	if err := r.db.QueryRowContext(ctx, query, arg).Scan(&b.ProjectID, &b.Site, &b.Title, &b.UpdatedBy, &at); err != nil {
+	if err := r.db.QueryRowContext(ctx, query, arg).Scan(&b.ProjectID, &b.Site, &b.Title, &b.SignIn, &b.ShipMail, &b.UpdatedBy, &at); err != nil {
 		return nil, notFoundIfNoRows(err)
 	}
 	b.UpdatedAt = time.Unix(at, 0).UTC()
@@ -44,23 +44,33 @@ func (r *FeedbackBoardsRepo) board(ctx context.Context, query, arg string) (*tic
 
 func (r *FeedbackBoardsRepo) SaveBoard(ctx context.Context, b *tickets.Board, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO feedback_boards (project_id, site, title, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (project_id) DO UPDATE SET site = excluded.site, title = excluded.title, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-			b.ProjectID, b.Site, b.Title, b.UpdatedBy, b.UpdatedAt.Unix())
+		_, err := tx.ExecContext(ctx, `INSERT INTO feedback_boards (project_id, site, title, sign_in, ship_mail, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (project_id) DO UPDATE SET site = excluded.site, title = excluded.title, sign_in = excluded.sign_in, ship_mail = excluded.ship_mail, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+			b.ProjectID, b.Site, b.Title, b.SignIn, b.ShipMail, b.UpdatedBy, b.UpdatedAt.Unix())
 		if err != nil {
 			return fmt.Errorf("save feedback board of project %s: %w", b.ProjectID, classifyWriteErr(err))
+		}
+		if !b.SignIn {
+			for _, stmt := range []string{`DELETE FROM feedback_visitors WHERE project_id = ?`, `DELETE FROM feedback_sign_ins WHERE project_id = ?`} {
+				if _, err := tx.ExecContext(ctx, stmt, b.ProjectID); err != nil {
+					return fmt.Errorf("forget the visitors of project %s: %w", b.ProjectID, classifyWriteErr(err))
+				}
+			}
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
-// requestColumns reads a request with its comment count and its ticket's stage, as ticketStage does for a ticket. A merge
-// closes the ticket with nothing built, so a merged one reads the stage of the ticket that holds its work now (ADR 0265).
-var requestColumns = `fr.id, fr.title, fr.body, fr.votes, fr.ticket_id, fr.archived_at, fr.created_at,
-(SELECT COUNT(*) FROM feedback_comments c WHERE c.request_id = fr.id),
-COALESCE((WITH RECURSIVE held(id) AS (
+// requestStage is the stage of the ticket that holds request fr's work now, ” with none. A merge closes the ticket with
+// nothing built, so a merged one reads the stage of the ticket it went into (ADR 0265).
+var requestStage = `COALESCE((WITH RECURSIVE held(id) AS (
     SELECT fr.ticket_id UNION SELECT m.into_id FROM ticket_merges m JOIN held h ON m.ticket_id = h.id WHERE m.state = 'merged')
   SELECT ` + ticketStage + ` FROM tickets t JOIN held h ON h.id = t.id WHERE ` + notMergedAway("t") + `), '')`
+
+// requestColumns reads a request with its comment count and its requestStage.
+var requestColumns = `fr.id, fr.title, fr.body, fr.votes, fr.ticket_id, fr.archived_at, fr.created_at,
+(SELECT COUNT(*) FROM feedback_comments c WHERE c.request_id = fr.id),
+` + requestStage
 
 func (r *FeedbackBoardsRepo) BoardRequests(ctx context.Context, projectID string, withArchived bool, limit int) (out []tickets.BoardRequest, err error) {
 	query := `SELECT ` + requestColumns + ` FROM feedback_requests fr WHERE fr.project_id = ? AND fr.archived_at IS NULL

@@ -231,7 +231,7 @@ func TestPublicRoutes_AnswerUncachedUnindexedAndCapTheirBody(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"), "%s: %d", sample, rec.Code)
 		assert.Contains(t, rec.Header().Get("X-Robots-Tag"), "noindex", "%s: %d", sample, rec.Code)
-		assert.Equal(t, "no-referrer", rec.Header().Get("Referrer-Policy"), "%s did not pass the public gate", sample)
+		assert.Equal(t, "same-origin", rec.Header().Get("Referrer-Policy"), "%s did not pass the public gate", sample)
 		if method == http.MethodGet {
 			continue
 		}

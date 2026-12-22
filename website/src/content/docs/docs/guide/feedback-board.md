@@ -5,7 +5,7 @@ sidebar:
   order: 12
 ---
 
-A project can have a **feedback board**: a public page on your instance where anyone with its address posts requests, votes on them and comments, without an account. You read every request in Nexul and promote the ones you take on to a ticket. The board then shows how far that ticket has come.
+A project can have a **feedback board**: a public page on your instance where anyone with its address posts requests, votes on them and comments, without an account. They can sign in with a link in their mail if you allow it. You read every request in Nexul and promote the ones you take on to a ticket. The board then shows how far that ticket has come.
 
 Nothing is public until an Owner switches the board on.
 
@@ -27,7 +27,7 @@ Switching the board off stops the address working at once. Switching it on again
 
 A request's state is **Open** until you promote it, then **Planned**, **In progress** or **Shipped** as its ticket moves through the board's stages. The column's own name, the ticket's key, its people and everything else about the ticket stay private.
 
-Nobody signs in, so the board counts visitors by their network address (for IPv6, their /64 network). Each address gets one vote per request, and every write is bounded per day:
+A visitor who hasn't signed in is counted by their network address (for IPv6, their /64 network), and one who [signed in](#sign-in-with-an-email-link) by their email address. Each address gets one vote per request, and every write is bounded per day:
 
 | What | Per address | Per board |
 | --- | --- | --- |
@@ -35,7 +35,29 @@ Nobody signs in, so the board counts visitors by their network address (for IPv6
 | Votes | 50 | 1,000 |
 | Comments | 10 | 300 |
 
-Past a bound the visitor is told to try again tomorrow. A post sent from another website's page is refused, so a page elsewhere can't make its visitors vote. Titles, details and comments with invisible characters are refused. The board's pages also share the same per-address rate limit as your public doc sites and status page. Nexul stores a keyed hash of the address, never the address itself. If your instance sits behind a proxy, set `NEXUL_TRUSTED_PROXIES` so visitors aren't all counted as the proxy; the settings card warns you when it isn't set.
+Past a bound the visitor is told to try again tomorrow. A post sent from another website's page is refused, so a page elsewhere can't make its visitors vote. Titles, details and comments with invisible characters are refused. The board's pages also share the same per-address rate limit as your public doc sites and status page. Nexul stores a keyed hash of the network address, never the address itself. If your instance sits behind a proxy, set `NEXUL_TRUSTED_PROXIES` so visitors aren't all counted as the proxy; the settings card warns you when it isn't set.
+
+## Sign in with an email link
+
+Off until you switch **Sign-in by email link** on in the board's settings, and possible only once the instance's [mail](/docs/guide/email/) is on and its address is set. The board then offers a **Sign in** form. A visitor types their email address, opens the link that arrives and presses **Sign in**. The link works once, for 30 minutes, and opening it alone does nothing, so a mail scanner spends nothing. They stay signed in on that browser for 30 days.
+
+Signing in stays optional: the board works as before without it, within the same daily bounds. A signed-in visitor's votes count once for their email address, whatever network they are on, and the bounds count for that address. A vote they cast before signing in stays counted for their network.
+
+Links are bounded too: 5 a day from one network address, 3 a day to one mailbox (`bob+1@example.com` counts as `bob@example.com`), 100 a day for the board and 300 for the whole instance. Past one mailbox's limit the page still says to check the mail, but none goes, so nobody can find out whether an address asked today.
+
+## Mail when a request ships
+
+With sign-in on, switch **Mail when a request ships** on as well. When a promoted request's ticket is done, everyone who posted it or voted on it while signed in gets one mail with the request's title and a link to it. It goes once per request, even if the ticket is reopened and done again. Someone who only commented gets none. Nothing goes out while the instance's mail, the board or this switch is off, and turning it on again later doesn't send what was missed. Each mail is checked again just before it goes, so archiving the request, reopening its ticket or a visitor stopping the mails holds back what hasn't been sent.
+
+Every mail ends with a link to stop these mails, which also deletes the visitor's address from the board.
+
+## What happens to a visitor's email address
+
+- **When it is stored:** once a visitor uses their link, never for asking. Someone who never signs in leaves none.
+- **Where:** in your instance's database, encrypted with the instance's key, and so also in its backups. Beside it is a keyed hash that ties their votes together.
+- **Who can read it:** only the visitor, on the board's own page. No page, API, agent or export shows it to your team, the Owner included. Whoever runs the server holds the database and the key, and could decrypt it.
+- **Where it goes:** to the mail server your instance sends through, with each mail.
+- **How it goes away:** at once when the visitor presses **Delete my address** or stops the mails, when you switch sign-in off, or when the project is deleted; and by itself a year after they last signed in. A backup keeps it until that backup is deleted. Their votes and requests stay, under the hash.
 
 ## Moderate requests
 
@@ -50,4 +72,4 @@ The project's settings on the phone have the same **Feedback board** card: the *
 
 ## Not yet
 
-Signing in with an email link, emailing everyone who posted or voted when a request ships, a public roadmap page, merging duplicate requests and a custom domain come later.
+The two mail switches on the phone, a public roadmap page, merging duplicate requests and a custom domain come later. Requests, comments and votes themselves are kept until the project is deleted.

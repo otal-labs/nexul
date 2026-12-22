@@ -53,6 +53,9 @@ var (
 	// ClaimExpiryWrites wakes the claim expiry loop for a claim taken, renewed or released; the next lapse wakes it by
 	// timer.
 	ClaimExpiryWrites = []TableWrite{Writes("tickets")}
+	// BoardMailWrites wakes feedback board mail for a request that shipped; a mail put off and a visitor's year wake it by
+	// timer, and the send itself reads whether mail is on.
+	BoardMailWrites = []TableWrite{Inserts("feedback_ship_mails")}
 	// AccessPeopleWrites is every table the access memo reads what a person holds from: their memberships, their roles
 	// and those roles' permissions, the rules naming them or a role, and whether the workspace is archived.
 	AccessPeopleWrites = []TableWrite{

@@ -179,6 +179,10 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	logging.Loop(ctx, logger, "authSvc.RunAccessReviewReminderLoop", func(ctx context.Context) {
 		svc.authSvc.RunAccessReviewReminderLoop(ctx, store.CommitsTo(storage.AccessReviewReminderWrites...).Next, logger)
 	})
+	logging.Loop(ctx, logger, "ticketsSvc.RunBoardLinks", func(ctx context.Context) { svc.ticketsSvc.RunBoardLinks(ctx, logger) })
+	logging.Loop(ctx, logger, "ticketsSvc.RunBoardMail", func(ctx context.Context) {
+		svc.ticketsSvc.RunBoardMail(ctx, store.CommitsTo(storage.BoardMailWrites...).Next, logger)
+	})
 	logging.Loop(ctx, logger, "ticketsSvc.RunClaimExpiry", func(ctx context.Context) {
 		svc.ticketsSvc.RunClaimExpiry(ctx, store.CommitsTo(storage.ClaimExpiryWrites...).Next, logger)
 	})

@@ -248,6 +248,9 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "notifications", tickets.TopicCreated, "", handledBy(svc.notifSvc, workspace.HandleTicketCreated))
 	mustSubscribe(ctx, bus, "notifications", tickets.TopicUpdated, "", handledBy(svc.notifSvc, workspace.HandleTicketUpdated))
 	mustSubscribe(ctx, bus, "notifications", tickets.TopicStatusChanged, "", handledBy(svc.notifSvc, workspace.HandleTicketStatusChanged))
+	// A feedback request whose ticket ships, itself or through the ticket it was merged into, queues its visitors' mail.
+	mustSubscribe(ctx, bus, "tickets.feedback_shipped", tickets.TopicStatusChanged, "", svc.ticketsSvc.HandleTicketShipped)
+	mustSubscribe(ctx, bus, "tickets.feedback_shipped", tickets.TopicMerged, "", svc.ticketsSvc.HandleTicketShipped)
 	mustSubscribe(ctx, bus, "notifications", docs.TopicCreated, "", handledBy(svc.notifSvc, workspace.HandleDocCreated))
 	mustSubscribe(ctx, bus, "notifications", docs.TopicUpdated, "", handledBy(svc.notifSvc, workspace.HandleDocUpdated))
 	mustSubscribe(ctx, bus, "notifications", docs.TopicClarificationRoundPosted, "", handledBy(svc.notifSvc, workspace.HandleDocQuestionsPosted))

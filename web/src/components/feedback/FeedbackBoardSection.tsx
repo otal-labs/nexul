@@ -1,8 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   FEEDBACK_BOARD_LEAD,
+  FEEDBACK_BOARD_MAIL_OFF,
   FEEDBACK_BOARD_PROXY_WARNING,
   FEEDBACK_BOARD_PUBLIC_HINT,
+  FEEDBACK_BOARD_SHIP_MAIL_HINT,
+  FEEDBACK_BOARD_SIGN_IN_HINT,
   FEEDBACK_BOARD_TITLE_HINT,
   FEEDBACK_REQUESTS_LEAD,
   requestStateLabel,
@@ -11,7 +14,7 @@ import {
   type FeedbackRequest,
 } from "@nexul/client-core/feedbackBoard";
 import { MessageSquarePlus } from "lucide-react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
 import { errorMessage } from "@/api/client";
@@ -72,6 +75,9 @@ const FeedbackBoardBody = ({ projectId, view }: { projectId: string; view: Feedb
     resolver: zodResolver(FeedbackBoardFormSchema),
   });
   const errors = form.formState.errors;
+  const signIn = useWatch({ control: form.control, name: "sign_in" });
+  // Mail that is off keeps a switch from turning on, never from turning off.
+  const mailOff = !view.mail_ready;
 
   const onSubmit = form.handleSubmit(async (data) => {
     try {
@@ -119,6 +125,32 @@ const FeedbackBoardBody = ({ projectId, view }: { projectId: string; view: Feedb
               control={form.control}
               name="public"
               render={({ field }) => <Switch id="feedback-public" checked={field.value} onCheckedChange={field.onChange} disabled={field.disabled} />}
+            />
+          </SettingsRow>
+          <SettingsRow label="Sign-in by email link" description={mailOff && !view.board?.sign_in ? FEEDBACK_BOARD_MAIL_OFF : FEEDBACK_BOARD_SIGN_IN_HINT} htmlFor="feedback-sign-in">
+            <Controller
+              control={form.control}
+              name="sign_in"
+              render={({ field }) => (
+                <Switch
+                  id="feedback-sign-in"
+                  checked={field.value}
+                  onCheckedChange={(on) => {
+                    field.onChange(on);
+                    if (!on) form.setValue("ship_mail", false, { shouldDirty: true });
+                  }}
+                  disabled={!!field.disabled || (mailOff && !field.value)}
+                />
+              )}
+            />
+          </SettingsRow>
+          <SettingsRow label="Mail when a request ships" description={signIn ? FEEDBACK_BOARD_SHIP_MAIL_HINT : "Needs sign-in by email link"} htmlFor="feedback-ship-mail">
+            <Controller
+              control={form.control}
+              name="ship_mail"
+              render={({ field }) => (
+                <Switch id="feedback-ship-mail" checked={field.value} onCheckedChange={field.onChange} disabled={!!field.disabled || (!field.value && (mailOff || !signIn))} />
+              )}
             />
           </SettingsRow>
           {view.board?.url && (

@@ -165,8 +165,9 @@ request (ADR 0270).
 _Avoid_: Uptime page, public dashboard
 
 **Feedback board**:
-A project's public page at `/pub/feedback/<address>` where anyone posts requests, votes and comments without signing
-in, bounded per address and per day. A request promoted to a ticket shows that ticket's stage; the ticket is a
+A project's public page at `/pub/feedback/<address>` where anyone posts requests, votes and comments without an
+account, bounded per address and per day. A visitor may sign in with a mailed link and be mailed when their request ships,
+where an Owner switched that on (ADR 0357). A request promoted to a ticket shows that ticket's stage; the ticket is a
 stranger's text. Changing the board takes `tickets:publish` from a person's web session (ADR 0287).
 _Avoid_: Ideas portal, public roadmap
 

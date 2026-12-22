@@ -19,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/mail"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/textedit"
@@ -49,6 +50,9 @@ type Service struct {
 	now      func() time.Time
 
 	boards      BoardRepo
+	boardMail   BoardMailer
+	boardLinks  chan mail.Message
+	boardLinkMu sync.Mutex
 	boardKey    []byte
 	instanceURL func(context.Context) (string, error)
 
