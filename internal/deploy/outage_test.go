@@ -484,6 +484,50 @@ func TestHandleContainerStates_ARunningContainerNeverOpensAnOutage(t *testing.T)
 	assert.Zero(t, env.repo.openCount(outageStack))
 }
 
+// TestHandleContainerStates_OneUpForAMomentIsNoRecovery: a runner that connects while a container restarts in a loop finds it
+// running as often as not.
+func TestHandleContainerStates_OneUpForAMomentIsNoRecovery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		env := newOutageEnv(t)
+		env.svc.now = time.Now
+		env.handle(t, dockerEvent(containerDie, 1))
+		time.Sleep(time.Minute)
+		up := webState(snapshotRunning, 0, 0)
+		up.UpMS = 5000
+
+		require.NoError(t, env.settle(t, up))
+		assert.Equal(t, 1, env.repo.openCount(outageStack), "it may crash again any second")
+		time.Sleep(outageSteady + time.Second)
+		synctest.Wait()
+		assert.Zero(t, env.repo.openCount(outageStack), "it stayed up")
+
+		env.handle(t, dockerEvent(containerDie, 1))
+		time.Sleep(2 * time.Minute)
+		up.UpMS = outageSteady.Milliseconds()
+		require.NoError(t, env.settle(t, up))
+		assert.Zero(t, env.repo.openCount(outageStack), "it had been up long enough before the runner was back")
+	})
+}
+
+// TestHandleContainerStates_AReportOlderThanTheDeathEndsNothing: reports and events are handled side by side, so one that
+// was read just before a container died can come after its death, and nothing would ever open that outage again.
+func TestHandleContainerStates_AReportOlderThanTheDeathEndsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		env := newOutageEnv(t)
+		env.svc.now = time.Now
+		env.handle(t, dockerEvent(containerDie, 2))
+		time.Sleep(100 * time.Millisecond)
+		up := webState(snapshotRunning, 0, 0)
+		up.UpMS = time.Hour.Milliseconds()
+
+		require.NoError(t, env.settle(t, up))
+		time.Sleep(2 * outageSteady)
+		synctest.Wait()
+
+		assert.Equal(t, 1, env.repo.openCount(outageStack))
+	})
+}
+
 func TestOutageTarget_AFailedRowReadIsReturned(t *testing.T) {
 	env := newOutageEnv(t)
 	env.svc.services = failingRows{env.rows}

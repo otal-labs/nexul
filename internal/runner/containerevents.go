@@ -35,7 +35,7 @@ var containerEventsArgs = []string{
 
 // inspectTemplate projects only what a snapshot needs, so no container environment is ever read.
 const inspectTemplate = `{"name":{{json .Name}},"labels":{{json .Config.Labels}},"state":{{json .State.Status}},` +
-	`"exit_code":{{.State.ExitCode}},"oom":{{.State.OOMKilled}},"finished_at":{{json .State.FinishedAt}},` +
+	`"exit_code":{{.State.ExitCode}},"oom":{{.State.OOMKilled}},"started_at":{{json .State.StartedAt}},"finished_at":{{json .State.FinishedAt}},` +
 	`"policy":{{json .HostConfig.RestartPolicy.Name}},"error":{{json .State.Error}}}`
 
 // ContainerWatch is how a machine runner reads its host's containers: Stream runs `docker events`, Output any other
@@ -185,6 +185,7 @@ type inspectedContainer struct {
 	State      string            `json:"state"`
 	ExitCode   int               `json:"exit_code"`
 	OOM        bool              `json:"oom"`
+	StartedAt  string            `json:"started_at"`
 	FinishedAt string            `json:"finished_at"`
 	Policy     string            `json:"policy"`
 	// Error is why Docker could not start it.
@@ -213,6 +214,9 @@ func (c *Client) containerState(line string) (ContainerState, bool) {
 	st := ContainerState{Container: name, Project: in.Labels[composeProjectLabel], Service: in.Labels[composeServiceLabel]}
 	if in.State == "running" {
 		st.State = ContainerStateRunning
+		if started, err := time.Parse(time.RFC3339Nano, in.StartedAt); err == nil && started.Unix() > 0 {
+			st.UpMS = max(time.Since(started).Milliseconds(), 1)
+		}
 		return st, true
 	}
 	if !oneOf(in.State, "exited", "dead", "restarting") || (in.ExitCode == 0 && !in.OOM) || in.stoppedByHand() {
