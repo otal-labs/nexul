@@ -41,9 +41,9 @@ type commandRunIn struct {
 	RunnerID       string `json:"runner_id,omitempty" jsonschema:"In place of computer_id: a machine's runner, from machine_list."`
 	StackID        string `json:"stack_id,omitempty" jsonschema:"In place of computer_id: a stack; runs in service's container."`
 	Service        string `json:"service,omitempty" jsonschema:"One of the stack's services."`
-	Command        string `json:"command" jsonschema:"The command line, run by bash -c (else sh; sh in a container), or on Windows by pwsh -Command (else Windows PowerShell). It gets no input."`
+	Command        string `json:"command" jsonschema:"Run by bash -c (else sh; sh in a container), or on Windows by pwsh -Command (else Windows PowerShell). It gets no input."`
 	Shell          string `json:"shell,omitempty" enum:"bash,sh,pwsh,powershell" jsonschema:"Not in a container: a shell other than the default."`
-	Cwd            string `json:"cwd,omitempty" jsonschema:"Not in a container: the folder it starts in, such as ~/code/app, else home."`
+	Cwd            string `json:"cwd,omitempty" jsonschema:"Not in a container: the folder to start in, else home."`
 	TimeoutSeconds int    `json:"timeout_seconds,omitempty" jsonschema:"Seconds until it is killed, 1 to 300, else 60."`
 }
 
@@ -60,11 +60,10 @@ type commandResult struct {
 func commandRunTool(computers ComputerCommands, machines MachineCommands, stacks StackCommands) mcptool.Tool {
 	return mcptool.New("command_run", "Run command",
 		"Runs one command on one of your computers, or one shared with you by computers:run_commands, through its "+
-			"Nexul app as the person it runs as; with runner_id, on a machine's runner, as its user "+
-			"(root on Linux); or, with stack_id, in a stack's container. The last two take machines:shell there. It waits "+
-			"for the end. Returns status (succeeded, failed, timed_out, cancelled, or refused when the computer or runner "+
-			"turned commands off), exit_code, and the last 64 KB of stdout and stderr interleaved. Each is "+
-			"recorded with who ran it; computer_list or machine_list with id and commands reads it.",
+			"Nexul app as the person it runs as; with runner_id, on a machine's runner, as its user (root on Linux); or, with "+
+			"stack_id, in a stack's container. The last two take machines:shell there. It waits for the end. Returns status "+
+			"(succeeded, failed, timed_out, cancelled, or refused when commands are off there), exit_code, and the last 64 KB "+
+			"of output. Each is recorded with who ran it; computer_list or machine_list with id and commands reads it.",
 		mcptool.Hints{},
 		func(ctx context.Context, in commandRunIn) (any, error) {
 			if err := in.namesOnePlace(); err != nil {

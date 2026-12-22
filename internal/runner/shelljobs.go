@@ -43,6 +43,8 @@ type ShellResult struct {
 	Status   string
 	ExitCode int
 	Error    string
+	// Truncated is that the runner sent only the end of the output.
+	Truncated bool
 }
 
 // ShellSink receives one shell job's output batches and then its end, once.
@@ -307,7 +309,7 @@ func (h *Handler) deliverShell(c *runnerConn, f Frame) {
 		h.log.Warn("shell result refused", "runner_id", c.id, "id", f.ID)
 		return
 	}
-	sub.sink.Done(ShellResult{Status: f.Status, ExitCode: f.ExitCode, Error: f.Error})
+	sub.sink.Done(ShellResult{Status: f.Status, ExitCode: f.ExitCode, Error: f.Error, Truncated: f.Truncated})
 }
 
 func (h *Handler) takeShellSub(id string) {

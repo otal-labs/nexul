@@ -205,7 +205,8 @@ type Frame struct {
 	// NewVolumes are volumes the stack with StackID has never had up here, so one that exists is someone else's.
 	NewVolumes []string `json:"new_volumes,omitempty"`
 	StackID    string   `json:"stack_id,omitempty"`
-	// StackSlug names the compose project / run container (`-p`/`--name`) and the checkout under StackRoot.
+	// StackSlug names the compose project / run container (`-p`/`--name`) and the checkout under StackRoot. A container_run
+	// or container_terminal with one refuses a container that is another stack's; an older server sends none.
 	StackSlug string `json:"stack_slug,omitempty"`
 	// StackRoot is the machine-wide checkout root; the checkout lives at "<StackRoot>/stacks/<StackSlug>/repo".
 	StackRoot string   `json:"stack_root,omitempty"`
@@ -303,6 +304,8 @@ type Frame struct {
 	TimeoutSeconds int    `json:"timeout,omitempty"`
 	// Switched on a container_run is that a person asked for it, so the runner's own commands switch must be on (ADR 0480).
 	Switched bool `json:"switched,omitempty"`
+	// Truncated on a shell_result is that earlier lines of the output were left out.
+	Truncated bool `json:"truncated,omitempty"`
 	// Cols and Rows carry a terminal_open's or a container_terminal's size.
 	Cols int `json:"cols,omitempty"`
 	Rows int `json:"rows,omitempty"`

@@ -27,7 +27,7 @@ func (s *Service) OpenContainerTerminal(ctx context.Context, in shelljob.Contain
 		return nil, err
 	}
 	return s.terminals.Open(ctx, job, size, func(ctx context.Context, job shelljob.Job, size shelljob.TerminalSize) (shelljob.TerminalStream, error) {
-		return s.shells.OpenContainerTerminal(ctx, job.RunnerID, job.ID, job.Container, size)
+		return s.shells.OpenContainerTerminal(ctx, job.RunnerID, job.ID, containerOf(job), size)
 	})
 }
 
@@ -84,8 +84,13 @@ func (s *Service) containerJob(ctx context.Context, in shelljob.Container) (shel
 	actor, _ := identity.ActorFromCtx(ctx)
 	return shelljob.Job{
 		ID: ids.New(), RunnerID: runnerID, MachineID: m.ID, RequesterID: actor.ID, CreatedAt: s.now().UTC(),
-		StackID: in.StackID, StackName: in.StackName, Container: in.Name,
+		StackID: in.StackID, StackName: in.StackName, Container: in.Name, StackSlug: in.StackSlug, Mask: in.Mask,
 	}, nil
+}
+
+// containerOf is the container a live job runs in.
+func containerOf(job shelljob.Job) shelljob.Container {
+	return shelljob.Container{StackID: job.StackID, StackName: job.StackName, StackSlug: job.StackSlug, Name: job.Container}
 }
 
 // mayHoldTerminal is the check a terminal's socket stays open under: its record's, and opening the stack for one inside

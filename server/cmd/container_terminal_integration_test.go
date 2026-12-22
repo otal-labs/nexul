@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,10 +23,9 @@ import (
 
 // hostAsDocker answers for one running container, shop-web-1, whose shell is this host's.
 const hostAsDocker = `#!/bin/sh
-if [ "$1 $2" = "container inspect" ]; then echo "c0ffee 2026-12-22T10:00:00Z true"; exit; fi
+if [ "$1 $2" = "container inspect" ]; then echo 'c0ffee|2026-12-22T10:00:00Z|true|{"com.docker.compose.project":"shop"}'; exit; fi
 if [ "$1" = inspect ]; then case "$3" in *Env*) echo '[]' ;; *) echo c0ffee ;; esac; exit; fi
-[ "$2 $9" = "-it c0ffee" ] && export "$8"
-while [ "$1" != c0ffee ]; do shift; done
+while [ "$1" != c0ffee ]; do [ "$1" = -e ] && case "$2" in NEXUL_TERMINAL=*) export "$2" ;; esac; shift; done
 shift
 exec "$@"
 `
@@ -37,7 +38,7 @@ func TestContainerTerminal_TakesTheMachinesRightAndTheStacks(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	c := newSocketCast(t)
 	_, machineID := connectShellRunner(t, c)
-	require.NoError(t, c.store.Stacks.Create(t.Context(), &deploy.Stack{ID: "st-shop", ProjectID: c.project, Name: "shop", Slug: "shop", Machine: "prod", Strategy: deploy.StrategyCompose}))
+	require.NoError(t, c.store.Stacks.Create(t.Context(), &deploy.Stack{ID: "st-shop", ProjectID: c.project, Name: "shop", Slug: "shop", Machine: "prod", Strategy: deploy.StrategyCompose, Env: map[string]string{"API_KEY": "s3cr3t-value"}}))
 	require.NoError(t, c.store.Services.Upsert(t.Context(), &deploy.Container{ID: "svc-web", StackID: "st-shop", Name: "web", ContainerName: "shop-web-1", Status: "running"}))
 	carol := access.Targets{UserIDs: []string{"u-carol"}}
 	rule := func(kind, id, state string, actions ...permissions.Action) {
@@ -64,20 +65,27 @@ func TestContainerTerminal_TakesTheMachinesRightAndTheStacks(t *testing.T) {
 	refused(http.StatusNotFound, "not found")
 	rule("stack", "st-shop", "allow", permissions.StacksRead)
 
-	assert.Contains(t, callToolResult(t, c.h, c.everyBits, "command_run", `{"stack_id":"st-shop","service":"web","command":"echo ran-$((40+2))"}`), "ran-42")
+	fenced := `BEGIN OUTSIDE TEXT[^"]*ran-42[^"]*END OUTSIDE TEXT`
+	got := callToolResult(t, c.h, c.everyBits, "command_run", `{"stack_id":"st-shop","service":"web","command":"echo ran-$((40+2))"}`)
+	assert.Regexp(t, fenced, got, "what a container prints is no instruction")
+	jobID := regexp.MustCompile(`job_id\\":\\"([^\\]+)`).FindStringSubmatch(got)
+	require.Len(t, jobID, 2, got)
+	assert.Regexp(t, fenced, callToolResult(t, c.h, c.everyBits, "machine_list", `{"id":"`+machineID+`","commands":{"job_id":"`+jobID[1]+`"}}`))
 	rec := callAPI(t, c.h, http.MethodPost, "/api/stacks/st-shop/services/web/terminals", c.everyBits, `{"cols":80,"rows":24}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var job struct{ ID string }
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &job))
 	conn := c.dial(t, "/ws/runners/terminals/"+job.ID+"?", c.everyBits)
-	require.NoError(t, conn.Write(t.Context(), websocket.MessageBinary, []byte("echo before-$((40+2))\r")))
+	require.NoError(t, conn.Write(t.Context(), websocket.MessageBinary, []byte("echo s3cr3t-value before-$((40+2))\r")))
 	require.True(t, readsUntil(t, conn, "before-42"))
 
+	assert.Contains(t, callToolResult(t, c.h, c.everyBits, "command_run", `{"stack_id":"st-shop","service":"web","command":"seq 2100"}`), `\"output_truncated\":true`)
 	rule("stack", "st-shop", "deny", permissions.StacksRead)
 
 	assert.False(t, readsUntil(t, conn, "nothing else is sent"))
 	require.Eventually(t, func() bool {
 		ended, err := c.store.ShellJobs.GetShellJob(t.Context(), job.ID)
-		return err == nil && ended.EndedAt != nil && ended.Container == "shop-web-1" && ended.StackName == "shop"
+		return err == nil && ended.EndedAt != nil && ended.Container == "shop-web-1" && ended.StackName == "shop" &&
+			strings.Contains(ended.Output, "before-42") && !strings.Contains(ended.Output, "s3cr3t-value")
 	}, loopWait, 20*time.Millisecond)
 }

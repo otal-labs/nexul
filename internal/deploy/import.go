@@ -374,6 +374,9 @@ func (s *Service) importStack(ctx context.Context, projectID, machineName, slugS
 			return nil, fmt.Errorf("create unmanaged stack %s: %w", slug, err)
 		}
 	}
+	// What is imported was found on this machine, whatever was left on another before.
+	foundHere := stack.ContainersMachine != ""
+	stack.ContainersMachine = ""
 	known, err := s.services.ListByStack(ctx, stack.ID)
 	if err != nil {
 		return nil, fmt.Errorf("list containers for stack %s: %w", slug, err)
@@ -398,7 +401,7 @@ func (s *Service) importStack(ctx context.Context, projectID, machineName, slugS
 			newly = append(newly, *c)
 		}
 	}
-	if len(newly) == 0 {
+	if len(newly) == 0 && !foundHere {
 		return stack, nil
 	}
 	stack.UpdatedAt = now

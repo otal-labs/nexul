@@ -382,3 +382,22 @@ func TestJob_TailForAgent(t *testing.T) {
 	assert.True(t, long.OutputTruncated)
 	assert.True(t, strings.HasSuffix(long.Output, "end"))
 }
+
+// TestQueue_SaysWhenItsRunnerSentOnlyTheEnd: an agent must not take the end of an output for all of it.
+func TestQueue_SaysWhenItsRunnerSentOnlyTheEnd(t *testing.T) {
+	store := &fakeStore{jobs: map[string]Job{}}
+	q := NewQueue(Config{Store: store, Event: func(Job) eventbus.OutboxEvent { return eventbus.OutboxEvent{} }, Runners: onlyTheEnd{}})
+	require.NoError(t, q.Add(t.Context(), Job{ID: "j1", RunnerID: "r1", Status: Queued, TimeoutSeconds: 60}))
+	q.Wait(t.Context(), "j1")
+	q.Drain()
+	assert.True(t, store.job("j1").OutputTruncated)
+}
+
+type onlyTheEnd struct{}
+
+func (onlyTheEnd) Start(_ context.Context, _ Job, _ Run, sink Sink) error {
+	sink.Done(End{Status: Succeeded, Truncated: true})
+	return nil
+}
+func (onlyTheEnd) Cancel(context.Context, string) error          { return nil }
+func (onlyTheEnd) StillAllowed(context.Context, Job) (End, bool) { return End{}, true }

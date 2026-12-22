@@ -2320,6 +2320,7 @@ type Stack struct {
 	ComposeFile               string
 	BuildMachine              string
 	RequireLogin              int64
+	ContainersMachine         string
 }
 
 type StackCheck struct {

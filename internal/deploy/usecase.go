@@ -953,6 +953,9 @@ func (s *Service) UpdateStack(ctx context.Context, stack Stack) (*Stack, error) 
 	}
 	stack.CreatedAt = existing.CreatedAt
 	stack.UpdatedAt = s.now().UTC()
+	if stack.ContainersMachine, err = s.containersMachine(ctx, existing, stack.Machine); err != nil {
+		return nil, err
+	}
 	evt := eventbus.OutboxEvent{
 		ID:      ids.New(),
 		Topic:   TopicStackUpdated,

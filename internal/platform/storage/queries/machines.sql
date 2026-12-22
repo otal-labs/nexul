@@ -23,6 +23,9 @@ UPDATE stacks SET machine = sqlc.arg(new_name) WHERE machine = sqlc.arg(old_name
 -- name: RenameBuildMachineInStacks :exec
 UPDATE stacks SET build_machine = sqlc.arg(new_name) WHERE build_machine = sqlc.arg(old_name);
 
+-- name: RenameContainersMachineInStacks :exec
+UPDATE stacks SET containers_machine = sqlc.arg(new_name) WHERE containers_machine = sqlc.arg(old_name);
+
 -- name: RenameMachineInDeploys :exec
 -- A stack whose last deploy was on another machine than its own has moved and not deployed there yet.
 UPDATE deploys SET target = sqlc.arg(new_name) WHERE target = sqlc.arg(old_name);

@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 
+	"github.com/otal-labs/nexul/internal/platform/containerlog"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -61,7 +63,26 @@ func (s *Service) runningIn(ctx context.Context, stackID, service string) (shell
 	if err != nil {
 		return shelljob.Container{}, err
 	}
-	return shelljob.Container{StackID: stack.ID, StackName: stack.Name, Machine: stack.Machine, Name: name}, nil
+	return containerIn(stack, name), nil
+}
+
+// containerIn is stack's container name for a runner, which checks by the slug that it is the stack's.
+func containerIn(stack *Stack, name string) shelljob.Container {
+	return shelljob.Container{
+		StackID: stack.ID, StackName: stack.Name, StackSlug: stack.Slug, Machine: stack.Machine, Name: name, Mask: terminalMask(stack.Env),
+	}
+}
+
+// terminalMask hides the stack's env values as its logs do, and a value of several lines as a terminal prints it.
+func terminalMask(env map[string]string) *strings.Replacer {
+	printed := make(map[string]string, len(env))
+	for name, value := range env {
+		printed[name] = value
+		if strings.Contains(value, "\n") {
+			printed[name+"\n"] = strings.ReplaceAll(strings.ReplaceAll(value, "\r\n", "\n"), "\n", "\r\n")
+		}
+	}
+	return containerlog.EnvMask(printed)
 }
 
 func (h *Handler) openTerminal(w http.ResponseWriter, r *http.Request) {

@@ -149,7 +149,7 @@ type JobRepo interface {
 type JobRunner interface {
 	// Online reports whether a runner on machine is connected.
 	Online(machine string) bool
-	RunInContainer(ctx context.Context, machine, container string, run shelljob.Run, sink shelljob.Sink) error
+	RunInContainer(ctx context.Context, in shelljob.Container, run shelljob.Run, sink shelljob.Sink) error
 	// StopRun asks the runner to stop the run; its end still arrives through the sink.
 	StopRun(ctx context.Context, runID string) error
 }
@@ -215,27 +215,47 @@ func (s *Service) ListJobs(ctx context.Context, stackID string) ([]*StackJob, er
 }
 
 // movedFrom is the machine a stack still runs on when it was moved to another and has not deployed there, else "". One
-// that Nexul never deployed runs where it was imported, and one whose old machine is no machine's name saw it renamed:
+// that Nexul never deployed runs where it was imported, which ContainersMachine keeps once it moved, and one whose old machine is no machine's name saw it renamed:
 // deploys from before they followed a rename name it as it was called then.
 func (s *Service) movedFrom(ctx context.Context, stack *Stack) (string, error) {
 	last, err := s.repo.LastHealthy(ctx, stack.ID)
-	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && (last == nil || last.Target == stack.Machine)) {
-		return "", nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 		return "", fmt.Errorf("last deploy of stack %s: %w", stack.ID, err)
 	}
-	if s.machines == nil {
-		return last.Target, nil
+	from := stack.ContainersMachine
+	if err == nil && last != nil {
+		from = last.Target
 	}
-	named, err := s.machines.Named(ctx, last.Target)
+	if from == "" || from == stack.Machine {
+		return "", nil
+	}
+	if s.machines == nil {
+		return from, nil
+	}
+	named, err := s.machines.Named(ctx, from)
 	if err != nil {
-		return "", fmt.Errorf("look for machine %s: %w", last.Target, err)
+		return "", fmt.Errorf("look for machine %s: %w", from, err)
 	}
 	if !named {
 		return "", nil
 	}
-	return last.Target, nil
+	return from, nil
+}
+
+// containersMachine is what a stack saved with machine keeps of where its containers are: the machine an import found them
+// on, from its first move until a deploy says where they are.
+func (s *Service) containersMachine(ctx context.Context, existing *Stack, machine string) (string, error) {
+	if existing.ContainersMachine != "" || existing.Machine == machine {
+		return existing.ContainersMachine, nil
+	}
+	containers, err := s.services.ListByStack(ctx, existing.ID)
+	if err != nil {
+		return "", fmt.Errorf("containers of stack %s: %w", existing.ID, err)
+	}
+	if !slices.ContainsFunc(containers, func(c *Container) bool { return c.ContainerName != "" }) {
+		return "", nil
+	}
+	return existing.Machine, nil
 }
 
 // ListJobRuns pages a stack's runs newest first, one job's when jobID is set; a deleted job's runs stay listed.

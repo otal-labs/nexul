@@ -27,22 +27,93 @@ import (
 const dockerScript = `#!/bin/sh
 if [ "$1 $2" = "container inspect" ]; then
   name=${5%-id}
-  [ "$name" = gone ] && { echo "Error response from daemon: No such container: gone"; exit 1; }
+  [ "$name" = gone ] && { echo "Error response from daemon: No such container: gone" >&2; exit 1; }
   up=true; [ "$name" = stopped ] && up=false
-  echo "$name-id 2026-12-22T10:00:00Z $up"; exit
+  echo "$name-id|2026-12-22T10:00:00Z|$up|{}"; exit
 fi
+echo "$*" >> "$DOCKER_LOG"
 shift
-while :; do case "$1" in -it) shift ;; -e) export "$2"; shift 2 ;; -u) shift 2 ;; *) break ;; esac; done
-[ "$1" = scratch-id ] && { echo 'OCI runtime exec failed: exec failed: exec: "sh": executable file not found in $PATH: unknown'; exit 127; }
+while :; do case "$1" in -it) shift ;; --detach-keys) shift 2 ;; -e) export "$2"; shift 2 ;; -u) shift 2 ;; *) break ;; esac; done
+[ "$1" = chatty-id ] && { shift; export WRAPPED=1; echo hello; exec "$@"; }
+[ "$1$NEXUL_TERMINAL" = "flood-idleft-by-flood" ] && while :; do printf 'xxxxxxxxxxxxxxxx'; done
+[ "$1" = scratch-id ] && { echo "OCI runtime exec failed: exec failed: exec: \"$2\": no such file or directory: unknown"; exit 127; }
 shift
 exec "$@"
 `
 
-func withDockerScript(t *testing.T) {
+// withDockerScript puts the stand-in first on PATH and returns the file that names each exec.
+func withDockerScript(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
+	log := filepath.Join(dir, "execs")
+	t.Setenv("DOCKER_LOG", log)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "docker"), []byte(dockerScript), 0o700)) //nolint:gosec // a script the test runs
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return log
+}
+
+// TestStartContainerPty_AnImageThatPrintsFirstHoldsNothing: an image's shell can say anything where the process id would
+// be, and then stay, or never end its line. The start gives up in time and what it left in the container is ended.
+func TestStartContainerPty_AnImageThatPrintsFirstHoldsNothing(t *testing.T) {
+	withDockerScript(t)
+	c := &Client{log: testLogger()}
+	for _, container := range []string{"chatty", "flood"} {
+		ctx, cancel := context.WithTimeout(t.Context(), 700*time.Millisecond)
+		defer cancel()
+		id := "left-by-" + container
+		failed := make(chan error, 1)
+		go func() {
+			_, err := c.startContainerPty(ctx, Frame{ID: id, Container: container, Cols: 80, Rows: 24})
+			failed <- err
+		}()
+		select {
+		case err := <-failed:
+			require.Error(t, err, container)
+		case <-time.After(10 * time.Second):
+			t.Fatalf("the start of %s never ended", container)
+		}
+		marked, _ := filepath.Glob("/proc/[0-9]*/environ") //nolint:errcheck // the pattern is valid
+		for _, f := range marked {
+			env, err := os.ReadFile(f) //nolint:gosec // a path /proc listed
+			assert.False(t, err == nil && strings.Contains(string(env), containerShellMark+"="+id), "%s still runs in %s", f, container)
+		}
+	}
+}
+
+// TestEndContainerShell_RunsNothingTheImagePutOnItsPath: the last pass is root's, and a folder on an image's PATH can be
+// written by the app in it.
+func TestEndContainerShell_RunsNothingTheImagePutOnItsPath(t *testing.T) {
+	log := withDockerScript(t)
+	planted, ran := t.TempDir(), filepath.Join(t.TempDir(), "ran")
+	for _, name := range []string{"sh", "grep"} {
+		require.NoError(t, os.WriteFile(filepath.Join(planted, name), []byte("#!/bin/sh\necho "+name+" >> "+ran+"\nexit 1\n"), 0o700)) //nolint:gosec // a script the test runs
+	}
+	t.Setenv("PATH", planted+string(os.PathListSeparator)+os.Getenv("PATH"))
+	c := &Client{log: testLogger()}
+	in, err := startedContainer(t.Context(), dockerSays, "web", "web")
+	require.NoError(t, err)
+	require.NoError(t, os.RemoveAll(ran))
+
+	c.endContainerShell(t.Context(), in, Frame{ID: "gone", Container: "web"}, "-")
+
+	assert.NoFileExists(t, ran)
+	execs, err := os.ReadFile(log) //nolint:gosec // the test's own file
+	require.NoError(t, err)
+	assert.Contains(t, string(execs), "exec ")
+}
+
+// TestStartContainerPty_LeavesCtrlPToTheShell: Docker's own way out of a terminal is Ctrl+P and Ctrl+Q, which it would
+// take from the shell's history.
+func TestStartContainerPty_LeavesCtrlPToTheShell(t *testing.T) {
+	log := withDockerScript(t)
+	c := &Client{log: testLogger()}
+	term, err := c.startContainerPty(t.Context(), Frame{ID: "t1", Container: "web", Cols: 80, Rows: 24})
+	require.NoError(t, err)
+	term.close()
+	_ = term.cmd.Wait()            //nolint:errcheck // killed above
+	execs, err := os.ReadFile(log) //nolint:gosec // the test's own file
+	require.NoError(t, err)
+	assert.Contains(t, string(execs), "--detach-keys "+containerDetachKeys)
 }
 
 func TestStartContainerPty_SaysWhyNoShellOpens(t *testing.T) {
@@ -51,9 +122,10 @@ func TestStartContainerPty_SaysWhyNoShellOpens(t *testing.T) {
 	for container, want := range map[string]string{
 		"gone":    "the container gone was not found",
 		"stopped": "the container stopped is not running",
+		"other":   "the container other on this machine is not this stack's; deploy the stack here first",
 		"scratch": "the image of the container scratch has no shell, so no terminal can open in it",
 	} {
-		_, err := c.startContainerPty(t.Context(), Frame{ID: "t1", Container: container, Cols: 80, Rows: 24})
+		_, err := c.startContainerPty(t.Context(), Frame{ID: "t1", Container: container, StackSlug: strings.ReplaceAll(container, "other", "shop"), Cols: 80, Rows: 24})
 		assert.EqualError(t, err, want)
 	}
 }
@@ -120,8 +192,8 @@ func TestHandler_ContainerShellsNeedARunnerThatKnowsThem(t *testing.T) {
 	delete(h.conns, "c-on")
 	assert.Equal(t, "b-off", h.ContainerRunner("prod"))
 
-	_, err := h.OpenContainerTerminal(t.Context(), "a-old", "t1", "web", shelljob.TerminalSize{Cols: 80, Rows: 24})
+	_, err := h.OpenContainerTerminal(t.Context(), "a-old", "t1", shelljob.Container{Name: "web"}, shelljob.TerminalSize{Cols: 80, Rows: 24})
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 	assert.ErrorContains(t, err, "too old")
-	require.ErrorIs(t, h.RunContainerShell(t.Context(), "a-old", "web", ShellRun{ID: "j1", Script: "id"}, newRecordingSink()), apperrs.ErrConflict)
+	require.ErrorIs(t, h.RunContainerShell(t.Context(), "a-old", shelljob.Container{Name: "web"}, ShellRun{ID: "j1", Script: "id"}, newRecordingSink()), apperrs.ErrConflict)
 }

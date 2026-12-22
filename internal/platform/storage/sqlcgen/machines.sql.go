@@ -249,6 +249,20 @@ func (q *Queries) RenameBuildMachineInStacks(ctx context.Context, arg RenameBuil
 	return err
 }
 
+const renameContainersMachineInStacks = `-- name: RenameContainersMachineInStacks :exec
+UPDATE stacks SET containers_machine = ?1 WHERE containers_machine = ?2
+`
+
+type RenameContainersMachineInStacksParams struct {
+	NewName string
+	OldName string
+}
+
+func (q *Queries) RenameContainersMachineInStacks(ctx context.Context, arg RenameContainersMachineInStacksParams) error {
+	_, err := q.db.ExecContext(ctx, renameContainersMachineInStacks, arg.NewName, arg.OldName)
+	return err
+}
+
 const renameMachine = `-- name: RenameMachine :execrows
 UPDATE machines SET name = ? WHERE id = ?
 `
