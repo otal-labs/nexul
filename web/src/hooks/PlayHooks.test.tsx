@@ -45,6 +45,7 @@ const savePlayInput = (overrides: Partial<SavePlayFormData> = {}): SavePlayFormD
   repository: "app",
   needs: [],
   toolset: "full",
+  writes_memories: false,
   inputs: [],
   ...overrides,
 });
@@ -90,6 +91,7 @@ describe("useCreatePlay", () => {
       repository: "app",
       needs: [],
       toolset: "tickets_docs",
+      writes_memories: false,
       inputs: [
         { name: "env", type: "choice", required: true, default: "", options: ["staging", "prod"] },
         { name: "branch", type: "text", required: false, default: "main", options: [] },

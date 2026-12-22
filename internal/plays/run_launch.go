@@ -223,7 +223,17 @@ func (r *Runner) runBlocks(ctx context.Context, play *Play, trail *Trail, tgt ta
 	links = append(links, stackBlocks(trail, tgt)...)
 	links = append(links, wakeBlocks(tgt)...)
 	links = append(links, ticketTextBlocks(play, trail, tgt)...)
+	links = append(links, memoryBlocks(play)...)
 	return append(links, inputsBlocks(play.Inputs, trail.Inputs)...), nil
+}
+
+// memoryBlocks tells a run that may only propose a memory so, since the standing rules ask every run to save what it learns.
+func memoryBlocks(play *Play) []string {
+	if play.Toolset != mcptool.ToolsetTicketsDocs || play.WritesMemories {
+		return nil
+	}
+	return []string{"This run may not create, change or delete memories. To keep a durable fact, propose it for a person to accept: " +
+		"`memory_create` with `proposed_from_ticket` naming the ticket it comes from."}
 }
 
 // insertTrail writes the run's trail; a queued run whose computer filled up since placement counted it is refused as full,
@@ -239,6 +249,7 @@ func (r *Runner) insertTrail(ctx context.Context, play *Play, trail *Trail, choi
 		}
 	}()
 	trail.Toolset = cmp.Or(play.Toolset, mcptool.ToolsetFull)
+	trail.WritesMemories = play.WritesMemories
 	trail.HeldTo = eventbus.HeldTo(ctx)
 	err = r.trails.CreateTrail(ctx, trail)
 	if errors.Is(err, ErrComputerFull) {
@@ -1095,8 +1106,9 @@ func (r *Runner) start(ctx context.Context, o *trailObserver, req agent.TurnRequ
 	trail := o.trail
 	r.narrowLook(trail.ID)
 	// Every turn of a run, its first and each answer or follow, is held to the ask-first tools it started under, and a
-	// token minted for it records the run (ADR 0257).
-	runCtx, cancel := context.WithCancelCause(identity.WithTrail(eventbus.WithHeldTo(context.WithoutCancel(ctx), trail.HeldTo), trail.ID))
+	// token minted for it records the run (ADR 0257) and whether it may write memories (ADR 0340).
+	runCtx, cancel := context.WithCancelCause(identity.WithMemoryWrites(
+		identity.WithTrail(eventbus.WithHeldTo(context.WithoutCancel(ctx), trail.HeldTo), trail.ID), trail.WritesMemories))
 	o.r, o.ctx, o.cancel = r, context.WithoutCancel(runCtx), cancel
 	if !o.reopened {
 		o.priorThread = trail.HarnessSessionID

@@ -17,6 +17,8 @@ type Actor struct {
 	Grant string
 	// Toolset is the narrowed MCP toolset a run's token is held to (ADR 0228); "" serves every tool.
 	Toolset string
+	// WritesMemories lets a run held to a narrowed Toolset write memories; without it such a run only proposes them (ADR 0340).
+	WritesMemories bool
 	// Projects hold a project-scoped token's request to these projects, refusing it everything outside them (ADR 0249);
 	// empty for every other request.
 	Projects []string
@@ -145,4 +147,17 @@ func WithTrail(ctx context.Context, trailID string) context.Context {
 func Trail(ctx context.Context) string {
 	id, _ := ctx.Value(trailKey{}).(string)
 	return id
+}
+
+type memoryWritesKey struct{}
+
+// WithMemoryWrites says whether the play run ctx works for may write memories, for the token minted for it (ADR 0340).
+func WithMemoryWrites(ctx context.Context, allowed bool) context.Context {
+	return context.WithValue(ctx, memoryWritesKey{}, allowed)
+}
+
+// MemoryWrites returns what WithMemoryWrites said, false outside a run.
+func MemoryWrites(ctx context.Context) bool {
+	allowed, _ := ctx.Value(memoryWritesKey{}).(bool)
+	return allowed
 }

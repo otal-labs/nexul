@@ -118,7 +118,7 @@ Open **Agent** in the sidebar. It has one tab per play type: **Ticket plays**, *
 - **Button shows in**, the one board stage a ticket play shows in.
 - **Works in**, the project repository its runs use: **App repository**, or **Tests repository** for a project that keeps its tests in a separate one. A project without one runs it in the app's. A run an automation starts from a git event works in that event's repository instead. See [Choose where turns run](/docs/guide/paired-computers/#choose-where-turns-run).
 - **Needs**, the [labels](/docs/guide/paired-computers/#choose-where-turns-run) a computer must have to take its runs, such as `gpu` or `windows-vm`. Type one and press Enter; the box suggests the labels on your computers. A run, pressed or automatic, goes to the first computer in its person's order that has every one, and a computer missing one is passed over with "laptop doesn't have gpu". With none, any computer can take it. Saving a play lets its waiting runs try again at once.
-- **Nexul tools**, the Nexul MCP tools its runs get: **Every tool**, **Read only** (anything it can read, and no changes in Nexul), or **Tickets and docs** (changes to tickets, docs, memories and messages, pull request reviews, and reads of projects, pull requests and the run's own account). A run of a narrowed play reaches Nexul on a token of its own, which lists and allows only those tools, works nowhere but Nexul's MCP server, and is revoked when the run ends or when Nexul restarts. Its agent's requests carry about a quarter of the tool definitions. Neither narrowed set hands out a credential such as a bot's webhook URL, and an @Agent in a message the run posts starts no turn. Nothing a narrowed run changes starts an [auto play](#auto-plays): a ticket it files, moves or assigns shows a **didn't run** line for each auto play that would have run, so a narrowed run never hands its work to a play with more tools. The computer's T3 Code needs its newer orchestrator and a Claude or Codex provider for this; an older one refuses the run with that reason. Your own permissions still apply on top.
+- **Nexul tools**, the Nexul MCP tools its runs get: **Every tool**, **Read only** (anything it can read, and no changes in Nexul), or **Tickets and docs** (changes to tickets, docs and messages, memory proposals, pull request reviews, and reads of projects, pull requests and the run's own account). With **Tickets and docs**, **Writes memories** decides whether its runs may also create, change and delete [memories](/docs/guide/memories/#proposed-memories) or only propose them for a person to accept; it is off for a new play, and on for a play you made before the switch existed. Of the built-in plays, Interview, Draft interview, Audit and Decisions check have it on; the others can only propose, also where you had changed one to write memories, so turn it on for those once. A run keeps what its play said when it started. A run of a narrowed play reaches Nexul on a token of its own, which lists and allows only those tools, works nowhere but Nexul's MCP server, and is revoked when the run ends or when Nexul restarts. Its agent's requests carry about a quarter of the tool definitions. Neither narrowed set hands out a credential such as a bot's webhook URL, and an @Agent in a message the run posts starts no turn. Nothing a narrowed run changes starts an [auto play](#auto-plays): a ticket it files, moves or assigns shows a **didn't run** line for each auto play that would have run, so a narrowed run never hands its work to a play with more tools. The computer's T3 Code needs its newer orchestrator and a Claude or Codex provider for this; an older one refuses the run with that reason. Your own permissions still apply on top.
 
   This limits Nexul's tools only. The run's shell, files and git work as before. Its changes in Nexul start no auto play, but an [automation](/docs/guide/automations/) listening for them still runs. The computer's own Nexul token, which serves every tool, sits in plain text in its provider's config (`~/.claude.json`, `~/.codex/config.toml`), where an agent with a shell on that computer can read it. So a narrowed play keeps an ordinary run to its job and its requests small; it is not a lock against a run determined to get around it.
 - **Description**, shown as the button's tooltip.
@@ -291,7 +291,7 @@ A ticket's text may come from outside your team, such as a synced GitHub issue, 
 - record a test result with `ticket_test_report`, and a pass moves the ticket to done;
 - delete tickets, or file new ones;
 - write docs, runbooks and published pages included;
-- create a memory, which every later agent in the project reads;
+- propose a memory, which no agent reads until a person accepts it;
 - post a message to any conversation it can see.
 
 Weigh those before you switch its auto play on, and run it as a person whose permissions you're happy for it to use: it can do no more than they can.
@@ -315,7 +315,7 @@ A ticket's text or a pull request may come from outside your team. The ticket's 
 
 - record a test result with `ticket_test_report`, and a pass moves the ticket to done;
 - delete tickets, file new ones, or change a ticket's fields;
-- write docs and memories, or attach files;
+- write docs, propose memories, or attach files;
 - post a message to any conversation it can see.
 
 ## Split a goal
@@ -336,7 +336,7 @@ A goal's text may come from outside your team. It reaches the run marked as text
 - change the goal, or any ticket's status, developer, tester or project;
 - record a test result with `ticket_test_report`, and a pass moves the ticket to done;
 - file top-level tickets, set blockers on tickets outside the goal, or delete tickets;
-- write docs and memories, or attach files;
+- write docs, propose memories, or attach files;
 - post a message to any conversation it can see.
 
 It doesn't yet start runs on the pieces in blocked-by order, or show each piece's run state on the goal.
@@ -362,7 +362,7 @@ Test names, failure messages, a ticket's text and a pull request can come from o
 
 - record a test result with `ticket_test_report`, and a pass moves the ticket to done;
 - delete tickets or change a ticket's fields;
-- write docs and memories, or attach files;
+- write docs, propose memories, or attach files;
 - post a message to any conversation it can see.
 
 No agent has run it yet: it was built without a paired computer, so its prompt, its toolset and its refusals are checked by tests, not by a real run. It doesn't classify failures or flaky tests, score its confidence, or start by itself when CI fails.
@@ -386,7 +386,7 @@ The [phone app](/docs/guide/phone-app/) runs and follows plays too.
 
 ## History
 
-A play keeps the last ten versions of its instructions, and **History** in the play page's ⋯ menu shows them. Each version is compared word by word with the one before it, with a list of versions on the right. An unedited built-in play reads **Built-in default**. Changes to its label, description, enabled switch, stage, excluded projects, **Works in** and **Nexul tools** sit in the same list as single lines ("Enabled On → Off"); they show what happened and can't be picked.
+A play keeps the last ten versions of its instructions, and **History** in the play page's ⋯ menu shows them. Each version is compared word by word with the one before it, with a list of versions on the right. An unedited built-in play reads **Built-in default**. Changes to its label, description, enabled switch, stage, excluded projects, **Works in**, **Nexul tools** and **Writes memories** sit in the same list as single lines ("Enabled On → Off"); they show what happened and can't be picked.
 
 **Restore** on an older version saves its text again as the newest, so nothing in the history is lost. It takes `plays:write`; anyone who can read the play can open its history.
 

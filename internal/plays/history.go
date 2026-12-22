@@ -31,6 +31,7 @@ const (
 	ChangedNeeds         = "needs"
 	ChangedToolset       = "toolset"
 	ChangedInputs        = "inputs"
+	ChangedMemories      = "writes_memories"
 )
 
 // Actor kinds of a Change: a person, a person's agent over MCP, or an automation.
@@ -167,6 +168,7 @@ func revision(ctx context.Context, before, after *Play, restoredFrom int) Revisi
 	add(ChangedRepository, string(before.Repository), string(after.Repository))
 	add(ChangedNeeds, strings.Join(before.Needs, ","), strings.Join(after.Needs, ","))
 	add(ChangedToolset, string(before.Toolset), string(after.Toolset))
+	add(ChangedMemories, strconv.FormatBool(before.WritesMemories), strconv.FormatBool(after.WritesMemories))
 	add(ChangedInputs, inputsText(before.Inputs), inputsText(after.Inputs))
 	return rev
 }

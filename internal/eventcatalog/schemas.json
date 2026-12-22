@@ -9058,6 +9058,9 @@
           "read_only",
           "tickets_docs"
         ]
+      },
+      "writes_memories": {
+        "type": "boolean"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -9089,6 +9092,9 @@
           "read_only",
           "tickets_docs"
         ]
+      },
+      "writes_memories": {
+        "type": "boolean"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -9157,6 +9163,9 @@
               "read_only",
               "tickets_docs"
             ]
+          },
+          "writes_memories": {
+            "type": "boolean"
           },
           "inputs": {
             "type": "array",
@@ -9227,6 +9236,7 @@
           "repository",
           "needs",
           "toolset",
+          "writes_memories",
           "inputs",
           "builtin_key",
           "created_by",
@@ -10192,6 +10202,9 @@
               "tickets_docs"
             ]
           },
+          "writes_memories": {
+            "type": "boolean"
+          },
           "inputs": {
             "type": "array",
             "items": {
@@ -10261,6 +10274,7 @@
           "repository",
           "needs",
           "toolset",
+          "writes_memories",
           "inputs",
           "builtin_key",
           "created_by",

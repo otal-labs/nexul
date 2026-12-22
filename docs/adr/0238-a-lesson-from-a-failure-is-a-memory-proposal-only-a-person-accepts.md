@@ -54,8 +54,8 @@ only when a person accepts it.
 
 What this does not stop: a run with the full toolset and `memories:write` can still call plain `memory_create` or
 `memory_update`, always included too, as it could before. The proposal flow steers an honest run toward a person's
-accept; it is not a control against a hostile log line read by such a run. Refusing plain memory writes to narrowed runs
-whose play has not opted in is NEXUL-270, which amends ADR 0228.
+accept; it is not a control against a hostile log line read by such a run. A run on a narrowed
+toolset is refused plain memory writes unless its play opts in (ADR 0340).
 
 The MCP text budget rises by 231 characters for the two `memory_create` fields, after cutting a sentence the `kind`
 field already said.

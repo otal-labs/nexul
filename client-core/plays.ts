@@ -78,7 +78,7 @@ export const PLAY_TOOLSET_LABELS: Record<PlayToolset, string> = {
 export const PLAY_TOOLSET_HINTS: Record<PlayToolset, string> = {
   full: "Its runs get every Nexul tool",
   read_only: "Its runs read anything and change nothing in Nexul",
-  tickets_docs: "Its runs change tickets, docs, memories and messages and post pull request reviews; they read projects and pull requests",
+  tickets_docs: "Its runs change tickets, docs and messages, propose memories and post pull request reviews; they read projects and pull requests",
 };
 
 export const OWN_TOKEN_LINE = "On a token of its own, revoked when the run ends";

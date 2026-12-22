@@ -245,7 +245,8 @@ func attachIdentity(next http.Handler, overMCP bool) http.Handler {
 		if u := auth.UserFromCtx(r.Context()); u != nil && u.ID != auth.SetupUserID {
 			r = r.WithContext(identity.WithActor(r.Context(), identity.Actor{
 				ID: u.ID, Viewer: auth.ViewerFromCtx(r.Context()), Grant: auth.GrantFromCtx(r.Context()), Toolset: string(auth.ToolsetFromCtx(r.Context())),
-				Session: auth.SessionFromCtx(r.Context()) != nil, MCP: overMCP, Projects: auth.ProjectsFromCtx(r.Context()),
+				WritesMemories: auth.WritesMemoriesFromCtx(r.Context()),
+				Session:        auth.SessionFromCtx(r.Context()) != nil, MCP: overMCP, Projects: auth.ProjectsFromCtx(r.Context()),
 				Run: auth.ViaFromCtx(r.Context()).Kind == "run",
 			}))
 		}

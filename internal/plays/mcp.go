@@ -25,6 +25,7 @@ type playResult struct {
 	Repository         Repository      `json:"repository"`
 	Needs              []string        `json:"needs"`
 	Toolset            mcptool.Toolset `json:"toolset"`
+	WritesMemories     bool            `json:"writes_memories"`
 	Inputs             []Input         `json:"inputs,omitzero"`
 	// CanRun is set on a listed play only: whether the caller may run it, from its own rules and their roles.
 	CanRun *bool `json:"can_run,omitempty"`
@@ -51,7 +52,7 @@ func toPlayResult(p *Play) playResult {
 	return playResult{
 		ID: p.ID, WorkspaceID: p.WorkspaceID, Label: p.Label, Type: p.Type, Description: p.Description,
 		Instructions: p.Instructions, Enabled: p.Enabled, ShowWhenStage: p.ShowWhenStage, ExcludedProjectIDs: p.ExcludedProjectIDs,
-		Repository: p.Repository, Needs: p.Needs, Toolset: p.Toolset, Inputs: p.Inputs,
+		Repository: p.Repository, Needs: p.Needs, Toolset: p.Toolset, WritesMemories: p.WritesMemories, Inputs: p.Inputs,
 	}
 }
 
@@ -73,10 +74,11 @@ type playCreateIn struct {
 	Instructions       string          `json:"instructions,omitempty" jsonschema:"Base instructions for every run, as markdown."`
 	Enabled            bool            `json:"enabled,omitempty" jsonschema:"Shows the play and lets it run. Defaults to false."`
 	ShowWhenStage      Stage           `json:"show_when_stage,omitempty" jsonschema:"Required for a ticket play, refused for any other: the board stage (backlog, progress, review, testing, or done) whose tickets show the button."`
-	ExcludedProjectIDs []string        `json:"excluded_project_ids,omitempty" jsonschema:"Ids of projects where the play never shows, from project_list."`
+	ExcludedProjectIDs []string        `json:"excluded_project_ids,omitempty" jsonschema:"Ids of projects where the play never shows."`
 	Repository         Repository      `json:"repository,omitempty" enum:"app,tests" jsonschema:"Which project repository runs work on; app by default."`
-	Needs              []string        `json:"needs,omitempty" jsonschema:"Labels a computer needs to take its runs."`
+	Needs              []string        `json:"needs,omitempty" jsonschema:"Labels a computer needs to run it."`
 	Toolset            mcptool.Toolset `json:"toolset,omitempty" enum:"full,read_only,tickets_docs" jsonschema:"The MCP tools its runs get; full by default."`
+	WritesMemories     bool            `json:"writes_memories,omitempty" jsonschema:"Lets tickets_docs runs write memories, not just propose."`
 	Inputs             []Input         `json:"inputs,omitempty" jsonschema:"What a run takes."`
 }
 
@@ -84,14 +86,15 @@ type playUpdateIn struct {
 	WorkspaceID        string             `json:"workspace_id" jsonschema:"The workspace's id, from workspace_list."`
 	ID                 string             `json:"id" jsonschema:"The play's id, from play_list."`
 	Label              *string            `json:"label,omitempty" jsonschema:"New button text, unique in the workspace ignoring case."`
-	Description        *string            `json:"description,omitempty" jsonschema:"New one-line description; an empty string clears it."`
-	Instructions       *string            `json:"instructions,omitempty" jsonschema:"New base instructions as markdown, replacing the old ones whole."`
+	Description        *string            `json:"description,omitempty" jsonschema:"New one-line description; empty clears it."`
+	Instructions       *string            `json:"instructions,omitempty" jsonschema:"New base instructions as markdown, replacing the old."`
 	Enabled            *bool              `json:"enabled,omitempty" jsonschema:"true shows the play and lets it run, false hides it."`
 	ShowWhenStage      *Stage             `json:"show_when_stage,omitempty" jsonschema:"Ticket plays only: the board stage (backlog, progress, review, testing, or done) whose tickets show the button."`
-	ExcludedProjectIDs *[]string          `json:"excluded_project_ids,omitempty" jsonschema:"Ids of projects where the play never shows, replacing the whole list; an empty list clears it."`
+	ExcludedProjectIDs *[]string          `json:"excluded_project_ids,omitempty" jsonschema:"Projects where the play never shows, replacing the list; [] clears it."`
 	Repository         Repository         `json:"repository,omitempty" enum:"app,tests" jsonschema:"Which project repository runs work on."`
 	Needs              *[]string          `json:"needs,omitempty" jsonschema:"Replaces the labels a computer needs to run it."`
 	Toolset            mcptool.Toolset    `json:"toolset,omitempty" enum:"full,read_only,tickets_docs" jsonschema:"The MCP tools its runs get."`
+	WritesMemories     *bool              `json:"writes_memories,omitempty" jsonschema:"As in play_create."`
 	Inputs             *[]Input           `json:"inputs,omitempty" jsonschema:"Replaces its inputs; [] clears them."`
 	AddAutoPlays       []autoPlayIn       `json:"add_auto_plays,omitempty" jsonschema:"Auto plays to add, each starting the play by itself when its moment matches. A new one starts switched off; turn it on with update_auto_plays."`
 	UpdateAutoPlays    []autoPlayChangeIn `json:"update_auto_plays,omitempty" jsonschema:"Changes by auto play id, from play_list; only the fields passed change."`
@@ -102,7 +105,7 @@ type playUpdateIn struct {
 }
 
 func (in playUpdateIn) changesPlay() bool {
-	return in.Label != nil || in.Description != nil || in.Instructions != nil || in.Enabled != nil || in.ShowWhenStage != nil || in.ExcludedProjectIDs != nil || in.Repository != "" || in.Needs != nil || in.Toolset != "" || in.Inputs != nil || len(in.Edits) > 0
+	return in.Label != nil || in.Description != nil || in.Instructions != nil || in.Enabled != nil || in.ShowWhenStage != nil || in.ExcludedProjectIDs != nil || in.Repository != "" || in.Needs != nil || in.Toolset != "" || in.WritesMemories != nil || in.Inputs != nil || len(in.Edits) > 0
 }
 
 type playDeleteIn struct {
@@ -156,7 +159,7 @@ func MCPTools(s *Service) []mcptool.Tool {
 				p, err := s.Create(WithViaMCP(ctx), in.WorkspaceID, CreateInput{
 					Label: in.Label, Type: in.Type, Description: in.Description, Instructions: in.Instructions,
 					Enabled: in.Enabled, ShowWhenStage: optionalStage(in.ShowWhenStage), ExcludedProjectIDs: in.ExcludedProjectIDs,
-					Repository: in.Repository, Needs: in.Needs, Toolset: in.Toolset, Inputs: in.Inputs,
+					Repository: in.Repository, Needs: in.Needs, Toolset: in.Toolset, WritesMemories: in.WritesMemories, Inputs: in.Inputs,
 				})
 				if err != nil {
 					return nil, err
@@ -170,8 +173,8 @@ func MCPTools(s *Service) []mcptool.Tool {
 				"Returns the play, with its auto plays when they changed. A new label still applies when automations "+
 				"call the play by its old one with runPlay; warnings then names them, since they fail until their code "+
 				"changes. Needs plays:write for its fields, autoplays:write to add or change auto plays, and "+
-				"autoplays:delete to remove them. The decisions check is switched on or off through its play's auto "+
-				"play, with update_auto_plays and enabled. revert_to_version restores a version, listed by play_list.",
+				"autoplays:delete to remove them. revert_to_version restores a version, listed by "+
+				"play_list.",
 			mcptool.Hints{Idempotent: true, Local: true},
 			func(ctx context.Context, in playUpdateIn) (any, error) {
 				return updatePlay(ctx, s, in)
@@ -363,7 +366,7 @@ func attachAutoPlays(ctx context.Context, s *Service, workspaceID string, page [
 func overlayPlay(p *Play, in playUpdateIn) UpdateInput {
 	out := UpdateInput{
 		Label: p.Label, Description: p.Description, Instructions: p.Instructions, Enabled: p.Enabled,
-		ShowWhenStage: p.ShowWhenStage, ExcludedProjectIDs: p.ExcludedProjectIDs, Repository: in.Repository, Needs: in.Needs, Toolset: in.Toolset, Inputs: in.Inputs,
+		ShowWhenStage: p.ShowWhenStage, ExcludedProjectIDs: p.ExcludedProjectIDs, Repository: in.Repository, Needs: in.Needs, Toolset: in.Toolset, WritesMemories: in.WritesMemories, Inputs: in.Inputs,
 	}
 	if in.Label != nil {
 		out.Label = *in.Label

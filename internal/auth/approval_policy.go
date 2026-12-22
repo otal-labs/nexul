@@ -194,10 +194,10 @@ var toolRules = map[string]ToolRule{
 	"computer_mcp_token_create": {Class: Refused, Why: "returns a token."},
 	"computer_mcp_token_delete": {Class: Plain},
 	"play_create":               {Class: Plain},
-	"play_update": {Class: Mapped, Why: "instructions, toolset and auto plays decide what later runs do, unasked.",
+	"play_update": {Class: Mapped, Why: "instructions, toolset, writing memories and auto plays decide what later runs do, unasked.",
 		StandsFor: func(a CallArgs) []string {
 			// A dry run saves and starts nothing, whatever else it names (ADR 0252).
-			return when(!a.is("dry_run", "true") && a.given("instructions", "edits", "revert_to_version", "toolset", "add_auto_plays", "update_auto_plays"), "play_run")
+			return when(!a.is("dry_run", "true") && a.given("instructions", "edits", "revert_to_version", "toolset", "writes_memories", "add_auto_plays", "update_auto_plays"), "play_run")
 		}},
 	"play_delete": {Class: Plain},
 	"play_run":    {Class: Always, Why: "starts an agent with the instructions the caller writes."},

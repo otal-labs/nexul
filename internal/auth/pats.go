@@ -91,7 +91,7 @@ func splitHeld(list []string) (tools, projects []string) {
 // 0228); it expires at expires, and the run revokes it sooner when it ends. It asks before every tool any of userID's
 // tokens asks before, and before every tool the call that set the run off was held to, which ctx carries (ADR 0236); it
 // is held to the projects that call's token was held to too (ADR 0249). It records computerID and the play run ctx
-// names, so the run's calls are audited as its own (ADR 0257).
+// names, so the run's calls are audited as its own (ADR 0257), and whether that run may write memories (ADR 0340).
 func (s *Service) MintRunPAT(ctx context.Context, userID, name, computerID string, expires time.Time, toolset mcptool.Toolset) (string, *PersonalAccessToken, error) {
 	if toolset != "" && !toolset.Valid() {
 		return "", nil, fmt.Errorf("%w: unknown toolset %q", apperrs.ErrInvalid, toolset)
@@ -103,7 +103,7 @@ func (s *Service) MintRunPAT(ctx context.Context, userID, name, computerID strin
 	_, projects := splitHeld(eventbus.HeldTo(ctx))
 	slices.Sort(projects)
 	return s.mintPAT(ctx, PersonalAccessToken{UserID: userID, Name: name, ExpiresAt: &expires, AskTools: ask, Toolset: toolset,
-		ProjectIDs: slices.Compact(projects), RunComputerID: computerID, RunTrailID: identity.Trail(ctx)})
+		ProjectIDs: slices.Compact(projects), RunComputerID: computerID, RunTrailID: identity.Trail(ctx), WritesMemories: identity.MemoryWrites(ctx)})
 }
 
 // RunAskTools is the ask-first list a run token of userID is minted with: every list of theirs but a run token's own,
@@ -214,7 +214,7 @@ func (s *Service) RevokeComputerPAT(ctx context.Context, userID, computerID stri
 
 func tokenEvent(topic string, p PersonalAccessToken) eventbus.OutboxEvent {
 	return eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: TokenChangedEvent{
-		TokenID: p.ID, UserID: p.UserID, Name: p.Name, ComputerID: p.ComputerID, Toolset: p.Toolset,
+		TokenID: p.ID, UserID: p.UserID, Name: p.Name, ComputerID: p.ComputerID, Toolset: p.Toolset, WritesMemories: p.WritesMemories,
 	}}
 }
 

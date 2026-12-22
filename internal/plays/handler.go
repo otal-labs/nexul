@@ -35,6 +35,8 @@ type playRequest struct {
 	Needs *[]string `json:"needs"`
 	// Toolset is full, read_only or tickets_docs; omitted, it is full on create and kept on update.
 	Toolset mcptool.Toolset `json:"toolset"`
+	// WritesMemories lets narrowed runs write memories; omitted, off on create and kept on update.
+	WritesMemories *bool `json:"writes_memories"`
 	// Inputs are what a run asks for; omitted, none on create and kept on update.
 	Inputs *[]Input `json:"inputs"`
 }
@@ -182,7 +184,7 @@ func createInputFrom(req playRequest) CreateInput {
 	in := CreateInput{
 		Label: req.Label, Type: req.Type, Description: req.Description, Instructions: req.Instructions,
 		Enabled: req.Enabled, ShowWhenStage: req.ShowWhenStage, ExcludedProjectIDs: req.ExcludedProjectIDs, Repository: req.Repository,
-		Toolset: req.Toolset,
+		Toolset: req.Toolset, WritesMemories: req.WritesMemories != nil && *req.WritesMemories,
 	}
 	if req.Needs != nil {
 		in.Needs = *req.Needs
@@ -197,7 +199,7 @@ func updateInputFrom(req playRequest) UpdateInput {
 	return UpdateInput{
 		Label: req.Label, Description: req.Description, Instructions: req.Instructions,
 		Enabled: req.Enabled, ShowWhenStage: req.ShowWhenStage, ExcludedProjectIDs: req.ExcludedProjectIDs, Repository: req.Repository,
-		Needs: req.Needs, Toolset: req.Toolset, Inputs: req.Inputs,
+		Needs: req.Needs, Toolset: req.Toolset, WritesMemories: req.WritesMemories, Inputs: req.Inputs,
 	}
 }
 

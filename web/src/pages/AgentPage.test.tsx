@@ -219,6 +219,7 @@ describe("the tree", () => {
         repository: "app",
         needs: [],
         toolset: "tickets_docs",
+        writes_memories: false,
         inputs: [],
       }),
     );

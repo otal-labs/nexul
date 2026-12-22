@@ -6,6 +6,7 @@ import { PermissionCheckRow } from "@/components/access/PermissionCheckRow";
 import { useFormDialogContext } from "@/components/dialogs/FormDialogContext";
 import { FormInput } from "@/components/FormInput";
 import { PlayInputsField } from "@/components/play/PlayInputsField";
+import { PlayMemoriesSwitch } from "@/components/play/PlayMemoriesSwitch";
 import { PlayNeedsField } from "@/components/play/PlayNeedsField";
 import { FormSelect } from "@/components/ticket/FormSelect";
 import { Switch } from "@/components/ui/switch";
@@ -74,6 +75,8 @@ export const PlayForm = ({ workspaceId }: { workspaceId: string }) => {
         <FormSelect control={control} name="toolset" label="Nexul tools" options={PLAY_TOOLSET_OPTIONS} />
         <p className="text-xs text-muted-foreground">{PLAY_TOOLSET_HINTS[toolset]}</p>
       </div>
+
+      {toolset === "tickets_docs" && <PlayMemoriesSwitch control={control} />}
 
       <PlayNeedsField control={control} />
 

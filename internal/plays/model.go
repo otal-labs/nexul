@@ -70,6 +70,8 @@ type Play struct {
 	Needs []string `json:"needs"`
 	// Toolset is the MCP tools its runs are served, full unless narrowed (ADR 0228).
 	Toolset mcptool.Toolset `json:"toolset" enum:"full,read_only,tickets_docs"`
+	// WritesMemories lets its runs on a narrowed toolset write memories; without it they only propose them (ADR 0340).
+	WritesMemories bool `json:"writes_memories"`
 	// Inputs are the values a press asks for and play_run validates (ADR 0293).
 	Inputs []Input `json:"inputs"`
 	// BuiltinKey names the seeded play this one is, kept through renames; empty for a play a person created.
@@ -301,6 +303,8 @@ type Trail struct {
 	PassedOver []PassedOver `json:"passed_over,omitempty"`
 	// Toolset is the play's toolset when the run started; a narrowed run reaches Nexul on a token of its own (ADR 0228).
 	Toolset mcptool.Toolset `json:"toolset"`
+	// WritesMemories is the play's when the run started (ADR 0340).
+	WritesMemories bool `json:"writes_memories,omitempty"`
 	// HeldTo are the ask-first tools of the call that set the run off; every turn's token asks before them (ADR 0236).
 	HeldTo         []string        `json:"-"`
 	ReplyMessageID string          `json:"reply_message_id"`

@@ -1577,6 +1577,7 @@ type PersonalAccessToken struct {
 	ProjectIds          string
 	RunComputerID       string
 	RunTrailID          string
+	WritesMemories      int64
 }
 
 type Play struct {
@@ -1597,6 +1598,7 @@ type Play struct {
 	Needs              string
 	Toolset            string
 	Inputs             string
+	WritesMemories     sql.NullInt64
 }
 
 type PlayBreaker struct {
@@ -1717,6 +1719,7 @@ type PlayTrail struct {
 	QuestionRemindedAt  sql.NullInt64
 	TeammatesSteer      int64
 	Inputs              string
+	WritesMemories      int64
 }
 
 type PrivateNetworkSetting struct {

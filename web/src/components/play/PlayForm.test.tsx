@@ -33,6 +33,7 @@ const PlayHarness = () => {
     repository: "app",
     needs: [],
     toolset: "full",
+    writes_memories: false,
     inputs: [],
   };
   return (
@@ -98,6 +99,22 @@ describe("PlayForm", () => {
       type: "ticket",
       show_when_stage: "progress",
     }));
+  });
+
+  it("offers memory writes only to a play whose runs could make them", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.post).mockResolvedValue({ data: { id: "play-1" } });
+    renderHarness();
+
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    await user.type(screen.getByLabelText("Label"), "Keep notes");
+    expect(screen.queryByRole("switch", { name: /Writes memories/ })).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText("Nexul tools"));
+    await user.click(await screen.findByRole("option", { name: "Tickets and docs" }));
+    await user.click(screen.getByRole("switch", { name: /Writes memories/ }));
+    await user.click(screen.getByRole("button", { name: "Create play" }));
+
+    expect(api.post).toHaveBeenCalledWith("/api/workspaces/ws-1/plays", expect.objectContaining({ toolset: "tickets_docs", writes_memories: true }));
   });
 
   it("saves the labels a computer needs, lowercased, and takes one back out", async () => {

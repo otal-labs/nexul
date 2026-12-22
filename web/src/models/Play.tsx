@@ -58,6 +58,8 @@ export interface Play {
   needs?: string[];
   // Absent from an older server, which serves every run every tool.
   toolset?: PlayToolset;
+  // Whether its Tickets and docs runs may write memories, not only propose them; absent from an older server.
+  writes_memories?: boolean;
   // Absent from an older server, whose plays ask for nothing.
   inputs?: PlayInput[];
   // How many of its auto plays are switched on; the list sends it only to someone who reads auto plays.
@@ -95,6 +97,7 @@ export const SavePlayFormSchema = z
     repository: z.enum(PLAY_REPOSITORIES),
     needs: z.array(z.string()),
     toolset: z.enum(PLAY_TOOLSETS),
+    writes_memories: z.boolean(),
     // A choice's options are edited as one comma-separated line.
     inputs: z.array(
       z.object({
@@ -130,6 +133,7 @@ export const emptyPlayForm = (): SavePlayFormData => ({
   repository: "app",
   needs: [],
   toolset: "full",
+  writes_memories: false,
   inputs: [],
 });
 
@@ -144,6 +148,7 @@ export const playToFormData = (play: Play): SavePlayFormData => ({
   repository: play.repository,
   needs: play.needs ?? [],
   toolset: play.toolset ?? "full",
+  writes_memories: play.writes_memories ?? false,
   inputs: (play.inputs ?? []).map((input) => ({
     name: input.name,
     type: input.type,
@@ -165,6 +170,7 @@ export interface SavePlayRequest {
   repository: PlayRepository;
   needs: string[];
   toolset: PlayToolset;
+  writes_memories: boolean;
   inputs: PlayInput[];
 }
 
