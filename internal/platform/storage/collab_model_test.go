@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -45,27 +43,14 @@ func TestCollabStores_AReplayRebuildsEveryIncrementWhateverTheOrderOfCommits(t *
 	t.Parallel()
 	ctx := t.Context()
 	t.Run("sqlite", func(t *testing.T) {
-		template, err := os.ReadFile(migratedTemplate(t))
-		require.NoError(t, err)
-		dir := t.TempDir()
-		checks := 0
+		s := newTestStore(t)
+		for _, id := range []string{"doc-1", "doc-2"} {
+			require.NoError(t, s.Docs.Create(ctx, newTestDoc(id)))
+		}
 		rapid.Check(t, func(t *rapid.T) {
-			// A store per check: seqs come from one table-wide counter, so a shared one would replay a shrunk case differently.
-			checks++
-			path := filepath.Join(dir, fmt.Sprintf("check-%d.db", checks))
-			if err := os.WriteFile(path, template, 0o600); err != nil {
+			// Emptied with its counter for each check: seqs come from it, and a shrunk case must replay as it ran.
+			if _, err := s.db.Exec(`DELETE FROM collab_updates; DELETE FROM collab_sessions; DELETE FROM sqlite_sequence WHERE name = 'collab_updates'`); err != nil {
 				t.Fatal(err)
-			}
-			db, err := OpenDB(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = db.Close() }() //nolint:errcheck // a close error says nothing about what the test checks
-			s := New(db, testEncKey)
-			for _, id := range []string{"doc-1", "doc-2"} {
-				if err := s.Docs.Create(ctx, newTestDoc(id)); err != nil {
-					t.Fatal(err)
-				}
 			}
 			runCollabModel(ctx, t, s.Collab, func() []collab.StoredUpdate { return collabUpdatesFor(t, s, "doc-1") })
 		})

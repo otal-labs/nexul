@@ -29,6 +29,16 @@ func roomy(t *testing.T, live, free int) (db *sql.DB, path string) {
 	return db, dbFile(t, db)
 }
 
+// giveUpSoon has db wait a moment for another program's lock instead of the five seconds it is opened with.
+func giveUpSoon(t *testing.T, db *sql.DB) {
+	t.Helper()
+	db.SetMaxIdleConns(0) // the connections open now keep their old wait
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	_, err := db.Exec(`PRAGMA busy_timeout = 100`)
+	require.NoError(t, err)
+}
+
 // startOver runs c as a start does and returns whether it began and what it logged.
 func startOver(t *testing.T, c compaction, db *sql.DB, path string, upgraded bool) (began bool, logs string) {
 	t.Helper()
@@ -150,6 +160,7 @@ func TestCompactAtStart_OutOfTime_LeavesTheDatabaseAsItWasAndDoesNotTryAtEverySt
 // Another program that holds the database open makes the rewrite fail, which the start survives.
 func TestCompactAtStart_ADatabaseInUse_IsLoggedAndTheStartGoesOn(t *testing.T) {
 	db, path := roomy(t, 1, 8)
+	giveUpSoon(t, db)
 	other, err := sql.Open("sqlite", path)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = other.Close() }) //nolint:errcheck // a close error says nothing about what the test checks
@@ -212,6 +223,7 @@ func TestCompactAtStart_AfterAKillBehindTheRewrite_ClearsWhatItLeft(t *testing.T
 // A reader keeps the pages it began on, so the file can't shrink yet: the log says so rather than that it was compacted.
 func TestCompactAtStart_WhileSomethingReads_SaysTheFileIsStillFullSize(t *testing.T) {
 	db, path := roomy(t, 1, 8)
+	giveUpSoon(t, db)
 	other, err := sql.Open("sqlite", path)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = other.Close() }) //nolint:errcheck // a close error says nothing about what the test checks

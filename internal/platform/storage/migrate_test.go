@@ -55,8 +55,7 @@ func TestPending_FullyMigratedDB_IsEmpty(t *testing.T) {
 }
 
 func TestMigrate_Twice_AppliesPrivateInvitationMigrationOnceAndPreservesActiveStatus(t *testing.T) {
-	db := freshDB(t)
-	require.NoError(t, Migrate(db))
+	db := newTestDB(t)
 	_, err := db.ExecContext(t.Context(), `INSERT INTO users (id, login, created_at, updated_at) VALUES ('u-1', 'alice', 1, 1)`)
 	require.NoError(t, err)
 	require.NoError(t, Migrate(db))
@@ -75,7 +74,9 @@ func TestMigrate_Twice_AppliesPrivateInvitationMigrationOnceAndPreservesActiveSt
 }
 
 func TestMigrateWithBackup_WritesABackupOnlyWhenMigrationsArePending(t *testing.T) {
-	db := freshDB(t)
+	versions, err := embeddedVersions()
+	require.NoError(t, err)
+	db := migrateBefore(t, versions[len(versions)-1])
 	dir := filepath.Join(t.TempDir(), "backups")
 
 	applied, err := MigrateWithBackup(db, dir, "v0.2.0", nil)
@@ -83,14 +84,16 @@ func TestMigrateWithBackup_WritesABackupOnlyWhenMigrationsArePending(t *testing.
 	assert.Positive(t, applied)
 	names, err := databaseNames(dir, backupPrefix)
 	require.NoError(t, err)
-	assert.Len(t, names, 1, "a fresh db has pending migrations, so a backup is written")
+	require.Len(t, names, 1, "a migration is pending, so a backup is written")
+	// Gone before the second run: a name holds only the second, so one written again at once would look like the first.
+	require.NoError(t, os.Remove(filepath.Join(dir, names[0])))
 
 	applied, err = MigrateWithBackup(db, dir, "v0.2.0", nil)
 	require.NoError(t, err)
 	assert.Zero(t, applied)
 	names, err = databaseNames(dir, backupPrefix)
 	require.NoError(t, err)
-	assert.Len(t, names, 1, "nothing pending on the second run, so no new backup")
+	assert.Empty(t, names, "nothing pending on the second run, so no new backup")
 }
 
 // The page a starting server shows counts these, so it must hear the start and every migration, in order.
@@ -108,8 +111,7 @@ func TestMigrateWithBackup_ReportsEachMigrationApplied(t *testing.T) {
 }
 
 func TestMigrateWithBackup_FailedMigration_NamesTheSnapshotItTook(t *testing.T) {
-	db := freshDB(t)
-	require.NoError(t, Migrate(db))
+	db := newTestDB(t)
 	_, err := db.Exec(`DELETE FROM schema_migrations WHERE version = '0001_schema'`)
 	require.NoError(t, err)
 	dir := t.TempDir()
@@ -128,12 +130,12 @@ func TestMigrateWithBackup_FailedMigration_NamesTheSnapshotItTook(t *testing.T) 
 func TestMigrateWithBackup_FinishingAnInterruptedUpgrade_KeepsTheSnapshotFromBeforeIt(t *testing.T) {
 	versions, err := embeddedVersions()
 	require.NoError(t, err)
-	db := migrateBefore(t, versions[len(versions)/2])
+	db := migrateBefore(t, versions[len(versions)-4])
 	before := appliedMigrations(t, db)
 	dir := t.TempDir()
 	_, err = snapshotBeforeUpgrade(db, dir, "v9.9.9")
 	require.NoError(t, err)
-	migrateUpTo(t, db, versions[len(versions)*3/4])
+	migrateUpTo(t, db, versions[len(versions)-2])
 	unfinished := filepath.Join(dir, "nexul-v9.9.8-20260101T000000.db.tmp")
 	require.NoError(t, os.WriteFile(unfinished, []byte("a snapshot an earlier kill cut short"), 0o600))
 
@@ -156,7 +158,7 @@ func TestMigrateWithBackup_FinishingAnInterruptedUpgrade_KeepsTheSnapshotFromBef
 func TestMigrateWithBackup_UpgradingAgainAfterARestore_TakesANewSnapshot(t *testing.T) {
 	versions, err := embeddedVersions()
 	require.NoError(t, err)
-	db := migrateBefore(t, versions[len(versions)/2])
+	db := migrateBefore(t, versions[len(versions)-2])
 	dir := t.TempDir()
 	_, err = snapshotBeforeUpgrade(db, dir, "v9.9.9")
 	require.NoError(t, err)
@@ -312,8 +314,7 @@ func TestPruneBackups_MissingDir_NoError(t *testing.T) {
 }
 
 func TestMigrateWithBackup_DowngradeGuard_FiresOnAnUnknownSchemaVersion(t *testing.T) {
-	db := freshDB(t)
-	require.NoError(t, Migrate(db))
+	db := newTestDB(t)
 	_, err := db.Exec(`INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`, "9999_from_the_future", time.Now().Unix())
 	require.NoError(t, err)
 	dir := t.TempDir()
@@ -326,8 +327,7 @@ func TestMigrateWithBackup_DowngradeGuard_FiresOnAnUnknownSchemaVersion(t *testi
 }
 
 func TestMigrateWithBackup_DowngradeGuard_NamesTheNewestBackupFile(t *testing.T) {
-	db := freshDB(t)
-	require.NoError(t, Migrate(db))
+	db := newTestDB(t)
 	_, err := db.Exec(`INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`, "9999_from_the_future", time.Now().Unix())
 	require.NoError(t, err)
 	dir := t.TempDir()

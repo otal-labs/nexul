@@ -15,7 +15,7 @@ import (
 func TestRehearse_MigratesACopyAndLeavesTheDatabaseAsItWas(t *testing.T) {
 	versions, err := embeddedVersions()
 	require.NoError(t, err)
-	db := migrateBefore(t, versions[len(versions)/2])
+	db := migrateBefore(t, versions[len(versions)-3])
 	path := dbFile(t, db)
 	before := appliedMigrations(t, db)
 	leftover := filepath.Join(filepath.Dir(path), "backups", rehearsalPrefix+"20260101T000000.db")
@@ -33,8 +33,7 @@ func TestRehearse_MigratesACopyAndLeavesTheDatabaseAsItWas(t *testing.T) {
 }
 
 func TestRehearse_FailingMigration_NamesItAndChangesNothing(t *testing.T) {
-	db := freshDB(t)
-	require.NoError(t, Migrate(db))
+	db := newTestDB(t)
 	_, err := db.Exec(`DELETE FROM schema_migrations WHERE version = '0001_schema'`)
 	require.NoError(t, err)
 	path := dbFile(t, db)
@@ -51,8 +50,7 @@ func TestRehearse_FailingMigration_NamesItAndChangesNothing(t *testing.T) {
 }
 
 func TestRehearse_SchemaNewerThanTheBinary_Refused(t *testing.T) {
-	db := freshDB(t)
-	require.NoError(t, Migrate(db))
+	db := newTestDB(t)
 	_, err := db.Exec(`INSERT INTO schema_migrations (version, applied_at) VALUES ('9999_from_the_future', ?)`, time.Now().Unix())
 	require.NoError(t, err)
 
@@ -84,13 +82,13 @@ func dbFile(t *testing.T, db *sql.DB) string {
 func TestRollBackUpgrade_CutShort_PutsTheSnapshotBack(t *testing.T) {
 	versions, err := embeddedVersions()
 	require.NoError(t, err)
-	db := migrateBefore(t, versions[len(versions)/2])
+	db := migrateBefore(t, versions[len(versions)-4])
 	path := dbFile(t, db)
 	dir := filepath.Join(filepath.Dir(path), "backups")
 	before := appliedMigrations(t, db)
 	_, err = snapshotBeforeUpgrade(db, dir, "v9.9.9")
 	require.NoError(t, err)
-	migrateUpTo(t, db, versions[len(versions)*3/4])
+	migrateUpTo(t, db, versions[len(versions)-2])
 	require.NoError(t, db.Close())
 
 	keptAs, err := RollBackUpgrade(t.Context(), path, time.Time{})
@@ -136,7 +134,7 @@ func TestRollBackUpgrade_NothingMigrated_LeavesTheDatabase(t *testing.T) {
 func TestRollBackUpgrade_MigratedThenFailed_PutsItsStartSnapshotBack(t *testing.T) {
 	versions, err := embeddedVersions()
 	require.NoError(t, err)
-	db := migrateBefore(t, versions[len(versions)/2])
+	db := migrateBefore(t, versions[len(versions)-3])
 	path := dbFile(t, db)
 	dir := filepath.Join(filepath.Dir(path), "backups")
 	before := appliedMigrations(t, db)
@@ -207,8 +205,7 @@ func TestRollBackUpgrade_SeveralSnapshotsSince_TakesTheNewestTheOldReleaseOpens(
 func TestRollBackUpgrade_StoppedMidSwap_FinishesIt(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "nexul.db")
-	snapshot := freshDB(t)
-	require.NoError(t, Migrate(snapshot))
+	snapshot := newTestDB(t)
 	require.NoError(t, os.Rename(dbFile(t, snapshot), path+".rollback"))
 
 	_, err := RollBackUpgrade(t.Context(), path, time.Time{})
