@@ -33,7 +33,8 @@ stacks goes down, that person gets a **page**: an inbox notice and a push to eac
 - **The person paged may acknowledge** their outage with `stacks:read` alone. ADR 0259 asked for `stacks:write`, which a
   role that only takes turns may not hold. Everyone else still needs it, and it still takes a person's own device.
 - **State lives on the outage** (`page_count`, `paged_at`, `paged_user_id`), and a restart neither
-  forgets nor repeats a page. One loop sleeps until the next page is due or a commit touches an outage or a rotation.
+  forgets nor repeats a page. The first page after one waits a minute, for the runners to connect and say what came back
+  meanwhile. One loop sleeps until the next page is due or a commit touches an outage or a rotation.
 - **The channels are the ones there are.** The notice reuses the subject `stack`, and its title says everything, so a phone
   app from before this shows and opens it as it does any stack notice. The push says only "something is down" and the
   workspace, as no push names its subject; it asks for high priority so a sleeping phone rings.
