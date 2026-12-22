@@ -87,6 +87,10 @@ func TestHandler_ScheduledMessages_ScheduleChangeSendNowAndCancel(t *testing.T) 
 	send := "/api/chat/scheduled-messages/" + saved.ID + "/send"
 	assert.Equal(t, http.StatusCreated, call("u-1", http.MethodPost, send, pressed).Code)
 	assert.Equal(t, http.StatusConflict, call("u-1", http.MethodPost, send, pressed).Code, "the second press on the same copy")
+	rec = call("u-1", http.MethodGet, "/api/chat/conversations/"+c.ID+"/scheduled-messages", "")
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &listed))
+	pressed = `{"expected_updated_at":"` + listed[0].UpdatedAt.Format(time.RFC3339) + `"}`
+	assert.Equal(t, http.StatusCreated, call("u-1", http.MethodPost, send, pressed).Code, "a press on the copy that shows the last send")
 	assert.Equal(t, http.StatusBadRequest, call("u-1", http.MethodPost, send, "{").Code)
 
 	assert.Equal(t, http.StatusNoContent, call("u-1", http.MethodDelete, "/api/chat/scheduled-messages/"+saved.ID, "").Code)
