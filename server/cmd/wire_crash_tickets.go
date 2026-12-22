@@ -61,7 +61,7 @@ func (d crashTicketDesk) File(ctx context.Context, key, projectID, title, body, 
 // filedBefore is the ticket opt's id was already filed under while it is open. A done one is an earlier trouble's whose
 // successor was deleted, taking the record of both with it, so this one gets a ticket of its own.
 func (d crashTicketDesk) filedBefore(ctx context.Context, projectID, title, body, developer string, opt tickets.CreateOptions) (string, error) {
-	open, err := d.Open(ctx, opt.ID)
+	open, err := d.Open(ctx, projectID, opt.ID)
 	if err != nil || open {
 		return opt.ID, err
 	}
@@ -84,14 +84,14 @@ func createOwned(ctx context.Context, svc *tickets.Service, projectID, title, bo
 }
 
 // Open treats a ticket in a done column, or in the legacy done or closed status, as finished, and one merged into another
-// as open while that one is: a campaign goes on naming the ticket it filed.
-func (d crashTicketDesk) Open(ctx context.Context, ticketID string) (bool, error) {
+// as open while that one is: a campaign goes on naming the ticket it filed. One in another workspace than projectID's is not.
+func (d crashTicketDesk) Open(ctx context.Context, projectID, ticketID string) (bool, error) {
 	m, err := d.merges.GetMerge(ctx, ticketID)
 	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 		return false, err
 	}
 	if err == nil && m.State == tickets.MergeMerged {
-		return d.Open(ctx, m.IntoID)
+		return d.Open(ctx, projectID, m.IntoID)
 	}
 	t, err := d.tickets.Get(ctx, ticketID)
 	if errors.Is(err, apperrs.ErrNotFound) {
@@ -100,8 +100,26 @@ func (d crashTicketDesk) Open(ctx context.Context, ticketID string) (bool, error
 	if err != nil {
 		return false, err
 	}
+	if here, err := d.shareWorkspace(ctx, projectID, t.ProjectID); err != nil || !here {
+		return false, err
+	}
 	done, err := ticketDone(ctx, d.statuses, t)
 	return !done, err
+}
+
+func (d crashTicketDesk) shareWorkspace(ctx context.Context, a, b string) (bool, error) {
+	if a == b {
+		return true, nil
+	}
+	one, err := d.projects.Get(ctx, a)
+	if err != nil {
+		return false, err
+	}
+	other, err := d.projects.Get(ctx, b)
+	if err != nil {
+		return false, err
+	}
+	return one.WorkspaceID == other.WorkspaceID, nil
 }
 
 // ticketDone is a ticket in a done column, or in the legacy done or closed status.

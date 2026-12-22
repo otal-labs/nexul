@@ -7,7 +7,40 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
+
+const forgetCampaignTicketsOfMovedStack = `-- name: ForgetCampaignTicketsOfMovedStack :exec
+DELETE FROM scorecard_campaign_tickets WHERE scorecard_campaign_tickets.stack_id = ?1
+  AND EXISTS (SELECT 1 FROM stacks s WHERE s.id = ?1 AND s.project_id IS NOT ?2)
+`
+
+type ForgetCampaignTicketsOfMovedStackParams struct {
+	StackID   string
+	ProjectID sql.NullString
+}
+
+func (q *Queries) ForgetCampaignTicketsOfMovedStack(ctx context.Context, arg ForgetCampaignTicketsOfMovedStackParams) error {
+	_, err := q.db.ExecContext(ctx, forgetCampaignTicketsOfMovedStack, arg.StackID, arg.ProjectID)
+	return err
+}
+
+const forgetCrashTicketsOfMovedStack = `-- name: ForgetCrashTicketsOfMovedStack :exec
+DELETE FROM stack_crash_tickets WHERE stack_crash_tickets.stack_id = ?1
+  AND EXISTS (SELECT 1 FROM stacks s WHERE s.id = ?1 AND s.project_id IS NOT ?2)
+`
+
+type ForgetCrashTicketsOfMovedStackParams struct {
+	StackID   string
+	ProjectID sql.NullString
+}
+
+// A stack that goes to another project leaves the tickets of its old one behind: its people there no longer look after it,
+// and the new project's can't open them. Run before the stack's own row changes.
+func (q *Queries) ForgetCrashTicketsOfMovedStack(ctx context.Context, arg ForgetCrashTicketsOfMovedStackParams) error {
+	_, err := q.db.ExecContext(ctx, forgetCrashTicketsOfMovedStack, arg.StackID, arg.ProjectID)
+	return err
+}
 
 const getStackCrashTicket = `-- name: GetStackCrashTicket :one
 SELECT ticket_id FROM stack_crash_tickets WHERE stack_id = ? AND subject = ?
