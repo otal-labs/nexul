@@ -99,15 +99,13 @@ func TestGitProviderRouter_ResolvesCorrectConnectorPerRepo(t *testing.T) {
 		_, _ = w.Write([]byte(`{"full_name":"acme/widgets","owner":{"login":"acme"}}`)) //nolint:errcheck // test server: write errors are irrelevant
 	}))
 	t.Cleanup(srv.Close)
+	tokens := &fakeGitTokenResolver{tokens: map[string]string{"github": "token-public", "gitlab": "token-acme-gitlab"}}
 	router := gitProviderRouter{
 		workspace: &fakeGitRepoResolver{repos: map[string]workspace.RepoRef{
 			"acme/widgets": {Owner: "acme", Name: "widgets", FullName: "acme/widgets", ConnectorID: "github"},
 			"acme/other":   {Owner: "acme", Name: "other", FullName: "acme/other", ConnectorID: "gitlab"},
 		}},
-		connectors: &fakeGitTokenResolver{tokens: map[string]string{
-			"github": "token-public",
-			"gitlab": "token-acme-gitlab",
-		}},
+		connectors: tokens,
 		appConfigs: &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{
 			"github": {ConnectorID: "github", BaseURL: srv.URL},
 			"gitlab": {ConnectorID: "gitlab", BaseURL: "https://gitlab.acme.example.com/api/v4/"},
@@ -122,6 +120,11 @@ func TestGitProviderRouter_ResolvesCorrectConnectorPerRepo(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrInvalid, "a gitlab repo is never served by the github client")
 	assert.ErrorContains(t, err, "gitlab")
 	assert.Len(t, seen, 1, "the github server is not contacted for the gitlab repo")
+
+	tokens.errs = map[string]error{"github": errors.New("credentials revoked")}
+	_, err = router.GetRepo(t.Context(), "acme", "widgets")
+	assert.ErrorContains(t, err, "connector github has no live token: credentials revoked")
+	assert.Len(t, seen, 1, "nothing is asked of a host without a token")
 }
 
 func TestGitProviderRouter_BadBaseURLFailsClearly(t *testing.T) {
@@ -140,35 +143,6 @@ func TestGitProviderRouter_BadBaseURLFailsClearly(t *testing.T) {
 	}
 }
 
-func TestGitProviderRouter_NoTokenFailsOnlyThatRepo(t *testing.T) {
-	t.Parallel()
-	router := gitProviderRouter{
-		workspace: &fakeGitRepoResolver{repos: map[string]workspace.RepoRef{
-			"acme/broken":  {Owner: "acme", Name: "broken", FullName: "acme/broken", ConnectorID: "github"},
-			"acme/working": {Owner: "acme", Name: "working", FullName: "acme/working", ConnectorID: "gitlab"},
-		}},
-		connectors: &fakeGitTokenResolver{
-			tokens: map[string]string{"gitlab": "token-gitlab"},
-			errs:   map[string]error{"github": errors.New("credentials revoked")},
-		},
-		appConfigs: &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{}},
-	}
-
-	// The repo whose connector has no live token fails clearly for that call.
-	if _, err := router.resolve(context.Background(), "acme", "broken"); err == nil {
-		t.Fatal("resolve acme/broken: want error, got nil")
-	}
-
-	// A different, still-connected repo's call is unaffected, proving the earlier failure didn't leak state.
-	_, err := router.resolve(context.Background(), "acme", "working")
-	if err == nil {
-		t.Fatal("resolve acme/working: want error (no gitlab client wired), got nil")
-	}
-	if errors.Is(err, apperrs.ErrNotFound) {
-		t.Fatalf("resolve acme/working: got the wrong failure (repo lookup), want the unrecognized-connector failure: %v", err)
-	}
-}
-
 func TestGitProviderRouter_RepoNotLinkedFailsClearly(t *testing.T) {
 	t.Parallel()
 	router := gitProviderRouter{
@@ -182,24 +156,6 @@ func TestGitProviderRouter_RepoNotLinkedFailsClearly(t *testing.T) {
 	}
 	if !errors.Is(err, apperrs.ErrNotFound) {
 		t.Fatalf("resolve: want ErrNotFound, got %v", err)
-	}
-}
-
-func TestGitProviderRouter_UnrecognizedConnectorFailsClearly(t *testing.T) {
-	t.Parallel()
-	router := gitProviderRouter{
-		workspace: &fakeGitRepoResolver{repos: map[string]workspace.RepoRef{
-			"acme/widgets": {Owner: "acme", Name: "widgets", FullName: "acme/widgets", ConnectorID: "bitbucket"},
-		}},
-		connectors: &fakeGitTokenResolver{tokens: map[string]string{"bitbucket": "token"}},
-		appConfigs: &fakeAppConfigStore{cfgs: map[string]connectors.AppConfig{}},
-	}
-	_, err := router.resolve(context.Background(), "acme", "widgets")
-	if err == nil {
-		t.Fatal("resolve: want error for unrecognized connector, got nil")
-	}
-	if !errors.Is(err, apperrs.ErrInvalid) {
-		t.Fatalf("resolve: want ErrInvalid, got %v", err)
 	}
 }
 

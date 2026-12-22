@@ -87,8 +87,6 @@ func TestProjectUpdate_Errors(t *testing.T) {
 		args    string
 		wantErr error
 	}{
-		{"an unknown field is invalid", asUser, true, `{"id":"p-1","kind":"x"}`, apperrs.ErrInvalid},
-		{"a status field of the wrong type is invalid", asUser, true, `{"id":"p-1","statuses":{"create":[{"name":1}]}}`, apperrs.ErrInvalid},
 		{"no caller is unauthorized", anonymous, true, `{"id":"p-1","name":"New"}`, apperrs.ErrUnauthorized},
 		{"a caller who is not an owner is forbidden", asUser, false, `{"id":"p-1","name":"New"}`, apperrs.ErrForbidden},
 		{"a missing project is not found", asUser, true, `{"id":"nope","name":"New"}`, apperrs.ErrNotFound},

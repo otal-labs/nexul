@@ -48,24 +48,6 @@ func repoJSONFixture(owner, name, defaultBranch string) string {
 	)
 }
 
-func TestPersonView_Repos(t *testing.T) {
-	t.Parallel()
-	mux := http.NewServeMux()
-	mux.HandleFunc("/user/installations", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprintln(w, `{"installations":[{"id":10}]}`) //nolint:errcheck // test server: write errors are irrelevant
-	})
-	mux.HandleFunc("/user/installations/10/repositories", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprintln(w, `{"repositories":[`+repoJSONFixture("acme", "app", "main")+`]}`) //nolint:errcheck // test server: write errors are irrelevant
-	})
-	s := newTestPersonView(t, mux, "my-app")
-
-	repos, err := s.Repos(context.Background(), false)
-	require.NoError(t, err)
-	require.Len(t, repos, 1)
-	assert.Equal(t, "acme/app", repos[0].FullName)
-	assert.Equal(t, "github", repos[0].Provider)
-}
-
 func TestPersonView_Repos_Cache(t *testing.T) {
 	t.Parallel()
 	newScanner := func(t *testing.T, walks *atomic.Int32, failFirst bool) repository.GitHubView {

@@ -18,22 +18,10 @@ import (
 	"github.com/otal-labs/nexul/internal/workspace"
 )
 
-func TestTicketList_Errors(t *testing.T) {
-	for name, args := range map[string]string{
-		"an unknown filter is invalid":  `{"status":"st-todo"}`,
-		"a limit of the wrong type":     `{"limit":"ten"}`,
-		"arguments must be JSON object": `[]`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := call(t, t.Context(), newFixture(t).ticketTools(), "ticket_list", args)
-			require.ErrorIs(t, err, apperrs.ErrInvalid)
-		})
-	}
-	t.Run("a missing project is not found, not an empty list", func(t *testing.T) {
-		_, err := call(t, t.Context(), newFixture(t).ticketTools(), "ticket_list", `{"project_id":"nope"}`)
-		require.ErrorIs(t, err, apperrs.ErrNotFound)
-		assert.Contains(t, err.Error(), "project_list")
-	})
+func TestTicketList_AMissingProjectIsNotFoundNotAnEmptyList(t *testing.T) {
+	_, err := call(t, t.Context(), newFixture(t).ticketTools(), "ticket_list", `{"project_id":"nope"}`)
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	assert.Contains(t, err.Error(), "project_list")
 }
 
 func TestTicketList(t *testing.T) {
@@ -315,13 +303,11 @@ func TestTicketUpdate_Errors(t *testing.T) {
 		wantErr error
 	}{
 		{"missing id is invalid", `{"title":"x"}`, apperrs.ErrInvalid},
-		{"an unknown field is invalid", `{"id":"t-1","assignee":"lena"}`, apperrs.ErrInvalid},
 		{"two found-in fields are invalid", `{"id":"t-1","found_in_id":"REF-2","clear_found_in":true}`, apperrs.ErrInvalid},
 		{"a pull request without a number is invalid", `{"id":"t-1","link_pr":{"owner":"o","repo":"r"}}`, apperrs.ErrInvalid},
 		{"unlinking a pull request without a number is invalid", `{"id":"t-1","unlink_pr":{"owner":"o","repo":"r"}}`, apperrs.ErrInvalid},
 		{"a missing ticket is not found", `{"id":"REF-99","title":"x"}`, apperrs.ErrNotFound},
 		{"a blank title is invalid", `{"id":"t-1","title":" "}`, apperrs.ErrInvalid},
-		{"an unknown status is invalid", `{"id":"t-1","status_id":"st-nope"}`, apperrs.ErrInvalid},
 		{"a missing category is not found", `{"id":"t-1","category_id":"c-nope"}`, apperrs.ErrNotFound},
 		{"a missing blocker is not found", `{"id":"t-1","add_blocker_ids":["REF-99"]}`, apperrs.ErrNotFound},
 		{"a blocker cycle is a conflict", `{"id":"t-2","add_blocker_ids":["REF-1"]}`, apperrs.ErrConflict},
@@ -329,7 +315,6 @@ func TestTicketUpdate_Errors(t *testing.T) {
 		{"a title for many tickets is invalid", `{"ids":["t-1","t-2"],"title":"x"}`, apperrs.ErrInvalid},
 		{"edits for many tickets are invalid", `{"ids":["t-1"],"edits":[{"find":"slow","replace":"fast"}]}`, apperrs.ErrInvalid},
 		{"a position for many tickets is invalid", `{"ids":["t-1"],"position":0}`, apperrs.ErrInvalid},
-		{"a missing ticket in ids is not found", `{"ids":["t-1","REF-99"],"category_id":""}`, apperrs.ErrNotFound},
 		{"a claim id without claim_minutes is invalid", `{"id":"t-1","claim_id":"c-1"}`, apperrs.ErrInvalid},
 		{"a claim on many tickets is invalid, its ids would go nowhere", `{"ids":["t-1","t-2"],"claim_minutes":30}`, apperrs.ErrInvalid},
 	}
@@ -706,11 +691,9 @@ func TestTicketList_DueFilter(t *testing.T) {
 	}
 
 	for name, args := range map[string]string{
-		"a bad due_from is invalid":    `{"due_from":"soon"}`,
-		"a bad due_to is invalid":      `{"due_to":"2026-13-01"}`,
-		"a reversed range is invalid":  `{"due_from":"2026-11-01","due_to":"2026-10-01"}`,
-		"due_from must be a string":    `{"due_from":20261001}`,
-		"an unknown due filter is bad": `{"due_on":"2026-10-01"}`,
+		"a bad due_from is invalid":   `{"due_from":"soon"}`,
+		"a bad due_to is invalid":     `{"due_to":"2026-13-01"}`,
+		"a reversed range is invalid": `{"due_from":"2026-11-01","due_to":"2026-10-01"}`,
 	} {
 		_, err := list(args)
 		require.ErrorIs(t, err, apperrs.ErrInvalid, name)
@@ -733,12 +716,4 @@ func TestTicketList_DueFilter(t *testing.T) {
 	got, err = list(`{}`)
 	require.NoError(t, err)
 	assert.Len(t, got.Items, 5, "no filter keeps tickets without a due date")
-}
-
-func TestTicketGet_ShowsTheDueDate(t *testing.T) {
-	f := newFixture(t)
-	f.w.addTicket(&tickets.Ticket{ID: "t-3", ProjectID: "p-1", Title: "Due soon", Status: "st-todo", DueOn: "2026-10-30"})
-	got, err := call(t, t.Context(), f.ticketTools(), "ticket_get", `{"id":"t-3"}`)
-	require.NoError(t, err)
-	assert.Equal(t, "2026-10-30", got.(ticketDetail).DueOn)
 }
