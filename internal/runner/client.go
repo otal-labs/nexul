@@ -80,6 +80,8 @@ type Client struct {
 	mu        sync.Mutex
 	jobID     string
 	jobCancel context.CancelFunc
+	// jobDone closes once the newest job has returned, which a cancelled one does some time after its cancel.
+	jobDone chan struct{}
 	// pendingUpdate holds an update frame that arrived mid-job; applied once the job's result frame is sent.
 	pendingUpdate *Frame
 	// writeMu serializes writes: a websocket.Conn allows only one writer at a time.
@@ -337,7 +339,8 @@ func (c *Client) handleFrame(streamCtx, ctx context.Context, conn *websocket.Con
 	}
 }
 
-// startJob cancels any running job and launches the assigned one; a connection drop aborts execution.
+// startJob cancels any running job and launches the assigned one once that has returned, since both may work in the same
+// checkout; a connection drop aborts execution.
 func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 	jobCtx, jobCancel := context.WithCancel(ctx)
 	c.mu.Lock()
@@ -346,7 +349,18 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 	}
 	c.jobID = f.ID
 	c.jobCancel = jobCancel
+	last, done := c.jobDone, make(chan struct{})
+	c.jobDone = done
 	c.mu.Unlock()
+	run := func(job func()) {
+		go func() {
+			defer close(done)
+			if last != nil {
+				<-last
+			}
+			job()
+		}()
+	}
 
 	if f.Type == FrameAssignUpgrade {
 		send := func(fr Frame) error {
@@ -358,10 +372,10 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 		}
 		// sendFrame logs and swallows write failures rather than returning them, so Upgrade always runs to its
 		// terminal frame; the error return exists for Upgrade's own early-return control flow, not for this call.
-		go func() {
+		run(func() {
 			defer c.contained(f, func(msg string) { _ = send(upgradeFailed(f, msg)) }) //nolint:errcheck // send logs a write it loses
 			_ = c.cfg.Executor.Upgrade(jobCtx, f, send)                                //nolint:errcheck // Upgrade reports its outcome in its own terminal frame
-		}()
+		})
 		return
 	}
 
@@ -400,10 +414,10 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 	switch f.Type {
 	case FrameAssignBuild:
 		req.Kind = RequestBuild
-		go c.cfg.Executor.Build(jobCtx, req, send)
+		run(func() { c.cfg.Executor.Build(jobCtx, req, send) })
 	case FrameAssignDeploy:
 		req.Kind = RequestDeploy
-		go c.cfg.Executor.Deploy(jobCtx, req, send)
+		run(func() { c.cfg.Executor.Deploy(jobCtx, req, send) })
 	}
 }
 

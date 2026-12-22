@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -29,6 +31,9 @@ type CommandRunner func(ctx context.Context, dir string, logf func(string), name
 func ShellCommandRunner(ctx context.Context, dir string, logf func(string), name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
+	if name == "git" {
+		stopGit(cmd)
+	}
 	var buf bytes.Buffer
 	cmd.Stdout = &lineWriter{linef: logf, buf: &buf}
 	cmd.Stderr = &lineWriter{linef: logf, buf: &buf}
@@ -45,6 +50,21 @@ func ShellCommandRunner(ctx context.Context, dir string, logf func(string), name
 		return fmt.Errorf("%s: %s", cmdString(name, args), tail)
 	}
 	return nil
+}
+
+// gitStopWait is how long a stopped git gets to clean up before it is killed.
+const gitStopWait = 10 * time.Second
+
+// stopGit asks git to stop instead of killing it, so it takes its lock files, and a clone its half-made directory, along;
+// Windows has no such signal and kills it.
+func stopGit(cmd *exec.Cmd) {
+	cmd.WaitDelay = gitStopWait
+	cmd.Cancel = func() error {
+		if cmd.Process.Signal(syscall.SIGTERM) == nil {
+			return nil
+		}
+		return cmd.Process.Kill()
+	}
 }
 
 // Executor runs an assigned job; every method must honor ctx cancellation (a cancel frame aborts the job).
@@ -332,7 +352,7 @@ func (e *ShellExecutor) cloneStep(req DeployRequestedEvent, checkout string) bui
 		phase: LogPhaseCheckout,
 		label: "clone " + req.Repo + "@" + req.Ref,
 		run: func(ctx context.Context, logf func(string)) error {
-			url := "https://github.com/" + req.Repo + ".git"
+			url := cloneURL(req.Repo)
 			if commitID.MatchString(req.Ref) {
 				return e.cloneCommit(ctx, req, url, checkout, logf)
 			}
@@ -341,6 +361,8 @@ func (e *ShellExecutor) cloneStep(req DeployRequestedEvent, checkout string) bui
 		},
 	}
 }
+
+func cloneURL(repo string) string { return "https://github.com/" + repo + ".git" }
 
 // commitID matches a full commit id, which `git clone --branch` cannot take.
 var commitID = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -357,19 +379,42 @@ func (e *ShellExecutor) cloneCommit(ctx context.Context, req DeployRequestedEven
 	return e.cmd(ctx, checkout, logf, "git", "checkout", "--detach", req.Ref)
 }
 
-// fetchStep refreshes an existing persistent checkout in place: fetch the ref, then force-checkout it (spec §4).
+// fetchStep refreshes an existing persistent checkout in place: fetch the ref, then force-checkout it (spec §4). A git
+// killed in here before, by a power cut say, may have left locks, or a clone that never got to its remote or its first
+// files; the client runs one job at a time, so no lock found now is in use.
 func (e *ShellExecutor) fetchStep(req DeployRequestedEvent, checkout string) buildStep {
 	return buildStep{
 		phase: LogPhaseCheckout,
 		label: "fetch " + req.Repo + "@" + req.Ref,
 		run: func(ctx context.Context, logf func(string)) error {
-			args := e.authArgs(req, []string{"fetch", "--depth", "1", "origin", req.Ref})
+			clearGitLocks(filepath.Join(checkout, ".git"))
+			if err := e.rawCmd(ctx, checkout, func(string) {}, "git", "init", "--quiet"); err != nil {
+				return err
+			}
+			args := e.authArgs(req, []string{"fetch", "--depth", "1", cloneURL(req.Repo), req.Ref})
 			if err := e.cmd(ctx, checkout, logf, "git", args...); err != nil {
 				return err
 			}
 			return e.cmd(ctx, checkout, logf, "git", "checkout", "--force", "FETCH_HEAD")
 		},
 	}
+}
+
+// clearGitLocks removes every lock file git keeps outside its object store. One that stays makes the next git command
+// fail and name it, so nothing is reported here.
+func clearGitLocks(gitDir string) {
+	_ = filepath.WalkDir(gitDir, func(path string, d fs.DirEntry, err error) error { //nolint:errcheck // see above
+		if err != nil {
+			return nil //nolint:nilerr // a folder that cannot be read is left to git to report
+		}
+		if d.IsDir() && path == filepath.Join(gitDir, "objects") {
+			return filepath.SkipDir
+		}
+		if !d.IsDir() && strings.HasSuffix(path, ".lock") {
+			_ = os.Remove(path) //nolint:errcheck // see above
+		}
+		return nil
+	})
 }
 
 // deployBuilt starts the locally-built image on this runner; no registry hop.

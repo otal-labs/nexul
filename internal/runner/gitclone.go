@@ -103,6 +103,7 @@ func (c *Client) gitClone(ctx context.Context, f Frame) (string, error) {
 	cmd := exec.CommandContext(ctx, git, "clone", "--quiet", "--", "https://github.com/"+f.Repo+".git", path)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_COUNT=1",
 		"GIT_CONFIG_KEY_0=http.extraheader", "GIT_CONFIG_VALUE_0="+basicAuthHeader(f.GitToken))
+	stopGit(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("git clone %s failed (%w): %s", f.Repo, err, lastLine(out))
