@@ -115,6 +115,8 @@ type HarnessChoice struct {
 	Auto bool
 	// Assigned is a run its person queued by assigning the play; a shared computer refusing auto plays does not take it.
 	Assigned bool
+	// OwnOnly keeps the run off a computer someone else shared with its person.
+	OwnOnly bool
 	// HarnessProjectID is the T3 project a person picked beside ComputerID, remembered for the project as the run starts.
 	HarnessProjectID string
 	// Repository is the repository the run works on, as owner/name; empty takes the play's (ADR 0204).
@@ -299,6 +301,8 @@ type RunnerConfig struct {
 	Releases ReleaseNotes
 	// Retrospectives is optional; nil refuses every retrospective run.
 	Retrospectives Retrospectives
+	// Goals is optional; nil queues no split goal's pieces.
+	Goals GoalRepo
 	// Checkouts is optional; nil names every project source with no checkout on the run's computer.
 	Checkouts Checkouts
 	// Background is optional; nil means no ticket shows harness work left running past its turn.
@@ -331,6 +335,7 @@ type Runner struct {
 	rounds    ClarifyRounds
 	releases  ReleaseNotes
 	retros    Retrospectives
+	goals     GoalRepo
 	projects  ProjectLookup
 	harness   HarnessResolver
 	memories  MemoryReader
@@ -399,7 +404,7 @@ func NewRunner(cfg RunnerConfig) *Runner {
 		cfg.Answers = redactedAnswers{cfg.Answers}
 	}
 	return &Runner{
-		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, releases: cfg.Releases, retros: cfg.Retrospectives, projects: cfg.Projects,
+		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, releases: cfg.Releases, retros: cfg.Retrospectives, goals: cfg.Goals, projects: cfg.Projects,
 		harness: cfg.Harness, memories: cfg.Memories, threads: redactedThreads{cfg.Threads}, turns: cfg.Turns,
 		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts,
 		pulls: cfg.PullRequests, stacks: cfg.Stacks,

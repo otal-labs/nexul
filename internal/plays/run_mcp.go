@@ -111,7 +111,7 @@ type playRunIn struct {
 }
 
 type trailListIn struct {
-	ID         string     `json:"id,omitempty" jsonschema:"A trail's id. Returns that one trail with its run choices, open question, and newest steps instead of a list."`
+	ID         string     `json:"id,omitempty" jsonschema:"A trail's id: that one trail instead of a list."`
 	TargetType TargetType `json:"target_type,omitempty" jsonschema:"Without id: as play_run's."`
 	TargetID   string     `json:"target_id,omitempty" jsonschema:"Without id: as play_run's."`
 	PlayID     string     `json:"play_id,omitempty" jsonschema:"Without id: only the trails of this play."`
@@ -156,7 +156,7 @@ func RunMCPTools(r *Runner) []mcptool.Tool {
 			"Lists the trails of play runs on one target, newest first, optionally of one play, or with play_id alone "+
 				"the runs of that play on every target. With id it returns that one trail instead, with its run "+
 				"choices, the memories it found itself, the question a waiting run stopped on, and its newest steps. "+
-				"With queue true it lists the auto runs of the target instead, and its tripped loop breakers. A trail is visible to its starter and to "+
+				"With queue true it lists the auto runs of the target instead, its tripped loop breakers, and a split goal's runs per sub-ticket. A trail is visible to its starter and to "+
 				"whoever can see its play (a doc trail also needs the doc thread permission).",
 			mcptool.Hints{ReadOnly: true, Local: true},
 			func(ctx context.Context, in trailListIn) (any, error) {
@@ -189,7 +189,18 @@ func listQueue(ctx context.Context, r *Runner, in trailListIn) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return queuePage{Page: mcptool.PageOf(q.Items, q.Total, w), Breakers: q.Breakers}, nil
+	out := queuePage{Page: mcptool.PageOf(q.Items, q.Total, w), Breakers: q.Breakers}
+	if in.TargetType != TargetTicket || r.goals == nil {
+		return out, nil
+	}
+	goal, err := r.GoalRuns(ctx, in.TargetID)
+	if err != nil {
+		return nil, err
+	}
+	if goal.Approval != nil {
+		out.Goal = goal
+	}
+	return out, nil
 }
 
 // cancelQueued is trail_update on the queue: a queued run's cancel or a breaker's reset, each taking only id.
@@ -207,6 +218,8 @@ func cancelQueued(ctx context.Context, r *Runner, in trailUpdateIn) (any, error)
 type queuePage struct {
 	mcptool.Page[*QueueItem]
 	Breakers []*Breaker `json:"breakers"`
+	// Goal is a split goal's approval and where each of its pieces' runs stands; absent while nobody approved it.
+	Goal *GoalRuns `json:"goal,omitempty"`
 }
 
 // assignPlay is play_run's queue: the play assigned to a ticket, waiting for the caller's computer.

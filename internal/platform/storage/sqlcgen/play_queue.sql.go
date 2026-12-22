@@ -30,7 +30,7 @@ func (q *Queries) CountPlayQueueByTarget(ctx context.Context, arg CountPlayQueue
 }
 
 const getPlayQueueItem = `-- name: GetPlayQueueItem :one
-SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device FROM play_queue WHERE id = ?
+SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id FROM play_queue WHERE id = ?
 `
 
 func (q *Queries) GetPlayQueueItem(ctx context.Context, id string) (PlayQueue, error) {
@@ -72,6 +72,7 @@ func (q *Queries) GetPlayQueueItem(ctx context.Context, id string) (PlayQueue, e
 		&i.HeldTo,
 		&i.DeployID,
 		&i.OwnDevice,
+		&i.GoalID,
 	)
 	return i, err
 }
@@ -253,7 +254,7 @@ func (q *Queries) ListBusyPlayQueueTargets(ctx context.Context, arg ListBusyPlay
 }
 
 const listDuePlayQueue = `-- name: ListDuePlayQueue :many
-SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device FROM play_queue WHERE status = 'queued' AND person_id = ? AND not_before <= ?
+SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id FROM play_queue WHERE status = 'queued' AND person_id = ? AND not_before <= ?
   AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = play_queue.workspace_id AND w.archived_at IS NOT NULL)
 ORDER BY priority DESC, queued_at, sweep_position, id
 `
@@ -308,6 +309,7 @@ func (q *Queries) ListDuePlayQueue(ctx context.Context, arg ListDuePlayQueuePara
 			&i.HeldTo,
 			&i.DeployID,
 			&i.OwnDevice,
+			&i.GoalID,
 		); err != nil {
 			return nil, err
 		}
@@ -323,7 +325,7 @@ func (q *Queries) ListDuePlayQueue(ctx context.Context, arg ListDuePlayQueuePara
 }
 
 const listPlayQueueBySweep = `-- name: ListPlayQueueBySweep :many
-SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device FROM play_queue WHERE sweep_id = ? ORDER BY sweep_position, id
+SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id FROM play_queue WHERE sweep_id = ? ORDER BY sweep_position, id
 `
 
 func (q *Queries) ListPlayQueueBySweep(ctx context.Context, sweepID string) ([]PlayQueue, error) {
@@ -371,6 +373,7 @@ func (q *Queries) ListPlayQueueBySweep(ctx context.Context, sweepID string) ([]P
 			&i.HeldTo,
 			&i.DeployID,
 			&i.OwnDevice,
+			&i.GoalID,
 		); err != nil {
 			return nil, err
 		}
@@ -386,7 +389,7 @@ func (q *Queries) ListPlayQueueBySweep(ctx context.Context, sweepID string) ([]P
 }
 
 const listPlayQueueByTarget = `-- name: ListPlayQueueByTarget :many
-SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device FROM play_queue WHERE target_type = ? AND target_id = ? ORDER BY queued_at DESC, id DESC
+SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id FROM play_queue WHERE target_type = ? AND target_id = ? ORDER BY queued_at DESC, id DESC
 `
 
 type ListPlayQueueByTargetParams struct {
@@ -439,6 +442,7 @@ func (q *Queries) ListPlayQueueByTarget(ctx context.Context, arg ListPlayQueueBy
 			&i.HeldTo,
 			&i.DeployID,
 			&i.OwnDevice,
+			&i.GoalID,
 		); err != nil {
 			return nil, err
 		}
@@ -515,7 +519,7 @@ func (q *Queries) ListPlayQueuePlaysByTarget(ctx context.Context, arg ListPlayQu
 }
 
 const listQueuedPlayQueueByPlay = `-- name: ListQueuedPlayQueueByPlay :many
-SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device FROM play_queue
+SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id FROM play_queue
 WHERE status = 'queued' AND play_id = ?1
   AND (?2 OR project_id IN (SELECT value FROM json_each(?3)))
 ORDER BY priority DESC, queued_at, sweep_position, id
@@ -572,6 +576,7 @@ func (q *Queries) ListQueuedPlayQueueByPlay(ctx context.Context, arg ListQueuedP
 			&i.HeldTo,
 			&i.DeployID,
 			&i.OwnDevice,
+			&i.GoalID,
 		); err != nil {
 			return nil, err
 		}
@@ -587,7 +592,7 @@ func (q *Queries) ListQueuedPlayQueueByPlay(ctx context.Context, arg ListQueuedP
 }
 
 const listQueuedPlayQueueByTargets = `-- name: ListQueuedPlayQueueByTargets :many
-SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device FROM play_queue WHERE status = 'queued' AND target_type = ? AND target_id IN (/*SLICE:ids*/?)
+SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id FROM play_queue WHERE status = 'queued' AND target_type = ? AND target_id IN (/*SLICE:ids*/?)
 ORDER BY priority DESC, queued_at, sweep_position, id
 `
 
@@ -652,6 +657,7 @@ func (q *Queries) ListQueuedPlayQueueByTargets(ctx context.Context, arg ListQueu
 			&i.HeldTo,
 			&i.DeployID,
 			&i.OwnDevice,
+			&i.GoalID,
 		); err != nil {
 			return nil, err
 		}
@@ -667,7 +673,7 @@ func (q *Queries) ListQueuedPlayQueueByTargets(ctx context.Context, arg ListQueu
 }
 
 const listQueuedPlayQueueByWorkspace = `-- name: ListQueuedPlayQueueByWorkspace :many
-SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device FROM play_queue
+SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id FROM play_queue
 WHERE status = 'queued' AND workspace_id = ?1
   AND (?2 OR project_id IN (SELECT value FROM json_each(?3)))
 ORDER BY priority DESC, queued_at, sweep_position, id
@@ -724,6 +730,7 @@ func (q *Queries) ListQueuedPlayQueueByWorkspace(ctx context.Context, arg ListQu
 			&i.HeldTo,
 			&i.DeployID,
 			&i.OwnDevice,
+			&i.GoalID,
 		); err != nil {
 			return nil, err
 		}
@@ -763,7 +770,7 @@ func (q *Queries) NextPlayQueueStartBy(ctx context.Context, startBy sql.NullInt6
 }
 
 const pagePlayQueueByTarget = `-- name: PagePlayQueueByTarget :many
-SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device FROM play_queue
+SELECT id, workspace_id, project_id, target_type, target_id, play_id, play_label, auto_play_id, person_id, run_on, moment, via, priority, status, reason, trail_id, queued_at, decided_at, not_before, automation_id, harness_project_id, service, outage_id, waiting_on, sweep_id, sweep_position, start_by, lock_key, repository, pull_request, head_sha, wake, held_to, deploy_id, own_device, goal_id FROM play_queue
 WHERE target_type = ?1 AND target_id = ?2 AND play_id IN (SELECT value FROM json_each(?3))
 ORDER BY queued_at DESC, id DESC LIMIT ?5 OFFSET ?4
 `
@@ -827,6 +834,7 @@ func (q *Queries) PagePlayQueueByTarget(ctx context.Context, arg PagePlayQueueBy
 			&i.HeldTo,
 			&i.DeployID,
 			&i.OwnDevice,
+			&i.GoalID,
 		); err != nil {
 			return nil, err
 		}

@@ -58,21 +58,26 @@ func (r *PlayQueueRepo) EnqueueRun(ctx context.Context, it *plays.QueueItem, evt
 func (r *PlayQueueRepo) EnqueueAssigned(ctx context.Context, it *plays.QueueItem, evts ...eventbus.OutboxEvent) (bool, error) {
 	inserted := false
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).InsertAssignedQueueItem(ctx, sqlcgen.InsertAssignedQueueItemParams{
-			ID: it.ID, WorkspaceID: it.WorkspaceID, ProjectID: it.ProjectID, TargetID: it.TargetID, PlayID: it.PlayID, PlayLabel: it.PlayLabel,
-			PersonID: it.PersonID, RunOn: string(it.RunOn), Moment: string(it.Moment), Via: string(it.Via), Priority: levelPriority[it.Priority],
-			QueuedAt: it.QueuedAt.Unix(), HeldTo: strings.Join(it.HeldTo, ","), Wake: it.Wake, OwnDevice: int64(boolInt(it.OwnDevice)),
-		})
-		if err != nil {
-			return fmt.Errorf("insert assigned queue item %s: %w", it.ID, classifyWriteErr(err))
-		}
-		if n == 0 {
-			return nil
+		n, err := insertAssigned(ctx, r.q.WithTx(tx), it)
+		if err != nil || n == 0 {
+			return err
 		}
 		inserted = true
 		return enqueuePlaysOutbox(ctx, tx, evts)
 	})
 	return inserted, err
+}
+
+func insertAssigned(ctx context.Context, q *sqlcgen.Queries, it *plays.QueueItem) (int64, error) {
+	n, err := q.InsertAssignedQueueItem(ctx, sqlcgen.InsertAssignedQueueItemParams{
+		ID: it.ID, WorkspaceID: it.WorkspaceID, ProjectID: it.ProjectID, TargetID: it.TargetID, PlayID: it.PlayID, PlayLabel: it.PlayLabel,
+		PersonID: it.PersonID, RunOn: string(it.RunOn), Moment: string(it.Moment), Via: string(it.Via), Priority: levelPriority[it.Priority],
+		QueuedAt: it.QueuedAt.Unix(), HeldTo: strings.Join(it.HeldTo, ","), Wake: it.Wake, OwnDevice: int64(boolInt(it.OwnDevice)),
+	})
+	if err != nil {
+		return 0, fmt.Errorf("insert assigned queue item %s: %w", it.ID, classifyWriteErr(err))
+	}
+	return n, nil
 }
 
 func (r *PlayQueueRepo) GetQueueItem(ctx context.Context, id string) (*plays.QueueItem, error) {
@@ -252,6 +257,6 @@ func toQueueItem(row sqlcgen.PlayQueue) *plays.QueueItem {
 		DecidedAt: unixPtrFromNull(row.DecidedAt), NotBefore: time.Unix(row.NotBefore, 0).UTC(),
 		ComputerIDs: []string{}, Service: row.Service, OutageID: row.OutageID, WaitingOn: decodePassedOver(row.WaitingOn),
 		SweepID: row.SweepID, SweepPosition: int(row.SweepPosition), StartBy: unixPtrFromNull(row.StartBy), LockKey: row.LockKey, Repository: row.Repository,
-		PullRequest: int(row.PullRequest), HeadSHA: row.HeadSha, Wake: row.Wake, HeldTo: splitHeldTo(row.HeldTo), DeployID: row.DeployID, OwnDevice: row.OwnDevice != 0,
+		PullRequest: int(row.PullRequest), HeadSHA: row.HeadSha, Wake: row.Wake, HeldTo: splitHeldTo(row.HeldTo), DeployID: row.DeployID, OwnDevice: row.OwnDevice != 0, GoalID: row.GoalID,
 	}
 }

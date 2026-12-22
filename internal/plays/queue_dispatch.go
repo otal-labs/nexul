@@ -201,6 +201,9 @@ func (r *Runner) dispatch(ctx context.Context) (time.Duration, error) {
 	if err := r.resumeAnswered(ctx, pass); err != nil {
 		return 0, err
 	}
+	if err := r.queueGoalPieces(ctx); err != nil {
+		return 0, err
+	}
 	people, err := r.queue.QueuedPeople(ctx, pass.now)
 	if err != nil {
 		return 0, fmt.Errorf("list people with queued runs: %w", err)
@@ -261,6 +264,10 @@ func (r *Runner) dispatchItem(ctx context.Context, pass *queuePass, it *QueueIte
 		r.hold(ctx, it, ReasonTicketBusy)
 		return
 	}
+	standing, stop := r.goalHeld(ctx, it)
+	if stop {
+		return
+	}
 	free, held, err := r.lockHeld(ctx, it)
 	if err != nil || held {
 		return
@@ -293,7 +300,7 @@ func (r *Runner) dispatchItem(ctx context.Context, pass *queuePass, it *QueueIte
 		r.logDecide(ctx, it, QueueQueued, QueueDidntRun, caps.refused)
 		return
 	}
-	r.startQueued(ctx, it, play, tgt, pass.now, caps, free)
+	r.startQueued(ctx, it, play, tgt, pass.now, caps, standing, free)
 }
 
 // moveTo puts it on its auto play's new person, as HandleAutoPlayPersonChanged would, and passes again for them.
@@ -321,7 +328,7 @@ func (r *Runner) logDecide(ctx context.Context, it *QueueItem, from, to QueueSta
 
 // startQueued launches it on its person's first ready computer under a trail id written onto the row first, so a crash
 // mid-start leaves no second run behind. marked is called once the row says the run is starting.
-func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt target, now time.Time, caps capCheck, marked func()) {
+func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt target, now time.Time, caps capCheck, standing bool, marked func()) {
 	held := *it
 	it.TrailID = ids.New()
 	if err := r.move(ctx, it, QueueQueued, QueueDispatching, "", false); err != nil {
@@ -342,7 +349,10 @@ func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt
 		// The front of the queue asked already; a merge while the start picks a computer must still not start it.
 		RefuseStranger: it.TargetType == TargetTicket && !it.OwnDevice,
 	}
-	_, err := r.launch(runCtx, play, trail, tgt, HarnessChoice{Repository: it.Repository, Auto: it.AutoPlayID != "", Assigned: it.Moment == MomentTicketAssigned}, launchQueued)
+	// A goal piece runs on the computers of the person who agreed, never one shared with them; a standing yes is no press,
+	// so a computer that takes no auto plays does not take it.
+	pick := HarnessChoice{Repository: it.Repository, Auto: it.AutoPlayID != "" || standing, Assigned: it.Moment == MomentTicketAssigned, OwnOnly: it.GoalID != ""}
+	_, err := r.launch(runCtx, play, trail, tgt, pick, launchQueued)
 	if err == nil {
 		r.logDecide(ctx, it, QueueDispatching, QueueStarted, "")
 		r.noticeCap(ctx, it.WorkspaceID, caps.caps, caps.used+1, now)

@@ -480,6 +480,12 @@ GET /api/plays/caps legacy
 PATCH /api/plays/caps legacy
 POST /api/plays/decisions-check tool play_run
 POST /api/plays/dry-run tool play_update
+PUT /api/plays/goal-opt-in session SetGoalOptIn takes identity.OwnDevice
+DELETE /api/plays/goals/{goalID} session withdraws a person's approval; an agent cancels a queued run with trail_update
+GET /api/plays/goals/{goalID} tool trail_list
+PUT /api/plays/goals/{goalID} session ApproveGoal takes identity.OwnDevice
+DELETE /api/plays/goals/{goalID}/pieces/{ticketID} session withdraws a person's yes; an agent cancels the queued run with trail_update
+PUT /api/plays/goals/{goalID}/pieces/{ticketID} session AgreeToPiece takes identity.OwnDevice
 GET /api/plays/latest-choices legacy
 GET /api/plays/queue tool trail_list
 POST /api/plays/queue legacy

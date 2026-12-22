@@ -435,6 +435,7 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 		Docs:      svc.docsSvc,
 		Rounds:    svc.docsSvc,
 		Releases:  playsReleaseNotes{tickets: svc.ticketsSvc, docs: svc.docsSvc},
+		Goals:     store.Goals,
 		Projects:  playsProjectLookup{memoriesProjectLookup{projects: store.Projects}},
 		Harness:   playsHarnessResolver{svc: svc.pairingSvc},
 		Memories:  playsMemoryReader{svc: svc.memoriesSvc},
@@ -491,6 +492,10 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 		mustSubscribe(ctx, bus, "plays.auto_match", topic, " for auto plays", svc.playsRunner.HandleAutoPlayMoment, opts...)
 	}
 	mustSubscribe(ctx, bus, "plays.queue", plays.TopicRunFinished, " for the run queue", svc.playsRunner.HandleSlotsFreed)
+	// A blocker clearing, a new developer or a released claim may free a goal's next piece.
+	for _, topic := range plays.GoalTopics {
+		mustSubscribe(ctx, bus, "plays.goals", topic, " for the run queue", svc.playsRunner.HandleSlotsFreed)
+	}
 	mustSubscribe(ctx, bus, "plays.traces", plays.TopicRunFinished, " for play traces", svc.traceSvc.HandleRunFinished)
 	// A run stopping on a question lets go of its one-at-a-time lock and may close its sweep.
 	mustSubscribe(ctx, bus, "plays.queue_waiting", plays.TopicRunWaiting, " for the run queue", svc.playsRunner.HandleSlotsFreed)

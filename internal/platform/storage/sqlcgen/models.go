@@ -959,6 +959,37 @@ type GithubUserLink struct {
 	ConnectedAt      int64
 }
 
+type GoalRun struct {
+	GoalID      string
+	PlayID      string
+	MaxParallel int64
+	ApprovedBy  string
+	ApprovedAt  int64
+}
+
+type GoalRunOptIn struct {
+	UserID    string
+	PlayID    string
+	CreatedAt int64
+}
+
+type GoalRunPiece struct {
+	TicketID string
+	GoalID   string
+	PlayID   string
+	PersonID string
+	Standing int64
+	OnPiece  int64
+	ItemID   string
+	AgreedAt int64
+}
+
+type GoalRunRefusal struct {
+	TicketID string
+	GoalID   string
+	PersonID string
+}
+
 type Import struct {
 	ID                  string
 	WorkspaceID         string
@@ -1675,6 +1706,7 @@ type PlayQueue struct {
 	HeldTo           string
 	DeployID         string
 	OwnDevice        int64
+	GoalID           string
 }
 
 type PlayTraceSetting struct {

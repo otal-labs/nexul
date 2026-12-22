@@ -9318,6 +9318,27 @@
       "workspace_id"
     ]
   },
+  "play.goal_updated": {
+    "type": "object",
+    "properties": {
+      "goal_id": {
+        "type": "string"
+      },
+      "project_id": {
+        "type": "string"
+      },
+      "workspace_id": {
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A split goal's approval to run its pieces was given, changed or withdrawn, or a person agreed to run one of them or took that back.",
+    "required": [
+      "goal_id",
+      "project_id",
+      "workspace_id"
+    ]
+  },
   "play.queue_resumed": {
     "type": "object",
     "properties": {
@@ -9450,7 +9471,7 @@
       },
       "reason": {
         "type": "string",
-        "description": "While queued: ticket busy, paused, one at a time, or why none of its person's computers can take it (unpaired, expired_token, setup_required, offline, no_computer_ready), or empty until first tried. Once skipped or didn't run: why."
+        "description": "While queued: ticket busy, paused, one at a time, blocked or goal at its limit for a split goal's piece, or why none of its person's computers can take it (unpaired, expired_token, setup_required, offline, no_computer_ready), or empty until first tried. Once skipped or didn't run: why."
       },
       "trail_id": {
         "type": "string",
@@ -9703,7 +9724,7 @@
       },
       "reason": {
         "type": "string",
-        "description": "While queued: ticket busy, paused, one at a time, or why none of its person's computers can take it (unpaired, expired_token, setup_required, offline, no_computer_ready), or empty until first tried. Once skipped or didn't run: why."
+        "description": "While queued: ticket busy, paused, one at a time, blocked or goal at its limit for a split goal's piece, or why none of its person's computers can take it (unpaired, expired_token, setup_required, offline, no_computer_ready), or empty until first tried. Once skipped or didn't run: why."
       },
       "trail_id": {
         "type": "string",

@@ -260,6 +260,7 @@ var liveRules = map[string]liveRule{
 	plays.TopicQueued:                    playRunFrame,
 	plays.TopicQueueUpdated:              playRunFrame,
 	plays.TopicQueueResumed:              playRunFrame,
+	plays.TopicGoalUpdated:               goalFrame,
 	plays.TopicSweepStarted:              sweepFrame,
 	plays.TopicSweepFinished:             sweepFrame,
 	plays.TopicCapsUpdated:               autoPlayFrame,
@@ -969,6 +970,11 @@ var playRunFrame = prepared(func(a liveAudience, p struct {
 		}
 		return readsTarget(ctx)
 	}
+})
+
+// goalFrame reaches whoever reads the goal's ticket.
+var goalFrame = prepared(func(a liveAudience, p plays.GoalChangedEvent) liveCheck {
+	return playRunTarget(a, plays.TargetTicket, p.GoalID)
 })
 
 // playRunTarget is the check that a person reads what a run is on: a doc, an interview's project, a stack, or a ticket.

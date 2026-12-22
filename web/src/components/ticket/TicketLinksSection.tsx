@@ -4,11 +4,14 @@ import { microheaderClass } from "@/components/Microheader";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { AddTicketLinkMenu } from "@/components/ticket/AddTicketLinkMenu";
+import { GoalPieceRun } from "@/components/ticket/GoalPieceRun";
+import { GoalRunsBar } from "@/components/ticket/GoalRunsBar";
 import { LinkGroupSection } from "@/components/ticket/LinkGroupSection";
 import { LinkedTicketRow } from "@/components/ticket/LinkedTicketRow";
 import { OriginUnknownRow } from "@/components/ticket/OriginUnknownRow";
 import { TicketMergeGroups } from "@/components/ticket/TicketMergeGroups";
 import { TicketSourceRow } from "@/components/ticket/TicketSourceRow";
+import { useFetchGoalRuns } from "@/hooks/GoalRunHooks";
 import { useSetTicketSource } from "@/hooks/TicketHooks";
 import { useFetchTicketLinkSet, useRemoveBlocker, useRemoveFoundIn, useRemoveParent } from "@/hooks/TicketLinkHooks";
 import type { Ticket } from "@/models/Ticket";
@@ -28,6 +31,7 @@ export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
   const removeFoundIn = useRemoveFoundIn();
   const removeParent = useRemoveParent();
   const setSource = useSetTicketSource();
+  const { data: goal } = useFetchGoalRuns(ticketId, (links?.children.length ?? 0) > 0);
   const empty =
     links &&
     !ticket.doc_id &&
@@ -70,10 +74,12 @@ export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
               hostProjectId={t.project_id}
               onRemove={() => removeParent.mutate({ id: t.id })}
               blocked={mergedAway(t)}
+              footer={goal?.approval && <GoalPieceRun goalId={ticketId} goal={goal} piece={goal.pieces.find((p) => p.ticket_id === t.id)} siblings={links.children} />}
             />
           ))}
         </LinkGroupSection>
       )}
+      {goal && links && links.children.length > 0 && <GoalRunsBar ticket={ticket} goal={goal} />}
       {links && links.blocked_by.length > 0 && (
         <LinkGroupSection title={links.blocked ? "Blocked by" : "Blocked by (all clear)"}>
           {links.blocked_by.map((t) => (

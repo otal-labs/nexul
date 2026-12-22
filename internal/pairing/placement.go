@@ -71,6 +71,8 @@ type RunRequest struct {
 	// Assigned is a run its person queued ahead of time: their own computers take it, but one shared with them whose
 	// owner switched off auto plays is passed over, since nobody there chose it (ADR 0281).
 	Assigned bool
+	// OwnOnly passes over every computer someone else shared with the person: a run they agreed to pay for (ADR 0344).
+	OwnOnly bool
 	// Chat runs in the computer's chat folder when no computer has a checkout of the project.
 	Chat bool
 }
@@ -333,14 +335,26 @@ func (s *Service) tryOption(ctx context.Context, p *plan, o option, live bool) (
 	return gated, nil, err
 }
 
+// takesNo is why c takes no run of this kind whatever its state, "" when it may.
+func takesNo(c Computer, req RunRequest) (string, PassOverReason) {
+	if c.PlaysOff {
+		return " is switched off for plays", PassOverNoPlays
+	}
+	shared := c.UserID != req.UserID
+	if req.OwnOnly && shared {
+		return " is shared with you, and a goal's pieces run only on your own computers", PassOverNoAutoPlays
+	}
+	if c.AutoPlaysOff && (req.Auto || req.Assigned && shared) {
+		return " takes no auto plays", PassOverNoAutoPlays
+	}
+	return "", ""
+}
+
 // check is what Nexul last heard about c, in the order a gap is named: taking plays at all, reachable, set up for the run's provider,
 // offering its model, having the play's needs, holding the project's checkout, and with room.
 func (s *Service) check(ctx context.Context, p *plan, c Computer, running int) (*option, *miss, error) {
-	if c.PlaysOff {
-		return nil, &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverNoPlays, Text: c.Name + " is switched off for plays"}}, nil
-	}
-	if c.AutoPlaysOff && (p.req.Auto || p.req.Assigned && c.UserID != p.req.UserID) {
-		return nil, &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverNoAutoPlays, Text: c.Name + " takes no auto plays"}}, nil
+	if text, why := takesNo(c, p.req); text != "" {
+		return nil, &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: why, Text: c.Name + text}}, nil
 	}
 	if p.req.ComputerRule.LeftOut(c.ID, func(l string) bool { return hasLabel(c, l) }) {
 		return nil, &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverRuleOut, Text: c.Name + " is left out by the auto play's computer rule"}}, nil

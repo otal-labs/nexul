@@ -54,6 +54,14 @@ func NewQueueRig(playsRepo Repo, trails TrailRepo, queue QueueRepo, workspaceID,
 	return q
 }
 
+// SetGoals wires the store split goals' approvals are kept in, and lets everyone granted approve one.
+func (q *QueueRig) SetGoals(g GoalRepo) {
+	q.Runner.goals = g
+	for id := range q.perm.grants {
+		q.perm.grants[id] = append(q.perm.grants[id], permissions.TicketsWrite)
+	}
+}
+
 // SetPullRequest sets a pull request's state now, repo as owner/name, and the tickets linking it.
 func (q *QueueRig) SetPullRequest(repo string, number int, pr PullRequest, ticketIDs ...string) {
 	q.pulls.mu.Lock()
