@@ -353,6 +353,10 @@ type Runner struct {
 	// asks is optional; without it a dry run names no ask-first tools.
 	asks AskReader
 
+	// looks are, by run, closed when the run goes on after a Stop, under mu. shortcut: one stays per run stopped and not gone
+	// on with since the boot, an empty channel each; drop them with the look once that ever shows.
+	looks map[string]chan struct{}
+
 	starts startLocks
 	// targetStarts holds a target from the check that it has no run going to the run being written, for every way in.
 	targetStarts startLocks
@@ -365,7 +369,9 @@ type Runner struct {
 	// lockStarts holds a one-at-a-time lock from the check that nothing holds it to the run being marked as holding it.
 	lockStarts startLocks
 
-	mu   sync.Mutex
+	mu sync.Mutex
+	// away are the runs a restart could not follow, by the computer that was away.
+	away map[string][]string
 	runs map[string]*trailObserver // trail id -> the live run, so it can be stopped
 }
 
@@ -393,7 +399,7 @@ func NewRunner(cfg RunnerConfig) *Runner {
 		pulls: cfg.PullRequests, stacks: cfg.Stacks,
 		shutdown: cfg.Shutdown, booted: cfg.Now(),
 		log: cfg.Logger, now: cfg.Now, silence: cfg.SilenceTimeout, kick: make(chan struct{}, 1), scheduleKick: make(chan struct{}, 1), questionKick: make(chan struct{}, 1),
-		runs: map[string]*trailObserver{},
+		runs: map[string]*trailObserver{}, away: map[string][]string{}, looks: map[string]chan struct{}{},
 	}
 }
 
@@ -452,6 +458,7 @@ type target struct {
 	inputs map[string]any
 }
 
+// finish is the run's terminal step; note is the runner's own reason for the thread, empty when the pipeline already posted one.
 func (r *Runner) finish(ctx context.Context, trail *Trail, targetTitle string, result harness.TurnResult, replyMessageID, note string) {
 	now := r.now().UTC()
 	trail.State = trailStateOf(result.State)

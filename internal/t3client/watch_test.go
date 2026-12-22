@@ -262,7 +262,7 @@ func TestWatch_NamedTurn_FollowsThatTurnOrSaysItNeverCame(t *testing.T) {
 }
 
 // Protocol 1 aborts whatever is active on a thread, so a prompt is taken back only while its own turn is the active one.
-func TestTakeBack_AbortsOnlyThePromptsOwnTurn(t *testing.T) {
+func TestTakeBackAndInterruptOnlyTurn_AbortOnlyThePromptsOwnTurn(t *testing.T) {
 	said := func(role, id string) map[string]any {
 		return map[string]any{"id": id, "role": role, "text": "go", "streaming": false, "turnId": nil, "updatedAt": "2026-10-04T08:00:00Z"}
 	}
@@ -276,27 +276,44 @@ func TestTakeBack_AbortsOnlyThePromptsOwnTurn(t *testing.T) {
 		{"it is over", []map[string]any{said("user", "tr-1"), said("assistant", "r-1")}, false, false},
 		{"someone's own turn runs after it", []map[string]any{said("user", "tr-1"), said("assistant", "r-1"), said("user", "m-2")}, true, false},
 	}
+	check := func(t *testing.T, messages []map[string]any, running, aborts bool, stop func(h *Harness, target harness.Target) error) {
+		t.Helper()
+		f := t3rpctest.New(t)
+		h := NewHarness(Options{HTTPClient: f.Client(), RPCTimeout: 5 * time.Second})
+		done := make(chan error, 1)
+		go func() {
+			done <- stop(h, harness.Target{Session: f.Session(), SessionID: "th-1", TurnID: "tr-1", OnlyTurn: true})
+		}()
+		status := "ready"
+		var turn any
+		if running {
+			status, turn = "running", "turn-1"
+		}
+		f.Write(t3rpctest.Chunk(t3rpctest.WaitFor(t, f.Subscribed, "subscription"), withSession(snapshotItem(10, messages, nil, ""), status, turn, nil)))
+		if err := <-done; err != nil {
+			require.ErrorIs(t, err, apperrs.ErrNotFound, "an Interrupt says its turn is over, which a Stop tried again ends on")
+		}
+		if !aborts {
+			assert.Empty(t, f.Dispatched)
+			return
+		}
+		assert.Equal(t, "thread.turn.interrupt", t3rpctest.WaitFor(t, f.Dispatched, "the interrupt")["type"])
+	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := t3rpctest.New(t)
-			h := NewHarness(Options{HTTPClient: f.Client(), RPCTimeout: 5 * time.Second})
-			done := make(chan error, 1)
-			go func() {
-				_, err := h.TakeBack(testCtx(t), harness.Target{Session: f.Session(), SessionID: "th-1", TurnID: "tr-1"})
-				done <- err
-			}()
-			status := "ready"
-			var turn any
-			if tt.running {
-				status, turn = "running", "turn-1"
-			}
-			f.Write(t3rpctest.Chunk(t3rpctest.WaitFor(t, f.Subscribed, "subscription"), withSession(snapshotItem(10, tt.messages, nil, ""), status, turn, nil)))
-			require.NoError(t, <-done)
-			if !tt.aborts {
-				assert.Empty(t, f.Dispatched)
-				return
-			}
-			assert.Equal(t, "thread.turn.interrupt", t3rpctest.WaitFor(t, f.Dispatched, "the interrupt")["type"])
+		t.Run("take back: "+tt.name, func(t *testing.T) {
+			check(t, tt.messages, tt.running, tt.aborts, func(h *Harness, target harness.Target) error {
+				_, err := h.TakeBack(testCtx(t), target)
+				return err
+			})
+		})
+		t.Run("interrupt: "+tt.name, func(t *testing.T) {
+			check(t, tt.messages, tt.running, tt.aborts, func(h *Harness, target harness.Target) error { return h.Interrupt(testCtx(t), target) })
 		})
 	}
+}
+
+func TestInterrupt_OnlyATurnNobodyNamed_AbortsNothing(t *testing.T) {
+	fake := &fakeT3Client{}
+	require.ErrorIs(t, harnessWithFake(fake).Interrupt(t.Context(), harness.Target{SessionID: "th-1", OnlyTurn: true}), apperrs.ErrNotFound)
+	assert.Empty(t, fake.interruptThreadID)
 }

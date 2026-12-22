@@ -78,7 +78,7 @@ const RunBody = ({ trail, tab }: { trail: Trail; tab: RunTab }) => {
   const active = isTrailActive(trail.state);
   return (
     <View className="gap-5 px-4">
-      {trail.last_error !== "" && <Text className="text-row text-destructive">{trail.last_error}</Text>}
+      {trail.last_error !== "" && !active && <Text className="text-row text-destructive">{trail.last_error}</Text>}
       <RunFacts trail={trail} />
       {trail.inputs && Object.keys(trail.inputs).length > 0 && <RunInputs inputs={trail.inputs} />}
       <RunTranscript trail={trail} />

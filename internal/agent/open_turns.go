@@ -33,7 +33,7 @@ type seenMark struct {
 	Turns []openTurnRecord `json:"turns"`
 }
 
-// sinceStart is a marker before everything on a thread, for one whose only turn was cut: any turn there is news.
+// sinceStart is the marker of a thread Nexul made and has seen nothing of yet: any turn there is news.
 const sinceStart = "start"
 
 func parseSeen(marker string) seenMark {
@@ -70,14 +70,10 @@ func (s *Service) noteOpen(ctx context.Context, conv Conversation, t openTurnRec
 	})
 }
 
-// noteEnded drops the turn. fresh is one that failed on a thread it opened itself: without a marker, everything there is
-// still to be shown.
-func (s *Service) noteEnded(ctx context.Context, conversationID, turnID string, fresh bool) {
+// noteEnded drops the turn.
+func (s *Service) noteEnded(ctx context.Context, conversationID, turnID string) {
 	s.updateSeen(context.WithoutCancel(ctx), conversationID, func(m *seenMark) {
 		m.Turns = slices.DeleteFunc(m.Turns, func(t openTurnRecord) bool { return t.ID == turnID })
-		if fresh && m.Since == "" {
-			m.Since = sinceStart
-		}
 	})
 }
 
@@ -96,6 +92,11 @@ func (s *Service) noteTurn(ctx context.Context, conversationID, turnID string, c
 func (s *Service) updateSeen(ctx context.Context, conversationID string, change func(m *seenMark)) {
 	s.seenMu.Lock()
 	defer s.seenMu.Unlock()
+	s.saveSeen(ctx, conversationID, change)
+}
+
+// saveSeen is updateSeen under seenMu.
+func (s *Service) saveSeen(ctx context.Context, conversationID string, change func(m *seenMark)) {
 	m := s.openTurns[conversationID]
 	change(&m)
 	s.openTurns[conversationID] = m
@@ -109,7 +110,7 @@ func (s *Service) updateSeen(ctx context.Context, conversationID string, change 
 
 // keepOpen records the turn, under an id a boot can look for its prompt by, until the returned func is called at its end;
 // a turn the shutdown cut stays on record.
-func (s *Service) keepOpen(ctx context.Context, conv Conversation, req *TurnRequest, out *turnOutcome, thread *string) func() {
+func (s *Service) keepOpen(ctx context.Context, conv Conversation, req *TurnRequest, out *turnOutcome) func() {
 	req.TurnID = cmp.Or(req.TurnID, req.RequestMessageID, ids.New())
 	t := openTurnRecord{ID: req.TurnID, UserID: req.ViaUserID, Answer: req.Answer != nil}
 	if req.Target != nil {
@@ -120,8 +121,7 @@ func (s *Service) keepOpen(ctx context.Context, conv Conversation, req *TurnRequ
 		if s.cut(out) {
 			return
 		}
-		fresh := *thread != conv.ThreadID && (out.result == nil || out.result.State != harness.TurnDone)
-		s.noteEnded(ctx, conv.ID, t.ID, fresh)
+		s.noteEnded(ctx, conv.ID, t.ID)
 	}
 }
 
@@ -213,7 +213,7 @@ func (s *Service) resumeCut(ctx context.Context, conversationID, computerID stri
 		if out.result.SessionGone || t.Answer && out.replyID == "" && out.result.State == harness.TurnDone {
 			s.postSystemMessage(ctx, conversationID, t.UserID, neverReachedLine)
 		}
-		s.noteEnded(ctx, conversationID, t.ID, false)
+		s.noteEnded(ctx, conversationID, t.ID)
 	}
 }
 
@@ -259,9 +259,10 @@ func (s *Service) leaveCut(ctx context.Context, conversationID string, t openTur
 	s.cutTurns[conversationID] = append(s.cutTurns[conversationID], t)
 }
 
-// resumeCutOn takes up the cut turns waiting for computerID, which Nexul hears again.
+// resumeCutOn takes up the cut turns waiting for computerID, which Nexul hears again, and lets the follower do the same.
 func (s *Service) resumeCutOn(computerID string) {
 	s.mu.Lock()
+	follower := s.follower
 	var waiting []string
 	for id, turns := range s.cutTurns {
 		if slices.ContainsFunc(turns, func(t openTurnRecord) bool { return t.ComputerID == computerID || t.ComputerID == "" }) {
@@ -269,6 +270,9 @@ func (s *Service) resumeCutOn(computerID string) {
 		}
 	}
 	s.mu.Unlock()
+	if follower != nil {
+		follower.ComputerBack(context.Background(), computerID)
+	}
 	for _, id := range waiting {
 		s.startCut(id, computerID)
 	}

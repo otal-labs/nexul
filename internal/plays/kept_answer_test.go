@@ -98,6 +98,18 @@ func TestAnswer_WhileTheRunIsBeingStopped_IsRefused(t *testing.T) {
 	assert.Empty(t, f.turns.answered)
 }
 
+// The process that was stopping it is gone, and its row still waits: an answer would set it going again.
+func TestAnswer_ParkedRunWhoseStopWasCut_IsRefusedAndStartsNoTurn(t *testing.T) {
+	f := heldFixture(t)
+	seedTrail(f, "tr-1", TrailWaiting, "th-1")
+	f.trails.byID["tr-1"].Question = &TrailQuestion{Question: askedQuestion(), AskedAt: fixedNow}
+	f.trails.byID["tr-1"].LastError = "stopped by alice"
+	_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), "tr-1", "", yesAnswer())
+	require.ErrorIs(t, err, errBeingStopped)
+	assert.Equal(t, TrailWaiting, f.trails.byID["tr-1"].State)
+	assert.Empty(t, f.turns.reqs)
+}
+
 // T3 Code has the answer when Nexul restarts, and the computer is away past the boot's wait: it is asked for that answer's
 // turn before the answer goes out again.
 func TestGoOn_AnswerTheHarnessMayHave_IsLookedForFirst(t *testing.T) {

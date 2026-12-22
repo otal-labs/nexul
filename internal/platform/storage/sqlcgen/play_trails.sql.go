@@ -12,22 +12,26 @@ import (
 )
 
 const claimPlayTrail = `-- name: ClaimPlayTrail :execrows
-UPDATE play_trails SET state = ?1, ended_at = ?2
-WHERE id = ?3 AND state = ?4
+UPDATE play_trails SET state = ?1, ended_at = ?2,
+  last_error = CASE WHEN CAST(?3 AS INTEGER) = 1 THEN '' ELSE last_error END
+WHERE id = ?4 AND state = ?5
 `
 
 type ClaimPlayTrailParams struct {
 	State     string
 	EndedAt   sql.NullInt64
+	Going     int64
 	ID        string
 	FromState string
 }
 
-// Moves a run between states only from the one its caller read, so a Stop and an answer racing on it cannot both win.
+// Moves a run between states only from the one its caller read, so a Stop and an answer racing on it cannot both win. A run
+// set going drops why it had ended, which a boot would read as a Stop.
 func (q *Queries) ClaimPlayTrail(ctx context.Context, arg ClaimPlayTrailParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, claimPlayTrail,
 		arg.State,
 		arg.EndedAt,
+		arg.Going,
 		arg.ID,
 		arg.FromState,
 	)
@@ -408,6 +412,68 @@ ORDER BY json_extract(question, '$.asked_at'), id
 // Served by idx_play_trails_waiting: the runs whose answer waits for the resource they share, longest asked first.
 func (q *Queries) ListAnsweredWaitingPlayTrails(ctx context.Context) ([]PlayTrail, error) {
 	rows, err := q.db.QueryContext(ctx, listAnsweredWaitingPlayTrails)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlayTrail
+	for rows.Next() {
+		var i PlayTrail
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.PlayID,
+			&i.PlayLabel,
+			&i.TargetType,
+			&i.TargetID,
+			&i.ProjectID,
+			&i.ConversationID,
+			&i.StarterID,
+			&i.Via,
+			&i.SelectedMemoryIds,
+			&i.CustomInstructions,
+			&i.HarnessSessionID,
+			&i.State,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.LastError,
+			&i.ReplyMessageID,
+			&i.Activity,
+			&i.ComputerID,
+			&i.Provider,
+			&i.Model,
+			&i.Question,
+			&i.FailureReason,
+			&i.ModelOptions,
+			&i.HarnessProjectID,
+			&i.Worktree,
+			&i.PassedOver,
+			&i.InstructionsVersion,
+			&i.Toolset,
+			&i.HeldTo,
+			&i.QuestionRemindedAt,
+			&i.TeammatesSteer,
+			&i.Inputs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCutPlayTrails = `-- name: ListCutPlayTrails :many
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs FROM play_trails WHERE state IN ('starting', 'running') OR (state = 'waiting' AND last_error <> '')
+`
+
+func (q *Queries) ListCutPlayTrails(ctx context.Context) ([]PlayTrail, error) {
+	rows, err := q.db.QueryContext(ctx, listCutPlayTrails)
 	if err != nil {
 		return nil, err
 	}

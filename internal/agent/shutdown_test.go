@@ -139,10 +139,10 @@ func TestSeenMark_HoldsEveryOpenTurnBesideTheMarker(t *testing.T) {
 	require.NoError(t, err)
 	s.noteOpen(t.Context(), c, openTurnRecord{ID: "a", UserID: "u-1"})
 	s.noteOpen(t.Context(), c, openTurnRecord{ID: "b", UserID: "u-2"})
-	s.markSeen(t.Context(), "conv-1", &harness.TurnResult{Marker: "run-2"})
-	s.noteEnded(t.Context(), "conv-1", "a", false)
+	s.markSeenOn(t.Context(), "conv-1", "", nil, &harness.TurnResult{Marker: "run-2"})
+	s.noteEnded(t.Context(), "conv-1", "a")
 	assert.Equal(t, seenMark{Since: "run-2", Turns: []openTurnRecord{{ID: "b", UserID: "u-2"}}}, parseSeen(conv.seen["conv-1"]))
-	s.noteEnded(t.Context(), "conv-1", "b", false)
+	s.noteEnded(t.Context(), "conv-1", "b")
 	assert.Equal(t, "run-2", conv.seen["conv-1"])
 }
 
@@ -153,7 +153,7 @@ func TestRunTurn_FailsOnItsOwnNewThread_ItsLaterWorkIsNews(t *testing.T) {
 		return harness.StartResult{}, errors.New("timed out")
 	}}
 	conv := newFakeConversations(Conversation{ID: "conv-1"})
-	svc := NewService(Config{Conversations: conv, Targets: &fakeTargets{target: testTarget()}, Harnesses: harnesstest.Registry(client), Live: &fakeLive{}})
+	svc := NewService(Config{Conversations: conv, Targets: &fakeTargets{target: testTarget()}, Harnesses: reporting(client), Live: &fakeLive{}})
 	svc.RunTurn(t.Context(), TurnRequest{ConversationID: "conv-1", ViaUserID: "u-1", RequestBody: "go"})
 	assert.Equal(t, "th-2", conv.threads["conv-1"])
 	assert.Equal(t, sinceStart, conv.seen["conv-1"])
@@ -175,4 +175,19 @@ func TestResumeTurnsAfterRestart_TwoMentionsOnOneThread_FollowsBoth(t *testing.T
 		assert.Equal(t, []string{"m-1", "m-2"}, looked)
 		assert.Equal(t, "run-m-2", conv.seen["conv-1"])
 	})
+}
+
+// reportingClient also reports what changes on its threads, as T3 Code on protocol 2 does.
+type reportingClient struct{ *harnesstest.Client }
+
+func (reportingClient) WatchSessions(context.Context, harness.Session, func(harness.SessionUpdate)) (harness.Conn, error) {
+	return nil, errors.New("no session to watch")
+}
+
+func reporting(c *harnesstest.Client) map[harness.Kind]harness.Client {
+	registry := harnesstest.Registry(c)
+	for kind := range registry {
+		registry[kind] = reportingClient{c}
+	}
+	return registry
 }

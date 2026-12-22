@@ -36,6 +36,11 @@ Decision: Nexul keeps the shell open on every computer it holds, and follows a t
 - **Beside a press, an answer or a Stop.** The trail reopens only from the state it was read in and only while no other
   run of its target is going, checked under the lock every start takes. When someone moved the ticket on in that moment
   the news is let go, and the thread's next news finds the ticket as it then is.
+- **News that is behind.** When T3 ran nothing since the marker, or the computer is gone again, the trail is put back as
+  it was. After a catch-up on one turn a later one is caught up on too, as it sends no news of its own. The marker never
+  goes back to an earlier run or to a thread the conversation has left.
+- **A computer that is back.** A run given up on at a boot because its computer was away is followed again by its own id
+  when Nexul hears that computer, also past another turn on its thread.
 
 Rejected: a "Follow again" button, which only helps once a person notices the trail stopped; polling every linked
 thread, which T3's push already makes unnecessary; and holding every computer at all times, which would show Nexul as

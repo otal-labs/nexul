@@ -160,18 +160,72 @@ func (h *Harness) StartTurn(ctx context.Context, target harness.Target, title st
 	t := &turn{h: h, target: target, conn: c, messageID: nexulMessagePrefix + cmp.Or(target.TurnID, ids.New())}
 	src, w, notes, err := t.start(ctx, title, prompts)
 	if errors.Is(err, errAnswered) {
+		// The run T3 went on with is still the turn, so its end is T3's to say.
 		t.close()
-		return answeredTurn(t.threadID), nil
+		target.Seen = true
+		return h.watchAfter(ctx, target, note(answeredNote))
+	}
+	if err != nil && t.sent {
+		t.close()
+		return t.followSent(ctx, err)
 	}
 	if err != nil {
 		t.close()
-		return harness.StartResult{}, t.promptOut(err)
+		return harness.StartResult{}, err
 	}
 	return harness.StartResult{SessionID: t.threadID, TurnID: t.messageID, Updates: t.follow(ctx, src, w, notes), PromptSent: t.prompted}, nil
 }
 
+// followSent carries on a turn whose connection broke, or timed out, before T3 answered for its prompt: a dropped connection
+// ends no turn. It looks for the turn as a boot does, and fails with lost once T3 says the prompt never came, or, with the
+// prompt still out, when T3 can't be reached or nobody waits any more.
+func (t *turn) followSent(ctx context.Context, lost error) (harness.StartResult, error) {
+	target := t.target
+	target.SessionID, target.TurnID, target.OnlyTurn = t.threadID, strings.TrimPrefix(t.messageID, nexulMessagePrefix), true
+	for try, since := 0, time.Now(); time.Since(since) < resubscribeFor; try++ {
+		select {
+		case <-ctx.Done():
+			return harness.StartResult{}, &harness.UnansweredError{Err: lost}
+		case <-time.After(resubscribeBackoff[min(try, len(resubscribeBackoff)-1)]):
+		}
+		result, err := t.h.Watch(ctx, target)
+		if errors.Is(err, harness.ErrSessionGone) {
+			return harness.StartResult{}, lost
+		}
+		if err == nil {
+			result.PromptSent = true
+			return result, nil
+		}
+		t.h.log().Warn("t3clientv2: looking for a prompt sent as the connection broke", "thread", t.threadID, "error", err)
+	}
+	return harness.StartResult{}, &harness.UnansweredError{Err: lost}
+}
+
+// watchTries is how long Watch goes on trying to reach T3 before it says it can't: one dropped connection ends no turn.
+const watchTries = time.Minute
+
 // Watch implements harness.Client: it follows the thread's newest run without sending T3 anything.
 func (h *Harness) Watch(ctx context.Context, target harness.Target) (harness.StartResult, error) {
+	return h.watchAfter(ctx, target)
+}
+
+// watchAfter is Watch with updates of its own first.
+func (h *Harness) watchAfter(ctx context.Context, target harness.Target, first ...harness.Update) (harness.StartResult, error) {
+	for try, since := 0, time.Now(); ; try++ {
+		result, err := h.watch(ctx, target, first)
+		wait := resubscribeBackoff[min(try, len(resubscribeBackoff)-1)]
+		if !errors.Is(err, apperrs.ErrRetryable) || time.Since(since)+wait > watchTries {
+			return result, err
+		}
+		select {
+		case <-ctx.Done():
+			return result, err
+		case <-time.After(wait):
+		}
+	}
+}
+
+func (h *Harness) watch(ctx context.Context, target harness.Target, first []harness.Update) (harness.StartResult, error) {
 	if target.SessionID == "" {
 		return harness.StartResult{}, fmt.Errorf("%w: no session to watch", apperrs.ErrInvalid)
 	}
@@ -199,12 +253,16 @@ func (h *Harness) Watch(ctx context.Context, target harness.Target) (harness.Sta
 			return u.Activity != nil && u.Activity.Kind != harness.ActivityNote && u.Activity.Kind != harness.ActivityUserMessage
 		})
 	}
+	caught = append(slices.Clone(first), caught...)
 	if t.over == nil && w.run.ID != "" {
 		return harness.StartResult{SessionID: t.threadID, TurnID: t.messageID, Updates: t.follow(ctx, src, w, caught)}, nil
 	}
 	src.Close()
 	t.close()
 	over := t.over
+	if over == nil && target.Since != "" {
+		return harness.StartResult{}, fmt.Errorf("t3 thread %s ran nothing since: %w", t.threadID, harness.ErrSessionGone)
+	}
 	if over == nil {
 		over = &harness.TurnResult{State: harness.TurnDone, Marker: target.Since}
 	}
@@ -253,7 +311,7 @@ func (t *turn) arrived(ctx context.Context, src source, w *watch) (source, *watc
 // unanswered is whether the run a Watch settled for, because the turn it looks for delivers an answer and left no
 // message, is over without one: T3 resolves a question it takes an answer to, or runs the answer as its own message.
 func (t *turn) unanswered(w *watch) bool {
-	if t.target.TurnID == "" || w.run.ID == "" || w.run.UserMessageID == nexulMessagePrefix+t.target.TurnID || slices.Contains(liveRuns, w.run.Status) {
+	if t.target.TurnID == "" || t.target.Seen || w.run.ID == "" || w.run.UserMessageID == nexulMessagePrefix+t.target.TurnID || slices.Contains(liveRuns, w.run.Status) {
 		return false
 	}
 	return !strings.HasPrefix(w.run.UserMessageID, answerMessagePrefix) && !slices.ContainsFunc(t.snapshot.RuntimeRequests, func(r runtimeRequest) bool {
@@ -264,9 +322,15 @@ func (t *turn) unanswered(w *watch) bool {
 // adoptedSince is the message id of the run a Watch follows: with Since, the first run after it, or Since itself while
 // it still runs, or the oldest the snapshot holds once Since fell out of it; "" when none is left to catch up on.
 func (t *turn) adoptedSince(p projection) string {
+	if id := t.latestOf(p); t.target.Seen && id != "" {
+		return id
+	}
 	if own := nexulMessagePrefix + t.target.TurnID; t.target.TurnID != "" && (t.target.OnlyTurn || len(p.Runs) == 0 ||
 		slices.ContainsFunc(p.Runs, func(r run) bool { return r.UserMessageID == own })) {
 		return own
+	}
+	if id := t.latestOf(p); id != "" {
+		return id
 	}
 	since := t.target.Since
 	if since == "" {
@@ -285,6 +349,36 @@ func (t *turn) adoptedSince(p projection) string {
 		return byOrdinal[i].UserMessageID
 	}
 	return ""
+}
+
+// workOf is whether r is a turn of the work of: its own message, or T3's for an answer to a question one of those asked. An
+// answer whose question the projection no longer holds could be anyone's, so it is not.
+func (p projection) workOf(r run, of string) bool {
+	for range p.Runs {
+		request, answer := strings.CutPrefix(r.UserMessageID, answerMessagePrefix)
+		if !answer {
+			break
+		}
+		req, _ := p.request(request)
+		i := slices.IndexFunc(p.Runs, func(o run) bool { return o.ID == p.runOf(req.NodeID) })
+		if i < 0 {
+			return false
+		}
+		r = p.Runs[i]
+	}
+	return strings.HasPrefix(r.UserMessageID, nexulMessagePrefix+of)
+}
+
+// latestOf is the message id of the newest run of the same work as the turn looked for, one T3 made of an answer included;
+// "" for none.
+func (t *turn) latestOf(p projection) string {
+	newest := run{}
+	for _, r := range p.Runs {
+		if t.target.Of != "" && p.workOf(r, t.target.Of) && (newest.ID == "" || r.Ordinal > newest.Ordinal) {
+			newest = r
+		}
+	}
+	return newest.UserMessageID
 }
 
 // adopted is the message id of the run a Watch follows: the run T3 ran last, or the earliest run whose hand-off or restart led to it.
@@ -309,7 +403,11 @@ func adopted(p projection) string {
 }
 
 // ranAfter is T3's runRanAfter: an unfinished run ran after any finished one, else the later end, then the higher ordinal.
+// A queued one has yet to run, whatever it is newer than.
 func ranAfter(a, b run) bool {
+	if qa, qb := a.Status == runQueued, b.Status == runQueued; qa != qb {
+		return qb
+	}
 	ua, ub := slices.Contains(liveRuns, a.Status), slices.Contains(liveRuns, b.Status)
 	if ua != ub {
 		return ua
@@ -649,14 +747,6 @@ func (t *turn) send(ctx context.Context, method string, payload any) error {
 		opening("")
 	}
 	return err
-}
-
-// promptOut is err as StartTurn returns it: marked when T3 may have the prompt all the same.
-func (t *turn) promptOut(err error) error {
-	if !t.sent {
-		return err
-	}
-	return &harness.UnansweredError{Err: err}
 }
 
 // selection is what a reused thread must switch to for the target, nil if it already runs on it; switched is another provider instance.

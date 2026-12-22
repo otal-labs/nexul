@@ -20,15 +20,12 @@ func (s *Service) takeBack(ctx context.Context, conv Conversation, viaUserID str
 		return
 	}
 	target := turn.target
-	target.SessionID = turn.opened
+	// By its own id alone: the run it belongs to may go on meanwhile.
+	target.SessionID, target.Of = turn.opened, ""
 	ctx = context.WithoutCancel(ctx)
 	release := s.holdNews(conv.ID)
 	logging.Go(s.log, "agent take back", func() {
 		defer release()
-		// Nothing on a thread this turn opened has been seen, so whatever is there beside the turn is news.
-		if !ownSession && turn.target.SessionID == "" && s.seenBy(ctx, conv.ID) == "" {
-			s.updateSeen(ctx, conv.ID, func(m *seenMark) { m.Since = sinceStart })
-		}
 		err := s.stopOpened(ctx, conv.ID, turn.client, target, !ownSession)
 		if err != nil && !errors.Is(err, harness.ErrSessionGone) && !s.shuttingDown() {
 			s.postSystemMessage(ctx, conv.ID, viaUserID, stillWorkingLine)
@@ -59,7 +56,7 @@ func (s *Service) TakeBack(ctx context.Context, req TurnRequest) {
 			s.log.Warn("agent: no client to take a turn back with", "conversation", conv.ID, "kind", resolved.Computer.Kind)
 			return
 		}
-		target := harness.Target{Session: resolved.Computer.Session(), SessionID: req.Target.ThreadID, TurnID: req.TurnID, Worktree: req.Target.Worktree}
+		target := harness.Target{Session: resolved.Computer.Session(), SessionID: req.Target.ThreadID, TurnID: req.TurnID, Of: req.Of, OfUntil: req.OfUntil, Worktree: req.Target.Worktree}
 		_ = s.stopOpened(ctx, conv.ID, client, target, conv.ThreadID == target.SessionID) //nolint:errcheck // logged there; most of these ended long ago, so the thread hears nothing
 	})
 }
@@ -76,7 +73,7 @@ func (s *Service) stopOpened(ctx context.Context, conversationID string, client 
 		return err
 	}
 	if marked && s.seenBy(ctx, conversationID) == target.Since {
-		s.markSeen(ctx, conversationID, &harness.TurnResult{Marker: marker})
+		s.markSeenOn(ctx, conversationID, target.SessionID, client, &harness.TurnResult{Marker: marker})
 	}
 	return nil
 }

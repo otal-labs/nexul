@@ -12,6 +12,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/harness/harnesstest"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
 // openingTurn is a harness that takes a prompt on th-1 and says nothing until it is given up on, and starts the prompt's
@@ -182,7 +183,7 @@ func stopOpening(t *testing.T, conv *fakeConversations, takeBack func() (string,
 			return harness.StartResult{SessionID: "th-1", Updates: updatesChan(harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}})}, nil
 		},
 	}
-	svc := NewService(Config{Conversations: conv, Targets: &fakeTargets{target: testTarget()}, Harnesses: harnesstest.Registry(client), Live: &fakeLive{}})
+	svc := NewService(Config{Conversations: conv, Targets: &fakeTargets{target: testTarget()}, Harnesses: reporting(client), Live: &fakeLive{}})
 	go svc.RunTurn(t.Context(), TurnRequest{ConversationID: "conv-1", ViaUserID: "u-1", RequestBody: "go"})
 	synctest.Wait()
 	require.NoError(t, svc.Interrupt(t.Context(), "conv-1"))
@@ -268,5 +269,38 @@ func TestInterrupt_WhileABootLooksForTheTurn_TakesItBack(t *testing.T) {
 		assert.Equal(t, harness.TurnInterrupted, obs.result.State)
 		require.Len(t, takenBack, 1)
 		assert.Equal(t, []string{"th-1", "tr-1"}, []string{takenBack[0].SessionID, takenBack[0].TurnID})
+	})
+}
+
+// Protocol 1 names no turn once it runs, and aborts whatever is active: a Stop tried again has to say which turn it was for.
+func TestInterrupt_TriedAgain_NamesTheTurnItMissedAndNoOther(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		var stops []harness.Target
+		client := &harnesstest.Client{
+			StartTurnFn: func(_ context.Context, target harness.Target, _ string, _ harness.TurnPrompts) (harness.StartResult, error) {
+				updates := make(chan harness.Update)
+				go func() { <-release; close(updates) }()
+				return harness.StartResult{SessionID: "th-1", Updates: updates, PromptSent: true}, nil
+			},
+			InterruptFn: func(_ context.Context, target harness.Target) error {
+				stops = append(stops, target)
+				if len(stops) == 1 {
+					return apperrs.Retryable(errors.New("no route to the computer"))
+				}
+				return nil
+			},
+		}
+		svc := NewService(Config{Conversations: newFakeConversations(Conversation{ID: "conv-1", ThreadID: "th-1"}), Targets: &fakeTargets{target: testTarget()}, Harnesses: harnesstest.Registry(client), Live: &fakeLive{}})
+		for _, id := range []string{"tr-1", "tr-2"} {
+			go svc.RunTurn(t.Context(), TurnRequest{ConversationID: "conv-1", ViaUserID: "u-1", RequestBody: "go", TurnID: id})
+			synctest.Wait()
+		}
+		require.NoError(t, svc.Interrupt(t.Context(), "conv-1"))
+		time.Sleep(stopAgainWithin)
+		require.Len(t, stops, 3)
+		assert.Equal(t, []any{"tr-2", true}, []any{stops[2].TurnID, stops[2].OnlyTurn}, "the newest turn was asked first, and missed")
+		close(release)
+		synctest.Wait()
 	})
 }

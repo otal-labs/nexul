@@ -328,7 +328,7 @@ func TestStop_HarnessInterruptFails_ClosesTheTrailHere(t *testing.T) {
 		assert.Equal(t, []string{"Run stopped by login-u-1."}, f.threads.noteBodies())
 		_, pipelineNotes := convs.snapshot()
 		assert.Empty(t, pipelineNotes, "the cancelled pipeline posts nothing of its own")
-		assert.Equal(t, []TrailState{TrailStarting, TrailRunning, TrailInterrupted}, f.trails.recordedStates())
+		assert.Equal(t, []TrailState{TrailStarting, TrailRunning, TrailRunning, TrailInterrupted}, f.trails.recordedStates())
 	})
 }
 
@@ -449,6 +449,9 @@ func TestFollowThread_NewsOnAnEndedRunsThread_ReopensItsTrailAndCatchesUpFromSin
 	assert.Equal(t, TrailRunning, reopened.State)
 	assert.Nil(t, reopened.EndedAt)
 	assert.Empty(t, reopened.LastError)
+	assert.Empty(t, f.threads.noteBodies(), "nothing is said until T3 shows the news to be so")
+	assert.Empty(t, f.trails.eventsFor(TopicRunResumed))
+	req.Observer.OnStarted("th-1")
 	assert.Contains(t, f.threads.noteBodies(), followedAgainNote, "the thread says why the run moved again")
 	resumed := f.trails.eventsFor(TopicRunResumed)
 	require.Len(t, resumed, 1, "its failed notice must not stand while it works again")
@@ -463,6 +466,52 @@ func TestFollowThread_NewsOnAnEndedRunsThread_ReopensItsTrailAndCatchesUpFromSin
 	assert.Equal(t, TrailDone, ended.State, "it ends with the harness's own outcome this time")
 	assert.Equal(t, "reply-2", ended.ReplyMessageID)
 	assert.Empty(t, f.trails.eventsFor(TopicRunStarted), "a reopened run announces no second start")
+}
+
+// News can be older than the end it tells of, or its computer gone again: the failed run used to end as done, or a done one as failed.
+func TestFollowThread_NothingRanSince_PutsTheRunBackAsItWas(t *testing.T) {
+	for name, result := range map[string]harness.TurnResult{
+		"T3 ran nothing since":       {State: harness.TurnError, SessionGone: true},
+		"the computer is gone again": {State: harness.TurnError, Unreached: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newRunnerFixture()
+			seedTrail(f, "tr-failed", TrailFailed, "th-1")
+			f.trails.byID["tr-failed"].LastError = "Lost the connection to T3 Code"
+			done, ok := f.runner.FollowThread(t.Context(), "conv-tr-failed", "th-1", starter, "pc-1", "run-7")
+			require.True(t, ok)
+			<-f.turns.done
+			f.turns.last().Observer.OnFinished(result, "")
+			<-done
+			got := f.trails.all()[0]
+			assert.Equal(t, []any{TrailFailed, "Lost the connection to T3 Code"}, []any{got.State, got.LastError})
+			assert.Empty(t, f.trails.eventsFor(TopicRunFinished))
+			assert.Empty(t, f.trails.eventsFor(TopicRunResumed), "the inbox still says it failed")
+		})
+	}
+}
+
+func TestComputerBack_FollowsTheRunGivenUpOnUnlessItsTicketMovedOn(t *testing.T) {
+	tests := []struct {
+		name  string
+		again TrailState
+		want  TrailState
+	}{
+		{"started again elsewhere and done", TrailDone, TrailStarting},
+		{"started again elsewhere and going", TrailRunning, TrailFailed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := heldFixture(t)
+			seedTrail(f, "tr-1", TrailFailed, "th-1")
+			seedTrail(f, "tr-again", tt.again, "th-2")
+			f.runner.noteAway(f.trails.byID["tr-1"])
+			f.runner.ComputerBack(t.Context(), "pc-1")
+			got, err := f.trails.GetTrail(t.Context(), "tr-1")
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got.State)
+		})
+	}
 }
 
 func TestFollowThread_NamesTheTargetAsTheStarter(t *testing.T) {
@@ -942,6 +991,7 @@ func TestResumeRunsAfterRestart_TakesUpOnlyTheStopsTheRestartMayHaveCut(t *testi
 	for _, req := range f.turns.takenBack {
 		got[req.TurnID] = req.Target.Worktree
 	}
-	assert.Equal(t, map[string]bool{"first": true, "continued-" + strconv.FormatInt(continued.UnixNano(), 36): false}, got,
+	answered, _ := f.trails.byID["answered"].promptID()
+	assert.Equal(t, map[string]bool{"first": true, "continued-" + strconv.FormatInt(continued.UnixNano(), 36): false, answered: false}, got,
 		"only a first turn may still wait for its worktree")
 }

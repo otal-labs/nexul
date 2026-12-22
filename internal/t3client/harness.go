@@ -510,10 +510,15 @@ func (h *Harness) look(ctx context.Context, target harness.Target) (client rpcCo
 	return client, sub, false, nil
 }
 
-// Interrupt aborts whatever turn is active on target's thread.
+// Interrupt aborts whatever turn is active on target's thread, or with OnlyTurn the one target.TurnID's prompt started.
 func (h *Harness) Interrupt(ctx context.Context, target harness.Target) error {
 	if target.SessionID == "" {
 		return fmt.Errorf("%w: no active session to interrupt", apperrs.ErrInvalid)
+	}
+	if target.OnlyTurn {
+		if err := h.ownIsRunning(ctx, target); err != nil {
+			return err
+		}
 	}
 	client, err := h.connect(ctx, target.Session, h.Options)
 	if err != nil {
@@ -526,10 +531,34 @@ func (h *Harness) Interrupt(ctx context.Context, target harness.Target) error {
 	return nil
 }
 
+// ownIsRunning is nil only while target.TurnID's turn is the active one, which is all protocol 1 can abort.
+func (h *Harness) ownIsRunning(ctx context.Context, target harness.Target) error {
+	if target.TurnID == "" {
+		return fmt.Errorf("%w: no T3 turn is named to interrupt", apperrs.ErrNotFound)
+	}
+	bounded, cancel := context.WithTimeout(ctx, arrivesWithin)
+	defer cancel()
+	turn, err := h.readOwn(bounded, target)
+	if err != nil && bounded.Err() != nil && ctx.Err() == nil {
+		return apperrs.Retryable(err)
+	}
+	if err != nil {
+		return err
+	}
+	if turn == ownUnseen {
+		return fmt.Errorf("%w: the T3 turn has yet to begin", apperrs.ErrConflict)
+	}
+	if turn == ownOver {
+		return fmt.Errorf("%w: the T3 turn is over", apperrs.ErrNotFound)
+	}
+	return nil
+}
+
 // TakeBack implements harness.Client; protocol 1 aborts only whatever is active on a thread, so it reads first whose turn
 // that is, and looks again while the turn has yet to begin.
 func (h *Harness) TakeBack(ctx context.Context, target harness.Target) (string, error) {
 	arrives := time.Now().Add(arrivesWithin)
+	target.OnlyTurn = false // Interrupt would read again what readOwn just did
 	for {
 		turn, err := h.readOwn(ctx, target)
 		if err == nil && turn == ownRunning {

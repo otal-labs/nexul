@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,6 +21,8 @@ import (
 type activeTurn struct {
 	client harness.Client
 	target harness.Target
+	// sentAs is the id the turn's prompt went out under, for a harness that names no turn once it runs.
+	sentAs string
 	// askID is the agreed ask this turn answers, which only its final reply closes; "" for any other turn.
 	askID string
 	// asked are the request ids of the questions this turn raised, under Service.mu.
@@ -378,15 +381,47 @@ func (s *Service) Interrupt(ctx context.Context, conversationID string) error {
 		return fmt.Errorf("%w: no active agent turn on conversation %s", apperrs.ErrNotFound, conversationID)
 	}
 	var first error
+	var missed []activeTurn
 	for _, t := range turns {
 		err := t.client.Interrupt(ctx, t.target)
 		stopped = stopped || err == nil
 		if first == nil {
 			first = err
 		}
+		if notYet(err) {
+			missed = append(missed, t)
+		}
 	}
-	if stopped {
-		return nil
+	if !stopped {
+		return first
 	}
-	return first
+	// The Stop counts as done now, so nobody will press it again for the turns it did not reach.
+	for _, t := range missed {
+		logging.Go(s.log, "agent stop again", func() { s.stopAgain(context.WithoutCancel(ctx), t) })
+	}
+	return nil
+}
+
+// stopAgainWithin and stopAgainPause are how long, and how often, a Stop is tried on a turn whose computer it did not reach.
+const (
+	stopAgainWithin = time.Minute
+	stopAgainPause  = 2 * time.Second
+)
+
+// notYet is a Stop whose computer was out of reach, or whose harness has yet to begin the turn.
+func notYet(err error) bool {
+	return errors.Is(err, apperrs.ErrRetryable) || errors.Is(err, apperrs.ErrConflict)
+}
+
+// stopAgain tries t's Stop again, and no other turn's: by now the thread may run what was asked after it.
+func (s *Service) stopAgain(ctx context.Context, t activeTurn) {
+	t.target.TurnID, t.target.OnlyTurn = cmp.Or(t.target.TurnID, t.sentAs), true
+	for since := time.Now(); time.Since(since) < stopAgainWithin && !s.shuttingDown(); {
+		time.Sleep(stopAgainPause)
+		err := t.client.Interrupt(ctx, t.target)
+		if !notYet(err) {
+			return
+		}
+		s.log.Warn("agent: stop a turn again failed", "thread", t.target.SessionID, "error", err)
+	}
 }

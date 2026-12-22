@@ -96,6 +96,16 @@ describe("RunScreen", () => {
     expect(screen.getByText("On a token of its own, revoked when the run ends")).toBeTruthy();
   });
 
+  test("says why a run ended, and nothing of a Stop the agent has yet to hear", async () => {
+    trail = { ...trail, state: "running", question: null, last_error: "stopped by alice" };
+    const client = await renderRun();
+    expect(screen.queryByText("stopped by alice")).toBeNull();
+
+    trail = { ...trail, state: "interrupted", ended_at: "2026-10-01T10:05:00Z" };
+    await act(() => client.invalidateQueries());
+    expect(await screen.findByText("stopped by alice")).toBeTruthy();
+  });
+
   test("lists the values the run was started with", async () => {
     trail = { ...trail, inputs: { environment: "staging", dry_run: "true" } };
     await renderRun();

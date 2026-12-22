@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 
 import { api } from "@/api/client";
+import { TrailDetailBody } from "@/components/play/TrailDetailBody";
 import { TrailTranscript } from "@/components/play/TrailTranscript";
 import { getTrailKey } from "@/hooks/TrailHooks";
 import type { ActivityEntry, Trail, TrailQuestion } from "@/models/Trail";
@@ -63,6 +64,17 @@ beforeEach(() => usePlayRunStore.setState({ frames: {}, steps: {}, activeByTarge
 
 // The Agent's prose renders through the docs' pipeline, loaded on first use; here it is in before the first render.
 beforeAll(() => loadRichtext());
+
+describe("TrailDetailBody", () => {
+  it("says why a run ended, and nothing of a Stop the agent has yet to hear", () => {
+    const stopping = trail({ state: "running", ended_at: null, last_error: "stopped by alice" });
+    const { unmount } = renderWithClient(<TrailDetailBody trail={stopping} />, testClient());
+    expect(screen.queryByText("stopped by alice")).not.toBeInTheDocument();
+    unmount();
+    renderWithClient(<TrailDetailBody trail={trail({ state: "interrupted", last_error: "stopped by alice" })} />, testClient());
+    expect(screen.getByText("stopped by alice")).toBeInTheDocument();
+  });
+});
 
 describe("TrailTranscript as a conversation", () => {
   it("reads bubble, turn group, question card, answer bubble, second group, then the reply as prose, in order", async () => {

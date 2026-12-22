@@ -487,6 +487,9 @@ func (r *Runner) Answer(own identity.OwnDevice, trailID, requestID string, answe
 	if trail.State != TrailWaiting || trail.Question == nil {
 		return nil, errNotWaiting
 	}
+	if trail.LastError != "" {
+		return nil, errBeingStopped
+	}
 	if !trail.Question.takes(requestID, answer) {
 		return nil, errAsksOther
 	}
@@ -567,7 +570,7 @@ func (r *Runner) resumeParked(ctx context.Context, trail *Trail, body string, an
 	turnID, _ := trail.promptID()
 	snapshot := *trail
 	r.startTurn(ctx, trail, tgt.title, agent.TurnRequest{
-		ConversationID: snapshot.ConversationID, ViaUserID: snapshot.StarterID, RequestBody: body, TurnID: turnID,
+		ConversationID: snapshot.ConversationID, ViaUserID: snapshot.StarterID, RequestBody: body, TurnID: turnID, Of: trailID,
 		Answer: &harness.PendingAnswer{RequestID: snapshot.Question.RequestID, Answer: answer},
 		Play:   play,
 		Target: trailTarget(&snapshot),
@@ -1090,6 +1093,7 @@ func (r *Runner) startTurn(ctx context.Context, trail *Trail, targetTitle string
 // start runs o's turn; o names the trail and how its start is recorded, start wires the rest.
 func (r *Runner) start(ctx context.Context, o *trailObserver, req agent.TurnRequest) <-chan struct{} {
 	trail := o.trail
+	r.narrowLook(trail.ID)
 	// Every turn of a run, its first and each answer or follow, is held to the ask-first tools it started under, and a
 	// token minted for it records the run (ADR 0257).
 	runCtx, cancel := context.WithCancelCause(identity.WithTrail(eventbus.WithHeldTo(context.WithoutCancel(ctx), trail.HeldTo), trail.ID))
@@ -1139,7 +1143,6 @@ func (r *Runner) FollowThread(ctx context.Context, conversationID, threadID, use
 	if err != nil {
 		r.log.Warn("plays: follow again could not read the target", "trail", trail.ID, "error", err)
 	}
-	was := trail.State
 	trail, hold, err := r.takeUp(ctx, trail)
 	if errors.Is(err, apperrs.ErrConflict) {
 		// Someone set the ticket going or stopped the run in this moment; the thread's next news finds it as it then is.
@@ -1152,18 +1155,15 @@ func (r *Runner) FollowThread(ctx context.Context, conversationID, threadID, use
 		return nil, false
 	}
 	defer hold()
+	// News can be older than the end it tells of; when T3 Code ran nothing since, the run is put back as it was, and nobody
+	// is told it went on.
+	before := *trail
 	trail.State, trail.EndedAt, trail.LastError = TrailRunning, nil, ""
-	r.note(ctx, trail, followedAgainNote)
-	var evts []eventbus.OutboxEvent
-	// A failed or interrupted notice would otherwise stand while the run works again.
-	if was == TrailFailed || was == TrailInterrupted {
-		evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicRunResumed, Payload: RunResumedEvent{RunRef: runRef(trail, tgt.title), Was: was}})
-	}
-	r.save(ctx, trail, evts...)
-	return r.startTurn(ctx, trail, tgt.title, agent.TurnRequest{
+	r.save(ctx, trail)
+	return r.start(ctx, &trailObserver{trail: trail, targetTitle: tgt.title, resumed: true, before: &before}, agent.TurnRequest{
 		ConversationID: conversationID, ViaUserID: trail.StarterID, Watch: true, Since: since,
 		Target: trailTarget(trail),
-	}, true), true
+	}), true
 }
 
 // trailObserver records the turn's lifecycle on the trail; pipeline, silence timer, and Stop race for it, first terminal wins.
