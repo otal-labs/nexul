@@ -349,6 +349,22 @@ func (q *Queries) DeleteNoteImages(ctx context.Context, arg DeleteNoteImagesPara
 	return err
 }
 
+const dropOlderAgentPrompts = `-- name: DropOlderAgentPrompts :exec
+DELETE FROM processed_events WHERE processed_events.event_id > ?1 AND processed_events.event_id < ?2
+  AND processed_events.event_id <> (SELECT p.event_id FROM processed_events AS p JOIN messages AS m ON m.id = substr(p.event_id, length(CAST(?1 AS TEXT)) + 1)
+    WHERE p.event_id > ?1 AND p.event_id < ?2 ORDER BY m.rowid DESC LIMIT 1)
+`
+
+type DropOlderAgentPromptsParams struct {
+	Receipts    string
+	ReceiptsEnd string
+}
+
+func (q *Queries) DropOlderAgentPrompts(ctx context.Context, arg DropOlderAgentPromptsParams) error {
+	_, err := q.db.ExecContext(ctx, dropOlderAgentPrompts, arg.Receipts, arg.ReceiptsEnd)
+	return err
+}
+
 const failAsk = `-- name: FailAsk :execrows
 UPDATE messages SET ask_status = 'failed', updated_at = ?1
 WHERE id = ?2 AND ask_status = 'accepted' AND deleted_at IS NULL
@@ -1169,16 +1185,28 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]M
 }
 
 const listMessagesSince = `-- name: ListMessagesSince :many
-SELECT id, conversation_id, author_id, body, mentions, attachment_id, edited_at, deleted_at, created_at, updated_at, author_kind, handoffs, via, author_name, author_avatar_url, embeds, ticket_id, anchor, reply_to, resolved_at, resolved_by, ask_target_id, ask_status, ask_decided_at, ask_reply_id FROM messages WHERE conversation_id = ? AND deleted_at IS NULL AND created_at > ? ORDER BY created_at, rowid
+SELECT h.id, h.conversation_id, h.author_id, h.body, h.mentions, h.attachment_id, h.edited_at, h.deleted_at, h.created_at, h.updated_at, h.author_kind, h.handoffs, h.via, h.author_name, h.author_avatar_url, h.embeds, h.ticket_id, h.anchor, h.reply_to, h.resolved_at, h.resolved_by, h.ask_target_id, h.ask_status, h.ask_decided_at, h.ask_reply_id FROM messages AS h WHERE h.conversation_id = ?1 AND h.deleted_at IS NULL
+  AND h.created_at > ?2 - 86400 AND (h.created_at > ?2 OR h.rowid > (SELECT m.rowid FROM processed_events AS p JOIN messages AS m ON m.id = substr(p.event_id, length(CAST(?3 AS TEXT)) + 1)
+    WHERE p.event_id > ?3 AND p.event_id < ?4))
+ORDER BY h.created_at, h.rowid
 `
 
 type ListMessagesSinceParams struct {
 	ConversationID string
-	CreatedAt      int64
+	Since          interface{}
+	Receipts       string
+	ReceiptsEnd    string
 }
 
+// A message is stored to the second and may commit after a later one, so what committed after the last prompt's newest
+// message is new too; with no receipt yet, only what is strictly later is. The day keeps the read off the whole conversation.
 func (q *Queries) ListMessagesSince(ctx context.Context, arg ListMessagesSinceParams) ([]Message, error) {
-	rows, err := q.db.QueryContext(ctx, listMessagesSince, arg.ConversationID, arg.CreatedAt)
+	rows, err := q.db.QueryContext(ctx, listMessagesSince,
+		arg.ConversationID,
+		arg.Since,
+		arg.Receipts,
+		arg.ReceiptsEnd,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1433,6 +1461,24 @@ func (q *Queries) MoveTicketThread(ctx context.Context, arg MoveTicketThreadPara
 	return err
 }
 
+const recordAgentPrompt = `-- name: RecordAgentPrompt :exec
+INSERT OR IGNORE INTO processed_events (event_id, processed_at)
+SELECT CAST(?1 AS TEXT) || m.id, ?2 FROM messages AS m
+WHERE m.id IN (SELECT value FROM json_each(?3)) ORDER BY m.rowid DESC LIMIT 1
+`
+
+type RecordAgentPromptParams struct {
+	Receipts  string
+	KeptUntil int64
+	Held      interface{}
+}
+
+// Notes the last of the messages a prompt held, by commit order; receipts is the conversation's own prefix of event_id.
+func (q *Queries) RecordAgentPrompt(ctx context.Context, arg RecordAgentPromptParams) error {
+	_, err := q.db.ExecContext(ctx, recordAgentPrompt, arg.Receipts, arg.KeptUntil, arg.Held)
+	return err
+}
+
 const renameConversation = `-- name: RenameConversation :execrows
 UPDATE conversations SET name = ?, updated_at = ? WHERE id = ?
 `
@@ -1515,16 +1561,17 @@ func (q *Queries) SetAgentSeen(ctx context.Context, arg SetAgentSeenParams) (int
 }
 
 const setAgentSyncedAt = `-- name: SetAgentSyncedAt :execrows
-UPDATE conversations SET agent_synced_at = ? WHERE id = ?
+UPDATE conversations SET agent_synced_at = MAX(agent_synced_at, CAST(?1 AS INTEGER)) WHERE id = ?2
 `
 
 type SetAgentSyncedAtParams struct {
-	AgentSyncedAt int64
-	ID            string
+	At int64
+	ID string
 }
 
+// Never back: of two turns that start together, the one that read less may be noted last.
 func (q *Queries) SetAgentSyncedAt(ctx context.Context, arg SetAgentSyncedAtParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setAgentSyncedAt, arg.AgentSyncedAt, arg.ID)
+	result, err := q.db.ExecContext(ctx, setAgentSyncedAt, arg.At, arg.ID)
 	if err != nil {
 		return 0, err
 	}

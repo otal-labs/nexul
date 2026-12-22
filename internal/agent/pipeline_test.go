@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,8 +42,10 @@ type fakeConversations struct {
 	history []ConversationMessage
 	histErr error
 
-	threads     map[string]string
-	syncedAt    map[string]time.Time
+	threads  map[string]string
+	syncedAt map[string]time.Time
+	// heldThrough is how many of history the last prompt that was sent held; history is in the order it was stored.
+	heldThrough int
 	replies     []fakePost
 	systemPosts []fakePost
 	userPosts   []fakePost
@@ -131,8 +134,9 @@ func (f *fakeConversations) MessagesSince(_ context.Context, _ string, since tim
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []ConversationMessage
-	for _, m := range f.history {
-		if since.IsZero() || m.CreatedAt.After(since) {
+	for i, m := range f.history {
+		if since.IsZero() || m.CreatedAt.After(since) || f.heldThrough > 0 && i >= f.heldThrough {
+			m.ID = strconv.Itoa(i)
 			out = append(out, m)
 		}
 	}
@@ -149,13 +153,20 @@ func (f *fakeConversations) SetThread(_ context.Context, conversationID, threadI
 	return nil
 }
 
-func (f *fakeConversations) MarkSynced(_ context.Context, conversationID string, at time.Time) error {
+func (f *fakeConversations) MarkSynced(_ context.Context, conversationID string, at time.Time, held []string) error {
 	if f.markSyncedErr != nil {
 		return f.markSyncedErr
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.syncedAt[conversationID] = at
+	for _, id := range held {
+		i, err := strconv.Atoi(id)
+		if err != nil {
+			return err
+		}
+		f.heldThrough = max(f.heldThrough, i+1)
+	}
 	return nil
 }
 

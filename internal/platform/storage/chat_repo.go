@@ -505,12 +505,27 @@ func (r *ChatRepo) SetAgentThread(ctx context.Context, conversationID, threadID 
 	return nil
 }
 
-// SetAgentSyncedAt advances a conversation's agent-context sync cursor (ticket 13).
-func (r *ChatRepo) SetAgentSyncedAt(ctx context.Context, conversationID string, at time.Time) error {
+// keptForever is a receipt's time that no retention pass reaches: the last second a stored time may hold.
+var keptForever = time.Date(9999, time.December, 31, 23, 59, 59, 0, time.UTC).Unix()
+
+// agentPromptReceipts is the range of event_id holding the receipt of what the Agent's prompts of one conversation held.
+func agentPromptReceipts(conversationID string) (from, to string) {
+	return "agent.prompt:" + conversationID + ":", "agent.prompt:" + conversationID + ";"
+}
+
+// SetAgentSynced notes that a prompt held the messages in held, the newest of them made at at.
+func (r *ChatRepo) SetAgentSynced(ctx context.Context, conversationID string, at time.Time, held []string) error {
 	var n int64
+	receipts, end := agentPromptReceipts(conversationID)
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) (err error) {
-		n, err = r.q.WithTx(tx).SetAgentSyncedAt(ctx, sqlcgen.SetAgentSyncedAtParams{AgentSyncedAt: at.Unix(), ID: conversationID})
-		return err
+		q := r.q.WithTx(tx)
+		if n, err = q.SetAgentSyncedAt(ctx, sqlcgen.SetAgentSyncedAtParams{At: at.Unix(), ID: conversationID}); err != nil || n == 0 {
+			return err
+		}
+		if err := q.RecordAgentPrompt(ctx, sqlcgen.RecordAgentPromptParams{Receipts: receipts, KeptUntil: keptForever, Held: idsJSON(held)}); err != nil {
+			return err
+		}
+		return q.DropOlderAgentPrompts(ctx, sqlcgen.DropOlderAgentPromptsParams{Receipts: receipts, ReceiptsEnd: end})
 	})
 	if err != nil {
 		return fmt.Errorf("set agent synced at for conversation %s: %w", conversationID, classifyWriteErr(err))
@@ -668,9 +683,11 @@ func (r *ChatRepo) QuestionAsker(ctx context.Context, conversationID, requestID 
 	return id, nil
 }
 
-// ListMessagesSince returns a conversation's non-deleted messages created strictly after since, oldest-first.
+// ListMessagesSince returns a conversation's non-deleted messages created after since, or stored after the last one a prompt
+// held, oldest-first.
 func (r *ChatRepo) ListMessagesSince(ctx context.Context, conversationID string, since time.Time) ([]*chat.Message, error) {
-	rows, err := r.q.ListMessagesSince(ctx, sqlcgen.ListMessagesSinceParams{ConversationID: conversationID, CreatedAt: since.Unix()})
+	receipts, end := agentPromptReceipts(conversationID)
+	rows, err := r.q.ListMessagesSince(ctx, sqlcgen.ListMessagesSinceParams{ConversationID: conversationID, Since: since.Unix(), Receipts: receipts, ReceiptsEnd: end})
 	if err != nil {
 		return nil, fmt.Errorf("list messages since %s for conversation %s: %w", since, conversationID, err)
 	}

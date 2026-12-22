@@ -22,9 +22,14 @@ still running repeat that turn's messages too. The always-included memories were
 under ADR 0065, so a cheap model would not lose the rules; within one session the rules are already in its context,
 and repeating them costs a large prompt per message for nothing the model did not have.
 
-How far a conversation has been sent is its cursor, the time of the newest message the last prompt carried. It moves
-when the harness accepts the prompt, not when the turn ends, so messages posted during a turn are not skipped and a
-mention mid-turn does not repeat them. A fresh session after a lost one still gets only the messages after the
+How far a conversation has been sent is its cursor: the time of the newest message the last prompt was built from, and
+that prompt's last message in the order they were stored, kept as a receipt in `processed_events` that no retention pass
+deletes. A message is new when it is later than the first, or stored after the second and at most a day older than the first. The time alone lost messages: it is
+kept to the second, so one landing in the same second just after the prompt was built was never sent. Message ids can't
+replace it, since a notice, a mailed reply and a relayed message have ids made from a key, not from the time. A
+conversation without a receipt yet goes by the time alone, as an older release does. The cursor moves when the harness
+accepts the prompt, not when the turn ends, so messages posted during a turn are not skipped and a mention mid-turn does
+not repeat them. A fresh session after a lost one still gets only the messages after the
 cursor, including the Agent's replies it never saw; it does not get the conversation's older history back.
 
 Rejected: re-sending the always-included memories on every turn of a long session in case the model drifts. If that

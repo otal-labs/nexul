@@ -599,7 +599,7 @@ func TestChatRepo_ListMessagesSince_ExcludesOlderAndDeleted(t *testing.T) {
 	assert.Equal(t, "msg-2", got[0].ID)
 }
 
-func TestChatRepo_SetAgentThread_And_SetAgentSyncedAt(t *testing.T) {
+func TestChatRepo_SetAgentThread_And_SetAgentSynced(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	seedChatUser(t, s, "u-1")
@@ -612,7 +612,7 @@ func TestChatRepo_SetAgentThread_And_SetAgentSyncedAt(t *testing.T) {
 
 	require.NoError(t, s.Chat.SetAgentThread(context.Background(), "conv-1", "thread-abc"))
 	syncedAt := chatFixedNow.Add(time.Hour)
-	require.NoError(t, s.Chat.SetAgentSyncedAt(context.Background(), "conv-1", syncedAt))
+	require.NoError(t, s.Chat.SetAgentSynced(context.Background(), "conv-1", syncedAt, nil))
 
 	got, err = s.Chat.GetConversation(context.Background(), "conv-1")
 	require.NoError(t, err)
@@ -767,7 +767,7 @@ func TestChatRepo_AgentCursorWrites_QueueBehindTheSerializer(t *testing.T) {
 		wg.Go(func() {
 			for i := range 200 {
 				errs <- s.Chat.SetAgentSeen(ctx, "conv-1", fmt.Sprintf("run-%d-%d", g, i))
-				errs <- s.Chat.SetAgentSyncedAt(ctx, "conv-1", chatFixedNow)
+				errs <- s.Chat.SetAgentSynced(ctx, "conv-1", chatFixedNow, nil)
 			}
 		})
 	}

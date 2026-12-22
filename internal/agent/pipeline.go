@@ -75,6 +75,7 @@ type Conversation struct {
 
 // ConversationMessage is one prior message, before its author's display name is resolved.
 type ConversationMessage struct {
+	ID         string
 	AuthorID   string
 	AuthorKind string
 	Body       string
@@ -99,7 +100,8 @@ type Conversations interface {
 	GetConversation(ctx context.Context, id string) (Conversation, error)
 	MessagesSince(ctx context.Context, conversationID string, since time.Time) ([]ConversationMessage, error)
 	SetThread(ctx context.Context, conversationID, threadID string) error
-	MarkSynced(ctx context.Context, conversationID string, at time.Time) error
+	// MarkSynced notes the messages in held as sent, the newest of them made at at; MessagesSince leaves those out.
+	MarkSynced(ctx context.Context, conversationID string, at time.Time, held []string) error
 	// PostAgentReply stores the reply and the work it handed off, nil for none, and returns the posted message's id.
 	PostAgentReply(ctx context.Context, conversationID, viaUserID, body string, handoffs []harness.Handoff) (string, error)
 	// FailAsk ends agreed ask askID, still unanswered, with why its answering turn gave none.
@@ -542,7 +544,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		failed(reason)
 		return
 	}
-	prompts, sentThrough, err := s.turnPrompts(ctx, setupCtx, client, target.Computer, conv, thread, projectID, req)
+	prompts, read, err := s.turnPrompts(ctx, setupCtx, client, target.Computer, conv, thread, projectID, req)
 	if err != nil {
 		s.log.Error("agent: list context messages failed", "conversation", conversationID, "error", err)
 		failed(fmt.Sprintf("list context messages: %v", err))
@@ -591,7 +593,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		return
 	}
 	opened()
-	s.recordStart(ctx, conversationID, currentThread, turn, result, sentThrough, !ownSession)
+	s.recordStart(ctx, conversationID, currentThread, turn, result, read, !ownSession)
 	s.readTurn(ctx, conversationID, viaUserID, turn, result.Updates, req, obs)
 }
 
@@ -799,13 +801,30 @@ func (s *Service) loadThreadTarget(ctx context.Context, conv Conversation, viaUs
 	return &threadTarget{line: fmt.Sprintf(docLine, d.Title, conv.DocID), title: d.Title, body: d.BodyMarkdown}, d.ProjectID
 }
 
-// buildTurnPrompts assembles both prompts and returns the newest message time the conversation has, sent or not.
-func (s *Service) buildTurnPrompts(ctx context.Context, client harness.Client, conv Conversation, target *threadTarget, projectID string, req TurnRequest) (harness.TurnPrompts, time.Time, error) {
+// readHistory is what of a conversation a turn's prompt was built from: each message's id, and the newest one's time.
+type readHistory struct {
+	ids    []string
+	newest time.Time
+}
+
+func readOf(history []ConversationMessage) readHistory {
+	var read readHistory
+	for _, m := range history {
+		read.ids = append(read.ids, m.ID)
+		if m.CreatedAt.After(read.newest) {
+			read.newest = m.CreatedAt
+		}
+	}
+	return read
+}
+
+// buildTurnPrompts assembles both prompts and returns the history it read, whether each message went into them or not.
+func (s *Service) buildTurnPrompts(ctx context.Context, client harness.Client, conv Conversation, target *threadTarget, projectID string, req TurnRequest) (harness.TurnPrompts, readHistory, error) {
 	history, err := s.conversations.MessagesSince(ctx, conv.ID, conv.SyncedAt)
 	if err != nil {
-		return harness.TurnPrompts{}, time.Time{}, err
+		return harness.TurnPrompts{}, readHistory{}, err
 	}
-	all, others, sentThrough := s.contextMessages(ctx, history, req)
+	all, others := s.contextMessages(ctx, history, req)
 	actorCtx := identity.WithActor(ctx, identity.Actor{ID: req.ViaUserID})
 	in := PromptInput{
 		Play:          req.Play,
@@ -834,18 +853,15 @@ func (s *Service) buildTurnPrompts(ctx context.Context, client harness.Client, c
 	in.Intro = s.template(ctx, TemplateIntro, DefaultIntro)
 	in.Footer = s.template(ctx, TemplateFooter, DefaultFooter)
 	return harness.TurnPrompts{Full: ComposePrompt(in), Incremental: ComposeIncrementalPrompt(incremental), Attachments: attached(slices.Concat(targetImgs, contextImgs, requestImgs)),
-		IncrementalAttachments: attached(slices.Concat(contextImgs, requestImgs)), Answer: req.Answer}, sentThrough, nil
+		IncrementalAttachments: attached(slices.Concat(contextImgs, requestImgs)), Answer: req.Answer}, readOf(history), nil
 }
 
 // contextMessages resolves history; others drops the Agent's own replies and the messages relayed from the harness,
 // which a live session already holds, but keeps notes, which were left over MCP rather than written in this session. The request's own message is left out,
 // since the request block already carries it, and so are system messages, which are the server's notices to people.
-func (s *Service) contextMessages(ctx context.Context, history []ConversationMessage, req TurnRequest) (all, others []ContextMessage, newest time.Time) {
+func (s *Service) contextMessages(ctx context.Context, history []ConversationMessage, req TurnRequest) (all, others []ContextMessage) {
 	skip := requestMessageIndex(history, req)
 	for i, m := range history {
-		if m.CreatedAt.After(newest) {
-			newest = m.CreatedAt
-		}
 		if i == skip || m.AuthorKind == "system" {
 			continue
 		}
@@ -859,7 +875,7 @@ func (s *Service) contextMessages(ctx context.Context, history []ConversationMes
 			others = append(others, cm)
 		}
 	}
-	return all, others, newest
+	return all, others
 }
 
 // contextMessage labels one history line by who wrote it, with a stranger's or another agent's text already fenced.
@@ -915,11 +931,11 @@ func noteBody(m ConversationMessage) string {
 }
 
 // markSent advances the cursor once the harness has the prompt, so a mention mid-turn sends only what came after.
-func (s *Service) markSent(ctx context.Context, conversationID string, through time.Time) {
-	if through.IsZero() {
+func (s *Service) markSent(ctx context.Context, conversationID string, read readHistory) {
+	if len(read.ids) == 0 {
 		return
 	}
-	if err := s.conversations.MarkSynced(ctx, conversationID, through); err != nil {
+	if err := s.conversations.MarkSynced(ctx, conversationID, read.newest, read.ids); err != nil {
 		s.log.Error("agent: mark synced failed", "conversation", conversationID, "error", err)
 	}
 }
@@ -1077,10 +1093,10 @@ func threadFor(conv Conversation, req TurnRequest) string {
 
 // recordStart records an opened turn; keep is false for a turn in a session of its own, whose session and prompts the
 // conversation never takes as its own.
-func (s *Service) recordStart(ctx context.Context, conversationID, priorThreadID string, turn *activeTurn, result harness.StartResult, sentThrough time.Time, keep bool) {
+func (s *Service) recordStart(ctx context.Context, conversationID, priorThreadID string, turn *activeTurn, result harness.StartResult, read readHistory, keep bool) {
 	s.announceTurnStarted(ctx, conversationID, priorThreadID, turn, result, keep)
 	if result.PromptSent && keep {
-		s.markSent(ctx, conversationID, sentThrough)
+		s.markSent(ctx, conversationID, read)
 	}
 }
 
@@ -1180,9 +1196,9 @@ func cancelledWithCause(ctx context.Context) bool {
 }
 
 // turnPrompts warns of a changed harness version and builds the turn's prompts; a watch sends none.
-func (s *Service) turnPrompts(ctx, setupCtx context.Context, client harness.Client, computer pairing.Computer, conv Conversation, thread *threadTarget, projectID string, req TurnRequest) (harness.TurnPrompts, time.Time, error) {
+func (s *Service) turnPrompts(ctx, setupCtx context.Context, client harness.Client, computer pairing.Computer, conv Conversation, thread *threadTarget, projectID string, req TurnRequest) (harness.TurnPrompts, readHistory, error) {
 	if req.Watch {
-		return harness.TurnPrompts{}, time.Time{}, nil
+		return harness.TurnPrompts{}, readHistory{}, nil
 	}
 	s.warnVersionIfChanged(setupCtx, conv.ID, req.ViaUserID, client, computer)
 	return s.buildTurnPrompts(ctx, client, conv, thread, projectID, req)
