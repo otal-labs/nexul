@@ -51,7 +51,8 @@ setting's window, and Nexul removes what it created unless a person keeps it in 
   row says what was removed, what is still there and the provider's last answer, and a gateway it left stays closed
   to new exposures, because its stack may already be gone. A failed trial stays in the banner with what it left until
   a person retries the revert (`failed` → `reverting`, which the loop then runs once) or keeps what is left
-  (`failed` → `confirmed`, the same person-only keep), which opens the gateway again.
+  (`failed` → `confirmed`, the same person-only keep), which opens the gateway again. Once
+  everything it left was deleted by hand there is nothing to decide, and it leaves the banner.
 - **Who keeps it.** DNS write, from a person's own browser session (`identity.OwnDevice`). A working session is the proof
   the change left the instance reachable, which a token or an agent cannot give.
 - **The timer is the server's.** One loop sleeps until the soonest pending deadline and wakes on a commit to
