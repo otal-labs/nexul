@@ -26,11 +26,11 @@ func TestSettingsEvents_EachWriteLeavesOneFrame(t *testing.T) {
 		{"a project's mail address is rotated", "project.mail_address_changed", func() error {
 			_, err := f.svc.emailSvc.SetProjectAddress(as(uWriter), pGeneral, true)
 			return err
-		}, map[string]any{"project_id": pGeneral, "on": true}},
+		}, map[string]any{"project_id": pGeneral, "on": true, "actor_id": uWriter}},
 		{"a project's mail address is turned off", "project.mail_address_changed", func() error {
 			_, err := f.svc.emailSvc.SetProjectAddress(as(uWriter), pGeneral, false)
 			return err
-		}, map[string]any{"project_id": pGeneral, "on": false}},
+		}, map[string]any{"project_id": pGeneral, "on": false, "actor_id": uWriter}},
 		{"a calendar feed is made or reset", "calendar.feed_changed", func() error {
 			_, err := f.svc.calendarSvc.MakeFeed(identitytest.OwnDevice(signedIn(uWriter)))
 			return err

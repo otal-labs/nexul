@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,6 +12,7 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 	"github.com/otal-labs/nexul/internal/tickets"
 )
 
@@ -157,6 +160,43 @@ func TestCampaignUpdate_ChangesOnlyWhatItNames(t *testing.T) {
 	assert.Equal(t, "p-fix", play, "switching it keeps its play")
 	play, _ = stored(`"play_id":""`)
 	assert.Empty(t, play)
+}
+
+// TestCampaigns_OverHTTPAndMCP_KnowWhoIsAsking: a play hidden from someone is no play to them on either road, and the
+// campaign keeps who changed it.
+func TestCampaigns_OverHTTPAndMCP_KnowWhoIsAsking(t *testing.T) {
+	t.Parallel()
+	db := migrated.DB(t)
+	h, store, svc := routerOver(t, db)
+	seedPermFixture(t, db, svc, store)
+	_, err := db.Exec(`UPDATE roles SET permissions = json_insert(permissions, '$[#]', 'stacks:write', '$[#]', 'stacks:read') WHERE id = 'role-writer';
+		INSERT INTO plays (id, workspace_id, label, type, instructions, enabled, created_at, updated_at) VALUES ('p-hidden', 'workspace-default', 'Quiet layoffs', 'ticket', 'x', 1, 1, 1);
+		INSERT INTO permission_overwrites (resource_type, resource_id, target, user_id, allow, deny, created_at, updated_at) VALUES ('play', 'p-hidden', 'person', ?, '[]', '["plays:read"]', 1, 1)`, uWriter)
+	require.NoError(t, err)
+	token := func(user string) string {
+		raw, _, err := svc.authSvc.MintPAT(t.Context(), user, "campaigns")
+		require.NoError(t, err)
+		return raw
+	}
+	roads := map[string]func(token, args string) string{
+		"HTTP": func(token, args string) string {
+			return callAPI(t, h, http.MethodPut, "/api/projects/"+pGeneral+"/campaigns/runbook", token, args).Body.String()
+		},
+		"MCP": func(token, args string) string {
+			return callMCP(t, h, token, "tools/call", "campaign_update", `{"project_id":"`+pGeneral+`","rule":"runbook",`+strings.TrimPrefix(args, "{")).Body.String()
+		},
+	}
+	for name, change := range roads {
+		assert.NotContains(t, change(token(uWriter), `{"play_id":"p-hidden","enabled":true}`), "Quiet layoffs", name)
+		assert.Contains(t, change(token(uWriter), `{"play_id":"p-hidden","enabled":true}`), "pick a play that runs", name)
+		assert.Contains(t, change(token(uOwner), `{"play_id":"p-hidden","enabled":true}`), "Quiet layoffs", name)
+		var by, announced string
+		require.NoError(t, db.QueryRow(`SELECT updated_by FROM scorecard_campaigns WHERE rule = 'runbook'`).Scan(&by))
+		require.NoError(t, db.QueryRow(`SELECT json_extract(payload, '$.actor_id') FROM outbox WHERE topic = ? ORDER BY rowid DESC LIMIT 1`, deploy.TopicCampaignChanged).Scan(&announced))
+		assert.Equal(t, []string{uOwner, uOwner}, []string{by, announced}, name)
+		_, err := db.Exec(`DELETE FROM scorecard_campaigns; DELETE FROM outbox`)
+		require.NoError(t, err)
+	}
 }
 
 // openStacksToTicketReaders gives every role that reads the project's tickets its stacks too.
