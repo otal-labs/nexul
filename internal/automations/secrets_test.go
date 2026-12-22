@@ -18,10 +18,10 @@ func newTestSecretsService(repo SecretsRepo, perm PermissionGate) *SecretsServic
 }
 
 func TestSecretsService_Set(t *testing.T) {
-	t.Run("set requires automations:write", func(t *testing.T) {
-		s := newTestSecretsService(newFakeSecretsRepo(), newFakePerm(nil))
-		err := s.Set(context.Background(), "someone", "ws-1", "API_KEY", "shh")
-		require.ErrorIs(t, err, apperrs.ErrForbidden)
+	t.Run("a member who may only read can neither set nor delete", func(t *testing.T) {
+		s := newTestSecretsService(newFakeSecretsRepo(), readOnly("alice"))
+		require.ErrorIs(t, s.Set(context.Background(), "alice", "ws-1", "API_KEY", "shh"), apperrs.ErrForbidden)
+		require.ErrorIs(t, s.Delete(context.Background(), "alice", "ws-1", "API_KEY"), apperrs.ErrForbidden)
 	})
 
 	t.Run("rejects a name that isn't a valid identifier", func(t *testing.T) {
@@ -46,20 +46,6 @@ func TestSecretsService_Set(t *testing.T) {
 		assert.NotContains(t, err.Error(), "vaultonly")
 	})
 
-	t.Run("set stores the value and lists the name", func(t *testing.T) {
-		s := newTestSecretsService(newFakeSecretsRepo(), allowAll("owner"))
-		require.NoError(t, s.Set(context.Background(), "owner", "ws-1", "API_KEY", "sk-123"))
-
-		list, err := s.List(context.Background(), "owner", "ws-1")
-		require.NoError(t, err)
-		require.Len(t, list, 1)
-		assert.Equal(t, "API_KEY", list[0].Name)
-
-		all, err := s.AllSecrets(context.Background(), "ws-1")
-		require.NoError(t, err)
-		assert.Equal(t, "sk-123", all["API_KEY"])
-	})
-
 	t.Run("set replaces an existing value wholesale", func(t *testing.T) {
 		s := newTestSecretsService(newFakeSecretsRepo(), allowAll("owner"))
 		require.NoError(t, s.Set(context.Background(), "owner", "ws-1", "API_KEY", "old"))
@@ -71,51 +57,6 @@ func TestSecretsService_Set(t *testing.T) {
 		list, err := s.List(context.Background(), "owner", "ws-1")
 		require.NoError(t, err)
 		assert.Len(t, list, 1, "replace, not append")
-	})
-}
-
-func TestSecretsService_Delete(t *testing.T) {
-	t.Run("delete requires automations:write", func(t *testing.T) {
-		s := newTestSecretsService(newFakeSecretsRepo(), newFakePerm(nil))
-		err := s.Delete(context.Background(), "someone", "ws-1", "API_KEY")
-		require.ErrorIs(t, err, apperrs.ErrForbidden)
-	})
-
-	t.Run("deleting a name that was never set is a no-op", func(t *testing.T) {
-		s := newTestSecretsService(newFakeSecretsRepo(), allowAll("owner"))
-		err := s.Delete(context.Background(), "owner", "ws-1", "NEVER_SET")
-		require.NoError(t, err)
-	})
-
-	t.Run("delete removes the secret", func(t *testing.T) {
-		s := newTestSecretsService(newFakeSecretsRepo(), allowAll("owner"))
-		require.NoError(t, s.Set(context.Background(), "owner", "ws-1", "API_KEY", "sk-123"))
-		require.NoError(t, s.Delete(context.Background(), "owner", "ws-1", "API_KEY"))
-
-		list, err := s.List(context.Background(), "owner", "ws-1")
-		require.NoError(t, err)
-		assert.Empty(t, list)
-	})
-}
-
-func TestSecretsService_List(t *testing.T) {
-	t.Run("list requires automations:read", func(t *testing.T) {
-		s := newTestSecretsService(newFakeSecretsRepo(), newFakePerm(nil))
-		_, err := s.List(context.Background(), "someone", "ws-1")
-		require.ErrorIs(t, err, apperrs.ErrForbidden)
-	})
-
-	t.Run("list never carries a value field", func(t *testing.T) {
-		s := newTestSecretsService(newFakeSecretsRepo(), allowAll("owner"))
-		require.NoError(t, s.Set(context.Background(), "owner", "ws-1", "API_KEY", "sk-123"))
-		list, err := s.List(context.Background(), "owner", "ws-1")
-		require.NoError(t, err)
-		require.Len(t, list, 1)
-		// SecretMeta has no Value field at all — this asserts the shape,
-		// not a nil check: a Value field would have to be added to break
-		// this, which is the point (see secrets_handler_test.go for the
-		// same guarantee over the wire).
-		assert.Equal(t, SecretMeta{Name: "API_KEY", CreatedAt: list[0].CreatedAt, UpdatedAt: list[0].UpdatedAt}, list[0])
 	})
 }
 

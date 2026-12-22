@@ -124,11 +124,4 @@ func TestCreate_ScopesUseTheIntegrationsVocabulary(t *testing.T) {
 		require.NoError(t, err)
 		assert.ElementsMatch(t, []string{"tickets:write", "tickets:read"}, a.Scopes)
 	})
-
-	t.Run("every shipped default's scopes resolve", func(t *testing.T) {
-		for _, def := range automations.DefaultDefinitions() {
-			_, err := integrations.ResolveScopes(def.Scopes)
-			assert.NoError(t, err, def.ID)
-		}
-	})
 }

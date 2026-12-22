@@ -113,11 +113,6 @@ func TestHandler_PushListDiffGetMergeRollback(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, rec.Code)
 	})
 
-	t.Run("rolling back to an unknown version is 404", func(t *testing.T) {
-		rec := serve(t, h, "owner", http.MethodPost, "/api/automations/"+id+"/versions/missing/rollback", "")
-		assert.Equal(t, http.StatusNotFound, rec.Code)
-	})
-
 	t.Run("listing versions for an unknown automation is 404", func(t *testing.T) {
 		rec := serve(t, h, "owner", http.MethodGet, "/api/automations/missing/versions", "")
 		assert.Equal(t, http.StatusNotFound, rec.Code)

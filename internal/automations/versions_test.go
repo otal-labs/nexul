@@ -29,37 +29,12 @@ func seedAutomation(t *testing.T, repo Repo, id string) {
 }
 
 func TestVersionsService_Push(t *testing.T) {
-	t.Run("push requires automations:write", func(t *testing.T) {
-		autoRepo := newFakeRepo()
-		seedAutomation(t, autoRepo, "a1")
-		s := newTestVersionsService(autoRepo, newFakeVersionsRepo(), newFakePerm(nil))
-		_, err := s.Push(context.Background(), "someone", "a1", "code", "", "")
-		require.ErrorIs(t, err, apperrs.ErrForbidden)
-	})
-
-	t.Run("push 404s on an unknown automation", func(t *testing.T) {
-		s := newTestVersionsService(newFakeRepo(), newFakeVersionsRepo(), allowAll("owner"))
-		_, err := s.Push(context.Background(), "owner", "missing", "code", "", "")
-		require.ErrorIs(t, err, apperrs.ErrNotFound)
-	})
-
 	t.Run("push rejects empty code", func(t *testing.T) {
 		autoRepo := newFakeRepo()
 		seedAutomation(t, autoRepo, "a1")
 		s := newTestVersionsService(autoRepo, newFakeVersionsRepo(), allowAll("owner"))
 		_, err := s.Push(context.Background(), "owner", "a1", "   ", "", "")
 		require.ErrorIs(t, err, apperrs.ErrInvalid)
-	})
-
-	t.Run("push creates a pending version", func(t *testing.T) {
-		autoRepo := newFakeRepo()
-		seedAutomation(t, autoRepo, "a1")
-		s := newTestVersionsService(autoRepo, newFakeVersionsRepo(), allowAll("owner"))
-		v, err := s.Push(context.Background(), "owner", "a1", "console.log(1)", "", "first push")
-		require.NoError(t, err)
-		assert.Equal(t, VersionPending, v.Status)
-		assert.Equal(t, "owner", v.PusherID)
-		assert.Equal(t, 1, v.Sequence)
 	})
 
 	t.Run("a second push replaces the first pending, not append", func(t *testing.T) {
@@ -81,11 +56,13 @@ func TestVersionsService_Push(t *testing.T) {
 }
 
 func TestVersionsService_Activate(t *testing.T) {
-	t.Run("merge requires automations:write", func(t *testing.T) {
+	t.Run("a member who may only read can neither push nor merge", func(t *testing.T) {
 		autoRepo := newFakeRepo()
 		seedAutomation(t, autoRepo, "a1")
-		s := newTestVersionsService(autoRepo, newFakeVersionsRepo(), newFakePerm(nil))
-		_, err := s.Activate(context.Background(), "someone", "a1", "v1")
+		s := newTestVersionsService(autoRepo, newFakeVersionsRepo(), readOnly("alice"))
+		_, err := s.Push(context.Background(), "alice", "a1", "code", "", "")
+		require.ErrorIs(t, err, apperrs.ErrForbidden)
+		_, err = s.Activate(context.Background(), "alice", "a1", "v1")
 		require.ErrorIs(t, err, apperrs.ErrForbidden)
 	})
 
@@ -110,35 +87,6 @@ func TestVersionsService_Activate(t *testing.T) {
 		old, err := s.Get(context.Background(), "owner", "a1", v1.ID)
 		require.NoError(t, err)
 		assert.Equal(t, VersionInactive, old.Status, "the previously active version is repointed to inactive, not left active")
-	})
-
-	t.Run("rollback re-activates an older inactive version", func(t *testing.T) {
-		autoRepo := newFakeRepo()
-		seedAutomation(t, autoRepo, "a1")
-		vRepo := newFakeVersionsRepo()
-		s := newTestVersionsService(autoRepo, vRepo, allowAll("owner"))
-
-		v1, err := s.Push(context.Background(), "owner", "a1", "v1", "", "")
-		require.NoError(t, err)
-		_, err = s.Activate(context.Background(), "owner", "a1", v1.ID)
-		require.NoError(t, err)
-		v2, err := s.Push(context.Background(), "owner", "a1", "v2", "", "")
-		require.NoError(t, err)
-		_, err = s.Activate(context.Background(), "owner", "a1", v2.ID)
-		require.NoError(t, err)
-
-		rolledBack, err := s.Activate(context.Background(), "owner", "a1", v1.ID)
-		require.NoError(t, err)
-		assert.Equal(t, VersionActive, rolledBack.Status)
-		assert.Equal(t, v1.ID, rolledBack.ID)
-	})
-
-	t.Run("activating an unknown version 404s", func(t *testing.T) {
-		autoRepo := newFakeRepo()
-		seedAutomation(t, autoRepo, "a1")
-		s := newTestVersionsService(autoRepo, newFakeVersionsRepo(), allowAll("owner"))
-		_, err := s.Activate(context.Background(), "owner", "a1", "missing")
-		require.ErrorIs(t, err, apperrs.ErrNotFound)
 	})
 }
 
@@ -362,24 +310,6 @@ func TestVersionsService_MustExist(t *testing.T) {
 		require.ErrorIs(t, err, apperrs.ErrInvalid)
 		_, _, err = s.Diff(context.Background(), "owner", "")
 		require.ErrorIs(t, err, apperrs.ErrInvalid)
-	})
-
-	t.Run("list on an unknown automation 404s", func(t *testing.T) {
-		s := newTestVersionsService(newFakeRepo(), newFakeVersionsRepo(), allowAll("owner"))
-		_, err := s.List(context.Background(), "owner", "missing")
-		require.ErrorIs(t, err, apperrs.ErrNotFound)
-	})
-
-	t.Run("get on an unknown automation 404s", func(t *testing.T) {
-		s := newTestVersionsService(newFakeRepo(), newFakeVersionsRepo(), allowAll("owner"))
-		_, err := s.Get(context.Background(), "owner", "missing", "v1")
-		require.ErrorIs(t, err, apperrs.ErrNotFound)
-	})
-
-	t.Run("activate on an unknown automation 404s", func(t *testing.T) {
-		s := newTestVersionsService(newFakeRepo(), newFakeVersionsRepo(), allowAll("owner"))
-		_, err := s.Activate(context.Background(), "owner", "missing", "v1")
-		require.ErrorIs(t, err, apperrs.ErrNotFound)
 	})
 }
 

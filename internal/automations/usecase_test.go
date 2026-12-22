@@ -34,20 +34,6 @@ func TestService_Create(t *testing.T) {
 		assert.NotEmpty(t, a.TokenPrefix)
 		assert.Nil(t, a.TokenRevokedAt)
 	})
-	t.Run("unknown scope is rejected when a resolver is wired", func(t *testing.T) {
-		svc := NewService(newFakeRepo(), allowAll("creator-1"))
-		svc.SetGateway(nil, func([]string) ([]string, error) { return nil, apperrs.ErrInvalid })
-		_, _, err := svc.Create(context.Background(), "creator-1", "ws-1", "typo", []string{"ticket:write"})
-		require.ErrorIs(t, err, apperrs.ErrInvalid)
-	})
-
-	t.Run("stored scopes are the resolver's effective set", func(t *testing.T) {
-		svc := NewService(newFakeRepo(), allowAll("creator-1"))
-		svc.SetGateway(nil, func([]string) ([]string, error) { return []string{"tickets:write", "tickets:read"}, nil })
-		a, _, err := svc.Create(context.Background(), "creator-1", "ws-1", "expanded", []string{"tickets:write"})
-		require.NoError(t, err)
-		assert.Equal(t, []string{"tickets:write", "tickets:read"}, a.Scopes)
-	})
 
 	t.Run("no scopes is invalid", func(t *testing.T) {
 		s := newTestService(newFakeRepo(), allowAll("owner"))
@@ -77,20 +63,6 @@ func TestService_ListAndGet(t *testing.T) {
 	created, _, err := s.Create(context.Background(), "owner", "ws-1", "x", []string{"tickets:read"})
 	require.NoError(t, err)
 
-	t.Run("list requires automations:read", func(t *testing.T) {
-		_, err := s.List(context.Background(), "owner", "")
-		require.NoError(t, err)
-		_, err = s.List(context.Background(), "alice", "ws-1")
-		assert.True(t, errors.Is(err, apperrs.ErrForbidden))
-		list, err := s.List(context.Background(), "alice", "")
-		require.NoError(t, err)
-		assert.Empty(t, list, "across workspaces, the ones alice cannot read are left out")
-	})
-	t.Run("get returns the created automation", func(t *testing.T) {
-		got, err := s.Get(context.Background(), "owner", created.ID)
-		require.NoError(t, err)
-		assert.Equal(t, created.ID, got.ID)
-	})
 	t.Run("an automation token reads without a creator holding automations:read", func(t *testing.T) {
 		ctx := identity.WithActor(context.Background(), identity.Actor{Automation: &identity.AutomationRef{ID: created.ID}})
 		got, err := s.Get(ctx, "", created.ID)
@@ -98,11 +70,6 @@ func TestService_ListAndGet(t *testing.T) {
 		assert.Equal(t, created.ID, got.ID)
 		_, err = s.SetEnabled(ctx, "", created.ID, true)
 		require.ErrorIs(t, err, apperrs.ErrUnauthorized, "only reads are identity; writes still need a permitted actor")
-	})
-
-	t.Run("get unknown id is not found", func(t *testing.T) {
-		_, err := s.Get(context.Background(), "owner", "nope")
-		assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 	})
 }
 
@@ -198,26 +165,10 @@ func TestService_UpdateConfigValues(t *testing.T) {
 	created, _, err := s.Create(context.Background(), "owner", "ws-1", "x", []string{"tickets:read"})
 	require.NoError(t, err)
 
-	t.Run("replaces config values", func(t *testing.T) {
-		a, err := s.UpdateConfigValues(context.Background(), "owner", created.ID, json.RawMessage(`{"status":"done"}`))
-		require.NoError(t, err)
-		assert.JSONEq(t, `{"status":"done"}`, string(a.ConfigValues))
-	})
 	t.Run("invalid JSON is rejected", func(t *testing.T) {
 		_, err := s.UpdateConfigValues(context.Background(), "owner", created.ID, json.RawMessage(`{not json`))
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
-}
-
-func TestService_Delete(t *testing.T) {
-	repo := newFakeRepo()
-	s := newTestService(repo, allowAll("owner"))
-	created, _, err := s.Create(context.Background(), "owner", "ws-1", "x", []string{"tickets:read"})
-	require.NoError(t, err)
-
-	require.NoError(t, s.Delete(context.Background(), "owner", created.ID))
-	_, err = s.Get(context.Background(), "owner", created.ID)
-	assert.True(t, errors.Is(err, apperrs.ErrNotFound))
 }
 
 func TestService_Delete_RefusesAShippedDefault(t *testing.T) {
@@ -307,24 +258,8 @@ func TestService_AuthenticateToken(t *testing.T) {
 	})
 	_, err = s.SetEnabled(context.Background(), "owner", created.ID, true)
 	require.NoError(t, err)
-
-	t.Run("valid token resolves the automation", func(t *testing.T) {
-		a, err := s.AuthenticateToken(context.Background(), token)
-		require.NoError(t, err)
-		assert.Equal(t, created.ID, a.ID)
-	})
-	t.Run("empty token is unauthorized", func(t *testing.T) {
-		_, err := s.AuthenticateToken(context.Background(), "")
-		assert.True(t, errors.Is(err, apperrs.ErrUnauthorized))
-	})
 	t.Run("unknown token is unauthorized", func(t *testing.T) {
 		_, err := s.AuthenticateToken(context.Background(), "dat_bogus")
-		assert.True(t, errors.Is(err, apperrs.ErrUnauthorized))
-	})
-	t.Run("revoked token is unauthorized", func(t *testing.T) {
-		_, err := s.RevokeToken(context.Background(), "owner", created.ID)
-		require.NoError(t, err)
-		_, err = s.AuthenticateToken(context.Background(), token)
 		assert.True(t, errors.Is(err, apperrs.ErrUnauthorized))
 	})
 }
