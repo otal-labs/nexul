@@ -196,15 +196,20 @@ func (s *Service) ListJobs(ctx context.Context, stackID string) ([]*StackJob, er
 	if err != nil {
 		return nil, err
 	}
+	blocked := ""
+	if moved != "" {
+		blocked = fmt.Sprintf("The stack moved from %s to %s and has not deployed there yet.", moved, stack.Machine)
+	}
+	if moved == "" && !s.jobRunner.Online(stack.Machine) {
+		blocked = fmt.Sprintf("No runner on %s is connected. A job due meanwhile waits %d minutes for it, then counts as missed.", stack.Machine, int(jobLate.Minutes()))
+	}
 	// A command may hold a password someone typed, so only who may change it reads it, as with a check's query.
 	withheld := permissions.Refused(s.requireStack(ctx, stack, permissions.StacksWrite))
 	for _, j := range jobs {
 		if withheld {
 			j.Command = ""
 		}
-		if moved != "" {
-			j.Blocked = fmt.Sprintf("The stack moved from %s to %s and has not deployed there yet.", moved, stack.Machine)
-		}
+		j.Blocked = blocked
 	}
 	return jobs, nil
 }

@@ -62,13 +62,17 @@ export const useDeleteStackJob = (stackId: string) =>
     done: "Job removed",
   });
 
-// A frame names the stack, so only its jobs and runs refetch: a job added, changed or removed, a run starting or ending.
-export const stackJobFollower: LiveFollower = followEach(
-  ["stack.jobs_changed", "stack.job_succeeded", "stack.job_failed"],
-  ({ stack_id, run_id }: { stack_id: string; run_id?: string }, { client }) =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: [getStackJobsKey, stack_id] }),
-      client.invalidateQueries({ queryKey: [getStackJobRunsKey, stack_id] }),
-      run_id && client.invalidateQueries({ queryKey: [getStackJobRunKey, stack_id, run_id] }),
-    ]),
-);
+export const stackJobFollower: LiveFollower = {
+  // A frame names the stack, so only its jobs and runs refetch: a job added, changed or removed, a run starting or ending.
+  ...followEach(
+    ["stack.jobs_changed", "stack.job_succeeded", "stack.job_failed"],
+    ({ stack_id, run_id }: { stack_id: string; run_id?: string }, { client }) =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: [getStackJobsKey, stack_id] }),
+        client.invalidateQueries({ queryKey: [getStackJobRunsKey, stack_id] }),
+        run_id && client.invalidateQueries({ queryKey: [getStackJobRunKey, stack_id, run_id] }),
+      ]),
+  ),
+  // The jobs say while no runner is connected to run them.
+  ...followEach(["runner.connected", "runner.disconnected"], (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStackJobsKey] })),
+};

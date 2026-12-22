@@ -380,6 +380,23 @@ func TestJobs_ARenamedMachineIsNoMove(t *testing.T) {
 	assert.Empty(t, jobs[0].Blocked)
 }
 
+// TestJobs_SayThatNoRunnerIsConnected: a job on a machine whose runner is away keeps a next time that passes, so the list
+// says what it waits for.
+func TestJobs_SayThatNoRunnerIsConnected(t *testing.T) {
+	rig := newJobRig(t)
+	rig.add(t, "* * * * *", "UTC", "true")
+	rig.runner.away = true
+
+	jobs, err := rig.svc.ListJobs(t.Context(), "svc-1")
+	require.NoError(t, err)
+	assert.Equal(t, "No runner on 10.0.0.1:22 is connected. A job due meanwhile waits 15 minutes for it, then counts as missed.", jobs[0].Blocked)
+
+	rig.runner.away = false
+	jobs, err = rig.svc.ListJobs(t.Context(), "svc-1")
+	require.NoError(t, err)
+	assert.Empty(t, jobs[0].Blocked)
+}
+
 // TestJobs_HistoryOutlivesTheJobAndGoesAfter30Days deletes a job with a run behind it, then moves past the retention; a
 // deleted stack takes both at once and stops what is running.
 func TestJobs_HistoryOutlivesTheJobAndGoesAfter30Days(t *testing.T) {
