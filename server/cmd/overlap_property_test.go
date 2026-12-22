@@ -802,7 +802,8 @@ type failer interface {
 
 func (o *overlapRun) check(t failer, cases ...overlapCase) {
 	// The last case's worlds go: a rule reads every row there is, and asks count per pair of people wherever they were asked.
-	for _, query := range []string{`DELETE FROM messages WHERE via != ''`, `DELETE FROM tickets WHERE project_id LIKE 'w%' OR project_id = ?`, `DELETE FROM projects WHERE id LIKE 'w%' AND id != ?`} {
+	for _, query := range []string{`DELETE FROM messages WHERE via != ''`, `DELETE FROM tickets WHERE project_id LIKE 'w%' OR project_id = ?`,
+		`DELETE FROM permission_overwrites WHERE resource_type = 'project' AND resource_id LIKE 'w%' AND resource_id != ?`, `DELETE FROM projects WHERE id LIKE 'w%' AND id != ?`} {
 		_, err := o.stmt(query).Exec(slices.Repeat([]any{o.elsewhere}, strings.Count(query, "?"))...)
 		require.NoError(o.t, err)
 	}
