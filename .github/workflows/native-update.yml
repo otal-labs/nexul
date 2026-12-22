@@ -16,6 +16,8 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # Holds the publish token, and only master may use it.
+    environment: phone-release
     defaults:
       run:
         working-directory: native
@@ -30,7 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           missing=0
-          [[ -n "$EOO_TOKEN" ]] || { echo "::error::The EOO_TOKEN secret is missing: create a publish token in the update server dashboard and add it to the repository secrets." >&2; missing=1; }
+          [[ -n "$EOO_TOKEN" ]] || { echo "::error::The EOO_TOKEN secret is missing: create a publish token in the update server dashboard and add it to the phone-release environment's secrets." >&2; missing=1; }
           [[ -n "$NEXUL_UPDATES_URL" ]] || { echo "::error::The NEXUL_UPDATES_URL repository variable is missing (the update server's manifest URL)." >&2; missing=1; }
           [[ -n "$NEXUL_UPDATES_APP_ID" ]] || { echo "::error::The NEXUL_UPDATES_APP_ID repository variable is missing (the app's id in the update server dashboard)." >&2; missing=1; }
           exit "$missing"

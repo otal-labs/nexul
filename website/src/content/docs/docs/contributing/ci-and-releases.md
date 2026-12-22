@@ -132,7 +132,8 @@ app ships on push or on a schedule.
 - **Secrets:** `ANDROID_KEYSTORE_BASE64` (the PKCS12 release keystore,
   base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
   `ANDROID_KEY_PASSWORD`, and `EOO_TOKEN` (a publish token from the update
-  server's dashboard). The keystore never changes: an APK signed with another
+  server's dashboard). They live in the `phone-release` environment, which
+  only `master` may use. The keystore never changes: an APK signed with another
   key cannot install over the old one.
 - **Variables:** `NEXUL_UPDATES_URL`, the update server's manifest URL
   (`https://<update server>/manifest`), and `NEXUL_UPDATES_APP_ID`, the app's
