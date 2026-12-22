@@ -60,4 +60,16 @@ func TestPublishCatalog_OnAnInstanceSeededWithHandWrittenSchemas_AddsOneVersionP
 	}
 	assert.Len(t, afterFirst, len(handWritten)+added, "no row beyond one per new or changed topic")
 	assert.Len(t, afterSecond, len(afterFirst), "a second boot publishes nothing")
+
+	twice := ""
+	for topic, stored := range versions {
+		if len(stored) == 2 {
+			twice = topic
+		}
+	}
+	require.NotEmpty(t, twice)
+	require.NoError(t, svc.PublishCatalog(t.Context(), map[string]string{twice: `{"type":"object","title":"changed once more"}`}))
+	entries, err := svc.Catalog(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, entries, len(afterSecond)+1, "a change to %s after its second version is its third", twice)
 }
