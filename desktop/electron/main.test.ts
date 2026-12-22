@@ -8,11 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IpcChannels } from "./ipc";
 import type { PublicVaultState } from "./state";
 
+type PermissionCheck = (contents: unknown, permission: string, origin: string) => boolean;
+type PermissionRequest = (contents: unknown, permission: string, callback: (granted: boolean) => void, details: { requestingUrl: string }) => void;
 type Handler = (event: unknown, arg?: unknown) => unknown;
 
 const shell = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, arg?: unknown) => unknown>(),
   events: new Map<string, (event: unknown, url?: string) => void>(),
+  permissions: {} as { check: PermissionCheck; request: PermissionRequest },
   loaded: [] as string[],
   sent: [] as string[],
   userData: "",
@@ -36,7 +39,12 @@ vi.mock("electron", () => {
     app: { whenReady: () => Promise.resolve(), getPath: () => shell.userData, on: () => undefined, quit: () => undefined },
     BrowserWindow,
     dialog: {},
-    session: { fromPartition: () => ({}) },
+    session: {
+      fromPartition: () => ({
+        setPermissionCheckHandler: (check: PermissionCheck) => void (shell.permissions.check = check),
+        setPermissionRequestHandler: (request: PermissionRequest) => void (shell.permissions.request = request),
+      }),
+    },
     ipcMain: { handle: (name: string, handler: Handler) => void shell.handlers.set(name, handler) },
     Menu: { setApplicationMenu: () => undefined, buildFromTemplate: () => ({}) },
   };
@@ -107,6 +115,32 @@ describe("the shell's window", () => {
     await vi.waitFor(async () => expect(await status()).toMatch(/^(connected|unreachable)$/));
 
     expect(shell.loaded.at(-1)).toBe(GLOBEX);
+  });
+
+  it("stays on a server picked twice when its first try fails after the second one loaded", async () => {
+    const first = probes.get(ACME);
+    void call(launcher(), IpcChannels.connect, "acme");
+    await vi.waitFor(() => expect(probes.get(ACME)).not.toBe(first));
+    answer(ACME);
+    await vi.waitFor(() => expect(shell.loaded.at(-1)).toBe(ACME));
+
+    first?.reject(new Error("no response within 5000ms"));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(shell.loaded.at(-1)).toBe(ACME);
+  });
+
+  it.each(["media", "geolocation", "notifications", "clipboard-read"])("gives %s to the active server alone", (permission) => {
+    const granted = (url: string) => {
+      const callback = vi.fn();
+      shell.permissions.request(null, permission, callback, { requestingUrl: url });
+      const checked = shell.permissions.check(null, permission, url);
+      expect(callback).toHaveBeenCalledWith(checked);
+      return checked;
+    };
+
+    expect(granted(`${ACME}/chat`)).toBe(true);
+    for (const url of [`${GLOBEX}/`, "https://login.example.com/authorize", launcher(), "", "null"]) expect(granted(url)).toBe(false);
   });
 
   it("stops a main-frame redirect to a page anyone on the network could forge", () => {

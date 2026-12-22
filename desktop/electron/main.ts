@@ -18,7 +18,7 @@ import {
   type VaultState,
 } from "./state";
 import { loadVault, saveVault, type KVStore } from "./vault";
-import { isAllowedNavigation, isAllowedRedirect, isLauncher } from "./navigation";
+import { isAllowedNavigation, isAllowedRedirect, isLauncher, originOf } from "./navigation";
 
 // The shell's own page; everything else the window shows is the server's SPA at the active instance origin.
 const LAUNCHER_PATH = path.join(__dirname, "..", "dist", "index.html");
@@ -32,10 +32,15 @@ let win: BrowserWindow | null = null;
 let vault: VaultState = initialState();
 let kv: KVStore;
 
+// Every pick of an instance gets a number, so a probe that answers late can tell it was superseded, even by the same one.
+let picks = 0;
+const latestPick = new Map<string, number>();
+
 app.whenReady().then(() => {
   kv = fileKV(path.join(app.getPath("userData"), "vault.json"));
   vault = loadVault(kv);
   registerIpc();
+  guardPermissions();
   buildMenu();
   createWindow();
   const entry = activeInstance(vault);
@@ -72,7 +77,6 @@ function createWindow(): void {
   win.webContents.on("will-navigate", (event, url) => {
     const current = win?.webContents.getURL() ?? "";
     const activeOrigin = activeInstance(vault)?.instanceUrl ?? null;
-    // Only the launcher, the active instance, or github.com (AU1's OAuth dance) may load here.
     if (!isAllowedNavigation(url, current, activeOrigin)) {
       event.preventDefault();
     }
@@ -84,6 +88,17 @@ function createWindow(): void {
     win = null;
   });
   void win.loadFile(LAUNCHER_PATH);
+}
+
+// Electron grants every page the microphone, camera, location and the rest without asking. Only the active instance gets
+// them; the page of a sign-in provider, or a frame inside the instance's own page, does not.
+function guardPermissions(): void {
+  const isActive = (url: string): boolean => activeInstance(vault)?.instanceUrl === originOf(url);
+  const instanceSession = session.fromPartition(INSTANCE_PARTITION);
+  instanceSession.setPermissionCheckHandler((_contents, _permission, requestingOrigin) => isActive(requestingOrigin));
+  instanceSession.setPermissionRequestHandler((_contents, _permission, callback, details) =>
+    callback(isActive(details.requestingUrl)),
+  );
 }
 
 function showLauncher(): void {
@@ -143,17 +158,22 @@ function registerIpc(): void {
 }
 
 // Navigates the window only once the probe succeeds; on failure the launcher stays "unreachable" to retry.
-// A probe takes seconds: one that answers after another instance was picked updates its badge and leaves the window alone.
+// A probe takes seconds: one that answers after another instance was picked updates its badge and leaves the window alone,
+// and one that answers after the same instance was picked again says nothing, since the newer probe does.
 async function loadInstance(entry: InstanceEntry): Promise<void> {
+  const pick = ++picks;
+  latestPick.set(entry.id, pick);
   dispatch({ type: "ACTIVE_SET", id: entry.id });
   dispatch({ type: "CONNECT_STARTED", id: entry.id });
   saveVault(kv, vault);
   broadcast();
   const outcome = await probeInstance(entry.instanceUrl, nowSec(), entry.expiresAtSec);
+  if (latestPick.get(entry.id) !== pick) return;
+  const ownsWindow = pick === picks && vault.activeId === entry.id;
   if (outcome.kind === "connected") {
     dispatch({ type: "CONNECT_SUCCEEDED", id: entry.id });
     broadcast();
-    if (win !== null && vault.activeId === entry.id) void win.loadURL(entry.instanceUrl);
+    if (win !== null && ownsWindow) void win.loadURL(entry.instanceUrl);
     return;
   }
   dispatch({
@@ -165,7 +185,7 @@ async function loadInstance(entry: InstanceEntry): Promise<void> {
         : outcome.error,
   });
   broadcast();
-  if (vault.activeId === entry.id) showLauncher();
+  if (ownsWindow) showLauncher();
 }
 
 async function refreshAll(): Promise<void> {
