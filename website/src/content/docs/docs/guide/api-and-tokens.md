@@ -21,6 +21,8 @@ The list shows each token as **Active** with when it was last used, or **Revoked
 
 Each paired computer also gets a token of its own, "Nexul MCP on <computer>", listed here and marked as the computer's. Un-confirming the computer's setup or removing the computer revokes it. It works only with MCP: the API answers it `401`, as it does a play run's own token, so a script that used it needs a personal access token instead.
 
+Some settings take you, signed in to the web app, and answer a token `403`: a connector's credentials and app, the mail server and where backups go are among them. A token can still read whether they are set.
+
 A token with [ask-first tools](/docs/guide/mcp-server/#ask-before-a-risky-call) works only with MCP; the API answers it `401`.
 
 ### Holding a token to projects

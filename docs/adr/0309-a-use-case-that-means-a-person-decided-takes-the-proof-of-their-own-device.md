@@ -119,6 +119,9 @@ These serve both callers and branch on what they have read, so they call `Actor.
   heartbeat; under the proof they would be refused, which is why it stays a question.
 - plays: starting or assigning a play on a stranger-written ticket, steering another person's run, and letting
   teammates steer.
+- connectors: every use-case that changes a connector on a person's request, or checks its credentials, asked in the
+  permission checks they share. They read a context, not the proof, since first-run setup saves the Cloudflare token
+  with a setup pass, before there is a person; it attaches no actor, and auth holds it to its own few routes.
 - voice: `Join` (only a huddle takes the person).
 - imports: `Start` (records whether a person started it).
 

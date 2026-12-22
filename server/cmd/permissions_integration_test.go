@@ -457,7 +457,7 @@ func TestIntegration_PermissionTable(t *testing.T) {
 			return err
 		}, map[string]string{uOwner: ok, uReader: ok, uPlain: forbidden, uOutsider: forbidden}},
 		{"connectors: disconnect", func(ctx context.Context) error {
-			return s.connectorsSvc.Disconnect(ctx, "cloudflare")
+			return s.connectorsSvc.Disconnect(onDevice(actorID(ctx)), "cloudflare")
 		}, map[string]string{uOwner: ok, uReader: forbidden, uWriter: forbidden, uOutsider: forbidden}},
 		{"repositories: list the caller's own", func(ctx context.Context) error {
 			_, err := repos.ListRepos(ctx, "", "", false)
@@ -572,7 +572,7 @@ func TestIntegration_PermissionTable(t *testing.T) {
 			return s.automationHostsSvc.Remove(ctx, "host-ghost")
 		}, map[string]string{uOwner: notFound, uSteward: notFound, uPlain: notFound, uOutsider: notFound}},
 		{"connectors: register an app", func(ctx context.Context) error {
-			_, err := s.connectorsSvc.SetAppConfig(ctx, actorID(ctx), "connector-ghost", "id", "secret", "", "")
+			_, err := s.connectorsSvc.SetAppConfig(onDevice(actorID(ctx)), actorID(ctx), "connector-ghost", "id", "secret", "", "")
 			return err
 		}, map[string]string{uOwner: notFound, uSteward: notFound, uReader: forbidden, uPlain: forbidden, uOutsider: forbidden}},
 		{"integrations: list installs", func(ctx context.Context) error {
