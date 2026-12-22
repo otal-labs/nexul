@@ -136,4 +136,8 @@ newest_tag() {
   printf '%s\n' "$newest"
 }
 
-main "$@"
+# In braces, so a script cut off while it downloads runs nothing: "main" alone would install a whole server.
+{
+  main "$@"
+  exit
+}
