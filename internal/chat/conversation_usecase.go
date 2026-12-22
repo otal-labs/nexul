@@ -470,6 +470,15 @@ func (s *Service) HasTicketThreads(ctx context.Context, ticketIDs []string) (map
 	return visible, nil
 }
 
+// TicketThreadsIn marks every ticket of a project that has a thread, for a caller already let in to list its tickets.
+func (s *Service) TicketThreadsIn(ctx context.Context, projectID string) (map[string]bool, error) {
+	out, err := s.repo.TicketThreadsIn(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("ticket threads of project %s: %w", projectID, err)
+	}
+	return out, nil
+}
+
 // GetConversation returns one conversation by id.
 func (s *Service) GetConversation(ctx context.Context, id string) (*Conversation, error) {
 	id = strings.TrimSpace(id)

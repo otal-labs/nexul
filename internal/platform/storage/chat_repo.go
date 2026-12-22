@@ -194,9 +194,8 @@ func (r *ChatRepo) GetStackThread(ctx context.Context, stackID string) (*chat.Co
 
 // HasTicketThreads batches the thread-exists check for the board's card indicator; ids with no thread are absent.
 func (r *ChatRepo) HasTicketThreads(ctx context.Context, ticketIDs []string) (map[string]bool, error) {
-	out := make(map[string]bool, len(ticketIDs))
 	if len(ticketIDs) == 0 {
-		return out, nil
+		return map[string]bool{}, nil
 	}
 	ids := make([]sql.NullString, len(ticketIDs))
 	for i, id := range ticketIDs {
@@ -206,10 +205,23 @@ func (r *ChatRepo) HasTicketThreads(ctx context.Context, ticketIDs []string) (ma
 	if err != nil {
 		return nil, fmt.Errorf("has ticket threads: %w", err)
 	}
-	for _, id := range rows {
+	return markThreads(rows), nil
+}
+
+func (r *ChatRepo) TicketThreadsIn(ctx context.Context, projectID string) (map[string]bool, error) {
+	rows, err := r.q.ListTicketIDsWithThreadsInProject(ctx, nullString(projectID))
+	if err != nil {
+		return nil, fmt.Errorf("ticket threads: %w", err)
+	}
+	return markThreads(rows), nil
+}
+
+func markThreads(ticketIDs []sql.NullString) map[string]bool {
+	out := make(map[string]bool, len(ticketIDs))
+	for _, id := range ticketIDs {
 		out[id.String] = true
 	}
-	return out, nil
+	return out
 }
 
 // ListConversationsForUser returns every public channel plus every conversation the user has a participant row in, of

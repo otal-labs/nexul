@@ -181,7 +181,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	destinationRoutes := workspace.NewDestinationHandler(svc.notifSvc).Routes()
 	mountGateway(apiMux, "/api/workspaces/{workspaceID}/notification-destinations", destinationRoutes)
 	mountGateway(apiMux, "/api/notification-destinations", destinationRoutes)
-	mountGateway(apiMux, "/api/chat", requireUserID(chat.NewHandler(svc.chatSvc, projectTargets{tickets: svc.ticketsSvc, docs: svc.docsSvc}).Routes()))
+	mountGateway(apiMux, "/api/chat", requireUserID(chat.NewHandler(svc.chatSvc, svc.ticketsSvc).Routes()))
 	mountGateway(apiMux, "/api/voice", requireUserID(svc.voiceHandler.Routes()))
 	botwebhookRoutes := botwebhook.NewHandler(svc.botwebhookSvc).Routes()
 	mountGateway(apiMux, "/api/conversations", botwebhookRoutes)

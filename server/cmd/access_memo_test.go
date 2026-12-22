@@ -115,7 +115,7 @@ func runPermissionSuitesWithMemo(t *testing.T, mode string) {
 		"bots follow their conversation":    TestIntegration_BotsFollowTheirConversationsGate,
 		"watching takes reading the doc":    TestDocWatchers_WatchingTakesReadingTheDoc,
 		"doc sources follow access":         TestIntegration_DocSourceFollowsTheReadersAccess,
-		"project targets":                   TestProjectTargets_ListsWhatTheCallerReads,
+		"project targets":                   TestProjectTargets_KeepsWhatTheCallerReads,
 		"templates bit":                     TestIntegration_TemplatesBitGatesTheInstance,
 	}
 	for name, suite := range suites {

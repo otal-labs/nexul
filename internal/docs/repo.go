@@ -80,6 +80,8 @@ type Repo interface {
 	List(ctx context.Context) ([]*Doc, error)
 	// ListByProject returns the docs belonging to one project with their snippets but without their bodies.
 	ListByProject(ctx context.Context, projectID string) ([]*Doc, error)
+	// IDsInProject keeps those of ids that are the project's docs and not in the trash.
+	IDsInProject(ctx context.Context, projectID string, ids []string) ([]string, error)
 	// Update writes the title and body, but for one d keeps, under the next version number, which d then holds. Unless
 	// they equal the newest version's it adds a version crediting editorID and via, then prunes the unnamed versions past
 	// KeptUnnamedVersions. With d.Accepting it also accepts that change request, ErrConflict when it is no longer open or

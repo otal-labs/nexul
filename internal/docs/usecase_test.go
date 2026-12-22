@@ -109,6 +109,17 @@ func (f *fakeRepo) ListByProject(_ context.Context, projectID string) ([]*Doc, e
 	return out, nil
 }
 
+func (f *fakeRepo) IDsInProject(ctx context.Context, projectID string, ids []string) ([]string, error) {
+	ds, err := f.ListByProject(ctx, projectID)
+	var out []string
+	for _, d := range ds {
+		if slices.Contains(ids, d.ID) {
+			out = append(out, d.ID)
+		}
+	}
+	return out, err
+}
+
 // Page keeps f's project, folder, archived state, and a substring query, ordered by id, and a search's Read scope;
 // the project scope is the storage tests' to cover.
 func (f *fakeRepo) Page(ctx context.Context, filter DocFilter, scope DocScope, w paging.Window) ([]*Doc, int, error) {

@@ -3,7 +3,9 @@ package plays
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,9 +22,10 @@ type RunHandler struct {
 	targets ProjectTargets
 }
 
-// ProjectTargets lists the tickets or docs of a project the caller may read, so a board asks about its runs by project.
+// ProjectTargets keeps those of ids that are a project's tickets or docs and the caller may read, so a board asks about its
+// runs by project.
 type ProjectTargets interface {
-	TargetIDs(ctx context.Context, targetType TargetType, projectID string) ([]string, error)
+	TargetsIn(ctx context.Context, targetType TargetType, projectID string, ids []string) ([]string, error)
 }
 
 // NewRunHandler wires the run gateway over the given runner and the project lookup the active-runs question takes.
@@ -430,9 +433,14 @@ func (h *RunHandler) active(w http.ResponseWriter, r *http.Request) {
 	if raw != "" {
 		ids = strings.Split(raw, ",")
 	}
+	since := h.runner.backgroundTargets(targetType)
 	if projectID := q.Get("project_id"); projectID != "" {
-		var err error
-		listed, err = h.targets.TargetIDs(r.Context(), targetType, projectID)
+		busy, err := h.runner.runTargets(r.Context(), targetType, since)
+		if err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
+		listed, err = h.targets.TargetsIn(r.Context(), targetType, projectID, busy)
 		if err != nil {
 			httpx.WriteError(w, err)
 			return
@@ -467,7 +475,7 @@ func (h *RunHandler) active(w http.ResponseWriter, r *http.Request) {
 			labels[target] = it.PlayLabel
 		}
 	}
-	since := h.runner.backgroundTargets(targetType, listed)
+	maps.DeleteFunc(since, func(target string, _ time.Time) bool { return !slices.Contains(listed, target) })
 	background := make(map[string]bool, len(since))
 	for target := range since {
 		background[target] = true

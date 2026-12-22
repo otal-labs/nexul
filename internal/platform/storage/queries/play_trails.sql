@@ -94,3 +94,11 @@ SELECT DISTINCT workspace_id, play_id FROM play_trails WHERE target_type = ? AND
 
 -- name: ListPlayTrailsByIDs :many
 SELECT * FROM play_trails WHERE id IN (SELECT value FROM json_each(sqlc.arg(ids)));
+
+-- name: ListActiveRunTargets :many
+-- The targets with a run going or queued, of every project: few, however many runs have ended. The + keeps SQLite from
+-- walking every run of the type, so the active ones come from idx_play_trails_computer_active alone.
+SELECT r.target_id FROM play_trails r
+WHERE +r.target_type = sqlc.arg(target_type) AND r.rowid IN (SELECT a.rowid FROM play_trails a WHERE a.state IN ('starting', 'running', 'waiting'))
+UNION
+SELECT q.target_id FROM play_queue q WHERE q.status = 'queued' AND +q.target_type = sqlc.arg(target_type);

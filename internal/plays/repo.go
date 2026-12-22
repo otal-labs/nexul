@@ -111,6 +111,8 @@ type TrailRepo interface {
 	PageTrailsByTarget(ctx context.Context, f TargetRuns, w paging.Window) ([]*Trail, int, error)
 	// ListActiveTrailsByTargets returns the starting, running, or waiting trails on any of the given targets.
 	ListActiveTrailsByTargets(ctx context.Context, targetType TargetType, targetIDs []string) ([]*Trail, error)
+	// ListRunTargets returns the targets of a type with an active trail or a queued run, in every project.
+	ListRunTargets(ctx context.Context, targetType TargetType) ([]string, error)
 	// ListRunningTrails returns the starting or running trails across every workspace.
 	ListRunningTrails(ctx context.Context) ([]*Trail, error)
 	// ListEndedTrailsWithRunningRound returns the ended trails whose Clarify round still reads as running.

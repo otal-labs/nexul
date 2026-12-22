@@ -18,19 +18,13 @@ type backgroundWork struct {
 	since          time.Time
 }
 
-// BackgroundTickets maps the given tickets whose thread has work running in the harness after its turn ended to when it started.
-func (s *Service) BackgroundTickets(ticketIDs []string) map[string]time.Time {
-	asked := make(map[string]bool, len(ticketIDs))
-	for _, id := range ticketIDs {
-		asked[id] = true
-	}
+// BackgroundTickets maps the tickets whose thread has work running in the harness after its turn ended to when it started.
+func (s *Service) BackgroundTickets() map[string]time.Time {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := map[string]time.Time{}
 	for _, w := range s.background {
-		if asked[w.ticketID] {
-			out[w.ticketID] = w.since
-		}
+		out[w.ticketID] = w.since
 	}
 	return out
 }

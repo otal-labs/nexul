@@ -346,6 +346,29 @@ func (s *Service) ListByProject(ctx context.Context, projectID string) ([]*DocLi
 	return s.toListItems(ctx, ds)
 }
 
+// InProject keeps those of ids that ListByProject would show the caller.
+func (s *Service) InProject(ctx context.Context, projectID string, ids []string) ([]string, error) {
+	if strings.TrimSpace(projectID) == "" {
+		return nil, fmt.Errorf("%w: project id is required", apperrs.ErrInvalid)
+	}
+	kept, err := s.repo.IDsInProject(ctx, projectID, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list docs for project %s: %w", projectID, err)
+	}
+	ds := make([]*Doc, len(kept))
+	for i, id := range kept {
+		ds[i] = &Doc{ID: id, ProjectID: projectID}
+	}
+	if ds, err = s.readable(ctx, ds); err != nil {
+		return nil, err
+	}
+	out := make([]string, len(ds))
+	for i, d := range ds {
+		out[i] = d.ID
+	}
+	return out, nil
+}
+
 // PageDocs returns one window of the docs f keeps that the caller may read, and how many there are: oldest first, or by
 // relevance for a query. It is filtered in SQL, a doc's own rules included, so the total counts only what the pages
 // hold (ADR 0140), and a doc they cannot read is left out (ADR 0148).
@@ -402,6 +425,15 @@ func (s *Service) listScope(ctx context.Context, search bool, projectID string, 
 
 // toListItems lists the docs the caller may read, one read check per project rather than one per doc.
 func (s *Service) toListItems(ctx context.Context, ds []*Doc) ([]*DocListItem, error) {
+	ds, err := s.readable(ctx, ds)
+	if err != nil {
+		return nil, err
+	}
+	return s.listItems(ctx, ds)
+}
+
+// readable keeps the docs the caller may read; only their ids and projects are needed.
+func (s *Service) readable(ctx context.Context, ds []*Doc) ([]*Doc, error) {
 	ds, err := permissions.Filter(ds, func(d *Doc) string { return d.ProjectID }, func(projectID string) error {
 		return s.requireProject(ctx, projectID, permissions.Member)
 	})
@@ -409,8 +441,7 @@ func (s *Service) toListItems(ctx context.Context, ds []*Doc) ([]*DocListItem, e
 		return nil, err
 	}
 	reads := s.canEach(ctx, ds, permissions.DocsRead)
-	ds = slices.DeleteFunc(ds, func(d *Doc) bool { return !reads[d.ID] })
-	return s.listItems(ctx, ds)
+	return slices.DeleteFunc(ds, func(d *Doc) bool { return !reads[d.ID] }), nil
 }
 
 // listItems shows each doc, every one of which the caller may read.

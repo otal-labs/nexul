@@ -367,6 +367,38 @@ func (q *Queries) ListActivePlayTrailsByTargets(ctx context.Context, arg ListAct
 	return items, nil
 }
 
+const listActiveRunTargets = `-- name: ListActiveRunTargets :many
+SELECT r.target_id FROM play_trails r
+WHERE +r.target_type = ?1 AND r.rowid IN (SELECT a.rowid FROM play_trails a WHERE a.state IN ('starting', 'running', 'waiting'))
+UNION
+SELECT q.target_id FROM play_queue q WHERE q.status = 'queued' AND +q.target_type = ?1
+`
+
+// The targets with a run going or queued, of every project: few, however many runs have ended. The + keeps SQLite from
+// walking every run of the type, so the active ones come from idx_play_trails_computer_active alone.
+func (q *Queries) ListActiveRunTargets(ctx context.Context, targetType string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveRunTargets, targetType)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var target_id string
+		if err := rows.Scan(&target_id); err != nil {
+			return nil, err
+		}
+		items = append(items, target_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAnsweredWaitingPlayTrails = `-- name: ListAnsweredWaitingPlayTrails :many
 SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs FROM play_trails
 WHERE state = 'waiting' AND question IS NOT NULL AND json_extract(question, '$.answer') IS NOT NULL

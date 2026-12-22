@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -162,12 +163,22 @@ func (r *Runner) PageTrails(ctx context.Context, targetType TargetType, targetID
 	return list, total, nil
 }
 
-// backgroundTargets takes only targets already checked readable, since the harness's report carries no access of its own.
-func (r *Runner) backgroundTargets(targetType TargetType, ids []string) map[string]time.Time {
+// backgroundTargets are the targets whose harness works on after its turn ended. The report carries no access of its own,
+// so only those checked readable may be shown.
+func (r *Runner) backgroundTargets(targetType TargetType) map[string]time.Time {
 	if r.background == nil || targetType != TargetTicket {
 		return map[string]time.Time{}
 	}
-	return r.background.BackgroundTickets(ids)
+	return r.background.BackgroundTickets()
+}
+
+// runTargets are the targets something runs or waits to run on, in every project.
+func (r *Runner) runTargets(ctx context.Context, targetType TargetType, background map[string]time.Time) ([]string, error) {
+	ids, err := r.trails.ListRunTargets(ctx, targetType)
+	if err != nil {
+		return nil, err
+	}
+	return slices.AppendSeq(ids, maps.Keys(background)), nil
 }
 
 // ActiveTrails maps each target with an active trail to that trail; targets the caller cannot read are left out, not refused.

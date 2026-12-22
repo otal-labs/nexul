@@ -116,23 +116,34 @@ func TestPlaysInterviewAnswers_RoundsLandInOrderAsStoredAnswers(t *testing.T) {
 	assert.Equal(t, "u-1", got[2].AnsweredBy)
 }
 
-// TestProjectTargets_ListsWhatTheCallerReads: the board's batch reads by project list the project's tickets or docs
-// through their own use-cases, so a caller who cannot read them is refused rather than handed the ids.
-func TestProjectTargets_ListsWhatTheCallerReads(t *testing.T) {
+// TestProjectTargets_KeepsWhatTheCallerReads: a project's runs are asked about through the tickets' and docs' own
+// use-cases, so a caller who cannot read them is refused, or shown none, and another project's never come back.
+func TestProjectTargets_KeepsWhatTheCallerReads(t *testing.T) {
 	parallel(t)
 	f := newPermFixture(t)
 	p := projectTargets{tickets: f.svc.ticketsSvc, docs: f.svc.docsSvc}
-
-	ticketIDs, err := p.TargetIDs(as(uReader), plays.TargetTicket, "project-general")
+	far := &workspace.Project{ID: "p-far", Name: "Far", Prefix: "FAR", WorkspaceID: wsDefault, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	require.NoError(t, f.store.Projects.Create(t.Context(), far))
+	other, err := f.svc.ticketsSvc.Create(as(uOwner), far.ID, "Elsewhere", "", "", "")
 	require.NoError(t, err)
-	assert.Contains(t, ticketIDs, f.ticket.ID)
-	docIDs, err := p.TargetIDs(as(uReader), plays.TargetDoc, "project-general")
-	require.NoError(t, err)
-	assert.Contains(t, docIDs, f.doc)
 
-	_, err = p.TicketIDs(as(uPlain), "project-general")
-	require.ErrorIs(t, err, apperrs.ErrForbidden)
-	_, err = p.TargetIDs(as(uReader), plays.TargetInterview, "project-general")
+	kept, err := p.TargetsIn(as(uReader), plays.TargetTicket, pGeneral, []string{other.ID, f.ticket.ID, "gone"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{f.ticket.ID}, kept)
+	kept, err = p.TargetsIn(as(uReader), plays.TargetDoc, pGeneral, []string{f.doc, "gone"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{f.doc}, kept)
+	require.NoError(t, f.svc.docsSvc.Delete(as(uOwner), f.doc))
+	kept, err = p.TargetsIn(as(uReader), plays.TargetDoc, pGeneral, []string{f.doc})
+	require.NoError(t, err)
+	assert.Empty(t, kept, "a doc in the trash")
+
+	_, err = p.TargetsIn(as(uPlain), plays.TargetTicket, pGeneral, nil)
+	require.ErrorIs(t, err, apperrs.ErrForbidden, "also with nothing running")
+	kept, err = p.TargetsIn(as(uPlain), plays.TargetDoc, pGeneral, []string{f.doc})
+	require.NoError(t, err)
+	assert.Empty(t, kept)
+	_, err = p.TargetsIn(as(uReader), plays.TargetInterview, pGeneral, nil)
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 }
 

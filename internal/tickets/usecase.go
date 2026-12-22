@@ -800,12 +800,32 @@ func (s *Service) ListByProjectWithoutBody(ctx context.Context, projectID string
 	return s.listByProject(ctx, projectID, s.repo.ListByProjectWithoutBody)
 }
 
-func (s *Service) listByProject(ctx context.Context, projectID string, read func(context.Context, string) ([]*Ticket, error)) ([]*Ticket, error) {
+// RequireList refuses a caller who may not list the project's tickets.
+func (s *Service) RequireList(ctx context.Context, projectID string) error {
 	if strings.TrimSpace(projectID) == "" {
-		return nil, fmt.Errorf("%w: project id is required", apperrs.ErrInvalid)
+		return fmt.Errorf("%w: project id is required", apperrs.ErrInvalid)
 	}
 	if err := s.require(ctx, projectID, permissions.TicketsRead); err != nil {
+		return fmt.Errorf("list tickets for project %s: %w", projectID, err)
+	}
+	return nil
+}
+
+// InProject keeps those of ids that are the project's tickets, refused as its list is.
+func (s *Service) InProject(ctx context.Context, projectID string, ids []string) ([]string, error) {
+	if err := s.RequireList(ctx, projectID); err != nil {
+		return nil, err
+	}
+	projectOf, err := s.repo.ProjectsOf(ctx, ids)
+	if err != nil {
 		return nil, fmt.Errorf("list tickets for project %s: %w", projectID, err)
+	}
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return projectOf[id] != projectID }), nil
+}
+
+func (s *Service) listByProject(ctx context.Context, projectID string, read func(context.Context, string) ([]*Ticket, error)) ([]*Ticket, error) {
+	if err := s.RequireList(ctx, projectID); err != nil {
+		return nil, err
 	}
 	ts, err := read(ctx, projectID)
 	if err != nil {

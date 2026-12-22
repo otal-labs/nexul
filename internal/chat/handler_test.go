@@ -17,24 +17,23 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/identity"
 )
 
-// fakeProjectTickets lists one project's tickets; any other project is refused the way an unreadable one is.
-type fakeProjectTickets struct {
-	projectID string
-	ids       []string
-}
+// fakeProjectTickets lets one project's tickets be listed; any other project is refused the way an unreadable one is.
+type fakeProjectTickets struct{ projectID string }
 
-func (f fakeProjectTickets) TicketIDs(_ context.Context, projectID string) ([]string, error) {
+func (f fakeProjectTickets) RequireList(_ context.Context, projectID string) error {
 	if projectID != f.projectID {
-		return nil, apperrs.ErrForbidden
+		return apperrs.ErrForbidden
 	}
-	return f.ids, nil
+	return nil
 }
 
 func TestHandler_HasTicketThreads_ByProject(t *testing.T) {
-	s := newTestService(newFakeRepo())
+	repo := newFakeRepo()
+	repo.projectOf = map[string]string{"t-1": "p-1"}
+	s := newTestService(repo)
 	_, err := s.GetOrCreateTicketThread(t.Context(), "w-1", "t-1", "u-1")
 	require.NoError(t, err)
-	h := NewHandler(s, fakeProjectTickets{projectID: "p-1", ids: []string{"t-1", "t-2"}}).Routes()
+	h := NewHandler(s, fakeProjectTickets{projectID: "p-1"}).Routes()
 	get := func(query string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequestWithContext(identity.WithUserID(t.Context(), "u-1"), http.MethodGet, "/api/chat/tickets/thread-status?"+query, nil))

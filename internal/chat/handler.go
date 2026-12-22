@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -18,9 +19,9 @@ type Handler struct {
 	tickets ProjectTickets
 }
 
-// ProjectTickets lists the tickets of a project the caller may read, so a board asks for its thread markers by project.
+// ProjectTickets refuses a caller who may not list a project's tickets, so a board asks for its thread markers by project.
 type ProjectTickets interface {
-	TicketIDs(ctx context.Context, projectID string) ([]string, error)
+	RequireList(ctx context.Context, projectID string) error
 }
 
 // NewHandler wires the chat REST gateway over the given service and the project lookup the thread markers take.
@@ -319,23 +320,27 @@ func (h *Handler) getOrCreateInterviewThread(w http.ResponseWriter, r *http.Requ
 
 // hasTicketThreads takes ticket_ids, or project_id for every ticket in the project, so a board's URL stays one size.
 func (h *Handler) hasTicketThreads(w http.ResponseWriter, r *http.Request) {
-	raw := r.URL.Query().Get("ticket_ids")
-	var ids []string
-	if raw != "" {
-		ids = strings.Split(raw, ",")
-	}
-	if projectID := r.URL.Query().Get("project_id"); projectID != "" {
-		listed, err := h.tickets.TicketIDs(r.Context(), projectID)
+	q := r.URL.Query()
+	out := map[string]bool{}
+	if projectID := q.Get("project_id"); projectID != "" {
+		if err := h.tickets.RequireList(r.Context(), projectID); err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
+		inProject, err := h.svc.TicketThreadsIn(r.Context(), projectID)
 		if err != nil {
 			httpx.WriteError(w, err)
 			return
 		}
-		ids = append(ids, listed...)
+		out = inProject
 	}
-	out, err := h.svc.HasTicketThreads(r.Context(), ids)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
+	if raw := q.Get("ticket_ids"); raw != "" {
+		named, err := h.svc.HasTicketThreads(r.Context(), strings.Split(raw, ","))
+		if err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
+		maps.Copy(out, named)
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }

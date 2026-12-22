@@ -44,6 +44,7 @@ type fakeRepo struct {
 	deleteMessageErr      error
 	markReadErr           error
 	unreadCountsErr       error
+	projectOf             map[string]string // ticket id to its project
 	hasTicketThreadsErr   error
 	membersErr            error
 }
@@ -272,6 +273,18 @@ func (f *fakeRepo) HasTicketThreads(_ context.Context, ticketIDs []string) (map[
 	out := map[string]bool{}
 	for _, c := range f.conversations {
 		if c.Kind == KindTicketThread && want[c.TicketID] {
+			out[c.TicketID] = true
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) TicketThreadsIn(_ context.Context, projectID string) (map[string]bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]bool{}
+	for _, c := range f.conversations {
+		if c.Kind == KindTicketThread && f.projectOf[c.TicketID] == projectID {
 			out[c.TicketID] = true
 		}
 	}

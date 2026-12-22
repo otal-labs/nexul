@@ -455,3 +455,11 @@ func (r *PlayTrailsRepo) ListMemoryReads(ctx context.Context, trailID string) ([
 	}
 	return out, nil
 }
+
+func (r *PlayTrailsRepo) ListRunTargets(ctx context.Context, targetType plays.TargetType) ([]string, error) {
+	ids, err := r.q.ListActiveRunTargets(ctx, string(targetType))
+	if err != nil {
+		return nil, fmt.Errorf("list the %s targets with a run: %w", targetType, err)
+	}
+	return ids, nil
+}

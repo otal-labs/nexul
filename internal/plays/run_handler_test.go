@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -339,11 +341,11 @@ type fakeProjectTargets struct {
 	ids       []string
 }
 
-func (f fakeProjectTargets) TargetIDs(_ context.Context, _ TargetType, projectID string) ([]string, error) {
+func (f fakeProjectTargets) TargetsIn(_ context.Context, _ TargetType, projectID string, ids []string) ([]string, error) {
 	if projectID != f.projectID {
 		return nil, apperrs.ErrForbidden
 	}
-	return f.ids, nil
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !slices.Contains(f.ids, id) }), nil
 }
 
 func TestRunHandler_Active_ByProject(t *testing.T) {
@@ -370,18 +372,10 @@ func TestRunHandler_Active_ByProject(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, do(t, h, http.MethodGet, "/api/plays/runs/active?target_type=ticket&project_id=proj-other", "", starter).Code)
 }
 
-// fakeBackground reports background work on the tickets it holds, among those asked about.
+// fakeBackground reports background work on the tickets it holds.
 type fakeBackground map[string]time.Time
 
-func (f fakeBackground) BackgroundTickets(ids []string) map[string]time.Time {
-	out := map[string]time.Time{}
-	for _, id := range ids {
-		if since, ok := f[id]; ok {
-			out[id] = since
-		}
-	}
-	return out
-}
+func (f fakeBackground) BackgroundTickets() map[string]time.Time { return maps.Clone(f) }
 
 func TestRunHandler_Active_BackgroundWork_OnlyOnTheProjectsReadableTickets(t *testing.T) {
 	f := newRunnerFixture()
