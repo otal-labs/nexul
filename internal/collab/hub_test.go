@@ -375,6 +375,33 @@ func TestHubCommitTellsTheCommitterItsSeq(t *testing.T) {
 	assert.Empty(t, replay.Increments)
 }
 
+// Two renames in the same second cross on the wire: whoever's lands last must not be left with the other's title.
+func TestHubCommit_ARenameOverAPeersIsSaidToItsOwnCommitter(t *testing.T) {
+	hub := NewHub(testLogger(), NewMemoryStore(), &fakeAccess{allowed: true}, &fakeWriter{}, permissions.DocsWrite, permissions.DocsRead)
+	srv := serveHub(t, hub, "alice")
+	first := dial(t, srv, "/ws/collab/doc-1?mode=edit")
+	recv(t, first) // init
+	require.Equal(t, msgSeed, recv(t, first).Type)
+	second := dial(t, srv, "/ws/collab/doc-1?mode=edit")
+	recv(t, second) // init
+	sendJSON(t, first, ClientMsg{Type: msgUpdate, Update: "YQ=="})
+	require.Equal(t, msgUpdate, recv(t, second).Type)
+
+	rename := func(conn *websocket.Conn, base int64, title string) {
+		sendJSON(t, conn, ClientMsg{Type: msgCommit, Update: "czE=", BaseSeq: base, Title: title, Body: `{"type":"doc"}`})
+	}
+	rename(first, 1, "Hers")
+	assert.Empty(t, recv(t, first).Title)
+	assert.Equal(t, "Hers", recv(t, second).Title)
+
+	rename(second, 1, "His")
+	assert.Equal(t, "His", recv(t, second).Title, "his own rename came last, after hers had reached him")
+	assert.Equal(t, "His", recv(t, first).Title)
+
+	rename(second, 10, "His again")
+	assert.Empty(t, recv(t, second).Title, "nobody renamed in between, so nothing comes back over a newer edit")
+}
+
 // TestHubAJoinRacingTheLastLeaveSharesTheRoom guards an editor stranded in a room the hub dropped: it would never hear
 // its co-editors or a server-side write, so its commits would overwrite edits it never saw.
 func TestHubAJoinRacingTheLastLeaveSharesTheRoom(t *testing.T) {

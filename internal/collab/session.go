@@ -44,6 +44,7 @@ type session struct {
 	seq       int64          // latest seq persisted for this doc
 	lastBody  string         // last canonical body committed (write dedupe)
 	lastTitle string         // last canonical title committed (write dedupe)
+	titledBy  *client        // whose commit lastTitle came from
 	resetSeq  int64          // commits whose base predates the last reset are dropped
 	hasState  bool           // the room holds stored or relayed state, so nobody seeds it
 	seeder    *client        // the one joiner told to seed the empty room
@@ -236,10 +237,11 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 	// Write only on an actual title/body change; a peer's stale mount-time title would otherwise clobber a rename.
 	titleChanged := m.Title != "" && m.Title != s.lastTitle
 	skip := m.Body == "" || (m.Body == s.lastBody && !titleChanged)
+	overPeer := titleChanged && s.titledBy != nil && s.titledBy != c
 	if !skip {
 		s.lastBody = m.Body
 		if titleChanged {
-			s.lastTitle = m.Title
+			s.lastTitle, s.titledBy = m.Title, c
 		}
 	}
 	s.mu.Unlock()
@@ -253,8 +255,13 @@ func (s *session) handleCommit(ctx context.Context, c *client, m ClientMsg) {
 	}
 	s.broadcast(c, out)
 	// The committer learns its snapshot's seq too, so its next commit's base is not refused as behind it (NEXUL-512).
-	if seq > 0 {
-		_ = s.send(c, ServerMsg{Type: msgCommit, From: c.id, Seq: seq}) //nolint:errcheck // a committer gone mid-commit rejoins from init
+	if seq > 0 || overPeer {
+		ack := ServerMsg{Type: msgCommit, From: c.id, Seq: seq}
+		// The peer's rename may have reached the committer after its own left, so it hears that its own came last.
+		if overPeer {
+			ack.Title = m.Title
+		}
+		_ = s.send(c, ack) //nolint:errcheck // a committer gone mid-commit rejoins from init
 	}
 }
 
@@ -313,7 +320,7 @@ func (s *session) handOffSeed(gone *client) *client {
 func (s *session) reset(seq int64) {
 	s.mu.Lock()
 	s.resetSeq, s.seq = seq, seq
-	s.lastBody, s.lastTitle = "", ""
+	s.lastBody, s.lastTitle, s.titledBy = "", "", nil
 	s.hasState, s.seeder = false, nil
 	for c := range s.clients {
 		c.stale = true
