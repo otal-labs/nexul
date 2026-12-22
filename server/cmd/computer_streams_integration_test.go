@@ -48,13 +48,11 @@ func TestIntegration_PersonalRunnerReachesT3Code(t *testing.T) {
 	ctx := t.Context()
 
 	now := time.Now().UTC()
-	_, codeHash, err := hostcred.MintCode()
-	require.NoError(t, err)
+	_, codeHash := hostcred.MintCode()
 	require.NoError(t, store.Runners.CreateEnrollment(ctx, &runner.EnrollmentCode{ID: "id-" + codeHash, CodeHash: codeHash, Name: "computer-ab12cd34", CreatedAt: now, ExpiresAt: now.Add(time.Hour)}))
-	credential, credentialHash, err := hostcred.MintCredential("nxr_")
-	require.NoError(t, err)
+	credential, credentialHash := hostcred.MintCredential("nxr_")
 	require.NoError(t, store.Runners.Enroll(ctx, codeHash, &runner.Runner{ID: "r-laptop", Name: "computer-ab12cd34", LastSeen: now, CreatedAt: now}, credentialHash, now, nil))
-	_, err = db.Exec(`UPDATE runners SET owner_user_id = 'u-alice', computer_id = 'c-laptop' WHERE id = 'r-laptop'`)
+	_, err := db.Exec(`UPDATE runners SET owner_user_id = 'u-alice', computer_id = 'c-laptop' WHERE id = 'r-laptop'`)
 	require.NoError(t, err)
 
 	t3URL, err := url.Parse(t3.URL)

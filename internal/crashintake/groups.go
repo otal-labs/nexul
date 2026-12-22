@@ -3,9 +3,7 @@ package crashintake
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
 	"crypto/subtle"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -15,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/fence"
@@ -358,7 +357,7 @@ func (s *Service) SetTracking(ctx context.Context, stackID string, on bool) (Tra
 	}
 	_, err := s.groups.StackDSN(ctx, stackID)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		err = s.groups.CreateDSN(ctx, &DSN{StackID: stackID, PublicKey: newKey(), CreatedAt: s.now().UTC()})
+		err = s.groups.CreateDSN(ctx, &DSN{StackID: stackID, PublicKey: crypto.RandomHex(16), CreatedAt: s.now().UTC()})
 	}
 	if err != nil {
 		return Tracking{}, err
@@ -403,12 +402,6 @@ func (s *Service) dsnURL(ctx context.Context, d DSN) string {
 	u.Path = strings.TrimSuffix(u.Path, "/") + "/" + strconv.FormatInt(d.Number, 10)
 	u.RawQuery, u.Fragment = "", ""
 	return u.String()
-}
-
-func newKey() string {
-	b := make([]byte, 16)
-	_, _ = rand.Read(b) // crypto/rand.Read never returns an error
-	return hex.EncodeToString(b)
 }
 
 func errorTitle(g *Group) string {

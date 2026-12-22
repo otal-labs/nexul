@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/hostcred"
 	"github.com/otal-labs/nexul/internal/platform/logging"
@@ -88,10 +89,7 @@ func (s *Service) WriteSetupCode(ctx context.Context) error {
 	if !open {
 		return s.closeSetup(ctx)
 	}
-	raw, hash, err := hostcred.MintCredential(setupCodePrefix)
-	if err != nil {
-		return err
-	}
+	raw, hash := hostcred.MintCredential(setupCodePrefix)
 	now := s.cfg.Now().UTC()
 	if err := s.cfg.SetupCodes.ReplaceSetupCode(ctx, hash, now, now.Add(setupCodeTTL)); err != nil {
 		return fmt.Errorf("store setup code: %w", err)
@@ -150,7 +148,7 @@ func (s *Service) setupCodeValid(ctx context.Context, code string, now time.Time
 	if code == "" || s.cfg.SetupCodes == nil {
 		return false, nil
 	}
-	return s.cfg.SetupCodes.SetupCodeValid(ctx, hostcred.Hash(code), now)
+	return s.cfg.SetupCodes.SetupCodeValid(ctx, crypto.Digest(code), now)
 }
 
 type setupPassClaims struct {
@@ -159,10 +157,7 @@ type setupPassClaims struct {
 }
 
 func (s *Service) signSetupPass(exp time.Time) (SetupPass, error) {
-	nonce, _, err := hostcred.MintCredential("sp_")
-	if err != nil {
-		return SetupPass{}, err
-	}
+	nonce, _ := hostcred.MintCredential("sp_")
 	payload, err := json.Marshal(setupPassClaims{Exp: exp.Unix(), Nonce: nonce})
 	if err != nil {
 		return SetupPass{}, fmt.Errorf("sign setup pass: %w", err)

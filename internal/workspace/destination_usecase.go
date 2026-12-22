@@ -2,8 +2,6 @@ package workspace
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -160,9 +159,7 @@ func (s *NotificationService) newDestination(ctx context.Context, workspaceID st
 	if in.Kind != DestinationWebhook || secret != "" {
 		return dest, nil
 	}
-	if dest.Secret, err = newSigningSecret(); err != nil {
-		return nil, err
-	}
+	dest.Secret = newSigningSecret()
 	return dest, nil
 }
 
@@ -184,9 +181,7 @@ func (s *NotificationService) UpdateDestination(own identity.OwnDevice, id strin
 		if dest.Kind != DestinationWebhook {
 			return SavedDestination{}, fmt.Errorf("%w: only a webhook destination has a signing secret to rotate", apperrs.ErrInvalid)
 		}
-		if saved.NewSecret, err = newSigningSecret(); err != nil {
-			return SavedDestination{}, err
-		}
+		saved.NewSecret = newSigningSecret()
 	}
 	saved.Destination, err = d.repo.UpdateDestination(ctx, dest.ID, func(now *Destination) {
 		change(now)
@@ -341,14 +336,10 @@ func destinationChanged(d *Destination, removed bool) eventbus.OutboxEvent {
 }
 
 // newSigningSecret is 32 random bytes as hex, the key a receiver checks X-Nexul-Signature with.
-func newSigningSecret() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate signing secret: %w", err)
-	}
-	secret := hex.EncodeToString(b)
+func newSigningSecret() string {
+	secret := crypto.RandomHex(32)
 	redact.Learn(secret)
-	return secret, nil
+	return secret
 }
 
 func actorID(ctx context.Context) string {

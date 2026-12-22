@@ -17,8 +17,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/auth"
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
-	"github.com/otal-labs/nexul/internal/platform/hostcred"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -314,7 +314,7 @@ func TestAuthIntegration_SetupCodeLifecycle(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(dir, "setup"))
 	_, err = svc.UnlockSetup(ctx, "198.51.100.1", string(code))
 	require.ErrorIs(t, err, apperrs.ErrConflict)
-	valid, err := store.SetupCodes.SetupCodeValid(ctx, hostcred.Hash(string(code)), time.Now())
+	valid, err := store.SetupCodes.SetupCodeValid(ctx, crypto.Digest(string(code)), time.Now())
 	require.NoError(t, err)
 	assert.False(t, valid)
 }

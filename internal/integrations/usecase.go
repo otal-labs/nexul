@@ -2,15 +2,12 @@ package integrations
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"fmt"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
@@ -95,10 +92,7 @@ func (s *Service) Install(own identity.OwnDevice, createdBy, name string, tier T
 	}
 
 	now := s.cfg.Now().UTC()
-	secret, err := newWebhookSecret()
-	if err != nil {
-		return "", "", nil, err
-	}
+	secret := newWebhookSecret()
 	install = &Install{
 		ID:            ids.New(),
 		Name:          name,
@@ -112,14 +106,11 @@ func (s *Service) Install(own identity.OwnDevice, createdBy, name string, tier T
 	if err := s.cfg.Installs.Create(ctx, install); err != nil {
 		return "", "", nil, fmt.Errorf("create install: %w", err)
 	}
-	raw, err := newToken()
-	if err != nil {
-		return "", "", nil, err
-	}
+	raw := tokenPrefix + crypto.RandomToken(32)
 	token := &IntegrationToken{
 		ID:        ids.New(),
 		InstallID: install.ID,
-		TokenHash: hashToken(raw),
+		TokenHash: crypto.Digest(raw),
 		Prefix:    raw[len(raw)-6:],
 		CreatedAt: now,
 	}
@@ -172,7 +163,7 @@ func (s *Service) AuthenticateToken(ctx context.Context, raw string) (*Install, 
 	if !strings.HasPrefix(raw, tokenPrefix) {
 		return nil, nil, apperrs.ErrUnauthorized
 	}
-	token, err := s.cfg.Tokens.GetByHash(ctx, hashToken(raw))
+	token, err := s.cfg.Tokens.GetByHash(ctx, crypto.Digest(raw))
 	if err != nil {
 		return nil, nil, apperrs.ErrUnauthorized
 	}
@@ -321,29 +312,9 @@ func scopeStrings(scopes []Scope) []string {
 	return out
 }
 
-// newToken mints a raw scoped token: tokenPrefix + 32 random bytes, base64url.
-func newToken() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate integration token: %w", err)
-	}
-	return tokenPrefix + base64.RawURLEncoding.EncodeToString(b), nil
-}
-
 // newWebhookSecret mints the HMAC secret for signing outbound deliveries (ADR 0043); high entropy makes it unforgeable.
-func newWebhookSecret() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate webhook secret: %w", err)
-	}
-	secret := base64.RawURLEncoding.EncodeToString(b)
+func newWebhookSecret() string {
+	secret := crypto.RandomToken(32)
 	redact.Learn(secret)
-	return secret, nil
-}
-
-// hashToken derives the stored hash of a raw token (SHA-256, hex). Token
-// hashes are high-entropy and long-lived, so a non-keyed hash is safe.
-func hashToken(raw string) string {
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:])
+	return secret
 }

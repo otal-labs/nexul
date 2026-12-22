@@ -3,10 +3,6 @@ package automations
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
@@ -105,7 +102,7 @@ func (s *Service) AuthenticateDialin(ctx context.Context, raw string) (*Automati
 		}
 		return s.hosts.authenticateToken(ctx, raw)
 	}
-	a, err := s.repo.GetByTokenHash(ctx, hashToken(raw))
+	a, err := s.repo.GetByTokenHash(ctx, crypto.Digest(raw))
 	if err != nil {
 		if errors.Is(err, apperrs.ErrNotFound) {
 			return nil, fmt.Errorf("%w: invalid automation token", apperrs.ErrUnauthorized)
@@ -142,10 +139,7 @@ func (s *Service) Create(ctx context.Context, actorID, workspaceID, name string,
 	if err := refuseWider(ctx, normalized); err != nil {
 		return nil, "", err
 	}
-	raw, hash, prefix, err := mintToken()
-	if err != nil {
-		return nil, "", err
-	}
+	raw, hash, prefix := mintToken()
 	now := s.now().UTC()
 	a := &Automation{
 		ID:           ids.New(),
@@ -388,10 +382,7 @@ func (s *Service) MintToken(ctx context.Context, actorID, id string) (*Automatio
 	if err := refuseWider(ctx, a.Scopes); err != nil {
 		return nil, "", err
 	}
-	raw, hash, prefix, err := mintToken()
-	if err != nil {
-		return nil, "", err
-	}
+	raw, hash, prefix := mintToken()
 	a.TokenHash = hash
 	a.TokenPrefix = prefix
 	a.TokenRevokedAt = nil
@@ -516,19 +507,9 @@ func actorCtx(ctx context.Context, actorID string) context.Context {
 }
 
 // mintToken generates a raw token, its hash, and a display prefix to recognize it without seeing it again.
-func mintToken() (raw, hash, prefix string, err error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", "", "", fmt.Errorf("generate automation token: %w", err)
-	}
-	raw = tokenPrefix + base64.RawURLEncoding.EncodeToString(b)
-	return raw, hashToken(raw), raw[len(raw)-6:], nil
-}
-
-// hashToken ensures a leaked database row never yields a usable token.
-func hashToken(raw string) string {
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:])
+func mintToken() (raw, hash, prefix string) {
+	raw = tokenPrefix + crypto.RandomToken(32)
+	return raw, crypto.Digest(raw), raw[len(raw)-6:]
 }
 
 // refuseWider keeps a scoped token from handing out a token with a scope it does not hold itself.

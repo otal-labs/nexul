@@ -19,7 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/auth"
-	"github.com/otal-labs/nexul/internal/platform/hostcred"
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 )
 
@@ -46,7 +46,7 @@ func TestGitHubManifest_ThroughSetupConsumesTheInitiatingPassAndStoresNoPublicSe
 	_, err = store.Settings.Set(t.Context(), "https://nexul.example.com")
 	require.NoError(t, err)
 	now := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
-	require.NoError(t, store.SetupCodes.ReplaceSetupCode(t.Context(), hostcred.Hash("setup-code"), now, now.Add(time.Hour)))
+	require.NoError(t, store.SetupCodes.ReplaceSetupCode(t.Context(), crypto.Digest("setup-code"), now, now.Add(time.Hour)))
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 	pemKey := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))

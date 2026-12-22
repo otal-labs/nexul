@@ -266,8 +266,7 @@ func TestHostEnroll_RefusedCodes(t *testing.T) {
 	var e automations.HostEnrollment
 	require.NoError(t, json.Unmarshal(body, &e))
 
-	expired, expiredHash, err := hostcred.MintCode()
-	require.NoError(t, err)
+	expired, expiredHash := hostcred.MintCode()
 	past := time.Now().Add(-2 * time.Hour)
 	require.NoError(t, f.store.AutomationHosts.CreateHostEnrollment(t.Context(), &automations.HostEnrollmentCode{
 		CodeHash: expiredHash, Name: "old", CreatedAt: past, ExpiresAt: past.Add(time.Hour),

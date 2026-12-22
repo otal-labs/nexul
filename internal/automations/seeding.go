@@ -151,10 +151,7 @@ func (s *Seeder) defaultID(id, workspaceID string) string {
 
 func (s *Seeder) create(ctx context.Context, def DefaultDefinition, id, workspaceID string, scopes []string) (*Automation, error) {
 	// Nobody is handed the raw token: the instance host's workers dial in with host-scoped tokens derived from its hash.
-	_, hash, prefix, err := mintToken()
-	if err != nil {
-		return nil, fmt.Errorf("mint token for default automation %s: %w", id, err)
-	}
+	_, hash, prefix := mintToken()
 	enabled, err := s.mayRun(ctx, def, id, workspaceID)
 	if err != nil {
 		return nil, err

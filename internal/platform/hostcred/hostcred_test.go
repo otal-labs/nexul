@@ -10,18 +10,18 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 )
 
 func TestMintCode_HasPrefixAndThirtyTwoRandomBytes(t *testing.T) {
-	raw, hash, err := MintCode()
-	require.NoError(t, err)
+	raw, hash := MintCode()
 	assert.True(t, strings.HasPrefix(raw, "nxe_"))
 	assert.Len(t, strings.TrimPrefix(raw, "nxe_"), 43, "32 bytes base64url without padding")
-	assert.Equal(t, Hash(raw), hash)
+	assert.Equal(t, crypto.Digest(raw), hash)
 	assert.Len(t, hash, 64)
 
-	other, _, err := MintCode()
-	require.NoError(t, err)
+	other, _ := MintCode()
 	assert.NotEqual(t, raw, other)
 }
 

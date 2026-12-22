@@ -2,7 +2,6 @@ package cloudflare
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -11,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/otal-labs/nexul/internal/dns"
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/redact"
 )
@@ -344,9 +344,7 @@ func (c *Client) TunnelToken(ctx context.Context, tunnelID string) (string, erro
 // newTunnelSecret generates a base64 32-byte tunnel secret (minimum size for
 // the Cloudflare API is 32 bytes).
 func newTunnelSecret() string {
-	b := make([]byte, 32)
-	_, _ = rand.Read(b)
-	secret := base64.StdEncoding.EncodeToString(b)
+	secret := base64.StdEncoding.EncodeToString(crypto.Random(32))
 	redact.Learn(secret)
 	return secret
 }

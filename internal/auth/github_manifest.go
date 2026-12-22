@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/hostcred"
 )
@@ -49,13 +50,10 @@ func (s *Service) StartGitHubManifest(ctx context.Context, callerID, pass string
 	if !s.cfg.Local && !strings.HasPrefix(settings.InstanceURL, "https://") {
 		return nil, fmt.Errorf("%w: set the https instance URL first", apperrs.ErrInvalid)
 	}
-	nonce, _, err := hostcred.MintCredential("ghm_")
-	if err != nil {
-		return nil, err
-	}
+	nonce, _ := hostcred.MintCredential("ghm_")
 	state := nonce + "." + s.mac("github-manifest."+nonce)
 	now := s.cfg.Now()
-	if err := s.cfg.GitHubManifestStore.Start(ctx, hostcred.Hash(state), hostcred.Hash(pass), now.Add(manifestTTL), now); err != nil {
+	if err := s.cfg.GitHubManifestStore.Start(ctx, crypto.Digest(state), crypto.Digest(pass), now.Add(manifestTTL), now); err != nil {
 		return nil, err
 	}
 	base := strings.TrimRight(settings.InstanceURL, "/")
@@ -99,7 +97,7 @@ func (s *Service) CompleteGitHubManifest(ctx context.Context, callerID, pass, st
 	if code == "" || len(code) > 256 {
 		return fmt.Errorf("%w: GitHub registration code is missing or invalid", apperrs.ErrInvalid)
 	}
-	if err := s.cfg.GitHubManifestStore.Consume(ctx, hostcred.Hash(state), hostcred.Hash(pass), s.cfg.Now()); err != nil {
+	if err := s.cfg.GitHubManifestStore.Consume(ctx, crypto.Digest(state), crypto.Digest(pass), s.cfg.Now()); err != nil {
 		return err
 	}
 	app, err := s.cfg.GitHubManifest.Convert(ctx, code)

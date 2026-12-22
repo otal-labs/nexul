@@ -17,8 +17,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
-	"github.com/otal-labs/nexul/internal/platform/hostcred"
 )
 
 func mustSetupPass(t *testing.T, s *Service) string {
@@ -40,7 +40,7 @@ func withSetupPass(t *testing.T, s *Service, method, path string, body io.Reader
 func seedSetupCode(t *testing.T, s *Service, code string) {
 	t.Helper()
 	now := s.cfg.Now()
-	require.NoError(t, s.cfg.SetupCodes.ReplaceSetupCode(context.Background(), hostcred.Hash(code), now, now.Add(setupCodeTTL)))
+	require.NoError(t, s.cfg.SetupCodes.ReplaceSetupCode(context.Background(), crypto.Digest(code), now, now.Add(setupCodeTTL)))
 }
 
 func unlock(h http.Handler, addr, body string) *httptest.ResponseRecorder {

@@ -222,8 +222,7 @@ func TestEnroll_CodeRefusals_RealSQLite(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, status, "a code enrolls once")
 	assert.Equal(t, "invalid_code", body["code"])
 
-	expired, hash, err := hostcred.MintCode()
-	require.NoError(t, err)
+	expired, hash := hostcred.MintCode()
 	past := time.Now().Add(-2 * time.Hour)
 	require.NoError(t, in.store.Runners.CreateEnrollment(context.Background(), &runner.EnrollmentCode{
 		ID: "id-late", CodeHash: hash, Name: "late-box", CreatedAt: past, ExpiresAt: past.Add(time.Hour),

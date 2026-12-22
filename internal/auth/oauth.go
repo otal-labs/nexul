@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 )
@@ -106,10 +107,7 @@ func newOAuthCodes() *oauthCodes {
 }
 
 func (c *oauthCodes) put(now time.Time, code oauthCode) (string, error) {
-	raw, err := newToken("")
-	if err != nil {
-		return "", err
-	}
+	raw := newToken("")
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for k, v := range c.m {
@@ -126,7 +124,7 @@ func (c *oauthCodes) put(now time.Time, code oauthCode) (string, error) {
 		return "", fmt.Errorf("%w: too many sign-ins at once, try again in a minute", apperrs.ErrRateLimited)
 	}
 	code.expires = now.Add(oauthCodeTTL)
-	c.m[hashToken(raw)] = code
+	c.m[crypto.Digest(raw)] = code
 	return raw, nil
 }
 
@@ -134,7 +132,7 @@ func (c *oauthCodes) put(now time.Time, code oauthCode) (string, error) {
 func (c *oauthCodes) take(now time.Time, raw string) (oauthCode, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	key := hashToken(raw)
+	key := crypto.Digest(raw)
 	code, ok := c.m[key]
 	delete(c.m, key)
 	if !ok || !now.Before(code.expires) {
@@ -148,7 +146,7 @@ func (c *oauthCodes) take(now time.Time, raw string) (oauthCode, bool) {
 func (c *oauthCodes) spend(raw string, grant PersonalAccessToken) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	key := hashToken(raw)
+	key := crypto.Digest(raw)
 	spent, ok := c.spent[key]
 	if !ok {
 		return false
@@ -162,7 +160,7 @@ func (c *oauthCodes) spend(raw string, grant PersonalAccessToken) bool {
 func (c *oauthCodes) replay(now time.Time, raw string) *PersonalAccessToken {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	key := hashToken(raw)
+	key := crypto.Digest(raw)
 	spent, ok := c.spent[key]
 	if !ok || !now.Before(spent.until) {
 		return nil
@@ -434,9 +432,9 @@ func (s *Service) RefreshOAuth(ctx context.Context, clientID, refresh string) (*
 	}
 	// A grant's expires_at is its last rotation plus the access token's life.
 	expiresAfter := s.cfg.Now().Add(oauthAccessTTL - oauthRefreshIdle)
-	pat, err := s.cfg.PATs.RotateByRefresh(ctx, hashToken(refresh), clientID, expiresAfter, next)
+	pat, err := s.cfg.PATs.RotateByRefresh(ctx, crypto.Digest(refresh), clientID, expiresAfter, next)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		return nil, s.revokeReused(ctx, hashToken(refresh))
+		return nil, s.revokeReused(ctx, crypto.Digest(refresh))
 	}
 	if err != nil {
 		return nil, fmt.Errorf("rotate grant: %w", err)
@@ -461,17 +459,11 @@ func (s *Service) revokeReused(ctx context.Context, refreshHash string) error {
 
 // newGrantTokens mints a grant's raw tokens and the row fields that hold their hashes.
 func (s *Service) newGrantTokens() (*OAuthTokens, PersonalAccessToken, error) {
-	access, err := newToken(patPrefix)
-	if err != nil {
-		return nil, PersonalAccessToken{}, err
-	}
-	refresh, err := newToken(oauthRefreshPrefix)
-	if err != nil {
-		return nil, PersonalAccessToken{}, err
-	}
+	access := newToken(patPrefix)
+	refresh := newToken(oauthRefreshPrefix)
 	expires := s.cfg.Now().Add(oauthAccessTTL)
 	pat := PersonalAccessToken{
-		TokenHash: hashToken(access), RefreshHash: hashToken(refresh), Prefix: access[len(access)-6:], ExpiresAt: &expires,
+		TokenHash: crypto.Digest(access), RefreshHash: crypto.Digest(refresh), Prefix: access[len(access)-6:], ExpiresAt: &expires,
 	}
 	tokens := &OAuthTokens{AccessToken: access, TokenType: "Bearer", ExpiresIn: int(oauthAccessTTL.Seconds()), RefreshToken: refresh}
 	return tokens, pat, nil

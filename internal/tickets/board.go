@@ -3,9 +3,7 @@ package tickets
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -13,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/fence"
@@ -199,9 +198,7 @@ func (s *Service) SaveFeedbackBoard(own identity.OwnDevice, projectID string, in
 	case !in.Public:
 		b.Site = ""
 	case b.Site == "":
-		if b.Site, err = newBoardSite(); err != nil {
-			return nil, err
-		}
+		b.Site = crypto.RandomToken(16)
 	}
 	evt := s.boardEvent(projectID, "", "board")
 	if err := s.boards.SaveBoard(ctx, b, evt); err != nil {
@@ -410,14 +407,6 @@ func checkVisible(what, text string) error {
 		return fmt.Errorf("%w: the %s holds an invisible character; remove it and try again", apperrs.ErrInvalid, what)
 	}
 	return nil
-}
-
-func newBoardSite() (string, error) {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("make feedback board address: %w", err)
-	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 func actorOf(ctx context.Context) string {

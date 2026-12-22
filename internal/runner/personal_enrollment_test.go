@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/hostcred"
@@ -38,7 +39,7 @@ func TestService_CreatePersonalEnrollment_SignsATokenBoundToItsPersonAndComputer
 	assert.Equal(t, "$env:NEXUL_VERSION='v0.3.0-beta-012'; & ([scriptblock]::Create((irm https://nexul.io/computer.ps1))) "+e.Token, e.Commands.Windows)
 	claims := claimsOf(t, e.Token)
 	assert.Equal(t, ComputerClaims{Server: "https://nexul.example.com", Code: claims.Code, Computer: "c-laptop", Exp: enrollNow.Add(time.Hour).Unix()}, claims)
-	stored := repo.codes[hostcred.Hash(claims.Code)]
+	stored := repo.codes[crypto.Digest(claims.Code)]
 	require.NotNil(t, stored)
 	assert.Equal(t, "u-alice", stored.OwnerUserID)
 	assert.Equal(t, "c-laptop", stored.ComputerID)
@@ -252,7 +253,7 @@ func TestService_HandleAccountClosed_RevokesOnlyThatPersonsRunners(t *testing.T)
 
 		assert.ElementsMatch(t, []string{"r-laptop", "r-desk"}, dispatch.uninstalled)
 		for raw, revoked := range map[string]bool{laptop: true, desk: true, bob: false} {
-			cred, err := repo.GetCredential(t.Context(), hostcred.Hash(raw))
+			cred, err := repo.GetCredential(t.Context(), crypto.Digest(raw))
 			require.NoError(t, err)
 			assert.Equal(t, revoked, cred.Revoked, raw)
 		}

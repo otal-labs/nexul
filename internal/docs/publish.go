@@ -2,14 +2,13 @@ package docs
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
@@ -81,11 +80,7 @@ func (s *Service) PublishFolder(ctx context.Context, folderID string, indexable 
 	}
 	p := f.Public
 	if p == nil {
-		site, err := newSiteID()
-		if err != nil {
-			return nil, err
-		}
-		p = &Publication{FolderID: f.ID, Site: site, PublishedBy: actorID(ctx), PublishedAt: s.now().UTC()}
+		p = &Publication{FolderID: f.ID, Site: crypto.RandomToken(16), PublishedBy: actorID(ctx), PublishedAt: s.now().UTC()}
 	}
 	p.Indexable = indexable
 	p.URL = s.siteURL(ctx, p.Site)
@@ -242,14 +237,6 @@ func (s *Service) siteURL(ctx context.Context, site string) string {
 		return ""
 	}
 	return strings.TrimRight(base, "/") + PublicPath + site + "/"
-}
-
-func newSiteID() (string, error) {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("make site id: %w", err)
-	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 // publication resolves a site id from a request, not found for anything that is not a published site.

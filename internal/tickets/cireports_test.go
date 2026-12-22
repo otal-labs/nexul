@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -230,7 +231,7 @@ func TestSetCIReportsOn_MintsATokenOnlyForAPersonsOwnWebSession(t *testing.T) {
 	on, err := svc.SetCIReportsOn(ctx, "p-1", true)
 	require.NoError(t, err)
 	require.True(t, on.Enabled)
-	assert.Equal(t, hashCIToken(on.Token), store.hash, "only the token's hash is kept")
+	assert.Equal(t, crypto.Digest(on.Token), store.hash, "only the token's hash is kept")
 	again, err := svc.SetCIReportsOn(ctx, "p-1", true)
 	require.NoError(t, err)
 	assert.Empty(t, again.Token, "turning on what is on shows no token again")

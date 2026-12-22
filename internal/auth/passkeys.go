@@ -57,10 +57,7 @@ func newPasskeyCeremonies() *passkeyCeremonies {
 }
 
 func (c *passkeyCeremonies) put(now time.Time, cer passkeyCeremony) (string, error) {
-	id, err := newToken("pkc_")
-	if err != nil {
-		return "", err
-	}
+	id := newToken("pkc_")
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	open := 0

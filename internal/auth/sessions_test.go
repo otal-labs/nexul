@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
@@ -61,7 +62,7 @@ func TestCreateSession_RecordsDeviceAndPublishes(t *testing.T) {
 	assert.Equal(t, "Android", ses.Platform)
 	assert.Equal(t, "Pixel 8", ses.Label)
 	assert.Equal(t, "10.0.0.5", ses.IP)
-	assert.Equal(t, hashToken(raw), ses.TokenHash)
+	assert.Equal(t, crypto.Digest(raw), ses.TokenHash)
 	assert.Equal(t, s.cfg.Now().Add(phoneSessionTTL), ses.ExpiresAt, "a phone slides over 90 days")
 	assert.Equal(t, []string{TopicSessionCreated}, sessions.topics())
 
@@ -124,7 +125,7 @@ func TestAuthenticateSession_ExpiredIsRejectedAndSweptAtNextSignIn(t *testing.T)
 	list, err = s.ListSessions(context.Background(), u, "")
 	require.NoError(t, err)
 	require.Len(t, list, 1)
-	assert.NotEqual(t, hashToken(raw), list[0].TokenHash, "only the fresh session remains")
+	assert.NotEqual(t, crypto.Digest(raw), list[0].TokenHash, "only the fresh session remains")
 }
 
 func TestAuthenticateSession_RejectsInactiveOrUnknownUser(t *testing.T) {

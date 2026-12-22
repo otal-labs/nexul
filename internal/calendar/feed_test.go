@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
@@ -116,7 +117,7 @@ func TestMakeFeed_KeepsOnlyTheHashAndShowsTheAddressOnce(t *testing.T) {
 	require.NoError(t, err)
 	secret := strings.TrimSuffix(strings.TrimPrefix(made.URL, "https://nexul.example.com"+FeedPath), ".ics")
 	assert.Len(t, secret, 43, "32 random bytes")
-	assert.Equal(t, hashFeedSecret(secret), feeds.hashes["bob"])
+	assert.Equal(t, crypto.Digest(secret), feeds.hashes["bob"])
 	assert.NotContains(t, feeds.hashes["bob"], secret, "only the hash is kept")
 
 	bob := session(t, identity.Actor{ID: "bob"})
