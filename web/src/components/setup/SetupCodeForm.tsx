@@ -18,8 +18,13 @@ const unlockError = (error: unknown): string => {
   return errorMessage(error);
 };
 
+interface SetupCodeFormProps {
+  /** A desktop install, on a Mac or on Windows: Nexul runs there as the person, and refuses sudo. */
+  local: boolean;
+}
+
 // The handoff link and the installer can carry the code in #code=, which stays out of server logs.
-export const SetupCodeForm = () => {
+export const SetupCodeForm = ({ local }: SetupCodeFormProps) => {
   const unlock = useUnlockSetup();
   const form = useForm<SetupCodeFormData>({
     defaultValues: { code: codeFromFragment(window.location.hash) },
@@ -52,8 +57,8 @@ export const SetupCodeForm = () => {
         className="font-mono"
       />
       <div className="space-y-2">
-        <p className="text-row text-muted-foreground">The installer printed it. Lost it? Run this on the server:</p>
-        <CommandRow lines={["sudo nexul status"]} ariaLabel="The command to run on the server" copyLabel="command" quiet />
+        <p className="text-row text-muted-foreground">The installer printed it. Lost it? Run this {local ? "on this computer" : "on the server"}:</p>
+        <CommandRow lines={[local ? "nexul status" : "sudo nexul status"]} ariaLabel="The command to run on the server" copyLabel="command" quiet />
       </div>
       <Button type="submit" size="lg" className="w-full" loading={form.formState.isSubmitting}>
         Continue

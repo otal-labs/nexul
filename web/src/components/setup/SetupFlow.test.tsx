@@ -53,6 +53,13 @@ describe("SetupFlow", () => {
     expect(screen.getByText("sudo nexul status")).toBeInTheDocument();
   });
 
+  it("leaves sudo out of the command on a desktop install", () => {
+    renderFlow({ configured: false, setup_open: true, local: true });
+
+    expect(screen.getByText("nexul status")).toBeInTheDocument();
+    expect(screen.queryByText("sudo nexul status")).not.toBeInTheDocument();
+  });
+
   it("shows the domain step with its three paths and no skip on a server install", () => {
     withPass();
     renderFlow({ configured: false, setup_open: true });
