@@ -232,6 +232,9 @@ type option struct {
 	checkout string
 	running  int
 	full     bool
+	provider ProviderFacts
+	// anyway takes a computer with no usage left, once nothing else took a run that does not wait.
+	anyway bool
 }
 
 // land tries each ready computer in placement order; with none taking the run it returns no target and every miss.
@@ -239,6 +242,31 @@ func (s *Service) land(ctx context.Context, p *plan, computers []Computer, live 
 	if len(computers) == 0 {
 		return nil, nil, nil
 	}
+	tries, misses, err := s.sortOut(ctx, p, computers)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := 0; i < len(tries); i++ {
+		o := tries[i]
+		target, m, err := s.tryOption(ctx, p, o, live)
+		if err != nil {
+			return nil, nil, err
+		}
+		if m == nil {
+			target.PassedOver = passesBut(misses, o.computer.ID)
+			return target, nil, nil
+		}
+		misses = append(slices.DeleteFunc(misses, func(was miss) bool { return was.pass.ComputerID == o.computer.ID }), *m)
+		if m.pass.Why == PassOverSpent && p.req.Room != RoomRequired {
+			o.anyway = true
+			tries = append(tries, o)
+		}
+	}
+	return nil, misses, nil
+}
+
+// sortOut is the computers a run may try, in the order to try them, and why each of the others can't take it.
+func (s *Service) sortOut(ctx context.Context, p *plan, computers []Computer) ([]option, []miss, error) {
 	ids := make([]string, 0, len(computers))
 	for _, c := range computers {
 		ids = append(ids, c.ID)
@@ -248,7 +276,7 @@ func (s *Service) land(ctx context.Context, p *plan, computers []Computer, live 
 		return nil, nil, err
 	}
 	var misses []miss
-	var ready, full []option
+	var ready, spent, full []option
 	for _, c := range computers {
 		o, m, err := s.check(ctx, p, c, running[c.ID])
 		if err != nil {
@@ -260,27 +288,25 @@ func (s *Service) land(ctx context.Context, p *plan, computers []Computer, live 
 		if o != nil && o.full {
 			full = append(full, *o)
 		}
-		if o != nil && !o.full {
-			ready = append(ready, *o)
+		if o == nil || o.full {
+			continue
 		}
+		if m := s.spent(p, c, o.provider); m != nil {
+			misses = append(misses, *m)
+			spent = append(spent, *o)
+			continue
+		}
+		ready = append(ready, *o)
 	}
 	tries := byPlacement(ready, p.placement)
+	// A queued run waits on the facts, which a limit running out or lifting refreshes; any other asks before giving up.
+	if p.req.Room != RoomRequired {
+		tries = append(tries, spent...)
+	}
 	if p.req.Room == RoomPreferred {
 		tries = append(tries, full...)
 	}
-	for _, o := range tries {
-		target, m, err := s.tryOption(ctx, p, o, live)
-		if err != nil {
-			return nil, nil, err
-		}
-		if m != nil {
-			misses = append(misses, *m)
-			continue
-		}
-		target.PassedOver = passesBut(misses, o.computer.ID)
-		return target, nil, nil
-	}
-	return nil, misses, nil
+	return tries, misses, nil
 }
 
 // byPlacement orders ready computers: as they are for in order, least busy for their size first for spread.
@@ -324,15 +350,40 @@ func (s *Service) tryOption(ctx context.Context, p *plan, o option, live bool) (
 	target := &ResolvedTarget{
 		Computer: c, HarnessProjectID: o.checkout, Provider: p.pick.provider, Model: p.pick.model, ModelOptions: p.pick.options, Worktree: p.worktree,
 	}
-	if !live {
-		return target, nil, nil
+	target.provider = o.provider
+	if live {
+		gated, err := s.requireSetup(ctx, target)
+		var nc *NotConfiguredError
+		if errors.As(err, &nc) && (nc.Reason == ReasonOffline || nc.Reason == ReasonSetupRequired) {
+			return nil, &miss{pass: passOf(c, nc), nc: nc}, nil
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		target = gated
 	}
-	gated, err := s.requireSetup(ctx, target)
-	var nc *NotConfiguredError
-	if errors.As(err, &nc) && (nc.Reason == ReasonOffline || nc.Reason == ReasonSetupRequired) {
-		return nil, &miss{pass: passOf(c, nc), nc: nc}, nil
+	if m := s.spent(p, c, target.provider); m != nil && !o.anyway {
+		return nil, m, nil
 	}
-	return gated, nil, err
+	return target, nil, nil
+}
+
+// spent passes c over while its owner has it do so and provider has nothing left for the run's model; on a computer
+// shared with the person it says no more than that.
+func (s *Service) spent(p *plan, c Computer, provider ProviderFacts) *miss {
+	if !c.SkipWhenSpent {
+		return nil
+	}
+	now := s.now()
+	i := slices.IndexFunc(provider.Usage, func(w harness.UsageWindow) bool { return w.SpentFor(p.pick.model, now) })
+	if i < 0 {
+		return nil
+	}
+	text := fmt.Sprintf("%s has no %s usage left", c.Name, provider.Name)
+	if w := provider.Usage[i]; c.UserID == p.req.UserID {
+		text = fmt.Sprintf("%s (%s) until %s", text, w.Label, w.ResetsAt.UTC().Format("2006-01-02 15:04 UTC"))
+	}
+	return &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverSpent, Text: text}}
 }
 
 // takesNo is why c takes no run of this kind whatever its state, "" when it may.
@@ -362,7 +413,8 @@ func (s *Service) check(ctx context.Context, p *plan, c Computer, running int) (
 	if m := s.reachable(ctx, c); m != nil {
 		return nil, m, nil
 	}
-	if m, err := s.providerReady(ctx, p, c); m != nil || err != nil {
+	provider, m, err := s.providerReady(ctx, p, c)
+	if m != nil || err != nil {
 		return nil, m, err
 	}
 	if need := missingNeed(c, p.req.Needs); need != "" {
@@ -372,7 +424,7 @@ func (s *Service) check(ctx context.Context, p *plan, c Computer, running int) (
 	if m != nil || err != nil {
 		return nil, m, err
 	}
-	o := &option{computer: c, checkout: checkout, running: running}
+	o := &option{computer: c, checkout: checkout, running: running, provider: provider}
 	if p.req.Room == RoomIgnored || running < runsAtOnce(c) {
 		return o, nil, nil
 	}
@@ -407,19 +459,19 @@ func (s *Service) reachable(ctx context.Context, c Computer) *miss {
 	return nil
 }
 
-// providerReady checks the run's provider and model against c's facts; a computer that never reported is left to the
-// live gate.
-func (s *Service) providerReady(ctx context.Context, p *plan, c Computer) (*miss, error) {
+// providerReady checks the run's provider and model against c's facts, and returns that provider; a computer that never
+// reported is left to the live gate.
+func (s *Service) providerReady(ctx context.Context, p *plan, c Computer) (ProviderFacts, *miss, error) {
 	setupMiss := func(name, id, why string) *miss {
 		nc := &NotConfiguredError{Reason: ReasonSetupRequired, Computer: c.Name, ComputerID: c.ID, Provider: name, ProviderID: id, Why: why}
 		return &miss{pass: passOf(c, nc), nc: nc}
 	}
 	if c.Facts == nil || len(c.Facts.Providers) == 0 {
-		return nil, nil
+		return ProviderFacts{}, nil, nil
 	}
 	setups, err := s.repo.ListProviderSetups(ctx, c.ID)
 	if err != nil {
-		return nil, fmt.Errorf("list provider setups for %s: %w", c.ID, err)
+		return ProviderFacts{}, nil, fmt.Errorf("list provider setups for %s: %w", c.ID, err)
 	}
 	usable := func(f ProviderFacts) bool { return setupConfirmed(c, setups, f.Driver) }
 	i := max(slices.IndexFunc(c.Facts.Providers, usable), 0)
@@ -428,10 +480,10 @@ func (s *Service) providerReady(ctx context.Context, p *plan, c Computer) (*miss
 	}
 	// T3 Code lists a provider it has not checked yet as not installed, so facts read as it starts can lack a set-up one.
 	if i < 0 && setupConfirmed(c, setups, p.pick.provider) {
-		return nil, nil
+		return ProviderFacts{}, nil, nil
 	}
 	if i < 0 {
-		return setupMiss(p.pick.provider, p.pick.provider, ""), nil
+		return ProviderFacts{}, setupMiss(p.pick.provider, p.pick.provider, ""), nil
 	}
 	f := c.Facts.Providers[i]
 	if !usable(f) {
@@ -439,13 +491,13 @@ func (s *Service) providerReady(ctx context.Context, p *plan, c Computer) (*miss
 		if switchedOff(c, f.Driver) {
 			why = "it's switched off"
 		}
-		return setupMiss(f.Name, f.ID, why), nil
+		return f, setupMiss(f.Name, f.ID, why), nil
 	}
 	if p.pick.model == "" || len(f.Models) == 0 || slices.ContainsFunc(f.Models, func(m ModelFacts) bool { return m.Slug == p.pick.model }) {
-		return nil, nil
+		return f, nil, nil
 	}
 	text := fmt.Sprintf("%s doesn't offer %s", c.Name, p.pick.model)
-	return &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverNoModel, Text: text}}, nil
+	return f, &miss{pass: PassOver{ComputerID: c.ID, Name: c.Name, Why: PassOverNoModel, Text: text}}, nil
 }
 
 // checkout is the T3 project the run uses on c: the one picked for the run, the chat folder outside a project, else
@@ -697,6 +749,12 @@ func (s *Service) SetAutoPlaysOff(ctx context.Context, userID, computerID string
 	return s.setSwitch(ctx, userID, computerID, s.repo.SetComputerAutoPlaysOff, off, func(c *Computer) { c.AutoPlaysOff = off })
 }
 
+// SetSkipWhenSpent has runs pass one of the caller's own computers over while its provider has no usage left, or not; its
+// waiting runs look again.
+func (s *Service) SetSkipWhenSpent(ctx context.Context, userID, computerID string, on bool) (*Computer, error) {
+	return s.setSwitch(ctx, userID, computerID, s.repo.SetComputerSkipWhenSpent, on, func(c *Computer) { c.SkipWhenSpent = on })
+}
+
 func (s *Service) setSwitch(
 	ctx context.Context, userID, computerID string, save func(context.Context, string, string, bool, time.Time) error, off bool, apply func(*Computer),
 ) (*Computer, error) {
@@ -749,6 +807,7 @@ type ComputerPatch struct {
 	ShellEnabled  *bool
 	PlaysOff      *bool
 	AutoPlaysOff  *bool
+	SkipWhenSpent *bool
 	Labels        *[]string
 }
 
@@ -763,18 +822,14 @@ func (s *Service) UpdateComputer(ctx context.Context, userID, computerID string,
 			return nil, err
 		}
 	}
-	if patch.ShellEnabled != nil {
-		if c, err = s.SetShellEnabled(ctx, userID, computerID, *patch.ShellEnabled); err != nil {
-			return nil, err
+	for _, sw := range []struct {
+		on  *bool
+		set func(ctx context.Context, userID, computerID string, on bool) (*Computer, error)
+	}{{patch.ShellEnabled, s.SetShellEnabled}, {patch.PlaysOff, s.SetPlaysOff}, {patch.AutoPlaysOff, s.SetAutoPlaysOff}, {patch.SkipWhenSpent, s.SetSkipWhenSpent}} {
+		if sw.on == nil {
+			continue
 		}
-	}
-	if patch.PlaysOff != nil {
-		if c, err = s.SetPlaysOff(ctx, userID, computerID, *patch.PlaysOff); err != nil {
-			return nil, err
-		}
-	}
-	if patch.AutoPlaysOff != nil {
-		if c, err = s.SetAutoPlaysOff(ctx, userID, computerID, *patch.AutoPlaysOff); err != nil {
+		if c, err = sw.set(ctx, userID, computerID, *sw.on); err != nil {
 			return nil, err
 		}
 	}

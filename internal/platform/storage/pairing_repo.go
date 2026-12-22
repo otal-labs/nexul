@@ -275,6 +275,13 @@ func (r *PairingRepo) SetComputerAutoPlaysOff(ctx context.Context, userID, compu
 	})
 }
 
+func (r *PairingRepo) SetComputerSkipWhenSpent(ctx context.Context, userID, computerID string, on bool, at time.Time) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).SetPairingComputerSkipWhenSpent(ctx, sqlcgen.SetPairingComputerSkipWhenSpentParams{SkipWhenSpent: boolToInt(on), UpdatedAt: at.Unix(), ID: computerID, UserID: userID})
+		return affectedOne(n, err, "set skip when spent of computer %s", computerID)
+	})
+}
+
 func (r *PairingRepo) SetComputerPlacement(ctx context.Context, userID, computerID string, runsAtOnce int, chatProjectID string, at time.Time) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetPairingComputerPlacement(ctx, sqlcgen.SetPairingComputerPlacementParams{
@@ -678,6 +685,7 @@ func toPairingComputer(row sqlcgen.PairingComputer) pairing.Computer {
 		ShellEnabled:  row.ShellEnabled != 0,
 		PlaysOff:      row.PlaysOff != 0,
 		AutoPlaysOff:  row.AutoPlaysOff != 0,
+		SkipWhenSpent: row.SkipWhenSpent != 0,
 		Labels:        decodeJSON(row.Labels, []string{}),
 		DerivedLabels: pairing.DerivedLabels(facts),
 	}

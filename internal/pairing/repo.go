@@ -54,6 +54,8 @@ type Repo interface {
 	SetComputerPlacement(ctx context.Context, userID, computerID string, runsAtOnce int, chatProjectID string, at time.Time) error
 	SetComputerPlaysOff(ctx context.Context, userID, computerID string, off bool, at time.Time) error
 	SetComputerAutoPlaysOff(ctx context.Context, userID, computerID string, off bool, at time.Time) error
+	// SetComputerSkipWhenSpent switches whether a computer is passed over while its provider has no usage left.
+	SetComputerSkipWhenSpent(ctx context.Context, userID, computerID string, on bool, at time.Time) error
 	SetComputerLabels(ctx context.Context, userID, computerID string, labels []string, at time.Time) error
 	// ListSharedRuns returns the newest limit play runs people other than ownerID ran on computerID.
 	ListSharedRuns(ctx context.Context, computerID, ownerID string, limit int) ([]SharedRun, error)

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/harness"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -20,7 +22,32 @@ type configProvider struct {
 	Auth         struct {
 		Status string `json:"status"`
 	} `json:"auth"`
-	Models []configModel `json:"models"`
+	Models      []configModel `json:"models"`
+	UsageLimits struct {
+		Windows []configUsageWindow `json:"windows"`
+	} `json:"usageLimits"`
+}
+
+type configUsageWindow struct {
+	ID          string  `json:"id"`
+	Label       string  `json:"label"`
+	UsedPercent float64 `json:"usedPercent"`
+	ResetsAt    string  `json:"resetsAt"`
+}
+
+// accountWindows are the labels T3 Code gives a limit on the whole account; any other names the models it is for,
+// before or after a dot, such as "Weekly · Sonnet".
+var accountWindows = []string{"Session", "Weekly", "Monthly"}
+
+func usageWindow(w configUsageWindow) harness.UsageWindow {
+	out := harness.UsageWindow{ID: w.ID, Label: w.Label, UsedPercent: w.UsedPercent}
+	if at, err := time.Parse(time.RFC3339Nano, w.ResetsAt); err == nil {
+		at = at.UTC().Truncate(time.Second)
+		out.ResetsAt = &at
+	}
+	parts := slices.DeleteFunc(strings.Split(w.Label, " · "), func(p string) bool { return slices.Contains(accountWindows, p) })
+	out.Model = strings.Join(parts, " ")
+	return out
 }
 
 // signIn maps T3 Code's provider auth status; one it does not report, or a status newer than this code, is unknown.
@@ -100,7 +127,11 @@ func (c *Conn) ProviderList() (harness.ProviderList, error) {
 			}
 			models = append(models, providerModel(m))
 		}
-		list.Usable = append(list.Usable, harness.Provider{ID: p.InstanceID, Driver: p.Driver, Name: name, Version: p.Version, SignIn: signIn(p.Auth.Status), Models: models})
+		var usage []harness.UsageWindow
+		for _, w := range p.UsageLimits.Windows {
+			usage = append(usage, usageWindow(w))
+		}
+		list.Usable = append(list.Usable, harness.Provider{ID: p.InstanceID, Driver: p.Driver, Name: name, Version: p.Version, SignIn: signIn(p.Auth.Status), Models: models, Usage: usage})
 	}
 	return list, nil
 }

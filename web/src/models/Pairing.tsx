@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import type { ApiErrorBody } from "@/api/client";
 import { AGENT_PATH, computersSearch, SETUP_PARAM } from "@/models/Agent";
-import type { ComputerFacts } from "@/models/ComputerFacts";
+import type { ComputerFacts, UsageWindow } from "@/models/ComputerFacts";
 import type { SharedComputer } from "@/models/SharedComputer";
 
 // The bearer token never reaches the browser — only the metadata settings needs.
@@ -42,6 +42,8 @@ export interface Computer {
   plays_off?: boolean;
   // Its owner's switch keeping the runs auto plays start off it; a pressed run still lands (ADR 0213).
   auto_plays_off?: boolean;
+  // Its owner's switch passing it over while its provider has no usage left (ADR 0400).
+  skip_when_spent?: boolean;
   // A setup that never enrolled: no name, no session, no runner; in no run order (ADR 0213).
   unfinished?: boolean;
   // What its owner set, and what its facts give it (docker, its OS); a play's needs match both (ADR 0197).
@@ -53,7 +55,7 @@ export interface Computer {
 export interface PassOver {
   computer_id: string;
   name: string;
-  why: "offline" | "expired_token" | "setup_required" | "no_model" | "no_checkout" | "ambiguous_checkout" | "no_chat_folder" | "full" | "clone_failed" | "no_plays" | "no_auto_plays";
+  why: "offline" | "expired_token" | "setup_required" | "no_model" | "no_checkout" | "ambiguous_checkout" | "no_chat_folder" | "full" | "clone_failed" | "no_plays" | "no_auto_plays" | "spent";
   text: string;
 }
 
@@ -498,6 +500,7 @@ export interface HarnessProvider {
   driver: string;
   name: string;
   models: HarnessProviderModel[];
+  usage?: UsageWindow[];
   // Shown but not runnable until setup confirms it.
   needs_setup: boolean;
   // Switched off in the Set up step: pickers leave it out.

@@ -662,6 +662,8 @@ type ResolvedTarget struct {
 	Worktree bool
 	// PassedOver are the computers before this one that could not take the turn, and why.
 	PassedOver []PassOver
+	// provider is the run's provider as T3 Code just listed it, or as the facts last had it.
+	provider ProviderFacts
 }
 
 // modelPick keeps a model's options beside it: they only mean something for the model they were picked with.
@@ -835,9 +837,9 @@ func (s *Service) requireSetup(ctx context.Context, target *ResolvedTarget) (*Re
 		nc.Why = stillStarting
 		return nil, nc
 	}
-	if listsMore(target.Computer.Facts, providers) {
+	if listsMore(target.Computer.Facts, providers) || spentChanged(target.Computer.Facts, providers, s.now()) {
 		if err := s.recordFacts(ctx, target.Computer.UserID, target.Computer.ID, nil); err != nil {
-			logging.FromCtx(ctx).Warn("computer facts not read again after T3 Code listed more providers", "computer_id", target.Computer.ID, "error", err)
+			logging.FromCtx(ctx).Warn("computer facts not read again after T3 Code listed something new", "computer_id", target.Computer.ID, "error", err)
 		}
 	}
 	// The call may have moved the computer to a newer kind; the turn and its version-drift check read what it holds now.
@@ -863,7 +865,7 @@ func (s *Service) requireSetup(ctx context.Context, target *ResolvedTarget) (*Re
 		}
 		return nil, nc
 	}
-	target.Provider = provider.ID
+	target.Provider, target.provider = provider.ID, providerFacts([]harness.Provider{provider})[0]
 	return target, nil
 }
 
@@ -895,6 +897,24 @@ func starting(facts *Facts, providers []harness.Provider, pinned string) bool {
 	}
 	listed := slices.ContainsFunc(providers, func(p harness.Provider) bool { return p.ID == pinned })
 	return !listed && slices.ContainsFunc(facts.Providers, func(f ProviderFacts) bool { return f.ID == pinned })
+}
+
+// spentChanged is whether a limit ran out, or has room again, since facts were read; queued runs go by the facts.
+func spentChanged(facts *Facts, providers []harness.Provider, now time.Time) bool {
+	return facts != nil && slices.ContainsFunc(providers, func(p harness.Provider) bool {
+		i := slices.IndexFunc(facts.Providers, func(f ProviderFacts) bool { return f.ID == p.ID })
+		return i >= 0 && !slices.Equal(spentIDs(facts.Providers[i].Usage, now), spentIDs(p.Usage, now))
+	})
+}
+
+func spentIDs(windows []harness.UsageWindow, now time.Time) []string {
+	var ids []string
+	for _, w := range windows {
+		if w.SpentFor(w.Model, now) {
+			ids = append(ids, w.ID)
+		}
+	}
+	return ids
 }
 
 // pickProvider finds the stored instance id among the harness's providers; an empty one takes the first usable, else the harness default.

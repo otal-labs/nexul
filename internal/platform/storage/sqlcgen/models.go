@@ -1522,6 +1522,7 @@ type PairingComputer struct {
 	PlaysOff              int64
 	Labels                string
 	AutoPlaysOff          int64
+	SkipWhenSpent         int64
 }
 
 type PairingMoveNotice struct {

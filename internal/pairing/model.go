@@ -59,6 +59,8 @@ type Computer struct {
 	PlaysOff bool `json:"plays_off"`
 	// AutoPlaysOff is its owner's switch keeping the runs an auto play starts off it; a pressed run still lands (ADR 0213).
 	AutoPlaysOff bool `json:"auto_plays_off"`
+	// SkipWhenSpent is its owner's switch passing it over while its provider has no usage left (ADR 0400).
+	SkipWhenSpent bool `json:"skip_when_spent"`
 	// Unfinished is a setup that never enrolled: no name, no session, no runner; it is in no run order (ADR 0213).
 	Unfinished bool `json:"unfinished"`
 	// Labels are what its owner set on it; DerivedLabels come from its facts (ADR 0197). A play's needs match both.
@@ -157,6 +159,8 @@ type ProviderFacts struct {
 	Version string         `json:"version,omitempty"`
 	SignIn  harness.SignIn `json:"sign_in"`
 	Models  []ModelFacts   `json:"models"`
+	// Usage is what its account had used of each limit when T3 Code was last read; absent when it reports none.
+	Usage []harness.UsageWindow `json:"usage,omitempty"`
 }
 
 // MissingProviderFacts is a provider T3 Code has switched on whose CLI it can't find; placement and setup never see it.
@@ -179,7 +183,7 @@ func providerFacts(providers []harness.Provider) []ProviderFacts {
 		for _, m := range p.Models {
 			models = append(models, ModelFacts{Slug: m.Slug, Name: m.Name})
 		}
-		out = append(out, ProviderFacts{ID: p.ID, Driver: p.Driver, Name: p.Name, Version: p.Version, SignIn: p.SignIn, Models: models})
+		out = append(out, ProviderFacts{ID: p.ID, Driver: p.Driver, Name: p.Name, Version: p.Version, SignIn: p.SignIn, Models: models, Usage: p.Usage})
 	}
 	return out
 }
@@ -544,6 +548,7 @@ const (
 	PassOverNoAutoPlays       PassOverReason = "no_auto_plays"
 	PassOverMissingNeed       PassOverReason = "missing_need"
 	PassOverRuleOut           PassOverReason = "rule_out"
+	PassOverSpent             PassOverReason = "spent"
 )
 
 // PassOver is one computer a run passed over and why; Text says it in a line every client shows as is.
