@@ -44,5 +44,8 @@ contradicts an ADR, say so instead of quietly overriding it.
 `scripts/ci.sh`); while iterating, run the touched package's tests. Lint encodes the mechanical rules (no `else`, no
 `console.log`/`fmt.Print`, no barrels); fix the code, never the rule.
 
+A change to access, stored data, secrets, outbound requests or a release gets a second reader before it merges, working
+from `REVIEW.md`.
+
 Pull requests carry one topic and are squash-merged; the title is one sentence describing the
 change from the code's point of view.
