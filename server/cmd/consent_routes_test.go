@@ -240,7 +240,7 @@ func TestCredentialTools_ARunsOwnTokenMintsNothing(t *testing.T) {
 	t.Parallel()
 	c := newConsentCast(t)
 	ctx := identity.WithActor(t.Context(), identity.Actor{ID: uOwner, Session: true})
-	_, err := c.f.svc.authSvc.UpdateInstanceURL(ctx, uOwner, "https://nexul.example.com")
+	_, err := c.f.svc.authSvc.UpdateInstanceURL(identitytest.OwnDevice(signedIn(uOwner)), uOwner, "https://nexul.example.com")
 	require.NoError(t, err)
 	rec := c.doWith(t, c.sessions[uOwner], http.MethodPost, "/api/pairing/computers/enrollments", `{"name":"Laptop"}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())

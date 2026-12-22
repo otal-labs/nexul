@@ -636,8 +636,9 @@ type branchRuleIn struct {
 	Port              int               `json:"port,omitzero" jsonschema:"The container port it exposes."`
 	ExposeAll         *bool             `json:"expose_all,omitempty" jsonschema:"Clones: a hostname per exposed service, such as x-api."`
 	NameSuffix        string            `json:"name_suffix,omitempty" jsonschema:"Exact patterns: deploys a clone, <stack>-<suffix>, not in place."`
-	Overrides         map[string]string `json:"overrides,omitempty" jsonschema:"Env values that replace the stack's; clones only. On stack_update, omit to keep the rule's, {} clears them."`
+	Overrides         map[string]string `json:"overrides,omitempty" jsonschema:"Env values that replace the stack's; clones only; {} clears them."`
 	SleepAfterMinutes *int              `json:"sleep_after_minutes,omitempty" jsonschema:"Clones on a proxy gateway: idle minutes until stopped, 15 up; a request wakes one. 0 never."`
+	RequireLogin      *bool             `json:"require_login,omitempty" jsonschema:"Those too: only signed-in readers of the stack get in. You can't."`
 }
 
 type candidateBuildIn struct {
@@ -676,9 +677,9 @@ type stackCreateIn struct {
 	ComposePath       string            `json:"compose_path,omitempty" jsonschema:"The compose file's path. Defaults to docker-compose.yml."`
 	DockerNetwork     string            `json:"docker_network,omitempty" jsonschema:"The docker network a run stack's container joins; run needs it."`
 	Ports             []string          `json:"ports,omitempty" jsonschema:"Host-to-container port mappings for a run stack, such as 8080:80."`
-	Mounts            []string          `json:"mounts,omitempty" jsonschema:"Host-to-container bind mounts for a run stack, for example /srv/data:/data."`
+	Mounts            []string          `json:"mounts,omitempty" jsonschema:"A run stack's bind mounts, such as /srv/data:/data."`
 	Command           []string          `json:"command,omitempty" jsonschema:"Replaces the image's command for a run stack, one argument per item."`
-	Env               map[string]string `json:"env,omitempty" jsonschema:"Environment variables for the stack's containers."`
+	Env               map[string]string `json:"env,omitempty" jsonschema:"Environment variables."`
 	BuildSource       *buildSourceIn    `json:"build_source,omitempty" jsonschema:"The repository to build from; without it only images redeploy."`
 	BranchDeployRules []branchRuleIn    `json:"branch_deploy_rules,omitempty" jsonschema:"Rules that deploy pushed branches."`
 	Candidate         *candidateIn      `json:"candidate,omitempty" jsonschema:"A candidate from repository_scan, passed unchanged; it sets the strategy, compose path, and services."`
@@ -804,23 +805,23 @@ type buildSourcePatchIn struct {
 
 type stackUpdateIn struct {
 	ID                        string              `json:"id" jsonschema:"Its id, from stack_list."`
-	ProjectID                 *string             `json:"project_id,omitempty" jsonschema:"Move it to this project, from project_list. An empty string leaves it with none, for a stack without a build source only."`
+	ProjectID                 *string             `json:"project_id,omitempty" jsonschema:"Move it to this project, from project_list. Empty leaves it with none, for a stack without a build source only."`
 	Name                      *string             `json:"name,omitempty" jsonschema:"A new name; the slug never changes."`
 	Machine                   *string             `json:"machine,omitempty" jsonschema:"Move it to this machine, by name from machine_list, at the next deploy. Needs Deploy to on it."`
 	BuildMachine              *string             `json:"build_machine,omitempty" jsonschema:"Builds its images on this machine instead; empty undoes it. Needs Deploy to on it."`
 	Strategy                  *Strategy           `json:"strategy,omitempty" jsonschema:"compose or run."`
 	ComposePath               *string             `json:"compose_path,omitempty" jsonschema:"The compose file's path."`
 	DockerNetwork             *string             `json:"docker_network,omitempty" jsonschema:"The network a run stack's container joins."`
-	Ports                     []string            `json:"ports,omitempty" jsonschema:"Replaces the run stack's port mappings, such as 8080:80; [] clears them."`
-	Mounts                    []string            `json:"mounts,omitempty" jsonschema:"Replaces the run stack's bind mounts, such as /srv/data:/data; [] clears them."`
+	Ports                     []string            `json:"ports,omitempty" jsonschema:"The run stack's port mappings, such as 8080:80; [] clears them."`
+	Mounts                    []string            `json:"mounts,omitempty" jsonschema:"The run stack's bind mounts, such as /srv/data:/data; [] clears them."`
 	Command                   []string            `json:"command,omitempty" jsonschema:"Replaces the run stack's command override; [] uses the image's."`
 	Env                       *envPatchIn         `json:"env,omitempty" jsonschema:"Changes to the environment variables."`
 	BuildSource               *buildSourcePatchIn `json:"build_source,omitempty" jsonschema:"Changes to the repository it builds from."`
 	BranchDeployRules         []branchRuleIn      `json:"branch_deploy_rules,omitempty" jsonschema:"Replaces the branch deploy rules; [] removes them all."`
 	CrashTickets              *bool               `json:"crash_tickets,omitempty" jsonschema:"True opens one ticket when a service crashes; a repeat or recovery comments on it. Needs a project."`
 	ErrorRate                 *errorRatePatchIn   `json:"error_rate,omitempty" jsonschema:"Changes to the error-rate rule."`
-	CrashNoticeConversationID *string             `json:"crash_notice_conversation_id,omitempty" jsonschema:"Posts each crash, error-rate episode and recovery into this channel, from conversation_list, where you may post. An empty string stops them. Changing it without crash_notice_bot_id clears the bot."`
-	CrashNoticeBotID          *string             `json:"crash_notice_bot_id,omitempty" jsonschema:"Posts them as this bot of that conversation, from botwebhook_list; an empty string, as the instance."`
+	CrashNoticeConversationID *string             `json:"crash_notice_conversation_id,omitempty" jsonschema:"Posts each crash, error-rate episode and recovery into this channel, from conversation_list, where you may post. Empty stops them. Changing it without crash_notice_bot_id clears the bot."`
+	CrashNoticeBotID          *string             `json:"crash_notice_bot_id,omitempty" jsonschema:"Posts them as this bot of that conversation, from botwebhook_list; empty, as the instance."`
 	AddRunbookDocIDs          []string            `json:"add_runbook_doc_ids,omitempty" jsonschema:"Docs of its project to link as runbooks, from doc_list; at most 5."`
 	RemoveRunbookDocIDs       []string            `json:"remove_runbook_doc_ids,omitempty" jsonschema:"Runbook docs to unlink."`
 	Watching                  *bool               `json:"watching,omitempty" jsonschema:"Whether you are told when a service crashes or comes back. Everyone who can read a stack is until they stop."`
@@ -884,7 +885,7 @@ type stackUpdated struct {
 func stackUpdateTool(s *Service) mcptool.Tool {
 	return mcptool.New("stack_update", "Update stack",
 		"Changes a stack. Env changes go through set and unset; branch_deploy_rules replaces the whole "+
-			"list, but a rule sent without overrides, port, expose_all or sleep_after_minutes keeps the ones its pattern had. "+
+			"list, but a rule that leaves out overrides, port or a switch keeps its pattern's. "+
 			"watching starts or stops your own notices and alone needs only read access. It does not redeploy: use "+
 			"stack_deploy.",
 		mcptool.Hints{Idempotent: true, Local: true},
@@ -1102,7 +1103,7 @@ func patchBuildSource(cur *BuildSource, p *buildSourcePatchIn) *BuildSource {
 	return &bs
 }
 
-// toBranchRules converts rule inputs; a rule sent without overrides, port, expose_all or an idle time keeps those of the
+// toBranchRules converts rule inputs; a rule sent without overrides, port, expose_all, an idle time or require_login keeps those of the
 // current rule with its pattern, where they still apply.
 func toBranchRules(in []branchRuleIn, cur []BranchDeployRule) []BranchDeployRule {
 	if in == nil {
@@ -1133,6 +1134,8 @@ func toBranchRules(in []branchRuleIn, cur []BranchDeployRule) []BranchDeployRule
 			rule.SleepAfterMinutes = was.SleepAfterMinutes
 		}
 		set(&rule.SleepAfterMinutes, r.SleepAfterMinutes)
+		rule.LoginUnsaid = r.RequireLogin == nil
+		set(&rule.RequireLogin, r.RequireLogin)
 		out = append(out, rule)
 	}
 	return out
@@ -1303,25 +1306,26 @@ func toDeployResults(ds []*Deploy) []deployResult {
 
 // stackSummary is a stack in a list: enough to pick one and call stack_get.
 type stackSummary struct {
-	ID          string       `json:"id"`
-	ProjectID   string       `json:"project_id,omitempty"`
-	Name        string       `json:"name"`
-	Slug        string       `json:"slug"`
-	Machine     string       `json:"machine"`
-	Strategy    Strategy     `json:"strategy"`
-	Managed     bool         `json:"managed"`
-	Template    string       `json:"template,omitempty"`
-	BuildSource *BuildSource `json:"build_source,omitempty"`
-	Branch      string       `json:"branch,omitempty"`
-	Hostnames   []string     `json:"hostnames,omitempty"`
-	Asleep      bool         `json:"asleep,omitempty"`
-	Scorecard   *Scorecard   `json:"scorecard,omitempty"`
+	ID           string       `json:"id"`
+	ProjectID    string       `json:"project_id,omitempty"`
+	Name         string       `json:"name"`
+	Slug         string       `json:"slug"`
+	Machine      string       `json:"machine"`
+	Strategy     Strategy     `json:"strategy"`
+	Managed      bool         `json:"managed"`
+	Template     string       `json:"template,omitempty"`
+	BuildSource  *BuildSource `json:"build_source,omitempty"`
+	Branch       string       `json:"branch,omitempty"`
+	Hostnames    []string     `json:"hostnames,omitempty"`
+	Asleep       bool         `json:"asleep,omitempty"`
+	RequireLogin bool         `json:"require_login,omitempty"`
+	Scorecard    *Scorecard   `json:"scorecard,omitempty"`
 }
 
 func toStackSummary(st *Stack) stackSummary {
 	return stackSummary{
 		ID: st.ID, ProjectID: st.ProjectID, Name: st.Name, Slug: st.Slug, Machine: st.Machine,
-		Strategy: st.Strategy, Managed: st.Managed, Template: st.Template, BuildSource: st.BuildSource, Branch: st.Branch,
+		Strategy: st.Strategy, Managed: st.Managed, Template: st.Template, BuildSource: st.BuildSource, Branch: st.Branch, RequireLogin: st.RequireLogin,
 	}
 }
 
@@ -1343,6 +1347,7 @@ type branchRuleResult struct {
 	NameSuffix       string   `json:"name_suffix,omitempty"`
 	OverrideKeys     []string `json:"override_keys,omitempty"`
 	SleepAfter       int      `json:"sleep_after_minutes,omitempty"`
+	RequireLogin     bool     `json:"require_login,omitempty"`
 }
 
 // stackResult is a stack's definition with env values withheld: a stack's env holds secrets such as TUNNEL_TOKEN.
@@ -1369,7 +1374,7 @@ func toStackResult(st *Stack) stackResult {
 	for _, r := range st.BranchDeployRules {
 		rules = append(rules, branchRuleResult{
 			Pattern: r.Pattern, DockerNetwork: r.DockerNetwork, HostnameTemplate: r.HostnameTemplate,
-			Port: r.Port, ExposeAll: r.ExposeAll, NameSuffix: r.NameSuffix, OverrideKeys: slices.Sorted(maps.Keys(r.Overrides)), SleepAfter: r.SleepAfterMinutes,
+			Port: r.Port, ExposeAll: r.ExposeAll, NameSuffix: r.NameSuffix, OverrideKeys: slices.Sorted(maps.Keys(r.Overrides)), SleepAfter: r.SleepAfterMinutes, RequireLogin: r.RequireLogin,
 		})
 	}
 	return stackResult{

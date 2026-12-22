@@ -27,6 +27,7 @@ import (
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/live"
 	"github.com/otal-labs/nexul/internal/platform/opensocket/opensockettest"
 	"github.com/otal-labs/nexul/internal/plays"
@@ -183,7 +184,7 @@ func TestLiveAudience_AnInvitationFrameReachesWhoTheListShowsItTo(t *testing.T) 
 	parallel(t)
 	f := newPermFixture(t)
 	a := liveAudience{access: f.svc.accessSvc, invitations: f.svc.invitationSvc}
-	_, err := f.svc.authSvc.UpdateInstanceURL(as(uOwner), uOwner, "https://nexul.example.com")
+	_, err := f.svc.authSvc.UpdateInstanceURL(identitytest.OwnDevice(signedIn(uOwner)), uOwner, "https://nexul.example.com")
 	require.NoError(t, err)
 	second, err := f.svc.tenancySvc.Create(as(uOwner), uOwner, "Globex")
 	require.NoError(t, err)

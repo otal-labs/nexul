@@ -40,7 +40,7 @@ func newMachineShellCast(t *testing.T, allowShell bool) machineShellCast {
 	t.Cleanup(srv.Close)
 
 	owner := identity.WithActor(t.Context(), identity.Actor{ID: "u-bob"})
-	_, err := c.svc.authSvc.UpdateInstanceURL(owner, "u-bob", "https://nexul.example.com")
+	_, err := c.svc.authSvc.UpdateInstanceURL(identitytest.OwnDevice(signedIn("u-bob")), "u-bob", "https://nexul.example.com")
 	require.NoError(t, err)
 	rec := callAPI(t, c.h, http.MethodPost, "/api/runners/enrollments", c.owner, `{"name":"edge","machine":"prod"}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())

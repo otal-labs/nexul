@@ -203,11 +203,29 @@ func (s *Service) RouteTunnelHostname(ctx context.Context, in RouteTunnelInput) 
 	return s.routeTunnelHostname(ctx, in)
 }
 
+// checkTunnelRoute refuses a route that is not valid, or that names the container of a branch copy that asks for a sign-in.
+func (s *Service) checkTunnelRoute(ctx context.Context, in RouteTunnelInput) error {
+	if err := in.Validate(); err != nil {
+		return err
+	}
+	if s.copyRoutes.Closed == nil {
+		return nil
+	}
+	closed, err := s.copyRoutes.Closed(ctx, serviceHost(in.Service))
+	if err != nil {
+		return fmt.Errorf("read whether %s asks for a sign-in: %w", in.Service, err)
+	}
+	if closed {
+		return fmt.Errorf("%w: %s asks for a Nexul sign-in, and a tunnel would send visitors past it; give it a hostname on a proxy gateway", apperrs.ErrInvalid, in.Service)
+	}
+	return nil
+}
+
 func (s *Service) routeTunnelHostname(ctx context.Context, in RouteTunnelInput) (*Tunnel, error) {
 	if strings.TrimSpace(in.Service) == "" {
 		in.Service = s.origin
 	}
-	if err := in.Validate(); err != nil {
+	if err := s.checkTunnelRoute(ctx, in); err != nil {
 		return nil, err
 	}
 	if err := s.checkSameAccount(ctx, in.TunnelID, in.ZoneID); err != nil {

@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"regexp"
@@ -200,7 +201,11 @@ type BranchDeployRule struct {
 	Overrides map[string]string `json:"overrides,omitempty"`
 	// SleepAfterMinutes stops each copy of this rule once its hostnames saw no request for that long, until the next one
 	// (ADR 0420); 0 is never.
-	SleepAfterMinutes int `json:"sleep_after_minutes,omitempty" jsonschema:"Idle minutes until a copy of this rule sleeps; absent for never."`
+	// RequireLogin lets only a signed-in person who may read the stack through to this rule's copies (ADR 0422).
+	RequireLogin bool `json:"require_login,omitempty" jsonschema:"True when a copy of this rule opens only for a signed-in member who may read the stack."`
+	// LoginUnsaid is that a save left RequireLogin out, which then keeps the stored rule's; it is never stored.
+	LoginUnsaid       bool `json:"-"`
+	SleepAfterMinutes int  `json:"sleep_after_minutes,omitempty" jsonschema:"Idle minutes until a copy of this rule sleeps; absent for never."`
 }
 
 // Validate rejects a rule that cannot be evaluated or saved.
@@ -231,7 +236,7 @@ func (r BranchDeployRule) Validate() error {
 	if r.ExposeAll && (r.HostnameTemplate == "" || !r.DerivesClone()) {
 		return fmt.Errorf("%w: branch deploy rule %q can expose every service only on its own copy, with a hostname template", apperrs.ErrInvalid, r.Pattern)
 	}
-	if err := r.validateSleep(); err != nil {
+	if err := errors.Join(r.validateSleep(), r.validateLogin()); err != nil {
 		return err
 	}
 	return r.validateOverrides()
@@ -362,6 +367,8 @@ type Stack struct {
 	DerivedFrom string `json:"derived_from,omitempty"`
 	// Branch is the source branch this clone tracks; empty unless DerivedFrom is set.
 	Branch string `json:"branch,omitempty"`
+	// RequireLogin is a branch copy's own, set from its rule alone, so that removing the rule leaves a copy closed.
+	RequireLogin bool `json:"require_login,omitempty" jsonschema:"True for a branch deployment whose hostnames ask for a Nexul sign-in first."`
 	// Managed is false until a build source is attached (UpdateStack flips it) — an unmanaged stack has no repo to build or deploy from.
 	Managed bool `json:"managed"`
 	// CrashTickets opens a ticket in the stack's project when one of its services crashes; only a stack with a project may switch it on.

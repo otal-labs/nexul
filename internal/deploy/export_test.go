@@ -1,6 +1,9 @@
 package deploy
 
-import "time"
+import (
+	"net/http"
+	"time"
+)
 
 // SetClock lets a test over real SQLite in deploy_test move the service's time.
 func SetClock(s *Service, now func() time.Time) { s.now = now }
@@ -17,3 +20,6 @@ func Woken(s *Service) bool {
 		return false
 	}
 }
+
+// SignProbe adds what a probe's context proves, as the real prober does.
+func SignProbe(req *http.Request) { signProbe(req) }

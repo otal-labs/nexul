@@ -536,12 +536,16 @@ type updateSettingsRequest struct {
 }
 
 func (h *Handler) updateSettings(w http.ResponseWriter, r *http.Request) {
+	own, ok := httpx.OwnDevice(w, r, errAddressOnOwnDevice)
+	if !ok {
+		return
+	}
 	var req updateSettingsRequest
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	st, err := h.svc.UpdateInstanceURL(r.Context(), currentUserID(r), req.InstanceURL)
+	st, err := h.svc.UpdateInstanceURL(own, currentUserID(r), req.InstanceURL)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

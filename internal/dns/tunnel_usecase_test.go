@@ -849,6 +849,17 @@ func TestService_AdoptTunnelGateway(t *testing.T) {
 		assert.Equal(t, "r1", exposures[0].RecordID, "the existing CNAME is linked, never recreated")
 	})
 
+	t.Run("takes no tunnel that serves a preview past its sign-in", func(t *testing.T) {
+		s, repo, tunnelID := newAdoptService(t)
+		s.SetCopyRoutes(CopyRoutes{Closed: func(_ context.Context, name string) (bool, error) { return name == "web", nil }})
+		_, err := s.AdoptTunnelGateway(t.Context(), input(tunnelID))
+		require.ErrorIs(t, err, apperrs.ErrConflict)
+		require.ErrorContains(t, err, "web.example.com")
+		assert.Empty(t, repo.gateways)
+		_, err = repo.GetTunnel(t.Context(), tunnelID)
+		require.ErrorIs(t, err, apperrs.ErrNotFound)
+	})
+
 	t.Run("adopting again reuses the gateway and adds no duplicate exposures", func(t *testing.T) {
 		s, repo, tunnelID := newAdoptService(t)
 		first, err := s.AdoptTunnelGateway(context.Background(), input(tunnelID))

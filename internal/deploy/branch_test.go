@@ -17,10 +17,18 @@ import (
 )
 
 // fakeGatewayLookup is an in-memory deploy.GatewayLookup for use-case tests.
-type fakeGatewayLookup struct{ networks map[string]bool }
+type fakeGatewayLookup struct {
+	networks map[string]bool
+	// tunnels is that every gateway is a tunnel.
+	tunnels bool
+}
 
 func (f fakeGatewayLookup) NetworkHasGateway(_ context.Context, network string) (bool, error) {
 	return f.networks[network], nil
+}
+
+func (f fakeGatewayLookup) NetworkHasProxy(_ context.Context, network string) (bool, error) {
+	return f.networks[network] && !f.tunnels, nil
 }
 
 // fakeGatewayJoin is an in-memory deploy.GatewayJoin for use-case tests.
@@ -47,6 +55,7 @@ type fakeExposureManager struct {
 	mu          sync.Mutex
 	exposures   map[string][]HostnameRoute
 	networks    map[string]string
+	tunnels     map[string][]string
 	ensureCalls int
 	removeCalls int
 	removes     []string
@@ -68,6 +77,18 @@ func (f *fakeExposureManager) HostnamesOf(_ context.Context, stackID string) ([]
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.exposures[stackID], nil
+}
+
+func (f *fakeExposureManager) TunnelHostnames(_ context.Context, stackIDs, _ []string) ([]string, error) {
+	var out []string
+	for _, id := range stackIDs {
+		out = append(out, f.tunnels[id]...)
+	}
+	return out, nil
+}
+
+func (*fakeExposureManager) GatewayMachines(context.Context, []string) ([]string, error) {
+	return nil, nil
 }
 
 func (f *fakeExposureManager) RemoveExposures(_ context.Context, stack *Stack, _ []*Container) error {
@@ -611,5 +632,55 @@ func TestCheckBranchDeployRules_HostnameTemplateRequiresGateway(t *testing.T) {
 
 	stack.BranchDeployRules[0].DockerNetwork = "app-net"
 	_, err = s.CreateStack(context.Background(), stack, nil)
+	require.NoError(t, err)
+}
+
+// TestUpdateStack_ALoginNeedsAGatewayThatCanAsk: a tunnel sends visitors straight to the container.
+func TestUpdateStack_ALoginNeedsAGatewayThatCanAsk(t *testing.T) {
+	for _, tunnels := range []bool{true, false} {
+		s, stacks, _ := newBranchTestService()
+		s.SetGatewayLookup(fakeGatewayLookup{networks: map[string]bool{"web": true}, tunnels: tunnels})
+		s.SetPreviewLogin(nil, []byte("k"), nil)
+		base := Stack{
+			ID: "base", ProjectID: "proj-1", Name: "api", Slug: "api", Machine: "host1", Strategy: StrategyRun, DockerNetwork: "web", Managed: true,
+			BuildSource: &BuildSource{RepoOwner: "acme", RepoName: "api"},
+		}
+		requireStack(t, stacks, base)
+		base.BranchDeployRules = []BranchDeployRule{{Pattern: "feature/*", DockerNetwork: "web", HostnameTemplate: "{branch}.example.com", Port: 80, RequireLogin: true}}
+		_, err := s.UpdateStack(t.Context(), base)
+		if !tunnels {
+			require.NoError(t, err)
+			continue
+		}
+		require.ErrorIs(t, err, apperrs.ErrInvalid)
+		assert.ErrorContains(t, err, "a tunnel sends visitors straight to the app")
+	}
+}
+
+func TestUpdateStack_ALoginIsRefusedWhileATunnelServesACopy(t *testing.T) {
+	s, stacks, _ := newBranchTestService()
+	s.SetGatewayLookup(fakeGatewayLookup{networks: map[string]bool{"web": true}})
+	s.SetPreviewLogin(nil, []byte("k"), nil)
+	exposures := newFakeExposureManager()
+	exposures.tunnels = map[string][]string{"copy": {"x.example.com", "y.example.com"}}
+	s.SetExposureManager(exposures)
+	base := Stack{
+		ID: "base", ProjectID: "proj-1", Name: "api", Slug: "api", Machine: "host1", Strategy: StrategyRun, DockerNetwork: "web", Managed: true,
+		BuildSource: &BuildSource{RepoOwner: "acme", RepoName: "api"},
+	}
+	requireStack(t, stacks, base)
+	copied := base
+	copied.ID, copied.Name, copied.Slug, copied.DerivedFrom, copied.Branch = "copy", "api-x", "api-x", "base", "feature/x"
+	requireStack(t, stacks, copied)
+	base.BranchDeployRules = []BranchDeployRule{{Pattern: "feature/*", DockerNetwork: "web", HostnameTemplate: "{branch}.example.com", Port: 80, RequireLogin: true}}
+	_, err := s.UpdateStack(t.Context(), base)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.ErrorContains(t, err, "x.example.com, y.example.com")
+	saved, err := stacks.GetByID(t.Context(), "base")
+	require.NoError(t, err)
+	assert.Empty(t, saved.BranchDeployRules, "a rule that would say closed is not saved")
+
+	exposures.tunnels = nil
+	_, err = s.UpdateStack(t.Context(), base)
 	require.NoError(t, err)
 }

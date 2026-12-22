@@ -22,20 +22,23 @@ import (
 // strangerRoutes are the top-level routes a stranger reaches with no credential at all; each goes through the public
 // gate, with a sample request to prove it.
 var strangerRoutes = map[string]string{
-	`"/pub/"`:                                       "",
-	`deploy.AsleepPath + "{container}"`:             "GET /pub/asleep/zzz",
-	`"GET /pub/status/{site}"`:                      "",
-	`"/pub/feedback/"`:                              "",
-	`"GET /pub/intake/{site}"`:                      "",
-	`"POST /pub/intake/{site}"`:                     "",
-	`"GET /pub/intake/{site}/widget.js"`:            "",
-	`"GET " + runner.ComputerStepsPath + "{token}"`: "GET /api/runners/computer-steps/zzz",
-	`"GET /api/booking-pages/{slug}"`:               "GET /api/booking-pages/zzz",
-	`"POST /api/booking-pages/{slug}/bookings"`:     "POST /api/booking-pages/zzz/bookings",
-	`"POST /api/bookings/{id}/view"`:                "POST /api/bookings/zzz/view",
-	`"POST /api/bookings/{id}/cancel"`:              "POST /api/bookings/zzz/cancel",
-	`"POST /api/bookings/{id}/reschedule"`:          "POST /api/bookings/zzz/reschedule",
-	`"POST /api/browser-reports"`:                   "POST /api/browser-reports",
+	`"/pub/"`:                                         "",
+	`"GET /pub/status/{site}"`:                        "",
+	`"/pub/feedback/"`:                                "",
+	`"GET /pub/intake/{site}"`:                        "",
+	`"POST /pub/intake/{site}"`:                       "",
+	`"GET /pub/intake/{site}/widget.js"`:              "",
+	`"GET " + runner.ComputerStepsPath + "{token}"`:   "GET /api/runners/computer-steps/zzz",
+	`deploy.AsleepPath + "{container}"`:               "GET /pub/asleep/zzz",
+	`deploy.AsleepPath + "{container}/{proof}"`:       "GET /pub/asleep/zzz/zzz",
+	`deploy.PreviewLoginPath + "{container}/{host}"`:  "GET /pub/preview-login/zzz/x.example.com",
+	`deploy.PreviewEnterRoute + "{container}/{host}"`: "GET /pub/preview-enter/zzz/x.example.com",
+	`"GET /api/booking-pages/{slug}"`:                 "GET /api/booking-pages/zzz",
+	`"POST /api/booking-pages/{slug}/bookings"`:       "POST /api/booking-pages/zzz/bookings",
+	`"POST /api/bookings/{id}/view"`:                  "POST /api/bookings/zzz/view",
+	`"POST /api/bookings/{id}/cancel"`:                "POST /api/bookings/zzz/cancel",
+	`"POST /api/bookings/{id}/reschedule"`:            "POST /api/bookings/zzz/reschedule",
+	`"POST /api/browser-reports"`:                     "POST /api/browser-reports",
 }
 
 // otherTopRoutes are the top-level routes outside the gate, each with what admits it: a credential, or the web app's

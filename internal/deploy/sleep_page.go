@@ -41,6 +41,7 @@ func NewAsleepHandler(svc *Service, gate *publicweb.Gate, log *slog.Logger) *Asl
 func (h *AsleepHandler) Routes() http.Handler {
 	mux := httpx.NewServeMux()
 	mux.HandleFunc(AsleepPath+"{container}", h.gate.WrapPage("asleep", h.refused, h.wait))
+	mux.HandleFunc(AsleepPath+"{container}/{proof}", h.gate.WrapPage("asleep", h.refused, h.wait))
 	return mux
 }
 
@@ -54,7 +55,7 @@ type asleepPage struct {
 }
 
 func (h *AsleepHandler) wait(w http.ResponseWriter, r *http.Request) {
-	st, err := h.svc.wakeFor(r.Context(), r.PathValue("container"))
+	st, err := h.svc.wakeFor(r.Context(), r.PathValue("container"), r.PathValue("proof"))
 	if errors.Is(err, apperrs.ErrNotFound) {
 		http.Error(w, "Not found.", http.StatusNotFound)
 		return

@@ -340,6 +340,7 @@ POST /api/plays/{id}/assign live play.queued
 POST /api/plays/{id}/attempts live play.attempts_changed
 POST /api/plays/{id}/run live play.run
 POST /api/plays/{id}/versions/{n}/restore live play.updated
+POST /api/previews/{container}/pass silent it changes nothing an open page shows
 POST /api/projects live project.created
 POST /api/projects/reorder live project.reordered
 DELETE /api/projects/repos/{owner}/{name} gap the project's settings keep its old repositories, tests answer or switch
@@ -404,8 +405,8 @@ PUT /api/stacks/{id}/page-acknowledgement live stack.episode_acknowledged
 POST /api/stacks/{id}/rollback gap a new deploy is not in an open history until its first status or log
 DELETE /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
 PUT /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
-DELETE /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch
 POST /api/stacks/{id}/wake live stack.woke stack.wake_failed
+DELETE /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch
 PUT /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch
 POST /api/statuses live status.created
 POST /api/statuses/reorder live status.reordered

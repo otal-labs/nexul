@@ -239,4 +239,20 @@ describe("StackBranchDeploySection removals", () => {
     await renderSection({ ...stack, branch_deployments: [{ ...copy, sleep: { after_minutes: 240, asleep: true } }, { ...awake, sleep: { after_minutes: 240, asleep: false } }] });
     expect(screen.getAllByText("Asleep")).toHaveLength(1);
   });
+
+  it("closes a rule's copies at once, and asks before opening them to anyone", async () => {
+    const user = userEvent.setup();
+    const qa = { pattern: "feature/*", docker_network: "qa-net", hostname_template: "{branch}.example.com", port: 80 };
+    const name = "Require a Nexul sign-in for feature/*";
+    const { changedBySomeoneElse } = await renderSection({ ...stack, branch_deploy_rules: [qa] });
+    await user.click(screen.getByRole("switch", { name }));
+    expect(patchedRules()).toEqual([{ ...qa, require_login: true }]);
+
+    changedBySomeoneElse([{ ...qa, require_login: true }]);
+    mocks.patch.mockClear();
+    await user.click(screen.getByRole("switch", { name }));
+    expect(mocks.patch).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Open to anyone" }));
+    expect(patchedRules()).toEqual([{ ...qa, require_login: false }]);
+  });
 });

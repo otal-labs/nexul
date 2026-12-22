@@ -260,13 +260,14 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	if cfg.DevLogin {
 		logger.Warn("DEV AUTH BYPASS ENABLED — /auth/dev-login mints sessions with no GitHub round trip; never set NEXUL_DEV_LOGIN in production")
 	}
+	settings := &addressedSettings{SettingsRepo: store.Settings}
 	authSvc := auth.NewService(auth.Config{
 		Secret:              []byte(cfg.AuthSecret),
 		SPAOrigin:           cfg.SPAOrigin,
 		Users:               store.Users,
 		OAuthHandoffs:       store.OAuthHandoffs,
 		Allowlist:           store.Allowlist,
-		Settings:            store.Settings,
+		Settings:            settings,
 		PATs:                store.PATs,
 		AccessReview:        store.Users,
 		ReviewSignOffs:      store.Users,
@@ -313,6 +314,12 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Placement:      dnsInstancePlacement{runners: store.Runners, machines: store.Machines},
 	})
 	dnsSvc.SetGate(accessSvc)
+	settings.changed = func(ctx context.Context) {
+		// The address is saved; a gateway that misses it now gets it with its machine's next connect.
+		if err := dnsSvc.SyncAllRoutes(asServer(ctx)); err != nil {
+			logger.Warn("gateways not told the instance's new address", "error", err)
+		}
+	}
 	dnsHandler := dns.NewHandler(dnsSvc)
 	// deploy needs dns, dns needs deploy's Containers/Provisioner, so neither builds the other in its constructor.
 	deploySvc.SetGatewayLookup(deployGatewayLookupAdapter{dns: dnsSvc})

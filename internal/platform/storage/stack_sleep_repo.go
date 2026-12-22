@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -41,14 +42,32 @@ func (r *StackSleepRepo) CopiesOfContainers(ctx context.Context, containerIDs []
 	out := make(map[string]deploy.CopyState, len(rows))
 	for _, row := range rows {
 		out[row.ContainerID] = toCopyState(sqlcgen.ListCopiesOnMachineRow{
-			ID: row.ID, DerivedFrom: row.DerivedFrom, Branch: row.Branch, LastRequestAt: row.LastRequestAt, AsleepAt: row.AsleepAt, WakingAt: row.WakingAt, WakeError: row.WakeError,
+			ID: row.ID, DerivedFrom: row.DerivedFrom, Branch: row.Branch, RequireLogin: row.RequireLogin, LastRequestAt: row.LastRequestAt, AsleepAt: row.AsleepAt, WakingAt: row.WakingAt, WakeError: row.WakeError,
 		})
 	}
 	return out, nil
 }
 
+func (r *StackSleepRepo) StrayRoutesToClose(ctx context.Context, machine string, routes []deploy.GatewayRoute) ([]string, error) {
+	//nolint:errcheck // A slice of structs of strings cannot fail to marshal.
+	asked, _ := json.Marshal(routes)
+	ids, err := r.q.ListStrayRoutesToClose(ctx, sqlcgen.ListStrayRoutesToCloseParams{Routes: string(asked), Machine: machine})
+	if err != nil {
+		return nil, fmt.Errorf("list the routes on %s that lead to no known container: %w", machine, err)
+	}
+	return ids, nil
+}
+
+func (r *StackSleepRepo) ClosedCopyNamed(ctx context.Context, name string) (bool, error) {
+	n, err := r.q.CountClosedCopiesNamed(ctx, name)
+	if err != nil {
+		return false, fmt.Errorf("find a closed copy named %s: %w", name, err)
+	}
+	return n > 0, nil
+}
+
 func toCopyState(row sqlcgen.ListCopiesOnMachineRow) deploy.CopyState {
-	c := deploy.CopyState{StackID: row.ID, BaseID: row.DerivedFrom, Branch: row.Branch}
+	c := deploy.CopyState{StackID: row.ID, BaseID: row.DerivedFrom, Branch: row.Branch, RequireLogin: row.RequireLogin != 0}
 	if row.LastRequestAt.Valid {
 		c.SleepState = toSleepState(row.LastRequestAt.Int64, row.AsleepAt, row.WakingAt, row.WakeError)
 	}

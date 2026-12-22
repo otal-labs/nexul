@@ -46,7 +46,22 @@ The hostname from the template reaches one service, the one listening on the rul
 
 ### Who can open it
 
-A copy's hostname is open to anyone who has it. To keep strangers out, put a login in front of it at Cloudflare. One set up for `admin.example.com` does not cover `x-admin.example.com`, so write its rule for `*.example.com`, and do it before you switch on a hostname for every exposed service.
+A copy's hostname is open to anyone who has it. **Require a Nexul sign-in**, a switch on a saved rule that deploys copies to a hostname, lets only people through who can read the stack in Nexul. It is off by default, needs a proxy gateway, and covers the copies already running as well. A copy that has a hostname on a tunnel is refused by name: remove that hostname first, and the next push gives the copy its own one behind the proxy.
+
+Someone who is not signed in gets a page with a **Sign in** link instead of the app, and lands on the page they asked for once they have. The link works in the browser that opened the preview, so passing it on lets nobody in. The app never sees Nexul's session, nor the cookie of the preview's own sign-in, which works on that one hostname. It ends after 12 hours, when the person signs out of Nexul, when their account is disabled, or when they can no longer read the stack.
+
+- While Nexul cannot be reached, the preview stays closed.
+- The machine's runner tells the gateway. When it is not connected as you switch this on, the copies stay open until it is back.
+- **An app that calls its own API on another hostname** gets a `401` there: a browser signs in to each hostname by itself, and the request it sends ahead of such a call never carries a sign-in. Serve the API under the page's own hostname, or leave the switch off.
+- A webhook, a script or a payment provider that calls the preview gets a `401` too: it cannot sign in.
+- **A connection that is already open stays open**: a WebSocket or a stream outlives a sign-out, and the switch itself, until it closes. Redeploy the copy to end it.
+- It covers the hostnames Nexul routes. A port the copy publishes on its machine stays open to whoever can reach the machine, and so does a router the app adds itself with `traefik.enable` labels in its compose file or image. A tunnel's own hostname can't be pointed at a closed copy by its container's name, but Nexul does not recognise one that reaches it by an address, a published port or another alias.
+- **Whoever may deploy on that machine can get past it**, by running a container there that forwards to the copy. The sign-in keeps strangers out, not people you let deploy.
+- [Uptime checks](/docs/guide/stack-health/#checks) still reach the app, and only someone who is let in wakes a sleeping copy.
+
+**Switching it off opens the copies this rule closed**, and only a person signed in to Nexul as themselves can. Anything else leaves a closed copy closed: removing the rule, renaming it, or putting another rule before it. To open such a copy, delete it and push its branch again under a rule that asks for no sign-in.
+
+Agents switch it on with `require_login` on a rule in `stack_update`, and `stack_get` shows it on each copy. An agent or a token can't switch it off, nor open a copy that is closed. It can, like anyone who may change the stack, remove the rule and add another for the same branches that asks for no sign-in: the copies made from then on are open.
 
 ## Test a ticket on its copy
 

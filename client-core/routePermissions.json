@@ -342,6 +342,7 @@
   "POST /api/plays/{id}/attempts": ["plays:run"],
   "POST /api/plays/{id}/run": ["plays:run"],
   "POST /api/plays/{id}/versions/{n}/restore": ["plays:write"],
+  "POST /api/previews/{container}/pass": ["stacks:read"],
   "POST /api/projects": ["projects:create"],
   "POST /api/projects/reorder": ["projects:create"],
   "POST /api/projects/{id}/feedback-board/requests/{request_id}/ticket": ["tickets:publish","tickets:write"],

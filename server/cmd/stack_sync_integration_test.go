@@ -20,6 +20,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/stacksync"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -89,7 +90,7 @@ func syncOver(t *testing.T, over permFixture) syncFixture {
 	f := syncFixture{permFixture: over, file: &repoFile{}, cf: &cloudflareState{}}
 	ctx := t.Context()
 	require.NoError(t, f.store.Projects.AddRepo(ctx, pGeneral, workspace.RepoRef{Owner: "acme", Name: "shop", FullName: "acme/shop", ConnectorID: "github", Role: workspace.RepoRoleApp}))
-	_, err := f.svc.authSvc.UpdateInstanceURL(as(uOwner), uOwner, "https://nexul.example.com")
+	_, err := f.svc.authSvc.UpdateInstanceURL(identitytest.OwnDevice(signedIn(uOwner)), uOwner, "https://nexul.example.com")
 	require.NoError(t, err)
 	f.dns = dns.NewService(dns.Config{Repo: f.store.DNS, Provider: f.cf, TunnelProvider: f.cf, Containers: dnsContainerLookupAdapter{deploy: f.svc.deploySvc},
 		Provisioner: dnsProvisioner{deploy: f.svc.deploySvc}, Settings: dnsSettingsAdapter{f.store.Settings}})

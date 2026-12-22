@@ -106,6 +106,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	deployHandler := deploy.NewHandler(svc.deploySvc).Routes()
 	mountGateway(apiMux, "/api/deploys", deployHandler)
 	mountGateway(apiMux, "/api/stacks", deployHandler)
+	mountGateway(apiMux, "/api/previews", deployHandler)
 	// Exact patterns, more specific than the "/api/stacks/" subtree the deploy domain claimed above.
 	apiMux.Handle("GET /api/stacks/{id}/errors", errorRoutes)
 	apiMux.Handle("PUT /api/stacks/{id}/errors", errorRoutes)
@@ -338,7 +339,13 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	// A doc site and a status page are for anyone: no session, cookie or audit of the signed-in API reaches them.
 	httpMux.Handle("/pub/", docs.NewPublicHandler(svc.docsSvc, publicGate, logger).Routes())
 	// A sleeping branch copy's gateway sends its visitors here; the request wakes it and gets the waiting page (ADR 0420).
-	httpMux.Handle(deploy.AsleepPath+"{container}", deploy.NewAsleepHandler(svc.deploySvc, publicGate, logger).Routes())
+	asleep := deploy.NewAsleepHandler(svc.deploySvc, publicGate, logger).Routes()
+	httpMux.Handle(deploy.AsleepPath+"{container}", asleep)
+	httpMux.Handle(deploy.AsleepPath+"{container}/{proof}", asleep)
+	// A preview's gateway asks here before it lets a visitor through, and the visitor's browser is let in here (ADR 0422).
+	previewLogin := deploy.NewPreviewLoginHandler(svc.deploySvc, publicGate, logger).Routes()
+	httpMux.Handle(deploy.PreviewLoginPath+"{container}/{host}", previewLogin)
+	httpMux.Handle(deploy.PreviewEnterRoute+"{container}/{host}", previewLogin)
 	httpMux.Handle("GET /pub/status/{site}", deploy.NewStatusPageHandler(svc.deploySvc, publicGate, logger).Routes())
 	// An agent on a computer reads its install steps with only the one-time token in the path (ADR 0295).
 	httpMux.Handle("GET "+runner.ComputerStepsPath+"{token}", publicGate.Wrap(runnerPublic.ServeHTTP))

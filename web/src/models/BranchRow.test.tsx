@@ -18,6 +18,7 @@ const row = (overrides: Partial<BranchRow> = {}): BranchRow => ({
   overrides: "",
   exposeAll: false,
   sleepAfter: 0,
+  requireLogin: false,
   ...overrides,
 });
 

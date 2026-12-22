@@ -44,16 +44,19 @@ func (s *Service) AdoptTunnelGateway(ctx context.Context, in AdoptTunnelGatewayI
 	if err != nil {
 		return nil, err
 	}
+	routes, err := tp.ListTunnelHostnames(ctx, in.TunnelID)
+	if err != nil {
+		return nil, s.classify(err)
+	}
+	if err := s.refuseClosedRoutes(ctx, routes); err != nil {
+		return nil, err
+	}
 	if err := s.ensureTunnelTracked(ctx, tp, in.TunnelID); err != nil {
 		return nil, err
 	}
 	g, err := s.ensureAdoptedGateway(ctx, in)
 	if err != nil {
 		return nil, err
-	}
-	routes, err := tp.ListTunnelHostnames(ctx, in.TunnelID)
-	if err != nil {
-		return nil, s.classify(err)
 	}
 	p, err := s.providerFor(ctx)
 	if err != nil {
@@ -68,6 +71,23 @@ func (s *Service) AdoptTunnelGateway(ctx context.Context, in AdoptTunnelGatewayI
 		return nil, err
 	}
 	return s.reconcileAdoptedRoutes(ctx, g, in, routes, known, records, zoneNames)
+}
+
+// refuseClosedRoutes refuses a tunnel that serves a branch copy that asks for a sign-in, past which its visitors come.
+func (s *Service) refuseClosedRoutes(ctx context.Context, routes []TunnelRoute) error {
+	if s.copyRoutes.Closed == nil {
+		return nil
+	}
+	for _, r := range routes {
+		closed, err := s.copyRoutes.Closed(ctx, serviceHost(r.Service))
+		if err != nil {
+			return fmt.Errorf("read whether %s asks for a sign-in: %w", r.Service, err)
+		}
+		if closed {
+			return fmt.Errorf("%w: the tunnel sends visitors of %s to a preview that asks for a Nexul sign-in, past it; remove that hostname from the tunnel first", apperrs.ErrConflict, r.Hostname)
+		}
+	}
+	return nil
 }
 
 // validateAdoptTunnelGatewayInput checks the fields AdoptTunnelGateway cannot proceed without.

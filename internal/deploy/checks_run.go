@@ -37,6 +37,15 @@ const (
 // CheckAgent is the User-Agent a probe names itself by.
 const CheckAgent = "Nexul-Check/1"
 
+// probeProofKey carries the proof a probe sends to the hostname it asks.
+type probeProofKey struct{}
+
+func signProbe(req *http.Request) {
+	if proof, ok := req.Context().Value(probeProofKey{}).(string); ok {
+		req.Header.Set(ProbeHeader, proof)
+	}
+}
+
 // ProbeResult is what one probe learned: the status a person may read, the answer's code, and the expiry of the
 // certificate it was served.
 type ProbeResult struct {
@@ -67,6 +76,7 @@ func NewProber() Prober {
 			return ProbeResult{Status: CheckUnreachable}
 		}
 		req.Header.Set("User-Agent", CheckAgent)
+		signProbe(req)
 		resp, err := client.Do(req)
 		if err != nil {
 			return ProbeResult{Status: CheckUnreachable}
@@ -171,9 +181,7 @@ func (s *Service) runChecks(ctx context.Context, due []*Check, now time.Time) er
 			defer logging.Recover(logging.FromCtx(ctx), "deploy check")
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			pctx, cancel := context.WithTimeout(ctx, probeTimeout)
-			defer cancel()
-			results[i] = s.probe(pctx, c.target())
+			results[i] = s.probeCheck(ctx, c)
 		})
 	}
 	wg.Wait()
@@ -256,6 +264,15 @@ func checkedStacks(checks []*Check) []string {
 		out = append(out, c.StackID)
 	}
 	return out
+}
+
+func (s *Service) probeCheck(ctx context.Context, c *Check) ProbeResult {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	if proof := s.probeProof(c.Hostname); proof != "" {
+		ctx = context.WithValue(ctx, probeProofKey{}, proof)
+	}
+	return s.probe(ctx, c.target())
 }
 
 // passSleeping moves the checks of sleeping copies on to their next time and answers the rest.

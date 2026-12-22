@@ -1,4 +1,4 @@
-import { MoonIcon } from "lucide-react";
+import { LockIcon, MoonIcon } from "lucide-react";
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { NoFillBadge } from "@/components/ui/badge";
@@ -33,6 +33,11 @@ export const BranchDeploymentRow = ({ deployment }: BranchDeploymentRowProps) =>
           {deployment.name}
         </p>
         <p className="wrap-anywhere font-mono text-muted-foreground">branch {deployment.branch}</p>
+        {deployment.require_login && (
+          <NoFillBadge icon={LockIcon} color="text-muted-foreground">
+            Asks for a sign-in
+          </NoFillBadge>
+        )}
         {deployment.sleep?.asleep && (
           <NoFillBadge icon={MoonIcon} color="text-muted-foreground">
             Asleep

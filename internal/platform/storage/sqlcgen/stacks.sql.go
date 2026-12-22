@@ -16,9 +16,9 @@ INSERT INTO stacks (id, project_id, name, slug, machine, strategy, compose_path,
     build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path,
     branch_deploy_rules, derived_from, branch, managed, crash_tickets,
     error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests,
-    crash_notice_conversation_id, crash_notice_bot_id, template, compose_file, build_machine,
+    crash_notice_conversation_id, crash_notice_bot_id, template, compose_file, build_machine, require_login,
     created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateStackParams struct {
@@ -53,6 +53,7 @@ type CreateStackParams struct {
 	Template                  string
 	ComposeFile               string
 	BuildMachine              string
+	RequireLogin              int64
 	CreatedAt                 int64
 	UpdatedAt                 int64
 }
@@ -90,6 +91,7 @@ func (q *Queries) CreateStack(ctx context.Context, arg CreateStackParams) error 
 		arg.Template,
 		arg.ComposeFile,
 		arg.BuildMachine,
+		arg.RequireLogin,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -118,7 +120,7 @@ func (q *Queries) DeleteStackRules(ctx context.Context, resourceID string) error
 }
 
 const getStack = `-- name: GetStack :one
-SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine FROM stacks WHERE id = ?
+SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine, require_login FROM stacks WHERE id = ?
 `
 
 func (q *Queries) GetStack(ctx context.Context, id string) (Stack, error) {
@@ -159,12 +161,13 @@ func (q *Queries) GetStack(ctx context.Context, id string) (Stack, error) {
 		&i.Template,
 		&i.ComposeFile,
 		&i.BuildMachine,
+		&i.RequireLogin,
 	)
 	return i, err
 }
 
 const getStackBySlugAndMachine = `-- name: GetStackBySlugAndMachine :one
-SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine FROM stacks WHERE slug = ? AND machine = ?
+SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine, require_login FROM stacks WHERE slug = ? AND machine = ?
 `
 
 type GetStackBySlugAndMachineParams struct {
@@ -210,6 +213,7 @@ func (q *Queries) GetStackBySlugAndMachine(ctx context.Context, arg GetStackBySl
 		&i.Template,
 		&i.ComposeFile,
 		&i.BuildMachine,
+		&i.RequireLogin,
 	)
 	return i, err
 }
@@ -239,7 +243,7 @@ func (q *Queries) GetStackRuleScope(ctx context.Context, id string) (GetStackRul
 }
 
 const listReachedStacks = `-- name: ListReachedStacks :many
-SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine FROM stacks
+SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine, require_login FROM stacks
 WHERE derived_from = ''
   AND (?1 = '' OR project_id = ?1)
   AND (?2 = '' OR project_id IN (SELECT id FROM projects WHERE workspace_id = ?2))
@@ -317,6 +321,7 @@ func (q *Queries) ListReachedStacks(ctx context.Context, arg ListReachedStacksPa
 			&i.Template,
 			&i.ComposeFile,
 			&i.BuildMachine,
+			&i.RequireLogin,
 		); err != nil {
 			return nil, err
 		}
@@ -332,7 +337,7 @@ func (q *Queries) ListReachedStacks(ctx context.Context, arg ListReachedStacksPa
 }
 
 const listStacksByBuildRepo = `-- name: ListStacksByBuildRepo :many
-SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine FROM stacks WHERE derived_from = '' AND build_repo_owner = ? AND build_repo_name = ?
+SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine, require_login FROM stacks WHERE derived_from = '' AND build_repo_owner = ? AND build_repo_name = ?
   AND NOT EXISTS (SELECT 1 FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = stacks.project_id AND w.archived_at IS NOT NULL)
 ORDER BY name
 `
@@ -386,6 +391,7 @@ func (q *Queries) ListStacksByBuildRepo(ctx context.Context, arg ListStacksByBui
 			&i.Template,
 			&i.ComposeFile,
 			&i.BuildMachine,
+			&i.RequireLogin,
 		); err != nil {
 			return nil, err
 		}
@@ -401,7 +407,7 @@ func (q *Queries) ListStacksByBuildRepo(ctx context.Context, arg ListStacksByBui
 }
 
 const listStacksByDerivedFrom = `-- name: ListStacksByDerivedFrom :many
-SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine FROM stacks WHERE derived_from = ? ORDER BY created_at
+SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine, require_login FROM stacks WHERE derived_from = ? ORDER BY created_at
 `
 
 func (q *Queries) ListStacksByDerivedFrom(ctx context.Context, derivedFrom string) ([]Stack, error) {
@@ -448,6 +454,7 @@ func (q *Queries) ListStacksByDerivedFrom(ctx context.Context, derivedFrom strin
 			&i.Template,
 			&i.ComposeFile,
 			&i.BuildMachine,
+			&i.RequireLogin,
 		); err != nil {
 			return nil, err
 		}
@@ -463,7 +470,7 @@ func (q *Queries) ListStacksByDerivedFrom(ctx context.Context, derivedFrom strin
 }
 
 const listStacksByIDs = `-- name: ListStacksByIDs :many
-SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine FROM stacks WHERE id IN (SELECT value FROM json_each(?1))
+SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine, require_login FROM stacks WHERE id IN (SELECT value FROM json_each(?1))
 `
 
 func (q *Queries) ListStacksByIDs(ctx context.Context, ids interface{}) ([]Stack, error) {
@@ -510,6 +517,7 @@ func (q *Queries) ListStacksByIDs(ctx context.Context, ids interface{}) ([]Stack
 			&i.Template,
 			&i.ComposeFile,
 			&i.BuildMachine,
+			&i.RequireLogin,
 		); err != nil {
 			return nil, err
 		}
@@ -525,7 +533,7 @@ func (q *Queries) ListStacksByIDs(ctx context.Context, ids interface{}) ([]Stack
 }
 
 const listStacksByName = `-- name: ListStacksByName :many
-SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine FROM stacks WHERE name = ? ORDER BY created_at
+SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine, require_login FROM stacks WHERE name = ? ORDER BY created_at
 `
 
 func (q *Queries) ListStacksByName(ctx context.Context, name string) ([]Stack, error) {
@@ -572,6 +580,7 @@ func (q *Queries) ListStacksByName(ctx context.Context, name string) ([]Stack, e
 			&i.Template,
 			&i.ComposeFile,
 			&i.BuildMachine,
+			&i.RequireLogin,
 		); err != nil {
 			return nil, err
 		}
@@ -587,7 +596,7 @@ func (q *Queries) ListStacksByName(ctx context.Context, name string) ([]Stack, e
 }
 
 const listStacksByProject = `-- name: ListStacksByProject :many
-SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine FROM stacks WHERE (?1 = '' OR project_id = ?1) ORDER BY name
+SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine, require_login FROM stacks WHERE (?1 = '' OR project_id = ?1) ORDER BY name
 `
 
 func (q *Queries) ListStacksByProject(ctx context.Context, projectID interface{}) ([]Stack, error) {
@@ -634,6 +643,7 @@ func (q *Queries) ListStacksByProject(ctx context.Context, projectID interface{}
 			&i.Template,
 			&i.ComposeFile,
 			&i.BuildMachine,
+			&i.RequireLogin,
 		); err != nil {
 			return nil, err
 		}
@@ -649,7 +659,7 @@ func (q *Queries) ListStacksByProject(ctx context.Context, projectID interface{}
 }
 
 const listStacksByWorkspace = `-- name: ListStacksByWorkspace :many
-SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine FROM stacks WHERE project_id IN (SELECT id FROM projects WHERE workspace_id = ?) ORDER BY name
+SELECT id, project_id, name, slug, machine, strategy, compose_path, env, docker_network, ports, mounts, command, build_repo_owner, build_repo_name, build_branch, build_dockerfile, build_compose_path, branch_deploy_rules, derived_from, branch, managed, created_at, updated_at, crash_tickets, error_rate_enabled, error_rate_percent, error_rate_minutes, error_rate_min_requests, crash_notice_conversation_id, crash_notice_bot_id, secrets_changed, template, compose_file, build_machine, require_login FROM stacks WHERE project_id IN (SELECT id FROM projects WHERE workspace_id = ?) ORDER BY name
 `
 
 func (q *Queries) ListStacksByWorkspace(ctx context.Context, workspaceID string) ([]Stack, error) {
@@ -696,6 +706,7 @@ func (q *Queries) ListStacksByWorkspace(ctx context.Context, workspaceID string)
 			&i.Template,
 			&i.ComposeFile,
 			&i.BuildMachine,
+			&i.RequireLogin,
 		); err != nil {
 			return nil, err
 		}
@@ -775,6 +786,39 @@ func (q *Queries) SetStackSecretsChanged(ctx context.Context, arg SetStackSecret
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setStacksRequireLogin = `-- name: SetStacksRequireLogin :many
+UPDATE stacks SET require_login = ?1
+WHERE id IN (SELECT value FROM json_each(?2)) AND require_login <> ?1 RETURNING id
+`
+
+type SetStacksRequireLoginParams struct {
+	RequireLogin int64
+	Ids          interface{}
+}
+
+func (q *Queries) SetStacksRequireLogin(ctx context.Context, arg SetStacksRequireLoginParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, setStacksRequireLogin, arg.RequireLogin, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateStack = `-- name: UpdateStack :execrows

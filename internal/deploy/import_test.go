@@ -253,6 +253,10 @@ func TestImport_TakesNothingAnotherProjectHas(t *testing.T) {
 		{"the instance's gateway, into a project", ImportRequest{Standalone: []string{"edge"}}, apperrs.ErrConflict},
 		{"the instance's gateway, as a gateway again", ImportRequest{Gateways: []string{"edge"}}, nil},
 		{"its own container and stack again", ImportRequest{Stacks: []ImportStackGroup{project("own", "own-1")}}, nil},
+		{"a closed copy's container, in a stack of another name", ImportRequest{Stacks: []ImportStackGroup{project("mine", "shop-x-web-1")}}, apperrs.ErrConflict},
+		{"a closed copy's container, alone", ImportRequest{Standalone: []string{"shop-x-web-1"}}, apperrs.ErrConflict},
+		{"a closed copy that has not reported yet, in a stack of another name", ImportRequest{Stacks: []ImportStackGroup{project("mine", "shop-x")}}, apperrs.ErrConflict},
+		{"a closed copy's container into the copy", ImportRequest{Stacks: []ImportStackGroup{project("shop-x", "shop-x-web-1")}}, nil},
 		{"the names another machine's stack has", ImportRequest{Stacks: []ImportStackGroup{project("far", "far-1")}}, nil},
 	}
 	for _, tt := range tests {
@@ -261,10 +265,11 @@ func TestImport_TakesNothingAnotherProjectHas(t *testing.T) {
 			for _, st := range []Stack{
 				{ID: "s-api", ProjectID: "proj-2", Name: "api", Slug: "api", Machine: "prod"}, {ID: "s-edge", Name: "edge", Slug: "edge", Machine: "prod"},
 				{ID: "s-own", ProjectID: "proj-1", Name: "own", Slug: "own", Machine: "prod"}, {ID: "s-far", ProjectID: "proj-2", Name: "far", Slug: "far", Machine: "staging"},
+				{ID: "s-copy", ProjectID: "proj-1", Name: "shop-x", Slug: "shop-x", Machine: "prod", DerivedFrom: "s-shop", RequireLogin: true},
 			} {
 				require.NoError(t, stacks.Create(t.Context(), &st))
 			}
-			for stack, name := range map[string]string{"s-api": "api-web-1", "s-edge": "edge", "s-own": "own-1", "s-far": "far-1"} {
+			for stack, name := range map[string]string{"s-api": "api-web-1", "s-edge": "edge", "s-own": "own-1", "s-far": "far-1", "s-copy": "shop-x-web-1"} {
 				require.NoError(t, containers.Upsert(t.Context(), &Container{ID: "c-" + name, StackID: stack, Name: name, ContainerName: name}))
 			}
 			tt.req.ProjectID = "proj-1"
@@ -277,7 +282,7 @@ func TestImport_TakesNothingAnotherProjectHas(t *testing.T) {
 			}
 			all, err := stacks.ListByProject(t.Context(), "")
 			require.NoError(t, err)
-			assert.Len(t, all, 4, "no stack is made before the refusal")
+			assert.Len(t, all, 5, "no stack is made before the refusal")
 			theirs, err := containers.ListByStack(t.Context(), "s-api")
 			require.NoError(t, err)
 			assert.Len(t, theirs, 1)

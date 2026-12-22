@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -58,6 +60,9 @@ func (s *Service) createExposure(ctx context.Context, in CreateExposureInput, ta
 	if err := onGatewayMachine(g, target); err != nil {
 		return nil, err
 	}
+	if err := s.refuseOpenTunnel(ctx, g, target); err != nil {
+		return nil, err
+	}
 	if err := s.joinGatewayNetworks(ctx, g, target); err != nil {
 		return nil, err
 	}
@@ -95,11 +100,41 @@ func (s *Service) createExposure(ctx context.Context, in CreateExposureInput, ta
 	if err := s.saveNewExposure(ctx, e, evt); err != nil {
 		return nil, err
 	}
+	// The provider was asked since the check, and the copy may have been closed meanwhile.
+	if err := s.refuseOpenTunnel(ctx, g, target); err != nil {
+		how := exposureRemoval{keepRecord: rec.reused}
+		if e.Trial != nil {
+			how.trialID, how.prevRoute = e.Trial.ID, e.Trial.PrevRoute
+		}
+		return nil, errors.Join(err, s.removeExposure(context.WithoutCancel(ctx), e, how))
+	}
 	// The exposure is saved; routes that miss the gateway now go with its next sync, at the latest the runner's next connect.
 	if err := s.syncProxyRoutes(ctx, g); err != nil {
 		logging.FromCtx(ctx).Warn("exposure routes not sent", "gateway_id", g.ID, "error", err)
 	}
 	return e, nil
+}
+
+// refuseOpenTunnel keeps a branch copy that asks for a sign-in off a tunnel gateway, which would send visitors past it.
+func (s *Service) refuseOpenTunnel(ctx context.Context, g *Gateway, target *ExposureTarget) error {
+	if g.Kind != GatewayTunnel || s.copyRoutes.Sleeps == nil {
+		return nil
+	}
+	states, err := s.copyRoutes.Sleeps(ctx, []string{target.ContainerID})
+	if err != nil {
+		return fmt.Errorf("read whether %s asks for a sign-in: %w", target.Name, err)
+	}
+	closed := states[target.ContainerID].Login
+	if s.copyRoutes.Closed != nil && !closed {
+		// The container can be known through another stack's row as well.
+		if closed, err = s.copyRoutes.Closed(ctx, target.Name); err != nil {
+			return fmt.Errorf("read whether %s asks for a sign-in: %w", target.Name, err)
+		}
+	}
+	if closed {
+		return fmt.Errorf("%w: %s asks for a Nexul sign-in, and a tunnel gateway would send visitors past it; use a proxy gateway", apperrs.ErrInvalid, target.Name)
+	}
+	return nil
 }
 
 // onGatewayMachine refuses a target the gateway cannot reach: Docker networks end at their machine.
@@ -648,6 +683,79 @@ func (s *Service) ExposuresOfStacks(ctx context.Context, stackIDs []string) (map
 		return nil, nil
 	}
 	return s.repo.ListExposuresByStacks(ctx, stackIDs)
+}
+
+// TunnelHostnames lists, in order, the hostnames a tunnel sends to these stacks: their exposures on a tunnel gateway, and each
+// tunnel's own hostname, or another stack's, that names one of containers, on any machine.
+func (s *Service) TunnelHostnames(ctx context.Context, stackIDs, containers []string) ([]string, error) {
+	var out []string
+	theirs := func(host string) bool {
+		return slices.ContainsFunc(containers, func(name string) bool { return strings.EqualFold(name, host) })
+	}
+	byStack, err := s.ExposuresOfStacks(ctx, stackIDs)
+	if err != nil {
+		return nil, err
+	}
+	gateways, err := s.repo.ListGateways(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list gateways: %w", err)
+	}
+	// One of another stack leads there as well when that stack has a row for the same container.
+	all, err := s.repo.ListExposures(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list exposures: %w", err)
+	}
+	exps := slices.DeleteFunc(all, func(e *Exposure) bool { return !theirs(e.Service) })
+	for _, own := range byStack {
+		exps = append(exps, own...)
+	}
+	for _, e := range exps {
+		if slices.ContainsFunc(gateways, func(g *Gateway) bool { return g.ID == e.GatewayID && g.Kind == GatewayTunnel }) {
+			out = append(out, e.Hostname)
+		}
+	}
+	tunnels, err := s.repo.ListTunnels(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list tunnels: %w", err)
+	}
+	for _, t := range tunnels {
+		if t.Hostname != "" && theirs(serviceHost(t.Service)) {
+			out = append(out, t.Hostname)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+// GatewayMachines lists the machines whose proxy gateways route a hostname to these stacks.
+func (s *Service) GatewayMachines(ctx context.Context, stackIDs []string) ([]string, error) {
+	byStack, err := s.ExposuresOfStacks(ctx, stackIDs)
+	if err != nil || len(byStack) == 0 {
+		return nil, err
+	}
+	gateways, err := s.repo.ListGateways(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list gateways: %w", err)
+	}
+	var out []string
+	for _, g := range gateways {
+		routes := func(exps []*Exposure) bool {
+			return slices.ContainsFunc(exps, func(e *Exposure) bool { return e.GatewayID == g.ID })
+		}
+		if g.Kind == GatewayProxy && !slices.Contains(out, g.Machine) && slices.ContainsFunc(slices.Collect(maps.Values(byStack)), routes) {
+			out = append(out, g.Machine)
+		}
+	}
+	return out, nil
+}
+
+// serviceHost is the host a tunnel route's local service is reached at, "" when it names none.
+func serviceHost(service string) string {
+	u, err := url.Parse(service)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimRight(strings.ToLower(u.Hostname()), ".")
 }
 
 // RepairExposure points e at containerID, the one that should serve it, when its own is gone, was never named, or is the

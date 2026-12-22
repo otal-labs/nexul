@@ -78,6 +78,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/projects/{id}/status-page", h.getStatusPage)
 	mux.HandleFunc("PUT /api/projects/{id}/status-page", h.saveStatusPage)
 	mux.HandleFunc("PUT /api/projects/{id}/status-page/incidents/{incident_id}", h.saveIncidentSummary)
+	mux.HandleFunc("POST /api/previews/{container}/pass", h.previewPass)
 	mux.HandleFunc("POST /api/machines/{id}/import", h.importMachine)
 	mux.HandleFunc("GET /api/machines/deployable", h.deployableMachines)
 	return mux
@@ -371,6 +372,25 @@ func (h *Handler) wakeStack(w http.ResponseWriter, r *http.Request) {
 	httpx.Reply(w, http.StatusAccepted, out, err)
 }
 
+// previewPass answers where the viewer's browser goes to open a preview that asks for a sign-in.
+func (h *Handler) previewPass(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Host  string `json:"host"`
+		To    string `json:"to"`
+		Asked string `json:"asked"`
+	}
+	if err := httpx.DecodeJSON(r, &in); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	own, ok := httpx.OwnDevice(w, r, errPreviewOnOwnDevice)
+	if !ok {
+		return
+	}
+	to, err := h.svc.PreviewPass(own, r.PathValue("container"), in.Host, in.To, in.Asked)
+	httpx.Reply(w, http.StatusOK, map[string]string{"url": to}, err)
+}
+
 // requests is the stack's last hour of request counts, one slot a minute, null where nothing could count it.
 func (h *Handler) requests(w http.ResponseWriter, r *http.Request) {
 	stack, err := h.svc.GetStack(r.Context(), r.PathValue("id"))
@@ -491,12 +511,33 @@ func writeTimeline(w http.ResponseWriter, timeline *EpisodeTimeline, err error) 
 	httpx.Reply(w, http.StatusOK, timeline, err)
 }
 
+// stackUpdate is a Stack whose rules tell a sign-in switched off from one left out.
+type stackUpdate struct {
+	Stack
+	BranchDeployRules []struct {
+		BranchDeployRule
+		RequireLogin *bool `json:"require_login"`
+	} `json:"branch_deploy_rules"`
+}
+
+func (u stackUpdate) stack() Stack {
+	st := u.Stack
+	for _, r := range u.BranchDeployRules {
+		rule := r.BranchDeployRule
+		rule.LoginUnsaid = r.RequireLogin == nil
+		set(&rule.RequireLogin, r.RequireLogin)
+		st.BranchDeployRules = append(st.BranchDeployRules, rule)
+	}
+	return st
+}
+
 func (h *Handler) updateStack(w http.ResponseWriter, r *http.Request) {
-	var req Stack
-	if err := httpx.DecodeJSON(r, &req); err != nil {
+	var in stackUpdate
+	if err := httpx.DecodeJSON(r, &in); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
+	req := in.stack()
 	req.ID = r.PathValue("id")
 	stack, err := h.svc.UpdateStack(r.Context(), req)
 	httpx.Reply(w, http.StatusOK, stack, err)

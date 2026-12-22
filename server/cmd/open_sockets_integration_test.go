@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/opensocket"
 	"github.com/otal-labs/nexul/internal/platform/opensocket/opensockettest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
@@ -184,7 +185,7 @@ func TestOpenTerminal_ClosesWhenItsPersonLosesRunCommands(t *testing.T) {
 // connectShellRunner enrolls runner edge on machine prod with commands on, and keeps it connected.
 func connectShellRunner(t *testing.T, c socketCast) (runnerID, machineID string) {
 	t.Helper()
-	_, err := c.svc.authSvc.UpdateInstanceURL(as("u-bob"), "u-bob", "https://nexul.example.com")
+	_, err := c.svc.authSvc.UpdateInstanceURL(identitytest.OwnDevice(signedIn("u-bob")), "u-bob", "https://nexul.example.com")
 	require.NoError(t, err)
 	rec := callAPI(t, c.h, http.MethodPost, "/api/runners/enrollments", c.owner, `{"name":"edge","machine":"prod"}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())

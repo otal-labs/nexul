@@ -15,6 +15,7 @@ import (
 var byStackName = map[string]string{
 	"ListStacksByName":           "returns every match, and its one caller refuses to pick between several",
 	"ListDeploysByService":       "a filter over deploy history: each row is then checked and shown as its own stack's",
+	"CountClosedCopiesNamed":     "a match only refuses a tunnel's route, which must not lead past a preview's sign-in",
 	"ListExposuresByServiceName": "the by-name route lists every hostname under the name; nothing acts on the answer",
 }
 

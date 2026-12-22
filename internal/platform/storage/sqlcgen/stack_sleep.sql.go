@@ -10,6 +10,20 @@ import (
 	"database/sql"
 )
 
+const countClosedCopiesNamed = `-- name: CountClosedCopiesNamed :one
+SELECT COUNT(*) FROM stacks s WHERE s.require_login = 1
+  AND (s.slug = rtrim(CAST(?1 AS TEXT), '.') COLLATE NOCASE
+    OR EXISTS (SELECT 1 FROM services c WHERE c.stack_id = s.id AND c.container_name = rtrim(CAST(?1 AS TEXT), '.') COLLATE NOCASE))
+`
+
+// By any machine's: a tunnel's agent can reach further than its own.
+func (q *Queries) CountClosedCopiesNamed(ctx context.Context, name string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countClosedCopiesNamed, name)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const failStackWake = `-- name: FailStackWake :execrows
 UPDATE stack_sleep SET wake_error = ?1
 WHERE stack_id = ?2 AND asleep_at IS NOT NULL AND wake_error = ''
@@ -82,7 +96,7 @@ func (q *Queries) ListAsleepStacks(ctx context.Context, stackIds interface{}) ([
 }
 
 const listCopiesOnMachine = `-- name: ListCopiesOnMachine :many
-SELECT s.id, s.derived_from, s.branch, z.last_request_at, z.asleep_at, z.waking_at, COALESCE(z.wake_error, '') AS wake_error
+SELECT s.id, s.derived_from, s.branch, s.require_login, z.last_request_at, z.asleep_at, z.waking_at, COALESCE(z.wake_error, '') AS wake_error
 FROM stacks s LEFT JOIN stack_sleep z ON z.stack_id = s.id
 WHERE s.machine = ? AND s.derived_from <> '' ORDER BY s.id
 `
@@ -91,6 +105,7 @@ type ListCopiesOnMachineRow struct {
 	ID            string
 	DerivedFrom   string
 	Branch        string
+	RequireLogin  int64
 	LastRequestAt sql.NullInt64
 	AsleepAt      sql.NullInt64
 	WakingAt      sql.NullInt64
@@ -110,6 +125,7 @@ func (q *Queries) ListCopiesOnMachine(ctx context.Context, machine string) ([]Li
 			&i.ID,
 			&i.DerivedFrom,
 			&i.Branch,
+			&i.RequireLogin,
 			&i.LastRequestAt,
 			&i.AsleepAt,
 			&i.WakingAt,
@@ -129,9 +145,9 @@ func (q *Queries) ListCopiesOnMachine(ctx context.Context, machine string) ([]Li
 }
 
 const listCopySleepsByContainer = `-- name: ListCopySleepsByContainer :many
-SELECT c.id AS container_id, s.id, s.derived_from, s.branch, z.last_request_at, z.asleep_at, z.waking_at, COALESCE(z.wake_error, '') AS wake_error
+SELECT c.id AS container_id, s.id, s.derived_from, s.branch, s.require_login, z.last_request_at, z.asleep_at, z.waking_at, COALESCE(z.wake_error, '') AS wake_error
 FROM services c JOIN stacks s ON s.id = c.stack_id LEFT JOIN stack_sleep z ON z.stack_id = s.id
-WHERE s.derived_from <> '' AND c.id IN (SELECT value FROM json_each(?1))
+WHERE (s.derived_from <> '' OR s.require_login = 1) AND c.id IN (SELECT value FROM json_each(?1))
 `
 
 type ListCopySleepsByContainerRow struct {
@@ -139,6 +155,7 @@ type ListCopySleepsByContainerRow struct {
 	ID            string
 	DerivedFrom   string
 	Branch        string
+	RequireLogin  int64
 	LastRequestAt sql.NullInt64
 	AsleepAt      sql.NullInt64
 	WakingAt      sql.NullInt64
@@ -159,6 +176,7 @@ func (q *Queries) ListCopySleepsByContainer(ctx context.Context, containerIds in
 			&i.ID,
 			&i.DerivedFrom,
 			&i.Branch,
+			&i.RequireLogin,
 			&i.LastRequestAt,
 			&i.AsleepAt,
 			&i.WakingAt,
@@ -167,6 +185,52 @@ func (q *Queries) ListCopySleepsByContainer(ctx context.Context, containerIds in
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStrayRoutesToClose = `-- name: ListStrayRoutesToClose :many
+SELECT CAST(r.value->>'id' AS TEXT) AS id FROM json_each(?1) r
+WHERE NOT EXISTS (SELECT 1 FROM services c JOIN stacks s ON s.id = c.stack_id WHERE c.id = r.value->>'container' AND s.require_login = 1)
+  AND (EXISTS (SELECT 1 FROM stacks s WHERE s.machine = ?2 AND s.require_login = 1
+      AND (rtrim(r.value->>'name', '.') COLLATE NOCASE IN (s.slug, s.name, s.slug || '-' || s.slug || '-1')
+        OR EXISTS (SELECT 1 FROM services c WHERE c.stack_id = s.id AND c.container_name = rtrim(r.value->>'name', '.') COLLATE NOCASE)))
+    OR (NOT EXISTS (SELECT 1 FROM services c WHERE c.id = r.value->>'container')
+      AND EXISTS (SELECT 1 FROM stacks s WHERE s.require_login = 1 AND (s.machine = ?2
+        OR s.slug = rtrim(r.value->>'name', '.') COLLATE NOCASE
+        OR EXISTS (SELECT 1 FROM services c WHERE c.stack_id = s.id AND c.container_name = rtrim(r.value->>'name', '.') COLLATE NOCASE)))
+      AND NOT EXISTS (SELECT 1 FROM stacks o WHERE o.machine = ?2 AND o.require_login = 0
+        AND (rtrim(r.value->>'name', '.') COLLATE NOCASE IN (o.slug, o.name, o.slug || '-' || o.slug || '-1')
+          OR EXISTS (SELECT 1 FROM services c WHERE c.stack_id = o.id AND c.container_name = rtrim(r.value->>'name', '.') COLLATE NOCASE)))))
+`
+
+type ListStrayRoutesToCloseParams struct {
+	Routes  interface{}
+	Machine string
+}
+
+// Of the routes on a machine, each an object of id, container and name, those that may lead to a copy that asks for a sign-in though
+// their container's own row does not say so: the name is such a copy's there, whichever row holds the container, or the container
+// is not known, the machine or the name points at such a copy, and no open stack there explains the name.
+func (q *Queries) ListStrayRoutesToClose(ctx context.Context, arg ListStrayRoutesToCloseParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listStrayRoutesToClose, arg.Routes, arg.Machine)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

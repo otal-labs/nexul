@@ -28,6 +28,14 @@ func (a deployGatewayLookupAdapter) NetworkHasGateway(ctx context.Context, docke
 	return true, nil
 }
 
+func (a deployGatewayLookupAdapter) NetworkHasProxy(ctx context.Context, dockerNetwork string) (bool, error) {
+	g, err := a.dns.GatewayForNetwork(ctx, dockerNetwork)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && g.Kind == dns.GatewayProxy, err
+}
+
 // deployExposureAdapter adapts dns to deploy's ExposureManager seam.
 type deployExposureAdapter struct {
 	dns *dns.Service
@@ -79,6 +87,14 @@ func (a deployExposureAdapter) EnsureExposures(ctx context.Context, stack *deplo
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (a deployExposureAdapter) TunnelHostnames(ctx context.Context, stackIDs, containers []string) ([]string, error) {
+	return a.dns.TunnelHostnames(ctx, stackIDs, containers)
+}
+
+func (a deployExposureAdapter) GatewayMachines(ctx context.Context, stackIDs []string) ([]string, error) {
+	return a.dns.GatewayMachines(ctx, stackIDs)
 }
 
 func wants(want []deploy.HostnameRoute, hostname string) bool {

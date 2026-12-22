@@ -41,6 +41,8 @@ export interface BranchDeployRule {
   overrides?: Record<string, string>;
   // Idle minutes until a copy's containers are stopped, to start again on its next request; absent or 0 is never.
   sleep_after_minutes?: number;
+  // A copy opens only for a signed-in person who may read the stack.
+  require_login?: boolean;
 }
 
 // An in-place rule redeploys the base stack itself, so it has no deployment of its own to override.
@@ -90,6 +92,8 @@ export interface Stack {
   // Set on a branch deployment (a clone of a base stack); never present on the base stack itself.
   derived_from?: string;
   branch?: string;
+  // A branch deployment's hostnames ask for a Nexul sign-in first; only its rule changes this.
+  require_login?: boolean;
   // A stack adopted from machine discovery starts unmanaged until a repository is attached.
   managed: boolean;
   // Open a ticket in the project when a service crashes; only a stack with a project may switch it on.

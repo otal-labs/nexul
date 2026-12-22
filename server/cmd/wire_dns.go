@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
@@ -24,6 +25,20 @@ func (a dnsSettingsAdapter) GetInstanceURL(ctx context.Context) (string, error) 
 		return "", err
 	}
 	return st.InstanceURL, nil
+}
+
+// addressedSettings tells changed when the instance's own address moved.
+type addressedSettings struct {
+	*storage.SettingsRepo
+	changed func(ctx context.Context)
+}
+
+func (a *addressedSettings) Set(ctx context.Context, instanceURL string) (auth.Settings, error) {
+	st, err := a.SettingsRepo.Set(ctx, instanceURL)
+	if err == nil && a.changed != nil {
+		a.changed(ctx)
+	}
+	return st, err
 }
 
 // dnsCloudflareTokenAdapter adapts connectors' AccessToken to dns's TokenProvider seam (dns never imports connectors).

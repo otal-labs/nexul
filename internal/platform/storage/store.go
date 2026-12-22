@@ -32,6 +32,7 @@ type Store struct {
 	StackChecks           *StackChecksRepo
 	StackJobs             *StackJobsRepo
 	StackSleep            *StackSleepRepo
+	PreviewSessions       *PreviewSessionsRepo
 	Episodes              *EpisodesRepo
 	StatusPages           *StatusPagesRepo
 	FeedbackBoards        *FeedbackBoardsRepo
@@ -156,6 +157,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		StackChecks:           &StackChecksRepo{db: db, w: w, q: q},
 		StackJobs:             &StackJobsRepo{db: db, w: w, q: q},
 		StackSleep:            &StackSleepRepo{db: db, w: w, q: q},
+		PreviewSessions:       &PreviewSessionsRepo{db: db, w: w, q: q},
 		Episodes:              &EpisodesRepo{db: db, w: w, q: q},
 		StatusPages:           &StatusPagesRepo{db: db, w: w, q: q},
 		FeedbackBoards:        &FeedbackBoardsRepo{db: db, w: w},
