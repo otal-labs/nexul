@@ -3,12 +3,7 @@ import { useState } from "react";
 
 import { DISMISS_REASON_MAX } from "@nexul/client-core/secretFindings";
 
-import { ActionButton } from "@/components/action/ActionButton";
-import { ErrorDisplay } from "@/components/ErrorDisplay";
-import { SheetBody } from "@/components/SheetBody";
-import { SheetTitle } from "@/components/SheetTitle";
-import { Button } from "@/components/ui/button";
-import { Text } from "@/components/ui/text";
+import { ConfirmSheet } from "@/components/ConfirmSheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useDismissSecretFinding } from "@/hooks/SecretScanHooks";
 
@@ -19,9 +14,18 @@ export const DismissFindingSheet = () => {
   const [reason, setReason] = useState("");
   const dismiss = useDismissSecretFinding(projectId);
   return (
-    <SheetBody className="gap-4 px-5">
-      <SheetTitle title={`Dismiss ${where}?`} className="px-0 pb-0" />
-      <Text className="text-body leading-[22px] text-muted-foreground">It stays dismissed for this commit and line, and you can restore it.</Text>
+    <ConfirmSheet
+      title={`Dismiss ${where}?`}
+      message="It stays dismissed for this commit and line, and you can restore it."
+      mutation={dismiss}
+      permission="repositories:findings"
+      projectId={projectId}
+      verb="dismiss secret findings"
+      name="Dismiss"
+      busyLabel="Dismissing…"
+      disabled={reason.trim() === "" || dismiss.isPending}
+      onPress={() => dismiss.mutate({ id, reason: reason.trim() }, { onSuccess: () => router.back() })}
+    >
       <Textarea
         aria-label="Why"
         placeholder="A test fixture, or already rotated"
@@ -32,21 +36,6 @@ export const DismissFindingSheet = () => {
         autoFocus
         className="text-body"
       />
-      {dismiss.error && <ErrorDisplay error={dismiss.error} className="px-0" />}
-      <ActionButton
-        permission="repositories:findings"
-        projectId={projectId}
-        verb="dismiss secret findings"
-        name="Dismiss"
-        aria-busy={dismiss.isPending}
-        disabled={reason.trim() === "" || dismiss.isPending}
-        onPress={() => dismiss.mutate({ id, reason: reason.trim() }, { onSuccess: () => router.back() })}
-      >
-        <Text>{dismiss.isPending ? "Dismissing…" : "Dismiss"}</Text>
-      </ActionButton>
-      <Button variant="outline" disabled={dismiss.isPending} onPress={() => router.back()}>
-        <Text>Cancel</Text>
-      </Button>
-    </SheetBody>
+    </ConfirmSheet>
   );
 };

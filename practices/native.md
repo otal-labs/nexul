@@ -104,7 +104,8 @@ as written. In particular:
   (`src/lib/sheetOptions.ts`: a fitted form sheet with the native header
   hidden), sit in `SheetBody` (the drag handle Android's form sheet lacks, and
   the bottom safe-area inset plus 16pt under the last control) and name what
-  they act on with `SheetTitle`. Their route files live
+  they act on with `SheetTitle`; one that only asks before a write is a
+  `ConfirmSheet`. Their route files live
   under `src/app/(sheets)/`, mirroring the URL of the tab they belong to, and
   are registered on the root stack in `RootNavigator`, never on a tab's
   stack: a sheet on a tab's stack opens under the tab bar, which stays bright
