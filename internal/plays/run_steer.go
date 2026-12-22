@@ -201,6 +201,7 @@ type steerObserver struct {
 	from string
 }
 
+func (steerObserver) OnOpening(string)                    {}
 func (steerObserver) OnStarted(string)                    {}
 func (steerObserver) OnActivity(harness.Activity)         {}
 func (steerObserver) OnSnapshot()                         {}

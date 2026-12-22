@@ -1030,3 +1030,71 @@ func TestWatch_SinceTheNewestFinishedRun_EndsDoneWithNothingToShow(t *testing.T)
 	assert.Empty(t, labels, "the reply that run gave was posted when it ended")
 	assert.Equal(t, &harness.TurnResult{State: harness.TurnDone, Marker: runOne}, end)
 }
+
+// A turn sent under an id of the caller's own is announced before T3 has its prompt, and is found again by that id.
+func TestStartTurn_NamedTurn_AnnouncesItsThreadBeforeThePromptGoesOut(t *testing.T) {
+	t.Parallel()
+	for _, worktree := range []bool{false, true} {
+		f, h := newFake(t, 2)
+		opened := make(chan int, 1)
+		target := worktreeTarget(f)
+		target.Worktree, target.TurnID = worktree, "tr-1"
+		var threadID string
+		target.Opening = func(id string) { threadID = id; opened <- len(f.Launched) }
+		f.Branches = map[string]string{"/home/me/app": "main"}
+		go func() { _, _ = h.StartTurn(t.Context(), target, "Fix login", testPrompts) }() //nolint:errcheck // the test ends before the turn does
+		if worktree {
+			assert.Zero(t, t3rpctest.WaitFor(t, opened, "the announcement"))
+			launch := t3rpctest.WaitFor(t, f.Launched, "launch")
+			assert.Equal(t, launch["threadId"], threadID)
+			assert.Equal(t, nexulMessagePrefix+"tr-1", launch["initialMessage"].(map[string]any)["messageId"])
+			continue
+		}
+		create := t3rpctest.WaitFor(t, f.Dispatched, "thread.create")
+		f.Write(t3rpctest.Chunk(t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread"), recorded(t, "thread-create"+nightly)[0]))
+		t3rpctest.WaitFor(t, opened, "the announcement")
+		assert.Equal(t, create["threadId"], threadID)
+		assert.Equal(t, nexulMessagePrefix+"tr-1", t3rpctest.WaitFor(t, f.Dispatched, "message.dispatch")["messageId"])
+	}
+}
+
+func TestWatch_NamedTurn_FollowsThatTurnOrSaysItNeverCame(t *testing.T) {
+	t.Parallel()
+	ours := nexulMessagePrefix + "tr-1"
+	tests := []struct {
+		name string
+		runs []any
+		then []any
+		want []string
+	}{
+		{"running, with the steps nobody has seen", []any{runOf(ours, "running")}, []any{event(3, "run.updated", runOf(ours, runWaiting))}, []string{"tool_result ls", "end done"}},
+		{"already over", []any{runOf(ours, runCompleted)}, nil, []string{"tool_result ls", "end done"}},
+		{"its worktree still being made", []any{}, []any{event(3, "run.created", runOf(ours, "running")), event(4, "run.updated", runOf(ours, runWaiting))}, []string{"end done"}},
+		{"only an earlier turn on the thread", []any{runOf("msg-1", runCompleted)}, nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f, h := newFake(t, 2)
+			done := make(chan started, 1)
+			go func() {
+				r, err := h.Watch(t.Context(), harness.Target{Session: laptop(f), SessionID: "th-1", TurnID: "tr-1"})
+				done <- started{r, err}
+			}()
+			subID := t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread")
+			var steps []any
+			if len(tt.runs) > 0 {
+				steps = append(steps, shellStep("step-1", "ls"))
+			}
+			f.Write(t3rpctest.Chunk(subID, threadAt(tt.runs, nil, steps...)))
+			s := <-done
+			if tt.want == nil {
+				require.ErrorIs(t, s.err, harness.ErrSessionGone)
+				return
+			}
+			require.NoError(t, s.err)
+			f.Write(t3rpctest.Chunk(subID, tt.then...))
+			assert.Equal(t, tt.want, labels(drainUpdates(t, s.result.Updates)))
+		})
+	}
+}

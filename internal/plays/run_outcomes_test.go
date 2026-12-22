@@ -584,3 +584,141 @@ func TestRunner_RequestEndsAfterTheTrailIsWritten_TheRunGoesOnOrEnds(t *testing.
 		assert.NotEqual(t, "tr-1", got.trail.ID)
 	})
 }
+
+// Thread news reads the ticket's newest run idle, then someone moves the ticket on before the follow takes the run up.
+func TestFollowThread_TheTicketMovedOnSinceItWasRead_LeavesItAsItIs(t *testing.T) {
+	asked := func(f *runnerFixture) {
+		f.trails.byID["tr-1"].State = TrailWaiting
+		f.trails.byID["tr-1"].Question = &TrailQuestion{Question: askedQuestion(), AskedAt: fixedNow}
+	}
+	tests := []struct {
+		name    string
+		arrange func(f *runnerFixture)
+		move    func(f *runnerFixture) error
+		want    TrailState
+		turns   int
+	}{
+		{"another run was pressed", func(*runnerFixture) {}, func(f *runnerFixture) error { _, err := f.runner.Run(ctxAs(starter), ticketRun()); return err }, TrailDone, 1},
+		{"its question was answered", asked, func(f *runnerFixture) error {
+			_, err := f.runner.Answer(identitytest.OwnDevice(onDevice(starter)), "tr-1", yesAnswer())
+			return err
+		}, TrailRunning, 1},
+		{"it was stopped", asked, func(f *runnerFixture) error { _, err := f.runner.Stop(ctxAs(starter), "tr-1"); return err }, TrailInterrupted, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := heldFixture(t)
+			seedTrail(f, "tr-1", TrailDone, "th-1")
+			tt.arrange(f)
+			f.targets.onTicket = func() { require.NoError(t, tt.move(f)) }
+
+			done, ok := f.runner.FollowThread(t.Context(), "conv-tr-1", "th-1", starter, "pc-1", "run-7")
+			require.True(t, ok, "no plain turn follows the thread beside whoever has the ticket now")
+
+			got, err := f.trails.GetTrail(t.Context(), "tr-1")
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got.State)
+			require.NotContains(t, f.threads.noteBodies(), followedAgainNote)
+			for range tt.turns {
+				<-f.turns.done
+			}
+			<-done
+			assert.Empty(t, f.turns.done, "one turn at most works on the ticket")
+		})
+	}
+}
+
+// A Stop that lands between a run's row and its turn waits for the turn and stops that, rather than closing a run its turn then reopens.
+func TestStop_WhileTheRunIsStarting_StopsItsTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := heldFixture(t)
+		stopped := make(chan error, 1)
+		f.trails.afterWrite = func() {
+			id := f.trails.all()[0].ID
+			go func() {
+				_, err := f.runner.Stop(ctxAs(starter), id)
+				stopped <- err
+			}()
+			synctest.Wait()
+		}
+		trail, err := f.runner.Run(ctxAs(starter), ticketRun())
+		require.NoError(t, err)
+		require.NoError(t, <-stopped)
+		<-f.turns.done
+		obs := f.turns.last().Observer
+		obs.OnStarted("th-1")
+		obs.OnFinished(harness.TurnResult{State: harness.TurnDone}, "")
+
+		got, err := f.trails.GetTrail(t.Context(), trail.ID)
+		require.NoError(t, err)
+		assert.Equal(t, TrailInterrupted, got.State)
+		assert.Equal(t, []string{trail.ConversationID}, f.turns.interrupted, "the agent heard it")
+		assert.Len(t, f.trails.eventsFor(TopicRunFinished), 1)
+		f.turns.releaseAll()
+		synctest.Wait()
+	})
+}
+
+// The harness took the run's prompt and the server restarts before the harness answered.
+func TestResumeRunsAfterRestart_WhileARunWasOpening_FollowsTheAgentItMayHaveStarted(t *testing.T) {
+	sent, watched := make(chan harness.Target, 1), make(chan harness.Target, 1)
+	restart := func(t *testing.T, watch func(harness.Target) (harness.StartResult, error)) (*runnerFixture, *threadConvs, *Trail) {
+		f := newRunnerFixture()
+		convs := &threadConvs{agentConvs: &agentConvs{ticketID: ticketID}, thread: "th-earlier"}
+		client := &harnesstest.Client{
+			StartTurnFn: func(_ context.Context, tgt harness.Target, _ string, _ harness.TurnPrompts) (harness.StartResult, error) {
+				tgt.Opening("th-new")
+				sent <- tgt
+				<-t.Context().Done()
+				return harness.StartResult{}, t.Context().Err()
+			},
+			WatchFn: func(_ context.Context, tgt harness.Target) (harness.StartResult, error) {
+				watched <- tgt
+				return watch(tgt)
+			},
+		}
+		f.runner.turns = agent.NewService(agent.Config{Conversations: convs, Targets: agentTargets{}, Harnesses: harnesstest.Registry(client), Tickets: agentTickets{}, Live: agentLive{}})
+		trail, err := f.runner.Run(ctxAs(starter), ticketRun())
+		require.NoError(t, err)
+		prompt := <-sent
+
+		next := NewRunner(RunnerConfig{Plays: f.plays, Trails: f.trails, Perm: f.perm, Targets: f.targets, Docs: f.locks, Rounds: f.rounds,
+			Projects: f.runner.projects, Harness: f.harness, Memories: f.mems, Threads: f.threads, Turns: f.runner.turns, Live: f.live, Users: fakeUsers{}})
+		require.NoError(t, next.ResumeRunsAfterRestart(t.Context()))
+		ended := <-f.trails.terminal
+		require.Len(t, watched, 1, "nobody looked for the agent before the run ended %s: %s", ended.State, ended.LastError)
+		follow := <-watched
+		assert.Equal(t, "th-new", follow.SessionID)
+		assert.Equal(t, prompt.TurnID, follow.TurnID, "the turn is looked for by the id it was sent under")
+		assert.Equal(t, trail.ID, follow.TurnID)
+		return f, convs, f.trails.all()[0]
+	}
+
+	t.Run("the agent is at work", func(t *testing.T) {
+		f, convs, got := restart(t, func(harness.Target) (harness.StartResult, error) {
+			ch := make(chan harness.Update, 1)
+			ch <- harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}}
+			close(ch)
+			return harness.StartResult{SessionID: "th-new", Updates: ch}, nil
+		})
+		assert.Equal(t, TrailDone, got.State)
+		assert.Len(t, f.trails.eventsFor(TopicRunStarted), 1, "nobody had heard it start")
+		assert.Equal(t, "th-new", convs.thread)
+	})
+	t.Run("the prompt never got there", func(t *testing.T) {
+		_, _, got := restart(t, func(harness.Target) (harness.StartResult, error) {
+			return harness.StartResult{}, harness.ErrSessionGone
+		})
+		assert.Equal(t, TrailInterrupted, got.State)
+		assert.Equal(t, restartedUnstarted, got.LastError)
+		assert.Empty(t, got.HarnessSessionID, "there is nothing to continue")
+	})
+	t.Run("its computer cannot be reached", func(t *testing.T) {
+		_, convs, got := restart(t, func(harness.Target) (harness.StartResult, error) {
+			return harness.StartResult{}, errors.New("no route")
+		})
+		assert.Equal(t, TrailFailed, got.State)
+		assert.Equal(t, "th-new", got.HarnessSessionID, "the agent may be at work there")
+		assert.Equal(t, "th-new", convs.thread, "so news on its thread finds the run again")
+	})
+}

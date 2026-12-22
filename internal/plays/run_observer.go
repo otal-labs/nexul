@@ -19,8 +19,10 @@ type trailObserver struct {
 	trail       *Trail
 	targetTitle string
 	resumed     bool
-	ctx         context.Context // detached, so the terminal state is saved even after the turn is cancelled
-	cancel      context.CancelCauseFunc
+	// reopened is a turn a restart cut off while it was opening, followed by the id it was sent under.
+	reopened bool
+	ctx      context.Context // detached, so the terminal state is saved even after the turn is cancelled
+	cancel   context.CancelCauseFunc
 
 	mu         sync.Mutex
 	timer      *time.Timer
@@ -52,6 +54,40 @@ func (o *trailObserver) signalOpen(gone bool) {
 	default:
 	}
 }
+
+// OnOpening records the harness session before the prompt goes to it, so a restart in that moment finds the agent.
+func (o *trailObserver) OnOpening(sessionID string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.done {
+		return
+	}
+	o.trail.HarnessSessionID = sessionID
+	o.r.save(o.ctx, o.trail)
+}
+
+// ended is whether the turn is over, its goroutine still on the way out.
+func (o *trailObserver) ended() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.done
+}
+
+// end finishes the run. One whose turn never opened has no session of its own to continue, except a turn followed after a
+// restart, whose agent may be at work all the same.
+func (o *trailObserver) end(result harness.TurnResult, replyMessageID, note string) {
+	if o.trail.State == TrailStarting && !o.reopened {
+		o.trail.HarnessSessionID = ""
+	}
+	if o.trail.State == TrailStarting && result.SessionGone {
+		o.trail.HarnessSessionID = ""
+		result, note = harness.TurnResult{State: harness.TurnInterrupted, LastError: restartedUnstarted}, restartedUnstarted+"."
+	}
+	o.r.finish(o.ctx, o.trail, o.targetTitle, result, replyMessageID, note)
+}
+
+// restartedUnstarted ends a run whose prompt had not reached the harness when Nexul restarted.
+const restartedUnstarted = "Nexul restarted before the run started"
 
 func (o *trailObserver) OnStarted(sessionID string) {
 	o.mu.Lock()
@@ -197,7 +233,7 @@ func (o *trailObserver) OnFinished(result harness.TurnResult, replyMessageID str
 			result.LastError = o.stopReason
 		}
 	}
-	o.r.finish(o.ctx, o.trail, o.targetTitle, result, replyMessageID, "")
+	o.end(result, replyMessageID, "")
 }
 
 // The lines a continued trail ends on when its harness thread was deleted, once the play did or didn't start again (ADR 0128).
@@ -229,7 +265,7 @@ func (o *trailObserver) onSilence() {
 	if len(o.asked) > 0 {
 		reason += " while a call waited for its starter's approval"
 	}
-	o.r.finish(o.ctx, o.trail, o.targetTitle, harness.TurnResult{State: harness.TurnError, LastError: reason}, "", "Run failed: "+reason)
+	o.end(harness.TurnResult{State: harness.TurnError, LastError: reason}, "", "Run failed: "+reason)
 	ctx, cancel := context.WithTimeout(o.ctx, silenceInterruptTimeout)
 	defer cancel()
 	if err := o.r.turns.Interrupt(ctx, o.trail.ConversationID); err != nil {
@@ -251,7 +287,7 @@ func (o *trailObserver) stop(ctx context.Context, reason string) error {
 		o.r.log.Warn("plays: harness interrupt failed, closing the trail", "trail", o.trail.ID, "error", err)
 		o.done = true
 		o.timer.Stop()
-		o.r.finish(o.ctx, o.trail, o.targetTitle, harness.TurnResult{State: harness.TurnInterrupted, LastError: reason}, "", "")
+		o.end(harness.TurnResult{State: harness.TurnInterrupted, LastError: reason}, "", "")
 		o.cancel(errors.New(reason))
 	}
 	return nil
@@ -279,7 +315,8 @@ func (r *Runner) Stop(ctx context.Context, trailID string) (*Trail, error) {
 
 // stopRun interrupts trail's live turn, or closes the record when no turn is live here, ending it interrupted for reason.
 func (r *Runner) stopRun(ctx context.Context, trail *Trail, reason string) (*Trail, error) {
-	if o := r.run(trail.ID); o != nil {
+	o := r.run(trail.ID)
+	if o != nil {
 		err := o.stop(ctx, reason)
 		if err == nil {
 			return r.trails.GetTrail(ctx, trail.ID)
@@ -298,8 +335,13 @@ func (r *Runner) stopRun(ctx context.Context, trail *Trail, reason string) (*Tra
 	if err != nil {
 		return nil, err
 	}
+	defer release()
+	// The run may have been between its row and its turn; that turn is the one to stop now.
+	if now := r.run(trail.ID); now != nil && now != o {
+		release()
+		return r.stopRun(ctx, trail, reason)
+	}
 	claimed, err := r.trails.ClaimTrail(ctx, trail.ID, trail.State, TrailInterrupted)
-	release()
 	if err != nil {
 		return nil, err
 	}
@@ -312,6 +354,7 @@ func (r *Runner) stopRun(ctx context.Context, trail *Trail, reason string) (*Tra
 		if !fresh.State.Active() {
 			return nil, fmt.Errorf("%w: the run has already ended", apperrs.ErrConflict)
 		}
+		release()
 		return r.stopRun(ctx, fresh, reason)
 	}
 	r.finish(context.WithoutCancel(ctx), trail, tgt.title, harness.TurnResult{State: harness.TurnInterrupted, LastError: reason}, "", "Run "+reason+".")
@@ -333,16 +376,18 @@ func (r *Runner) ResumeRunsAfterRestart(ctx context.Context) error {
 		}
 		// A run the harness never accepted has no thread to follow.
 		if trail.HarnessSessionID == "" || trail.ConversationID == "" {
-			const reason = "Nexul restarted before the run started"
-			r.finish(ctx, trail, tgt.title, harness.TurnResult{State: harness.TurnInterrupted, LastError: reason}, "", reason+".")
+			r.finish(ctx, trail, tgt.title, harness.TurnResult{State: harness.TurnInterrupted, LastError: restartedUnstarted}, "", restartedUnstarted+".")
 			continue
 		}
 		r.note(ctx, trail, "Nexul restarted; following the run in T3 Code again.")
 		r.save(ctx, trail)
-		r.startTurn(ctx, trail, tgt.title, agent.TurnRequest{
-			ConversationID: trail.ConversationID, ViaUserID: trail.StarterID, Watch: true,
-			Target: trailTarget(trail),
-		}, true)
+		req := agent.TurnRequest{ConversationID: trail.ConversationID, ViaUserID: trail.StarterID, Watch: true, Target: trailTarget(trail)}
+		// Its prompt was on the way: the turn is found by its own id, and announces the start nobody has heard of.
+		opening := trail.State == TrailStarting
+		if opening {
+			req.TurnID = trail.ID
+		}
+		r.start(ctx, &trailObserver{trail: trail, targetTitle: tgt.title, resumed: !opening, reopened: opening}, req)
 	}
 	return r.endLeftoverRounds(ctx)
 }

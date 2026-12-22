@@ -340,6 +340,8 @@ type fakeTargets struct {
 	stacks   map[string]StackTarget
 	// needActor refuses reads without an actor, the way the real ticket and doc services check permissions.
 	needActor bool
+	// onTicket runs once, as the next ticket is read.
+	onTicket func()
 }
 
 func (f *fakeTargets) refuses(ctx context.Context) bool {
@@ -348,6 +350,13 @@ func (f *fakeTargets) refuses(ctx context.Context) bool {
 }
 
 func (f *fakeTargets) GetTicket(ctx context.Context, id string) (TicketTarget, error) {
+	f.mu.Lock()
+	hook := f.onTicket
+	f.onTicket = nil
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.refuses(ctx) {
