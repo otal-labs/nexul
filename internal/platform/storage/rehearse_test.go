@@ -205,6 +205,26 @@ func TestRollBackUpgrade_StoppedMidSwap_FinishesIt(t *testing.T) {
 	assert.NoFileExists(t, path+".rollback")
 }
 
+// A log that could not be folded in is moved after its database; stopped between the two, the rollback must not leave
+// it for SQLite to replay onto the snapshot.
+func TestRollBackUpgrade_StoppedBeforeTheOldLogMoved_TakesItAlong(t *testing.T) {
+	live := placeDB(t, "snapshot")
+	dir := filepath.Join(filepath.Dir(live), "backups")
+	require.NoError(t, os.Rename(live, live+rollbackSuffix))
+	kept := "failed-upgrade-20260301T020000.db"
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, kept), nil, 0o600))
+	require.NoError(t, os.WriteFile(live+"-wal", []byte("rows of the undone release"), 0o600))
+
+	keptAs, err := RollBackUpgrade(live, "v9.9.9", time.Time{})
+
+	require.NoError(t, err)
+	assert.Equal(t, kept, keptAs)
+	assert.NoFileExists(t, live+"-wal")
+	assert.FileExists(t, filepath.Join(dir, kept+"-wal"))
+	assert.Equal(t, "snapshot", markOf(t, live))
+}
+
 func TestRollBackUpgrade_NoDatabase_Refused(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nexul.db")
 

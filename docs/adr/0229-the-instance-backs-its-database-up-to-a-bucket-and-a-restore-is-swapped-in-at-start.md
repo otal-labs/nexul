@@ -41,9 +41,13 @@ migrates it, so under a snapshot's name the replaced database was the first file
 it. A copy that fails a check is dropped and the server starts on the database it had. A staged copy lives one hour:
 past that the start drops it and tells the Owners, so a restore asked for today never lands at an unrelated restart.
 The swap records the set-aside name before it moves anything and can be resumed after a stop at any point, taking the
-old database's write-ahead log with it so none is replayed onto the new one; a start that finds a marker with neither
-a copy nor a database refuses to run rather than open an empty instance. `nexul server restore <file>` stages a file
-the same way.
+old database's write-ahead log with it so none is replayed onto the new one. A set-aside name is never used twice, so
+no database set aside is written over. A second restore, and an upgrade's rollback, are refused while a swap is
+half-done, because its marker is the only record of what is left to do; the next start finishes it. When the live
+database can't be moved into `data/backups/` (the folder links to a disk that isn't there), the copy is dropped and the
+server starts on the database it had. A start never opens an empty instance where a database was: with nothing at the
+path and a `before-restore-*` or `failed-upgrade-*` file in the folder, it refuses and names the file.
+`nexul server restore <file>` stages a file the same way.
 
 **Confirmation and who.** A restore needs the backup's own name typed back, checked in the use-case, and a new
 permission, `instance:restore`, which only an Owner holds until a role is given it: changing the settings does not

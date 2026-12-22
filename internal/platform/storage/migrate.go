@@ -59,7 +59,8 @@ func MigrateWithBackup(db *sql.DB, dir, version string, progress func(done, tota
 		return 0, err
 	}
 	if len(pending) == 0 {
-		return 0, nil
+		// A kill after the last migration's commit leaves the marker, and the next upgrade would go back to this one's snapshot.
+		return 0, clearUpgradeMarker(dir)
 	}
 	if progress == nil {
 		progress = func(int, int) {}
@@ -72,14 +73,18 @@ func MigrateWithBackup(db *sql.DB, dir, version string, progress func(done, tota
 	if err := applyPending(db, pending, progress); err != nil {
 		return 0, fmt.Errorf("%w; the database as it was before the upgrade is %s: restore it and run the release you ran before", err, snapshot)
 	}
-	if err := os.Remove(filepath.Join(dir, upgradeMarker)); err != nil && !os.IsNotExist(err) {
-		return 0, fmt.Errorf("clear the upgrade marker: %w", err)
-	}
-	return len(pending), nil
+	return len(pending), clearUpgradeMarker(dir)
 }
 
 // upgradeMarker names the snapshot an upgrade started from and how many migrations it held, until the upgrade ends.
 const upgradeMarker = "upgrade-in-progress"
+
+func clearUpgradeMarker(dir string) error {
+	if err := os.Remove(filepath.Join(dir, upgradeMarker)); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("clear the upgrade marker: %w", err)
+	}
+	return nil
+}
 
 // snapshotBeforeUpgrade returns the snapshot to go back to. A start that finishes an upgrade a kill or a failed
 // migration cut short keeps the first one: a second would hold a database no release can open, and name itself newest.
@@ -106,14 +111,14 @@ func snapshotBeforeUpgrade(db *sql.DB, dir, version string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("backup before migrate: %w", err)
 	}
-	if err := PruneBackups(dir, 5); err != nil {
+	if err := PruneBackups(dir, 5, filepath.Base(snapshot)); err != nil {
 		return "", fmt.Errorf("prune backups: %w", err)
 	}
 	marker := fmt.Sprintf("%s\n%d\n", filepath.Base(snapshot), applied)
-	if err := os.WriteFile(filepath.Join(dir, upgradeMarker), []byte(marker), 0o600); err != nil {
+	if err := writeWhole(filepath.Join(dir, upgradeMarker), []byte(marker)); err != nil {
 		return "", fmt.Errorf("write the upgrade marker: %w", err)
 	}
-	return snapshot, nil
+	return snapshot, syncDir(dir)
 }
 
 // interruptedUpgradeSnapshot is the snapshot of an upgrade still under way, or "" when there is none: the marker's

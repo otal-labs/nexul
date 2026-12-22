@@ -28,7 +28,14 @@ the new server, and `rollback` takes the newest snapshot this release's start to
 when the database holds more migrations than the snapshot: a database level with it was never migrated by this upgrade
 (the new server failed before its first migration), so nothing is swapped and no row written since is lost. A release
 from before rehearsals has no `rollback`, so the CLI leaves such an upgrade as it always did and names the way back.
-A restore clears the marker, which otherwise names the replaced database's snapshot.
+A restore clears the marker, which otherwise names the replaced database's snapshot. So does every start with nothing to
+migrate: a marker left by a kill just after the last migration would have the next upgrade go back to this one's
+snapshot.
+
+A rollback killed between setting the database aside and putting the snapshot in its place leaves no database at the
+path. The next start, or the next `rollback`, finishes it from the copy already beside the database.
+`TestDatabaseFiles_KilledAtAnyStep_LoseNoDatabaseAndStartAgain` kills a start, a restore and a rollback before every
+system call that changes a file, and again while the next one recovers.
 
 The instance's upgrade record turns failed when the release it left starts again. A restart of that release while the
 upgrade is still rehearsing does the same, so a start on the release the upgrade went to completes a failed record.

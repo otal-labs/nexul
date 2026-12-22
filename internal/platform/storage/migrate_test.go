@@ -81,14 +81,14 @@ func TestMigrateWithBackup_WritesABackupOnlyWhenMigrationsArePending(t *testing.
 	applied, err := MigrateWithBackup(db, dir, "v0.2.0", nil)
 	require.NoError(t, err)
 	assert.Positive(t, applied)
-	names, err := backupNames(dir)
+	names, err := databaseNames(dir, backupPrefix)
 	require.NoError(t, err)
 	assert.Len(t, names, 1, "a fresh db has pending migrations, so a backup is written")
 
 	applied, err = MigrateWithBackup(db, dir, "v0.2.0", nil)
 	require.NoError(t, err)
 	assert.Zero(t, applied)
-	names, err = backupNames(dir)
+	names, err = databaseNames(dir, backupPrefix)
 	require.NoError(t, err)
 	assert.Len(t, names, 1, "nothing pending on the second run, so no new backup")
 }
@@ -117,7 +117,7 @@ func TestMigrateWithBackup_FailedMigration_NamesTheSnapshotItTook(t *testing.T) 
 	_, err = MigrateWithBackup(db, dir, "v0.2.0", nil)
 
 	require.ErrorContains(t, err, "apply migration 0001_schema")
-	names, nerr := backupNames(dir)
+	names, nerr := databaseNames(dir, backupPrefix)
 	require.NoError(t, nerr)
 	require.Len(t, names, 1)
 	assert.Contains(t, err.Error(), filepath.Join(dir, names[0]))
@@ -143,7 +143,7 @@ func TestMigrateWithBackup_FinishingAnInterruptedUpgrade_KeepsTheSnapshotFromBef
 	pending, err := Pending(db)
 	require.NoError(t, err)
 	assert.Empty(t, pending, "the upgrade is finished")
-	names, err := backupNames(dir)
+	names, err := databaseNames(dir, backupPrefix)
 	require.NoError(t, err)
 	require.Len(t, names, 1, "no second snapshot")
 	assert.Equal(t, before, snapshotMigrations(t, newestBackupPath(dir)), "the newest snapshot is the database from before the upgrade")
@@ -234,9 +234,9 @@ func TestPruneBackups_KeepsTheNewestFive(t *testing.T) {
 		require.NoError(t, os.WriteFile(name, []byte("x"), 0o600))
 	}
 
-	require.NoError(t, PruneBackups(dir, 5))
+	require.NoError(t, PruneBackups(dir, 5, ""))
 
-	names, err := backupNames(dir)
+	names, err := databaseNames(dir, backupPrefix)
 	require.NoError(t, err)
 	require.Len(t, names, 5)
 	assert.Equal(t, "nexul-v0.2.0-20260917T000000.db", names[len(names)-1], "newest name survives")
@@ -256,15 +256,44 @@ func TestPruneBackups_AcrossReleases_KeepsTheNewestByTheTimeInTheName(t *testing
 	}
 
 	assert.Equal(t, filepath.Join(dir, newest), newestBackupPath(dir))
-	require.NoError(t, PruneBackups(dir, 5))
+	require.NoError(t, PruneBackups(dir, 5, ""))
 
-	names, err := backupNames(dir)
+	names, err := databaseNames(dir, backupPrefix)
 	require.NoError(t, err)
 	assert.Equal(t, append(older[1:], newest), names, "the oldest by time goes, whatever its version sorts as")
 }
 
+func TestFreeName_TakenThisSecond_IsNotHandedOutAgain(t *testing.T) {
+	dir := t.TempDir()
+	first := freeName(dir, failedUpgradePrefix)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, first), nil, 0o600))
+	assert.NotEqual(t, first, freeName(dir, failedUpgradePrefix))
+}
+
+// A clock set back leaves every earlier snapshot looking newer than the one just taken.
+func TestMigrateWithBackup_AClockSetBack_KeepsTheSnapshotItTook(t *testing.T) {
+	versions, err := embeddedVersions()
+	require.NoError(t, err)
+	db := migrateBefore(t, versions[len(versions)-1])
+	dir := t.TempDir()
+	for i := range 5 {
+		ahead := time.Now().UTC().AddDate(0, 0, i+1).Format("20060102T150405")
+		require.NoError(t, os.WriteFile(filepath.Join(dir, backupPrefix+"v1-"+ahead+".db"), nil, 0o600))
+	}
+
+	_, err = MigrateWithBackup(db, dir, "v2", nil)
+
+	require.NoError(t, err)
+	own, err := filepath.Glob(filepath.Join(dir, backupPrefix+"v2-*.db"))
+	require.NoError(t, err)
+	assert.Len(t, own, 1, "the snapshot to go back to outlives the prune that follows it")
+	names, err := databaseNames(dir, backupPrefix)
+	require.NoError(t, err)
+	assert.Len(t, names, 5)
+}
+
 func TestPruneBackups_MissingDir_NoError(t *testing.T) {
-	require.NoError(t, PruneBackups(filepath.Join(t.TempDir(), "missing"), 5))
+	require.NoError(t, PruneBackups(filepath.Join(t.TempDir(), "missing"), 5, ""))
 }
 
 func TestMigrateWithBackup_DowngradeGuard_FiresOnAnUnknownSchemaVersion(t *testing.T) {
