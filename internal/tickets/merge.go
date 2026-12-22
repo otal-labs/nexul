@@ -48,8 +48,6 @@ type LinkMove struct{ From, To TicketLink }
 type MergePlan struct {
 	TicketID, IntoID, ActorID string
 	At                        time.Time
-	// Links are the links re-pointed to the survivor, each already checked against a blocker cycle.
-	Links []LinkMove
 	// Changes are the history rows each ticket gets, by ticket id.
 	Changes map[string][]Change
 }
@@ -203,69 +201,14 @@ func (s *Service) proposeMerge(ctx context.Context, src, into *Ticket) (*MergeRe
 	return &MergeResult{TicketID: src.ID, IntoID: into.ID, State: MergeProposed}, nil
 }
 
-// fold re-points the links others hold on src, and src's own blockers, to into, skipping any that would block a ticket
-// on itself or close a blocker cycle; a sub-ticket survivor cannot take src's sub-tickets, which go one level deep.
+// fold merges src into into; the write reads what hangs off src itself, so a link added meanwhile moves too.
 func (s *Service) fold(ctx context.Context, src, into *Ticket) error {
-	from, to, err := s.repo.ListLinkEnds(ctx, src.ID)
-	if err != nil {
-		return err
-	}
-	intoFrom, _, err := s.repo.ListLinkEnds(ctx, into.ID)
-	if err != nil {
-		return err
-	}
-	if hasChildren(to) && parentOf(intoFrom) != "" {
-		return fmt.Errorf("%w: %q is a sub-ticket and cannot take %q's sub-tickets; detach them first", apperrs.ErrConflict, into.Title, src.Title)
-	}
-	at := s.now().UTC()
-	moves, err := s.linkMoves(ctx, src.ID, into.ID, from, to, at)
-	if err != nil {
-		return err
-	}
 	actor := ActorOf(ctx)
-	plan := MergePlan{TicketID: src.ID, IntoID: into.ID, ActorID: actor.UserID, At: at, Links: moves, Changes: map[string][]Change{
+	plan := MergePlan{TicketID: src.ID, IntoID: into.ID, ActorID: actor.UserID, At: s.now().UTC(), Changes: map[string][]Change{
 		src.ID:  s.changed(actor, FieldMergedInto, "", into.ID),
 		into.ID: s.changed(actor, FieldMergedFrom, "", src.ID),
 	}}
 	return s.merges.Merge(ctx, plan, mergeEvent(TopicMerged, src, into.ID, actor))
-}
-
-// linkMoves plans the links that follow the duplicate to the survivor: those others hold on it, and its own blockers.
-func (s *Service) linkMoves(ctx context.Context, srcID, intoID string, from, to []LinkEnd, at time.Time) ([]LinkMove, error) {
-	var moves []LinkMove
-	for _, e := range to {
-		if e.Ticket == nil || e.Ticket.ID == intoID || !storedLink(e.Kind) {
-			continue
-		}
-		cycle, err := s.closesCycle(ctx, e.Kind, intoID, e.Ticket.ID)
-		if err != nil {
-			return nil, err
-		}
-		if cycle {
-			continue
-		}
-		moves = append(moves, LinkMove{
-			From: TicketLink{TicketID: e.Ticket.ID, Kind: e.Kind, TargetID: srcID},
-			To:   TicketLink{TicketID: e.Ticket.ID, Kind: e.Kind, TargetID: intoID, CreatedAt: at},
-		})
-	}
-	for _, e := range from {
-		if e.Kind != LinkBlockedBy || e.Ticket == nil || e.Ticket.ID == intoID {
-			continue
-		}
-		cycle, err := s.closesCycle(ctx, LinkBlockedBy, e.Ticket.ID, intoID)
-		if err != nil {
-			return nil, err
-		}
-		if cycle {
-			continue
-		}
-		moves = append(moves, LinkMove{
-			From: TicketLink{TicketID: srcID, Kind: LinkBlockedBy, TargetID: e.Ticket.ID},
-			To:   TicketLink{TicketID: intoID, Kind: LinkBlockedBy, TargetID: e.Ticket.ID, CreatedAt: at},
-		})
-	}
-	return moves, nil
 }
 
 // noneMergedInto refuses to delete a ticket duplicates were merged into: their threads, files and links would go with
@@ -301,16 +244,6 @@ func wereOrWas(n int) string {
 	}
 	return "were"
 }
-
-// closesCycle reports whether a new blocked_by link from waiter to blocker closes a cycle: blocker already waits on waiter.
-func (s *Service) closesCycle(ctx context.Context, kind LinkKind, blocker, waiter string) (bool, error) {
-	if kind != LinkBlockedBy {
-		return false, nil
-	}
-	return s.waitsOn(ctx, blocker, waiter)
-}
-
-func storedLink(k LinkKind) bool { return k == LinkBlockedBy || k == LinkFoundIn || k == LinkParent }
 
 var errUnmergeOnOwnDevice = fmt.Errorf("%w: un-merge from the ticket in the web or phone app, signed in as yourself; a token, an agent's sign-in or viewing as someone can't", apperrs.ErrForbidden)
 

@@ -360,12 +360,13 @@ func (mergedPRStates) PRState(context.Context, string, string, int) (tickets.PRS
 }
 
 // TestTicketLinks_AParentLinkIsRefusedInsideTheWriteWhenEitherEndIsNested: the use-case checks first, but the insert
-// itself refuses, so two saves at one instant can make neither a second level nor a cycle.
+// itself refuses, so two saves at one instant can make neither a second level, a cycle nor a parent in another project.
 func TestTicketLinks_AParentLinkIsRefusedInsideTheWriteWhenEitherEndIsNested(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
 	ctx := t.Context()
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-nest", "Shop", 0)))
+	require.NoError(t, s.Projects.Create(ctx, newTestProject("p-far", "Web", 1)))
 	svc := tickets.NewService(s.Tickets, s.Statuses, nil)
 	var ids []string
 	for _, title := range []string{"Epic", "Child", "Other"} {
@@ -377,6 +378,11 @@ func TestTicketLinks_AParentLinkIsRefusedInsideTheWriteWhenEitherEndIsNested(t *
 	parent := func(c, p string) error {
 		return s.Tickets.PutLink(ctx, tickets.TicketLink{TicketID: c, Kind: tickets.LinkParent, TargetID: p}, nil)
 	}
+	far, err := svc.Create(ctx, "p-far", "Elsewhere", "", "", "")
+	require.NoError(t, err)
+	require.ErrorIs(t, parent(child, far.ID), apperrs.ErrInvalid, "a parent that has just moved to another project")
+	require.NoError(t, svc.Delete(ctx, far.ID))
+	require.ErrorIs(t, parent(child, far.ID), apperrs.ErrNotFound, "a parent that was deleted a moment ago")
 	require.NoError(t, parent(child, epic))
 	require.ErrorIs(t, parent(epic, child), apperrs.ErrConflict, "a cycle")
 	require.ErrorIs(t, parent(other, child), apperrs.ErrConflict, "a parent that is itself a sub-ticket")

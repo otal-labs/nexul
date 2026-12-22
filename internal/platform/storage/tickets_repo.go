@@ -552,6 +552,10 @@ func (r *TicketsRepo) updateStatusTx(ctx context.Context, tx *sql.Tx, id string,
 			}
 			return fmt.Errorf("update ticket %s status: %w", id, err)
 		}
+		// Asked again in the write: a merge that landed since the use-case asked has closed the ticket.
+		if err := notMerged(ctx, q, id); err != nil {
+			return fmt.Errorf("update ticket %s status: %w", id, err)
+		}
 		if err := statusInProject(ctx, q, string(status), row.ProjectID.String); err != nil {
 			return fmt.Errorf("update ticket %s status: %w", id, err)
 		}

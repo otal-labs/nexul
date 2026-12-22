@@ -12,6 +12,7 @@ internal/runner/shelljobs_windows_test.go 1 a real child process: waits out the 
 server/cmd/consent_routes_test.go 1 waits out the per-person tool rate limit, which runs on the wall clock
 server/cmd/dns_trial_ends_property_test.go 1 false positive: the story's steps run only inside synctest.Test
 server/cmd/edits_race_integration_test.go 1 waits out the per-person tool rate limit, which runs on the wall clock
+server/cmd/overlap_property_test.go 1 false positive: the rest helper runs only inside the overlap property's synctest.Test
 server/cmd/project_scope_integration_test.go 1 waits out the per-person tool rate limit, which runs on the wall clock
 server/cmd/sim_test.go 2 false positive: the wait op and the clock move run only inside the simulation's synctest.Test
 server/cmd/sim_tests_test.go 2 false positive: the test-report ops run only inside the simulation's synctest.Test

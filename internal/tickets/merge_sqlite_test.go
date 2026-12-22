@@ -94,6 +94,13 @@ func TestMerge_RefusesWhatCannotMergeOrUnmerge(t *testing.T) {
 	assert.ErrorIs(t, err, apperrs.ErrInvalid, "into itself")
 	_, err = m.svc.Merge(person(), m.dup.ID, elsewhere.ID)
 	assert.ErrorIs(t, err, apperrs.ErrInvalid, "into another project")
+	_, err = m.svc.SetParent(person(), third.ID, m.dup.ID)
+	require.NoError(t, err)
+	_, err = m.svc.Merge(person(), m.dup.ID, third.ID)
+	require.ErrorIs(t, err, apperrs.ErrConflict, "a parent into its own sub-ticket")
+	assert.ErrorContains(t, err, `"Login fails" is a sub-ticket`)
+	_, err = m.svc.RemoveParent(person(), third.ID)
+	require.NoError(t, err)
 	assert.ErrorIs(t, m.svc.Unmerge(identitytest.OwnDevice(person()), m.dup.ID), apperrs.ErrInvalid, "un-merging a ticket never merged")
 	assert.ErrorIs(t, m.svc.DismissMerge(person(), m.dup.ID), apperrs.ErrNotFound, "dismissing no proposal")
 

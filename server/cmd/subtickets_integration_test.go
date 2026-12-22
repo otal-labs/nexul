@@ -131,13 +131,12 @@ func TestSubTickets_NeitherEndRevealsATicketTheReaderCannotOpen(t *testing.T) {
 	hidden := newTicket(t, f, vault, "Vault child")
 	vaultEpic := newTicket(t, f, vault, "Vault epic")
 	ctx := context.Background()
-	for _, l := range []tickets.TicketLink{
-		{TicketID: hidden.ID, Kind: tickets.LinkParent, TargetID: epic.ID, CreatedAt: time.Now()},
-		{TicketID: done.ID, Kind: tickets.LinkParent, TargetID: vaultEpic.ID, CreatedAt: time.Now()},
-	} {
-		_, err := f.db.ExecContext(ctx, `DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'parent'`, l.TicketID)
+	// Written directly, since the store refuses a parent in another project.
+	for child, parent := range map[string]string{hidden.ID: epic.ID, done.ID: vaultEpic.ID} {
+		_, err := f.db.ExecContext(ctx, `DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'parent'`, child)
 		require.NoError(t, err)
-		require.NoError(t, f.store.Tickets.PutLink(ctx, l, nil))
+		_, err = f.db.ExecContext(ctx, `INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES (?, 'parent', ?, 1)`, child, parent)
+		require.NoError(t, err)
 	}
 
 	set, err := svc.Links(as(uReader), epic.ID)

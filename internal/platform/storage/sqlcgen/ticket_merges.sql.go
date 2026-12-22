@@ -430,6 +430,55 @@ func (q *Queries) ListTicketBranchLinkRows(ctx context.Context, ticketID string)
 	return items, nil
 }
 
+const listTicketLinksToMerge = `-- name: ListTicketLinksToMerge :many
+SELECT l.ticket_id, l.kind, l.target_id, EXISTS (SELECT 1 FROM ticket_links p WHERE p.kind = 'parent' AND p.ticket_id = ?1) AS into_is_nested
+FROM ticket_links l
+WHERE (l.target_id = ?2 AND (l.ticket_id != ?1 OR l.kind = 'parent'))
+   OR (l.ticket_id = ?2 AND l.kind = 'blocked_by' AND l.target_id != ?1)
+ORDER BY l.created_at, l.ticket_id, l.kind, l.target_id
+`
+
+type ListTicketLinksToMergeParams struct {
+	IntoID   string
+	TicketID sql.NullString
+}
+
+type ListTicketLinksToMergeRow struct {
+	TicketID     string
+	Kind         string
+	TargetID     sql.NullString
+	IntoIsNested bool
+}
+
+// The links others hold on the ticket and its own blockers, but for those with the survivor itself, save that it is a sub-ticket.
+func (q *Queries) ListTicketLinksToMerge(ctx context.Context, arg ListTicketLinksToMergeParams) ([]ListTicketLinksToMergeRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTicketLinksToMerge, arg.IntoID, arg.TicketID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTicketLinksToMergeRow
+	for rows.Next() {
+		var i ListTicketLinksToMergeRow
+		if err := rows.Scan(
+			&i.TicketID,
+			&i.Kind,
+			&i.TargetID,
+			&i.IntoIsNested,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTicketMergeEndsFrom = `-- name: ListTicketMergeEndsFrom :many
 SELECT CAST(CASE m.state WHEN 'merged' THEN 'merged_into' ELSE 'merge_proposed' END AS TEXT) AS kind, m.into_id,
   t.project_id, t.number, t.title, t.status, p.prefix, s.kind AS stage, t.finished_at
