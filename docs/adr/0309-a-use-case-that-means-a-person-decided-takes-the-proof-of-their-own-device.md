@@ -101,6 +101,8 @@ Each refuses at its handler with the words it had.
 - plays and agent: `Runner.Answer`, `AnswerFromChat`.
 - chat: `DecideAsk`.
 - pairing: `AddComputer`, `EnrollComputer`.
+- sso: `Update`, `Remove`, `UpdateSAML`, `RemoveSAML`, `RotateSAMLCertificate`, `RetireSAMLCertificate`. The provider
+  decides who may sign in as whom.
 - calendar: `Feed`, `MakeFeed`, `DeleteFeed`. Their gate also refused a credential held to projects. Only a token is
   ever held to projects and it has no session, but `OwnDeviceFrom` refuses one all the same, and a session that names
   nobody, so no gate that tested either lost a test.
@@ -179,3 +181,6 @@ The guard reads syntax, not what a program does at run time, so these stay out o
 - The change is made by a syntax-tree rewrite kept outside the repository, one pull request per group of packages.
 
 Decided 2026-12-10.
+
+Amended 2026-12-22: changing the single sign-on provider joins the list. Whoever sets it decides who signs in as whom, so
+a token holding `instance:write` could have opened any account by naming a provider of its own.

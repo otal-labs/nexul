@@ -25,20 +25,14 @@ type LicenseKeeper interface {
 	SetAutoRefresh(ctx context.Context, on bool) (license.Status, error)
 }
 
-// SSOSettings is the slice of the single sign-on use-cases instance_update calls.
+// SSOSettings is the slice of the single sign-on use-cases instance_update reads back.
 type SSOSettings interface {
 	View(ctx context.Context) (sso.View, error)
-	Update(ctx context.Context, p sso.Patch) (sso.View, error)
-	Remove(ctx context.Context) (sso.View, error)
 }
 
-// SAMLSettings is the slice of the SAML use-cases instance_update calls.
+// SAMLSettings is the slice of the SAML use-cases instance_update reads back.
 type SAMLSettings interface {
 	SAMLView(ctx context.Context) (sso.SAMLView, error)
-	UpdateSAML(ctx context.Context, p sso.SAMLPatch) (sso.SAMLView, error)
-	RemoveSAML(ctx context.Context) (sso.SAMLView, error)
-	RotateSAMLCertificate(ctx context.Context) (sso.SAMLView, error)
-	RetireSAMLCertificate(ctx context.Context) (sso.SAMLView, error)
 }
 
 // BrandingSettings is the slice of the branding use-cases instance_update calls.
@@ -98,8 +92,8 @@ type instanceSettingsOf struct {
 type instanceUpdateIn struct {
 	LicenseKey         *string     `json:"license_key,omitempty" jsonschema:"A license key's text; empty removes it."`
 	LicenseAutoRefresh *bool       `json:"license_auto_refresh,omitempty" jsonschema:"True fetches the next key from cloud.nexul.io before expiry, sending the key only."`
-	SSO                *ssoIn      `json:"sso,omitempty" jsonschema:"The single sign-on provider; needs a key unlocking sso."`
-	SAML               *samlIn     `json:"saml,omitempty" jsonschema:"The single sign-on provider when it speaks SAML; needs a key unlocking sso."`
+	SSO                *ssoIn      `json:"sso,omitempty" jsonschema:"Refused: a person changes it in the web app."`
+	SAML               *samlIn     `json:"saml,omitempty" jsonschema:"Refused, as sso is."`
 	Branding           *brandingIn `json:"branding,omitempty" jsonschema:"The instance's own look; needs a key unlocking branding."`
 	Audit              *auditIn    `json:"audit,omitempty" jsonschema:"retry_failed or remove; a person sets the rest in the web app."`
 	Email              *emailIn    `json:"email,omitempty" jsonschema:"test_to; a person sets the rest in the web app."`
@@ -192,11 +186,10 @@ type instanceSettings struct {
 
 func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 	return mcptool.New("instance_update", "Update instance",
-		"Changes the instance's own settings: its enterprise license key, single sign-on provider and branding. license_key replaces "+
+		"Changes the instance's own settings: its enterprise license key and branding. license_key replaces "+
 			"the key, or removes it when empty (the features stop, what they made stays); a key for another address, with a bad "+
-			"signature or expired is refused. sso saves the OIDC provider people sign in through, which needs a key unlocking sso; "+
-			"the provider is reached before anything is stored. saml saves a SAML provider instead; an instance holds one, so "+
-			"remove the other first. branding sets the product name, logo, accent, an imported VS Code "+
+			"signature or expired is refused. sso and saml, the provider people sign in through, are refused here: a person "+
+			"changes them in the web app. branding sets the product name, logo, accent, an imported VS Code "+
 			"theme and css shown instead of Nexul's, which needs a key unlocking branding; "+
 			"instance_get with styling_guide explains the css. audit sends failed rows again, email sends a test mail and "+
 			"backups starts a backup; a person changes those settings in the web app. A restore is "+
@@ -223,23 +216,10 @@ func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 				}})
 			}
 			if in.SSO != nil {
-				steps = append(steps, step{field: "sso", run: func(ctx context.Context) (err error) {
-					if in.SSO.Remove != nil && *in.SSO.Remove {
-						out.SSO, err = d.s.Remove(ctx)
-						return err
-					}
-					out.SSO, err = d.s.Update(ctx, sso.Patch{
-						IssuerURL: in.SSO.IssuerURL, ClientID: in.SSO.ClientID, ClientSecret: in.SSO.ClientSecret,
-						DisplayName: in.SSO.DisplayName, JoinRoleID: in.SSO.JoinRoleID, Only: in.SSO.Only,
-					})
-					return err
-				}})
+				steps = append(steps, step{field: "sso", run: notOverMCP(sso.ErrSettingsOnOwnDevice)})
 			}
 			if in.SAML != nil {
-				steps = append(steps, step{field: "saml", run: func(ctx context.Context) (err error) {
-					out.SAML, err = changeSAML(ctx, d.m, in.SAML)
-					return err
-				}})
+				steps = append(steps, step{field: "saml", run: notOverMCP(sso.ErrSettingsOnOwnDevice)})
 			}
 			if in.Branding != nil {
 				steps = append(steps, step{field: "branding", run: func(ctx context.Context) (err error) {
@@ -275,6 +255,11 @@ func instanceUpdateTool(d instanceSettingsOf) mcptool.Tool {
 			}
 			return readBack(ctx, d, in, out)
 		})
+}
+
+// notOverMCP is a step for settings a person changes on their own device alone (ADR 0309); it answers where.
+func notOverMCP(refusal error) func(context.Context) error {
+	return func(context.Context) error { return refusal }
 }
 
 // readBack fills what the call did not change, so every answer carries every setting.
@@ -357,23 +342,6 @@ func changeAudit(ctx context.Context, a AuditSettings, in *auditIn) (auditlog.Vi
 		return auditlog.View{}, auditlog.ErrStreamOnOwnDevice
 	}
 	return a.RetryFailed(ctx)
-}
-
-// changeSAML removes the SAML provider, rotates or retires Nexul's certificate, or saves the patch.
-func changeSAML(ctx context.Context, m SAMLSettings, in *samlIn) (sso.SAMLView, error) {
-	if in.Remove != nil && *in.Remove {
-		return m.RemoveSAML(ctx)
-	}
-	if in.Rotate {
-		return m.RotateSAMLCertificate(ctx)
-	}
-	if in.Retire {
-		return m.RetireSAMLCertificate(ctx)
-	}
-	return m.UpdateSAML(ctx, sso.SAMLPatch{
-		MetadataURL: in.MetadataURL, MetadataXML: in.MetadataXML, EmailAttribute: in.EmailAttribute, NameAttribute: in.NameAttribute,
-		DisplayName: in.DisplayName, JoinRoleID: in.JoinRoleID, Only: in.Only,
-	})
 }
 
 // changeBranding applies one branding patch: clear alone, else the name, accent and themes, then the logo.

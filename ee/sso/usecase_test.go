@@ -17,6 +17,7 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -234,7 +235,7 @@ func newHarness(t *testing.T, licensed bool) *harness {
 
 func asActor(t *testing.T) context.Context {
 	t.Helper()
-	return identity.WithActor(t.Context(), identity.Actor{ID: "owner-1"})
+	return identity.WithActor(t.Context(), identity.Actor{ID: "owner-1", Session: true})
 }
 
 const issuerKey = "https://login.example.com#sub-1"
@@ -417,8 +418,8 @@ func TestUpdate_WithoutALicense_SavesOnlyTurningSSOOnlyOff(t *testing.T) {
 			h := newHarness(t, false)
 			h.repo.st.Only, h.saml.st = tt.stored, SAMLSettings{DisplayName: "Acme SSO", JoinRoleID: "member", SPKey: "key", Only: tt.stored}
 			oidc, saml := h.repo.st, h.saml.st
-			_, oidcErr := h.svc.Update(asActor(t), tt.oidc)
-			_, samlErr := h.svc.UpdateSAML(asActor(t), tt.saml)
+			_, oidcErr := h.svc.Update(identitytest.OwnDevice(asActor(t)), tt.oidc)
+			_, samlErr := h.svc.UpdateSAML(identitytest.OwnDevice(asActor(t)), tt.saml)
 			if !tt.passes {
 				require.ErrorIs(t, oidcErr, errNeedsLicense)
 				require.ErrorIs(t, samlErr, errNeedsLicense)
@@ -469,7 +470,7 @@ func TestUpdate_Refusals_StoreNothing(t *testing.T) {
 			h.svc.cfg.OwnerHasPasskey = func(context.Context) (bool, error) { return tt.passkey, nil }
 			h.svc.cfg.Connect = func(context.Context, ConnectConfig) (IdP, error) { return h.idp, tt.connect }
 
-			_, err := h.svc.Update(asActor(t), patch(tt.patch))
+			_, err := h.svc.Update(identitytest.OwnDevice(asActor(t)), patch(tt.patch))
 
 			require.ErrorIs(t, err, tt.want)
 			assert.Equal(t, tt.start, h.repo.st)
@@ -495,7 +496,7 @@ func TestUpdate_SavesTheProviderAndPublishesAChangeWithoutTheSecret(t *testing.T
 	h := newHarness(t, true)
 	h.repo.st = Settings{}
 
-	v, err := h.svc.Update(asActor(t), patch(full()))
+	v, err := h.svc.Update(identitytest.OwnDevice(asActor(t)), patch(full()))
 
 	require.NoError(t, err)
 	assert.True(t, v.Active)
@@ -513,7 +514,7 @@ func TestUpdate_AnOmittedFieldKeepsItsValue_AndABlankSecretKeepsTheSavedSecret(t
 	h := newHarness(t, true)
 	saved := h.repo.st
 
-	_, err := h.svc.Update(asActor(t), patch(map[string]any{"display_name": "Acme", "client_secret": "  "}))
+	_, err := h.svc.Update(identitytest.OwnDevice(asActor(t)), patch(map[string]any{"display_name": "Acme", "client_secret": "  "}))
 
 	require.NoError(t, err)
 	want := saved
@@ -529,9 +530,9 @@ func TestUpdate_OnlyOn_NeedsTheOwnerPasskeyOnlyWhenTurningItOn(t *testing.T) {
 	h.repo.st.Only = true
 	h.svc.cfg.OwnerHasPasskey = func(context.Context) (bool, error) { return false, nil }
 
-	_, err := h.svc.Update(asActor(t), patch(map[string]any{"display_name": "Acme"}))
+	_, err := h.svc.Update(identitytest.OwnDevice(asActor(t)), patch(map[string]any{"display_name": "Acme"}))
 	require.NoError(t, err, "an instance already SSO-only can still be edited")
-	v, err := h.svc.Update(asActor(t), patch(map[string]any{"only": false}))
+	v, err := h.svc.Update(identitytest.OwnDevice(asActor(t)), patch(map[string]any{"only": false}))
 	require.NoError(t, err)
 	assert.False(t, v.Only)
 }
@@ -540,17 +541,17 @@ func TestUpdate_TurningOnlyOn_SignsOutEveryoneButSSOSessionsAndInstanceOwners(t 
 	t.Parallel()
 	h := newHarness(t, true)
 
-	_, err := h.svc.Update(asActor(t), patch(map[string]any{"display_name": "Acme"}))
+	_, err := h.svc.Update(identitytest.OwnDevice(asActor(t)), patch(map[string]any{"display_name": "Acme"}))
 	require.NoError(t, err)
 	assert.Nil(t, h.repo.kept, "a save that leaves the switch off signs nobody out")
 
-	v, err := h.svc.Update(asActor(t), patch(map[string]any{"only": true}))
+	v, err := h.svc.Update(identitytest.OwnDevice(asActor(t)), patch(map[string]any{"only": true}))
 	require.NoError(t, err)
 	assert.True(t, v.Only)
 	assert.Equal(t, []string{"owner-1"}, h.repo.kept)
 
 	h.repo.kept = nil
-	_, err = h.svc.Update(asActor(t), patch(map[string]any{"display_name": "Acme SSO"}))
+	_, err = h.svc.Update(identitytest.OwnDevice(asActor(t)), patch(map[string]any{"display_name": "Acme SSO"}))
 	require.NoError(t, err)
 	assert.Nil(t, h.repo.kept, "a save while the switch is already on signs nobody out again")
 }
@@ -561,7 +562,7 @@ func TestUpdate_TurningOnlyOn_FailsWithoutSavingWhenTheOwnersCannotBeRead(t *tes
 	saved := h.repo.st
 	h.svc.cfg.InstanceOwners = func(context.Context) ([]string, error) { return nil, errors.New("disk gone") }
 
-	_, err := h.svc.Update(asActor(t), patch(map[string]any{"only": true}))
+	_, err := h.svc.Update(identitytest.OwnDevice(asActor(t)), patch(map[string]any{"only": true}))
 
 	require.Error(t, err)
 	assert.Equal(t, saved, h.repo.st)
@@ -572,7 +573,7 @@ func TestRemove_WorksWithoutALicense_SoALapsedKeyNeverTrapsAProvider(t *testing.
 	t.Parallel()
 	h := newHarness(t, false)
 
-	v, err := h.svc.Remove(asActor(t))
+	v, err := h.svc.Remove(identitytest.OwnDevice(asActor(t)))
 
 	require.NoError(t, err)
 	assert.False(t, v.Configured)

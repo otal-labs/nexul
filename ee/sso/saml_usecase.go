@@ -11,6 +11,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -85,7 +86,8 @@ func (s *Service) samlView(ctx context.Context, st SAMLSettings) (SAMLView, erro
 // off, and refuses it while an OpenID
 // Connect provider is saved, metadata that does not name a provider, a role nobody may join as, or SSO-only with no
 // Owner passkey to fall back on. The first save makes Nexul's key pair; a patch that changes nothing writes nothing.
-func (s *Service) UpdateSAML(ctx context.Context, p SAMLPatch) (SAMLView, error) {
+func (s *Service) UpdateSAML(own identity.OwnDevice, p SAMLPatch) (SAMLView, error) {
+	ctx := own.Context()
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return SAMLView{}, err
 	}
@@ -302,7 +304,8 @@ func (s *Service) checkMetadata(ctx context.Context, cur SAMLSettings, p SAMLPat
 
 // RemoveSAML deletes the SAML provider: the button goes, the other sign-in methods come back, and nobody's account
 // changes. It needs instance:write, and works without a key so a lapsed license never traps a provider in place.
-func (s *Service) RemoveSAML(ctx context.Context) (SAMLView, error) {
+func (s *Service) RemoveSAML(own identity.OwnDevice) (SAMLView, error) {
+	ctx := own.Context()
 	if err := s.require(ctx, permissions.InstanceWrite); err != nil {
 		return SAMLView{}, err
 	}
