@@ -1,6 +1,7 @@
 import { SCORECARD_RULE_LABEL, type Campaign, type ScorecardRule } from "@nexul/client-core/catalog";
 
 import { ActionSwitch } from "@/components/action/ActionSwitch";
+import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useFetchCampaigns, useSetCampaign } from "@/hooks/CampaignHooks";
 import { useFetchAssignablePlays } from "@/hooks/PlayHooks";
@@ -29,13 +30,15 @@ const campaignText = ({ enabled, failing, left_out }: Campaign) => {
 // Shown under the filters once they name a project and a rule.
 export const CatalogCampaign = ({ projectId, rule }: CatalogCampaignProps) => {
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
-  const { data: campaigns } = useFetchCampaigns(projectId);
+  const { data: campaigns, error } = useFetchCampaigns(projectId);
   const { data: plays = [] } = useFetchAssignablePlays(workspaceId, projectId);
   const set = useSetCampaign(projectId);
   const current: Campaign = campaigns?.find((c) => c.rule === rule) ?? { rule, play_id: "", play: "", enabled: false, failing: 0, left_out: 0 };
   const disabled = !campaigns || set.isPending;
   const unlisted = current.play_id !== "" && !plays.some((p) => p.id === current.play_id);
   const label = SCORECARD_RULE_LABEL[rule].toLowerCase();
+
+  if (error) return <ErrorDisplay error={error} title="Couldn't load the campaign." />;
 
   return (
     <section aria-label="Campaign" className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-border bg-card px-4 py-3">

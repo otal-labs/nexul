@@ -4,6 +4,7 @@ import { useState } from "react";
 import { pipelineOpen } from "@nexul/client-core/pipelines";
 
 import { ActionButton } from "@/components/action/ActionButton";
+import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { microheaderClass } from "@/components/Microheader";
 import { PipelineProgress } from "@/components/pipeline/PipelineProgress";
 import { StartPipelineDialog } from "@/components/pipeline/StartPipelineDialog";
@@ -22,17 +23,18 @@ export const TicketPipelineSection = ({ ticket }: TicketPipelineSectionProps) =>
   const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
   const canRead = useAreaAccess()?.("plays") ?? false;
   const { data: pipelines } = useFetchPipelines(workspaceId, canRead);
-  const { data: run } = useFetchPipelineRun(ticket.id);
+  const { data: run, error } = useFetchPipelineRun(ticket.id);
   const [picked, setPicked] = useState("");
   const startable = run !== undefined && !(run && pipelineOpen(run)) && !!pipelines?.length;
   const starting = pipelines?.find((p) => p.id === picked);
-  if (!run && !startable) return null;
+  if (!run && !startable && !error) return null;
 
   return (
     <section aria-labelledby="ticket-pipeline" className="space-y-2">
       <h2 id="ticket-pipeline" className={`${microheaderClass} px-2`}>
         Pipeline
       </h2>
+      {error && <ErrorDisplay error={error} title="Couldn't load the pipeline." />}
       {run && <PipelineProgress run={run} projectId={ticket.project_id} />}
       {startable && (
         <div className="px-2">

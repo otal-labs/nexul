@@ -31,7 +31,7 @@ export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
   const removeFoundIn = useRemoveFoundIn();
   const removeParent = useRemoveParent();
   const setSource = useSetTicketSource();
-  const { data: goal } = useFetchGoalRuns(ticketId, (links?.children.length ?? 0) > 0);
+  const { data: goal, error: goalError } = useFetchGoalRuns(ticketId, (links?.children.length ?? 0) > 0);
   const empty =
     links &&
     !ticket.doc_id &&
@@ -53,6 +53,7 @@ export const TicketLinksSection = ({ ticket }: TicketLinksSectionProps) => {
       </div>
       {isPending && <LoadingDisplay label="Loading linked tickets…" />}
       {error && <ErrorDisplay error={error} title="Couldn't load linked tickets." />}
+      {goalError && <ErrorDisplay error={goalError} title="Couldn't load the sub-tickets' runs." />}
       {empty && <p className="px-2 text-xs text-muted-foreground">No links yet.</p>}
       {links && <TicketMergeGroups ticket={ticket} links={links} />}
       {ticket.doc_id && (
