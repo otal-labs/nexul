@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -20,6 +21,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
+	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/runner"
 )
 
@@ -34,6 +36,7 @@ type runnerComputers struct {
 	handler atomic.Pointer[runner.Handler]
 	svc     atomic.Pointer[runner.Service]
 	turns   atomic.Pointer[agent.Service]
+	cases   atomic.Pointer[plays.Runner]
 	tokens  cloneTokens
 }
 
@@ -161,7 +164,28 @@ func (r *runnerComputers) HandleAccountClosed(ctx context.Context, ev eventbus.E
 			return err
 		}
 	}
+	if err := r.endCaseRuns(ctx, ev); err != nil {
+		return err
+	}
 	return s.HandleAccountClosed(ctx, ev)
+}
+
+// endCaseRuns ends the closed account's runs of play cases, which are no turns of a conversation (ADR 0410).
+func (r *runnerComputers) endCaseRuns(ctx context.Context, ev eventbus.Event) error {
+	var p struct {
+		AccountID string `json:"account_id"`
+	}
+	if err := json.Unmarshal(ev.Payload, &p); err != nil {
+		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
+	}
+	cases := r.cases.Load()
+	if cases == nil || p.AccountID == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, stopTurnsWithin)
+	defer cancel()
+	cases.EndCaseRunsOf(ctx, p.AccountID)
+	return nil
 }
 
 func (r *runnerComputers) DialComputer(ctx context.Context, computerID string) (net.Conn, error) {

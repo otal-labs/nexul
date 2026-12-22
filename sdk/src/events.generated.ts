@@ -192,6 +192,7 @@ export interface EventPayloads {
   "pipeline.run_updated": { "run_id": string; "ticket_id": string; "workspace_id": string; "name": string; "step": number; "state": "running" | "waiting" | "stopped" | "done" | "cancelled"; };
   "pipeline.sent_back": { "run_id": string; "ticket_id": string; "project_id": string; "workspace_id": string; "name": string; "step_name": string; "ticket": string; "by"?: string; "user_ids": string[]; };
   "play.attempts_changed": { "attempts_id": string; "ticket_id": string; "project_id": string; "workspace_id": string; "kept_trail_id": string; };
+  "play.case_changed": { "case_id": string; "play_id": string; "project_id": string; "workspace_id": string; };
   "play.created": { "play": { "id": string; "workspace_id": string; "label": string; "type": string; "description": string; "instructions": string; "enabled": boolean; "show_when_stage": null | string; "excluded_project_ids": string[]; "repository": "app" | "tests"; "needs": string[]; "toolset": "full" | "read_only" | "tickets_docs"; "writes_memories": boolean; "inputs": ({ "name": string; "type": "text" | "number" | "choice" | "boolean"; "required"?: boolean; "default"?: string; "options"?: string[]; })[]; "builtin_key": string; "created_by": string; "created_at": string; "updated_at": string; }; };
   "play.deleted": { "id": string; "label": string; "workspace_id": string; };
   "play.goal_updated": { "goal_id": string; "project_id": string; "workspace_id": string; };
@@ -511,6 +512,7 @@ export const TOPICS: Topic[] = [
   "pipeline.run_updated",
   "pipeline.sent_back",
   "play.attempts_changed",
+  "play.case_changed",
   "play.created",
   "play.deleted",
   "play.goal_updated",
@@ -828,6 +830,7 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "pipeline.run_updated": {"run_id":"fixture-run_id","ticket_id":"fixture-ticket_id","workspace_id":"fixture-workspace_id","name":"fixture-name","step":1,"state":"running"},
   "pipeline.sent_back": {"run_id":"fixture-run_id","ticket_id":"fixture-ticket_id","project_id":"fixture-project_id","workspace_id":"fixture-workspace_id","name":"fixture-name","step_name":"fixture-step_name","ticket":"fixture-ticket","by":"fixture-by","user_ids":["fixture-user_ids"]},
   "play.attempts_changed": {"attempts_id":"fixture-attempts_id","ticket_id":"fixture-ticket_id","project_id":"fixture-project_id","workspace_id":"fixture-workspace_id","kept_trail_id":"fixture-kept_trail_id"},
+  "play.case_changed": {"case_id":"fixture-case_id","play_id":"fixture-play_id","project_id":"fixture-project_id","workspace_id":"fixture-workspace_id"},
   "play.created": {"play":{"id":"fixture-id","workspace_id":"fixture-workspace_id","label":"fixture-label","type":"fixture-type","description":"fixture-description","instructions":"fixture-instructions","enabled":false,"show_when_stage":"fixture-show_when_stage","excluded_project_ids":["fixture-excluded_project_ids"],"repository":"app","needs":["fixture-needs"],"toolset":"full","writes_memories":false,"inputs":[{"name":"fixture-name","type":"text","required":false,"default":"fixture-default","options":["fixture-options"]}],"builtin_key":"fixture-builtin_key","created_by":"fixture-created_by","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}},
   "play.deleted": {"id":"fixture-id","label":"fixture-label","workspace_id":"fixture-workspace_id"},
   "play.goal_updated": {"goal_id":"fixture-goal_id","project_id":"fixture-project_id","workspace_id":"fixture-workspace_id"},

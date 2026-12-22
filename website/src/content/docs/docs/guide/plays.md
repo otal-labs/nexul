@@ -441,13 +441,31 @@ A play keeps the last ten versions of its instructions, and **History**, in the 
 
 A run's details say **Ran with version 7** and open the history on that version, so you can see the instructions the agent was given. Once ten newer versions have pushed it out, the line reads **Version 7 is no longer kept**. Runs from before history was kept show no version.
 
+## Evals
+
+After you change a play's instructions, a case shows whether the new text still does what the old one did. A case is a run you saved: a copy of its ticket, and a test command that says whether a run on it did the work.
+
+**Save one.** Open an ended run on a ticket and pick **Save as a case**. Give the test command, such as `npm ci && npm test`, and, if you can, the commit the work started from: without it a run starts from the branch your checkout is on, where the work may be done already. The case keeps the ticket's title and text as they are now, with tokens masked, so editing or deleting the ticket changes nothing. It also keeps the run's own instructions and inputs. Everyone who sees the case reads the test command, so keep secrets out of it.
+
+**Run it.** A ticket play's settings on the **Agent** page list its cases. **Run…** compares the current version with an older one, or runs the current one alone. Before you press it says how many agent runs it starts, one or two, and shows what they are given beside the play's own text: the ticket, the instructions the saved run got and who gave them, its inputs, the memories it is told to read, the commit it starts from and the test command. If any of that changes before you press, nothing starts and you read it again.
+
+The runs go one after the other to the first of your own computers that is ready, never one shared with you, and spend your tokens. Both start from the same commit: the case's own, or the one your project folder is on as you press. Uncommitted changes stay out. That computer needs **Commands** switched on and T3 Code's newer orchestrator, which runs each case in a fresh worktree. If something is missing, or the play is switched off or excluded from the project, no agent starts.
+
+**Read the result.** Each run ends with the test command, in the run's own worktree. Exit code 0 is **Passed**, any other is **Failed**, and the two versions stand side by side. Only you see the output of your runs, since it comes from your computer; everyone else sees the result. **No result** means there was no exit code to read: the agent failed or asked a question, the command was not found, or it took over 15 minutes. An agent gets an hour. One run says little when runs vary: a pass can be luck, and Nexul never repeats a run by itself.
+
+A run of a case is not a run of the play. It has no trail, posts nothing on the ticket and leaves the play's figures alone, and its Nexul token only reads. The last words of its instructions tell it not to push, open a pull request or write to anyone, but it has a shell on your computer as every run does, so they are not a lock. Its worktree stays in T3 Code until you delete it there.
+
+**Stop** ends a run, for whoever started it or anyone with `plays:write`. A run reads **Stopping** until T3 Code says its agent is over, also after Nexul restarted; while a computer can't be reached it stays that way, and the case starts nothing else. Nexul tries again when the computer is back.
+
+**Archive** puts a case away and **Show archived cases** brings it back. **Delete** removes it with its copy of the ticket and its results, and stops a run that is going. A play keeps 50 live cases, a case its newest 20 runs, and a case archived over a year ago goes when someone saves the next one. Nothing runs a case but a person's press in the web app: no schedule, no edit and no agent. Agents read a play's cases and results with `play_list` and its id, and with `case_id` the output of your own runs. The phone doesn't show cases.
+
 ## Who can do what
 
 | Permission | Lets you |
 |---|---|
 | `plays:read` | see plays: the plays on the **Agent** page, their buttons, and their runs |
-| `plays:run` | press the plays you can see, and assign them to tickets |
-| `plays:write` | create and edit plays, set who may see and run each one, stop anyone's run |
+| `plays:run` | press the plays you can see, assign them to tickets, and run their [cases](#evals) |
+| `plays:write` | create and edit plays, set who may see and run each one, stop anyone's run, save, archive and delete cases |
 | `plays:delete` | delete plays |
 | `autoplays:read` | see a play's auto plays |
 | `autoplays:write` | add, change, and switch auto plays |

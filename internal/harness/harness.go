@@ -280,6 +280,8 @@ type Target struct {
 	OfUntil <-chan struct{}
 	// Worktree creates a new thread in a fresh git worktree of the project rather than in its folder.
 	Worktree bool
+	// BaseRef is the commit or branch such a worktree starts from; empty is the branch the project's folder is on.
+	BaseRef string
 	// Since is a TurnResult.Marker: Watch follows from the first turn after it, so a catch-up misses none; empty follows the newest.
 	Since string
 	// KeepSession makes StartTurn fail with ErrSessionGone instead of starting a new session when SessionID is gone.
@@ -346,6 +348,11 @@ type SessionWatcher interface {
 type SessionLister interface {
 	// ListSessions reads every session as it stands now, and holds nothing.
 	ListSessions(ctx context.Context, s Session) ([]SessionUpdate, error)
+}
+
+// FolderTeller is a Client that can say which folder a session works in, "" for one in its project's own folder.
+type FolderTeller interface {
+	SessionFolder(ctx context.Context, t Target) (string, error)
 }
 
 // Snapshot is one cumulative reply, re-emitted per MessageID until Streaming goes false.

@@ -422,6 +422,7 @@ var routeArgs = map[string]string{
 	"/api/permissions/explain":                       "?resource_type=project&resource_id=project-general",
 	"/api/plays/attempts":                            "?ticket_id={tickets}",
 	"/api/plays/goals/{goalID}":                      "/api/plays/goals/{tickets}",
+	"/api/plays/cases":                               "?play_id={plays}",
 	"/api/plays/latest-choices":                      "?play_id={plays}&project_id=project-general",
 	"/api/plays/pipeline-runs":                       "?ticket_id={tickets}",
 	"/api/plays/queue":                               "?target_type=ticket&target_id={tickets}",

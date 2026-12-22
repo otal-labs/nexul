@@ -1735,6 +1735,53 @@ type PlayBreaker struct {
 	ResetAt     int64
 }
 
+type PlayCase struct {
+	ID                 string
+	PlayID             string
+	ProjectID          string
+	TicketID           string
+	TrailID            string
+	TicketKey          string
+	Title              string
+	Body               string
+	Stranger           int64
+	CustomInstructions string
+	ToldBy             string
+	Inputs             string
+	CheckCommand       string
+	BaseCommit         string
+	CreatedBy          string
+	CreatedAt          int64
+	ArchivedAt         sql.NullInt64
+}
+
+type PlayCaseRun struct {
+	ID          string
+	CaseID      string
+	Version     int64
+	PersonID    string
+	Computer    string
+	StartedFrom string
+	Model       string
+	State       string
+	ExitCode    sql.NullInt64
+	Error       string
+	Output      string
+	CreatedAt   int64
+	StartedAt   sql.NullInt64
+	EndedAt     sql.NullInt64
+}
+
+type PlayCaseTurn struct {
+	RunID      string
+	CaseID     string
+	PersonID   string
+	ComputerID string
+	SessionID  string
+	TurnID     string
+	OpenedAt   int64
+}
+
 type PlayChange struct {
 	ID        string
 	PlayID    string

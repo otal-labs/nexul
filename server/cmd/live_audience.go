@@ -270,6 +270,7 @@ var liveRules = map[string]liveRule{
 	plays.TopicPipelineGateWaiting:       pipelineRunFrame,
 	plays.TopicPipelineSentBack:          pipelineRunFrame,
 	plays.TopicAttemptsChanged:           attemptsFrame,
+	plays.TopicCaseChanged:               caseFrame,
 	plays.TopicSweepStarted:              sweepFrame,
 	plays.TopicSweepFinished:             sweepFrame,
 	plays.TopicCapsUpdated:               autoPlayFrame,
@@ -1006,6 +1007,12 @@ var pipelineRunFrame = prepared(func(a liveAudience, p plays.PipelineRunEvent) l
 // attemptsFrame reaches whoever reads the ticket.
 var attemptsFrame = prepared(func(a liveAudience, p plays.AttemptsChangedEvent) liveCheck {
 	return playRunTarget(a, plays.TargetTicket, p.TicketID)
+})
+
+// caseFrame reaches whoever can see the play and reads the tickets of the case's project.
+var caseFrame = perPerson(func(ctx context.Context, a liveAudience, p plays.CaseChangedEvent) bool {
+	return a.access.HasPermission(ctx, actorID(ctx), p.WorkspaceID, permissions.PlaysRead, "play", p.PlayID) &&
+		a.access.RequireProject(ctx, p.ProjectID, permissions.TicketsRead) == nil
 })
 
 // playRunTarget is the check that a person reads what a run is on: a doc, an interview's project, a stack, or a ticket.

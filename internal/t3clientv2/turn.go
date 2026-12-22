@@ -560,9 +560,11 @@ func (t *turn) create(ctx context.Context, title string, prompts harness.TurnPro
 	selection := modelSelection{InstanceID: t.target.Provider, Model: model, Options: t.target.ModelOptions}
 	var notes []harness.Update
 	if t.target.Worktree {
-		base, err := t.worktreeBase(ctx)
-		if err != nil {
-			return nil, err
+		base := t.target.BaseRef
+		if base == "" {
+			if base, err = t.worktreeBase(ctx); err != nil {
+				return nil, err
+			}
 		}
 		if base != "" {
 			return t.launch(ctx, title, base, selection, prompts)

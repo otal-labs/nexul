@@ -310,6 +310,10 @@ DELETE /api/plays/attempts/{attemptsID}/kept live play.attempts_changed
 PUT /api/plays/attempts/{attemptsID}/kept live play.attempts_changed
 POST /api/plays/breakers/{breakerID}/reset live auto_play.breaker_reset
 PATCH /api/plays/caps live auto_play.caps_updated
+POST /api/plays/case-runs/{runID}/stop live play.case_changed
+DELETE /api/plays/cases/{caseID} live play.case_changed
+PATCH /api/plays/cases/{caseID} live play.case_changed
+POST /api/plays/cases/{caseID}/runs live play.case_changed
 POST /api/plays/decisions-check live play.run
 POST /api/plays/dry-run silent a check: it answers whether the values work and saves nothing
 PUT /api/plays/goal-opt-in live play.goal_updated
@@ -328,6 +332,7 @@ POST /api/plays/queue live play.queued
 POST /api/plays/queue/{itemID}/cancel live play.queue_updated
 PATCH /api/plays/runs/{trailID} live play.run
 POST /api/plays/runs/{trailID}/answer live play.run
+POST /api/plays/runs/{trailID}/case live play.case_changed
 POST /api/plays/runs/{trailID}/continue live play.run
 POST /api/plays/runs/{trailID}/steer live play.run
 POST /api/plays/runs/{trailID}/stop live play.run

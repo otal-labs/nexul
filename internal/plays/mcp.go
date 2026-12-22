@@ -33,6 +33,8 @@ type playResult struct {
 	Runs *RunHealth `json:"runs,omitempty"`
 	// RunStats is set for one play read by id: how the runs the caller can see went over 7 and 30 days.
 	RunStats *RunStats `json:"run_stats,omitempty"`
+	// Cases are the play's newest saved cases with their last results, set with RunStats (ADR 0410).
+	Cases []Case `json:"cases,omitzero"`
 	// AutoPlays is left out for a caller without autoplays:read, and on a list filtered by type.
 	AutoPlays []autoPlayResult `json:"auto_plays,omitzero"`
 	// Warnings carries what an update applied but may have broken, such as automations calling an old label.
@@ -64,6 +66,7 @@ type playListIn struct {
 	ProjectID   string `json:"project_id,omitempty" jsonschema:"With type: the target's project id."`
 	Stage       Stage  `json:"stage,omitempty" jsonschema:"With type ticket: the ticket's board stage (backlog, progress, review, testing, or done)."`
 	mcptool.PageArgs
+	CaseID string `json:"case_id,omitempty" jsonschema:"With id: this case alone, with your runs' test output."`
 }
 
 type playCreateIn struct {
@@ -122,7 +125,7 @@ func MCPTools(s *Service) []mcptool.Tool {
 				"lists every play with its run health, and a caller with autoplays:read also gets each play's auto_plays: moment, "+
 				"conditions, priority, once_within_minutes, run_on, and enabled switch. With type (and "+
 				"project_id, plus stage for ticket plays) it lists only the plays the caller may run on that target, "+
-				"which is what to check before play_run. With id: that one play with run_stats; version reads an older one.",
+				"which is what to check before play_run. With id: that one play with run_stats and saved test cases; version reads an older one.",
 			mcptool.Hints{ReadOnly: true, Local: true},
 			func(ctx context.Context, in playListIn) (any, error) {
 				if in.ID != "" {
@@ -224,6 +227,11 @@ func getPlay(ctx context.Context, s *Service, in playListIn) (any, error) {
 	}
 	res := toPlayResult(p)
 	res.Versions, res.Changes, res.RunStats = h.Versions, h.Changes[:min(len(h.Changes), playListChanges)], &stats
+	if s.runner != nil && s.runner.cases != nil {
+		if res.Cases, err = s.runner.casesForAgent(ctx, p.ID, in.CaseID); err != nil {
+			return nil, err
+		}
+	}
 	if in.Version != 0 {
 		v, err := s.Version(ctx, p.ID, in.Version)
 		if err != nil {

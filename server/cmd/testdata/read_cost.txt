@@ -87,6 +87,8 @@ GET /api/pairing/sessions 0 1 # answers the caller's computers
 GET /api/people/{userID}/avatar answers 404 # no picture uploaded
 GET /api/permissions/users 0 2 # answers every account
 GET /api/plays/attempts 0 3 # answers one ticket's newest presses, a fixed number, each with its queued items and runs
+GET /api/plays/cases 0 2 # reads the workspace's projects to find the ones the caller sees
+GET /api/plays/cases/{caseID} 0 1 # reads the project's memories to name the ones the agent is told to read
 GET /api/plays/goals/{goalID} 0 4 # reads the goal's own labels, pull requests and open blockers without answering them
 GET /api/plays/pipeline-runs 0 3 # reads the ticket's labels, pull requests and open blockers without answering them
 GET /api/plays/pipelines 0 3 # answers the workspace's pipelines, 100 at most; reads the workspace's plays to name their steps

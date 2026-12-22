@@ -31,6 +31,7 @@ type Client struct {
 	AnswerSecretFn     func(ctx context.Context, t harness.Target, requestID, secret string) error
 	SettleFn           func(ctx context.Context, t harness.Target) error
 	SteerFn            func(ctx context.Context, t harness.Target) error
+	SessionFolderFn    func(ctx context.Context, t harness.Target) (string, error)
 	// OpenGuestFn makes a run's own provider instance; unset, the computer cannot, as an older orchestrator.
 	OpenGuestFn  func(ctx context.Context, s harness.Session, base, mcpURL, token, label string) (string, error)
 	CloseGuestFn func(ctx context.Context, s harness.Session, instanceID string) error
@@ -62,6 +63,14 @@ func (c *Client) CloseGuest(ctx context.Context, s harness.Session, instanceID s
 		return nil
 	}
 	return c.CloseGuestFn(ctx, s, instanceID)
+}
+
+// SessionFolder is SessionFolderFn's answer, "" when unset.
+func (c *Client) SessionFolder(ctx context.Context, t harness.Target) (string, error) {
+	if c.SessionFolderFn == nil {
+		return "", nil
+	}
+	return c.SessionFolderFn(ctx, t)
 }
 
 func (c *Client) Pair(ctx context.Context, serverURL, secret string) (harness.PairResult, error) {
