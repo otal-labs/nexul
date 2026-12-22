@@ -1343,6 +1343,29 @@ func (s *Service) PageDeploys(ctx context.Context, f DeployFilter, w paging.Wind
 	return ds, total, nil
 }
 
+// ReadableIDs is which of the deploys ids names the caller may read, as a deploy list decides it, in one read.
+func (s *Service) ReadableIDs(ctx context.Context, ids []string) (map[string]bool, error) {
+	out := make(map[string]bool, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	scope, err := s.deployScope(ctx, "", "")
+	if permissions.Refused(err) {
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	ds, _, err := s.repo.Page(ctx, DeployFilter{IDs: ids}, scope, paging.Window{Limit: len(ids)})
+	if err != nil {
+		return nil, fmt.Errorf("list deploys: %w", err)
+	}
+	for _, d := range ds {
+		out[d.ID] = true
+	}
+	return out, nil
+}
+
 // deployScope is what a deploy list may show: one readable stack's whole history, or across stacks what the caller
 // reads where each stack lives (ADR 0087), in one workspace when named; the instance's own stacks belong to none.
 func (s *Service) deployScope(ctx context.Context, stackID, workspaceID string) (DeployScope, error) {

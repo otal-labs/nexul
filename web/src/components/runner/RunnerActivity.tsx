@@ -3,6 +3,7 @@ import { JobName } from "@/components/runner/JobName";
 import { RunnerManagerTag } from "@/components/runner/RunnerManagerTag";
 import { RunnerStatusDot } from "@/components/runner/RunnerStatusDot";
 import type { Runner } from "@/models/Runner";
+import { jobName } from "@/utils/RunnerFleetUtility";
 import { formatRelativeTime } from "@/utils/TimeUtility";
 
 interface RunnerActivityProps {
@@ -15,7 +16,7 @@ export const RunnerActivity = ({ runner }: RunnerActivityProps) => {
   return (
     <span className="@container/doing flex min-w-0 items-baseline justify-end gap-1 text-row tabular-nums">
       {job && <span aria-hidden className="mr-1 size-2 shrink-0 self-center animate-[status-pulse_2.4s_ease-standard_infinite] rounded-full bg-info" />}
-      {job && <JobName name={job.service || job.kind} />}
+      {job && <JobName name={jobName(job)} />}
       {job && <JobMeta at={job.started_at} by={job.triggered_by} />}
       {!job && (
         <span className="mr-1 flex self-center">

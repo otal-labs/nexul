@@ -80,6 +80,9 @@ func (r *DeploysRepo) List(ctx context.Context) ([]*deploy.Deploy, error) {
 // Page reads one window of the deploys f and scope keep, newest first, and how many they keep in all.
 func (r *DeploysRepo) Page(ctx context.Context, f deploy.DeployFilter, scope deploy.DeployScope, w paging.Window) ([]*deploy.Deploy, int, error) {
 	q := pageQuery{from: "deploys d LEFT JOIN stacks s ON s.id = d.stack_id", id: "d.id", order: "d.created_at DESC, d.id DESC"}
+	if len(f.IDs) > 0 {
+		q.where("d.id IN (SELECT value FROM json_each(?))", idsJSON(f.IDs))
+	}
 	if f.StackID != "" {
 		q.where("d.stack_id = ?", f.StackID)
 	}

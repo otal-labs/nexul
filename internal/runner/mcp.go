@@ -99,6 +99,8 @@ type jobResult struct {
 	// RequestedAt is when a queued job began to wait; StartedAt is when a runner took a running job.
 	RequestedAt *time.Time `json:"requested_at,omitempty"`
 	StartedAt   *time.Time `json:"started_at,omitempty"`
+	// OtherStack is a job of a stack whose deploys the caller may not read, so the rest is left out.
+	OtherStack bool `json:"other_stack,omitempty"`
 }
 
 // machineList pages the machines; the queue and any runner not yet tied to a machine ride along unpaged.
@@ -152,7 +154,7 @@ func machineListTool(s *Service) mcptool.Tool {
 			}
 			jobs := make([]jobResult, 0, len(queue))
 			for _, q := range queue {
-				jobs = append(jobs, jobResult{ID: q.ID, Kind: q.Kind, Stack: q.Service, Machine: q.Target, TriggeredBy: q.TriggeredBy, RequestedAt: timePtr(q.RequestedAt)})
+				jobs = append(jobs, jobResult{ID: q.ID, Kind: q.Kind, Stack: q.Service, Machine: q.Target, TriggeredBy: q.TriggeredBy, RequestedAt: timePtr(q.RequestedAt), OtherStack: q.OtherStack})
 			}
 			return machineList{
 				Page: mcptool.Paginate(results, in.PageArgs), UnassignedRunners: unassigned,
@@ -249,7 +251,7 @@ func toRunnerResult(r RunnerView) runnerResult {
 		out.Managers = []ManagerState{}
 	}
 	if j := r.RunningJob; j != nil {
-		out.RunningJob = &jobResult{ID: j.ID, Kind: j.Kind, Stack: j.Service, TriggeredBy: j.TriggeredBy, StartedAt: timePtr(j.StartedAt)}
+		out.RunningJob = &jobResult{ID: j.ID, Kind: j.Kind, Stack: j.Service, TriggeredBy: j.TriggeredBy, StartedAt: timePtr(j.StartedAt), OtherStack: j.OtherStack}
 	}
 	return out
 }

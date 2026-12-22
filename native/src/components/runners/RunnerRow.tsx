@@ -12,7 +12,9 @@ interface RunnerRowProps {
 const doing = (runner: Runner) => {
   if (!runner.connected) return "offline";
   if (!runner.running_job) return "idle";
-  return runner.running_job.service ? `${runner.running_job.kind} · ${runner.running_job.service}` : runner.running_job.kind;
+  const { kind, service, other_stack: otherStack } = runner.running_job;
+  const whose = otherStack ? "another stack" : service;
+  return whose ? `${kind} · ${whose}` : kind;
 };
 
 // An offline runner keeps full-contrast text and loses its tile's fill for a dashed edge, so it reads unplugged, not faded.

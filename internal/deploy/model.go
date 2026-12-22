@@ -45,6 +45,8 @@ const defaultStackRoot = "/data/nexul"
 // DeployFilter narrows a deploy list to one stack (by id or by name), one status, one workspace's projects, or a mix;
 // an empty field narrows nothing.
 type DeployFilter struct {
+	// IDs keeps only these deploys; empty keeps all.
+	IDs         []string
 	StackID     string
 	Service     string
 	Status      Status

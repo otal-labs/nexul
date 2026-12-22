@@ -26,6 +26,9 @@ export const groupFleet = (machines: Machine[], runners: Runner[], codes: OpenEn
 
 export type QueueReason = "no runner online" | "all runners busy" | "next in line";
 
+// What a job is called where it runs or waits: its stack, unless the viewer may not read that stack's deploys.
+export const jobName = (job: Pick<QueuedJob, "service" | "kind" | "other_stack">): string => (job.other_stack ? "another stack" : job.service || job.kind);
+
 // Why a job waits, read from the runners already on the page: a job for no machine in particular fits any runner.
 export const queueReason = (job: Pick<QueuedJob, "target">, runners: Runner[]): QueueReason => {
   const pool = runners.filter((r) => r.connected && (!job.target || r.machine === job.target));
