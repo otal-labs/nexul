@@ -84,6 +84,18 @@ type Options struct {
 	RunnerOnePasswordToken string
 }
 
+// parse reads a command's flags, and refuses an argument that is none of them.
+func (h *Host) parse(fs *flag.FlagSet, args []string) error {
+	fs.SetOutput(h.Out)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
+	}
+	return nil
+}
+
 func (h *Host) runInstall(ctx context.Context, args []string) error {
 	if len(args) > 0 && (args[0] == kindRunner || args[0] == kindAutomations) {
 		return h.runInstallHost(ctx, args[0], args[1:])
@@ -95,7 +107,6 @@ func (h *Host) runInstall(ctx context.Context, args []string) error {
 		args = args[1:]
 	}
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
-	fs.SetOutput(h.Out)
 	var o Options
 	var tokenFile string
 	fs.StringVar(&o.Dir, "dir", "", "install directory (default "+h.defaultDir()+")")
@@ -104,11 +115,8 @@ func (h *Host) runInstall(ctx context.Context, args []string) error {
 	fs.BoolVar(&o.Yes, "yes", false, "accept the defaults without asking")
 	fs.BoolVar(&o.Yes, "y", false, "shorthand for --yes")
 	fs.StringVar(&tokenFile, "1password-token-file", "", "a file holding a 1Password service account token for the server")
-	if err := fs.Parse(args); err != nil {
+	if err := h.parse(fs, args); err != nil {
 		return err
-	}
-	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	if tokenFile != "" {
 		token, err := readTokenFile(tokenFile)
@@ -447,18 +455,11 @@ func (h *Host) keepBundled(ctx context.Context, existing *Unit, o Options) (stri
 
 // waitCode reads an enrollment code file the server writes at boot, giving it the health timeout to appear.
 func (h *Host) waitCode(ctx context.Context, path string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, h.HealthTimeout)
-	defer cancel()
-	for {
-		if code := readCode(path); code != "" {
-			return code, nil
-		}
-		select {
-		case <-ctx.Done():
-			return "", fmt.Errorf("the server wrote no enrollment code to %s", path)
-		case <-time.After(h.PollInterval):
-		}
+	code := ""
+	if !h.until(ctx, func(context.Context) bool { code = readCode(path); return code != "" }) {
+		return "", fmt.Errorf("the server wrote no enrollment code to %s", path)
 	}
+	return code, nil
 }
 
 // readCode returns the code in a file the server writes, or "" while there is none.

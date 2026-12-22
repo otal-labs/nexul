@@ -66,42 +66,13 @@ func (h *Host) SetServerToken(ctx context.Context, token string) error {
 	if prev == nil || u == nil {
 		return errNoServer
 	}
-	if token == "" && !holdsToken(prev.Env) && !holdsToken(u.Env) && !u.Pending {
-		h.printf("The server has no 1Password token.\n")
-		return nil
+	if _, held := prev.Env[opTokenEnv]; held || token != "" {
+		if err := writeEnvFile(filepath.Join(prev.Dir, ".env"), withToken(prev.Env, opTokenEnv, token)); err != nil {
+			return err
+		}
+		u.Pending = true // a removal counts too when only the settings held the token
 	}
-	prev.Env = withToken(prev.Env, token)
-	u.Env = withToken(u.Env, token)
-	if err := writeEnvFile(filepath.Join(prev.Dir, ".env"), prev.Env); err != nil {
-		return err
-	}
-	if err := h.apply(ctx, *u); err != nil {
-		return err
-	}
-	if token == "" {
-		h.printf("Removed the 1Password token from the server and restarted it.\n")
-		return nil
-	}
-	h.printf("Stored the 1Password token for the server and restarted it.\n")
-	return nil
-}
-
-func holdsToken(env map[string]string) bool {
-	_, ok := env[opTokenEnv]
-	return ok
-}
-
-// withToken is env with the token set, or without it when token is empty.
-func withToken(env map[string]string, token string) map[string]string {
-	if env == nil {
-		env = map[string]string{}
-	}
-	if token == "" {
-		delete(env, opTokenEnv)
-		return env
-	}
-	env[opTokenEnv] = token
-	return env
+	return h.setUnitToken(ctx, u, opTokenEnv, "the server", token)
 }
 
 // runServerRestore is `nexul server restore <backup file>`: the installed server checks the file and stages it, then

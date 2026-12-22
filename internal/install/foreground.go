@@ -76,12 +76,8 @@ func (h *Host) foregroundInstall() (person, *Unit, error) {
 
 func (h *Host) runRunComputer(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("run computer", flag.ContinueOnError)
-	fs.SetOutput(h.Out)
-	if err := fs.Parse(args); err != nil {
+	if err := h.parse(fs, args); err != nil {
 		return err
-	}
-	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	return h.RunComputer(ctx)
 }
@@ -223,18 +219,10 @@ func (h *Host) stopForeground(ctx context.Context, dir string) error {
 	if err := stopSupervisor(pid); err != nil {
 		return fmt.Errorf("stop the supervisor, pid %d: %w", pid, err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, h.HealthTimeout)
-	defer cancel()
-	for {
-		if _, running := supervisorPID(dir); !running {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("the supervisor, pid %d, did not stop", pid)
-		case <-time.After(h.PollInterval):
-		}
+	if !h.until(ctx, func(context.Context) bool { _, running := supervisorPID(dir); return !running }) {
+		return fmt.Errorf("the supervisor, pid %d, did not stop", pid)
 	}
+	return nil
 }
 
 // foregroundStarted prints, once, how to start the supervisor again: nothing starts it at boot.

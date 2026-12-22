@@ -190,13 +190,7 @@ func launchdPlist(label string, u Unit, logPath string) string {
 	}
 	slices.Sort(keys)
 	var b strings.Builder
-	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-`)
-	fmt.Fprintf(&b, "  <key>Label</key>\n  <string>%s</string>\n", xmlText(label))
-	fmt.Fprintf(&b, "  <key>ProgramArguments</key>\n  <array>\n    <string>%s</string>\n  </array>\n", xmlText(u.Exec))
+	plistHead(&b, label, u.Exec)
 	b.WriteString("  <key>EnvironmentVariables</key>\n  <dict>\n")
 	for _, k := range keys {
 		fmt.Fprintf(&b, "    <key>%s</key>\n    <string>%s</string>\n", xmlText(k), xmlText(env[k]))
@@ -217,6 +211,20 @@ func launchdPlist(label string, u Unit, logPath string) string {
 	fmt.Fprintf(&b, "  <key>StandardErrorPath</key>\n  <string>%s</string>\n", xmlText(logPath))
 	b.WriteString("</dict>\n</plist>\n")
 	return b.String()
+}
+
+// plistHead begins a job's property list: its label and the command it runs.
+func plistHead(b *strings.Builder, label string, command ...string) {
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+`)
+	fmt.Fprintf(b, "  <key>Label</key>\n  <string>%s</string>\n  <key>ProgramArguments</key>\n  <array>\n", xmlText(label))
+	for _, arg := range command {
+		fmt.Fprintf(b, "    <string>%s</string>\n", xmlText(arg))
+	}
+	b.WriteString("  </array>\n")
 }
 
 func xmlText(s string) string {
@@ -263,15 +271,7 @@ func (s scm) remove(ctx context.Context, u Unit) error {
 // stop asks the service to stop and waits until it has, because sc.exe returns while it is still stopping.
 func (s scm) stop(ctx context.Context, u Unit) {
 	_, _ = s.h.Exec.Run(ctx, "sc.exe", "stop", u.Name) //nolint:errcheck // fails when it is already stopped
-	ctx, cancel := context.WithTimeout(ctx, s.h.HealthTimeout)
-	defer cancel()
-	for s.state(ctx, u) != "stopped" {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(s.h.PollInterval):
-		}
-	}
+	s.h.until(ctx, func(ctx context.Context) bool { return s.state(ctx, u) == "stopped" })
 }
 
 func (s scm) state(ctx context.Context, u Unit) string {

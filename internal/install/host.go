@@ -264,6 +264,20 @@ func (h *Host) PublicIP() string {
 	return addr.IP.String()
 }
 
+// until asks done, at once and then every poll interval, until it is true or the health timeout is over.
+func (h *Host) until(ctx context.Context, done func(ctx context.Context) bool) bool {
+	ctx, cancel := context.WithTimeout(ctx, h.HealthTimeout)
+	defer cancel()
+	for !done(ctx) {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(h.PollInterval):
+		}
+	}
+	return true
+}
+
 func portFree(port int) bool {
 	l, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 	if err != nil {

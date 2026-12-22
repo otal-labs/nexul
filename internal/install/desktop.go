@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // dockerDesktopHelp is the whole Windows Docker story: the installer points at Docker Desktop rather than
@@ -87,18 +86,11 @@ func (h *Host) startColimaService(ctx context.Context, brew string) error {
 
 // waitDocker polls until the Docker daemon answers; an engine VM takes a minute or more to boot.
 func (h *Host) waitDocker(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, h.HealthTimeout)
-	defer cancel()
-	for {
-		if _, err := h.Exec.Run(ctx, "docker", "info"); err == nil {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return errors.New("docker did not start; start it by hand, then run nexul install again")
-		case <-time.After(h.PollInterval):
-		}
+	up := func(ctx context.Context) bool { _, err := h.Exec.Run(ctx, "docker", "info"); return err == nil }
+	if !h.until(ctx, up) {
+		return errors.New("docker did not start; start it by hand, then run nexul install again")
 	}
+	return nil
 }
 
 // ensureBrew finds Homebrew, installing it when missing. Its installer asks for the user's password, so it

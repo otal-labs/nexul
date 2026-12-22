@@ -62,7 +62,6 @@ type person struct {
 
 func (h *Host) runInstallComputer(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("install computer", flag.ContinueOnError)
-	fs.SetOutput(h.Out)
 	var o ComputerOptions
 	fs.StringVar(&o.Token, "token", "", "the token Add a computer's command carries")
 	fs.StringVar(&o.Version, "version", "", "release to install (default: this binary's version)")
@@ -72,11 +71,8 @@ func (h *Host) runInstallComputer(ctx context.Context, args []string) error {
 	fs.BoolVar(&o.NoShell, "no-shell", false, "install with commands from Nexul turned off (nexul shell on turns them on)")
 	fs.Bool("yes", false, "accepted for scripts; this install never asks")
 	fs.Bool("y", false, "shorthand for --yes")
-	if err := fs.Parse(args); err != nil {
+	if err := h.parse(fs, args); err != nil {
 		return err
-	}
-	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	return h.InstallComputer(ctx, o)
 }
@@ -651,17 +647,7 @@ func cleanupPathUnit(request string) string {
 // changes; the removal itself checks that a request is there.
 func cleanupPlist(exe, name, requests string) string {
 	var b strings.Builder
-	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-`)
-	fmt.Fprintf(&b, "  <key>Label</key>\n  <string>io.nexul.%s</string>\n", cleanupUnit)
-	b.WriteString("  <key>ProgramArguments</key>\n  <array>\n")
-	for _, arg := range []string{exe, "uninstall", "computer", "--cleanup-for", name} {
-		fmt.Fprintf(&b, "    <string>%s</string>\n", xmlText(arg))
-	}
-	b.WriteString("  </array>\n")
+	plistHead(&b, "io.nexul."+cleanupUnit, exe, "uninstall", "computer", "--cleanup-for", name)
 	fmt.Fprintf(&b, "  <key>WatchPaths</key>\n  <array>\n    <string>%s</string>\n  </array>\n", xmlText(requests))
 	b.WriteString("</dict>\n</plist>\n")
 	return b.String()
@@ -682,15 +668,11 @@ func cleanupServiceUnit(exe, name string) string {
 
 func (h *Host) runUninstallComputer(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("uninstall computer", flag.ContinueOnError)
-	fs.SetOutput(h.Out)
 	detach := fs.Bool("detach", false, "ask for the removal and return at once, as a removed runner does")
 	cleanupFor := fs.String("cleanup-for", "", "the removal the cleanup service runs as root for this person")
 	yes := fs.Bool("yes", false, "do not ask for confirmation")
-	if err := fs.Parse(args); err != nil {
+	if err := h.parse(fs, args); err != nil {
 		return err
-	}
-	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	if *cleanupFor != "" {
 		return h.cleanUpComputer(ctx, *cleanupFor)

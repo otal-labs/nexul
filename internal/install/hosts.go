@@ -39,7 +39,6 @@ type HostOptions struct {
 
 func (h *Host) runInstallHost(ctx context.Context, kind string, args []string) error {
 	fs := flag.NewFlagSet("install "+kind, flag.ContinueOnError)
-	fs.SetOutput(h.Out)
 	o := HostOptions{Kind: kind}
 	var tokenFile string
 	fs.StringVar(&o.Server, "server", "", "the instance's address, e.g. https://nexul.example.com")
@@ -54,11 +53,8 @@ func (h *Host) runInstallHost(ctx context.Context, kind string, args []string) e
 	fs.StringVar(&o.Version, "version", "", "release to install (default: this binary's version)")
 	fs.BoolVar(&o.Yes, "yes", false, "accepted for scripts; this install never asks")
 	fs.BoolVar(&o.Yes, "y", false, "shorthand for --yes")
-	if err := fs.Parse(args); err != nil {
+	if err := h.parse(fs, args); err != nil {
 		return err
-	}
-	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	if tokenFile != "" {
 		token, err := readTokenFile(tokenFile)
@@ -394,14 +390,10 @@ func (h *Host) runUninstallHost(ctx context.Context, kind string, args []string)
 	}
 	name := args[0]
 	fs := flag.NewFlagSet("uninstall "+kind, flag.ContinueOnError)
-	fs.SetOutput(h.Out)
 	detach := fs.Bool("detach", false, "run the removal outside the calling service and return at once")
 	yes := fs.Bool("yes", false, "do not ask for confirmation")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := h.parse(fs, args[1:]); err != nil {
 		return err
-	}
-	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	if *detach {
 		return h.detach(ctx, append([]string{"uninstall", kind}, args...))
