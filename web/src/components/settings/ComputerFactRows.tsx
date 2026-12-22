@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { formatBytes } from "@/models/Attachment";
 import { GITHUB_SIGN_IN, SIGN_IN, type ComputerFacts, type MissingProviderFacts, type ProviderFacts, type UsageWindow } from "@/models/ComputerFacts";
 import type { Computer } from "@/models/Pairing";
+import { inSentence } from "@/models/Schedule";
 import { formatAheadTime, formatRelativeTime } from "@/utils/TimeUtility";
 
 // Past this many, a computer's T3 Code projects end in a count, so the fold stays a glance.
@@ -24,7 +25,7 @@ const UsageWindowLine = ({ usage }: UsageWindowLineProps) => {
         {usage.label}
       </span>
       <span className="font-mono text-muted-foreground tabular-nums">
-        {used}% used{usage.resets_at && ` · resets ${formatAheadTime(usage.resets_at)}`}
+        {used}% used{usage.resets_at && ` · resets ${inSentence(formatAheadTime(usage.resets_at))}`}
       </span>
       <span role="meter" aria-label={`${usage.label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={used} className="col-span-2 h-1 overflow-hidden rounded-full bg-muted">
         <span className={cn("block h-full", used >= 100 ? "bg-warning" : "bg-foreground/60")} style={{ width: `${used}%` }} />

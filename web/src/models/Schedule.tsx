@@ -82,4 +82,4 @@ export const countsPhrase = (counts: SweepCounts): string =>
     .join(", ");
 
 // A time inside a sentence: "today at 23:00" rather than the list's "Today at 23:00".
-export const inSentence = (when: string) => when.replace(/^(Today|Yesterday)/, (word) => word.toLowerCase());
+export const inSentence = (when: string) => when.replace(/^(Today|Yesterday|Tomorrow)/, (word) => word.toLowerCase());

@@ -6,6 +6,7 @@ import { SettingsStatus } from "@/components/settings/SettingsStatus";
 import { useDownloadExport } from "@/hooks/ExportHooks";
 import { useFetchProjects } from "@/hooks/ProjectHooks";
 import { formatBytes } from "@/models/Attachment";
+import { inSentence } from "@/models/Schedule";
 import { formatAheadTime, formatRelativeTime } from "@/utils/TimeUtility";
 
 interface ExportRowProps {
@@ -20,7 +21,7 @@ export const ExportRow = ({ item }: ExportRowProps) => {
   const held = `${exportContents(item.counts)} · ${formatBytes(item.size)}`;
   const detail = {
     queued: "Writing the zip",
-    completed: item.expires_at ? `${held} · until ${formatAheadTime(item.expires_at)}` : held,
+    completed: item.expires_at ? `${held} · until ${inSentence(formatAheadTime(item.expires_at))}` : held,
     failed: item.error,
     expired: held,
   }[item.state];

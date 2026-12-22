@@ -9,6 +9,7 @@ import { useStackActions } from "@/hooks/useStackActions";
 import { useStackJobActions } from "@/hooks/useStackJobActions";
 import type { Stack } from "@/models/Stack";
 import type { JobRunStatus, StackJob } from "@/models/StackJob";
+import { inSentence } from "@/models/Schedule";
 import { formatAheadTime } from "@/utils/TimeUtility";
 
 const runTone: Record<JobRunStatus, SettingsStatusTone> = { running: "info", succeeded: "success", failed: "destructive" };
@@ -43,7 +44,7 @@ export const StackJobRow = ({ stack, job, services }: StackJobRowProps) => {
           {custom ? `, ${zoneName(job.timezone)}` : words}
         </span>
       }
-      count={job.enabled && job.next_run_at ? `next ${formatAheadTime(job.next_run_at).replace(/^To(day|morrow)/, "to$1")}` : "Off"}
+      count={job.enabled && job.next_run_at ? `next ${inSentence(formatAheadTime(job.next_run_at))}` : "Off"}
       actions={<RowActionsMenu subject={job.name} actions={actions} projectId={stack.project_id || undefined} />}
       control={
         <ActionSwitch
