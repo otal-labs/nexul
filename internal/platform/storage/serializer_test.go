@@ -154,21 +154,22 @@ func TestStore_Commits_WakeEveryWaiterAfterACommitNotARollback(t *testing.T) {
 	assert.False(t, woken(s.Commits().Next()), "a waiter that arrives after the commit waits for the next one")
 }
 
-// TestSerializer_ACommitWakesItsTableWatchesBeforeEveryWaiter: the outbox relay wakes on any commit and publishes the
-// live frame the commit caused, which the access memo must then check against the new answer; so the watches a commit
-// wakes, the memo's among them, close before the broadcast every waiter shares.
-func TestSerializer_ACommitWakesItsTableWatchesBeforeEveryWaiter(t *testing.T) {
+// TestSerializer_ACommitWakesEveryFenceBeforeAnyLoop: the outbox relay wakes on its own table's watch and publishes the
+// live frame the commit caused, which the access memo must check against the new answer, both where things live (every
+// commit) and what a person holds; so both close first, in whatever order they were wired.
+func TestSerializer_ACommitWakesEveryFenceBeforeAnyLoop(t *testing.T) {
 	s := newTestStore(t)
-	people := s.CommitsTo(AccessPeopleWrites...)
-	elsewhere := s.CommitsTo(Writes("outbox"))
-	s.w.wrote = map[string]writeOps{"member_roles": opDelete}
+	relay := s.CommitsTo(OutboxRelayWrites...)
+	people := s.FenceOn(AccessPeopleWrites...)
+	s.CommitsTo(Writes("scheduled_messages"))
+	s.w.wrote = map[string]writeOps{"member_roles": opDelete, "outbox": opInsert}
 
 	got := s.w.woken()
 
-	require.Len(t, got, 2, "the people watch and every waiter's broadcast; never the outbox watch")
-	assert.Same(t, people, got[0], "the people watch first")
-	assert.Same(t, &s.w.committed, got[1], "every waiter last")
-	assert.NotSame(t, elsewhere, got[0])
+	require.Len(t, got, 3, "never the scheduled messages' watch")
+	assert.Same(t, s.Commits(), got[0])
+	assert.Same(t, people, got[1])
+	assert.Same(t, relay, got[2])
 }
 
 // A caller queued behind a transaction waiting out SQLITE_BUSY lets a virtual clock run, so the wait ends.

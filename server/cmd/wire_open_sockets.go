@@ -24,8 +24,8 @@ func watchOpenSockets(ctx context.Context, bus *inprocess.Bus, store *storage.St
 	sockets := svc.authSvc.Sockets()
 	sockets.Watch(opensocket.Changes{
 		SignIns: store.Sessions,
-		SignIn:  store.CommitsTo(storage.SocketHolderWrites...),
-		Access:  store.CommitsTo(storage.AccessPeopleWrites...),
+		SignIn:  store.FenceOn(storage.SocketHolderWrites...),
+		Access:  store.FenceOn(storage.AccessPeopleWrites...),
 		Share: func() func(context.Context) context.Context {
 			memo := svc.accessSvc.NewMemo()
 			return func(ctx context.Context) context.Context { return access.WithMemo(ctx, memo) }
