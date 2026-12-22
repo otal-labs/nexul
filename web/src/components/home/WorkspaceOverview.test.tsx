@@ -54,6 +54,20 @@ beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1", selectedProjectId: "p-1" });
 });
 
+it("leads to a first project while the workspace has none, and not once it has one", async () => {
+  mocks.get.mockImplementation(asReader({ permissions: ["projects:create", "projects:write"] }, (url) => (url === "/api/projects" ? [] : serving(docs)(url))));
+  const { unmount } = renderWithClient(
+    <MemoryRouter>
+      <WorkspaceOverview />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole("link", { name: "New project" })).toBeInTheDocument();
+  unmount();
+  renderHome(["projects:create", "projects:write"]);
+  await settle();
+  expect(screen.queryByText("No projects yet")).not.toBeInTheDocument();
+});
+
 describe("the workspace home's recently edited docs", () => {
   it("says so when the docs fail to load", async () => {
     renderHome(["docs:read"], new Error("boom"));
