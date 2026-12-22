@@ -1,3 +1,8 @@
+//go:build !race || go1.27
+
+// Left to the merge gate, which runs without -race: until Go 1.27, two goroutines of a synctest bubble that each find a timer
+// channel already due can crash the race detector (golang/go#78156), and the runner's own wait for a healthy container does.
+
 package main
 
 import (
