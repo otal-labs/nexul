@@ -13,7 +13,6 @@ import (
 
 	"github.com/otal-labs/nexul/internal/memories"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
-	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
 	"github.com/otal-labs/nexul/internal/platform/paging"
@@ -391,14 +390,14 @@ type flipsOnWrite struct {
 	armed bool
 }
 
-func (r *flipsOnWrite) Update(ctx context.Context, m *memories.Memory, via string, expectedVersion int, evts ...eventbus.OutboxEvent) error {
+func (r *flipsOnWrite) Update(ctx context.Context, m *memories.Memory, via string, expectedVersion int, events memories.SavedEvents) error {
 	if r.armed {
 		r.armed = false
 		if err := r.SetReviewRequired(ctx, m.ProjectID, true, "alice", time.Now().UTC()); err != nil {
 			return err
 		}
 	}
-	return r.Repo.Update(ctx, m, via, expectedVersion, evts...)
+	return r.Repo.Update(ctx, m, via, expectedVersion, events)
 }
 
 // Replays the bug path of docs/verification/memory-review: the switch is flipped on while a save is between its two steps.

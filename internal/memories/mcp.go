@@ -346,8 +346,7 @@ func updateMemory(ctx context.Context, s *Service, in memoryUpdateIn) (*Memory, 
 	if in.Title == nil && in.WhenToUse == nil && in.Body == nil && in.AlwaysIncluded == nil && in.Footer == nil {
 		return m, nil
 	}
-	return s.UpdateWithFooter(ctx, in.ID, deref(in.Title, m.Title), deref(in.WhenToUse, m.WhenToUse), deref(in.Body, m.Body),
-		deref(in.AlwaysIncluded, m.AlwaysIncluded), in.Footer, viaMCP, in.ExpectedVersion)
+	return s.Patch(ctx, in.ID, Content{Title: in.Title, WhenToUse: in.WhenToUse, Body: in.Body, AlwaysIncluded: in.AlwaysIncluded, Footer: in.Footer}, viaMCP, in.ExpectedVersion)
 }
 
 // fenced puts text no person published between the markers, title and when-to-use line included: it reaches only
@@ -507,13 +506,6 @@ func sourceResults(ctx context.Context, s *Service, projectID string) ([]sourceR
 		})
 	}
 	return out, nil
-}
-
-func deref[T any](p *T, fallback T) T {
-	if p == nil {
-		return fallback
-	}
-	return *p
 }
 
 func toMemoryResult(m *Memory) (memoryResult, error) {

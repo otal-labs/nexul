@@ -331,16 +331,27 @@ func (s *Service) Update(ctx context.Context, id, title, whenToUse, body string,
 // nil footer keeps the current setting, and only an ordinary memory can be one. A non-zero expectedVersion refuses
 // the save with a conflict once the memory has moved past the version the caller read (ADR 0269).
 func (s *Service) UpdateWithFooter(ctx context.Context, id, title, whenToUse, body string, alwaysIncluded bool, footer *bool, via string, expectedVersion int) (*Memory, error) {
-	return s.update(ctx, id, title, whenToUse, body, alwaysIncluded, footer, via, 0, expectedVersion)
+	return s.Patch(ctx, id, Content{Title: &title, WhenToUse: &whenToUse, Body: &body, AlwaysIncluded: &alwaysIncluded, Footer: footer}, via, expectedVersion)
 }
 
-// update is UpdateWithFooter that also records the version a restore copied the content from, zero for an ordinary save.
-func (s *Service) update(ctx context.Context, id, title, whenToUse, body string, alwaysIncluded bool, footer *bool, via string, restoredFrom, expectedVersion int, discard ...bool) (*Memory, error) {
+// Patch is UpdateWithFooter for a caller that sends only some fields: what it leaves nil, or sends as it already reads,
+// is not written, so what someone else saved there meanwhile stays.
+func (s *Service) Patch(ctx context.Context, id string, c Content, via string, expectedVersion int) (*Memory, error) {
+	return s.update(ctx, id, c, saveOpts{via: via, expectedVersion: expectedVersion})
+}
+
+// saveOpts is what a save records beyond its content; restoredFrom is the version a restore copied it from.
+type saveOpts struct {
+	via                           string
+	restoredFrom, expectedVersion int
+	discard                       bool
+}
+
+func (s *Service) update(ctx context.Context, id string, c Content, opts saveOpts) (*Memory, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, fmt.Errorf("%w: id is required", apperrs.ErrInvalid)
 	}
-	title = strings.TrimSpace(title)
-	if title == "" {
+	if c.Title != nil && strings.TrimSpace(*c.Title) == "" {
 		return nil, fmt.Errorf("%w: title is required", apperrs.ErrInvalid)
 	}
 	actor, ok := identity.ActorFromCtx(ctx)
@@ -351,39 +362,60 @@ func (s *Service) update(ctx context.Context, id, title, whenToUse, body string,
 	if err != nil {
 		return nil, err
 	}
-	normalized, err := richtext.Normalize(body)
-	if err != nil {
-		return nil, fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
+	read := current.working()
+	if err := c.applyTo(current); err != nil {
+		return nil, err
 	}
-	// The decisions log is found with memory_list, never named every turn (ADR 0065).
-	if current.Kind == KindDecisionsLog {
-		alwaysIncluded = false
+	now := current.working()
+	current.Keep = KeptFields{
+		Title: now.Title == read.Title, WhenToUse: now.WhenToUse == read.WhenToUse, Body: now.Body == read.Body,
+		AlwaysIncluded: now.AlwaysIncluded == read.AlwaysIncluded, Footer: now.Footer == read.Footer,
 	}
-	if footer != nil {
-		current.Footer = *footer && current.Kind == ""
-	}
-	// The interview memory is never switched off and stays under its cap (ADR 0065).
-	if current.Kind == KindInterview {
-		alwaysIncluded = true
-		if err := checkInterviewBody(normalized); err != nil {
-			return nil, err
-		}
-	}
-	current.Title = title
-	current.WhenToUse = capWhenToUse(whenToUse)
-	current.Body = normalized
-	current.AlwaysIncluded = alwaysIncluded
-	current.Version++
-	current.RestoredFrom = restoredFrom
+	current.RestoredFrom = opts.restoredFrom
 	current.UpdatedBy = actor.ID
 	current.UpdatedAt = s.now().UTC()
-	s.holdForReview(ctx, current, via)
-	current.Discard = len(discard) > 0 && discard[0]
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Memory: savedRef(current), AuthorID: actor.ID, AuthorVia: via}}
-	if err := s.repo.Update(ctx, current, via, expectedVersion, evt); err != nil {
+	s.holdForReview(ctx, current, opts.via)
+	current.Discard = opts.discard
+	events := func(saved *Memory) []eventbus.OutboxEvent {
+		return []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicUpdated, Payload: UpdatedEvent{Memory: savedRef(saved), AuthorID: actor.ID, AuthorVia: opts.via}}}
+	}
+	if err := s.repo.Update(ctx, current, opts.via, opts.expectedVersion, events); err != nil {
 		return nil, fmt.Errorf("update memory %s: %w", id, err)
 	}
 	return current, nil
+}
+
+// applyTo writes the fields c sends onto m, within what m's kind allows.
+func (c Content) applyTo(m *Memory) error {
+	if c.Title != nil {
+		m.Title = strings.TrimSpace(*c.Title)
+	}
+	if c.WhenToUse != nil {
+		m.WhenToUse = capWhenToUse(*c.WhenToUse)
+	}
+	if c.Body != nil {
+		normalized, err := richtext.Normalize(*c.Body)
+		if err != nil {
+			return fmt.Errorf("%w: body is not valid document content", apperrs.ErrInvalid)
+		}
+		m.Body = normalized
+	}
+	if c.AlwaysIncluded != nil {
+		m.AlwaysIncluded = *c.AlwaysIncluded
+	}
+	if c.Footer != nil {
+		m.Footer = *c.Footer && m.Kind == ""
+	}
+	// The decisions log is found with memory_list, never named every turn (ADR 0065).
+	if m.Kind == KindDecisionsLog {
+		m.AlwaysIncluded = false
+	}
+	// The interview memory is never switched off and stays under its cap (ADR 0065).
+	if m.Kind == KindInterview {
+		m.AlwaysIncluded = true
+		return checkInterviewBody(m.Body)
+	}
+	return nil
 }
 
 // History returns a memory's kept versions newest first, without bodies; requires memories:read on its project.
@@ -456,7 +488,8 @@ func (s *Service) Revert(ctx context.Context, id string, version int, via string
 	if err := versionReadable(ctx, m, target); err != nil {
 		return nil, err
 	}
-	return s.update(ctx, id, target.Title, target.WhenToUse, target.Body, target.AlwaysIncluded, nil, via, version, 0)
+	restored := Content{Title: &target.Title, WhenToUse: &target.WhenToUse, Body: &target.Body, AlwaysIncluded: &target.AlwaysIncluded}
+	return s.update(ctx, id, restored, saveOpts{via: via, restoredFrom: version})
 }
 
 // Delete removes a memory; requires memories:delete on its project.
@@ -651,9 +684,8 @@ func (s *Service) Discard(own identity.OwnDevice, id string, via string) (*Memor
 	if m.PublishedVersion == 0 {
 		return nil, fmt.Errorf("%w: this memory was never published, so there is nothing to go back to; delete it instead", apperrs.ErrConflict)
 	}
-	p := m.Published
 	// The drafts it drops leave no version behind: nobody reviewed them, so nobody reads them, by number or in the history.
-	return s.update(ctx, m.ID, p.Title, p.WhenToUse, p.Body, p.AlwaysIncluded, &p.Footer, via, 0, 0, true)
+	return s.update(ctx, m.ID, Content{}, saveOpts{via: via, discard: true})
 }
 
 // holdForReview sets how a save of m reaches agents. Whatever the switch says now, a draft that waits keeps waiting for
