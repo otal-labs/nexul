@@ -162,6 +162,8 @@ type TargetOverride struct {
 	Provider         string
 	Model            string
 	ModelOptions     []harness.OptionSetting
+	// ThreadID is the harness thread a run's follow-up turns go on; empty means the conversation's own.
+	ThreadID string
 }
 
 // Ticket is the slice of a ticket the pipeline needs to name it, attach its images, and resolve its project.
@@ -460,7 +462,8 @@ type TurnRequest struct {
 	Watch bool
 	// Since makes a Watch catch up from the first harness turn after this marker instead of following the newest.
 	Since string
-	// KeepThread continues the conversation's own harness thread or nothing: a gone one ends the turn SessionGone.
+	// KeepThread continues Target's harness thread, or without a Target the conversation's, or nothing: one that is gone
+	// or was never there ends the turn SessionGone.
 	KeepThread bool
 	// Toolset narrows the MCP tools a play run's turn is served; empty or full serves them all (ADR 0228).
 	Toolset mcptool.Toolset
@@ -494,8 +497,8 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		return
 	}
 
-	ownSession := req.AskID != ""
-	conv = sessionFor(conv, req)
+	ownSession, currentThread := req.AskID != "", conv.ThreadID
+	conv.ThreadID = threadFor(conv, req)
 
 	opened, takeBack := s.showWorking(ctx, conversationID, conv.TicketID)
 	defer takeBack()
@@ -567,7 +570,7 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		return
 	}
 	opened()
-	s.recordStart(ctx, conversationID, conv.ThreadID, turn, result, sentThrough, !ownSession)
+	s.recordStart(ctx, conversationID, currentThread, turn, result, sentThrough, !ownSession)
 	s.readTurn(ctx, conversationID, viaUserID, turn, result.Updates, req, obs)
 }
 
@@ -999,14 +1002,17 @@ func (s *Service) template(ctx context.Context, key, fallback string) string {
 	return body
 }
 
-// announceTurnStarted names the turn for Stop and persists a new session id, if any.
-// sessionFor is conv as the turn sees it: an agreed ask is answered in a session of its own, since the conversation's
-// may carry the asker's run (ADR 0302).
-func sessionFor(conv Conversation, req TurnRequest) Conversation {
+// threadFor is the harness thread a turn goes on. An agreed ask is answered in a session of its own, since the
+// conversation's may carry the asker's run (ADR 0302), and a run's follow-up goes on that run's thread, since the
+// conversation's moves on with each run and mention (ADR 0128).
+func threadFor(conv Conversation, req TurnRequest) string {
 	if req.AskID != "" {
-		conv.ThreadID = ""
+		return ""
 	}
-	return conv
+	if req.Target != nil && (req.Target.ThreadID != "" || req.KeepThread) {
+		return req.Target.ThreadID
+	}
+	return conv.ThreadID
 }
 
 // recordStart records an opened turn; keep is false for a turn in a session of its own, whose session and prompts the
@@ -1018,6 +1024,7 @@ func (s *Service) recordStart(ctx context.Context, conversationID, priorThreadID
 	}
 }
 
+// announceTurnStarted names the turn for Stop and makes its session the conversation's own, if keep.
 func (s *Service) announceTurnStarted(ctx context.Context, conversationID, priorThreadID string, turn *activeTurn, result harness.StartResult, keep bool) {
 	s.mu.Lock()
 	turn.target.TurnID = result.TurnID
@@ -1030,10 +1037,22 @@ func (s *Service) announceTurnStarted(ctx context.Context, conversationID, prior
 		if err := s.conversations.SetThread(ctx, conversationID, result.SessionID); err != nil {
 			s.log.Error("agent: persist thread id failed", "conversation", conversationID, "error", err)
 		}
+		s.forgetSeen(ctx, conversationID, result.SessionID, turn)
 	}
 	s.mu.Lock()
 	turn.target.SessionID = result.SessionID
 	s.mu.Unlock()
+}
+
+// forgetSeen clears the seen marker as the conversation goes back to an earlier run's thread: the marker names a turn of
+// the thread it left, which a catch-up would not find there and so replay that thread's whole past.
+func (s *Service) forgetSeen(ctx context.Context, conversationID, sessionID string, turn *activeTurn) {
+	if sessionID != turn.target.SessionID {
+		return
+	}
+	if err := s.conversations.MarkSeen(ctx, conversationID, ""); err != nil {
+		s.log.Warn("agent: clear the seen marker failed", "conversation", conversationID, "error", err)
+	}
 }
 
 // postFinalReply posts a turn's final reply; the turn answering an agreed ask closes that ask with it, and only that one.

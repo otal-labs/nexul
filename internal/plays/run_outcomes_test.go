@@ -386,7 +386,7 @@ func TestResumeRunsAfterRestart_FollowsRunningRunsAndEndsUnstartedOnes(t *testin
 	assert.True(t, req.Watch, "the turn is followed, never started again")
 	assert.Equal(t, "conv-tr-running", req.ConversationID)
 	assert.Equal(t, starter, req.ViaUserID)
-	assert.Equal(t, &agent.TargetOverride{ComputerID: "pc-1", Provider: "codex", Model: "gpt"}, req.Target)
+	assert.Equal(t, &agent.TargetOverride{ComputerID: "pc-1", Provider: "codex", Model: "gpt", ThreadID: "sess-1"}, req.Target)
 	assert.Empty(t, req.RequestBody)
 
 	for id, want := range map[string]TrailState{"tr-running": TrailRunning, "tr-starting": TrailInterrupted, "tr-waiting": TrailWaiting, "tr-done": TrailDone} {
@@ -441,7 +441,7 @@ func TestFollowThread_NewsOnAnEndedRunsThread_ReopensItsTrailAndCatchesUpFromSin
 	assert.True(t, req.Watch, "a catch-up sends nothing")
 	assert.Equal(t, "run-7", req.Since)
 	assert.Equal(t, "conv-tr-failed", req.ConversationID)
-	assert.Equal(t, &agent.TargetOverride{ComputerID: "pc-1", Provider: "codex", Model: "gpt"}, req.Target)
+	assert.Equal(t, &agent.TargetOverride{ComputerID: "pc-1", Provider: "codex", Model: "gpt", ThreadID: "th-1"}, req.Target)
 	reopened, err := f.trails.GetTrail(t.Context(), "tr-failed")
 	require.NoError(t, err)
 	assert.Equal(t, TrailRunning, reopened.State)

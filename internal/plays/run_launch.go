@@ -981,10 +981,12 @@ func (r *Runner) openThread(ctx context.Context, workspaceID, projectID string, 
 	return id, nil
 }
 
-// trailTarget is where a run's follow-up turns go: where it started, never where the starter's link points now.
+// trailTarget is where a run's follow-up turns go: where it started, never where the starter's link points now, on the
+// run's own thread, never the one its conversation has moved on to.
 func trailTarget(t *Trail) *agent.TargetOverride {
 	return &agent.TargetOverride{
 		ComputerID: t.ComputerID, HarnessProjectID: t.HarnessProjectID, Worktree: t.Worktree, Provider: t.Provider, Model: t.Model, ModelOptions: t.ModelOptions,
+		ThreadID: t.HarnessSessionID,
 	}
 }
 
