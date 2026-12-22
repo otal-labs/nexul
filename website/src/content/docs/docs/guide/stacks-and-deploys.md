@@ -135,7 +135,10 @@ stacks:
 
 - **A push only compares.** After a push to the default branch, the card says how many differences there are. Nothing changes until someone presses **Apply**. Other branches and forks are not read.
 - **Applying is your own act.** It does only what you may do by hand. If the file or a stack changed since you looked, it is refused and you see the new differences. One change that can't be made holds back all of them, with its reason.
-- **An applied change is used by the stack's next deploy.** Applying starts none. A new hostname works at once.
+- **An applied change is used by the stack's next deploy**, which a push starts if the stack has a branch deploy rule for it. Applying deploys none of your stacks. A new hostname works at once.
+- **A hostname on a machine with no gateway deploys one first**, Traefik or cloudflared, as adding it by hand does. The plan says which, and on which machine.
+- **A hostname something answers at already is refused**: another stack's, a tunnel's own, or a route or DNS record made at Cloudflare. If Cloudflare can't be asked, it is refused too. One that only a wildcard such as `*.example.com` answers moves to your stack, and the plan says so.
+- **A stack is found by its name on its machine.** A renamed stack is also found by its first name, unless the file lists its new one.
 - **Nothing is removed.** What Nexul has and the file does not is listed under **Not in the file, kept**. Delete it yourself if you mean to.
 - **A key you leave out keeps what Nexul has.** `dockerfile` and, for a run stack, `ports` can be set too.
 - **`env` holds names only.** Set the values in the app. A file with a value or a secret in it is refused, with the line.

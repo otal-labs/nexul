@@ -9,6 +9,9 @@ func (s *Service) CheckStack(ctx context.Context, stack Stack) error {
 	if err := stack.Validate(); err != nil {
 		return err
 	}
+	if err := s.checkBranchDeployRules(ctx, &stack); err != nil {
+		return err
+	}
 	if stack.ID != "" {
 		existing, err := s.loadForUpdate(ctx, stack)
 		if err != nil {

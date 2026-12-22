@@ -41,28 +41,30 @@ func (s *Service) makePlan(ctx context.Context, sy Sync, text []byte) (Plan, err
 		return Plan{}, err
 	}
 	p := Plan{Repository: sy.Owner + "/" + sy.Repo, Path: sy.Path, Changes: []Change{}, Unlisted: []Unlisted{}, Notes: []string{}}
-	named := map[string]int{}
-	for _, want := range wanted {
-		key := s.d.Slug(want.edit.Name) + "\x00" + want.edit.Machine
-		if named[key] > 0 {
-			return Plan{}, inFile(sy.Path, lineError(want.line, "this stack is on line %d already", named[key]))
-		}
-		named[key] = want.line
-		at := s.find(held, want.edit)
+	matched, err := s.match(held, wanted)
+	if err != nil {
+		return Plan{}, inFile(sy.Path, err)
+	}
+	taken := make([]bool, len(held))
+	for i, want := range wanted {
+		at := matched[i]
 		if at < 0 {
 			if err := s.planCreate(ctx, sy.ProjectID, want, &p); err != nil {
 				return Plan{}, err
 			}
 			continue
 		}
-		cur := held[at]
-		held = slices.Delete(held, at, at+1)
-		if err := s.planChange(ctx, sy.ProjectID, cur, want, &p); err != nil {
+		taken[at] = true
+		if slices.ContainsFunc(held, func(h Stack) bool { return h.ID != held[at].ID && names(h, want.edit) }) {
+			p.leave(held[at], "two stacks have this name on this machine, so the file can't say which it means; rename one in the app")
+			continue
+		}
+		if err := s.planChange(ctx, sy.ProjectID, held[at], want, &p); err != nil {
 			return Plan{}, err
 		}
 	}
-	for _, left := range held {
-		if left.Template == "" {
+	for i, left := range held {
+		if left.Template == "" && !taken[i] {
 			p.Unlisted = append(p.Unlisted, Unlisted{Stack: left.Name, Machine: left.Machine})
 		}
 	}
@@ -74,13 +76,35 @@ func (s *Service) makePlan(ctx context.Context, sy Sync, text []byte) (Plan, err
 	return p, err
 }
 
-// find is the stack the file means: the one of that name on that machine, else the one whose slug the name would take.
-func (s *Service) find(held []Stack, e Edit) int {
-	at := slices.IndexFunc(held, func(h Stack) bool { return h.Machine == e.Machine && h.Name == e.Name })
-	if at >= 0 {
-		return at
+func names(h Stack, e Edit) bool { return h.Machine == e.Machine && h.Name == e.Name }
+
+// match is the index in held of the stack each entry means, -1 for one to create. Every name is matched before any slug:
+// a renamed stack keeps its first slug, so an entry of the old name must not take it from the entry that names it now.
+func (s *Service) match(held []Stack, wanted []fileStack) ([]int, error) {
+	out := make([]int, len(wanted))
+	for i, want := range wanted {
+		if first := slices.IndexFunc(wanted[:i], func(w fileStack) bool { return w.edit.Name == want.edit.Name && w.edit.Machine == want.edit.Machine }); first >= 0 {
+			return nil, lineError(want.line, "this stack is on line %d already", wanted[first].line)
+		}
+		out[i] = slices.IndexFunc(held, func(h Stack) bool { return names(h, want.edit) })
 	}
-	return slices.IndexFunc(held, func(h Stack) bool { return h.Machine == e.Machine && h.Slug == s.d.Slug(e.Name) })
+	// A stack or a slug goes to one entry: the second of two new names that make one slug could never be created.
+	slugs := map[string]int{}
+	for i, want := range wanted {
+		if out[i] >= 0 {
+			continue
+		}
+		slug := s.d.Slug(want.edit.Name)
+		if line := slugs[slug+"\x00"+want.edit.Machine]; line > 0 {
+			return nil, lineError(want.line, "this name is too close to the one on line %d", line)
+		}
+		slugs[slug+"\x00"+want.edit.Machine] = want.line
+		at := slices.IndexFunc(held, func(h Stack) bool { return h.Machine == want.edit.Machine && h.Slug == slug })
+		if at >= 0 && !slices.Contains(out, at) {
+			out[i] = at
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) planCreate(ctx context.Context, projectID string, want fileStack, p *Plan) error {
@@ -105,6 +129,13 @@ func (s *Service) planCreate(ctx context.Context, projectID string, want fileSta
 
 func (s *Service) planChange(ctx context.Context, projectID string, cur Stack, want fileStack, p *Plan) error {
 	want.edit.StackID = cur.ID
+	if cur.Template != "" {
+		p.leave(cur, "this stack was made from a service template, which a file leaves alone, its hostnames too; take it out of the file")
+		return nil
+	}
+	if cur.Imported && want.edit.Repository != nil {
+		p.Notes = append(p.Notes, fmt.Sprintf("%s was started outside Nexul. With a repository it is Nexul's: it can be redeployed, and deleting it removes its containers.", cur.Name))
+	}
 	c := Change{Kind: KindChange, Stack: cur.Name, Machine: cur.Machine, Fields: diff(cur, want.edit), edit: want.edit}
 	if want.strategy != "" && want.strategy != cur.Strategy {
 		c.Fields = append(c.Fields, Field{Name: "strategy", Now: cur.Strategy, File: want.strategy})
@@ -116,14 +147,16 @@ func (s *Service) planChange(ctx context.Context, projectID string, cur Stack, w
 		if want.strategy != "" && want.strategy != cur.Strategy {
 			c.Blocked = "a file can't change a stack's strategy; do it in the app"
 		}
-		if cur.Template != "" {
-			c.Blocked = "this stack was made from a service template, which a file leaves alone; take it out of the file"
-		}
 		p.Changes = append(p.Changes, c)
 	}
 	p.noteEnv(want, cur.Env)
 	p.compareRoutes(cur, want.routes)
 	return nil
+}
+
+// leave holds the plan back over a stack a file has no say in.
+func (p *Plan) leave(cur Stack, why string) {
+	p.Changes = append(p.Changes, Change{Kind: KindChange, Stack: cur.Name, Machine: cur.Machine, Fields: []Field{}, Blocked: why})
 }
 
 // block asks whether the caller could make the change now, and keeps the refusal on it.
@@ -175,7 +208,7 @@ func (p *Plan) noteEnv(want fileStack, have []string) {
 
 func (p *Plan) compareRoutes(cur Stack, want []Route) {
 	for _, r := range want {
-		c := Change{Kind: KindHostname, Stack: cur.Name, Machine: cur.Machine, Hostname: r.Hostname, edit: Edit{StackID: cur.ID}, route: r}
+		c := Change{Kind: KindHostname, Stack: cur.Name, Machine: cur.Machine, Hostname: r.Hostname, ask: HostnameAsk{StackID: cur.ID, Route: r}}
 		at := slices.IndexFunc(cur.Routes, func(h Route) bool { return h.Hostname == r.Hostname })
 		if at >= 0 {
 			now := cur.Routes[at]
@@ -201,30 +234,43 @@ func (p *Plan) compareRoutes(cur Stack, want []Route) {
 	}
 }
 
-// checkRoutes asks about every new hostname at once, since each ask reaches the DNS provider.
+// checkRoutes asks about every new hostname at once and in order, as an earlier one's gateway serves the ones after it.
 func (s *Service) checkRoutes(ctx context.Context, p *Plan) error {
-	var names []string
+	asked := func(c Change) bool { return c.Kind == KindHostname && c.Blocked == "" }
+	var asks []HostnameAsk
 	for _, c := range p.Changes {
-		if c.Kind == KindHostname && c.Blocked == "" {
-			names = append(names, c.Hostname)
+		if asked(c) {
+			asks = append(asks, c.ask)
 		}
 	}
-	if len(names) == 0 {
+	if len(asks) == 0 {
 		return nil
 	}
-	refused, err := s.d.Stacks.CheckHostnames(ctx, names)
-	why, ok := "", false
+	answers, err := s.d.Stacks.CheckHostnames(ctx, asks)
 	if err != nil {
-		if why, ok = refusal(err); !ok {
+		why, ok := refusal(err)
+		if !ok {
 			return err
 		}
+		answers = slices.Repeat([]HostnameAnswer{{Refused: why}}, len(asks))
 	}
-	for i := range p.Changes {
-		c := &p.Changes[i]
-		if c.Kind == KindHostname && c.Blocked == "" {
-			c.Blocked = cmp.Or(why, refused[c.Hostname])
+	kept := p.Changes[:0]
+	for _, c := range p.Changes {
+		if asked(c) {
+			a := answers[0]
+			answers = answers[1:]
+			if a.Waits != "" {
+				p.Notes = append(p.Notes, fmt.Sprintf("%s waits: %s", c.Hostname, a.Waits))
+				continue
+			}
+			c.Blocked, c.Starts = a.Refused, a.Starts
+			if a.Replaces != "" {
+				c.Fields[0].Now = "whatever " + a.Replaces + " does"
+			}
 		}
+		kept = append(kept, c)
 	}
+	p.Changes = kept
 	return nil
 }
 

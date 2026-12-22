@@ -18,21 +18,8 @@ import (
 
 // CreateGateway provisions a gateway's backing service, publishing gateway_changed; one gateway per network.
 func (s *Service) CreateGateway(ctx context.Context, in CreateGatewayInput) (*Gateway, error) {
-	if err := s.require(ctx, permissions.DNSWrite); err != nil {
+	if err := s.checkNewGateway(ctx, in); err != nil {
 		return nil, err
-	}
-	if err := in.Validate(); err != nil {
-		return nil, err
-	}
-	if err := s.requireDeployTo(ctx, in.Target); err != nil {
-		return nil, err
-	}
-	_, err := s.repo.GetGatewayByNetwork(ctx, in.DockerNetwork)
-	if err == nil {
-		return nil, fmt.Errorf("%w: network %q already has a gateway", apperrs.ErrConflict, in.DockerNetwork)
-	}
-	if !errors.Is(err, apperrs.ErrNotFound) {
-		return nil, fmt.Errorf("check gateway network %s: %w", in.DockerNetwork, err)
 	}
 
 	name := strings.TrimSpace(in.Name)
@@ -45,7 +32,7 @@ func (s *Service) CreateGateway(ctx context.Context, in CreateGatewayInput) (*Ga
 			return nil, fmt.Errorf("get tunnel %s: %w", in.TunnelID, err)
 		}
 		if name == "" {
-			name = "cloudflared-" + t.Name
+			name = agentName(t)
 		}
 		provisioned, err := s.ProvisionTunnelAgent(ctx, in.TunnelID, AgentSpec{
 			Target: in.Target, Name: name, Strategy: "run", DockerNetwork: in.DockerNetwork,
@@ -85,6 +72,35 @@ func (s *Service) CreateGateway(ctx context.Context, in CreateGatewayInput) (*Ga
 	}
 	return g, nil
 }
+
+// checkNewGateway is everything CreateGateway refuses before it deploys or writes anything.
+func (s *Service) checkNewGateway(ctx context.Context, in CreateGatewayInput) error {
+	if err := s.require(ctx, permissions.DNSWrite); err != nil {
+		return err
+	}
+	if err := in.Validate(); err != nil {
+		return err
+	}
+	if err := s.requireDeployTo(ctx, in.Target); err != nil {
+		return err
+	}
+	return s.requireFreeNetwork(ctx, in.DockerNetwork)
+}
+
+// requireFreeNetwork keeps a network to one gateway that calls it home.
+func (s *Service) requireFreeNetwork(ctx context.Context, network string) error {
+	_, err := s.repo.GetGatewayByNetwork(ctx, network)
+	if err == nil {
+		return fmt.Errorf("%w: network %q already has a gateway", apperrs.ErrConflict, network)
+	}
+	if !errors.Is(err, apperrs.ErrNotFound) {
+		return fmt.Errorf("check gateway network %s: %w", network, err)
+	}
+	return nil
+}
+
+// agentName is the stack a tunnel's cloudflared is deployed as.
+func agentName(t *Tunnel) string { return "cloudflared-" + t.Name }
 
 // saveNewGateway saves the gateway, with its trial in the same transaction when the create asked and trials are on.
 func (s *Service) saveNewGateway(ctx context.Context, g *Gateway, asked, stackExisted bool, evt eventbus.OutboxEvent) error {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -28,18 +29,42 @@ type repoFile struct {
 	text  string
 	err   error
 	reads int
+	// during runs inside a read, for what lands while a plan is made.
+	during func()
 }
 
 func (f *repoFile) Read(context.Context, string, string, string) ([]byte, error) {
 	f.reads++
+	if f.during != nil {
+		f.during()
+	}
 	return []byte(f.text), f.err
 }
 
-// zonedRecords is plainRecords with the one zone example.com.
-type zonedRecords struct{ plainRecords }
+// cloudflareState is Cloudflare as the instance's token sees it: the zone example.com, its records and one tunnel's live rules.
+type cloudflareState struct {
+	plainRecords
+	dns.TunnelProvider
+	records   []dns.Record
+	routes    []dns.TunnelRoute
+	routesErr error
+}
 
-func (zonedRecords) ListZones(context.Context) ([]dns.Zone, error) {
+func (*cloudflareState) ListZones(context.Context) ([]dns.Zone, error) {
 	return []dns.Zone{{ID: "z1", Name: "example.com"}}, nil
+}
+
+func (c *cloudflareState) ListRecords(context.Context, string) ([]dns.Record, error) {
+	return c.records, nil
+}
+
+func (c *cloudflareState) ListTunnelHostnames(context.Context, string) ([]dns.TunnelRoute, error) {
+	return c.routes, c.routesErr
+}
+
+func (c *cloudflareState) RouteTunnelHostname(_ context.Context, _ string, r dns.TunnelRoute) error {
+	c.routes = append(c.routes, r)
+	return nil
 }
 
 // syncFixture is the machines fixture with acme/shop attached, the stack shop on m1 with a secret variable and a
@@ -49,20 +74,23 @@ type syncFixture struct {
 	sync  *stacksync.Service
 	dns   *dns.Service
 	file  *repoFile
+	cf    *cloudflareState
 	stack *deploy.Stack
 }
 
 func newSyncFixture(t *testing.T) syncFixture {
 	t.Helper()
-	f := syncFixture{permFixture: machinesFixture(t), file: &repoFile{}}
+	f := syncFixture{permFixture: machinesFixture(t), file: &repoFile{}, cf: &cloudflareState{}}
 	ctx := t.Context()
 	require.NoError(t, f.store.Projects.AddRepo(ctx, pGeneral, workspace.RepoRef{Owner: "acme", Name: "shop", FullName: "acme/shop", ConnectorID: "github", Role: workspace.RepoRoleApp}))
-	f.dns = dns.NewService(dns.Config{Repo: f.store.DNS, Provider: zonedRecords{}, Containers: dnsContainerLookupAdapter{deploy: f.svc.deploySvc}})
+	_, err := f.svc.authSvc.UpdateInstanceURL(as(uOwner), uOwner, "https://nexul.example.com")
+	require.NoError(t, err)
+	f.dns = dns.NewService(dns.Config{Repo: f.store.DNS, Provider: f.cf, TunnelProvider: f.cf, Containers: dnsContainerLookupAdapter{deploy: f.svc.deploySvc},
+		Provisioner: dnsProvisioner{deploy: f.svc.deploySvc}, Settings: dnsSettingsAdapter{f.store.Settings}})
 	f.dns.SetGate(f.svc.accessSvc)
 	deps := stackSyncDeps(f.store, f.svc.accessSvc, f.svc.workspaceSvc, gitProviderRouter{}, f.svc.deploySvc, f.dns)
 	deps.Files = f.file
 	f.sync = stacksync.New(deps)
-	var err error
 	f.stack, err = f.svc.deploySvc.CreateStack(as(uShipper), deploy.Stack{
 		ProjectID: pGeneral, Name: "shop", Machine: "m1", Strategy: deploy.StrategyCompose, ComposePath: "compose.yml", Env: map[string]string{"DB_PASSWORD": "correct-horse"},
 		BuildSource: &deploy.BuildSource{RepoOwner: "acme", RepoName: "shop", Branch: "main", ComposePath: "compose.yml"},
@@ -277,4 +305,230 @@ func TestStackSync_StopsWhenWhoSwitchedItOnMayNoLonger(t *testing.T) {
 			require.ErrorIs(t, err, apperrs.ErrInvalid, "off until someone switches it on again")
 		})
 	}
+}
+
+const shopFile = "version: 1\nstacks:\n  - name: shop\n    machine: m1\n"
+
+func (f syncFixture) plan(t *testing.T, user, text string) stacksync.Plan {
+	t.Helper()
+	f.file.text = text
+	p, err := f.sync.Plan(as(user), pGeneral)
+	require.NoError(t, err)
+	return p
+}
+
+func onHostname(hostname string) string {
+	return "    hostnames: [{hostname: " + hostname + ", service: web, port: 3000}]\n"
+}
+
+// TestStackSync_ARenamedStackIsFoundByItsNameWhateverTheOrder: a stack keeps its first slug when renamed, so a new entry of
+// its old name must not take it over: the plan says the name is held, as creating it by hand does, and nothing is written.
+func TestStackSync_ARenamedStackIsFoundByItsNameWhateverTheOrder(t *testing.T) {
+	t.Parallel()
+	f := newSyncFixture(t)
+	renamed := *f.stack
+	renamed.Name = "portal"
+	_, err := f.svc.deploySvc.UpdateStack(as(uShipper), renamed)
+	require.NoError(t, err)
+	shop, portal := "  - name: shop\n    machine: m1\n    compose_path: new.yml\n", "  - name: portal\n    machine: m1\n    compose_path: compose.yml\n"
+	for _, text := range []string{shop + portal, portal + shop} {
+		p := f.plan(t, uShipper, "version: 1\nstacks:\n"+text)
+		require.Len(t, p.Changes, 1)
+		assert.Equal(t, stacksync.KindCreate, p.Changes[0].Kind)
+		assert.Contains(t, p.Changes[0].Blocked, "already exists")
+		_, err = f.sync.Apply(as(uShipper), pGeneral, p.Digest)
+		require.ErrorIs(t, err, apperrs.ErrConflict)
+	}
+	got, err := f.svc.deploySvc.GetStack(as(uShipper), f.stack.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "portal", got.Name)
+
+	p := f.plan(t, uShipper, "version: 1\nstacks:\n"+shop)
+	require.Len(t, p.Changes, 1)
+	assert.Contains(t, p.Changes[0].Fields, stacksync.Field{Name: "name", Now: "portal", File: "shop"}, "alone, the old name asks for the stack back")
+
+	_, err = f.db.Exec(`UPDATE stacks SET name = 'twin' WHERE id = ?`, f.stack.ID)
+	require.NoError(t, err)
+	twin, err := f.svc.deploySvc.CreateStack(as(uShipper), deploy.Stack{ProjectID: pGeneral, Name: "twin", Machine: "m1", Strategy: deploy.StrategyCompose}, nil)
+	require.NoError(t, err)
+	p = f.plan(t, uShipper, "version: 1\nstacks: [{name: twin, machine: m1, compose_path: x.yml}]\n")
+	require.True(t, p.Blocked, "two stacks answer to the name, %s and %s", f.stack.ID, twin.ID)
+}
+
+// TestStackSync_AStackTheCallerMayNotChangeTakesNoHostname: a rule on the one stack beats the project's, and a template's
+// stack is left alone, its hostnames too, so both are said in the plan and nothing before them is written.
+func TestStackSync_AStackTheCallerMayNotChangeTakesNoHostname(t *testing.T) {
+	t.Parallel()
+	f := newSyncFixture(t)
+	text := "version: 1\nstacks:\n  - name: first\n    machine: m1\n  - name: shop\n    machine: m1\n" + onHostname("shop.example.com")
+	require.NoError(t, f.svc.accessSvc.SetRules(as(uOwner), uOwner, "stack", []string{f.stack.ID}, access.Targets{RoleIDs: []string{"role-shipper"}}, []permissions.Action{permissions.StacksWrite}, access.StateDeny))
+	p := f.plan(t, uShipper, text)
+	require.Len(t, p.Changes, 2)
+	assert.Contains(t, p.Changes[1].Blocked, "stacks:write")
+	_, err := f.sync.Apply(as(uShipper), pGeneral, p.Digest)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Zero(t, stacksNamed(t, f.permFixture, "first"))
+
+	_, err = f.db.Exec(`UPDATE stacks SET template = 'postgres' WHERE id = ?`, f.stack.ID)
+	require.NoError(t, err)
+	p = f.plan(t, uOwner, text)
+	require.Len(t, p.Changes, 2)
+	assert.Contains(t, p.Changes[1].Blocked, "template")
+}
+
+// onTunnel puts m1 behind the tunnel t-1 in place of its proxy.
+func (f syncFixture) onTunnel(t *testing.T, hostname string) {
+	t.Helper()
+	ctx, now := t.Context(), time.Now().UTC()
+	require.NoError(t, f.store.DNS.DeleteGateway(ctx, "gw-m1"))
+	require.NoError(t, f.store.DNS.SaveTunnel(ctx, dns.Tunnel{ID: "t-1", Name: "edge", Hostname: hostname, CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, f.store.DNS.SaveGateway(ctx, dns.Gateway{ID: "gw-t", Kind: dns.GatewayTunnel, Machine: "m1", DockerNetwork: "edge", TunnelID: "t-1", ZoneID: "z1", Zone: "example.com", CreatedAt: now, UpdatedAt: now}))
+}
+
+// TestStackSync_AHostnameSomethingAlreadyAnswersAtIsNotTaken: a route or a record made outside Nexul's exposures is a live
+// site an apply would move, and what can't be read is not guessed at.
+func TestStackSync_AHostnameSomethingAlreadyAnswersAtIsNotTaken(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		set func(f syncFixture)
+		why string
+	}{
+		"a tunnel's own hostname": {func(syncFixture) {}, "already in use"},
+		"a route made at Cloudflare": {func(f syncFixture) {
+			f.cf.routes = []dns.TunnelRoute{{Hostname: "LIVE.example.com", Service: "http://site:80"}}
+		}, "already in use"},
+		"live routes that can't be read": {func(f syncFixture) { f.cf.routesErr = errors.New("502 from the host") }, "can't be read"},
+		"a record made at Cloudflare": {func(f syncFixture) {
+			f.cf.records = []dns.Record{{ID: "r", Name: "live.example.com", Type: dns.RecordA, Content: "198.51.100.7"}}
+		}, "already in use"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newSyncFixture(t)
+			own := "elsewhere.example.com"
+			if name == "a tunnel's own hostname" {
+				own = "live.example.com"
+			}
+			f.onTunnel(t, own)
+			tc.set(f)
+			before := len(f.cf.routes)
+			p := f.plan(t, uShipper, shopFile+onHostname("live.example.com"))
+			require.Len(t, p.Changes, 1)
+			assert.Contains(t, p.Changes[0].Blocked, tc.why)
+			_, err := f.sync.Apply(as(uShipper), pGeneral, p.Digest)
+			require.ErrorIs(t, err, apperrs.ErrConflict)
+			assert.Len(t, f.cf.routes, before)
+		})
+	}
+
+	f := newSyncFixture(t)
+	f.onTunnel(t, "")
+	f.cf.routes = []dns.TunnelRoute{{Hostname: "live.example.com", Service: "http://shop-web-1:3000"}}
+	assert.False(t, f.plan(t, uShipper, shopFile+onHostname("live.example.com")).Blocked, "an apply that stopped after the route carries on")
+	f.cf.routes = []dns.TunnelRoute{{Hostname: "*.example.com", Service: "http://site:80"}}
+	p := f.plan(t, uShipper, shopFile+onHostname("live.example.com"))
+	require.False(t, p.Blocked)
+	assert.Equal(t, "whatever *.example.com does", p.Changes[0].Fields[0].Now, "a wildcard's site is said to move")
+}
+
+// TestStackSync_AGatewayAnApplyDeploysIsInThePlan: a hostname on a machine with no gateway starts one, so the plan says so,
+// and refuses whoever could not start it before anything is written.
+func TestStackSync_AGatewayAnApplyDeploysIsInThePlan(t *testing.T) {
+	t.Parallel()
+	f := newSyncFixture(t)
+	require.NoError(t, f.store.DNS.DeleteGateway(t.Context(), "gw-m1"))
+	text := shopFile + "    hostnames:\n      - {hostname: a.example.com, service: web, port: 3000}\n      - {hostname: b.example.com, service: web, port: 3000}\n"
+	said := func(p stacksync.Plan) string {
+		b, err := json.Marshal(p.Changes)
+		require.NoError(t, err)
+		return string(b)
+	}
+	p := f.plan(t, uOwner, text)
+	require.False(t, p.Blocked, said(p))
+	assert.Equal(t, 1, strings.Count(said(p), "Traefik"), "the second hostname uses the first one's")
+
+	require.NoError(t, f.store.DNS.SaveTrialSettings(t.Context(), dns.TrialSettings{Enabled: true, WindowSeconds: 60}))
+	p = f.plan(t, uOwner, text)
+	require.Len(t, p.Changes, 1, "no second hostname lands on a gateway that is on trial")
+	assert.Contains(t, strings.Join(p.Notes, " "), "b.example.com waits")
+	done, err := f.sync.Apply(as(uOwner), pGeneral, p.Digest)
+	require.NoError(t, err)
+	assert.Empty(t, done.Error)
+	gateways, err := f.store.DNS.ListGatewaysByMachine(t.Context(), "m1")
+	require.NoError(t, err)
+	assert.Len(t, gateways, 1)
+}
+
+// TestStackSync_AGatewayTheCallerCouldNotDeployBlocksThePlan: deploying one takes deploys:write beside dns:write.
+func TestStackSync_AGatewayTheCallerCouldNotDeployBlocksThePlan(t *testing.T) {
+	t.Parallel()
+	f := newSyncFixture(t)
+	require.NoError(t, f.store.DNS.DeleteGateway(t.Context(), "gw-m1"))
+	role, err := f.store.Roles.Get(t.Context(), "role-shipper")
+	require.NoError(t, err)
+	role.Permissions = grant("stacks:read", "stacks:write", "deploys:read", "dns:read", "dns:write")
+	require.NoError(t, f.store.Roles.Update(t.Context(), role))
+	p := f.plan(t, uShipper, shopFile+onHostname("shop.example.com"))
+	require.True(t, p.Blocked)
+	assert.Contains(t, p.Changes[0].Blocked, "deploys:write")
+}
+
+// TestStackSync_APushDuringAnApplyIsStillCompared: the apply's result is of the file it read, not of the push that landed
+// meanwhile.
+func TestStackSync_APushDuringAnApplyIsStillCompared(t *testing.T) {
+	t.Parallel()
+	f := newSyncFixture(t)
+	require.NoError(t, f.sync.CompareWaiting(t.Context()))
+	p := f.plan(t, uShipper, shopFile+"    compose_path: applied.yml\n")
+	f.file.during = func() {
+		f.file.during = nil
+		payload, err := json.Marshal(toMain("newer"))
+		require.NoError(t, err)
+		require.NoError(t, f.sync.HandlePush(t.Context(), eventbus.Event{ID: "ev-newer", Payload: payload}))
+	}
+	_, err := f.sync.Apply(as(uShipper), pGeneral, p.Digest)
+	require.NoError(t, err)
+	reads := f.file.reads
+	require.NoError(t, f.sync.CompareWaiting(t.Context()))
+	assert.Equal(t, reads+1, f.file.reads, "the push that landed during the apply is compared after it")
+}
+
+// TestStackSync_WhatTheStacksOwnUpdateRefusesIsInThePlan: a branch rule whose network lost its gateway refuses every save
+// of the stack, and a first repository makes an imported stack Nexul's to redeploy and remove.
+func TestStackSync_WhatTheStacksOwnUpdateRefusesIsInThePlan(t *testing.T) {
+	t.Parallel()
+	f := newSyncFixture(t)
+	f.svc.deploySvc.SetGatewayLookup(deployGatewayLookupAdapter{dns: f.dns})
+	withRule := *f.stack
+	withRule.BranchDeployRules = []deploy.BranchDeployRule{{Pattern: "feature/*", DockerNetwork: "edge", HostnameTemplate: "{branch}.example.com", Port: 3000}}
+	_, err := f.svc.deploySvc.UpdateStack(as(uShipper), withRule)
+	require.NoError(t, err)
+	require.NoError(t, f.store.DNS.DeleteGateway(t.Context(), "gw-m1"))
+	p := f.plan(t, uShipper, shopFile+"    compose_path: other.yml\n")
+	require.True(t, p.Blocked)
+	assert.Contains(t, p.Changes[0].Blocked, "no gateway")
+
+	_, err = f.db.Exec(`UPDATE stacks SET managed = 0, build_repo_owner = '', build_repo_name = '', branch_deploy_rules = '[]' WHERE id = ?`, f.stack.ID)
+	require.NoError(t, err)
+	p = f.plan(t, uShipper, shopFile+"    repository: acme/shop\n")
+	assert.Contains(t, strings.Join(p.Notes, " "), "started outside Nexul")
+}
+
+// TestStackSync_AnImageOnlySourceStaysOne: a source with no compose path redeploys its last image on a push, which another
+// change in the file must not turn into a build.
+func TestStackSync_AnImageOnlySourceStaysOne(t *testing.T) {
+	t.Parallel()
+	f := newSyncFixture(t)
+	image := *f.stack
+	image.BuildSource = &deploy.BuildSource{RepoOwner: "acme", RepoName: "shop", Branch: "main"}
+	_, err := f.svc.deploySvc.UpdateStack(as(uShipper), image)
+	require.NoError(t, err)
+	p := f.plan(t, uShipper, shopFile+"    compose_path: compose.yml\n    branch: release\n")
+	done, err := f.sync.Apply(as(uShipper), pGeneral, p.Digest)
+	require.NoError(t, err)
+	require.Empty(t, done.Error)
+	got, err := f.svc.deploySvc.GetStack(as(uShipper), f.stack.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "release", got.BuildSource.Branch)
+	assert.False(t, got.BuildSource.Buildable())
 }

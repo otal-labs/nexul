@@ -16,6 +16,7 @@ export interface StackSyncChange {
   stack: string;
   machine: string;
   hostname?: string;
+  starts?: string;
   fields: { name: string; now: string; file: string }[];
   blocked?: string;
 }

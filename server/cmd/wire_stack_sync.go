@@ -1,10 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"slices"
 	"strings"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/dns"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/stacksync"
@@ -21,7 +24,7 @@ import (
 func stackSyncDeps(store *storage.Store, a *access.Service, w *workspace.Service, git gitProviderRouter, d *deploy.Service, n *dns.Service) stacksync.Deps {
 	return stacksync.Deps{
 		Repo: store.StackSyncs, Repos: issueRepos{workspace: w}, Files: stackFiles{git: git}, Accounts: activeAccounts(activeAccount(store.Users)), Gate: a,
-		Stacks: syncedStacks{deploy: d, dns: n, access: a, instanceURL: dnsSettingsAdapter{store.Settings}.GetInstanceURL},
+		Stacks: syncedStacks{deploy: d, dns: n, access: a},
 		Slug:   func(name string) string { return deploy.Slug(name, 63) },
 	}
 }
@@ -47,10 +50,9 @@ func (f stackFiles) Read(ctx context.Context, owner, repo, path string) ([]byte,
 
 // syncedStacks adapts deploy and dns to the stacks file, each call through the use-case a person's own click takes.
 type syncedStacks struct {
-	deploy      *deploy.Service
-	dns         *dns.Service
-	access      *access.Service
-	instanceURL func(context.Context) (string, error)
+	deploy *deploy.Service
+	dns    *dns.Service
+	access *access.Service
 }
 
 func (s syncedStacks) List(ctx context.Context, projectID string) ([]stacksync.Stack, error) {
@@ -79,7 +81,7 @@ func (s syncedStacks) List(ctx context.Context, projectID string) ([]stacksync.S
 func toSyncedStack(st *deploy.Stack, containers []*deploy.Container, exposures []*dns.Exposure) stacksync.Stack {
 	out := stacksync.Stack{
 		ID: st.ID, Name: st.Name, Slug: st.Slug, Machine: st.Machine, Strategy: string(st.Strategy), Compose: st.ComposePath,
-		Ports: st.Ports, Env: slices.Sorted(maps.Keys(st.Env)), Template: st.Template,
+		Ports: st.Ports, Env: slices.Sorted(maps.Keys(st.Env)), Template: st.Template, Imported: !st.Managed,
 	}
 	if bs := st.BuildSource; bs != nil {
 		out.Repository, out.Branch, out.Dockerfile = bs.RepoOwner+"/"+bs.RepoName, bs.Branch, bs.Dockerfile
@@ -116,30 +118,36 @@ func (s syncedStacks) edited(ctx context.Context, projectID string, e stacksync.
 	if e.Ports != nil {
 		st.Ports = *e.Ports
 	}
-	if e.Compose != nil {
-		st.ComposePath = *e.Compose
+	over(&st.ComposePath, e.Compose)
+	st.BuildSource = editedSource(st, e)
+	return st, nil
+}
+
+func over(stored, file *string) {
+	if file != nil {
+		*stored = *file
 	}
+}
+
+// editedSource is the build source of st, whose compose path is the file's already, with the file's repository over it.
+func editedSource(st deploy.Stack, e stacksync.Edit) *deploy.BuildSource {
 	if st.BuildSource == nil && e.Repository == nil && e.Branch == nil && e.Dockerfile == nil {
-		return st, nil
+		return nil
 	}
-	bs := deploy.BuildSource{}
+	bs := deploy.BuildSource{ComposePath: st.ComposePath}
 	if st.BuildSource != nil {
 		bs = *st.BuildSource
 	}
 	if e.Repository != nil {
 		bs.RepoOwner, bs.RepoName, _ = strings.Cut(*e.Repository, "/")
 	}
-	if e.Branch != nil {
-		bs.Branch = *e.Branch
+	over(&bs.Branch, e.Branch)
+	over(&bs.Dockerfile, e.Dockerfile)
+	// A source with no compose path of its own redeploys an image on a push; the file must not make it a build.
+	if bs.ComposePath != "" {
+		over(&bs.ComposePath, e.Compose)
 	}
-	if e.Dockerfile != nil {
-		bs.Dockerfile = *e.Dockerfile
-	}
-	if e.Compose != nil {
-		bs.ComposePath = *e.Compose
-	}
-	st.BuildSource = &bs
-	return st, nil
+	return &bs
 }
 
 func (s syncedStacks) Check(ctx context.Context, projectID string, e stacksync.Edit) error {
@@ -167,56 +175,117 @@ func (s syncedStacks) Save(ctx context.Context, projectID string, e stacksync.Ed
 	return err
 }
 
-func (s syncedStacks) CheckHostnames(ctx context.Context, hostnames []string) (map[string]string, error) {
-	if err := s.access.RequireAnywhere(ctx, permissions.DNSWrite); err != nil {
-		return nil, err
-	}
-	taken, err := s.takenHostnames(ctx)
+// hostname is an ask as dns takes it, once the caller may change the stack; dns answers for the rest.
+func (s syncedStacks) hostname(ctx context.Context, ask stacksync.HostnameAsk, zones []dns.Zone) (dns.CreateExposureInput, error) {
+	st, err := s.deploy.StackFor(ctx, ask.StackID, permissions.StacksWrite)
 	if err != nil {
-		return nil, err
+		return dns.CreateExposureInput{}, err
+	}
+	containers, err := s.deploy.ListServices(ctx, ask.StackID)
+	if err != nil {
+		return dns.CreateExposureInput{}, err
+	}
+	at := slices.IndexFunc(containers, func(c *deploy.Container) bool { return c.Name == ask.Route.Service })
+	if at < 0 {
+		return dns.CreateExposureInput{}, fmt.Errorf("%w: %s has no service called %s", apperrs.ErrNotFound, st.Name, ask.Route.Service)
+	}
+	zone := zoneOf(zones, ask.Route.Hostname)
+	if zone == nil {
+		return dns.CreateExposureInput{}, fmt.Errorf("%w: no DNS zone connected here holds this hostname", apperrs.ErrInvalid)
+	}
+	return dns.CreateExposureInput{
+		Hostname: ask.Route.Hostname, ServiceID: containers[at].ID, Port: ask.Route.Port, ZoneID: zone.ID, Zone: zone.Name, Trial: true,
+	}, nil
+}
+
+func (s syncedStacks) CheckHostnames(ctx context.Context, asks []stacksync.HostnameAsk) ([]stacksync.HostnameAnswer, error) {
+	answers, _, err := s.checkHostnames(ctx, asks)
+	return answers, err
+}
+
+// checkHostnames also returns the inputs it checked, so an apply creates exactly what was answered for.
+func (s syncedStacks) checkHostnames(ctx context.Context, asks []stacksync.HostnameAsk) ([]stacksync.HostnameAnswer, []dns.CreateExposureInput, error) {
+	if err := s.access.RequireAnywhere(ctx, permissions.DNSWrite); err != nil {
+		return nil, nil, err
 	}
 	zones, err := s.dns.ListZones(ctx)
 	if err != nil {
-		return nil, err
-	}
-	refused := map[string]string{}
-	for _, h := range hostnames {
-		if zoneOf(zones, h) == nil {
-			refused[h] = "no DNS zone connected here holds this hostname"
+		if permissions.Refused(err) || ctx.Err() != nil {
+			return nil, nil, err
 		}
-		if taken[h] {
-			refused[h] = "this hostname is already in use"
+		return nil, nil, fmt.Errorf("%w: the DNS zones can't be read now; check the Cloudflare connector, then compare again", apperrs.ErrConflict)
+	}
+	answers := make([]stacksync.HostnameAnswer, len(asks))
+	var ins []dns.CreateExposureInput
+	var of []int
+	for i, ask := range asks {
+		in, err := s.hostname(ctx, ask, zones)
+		if err != nil {
+			if !refuses(err) {
+				return nil, nil, err
+			}
+			answers[i].Refused = httpx.Message(err)
+			continue
+		}
+		ins, of = append(ins, in), append(of, i)
+	}
+	previews, err := s.dns.PreviewExposures(ctx, ins)
+	if err != nil {
+		return nil, nil, err
+	}
+	for n, pv := range previews {
+		if answers[of[n]], err = s.answer(ctx, pv); err != nil {
+			return nil, nil, err
 		}
 	}
-	return refused, nil
+	return answers, ins, nil
 }
 
-// takenHostnames is every hostname something on the instance answers at, the instance itself included; the refusal never
-// says whose, since it may be another project's.
-func (s syncedStacks) takenHostnames(ctx context.Context) (map[string]bool, error) {
-	exposures, err := s.dns.ListExposures(ctx)
-	if err != nil {
-		return nil, err
+func refuses(err error) bool {
+	return errors.Is(err, apperrs.ErrInvalid) || errors.Is(err, apperrs.ErrConflict) || permissions.Refused(err)
+}
+
+func (s syncedStacks) answer(ctx context.Context, pv dns.ExposurePreview) (stacksync.HostnameAnswer, error) {
+	a := stacksync.HostnameAnswer{Replaces: pv.Replaces}
+	if pv.Waits {
+		a.Waits = "the gateway added before it goes on trial. Keep that, then compare again."
+		return a, nil
 	}
-	services, err := s.dns.ListServiceHostnames(ctx)
-	if err != nil {
-		return nil, err
+	err := pv.Refused
+	if err == nil && pv.Gateway != nil {
+		a.Starts = "cloudflared is deployed on " + pv.Gateway.Target + " first"
+		if pv.Gateway.Kind == dns.GatewayProxy {
+			a.Starts = "Traefik is deployed on " + pv.Gateway.Target + " first, on its ports 80 and 443"
+		}
+		err = s.checkGateway(ctx, *pv.Gateway)
 	}
-	instance, err := s.instanceURL(ctx)
-	if err != nil {
-		return nil, err
+	if err == nil {
+		return a, nil
 	}
-	taken := map[string]bool{}
-	if u, err := url.Parse(instance); err == nil {
-		taken[strings.ToLower(u.Hostname())] = true
+	if !refuses(err) {
+		return a, err
 	}
-	for _, e := range exposures {
-		taken[strings.ToLower(e.Hostname)] = true
+	a.Refused = httpx.Message(err)
+	return a, nil
+}
+
+// checkGateway answers what dnsProvisioner.Provision would refuse the caller's gateway for.
+func (s syncedStacks) checkGateway(ctx context.Context, g dns.CreateGatewayInput) error {
+	if err := s.access.RequireAnywhere(ctx, permissions.DeploysWrite); err != nil {
+		return err
 	}
-	for _, h := range services {
-		taken[strings.ToLower(h.Hostname)] = true
+	st := deploy.Stack{Name: cmp.Or(g.Name, "traefik-"+ids.New()), Machine: g.Target, Strategy: deploy.StrategyRun, DockerNetwork: g.DockerNetwork}
+	existing, err := s.deploy.StackOn(ctx, st.Name, st.Machine)
+	if err == nil && existing.ProjectID != "" {
+		return fmt.Errorf("%w: a project's stack is named %q already, which its gateway would be", apperrs.ErrConflict, st.Name)
 	}
-	return taken, nil
+	if err == nil {
+		st = *existing
+	}
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return err
+	}
+	return s.deploy.CheckStack(ctx, st)
 }
 
 // zoneOf is the longest zone the hostname sits in, so app.dev.example.com goes to dev.example.com where both exist.
@@ -231,36 +300,17 @@ func zoneOf(zones []dns.Zone, hostname string) *dns.Zone {
 	return best
 }
 
-func (s syncedStacks) AddHostname(ctx context.Context, stackID string, r stacksync.Route) error {
-	st, err := s.deploy.StackFor(ctx, stackID, permissions.StacksWrite)
+func (s syncedStacks) AddHostname(ctx context.Context, ask stacksync.HostnameAsk, starts string) error {
+	answers, ins, err := s.checkHostnames(ctx, []stacksync.HostnameAsk{ask})
 	if err != nil {
 		return err
 	}
-	refused, err := s.CheckHostnames(ctx, []string{r.Hostname})
-	if err != nil {
-		return err
+	if a := answers[0]; a.Refused != "" {
+		return fmt.Errorf("%w: %s: %s", apperrs.ErrConflict, ask.Route.Hostname, a.Refused)
 	}
-	if why := refused[r.Hostname]; why != "" {
-		return fmt.Errorf("%w: %s: %s", apperrs.ErrConflict, r.Hostname, why)
+	if answers[0].Starts != starts {
+		return fmt.Errorf("%w: the machine's gateway changed since that plan; compare again", apperrs.ErrConflict)
 	}
-	containers, err := s.deploy.ListServices(ctx, stackID)
-	if err != nil {
-		return err
-	}
-	at := slices.IndexFunc(containers, func(c *deploy.Container) bool { return c.Name == r.Service })
-	if at < 0 {
-		return fmt.Errorf("%w: %s has no service called %s", apperrs.ErrNotFound, st.Name, r.Service)
-	}
-	zones, err := s.dns.ListZones(ctx)
-	if err != nil {
-		return err
-	}
-	zone := zoneOf(zones, r.Hostname)
-	if zone == nil {
-		return fmt.Errorf("%w: no DNS zone connected here holds %s", apperrs.ErrInvalid, r.Hostname)
-	}
-	_, err = s.dns.CreateExposure(ctx, dns.CreateExposureInput{
-		Hostname: r.Hostname, ServiceID: containers[at].ID, Port: r.Port, ZoneID: zone.ID, Zone: zone.Name, Trial: true,
-	})
+	_, err = s.dns.CreateExposure(ctx, ins[0])
 	return err
 }

@@ -28,6 +28,7 @@ export const StackSyncChangeRow = ({ change }: StackSyncChangeRowProps) => (
         </div>
       ))}
     </dl>
+    {change.starts && <p className="text-xs text-pretty text-foreground">{change.starts}.</p>}
     {change.blocked && <p className="text-xs text-pretty text-destructive">Can't be applied: {change.blocked}</p>}
   </li>
 );

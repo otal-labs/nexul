@@ -43,6 +43,12 @@ it("applies exactly the plan on screen, after showing the value it replaces and 
   expect(await screen.findByText("Nothing to apply.")).toBeInTheDocument();
 });
 
+it("says what an apply deploys before a hostname works", async () => {
+  plan = { ...plan, changes: [{ ...change, kind: "add_hostname", hostname: "a.example.com", starts: "Traefik is deployed on m1 first" } as typeof change] };
+  await open();
+  expect(await screen.findByText("Traefik is deployed on m1 first.")).toBeInTheDocument();
+});
+
 it("holds the whole plan back while one change can't be made, and says why", async () => {
   plan = { ...plan, changes: [{ ...change, blocked: "stack name already exists" } as typeof change], blocked: true };
   await open();

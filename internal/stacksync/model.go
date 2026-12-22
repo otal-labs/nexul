@@ -53,6 +53,8 @@ type Stack struct {
 	Routes     []Route
 	// Services are the names of the services seen in it, which a hostname can be sent to.
 	Services []string
+	// Imported is a stack adopted from what ran already, which Nexul neither redeploys nor removes until it has a repository.
+	Imported bool
 	// Template names the service template it was made from, whose stacks a file leaves alone.
 	Template string
 }
@@ -91,10 +93,27 @@ type Change struct {
 	Machine  string  `json:"machine"`
 	Hostname string  `json:"hostname,omitempty"`
 	Fields   []Field `json:"fields"`
-	Blocked  string  `json:"blocked,omitempty"`
+	// Starts is what else the change deploys first: the gateway of a machine that has none.
+	Starts  string `json:"starts,omitempty"`
+	Blocked string `json:"blocked,omitempty"`
 
-	edit  Edit
-	route Route
+	edit Edit
+	ask  HostnameAsk
+}
+
+// HostnameAsk is a hostname a plan would send to one of a stack's services.
+type HostnameAsk struct {
+	StackID string
+	Route   Route
+}
+
+// HostnameAnswer is what adding it would do, for asks made in this order.
+type HostnameAnswer struct {
+	// Refused is why it can't be added; Waits why it can only be added after what is asked before it.
+	Refused, Waits string
+	Starts         string
+	// Replaces is the wildcard that answers at the hostname now.
+	Replaces string
 }
 
 // Unlisted is a stack, or one of its hostnames, that Nexul has and the file does not. Nothing removes it.

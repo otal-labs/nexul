@@ -47,9 +47,10 @@ type Stacks interface {
 	// Check answers what Save would refuse the edit for, and writes nothing.
 	Check(ctx context.Context, projectID string, e Edit) error
 	Save(ctx context.Context, projectID string, e Edit) error
-	// CheckHostnames names the hostnames the caller can't add, each with why.
-	CheckHostnames(ctx context.Context, hostnames []string) (map[string]string, error)
-	AddHostname(ctx context.Context, stackID string, r Route) error
+	// CheckHostnames answers each ask, in order, for the caller; it writes nothing.
+	CheckHostnames(ctx context.Context, asks []HostnameAsk) ([]HostnameAnswer, error)
+	// AddHostname refuses when adding it would start anything but starts, which is what the plan said.
+	AddHostname(ctx context.Context, ask HostnameAsk, starts string) error
 }
 
 // Deps are the Service's seams; Gate may be nil in tests, which leaves the calls ungated.
@@ -68,7 +69,7 @@ type Deps struct {
 // Service compares each project's stacks with its file, and applies the file when someone asks.
 type Service struct {
 	d Deps
-	// applying lets one apply through at a time, so the second reads a plan the first has finished changing.
+	// applying lets one apply or comparison through at a time, so neither reads or records stacks another is changing.
 	applying sync.Mutex
 }
 
@@ -154,17 +155,23 @@ func (s *Service) Export(ctx context.Context, projectID string) (string, error) 
 
 // Plan is what applying the file would do now, as the caller.
 func (s *Service) Plan(ctx context.Context, projectID string) (Plan, error) {
-	if err := s.require(ctx, projectID, permissions.StacksWrite); err != nil {
-		return Plan{}, err
-	}
-	sy, err := s.d.Repo.Get(ctx, projectID)
-	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && !sy.Enabled) {
-		return Plan{}, fmt.Errorf("%w: this project's stacks are not compared with a file: a person switches that on in the web app, in the project's settings under Services", apperrs.ErrInvalid)
-	}
+	sy, err := s.enabled(ctx, projectID)
 	if err != nil {
 		return Plan{}, err
 	}
 	return s.plan(ctx, sy)
+}
+
+// enabled is the project's sync for someone who may change its stacks, refused while it is off.
+func (s *Service) enabled(ctx context.Context, projectID string) (Sync, error) {
+	if err := s.require(ctx, projectID, permissions.StacksWrite); err != nil {
+		return Sync{}, err
+	}
+	sy, err := s.d.Repo.Get(ctx, projectID)
+	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && !sy.Enabled) {
+		return Sync{}, fmt.Errorf("%w: this project's stacks are not compared with a file: a person switches that on in the web app, in the project's settings under Services", apperrs.ErrInvalid)
+	}
+	return sy, err
 }
 
 func (s *Service) plan(ctx context.Context, sy Sync) (Plan, error) {
@@ -186,7 +193,12 @@ func (s *Service) plan(ctx context.Context, sy Sync) (Plan, error) {
 func (s *Service) Apply(ctx context.Context, projectID, digest string) (Applied, error) {
 	s.applying.Lock()
 	defer s.applying.Unlock()
-	p, err := s.Plan(ctx, projectID)
+	// Read before the file, so the result counts for what was asked by then and a push that lands meanwhile is compared.
+	sy, err := s.enabled(ctx, projectID)
+	if err != nil {
+		return Applied{}, err
+	}
+	p, err := s.plan(ctx, sy)
 	if err != nil {
 		return Applied{}, err
 	}
@@ -211,10 +223,6 @@ func (s *Service) Apply(ctx context.Context, projectID, digest string) (Applied,
 	}
 	// What was done is recorded even when the caller has gone.
 	ctx = context.WithoutCancel(ctx)
-	sy, err := s.d.Repo.Get(ctx, projectID)
-	if err != nil {
-		return out, err
-	}
 	left, action := len(p.Changes)-len(out.Done), "applied"
 	if out.Error != "" {
 		action = "failed"
@@ -224,7 +232,7 @@ func (s *Service) Apply(ctx context.Context, projectID, digest string) (Applied,
 
 func (s *Service) applyOne(ctx context.Context, projectID string, c Change) error {
 	if c.Kind == KindHostname {
-		return s.d.Stacks.AddHostname(ctx, c.edit.StackID, c.route)
+		return s.d.Stacks.AddHostname(ctx, c.ask, c.Starts)
 	}
 	return s.d.Stacks.Save(ctx, projectID, c.edit)
 }
@@ -281,6 +289,8 @@ func (s *Service) CompareWaiting(ctx context.Context) error {
 
 // compare reads as the person who switched the sync on, with what they may do now, and applies nothing.
 func (s *Service) compare(ctx context.Context, sy Sync) error {
+	s.applying.Lock()
+	defer s.applying.Unlock()
 	read, cancel := context.WithTimeout(identity.WithActor(ctx, identity.Actor{ID: sy.EnabledBy}), hostTimeout)
 	defer cancel()
 	may, err := s.mayStill(read, sy)
