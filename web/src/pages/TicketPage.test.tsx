@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContextAwareConfirmation } from "react-confirm";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -11,6 +11,7 @@ import { ticketMoveRequest } from "@/api/ticketMoveRequest";
 import { EmbeddedCrumbsContext } from "@/hooks/useEmbeddedCrumbs";
 import { TicketPage } from "@/pages/TicketPage";
 import { usePlayRunStore } from "@/stores/playRunStore";
+import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { memberWho, settle, withOwner as asOwner } from "@/test/viewer";
 
@@ -21,6 +22,7 @@ const withOwner = (get: (url: string) => unknown) =>
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   errorMessage: vi.fn((error: unknown) => (error as Error)?.message ?? "Something went wrong"),
+  resolveWSBase: () => "ws://test",
 }));
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -217,13 +219,37 @@ describe("TicketPage sections", () => {
     expect(await screen.findByText("No play runs yet.")).toBeInTheDocument();
   });
 
+  it("loads the body into the live room from the Thread tab, where the page may be the one the server picks for it", async () => {
+    const frames: { type: string }[] = [];
+    const room: { onopen?: () => void; onmessage?: (event: { data: string }) => void } = {};
+    vi.stubGlobal("WebSocket", function WebSocket() {
+      return Object.assign(room, { send: (raw: string) => frames.push(JSON.parse(raw) as { type: string }), close: vi.fn() });
+    });
+    useSessionStore.setState({ token: "token-1", isLoggedIn: true });
+    mockTicket();
+    vi.mocked(api.post).mockImplementation((url: string) =>
+      Promise.resolve({ data: url === "/api/auth/socket-tickets" ? { ticket: "wst_1" } : { id: "c-1", kind: "thread", ticket_id: "t-1" } }));
+    renderPage("/tickets/t-1/thread");
+    await waitFor(() => expect(room.onopen).toBeDefined());
+    await act(async () => {
+      room.onopen?.();
+      room.onmessage?.({ data: JSON.stringify({ type: "init", seq: 0, snapshot: null, updates: [], presence: [] }) });
+      room.onmessage?.({ data: JSON.stringify({ type: "seed" }) });
+    });
+    await waitFor(() => expect(frames.map((f) => f.type)).toContain("update"));
+    expect(screen.getByRole("textbox", { name: "Ticket description", hidden: true })).toHaveTextContent("Add the runner.");
+    expect(screen.queryByRole("textbox", { name: "Ticket description" })).not.toBeInTheDocument();
+    useSessionStore.setState({ token: null, isLoggedIn: false });
+    vi.unstubAllGlobals();
+  });
+
   it("shows the thread on its own tab, which a link opens straight to, in place of the description with the rail beside it", async () => {
     const user = userEvent.setup();
     mockTicket();
     const page = renderPage();
     await user.click(await screen.findByRole("tab", { name: "Thread" }));
     expect(await screen.findByRole("button", { name: "Start thread" })).toBeInTheDocument();
-    expect(screen.queryByText("Add the runner.")).not.toBeInTheDocument();
+    expect(screen.getByText("Add the runner.")).not.toBeVisible();
     expect(screen.getByText("No bugs reported.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Write migrations" })).toBeInTheDocument();
     page.unmount();
@@ -258,7 +284,7 @@ describe("TicketPage sections", () => {
 
     await user.click(screen.getByRole("tab", { name: "Thread" }));
     expect(await screen.findByRole("button", { name: "Start thread" })).toBeInTheDocument();
-    expect(screen.queryByText("Add the runner.")).not.toBeInTheDocument();
+    expect(screen.getByText("Add the runner.")).not.toBeVisible();
   });
 
   it("adds a Notes tab once the ticket has a note, opening the newest with every note in its rail", async () => {
@@ -281,7 +307,7 @@ describe("TicketPage sections", () => {
     await user.click(await screen.findByRole("tab", { name: "Notes" }));
     expect(await screen.findByRole("heading", { name: "Merged in PR #30" })).toBeInTheDocument();
     expect(await screen.findByText("The slot now stores a time zone.")).toBeInTheDocument();
-    expect(screen.queryByText("Add the runner.")).not.toBeInTheDocument();
+    expect(screen.getByText("Add the runner.")).not.toBeVisible();
 
     const rail = screen.getByRole("region", { name: "Notes" });
     expect(within(rail).getByRole("button", { name: /handoff\.md/ })).toHaveAttribute("aria-current", "true");
