@@ -18,9 +18,10 @@ VARIABLES
     creq,       \* the deploy.cancel_requested row: none, unpub, inflight, pub
     capi,       \* the Cancel use-case: idle, checked, done
     st,         \* each starter: where it is in handleRequest or dispatchPending
-    pending,    \* the handler's in-memory queue holds the deploy
+    pending,    \* the handler's in-memory queue holds the deploy; Fixed: until a starter claims it
     job,        \* the connection's job is the deploy (setJob)
     tomb,       \* Fixed: a cancel arrived before the handler had the deploy
+    ended,      \* Fixed: the handler published the deploy's end
     cs,         \* the cancel subscriber: idle, send, publish
     statusQ,    \* status_changed events on the bus, in memory
     conn,       \* the runner is connected
@@ -32,16 +33,16 @@ VARIABLES
     early,      \* history: a cancel reached the handler before the deploy reached the runner
     ranAfterEarly, stopped \* history: a cancel frame stopped the running job
 
-vars == <<status, req, creq, capi, st, pending, job, tomb, cs, statusQ, conn, toRunner, rjob, rframe, down, budget,
+vars == <<status, req, creq, capi, st, pending, job, tomb, ended, cs, statusQ, conn, toRunner, rjob, rframe, down, budget,
           early, ranAfterEarly, stopped>>
-handler == <<st, pending, job, tomb, cs>>
+handler == <<st, pending, job, tomb, ended, cs>>
 runner == <<toRunner, rjob, rframe>>
 hist == <<early, ranAfterEarly, stopped>>
 
 Init ==
     /\ status = "pending" /\ req = "unpub" /\ creq = "none" /\ capi = "idle"
     /\ st = [a \in Starters |-> Free]
-    /\ pending = FALSE /\ job = FALSE /\ tomb = FALSE /\ cs = "idle"
+    /\ pending = FALSE /\ job = FALSE /\ tomb = FALSE /\ ended = FALSE /\ cs = "idle"
     /\ statusQ = <<>>
     /\ conn = TRUE /\ toRunner = <<>> /\ rjob = "none" /\ rframe = "none"
     /\ down = FALSE
@@ -50,11 +51,15 @@ Init ==
 
 Up == ~down
 Spend(k) == budget[k] > 0 /\ budget' = [budget EXCEPT ![k] = 0]
-Fail == statusQ' = Append(statusQ, "failed")
+\* The deploy's end goes on the bus. Fixed: once, whether a result, a cancel or a disconnect brings it first.
+End(s) == IF Fixed /\ ended THEN UNCHANGED <<statusQ, ended>>
+          ELSE statusQ' = Append(statusQ, s) /\ ended' = Fixed
+Fail == End("failed")
 SetSt(a, pc) == st' = [st EXCEPT ![a].pc = pc]
 \* The connection a starter claimed: a reconnect is a new one, and a frame for the old one fails.
 Epoch == 1 - budget.drop
 SameConn(a) == conn /\ st[a].ep = Epoch
+To(a, pc) == st' = [st EXCEPT ![a] = [pc |-> pc, ep |-> Epoch]]
 \* A starter is done: handleRequest returning lets the relay mark its row.
 Finish(a) == /\ st' = [st EXCEPT ![a] = Free]
              /\ req' = IF a = "req" THEN "pub" ELSE req
@@ -75,72 +80,76 @@ CancelWrites ==
 ----
 \* handleRequest (the "req" starter) and dispatchPending (the "disp" starter).
 
+\* Fixed: the deploy joins the queue first, unless a cancel for it came before.
 ReqTakes ==
     /\ Up /\ req = "unpub" /\ st["req"].pc = "idle"
-    /\ req' = "inflight"
-    /\ SetSt("req", "pick")
-    /\ UNCHANGED <<status, creq, capi, pending, job, tomb, cs, statusQ, conn, runner, down, budget, hist>>
+    /\ IF Fixed /\ tomb
+       THEN tomb' = FALSE /\ req' = "pub" /\ UNCHANGED <<st, pending>>
+       ELSE req' = "inflight" /\ SetSt("req", "pick") /\ pending' = (pending \/ Fixed) /\ UNCHANGED tomb
+    /\ UNCHANGED <<status, creq, capi, job, ended, cs, statusQ, conn, runner, down, budget, hist>>
 
-\* idleConnected: a connected runner with no job takes it; otherwise the request is queued.
+\* idleConnected: a connected runner with no job; otherwise the request waits in the queue.
 ReqPicksRunner ==
     /\ Up /\ st["req"].pc = "pick" /\ conn /\ ~job
-    /\ SetSt("req", "claim")
-    /\ UNCHANGED <<status, req, creq, capi, pending, job, tomb, cs, statusQ, conn, runner, down, budget, hist>>
+    /\ To("req", "claim")
+    /\ UNCHANGED <<status, req, creq, capi, pending, job, tomb, ended, cs, statusQ, conn, runner, down, budget, hist>>
 
 ReqQueues ==
     /\ Up /\ st["req"].pc = "pick" /\ (~conn \/ job)
     /\ Finish("req")
-    /\ IF Fixed /\ tomb
-       THEN tomb' = FALSE /\ Fail /\ UNCHANGED pending
-       ELSE pending' = TRUE /\ UNCHANGED <<tomb, statusQ>>
-    /\ UNCHANGED <<status, creq, capi, job, cs, conn, runner, down, budget, hist>>
+    /\ pending' = (pending \/ ~Fixed)
+    /\ UNCHANGED <<status, creq, capi, job, tomb, ended, cs, statusQ, conn, runner, down, budget, hist>>
 
-\* popFitting takes the queued deploy for a runner that just connected or went idle.
+\* The queued deploy for a runner that connected, went idle or sent a heartbeat. Fixed: it stays in the queue.
 DispPops ==
     /\ Up /\ st["disp"].pc = "idle" /\ pending /\ conn /\ ~job
-    /\ pending' = FALSE
-    /\ SetSt("disp", "claim")
-    /\ UNCHANGED <<status, req, creq, capi, job, tomb, cs, statusQ, conn, runner, down, budget, hist>>
+    /\ pending' = Fixed
+    /\ To("disp", "claim")
+    /\ UNCHANGED <<status, req, creq, capi, job, tomb, ended, cs, statusQ, conn, runner, down, budget, hist>>
 
-\* dispatchOne builds the frame; a build whose clone credential is refused fails there.
+\* dispatchOne builds the frame, reading the environment and a clone token over the network: slow, so any step can come
+\* between the pick and what follows here. A build whose clone credential is refused, or never came, fails.
 StarterDenied(a) ==
     /\ Up /\ st[a].pc = "claim" /\ Spend("deny")
     /\ Finish(a)
-    /\ IF Fixed THEN Fail ELSE UNCHANGED statusQ
-    /\ UNCHANGED <<status, creq, capi, pending, job, tomb, cs, conn, runner, down, hist>>
+    /\ IF Fixed /\ pending
+       THEN pending' = FALSE /\ Fail
+       ELSE UNCHANGED <<pending, statusQ, ended>>
+    /\ UNCHANGED <<status, creq, capi, job, tomb, cs, conn, runner, down, hist>>
 
-\* setJob, before the frame goes out. Fixed: under the handler's lock, after checking for a cancel that came first.
+\* The read failed for now. Before, the deploy went back to the queue whatever had happened to it meanwhile.
+TokenFails(a) ==
+    /\ Up /\ st[a].pc = "claim"
+    /\ Finish(a)
+    /\ pending' = (pending \/ ~Fixed)
+    /\ UNCHANGED <<status, creq, capi, job, tomb, ended, cs, statusQ, conn, runner, down, budget, hist>>
+
+\* setJob, before the frame goes out. Fixed: under the handler's lock, out of the queue and onto a runner still free.
 StarterClaims(a) ==
     /\ Up /\ st[a].pc = "claim"
-    /\ IF Fixed /\ tomb
-       THEN /\ tomb' = FALSE /\ Fail /\ Finish(a) /\ UNCHANGED job
-       ELSE /\ job' = TRUE /\ st' = [st EXCEPT ![a] = [pc |-> "send", ep |-> Epoch]] /\ UNCHANGED <<tomb, statusQ, req>>
-    /\ UNCHANGED <<status, creq, capi, pending, cs, conn, runner, down, budget, hist>>
+    /\ IF Fixed /\ (~pending \/ job \/ ~SameConn(a))
+       THEN Finish(a) /\ UNCHANGED <<pending, job>>
+       ELSE job' = TRUE /\ pending' = (pending /\ ~Fixed) /\ To(a, "send") /\ UNCHANGED req
+    /\ UNCHANGED <<status, creq, capi, tomb, ended, cs, statusQ, conn, runner, down, budget, hist>>
 
 \* The assign frame goes out; with the runner gone the send fails, the job is dropped and the deploy queued again.
-\* Fixed: a failed send requeues only a job still its own, and a sent one checks a cancel did not take it meanwhile.
+\* Fixed: a failed send queues only a job still its own, and a frame whose job a cancel took is not written.
 StarterSends(a) ==
     /\ Up /\ st[a].pc = "send"
+    /\ Finish(a)
     /\ IF SameConn(a)
-       THEN /\ toRunner' = Append(toRunner, "assign")
-            /\ IF Fixed THEN SetSt(a, "check") /\ UNCHANGED req ELSE Finish(a)
+       THEN /\ toRunner' = IF Fixed /\ ~job THEN toRunner ELSE Append(toRunner, "assign")
             /\ UNCHANGED <<job, pending>>
        ELSE /\ job' = FALSE
-            /\ pending' = IF Fixed THEN job ELSE TRUE
-            /\ Finish(a)
+            /\ pending' = (pending \/ job \/ ~Fixed)
             /\ UNCHANGED toRunner
-    /\ UNCHANGED <<status, creq, capi, tomb, cs, statusQ, conn, rjob, rframe, down, budget, hist>>
-
-StarterChecks(a) ==
-    /\ Up /\ st[a].pc = "check"
-    /\ IF ~job /\ SameConn(a) THEN toRunner' = Append(toRunner, "cancel") ELSE UNCHANGED toRunner
-    /\ Finish(a)
-    /\ UNCHANGED <<status, creq, capi, pending, job, tomb, cs, statusQ, conn, rjob, rframe, down, budget, hist>>
+    /\ UNCHANGED <<status, creq, capi, tomb, ended, cs, statusQ, conn, rjob, rframe, down, budget, hist>>
 
 ----
 \* The deploy.cancel_requested subscriber, Handler.Cancel.
 
-\* One lock section: drop it from the queue, or take it off the runner's connection, or find nothing.
+\* One lock section: drop it from the queue, or take it off the runner's connection, or find nothing. Fixed: finding
+\* nothing leaves a mark that drops the deploy when it gets here, and still ends it, unless its end was published.
 CancelFinds ==
     /\ Up /\ creq = "unpub" /\ cs = "idle"
     /\ early' = (early \/ (~pending /\ ~job /\ rjob \in {"none", "aborted"} /\ "assign" \notin {toRunner[i] : i \in 1..Len(toRunner)}))
@@ -149,15 +158,15 @@ CancelFinds ==
        \/ /\ ~pending /\ job
           /\ job' = FALSE /\ cs' = "send" /\ UNCHANGED <<pending, tomb>>
        \/ /\ ~pending /\ ~job
-          /\ tomb' = Fixed /\ cs' = "idle" /\ UNCHANGED <<pending, job>>
-    /\ creq' = IF ~pending /\ ~job THEN "pub" ELSE "inflight"
-    /\ UNCHANGED <<status, req, capi, st, statusQ, conn, runner, down, budget, ranAfterEarly, stopped>>
+          /\ tomb' = (tomb \/ (Fixed /\ ~ended)) /\ cs' = (IF Fixed /\ ~ended THEN "publish" ELSE "idle") /\ UNCHANGED <<pending, job>>
+    /\ creq' = IF ~pending /\ ~job /\ (~Fixed \/ ended) THEN "pub" ELSE "inflight"
+    /\ UNCHANGED <<status, req, capi, st, ended, statusQ, conn, runner, down, budget, ranAfterEarly, stopped>>
 
 CancelSendsFrame ==
     /\ Up /\ cs = "send"
     /\ IF conn THEN toRunner' = Append(toRunner, "cancel") ELSE UNCHANGED toRunner
     /\ cs' = "publish"
-    /\ UNCHANGED <<status, req, creq, capi, st, pending, job, tomb, statusQ, conn, rjob, rframe, down, budget, hist>>
+    /\ UNCHANGED <<status, req, creq, capi, st, pending, job, tomb, ended, statusQ, conn, rjob, rframe, down, budget, hist>>
 
 CancelPublishes ==
     /\ Up /\ cs = "publish"
@@ -191,7 +200,7 @@ RunnerFinishes ==
 ServerReadsResult ==
     /\ Up /\ conn /\ rframe /= "none"
     /\ job' = FALSE
-    /\ statusQ' = Append(statusQ, rframe)
+    /\ End(rframe)
     /\ rframe' = "none"
     /\ UNCHANGED <<status, req, creq, capi, st, pending, tomb, cs, conn, toRunner, rjob, down, budget, hist>>
 
@@ -202,7 +211,7 @@ RunnerDisconnects ==
     /\ toRunner' = <<>> /\ rframe' = "none"
     /\ rjob' = IF rjob = "running" THEN "aborted" ELSE rjob
     /\ job' = FALSE
-    /\ IF job THEN Fail ELSE UNCHANGED statusQ
+    /\ IF job THEN Fail ELSE UNCHANGED <<statusQ, ended>>
     /\ UNCHANGED <<status, req, creq, capi, st, pending, tomb, cs, down, hist>>
 
 RunnerReconnects ==
@@ -227,7 +236,7 @@ ServerCrashes ==
     /\ Up /\ Spend("crash")
     /\ down' = TRUE
     /\ st' = [a \in Starters |-> Free]
-    /\ pending' = FALSE /\ job' = FALSE /\ tomb' = FALSE /\ cs' = "idle"
+    /\ pending' = FALSE /\ job' = FALSE /\ tomb' = FALSE /\ ended' = FALSE /\ cs' = "idle"
     /\ statusQ' = <<>>
     /\ req' = IF req = "inflight" THEN "unpub" ELSE req
     /\ creq' = IF creq = "inflight" THEN "unpub" ELSE creq
@@ -238,15 +247,14 @@ ServerCrashes ==
 
 \* Boot. Fixed: one transaction fails a pending deploy whose request the relay already handed out, since its queue
 \* and its runner's job died with the old process, or that someone cancelled, since the cancel's work in memory died
-\* too. It marks published the cancel row of a failed one and the request row of every deploy no longer pending,
-\* so a request still waiting for a deploy that has ended is dropped.
+\* too. It marks published the request and cancel rows of every deploy no longer pending, so one still waiting for a deploy that has ended is dropped.
 Orphaned == status = "pending" /\ (req = "pub" \/ creq /= "none")
 ServerBoots ==
     /\ down
     /\ down' = FALSE
     /\ status' = IF Fixed /\ Orphaned THEN "failed" ELSE status
     /\ req' = IF Fixed /\ (Orphaned \/ status /= "pending") THEN "pub" ELSE req
-    /\ creq' = IF Fixed /\ Orphaned THEN "pub" ELSE creq
+    /\ creq' = IF Fixed /\ (Orphaned \/ status /= "pending") THEN "pub" ELSE creq
     /\ UNCHANGED <<capi, handler, statusQ, conn, runner, budget, hist>>
 
 \* The deploy ended and nothing is in flight; a stuck pending deploy has no such step, and NoStuckPending names it.
@@ -255,7 +263,7 @@ Done == status /= "pending" /\ UNCHANGED vars
 Next ==
     \/ CancelChecks \/ CancelWrites
     \/ ReqTakes \/ ReqPicksRunner \/ ReqQueues \/ DispPops
-    \/ \E a \in Starters : StarterDenied(a) \/ StarterClaims(a) \/ StarterSends(a) \/ StarterChecks(a)
+    \/ \E a \in Starters : StarterDenied(a) \/ TokenFails(a) \/ StarterClaims(a) \/ StarterSends(a)
     \/ CancelFinds \/ CancelSendsFrame \/ CancelPublishes
     \/ RunnerReadsFrame \/ RunnerFinishes \/ ServerReadsResult \/ RunnerDisconnects \/ RunnerReconnects
     \/ StatusLands
@@ -283,12 +291,15 @@ NoStuckPending == status = "pending" => Moving
 \* A cancel that reaches the handler before the deploy reaches its runner keeps the deploy from ever running.
 CancelledBeforeStartNeverRuns == ~ranAfterEarly
 
-\* A deploy already reported failed is never left running: a cancel is on the wire, or the starter that sent the
-\* assign is about to send one.
+\* A deploy already reported failed is never left running: a cancel is on the wire.
 FailedNeverLeftRunning ==
-    status = "failed" /\ rjob = "running" =>
-        \/ "cancel" \in {toRunner[i] : i \in 1..Len(toRunner)}
-        \/ \E a \in Starters : st[a].pc = "check" /\ ~job
+    status = "failed" /\ rjob = "running" => "cancel" \in {toRunner[i] : i \in 1..Len(toRunner)}
+
+\* A deploy that has ended no longer waits for a runner.
+EndedNeverQueued == status /= "pending" => ~pending
+
+\* Whoever listens to the bus hears one end: nothing follows the one that landed.
+OneEnd == status /= "pending" => statusQ = <<>>
 
 \* A deploy its runner stopped on a cancel never ends healthy.
 StoppedNeverHealthy == stopped => status /= "healthy"

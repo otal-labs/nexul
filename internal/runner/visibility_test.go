@@ -72,14 +72,15 @@ func TestHandler_Cancel_QueuedJob(t *testing.T) {
 	assert.Equal(t, "cancelled", got.Error)
 }
 
-func TestHandler_Cancel_UnknownID_IsNoOp(t *testing.T) {
+func TestHandler_Cancel_EndsADeployItDoesNotHold(t *testing.T) {
 	bus := newFakeBus()
 	h := newTestHandler(bus, newFakeRunnerRepo())
 	h.queue(DeployRequestedEvent{ID: "d-1", Kind: RequestDeploy})
 
-	require.NoError(t, h.Cancel(context.Background(), "nope"))
+	require.NoError(t, h.Cancel(context.Background(), "d-lost"))
 	assert.Len(t, h.Queue(), 1)
-	assert.Empty(t, bus.topicEvents(TopicDeployStatusChanged))
+	assert.Equal(t, []DeployStatusChangedEvent{{ID: "d-lost", Status: DeployStatusFailed, Error: DeployErrorCancelled}}, statusEvents(t, bus),
+		"nothing else would end it, and its stack refuses every later deploy meanwhile")
 }
 
 func TestHandler_handleCancelRequest(t *testing.T) {

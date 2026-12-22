@@ -35,7 +35,7 @@ const labels: Record<string, string> = {
   StarterDenied: "the build's clone credential is refused",
   StarterClaims: "the server gives the runner the job",
   StarterSends: "the job goes to the runner",
-  StarterChecks: "the server checks a cancel did not take the job",
+  TokenFails: "the clone token cannot be read for now",
   CancelFinds: "the cancel reaches the server's runner handler",
   CancelSendsFrame: "the cancel goes to the runner",
   CancelPublishes: "the cancel reports the deploy failed",

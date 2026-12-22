@@ -37,7 +37,7 @@ With the API or MCP, a machine's rules are `resource_type: "machine"` on `PUT /a
 
 ## Machines
 
-Every runner belongs to a machine, and a stack deploys to a machine rather than to a runner. Any connected, idle runner on that machine picks up the job, so you scale a machine by adding runners to it. Jobs wait in the queue while no runner on the machine is connected.
+Every runner belongs to a machine, and a stack deploys to a machine rather than to a runner. Any connected, idle runner on that machine picks up the job, so you scale a machine by adding runners to it. Jobs wait in the queue while no runner on the machine is connected. A job Nexul can't prepare, because GitHub gives no clone token for example, holds up no other: it is tried again for 15 minutes, then fails with the reason.
 
 Each machine has a stack root, the directory its stack checkouts live under (`stacks/<slug>/repo`). Click it on the machine's band on the **Runners** page to change it. A stack keeps its location once it has deployed.
 

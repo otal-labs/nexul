@@ -118,6 +118,8 @@ const (
 
 	DeployStatusHealthy = "healthy"
 	DeployStatusFailed  = "failed"
+	// DeployErrorCancelled is the error of a deploy a cancel ended; the deploy domain knows it by this text.
+	DeployErrorCancelled = "cancelled"
 
 	DeployPhasePulling  = "pulling"
 	DeployPhaseStarting = "starting"
