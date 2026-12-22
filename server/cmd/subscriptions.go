@@ -436,6 +436,8 @@ func wireLiveHubAndAgent(ctx context.Context, bus *inprocess.Bus, store *storage
 		Stacks:       playsStackReader{deploy: svc.deploySvc},
 
 		Background: agentSvc,
+
+		Retrospectives: playsRetrospectives{deploy: svc.deploySvc, docs: svc.docsSvc, access: svc.accessSvc},
 	})
 	svc.playsRunner.SetAskReader(playsRunAsks{store: store, auth: svc.authSvc})
 	svc.chatSvc.SetAskCaps(svc.playsRunner.AskCaps)

@@ -65,6 +65,20 @@ func HeldToProjects(ctx context.Context) bool {
 	return slices.ContainsFunc(HeldTo(ctx), func(e string) bool { return strings.HasPrefix(e, HeldProject) })
 }
 
+// HeldDoc marks a doc in a held-to list: work held to one reads and writes that doc over MCP and no other record (ADR 0343).
+const HeldDoc = "doc:"
+
+// HeldDocs returns the docs ctx is held to, or none.
+func HeldDocs(ctx context.Context) []string {
+	var ids []string
+	for _, e := range HeldTo(ctx) {
+		if id, ok := strings.CutPrefix(e, HeldDoc); ok {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 // HeldTo returns the ask-first tools ctx acts under, or none.
 func HeldTo(ctx context.Context) []string {
 	t, _ := ctx.Value(heldToKey{}).([]string)

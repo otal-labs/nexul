@@ -121,7 +121,7 @@ func (s *Service) folderChanged(ctx context.Context, from, to *Folder) eventbus.
 }
 
 // ErrPublicDoc is a save of a run whose words stay private onto a doc anyone can open; it is told where they go instead.
-var ErrPublicDoc = fmt.Errorf("%w: anyone can open this doc, through a public site or a share link, and what this run writes comes from private tickets, "+
+var ErrPublicDoc = fmt.Errorf("%w: anyone can open this doc, through a public site or a share link, and what this run writes comes from private records, "+
 	"so nothing was saved; put the notes in your reply instead, for a person to read first", apperrs.ErrConflict)
 
 // PrivateRuns says which play runs write from private records text no person has read: those never write a public doc nor

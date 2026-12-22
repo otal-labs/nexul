@@ -40,6 +40,8 @@ export const DECISIONS_CHECK_KEY = "decisions-check";
 
 // The doc play that drafts a release's notes, run from the release's page; on any other doc the server refuses it.
 export const RELEASE_NOTES_KEY = "draft-release-notes";
+// The doc play that drafts a retrospective, run from its episode's page; on any other doc the server refuses it.
+export const RETROSPECTIVE_KEY = "draft-retrospective";
 
 export const PLAY_INPUT_TYPE_OPTIONS = PLAY_INPUT_TYPES.map((type) => ({
   value: type,

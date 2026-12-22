@@ -6,10 +6,12 @@ import { episodeCause, episodeId, episodeSpan, episodeTitle, type Episode } from
 
 import { ActionButton } from "@/components/action/ActionButton";
 import { PageHeader } from "@/components/PageHeader";
+import { PlayButton } from "@/components/play/PlayButton";
 import { Button } from "@/components/ui/button";
 import type { Crumb } from "@/components/PageBreadcrumb";
 import { HeroCell, HeroDetail, HeroLine } from "@/components/stack/StackHeroCells";
 import { useAcknowledgeEpisode, useWriteRetrospective } from "@/hooks/EpisodeHooks";
+import { useRetrospectivePlay } from "@/hooks/PlayHooks";
 import { useProjectCrumb, useWorkspaceCrumb } from "@/hooks/useCrumbs";
 import { useNow } from "@/hooks/useNow";
 import { useActorNamer } from "@/hooks/usePersonNamer";
@@ -108,19 +110,24 @@ const AckButton = ({ timeline, stack }: { timeline: EpisodeTimeline; stack: Stac
   );
 };
 
-// A resolved episode's retrospective: open it when the reader may, else write it into a new doc and go there.
+// A resolved episode's retrospective: open it when the reader may, and draft its narrative, else write it into a new doc
+// and go there.
 const RetrospectiveButton = ({ timeline, projectId }: { timeline: EpisodeTimeline; projectId: string }) => {
   const wsPath = useWorkspacePath();
   const navigate = useNavigate();
   const write = useWriteRetrospective(timeline.stack_id, episodeId(timeline.episode));
+  const play = useRetrospectivePlay(projectId);
   if (timeline.retrospective_doc_id) {
     return (
-      <Button variant="outline" size="sm" asChild>
-        <Link to={wsPath(`/docs/${timeline.retrospective_doc_id}`)}>
-          <FileTextIcon />
-          Open retrospective
-        </Link>
-      </Button>
+      <>
+        {play && <PlayButton play={play} projectId={projectId} targetType="doc" targetId={timeline.retrospective_doc_id} label="Draft narrative" />}
+        <Button variant="outline" size="sm" asChild>
+          <Link to={wsPath(`/docs/${timeline.retrospective_doc_id}`)}>
+            <FileTextIcon />
+            Open retrospective
+          </Link>
+        </Button>
+      </>
     );
   }
   return (

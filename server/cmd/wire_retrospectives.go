@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/otal-labs/nexul/internal/deploy"
 	"github.com/otal-labs/nexul/internal/docs"
+	"github.com/otal-labs/nexul/internal/docs/richtext"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+	"github.com/otal-labs/nexul/internal/plays"
 )
 
 var _ deploy.RetrospectiveDocs = retroDocs{}
@@ -74,4 +77,48 @@ func (d docRetrospectives) WriteRetrospective(ctx context.Context, episodeID, fo
 		return r.DocID, "This episode's retrospective was written before; this is it.", nil
 	}
 	return r.DocID, r.Message, nil
+}
+
+var _ plays.Retrospectives = playsRetrospectives{}
+
+// playsRetrospectives reads a retrospective for the play that drafts its narrative, and refuses a doc the run could not
+// save to before it spends a turn.
+type playsRetrospectives struct {
+	deploy *deploy.Service
+	docs   *docs.Service
+	access runbookChecks
+}
+
+func (p playsRetrospectives) Retrospective(ctx context.Context, docID string) (plays.RetrospectiveDoc, error) {
+	doc, err := p.docs.Get(ctx, docID)
+	if err != nil {
+		return plays.RetrospectiveDoc{}, err
+	}
+	is, err := p.deploy.IsRetrospective(ctx, docID)
+	if err != nil {
+		return plays.RetrospectiveDoc{}, err
+	}
+	if !is {
+		return plays.RetrospectiveDoc{}, fmt.Errorf("%w: doc %s is no episode's retrospective", apperrs.ErrNotFound, docID)
+	}
+	if doc.Locked {
+		return plays.RetrospectiveDoc{}, fmt.Errorf("%w: the retrospective is locked; unlock it to draft in it", apperrs.ErrConflict)
+	}
+	actor, _ := identity.ActorFromCtx(ctx)
+	if !p.access.CanDocs(ctx, actor.ID, doc.ProjectID, []string{docID}, permissions.DocsWrite)[docID] {
+		return plays.RetrospectiveDoc{}, fmt.Errorf("%w: drafting a retrospective needs docs:write on it", apperrs.ErrForbidden)
+	}
+	public, err := p.docs.IsPublic(ctx, docID)
+	if err != nil {
+		return plays.RetrospectiveDoc{}, err
+	}
+	if public {
+		return plays.RetrospectiveDoc{}, fmt.Errorf("%w: anyone can open the retrospective, through a public site or a share link, and a draft is never "+
+			"written straight onto the internet; move it out of the published folder and revoke its share links, then draft", apperrs.ErrConflict)
+	}
+	text, err := richtext.ToMarkdown(doc.Body)
+	if err != nil {
+		return plays.RetrospectiveDoc{}, fmt.Errorf("render doc %s: %w", docID, err)
+	}
+	return plays.RetrospectiveDoc{ProjectID: doc.ProjectID, Text: text}, nil
 }

@@ -177,6 +177,8 @@ type EpisodeRepo interface {
 	// LinkRetrospective links docID to ep unless its link changed since ep was read, writing evt with it; false when it
 	// had.
 	LinkRetrospective(ctx context.Context, ep *Episode, docID string, evt eventbus.OutboxEvent) (bool, error)
+	// HasRetrospective says whether docID is some episode's retrospective.
+	HasRetrospective(ctx context.Context, docID string) (bool, error)
 }
 
 // RunAccess answers which play runs the caller may read (the plays domain, ADR 0017).

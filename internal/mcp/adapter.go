@@ -228,6 +228,9 @@ func toolHandler(t mcptool.Tool, limits *ratelimit.Keyed, audit func(context.Con
 		if refused := credentialRefusal(t, actor); refused != "" {
 			return errorResult(refused), nil
 		}
+		if refused := heldDocRefusal(ctx, t.Name, req.Params.Arguments); refused != "" {
+			return errorResult(refused), nil
+		}
 		// A read changes nothing, so it never waits on an approval; one that mints a credential still meets the gate.
 		if gate != nil && (!t.Hints.ReadOnly || t.Hints.MintsCredential) {
 			if err := gate(ctx, t.Name, t.Hints.MintsCredential, req.Params.Arguments); err != nil {

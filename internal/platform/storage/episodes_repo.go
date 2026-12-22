@@ -76,6 +76,14 @@ func (r *EpisodesRepo) LinkRetrospective(ctx context.Context, ep *deploy.Episode
 	})
 }
 
+func (r *EpisodesRepo) HasRetrospective(ctx context.Context, docID string) (bool, error) {
+	n, err := r.q.EpisodesOfRetrospective(ctx, docID)
+	if err != nil {
+		return false, fmt.Errorf("find the episode of doc %s: %w", docID, err)
+	}
+	return n > 0, nil
+}
+
 // change runs one conditional update and writes evt only when it changed a row, so a no-op tells no page.
 func (r *EpisodesRepo) change(ctx context.Context, evt eventbus.OutboxEvent, update func(*sqlcgen.Queries) (int64, error)) (bool, error) {
 	changed := false
