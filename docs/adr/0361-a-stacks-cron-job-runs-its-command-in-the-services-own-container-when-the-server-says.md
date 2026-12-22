@@ -39,7 +39,7 @@ container, and stores how the run ended.
   errors are masked twice, with the container's environment by the runner and the stack's by the server.
 - **Two doors.** `GET`, `POST`, `PATCH` and `DELETE /api/stacks/{id}/jobs` and `GET /api/stacks/{id}/job-runs` serve the Jobs tab;
   `stack_get` returns `jobs` and, with `job_runs`, their runs, and `stack_update` takes `job` and `remove_job_id`. The text was paid for by
-  shortening the stack tools' own. `stack.jobs_changed`, `stack.job_succeeded` and `stack.job_failed` refresh the tab.
+  shortening the stack tools' own. A run's output reaches an agent fenced as data, since a command prints whatever it read. `stack.jobs_changed`, `stack.job_succeeded` and `stack.job_failed` refresh the tab.
 
 The cron parser moved from the plays domain to `internal/platform/cron`, which both schedules use.
 
