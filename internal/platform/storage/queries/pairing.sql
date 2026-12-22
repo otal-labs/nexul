@@ -1,11 +1,21 @@
--- name: SavePairingComputer :exec
--- The tunnel columns and position are written on insert only, so re-pairing never drops a computer's tunnel or moves it.
+-- name: CreatePairingComputer :exec
 INSERT INTO pairing_computers (id, user_id, kind, name, server_url, bearer_token, token_expires_at, harness_version, created_at, updated_at,
   tunnel_id, tunnel_hostname, tunnel_zone_id, tunnel_record_id, tunnel_access_app_id, position)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET
-  kind = excluded.kind, name = excluded.name, server_url = excluded.server_url, bearer_token = excluded.bearer_token,
-  token_expires_at = excluded.token_expires_at, harness_version = excluded.harness_version, updated_at = excluded.updated_at;
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: SavePairingComputerSession :execrows
+-- Only what a pairing learns: it can take a minute, and the computer may be renamed, set up or removed meanwhile.
+UPDATE pairing_computers SET kind = ?, server_url = ?, bearer_token = ?, token_expires_at = ?, harness_version = ?, updated_at = ?
+WHERE id = ? AND user_id = ?;
+
+-- name: ForgetPairingComputerSession :execrows
+UPDATE pairing_computers SET bearer_token = '', token_expires_at = 0, updated_at = ? WHERE id = ? AND user_id = ?;
+
+-- name: RenamePairingComputer :execrows
+UPDATE pairing_computers SET name = ?, updated_at = ? WHERE id = ? AND user_id = ?;
+
+-- name: NameUnnamedPairingComputer :execrows
+UPDATE pairing_computers SET name = ?, updated_at = ? WHERE id = ? AND user_id = ? AND name = '';
 
 -- name: GetPairingComputer :one
 SELECT * FROM pairing_computers WHERE id = ? AND user_id = ?;

@@ -42,7 +42,7 @@ func TestPairingRepo_SaveAndGetComputer(t *testing.T) {
 	require.NoError(t, err)
 
 	c := newTestComputer("c1", "u1", "home")
-	require.NoError(t, s.Pairing.SaveComputer(ctx, c))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, c))
 
 	got, err := s.Pairing.GetComputer(ctx, "u1", "c1")
 	require.NoError(t, err)
@@ -63,33 +63,83 @@ func TestPairingRepo_GetComputer_WrongOwnerNotFound(t *testing.T) {
 	_, _, err = s.Users.UpsertUser(ctx, newTestUser("u2", "43", "other"))
 	require.NoError(t, err)
 
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c1", "u1", "home")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c1", "u1", "home")))
 
 	_, err = s.Pairing.GetComputer(ctx, "u2", "c1")
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
-func TestPairingRepo_SaveComputer_UpsertUpdatesInPlace(t *testing.T) {
+// Writes to a computer race: a pairing can take a minute, so each changes its own columns and none adds a row.
+func TestPairingRepo_ComputerWrites_ChangeTheirOwnColumnsAndNeverBringARemovedComputerBack(t *testing.T) {
 	t.Parallel()
-	s := newTestStore(t)
-	ctx := context.Background()
-	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
-	require.NoError(t, err)
+	at := time.Unix(1_900_000_000, 0).UTC()
+	paired := newTestComputer("c1", "u1", "the name before")
+	paired.Kind, paired.ServerURL, paired.BearerToken, paired.HarnessVersion, paired.UpdatedAt = harness.KindT3CodeV2, "http://c1.computer", "encrypted-new", "0.1.0", at
+	evt := eventbus.OutboxEvent{ID: "e1", Topic: pairing.TopicComputerPaired, Payload: map[string]string{"computer_id": "c1"}}
+	tests := []struct {
+		name  string
+		start string
+		write func(r *PairingRepo, userID string) error
+		want  func(c *pairing.Computer)
+	}{
+		{"a pairing's session keeps the name", "home", func(r *PairingRepo, userID string) error {
+			c := paired
+			c.UserID = userID
+			return r.SaveSession(t.Context(), c, evt)
+		}, func(c *pairing.Computer) {
+			c.Kind, c.ServerURL, c.BearerToken, c.HarnessVersion, c.TokenExpiresAt = paired.Kind, paired.ServerURL, paired.BearerToken, paired.HarnessVersion, paired.TokenExpiresAt
+		}},
+		{"a rename keeps the session", "home", func(r *PairingRepo, userID string) error {
+			return r.RenameComputer(t.Context(), userID, "c1", "studio", at)
+		},
+			func(c *pairing.Computer) { c.Name = "studio" }},
+		{"a hostname names an unnamed computer", "", func(r *PairingRepo, userID string) error {
+			return r.NameUnnamedComputer(t.Context(), userID, "c1", "alice-laptop", at)
+		}, func(c *pairing.Computer) { c.Name = "alice-laptop" }},
+		{"forgetting the session keeps the rest", "home", func(r *PairingRepo, userID string) error { return r.ForgetSession(t.Context(), userID, "c1", at) },
+			func(c *pairing.Computer) { c.BearerToken, c.TokenExpiresAt = "", time.Time{} }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := newTestStore(t)
+			for _, u := range []string{"u1", "u2"} {
+				_, _, err := s.Users.UpsertUser(t.Context(), newTestUser(u, u, u))
+				require.NoError(t, err)
+			}
+			require.NoError(t, s.Pairing.CreateComputer(t.Context(), newTestComputer("c1", "u1", tt.start)))
+			want, err := s.Pairing.GetComputer(t.Context(), "u1", "c1")
+			require.NoError(t, err)
 
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c1", "u1", "home")))
-	updated := newTestComputer("c1", "u1", "home")
-	updated.BearerToken = "encrypted-token-rotated"
-	updated.HarnessVersion = "0.0.35"
-	require.NoError(t, s.Pairing.SaveComputer(ctx, updated))
+			require.ErrorIs(t, tt.write(s.Pairing, "u2"), apperrs.ErrNotFound, "another person's computer")
+			require.NoError(t, tt.write(s.Pairing, "u1"))
+			got, err := s.Pairing.GetComputer(t.Context(), "u1", "c1")
+			require.NoError(t, err)
+			tt.want(want)
+			want.UpdatedAt = at
+			assert.Equal(t, want, got)
 
-	got, err := s.Pairing.GetComputer(ctx, "u1", "c1")
-	require.NoError(t, err)
-	assert.Equal(t, "encrypted-token-rotated", got.BearerToken)
-	assert.Equal(t, "0.0.35", got.HarnessVersion)
+			require.NoError(t, s.Pairing.DeleteComputer(t.Context(), "u1", "c1"))
+			before, err := s.Outbox.Unpublished(t.Context(), 10)
+			require.NoError(t, err)
+			require.ErrorIs(t, tt.write(s.Pairing, "u1"), apperrs.ErrNotFound)
+			_, err = s.Pairing.GetComputer(t.Context(), "u1", "c1")
+			require.ErrorIs(t, err, apperrs.ErrNotFound, "it stays removed")
+			after, err := s.Outbox.Unpublished(t.Context(), 10)
+			require.NoError(t, err)
+			assert.Len(t, after, len(before), "and nothing is announced")
+		})
+	}
+}
 
-	all, err := s.Pairing.ListComputers(ctx, "u1")
+func TestPairingRepo_NameUnnamedComputer_LeavesANameAPersonGave(t *testing.T) {
+	t.Parallel()
+	s := newSetupTestStore(t)
+	require.NoError(t, s.Pairing.RenameComputer(t.Context(), "u1", "c1", "studio", time.Now()))
+	require.ErrorIs(t, s.Pairing.NameUnnamedComputer(t.Context(), "u1", "c1", "alice-laptop", time.Now()), apperrs.ErrNotFound)
+	got, err := s.Pairing.GetComputer(t.Context(), "u1", "c1")
 	require.NoError(t, err)
-	assert.Len(t, all, 1, "upsert must not create a duplicate row")
+	assert.Equal(t, "studio", got.Name)
 }
 
 func TestPairingRepo_ListComputers_InTheirOwnersOrder(t *testing.T) {
@@ -101,7 +151,7 @@ func TestPairingRepo_ListComputers_InTheirOwnersOrder(t *testing.T) {
 		require.NoError(t, err)
 	}
 	for _, c := range []pairing.Computer{newTestComputer("c1", "u1", "home"), newTestComputer("c2", "u1", "vps"), newTestComputer("c3", "u2", "theirs")} {
-		require.NoError(t, s.Pairing.SaveComputer(ctx, c))
+		require.NoError(t, s.Pairing.CreateComputer(ctx, c))
 	}
 	ids := func() []string {
 		list, err := s.Pairing.ListComputers(ctx, "u1")
@@ -116,7 +166,7 @@ func TestPairingRepo_ListComputers_InTheirOwnersOrder(t *testing.T) {
 
 	require.NoError(t, s.Pairing.ReorderComputers(ctx, "u1", []string{"c2", "c1"}, time.Now()))
 	assert.Equal(t, []string{"c2", "c1"}, ids())
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c1", "u1", "home-renamed")))
+	require.NoError(t, s.Pairing.SaveSession(ctx, newTestComputer("c1", "u1", "home-renamed")))
 	assert.Equal(t, []string{"c2", "c1"}, ids(), "saving a computer again never moves it")
 	require.ErrorIs(t, s.Pairing.ReorderComputers(ctx, "u1", []string{"c3"}, time.Now()), apperrs.ErrNotFound, "another person's computer")
 	theirs, err := s.Pairing.ListComputers(ctx, "u2")
@@ -130,7 +180,7 @@ func TestPairingRepo_SetComputerPlacement_OwnerOnly(t *testing.T) {
 	ctx := context.Background()
 	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
 	require.NoError(t, err)
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c1", "u1", "home")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c1", "u1", "home")))
 
 	got, err := s.Pairing.GetComputer(ctx, "u1", "c1")
 	require.NoError(t, err)
@@ -186,7 +236,7 @@ func TestPairingRepo_DeleteComputer(t *testing.T) {
 	ctx := context.Background()
 	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
 	require.NoError(t, err)
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c1", "u1", "home")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c1", "u1", "home")))
 
 	require.NoError(t, s.Pairing.DeleteComputer(ctx, "u1", "c1"))
 
@@ -211,8 +261,8 @@ func TestPairingRepo_ProjectLink_RoundTrip(t *testing.T) {
 	ctx := context.Background()
 	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
 	require.NoError(t, err)
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c1", "u1", "home")))
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c2", "u1", "vps")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c1", "u1", "home")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c2", "u1", "vps")))
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("proj-1", "Project One", 0)))
 
 	empty, err := s.Pairing.GetProjectLink(ctx, "u1", "proj-1")
@@ -246,9 +296,9 @@ func TestPairingRepo_ProjectLinks_AreKeptPerPerson(t *testing.T) {
 		_, _, err := s.Users.UpsertUser(ctx, newTestUser(u, u, u))
 		require.NoError(t, err)
 	}
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c1", "u1", "home")))
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c2", "u1", "vps")))
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c3", "u2", "theirs")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c1", "u1", "home")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c2", "u1", "vps")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c3", "u2", "theirs")))
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("proj-1", "Project One", 0)))
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("proj-2", "Project Two", 1)))
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("proj-3", "Project Three", 2)))
@@ -282,7 +332,7 @@ func TestPairingRepo_Checkouts_AreKeptPerRepositoryOnOneComputer(t *testing.T) {
 	ctx := t.Context()
 	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "u1", "u1"))
 	require.NoError(t, err)
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c1", "u1", "home")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c1", "u1", "home")))
 	require.NoError(t, s.Projects.Create(ctx, newTestProject("proj-1", "Project One", 0)))
 
 	require.NoError(t, s.Pairing.SaveCheckout(ctx, "u1", "proj-1", pairing.Checkout{ComputerID: "c1", Repository: "acme/app", HarnessProjectID: "t3-app"}))
@@ -349,7 +399,7 @@ func newSetupTestStore(t *testing.T) *Store {
 	s := newTestStore(t)
 	_, _, err := s.Users.UpsertUser(t.Context(), newTestUser("u1", "42", "onik97"))
 	require.NoError(t, err)
-	require.NoError(t, s.Pairing.SaveComputer(t.Context(), newTestComputer("c1", "u1", "home")))
+	require.NoError(t, s.Pairing.CreateComputer(t.Context(), newTestComputer("c1", "u1", "home")))
 	return s
 }
 
@@ -376,7 +426,7 @@ func TestPairingRepo_SetSetupConfirmedAt_SetClearAndSurvivesRePair(t *testing.T)
 	at := time.Unix(1_700_000_000, 0).UTC()
 
 	require.NoError(t, s.Pairing.SetSetupConfirmedAt(t.Context(), "u1", "c1", &at, setupEvt("e1")))
-	require.NoError(t, s.Pairing.SaveComputer(t.Context(), newTestComputer("c1", "u1", "renamed")))
+	require.NoError(t, s.Pairing.SaveSession(t.Context(), newTestComputer("c1", "u1", "renamed")))
 	got, err := s.Pairing.GetComputer(t.Context(), "u1", "c1")
 	require.NoError(t, err)
 	require.NotNil(t, got.SetupConfirmedAt, "a re-pair never withdraws the confirmation")
@@ -409,7 +459,7 @@ func TestPairingRepo_SaveSetupChoices_RoundTripsAndSurvivesRePair(t *testing.T) 
 	}
 	require.ErrorIs(t, s.Pairing.SaveSetupChoices(t.Context(), "u2", "c1", choices), apperrs.ErrNotFound)
 	require.NoError(t, s.Pairing.SaveSetupChoices(t.Context(), "u1", "c1", choices))
-	require.NoError(t, s.Pairing.SaveComputer(t.Context(), newTestComputer("c1", "u1", "renamed")))
+	require.NoError(t, s.Pairing.SaveSession(t.Context(), newTestComputer("c1", "u1", "renamed")))
 	got, err = s.Pairing.GetComputer(t.Context(), "u1", "c1")
 	require.NoError(t, err)
 	assert.Equal(t, choices, got.SetupChoices, "re-pairing keeps the saved choices")
@@ -456,10 +506,10 @@ func TestPairingRepo_ListOutdatedSkillsComputers_OwnConfirmedProvidersOnAnotherV
 	s := newSetupTestStore(t)
 	ctx := t.Context()
 	at := time.Unix(1_700_000_000, 0).UTC()
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c2", "u1", "laptop")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c2", "u1", "laptop")))
 	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u2", "43", "lena"))
 	require.NoError(t, err)
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c3", "u2", "lenas")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c3", "u2", "lenas")))
 	require.NoError(t, s.Pairing.SaveProviderSetup(ctx, "c1", pairing.ProviderSetup{Provider: "codex", ConfirmedAt: &at, Skills: []string{}, SkillsVersion: "v1"}, at, setupEvt("e1")))
 	require.NoError(t, s.Pairing.SaveProviderSetup(ctx, "c1", pairing.ProviderSetup{Provider: "claude", ConfirmedAt: &at, Skills: []string{}, SkillsVersion: "v1"}, at, setupEvt("e2")))
 	require.NoError(t, s.Pairing.SaveProviderSetup(ctx, "c2", pairing.ProviderSetup{Provider: "codex", ConfirmedAt: &at, Skills: []string{}, SkillsVersion: "v2"}, at, setupEvt("e3")))
@@ -500,11 +550,11 @@ func TestPairingRepo_ComputerTunnel_SurvivesRepairAndMarksItsHostname(t *testing
 	require.NoError(t, err)
 	c := withTunnel(newTestComputer("c1", "u1", "laptop"), "laptop-ab12cd34.example.com")
 	created := eventbus.OutboxEvent{ID: "evt-created", Topic: pairing.TopicTunnelCreated, Payload: map[string]string{"computer_id": "c1"}}
-	require.NoError(t, s.Pairing.SaveComputer(ctx, c, created))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, c, created))
 
 	repaired := newTestComputer("c1", "u1", "laptop")
 	repaired.BearerToken = "encrypted-new"
-	require.NoError(t, s.Pairing.SaveComputer(ctx, repaired))
+	require.NoError(t, s.Pairing.SaveSession(ctx, repaired))
 
 	got, err := s.Pairing.GetComputer(ctx, "u1", "c1")
 	require.NoError(t, err)
@@ -512,7 +562,7 @@ func TestPairingRepo_ComputerTunnel_SurvivesRepairAndMarksItsHostname(t *testing
 	assert.Equal(t, c.Tunnel, got.Tunnel, "re-pairing never drops the tunnel")
 
 	plain := newTestComputer("c2", "u1", "vps")
-	require.NoError(t, s.Pairing.SaveComputer(ctx, plain))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, plain))
 	got, err = s.Pairing.GetComputer(ctx, "u1", "c2")
 	require.NoError(t, err)
 	assert.Nil(t, got.Tunnel)
@@ -544,9 +594,9 @@ func TestPairingRepo_ComputerTunnel_HostnameIsUnique(t *testing.T) {
 	ctx := t.Context()
 	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
 	require.NoError(t, err)
-	require.NoError(t, s.Pairing.SaveComputer(ctx, withTunnel(newTestComputer("c1", "u1", "a"), "same.example.com")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, withTunnel(newTestComputer("c1", "u1", "a"), "same.example.com")))
 
-	err = s.Pairing.SaveComputer(ctx, withTunnel(newTestComputer("c2", "u1", "b"), "same.example.com"))
+	err = s.Pairing.CreateComputer(ctx, withTunnel(newTestComputer("c2", "u1", "b"), "same.example.com"))
 	require.ErrorIs(t, err, apperrs.ErrConflict)
 }
 
@@ -556,7 +606,7 @@ func TestPairingRepo_SetSetupMCPToken_SurvivesRePairAndChecksOwner(t *testing.T)
 
 	require.ErrorIs(t, s.Pairing.SetSetupMCPToken(t.Context(), "u2", "c1", "sealed"), apperrs.ErrNotFound)
 	require.NoError(t, s.Pairing.SetSetupMCPToken(t.Context(), "u1", "c1", "sealed"))
-	require.NoError(t, s.Pairing.SaveComputer(t.Context(), newTestComputer("c1", "u1", "renamed")))
+	require.NoError(t, s.Pairing.SaveSession(t.Context(), newTestComputer("c1", "u1", "renamed")))
 
 	got, err := s.Pairing.GetComputer(t.Context(), "u1", "c1")
 	require.NoError(t, err)
@@ -735,7 +785,7 @@ func TestPairingRepo_SetFacts_RoundTripsOwnerOnlyAndSurvivesRePair(t *testing.T)
 	assert.Empty(t, entries, "the outbox write rolls back with the missed update")
 
 	require.NoError(t, s.Pairing.SetFacts(t.Context(), "u1", "c1", facts, at, evt))
-	require.NoError(t, s.Pairing.SaveComputer(t.Context(), newTestComputer("c1", "u1", "renamed")))
+	require.NoError(t, s.Pairing.SaveSession(t.Context(), newTestComputer("c1", "u1", "renamed")))
 	got, err = s.Pairing.GetComputer(t.Context(), "u1", "c1")
 	require.NoError(t, err)
 	require.NotNil(t, got.Facts, "a re-pair keeps the facts")
@@ -760,7 +810,7 @@ func TestPairingRepo_ClearTunnel_ForgetsTheTunnelAndKeepsTheComputer(t *testing.
 	require.NoError(t, err)
 	c := newTestComputer("c1", "u1", "laptop")
 	c.Tunnel = &pairing.ComputerTunnel{TunnelID: "tun-1", Hostname: "laptop-ab12cd34.example.com", ZoneID: "z1", RecordID: "rec-1", AccessAppID: "app-1"}
-	require.NoError(t, s.Pairing.SaveComputer(ctx, c))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, c))
 	at := time.Unix(1_900_000_000, 0).UTC()
 
 	err = s.Pairing.ClearTunnel(ctx, "u-other", "c1", at, eventbus.OutboxEvent{ID: "evt-0", Topic: pairing.TopicTunnelRemoved, Payload: map[string]string{}})

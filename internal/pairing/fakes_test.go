@@ -15,6 +15,7 @@ import (
 	"github.com/otal-labs/nexul/internal/harness/harnesstest"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
 )
@@ -49,16 +50,62 @@ func newFakeRepo() *fakeRepo {
 	return &fakeRepo{computers: map[string]Computer{}, defaults: map[string]Defaults{}, projectLinks: map[string]ProjectLink{}, setups: map[string][]ProviderSetup{}, turns: map[string]SetupTurn{}, jobs: map[string]shelljob.Job{}}
 }
 
-func (f *fakeRepo) SaveComputer(_ context.Context, c Computer, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) CreateComputer(_ context.Context, c Computer, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.saveErr != nil {
 		return f.saveErr
 	}
-	if existing, ok := f.computers[c.ID]; ok {
-		c.Tunnel = existing.Tunnel
+	if _, ok := f.computers[c.ID]; ok {
+		return apperrs.ErrConflict
 	}
 	f.computers[c.ID] = c
+	f.outbox = append(f.outbox, evts...)
+	return nil
+}
+
+func (f *fakeRepo) SaveSession(_ context.Context, c Computer, evts ...eventbus.OutboxEvent) error {
+	return f.updateComputer(c.UserID, c.ID, func(row *Computer) bool {
+		row.Kind, row.ServerURL, row.BearerToken, row.TokenExpiresAt, row.HarnessVersion, row.UpdatedAt = c.Kind, c.ServerURL, c.BearerToken, c.TokenExpiresAt, c.HarnessVersion, c.UpdatedAt
+		return true
+	}, evts...)
+}
+
+func (f *fakeRepo) ForgetSession(_ context.Context, userID, computerID string, at time.Time) error {
+	return f.updateComputer(userID, computerID, func(row *Computer) bool {
+		row.BearerToken, row.TokenExpiresAt, row.UpdatedAt = "", time.Time{}, at
+		return true
+	})
+}
+
+func (f *fakeRepo) RenameComputer(_ context.Context, userID, computerID, name string, at time.Time) error {
+	return f.updateComputer(userID, computerID, func(row *Computer) bool {
+		row.Name, row.UpdatedAt = name, at
+		return true
+	})
+}
+
+func (f *fakeRepo) NameUnnamedComputer(_ context.Context, userID, computerID, name string, at time.Time) error {
+	return f.updateComputer(userID, computerID, func(row *Computer) bool {
+		if row.Name != "" {
+			return false
+		}
+		row.Name, row.UpdatedAt = name, at
+		return true
+	})
+}
+
+func (f *fakeRepo) updateComputer(userID, computerID string, update func(row *Computer) bool, evts ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.saveErr != nil {
+		return f.saveErr
+	}
+	row, ok := f.computers[computerID]
+	if !ok || row.UserID != userID || !update(&row) {
+		return apperrs.ErrNotFound
+	}
+	f.computers[computerID] = row
 	f.outbox = append(f.outbox, evts...)
 	return nil
 }
@@ -591,7 +638,11 @@ func (f *fakeTokens) RevokeComputerToken(_ context.Context, userID, computerID s
 
 // pairAt pairs a new computer of userID's at serverURL, the exchange pairing through a runner makes at the runner's address.
 func pairAt(svc *Service, ctx context.Context, userID string, kind harness.Kind, name, serverURL, secret string) (*Computer, error) {
-	return svc.pair(ctx, Computer{UserID: userID, Kind: kind, Name: name}, serverURL, secret)
+	c := Computer{ID: ids.New(), UserID: userID, Kind: kind, Name: name, CreatedAt: svc.now().UTC()}
+	if err := svc.repo.CreateComputer(ctx, c); err != nil {
+		return nil, err
+	}
+	return svc.pair(ctx, c, serverURL, secret)
 }
 
 func (f *fakeRepo) ListSharedRuns(context.Context, string, string, int) ([]SharedRun, error) {

@@ -86,7 +86,7 @@ func TestIntegration_FreshPairOnProtocol2_StoresTheNewKindWithOneToken(t *testin
 	})
 	svc = pairing.NewService(pairing.Config{Repo: s.Pairing, Harnesses: harnesses, EncryptionKey: switchTestKey, Runners: runner})
 	now := time.Now().UTC()
-	require.NoError(t, s.Pairing.SaveComputer(t.Context(), pairing.Computer{ID: "c1", UserID: "u1", Kind: harness.KindT3Code, Name: "Laptop", CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, s.Pairing.CreateComputer(t.Context(), pairing.Computer{ID: "c1", UserID: "u1", Kind: harness.KindT3Code, Name: "Laptop", CreatedAt: now, UpdatedAt: now}))
 
 	c, err := svc.PairComputer(t.Context(), "u1", "c1")
 	require.NoError(t, err)
@@ -107,7 +107,7 @@ func TestIntegration_Protocol1ComputerAfterTheUpdate_SwitchesOnItsFirstCallWithO
 	sealed, err := crypto.Encrypt(switchTestKey, []byte(f.Session().BearerToken))
 	require.NoError(t, err)
 	now := time.Now().UTC()
-	require.NoError(t, s.Pairing.SaveComputer(t.Context(), pairing.Computer{
+	require.NoError(t, s.Pairing.CreateComputer(t.Context(), pairing.Computer{
 		ID: "c1", UserID: "u1", Kind: harness.KindT3Code, Name: "Laptop", ServerURL: f.URL, BearerToken: sealed,
 		TokenExpiresAt: now.Add(time.Hour), HarnessVersion: "0.0.33", CreatedAt: now, UpdatedAt: now,
 	}))

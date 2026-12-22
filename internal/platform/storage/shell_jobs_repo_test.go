@@ -114,7 +114,7 @@ func TestPairingRepo_SetComputerShell_OwnerOnlyAndOnByDefault(t *testing.T) {
 	ctx := t.Context()
 	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
 	require.NoError(t, err)
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c1", "u1", "home")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c1", "u1", "home")))
 
 	got, err := s.Pairing.GetComputer(ctx, "u1", "c1")
 	require.NoError(t, err)
@@ -177,7 +177,7 @@ func TestPairingRepo_SetComputerPlaysOff_OwnerOnlyAndTakesPlaysByDefault(t *test
 	ctx := t.Context()
 	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
 	require.NoError(t, err)
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c1", "u1", "home")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c1", "u1", "home")))
 
 	got, err := s.Pairing.GetComputer(ctx, "u1", "c1")
 	require.NoError(t, err)
@@ -195,7 +195,7 @@ func TestPairingRepo_SetComputerLabels_RoundTripsBesideTheDerivedOnes(t *testing
 	ctx := t.Context()
 	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u1", "42", "onik97"))
 	require.NoError(t, err)
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c1", "u1", "home")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c1", "u1", "home")))
 
 	got, err := s.Pairing.GetComputer(ctx, "u1", "c1")
 	require.NoError(t, err)

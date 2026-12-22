@@ -79,6 +79,53 @@ func (q *Queries) CountPairingComputerRuns(ctx context.Context, computerIds inte
 	return items, nil
 }
 
+const createPairingComputer = `-- name: CreatePairingComputer :exec
+INSERT INTO pairing_computers (id, user_id, kind, name, server_url, bearer_token, token_expires_at, harness_version, created_at, updated_at,
+  tunnel_id, tunnel_hostname, tunnel_zone_id, tunnel_record_id, tunnel_access_app_id, position)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type CreatePairingComputerParams struct {
+	ID                string
+	UserID            string
+	Kind              string
+	Name              string
+	ServerUrl         string
+	BearerToken       string
+	TokenExpiresAt    int64
+	HarnessVersion    string
+	CreatedAt         int64
+	UpdatedAt         int64
+	TunnelID          string
+	TunnelHostname    string
+	TunnelZoneID      string
+	TunnelRecordID    string
+	TunnelAccessAppID string
+	Position          int64
+}
+
+func (q *Queries) CreatePairingComputer(ctx context.Context, arg CreatePairingComputerParams) error {
+	_, err := q.db.ExecContext(ctx, createPairingComputer,
+		arg.ID,
+		arg.UserID,
+		arg.Kind,
+		arg.Name,
+		arg.ServerUrl,
+		arg.BearerToken,
+		arg.TokenExpiresAt,
+		arg.HarnessVersion,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.TunnelID,
+		arg.TunnelHostname,
+		arg.TunnelZoneID,
+		arg.TunnelRecordID,
+		arg.TunnelAccessAppID,
+		arg.Position,
+	)
+	return err
+}
+
 const deletePairingComputer = `-- name: DeletePairingComputer :execrows
 DELETE FROM pairing_computers WHERE id = ? AND user_id = ?
 `
@@ -153,6 +200,24 @@ type DeletePairingSetupTurnsForProviderParams struct {
 func (q *Queries) DeletePairingSetupTurnsForProvider(ctx context.Context, arg DeletePairingSetupTurnsForProviderParams) error {
 	_, err := q.db.ExecContext(ctx, deletePairingSetupTurnsForProvider, arg.ComputerID, arg.Provider)
 	return err
+}
+
+const forgetPairingComputerSession = `-- name: ForgetPairingComputerSession :execrows
+UPDATE pairing_computers SET bearer_token = '', token_expires_at = 0, updated_at = ? WHERE id = ? AND user_id = ?
+`
+
+type ForgetPairingComputerSessionParams struct {
+	UpdatedAt int64
+	ID        string
+	UserID    string
+}
+
+func (q *Queries) ForgetPairingComputerSession(ctx context.Context, arg ForgetPairingComputerSessionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, forgetPairingComputerSession, arg.UpdatedAt, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const getPairingComputer = `-- name: GetPairingComputer :one
@@ -985,6 +1050,30 @@ func (q *Queries) ListUsersWithReadyComputer(ctx context.Context, userIds interf
 	return items, nil
 }
 
+const nameUnnamedPairingComputer = `-- name: NameUnnamedPairingComputer :execrows
+UPDATE pairing_computers SET name = ?, updated_at = ? WHERE id = ? AND user_id = ? AND name = ''
+`
+
+type NameUnnamedPairingComputerParams struct {
+	Name      string
+	UpdatedAt int64
+	ID        string
+	UserID    string
+}
+
+func (q *Queries) NameUnnamedPairingComputer(ctx context.Context, arg NameUnnamedPairingComputerParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, nameUnnamedPairingComputer,
+		arg.Name,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const nextPairingComputerPosition = `-- name: NextPairingComputerPosition :one
 SELECT CAST(COALESCE(MAX(position) + 1, 0) AS INTEGER) FROM pairing_computers WHERE user_id = ?
 `
@@ -1011,55 +1100,62 @@ func (q *Queries) PrunePairingProjectComputers(ctx context.Context, arg PrunePai
 	return err
 }
 
-const savePairingComputer = `-- name: SavePairingComputer :exec
-INSERT INTO pairing_computers (id, user_id, kind, name, server_url, bearer_token, token_expires_at, harness_version, created_at, updated_at,
-  tunnel_id, tunnel_hostname, tunnel_zone_id, tunnel_record_id, tunnel_access_app_id, position)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET
-  kind = excluded.kind, name = excluded.name, server_url = excluded.server_url, bearer_token = excluded.bearer_token,
-  token_expires_at = excluded.token_expires_at, harness_version = excluded.harness_version, updated_at = excluded.updated_at
+const renamePairingComputer = `-- name: RenamePairingComputer :execrows
+UPDATE pairing_computers SET name = ?, updated_at = ? WHERE id = ? AND user_id = ?
 `
 
-type SavePairingComputerParams struct {
-	ID                string
-	UserID            string
-	Kind              string
-	Name              string
-	ServerUrl         string
-	BearerToken       string
-	TokenExpiresAt    int64
-	HarnessVersion    string
-	CreatedAt         int64
-	UpdatedAt         int64
-	TunnelID          string
-	TunnelHostname    string
-	TunnelZoneID      string
-	TunnelRecordID    string
-	TunnelAccessAppID string
-	Position          int64
+type RenamePairingComputerParams struct {
+	Name      string
+	UpdatedAt int64
+	ID        string
+	UserID    string
 }
 
-// The tunnel columns and position are written on insert only, so re-pairing never drops a computer's tunnel or moves it.
-func (q *Queries) SavePairingComputer(ctx context.Context, arg SavePairingComputerParams) error {
-	_, err := q.db.ExecContext(ctx, savePairingComputer,
+func (q *Queries) RenamePairingComputer(ctx context.Context, arg RenamePairingComputerParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, renamePairingComputer,
+		arg.Name,
+		arg.UpdatedAt,
 		arg.ID,
 		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const savePairingComputerSession = `-- name: SavePairingComputerSession :execrows
+UPDATE pairing_computers SET kind = ?, server_url = ?, bearer_token = ?, token_expires_at = ?, harness_version = ?, updated_at = ?
+WHERE id = ? AND user_id = ?
+`
+
+type SavePairingComputerSessionParams struct {
+	Kind           string
+	ServerUrl      string
+	BearerToken    string
+	TokenExpiresAt int64
+	HarnessVersion string
+	UpdatedAt      int64
+	ID             string
+	UserID         string
+}
+
+// Only what a pairing learns: it can take a minute, and the computer may be renamed, set up or removed meanwhile.
+func (q *Queries) SavePairingComputerSession(ctx context.Context, arg SavePairingComputerSessionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, savePairingComputerSession,
 		arg.Kind,
-		arg.Name,
 		arg.ServerUrl,
 		arg.BearerToken,
 		arg.TokenExpiresAt,
 		arg.HarnessVersion,
-		arg.CreatedAt,
 		arg.UpdatedAt,
-		arg.TunnelID,
-		arg.TunnelHostname,
-		arg.TunnelZoneID,
-		arg.TunnelRecordID,
-		arg.TunnelAccessAppID,
-		arg.Position,
+		arg.ID,
+		arg.UserID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const savePairingDefaults = `-- name: SavePairingDefaults :exec

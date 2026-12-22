@@ -13,8 +13,18 @@ type Repo interface {
 	SetupStore
 	ShellJobStore
 
-	// SaveComputer upserts a computer and its events in one transaction; the tunnel is written on create only.
-	SaveComputer(ctx context.Context, c Computer, evts ...eventbus.OutboxEvent) error
+	// CreateComputer adds a computer, last in its owner's order, with its events in one transaction. Each later write names
+	// the columns it changes and never brings a removed computer back.
+	CreateComputer(ctx context.Context, c Computer, evts ...eventbus.OutboxEvent) error
+	// SaveSession writes what a pairing learned of c (its kind, address, session and version) with its events in one
+	// transaction, or ErrNotFound once it is removed.
+	SaveSession(ctx context.Context, c Computer, evts ...eventbus.OutboxEvent) error
+	// ForgetSession drops the session of one of userID's own computers, or ErrNotFound.
+	ForgetSession(ctx context.Context, userID, computerID string, at time.Time) error
+	// RenameComputer renames one of userID's own computers, or ErrNotFound.
+	RenameComputer(ctx context.Context, userID, computerID, name string, at time.Time) error
+	// NameUnnamedComputer names one of userID's own computers that has no name yet, or ErrNotFound.
+	NameUnnamedComputer(ctx context.Context, userID, computerID, name string, at time.Time) error
 	// GetComputer returns one of userID's own computers, or ErrNotFound, never leaking a mismatched owner's row.
 	GetComputer(ctx context.Context, userID, id string) (*Computer, error)
 	// ListComputers returns userID's paired computers in their order.

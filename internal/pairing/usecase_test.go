@@ -32,7 +32,7 @@ func TestService_Pair_Success(t *testing.T) {
 	exch := &fakeExchanger{result: harness.PairResult{BearerToken: "bearer-abc", ExpiresIn: 30 * 24 * time.Hour}, version: "0.0.34"}
 	svc := newTestService(repo, exch)
 
-	c, err := pairAt(svc, context.Background(), "u1", harness.KindT3Code, "  Home  ", "https://home.example.com", "one-time-token")
+	c, err := pairAt(svc, context.Background(), "u1", harness.KindT3Code, "Home", "https://home.example.com", "one-time-token")
 	require.NoError(t, err)
 	assert.Equal(t, "Home", c.Name)
 	assert.Equal(t, "https://home.example.com", c.ServerURL)
@@ -98,7 +98,9 @@ func TestService_ActiveSessions_DecryptsAndSkipsExpiredAndUnmoved(t *testing.T) 
 
 	onRunner := func(name string) *Computer {
 		id := ids.New()
-		c, err := svc.pair(context.Background(), Computer{ID: id, UserID: "u1", Kind: harness.KindT3Code, Name: name}, runnerAddress(id), "tok")
+		waiting := Computer{ID: id, UserID: "u1", Kind: harness.KindT3Code, Name: name}
+		require.NoError(t, repo.CreateComputer(context.Background(), waiting))
+		c, err := svc.pair(context.Background(), waiting, runnerAddress(id), "tok")
 		require.NoError(t, err)
 		return c
 	}

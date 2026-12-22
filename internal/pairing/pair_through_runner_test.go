@@ -258,3 +258,43 @@ func TestResolveTarget_OfflineComputer_FailsOverUnlessPinned(t *testing.T) {
 		assert.Equal(t, "laptop is offline: it isn't connected to Nexul.", err.Error(), name)
 	}
 }
+
+// changingRunners runs during while the computer's app mints the pairing token, which takes up to a minute.
+type changingRunners struct {
+	*fakeRunners
+	during func()
+}
+
+func (r *changingRunners) PairingToken(ctx context.Context, id string) (string, error) {
+	r.during()
+	return r.fakeRunners.PairingToken(ctx, id)
+}
+
+func TestPairComputer_ChangedWhileItPairs_KeepsWhatItsPersonDid(t *testing.T) {
+	t.Run("removed", func(t *testing.T) {
+		f := newRunnerFixture(t, Computer{Name: "alice-laptop", ServerURL: runnerAddress("c-laptop")})
+		f.svc.runners = &changingRunners{fakeRunners: f.runners, during: func() { require.NoError(t, f.svc.DeleteComputer(t.Context(), "u-alice", "c-laptop")) }}
+
+		_, err := f.svc.PairComputer(t.Context(), "u-alice", "c-laptop")
+
+		require.ErrorIs(t, err, apperrs.ErrNotFound)
+		_, err = f.repo.GetComputer(t.Context(), "u-alice", "c-laptop")
+		require.ErrorIs(t, err, apperrs.ErrNotFound, "it stays removed")
+	})
+	t.Run("renamed", func(t *testing.T) {
+		f := newRunnerFixture(t, Computer{Name: "alice-laptop", ServerURL: runnerAddress("c-laptop")})
+		f.svc.runners = &changingRunners{fakeRunners: f.runners, during: func() {
+			_, err := f.svc.RenameComputer(t.Context(), "u-alice", "c-laptop", "studio")
+			require.NoError(t, err)
+		}}
+
+		paired, err := f.svc.PairComputer(t.Context(), "u-alice", "c-laptop")
+
+		require.NoError(t, err)
+		assert.Equal(t, "studio", paired.Name)
+		got, err := f.repo.GetComputer(t.Context(), "u-alice", "c-laptop")
+		require.NoError(t, err)
+		assert.Equal(t, "studio", got.Name)
+		assert.NotEmpty(t, got.BearerToken, "and it is paired")
+	})
+}
