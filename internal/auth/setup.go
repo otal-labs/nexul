@@ -44,7 +44,7 @@ var (
 	errInvalidSetupCode  = apperrs.WithCode("invalid_code", fmt.Errorf("%w: the setup code is wrong or expired", apperrs.ErrInvalid))
 	errSetupDone         = apperrs.WithCode("setup_done", fmt.Errorf("%w: setup is finished, sign in instead", apperrs.ErrConflict))
 	errSetupPassRequired = fmt.Errorf("%w: a setup pass is required", apperrs.ErrUnauthorized)
-	errUnlockThrottled   = fmt.Errorf("%w: too many wrong setup codes, try again in a few minutes", apperrs.ErrRateLimited)
+	errUnlockThrottled   = fmt.Errorf("%w: too many wrong setup codes, try again in 10 minutes", apperrs.ErrRateLimited)
 )
 
 // setupPassRoutes is the only surface a setup pass reaches; anything else with a pass is a 401.

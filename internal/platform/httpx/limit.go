@@ -6,6 +6,8 @@ import (
 	"sync"
 
 	"golang.org/x/time/rate"
+
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 // AddrLimiter bounds an anonymous route: a bucket per client address, so one flooding address never crowds out
@@ -46,14 +48,14 @@ func (l *AddrLimiter) Allow(r *http.Request) bool {
 	return lim.Allow() && l.all.Allow()
 }
 
-// LimitKey is whose budget the client at addr spends, in every limit that counts by address: its IPv4 address, or its
-// IPv6 /64, which one subscriber holds whole.
+// LimitKey is whose budget the client at addr spends, in every limit that counts by address: its IPv4 address, also when
+// NAT64 or an IPv6 spelling carries it, or its IPv6 /64, which one subscriber holds whole.
 func LimitKey(addr string) string {
 	ip, err := netip.ParseAddr(addr)
 	if err != nil {
 		return addr
 	}
-	if ip = ip.Unmap(); ip.Is4() {
+	if ip = netguard.Plain(ip); ip.Is4() {
 		return ip.String()
 	}
 	p, _ := ip.Prefix(64) //nolint:errcheck // a valid IPv6 address always has a /64

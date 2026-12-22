@@ -16,6 +16,9 @@ func TestLimitKey_IsOnePerIPv4AddressAndPerIPv6Network(t *testing.T) {
 		v4 := netip.AddrFrom4([4]byte(rapid.SliceOfN(rapid.Byte(), 4, 4).Draw(t, "v4")))
 		assert.Equal(t, v4.String(), LimitKey(v4.String()))
 		assert.Equal(t, v4.String(), LimitKey("::ffff:"+v4.String()), "the same address written as IPv6")
+		raw := v4.As4()
+		nat64 := netip.AddrFrom16([16]byte(append([]byte{0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0}, raw[:]...)))
+		assert.Equal(t, v4.String(), LimitKey(nat64.String()), "the same address behind NAT64")
 
 		network, host, other := rapid.SliceOfN(rapid.Byte(), 8, 8).Draw(t, "network"), rapid.SliceOfN(rapid.Byte(), 8, 8), rapid.IntRange(0, 63).Draw(t, "other bit")
 		network[0] |= 0x20 // outside ::/64, which holds the addresses above

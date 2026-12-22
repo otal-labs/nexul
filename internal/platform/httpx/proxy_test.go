@@ -20,7 +20,7 @@ func TestParseTrustedProxies(t *testing.T) {
 }
 
 func TestTrustProxies_ClientAddr(t *testing.T) {
-	trusted, err := ParseTrustedProxies("127.0.0.1,10.0.0.0/8")
+	trusted, err := ParseTrustedProxies("127.0.0.1,10.0.0.0/8,fe80::/10,2001:db8:ffff::1")
 	require.NoError(t, err)
 	tests := []struct {
 		name      string
@@ -36,6 +36,13 @@ func TestTrustProxies_ClientAddr(t *testing.T) {
 		{"an untrusted peer's header is ignored", "198.51.100.9:5000", []string{"203.0.113.7"}, "198.51.100.9"},
 		{"no header keeps the peer", "127.0.0.1:5000", nil, "127.0.0.1"},
 		{"a garbled hop keeps the peer", "127.0.0.1:5000", []string{"203.0.113.7, not-an-ip"}, "127.0.0.1"},
+		{"an entry with a port", "127.0.0.1:5000", []string{"198.51.100.1, 192.0.2.1:4433"}, "192.0.2.1"},
+		{"an IPv6 entry with a port", "127.0.0.1:5000", []string{"[2001:db8::1]:4433"}, "2001:db8::1"},
+		{"an IPv6 entry without one", "127.0.0.1:5000", []string{"2001:db8::1:4433"}, "2001:db8::1:4433"},
+		{"a trusted hop with a port is skipped", "127.0.0.1:5000", []string{"203.0.113.7, [2001:db8:ffff::1]:80, 10.1.2.3:80"}, "203.0.113.7"},
+		{"a port out of range is garbled", "127.0.0.1:5000", []string{"203.0.113.7:99999"}, "127.0.0.1"},
+		{"a link-local proxy with its zone", "[fe80::1%eth0]:5000", []string{"203.0.113.7, fe80::2%eth1"}, "203.0.113.7"},
+		{"an untrusted peer's entry with a port is ignored", "198.51.100.9:5000", []string{"203.0.113.7:4433"}, "198.51.100.9"},
 		{"only trusted hops keep the peer", "127.0.0.1:5000", []string{"10.0.0.5"}, "127.0.0.1"},
 	}
 	for _, tt := range tests {

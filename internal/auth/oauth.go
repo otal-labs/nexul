@@ -182,7 +182,7 @@ func (s *Service) RegisterOAuthClient(ctx context.Context, addr, name string, re
 	}
 	now := s.cfg.Now()
 	if s.registrations.blocked(addr, now) {
-		return nil, fmt.Errorf("%w: too many client registrations, try again later", apperrs.ErrRateLimited)
+		return nil, fmt.Errorf("%w: too many client registrations, try again in an hour", apperrs.ErrRateLimited)
 	}
 	if len(redirectURIs) == 0 || len(redirectURIs) > oauthRedirectURIsMax {
 		return nil, oauthErr("invalid_redirect_uri", fmt.Sprintf("give between 1 and %d redirect_uris", oauthRedirectURIsMax))

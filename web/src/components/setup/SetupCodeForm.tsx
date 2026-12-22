@@ -12,7 +12,7 @@ import { SetupCodeFormSchema, codeFromFragment, type SetupCodeFormData } from "@
 
 const unlockError = (error: unknown): string => {
   const response = (error as AxiosError<ApiErrorBody>).response;
-  if (response?.status === 429) return "Too many wrong codes from this address. Wait a few minutes, then try again.";
+  if (response?.status === 429) return "Too many wrong codes from this address. Wait 10 minutes, then try again.";
   if (response?.status === 409) return "Setup is already done on this instance. Sign in instead.";
   if (response?.data?.code === "invalid_code") return "That code is wrong or has expired. Check it and try again.";
   return errorMessage(error);

@@ -15,6 +15,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/otal-labs/nexul/internal/platform/httpx"
+	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
 // What one address may ask of every public route together: a reader's page views and an agent's reads, never a crawl
@@ -288,7 +289,7 @@ func (p *placeWriter) Flush() {
 // networkKey is the IPv6 /56 addr is in, the block one subscriber is given, or "" for an IPv4 address.
 func networkKey(addr string) string {
 	ip, err := netip.ParseAddr(addr)
-	if err != nil || ip.Unmap().Is4() {
+	if err != nil || netguard.Plain(ip).Is4() {
 		return ""
 	}
 	p, err := ip.Prefix(56)

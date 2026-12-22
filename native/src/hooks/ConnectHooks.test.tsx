@@ -57,7 +57,7 @@ describe("connectPhone", () => {
     about.mockResolvedValue({ product: "nexul", version: "dev" });
     exchange.mockRejectedValue(new ApiError(429, { message: "slow down", code: "RATE_LIMITED" }, "POST failed: 429"));
 
-    await expect(connectPhone(input)).rejects.toThrow("Too many wrong codes. Try again in a few minutes.");
+    await expect(connectPhone(input)).rejects.toThrow("Too many wrong codes. Try again in 10 minutes.");
   });
 
   test("a supported server trades the code for a session kept in the secure store", async () => {

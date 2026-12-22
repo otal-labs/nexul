@@ -55,7 +55,7 @@ describe("SetupCodeForm", () => {
     renderForm();
     await submit("nxs_wrong");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/wait a few minutes/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/wait 10 minutes/i);
   });
 
   it("points to sign-in and refreshes the status once setup is already done", async () => {

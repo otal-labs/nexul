@@ -24,7 +24,7 @@ const (
 
 var (
 	errInvalidConnectCode = apperrs.WithCode("invalid_code", fmt.Errorf("%w: the connect code is invalid or expired", apperrs.ErrInvalid))
-	errExchangeThrottled  = fmt.Errorf("%w: too many wrong connect codes, try again in a few minutes", apperrs.ErrRateLimited)
+	errExchangeThrottled  = fmt.Errorf("%w: too many wrong connect codes, try again in 10 minutes", apperrs.ErrRateLimited)
 	errConnectUnavailable = fmt.Errorf("%w: connect codes are not configured", apperrs.ErrUnauthorized)
 )
 
