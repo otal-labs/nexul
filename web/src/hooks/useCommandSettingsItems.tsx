@@ -32,9 +32,9 @@ const YOUR_KEYWORDS: Partial<Record<YourSettingsSection, string>> = {
 };
 
 const SECTION_KEYWORDS: Partial<Record<SettingsSection, string>> = {
-  team: "people members users accounts",
+  team: "people members users accounts access review sign off",
   "sign-in": "login oauth",
-  connectors: "github cloudflare integrations",
+  connectors: "github cloudflare integrations webhooks",
   dns: "domains records tunnels",
   templates: "agent prompt intro footer",
   instance: "upgrade version",
@@ -54,9 +54,10 @@ const PROJECT_KEYWORDS: Partial<Record<ProjectSettingsSection, string>> = {
   access: "people members who can open permissions",
   statuses: "status columns board stages",
   types: "ticket types templates",
+  fields: "custom properties",
   labels: "label colors colours tags",
-  services: "stacks deploys",
-  repositories: "github repo",
+  services: "stacks deploys on call rotation",
+  repositories: "github repo visual checks pages",
   categories: "swimlanes",
   danger: "delete archive",
 };
