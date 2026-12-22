@@ -498,15 +498,20 @@ func (r *Runner) endLeftoverRounds(ctx context.Context) error {
 // a stopped run's agent and a restart take together.
 const stopsWithin = time.Hour
 
-// finishStops takes up the Stops the last shutdown cut while they looked for an agent still starting; a run that is over
-// is left alone.
+// finishStops takes up the Stops the last shutdown cut while they looked for an agent, also of a run that went on since; a
+// run that is over is left alone.
 func (r *Runner) finishStops(ctx context.Context) error {
-	trails, err := r.trails.ListStoppedTrails(ctx, r.now().Add(-stopsWithin))
+	trails, err := r.trails.ListRecentTrails(ctx, r.now().Add(-stopsWithin))
 	if err != nil {
-		return fmt.Errorf("list stopped trails: %w", err)
+		return fmt.Errorf("list recent trails: %w", err)
 	}
 	for _, trail := range trails {
-		r.takeBack(ctx, trail)
+		if trail.State == TrailInterrupted {
+			r.takeBack(ctx, trail)
+		}
+		for _, id := range trail.stoppedBefore(r.now().Add(-stopsWithin)) {
+			r.lookFor(ctx, trail, agent.TurnRequest{TurnID: id})
+		}
 	}
 	return nil
 }
@@ -517,11 +522,15 @@ func (r *Runner) takeBack(ctx context.Context, trail *Trail) {
 		return
 	}
 	id, _ := trail.promptID()
-	target := trailTarget(trail)
+	r.lookFor(ctx, trail, agent.TurnRequest{TurnID: id, Of: trail.ID, OfUntil: r.look(trail.ID)})
+}
+
+// lookFor has req's turn on the run's thread stopped, once it is found there.
+func (r *Runner) lookFor(ctx context.Context, trail *Trail, req agent.TurnRequest) {
+	req.ConversationID, req.ViaUserID, req.Target = trail.ConversationID, trail.StarterID, trailTarget(trail)
 	// Only a first turn makes a worktree, which is what the longer wait is for.
-	target.Worktree = target.Worktree && id == trail.ID
-	r.turns.TakeBack(ctx, agent.TurnRequest{ConversationID: trail.ConversationID, ViaUserID: trail.StarterID, TurnID: id, Of: trail.ID,
-		OfUntil: r.look(trail.ID), Target: target})
+	req.Target.Worktree = req.Target.Worktree && req.TurnID == trail.ID
+	r.turns.TakeBack(ctx, req)
 }
 
 // look opens the look for the turn a Stop on the run is after. What it returns closes when the run is set going again: its

@@ -985,6 +985,17 @@ func TestResumeRunsAfterRestart_TakesUpOnlyTheStopsTheRestartMayHaveCut(t *testi
 		tr.Question = &TrailQuestion{Question: askedQuestion(), Answer: &harness.QuestionAnswer{}, AskedAt: fixedNow}
 	})
 	stopped("yesterday", 24*time.Hour, func(*Trail) {})
+	went := func(state TrailState, on time.Time, notes ...ActivityEntry) func(*Trail) {
+		return func(tr *Trail) {
+			tr.State, tr.Activity = state, append(notes, ActivityEntry{Kind: harness.ActivityUserMessage, At: on})
+		}
+	}
+	byHand := ActivityEntry{Kind: ActivityNote, Summary: "Run stopped by alice.", At: fixedNow.Add(-25 * time.Hour)}
+	stopped("stopped-and-went-on", time.Minute, went(TrailDone, continued, byHand))
+	unanswered := ActivityEntry{Kind: ActivityNote, Summary: "Run " + unansweredReason + ".", At: byHand.At}
+	stopped("unanswered-and-went-on", time.Minute, went(TrailDone, continued, unanswered))
+	stopped("failed-and-went-on", time.Minute, went(TrailDone, continued))
+	stopped("went-on-yesterday", time.Minute, went(TrailDone, fixedNow.Add(-24*time.Hour), byHand))
 
 	require.NoError(t, f.runner.ResumeRunsAfterRestart(t.Context()))
 	got := map[string]bool{}
@@ -992,6 +1003,6 @@ func TestResumeRunsAfterRestart_TakesUpOnlyTheStopsTheRestartMayHaveCut(t *testi
 		got[req.TurnID] = req.Target.Worktree
 	}
 	answered, _ := f.trails.byID["answered"].promptID()
-	assert.Equal(t, map[string]bool{"first": true, "continued-" + strconv.FormatInt(continued.UnixNano(), 36): false, answered: false}, got,
+	assert.Equal(t, map[string]bool{"first": true, "continued-" + strconv.FormatInt(continued.UnixNano(), 36): false, answered: false, "stopped-and-went-on": true, "unanswered-and-went-on": true}, got,
 		"only a first turn may still wait for its worktree")
 }

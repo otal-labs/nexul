@@ -291,10 +291,10 @@ func (r *PlayTrailsRepo) ListCutTrails(ctx context.Context) ([]*plays.Trail, err
 	return toTrails(rows)
 }
 
-func (r *PlayTrailsRepo) ListStoppedTrails(ctx context.Context, since time.Time) ([]*plays.Trail, error) {
-	rows, err := r.q.ListStoppedPlayTrails(ctx, sql.NullInt64{Int64: since.Unix(), Valid: true})
+func (r *PlayTrailsRepo) ListRecentTrails(ctx context.Context, since time.Time) ([]*plays.Trail, error) {
+	rows, err := r.q.ListRecentPlayTrails(ctx, sql.NullInt64{Int64: since.Unix(), Valid: true})
 	if err != nil {
-		return nil, fmt.Errorf("list stopped trails: %w", err)
+		return nil, fmt.Errorf("list recent trails: %w", err)
 	}
 	return toTrails(rows)
 }

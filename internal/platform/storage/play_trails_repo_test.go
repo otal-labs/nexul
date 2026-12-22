@@ -379,7 +379,7 @@ func TestPlayTrailsRepo_ListWaitingQuestions_CountsAnAnsweredRunOnlyWhileItWaits
 	assert.ElementsMatch(t, []plays.WaitingQuestion{{TrailID: "asked", AskedAt: now}, {TrailID: "away", AskedAt: since, WaitsFor: "laptop"}}, got)
 }
 
-func TestPlayTrailsRepo_ListStopped_FindsOnlyRecentlyStoppedRunsWithAThread(t *testing.T) {
+func TestPlayTrailsRepo_ListRecent_FindsRunsWithAThreadThatAreGoingOrJustEnded(t *testing.T) {
 	t.Parallel()
 	s := newTrailStore(t)
 	now := time.Now()
@@ -392,17 +392,23 @@ func TestPlayTrailsRepo_ListStopped_FindsOnlyRecentlyStoppedRunsWithAThread(t *t
 		"unsent":  {plays.TrailInterrupted, "", time.Minute},
 		"old":     {plays.TrailInterrupted, "th-1", 2 * time.Hour},
 		"failed":  {plays.TrailFailed, "th-1", time.Minute},
+		"going":   {plays.TrailRunning, "th-1", 0},
 	} {
 		tr := newTestTrail(id, now.Add(-3*time.Hour))
-		ended := now.Add(-tt.ago)
-		tr.State, tr.HarnessSessionID, tr.EndedAt = tt.state, tt.thread, &ended
+		tr.State, tr.HarnessSessionID = tt.state, tt.thread
+		if ended := now.Add(-tt.ago); !tt.state.Active() {
+			tr.EndedAt = &ended
+		}
 		require.NoError(t, s.PlayTrails.CreateTrail(t.Context(), tr))
 	}
 
-	got, err := s.PlayTrails.ListStoppedTrails(t.Context(), now.Add(-time.Hour))
+	got, err := s.PlayTrails.ListRecentTrails(t.Context(), now.Add(-time.Hour))
 	require.NoError(t, err)
-	require.Len(t, got, 1)
-	assert.Equal(t, "stopped", got[0].ID)
+	ids := make([]string, 0, len(got))
+	for _, tr := range got {
+		ids = append(ids, tr.ID)
+	}
+	assert.ElementsMatch(t, []string{"stopped", "failed", "going"}, ids)
 }
 
 func TestPlayTrailsRepo_RunningOn_FindsOnlyTheStartersOwnLiveRunOnTheTarget(t *testing.T) {

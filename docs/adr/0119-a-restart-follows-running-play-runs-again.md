@@ -41,7 +41,9 @@ started turn, so the trail records the real steps, reply and outcome, and Stop a
   restart led to it), which may be a message typed there during the restart.
 - One failed try to reach T3 ends nothing: on protocol 2 a boot tries for a minute, and a connection lost while T3 answers
   for a prompt is followed by looking for that prompt's turn.
-- A Stop is on the trail (`last_error`) before T3 has it, so a boot ends the run and takes its turn back.
+- A Stop is on the trail (`last_error`) before T3 has it, so a boot ends the run and takes its turn back. For a run
+  that went on within the hour after a Stop, the stop note and the message it went on with name the stopped
+  turn, and the boot looks for that one too.
 - On protocol 1 a question already pending at the restart is history to the watch: the run follows on silently and
   the silence window ends it if nobody answers in T3.
 

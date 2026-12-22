@@ -270,8 +270,6 @@ func (w *endWorld) boot() {
 // it the process is killed.
 func (w *endWorld) exit(stop bool) {
 	p := w.proc
-	// Known limit: the look for the turn stopped before a run went on ends with its process.
-	w.note(func() { clear(w.mustEnd) })
 	for _, tr := range w.fix.trails.all() {
 		if givenUp(tr) {
 			w.forgotten[tr.ID] = true
@@ -394,7 +392,7 @@ func (w *endWorld) pressContinue() {
 		w.note(func() {
 			if err == nil && w.stops == stops {
 				w.stopped[tr.ID], w.fresh[tr.ID] = false, true
-				w.mustEnd["nexul-"+before] = w.mustStop[tr.ID] && w.proc == p
+				w.mustEnd["nexul-"+before] = w.mustStop[tr.ID]
 				delete(w.mustStop, tr.ID)
 			}
 		})
@@ -824,6 +822,8 @@ func TestRuns_StoriesThatWentWrong_ReachTheirTrueEnd(t *testing.T) {
 		"a Continue once T3 was up let the turn stopped before it work on":           {true, []string{"press 1s", "T3 quits", "stop 4s", "T3 is up again", "continue 60s"}},
 		"a Continue while T3 was down let the turn stopped before it work on":        {true, []string{"press 1s", "T3 quits", "stop 4s", "continue 20s", "T3 is up again 60s"}},
 		"a Continue before T3 began the turn stopped before it let that one work on": {true, []string{"T3 starts late", "press 1s", "stop 1s", "continue 60s"}},
+		"a restart after a Continue let the turn stopped before it work on":          {true, []string{"T3 starts late", "press 5ms", "stop", "restart 1s", "T3 is quick again", "continue", "restart 7s"}},
+		"a restart after a failed Continue let the turn stopped before it work on":   {false, []string{"press 1s", "T3 quits", "stop 1s", "continue 1s", "restart 1s", "T3 is up again 60s"}},
 		"a Stop tried again stopped the mention that came after it":                  {false, []string{"press 1s", "mention 1s", "T3 quits", "T3 finishes 2s", "T3 is up again 1s", "stop 3s", "mention 10s"}},
 		"a Stop as one of two turns ended stopped the mention that came after it":    {false, []string{"press 1s", "mention 1s", "T3 finishes", "stop 1s", "mention 20s"}},
 		"a kill forgot the Stop of a run that waited for an answer":                  {false, []string{"press 1s", "T3 asks 1s", "Nexul is killed as Stop is pressed"}},
