@@ -70,7 +70,7 @@ func TestRunningTargets(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, runningTargets(stack, containers, tt.observed))
+			assert.Equal(t, tt.want, runningTargets(stack, containers, deploy.DeployStatusChangedEvent{Services: tt.observed}))
 		})
 	}
 }

@@ -94,7 +94,7 @@ LEFT JOIN dns_gateways g ON g.id = e.gateway_id
 WHERE e.service_id IN (SELECT c.id FROM services c WHERE c.stack_id = s.id)
   OR (e.service IN (s.slug, s.name, s.slug || '-' || s.slug || '-1')
     AND NOT EXISTS (SELECT 1 FROM services c WHERE c.id = e.service_id)
-    AND NOT EXISTS (SELECT 1 FROM stacks o WHERE o.id <> s.id AND e.service IN (o.slug, o.name)
+    AND NOT EXISTS (SELECT 1 FROM stacks o WHERE o.id <> s.id AND e.service IN (o.slug, o.name, o.slug || '-' || o.slug || '-1')
       AND (COALESCE(g.machine, '') <> s.machine
         OR (o.machine = s.machine AND (o.slug = e.service OR s.slug <> e.service)))))
 ORDER BY e.created_at;

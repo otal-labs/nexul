@@ -441,8 +441,8 @@ func (e *ShellExecutor) deployBuilt(ctx context.Context, req DeployRequestedEven
 	if req.GatewayContainer != "" {
 		e.joinGatewayNetworks(ctx, req, logs)
 	}
-	services := e.observe(ctx, req)
-	send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusHealthy, Address: primaryAddress(services, req.Network), Services: services})
+	services, whole := e.observe(ctx, req)
+	send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusHealthy, Address: primaryAddress(services, req.Network), Services: services, ServicesPartial: !whole})
 }
 
 // startBuilt runs the freshly checked-out stack: compose as a named project from the checkout directory (so
@@ -631,8 +631,8 @@ func (e *ShellExecutor) Deploy(ctx context.Context, req DeployRequestedEvent, se
 	if req.GatewayContainer != "" {
 		e.joinGatewayNetworks(ctx, req, logs)
 	}
-	services := e.observe(ctx, req)
-	send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusHealthy, Address: primaryAddress(services, req.Network), Services: services})
+	services, whole := e.observe(ctx, req)
+	send(Frame{Type: FrameDeployResult, ID: req.ID, Status: DeployStatusHealthy, Address: primaryAddress(services, req.Network), Services: services, ServicesPartial: !whole})
 }
 
 // pull fetches the image fresh from its registry. An image built on this machine has no registry to come from, so when

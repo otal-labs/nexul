@@ -196,7 +196,7 @@ func exposureTargetFor(stack *deploy.Stack, container *deploy.Container) *dns.Ex
 	running := container.Status == deploy.ServiceStatusRunning || container.Status == deploy.ServiceStatusHealthy
 	return &dns.ExposureTarget{
 		ContainerID: container.ID, Name: name, StackID: stack.ID,
-		Machine: stack.Machine, Networks: networks, Running: running,
+		Machine: stack.Machine, Networks: networks, Running: running, NeverRan: container.ContainerName == "",
 	}
 }
 

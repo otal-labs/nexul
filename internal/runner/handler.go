@@ -1029,7 +1029,7 @@ func (h *Handler) dispatchFrame(ctx context.Context, c *runnerConn, f Frame) err
 		return h.bus.Publish(ctx, TopicDeployLog, DeployLogEvent{ID: f.ID, Phase: f.Phase, Log: f.Log, TS: f.TS})
 	case FrameDeployResult:
 		err := h.endDeploy(ctx, DeployStatusChangedEvent{
-			ID: f.ID, Status: f.Status, Error: f.Error, Address: f.Address, Commit: f.Commit, Services: f.Services,
+			ID: f.ID, Status: f.Status, Error: f.Error, Address: f.Address, Commit: f.Commit, Services: f.Services, ServicesPartial: f.ServicesPartial,
 		})
 		c.clearJob(f.ID)
 		h.wake(c)

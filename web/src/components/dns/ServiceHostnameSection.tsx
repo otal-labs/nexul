@@ -9,6 +9,7 @@ import { SettingsCard } from "@/components/settings/SettingsCard";
 import { useRowGlide } from "@/hooks/useRowGlide";
 import { useFetchExposures, useFetchGateways } from "@/hooks/DnsHooks";
 import { useFetchConnectorStatus } from "@/hooks/ConnectorsHooks";
+import type { Exposure } from "@/models/DNS";
 import type { Container } from "@/models/Stack";
 
 interface ServiceHostnameSectionProps {
@@ -30,6 +31,11 @@ export const ServiceHostnameSection = ({ containers }: ServiceHostnameSectionPro
   const stackExposures = exposures?.filter((e) => !!e.service_id && containerIds.has(e.service_id)) ?? [];
   const gatewayById = new Map((gateways ?? []).map((g) => [g.id, g]));
   const containerById = new Map(containers.map((c) => [c.id, c]));
+  const reported = containers.some((c) => c.container_name);
+  const dead = (e: Exposure) => {
+    const container = containerById.get(e.service_id ?? "");
+    return reported && !!container && !container.container_name && container.status === "pending";
+  };
   const ready = configured && !loading && !error;
   const canExpose = ready && containers.length > 0;
 
@@ -70,6 +76,7 @@ export const ServiceHostnameSection = ({ containers }: ServiceHostnameSectionPro
                 exposure={exposure}
                 gateway={gatewayById.get(exposure.gateway_id)}
                 container={exposure.service_id ? containerById.get(exposure.service_id) : undefined}
+                dead={dead(exposure)}
               />
             ))}
           </EnterList>

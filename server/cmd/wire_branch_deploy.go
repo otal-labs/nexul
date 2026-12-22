@@ -42,7 +42,10 @@ func (a deployExposureAdapter) EnsureExposure(ctx context.Context, hostname stri
 	if err != nil {
 		return fmt.Errorf("check existing exposures of stack %s: %w", stack.Name, err)
 	}
-	if slices.ContainsFunc(existing, func(e *dns.Exposure) bool { return e.Hostname == hostname && e.Port == port }) {
+	if i := slices.IndexFunc(existing, func(e *dns.Exposure) bool { return e.Hostname == hostname && e.Port == port }); i >= 0 {
+		if err := a.dns.RepairExposure(ctx, existing[i], stack.ID); err != nil {
+			return fmt.Errorf("check exposure of stack %s: %w", stack.Name, err)
+		}
 		return nil
 	}
 	// A compose container's own hostname, added by a person, is not the rule's to replace.

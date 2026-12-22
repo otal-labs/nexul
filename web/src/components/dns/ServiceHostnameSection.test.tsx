@@ -103,6 +103,22 @@ describe("ServiceHostnameSection", () => {
     expect(screen.queryByRole("button", { name: /^expose$/i })).not.toBeInTheDocument();
   });
 
+  it("says when nothing serves a hostname: its container never ran and the stack's others do", async () => {
+    const exposure = { id: "exp1", gateway_id: "gw1", hostname: "shop.example.com", service_id: "svc-shop", service: "shop", port: 8080, zone_id: "z1", zone: "example.com" };
+    mocks.get.mockImplementation(async (url: string) => {
+      if (url === "/api/connectors") return { data: cloudflareConnector(true) };
+      if (url === "/api/dns/gateways") return { data: [gateway] };
+      return { data: url === "/api/dns/exposures" ? [exposure] : [] };
+    });
+    const placeholder: Container = { id: "svc-shop", stack_id: "stack-1", name: "shop", declared: {}, status: "pending" };
+    const { unmount } = renderSection([placeholder]);
+    expect(await screen.findByText("→ shop:8080")).toBeInTheDocument();
+    expect(screen.queryByText(/nothing serves this hostname/i)).not.toBeInTheDocument();
+    unmount();
+    renderSection([placeholder, { ...placeholder, id: "svc-api", name: "api", status: "running", container_name: "shop-api-1" }]);
+    expect(await screen.findByText(/nothing serves this hostname/i)).toBeInTheDocument();
+  });
+
   it("lists existing exposures for this stack's containers, by container id, with their gateway kind", async () => {
     mocks.get.mockImplementation(async (url: string) => {
       if (url === "/api/connectors") return { data: cloudflareConnector(true) };

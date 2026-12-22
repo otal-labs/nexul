@@ -985,3 +985,23 @@ func TestTailString(t *testing.T) {
 	assert.Contains(t, got, "89abcdef")
 	assert.Equal(t, "", tailString("   \n", 4))
 }
+
+func TestShellExecutor_Deploy_SaysWhenItsReportLeavesAContainerOut(t *testing.T) {
+	const db = `{"State":{"Status":"running"},"NetworkSettings":{"Networks":{}}}`
+	for name, tt := range map[string]struct {
+		ps      string
+		partial bool
+	}{
+		"every container is read":  {ps: `[{"Name":"shop-db-1","Service":"db"}]`},
+		"one cannot be inspected":  {ps: `[{"Name":"shop-db-1","Service":"db"},{"Name":"shop-web-1","Service":"web"}]`, partial: true},
+		"one is listed unreadably": {ps: `{"Name":"shop-db-1","Service":"db"}` + "\n" + `{"Name":7}`, partial: true},
+		"the listing breaks off":   {ps: `{"Name":"shop-db-1","Service":"db"}` + "\n" + `{"Name":`, partial: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmd := &fakeCmd{composePSOut: tt.ps, inspectByName: map[string]string{"shop-db-1": db}}
+			services, whole := newTestExecutor(cmd.run).observe(t.Context(), DeployRequestedEvent{ID: "d1", StackSlug: "shop", Strategy: "compose"})
+			assert.Len(t, services, 1)
+			assert.Equal(t, tt.partial, !whole)
+		})
+	}
+}

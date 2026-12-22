@@ -1366,3 +1366,34 @@ func TestDeploy_RequestedEvent_CarriesWhoStartedItAndWhen(t *testing.T) {
 		})
 	}
 }
+
+func TestGuessedService(t *testing.T) {
+	compose := &Stack{Slug: "shop", Strategy: StrategyCompose}
+	guess := []*Container{{Name: "shop"}}
+	seen := func(names ...string) DeployStatusChangedEvent {
+		var p DeployStatusChangedEvent
+		for i, n := range names {
+			p.Services = append(p.Services, ObservedService{Name: n, ContainerName: fmt.Sprintf("shop-%s-%d", n, i+1)})
+		}
+		return p
+	}
+	partial := seen("db")
+	partial.ServicesPartial = true
+	for name, tt := range map[string]struct {
+		stack      *Stack
+		containers []*Container
+		report     DeployStatusChangedEvent
+		want       string
+	}{
+		"the one service":                    {compose, guess, seen("web"), "web"},
+		"one service with two replicas":      {compose, guess, seen("web", "web"), "web"},
+		"several services":                   {compose, guess, seen("api", "web"), ""},
+		"a report with a container left out": {compose, guess, partial, ""},
+		"no report":                          {compose, guess, seen(), ""},
+		"a service the stack was made with":  {compose, []*Container{{Name: "web"}}, seen("worker"), ""},
+		"a row that ran":                     {compose, []*Container{{Name: "shop", ContainerName: "shop-shop-1"}}, seen("web"), ""},
+		"a run stack":                        {&Stack{Slug: "shop", Strategy: StrategyRun}, guess, seen("web"), ""},
+	} {
+		assert.Equal(t, tt.want, GuessedService(tt.stack, tt.containers, tt.report), name)
+	}
+}

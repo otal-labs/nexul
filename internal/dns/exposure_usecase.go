@@ -410,7 +410,7 @@ func (s *Service) reconcileExposure(ctx context.Context, listed *Exposure, targe
 	if err := s.joinGatewayNetworks(ctx, g, target); err != nil {
 		return err
 	}
-	if target.Name == "" || e.Service == target.Name {
+	if target.Name == "" || e.Service == target.Name && e.ServiceID == target.ContainerID {
 		return nil
 	}
 	if g.Kind == GatewayTunnel {
@@ -422,7 +422,7 @@ func (s *Service) reconcileExposure(ctx context.Context, listed *Exposure, targe
 			return s.classify(err)
 		}
 	}
-	e.Service, e.UpdatedAt = target.Name, s.now().UTC()
+	e.Service, e.ServiceID, e.UpdatedAt = target.Name, target.ContainerID, s.now().UTC()
 	if err := s.repo.SaveExposure(ctx, *e); err != nil {
 		return fmt.Errorf("save exposure %s: %w", e.ID, err)
 	}
@@ -617,15 +617,35 @@ func (s *Service) StackExposures(ctx context.Context, stackID string) ([]*Exposu
 	return exps, nil
 }
 
+// RepairExposure points e at the stack's container when its own is gone or never ran, and keeps the row. It fails when
+// nothing serves e and the stack does not say which container should.
+func (s *Service) RepairExposure(ctx context.Context, e *Exposure, stackID string) error {
+	if err := s.require(ctx, permissions.DNSWrite); err != nil {
+		return err
+	}
+	now, err := s.containers.ContainerByID(ctx, e.ServiceID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return fmt.Errorf("resolve container %s: %w", e.ServiceID, err)
+	}
+	if err == nil && !now.NeverRan {
+		return nil
+	}
+	target, err := s.containers.ContainerByStackID(ctx, stackID)
+	if err != nil {
+		return fmt.Errorf("%s points at %s, which does not run: %w", e.Hostname, e.Service, err)
+	}
+	return s.reconcileExposure(ctx, e, target)
+}
+
 // DeleteExposure reverses CreateExposure: removes the ingress rule or A/AAAA record and drops the DNS record and row.
 func (s *Service) DeleteExposure(ctx context.Context, exposureID string) error {
 	if err := s.require(ctx, permissions.DNSDelete); err != nil {
 		return err
 	}
-	return s.deleteExposure(ctx, exposureID)
+	return s.deleteExposure(ctx, exposureID, exposureRemoval{})
 }
 
-func (s *Service) deleteExposure(ctx context.Context, exposureID string) error {
+func (s *Service) deleteExposure(ctx context.Context, exposureID string, how exposureRemoval) error {
 	if strings.TrimSpace(exposureID) == "" {
 		return fmt.Errorf("%w: exposure id is required", apperrs.ErrInvalid)
 	}
@@ -647,11 +667,13 @@ func (s *Service) deleteExposure(ctx context.Context, exposureID string) error {
 	if err != nil {
 		return fmt.Errorf("get exposure %s: %w", exposureID, err)
 	}
-	return s.removeExposure(ctx, e, exposureRemoval{})
+	return s.removeExposure(ctx, e, how)
 }
 
-// exposureRemoval is how a trial's revert removes an exposure; the zero value is a plain delete.
+// exposureRemoval is how an exposure is removed; the zero value is a plain delete.
 type exposureRemoval struct {
+	// ownRouteOnly leaves a hostname someone has since routed elsewhere at the provider, and forgets only the row.
+	ownRouteOnly bool
 	// trialID notes the row's delete on that trial, in the delete's own transaction.
 	trialID string
 	// keepRecord leaves the DNS record, one that existed before the exposure.
@@ -666,12 +688,16 @@ func (s *Service) removeExposure(ctx context.Context, e *Exposure, how exposureR
 	if err != nil {
 		return fmt.Errorf("get gateway %s: %w", e.GatewayID, err)
 	}
-	if g.Kind == GatewayTunnel {
+	elsewhere, err := s.routedElsewhere(ctx, g, e, how)
+	if err != nil {
+		return err
+	}
+	if g.Kind == GatewayTunnel && !elsewhere {
 		if err := s.removeTunnelRoute(ctx, g, e, how.prevRoute); err != nil {
 			return err
 		}
 	}
-	if e.RecordID != "" && !how.keepRecord {
+	if e.RecordID != "" && !how.keepRecord && !elsewhere {
 		dnsp, err := s.providerFor(ctx)
 		if err != nil {
 			return err
@@ -691,6 +717,38 @@ func (s *Service) removeExposure(ctx context.Context, e *Exposure, how exposureR
 		logging.FromCtx(ctx).Warn("exposure routes not sent", "gateway_id", g.ID, "error", err)
 	}
 	return nil
+}
+
+// routedElsewhere reports whether the tunnel sends the hostname to something other than the row's service by now.
+func (s *Service) routedElsewhere(ctx context.Context, g *Gateway, e *Exposure, how exposureRemoval) (bool, error) {
+	if !how.ownRouteOnly || g.Kind != GatewayTunnel {
+		return false, nil
+	}
+	tp, err := s.tunnelProviderFor(ctx, g.TunnelID)
+	if err != nil {
+		return false, err
+	}
+	routes, err := tp.ListTunnelHostnames(ctx, g.TunnelID)
+	if err != nil {
+		return false, s.classify(err)
+	}
+	i := slices.IndexFunc(routes, func(r TunnelRoute) bool { return strings.EqualFold(r.Hostname, e.Hostname) })
+	if i < 0 {
+		return false, nil
+	}
+	host, port := routeTarget(routes[i].Service)
+	if host == e.Service && port == e.Port {
+		return false, nil
+	}
+	// A move that reached the tunnel but not the row is still the stack's own route.
+	target, err := s.containers.ContainerByID(ctx, e.ServiceID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("resolve container %s: %w", e.ServiceID, err)
+	}
+	return host != target.Name || port != e.Port, nil
 }
 
 func (s *Service) removeTunnelRoute(ctx context.Context, g *Gateway, e *Exposure, prevRoute string) error {
@@ -718,14 +776,15 @@ func (s *Service) deleteExposureRow(ctx context.Context, exposureID, trialID str
 	return s.repo.DeleteExposure(ctx, exposureID, evt)
 }
 
-// DeleteExposuresForStack releases every hostname a stack holds before the stack itself is torn down.
+// DeleteExposuresForStack releases every hostname a stack holds before the stack itself is torn down. One that someone has
+// routed to something else since stays up.
 func (s *Service) DeleteExposuresForStack(ctx context.Context, stackID string) error {
 	exps, err := s.StackExposures(ctx, stackID)
 	if err != nil {
 		return err
 	}
 	for _, e := range exps {
-		if err := s.deleteExposure(ctx, e.ID); err != nil {
+		if err := s.deleteExposure(ctx, e.ID, exposureRemoval{ownRouteOnly: true}); err != nil {
 			return fmt.Errorf("release hostname %s: %w", e.Hostname, err)
 		}
 	}

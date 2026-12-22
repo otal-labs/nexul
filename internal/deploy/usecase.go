@@ -980,7 +980,7 @@ func (s *Service) HandleStatusChanged(ctx context.Context, ev eventbus.Event) er
 		return err
 	}
 	if len(p.Services) > 0 {
-		if err := s.reconcileServices(ctx, p.ID, p.Services); err != nil {
+		if err := s.reconcileServices(ctx, p); err != nil {
 			return fmt.Errorf("reconcile services for deploy %s: %w", p.ID, err)
 		}
 	}
@@ -1087,10 +1087,10 @@ func (s *Service) LogTail(ctx context.Context, id string, limit int) ([]LogLine,
 
 // reconcileServices lands the runner's observation report onto the deploying stack's containers (spec §4 step 3):
 // upsert by (stack, name) with the observed facts, and mark any existing container missing from the report as
-// stopped — never deleted, save a compose stack's never-run placeholder, which becomes the report's one service. Declared (the compose parse's own data) is
-// preserved from the existing row; the report only ever carries what docker observed.
-func (s *Service) reconcileServices(ctx context.Context, deployID string, observed []ObservedService) error {
-	d, err := s.repo.GetByID(ctx, deployID)
+// stopped — never deleted, save a compose stack's never-run placeholder, which becomes the report's one service. Declared
+// (the compose parse's own data) is preserved from the existing row; the report only ever carries what docker observed.
+func (s *Service) reconcileServices(ctx context.Context, p DeployStatusChangedEvent) error {
+	d, err := s.repo.GetByID(ctx, p.ID)
 	if err != nil {
 		return err
 	}
@@ -1101,23 +1101,23 @@ func (s *Service) reconcileServices(ctx context.Context, deployID string, observ
 	if err != nil {
 		return err
 	}
-	placeholder, err := s.composePlaceholder(ctx, d.StackID)
+	stack, err := s.stacks.GetByID(ctx, d.StackID)
 	if err != nil {
-		return err
+		return fmt.Errorf("get stack %s: %w", d.StackID, err)
 	}
-	if len(existing) == 1 && existing[0].Name == placeholder && GuessedService(existing, observed) {
-		if err := s.services.Rename(ctx, existing[0].ID, observed[0].Name); err != nil {
-			return fmt.Errorf("name placeholder service %s: %w", placeholder, err)
+	if name := GuessedService(stack, existing, p); name != "" {
+		if err := s.services.Rename(ctx, existing[0].ID, name); err != nil {
+			return fmt.Errorf("name placeholder service %s: %w", existing[0].Name, err)
 		}
-		existing[0].Name = observed[0].Name
+		existing[0].Name = name
 	}
 	byName := make(map[string]*Container, len(existing))
 	for _, c := range existing {
 		byName[c.Name] = c
 	}
 	now := s.now().UTC()
-	seen := make(map[string]bool, len(observed))
-	for _, o := range observed {
+	seen := make(map[string]bool, len(p.Services))
+	for _, o := range p.Services {
 		seen[o.Name] = true
 		c := &Container{
 			ID: ids.New(), StackID: d.StackID, Name: o.Name,
@@ -1132,24 +1132,38 @@ func (s *Service) reconcileServices(ctx context.Context, deployID string, observ
 			return fmt.Errorf("upsert service %s: %w", o.Name, err)
 		}
 	}
-	return s.retireUnseen(ctx, placeholder, existing, seen, now)
+	return s.retireUnseen(ctx, stack, existing, seen, now)
 }
 
-// GuessedService reports whether a stack's only container is one no runner has reported yet and the report shows one
-// service: that service is the one the row stood for, whatever its name.
-func GuessedService(containers []*Container, observed []ObservedService) bool {
-	return len(containers) == 1 && containers[0].ContainerName == "" && len(observed) == 1
+// GuessedService names the one service a report shows when the stack's only container is still its placeholder: that service
+// is what the row stood for, however many replicas it has. Empty otherwise, and for a report that is not whole, where
+// another service may be missing.
+func GuessedService(stack *Stack, containers []*Container, p DeployStatusChangedEvent) string {
+	if len(containers) != 1 || !isPlaceholder(stack, containers[0]) || p.ServicesPartial || len(p.Services) == 0 {
+		return ""
+	}
+	name := p.Services[0].Name
+	if slices.ContainsFunc(p.Services, func(o ObservedService) bool { return o.Name != name }) {
+		return ""
+	}
+	return name
+}
+
+// isPlaceholder reports whether c is the row declaredServices guesses for a compose stack created without its parsed
+// services; it never runs as a container, so a report without it proves it a guess.
+func isPlaceholder(stack *Stack, c *Container) bool {
+	return stack.Strategy == StrategyCompose && c.Name == stack.Slug && c.ContainerName == ""
 }
 
 // retireUnseen marks each container missing from a report as stopped, and drops a compose stack's never-run placeholder,
 // unless a hostname is routed to it: with several services in the report nobody can say which one was meant, and the row is
 // where that hostname is seen, moved and released.
-func (s *Service) retireUnseen(ctx context.Context, placeholder string, existing []*Container, seen map[string]bool, now time.Time) error {
+func (s *Service) retireUnseen(ctx context.Context, stack *Stack, existing []*Container, seen map[string]bool, now time.Time) error {
 	for _, c := range existing {
 		if seen[c.Name] {
 			continue
 		}
-		if c.Name == placeholder && c.ContainerName == "" {
+		if isPlaceholder(stack, c) {
 			routed, err := s.isRouted(ctx, c.ID)
 			if err != nil {
 				return err
@@ -1184,19 +1198,6 @@ func (s *Service) isRouted(ctx context.Context, containerID string) (bool, error
 		return false, fmt.Errorf("list routed services: %w", err)
 	}
 	return slices.Contains(routed, containerID), nil
-}
-
-// composePlaceholder names the row declaredServices guesses for a compose stack created without its parsed services;
-// it never runs as a container, so a report without it proves it a guess. Empty for any other stack.
-func (s *Service) composePlaceholder(ctx context.Context, stackID string) (string, error) {
-	stack, err := s.stacks.GetByID(ctx, stackID)
-	if err != nil {
-		return "", fmt.Errorf("get stack %s: %w", stackID, err)
-	}
-	if stack.Strategy != StrategyCompose {
-		return "", nil
-	}
-	return stack.Slug, nil
 }
 
 // transition validates and applies a single state-machine step.
