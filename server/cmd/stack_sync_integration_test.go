@@ -590,3 +590,26 @@ func TestStackSync_NoGitHostIsNotAMissingFile(t *testing.T) {
 	require.ErrorIs(t, err, apperrs.ErrInvalid)
 	assert.Contains(t, err.Error(), "connect GitHub")
 }
+
+// TestStackSyncTool_AReaderSeesTheSyncWithoutItsPlan: the web's card shows a reader which file it is and how many
+// differences there are, so the tool does too; what stands in the file's way is still said to who may change the stacks.
+func TestStackSyncTool_AReaderSeesTheSyncWithoutItsPlan(t *testing.T) {
+	t.Parallel()
+	f := newSyncFixture(t)
+	call := func(user string) (string, error) {
+		out, err := tool(t, stacksync.MCPTools(f.sync), "stack_sync").Call(as(user), json.RawMessage(`{"project_id":"`+pGeneral+`"}`))
+		raw, merr := json.Marshal(out)
+		require.NoError(t, merr)
+		return string(raw), err
+	}
+	got, err := call(uReader)
+	require.NoError(t, err)
+	assert.Contains(t, got, `"path":"nexul.yml"`)
+	assert.Contains(t, got, `"plan":null,"omitted":["plan"]`)
+
+	f.file.text = "nonsense: true"
+	_, err = call(uShipper)
+	require.ErrorIs(t, err, apperrs.ErrInvalid)
+	_, err = call(uPlain)
+	require.ErrorIs(t, err, apperrs.ErrForbidden)
+}
