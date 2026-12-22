@@ -157,6 +157,8 @@ export interface BootstrapStatus {
   local?: boolean;
   // This address can use passkeys: https, or localhost.
   passkeys?: boolean;
+  // The repository permissions the server's own manifest asks for, by GitHub's key.
+  github_permissions?: Record<string, "read" | "write">;
 }
 
 export interface BootstrapResponse {

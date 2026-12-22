@@ -41,7 +41,7 @@ interface GitHubExistingAppFormProps {
   instanceUrl: string;
 }
 
-// An App registered by hand: the two addresses GitHub needs, its permissions, then its credentials through the ticker.
+// An App registered by hand: the addresses GitHub needs, its permissions, then its credentials through the ticker.
 export const GitHubExistingAppForm = ({ instanceUrl }: GitHubExistingAppFormProps) => {
   const bootstrap = useBootstrap();
   const form = useForm<InstanceBootstrapFormData>({
@@ -74,12 +74,13 @@ export const GitHubExistingAppForm = ({ instanceUrl }: GitHubExistingAppFormProp
     }
   };
 
-  const callbackUrl = `${instanceUrl.replace(/\/$/, "")}/auth/callback`;
+  const base = instanceUrl.replace(/\/$/, "");
 
   return (
     <form onSubmit={form.handleSubmit(verified ? onSubmit : onVerify)} className="space-y-5">
       <SetupAddressRow label="Homepage URL" value={instanceUrl} />
-      <SetupAddressRow label="Callback URL" value={callbackUrl} />
+      <SetupAddressRow label="Callback URL for sign-in" value={`${base}/auth/callback`} />
+      <SetupAddressRow label="Callback URL for the connector" value={`${base}/auth/connectors/github/callback`} />
       <GitHubAppPermissions />
       <FormInput
         control={form.control}

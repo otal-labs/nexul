@@ -398,6 +398,7 @@ func TestHandler_BootstrapStatus_FirstRunFields(t *testing.T) {
 	assert.Equal(t, true, body["setup_open"])
 	assert.Empty(t, body["instance_url"])
 	assert.Equal(t, true, body["local"])
+	assert.Equal(t, map[string]any{"checks": "read", "contents": "read", "issues": "write", "pull_requests": "write", "repository_hooks": "write"}, body["github_permissions"])
 
 	_, err := settings.Set(context.Background(), "https://nexul.example.com")
 	require.NoError(t, err)
