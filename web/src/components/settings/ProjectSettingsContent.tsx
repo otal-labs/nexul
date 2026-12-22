@@ -42,9 +42,10 @@ export const ProjectSettingsContent = ({ project, section, canManageAccess }: Pr
     {section === "repositories" && <ProjectCIReportsCard projectId={project.id} />}
     {section === "repositories" && <ProjectVisualPagesCard projectId={project.id} />}
     {section === "repositories" && <ProjectDocsMirrorCard projectId={project.id} />}
+    {/* The stacks grow with the project, so the setting people come back for stands above them. */}
+    {section === "services" && <ProjectOnCallCard projectId={project.id} />}
     {section === "services" && <ProjectServices projectId={project.id} />}
     {section === "services" && <ProjectStackSyncCard projectId={project.id} />}
-    {section === "services" && <ProjectOnCallCard projectId={project.id} />}
     {section === "status" && <StatusPageSection projectId={project.id} />}
     {section === "feedback" && <FeedbackBoardSection projectId={project.id} />}
     {section === "danger" && <ProjectDangerZoneSection project={project} />}

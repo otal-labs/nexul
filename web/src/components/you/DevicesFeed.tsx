@@ -10,6 +10,7 @@ import { settingsListClass } from "@/components/settings/SettingsRow";
 import { Button } from "@/components/ui/button";
 import { DeviceRow } from "@/components/you/DeviceRow";
 import { useListSessions, useSignOutOtherSessions, useSignOutSession } from "@/hooks/AuthHooks";
+import { useCappedRows } from "@/hooks/useCappedRows";
 import { useRowGlide } from "@/hooks/useRowGlide";
 import { useDeviceArrivalStore } from "@/stores/deviceArrivalStore";
 
@@ -26,6 +27,8 @@ export const DevicesFeed = () => {
 
   const current = data?.sessions.filter((session) => session.current) ?? [];
   const others = data?.sessions.filter((session) => !session.current) ?? [];
+
+  const { shown, more } = useCappedRows(others);
 
   const { ref: glideRef, prepare: prepareGlide } = useRowGlide();
 
@@ -71,7 +74,7 @@ export const DevicesFeed = () => {
           {current.map((session) => (
             <DeviceRow key={session.id} session={session} />
           ))}
-          {others.map((session) => (
+          {shown.map((session) => (
             <DeviceRow
               key={session.id}
               session={session}
@@ -82,6 +85,7 @@ export const DevicesFeed = () => {
           ))}
         </ul>
       )}
+      {more}
       {data && others.length === 0 && (
         <EmptyRow flush className="animate-in fade-in-0 pt-3 duration-200 ease-out">
           No other devices signed in.
