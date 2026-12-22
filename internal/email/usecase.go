@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	netmail "net/mail"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -86,7 +87,8 @@ func (s *Service) settings(ctx context.Context) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	st := Settings{Enabled: on, LastError: failure, InboundEnabled: in.Enabled, InboundAddress: in.Address, InboundSecretSet: in.Secret != "", RepliesEnabled: in.Replies}
+	// Masked again here, for an answer stored before it was masked on the way in.
+	st := Settings{Enabled: on, LastError: withoutAddresses(failure, ""), InboundEnabled: in.Enabled, InboundAddress: in.Address, InboundSecretSet: in.Secret != "", RepliesEnabled: in.Replies}
 	if failure != "" {
 		st.LastErrorAt = &at
 	}
@@ -205,18 +207,32 @@ func (s *Service) deliver(ctx context.Context, m mail.Message, userID string) er
 	}
 	ev := MailEvent{MessageID: m.ID + "@" + from.Address[strings.LastIndex(from.Address, "@")+1:], Kind: m.Kind, UserID: userID}
 	sendErr := server.Send(ctx, m)
-	topic := TopicMailSent
+	topic, failure := TopicMailSent, ""
 	if sendErr != nil {
 		topic, ev.Error = TopicMailFailed, sendErr.Error()
-		s.cfg.Logger.Warn("mail not sent", "kind", m.Kind, "message_id", ev.MessageID, "error", sendErr)
+		failure = withoutAddresses(ev.Error, m.To)
+		s.cfg.Logger.Warn("mail not sent", "kind", m.Kind, "message_id", ev.MessageID, "error", failure)
 	}
-	if err := s.cfg.Repo.Delivered(ctx, eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: ev}, ev.Error, s.cfg.Now().UTC()); err != nil {
+	if err := s.cfg.Repo.Delivered(ctx, eventbus.OutboxEvent{ID: ids.New(), Topic: topic, Payload: ev}, failure, s.cfg.Now().UTC()); err != nil {
 		return errors.Join(sendErr, fmt.Errorf("record %s: %w", topic, err))
 	}
 	if sendErr != nil {
 		return fmt.Errorf("%w: %w: %w", apperrs.ErrInvalid, errNotSent, sendErr)
 	}
 	return nil
+}
+
+var mailAddress = regexp.MustCompile(`[^\s<>"'(),;:]+@[^\s<>"'(),;:]+`)
+
+// withoutAddresses is a mail server's answer for whoever runs the instance: it can quote the address a person gave for
+// their own mail, which is theirs alone, or only the part of to before the @.
+func withoutAddresses(answer, to string) string {
+	answer = mailAddress.ReplaceAllString(answer, "[address]")
+	name, _, ok := strings.Cut(to, "@")
+	if !ok || name == "" {
+		return answer
+	}
+	return regexp.MustCompile(`(?i)\b`+regexp.QuoteMeta(name)+`\b`).ReplaceAllString(answer, "[address]")
 }
 
 // stableID derives the Message-ID from what the mail says, so the same mail sent again keeps its id.

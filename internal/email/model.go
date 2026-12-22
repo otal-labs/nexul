@@ -22,7 +22,7 @@ type Settings struct {
 	Username    string `json:"username,omitempty"`
 	From        string `json:"from,omitempty"`
 	PasswordSet bool   `json:"password_set"`
-	// LastError is why the last mail did not go, until one goes; it never holds the password.
+	// LastError is why the last mail did not go, until one goes; it never holds the password or an address.
 	LastError   string     `json:"last_error,omitempty"`
 	LastErrorAt *time.Time `json:"last_error_at,omitempty"`
 	// InboundEnabled says mail to a project's address files tickets; the signing secret never leaves the server.

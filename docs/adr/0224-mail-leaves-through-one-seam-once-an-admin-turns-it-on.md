@@ -22,7 +22,8 @@ Every mail carries `Auto-Submitted: auto-generated` (RFC 3834), so auto-responde
 derived from what it is about: an invitation's names the invitation, and any other mail's is a hash of what it says, so a resend keeps
 it. Each send writes `mail.sent` or `mail.failed` to the outbox, with the Message-ID and the kind, never the address or the text. The
 last failure's text and time are also kept with the switch, shown on the Email connector and in `instance_get`, until a mail goes:
-otherwise a rotated SMTP password would drop everyone's mail while Settings still read "mail is on".
+otherwise a rotated SMTP password would drop everyone's mail while Settings still read "mail is on". Mail servers quote the
+address they refuse, and a missed-item address is its person's alone, so that kept text has every address cut out.
 
 Missed-item mail. Off for everyone until each person turns it on for themselves, with an address they type, since a GitHub sign-in
 gives no address. Mentions only mails `ticket.mentioned` and `doc.mentioned`; everything mails every inbox kind. An item still unread
