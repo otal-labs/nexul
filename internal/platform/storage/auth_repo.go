@@ -265,6 +265,15 @@ func (r *UsersRepo) SetAccountStatus(ctx context.Context, id string, status auth
 		if n == 0 {
 			return fmt.Errorf("set account status %s: %w", id, apperrs.ErrNotFound)
 		}
+		if status == auth.AccountActive && user.AccountStatus != string(auth.AccountActive) {
+			made, err := q.ListAutomationIDsMadeBy(ctx, id)
+			if err != nil {
+				return fmt.Errorf("list automations %s made: %w", id, err)
+			}
+			if err := skipBacklogs(ctx, q, made, time.Unix(now, 0)); err != nil {
+				return err
+			}
+		}
 		return enqueueAccountEvents(ctx, tx, id, events)
 	})
 }

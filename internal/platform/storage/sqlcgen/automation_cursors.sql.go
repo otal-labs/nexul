@@ -25,6 +25,60 @@ func (q *Queries) GetAutomationCursor(ctx context.Context, automationID string) 
 	return i, err
 }
 
+const listAutomationIDsInWorkspace = `-- name: ListAutomationIDsInWorkspace :many
+SELECT id FROM automations WHERE workspace_id = ?
+`
+
+func (q *Queries) ListAutomationIDsInWorkspace(ctx context.Context, workspaceID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listAutomationIDsInWorkspace, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAutomationIDsMadeBy = `-- name: ListAutomationIDsMadeBy :many
+SELECT id FROM automations WHERE created_by = ?
+`
+
+func (q *Queries) ListAutomationIDsMadeBy(ctx context.Context, createdBy string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listAutomationIDsMadeBy, createdBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setAutomationCursor = `-- name: SetAutomationCursor :exec
 INSERT INTO automation_cursors (automation_id, last_created_at, last_event_id, updated_at)
 VALUES (?, ?, ?, ?)

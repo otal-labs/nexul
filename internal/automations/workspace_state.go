@@ -19,40 +19,23 @@ type accountEvent struct {
 	AccountID string `json:"account_id"`
 }
 
-// HandleAccountClosed drops the live connections of the automations a disabled or removed account made.
+// HandleAccountClosed drops the live connections of the automations a disabled or removed account made, which were
+// handed events and secrets before. None is let in while the account is closed, so its return has nothing to drop.
 func (s *Service) HandleAccountClosed(ctx context.Context, ev eventbus.Event) error {
-	return s.eachMadeBy(ctx, ev, func(a *Automation) error { return s.pause(a, "creator's account closed") })
-}
-
-// HandleAccountReopened skips what was published while the creator's account was closed, as a restored workspace does.
-func (s *Service) HandleAccountReopened(ctx context.Context, ev eventbus.Event) error {
-	return s.eachMadeBy(ctx, ev, func(a *Automation) error { return s.resume(ctx, a, "creator's account active again") })
+	return s.eachMadeBy(ctx, ev, func(a *Automation) { s.conns.Disconnect(a.ID, "creator's account closed") })
 }
 
 // HandleWorkspaceArchived drops live connections, which were handed events and secrets before the archive.
 func (s *Service) HandleWorkspaceArchived(ctx context.Context, ev eventbus.Event) error {
-	return s.eachInWorkspace(ctx, ev, func(a *Automation) error { return s.pause(a, "workspace archived") })
+	return s.eachInWorkspace(ctx, ev, func(a *Automation) { s.conns.Disconnect(a.ID, "workspace archived") })
 }
 
-// HandleWorkspaceRestored skips what was published while archived, as switching an automation on does.
+// HandleWorkspaceRestored drops the idle connections of a workspace that was archived, so they reconnect with secrets.
 func (s *Service) HandleWorkspaceRestored(ctx context.Context, ev eventbus.Event) error {
-	return s.eachInWorkspace(ctx, ev, func(a *Automation) error { return s.resume(ctx, a, "workspace restored") })
+	return s.eachInWorkspace(ctx, ev, func(a *Automation) { s.conns.Disconnect(a.ID, "workspace restored") })
 }
 
-func (s *Service) pause(a *Automation, reason string) error {
-	s.conns.Disconnect(a.ID, reason)
-	return nil
-}
-
-func (s *Service) resume(ctx context.Context, a *Automation, reason string) error {
-	if err := s.conns.SkipBacklog(ctx, a.ID); err != nil {
-		return apperrs.Retryable(fmt.Errorf("skip automation %s backlog: %w", a.ID, err))
-	}
-	s.conns.Disconnect(a.ID, reason)
-	return nil
-}
-
-func (s *Service) eachMadeBy(ctx context.Context, ev eventbus.Event, do func(*Automation) error) error {
+func (s *Service) eachMadeBy(ctx context.Context, ev eventbus.Event, do func(*Automation)) error {
 	var e accountEvent
 	if err := json.Unmarshal(ev.Payload, &e); err != nil {
 		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
@@ -60,7 +43,7 @@ func (s *Service) eachMadeBy(ctx context.Context, ev eventbus.Event, do func(*Au
 	return s.each(ctx, func(a *Automation) bool { return e.AccountID != "" && a.CreatedBy == e.AccountID }, do)
 }
 
-func (s *Service) eachInWorkspace(ctx context.Context, ev eventbus.Event, do func(*Automation) error) error {
+func (s *Service) eachInWorkspace(ctx context.Context, ev eventbus.Event, do func(*Automation)) error {
 	var e workspaceEvent
 	if err := json.Unmarshal(ev.Payload, &e); err != nil {
 		return apperrs.Fatal(fmt.Errorf("parse %s: %w", ev.Topic, err))
@@ -68,7 +51,7 @@ func (s *Service) eachInWorkspace(ctx context.Context, ev eventbus.Event, do fun
 	return s.each(ctx, func(a *Automation) bool { return a.WorkspaceID == e.WorkspaceID }, do)
 }
 
-func (s *Service) each(ctx context.Context, picks func(*Automation) bool, do func(*Automation) error) error {
+func (s *Service) each(ctx context.Context, picks func(*Automation) bool, do func(*Automation)) error {
 	if s.conns == nil {
 		return nil
 	}
@@ -77,11 +60,8 @@ func (s *Service) each(ctx context.Context, picks func(*Automation) bool, do fun
 		return apperrs.Retryable(fmt.Errorf("list automations: %w", err))
 	}
 	for i := range all {
-		if !picks(&all[i]) {
-			continue
-		}
-		if err := do(&all[i]); err != nil {
-			return err
+		if picks(&all[i]) {
+			do(&all[i])
 		}
 	}
 	return nil

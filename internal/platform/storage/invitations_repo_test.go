@@ -507,6 +507,32 @@ func TestInvitationsRepo_Redeem_DifferentIdentityCannotUseCompletedHandoff(t *te
 	assert.ErrorIs(t, err, apperrs.ErrNotFound)
 }
 
+// Disabling the inviter between opening the link and accepting it admits nobody, and leaves the link working once they
+// are active again.
+func TestInvitationsRepo_InviterDisabledAfterTheLinkWasOpened_AdmitsNobodyUntilActive(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Second)
+	seedInvitationWorkspace(t, s, "ws-1", "Acme", "role-editor", false, "actor")
+	_, tokenHash := invitationToken(t, "33")
+	invitation := newInvitation("inv-1", "actor", "ws-1", "role-editor", now, 7*24*time.Hour)
+	require.NoError(t, s.Invitations.Create(ctx, invitation, tokenHash))
+	identity := tenancy.InvitationIdentity{ID: "user-new", Provider: "github", ProviderUserID: "provider-new", Login: "new-user"}
+	acceptanceHash := createAcceptanceHandoff(t, s, invitation.ID, now, identity, "34")
+
+	require.NoError(t, s.Users.SetAccountStatus(ctx, "actor", auth.AccountDisabled))
+	_, err := s.Invitations.GetByAcceptanceHash(ctx, acceptanceHash, now)
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+	_, err = s.Invitations.Redeem(ctx, acceptanceHash, identity, now)
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+
+	require.NoError(t, s.Users.SetAccountStatus(ctx, "actor", auth.AccountActive))
+	admitted, err := s.Invitations.Redeem(ctx, acceptanceHash, identity, now)
+	require.NoError(t, err)
+	assert.True(t, admitted.Created)
+}
+
 // seedInvitationHistory: bob took alice's link two days ago and lena's yesterday; alice revoked one link 12 hours
 // ago, one lapsed two days ago, one lapsed 44 days ago, and one is still open.
 func seedInvitationHistory(t *testing.T) (*Store, time.Time) {

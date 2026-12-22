@@ -4,6 +4,7 @@ import (
 	"maps"
 	"net/http"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -23,7 +24,11 @@ import (
 )
 
 // stopsWithMaker says a credential column's kind is tried by TestClosedAccount_CredentialsStopUntilItIsActiveAgain.
-const stopsWithMaker = "stopsWithMaker"
+const (
+	stopsWithMaker = "stopsWithMaker"
+	sentOut        = "sent or signed with on the way out, never accepted here"
+	notACredential = "a checksum or a name, which lets nobody in"
+)
 
 // credentialColumns is every column that holds a credential or its hash, with what a closed account does to it.
 var credentialColumns = map[string]string{
@@ -33,6 +38,7 @@ var credentialColumns = map[string]string{
 	"ci_report_tokens.token_hash":                stopsWithMaker,
 	"integration_tokens.token_hash":              stopsWithMaker,
 	"invitations.token_hash":                     stopsWithMaker,
+	"invitation_oauth_handoffs.acceptance_hash":  stopsWithMaker,
 	"personal_access_tokens.token_hash":          stopsWithMaker,
 	"runner_enrollment_codes.code_hash":          stopsWithMaker,
 	"sessions.token_hash":                        stopsWithMaker,
@@ -52,33 +58,69 @@ var credentialColumns = map[string]string{
 	"email_project_addresses.token":               "a project's public mail address, which no person holds",
 	"email_preferences.unsubscribe_token":         "it only turns its person's mail off",
 
-	"connector_credentials.access_token":      "sent out to a provider, never accepted here",
-	"connector_credentials.refresh_token":     "sent out to a provider, never accepted here",
-	"dns_tunnels.token":                       "sent out to a provider, never accepted here",
-	"github_user_links.access_token":          "sent out to a provider, never accepted here",
-	"github_user_links.refresh_token":         "sent out to a provider, never accepted here",
-	"sso_grants.refresh_token":                "sent out to a provider, never accepted here",
+	"connector_credentials.access_token":      sentOut,
+	"connector_credentials.refresh_token":     sentOut,
+	"dns_tunnels.token":                       sentOut,
+	"github_user_links.access_token":          sentOut,
+	"github_user_links.refresh_token":         sentOut,
+	"sso_grants.refresh_token":                sentOut,
 	"pairing_computers.bearer_token":          "sent out to the person's computer, never accepted here",
 	"pairing_computers.setup_mcp_token":       "a copy of a personal access token",
 	"sessions.push_token":                     "a phone's push address, never accepted here",
 	"github_manifest_requests.state_hash":     "one browser round trip of setup",
 	"github_manifest_requests.initiator_hash": "one browser round trip of setup",
+
+	"user_passkeys.credential":                   "a passkey sign-in reads the account first",
+	"invitation_oauth_handoffs.oauth_state_hash": "one browser round trip, ending in acceptance_hash",
+	"error_dsns.public_key":                      "a stack's error address; it files errors and reads nothing",
+	"email_settings.inbound_secret":              "the mail relay's, held by no person",
+
+	"audit_settings.stream_secret":                  sentOut,
+	"backup_settings.secret_access_key":             sentOut,
+	"connector_app_config.client_secret":            sentOut,
+	"connector_app_config.private_key":              sentOut,
+	"dns_access_service_token.client_secret":        sentOut,
+	"imports.credential_encrypted":                  sentOut,
+	"instance_settings.discord_oauth_client_secret": sentOut,
+	"instance_settings.github_oauth_client_secret":  sentOut,
+	"instance_settings.google_oauth_client_secret":  sentOut,
+	"integration_installs.webhook_secret":           sentOut,
+	"notification_destinations.secret":              sentOut,
+	"saml_settings.sp_key":                          sentOut,
+	"sso_settings.client_secret":                    sentOut,
+
+	"audit_chain_checkpoint.hash":           notACredential,
+	"audit_log.chain_hash":                  notACredential,
+	"docs_git_mirrors.tried_hash":           notACredential,
+	"github_issue_links.last_inbound_hash":  notACredential,
+	"github_issue_links.last_outbound_hash": notACredential,
+	"github_issue_links.last_ticket_hash":   notACredential,
+	"instance_templates.key":                notACredential,
+	"license_key.key":                       notACredential,
+	"memory_proposals.ticket_key":           notACredential,
+	"notification_deliveries.event_key":     notACredential,
+	"play_queue.lock_key":                   notACredential,
+	"plays.builtin_key":                     notACredential,
+	"tool_approvals.arguments_hash":         notACredential,
 }
+
+// credentialColumn is what a column holding a credential, or the hash or key that proves one, is named like.
+var credentialColumn = regexp.MustCompile(`(token|hash|key|secret|digest|credential|password|encrypted)$`)
 
 // A new kind of token brings a new column, which fails here until someone says what a closed account does to it.
 func TestCredentialColumns_SayWhatAClosedAccountDoesToEach(t *testing.T) {
 	t.Parallel()
 	_, db := newPrivacyCast(t)
-	rows, err := db.Query(`SELECT m.name || '.' || c.name FROM sqlite_schema m, pragma_table_info(m.name) c
-WHERE m.type = 'table' AND (c.name = 'token' OR c.name LIKE '%\_token' ESCAPE '\' OR c.name IN ('token_hash', 'code_hash', 'secret_hash', 'credential_hash', 'key_hash')
-  OR c.name LIKE '%refresh\_hash' ESCAPE '\' OR c.name IN ('state_hash', 'initiator_hash')) ORDER BY 1`)
+	rows, err := db.Query(`SELECT m.name || '.' || c.name FROM sqlite_schema m, pragma_table_info(m.name) c WHERE m.type = 'table' ORDER BY 1`)
 	require.NoError(t, err)
 	defer func() { _ = rows.Close() }() //nolint:errcheck // rows.Err reports a failed read
 	var columns []string
 	for rows.Next() {
 		var c string
 		require.NoError(t, rows.Scan(&c))
-		columns = append(columns, c)
+		if credentialColumn.MatchString(c) {
+			columns = append(columns, c)
+		}
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, columns, slices.Sorted(maps.Keys(credentialColumns)), "say what disabling an account does to a new credential, and probe it when it acts for a person")
@@ -144,6 +186,12 @@ func danasCredentials(t *testing.T, c privacyCast) map[string]func() bool {
 	invited, err := c.svc.invitationSvc.Create(as(dana), dana, tenancy.CreateInvitationInput{Grants: []*tenancy.InvitationGrant{{WorkspaceID: home, RoleID: "role-member"}}})
 	require.NoError(t, err)
 
+	// Someone opened the link and signed in, but has not accepted yet.
+	state, acceptance := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	require.NoError(t, c.store.OAuthHandoffs.StartOAuthHandoff(ctx, &auth.OAuthHandoff{ID: "handoff-1", InvitationID: invited.Invitation.ID, OAuthStateHash: state, Provider: auth.ProviderGitHub, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}))
+	_, err = c.store.OAuthHandoffs.CompleteOAuthCallback(ctx, state, acceptance, auth.OAuthHandoffIdentity{Provider: auth.ProviderGitHub, ProviderUserID: "mallory", Login: "mallory"}, now.Add(time.Hour), now)
+	require.NoError(t, err)
+
 	reads := func(token string) func() bool {
 		return func() bool { return callAPI(t, c.h, http.MethodGet, "/api/tickets", token, "").Code == http.StatusOK }
 	}
@@ -168,6 +216,10 @@ func danasCredentials(t *testing.T, c privacyCast) map[string]func() bool {
 		}),
 		"runner_enrollment_codes.code_hash": works(func() error {
 			_, err := runners.Enroll(ctx, runner.EnrollRequest{Code: runnerCode, Name: "edge-runner"})
+			return err
+		}),
+		"invitation_oauth_handoffs.acceptance_hash": works(func() error {
+			_, err := c.svc.invitationSvc.AcceptanceFromHash(ctx, acceptance)
 			return err
 		}),
 		"invitations.token_hash": works(func() error {
