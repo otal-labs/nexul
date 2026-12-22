@@ -24,8 +24,10 @@ Decision:
   as well: a relay on the instance's own network keeps working. A host typed as `0.0.0.0`, which some systems take for
   this host, is refused as unspecified. `internal/platform/boundaries` lists every raw dialer made outside netguard
   beside the HTTP clients, each with the one host it reaches.
-- **A refusal is final and names the rule, not the address.** A refused audit delivery is dead at once; SSO's check
-  says which rule refused the provider.
+- **The backup bucket too.** Its endpoint is set by whoever may change the instance's settings, and storage on the same
+  host or the same network is a usual setup, so the S3 client is given a transport that dials with `SetByAdmin`.
+- **A refusal is final and names the rule, not the address.** A refused audit delivery is dead at once, and a
+  call to the bucket ends without the S3 client's ten tries; SSO's check and the bucket's say which rule refused.
 - **What stays outside.** The log store and the OTLP endpoint play traces go to come from the server's environment
   (`NEXUL_LOGS_URL`, `NEXUL_OTLP_ENDPOINT`), set by whoever runs the server and never in the app, so they keep the
   default client. A computer's T3 Code is reached only through its runner (ADR 0146), whose client dials nothing else.

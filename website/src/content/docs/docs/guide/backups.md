@@ -25,7 +25,7 @@ So treat the bucket like the server's disk: turn on its encryption at rest, keep
 
 In **Settings → Instance → Backups**, click **Set up a bucket**:
 
-1. Enter the **Endpoint**, the storage's `https://` address, such as `https://s3.example.com`. `http://` works only for storage on the same machine.
+1. Enter the **Endpoint**, the storage's `https://` address, such as `https://s3.example.com`. `http://` works only for storage on the same machine. The storage may be on your own network; a link-local address, such as a cloud's metadata service, is refused.
 2. Enter the **Bucket** and, if the bucket is shared, a **Folder** inside it, such as `nexul/production`. **Region** can stay blank unless your storage needs it.
 3. Enter the **Access key ID** and the **Secret access key**. A [secret reference](/docs/guide/external-secrets/) such as `op://vault/item/field` is read from your secrets manager. The secret key is stored sealed and never shown again.
 4. Click **Verify**. Four checks run against the bucket, one for each thing the key must be allowed to do: list the folder, upload a file, download it again, delete it. A check that fails says what the storage answered. Nothing is saved yet.
