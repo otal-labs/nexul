@@ -163,7 +163,8 @@ func (m *Memo) put(fence <-chan struct{}, key any, r memoRead) {
 }
 
 // remember answers key from ctx's memo, reading it once when absent; a failure other than not found is never kept.
-func remember[V any](ctx context.Context, key any, read func() (V, error)) (V, error) {
+func remember[V any](ctx context.Context, key any, read func() (V, error)) (value V, err error) {
+	defer func() { NoteUnread(ctx, err) }()
 	m, ok := ctx.Value(memoKey{}).(*Memo)
 	if !ok {
 		return read()
@@ -179,7 +180,8 @@ func remember[V any](ctx context.Context, key any, read func() (V, error)) (V, e
 }
 
 // rememberEach is remember for many keys of one kind, reading every missing one in a single call.
-func rememberEach[V any](ctx context.Context, ids []string, key func(id string) any, read func(missing []string) (map[string]V, error)) (map[string]V, error) {
+func rememberEach[V any](ctx context.Context, ids []string, key func(id string) any, read func(missing []string) (map[string]V, error)) (values map[string]V, err error) {
+	defer func() { NoteUnread(ctx, err) }()
 	m, ok := ctx.Value(memoKey{}).(*Memo)
 	if !ok {
 		return read(ids)

@@ -31,7 +31,6 @@ import (
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
-	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/plays"
@@ -58,6 +57,10 @@ type liveAudience struct {
 	docs    *docs.Service
 	// invitations names an invitation's workspaces, for the frames that carry only its id.
 	invitations *tenancy.InvitationService
+}
+
+func liveAudienceOf(svc *coreServices) liveAudience {
+	return liveAudience{access: svc.accessSvc, tickets: svc.ticketsSvc, chat: svc.chatSvc, deploy: svc.deploySvc, docs: svc.docsSvc, invitations: svc.invitationSvc}
 }
 
 // liveCheck answers whether the person on ctx may receive the frame it was prepared for.
@@ -388,6 +391,12 @@ func perPerson[P any](check func(ctx context.Context, a liveAudience, p P) bool)
 	})
 }
 
+// passes is a check's yes. A read that failed is no, and noted for a caller who asks what the no rests on.
+func passes(ctx context.Context, err error) bool {
+	access.NoteUnread(ctx, err)
+	return err == nil
+}
+
 // readsRow reads the row a frame names for the first person whose check reaches it and answers everyone from that
 // read; a row that cannot be read reaches nobody.
 func readsRow(load func(context.Context, string) (func(context.Context) error, error), id string) liveCheck {
@@ -397,10 +406,12 @@ func readsRow(load func(context.Context, string) (func(context.Context) error, e
 	)
 	return func(ctx context.Context) bool {
 		if !loaded {
-			check, _ = load(ctx, id) //nolint:errcheck // a failed load leaves check nil
+			var err error
+			check, err = load(ctx, id)
+			access.NoteUnread(ctx, err)
 			loaded = true
 		}
-		return check != nil && check(ctx) == nil
+		return check != nil && passes(ctx, check(ctx))
 	}
 }
 
@@ -848,12 +859,12 @@ func audienceOnly(liveAudience, json.RawMessage) liveCheck { return never }
 // liveFrames is what one bus event pushes: the event, for a doc comment also its anchor-hidden copy, and docFrames.
 func liveFrames(ev eventbus.Event) []any {
 	topic, raw := ev.Topic, ev.Payload
-	if ev.Audience != nil {
-		return []any{toPeople{payload: raw, userIDs: ev.Audience}}
-	}
-	// Nobody can be asked any more who could open a deleted project, so its frame goes to the whole workspace without its id.
+	// A deleted project's frame goes to the whole workspace without its id: the Access page lists projects its reader can't open.
 	if topic == workspace.TopicProjectDeleted {
 		return without[workspacePayload](raw)
+	}
+	if ev.Audience != nil {
+		return []any{toPeople{payload: raw, userIDs: ev.Audience}}
 	}
 	if frames, ok := docFrames(topic, raw); ok {
 		return frames
@@ -957,7 +968,7 @@ func playRunTarget(a liveAudience, targetType plays.TargetType, id string) liveC
 	if targetType == plays.TargetStack {
 		return func(ctx context.Context) bool {
 			_, err := a.deploy.GetStack(ctx, id)
-			return err == nil
+			return passes(ctx, err)
 		}
 	}
 	return readsTicket(a, id)
@@ -1022,7 +1033,7 @@ func requireStackRead(ctx context.Context, gate *access.Service, p stackPayload)
 var stackFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	Stack stackPayload `json:"stack"`
 }) bool {
-	return requireStackRead(ctx, a.access, p.Stack) == nil
+	return passes(ctx, requireStackRead(ctx, a.access, p.Stack))
 })
 
 // stackReaders asks requireStackRead for everyone who might pass it, before a delete takes the stack's rules with it: the
@@ -1033,21 +1044,36 @@ func stackReaders(gate *access.Service, store *storage.Store) func(context.Conte
 		if err != nil {
 			return nil, err
 		}
-		ctx = access.WithMemo(ctx, gate.NewMemo())
-		readers := []string{}
-		for _, id := range candidates {
-			err := requireStackRead(identity.WithActor(ctx, identity.Actor{ID: id}), gate,
-				stackPayload{ID: stack.ID, ProjectID: stack.ProjectID, DerivedFrom: stack.DerivedFrom, Machine: stack.Machine})
-			if err == nil {
-				readers = append(readers, id)
-				continue
-			}
-			if !permissions.Refused(err) {
-				logging.FromCtx(ctx).Warn("a deleted stack's live frame leaves out a person whose access could not be read", "stack_id", stack.ID, "user_id", id, "error", err)
-			}
-		}
-		return readers, nil
+		payload := stackPayload{ID: stack.ID, ProjectID: stack.ProjectID, DerivedFrom: stack.DerivedFrom, Machine: stack.Machine}
+		return whoPasses(ctx, gate, candidates, stack.ID, func(ctx context.Context) error { return requireStackRead(ctx, gate, payload) })
 	}
+}
+
+// projectReaders is stackReaders for a project: the members of its workspace who may open it.
+func projectReaders(gate *access.Service, store *storage.Store) func(context.Context, workspace.Project) ([]string, error) {
+	return func(ctx context.Context, p workspace.Project) ([]string, error) {
+		candidates, err := workspaceMembersStore{members: store.WorkspaceMembers}.ListMemberUserIDs(ctx, p.WorkspaceID)
+		if err != nil {
+			return nil, err
+		}
+		return whoPasses(ctx, gate, candidates, p.ID, func(ctx context.Context) error { return gate.RequireProject(ctx, p.ID, permissions.Member) })
+	}
+}
+
+// whoPasses is the candidates check lets through, each asked as themselves, before the thing called id is deleted. A read
+// that fails fails the delete, which can be tried again: whoever it left out would never hear of it.
+func whoPasses(ctx context.Context, gate *access.Service, candidates []string, id string, check func(context.Context) error) ([]string, error) {
+	ctx, unread := access.WithUnread(access.WithMemo(ctx, gate.NewMemo()))
+	readers := []string{}
+	for _, userID := range candidates {
+		if passes(ctx, check(identity.WithActor(ctx, identity.Actor{ID: userID}))) {
+			readers = append(readers, userID)
+		}
+		if err := unread(); err != nil {
+			return nil, fmt.Errorf("read whether %s could see %s: %w", userID, id, err)
+		}
+	}
+	return readers, nil
 }
 
 func stackCandidates(ctx context.Context, store *storage.Store, projectID string) ([]string, error) {
@@ -1074,7 +1100,7 @@ var outageFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	StackID string `json:"stack_id"`
 }) bool {
 	_, err := a.deploy.GetStack(ctx, p.StackID)
-	return err == nil
+	return passes(ctx, err)
 })
 
 // intakeFormFrame reaches whoever reads the project's tickets, as the form's settings do.
@@ -1104,7 +1130,7 @@ var statsFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 }) bool {
 	return slices.ContainsFunc(p.StackIDs, func(id string) bool {
 		_, err := a.deploy.GetStack(ctx, id)
-		return err == nil
+		return passes(ctx, err)
 	})
 })
 
@@ -1113,14 +1139,14 @@ var errorGroupFrame = perPerson(func(ctx context.Context, a liveAudience, p stru
 	StackID string `json:"stack_id"`
 }) bool {
 	_, err := a.deploy.StackFor(ctx, p.StackID, permissions.StacksLogs)
-	return err == nil
+	return passes(ctx, err)
 })
 
 var deployFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	ID string `json:"id"`
 }) bool {
 	_, err := a.deploy.Get(ctx, p.ID)
-	return err == nil
+	return passes(ctx, err)
 })
 
 // sweepFrame reaches whoever can see the sweep's play, as its digest does.

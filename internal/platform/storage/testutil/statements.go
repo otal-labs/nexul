@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"sync"
 	"sync/atomic"
 
@@ -17,6 +18,7 @@ type Statements struct {
 	rows    atomic.Int64
 	bytes   atomic.Int64
 	maxArgs atomic.Int64
+	failAt  atomic.Int64
 	mu      sync.Mutex
 	last    string
 	texts   []string
@@ -63,6 +65,15 @@ func (s *Statements) Texts() []string {
 	return append([]string(nil), s.texts...)
 }
 
+// ErrStatement is what a statement picked by FailAt answers.
+var ErrStatement = errors.New("disk I/O error")
+
+// FailAt starts the count over and makes the nth statement from here fail; 0 lets every one through again.
+func (s *Statements) FailAt(n int64) {
+	s.Reset()
+	s.failAt.Store(n)
+}
+
 // Reset starts the count over.
 func (s *Statements) Reset() {
 	s.mu.Lock()
@@ -74,8 +85,8 @@ func (s *Statements) Reset() {
 	s.maxArgs.Store(0)
 }
 
-func (s *Statements) record(query string, args []driver.NamedValue) {
-	s.n.Add(1)
+func (s *Statements) record(query string, args []driver.NamedValue) error {
+	nth := s.n.Add(1)
 	s.mu.Lock()
 	s.texts = append(s.texts, query)
 	s.last, s.args = query, make([]any, len(args))
@@ -87,9 +98,13 @@ func (s *Statements) record(query string, args []driver.NamedValue) {
 	for {
 		cur := s.maxArgs.Load()
 		if int64(len(args)) <= cur || s.maxArgs.CompareAndSwap(cur, int64(len(args))) {
-			return
+			break
 		}
 	}
+	if nth == s.failAt.Load() {
+		return ErrStatement
+	}
+	return nil
 }
 
 // OpenCounted opens a database through inner, recording every statement it runs.
@@ -119,7 +134,9 @@ type countingConn struct {
 }
 
 func (c countingConn) QueryContext(ctx context.Context, q string, a []driver.NamedValue) (driver.Rows, error) {
-	c.st.record(q, a)
+	if err := c.st.record(q, a); err != nil {
+		return nil, err
+	}
 	rows, err := c.Conn.(driver.QueryerContext).QueryContext(ctx, q, a)
 	if err != nil {
 		return nil, err
@@ -128,7 +145,9 @@ func (c countingConn) QueryContext(ctx context.Context, q string, a []driver.Nam
 }
 
 func (c countingConn) ExecContext(ctx context.Context, q string, a []driver.NamedValue) (driver.Result, error) {
-	c.st.record(q, a)
+	if err := c.st.record(q, a); err != nil {
+		return nil, err
+	}
 	return c.Conn.(driver.ExecerContext).ExecContext(ctx, q, a)
 }
 
@@ -157,7 +176,9 @@ type countingStmt struct {
 }
 
 func (s countingStmt) QueryContext(ctx context.Context, a []driver.NamedValue) (driver.Rows, error) {
-	s.st.record(s.q, a)
+	if err := s.st.record(s.q, a); err != nil {
+		return nil, err
+	}
 	rows, err := s.Stmt.(driver.StmtQueryContext).QueryContext(ctx, a)
 	if err != nil {
 		return nil, err
@@ -166,7 +187,9 @@ func (s countingStmt) QueryContext(ctx context.Context, a []driver.NamedValue) (
 }
 
 func (s countingStmt) ExecContext(ctx context.Context, a []driver.NamedValue) (driver.Result, error) {
-	s.st.record(s.q, a)
+	if err := s.st.record(s.q, a); err != nil {
+		return nil, err
+	}
 	return s.Stmt.(driver.StmtExecContext).ExecContext(ctx, a)
 }
 

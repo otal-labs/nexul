@@ -1,6 +1,7 @@
 package access
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -314,12 +315,12 @@ func (s *Service) MachineViewers(ctx context.Context, machineID string) ([]strin
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)
 	}
-	ctx = s.memoized(ctx)
+	ctx, unread := WithUnread(s.memoized(ctx))
 	viewers := []string{}
 	for _, u := range users {
 		view, err := s.machineView(ctx, u.ID, machineID)
-		if err != nil {
-			return nil, err
+		if err = cmp.Or(err, unread()); err != nil {
+			return nil, fmt.Errorf("read whether %s sees machine %s: %w", u.ID, machineID, err)
 		}
 		if view(permissions.MachinesSee, false).seen {
 			viewers = append(viewers, u.ID)

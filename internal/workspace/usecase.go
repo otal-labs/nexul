@@ -34,7 +34,9 @@ type Service struct {
 	// shipped and shippedStacks are what a digest reads; SetShipped wires them.
 	shipped       ShippedRepo
 	shippedStacks ShippedStacks
-	now           func() time.Time
+	// projectReaders is who may open a project; see SetProjectReaders.
+	projectReaders func(ctx context.Context, p Project) ([]string, error)
+	now            func() time.Time
 }
 
 // InstanceTemplates reads the instance's text for a template kind and key, the code default until edited (ADR 0103).
@@ -56,6 +58,12 @@ func (s *Service) SetMemorySeeds(m MemorySeeds) { s.memories = m }
 // NewService wires the workspace use-cases over the given repos and gates.
 func NewService(repo Repo, cats CategoryRepo, types TicketTypeRepo, statuses StatusRepo, gate Gate, workspaces WorkspaceGate) *Service {
 	return &Service{repo: repo, cats: cats, types: types, statuses: statuses, gate: gate, workspaces: workspaces, now: time.Now}
+}
+
+// SetProjectReaders wires who may open a project: the audience of its deleted event, asked before the delete takes the
+// project's rules with it.
+func (s *Service) SetProjectReaders(readers func(ctx context.Context, p Project) ([]string, error)) {
+	s.projectReaders = readers
 }
 
 // SetTicketProjects wires the ticket lookup a ticket move checks its source project through.
@@ -468,7 +476,15 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		return fmt.Errorf("%w: project has %d ticket(s), %d repo(s), %d service(s) and %d doc(s), docs in its trash included; move or delete them first",
 			apperrs.ErrConflict, impact.Tickets, impact.Repos, impact.Services, impact.Docs)
 	}
-	deleted := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectDeleted, Payload: ProjectDeletedEvent{ProjectID: id, WorkspaceID: current.WorkspaceID, ActorID: actorID(ctx)}}
+	var payload any = ProjectDeletedEvent{ProjectID: id, WorkspaceID: current.WorkspaceID, ActorID: actorID(ctx)}
+	if s.projectReaders != nil {
+		readers, err := s.projectReaders(ctx, *current)
+		if err != nil {
+			return fmt.Errorf("who opens project %s: %w", id, err)
+		}
+		payload = eventbus.ToPeople(payload, readers)
+	}
+	deleted := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicProjectDeleted, Payload: payload}
 	if err := s.repo.Delete(ctx, id, deleted); err != nil {
 		return fmt.Errorf("delete project %s: %w", id, err)
 	}

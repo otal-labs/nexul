@@ -452,7 +452,7 @@ func TestLiveFrames_ADeletedProjectIsNotNamed(t *testing.T) {
 	t.Parallel()
 	raw, err := json.Marshal(workspace.ProjectDeletedEvent{ProjectID: "project-hidden", WorkspaceID: "workspace-default", ActorID: uOwner})
 	require.NoError(t, err)
-	frames, err := json.Marshal(liveFrames(eventbus.Event{Topic: workspace.TopicProjectDeleted, Payload: raw}))
+	frames, err := json.Marshal(liveFrames(eventbus.Event{Topic: workspace.TopicProjectDeleted, Payload: raw, Audience: []string{uOwner}}))
 	require.NoError(t, err)
 	assert.JSONEq(t, `[{"workspace_id":"workspace-default"}]`, string(frames))
 }

@@ -79,3 +79,6 @@ __debug_bin*
 
 # CI logs and coverage processes (scripts/ci.sh)
 .ci/
+
+# What a failed property run leaves behind for its next run; a case worth keeping becomes a test.
+**/testdata/rapid/

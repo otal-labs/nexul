@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -24,13 +25,20 @@ func TestAutomationScope_EveryPublishedTopicHasARule(t *testing.T) {
 	}
 }
 
+// filledOnce keeps filled's payload of each topic, since reading 286 schemas again costs a property most of its time.
+var filledOnce sync.Map
+
 // filled is a payload with every field its schema names, optional ones included, so nothing an event can carry is left out.
 func filled(t *testing.T, topic string) json.RawMessage {
 	t.Helper()
+	if raw, ok := filledOnce.Load(topic); ok {
+		return raw.(json.RawMessage)
+	}
 	var schema jsonschema.Schema
 	require.NoError(t, json.Unmarshal([]byte(eventcatalog.Schemas()[topic]), &schema), topic)
 	raw, err := json.Marshal(fill(&schema))
 	require.NoError(t, err, topic)
+	filledOnce.Store(topic, json.RawMessage(raw))
 	return raw
 }
 
