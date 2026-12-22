@@ -1,20 +1,12 @@
 import { useState } from "react";
 import { Image } from "react-native";
 
-import { personLabel, type Person } from "@nexul/client-core/person";
+import { initials, personLabel, type Person } from "@nexul/client-core/person";
 
 import { SeededTile } from "@/components/SeededTile";
 import { Text } from "@/components/ui/text";
 import { avatarPath, useApiImageSource } from "@/hooks/BotMediaHooks";
 import { cn } from "@/lib/utils";
-
-const initials = (name: string) =>
-  name
-    .split(/[\s._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
-    .join("");
 
 interface PersonAvatarProps {
   person: Person;

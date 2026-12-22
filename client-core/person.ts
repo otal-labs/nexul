@@ -31,3 +31,12 @@ export const unknownPerson = (key: string): Person => {
 
 // The one rule for naming a person: their display name, else their login.
 export const personLabel = (person: Person): string => person.display_name || person.login;
+
+// Up to two initials, one per word: "Jane Doe" is JD, "Jean-Luc Picard" JP, and a bare login one letter.
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase() ?? "")
+    .join("");

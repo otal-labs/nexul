@@ -1,6 +1,7 @@
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { avatarFill } from "@nexul/client-core/avatarFill";
-import { cn, initials } from "@/lib/utils";
+import { initials } from "@nexul/client-core/person";
+import { cn } from "@/lib/utils";
 
 interface ProfileAvatarPreviewProps {
   src: string;

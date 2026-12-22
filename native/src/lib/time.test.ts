@@ -31,7 +31,7 @@ describe("formatDayLabel", () => {
   test.each([
     ["2026-10-07T08:00:00", "Today"],
     ["2026-10-06T23:59:00", "Yesterday"],
-    ["2026-09-21T12:00:00", "Mon 21 Sept"],
+    ["2026-09-21T12:00:00", "Mon 21 Sep"],
     ["2025-12-31T12:00:00", "Wed 31 Dec 2025"],
   ])("%s reads as %s", (iso, label) => {
     expect(formatDayLabel(iso, morning)).toBe(label);
