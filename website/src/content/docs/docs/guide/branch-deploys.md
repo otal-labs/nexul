@@ -15,6 +15,8 @@ Open the stack's **Settings → Branch deploys** and fill in **Branch pattern** 
 - **A wildcard** deploys a separate copy for each matching branch, a preview, and tears it down when the branch is deleted.
 - **An exact name with a name suffix**, like `staging`, deploys one separate copy.
 
+A push that comes while the stack or the copy is still deploying waits for that deploy to end. Of several, only the newest is then deployed.
+
 Optionally, set:
 
 - **Hostname template**: `{branch}` becomes the branch as a hostname label. For a wildcard, only the part the wildcard matched counts, so `feature/dot.test` under `feature/*` with `{branch}.example.com` is served at `dot-test.example.com`. Dots, slashes and capitals become dashes and lower case, cut to 63 characters. A template needs a **Port**.

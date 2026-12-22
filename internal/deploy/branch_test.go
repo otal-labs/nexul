@@ -269,6 +269,52 @@ func TestHandlePush_ImageOnlyStack_RedeploysLastHealthyImage(t *testing.T) {
 	assert.Empty(t, payload.Ref)
 }
 
+// TestHandlePush_DuringADeploy_TheNewestCommitIsDeployedAfterIt: a push that came while the one before it was building used to be
+// dropped, and the older commit ran until somebody pushed again.
+func TestHandlePush_DuringADeploy_TheNewestCommitIsDeployedAfterIt(t *testing.T) {
+	for _, end := range []Status{StatusHealthy, StatusFailed} {
+		t.Run(string(end), func(t *testing.T) {
+			s, stacks, deploys := newBranchTestService()
+			base := validRunStack()
+			base.BranchDeployRules = []BranchDeployRule{{Pattern: "main", DockerNetwork: "app-net"}}
+			require.NoError(t, stacks.Create(t.Context(), &base))
+			push := func(sha string) {
+				require.NoError(t, s.HandlePush(t.Context(), pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "main", SHA: sha})))
+			}
+			finish := func(d *Deploy, status Status) {
+				require.NoError(t, s.HandleStatusChanged(t.Context(), busEvent(t, "deploy.status_changed", DeployStatusChangedEvent{ID: d.ID, Status: string(status)})))
+			}
+			refs := func() (out []string, newest *Deploy) {
+				all, err := deploys.ListByStackID(t.Context(), base.ID)
+				require.NoError(t, err)
+				for _, d := range all {
+					out = append(out, d.Ref)
+					if d.Status == StatusPending {
+						newest = d
+					}
+				}
+				return out, newest
+			}
+
+			push("sha1")
+			push("sha2")
+			push("sha3")
+			push("sha1")
+			got, first := refs()
+			require.Equal(t, []string{"sha1"}, got, "one deploy of a stack at a time")
+
+			finish(first, end)
+			got, second := refs()
+			require.ElementsMatch(t, []string{"sha1", "sha3"}, got, "the newest, and not one that was sent twice")
+
+			finish(first, end)
+			finish(second, StatusHealthy)
+			got, _ = refs()
+			assert.Len(t, got, 2, "nothing waits any more")
+		})
+	}
+}
+
 // TestHandlePush_AComposeStackThatNamesItsFileOnTheStack_Builds: a compose stack has no image to fall back on, so without a
 // build its copy would get a hostname and never run.
 func TestHandlePush_AComposeStackThatNamesItsFileOnTheStack_Builds(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // HandlePush deploys the branch for every base stack with a matching branch deploy rule.
@@ -174,14 +175,65 @@ func (s *Service) deployBranchTarget(ctx context.Context, target, base *Stack, p
 	return s.deployUnlessConflict(ctx, target, req)
 }
 
-// deployUnlessConflict treats an already-running deploy of the same stack as done, not as a failure.
+// errDeployActive is a stack that takes no deploy until the one it has ends.
+var errDeployActive = errors.New("already has an active deploy")
+
+// deployUnlessConflict starts a push's deploy, or has it wait for the one under way.
 func (s *Service) deployUnlessConflict(ctx context.Context, target *Stack, req DeployRequest) error {
+	s.pushMu.Lock()
+	defer s.pushMu.Unlock()
 	_, err := s.Deploy(ctx, req)
+	if errors.Is(err, errDeployActive) {
+		return s.waitForDeploy(ctx, target, req)
+	}
 	if errors.Is(err, apperrs.ErrConflict) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("deploy %s: %w", target.Name, err)
+	}
+	return nil
+}
+
+// waitForDeploy keeps req as target's newest push, unless the deploy under way is of the same commit: a push is delivered
+// again when something after its deploy failed. Callers hold pushMu.
+// shortcut: kept in memory, so a restart during that deploy, which reads as failed then, loses it; store it when that shows.
+func (s *Service) waitForDeploy(ctx context.Context, target *Stack, req DeployRequest) error {
+	recent, err := s.repo.ListRecentByStackID(ctx, target.ID, 1)
+	if err != nil {
+		return fmt.Errorf("read the deploy of %s under way: %w", target.Name, err)
+	}
+	if req.Ref == "" || (len(recent) > 0 && recent[0].Ref == req.Ref) {
+		return nil
+	}
+	if s.waitingPushes == nil {
+		s.waitingPushes = map[string]DeployRequest{}
+	}
+	s.waitingPushes[target.ID] = req
+	return nil
+}
+
+// deployWaitingPush starts the push that waited for deployID to end, if one did.
+func (s *Service) deployWaitingPush(ctx context.Context, deployID string) error {
+	s.pushMu.Lock()
+	defer s.pushMu.Unlock()
+	if len(s.waitingPushes) == 0 {
+		return nil
+	}
+	d, err := s.repo.GetByID(ctx, deployID)
+	if err != nil {
+		return fmt.Errorf("start the push that waited for deploy %s: %w", deployID, err)
+	}
+	req, ok := s.waitingPushes[d.StackID]
+	if !ok {
+		return nil
+	}
+	if _, err = s.Deploy(ctx, req); errors.Is(err, errDeployActive) {
+		return nil // a person started one meanwhile, whose end comes here too
+	}
+	delete(s.waitingPushes, d.StackID)
+	if err != nil {
+		logging.FromCtx(ctx).Warn("a push that waited could not be deployed", "stack_id", d.StackID, "ref", req.Ref, "error", err)
 	}
 	return nil
 }
