@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 
 	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
@@ -190,4 +191,20 @@ func TestServer_NeverDialsTheMetadataAddress(t *testing.T) {
 
 	require.ErrorIs(t, err, netguard.ErrRefused)
 	assert.Contains(t, err.Error(), "link-local")
+}
+
+// Whatever address parses is written so that it parses to the same one, and an ordinary one stays as it was typed.
+func TestQuoteAddress_ParsesBackToTheSameAddress(t *testing.T) {
+	assert.Equal(t, "alice.smith+news@example.com", QuoteAddress("alice.smith+news@example.com"))
+	assert.Equal(t, "jörg@example.com", QuoteAddress("jörg@example.com"))
+	rapid.Check(t, func(rt *rapid.T) {
+		typed := `"` + rapid.StringMatching(`[ -!#-\[\]-~]{1,20}`).Draw(rt, "local") + `"@example.com`
+		a, err := netmail.ParseAddress(typed)
+		if err != nil {
+			rt.Skip()
+		}
+		again, err := netmail.ParseAddress(QuoteAddress(a.Address))
+		require.NoError(rt, err)
+		assert.Equal(rt, a.Address, again.Address)
+	})
 }

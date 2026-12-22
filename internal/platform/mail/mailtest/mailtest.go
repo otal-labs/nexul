@@ -58,6 +58,9 @@ func (s *Sink) Fields(from string) map[string]string {
 	return map[string]string{"host": s.Host, "port": strconv.Itoa(s.Port), "username": "alice", "password": "sink-secret", "from": from}
 }
 
+// HangUp is an Answer that takes the mail whole, then closes the connection without a word.
+const HangUp = "hang up"
+
 // Answer has the server say line, such as "451 try later", to mail for to; an empty line takes it again.
 func (s *Sink) Answer(to, line string) {
 	s.mu.Lock()
@@ -81,6 +84,7 @@ func (s *Sink) serve(conn net.Conn) {
 	say := func(line string) { _, _ = conn.Write([]byte(line + "\r\n")) } //nolint:errcheck // a test fake: a client that hung up fails its own read
 	say("220 mailtest")
 	var to string
+	hangUp := false
 	for {
 		line, err := r.ReadString('\n')
 		if err != nil {
@@ -97,6 +101,10 @@ func (s *Sink) serve(conn net.Conn) {
 			s.mu.Lock()
 			line := s.answers[to]
 			s.mu.Unlock()
+			hangUp = line == HangUp
+			if hangUp {
+				line = ""
+			}
 			say(cmp.Or(line, "250 ok"))
 		case cmd == "DATA":
 			say("354 go on")
@@ -111,6 +119,9 @@ func (s *Sink) serve(conn net.Conn) {
 			s.mu.Lock()
 			s.got = append(s.got, Mail{To: to, Data: data.String()})
 			s.mu.Unlock()
+			if hangUp {
+				return
+			}
 			say("250 queued")
 		case cmd == "QUIT":
 			say("221 bye")

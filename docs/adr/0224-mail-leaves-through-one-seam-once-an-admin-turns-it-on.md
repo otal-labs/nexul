@@ -31,8 +31,11 @@ each item's title and a link to the inbox, never its text: the title is what the
 the text may be private to a project. Items are read at send time through the inbox's own access predicate (ADR 0140), so a
 notice from a workspace the person left, or about a project they can no longer open, is never mailed, title included. The row keeps the newest item mailed, so turning it on never mails the inbox from before, and
 an item lifted to the top by new activity is mailed again. A mail the server refuses for good (a 5xx answer to the mail itself) still
-counts as sent, since the items stay in the inbox and a retry would meet the same refusal every pass. One that could not reach the
-server, could not sign in, or is asked to come back later (4xx) is tried again after 5 minutes, then less often, up to once an hour.
+counts as sent, since the items stay in the inbox and a retry would meet the same refusal every pass. So
+does one the server took whole and never answered, which may have arrived, and one that can't be written. A mail asked to come back
+later (4xx) is tried again after 5 minutes, then less often, up to once an hour, for that person alone, and given up after 48 tries,
+which the log says. A server that can't be reached or signed in to ends the pass for everyone and is tried again on the same waits,
+without an end; a change of the SMTP server ends every wait. The waits are in memory, so a restart starts them over.
 A mail lists items at least a minute old, so one still on its way into the inbox is never passed over. The loop waits on the commit broadcast and the next item's due time, never polls.
 
 Unsubscribe. Every missed-item mail carries `List-Unsubscribe` and a body link to `/unsubscribe#<token>`. The page turns the mail off

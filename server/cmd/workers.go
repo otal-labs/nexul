@@ -161,7 +161,7 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 		svc.calendarSvc.RunReminderLoop(ctx, store.CommitsTo(storage.ReminderWrites...).Next, logger)
 	})
 	logging.Loop(ctx, logger, "emailSvc.RunMissedLoop", func(ctx context.Context) {
-		svc.emailSvc.RunMissedLoop(ctx, store.CommitsTo(storage.MissedMailWrites...).Next, logger)
+		svc.emailSvc.RunMissedLoop(ctx, store.CommitsTo(storage.MissedMailWrites...).Next, store.CommitsTo(storage.Writes("connector_credentials")).Next, logger)
 	})
 	logging.Loop(ctx, logger, "notifSvc.RunShippedDigestLoop", func(ctx context.Context) {
 		svc.notifSvc.RunShippedDigestLoop(ctx, store.CommitsTo(storage.ShippedDigestWrites...).Next, logger)
