@@ -145,11 +145,8 @@ func (r *ChatRepo) RenameConversation(ctx context.Context, id, name string, at t
 func (r *ChatRepo) DeleteConversation(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteConversation(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete conversation %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete conversation %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete conversation %s", id); err != nil {
+			return err
 		}
 		return enqueueChatOutbox(ctx, tx, evts)
 	})

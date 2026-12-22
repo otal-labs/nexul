@@ -8,7 +8,6 @@ import (
 
 	"github.com/otal-labs/nexul/internal/connectors"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -61,13 +60,7 @@ func (r *ConnectorAppConfigRepo) SetPrivateKey(ctx context.Context, connectorID,
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetConnectorAppPrivateKey(ctx, sqlcgen.SetConnectorAppPrivateKeyParams{PrivateKey: enc, ConnectorID: connectorID})
-		if err != nil {
-			return fmt.Errorf("save private key %s: %w", connectorID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("save private key %s: %w", connectorID, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "save private key %s", connectorID)
 	})
 }
 

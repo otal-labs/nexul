@@ -303,11 +303,8 @@ func (r *AccessRepo) set(ctx context.Context, name string, allow, deny permissio
 		q := r.q.WithTx(tx)
 		if len(allow) == 0 && len(deny) == 0 {
 			n, err := del(q)
-			if err != nil {
-				return fmt.Errorf("delete overwrite %s: %w", name, err)
-			}
-			if n == 0 {
-				return fmt.Errorf("delete overwrite %s: %w", name, apperrs.ErrNotFound)
+			if err := affectedOne(n, err, "delete overwrite %s", name); err != nil {
+				return err
 			}
 			return insertOutboxRows(ctx, tx, events)
 		}

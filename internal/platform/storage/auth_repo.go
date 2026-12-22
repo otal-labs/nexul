@@ -265,11 +265,8 @@ func setAccountStatus(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, user 
 	n, err := q.SetAccountStatus(ctx, sqlcgen.SetAccountStatusParams{
 		AccountStatus: string(status), UpdatedAt: now, ID: id,
 	})
-	if err != nil {
-		return fmt.Errorf("set account status %s: %w", id, err)
-	}
-	if n == 0 {
-		return fmt.Errorf("set account status %s: %w", id, apperrs.ErrNotFound)
+	if err := affectedOne(n, err, "set account status %s", id); err != nil {
+		return err
 	}
 	if status == auth.AccountActive && user.AccountStatus != string(auth.AccountActive) {
 		if err := passWhatAccountMissed(ctx, q, id, time.Unix(now, 0).UTC()); err != nil {
@@ -367,13 +364,7 @@ func (r *UsersRepo) MarkFirstLoginDone(ctx context.Context, id string) error {
 		n, err := r.q.WithTx(tx).MarkFirstLoginDone(ctx, sqlcgen.MarkFirstLoginDoneParams{
 			UpdatedAt: time.Now().Unix(), ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("mark first login %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("mark first login %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "mark first login %s", id)
 	})
 }
 
@@ -384,11 +375,8 @@ func (r *UsersRepo) SetProfileOverride(ctx context.Context, id string, displayNa
 			DisplayName: nullStringPtr(displayName), AvatarOverrideUrl: nullStringPtr(avatarOverrideURL),
 			UpdatedAt: time.Now().Unix(), ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("set profile override %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set profile override %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "set profile override %s", id); err != nil {
+			return err
 		}
 		return enqueueAccountEvents(ctx, tx, id, events)
 	})
@@ -398,13 +386,7 @@ func (r *UsersRepo) SetProfileOverride(ctx context.Context, id string, displayNa
 func (r *UsersRepo) SetTimezone(ctx context.Context, id, timezone string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetUserTimezone(ctx, sqlcgen.SetUserTimezoneParams{Timezone: timezone, ID: id})
-		if err != nil {
-			return fmt.Errorf("set timezone of %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set timezone of %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "set timezone of %s", id)
 	})
 }
 
@@ -644,11 +626,8 @@ func (r *SettingsRepo) update(ctx context.Context, op string, exec func(q *sqlcg
 		if errors.Is(err, apperrs.ErrConflict) {
 			return err
 		}
-		if err != nil {
-			return fmt.Errorf("%s: %w", op, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("%s: %w", op, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "%s", op); err != nil {
+			return err
 		}
 		st, err = r.readSettings(ctx, q)
 		return err

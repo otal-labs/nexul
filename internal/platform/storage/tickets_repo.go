@@ -598,11 +598,8 @@ func (r *TicketsRepo) SetPosition(ctx context.Context, id string, position int, 
 		n, err := q.SetTicketPosition(ctx, sqlcgen.SetTicketPositionParams{
 			Position: int64(position), UpdatedAt: at.Unix(), ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("set position on ticket %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set position on ticket %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "set position on ticket %s", id); err != nil {
+			return err
 		}
 		return enqueueTicketsOutbox(ctx, tx, []eventbus.OutboxEvent{moved(tickets.Cell{
 			ProjectID: cell.ProjectID.String, Status: tickets.Status(cell.Status), CategoryID: cell.CategoryID.String,
@@ -654,11 +651,8 @@ func (r *TicketsRepo) Delete(ctx context.Context, id string, unblocked tickets.U
 			return fmt.Errorf("delete ticket %s: %w", id, err)
 		}
 		n, err := q.DeleteTicket(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete ticket %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete ticket %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete ticket %s", id); err != nil {
+			return err
 		}
 		return enqueueTicketsOutbox(ctx, tx, append(evts, freed...))
 	})
