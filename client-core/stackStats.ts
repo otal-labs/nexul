@@ -20,6 +20,8 @@ export interface StackStats {
   step_seconds: number;
   services: ServiceSeries[];
   deploys: StatsDeploy[];
+  // The viewer may not read the stack's deploys, so none is marked.
+  deploys_hidden?: boolean;
   // The machine's memory, the most its services can use together; 0 when it reports none.
   host_memory: number;
 }

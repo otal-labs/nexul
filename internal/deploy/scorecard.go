@@ -96,9 +96,11 @@ type CatalogEntry struct {
 	Owner       string         `json:"owner"`
 	Health      string         `json:"health"`
 	LastDeploy  *CatalogDeploy `json:"last_deploy"`
-	OpenTickets int            `json:"open_tickets"`
-	Runbooks    int            `json:"runbooks"`
-	Scorecard   Scorecard      `json:"scorecard"`
+	// LastDeployHidden is that the caller may not read the stack's deploys, said whether or not there is one.
+	LastDeployHidden bool      `json:"last_deploy_hidden,omitempty"`
+	OpenTickets      int       `json:"open_tickets"`
+	Runbooks         int       `json:"runbooks"`
+	Scorecard        Scorecard `json:"scorecard"`
 }
 
 // CatalogPage is one window of the catalog: its rows, how many stacks the filter keeps, and how many of those pass
@@ -169,12 +171,20 @@ func (s *Service) readCatalog(ctx context.Context, f StackFilter, w paging.Windo
 	if err != nil {
 		return out, fmt.Errorf("read the catalog: %w", err)
 	}
+	deploys, err := s.stackScope(ctx, f, permissions.DeploysRead)
+	if err != nil {
+		return out, fmt.Errorf("read the catalog: %w", err)
+	}
 	byID := make(map[string]CatalogFacts, len(facts))
 	for _, f := range facts {
 		byID[f.StackID] = f
 	}
 	for _, st := range out.stacks {
-		out.entries = append(out.entries, catalogEntry(st, byID[st.ID], out.rules, open))
+		entry := catalogEntry(st, byID[st.ID], out.rules, open)
+		if !deploys.covers(st) {
+			entry.LastDeploy, entry.LastDeployHidden = nil, true
+		}
+		out.entries = append(out.entries, entry)
 	}
 	return out, nil
 }

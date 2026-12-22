@@ -43,6 +43,8 @@ export interface CatalogEntry {
   owner: string;
   health: CatalogHealth;
   last_deploy: { status: string; at: string } | null;
+  // The viewer may not read the stack's deploys, so whether it has one is not said.
+  last_deploy_hidden?: boolean;
   open_tickets: number;
   runbooks: number;
   scorecard: { score: number; total: number; failing: ScorecardRule[] };

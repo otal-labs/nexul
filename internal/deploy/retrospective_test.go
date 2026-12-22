@@ -75,6 +75,7 @@ func (d *retroDocs) OpenToReaders(_ context.Context, _, _ string, needs []deploy
 
 var (
 	stackNeed  = deploy.ReaderNeed{ProjectID: "project-general", StackID: episodeStack, Action: permissions.StacksRead}
+	deployNeed = deploy.ReaderNeed{ProjectID: "project-general", StackID: episodeStack, Action: permissions.DeploysRead}
 	ticketNeed = deploy.ReaderNeed{ProjectID: "project-general", Action: permissions.TicketsRead}
 )
 
@@ -95,11 +96,14 @@ func TestWriteRetrospective_HoldsOnlyWhatEveryReaderOpens(t *testing.T) {
 		has     []string
 		hasNot  []string
 	}{
-		{"stack readers who can't open the ticket", map[deploy.ReaderNeed]bool{stackNeed: true}, 5,
+		{"stack readers who can't read its deploys", map[deploy.ReaderNeed]bool{stackNeed: true, ticketNeed: true}, 3,
+			[]string{"3 timeline lines left out", "The stack's deploys are left out", "KeyError", "Looking now."},
+			[]string{" deploy ", " suspect "}},
+		{"stack readers who can't open the ticket", map[deploy.ReaderNeed]bool{stackNeed: true, deployNeed: true}, 5,
 			[]string{"5 timeline lines left out", "**Resolved**", "went down", "KeyError", "## What we change"},
 			[]string{"api crashed", "Looking now.", "Investigate a crash", "Raise the limit", "service_down", "/tickets/"}},
-		{"readers past the check limit", map[deploy.ReaderNeed]bool{}, 10,
-			[]string{"10 timeline lines left out", "No line of this episode is open"},
+		{"readers past the check limit", map[deploy.ReaderNeed]bool{}, 8,
+			[]string{"8 timeline lines left out", "No line of this episode is open"},
 			[]string{"went down", "KeyError", "UTC,"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -133,7 +137,7 @@ func TestWriteRetrospective_OnePerEpisode(t *testing.T) {
 	f := newEpisodeFixture(t)
 	f.svc.SetGate(episodeGate{})
 	docs := newRetroDocs(f.db)
-	docs.held = map[deploy.ReaderNeed]bool{stackNeed: true, ticketNeed: true}
+	docs.held = map[deploy.ReaderNeed]bool{stackNeed: true, deployNeed: true, ticketNeed: true}
 	f.svc.SetRetrospectives(docs)
 
 	scoped := identity.WithActor(context.Background(), identity.Actor{ID: "alice", Projects: []string{"project-general"}})

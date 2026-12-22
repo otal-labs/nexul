@@ -147,6 +147,8 @@ func TestEpisodeTimeline_EachSourceAnswersToItsOwnCheck(t *testing.T) {
 		{"every source", episodeGate{}, signedIn(), true, all, false},
 		{"a token never reads the lesson", episodeGate{}, withToken(), true, slices.DeleteFunc(slices.Clone(all), func(k string) bool { return k == deploy.LineLesson }), false},
 		{"the ticket's side alone", episodeGate{refused: []permissions.Action{permissions.StacksRead}}, signedIn(), true, ticketSide, true},
+		{"the stack without its deploys", episodeGate{refused: []permissions.Action{permissions.DeploysRead}}, signedIn(), true,
+			slices.DeleteFunc(slices.Clone(all), func(k string) bool { return k == deploy.LineDeploy || k == deploy.LineSuspect }), true},
 		{"no destinations or memories rights", episodeGate{refused: []permissions.Action{permissions.DestinationsRead, permissions.MemoriesWrite}}, signedIn(), true,
 			[]string{deploy.LineComment, deploy.LineDeploy, deploy.LineError, deploy.LineOpened, deploy.LineRecovered, deploy.LineRun, deploy.LineSuspect, deploy.LineTicket}, false},
 		{"a run the caller can't read", episodeGate{}, signedIn(), false, slices.DeleteFunc(slices.Clone(all), func(k string) bool { return k == deploy.LineRun }), true},

@@ -74,6 +74,8 @@ export interface EpisodeTimelineOf<D> {
   lines: EpisodeLine[];
   before?: string;
   partial: boolean;
+  // The reader may not read the stack's deploys, said whether or not there are any.
+  deploys_hidden?: boolean;
   // The episode's last on-call page went to the viewer, who may acknowledge it without stacks:write.
   paged_you?: boolean;
   // Set only when the reader may open the episode's retrospective doc.

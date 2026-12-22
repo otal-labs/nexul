@@ -42,7 +42,7 @@ The [phone app](/docs/guide/phone-app/) shows the same groups on a stack, under 
 
 ## After a deploy
 
-The ticket of a new group names the deploy that was live when the group first appeared, and its commit; the Errors tab shows it as **since** and the commit's first seven characters.
+The ticket of a new group names the deploy that was live when the group first appeared, and its commit; the Errors tab shows it as **since** and the commit's first seven characters. Someone who may read the stack's errors but not its deploys sees neither that nor **regressed in**, and the tab says so.
 
 A resolved group that is seen again after a later deploy **regresses**. The deploy has to have gone live after you pressed **Resolve**, as that is the deploy that should have carried the fix. The group reopens and shows **regressed in** with that deploy's commit. Its ticket moves from a done stage back to the project's first stage, with a comment naming the deploy and its commit as the suspect, and its [priority](/docs/guide/docs-tickets-and-board/) goes up to **High** unless someone already set it higher. No new ticket is opened, unless the group has none any more. While the deploy you resolved it under is still live, new events only count: the fix hasn't shipped yet. A group regresses at most once per deploy; resolve it again and only the next deploy can bring it back.
 

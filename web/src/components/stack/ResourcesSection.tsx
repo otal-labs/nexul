@@ -6,6 +6,7 @@ import { EmptyRow } from "@/components/EmptyRow";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { SettingsCard } from "@/components/settings/SettingsCard";
+import { SettingsHint } from "@/components/settings/SettingsHint";
 import { ResourceCharts } from "@/components/stack/ResourceCharts";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useFetchStackStats } from "@/hooks/StackHooks";
@@ -46,6 +47,7 @@ export const ResourcesSection = ({ stack }: ResourcesSectionProps) => {
       {error && <ErrorDisplay error={error} title="Couldn't load CPU and memory." />}
       {data && data.services.length === 0 && <EmptyRow flush>{`No CPU or memory samples from this stack's containers in the last ${range.words}. Containers on a Windows host are not charted yet.`}</EmptyRow>}
       {data && data.services.length > 0 && <ResourceCharts stats={data} service={service} onService={setService} span={range.label} spanWords={range.words} />}
+      {data?.deploys_hidden && data.services.length > 0 && <SettingsHint>You can't read this stack's deploys, so none is marked.</SettingsHint>}
     </SettingsCard>
   );
 };

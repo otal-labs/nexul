@@ -14,7 +14,9 @@ retrospective should build on. The only thing stored is an acknowledgement, on t
 - **Window.** From the episode's start until an hour after it ended (until now while open). The suspect is the stack's
   newest deploy healthy by the start, as on crash tickets (ADR 0237). The crash ticket is the subject's linked ticket,
   unless it was filed after the window, which makes it a later episode's.
-- **Access per source, not per page.** Stack lines need `stacks:read`. The ticket and its comments need `tickets:read`
+- **Access per source, not per page.** Stack lines need `stacks:read`, and its deploys, the
+  suspect included, `deploys:read` too: without it the page says they are hidden (`deploys_hidden`), whether or not there
+  were any, and so do the stack's stats, its errors, the catalog and a retrospective. The ticket and its comments need `tickets:read`
   in the project the ticket is in now, which may not be the stack's once it was moved. Sends need `destinations:read`.
   The lesson needs `memories:write` in the proposal's project, as the proposal list asks, and a person in the web app,
   since no agent reads a proposal until a person accepts it (ADR 0238). A run takes whatever the stack's trail list

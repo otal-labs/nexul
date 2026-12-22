@@ -35,6 +35,8 @@ export interface ErrorTracking {
   // Present while tracking is on: the DSN a stock Sentry SDK takes.
   dsn?: string;
   groups: ErrorGroup[];
+  // The viewer may not read the stack's deploys, so no group names one.
+  deploys_hidden?: boolean;
   total: number;
 }
 

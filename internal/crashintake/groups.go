@@ -91,6 +91,8 @@ type Tracking struct {
 	DSN     string  `json:"dsn,omitempty"`
 	Groups  []Group `json:"groups"`
 	Total   int     `json:"total"`
+	// DeploysHidden is that the caller may not read the stack's deploys, so no group names one.
+	DeploysHidden bool `json:"deploys_hidden,omitempty"`
 }
 
 // StackRef is what the intake needs of a stack.
@@ -351,7 +353,31 @@ func (s *Service) tracking(ctx context.Context, stackID string, archived bool, w
 		return Tracking{}, err
 	}
 	t.Groups, t.Total = groups, total
+	reads, err := s.readsDeploys(ctx, stackID)
+	if err != nil {
+		return Tracking{}, err
+	}
+	if !reads {
+		t.DeploysHidden = true
+		for i := range t.Groups {
+			t.Groups[i] = t.Groups[i].withoutDeploys()
+		}
+	}
 	return t, nil
+}
+
+// readsDeploys is whether a caller who reads the stack's errors may read its deploys too.
+func (s *Service) readsDeploys(ctx context.Context, stackID string) (bool, error) {
+	_, err := s.stacks.Stack(ctx, stackID, permissions.DeploysRead)
+	if permissions.Refused(err) || errors.Is(err, apperrs.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (g Group) withoutDeploys() Group {
+	g.FirstDeploy, g.RegressedIn = nil, nil
+	return g
 }
 
 // SetTracking turns a stack's DSN on, keeping one that exists, or off, which stops its key at once; on again issues
@@ -389,15 +415,23 @@ func (s *Service) SetGroupStatus(ctx context.Context, id, status string) (Group,
 	if err != nil {
 		return Group{}, err
 	}
-	if g.Status == status {
-		return g, nil
+	reads, err := s.readsDeploys(ctx, g.StackID)
+	if err != nil {
+		return Group{}, err
 	}
-	g.Status = status
+	shown := g
+	if !reads {
+		shown = g.withoutDeploys()
+	}
+	if g.Status == status {
+		return shown, nil
+	}
+	g.Status, shown.Status = status, status
 	by, _ := identity.ActorFromCtx(ctx)
 	if err := s.groups.SetStatus(ctx, id, status, s.now().UTC(), groupEvent(TopicGroupUpdated, &g, stack.ProjectID, by.ID)); err != nil {
 		return Group{}, err
 	}
-	return g, nil
+	return shown, nil
 }
 
 // dsnURL is the DSN a Sentry SDK takes: the instance's address with the key as its user and the number as its path.
