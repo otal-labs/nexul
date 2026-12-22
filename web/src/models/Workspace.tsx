@@ -32,7 +32,7 @@ export const MAX_SLUG_LENGTH = 48;
 // Same rule as internal/tenancy's Slugify, so a name previews the slug the server derives from it.
 export const slugify = (name: string): string =>
   name
-    .toLowerCase()
+    .replace(/[A-Z]+/g, (letters) => letters.toLowerCase())
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, MAX_SLUG_LENGTH)
@@ -40,8 +40,8 @@ export const slugify = (name: string): string =>
 
 // The top-level paths the server and this app own; mirrors internal/tenancy's reservedSlugs, which the server enforces.
 export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
-  "api", "assets", "auth", "hooks", "invite", "login", "logout", "mcp", "onboarding", "openobserve", "settings",
-  "setup", "static", "swagger", "wizard", "ws",
+  "api", "assets", "auth", "hooks", "invite", "login", "logout", "mcp", "onboarding", "openobserve", "pub",
+  "settings", "setup", "static", "swagger", "wizard", "ws",
 ]);
 
 // Keeps what a person types in the URL field a slug in the making: lowercase, dashes for anything else, no doubled

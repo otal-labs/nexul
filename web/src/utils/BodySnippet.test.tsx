@@ -1,13 +1,10 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
+
+import mirrored from "@nexul/client-core/testdata/mirrored.json";
 
 import { bodySnippet } from "@/utils/BodySnippet";
 
-const item = (text: string) => ({ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
-
-describe("bodySnippet", () => {
-  it("keeps a list's items apart", () => {
-    const body = JSON.stringify({ type: "doc", content: [{ type: "orderedList", content: [item("Roll back."), item("Post it.")] }] });
-    expect(bodySnippet(body)).toBe("Roll back. Post it.");
-  });
+it.each(mirrored.snippets)("reads a body as the server does: $name", ({ body, want }) => {
+  expect(bodySnippet(body)).toBe(want);
 });

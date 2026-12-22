@@ -12,6 +12,8 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
+
+	"github.com/otal-labs/nexul/internal/platform/mirrortest"
 )
 
 // fakeMessages holds messages, which conversation each file is in, and the links made, the way chat and attachments do.
@@ -172,4 +174,12 @@ func TestCreateFromMessage_ItsTicketInAProjectTheCallerCannotReadIsAConflict(t *
 	res, err = s.CreateFromMessage(t.Context(), MessageTicket{MessageID: "m-1", ProjectID: "p-1"})
 	require.NoError(t, err, "a deleted ticket's message is filed again")
 	assert.False(t, res.Joined)
+}
+
+func TestFirstLine_SharedCases_MatchTheClientsCopy(t *testing.T) {
+	cases := mirrortest.Load(t).MessageTitles
+	require.NotEmpty(t, cases)
+	for _, c := range cases {
+		require.Equal(t, c.Want, firstLine(c.Body), c.Name)
+	}
 }

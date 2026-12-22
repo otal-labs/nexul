@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
 
+import mirrored from "@nexul/client-core/testdata/mirrored.json";
+
 import type { ChatMessage } from "./chat";
 import { linksNewTicket, messageTicketTitle, renameMessageTicket, ticketProjects } from "./messageTicket";
 
@@ -10,8 +12,8 @@ describe("messageTicketTitle", () => {
     expect(messageTicketTitle({ body, via: "email" })).toBe("Checkout.example.com is down");
   });
 
-  test("the first line, cut to 80 characters", () => {
-    expect(messageTicketTitle({ body: `  ${"x".repeat(90)}\nmore` })).toBe("x".repeat(80));
+  test.each(mirrored.messageTitles)("as the server names it: $name", ({ body, want }) => {
+    expect(messageTicketTitle({ body })).toBe(want);
   });
 });
 

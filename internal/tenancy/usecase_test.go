@@ -3,6 +3,7 @@ package tenancy
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/mirrortest"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
@@ -1377,4 +1379,13 @@ func TestByPresence_KeepsOnlinePeopleInLoginOrder(t *testing.T) {
 		ids = append(ids, p.ID)
 	}
 	assert.Equal(t, []string{"alice", "bob", "cy", "lena", "sam"}, ids)
+}
+
+func TestSlugify_SharedCases_MatchTheClientsCopy(t *testing.T) {
+	cases := mirrortest.Load(t)
+	require.NotEmpty(t, cases.WorkspaceSlugs)
+	for _, c := range cases.WorkspaceSlugs {
+		require.Equal(t, c.Want, Slugify(c.Text), c.Text)
+	}
+	require.ElementsMatch(t, cases.ReservedSlugs, slices.Collect(maps.Keys(reservedSlugs)))
 }

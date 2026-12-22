@@ -7,9 +7,14 @@ const messageText = (message: Pick<ChatMessage, "body" | "via">) => {
   return fenced === undefined ? message.body : fenced.replaceAll("​", "");
 };
 
-// The title starts as the message's first line, as the server would name it.
-export const messageTicketTitle = (message: Pick<ChatMessage, "body" | "via">): string =>
-  (messageText(message).trim().split("\n")[0] ?? "").trim().slice(0, 80);
+const TITLE_LENGTH = 80;
+
+// The title starts as the message's first line, as the server would name it: counted in characters, so none is cut in half.
+export const messageTicketTitle = (message: Pick<ChatMessage, "body" | "via">): string => {
+  const line = (messageText(message).trim().split("\n")[0] ?? "").trim();
+  const characters = [...line];
+  return characters.length > TITLE_LENGTH ? `${characters.slice(0, TITLE_LENGTH - 1).join("")}…` : line;
+};
 
 // The projects the viewer may file tickets in, the one in view first (ADR 0262).
 export const ticketProjects = <P extends { id: string }>(me: MyWorkspaceInfo | undefined, projects: P[] | undefined, inView: string | null | undefined): P[] => {

@@ -1,0 +1,130 @@
+{
+  "snippets": [
+    {
+      "name": "a mention reads as its label",
+      "body": "{\"type\": \"doc\", \"content\": [{\"type\": \"paragraph\", \"content\": [{\"type\": \"text\", \"text\": \"Ask \"}, {\"type\": \"mention\", \"attrs\": {\"id\": \"t-1\", \"label\": \"ACM-1\"}}, {\"type\": \"text\", \"text\": \" about it\"}]}]}",
+      "want": "Ask ACM-1 about it"
+    },
+    {
+      "name": "a list's items stay apart",
+      "body": "{\"type\": \"doc\", \"content\": [{\"type\": \"orderedList\", \"content\": [{\"type\": \"listItem\", \"content\": [{\"type\": \"paragraph\", \"content\": [{\"type\": \"text\", \"text\": \"Roll back.\"}]}]}, {\"type\": \"listItem\", \"content\": [{\"type\": \"paragraph\", \"content\": [{\"type\": \"text\", \"text\": \"Post it.\"}]}]}]}]}",
+      "want": "Roll back. · Post it."
+    },
+    {
+      "name": "a hard break stays a gap",
+      "body": "{\"type\": \"doc\", \"content\": [{\"type\": \"paragraph\", \"content\": [{\"type\": \"text\", \"text\": \"One\"}, {\"type\": \"hardBreak\"}, {\"type\": \"text\", \"text\": \"Two\"}]}]}",
+      "want": "One · Two"
+    },
+    {
+      "name": "a heading is passed over while prose follows",
+      "body": "{\"type\": \"doc\", \"content\": [{\"type\": \"heading\", \"content\": [{\"type\": \"text\", \"text\": \"Releases\"}]}, {\"type\": \"paragraph\", \"content\": []}, {\"type\": \"paragraph\", \"content\": [{\"type\": \"text\", \"text\": \"Cut one on Friday.\"}]}]}",
+      "want": "Cut one on Friday."
+    },
+    {
+      "name": "a heading stands in when there is nothing else",
+      "body": "{\"type\": \"doc\", \"content\": [{\"type\": \"heading\", \"content\": [{\"type\": \"text\", \"text\": \"Releases\"}]}]}",
+      "want": "Releases"
+    },
+    {
+      "name": "a legacy markdown body gives its first line",
+      "body": "\n  ## Releases\nCut one on Friday.",
+      "want": "Releases"
+    },
+    {
+      "name": "JSON that is no document is text",
+      "body": "{\"type\":\"page\"}",
+      "want": "{\"type\":\"page\"}"
+    },
+    {
+      "name": "a bare list of blocks is a document",
+      "body": "[{\"type\": \"paragraph\", \"content\": [{\"type\": \"text\", \"text\": \"Cut one.\"}]}]",
+      "want": "Cut one."
+    }
+  ],
+  "slugs": [
+    {
+      "text": "Acme Web App",
+      "want": "acme-web-app"
+    },
+    {
+      "text": "İstanbul Café",
+      "want": "istanbul-caf"
+    },
+    {
+      "text": "feature/İ-18n!!",
+      "want": "feature-i-18n"
+    },
+    {
+      "text": "--API--",
+      "want": "api"
+    }
+  ],
+  "messageTitles": [
+    {
+      "name": "the first line, its spaces trimmed",
+      "body": "  Login times out \nsince noon",
+      "want": "Login times out"
+    },
+    {
+      "name": "80 characters fit",
+      "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "want": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "name": "a longer line is cut to 80 with an ellipsis",
+      "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "want": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+    },
+    {
+      "name": "an emoji at the cut stays whole",
+      "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀😀😀",
+      "want": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀…"
+    },
+    {
+      "name": "characters are counted, not their halves",
+      "body": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "want": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    }
+  ],
+  "workspaceSlugs": [
+    {
+      "text": "Acme Web App",
+      "want": "acme-web-app"
+    },
+    {
+      "text": "İstanbul Café",
+      "want": "stanbul-caf"
+    },
+    {
+      "text": "42\u212a",
+      "want": "42"
+    },
+    {
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b",
+      "want": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "text": "!!",
+      "want": "workspace"
+    }
+  ],
+  "reservedSlugs": [
+    "api",
+    "assets",
+    "auth",
+    "hooks",
+    "invite",
+    "login",
+    "logout",
+    "mcp",
+    "onboarding",
+    "openobserve",
+    "pub",
+    "settings",
+    "setup",
+    "static",
+    "swagger",
+    "wizard",
+    "ws"
+  ]
+}

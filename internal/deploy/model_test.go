@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/otal-labs/nexul/internal/platform/mirrortest"
+
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
 
@@ -198,4 +200,12 @@ func TestStack_Validate_BranchDeployRules(t *testing.T) {
 		err := stack.Validate()
 		assert.True(t, errors.Is(err, apperrs.ErrInvalid))
 	})
+}
+
+func TestSlug_SharedCases_MatchTheClientsCopy(t *testing.T) {
+	cases := mirrortest.Load(t).Slugs
+	assert.NotEmpty(t, cases)
+	for _, c := range cases {
+		assert.Equal(t, c.Want, Slug(c.Text, 0), c.Text)
+	}
 }
