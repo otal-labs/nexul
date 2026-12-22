@@ -29,6 +29,9 @@ func (h *Host) runUpgrade(ctx context.Context, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
+	}
 	if *detach {
 		return h.detach(ctx, append([]string{"upgrade"}, args...))
 	}
@@ -598,6 +601,9 @@ func (h *Host) runUninstall(ctx context.Context, args []string) error {
 	yes := fs.Bool("yes", false, "do not ask for confirmation")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
 	return h.Uninstall(ctx, *purge, *yes)
 }
