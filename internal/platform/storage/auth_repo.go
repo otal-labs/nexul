@@ -250,28 +250,33 @@ func (r *UsersRepo) SetAccountStatus(ctx context.Context, id string, status auth
 		if err := protectLastActiveOwner(ctx, q, user, status); err != nil {
 			return err
 		}
-		now := time.Now().Unix()
-		if status == auth.AccountRemoved {
-			if err := removeAccountAccess(ctx, q, id, now); err != nil {
-				return err
-			}
-		}
-		n, err := q.SetAccountStatus(ctx, sqlcgen.SetAccountStatusParams{
-			AccountStatus: string(status), UpdatedAt: now, ID: id,
-		})
-		if err != nil {
-			return fmt.Errorf("set account status %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set account status %s: %w", id, apperrs.ErrNotFound)
-		}
-		if status == auth.AccountActive && user.AccountStatus != string(auth.AccountActive) {
-			if err := passWhatAccountMissed(ctx, q, id, time.Unix(now, 0).UTC()); err != nil {
-				return err
-			}
-		}
-		return enqueueAccountEvents(ctx, tx, id, events)
+		return keepOwnerPasskey(ctx, q, func() error { return setAccountStatus(ctx, tx, q, user, status, events) })
 	})
+}
+
+func setAccountStatus(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, user sqlcgen.User, status auth.AccountStatus, events []eventbus.OutboxEvent) error {
+	id := user.ID
+	now := time.Now().Unix()
+	if status == auth.AccountRemoved {
+		if err := removeAccountAccess(ctx, q, id, now); err != nil {
+			return err
+		}
+	}
+	n, err := q.SetAccountStatus(ctx, sqlcgen.SetAccountStatusParams{
+		AccountStatus: string(status), UpdatedAt: now, ID: id,
+	})
+	if err != nil {
+		return fmt.Errorf("set account status %s: %w", id, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("set account status %s: %w", id, apperrs.ErrNotFound)
+	}
+	if status == auth.AccountActive && user.AccountStatus != string(auth.AccountActive) {
+		if err := passWhatAccountMissed(ctx, q, id, time.Unix(now, 0).UTC()); err != nil {
+			return err
+		}
+	}
+	return enqueueAccountEvents(ctx, tx, id, events)
 }
 
 // passWhatAccountMissed settles what fell due while the account was closed: the events its automations would have
@@ -554,7 +559,13 @@ func (r *SettingsRepo) Get(ctx context.Context) (auth.Settings, error) {
 // Set bumps the settings version so connection tokens regenerate; OAuth columns untouched.
 func (r *SettingsRepo) Set(ctx context.Context, instanceURL string) (auth.Settings, error) {
 	return r.update(ctx, "set settings", func(q *sqlcgen.Queries) (int64, error) {
-		return q.SetInstanceURL(ctx, sqlcgen.SetInstanceURLParams{InstanceUrl: instanceURL, UpdatedAt: time.Now().Unix()})
+		var n int64
+		// A passkey works on the domain it was made on, so moving the instance to another one leaves it without any.
+		err := keepOwnerPasskey(ctx, q, func() (err error) {
+			n, err = q.SetInstanceURL(ctx, sqlcgen.SetInstanceURLParams{InstanceUrl: instanceURL, UpdatedAt: time.Now().Unix()})
+			return err
+		})
+		return n, err
 	})
 }
 
@@ -630,6 +641,9 @@ func (r *SettingsRepo) update(ctx context.Context, op string, exec func(q *sqlcg
 	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := exec(q)
+		if errors.Is(err, apperrs.ErrConflict) {
+			return err
+		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", op, err)
 		}

@@ -364,7 +364,7 @@ func TestPasskeyHost(t *testing.T) {
 		{"", ""},
 	}
 	for _, tt := range tests {
-		assert.Equal(t, tt.want, passkeyHost(tt.origin), tt.origin)
+		assert.Equal(t, tt.want, PasskeyHost(tt.origin), tt.origin)
 	}
 }
 

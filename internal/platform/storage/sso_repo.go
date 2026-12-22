@@ -321,8 +321,15 @@ func (r *SSORepo) MoveSignIn(ctx context.Context, fromID, toID, actorID string) 
 			{ID: ids.New(), Topic: auth.TopicIdentityLinked, Payload: auth.IdentityChangedEvent{UserID: toID, Provider: auth.Provider(moved.Provider), Login: moved.Login}},
 		}
 		if from.AccountStatus == string(auth.AccountActive) {
-			if _, err := q.SetAccountStatus(ctx, sqlcgen.SetAccountStatusParams{AccountStatus: string(auth.AccountDisabled), UpdatedAt: time.Now().Unix(), ID: fromID}); err != nil {
-				return fmt.Errorf("disable account %s: %w", fromID, err)
+			err := keepOwnerPasskey(ctx, q, func() error {
+				_, err := q.SetAccountStatus(ctx, sqlcgen.SetAccountStatusParams{AccountStatus: string(auth.AccountDisabled), UpdatedAt: time.Now().Unix(), ID: fromID})
+				if err != nil {
+					return fmt.Errorf("disable account %s: %w", fromID, err)
+				}
+				return nil
+			})
+			if err != nil {
+				return err
 			}
 			evts = append(evts, eventbus.OutboxEvent{ID: ids.New(), Topic: auth.TopicAccountDisabled, Payload: auth.AccountLifecycleEvent{AccountID: fromID, ActorID: actorID}})
 		}

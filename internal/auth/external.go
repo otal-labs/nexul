@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 )
@@ -20,12 +21,13 @@ func (s *Service) onlySSO(ctx context.Context) bool {
 	return s.ssoOnly != nil && s.ssoOnly(ctx)
 }
 
-// InstanceOwnerHasPasskey reports whether an active instance Owner holds a passkey, the one way in that stays on when
-// single sign-on is the only sign-in.
+// InstanceOwnerHasPasskey reports whether an active instance Owner holds a passkey for the domain the instance is on, the
+// one way in that stays on when single sign-on is the only sign-in.
 func (s *Service) InstanceOwnerHasPasskey(ctx context.Context) (bool, error) {
 	if s.cfg.Passkeys == nil {
 		return false, nil
 	}
+	host := PasskeyHost(s.InstanceURL(ctx))
 	owners, err := s.cfg.Users.ListActiveOwnerIDs(ctx)
 	if err != nil {
 		return false, fmt.Errorf("list owners: %w", err)
@@ -39,7 +41,7 @@ func (s *Service) InstanceOwnerHasPasskey(ctx context.Context) (bool, error) {
 		if err != nil {
 			return false, fmt.Errorf("list passkeys of %s: %w", id, err)
 		}
-		if len(passkeys) > 0 {
+		if slices.ContainsFunc(passkeys, func(p Passkey) bool { return p.RPID == host }) {
 			return true, nil
 		}
 	}

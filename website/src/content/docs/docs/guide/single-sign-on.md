@@ -99,7 +99,7 @@ Moving sign-ins is its own permission, **Move sign-ins between accounts** (`sign
 
 The **Only single sign-on** switch hides every other way to sign in. The sign-in page shows the one button and, under it, **Instance Owner? Use your passkey**; the server refuses GitHub, Google, Discord and everyone else's passkeys too, so hiding is not the only guard.
 
-The instance Owner's passkey always still works, so a provider that breaks, or a client secret that expires, never locks everyone out. For that reason the switch turns on only while an instance Owner holds a passkey; otherwise it says to add one under **Profile → Passkeys** first.
+The instance Owner's passkey always still works, so a provider that breaks, or a client secret that expires, never locks everyone out. For that reason the switch turns on only while an instance Owner holds a passkey; otherwise it says to add one under **Profile → Passkeys** first. While the switch is on, the last one stays: deleting it, disabling or removing the account that holds it, or moving the instance to another domain, where it would not work, is refused until another instance Owner passkey exists or the switch is off.
 
 Turning the switch on signs out everyone who didn't sign in through single sign-on, on every device, so nobody keeps a way in the switch now refuses. Instance Owners stay signed in. A phone connected from a single sign-on session counts as one. Personal access tokens are not sessions and keep working; deactivate the person under **Team** to stop theirs.
 
