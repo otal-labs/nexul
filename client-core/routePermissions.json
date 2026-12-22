@@ -60,6 +60,7 @@
   "DELETE /api/projects/repos/{owner}/{name}": ["projects:write"],
   "DELETE /api/projects/{id}": ["projects:delete"],
   "DELETE /api/projects/{id}/secret-findings/{finding}/dismiss": ["repositories:findings"],
+  "DELETE /api/releases/{id}": ["tickets:delete"],
   "DELETE /api/repositories/installations/{account}/workspaces/{workspaceID}": ["projects:create"],
   "DELETE /api/runners/enrollments/{id}": ["machines:write"],
   "DELETE /api/runners/{id}": ["machines:write"],
