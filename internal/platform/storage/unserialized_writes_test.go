@@ -212,6 +212,7 @@ func TestStorage_NoHandWrittenStatementChangesRowsOutsideATransaction(t *testing
 		"backups_repo.go": "VACUUM INTO",
 		"restore.go":      "PRAGMA wal_checkpoint",
 		"rehearse.go":     "", // copies, VACUUM and checkpoints, none of which runs inside a transaction
+		"compact.go":      "", // VACUUM and its checkpoint at start, before the server serves
 		"migrate.go":      "", // migrations run before the server serves, when no memo exists
 	}
 	files, err := filepath.Glob("*.go")
