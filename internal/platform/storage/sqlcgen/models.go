@@ -1513,10 +1513,11 @@ type OauthClient struct {
 }
 
 type OnCallRotation struct {
-	ProjectID string
-	RoleID    string
-	SetBy     string
-	Since     int64
+	ProjectID   string
+	RoleID      string
+	SetBy       string
+	Since       int64
+	EmptyToldAt int64
 }
 
 type Outbox struct {

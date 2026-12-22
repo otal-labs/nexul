@@ -28,6 +28,10 @@ stacks goes down, that person gets a **page**: an inbox notice and a push to eac
   the role later, each with who did it and the first week that is theirs. **They can't decline in Nexul**; they ask whoever
   set it. A role's holders are put there by someone allowed to give it, and a no in the rota would leave a week nobody
   answers for. Someone who already held the role and gains sight of the project's stacks later is not told.
+- **A rotation nobody is on any more says so once**, to whoever set it, or to the instance's Owners when that person can't open the
+  project now: the last holder may be the one who had set it. A deleted role, a membership, a closed account and a rule on the
+  project can all do it, so each of those events reads the rotations again and the row keeps that it was told (`empty_told_at`).
+  Somebody being on it again starts it over. It reuses the notice kind of being put on call, which every phone app shows.
 - **No storm.** One page per stack covers all its services that are down, and a service that crashes while the stack is
   already paging joins the next page. An outage from before the rotation was turned on pages nobody. A branch deployment
   pages nobody, since nobody should be woken for a preview.

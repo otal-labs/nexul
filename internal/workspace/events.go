@@ -603,6 +603,19 @@ func HandleOnCallOver(ctx context.Context, svc *NotificationService, ev eventbus
 	return onEvent(ctx, ev, "stack or user", func(e onCallOverEvent) bool { return e.StackID != "" && e.UserID != "" }, svc.onOnCallOver)
 }
 
+// onCallEmptyEvent mirrors the deploy domain's stack.on_call_empty payload.
+type onCallEmptyEvent struct {
+	WorkspaceID string `json:"workspace_id"`
+	ProjectID   string `json:"project_id"`
+	Role        string `json:"role"`
+	SetBy       string `json:"set_by"`
+}
+
+// HandleOnCallEmpty tells whoever set a rotation that nobody is on it any more.
+func HandleOnCallEmpty(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
+	return onEvent(ctx, ev, "project", func(e onCallEmptyEvent) bool { return e.ProjectID != "" }, svc.onOnCallEmpty)
+}
+
 // HandleOnCallAssigned tells each person a role put on call when their first week is.
 func HandleOnCallAssigned(ctx context.Context, svc *NotificationService, ev eventbus.Event) error {
 	return onEvent(ctx, ev, "project", func(e onCallAssignedEvent) bool { return e.ProjectID != "" }, svc.onOnCallAssigned)

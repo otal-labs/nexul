@@ -301,7 +301,14 @@ func wireDomainEventSubscriptions(ctx context.Context, bus *inprocess.Bus, svc *
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicOnCallPaged, "", handledBy(svc.notifSvc, workspace.HandleOnCallPaged))
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicOnCallOver, "", handledBy(svc.notifSvc, workspace.HandleOnCallOver))
 	mustSubscribe(ctx, bus, "notifications", deploy.TopicOnCallAssigned, "", handledBy(svc.notifSvc, workspace.HandleOnCallAssigned))
+	mustSubscribe(ctx, bus, "notifications", deploy.TopicOnCallEmpty, "", handledBy(svc.notifSvc, workspace.HandleOnCallEmpty))
 	mustSubscribe(ctx, bus, "deploy.on_call", deploy.TopicOnCallChanged, "", svc.deploySvc.HandleOnCallChanged)
+	for _, topic := range []string{
+		roles.TopicUpdated, access.TopicGrantChanged, tenancy.TopicWorkspaceMemberAdded, tenancy.TopicWorkspaceMemberUpdated, tenancy.TopicWorkspaceMemberRemoved,
+		auth.TopicAccountDisabled, auth.TopicAccountRemoved, auth.TopicAccountReactivated, auth.TopicAccountRestored,
+	} {
+		mustSubscribe(ctx, bus, "deploy.on_call_empty", topic, " for a rotation nobody is on", svc.deploySvc.HandleRotaChanged)
+	}
 	for _, topic := range []string{tenancy.TopicWorkspaceMemberAdded, tenancy.TopicWorkspaceMemberUpdated} {
 		mustSubscribe(ctx, bus, "deploy.on_call", topic, " for who a role puts on call", svc.deploySvc.HandleRolesGiven)
 	}

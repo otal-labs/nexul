@@ -40,6 +40,36 @@ func (r *OnCallRepo) Rotations(ctx context.Context, workspaceID string) ([]deplo
 	return out, nil
 }
 
+func (r *OnCallRepo) WatchedRotations(ctx context.Context, workspaceID string) ([]deploy.WatchedRotation, error) {
+	rows, err := r.q.ListWatchedRotations(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list the rotations to watch: %w", err)
+	}
+	out := make([]deploy.WatchedRotation, 0, len(rows))
+	for _, row := range rows {
+		rot := deploy.Rotation{ProjectID: row.OnCallRotation.ProjectID, RoleID: row.OnCallRotation.RoleID}
+		out = append(out, deploy.WatchedRotation{Rotation: rot, WorkspaceID: row.WorkspaceID, SetBy: row.OnCallRotation.SetBy, EmptyTold: row.OnCallRotation.EmptyToldAt > 0})
+	}
+	return out, nil
+}
+
+func (r *OnCallRepo) MarkEmpty(ctx context.Context, rot deploy.Rotation, at time.Time, evts ...eventbus.OutboxEvent) error {
+	told := int64(0)
+	if !at.IsZero() {
+		told = at.Unix()
+	}
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).MarkRotationEmpty(ctx, sqlcgen.MarkRotationEmptyParams{At: told, ProjectID: rot.ProjectID, RoleID: rot.RoleID})
+		if err != nil {
+			return fmt.Errorf("mark the rotation of project %s: %w", rot.ProjectID, err)
+		}
+		if n == 0 {
+			return nil
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+}
+
 func (r *OnCallRepo) SetRotation(ctx context.Context, rot deploy.Rotation, by string, at time.Time, evt eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)

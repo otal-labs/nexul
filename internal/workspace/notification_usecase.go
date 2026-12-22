@@ -703,6 +703,28 @@ func (s *NotificationService) onOnCallAssigned(ctx context.Context, e onCallAssi
 	return s.fanOut(ctx, evtKey(ctx), notice{subjectType: SubjectOnCall, subjectID: e.ProjectID, workspaceID: project.WorkspaceID, projectID: e.ProjectID}, recipients)
 }
 
+// onOnCallEmpty tells whoever set the rotation, or the instance's Owners once that person can't open the project any more:
+// they may be the very one who left.
+func (s *NotificationService) onOnCallEmpty(ctx context.Context, e onCallEmptyEvent) error {
+	project, err := s.projects.Get(ctx, e.ProjectID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get project %s: %w", e.ProjectID, err)
+	}
+	why := "the role was deleted"
+	if e.Role != "" {
+		why = "no one with the role " + e.Role + " can open its stacks"
+	}
+	n := notice{subjectType: SubjectOnCall, subjectID: e.ProjectID, workspaceID: project.WorkspaceID, projectID: e.ProjectID,
+		subjectTitle: fmt.Sprintf("Nobody is on call for %s any more: %s", project.Name, why)}
+	if e.SetBy != "" && s.canOpen(ctx, n, e.SetBy) {
+		return s.fanOutByUserID(ctx, evtKey(ctx), n, KindOnCallAssigned, []string{e.SetBy})
+	}
+	return s.tellOwners(ctx, KindOnCallAssigned, n)
+}
+
 // pageTitle reads "You're on call: api is down on shop, exit 137 (page 3)".
 func pageTitle(e onCallPagedEvent) string {
 	down := e.Services[0] + " is down on " + e.StackName

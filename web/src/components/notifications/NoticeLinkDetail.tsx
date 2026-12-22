@@ -114,7 +114,7 @@ const noticeLinks: Partial<Record<SubjectType, NoticeLink>> = {
   // Nobody declines a rotation in Nexul, so the notice says who to ask.
   [SubjectType.OnCall]: {
     icon: SirenIcon,
-    message: "When a service of this project crashes in your week, you are paged until you acknowledge it. If that doesn't suit you, ask whoever put you on call.",
+    message: "When a service of this project crashes, whoever has the week is paged until they acknowledge it. If a week doesn't suit you, ask whoever put you on call.",
     label: "Open on call",
     path: (id, inWorkspace) => inWorkspace(`/projects/${id}/settings/services#on-call`),
   },

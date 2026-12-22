@@ -4,10 +4,20 @@ SELECT * FROM on_call_rotations WHERE project_id = ?;
 -- name: ListOnCallRotations :many
 SELECT r.* FROM on_call_rotations r JOIN projects p ON p.id = r.project_id WHERE p.workspace_id = ? ORDER BY p.name, p.id;
 
+-- name: ListWatchedRotations :many
+-- Every live workspace's when workspace_id is empty: a closed account leaves all of its roles at once.
+SELECT sqlc.embed(r), p.workspace_id FROM on_call_rotations r JOIN projects p ON p.id = r.project_id
+JOIN workspaces w ON w.id = p.workspace_id AND w.archived_at IS NULL
+WHERE CAST(sqlc.arg(workspace_id) AS TEXT) = '' OR p.workspace_id = CAST(sqlc.arg(workspace_id) AS TEXT) ORDER BY p.workspace_id, p.id;
+
+-- name: MarkRotationEmpty :execrows
+UPDATE on_call_rotations SET empty_told_at = sqlc.arg(at)
+WHERE project_id = sqlc.arg(project_id) AND role_id = sqlc.arg(role_id) AND (empty_told_at = 0) <> (sqlc.arg(at) = 0);
+
 -- name: SetOnCallRotation :exec
 -- Another role keeps since: the outages open now go on being paged, to whoever has the week in the new one.
 INSERT INTO on_call_rotations (project_id, role_id, set_by, since) VALUES (?, ?, ?, ?)
-ON CONFLICT (project_id) DO UPDATE SET role_id = excluded.role_id, set_by = excluded.set_by;
+ON CONFLICT (project_id) DO UPDATE SET role_id = excluded.role_id, set_by = excluded.set_by, empty_told_at = 0;
 
 -- name: DeleteOnCallRotation :exec
 DELETE FROM on_call_rotations WHERE project_id = ?;
