@@ -68,6 +68,16 @@ LEFT JOIN roles r ON r.id = mr.role_id
 WHERE m.user_id = sqlc.arg(user_id) AND m.workspace_id IN (SELECT value FROM json_each(sqlc.arg(workspace_ids)))
 ORDER BY m.workspace_id, mr.created_at, r.is_owner_role DESC, mr.role_id;
 
+-- name: ListTeamRolesOfPerson :many
+-- The roles a person holds in every workspace they belong to, in ListMemberRoleIDs' order; one row with none for a member without.
+SELECT m.workspace_id, r.id AS role_id, r.name, r.is_owner_role
+FROM workspace_members m
+JOIN workspaces w ON w.id = m.workspace_id AND w.archived_at IS NULL
+LEFT JOIN member_roles mr ON mr.workspace_id = m.workspace_id AND mr.user_id = m.user_id
+LEFT JOIN roles r ON r.id = mr.role_id
+WHERE m.user_id = ?
+ORDER BY m.workspace_id, mr.created_at, r.is_owner_role DESC, mr.role_id;
+
 -- name: ListWorkspaceMembers :many
 SELECT * FROM workspace_members WHERE workspace_id = ? ORDER BY created_at, user_id;
 

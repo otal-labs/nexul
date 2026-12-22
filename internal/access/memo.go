@@ -237,6 +237,8 @@ type (
 	machineIDsKey struct{}
 	// workspaceProjectsKey is a workspace's projects, which a list asks for once per action it filters by.
 	workspaceProjectsKey struct{ workspaceID string }
+	// projectsAheadKey says readProjectsAhead has read for a person; any commit drops it, as it does where things live.
+	projectsAheadKey struct{ userID string }
 )
 
 func (s *Service) memberRole(ctx context.Context, workspaceID, userID string) (RoleInfo, error) {

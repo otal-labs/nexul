@@ -107,6 +107,7 @@ func (s *Service) CallerStacks(ctx context.Context, workspaceID string, action p
 			return permissions.StackReach{}, false, err
 		}
 	}
+	s.readProjectsAhead(ctx, userID, workspaceIDs)
 	reach := permissions.StackReach{ProjectIDs: []string{}, Allowed: []string{}, Denied: []string{}}
 	for _, id := range workspaceIDs {
 		in, err := s.ProjectsWith(ctx, userID, id, action)
@@ -155,6 +156,7 @@ func (s *Service) ProjectsAnywhere(ctx context.Context, userID string, action pe
 	if err != nil {
 		return nil, nil, err
 	}
+	s.readProjectsAhead(ctx, userID, workspaceIDs)
 	projectIDs = []string{}
 	for _, workspaceID := range workspaceIDs {
 		ids, err := s.ProjectsWith(ctx, userID, workspaceID, action)

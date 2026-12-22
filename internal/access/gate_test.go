@@ -37,6 +37,14 @@ func (f fakeScopes) ProjectIDs(_ context.Context, workspaceID string) ([]string,
 	return out, nil
 }
 
+func (f fakeScopes) ProjectIDsIn(ctx context.Context, workspaceIDs []string) (map[string][]string, error) {
+	out := map[string][]string{}
+	for _, id := range workspaceIDs {
+		out[id], _ = f.ProjectIDs(ctx, id) //nolint:errcheck // this fake's never fails
+	}
+	return out, nil
+}
+
 func (f fakeScopes) WorkspaceIDsForUser(_ context.Context, userID string) ([]string, error) {
 	return f.workspaces[userID], nil
 }

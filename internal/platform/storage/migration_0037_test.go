@@ -50,6 +50,10 @@ func (sc storeScopes) ProjectIDs(ctx context.Context, workspaceID string) ([]str
 	return ids, err
 }
 
+func (sc storeScopes) ProjectIDsIn(ctx context.Context, workspaceIDs []string) (map[string][]string, error) {
+	return sc.s.Projects.IDsByWorkspace(ctx, workspaceIDs)
+}
+
 func (sc storeScopes) WorkspaceIDsForUser(ctx context.Context, userID string) ([]string, error) {
 	return sc.s.WorkspaceMembers.WorkspaceIDs(ctx, userID)
 }

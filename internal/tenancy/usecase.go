@@ -295,6 +295,14 @@ func (s *Service) Member(ctx context.Context, workspaceID, userID string) (*Memb
 	return m, nil
 }
 
+// RolesEverywhere is MemberRoles in every workspace userID belongs to, by workspace id, in one read.
+func (s *Service) RolesEverywhere(ctx context.Context, userID string) (map[string][]*TeamRole, error) {
+	if strings.TrimSpace(userID) == "" {
+		return nil, fmt.Errorf("%w: user id is required", apperrs.ErrInvalid)
+	}
+	return s.members.TeamRolesEverywhere(ctx, strings.TrimSpace(userID))
+}
+
 // MemberRoles is every role userID holds in workspaceID, in the order given; apperrs.ErrNotFound for a non-member.
 func (s *Service) MemberRoles(ctx context.Context, workspaceID, userID string) ([]*TeamRole, error) {
 	workspaceID = strings.TrimSpace(workspaceID)

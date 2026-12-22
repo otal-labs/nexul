@@ -242,6 +242,10 @@ func (f *fakeRepo) Member(_ context.Context, workspaceID, userID string) (*Membe
 	return f.member(workspaceID, userID), nil
 }
 
+func (f *fakeRepo) TeamRolesEverywhere(context.Context, string) (map[string][]*TeamRole, error) {
+	return map[string][]*TeamRole{}, nil
+}
+
 // projectWorkspace is the fixture's one project-to-workspace mapping, shared with fakeProjects.
 var projectWorkspace = map[string]string{"p-web": "ws-1", "p-api": "ws-1", "p-other": "ws-2"}
 

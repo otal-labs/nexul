@@ -590,6 +590,52 @@ func (q *Queries) ListTeamRoles(ctx context.Context) ([]ListTeamRolesRow, error)
 	return items, nil
 }
 
+const listTeamRolesOfPerson = `-- name: ListTeamRolesOfPerson :many
+SELECT m.workspace_id, r.id AS role_id, r.name, r.is_owner_role
+FROM workspace_members m
+JOIN workspaces w ON w.id = m.workspace_id AND w.archived_at IS NULL
+LEFT JOIN member_roles mr ON mr.workspace_id = m.workspace_id AND mr.user_id = m.user_id
+LEFT JOIN roles r ON r.id = mr.role_id
+WHERE m.user_id = ?
+ORDER BY m.workspace_id, mr.created_at, r.is_owner_role DESC, mr.role_id
+`
+
+type ListTeamRolesOfPersonRow struct {
+	WorkspaceID string
+	RoleID      sql.NullString
+	Name        sql.NullString
+	IsOwnerRole sql.NullInt64
+}
+
+// The roles a person holds in every workspace they belong to, in ListMemberRoleIDs' order; one row with none for a member without.
+func (q *Queries) ListTeamRolesOfPerson(ctx context.Context, userID string) ([]ListTeamRolesOfPersonRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTeamRolesOfPerson, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTeamRolesOfPersonRow
+	for rows.Next() {
+		var i ListTeamRolesOfPersonRow
+		if err := rows.Scan(
+			&i.WorkspaceID,
+			&i.RoleID,
+			&i.Name,
+			&i.IsOwnerRole,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTeamWorkspaces = `-- name: ListTeamWorkspaces :many
 SELECT id, name FROM workspaces WHERE archived_at IS NULL ORDER BY created_at, id
 `
