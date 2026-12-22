@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -36,11 +37,15 @@ func Backup(db *sql.DB, dir, version string) (string, error) {
 	return final, nil
 }
 
-// PruneBackups deletes every backup in dir except the newest keep, by the time each was taken.
-func PruneBackups(dir string, keep int) error {
-	names, err := backupNames(dir)
+// PruneBackups deletes every backup in dir except the newest keep, by the time each was taken. latest is the one just
+// taken: it counts as the newest even when the clock has been set back since the others.
+func PruneBackups(dir string, keep int, latest string) error {
+	names, err := databaseNames(dir, backupPrefix)
 	if err != nil {
 		return err
+	}
+	if i := slices.Index(names, latest); i >= 0 {
+		names = append(slices.Delete(names, i, i+1), latest)
 	}
 	if len(names) <= keep {
 		return nil
@@ -55,16 +60,16 @@ func PruneBackups(dir string, keep int) error {
 
 // newestBackupPath returns the newest backup's full path, or "" when dir has none.
 func newestBackupPath(dir string) string {
-	names, err := backupNames(dir)
+	names, err := databaseNames(dir, backupPrefix)
 	if err != nil || len(names) == 0 {
 		return ""
 	}
 	return filepath.Join(dir, names[len(names)-1])
 }
 
-// backupNames lists the snapshots in dir, oldest first. Age is the time in the name, never the name itself: a version
-// sorts as text, so "v0.3.110" comes before "v0.3.99".
-func backupNames(dir string) ([]string, error) {
+// databaseNames lists the databases in dir named with one of prefixes, oldest first. Age is the time in the name, never
+// the name itself: a version sorts as text, so "v0.3.110" comes before "v0.3.99".
+func databaseNames(dir string, prefixes ...string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -75,7 +80,8 @@ func backupNames(dir string) ([]string, error) {
 	taken := map[string]time.Time{}
 	var names []string
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasPrefix(e.Name(), backupPrefix) || !strings.HasSuffix(e.Name(), ".db") {
+		named := func(prefix string) bool { return strings.HasPrefix(e.Name(), prefix) }
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".db") || !slices.ContainsFunc(prefixes, named) {
 			continue
 		}
 		names = append(names, e.Name())
@@ -89,6 +95,16 @@ func backupNames(dir string) ([]string, error) {
 		return a.Before(b)
 	})
 	return names, nil
+}
+
+// freeName is a name for a database set aside in dir now. The time in it moves on past names already taken, so setting
+// one database aside never overwrites another.
+func freeName(dir, prefix string) string {
+	for at := time.Now().UTC(); ; at = at.Add(time.Second) {
+		if name := prefix + at.Format("20060102T150405") + ".db"; !exists(filepath.Join(dir, name)) {
+			return name
+		}
+	}
 }
 
 // snapshotTime is when a snapshot was taken: the UTC stamp that ends its name, or the file's modification time for

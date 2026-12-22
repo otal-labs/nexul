@@ -2,6 +2,7 @@ package install
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -546,4 +547,45 @@ func TestUpgrade_DiskTooFull_RefusedBeforeAnythingChanges(t *testing.T) {
 	assert.Equal(t, "old", readFile(t, u.Exec))
 	assert.NoFileExists(t, u.Exec+".next", "nothing was downloaded")
 	assert.Empty(t, th.exec.callsTo("systemctl"))
+}
+
+// The snapshot, the rehearsal and the database an upgrade that fails sets aside all go into the backups folder.
+func TestUpgrade_BackupsOnAnotherDiskThatIsFull_RefusedBeforeAnythingChanges(t *testing.T) {
+	th := newTestHost(t)
+	u, db := th.serverBefore(t)
+	backups := filepath.Join(filepath.Dir(db), "backups")
+	require.NoError(t, os.MkdirAll(backups, 0o755))
+	th.DiskFree = func(path string) (int64, error) {
+		if path == backups {
+			return 10 << 20, nil
+		}
+		return 1 << 40, nil
+	}
+
+	err := th.Upgrade(t.Context(), "v0.2.1")
+
+	require.ErrorContains(t, err, "free in "+backups)
+	assert.Equal(t, "old", readFile(t, u.Exec))
+	assert.Empty(t, th.exec.callsTo("systemctl"))
+}
+
+// Someone at the host and the web app's button can both start one.
+func TestUpgrade_WhileAnotherRuns_IsRefusedAndTheFirstFinishes(t *testing.T) {
+	th := newTestHost(t)
+	u, _ := th.serverBefore(t)
+	var second error
+	th.exec.onRun = func(line string) {
+		if strings.HasPrefix(line, u.Exec+".next rehearse") {
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			second = th.Upgrade(ctx, "v0.2.1")
+		}
+	}
+
+	require.NoError(t, th.Upgrade(t.Context(), "v0.2.1"))
+
+	require.ErrorContains(t, second, "nexul upgrade (pid ")
+	require.ErrorContains(t, second, "is changing this machine's services")
+	assert.Equal(t, "nexul-server-binary", readFile(t, u.Exec))
+	assert.Len(t, th.exec.callsTo("systemctl restart nexul-server"), 1)
 }

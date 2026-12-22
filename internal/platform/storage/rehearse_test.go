@@ -124,14 +124,14 @@ func TestRollBackUpgrade_CutShort_PutsTheSnapshotBack(t *testing.T) {
 	migrateUpTo(t, db, versions[len(versions)*3/4])
 	require.NoError(t, db.Close())
 
-	keptAs, err := RollBackUpgrade(path, "v9.9.9", time.Time{})
+	keptAs, err := RollBackUpgrade(t.Context(), path, "v9.9.9", time.Time{})
 
 	require.NoError(t, err)
 	require.NotEmpty(t, keptAs)
 	assert.Equal(t, before, snapshotMigrations(t, path), "the database is the one from before the upgrade")
 	assert.Greater(t, snapshotMigrations(t, filepath.Join(dir, keptAs)), before, "the half-migrated one is kept to look into")
 	assert.NoFileExists(t, filepath.Join(dir, upgradeMarker))
-	again, err := RollBackUpgrade(path, "v9.9.9", time.Time{})
+	again, err := RollBackUpgrade(t.Context(), path, "v9.9.9", time.Time{})
 	require.NoError(t, err)
 	assert.Empty(t, again, "a second rollback finds nothing to undo")
 }
@@ -150,7 +150,7 @@ func TestRollBackUpgrade_NothingMigrated_LeavesTheDatabase(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 
-	keptAs, err := RollBackUpgrade(path, "v9.9.9", time.Time{})
+	keptAs, err := RollBackUpgrade(t.Context(), path, "v9.9.9", time.Time{})
 
 	require.NoError(t, err)
 	assert.Empty(t, keptAs)
@@ -176,17 +176,21 @@ func TestRollBackUpgrade_MigratedThenFailed_PutsItsStartSnapshotBack(t *testing.
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 	require.NoFileExists(t, filepath.Join(dir, upgradeMarker))
+	require.NoError(t, os.Chmod(path, 0o640))
 
-	untouched, err := RollBackUpgrade(path, "v9.9.9", time.Now().Add(time.Minute))
+	untouched, err := RollBackUpgrade(t.Context(), path, "v9.9.9", time.Now().Add(time.Minute))
 	require.NoError(t, err)
 	assert.Empty(t, untouched, "a snapshot from before the upgrade began is not its own")
 
-	keptAs, err := RollBackUpgrade(path, "v9.9.9", began)
+	keptAs, err := RollBackUpgrade(t.Context(), path, "v9.9.9", began)
 
 	require.NoError(t, err)
 	require.NotEmpty(t, keptAs)
 	assert.Equal(t, before, snapshotMigrations(t, path), "the database is the one from before the upgrade")
-	again, err := RollBackUpgrade(path, "v9.9.9", began)
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm(), "it opens to whoever the one it replaced did")
+	again, err := RollBackUpgrade(t.Context(), path, "v9.9.9", began)
 	require.NoError(t, err)
 	assert.Empty(t, again, "the snapshot now holds what the database holds, so there is nothing left to undo")
 }
@@ -198,17 +202,37 @@ func TestRollBackUpgrade_StoppedMidSwap_FinishesIt(t *testing.T) {
 	require.NoError(t, Migrate(snapshot))
 	require.NoError(t, os.Rename(dbFile(t, snapshot), path+".rollback"))
 
-	_, err := RollBackUpgrade(path, "v9.9.9", time.Time{})
+	_, err := RollBackUpgrade(t.Context(), path, "v9.9.9", time.Time{})
 
 	require.NoError(t, err)
 	assert.FileExists(t, path)
 	assert.NoFileExists(t, path+".rollback")
 }
 
+// A log that could not be folded in is moved after its database; stopped between the two, the rollback must not leave
+// it for SQLite to replay onto the snapshot.
+func TestRollBackUpgrade_StoppedBeforeTheOldLogMoved_TakesItAlong(t *testing.T) {
+	live := placeDB(t, "snapshot")
+	dir := filepath.Join(filepath.Dir(live), "backups")
+	require.NoError(t, os.Rename(live, live+rollbackSuffix))
+	kept := "failed-upgrade-20260301T020000.db"
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, kept), nil, 0o600))
+	require.NoError(t, os.WriteFile(live+"-wal", []byte("rows of the undone release"), 0o600))
+
+	keptAs, err := RollBackUpgrade(t.Context(), live, "v9.9.9", time.Time{})
+
+	require.NoError(t, err)
+	assert.Equal(t, kept, keptAs)
+	assert.NoFileExists(t, live+"-wal")
+	assert.FileExists(t, filepath.Join(dir, kept+"-wal"))
+	assert.Equal(t, "snapshot", markOf(t, live))
+}
+
 func TestRollBackUpgrade_NoDatabase_Refused(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nexul.db")
 
-	_, err := RollBackUpgrade(path, "v9.9.9", time.Time{})
+	_, err := RollBackUpgrade(t.Context(), path, "v9.9.9", time.Time{})
 
 	require.ErrorContains(t, err, "no database at")
 	assert.NoFileExists(t, path)

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/backups"
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -86,17 +87,25 @@ func readOnlyDSN(path string) string {
 	return (&url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&immutable=1"}).String()
 }
 
-// PrepareRestore copies the file at src into the restore directory and checks the copy, for a restore from a file.
-func PrepareRestore(ctx context.Context, dbPath, src string) (backups.Copy, error) {
-	dst := RestoreDownloadPath(dbPath)
-	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-		return backups.Copy{}, fmt.Errorf("create restore dir: %w", err)
+// PrepareRestore copies src into the restore directory and checks the copy, for a restore from a file.
+func PrepareRestore(ctx context.Context, dbPath string, src *BackupFile) (cp backups.Copy, err error) {
+	lock, err := lockRestoreDir(ctx, dbPath, "nexul-server restore")
+	if err != nil {
+		return backups.Copy{}, err
 	}
-	if err := copyWithLog(src, dst); err != nil {
+	defer func() { err = errors.Join(err, lock.Release()) }()
+	if err := roomToSetAside(dbPath); err != nil {
+		return backups.Copy{}, err
+	}
+	dst := RestoreDownloadPath(dbPath)
+	if err := makeRestoreDir(dbPath); err != nil {
+		return backups.Copy{}, err
+	}
+	if err := src.copyTo(dst); err != nil {
 		discardCopy(dst)
 		return backups.Copy{}, err
 	}
-	cp, err := CheckCopy(ctx, dst)
+	cp, err = CheckCopy(ctx, dst)
 	if err != nil {
 		discardCopy(dst)
 		return backups.Copy{}, err
@@ -104,20 +113,74 @@ func PrepareRestore(ctx context.Context, dbPath, src string) (backups.Copy, erro
 	return cp, nil
 }
 
-// copyWithLog copies the database at src to dst with whatever its write-ahead log still holds folded in: a database
-// set aside before it could be checkpointed has rows only in the -wal beside it, and the .db alone would lose them.
-func copyWithLog(src, dst string) error {
-	if err := copyFile(src, dst); err != nil {
+func makeRestoreDir(dbPath string) error {
+	if err := os.MkdirAll(restoreDir(dbPath), 0o700); err != nil {
+		return fmt.Errorf("create restore dir: %w", err)
+	}
+	return nil
+}
+
+// BackupFile is a database file to restore from, opened with the write-ahead log beside it, if there is one: a database
+// set aside before it could be checkpointed has rows only in its log, and the .db alone would lose them.
+type BackupFile struct{ db, log *os.File }
+
+// OpenBackup opens the backup at path. The files stay readable when the process gives up root afterwards.
+func OpenBackup(path string) (*BackupFile, error) {
+	db, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("open the backup: %w", err)
+	}
+	log, err := os.Open(path + "-wal")
+	if err != nil && !os.IsNotExist(err) {
+		return nil, errors.Join(fmt.Errorf("open the backup's write-ahead log: %w", err), db.Close())
+	}
+	return &BackupFile{db: db, log: log}, nil
+}
+
+// Close closes the backup's files.
+func (b *BackupFile) Close() error {
+	if b.log == nil {
+		return b.db.Close()
+	}
+	return errors.Join(b.db.Close(), b.log.Close())
+}
+
+// roomToSetAside refuses a restore whose swap would have to copy the live database to a disk without room for it. On
+// the database's own disk the swap renames it, which takes none.
+func roomToSetAside(dbPath string) error {
+	dir := filepath.Join(filepath.Dir(dbPath), "backups")
+	live, err := os.Stat(dbPath)
+	if err != nil || !exists(dir) {
+		return nil //nolint:nilerr // nothing to set aside, or a folder the swap makes on the database's own disk
+	}
+	same, err := osfile.SameDisk(filepath.Dir(dbPath), dir)
+	if err != nil || same {
 		return err
 	}
-	if !exists(src + "-wal") {
+	free, err := osfile.Free(dir)
+	if err != nil {
+		return fmt.Errorf("read the free space in %s: %w", dir, err)
+	}
+	if free < live.Size() {
+		return fmt.Errorf("a restore keeps the database it replaces in %s, which is on another disk with %d MB free, and the database takes %d MB; nothing was changed",
+			dir, free>>20, live.Size()>>20)
+	}
+	return nil
+}
+
+// copyTo copies the backup to dst with whatever its write-ahead log still holds folded in.
+func (b *BackupFile) copyTo(dst string) error {
+	if err := copyOpen(b.db, dst, 0o600); err != nil {
+		return err
+	}
+	if b.log == nil {
 		return nil
 	}
-	if err := copyFile(src+"-wal", dst+"-wal"); err != nil {
+	if err := copyOpen(b.log, dst+"-wal", 0o600); err != nil {
 		return err
 	}
 	if err := checkpoint(dst); err != nil {
-		return fmt.Errorf("fold the write-ahead log beside %s into the copy: %w", filepath.Base(src), err)
+		return fmt.Errorf("fold the write-ahead log beside %s into the copy: %w", filepath.Base(b.db.Name()), err)
 	}
 	// Folded in, the log is empty; nothing of it may travel on beside the copy.
 	for _, suffix := range []string{"-wal", "-shm"} {
@@ -155,15 +218,27 @@ const beforeRestorePrefix = "before-restore-"
 // StageRestore moves the checked copy at path, a file in the restore directory, to where the next start swaps it in
 // for the live database, and writes the marker that says so. The copy and the directory are flushed first, so a power
 // cut after the swap cannot leave a short file at the database's path.
-func StageRestore(dbPath, path string, req backups.RestoreRequest) error {
-	dir := restoreDir(dbPath)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("create restore dir: %w", err)
+func StageRestore(ctx context.Context, dbPath, path string, req backups.RestoreRequest) (err error) {
+	lock, err := lockRestoreDir(ctx, dbPath, "a restore being staged")
+	if err != nil {
+		return err
 	}
+	defer func() { err = errors.Join(err, lock.Release()) }()
+	// Its marker is the only record of where the live database went and of what the swap still has to do.
+	if err := refuseMidSwap(dbPath); err != nil {
+		return err
+	}
+	if err := errors.Join(roomToSetAside(dbPath), makeRestoreDir(dbPath)); err != nil {
+		return err
+	}
+	dir := restoreDir(dbPath)
 	marker := filepath.Join(dir, pendingMarker)
 	// An earlier marker must not vouch for the copy that replaces its own.
 	if err := os.Remove(marker); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("clear the earlier staged restore: %w", err)
+	}
+	if !exists(path) {
+		return errors.New("the checked copy is gone: the server started meanwhile and cleared it; run the restore again")
 	}
 	if err := syncFile(path); err != nil {
 		return err
@@ -182,24 +257,15 @@ func writeMarker(marker string, m restoreMarker) error {
 	if err != nil {
 		return fmt.Errorf("encode the restore marker: %w", err)
 	}
-	if err := writeFileSynced(marker+".tmp", body); err != nil {
-		return err
-	}
-	if err := os.Rename(marker+".tmp", marker); err != nil {
+	if err := writeWhole(marker, body); err != nil {
 		return fmt.Errorf("write the restore marker: %w", err)
 	}
 	return nil
 }
 
-// ApplyPendingRestore swaps a staged copy in for the database at dbPath; call it before the database is opened. It
-// returns nil when nothing is staged. A copy that fails its checks, or that waited longer than RestoreLifetime, is
-// dropped and the live database kept, which the outcome's Error says; the database a swap replaces is moved into
-// backupDir, never deleted. An error means the swap could not finish and the server must not start on whatever is at
-// dbPath.
-func ApplyPendingRestore(ctx context.Context, dbPath, backupDir string) (*backups.RestoreOutcome, error) {
-	dir := restoreDir(dbPath)
-	marker, staged := filepath.Join(dir, pendingMarker), filepath.Join(dir, pendingCopy)
-	body, err := os.ReadFile(marker)
+// readMarker reads the marker of the restore staged for the database at dbPath, nil when there is none.
+func readMarker(dbPath string) (*restoreMarker, error) {
+	body, err := os.ReadFile(filepath.Join(restoreDir(dbPath), pendingMarker))
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -210,34 +276,99 @@ func ApplyPendingRestore(ctx context.Context, dbPath, backupDir string) (*backup
 	if err := json.Unmarshal(body, &m); err != nil {
 		return nil, fmt.Errorf("parse the restore marker: %w", err)
 	}
-	out := backups.RestoreOutcome{RestoreRequest: m.RestoreRequest, KeptAs: m.KeptAs}
-	if !exists(staged) {
-		// A stop between the swap and the marker's removal leaves only the marker; the copy is already live.
-		if !exists(dbPath) {
-			return nil, fmt.Errorf("a restore of %s is staged, but its copy and the database are both missing from %s", out.Name, filepath.Dir(dbPath))
-		}
-		if err := disown(ctx, dbPath); err != nil {
-			return nil, err
-		}
-		return &out, removeMarker(marker)
+	return &m, nil
+}
+
+// refuseMidSwap is an error while a restore has begun to swap its copy in: only a start may touch the files until then.
+func refuseMidSwap(dbPath string) error {
+	m, err := readMarker(dbPath)
+	if err != nil {
+		return err
 	}
-	// A swap that has begun is finished whatever the clock says: its live database is already set aside.
-	if !m.Began {
-		if out.Error = refuseStaged(ctx, staged, m); out.Error != "" {
-			if err := os.Remove(staged); err != nil {
-				return nil, fmt.Errorf("drop the refused copy: %w", err)
-			}
-			return &out, removeMarker(marker)
-		}
-		if err := beginSwap(marker, dbPath, &m); err != nil {
-			return nil, err
-		}
-		out.KeptAs = m.KeptAs
+	if m != nil && m.Began {
+		return fmt.Errorf("a restore of %s was stopped halfway; start the server, which finishes it, and then try again", m.Name)
 	}
-	if err := setAside(dbPath, backupDir, m.KeptAs); err != nil {
+	return nil
+}
+
+// ApplyPendingRestore swaps a staged copy in for the database lock holds; call it before the database is opened. It
+// returns nil when nothing is staged. A copy that fails its checks, or that waited longer than RestoreLifetime, is
+// dropped and the live database kept, which the outcome's Error says; the database a swap replaces is moved into
+// backupDir, never deleted. An error means the swap could not finish, or that dbPath holds nothing while a database
+// was set aside from it, and the server must not start on whatever is at its path.
+func ApplyPendingRestore(ctx context.Context, lock *DatabaseLock, backupDir string) (out *backups.RestoreOutcome, err error) {
+	dbPath := lock.dbPath
+	staging, err := awaitRestoreDir(ctx, dbPath, "a starting server")
+	if err != nil {
 		return nil, err
 	}
-	if err := swapIn(staged, dbPath, backupDir); err != nil {
+	defer func() { err = errors.Join(err, staging.Release()) }()
+	m, err := readMarker(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	if m != nil {
+		if out, err = applyStaged(ctx, dbPath, backupDir, *m); err != nil {
+			return nil, fmt.Errorf("apply the staged restore: %w", err)
+		}
+	}
+	clearUnfinishedMoves(backupDir)
+	return out, guardEmpty(dbPath, backupDir)
+}
+
+// clearUnfinishedMoves removes what a stop while a database was being copied to another disk left, each up to the
+// database's size. The database itself is still where it was.
+func clearUnfinishedMoves(dir string) {
+	for _, prefix := range []string{beforeRestorePrefix, failedUpgradePrefix} {
+		left, err := filepath.Glob(filepath.Join(dir, prefix+"*.tmp"))
+		if err != nil {
+			slog.Warn("list unfinished copies", "error", err)
+		}
+		for _, path := range left {
+			if err := os.Remove(path); err != nil {
+				slog.Warn("remove an unfinished copy", "path", path, "error", err)
+			}
+		}
+	}
+}
+
+func applyStaged(ctx context.Context, dbPath, backupDir string, m restoreMarker) (*backups.RestoreOutcome, error) {
+	dir := restoreDir(dbPath)
+	marker, staged := filepath.Join(dir, pendingMarker), filepath.Join(dir, pendingCopy)
+	out := backups.RestoreOutcome{RestoreRequest: m.RestoreRequest, KeptAs: m.KeptAs}
+	// A stop between the swap and the marker's removal leaves only the marker; the copy is already live.
+	if exists(staged) {
+		// A swap that has begun is finished whatever the clock says: its live database is already set aside.
+		if !m.Began {
+			if out.Error = refuseStaged(ctx, staged, m); out.Error != "" {
+				return &out, dropStaged(marker, staged)
+			}
+		}
+		// A database put at the path since the swap was stopped is not the one its aside name holds.
+		var err error
+		if !m.Began || (exists(dbPath) && !freeFor(dbPath, backupDir, m.KeptAs)) {
+			err = beginSwap(marker, dbPath, backupDir, &m)
+		}
+		out.KeptAs = m.KeptAs
+		if err == nil {
+			err = setAside(dbPath, backupDir, m.KeptAs)
+		}
+		if err != nil {
+			if !exists(dbPath) {
+				return nil, err
+			}
+			out.KeptAs, out.Error = "", "the database in service could not be set aside, so nothing was restored: "+err.Error()
+			return &out, dropStaged(marker, staged)
+		}
+		if err := swapIn(staged, dbPath); err != nil {
+			return nil, err
+		}
+	}
+	if !exists(dbPath) {
+		return nil, fmt.Errorf("a restore of %s is staged, but its copy and the database are both missing from %s", out.Name, filepath.Dir(dbPath))
+	}
+	// An interrupted upgrade's marker names the set-aside database's snapshot, which the next start would take for this one's.
+	if err := clearUpgradeMarker(backupDir); err != nil {
 		return nil, err
 	}
 	if err := disown(ctx, dbPath); err != nil {
@@ -246,19 +377,23 @@ func ApplyPendingRestore(ctx context.Context, dbPath, backupDir string) (*backup
 	return &out, removeMarker(marker)
 }
 
-// swapIn renames the staged copy over the database, which is already set aside.
-func swapIn(staged, dbPath, backupDir string) error {
-	if err := os.Rename(staged, dbPath); err != nil {
-		return fmt.Errorf("swap the restored database in: %w", err)
-	}
-	if err := syncDir(filepath.Dir(dbPath)); err != nil {
+// dropStaged gives up a staged copy. The marker goes first: one left without its copy reads as a finished swap.
+func dropStaged(marker, staged string) error {
+	if err := removeMarker(marker); err != nil {
 		return err
 	}
-	// An interrupted upgrade's marker names the set-aside database's snapshot, which the next start would take for this one's.
-	if err := os.Remove(filepath.Join(backupDir, upgradeMarker)); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("clear the upgrade marker: %w", err)
+	if err := os.Remove(staged); err != nil {
+		slog.Warn("remove the refused copy", "path", staged, "error", err)
 	}
 	return nil
+}
+
+// swapIn moves the staged copy to the database's path, whose database is already set aside.
+func swapIn(staged, dbPath string) error {
+	if err := moveFile(staged, dbPath); err != nil {
+		return fmt.Errorf("swap the restored database in: %w", err)
+	}
+	return syncDir(filepath.Dir(dbPath))
 }
 
 // disown makes the restored database a new writer of backups before any server opens it: a new instance id, and
@@ -299,8 +434,8 @@ func disown(ctx context.Context, dbPath string) (err error) {
 
 // beginSwap records, flushed to disk before the database moves, that the swap has begun and the name the live
 // database is set aside under.
-func beginSwap(marker, dbPath string, m *restoreMarker) error {
-	m.Began, m.KeptAs = true, asideName(dbPath)
+func beginSwap(marker, dbPath, backupDir string, m *restoreMarker) error {
+	m.Began, m.KeptAs = true, asideName(dbPath, backupDir)
 	if err := writeMarker(marker, *m); err != nil {
 		return err
 	}
@@ -324,11 +459,11 @@ func refuseStaged(ctx context.Context, staged string, m restoreMarker) string {
 }
 
 // asideName is the name the live database will be set aside under, empty when dbPath holds none.
-func asideName(dbPath string) string {
+func asideName(dbPath, backupDir string) string {
 	if !exists(dbPath) && !exists(dbPath+"-wal") && !exists(dbPath+"-shm") {
 		return ""
 	}
-	return beforeRestorePrefix + time.Now().UTC().Format("20060102T150405") + ".db"
+	return freeName(backupDir, beforeRestorePrefix)
 }
 
 // setAside moves the live database, and whatever of its write-ahead log is left, into backupDir under name. The log
@@ -344,16 +479,65 @@ func setAside(dbPath, backupDir, name string) error {
 	if exists(dbPath) {
 		if err := checkpoint(dbPath); err != nil {
 			// A database too damaged to checkpoint is exactly what a restore replaces, so the swap goes on.
-			slog.Warn("fold the write-ahead log before the restore", "error", err)
+			slog.Warn("fold the write-ahead log before setting the database aside", "error", err)
 		}
 	}
 	for _, suffix := range []string{"", "-wal", "-shm"} {
-		err := os.Rename(dbPath+suffix, filepath.Join(backupDir, name+suffix))
-		if err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("set the database aside before the restore: %w", err)
+		if !exists(dbPath + suffix) {
+			continue
+		}
+		if err := moveFile(dbPath+suffix, freeBeside(dbPath+suffix, filepath.Join(backupDir, name+suffix))); err != nil {
+			return fmt.Errorf("set the database aside: %w", err)
 		}
 	}
 	return syncDir(backupDir)
+}
+
+// freeFor reports whether the database at dbPath can be set aside as name: nothing is there yet, or its own copy is.
+func freeFor(dbPath, backupDir, name string) bool {
+	path := filepath.Join(backupDir, name)
+	return name != "" && (!exists(path) || sameContent(dbPath, path))
+}
+
+// freeBeside is path, or path with the first number that is free when another file than src's own copy is there. A log
+// may have grown since a stop left its copy, when another program still has the database open; both are kept.
+func freeBeside(src, path string) string {
+	free := path
+	for n := 1; exists(free) && !sameContent(src, free); n++ {
+		free = fmt.Sprintf("%s.%d", path, n)
+	}
+	return free
+}
+
+func sameContent(a, b string) bool {
+	x, xerr := sha256File(a)
+	y, yerr := sha256File(b)
+	return xerr == nil && yerr == nil && x == y
+}
+
+// moveFile renames src to dst, never over another file. Between two disks, as when the backups folder is a link to
+// another one, it copies src and removes it only once the copy is whole and flushed under its final name. A stop
+// between those two leaves both, and only the removal is left to do.
+func moveFile(src, dst string) error {
+	if exists(dst) && sameContent(src, dst) {
+		return os.Remove(src)
+	}
+	err := osfile.Rename(src, dst)
+	if !osfile.CrossesDisks(err) {
+		return err
+	}
+	tmp := dst + ".tmp"
+	if err := copyLike(src, tmp, src); err != nil {
+		_ = os.Remove(tmp) //nolint:errcheck // a partial copy; src is untouched
+		return err
+	}
+	if err := osfile.Rename(tmp, dst); err != nil {
+		return err
+	}
+	if err := syncDir(filepath.Dir(dst)); err != nil {
+		return err
+	}
+	return os.Remove(src)
 }
 
 func checkpoint(dbPath string) (err error) {
@@ -391,18 +575,36 @@ func sha256File(path string) (sum string, err error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func copyFile(src, dst string) (err error) {
+func copyFile(src, dst string) error { return copyMode(src, dst, 0o600) }
+
+// copyLike copies src to dst, which gets the mode of the file it is going to stand for.
+func copyLike(src, dst, like string) error {
+	info, err := os.Stat(like)
+	if err != nil {
+		return err
+	}
+	return copyMode(src, dst, info.Mode().Perm())
+}
+
+func copyMode(src, dst string, mode os.FileMode) (err error) {
 	in, err := os.Open(src)
 	if err != nil {
 		return fmt.Errorf("open %s: %w", src, err)
 	}
 	defer func() { err = errors.Join(err, in.Close()) }()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	return copyOpen(in, dst, mode)
+}
+
+func copyOpen(in *os.File, dst string, mode os.FileMode) error {
+	out, err := createNew(dst)
 	if err != nil {
 		return fmt.Errorf("create the copy: %w", err)
 	}
 	if _, err := io.Copy(out, in); err != nil {
-		return errors.Join(fmt.Errorf("copy %s: %w", src, err), out.Close())
+		return errors.Join(fmt.Errorf("copy %s: %w", in.Name(), err), out.Close())
+	}
+	if err := out.Chmod(mode); err != nil {
+		return errors.Join(fmt.Errorf("set the copy's mode: %w", err), out.Close())
 	}
 	if err := out.Sync(); err != nil {
 		return errors.Join(fmt.Errorf("flush the copy: %w", err), out.Close())
@@ -437,8 +639,26 @@ func syncDir(dir string) error {
 	return d.Close()
 }
 
+// writeWhole writes body to path so that a stop leaves the old file or the new one, never part of either.
+func writeWhole(path string, body []byte) error {
+	tmp := path + ".tmp"
+	if err := writeFileSynced(tmp, body); err != nil {
+		_ = os.Remove(tmp) //nolint:errcheck // part of a file nothing reads
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// createNew makes a new, empty file at path in place of a leftover, never opening what is already there.
+func createNew(path string) (*os.File, error) {
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	return os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+}
+
 func writeFileSynced(path string, body []byte) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	f, err := createNew(path)
 	if err != nil {
 		return fmt.Errorf("write %s: %w", filepath.Base(path), err)
 	}

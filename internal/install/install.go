@@ -147,6 +147,11 @@ func (h *Host) Install(ctx context.Context, o Options) error {
 		return err
 	}
 
+	release, err := h.onlyOne(ctx, "nexul install")
+	if err != nil {
+		return err
+	}
+	defer release()
 	settings, err := h.install(ctx, o, prev, tag)
 	if err != nil {
 		return err

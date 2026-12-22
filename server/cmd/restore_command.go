@@ -14,6 +14,7 @@ import (
 
 	"github.com/otal-labs/nexul/internal/backups"
 	"github.com/otal-labs/nexul/internal/platform/config"
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 )
 
@@ -39,8 +40,12 @@ func restoreCommand(args []string, in io.Reader, out io.Writer) error {
 		}
 		*dbPath = cfg.DBPath
 	}
-	cp, err := storage.PrepareRestore(context.Background(), *dbPath, fs.Arg(0))
+	src, err := openAsWhoever(fs.Arg(0), filepath.Dir(*dbPath))
 	if err != nil {
+		return err
+	}
+	cp, err := storage.PrepareRestore(context.Background(), *dbPath, src)
+	if err := errors.Join(err, src.Close()); err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintf(out, "%s passed its checks: %d bytes, schema %s.\n"+ //nolint:errcheck // terminal writes have nowhere to report failure
@@ -54,11 +59,84 @@ func restoreCommand(args []string, in io.Reader, out io.Writer) error {
 		}
 	}
 	req := backups.RestoreRequest{Name: filepath.Base(fs.Arg(0)), SHA256: cp.SHA256, RequestedAt: time.Now().UTC()}
-	if err := storage.StageRestore(*dbPath, cp.Path, req); err != nil {
+	if err := storage.StageRestore(context.Background(), *dbPath, cp.Path, req); err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintln(out, "Staged. The server swaps it in the next time it starts.") //nolint:errcheck // best-effort: the exit code says it worked
 	return nil
+}
+
+// openAsWhoever opens the backup at path and leaves the process running as the owner of dataDir. Root may restore a file
+// only root can read. One in the server's own data folder is opened as the server's user, who could have left a link
+// to any other file there, and would find it copied to where it can read it.
+func openAsWhoever(path, dataDir string) (*storage.BackupFile, error) {
+	inside, err := leadsInto(path, dataDir)
+	if err != nil {
+		return nil, err
+	}
+	if inside {
+		if err := osfile.ActAsOwner(dataDir); err != nil {
+			return nil, err
+		}
+		return storage.OpenBackup(path)
+	}
+	src, err := storage.OpenBackup(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := osfile.ActAsOwner(dataDir); err != nil {
+		return nil, errors.Join(err, src.Close())
+	}
+	return src, nil
+}
+
+// leadsInto reports whether path, or a link it goes through, is in dir.
+func leadsInto(path, dir string) (bool, error) {
+	real, err := filepath.EvalSymlinks(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil // a folder yet to be made holds nothing
+	}
+	if err != nil {
+		return false, fmt.Errorf("find %s: %w", dir, err)
+	}
+	next, err := filepath.Abs(path)
+	if err != nil {
+		return false, err
+	}
+	dir, err = filepath.Abs(dir)
+	if err != nil {
+		return false, err
+	}
+	for range 40 { // as many links as the kernel follows
+		for p := next; p != filepath.Dir(p); p = filepath.Dir(p) {
+			if p == dir || p == real {
+				return true, nil
+			}
+		}
+		link := throughFirstLink(next)
+		if link == "" {
+			return false, nil
+		}
+		next = link
+	}
+	return false, fmt.Errorf("%s goes through too many links", path)
+}
+
+// throughFirstLink is path with the first link on it replaced by what that points at, "" when there is none.
+func throughFirstLink(path string) string {
+	parts := strings.Split(path, string(filepath.Separator))
+	for i := range parts {
+		upTo := strings.Join(parts[:i+1], string(filepath.Separator))
+		target, err := os.Readlink(upTo)
+		if err != nil {
+			continue
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(upTo), target)
+		}
+		return filepath.Join(append([]string{target}, parts[i+1:]...)...)
+	}
+	return ""
 }
 
 func confirmRestore(in io.Reader, out io.Writer) error {

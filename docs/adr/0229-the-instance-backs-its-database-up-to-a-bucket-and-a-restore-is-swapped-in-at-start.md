@@ -41,9 +41,29 @@ migrates it, so under a snapshot's name the replaced database was the first file
 it. A copy that fails a check is dropped and the server starts on the database it had. A staged copy lives one hour:
 past that the start drops it and tells the Owners, so a restore asked for today never lands at an unrelated restart.
 The swap records the set-aside name before it moves anything and can be resumed after a stop at any point, taking the
-old database's write-ahead log with it so none is replayed onto the new one; a start that finds a marker with neither
-a copy nor a database refuses to run rather than open an empty instance. `nexul server restore <file>` stages a file
-the same way.
+old database's write-ahead log with it so none is replayed onto the new one. A set-aside name is never used twice, so
+no database set aside is written over. A second restore, and an upgrade's rollback, are refused while a swap is
+half-done, because its marker is the only record of what is left to do; the next start finishes it. When the live
+database can't be moved into `data/backups/` (the folder links to a disk that isn't there), the copy is dropped and the
+server starts on the database it had. A start never opens an empty instance where a database was: with nothing at the
+path and a `before-restore-*` or `failed-upgrade-*` file in the folder, it refuses and names the file.
+`nexul server restore <file>` stages a file the same way.
+
+**One process at a time.** Those rules hold for one start or one rollback, not for two at once: a start that has found
+the database in place opens an empty one if a rollback moves it a moment later. So a server takes a lock beside the
+database, `nexul.db.lock`, before it swaps anything and keeps it until it exits, and a rollback holds it while it runs.
+Whoever comes second waits ten seconds, then stops and names the holder. That also keeps a second server, on another
+port or in a second container, off the same database, which ADR 0013 assumes. The kernel drops the lock with the
+process, so a crash or a power cut never blocks a start; the file itself stays and means nothing. Staging a restore
+works beside a running server, so it takes a second lock, `nexul.db.restore-lock`, that a start holds only while it
+swaps, and waits for as long as a backup is still being copied. On a file system without locks the server logs that and
+runs.
+
+**Root works as the server's user.** `nexul` runs `rollback`, `restore` and `rehearse` as root, in a folder that is the
+server's own. There the server's user could leave a link where root is about to read or write, and be handed a file only
+root may read. Checking each path loses to the next one added, so these commands give root up for the owner of the
+folder before they touch it. That also leaves nothing behind the server cannot open. The one file opened as root first
+is a backup named on the command line, and only when no part of its path leads through that folder.
 
 **Confirmation and who.** A restore needs the backup's own name typed back, checked in the use-case, and a new
 permission, `instance:restore`, which only an Owner holds until a role is given it: changing the settings does not

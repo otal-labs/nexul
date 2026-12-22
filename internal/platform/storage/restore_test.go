@@ -1,10 +1,14 @@
 package storage
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -31,6 +35,19 @@ func placeDB(t *testing.T, label string, alter ...string) string {
 	return path
 }
 
+// prepareFrom prepares a restore of the backup at path.
+func prepareFrom(ctx context.Context, dbPath, path string) (cp backups.Copy, err error) {
+	src, err := OpenBackup(path)
+	if err != nil {
+		return cp, err
+	}
+	defer func() { err = errors.Join(err, src.Close()) }()
+	return PrepareRestore(ctx, dbPath, src)
+}
+
+// unlocked stands for the start's hold in a test where nothing else touches the database.
+func unlocked(dbPath string) *DatabaseLock { return &DatabaseLock{dbPath: dbPath} }
+
 func markOf(t *testing.T, path string) string {
 	t.Helper()
 	db, err := OpenDB(path)
@@ -50,10 +67,10 @@ func stageUnchecked(t *testing.T, dbPath, src string) {
 	require.NoError(t, copyFile(src, scratch))
 	sum, err := sha256File(scratch)
 	require.NoError(t, err)
-	require.NoError(t, StageRestore(dbPath, scratch, backups.RestoreRequest{Name: "nexul-v1.0.0-20260301T020000.db", SHA256: sum, RequestedAt: time.Unix(1000, 0).UTC()}))
+	require.NoError(t, StageRestore(t.Context(), dbPath, scratch, backups.RestoreRequest{Name: "nexul-v1.0.0-20260301T020000.db", SHA256: sum, RequestedAt: time.Unix(1000, 0).UTC()}))
 }
 
-func readMarker(t *testing.T, dbPath string) restoreMarker {
+func markerOf(t *testing.T, dbPath string) restoreMarker {
 	t.Helper()
 	body, err := os.ReadFile(filepath.Join(restoreDir(dbPath), pendingMarker))
 	require.NoError(t, err)
@@ -95,13 +112,13 @@ func TestApplyPendingRestore_ACopyThatMustNotGoLive_IsDroppedAndTheLiveDatabaseK
 		{name: "no longer a database", stage: func(t *testing.T, live string) { stageUnchecked(t, live, garbage) }, wantMsg: "not a readable SQLite database"},
 		{name: "staged more than an hour before this start", stage: func(t *testing.T, live string) {
 			stageUnchecked(t, live, placeDB(t, "staged yesterday"))
-			m := readMarker(t, live)
+			m := markerOf(t, live)
 			m.StagedAt = time.Now().Add(-RestoreLifetime - time.Minute)
 			require.NoError(t, writeMarker(filepath.Join(restoreDir(live), pendingMarker), m))
 		}, wantMsg: "waited more than an hour"},
 		{name: "dated a month ahead of this start's clock", stage: func(t *testing.T, live string) {
 			stageUnchecked(t, live, placeDB(t, "staged under a clock that ran ahead"))
-			m := readMarker(t, live)
+			m := markerOf(t, live)
 			m.StagedAt = time.Now().Add(30 * 24 * time.Hour)
 			require.NoError(t, writeMarker(filepath.Join(restoreDir(live), pendingMarker), m))
 		}, wantMsg: "waited more than an hour"},
@@ -113,7 +130,7 @@ func TestApplyPendingRestore_ACopyThatMustNotGoLive_IsDroppedAndTheLiveDatabaseK
 			backupDir := filepath.Join(filepath.Dir(live), "backups")
 			tt.stage(t, live)
 
-			out, err := ApplyPendingRestore(t.Context(), live, backupDir)
+			out, err := ApplyPendingRestore(t.Context(), unlocked(live), backupDir)
 
 			require.NoError(t, err, "a refused copy must not stop the server starting on its own database")
 			require.NotNil(t, out)
@@ -147,7 +164,7 @@ func TestApplyPendingRestore_AfterAStopMidSwap_NeverStartsOnAnEmptyDatabase(t *t
 			`INSERT INTO backups (id, name, status, origin, started_at) VALUES ('b1', 'nexul-aaaaaaaa-v1.0.0-20260301T020000.db', 'completed', 'schedule', 0)`)
 		m := marker(t, live)
 
-		out, err := ApplyPendingRestore(t.Context(), live, filepath.Join(filepath.Dir(live), "backups"))
+		out, err := ApplyPendingRestore(t.Context(), unlocked(live), filepath.Join(filepath.Dir(live), "backups"))
 
 		require.NoError(t, err)
 		require.NotNil(t, out)
@@ -171,7 +188,7 @@ func TestApplyPendingRestore_AfterAStopMidSwap_NeverStartsOnAnEmptyDatabase(t *t
 		gone := filepath.Join(t.TempDir(), "data", "nexul.db")
 		m := marker(t, gone)
 
-		_, err := ApplyPendingRestore(t.Context(), gone, filepath.Join(filepath.Dir(gone), "backups"))
+		_, err := ApplyPendingRestore(t.Context(), unlocked(gone), filepath.Join(filepath.Dir(gone), "backups"))
 
 		require.ErrorContains(t, err, "both missing")
 		assert.FileExists(t, m, "the marker stays, so the next start refuses too")
@@ -204,7 +221,7 @@ func TestPrepareRestore_AFileThatCannotBeRestored_IsRefusedAndLeavesNothingStage
 			t.Parallel()
 			live := placeDB(t, "live")
 
-			_, err := PrepareRestore(t.Context(), live, tt.src)
+			_, err := prepareFrom(t.Context(), live, tt.src)
 
 			require.ErrorContains(t, err, tt.wantMsg)
 			assert.Empty(t, leftIn(t, restoreDir(live)))
@@ -253,7 +270,7 @@ func TestPrepareRestore_RelativePaths_AreCheckedLikeAbsoluteOnes(t *testing.T) {
 	require.NoError(t, copyFile(src, filepath.Join(dir, "backup.db")))
 	t.Chdir(dir)
 
-	cp, err := PrepareRestore(t.Context(), filepath.Join("data", "nexul.db"), "backup.db")
+	cp, err := prepareFrom(t.Context(), filepath.Join("data", "nexul.db"), "backup.db")
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, cp.SchemaVersion)
@@ -274,7 +291,7 @@ func TestApplyPendingRestore_TheReplacedDatabase_SurvivesTheMigrationPruneOfTheS
 	behind := placeDB(t, "one migration behind", `DELETE FROM schema_migrations WHERE version = '0202_instance_backups'`)
 	stageUnchecked(t, live, behind)
 
-	out, err := ApplyPendingRestore(t.Context(), live, backupDir)
+	out, err := ApplyPendingRestore(t.Context(), unlocked(live), backupDir)
 	require.NoError(t, err)
 	require.Empty(t, out.Error)
 	db, err := OpenDB(live)
@@ -285,7 +302,7 @@ func TestApplyPendingRestore_TheReplacedDatabase_SurvivesTheMigrationPruneOfTheS
 
 	require.NotEmpty(t, out.KeptAs)
 	assert.Equal(t, "live", markOf(t, filepath.Join(backupDir, out.KeptAs)), "the replaced database is still there, and whole")
-	names, err := backupNames(backupDir)
+	names, err := databaseNames(backupDir, backupPrefix)
 	require.NoError(t, err)
 	assert.NotContains(t, names, out.KeptAs, "neither the prune nor the downgrade guard counts it as a snapshot")
 }
@@ -301,7 +318,7 @@ func TestApplyPendingRestore_AnInterruptedUpgradesMarker_IsNotTheRestoredDatabas
 	require.NoError(t, os.WriteFile(filepath.Join(backupDir, upgradeMarker), []byte("nexul-v0.3.1-20260301T020000.db\n1\n"), 0o600))
 	stageUnchecked(t, live, placeDB(t, "restored", `DELETE FROM schema_migrations WHERE version = '0202_instance_backups'`))
 
-	_, err := ApplyPendingRestore(t.Context(), live, backupDir)
+	_, err := ApplyPendingRestore(t.Context(), unlocked(live), backupDir)
 	require.NoError(t, err)
 	db, err := OpenDB(live)
 	require.NoError(t, err)
@@ -332,14 +349,14 @@ func TestApplyPendingRestore_ResumedAfterAStopBetweenTheRenames_LeavesNoOldLogBe
 	backupDir := filepath.Join(filepath.Dir(live), "backups")
 	const kept = "before-restore-20260301T020000.db"
 	stageUnchecked(t, live, placeDB(t, "staged"))
-	m := readMarker(t, live)
+	m := markerOf(t, live)
 	m.Began, m.KeptAs = true, kept
 	require.NoError(t, writeMarker(filepath.Join(restoreDir(live), pendingMarker), m))
 	require.NoError(t, os.MkdirAll(backupDir, 0o755))
 	require.NoError(t, os.Rename(live, filepath.Join(backupDir, kept)))
 	require.NoError(t, os.WriteFile(live+"-wal", oldLog, 0o600))
 
-	out, err := ApplyPendingRestore(t.Context(), live, backupDir)
+	out, err := ApplyPendingRestore(t.Context(), unlocked(live), backupDir)
 
 	require.NoError(t, err)
 	require.Empty(t, out.Error)
@@ -379,7 +396,7 @@ func TestPrepareRestore_AFileWithItsLogBesideIt_KeepsTheRowsInTheLog(t *testing.
 	require.NoError(t, db.Close())
 	target := placeDB(t, "current")
 
-	cp, err := PrepareRestore(t.Context(), target, aside)
+	cp, err := prepareFrom(t.Context(), target, aside)
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{pendingLeft(cp.Path)}, leftIn(t, restoreDir(target)), "no log travels on beside the copy")
@@ -392,3 +409,221 @@ func TestPrepareRestore_AFileWithItsLogBesideIt_KeepsTheRowsInTheLog(t *testing.
 }
 
 func pendingLeft(path string) string { return filepath.Base(path) }
+
+// elsewhere is a folder on another disk than the test's own, where a rename cannot take a file.
+func elsewhere(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/dev/shm", "nexul-backups-")
+	if err != nil {
+		t.Skipf("needs a second file system: %v", err)
+	}
+	t.Cleanup(func() { require.NoError(t, os.RemoveAll(dir)) })
+	probe := filepath.Join(t.TempDir(), "probe")
+	require.NoError(t, os.WriteFile(probe, nil, 0o600))
+	if os.Rename(probe, filepath.Join(dir, "probe")) == nil {
+		t.Skip("needs a second file system")
+	}
+	return dir
+}
+
+// The backups folder may be a link to another disk, which a rename cannot reach.
+func TestSetAside_BackupsOnAnotherDisk_ARestoreAndARollbackStillSwap(t *testing.T) {
+	t.Parallel()
+	t.Run("a restore", func(t *testing.T) {
+		t.Parallel()
+		live := placeDB(t, "live")
+		backupDir := filepath.Join(filepath.Dir(live), "backups")
+		require.NoError(t, os.Symlink(elsewhere(t), backupDir))
+		stageUnchecked(t, live, placeDB(t, "restored"))
+
+		out, err := ApplyPendingRestore(t.Context(), unlocked(live), backupDir)
+
+		require.NoError(t, err)
+		assert.Empty(t, out.Error)
+		assert.Equal(t, "restored", markOf(t, live))
+		assert.Equal(t, "live", markOf(t, filepath.Join(backupDir, out.KeptAs)))
+	})
+	t.Run("a rollback", func(t *testing.T) {
+		t.Parallel()
+		live := placeDB(t, "upgraded")
+		backupDir := filepath.Join(filepath.Dir(live), "backups")
+		require.NoError(t, os.Symlink(elsewhere(t), backupDir))
+		older := placeDB(t, "before", `DELETE FROM schema_migrations WHERE version = '0202_instance_backups'`)
+		require.NoError(t, copyFile(older, filepath.Join(backupDir, "nexul-v2-20260301T020000.db")))
+
+		keptAs, err := RollBackUpgrade(t.Context(), live, "v2", time.Now().Add(-time.Minute))
+
+		require.NoError(t, err)
+		assert.Equal(t, "before", markOf(t, live))
+		assert.Equal(t, "upgraded", markOf(t, filepath.Join(backupDir, keptAs)))
+	})
+}
+
+// A restore that cannot set the live database aside changes nothing, or every start would fail on it from then on.
+func TestApplyPendingRestore_ALiveDatabaseThatCannotBeMoved_StaysInService(t *testing.T) {
+	t.Parallel()
+	live := placeDB(t, "live")
+	backupDir := filepath.Join(filepath.Dir(live), "backups")
+	require.NoError(t, os.Symlink(filepath.Join(t.TempDir(), "not mounted"), backupDir))
+	stageUnchecked(t, live, placeDB(t, "restored"))
+
+	out, err := ApplyPendingRestore(t.Context(), unlocked(live), backupDir)
+
+	require.NoError(t, err)
+	assert.Contains(t, out.Error, "nothing was restored")
+	assert.Empty(t, out.KeptAs)
+	assert.Equal(t, "live", markOf(t, live))
+	assert.Empty(t, leftIn(t, restoreDir(live)), "the next start is clean")
+}
+
+// stopMidSwap leaves a restore as a kill does once the live database is set aside.
+func stopMidSwap(t *testing.T, live string) restoreMarker {
+	t.Helper()
+	backupDir := filepath.Join(filepath.Dir(live), "backups")
+	m := markerOf(t, live)
+	require.NoError(t, beginSwap(filepath.Join(restoreDir(live), pendingMarker), live, backupDir, &m))
+	require.NoError(t, setAside(live, backupDir, m.KeptAs))
+	return m
+}
+
+// The marker of a half-done swap says where the live database went; a second restore must not replace it.
+func TestStageRestore_OverAHalfDoneSwap_IsRefusedUntilAStartFinishesIt(t *testing.T) {
+	t.Parallel()
+	live := placeDB(t, "live")
+	backupDir := filepath.Join(filepath.Dir(live), "backups")
+	stageUnchecked(t, live, placeDB(t, "first"))
+	m := stopMidSwap(t, live)
+	second := RestoreDownloadPath(live)
+	require.NoError(t, copyFile(placeDB(t, "second"), second))
+
+	err := StageRestore(t.Context(), live, second, backups.RestoreRequest{Name: "second"})
+
+	require.ErrorContains(t, err, "start the server, which finishes it")
+	_, err = ApplyPendingRestore(t.Context(), unlocked(live), backupDir)
+	require.NoError(t, err)
+	assert.Equal(t, "first", markOf(t, live))
+	assert.Equal(t, "live", markOf(t, filepath.Join(backupDir, m.KeptAs)))
+	require.NoError(t, StageRestore(t.Context(), live, second, backups.RestoreRequest{Name: "second"}))
+}
+
+// Someone who copies a database to the empty path after a kill mid-swap must not have the start put it over the one
+// that was set aside.
+func TestApplyPendingRestore_ADatabasePutBackMidSwap_OverwritesNothingSetAside(t *testing.T) {
+	t.Parallel()
+	live := placeDB(t, "live")
+	backupDir := filepath.Join(filepath.Dir(live), "backups")
+	stageUnchecked(t, live, placeDB(t, "restored"))
+	m := stopMidSwap(t, live)
+	require.NoError(t, copyFile(placeDB(t, "put back by hand"), live))
+
+	out, err := ApplyPendingRestore(t.Context(), unlocked(live), backupDir)
+
+	require.NoError(t, err)
+	assert.Equal(t, "restored", markOf(t, live))
+	assert.Equal(t, "live", markOf(t, filepath.Join(backupDir, m.KeptAs)))
+	assert.Equal(t, "put back by hand", markOf(t, filepath.Join(backupDir, out.KeptAs)))
+}
+
+func TestApplyPendingRestore_NoDatabaseButOneSetAside_RefusesToStartEmpty(t *testing.T) {
+	t.Parallel()
+	for _, prefix := range []string{beforeRestorePrefix, failedUpgradePrefix} {
+		t.Run(prefix, func(t *testing.T) {
+			t.Parallel()
+			live := placeDB(t, "live")
+			backupDir := filepath.Join(filepath.Dir(live), "backups")
+			name := freeName(backupDir, prefix)
+			require.NoError(t, setAside(live, backupDir, name))
+
+			_, err := ApplyPendingRestore(t.Context(), unlocked(live), backupDir)
+
+			require.ErrorContains(t, err, name, "the refusal names the file to put back")
+			assert.NoFileExists(t, live)
+		})
+	}
+}
+
+func TestLockDatabase_HeldByAnother_RefusesAndNamesTheHolder(t *testing.T) {
+	t.Parallel()
+	live := placeDB(t, "live")
+	server, err := LockDatabase(t.Context(), live, "nexul-server v0.3.1")
+	require.NoError(t, err)
+	atOnce, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, second := LockDatabase(atOnce, live, "nexul-server v0.3.2")
+	_, rollback := RollBackUpgrade(atOnce, live, "v0.3.2", time.Now().Add(-time.Hour))
+
+	require.ErrorContains(t, second, fmt.Sprintf("is in use by nexul-server v0.3.1 (pid %d) since", os.Getpid()))
+	require.ErrorContains(t, rollback, "is in use by nexul-server v0.3.1")
+	require.NoError(t, server.Release())
+	next, err := LockDatabase(atOnce, live, "nexul-server v0.3.2")
+	require.NoError(t, err)
+	require.NoError(t, next.Release())
+}
+
+// A copy to another disk that a kill cut short is as large as the database, and nothing would ever read it.
+func TestApplyPendingRestore_UnfinishedCopiesOfASetAsideDatabase_AreRemoved(t *testing.T) {
+	t.Parallel()
+	live := placeDB(t, "live")
+	backupDir := filepath.Join(filepath.Dir(live), "backups")
+	require.NoError(t, os.MkdirAll(backupDir, 0o755))
+	kept := []string{"before-restore-20260301T020000.db", "failed-upgrade-20260301T020000.db", "snapshot.db.tmp"}
+	for _, name := range append(kept, "before-restore-20260302T020000.db.tmp", "failed-upgrade-20260302T020000.db.tmp", "failed-upgrade-20260302T020000.db-wal.tmp") {
+		require.NoError(t, os.WriteFile(filepath.Join(backupDir, name), []byte("part"), 0o600))
+	}
+
+	_, err := ApplyPendingRestore(t.Context(), unlocked(live), backupDir)
+
+	require.NoError(t, err)
+	assert.Equal(t, kept, leftIn(t, backupDir))
+}
+
+// A large backup takes a restore command longer to copy than anything else waits for a lock.
+func TestAwaitRestoreDir_ACommandStillCopying_TheStartWaitsForItToEnd(t *testing.T) {
+	t.Parallel()
+	dbPath := filepath.Join(t.TempDir(), "nexul.db")
+	synctest.Test(t, func(t *testing.T) {
+		copying, err := lockRestoreDir(t.Context(), dbPath, "nexul-server restore")
+		require.NoError(t, err)
+		_, err = lockRestoreDir(t.Context(), dbPath, "another command")
+		require.ErrorContains(t, err, "nexul-server restore (pid ")
+		began := time.Now()
+		time.AfterFunc(3*time.Minute, func() { assert.NoError(t, copying.Release()) })
+
+		held, err := awaitRestoreDir(t.Context(), dbPath, "a starting server")
+
+		require.NoError(t, err)
+		assert.GreaterOrEqual(t, time.Since(began), 3*time.Minute)
+		require.NoError(t, held.Release())
+	})
+}
+
+// A server that starts while the command waits for its answer clears the copy it takes for a leftover.
+func TestStageRestore_TheCopyIsGone_SaysToRunTheRestoreAgain(t *testing.T) {
+	t.Parallel()
+	live := placeDB(t, "live")
+	cp, err := prepareFrom(t.Context(), live, placeDB(t, "restored"))
+	require.NoError(t, err)
+	(&BackupFiles{dbPath: live}).Sweep()
+
+	err = StageRestore(t.Context(), live, cp.Path, backups.RestoreRequest{Name: "nexul.db", SHA256: cp.SHA256})
+
+	require.ErrorContains(t, err, "run the restore again")
+	assert.Empty(t, leftIn(t, restoreDir(live)))
+}
+
+// A log another program still writes to may have grown since a stop left its copy on the other disk.
+func TestSetAside_ALogThatChangedSinceItsCopy_KeepsBoth(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	dbPath, backupDir := filepath.Join(dir, "nexul.db"), filepath.Join(dir, "backups")
+	require.NoError(t, os.MkdirAll(backupDir, 0o755))
+	kept := filepath.Join(backupDir, "before-restore-20260301T020000.db")
+	require.NoError(t, os.WriteFile(kept+"-wal", []byte("as it was"), 0o600))
+	require.NoError(t, os.WriteFile(dbPath+"-wal", []byte("as it is now"), 0o600))
+
+	require.NoError(t, setAside(dbPath, backupDir, filepath.Base(kept)))
+
+	assert.Equal(t, []string{filepath.Base(kept) + "-wal", filepath.Base(kept) + "-wal.1"}, leftIn(t, backupDir))
+	assert.NoFileExists(t, dbPath+"-wal")
+}

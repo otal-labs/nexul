@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/config"
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
@@ -24,6 +25,9 @@ const (
 func rehearseCommand(args []string, out io.Writer) error {
 	dbPath, _, err := dbFlag("rehearse", rehearseUsage, args, out)
 	if err != nil {
+		return err
+	}
+	if err := osfile.ActAsOwner(filepath.Dir(dbPath)); err != nil {
 		return err
 	}
 	r, err := storage.Rehearse(context.Background(), dbPath, version.Version)
@@ -44,7 +48,10 @@ func rollbackCommand(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	keptAs, err := storage.RollBackUpgrade(dbPath, version.Version, since)
+	if err := osfile.ActAsOwner(filepath.Dir(dbPath)); err != nil {
+		return err
+	}
+	keptAs, err := storage.RollBackUpgrade(context.Background(), dbPath, version.Version, since)
 	if err != nil {
 		return err
 	}

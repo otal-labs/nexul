@@ -243,8 +243,8 @@ func (f *BackupFiles) Check(ctx context.Context, path string) (backups.Copy, err
 }
 
 // Stage puts the checked copy at path where the next start swaps it in.
-func (f *BackupFiles) Stage(_ context.Context, path string, req backups.RestoreRequest) error {
-	return StageRestore(f.dbPath, path, req)
+func (f *BackupFiles) Stage(ctx context.Context, path string, req backups.RestoreRequest) error {
+	return StageRestore(ctx, f.dbPath, path, req)
 }
 
 // Discard removes a scratch file; one already gone is not an error.
@@ -256,8 +256,15 @@ func (f *BackupFiles) Discard(path string) {
 }
 
 // Sweep removes the scratch files a server that was stopped mid-backup or mid-restore left: each is as large as the
-// database. A staged restore is not scratch and stays.
+// database. A staged restore is not scratch and stays, and so does the copy a restore command is making right now.
 func (f *BackupFiles) Sweep() {
 	f.Discard(filepath.Join(filepath.Dir(f.dbPath), "backups", snapshotCopy))
+	atOnce, cancel := context.WithCancel(context.Background())
+	cancel()
+	lock, err := lockRestoreDir(atOnce, f.dbPath, "a starting server")
+	if err != nil {
+		return
+	}
 	f.Discard(f.DownloadPath())
+	_ = lock.Release() //nolint:errcheck // closing a file nothing was written to
 }

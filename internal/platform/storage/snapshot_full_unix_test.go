@@ -51,3 +51,31 @@ func snapshotUnderAFileSizeLimit(t *testing.T, dbPath string) {
 	require.Error(t, err, "the copy is larger than the limit")
 	assert.Empty(t, leftIn(t, filepath.Join(filepath.Dir(dbPath), "backups")))
 }
+
+const fullDiskRestoreEnv = "NEXUL_TEST_FULL_DISK_RESTORE_DB"
+
+// A disk too full to note that the swap has begun has not touched the live database, so the server starts on it, and
+// dropping the staged copy gives the disk its room back.
+func TestApplyPendingRestore_DiskFull_DropsTheCopyAndStartsOnTheLiveDatabase(t *testing.T) {
+	if dbPath := os.Getenv(fullDiskRestoreEnv); dbPath != "" {
+		signal.Ignore(syscall.SIGXFSZ)
+		var room syscall.Rlimit
+		require.NoError(t, syscall.Getrlimit(syscall.RLIMIT_FSIZE, &room))
+		require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 0, Max: room.Max}))
+		out, err := ApplyPendingRestore(t.Context(), unlocked(dbPath), filepath.Join(filepath.Dir(dbPath), "backups"))
+		require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &room)) // a coverage build writes its counts as it exits
+		require.NoError(t, err)
+		require.Contains(t, out.Error, "nothing was restored")
+		return
+	}
+	live := placeDB(t, "live")
+	stageUnchecked(t, live, placeDB(t, "restored"))
+	cmd := exec.Command(os.Args[0], "-test.run=^TestApplyPendingRestore_DiskFull_DropsTheCopyAndStartsOnTheLiveDatabase$", "-test.count=1")
+	cmd.Env = append(os.Environ(), fullDiskRestoreEnv+"="+live)
+
+	out, err := cmd.CombinedOutput()
+
+	require.NoError(t, err, string(out))
+	assert.Equal(t, "live", markOf(t, live))
+	assert.Empty(t, leftIn(t, restoreDir(live)))
+}

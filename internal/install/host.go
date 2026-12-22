@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/otal-labs/nexul/internal/platform/osfile"
 )
 
 // Commander runs system commands.
@@ -153,7 +155,7 @@ func NewHost() *Host {
 		Chown:         os.Lchown,
 		Hostname:      os.Hostname,
 		PortFree:      portFree,
-		DiskFree:      diskFree,
+		DiskFree:      osfile.Free,
 		LookPath:      exec.LookPath,
 		Executable:    os.Executable,
 		Reexec:        reexec,

@@ -50,6 +50,11 @@ func (h *Host) SetServerToken(ctx context.Context, token string) error {
 	if err := h.checkUser(); err != nil {
 		return err
 	}
+	release, err := h.onlyOne(ctx, "nexul server 1password")
+	if err != nil {
+		return err
+	}
+	defer release()
 	prev, err := h.loadInstall()
 	if err != nil {
 		return err
@@ -131,6 +136,11 @@ func (h *Host) runServerRestore(ctx context.Context, args []string) error {
 	if err := h.confirmRestore(*yes); err != nil {
 		return err
 	}
+	release, err := h.onlyOne(ctx, "nexul server restore")
+	if err != nil {
+		return err
+	}
+	defer release()
 	out, err := h.Exec.Run(ctx, u.Exec, "restore", "--yes", "--db", dbPath, fs.Arg(0))
 	if err != nil {
 		return fmt.Errorf("the file was refused and nothing was changed: %w", err)

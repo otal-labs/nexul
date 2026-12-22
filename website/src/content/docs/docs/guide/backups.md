@@ -88,6 +88,10 @@ sudo nexul server restore /path/to/nexul-<instance>-<version>-<time>.db
 
 It checks the file, asks you to type `restore`, stages the copy and restarts the server, which swaps it in. `--yes` skips the question. A file that is not a Nexul database, or one from a newer release, is refused and nothing changes. The database it replaces is kept as `data/backups/before-restore-<time>.db`.
 
+If the server is stopped while it swaps the copy in, its next start finishes the swap. Until then, a second restore is refused. If the server finds no database where its own should be, but one in `data/backups/` that a restore or an upgrade set aside, it doesn't start empty: its log names the file, and `sudo nexul server restore` on that file puts it back.
+
+If `data/backups/` is on another disk, that disk needs room for one more copy of the database, and the restore is refused before anything changes when it doesn't have it.
+
 ## After a lost machine
 
 1. [Install](/docs/guide/install/) Nexul on the new machine, the same release or a newer one.

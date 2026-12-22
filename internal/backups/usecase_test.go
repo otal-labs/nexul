@@ -178,7 +178,7 @@ func staged(in *instance) bool {
 func (in *instance) swap(t *testing.T) *backups.RestoreOutcome {
 	t.Helper()
 	require.NoError(t, in.db.Close())
-	out, err := storage.ApplyPendingRestore(t.Context(), in.dbPath, filepath.Join(filepath.Dir(in.dbPath), "backups"))
+	out, err := storage.ApplyPendingRestore(t.Context(), lockedForStart(t, in.dbPath), filepath.Join(filepath.Dir(in.dbPath), "backups"))
 	require.NoError(t, err)
 	return out
 }
@@ -230,9 +230,9 @@ func TestBackup_TakenWhileTheDatabaseIsWritten_RestoresIntoAnEmptyPlaceWithEvery
 	_, err := in.db.ExecContext(ctx, `CREATE TABLE ledger (seq INTEGER NOT NULL, half TEXT NOT NULL, note TEXT NOT NULL, PRIMARY KEY (seq, half))`)
 	require.NoError(t, err)
 	const seeded = 4000
-	for seq := 1; seq <= seeded; seq++ {
-		require.NoError(t, writePair(ctx, in.db, seq))
-	}
+	_, err = in.db.ExecContext(ctx, `INSERT INTO ledger WITH RECURSIVE n(seq) AS (SELECT 1 UNION ALL SELECT seq + 1 FROM n WHERE seq < ?)
+		SELECT seq, half, printf('%s of %d %s', half, seq, printf('%.120c', 'x')) FROM n, (SELECT 'a' AS half UNION ALL SELECT 'b')`, seeded)
+	require.NoError(t, err)
 	_, err = in.svc.Update(onDevice(ctx), patch)
 	require.NoError(t, err)
 
@@ -277,11 +277,14 @@ func TestBackup_TakenWhileTheDatabaseIsWritten_RestoresIntoAnEmptyPlaceWithEvery
 	file := filepath.Join(t.TempDir(), b.Name)
 	require.NoError(t, os.WriteFile(file, object, 0o600))
 	empty := filepath.Join(t.TempDir(), "data", "nexul.db")
-	cp, err := storage.PrepareRestore(ctx, empty, file)
+	src, err := storage.OpenBackup(file)
+	require.NoError(t, err)
+	cp, err := storage.PrepareRestore(ctx, empty, src)
+	require.NoError(t, src.Close())
 	require.NoError(t, err)
 	assert.Equal(t, b.SHA256, cp.SHA256, "the object is the copy that was checked")
-	require.NoError(t, storage.StageRestore(empty, cp.Path, backups.RestoreRequest{Name: b.Name, SHA256: cp.SHA256}))
-	out, err := storage.ApplyPendingRestore(ctx, empty, filepath.Join(filepath.Dir(empty), "backups"))
+	require.NoError(t, storage.StageRestore(ctx, empty, cp.Path, backups.RestoreRequest{Name: b.Name, SHA256: cp.SHA256}))
+	out, err := storage.ApplyPendingRestore(ctx, lockedForStart(t, empty), filepath.Join(filepath.Dir(empty), "backups"))
 	require.NoError(t, err)
 	require.NotNil(t, out)
 	require.Empty(t, out.Error)
@@ -781,4 +784,13 @@ func onDevice(ctx context.Context) identity.OwnDevice {
 	a.ID = cmp.Or(a.ID, "u-owner")
 	a.Session = true
 	return identitytest.OwnDevice(identity.WithActor(ctx, a))
+}
+
+// lockedForStart takes the database as a starting server does.
+func lockedForStart(t *testing.T, dbPath string) *storage.DatabaseLock {
+	t.Helper()
+	lock, err := storage.LockDatabase(t.Context(), dbPath, "a test")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, lock.Release()) })
+	return lock
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/platform/version"
 )
 
@@ -89,7 +90,17 @@ func serve() {
 	httpServer := newHTTPServer(cfg.HTTPAddr, gate, logger)
 	logging.Go(logger, "http server", func() { serveHTTP(httpServer) })
 
-	store, encKey, restored := bootstrapStore(cfg, logger, gate)
+	// Held until the process ends, so it covers everything below that touches the database or the files beside it.
+	lock, err := storage.LockDatabase(context.Background(), cfg.DBPath, "nexul-server "+version.Version)
+	if err != nil {
+		fail(err)
+	}
+	defer func() {
+		if err := lock.Release(); err != nil {
+			logger.Error("release the database", "error", err)
+		}
+	}()
+	store, encKey, restored := bootstrapStore(cfg, lock, logger, gate)
 	gate.say("Starting Nexul's services")
 	defer func() {
 		if err := store.Close(); err != nil {
