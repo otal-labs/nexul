@@ -1,4 +1,5 @@
 import { deployOutcome } from "@nexul/client-core/deployOutcome";
+import { ContainerStatus } from "@nexul/client-core/deployStates";
 import { elapsedShort } from "@nexul/client-core/duration";
 import { failingCheckNames } from "@nexul/client-core/stackChecks";
 
@@ -35,6 +36,10 @@ const downNames = (services: Container[], stack: StackWithBranches): string[] =>
   ...new Set([...(stack.outages ?? []).map((o) => o.service), ...services.filter((c) => isServiceDown(c, stack.outages)).map((c) => c.name)]),
 ];
 
+// Somebody stopped every one of them by hand, or a deploy left it out: nothing crashed.
+const allStopped = (names: string[], services: Container[], stack: StackWithBranches): boolean =>
+  !stack.outages?.length && names.every((name) => services.some((c) => c.name === name && c.status === ContainerStatus.Stopped));
+
 const episodeLink = "hover:underline hover:underline-offset-2";
 
 const newestObservation = (services: Container[]): string => services.map((c) => c.observed_at ?? "").reduce((a, b) => (a > b ? a : b), "");
@@ -42,6 +47,8 @@ const newestObservation = (services: Container[]): string => services.map((c) =>
 const Health = ({ services, stack }: { services: Container[] | undefined; stack: StackWithBranches }) => {
   const names = services && !stack.sleep?.asleep ? downNames(services, stack) : [];
   const total = services?.length ?? 0;
+  const stopped = !!services && allStopped(names, services, stack);
+  const state = stopped ? "stopped" : "down";
   const rate = errorRateHealth(stack);
   const { data: checks } = useFetchStackChecks(stack.id);
   const failing = failingCheckNames(checks?.checks);
@@ -67,16 +74,16 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
       {/* One line, so the count and its age read as one sentence. */}
       {clear && <HeroDetail indent>{[`${total} of ${total} up`, seen].filter(Boolean).join(" · ")}</HeroDetail>}
       {names.length > 0 && (
-        <HeroLine dot="bg-destructive">
+        <HeroLine dot={stopped ? "bg-muted-foreground" : "bg-destructive"}>
           {outage && (
             <Link to={episodePath(outage.id)} className={episodeLink}>
               {`${names[0]} down`}
             </Link>
           )}
-          {names.length === 1 && !outage && `${names[0]} down`}
+          {names.length === 1 && !outage && `${names[0]} ${state}`}
           {names.length > 1 && (
-            <OverflowCount label={`${names.length} of ${total} down`} items={names} className="font-sans">
-              {`${names.length} of ${total} down`}
+            <OverflowCount label={`${names.length} of ${total} ${state}`} items={names} className="font-sans">
+              {`${names.length} of ${total} ${state}`}
             </OverflowCount>
           )}
         </HeroLine>

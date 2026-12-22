@@ -493,6 +493,26 @@ func TestHandlePush_APortNobodyClaims_IsRefusedOnce(t *testing.T) {
 	}
 }
 
+// A copy starts what the compose file has: a service someone stopped by hand on the base is still in it, one that a deploy
+// reported gone is not.
+func TestHandlePush_ACopyStartsAServiceStoppedByHand(t *testing.T) {
+	s, stacks, _ := newBranchTestService()
+	base, ids := shopStack(t, s, stacks, BranchDeployRule{Pattern: "feature/*", DockerNetwork: "edge"})
+	require.NoError(t, s.services.Upsert(t.Context(), &Container{ID: ids["web"], StackID: base.ID, Name: "web", Status: ServiceStatusStopped, StoppedAt: time.Now()}))
+	require.NoError(t, s.services.Upsert(t.Context(), &Container{ID: ids["db"], StackID: base.ID, Name: "db", Status: ServiceStatusStopped}))
+	require.NoError(t, s.HandlePush(t.Context(), pushEvent(t, PushTrigger{Owner: "acme", Repo: "api", Branch: "feature/x", SHA: "sha1"})))
+
+	copies, err := s.ListBranchDeployments(t.Context(), base.ID)
+	require.NoError(t, err)
+	services, err := s.services.ListByStack(t.Context(), copies[0].ID)
+	require.NoError(t, err)
+	var names []string
+	for _, c := range services {
+		names = append(names, c.Name)
+	}
+	assert.ElementsMatch(t, []string{"api", "web"}, names)
+}
+
 // A person who gave the copy its hostname by hand knew the service; the push leaves it and does not fail over the port.
 func TestHandlePush_AHostnameTheCopyAlreadyHasAnswersForItsPort(t *testing.T) {
 	s, stacks, _ := newBranchTestService()

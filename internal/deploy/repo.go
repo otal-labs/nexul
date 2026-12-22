@@ -89,6 +89,9 @@ type ServiceRepo interface {
 	Create(ctx context.Context, svc *Container) error
 	// Upsert replaces the row matching (stack_id, name), or inserts one if none exists; used by observation reports.
 	Upsert(ctx context.Context, svc *Container) error
+	// SetStopped notes when someone stopped the container by hand, or with a zero time that it runs again, and writes evts in
+	// the same transaction. An Upsert clears it.
+	SetStopped(ctx context.Context, id string, at time.Time, evts ...eventbus.OutboxEvent) error
 	ListByStack(ctx context.Context, stackID string) ([]*Container, error)
 	// ListByStacks reads the containers of every stack in stackIDs in one statement.
 	ListByStacks(ctx context.Context, stackIDs []string) ([]*Container, error)

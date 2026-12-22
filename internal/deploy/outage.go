@@ -94,6 +94,8 @@ type containerEvent struct {
 	Service   string `json:"service,omitempty"`
 	Action    string `json:"action"`
 	ExitCode  int    `json:"exit_code,omitempty"`
+	// At is when it happened, in seconds by the machine's clock.
+	At int64 `json:"at,omitempty"`
 }
 
 // containerStates mirrors the runner's snapshot of a machine's containers.
@@ -112,6 +114,8 @@ type containerState struct {
 	FinishedAt int64  `json:"finished_at,omitempty"`
 	// UpMS is how long it had been running, 0 from a runner that does not say.
 	UpMS int64 `json:"up_ms,omitempty"`
+	// Stopped is an exited one that somebody stopped. A runner that does not say leaves such a one out.
+	Stopped bool `json:"stopped,omitempty"`
 }
 
 // recovery is one pending steady-state timer; a fired timer that is no longer the registered one was superseded.
@@ -157,6 +161,10 @@ func (s *Service) HandleContainerEvent(ctx context.Context, ev eventbus.Event) e
 	case containerStart:
 		delete(s.containerMarks, markKey(containerKill, stack.ID, p.Container))
 		delete(s.containerMarks, markKey(containerStop, stack.ID, p.Container))
+		s.containerMarks[markKey(containerStart, stack.ID, p.Container)] = s.machineTime(p.At)
+		if err := s.setStopped(ctx, stack, p.Container, time.Time{}); err != nil {
+			return err
+		}
 		return s.containerStarted(ctx, stack, service)
 	case containerOOM, containerKill, containerStop:
 		s.markContainer(p.Action, stack.ID, p.Container)
@@ -278,12 +286,54 @@ func (s *Service) serviceName(ctx context.Context, stack *Stack, container, labe
 	return label, nil
 }
 
+// machineTime is a second of a machine's clock, or now when its runner did not say.
+func (s *Service) machineTime(sec int64) time.Time {
+	if sec <= 0 {
+		return s.now().UTC()
+	}
+	return time.Unix(sec, 0).UTC()
+}
+
+// serviceRow is the stack's service that container is of, nil for one no row holds: a deploy lists one container of a service
+// that runs in several.
+func (s *Service) serviceRow(ctx context.Context, stack *Stack, container string) (*Container, error) {
+	rows, err := s.services.ListByStack(ctx, stack.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list services of stack %s: %w", stack.ID, err)
+	}
+	if i := slices.IndexFunc(rows, func(c *Container) bool { return c.ContainerName == container }); i >= 0 {
+		return rows[i], nil
+	}
+	return nil, nil
+}
+
+// setStopped notes that somebody stopped the container at at, or with a zero time that it runs.
+func (s *Service) setStopped(ctx context.Context, stack *Stack, container string, at time.Time) error {
+	row, err := s.serviceRow(ctx, stack, container)
+	if err != nil || row == nil || row.StoppedAt.IsZero() == at.IsZero() {
+		return err
+	}
+	return s.services.SetStopped(ctx, row.ID, at, eventbus.OutboxEvent{ID: ids.New(), Topic: TopicServiceStatusChanged, Payload: ServiceStatusChangedEvent{
+		StackID: stack.ID, ServiceID: row.ID, Service: row.Name, Stopped: !at.IsZero(),
+	}})
+}
+
+// seenStopped reports whether a container found exited is one somebody stopped while its runner was connected. Docker keeps
+// nothing that tells it from a crash, for one without a restart policy; one started since has gone down later.
+func (s *Service) seenStopped(ctx context.Context, stack *Stack, st containerState) (bool, error) {
+	row, err := s.serviceRow(ctx, stack, st.Container)
+	return err == nil && row != nil && st.FinishedAt > 0 && !row.StoppedAt.IsZero() && st.FinishedAt <= row.StoppedAt.Unix(), err
+}
+
 func (s *Service) containerStopped(ctx context.Context, stack *Stack, service string, p containerEvent) error {
 	s.cancelRecovery(stack.ID, service)
 	oom := s.marked(containerOOM, stack.ID, p.Container, oomWindow)
 	asked := s.marked(containerKill, stack.ID, p.Container, stopWindow)
 	asked = s.marked(containerStop, stack.ID, p.Container, stopWindow) || asked
-	if asked || p.ExitCode == 0 {
+	if asked {
+		return s.setStopped(ctx, stack, p.Container, s.machineTime(p.At))
+	}
+	if p.ExitCode == 0 {
 		return nil
 	}
 	open, err := s.outages.GetOpen(ctx, stack.ID, service)
@@ -337,6 +387,9 @@ func (s *Service) containerStarted(ctx context.Context, stack *Stack, service st
 // settleState applies one reported container to its service: one that runs steadily ends an open outage, an exit that no
 // outage holds yet opens one unless the service has been up since it happened.
 func (s *Service) settleState(ctx context.Context, stack *Stack, service string, st containerState) error {
+	if stopped, err := s.settleStopped(ctx, stack, st); err != nil || stopped {
+		return err
+	}
 	open, err := s.outages.GetOpen(ctx, stack.ID, service)
 	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
 		return fmt.Errorf("get open outage of %s: %w", service, err)
@@ -364,12 +417,37 @@ func (s *Service) settleState(ctx context.Context, stack *Stack, service string,
 	})
 }
 
+// settleStopped notes a service reported stopped by hand, or running again, unless the event stream has told of the opposite
+// since the report was read. It answers whether the container is one somebody stopped, and so no crash.
+func (s *Service) settleStopped(ctx context.Context, stack *Stack, st containerState) (bool, error) {
+	if st.State == snapshotRunning {
+		if s.diedSince(stack, st) {
+			return false, nil
+		}
+		return false, s.setStopped(ctx, stack, st.Container, time.Time{})
+	}
+	if !st.Stopped {
+		return s.seenStopped(ctx, stack, st)
+	}
+	// By the machine's clock, both of them.
+	if started, ok := s.containerMarks[markKey(containerStart, stack.ID, st.Container)]; ok && st.FinishedAt <= started.Unix() {
+		return true, nil
+	}
+	return true, s.setStopped(ctx, stack, st.Container, s.machineTime(st.FinishedAt))
+}
+
+// diedSince reports whether the container has died since the report that has it running was read.
+func (s *Service) diedSince(stack *Stack, st containerState) bool {
+	up := time.Duration(st.UpMS) * time.Millisecond
+	died, dead := s.containerMarks[markKey(containerDie, stack.ID, st.Container)]
+	return up > 0 && dead && s.now().Add(-up).Before(died)
+}
+
 // settleRunning ends an open outage whose container is reported running, once it has been up for the steady wait. A report
 // read before the container's last death can be handled after it, and says nothing about now.
 func (s *Service) settleRunning(ctx context.Context, stack *Stack, open *Outage, st containerState) error {
 	up := time.Duration(st.UpMS) * time.Millisecond
-	died, dead := s.containerMarks[markKey(containerDie, stack.ID, st.Container)]
-	if up > 0 && dead && s.now().Add(-up).Before(died) {
+	if s.diedSince(stack, st) {
 		return nil
 	}
 	if up > 0 && up < outageSteady {

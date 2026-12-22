@@ -53,6 +53,16 @@ describe("the stack follower", () => {
     },
   );
 
+  it("refetches only the services of the stack in which one was stopped by hand", async () => {
+    const client = seeded([
+      [["getStack", "s-1"], { id: "s-1" }],
+      [["getStackServices", "s-1"], []],
+      [["getStackServices", "s-2"], []],
+    ]);
+    await followFrame(stackFollower, "service.status_changed", { stack_id: "s-1", service_id: "c-1", service: "web", stopped: true }, client);
+    expect([isStale(client, ["getStack", "s-1"]), isStale(client, ["getStackServices", "s-1"]), isStale(client, ["getStackServices", "s-2"])]).toEqual([false, true, false]);
+  });
+
   it.each(["role.updated", "workspace.member.updated", "workspace.member.removed"])("refetches on %s only an ownership whose role's rota it can move", async (topic) => {
     const client = seeded([
       [["getStack", "s-1"], { id: "s-1" }],

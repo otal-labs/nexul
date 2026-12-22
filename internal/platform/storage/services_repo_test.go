@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 func newTestContainer(id, stackID string) *deploy.Container {
@@ -140,6 +141,35 @@ func TestServicesRepo_Upsert_InsertsThenUpdatesByStackAndName(t *testing.T) {
 	require.Len(t, got, 1, "upsert replaces the existing row for (stack_id, name) rather than inserting a second one")
 	assert.Equal(t, deploy.ServiceStatusHealthy, got[0].Status)
 	assert.Equal(t, "api", got[0].ContainerName)
+}
+
+func TestServicesRepo_SetStopped_ReadsStoppedUntilItRunsOrIsDeployed(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedStackForContainers(t, s, "stack-1")
+	svc := newTestContainer("svc-1", "stack-1")
+	svc.Status = deploy.ServiceStatusHealthy
+	status := func() deploy.ServiceStatus {
+		got, err := s.Services.Get(t.Context(), "svc-1")
+		require.NoError(t, err)
+		return got.Status
+	}
+	at := time.Unix(1790851320, 0).UTC()
+	stop := func() {
+		require.NoError(t, s.Services.SetStopped(t.Context(), "svc-1", at))
+		require.Equal(t, deploy.ServiceStatusStopped, status())
+	}
+	require.NoError(t, s.Services.Upsert(t.Context(), svc))
+	stop()
+	require.NoError(t, s.Services.SetStopped(t.Context(), "svc-1", time.Time{}))
+	assert.Equal(t, deploy.ServiceStatusHealthy, status(), "started again")
+	stop()
+	require.NoError(t, s.Services.Upsert(t.Context(), svc))
+	assert.Equal(t, deploy.ServiceStatusHealthy, status(), "deployed again")
+	require.NoError(t, s.Services.SetStopped(t.Context(), "gone", at, eventbus.OutboxEvent{ID: "e-1", Topic: deploy.TopicServiceStatusChanged}))
+	pending, err := s.Outbox.Unpublished(t.Context(), 10)
+	require.NoError(t, err)
+	assert.Empty(t, pending, "a service that went meanwhile says nothing")
 }
 
 // A healthcheck round-trips as yes, no, or not known, which a runner too old to report it leaves.

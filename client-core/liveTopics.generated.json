@@ -190,6 +190,7 @@
   "service.created",
   "service.deleted",
   "service.secrets_changed",
+  "service.status_changed",
   "service.updated",
   "session.created",
   "session.revoked",

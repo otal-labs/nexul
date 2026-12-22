@@ -1484,7 +1484,7 @@ func (s *Service) retireUnseen(ctx context.Context, stack *Stack, existing []*Co
 			}
 			continue
 		}
-		if c.Status == ServiceStatusStopped {
+		if c.Status == ServiceStatusStopped && c.StoppedAt.IsZero() {
 			continue
 		}
 		stopped := *c

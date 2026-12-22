@@ -12356,6 +12356,34 @@
       "variables"
     ]
   },
+  "service.status_changed": {
+    "type": "object",
+    "properties": {
+      "stack_id": {
+        "type": "string",
+        "description": "The stack the service belongs to."
+      },
+      "service_id": {
+        "type": "string",
+        "description": "The service's id."
+      },
+      "service": {
+        "type": "string",
+        "description": "The service's name in the stack."
+      },
+      "stopped": {
+        "type": "boolean",
+        "description": "True when somebody stopped its container on the machine; false when it was started again."
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "required": [
+      "stack_id",
+      "service_id",
+      "service",
+      "stopped"
+    ]
+  },
   "service.updated": {
     "type": "object",
     "properties": {

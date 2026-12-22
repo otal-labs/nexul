@@ -138,6 +138,38 @@ func topologyDeployStatusHandler(deploySvc *deploy.Service, topoSvc *topology.Se
 	}
 }
 
+// topologyServiceStatusHandler shows on the canvas that somebody stopped a service by hand, or started it again.
+func topologyServiceStatusHandler(deploySvc *deploy.Service, topoSvc *topology.Service) eventbus.Handler {
+	return func(ctx context.Context, ev eventbus.Event) error {
+		var e deploy.ServiceStatusChangedEvent
+		if err := json.Unmarshal(ev.Payload, &e); err != nil {
+			return apperrs.Fatal(fmt.Errorf("parse %s: %w", deploy.TopicServiceStatusChanged, err))
+		}
+		stack, err := deploySvc.GetStack(ctx, e.StackID)
+		if errors.Is(err, apperrs.ErrNotFound) {
+			return nil // deleted meanwhile, its nodes with it
+		}
+		if err != nil {
+			return err
+		}
+		services, err := deploySvc.ListServices(ctx, e.StackID)
+		if err != nil {
+			return err
+		}
+		for _, svc := range services {
+			if svc.ID != e.ServiceID {
+				continue
+			}
+			status, address := containerNodeStatus(svc, deploy.StatusHealthy)
+			_, err := topoSvc.SyncServiceNodes(ctx, []topology.Node{{ID: svc.ID, Data: topology.NodeData{
+				Name: containerNodeName(stack.Name, svc.Name, len(services)), Runtime: "docker", Status: status, Address: address,
+			}}}, nil)
+			return err
+		}
+		return nil
+	}
+}
+
 // containerNodeName is a container's canvas label: the stack's name alone, or stack/service once it runs several.
 func containerNodeName(stack, service string, containers int) string {
 	if containers > 1 {

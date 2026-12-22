@@ -14,12 +14,12 @@ Each machine's runner watches Docker for the stacks on it. When a container dies
 These raise nothing:
 
 - a container that exits with code 0, which is a job that finished;
-- a container you stopped yourself with `docker stop`, `docker kill` or a recreate by `docker compose up`;
+- a container you stopped yourself with `docker stop`, `docker kill` or a recreate by `docker compose up`. Its service reads **stopped** until you start it again or the stack is deployed;
 - a memory kill of one process inside a container that keeps running;
 - anything that happens while a deploy of the stack is running;
 - a container on a computer's own runner.
 
-If Nexul or a runner was offline when a container died, the runner reports it the next time it connects.
+If Nexul or a runner was offline when a container died, the runner reports it the next time it connects. Docker does not keep whether a container without a restart policy crashed or was stopped, so one you stop while either is offline counts as a crash. Set `restart: unless-stopped` in the compose file to avoid that.
 
 Nexul keeps no copy of what the container printed. Docker holds it until the container is removed, so read it from the stack's [**Logs**](/docs/guide/stack-health/#logs) soon.
 
