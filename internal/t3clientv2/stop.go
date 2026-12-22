@@ -22,6 +22,9 @@ const (
 	stopReason          = "Stopped from Nexul"
 )
 
+// errStopped is why halted ends when Stop ended it, told apart from the turn's own context ending.
+var errStopped = errors.New("stopped from Nexul")
+
 var errNothingToStop = fmt.Errorf("%w: nothing is running on this T3 thread", apperrs.ErrConflict)
 
 // runCommand is run.interrupt or queued-run.cancel; holdQueue is never sent, since a held queue waits for queue.resume.
@@ -47,9 +50,9 @@ var settledDeliveries = []string{"acknowledged", "delivered", "disposed"}
 // runningTurn is a turn as Stop sees it from its own connection, while the turn's pump owns the watch.
 type runningTurn struct {
 	messageID string
-	// halted ends the pump's wait on T3 once Stop has stopped the turn.
+	// halted ends the pump's wait on T3 once Stop has stopped the turn, and with the turn's context.
 	halted context.Context
-	halt   context.CancelFunc
+	halt   context.CancelCauseFunc
 	mu     sync.Mutex
 	work   handoffs
 	// notes are what the latest Stop could not stop, for the turn to show before it ends.
@@ -65,9 +68,13 @@ type handoffs struct {
 }
 
 func newRunningTurn(ctx context.Context, messageID string) *runningTurn {
-	halted, halt := context.WithCancel(ctx)
+	halted, halt := context.WithCancelCause(ctx)
 	return &runningTurn{messageID: messageID, halted: halted, halt: halt}
 }
+
+// stopped is whether Stop ended the turn. Both contexts end at once when nobody follows the turn any more, in no set
+// order, so halted being over doesn't say it.
+func (l *runningTurn) stopped() bool { return errors.Is(context.Cause(l.halted), errStopped) }
 
 func (l *runningTurn) publish(work handoffs) {
 	l.mu.Lock()
@@ -130,7 +137,7 @@ func (h *Harness) Interrupt(ctx context.Context, target harness.Target) (err err
 	if err != nil {
 		return err
 	}
-	l.halt()
+	l.halt(errStopped)
 	return nil
 }
 

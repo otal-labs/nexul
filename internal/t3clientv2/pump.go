@@ -156,7 +156,7 @@ func (p *pump) fold(ctx context.Context, values []json.RawMessage, out chan<- ha
 func (p *pump) finish(ctx context.Context, out chan<- harness.Update, end *harness.TurnResult) {
 	p.pills.rows(p.w.handoffs().subagents)
 	state := harness.HandoffLeftRunning
-	if p.live.halted.Err() != nil {
+	if p.live.stopped() {
 		state = harness.HandoffInterrupted
 	}
 	for _, u := range append(p.heard(), p.pills.end(state)...) {
@@ -252,7 +252,7 @@ func (p *pump) newest() int64 {
 
 // stopped ends the turn interrupted once Stop halted it.
 func (p *pump) stopped(ctx context.Context, out chan<- harness.Update) bool {
-	if p.live.halted.Err() == nil {
+	if !p.live.stopped() {
 		return false
 	}
 	p.finish(ctx, out, p.w.stop())
