@@ -5,9 +5,11 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/harness"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
@@ -100,16 +102,21 @@ func (s *Service) NoteSession(userID, computerID string, u harness.SessionUpdate
 // LiveSessions are the sessions going on now on each of the caller's own computers, as its held connection last said; it
 // asks no computer.
 func (s *Service) LiveSessions(ctx context.Context, userID string) ([]ComputerSessions, error) {
-	computers, err := s.ListComputers(ctx, userID)
+	if strings.TrimSpace(userID) == "" {
+		return nil, fmt.Errorf("%w: user is required", apperrs.ErrUnauthorized)
+	}
+	computers, err := s.repo.ListComputersFor(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list computers: %w", err)
+	}
+	computers = slices.DeleteFunc(computers, func(c Computer) bool { return c.Shared != nil || c.IsUnfinishedSetup() })
+	shared, err := s.sharedOnes(ctx, computers...)
 	if err != nil {
 		return nil, err
 	}
 	out := []ComputerSessions{}
 	for _, c := range computers {
-		if c.Shared != nil || c.Unfinished {
-			continue
-		}
-		one, err := s.sessionsOn(ctx, c)
+		one, err := s.sessionsOn(ctx, c, slices.Contains(shared, c.ID))
 		if err != nil {
 			return nil, err
 		}
@@ -125,7 +132,11 @@ func (s *Service) ComputerSessions(ctx context.Context, userID, computerID strin
 	if err != nil {
 		return ComputerSessions{}, err
 	}
-	one, err := s.sessionsOn(ctx, *c)
+	shared, err := s.sharedOnes(ctx, *c)
+	if err != nil {
+		return ComputerSessions{}, err
+	}
+	one, err := s.sessionsOn(ctx, *c, len(shared) > 0)
 	lister, ok := s.harnesses[c.Kind].(harness.SessionLister)
 	if err != nil || one.Unread == "" || !ok {
 		return one, err
@@ -142,12 +153,25 @@ func (s *Service) ComputerSessions(ctx context.Context, userID, computerID strin
 		return one, nil
 	}
 	one.Unread = ""
-	one.Sessions, err = s.liveSessions(ctx, *c, slices.DeleteFunc(all, func(u harness.SessionUpdate) bool { return !isLive(u) }))
+	one.Sessions, err = s.liveSessions(ctx, *c, len(shared) > 0, slices.DeleteFunc(all, func(u harness.SessionUpdate) bool { return !isLive(u) }))
 	return one, err
 }
 
+// sharedOnes are the ids of the computers among cs whose owner lets anyone else use them, in one read.
+func (s *Service) sharedOnes(ctx context.Context, cs ...Computer) ([]string, error) {
+	computerIDs := make([]string, 0, len(cs))
+	for _, c := range cs {
+		computerIDs = append(computerIDs, c.ID)
+	}
+	shared, err := s.repo.SharedWithAnyone(ctx, computerIDs)
+	if err != nil {
+		return nil, fmt.Errorf("read which computers are shared: %w", err)
+	}
+	return shared, nil
+}
+
 // sessionsOn reads c's sessions from what its held connection reported.
-func (s *Service) sessionsOn(ctx context.Context, c Computer) (ComputerSessions, error) {
+func (s *Service) sessionsOn(ctx context.Context, c Computer, shared bool) (ComputerSessions, error) {
 	out := ComputerSessions{ComputerID: c.ID, Name: c.Name, Sessions: []LiveSession{}}
 	if _, ok := s.harnesses[c.Kind].(harness.SessionWatcher); !ok {
 		out.Unread = "Update T3 Code on " + c.Name + " to see its sessions"
@@ -168,17 +192,13 @@ func (s *Service) sessionsOn(ctx context.Context, c Computer) (ComputerSessions,
 		return out, nil
 	}
 	var err error
-	out.Sessions, err = s.liveSessions(ctx, c, rows)
+	out.Sessions, err = s.liveSessions(ctx, c, shared, rows)
 	return out, err
 }
 
 // liveSessions is rows as c's owner reads them, longest under way first. One that may be somebody else's is left out unless
 // a run of the owner's is at the root of its line: its title may name what they can open and the owner cannot.
-func (s *Service) liveSessions(ctx context.Context, c Computer, rows []harness.SessionUpdate) ([]LiveSession, error) {
-	shared, err := s.repo.SharedWithAnyone(ctx, c.ID)
-	if err != nil {
-		return nil, fmt.Errorf("read who %s is shared with: %w", c.Name, err)
-	}
+func (s *Service) liveSessions(ctx context.Context, c Computer, shared bool, rows []harness.SessionUpdate) ([]LiveSession, error) {
 	// Nothing on a thread an agent opened by itself says whose agent it was.
 	doubtful := func(u harness.SessionUpdate) bool { return u.Row.OwnToken || shared && u.Row.ByAgent }
 	var asked []string
@@ -189,6 +209,7 @@ func (s *Service) liveSessions(ctx context.Context, c Computer, rows []harness.S
 	}
 	var own []string
 	if len(asked) > 0 {
+		var err error
 		if own, err = s.repo.OwnSessions(ctx, c.ID, c.UserID, asked); err != nil {
 			return nil, fmt.Errorf("read whose sessions run on %s: %w", c.Name, err)
 		}

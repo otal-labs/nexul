@@ -22,6 +22,16 @@ import (
 // gateRoles is the workspace's roles by id: a name, then its holders.
 type gateRoles map[string][]string
 
+func (g gateRoles) RoleNames(ctx context.Context, workspaceID string, roleIDs []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range roleIDs {
+		if name, _, err := g.RoleOf(ctx, workspaceID, id); err == nil && name != "" {
+			out[id] = name
+		}
+	}
+	return out, nil
+}
+
 func (g gateRoles) RoleOf(_ context.Context, _, roleID string) (string, []string, error) {
 	r := g[roleID]
 	if len(r) == 0 {

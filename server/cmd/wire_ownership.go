@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/deploy"
@@ -97,6 +99,40 @@ func (p ownershipPeople) Rota(ctx context.Context, projectID, roleID string) (st
 		}
 	}
 	return role.Name, people, nil
+}
+
+// Rotas reads the rotations' people in one read, and what each may open in one per person, however many projects.
+func (p ownershipPeople) Rotas(ctx context.Context, workspaceID string, rotations []deploy.Rotation) (map[string][]deploy.RotaPerson, error) {
+	roleIDs := make([]string, 0, len(rotations))
+	for _, r := range rotations {
+		roleIDs = append(roleIDs, r.RoleID)
+	}
+	holders, err := p.roles.HoldersOf(ctx, workspaceID, roleIDs)
+	if err != nil {
+		return nil, err
+	}
+	ctx = access.WithMemo(ctx, p.access.NewMemo())
+	opens, reads := map[string][]string{}, map[string][]string{}
+	for _, h := range slices.Concat(slices.Collect(maps.Values(holders))...) {
+		if _, known := opens[h.UserID]; known {
+			continue
+		}
+		if opens[h.UserID], err = p.access.ProjectsWith(ctx, h.UserID, workspaceID, permissions.Member); err != nil {
+			return nil, err
+		}
+		if reads[h.UserID], err = p.access.ProjectsWith(ctx, h.UserID, workspaceID, permissions.StacksRead); err != nil {
+			return nil, err
+		}
+	}
+	out := make(map[string][]deploy.RotaPerson, len(rotations))
+	for _, r := range rotations {
+		for _, h := range holders[r.RoleID] {
+			if slices.Contains(opens[h.UserID], r.ProjectID) {
+				out[r.ProjectID] = append(out[r.ProjectID], deploy.RotaPerson{Login: h.Login, Reads: slices.Contains(reads[h.UserID], r.ProjectID)})
+			}
+		}
+	}
+	return out, nil
 }
 
 func (p ownershipPeople) ReadsStack(ctx context.Context, userID, projectID, stackID string) bool {

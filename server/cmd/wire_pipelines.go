@@ -27,3 +27,7 @@ func (g gateRoles) RoleOf(ctx context.Context, workspaceID, roleID string) (stri
 	holders, err := g.roles.Holders(ctx, roleID)
 	return role.Name, holders, err
 }
+
+func (g gateRoles) RoleNames(ctx context.Context, workspaceID string, roleIDs []string) (map[string]string, error) {
+	return g.roles.Names(ctx, workspaceID, roleIDs)
+}

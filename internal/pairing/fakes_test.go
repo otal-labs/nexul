@@ -671,10 +671,13 @@ func (f *fakeRepo) OwnSessions(_ context.Context, _, userID string, sessionIDs [
 	return slices.DeleteFunc(slices.Clone(sessionIDs), func(id string) bool { return f.sessionStarters[id] != userID }), nil
 }
 
-func (f *fakeRepo) SharedWithAnyone(context.Context, string) (bool, error) {
+func (f *fakeRepo) SharedWithAnyone(_ context.Context, computerIDs []string) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.sharedWithAnyone, nil
+	if !f.sharedWithAnyone {
+		return nil, nil
+	}
+	return computerIDs, nil
 }
 
 func (f *fakeRepo) ListOrderShares(_ context.Context, userID string) ([]OrderShare, error) {

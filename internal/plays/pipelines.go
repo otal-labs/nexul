@@ -87,6 +87,8 @@ type PipelineRunRepo interface {
 type RoleReader interface {
 	// RoleOf is the name of a role of workspaceID and the user ids of its holders; an empty name for any other role.
 	RoleOf(ctx context.Context, workspaceID, roleID string) (name string, holders []string, err error)
+	// RoleNames names the roles of workspaceID among roleIDs, by id, in one read.
+	RoleNames(ctx context.Context, workspaceID string, roleIDs []string) (map[string]string, error)
 }
 
 // PipelineInput is a pipeline as a person or an agent saves it.
@@ -126,44 +128,46 @@ func (r *Runner) Pipelines(ctx context.Context, workspaceID string) ([]*Pipeline
 	for _, p := range plays {
 		labels[p.ID] = p.Label
 	}
+	steps := make([][]PipelineStep, 0, len(list))
 	for _, p := range list {
 		for i := range p.Steps {
 			if p.Steps[i].Kind == PipelinePlay {
 				p.Steps[i].Name = labels[p.Steps[i].PlayID]
 			}
 		}
-		if err := r.showSteps(ctx, workspaceID, "", p.Steps); err != nil {
-			return nil, err
-		}
+		steps = append(steps, p.Steps)
 	}
-	return list, nil
+	return list, r.showSteps(ctx, workspaceID, "", steps...)
 }
 
-// showSteps names each gate's role, and blanks the plays the caller can't see unless the run is their own.
-func (r *Runner) showSteps(ctx context.Context, workspaceID, personID string, steps []PipelineStep) error {
-	var playIDs []string
-	for i := range steps {
-		if steps[i].Kind == PipelinePlay {
-			playIDs = append(playIDs, steps[i].PlayID)
-			continue
+// showSteps names each gate's role, and blanks the plays the caller can't see unless the run is their own. It reads the
+// roles once and the plays' rules once, however many lists of steps it is given.
+func (r *Runner) showSteps(ctx context.Context, workspaceID, personID string, lists ...[]PipelineStep) error {
+	var playIDs, roleIDs []string
+	for _, step := range slices.Concat(lists...) {
+		if step.PlayID != "" {
+			playIDs = append(playIDs, step.PlayID)
 		}
-		if steps[i].RoleID == "" {
-			continue
+		if step.RoleID != "" {
+			roleIDs = append(roleIDs, step.RoleID)
 		}
-		name, _, err := r.roles.RoleOf(ctx, workspaceID, steps[i].RoleID)
-		if err != nil {
-			return fmt.Errorf("read the role of gate %s: %w", steps[i].Name, err)
-		}
-		steps[i].Role = name
+	}
+	names, err := r.roles.RoleNames(ctx, workspaceID, roleIDs)
+	if err != nil {
+		return fmt.Errorf("read the roles of the gates: %w", err)
 	}
 	actor := actorID(ctx)
-	if personID != "" && personID == actor {
-		return nil
+	own := personID != "" && personID == actor
+	sees := map[string]bool{}
+	if !own {
+		sees = r.perm.PlaysWith(ctx, actor, workspaceID, permissions.PlaysRead, playIDs)
 	}
-	sees := r.perm.PlaysWith(ctx, actor, workspaceID, permissions.PlaysRead, playIDs)
-	for i := range steps {
-		if steps[i].Kind == PipelinePlay && !sees[steps[i].PlayID] {
-			steps[i].Name = ""
+	for _, steps := range lists {
+		for i := range steps {
+			steps[i].Role = names[steps[i].RoleID]
+			if steps[i].Kind == PipelinePlay && !own && !sees[steps[i].PlayID] {
+				steps[i].Name = ""
+			}
 		}
 	}
 	return nil

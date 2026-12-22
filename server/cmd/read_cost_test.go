@@ -219,6 +219,7 @@ func costedServer(t *testing.T) *costed {
 	g := newTableGrower(t, p.f.db, map[string]string{"workspace_id": own["workspaces"], "project_id": own["projects"], "user_id": uOwner, "author_id": uOwner,
 		"created_by": uOwner, "owner_id": uOwner, "ticket_id": own["tickets"], "doc_id": own["docs"], "stack_id": own["stacks"],
 		"conversation_id": own["conversations"], "machine_id": own["machines"], "machine": own["machines"], "play_id": play}, uOwner, uReader)
+	own["now"] = time.Now().UTC().Format(time.RFC3339)
 	own["month_ago"], own["month_ahead"] = time.Now().UTC().AddDate(0, -1, 0).Format(time.RFC3339), time.Now().UTC().AddDate(0, 1, 0).Format(time.RFC3339)
 	g.keys = own
 	// Some routes answer only a browser's session.
@@ -375,6 +376,7 @@ var toolArgs = map[string]string{
 	"stack_get":                 `{"id":"{stacks}"}`,
 	"template_get":              `{"scope":"instance","kind":"ticket_body","key":"bug"}`,
 	"ticket_get":                `{"id":"{tickets}"}`,
+	"pipeline_list:ticket":      `{"ticket_id":"{tickets}"}`,
 	"trail_list":                `{"target_type":"ticket","target_id":"{tickets}"}`,
 	"automation_list":           `{"workspace_id":"workspace-default"}`,
 	"skill_get":                 `{"name":"nexul-memory"}`,
@@ -407,6 +409,7 @@ var routeArgs = map[string]string{
 	"/api/permissions/explain":                       "?resource_type=project&resource_id=project-general",
 	"/api/plays/goals/{goalID}":                      "/api/plays/goals/{tickets}",
 	"/api/plays/latest-choices":                      "?play_id={plays}&project_id=project-general",
+	"/api/plays/pipeline-runs":                       "?ticket_id={tickets}",
 	"/api/plays/queue":                               "?target_type=ticket&target_id={tickets}",
 	"/api/plays/runs":                                "?target_type=ticket&target_id={tickets}",
 	"/api/plays/runs/active":                         "?target_type=ticket&project_id=project-general",
@@ -425,6 +428,7 @@ var routeArgs = map[string]string{
 	"/api/tickets/lanes":                             "?lane=needs_you&workspace_id=workspace-default",
 	"/api/tickets/{id}/versions/{version}":           "/api/tickets/{id}/versions/1",
 	"/api/workspaces/{workspaceID}/meetings":         "?from={month_ago}&to={month_ahead}",
+	"/api/workspaces/{workspaceID}/on-call":          "?from={now}&to={month_ahead}",
 	"/api/workspaces/{workspaceID}/plays/applicable": "?type=ticket&project_id=project-general",
 	"/api/instance/logs":                             "?limit=100",
 }

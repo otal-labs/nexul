@@ -23,3 +23,13 @@ SELECT welcome_steps, is_owner_role FROM roles WHERE id IN (SELECT value FROM js
 
 -- name: ListRoleHolders :many
 SELECT DISTINCT user_id FROM member_roles WHERE role_id = ? ORDER BY user_id;
+
+-- name: ListHoldersOfRoles :many
+-- The active holders of each role named, in the order their accounts were made; a role of another workspace has none.
+SELECT DISTINCT mr.role_id, u.id AS user_id, u.login FROM member_roles mr
+JOIN roles r ON r.id = mr.role_id JOIN users u ON u.id = mr.user_id
+WHERE r.workspace_id = sqlc.arg(workspace_id) AND u.account_status = 'active' AND mr.role_id IN (SELECT value FROM json_each(sqlc.arg(role_ids)))
+ORDER BY mr.role_id, u.id;
+
+-- name: ListRoleNames :many
+SELECT id, name FROM roles WHERE workspace_id = sqlc.arg(workspace_id) AND id IN (SELECT value FROM json_each(sqlc.arg(role_ids)));

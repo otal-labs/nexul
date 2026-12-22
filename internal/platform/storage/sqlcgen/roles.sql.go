@@ -77,6 +77,48 @@ func (q *Queries) GetRole(ctx context.Context, id string) (Role, error) {
 	return i, err
 }
 
+const listHoldersOfRoles = `-- name: ListHoldersOfRoles :many
+SELECT DISTINCT mr.role_id, u.id AS user_id, u.login FROM member_roles mr
+JOIN roles r ON r.id = mr.role_id JOIN users u ON u.id = mr.user_id
+WHERE r.workspace_id = ?1 AND u.account_status = 'active' AND mr.role_id IN (SELECT value FROM json_each(?2))
+ORDER BY mr.role_id, u.id
+`
+
+type ListHoldersOfRolesParams struct {
+	WorkspaceID string
+	RoleIds     interface{}
+}
+
+type ListHoldersOfRolesRow struct {
+	RoleID string
+	UserID string
+	Login  string
+}
+
+// The active holders of each role named, in the order their accounts were made; a role of another workspace has none.
+func (q *Queries) ListHoldersOfRoles(ctx context.Context, arg ListHoldersOfRolesParams) ([]ListHoldersOfRolesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listHoldersOfRoles, arg.WorkspaceID, arg.RoleIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListHoldersOfRolesRow
+	for rows.Next() {
+		var i ListHoldersOfRolesRow
+		if err := rows.Scan(&i.RoleID, &i.UserID, &i.Login); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRoleHolders = `-- name: ListRoleHolders :many
 SELECT DISTINCT user_id FROM member_roles WHERE role_id = ? ORDER BY user_id
 `
@@ -94,6 +136,43 @@ func (q *Queries) ListRoleHolders(ctx context.Context, roleID string) ([]string,
 			return nil, err
 		}
 		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRoleNames = `-- name: ListRoleNames :many
+SELECT id, name FROM roles WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))
+`
+
+type ListRoleNamesParams struct {
+	WorkspaceID string
+	RoleIds     interface{}
+}
+
+type ListRoleNamesRow struct {
+	ID   string
+	Name string
+}
+
+func (q *Queries) ListRoleNames(ctx context.Context, arg ListRoleNamesParams) ([]ListRoleNamesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listRoleNames, arg.WorkspaceID, arg.RoleIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRoleNamesRow
+	for rows.Next() {
+		var i ListRoleNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

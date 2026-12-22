@@ -49,6 +49,12 @@ type OnCall struct {
 	Until time.Time `json:"until,omitzero"`
 }
 
+// RotaPerson is a holder of a rotation's role who may open its project; Reads is whether they may open its stacks too.
+type RotaPerson struct {
+	Login string
+	Reads bool
+}
+
 // OnCallShift is one person's week on a project's rotation, worked out from who holds the role now.
 type OnCallShift struct {
 	ProjectID string    `json:"project_id"`
@@ -135,27 +141,25 @@ func (s *Service) OnCallShifts(ctx context.Context, workspaceID string, from, to
 	if err != nil {
 		return nil, err
 	}
+	reads, err := s.listScope(ctx, workspaceID, permissions.StacksRead, false)
+	if err != nil {
+		return nil, err
+	}
+	rotations = slices.DeleteFunc(rotations, func(r Rotation) bool { return !reads.All && !slices.Contains(reads.ProjectIDs, r.ProjectID) })
+	if len(rotations) == 0 {
+		return out, nil
+	}
+	rotas, err := s.people.Rotas(ctx, workspaceID, rotations)
+	if err != nil {
+		return nil, fmt.Errorf("read who is on the rotations of workspace %s: %w", workspaceID, err)
+	}
+	first := turnStart(s.now().UTC())
+	if later := turnStart(from.UTC()); later.After(first) {
+		first = later
+	}
 	for _, r := range rotations {
-		can, err := allowed(s.requireIn(ctx, r.ProjectID, permissions.StacksRead))
-		if err != nil {
-			return nil, err
-		}
-		if !can {
-			continue
-		}
-		_, people, err := s.people.Rota(ctx, r.ProjectID, r.RoleID)
-		if err != nil {
-			return nil, fmt.Errorf("read the rota of role %s: %w", r.RoleID, err)
-		}
-		week := turnStart(s.now().UTC())
-		if later := turnStart(from.UTC()); later.After(week) {
-			week = later
-		}
-		for ; week.Before(to); week = week.Add(rotaTurn) {
-			_, login, err := s.onCallFor(ctx, r.ProjectID, "", people, week)
-			if err != nil {
-				return nil, err
-			}
+		for week := first; week.Before(to); week = week.Add(rotaTurn) {
+			login := turnOf(rotas[r.ProjectID], week)
 			if login == "" {
 				break
 			}
@@ -163,6 +167,17 @@ func (s *Service) OnCallShifts(ctx context.Context, workspaceID string, from, to
 		}
 	}
 	return out, nil
+}
+
+// turnOf is onCallFor over people already read: someone who can't open the stacks keeps their place and is passed over.
+func turnOf(people []RotaPerson, at time.Time) string {
+	turn := int(at.Sub(firstMonday) / rotaTurn)
+	for i := range people {
+		if p := people[(turn+i)%len(people)]; p.Reads {
+			return p.Login
+		}
+	}
+	return ""
 }
 
 // turnStart is the start of the turn at falls in.
