@@ -26,3 +26,10 @@ export const useSessionStore = create<SessionStore>()(
     },
   ),
 );
+
+// Tabs share the stored session but each holds its own copy, so another tab may have signed in as someone else since.
+export const signedInElsewhere = (): boolean => {
+  const stored = useSessionStore.persist.getOptions().storage?.getItem("session");
+  if (!stored || "then" in stored) return false;
+  return stored.state.token !== null && stored.state.token !== useSessionStore.getState().token;
+};

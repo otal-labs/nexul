@@ -77,7 +77,7 @@ describe("api client interceptors", () => {
       value: { pathname: "/", assign: assignMock },
     });
     const error = { response: { status: 401, data: { message: "unauthorized", code: "unauthorized" } }, message: "401" };
-    await expect(api.get("/api/dns/zones", { adapter: async () => Promise.reject(error) })).rejects.toMatchObject({
+    await expect(api.get("/api/dns/zones", { adapter: async (config) => Promise.reject({ ...error, config }) })).rejects.toMatchObject({
       message: "401",
     });
     expect(useSetupPassStore.getState().token).toBeNull();
@@ -141,7 +141,7 @@ describe("api client interceptors", () => {
       message: "Request failed",
     };
     await expect(
-      api.get("/ping", { adapter: async () => Promise.reject(error) }),
+      api.get("/ping", { adapter: async (config) => Promise.reject({ ...error, config }) }),
     ).rejects.toMatchObject({ message: "Request failed" });
     expect(useSessionStore.getState().isLoggedIn).toBe(false);
     expect(useWorkspaceStore.getState()).toMatchObject({ selectedWorkspaceId: "", selectedWorkspaceSlug: "" });
@@ -160,9 +160,53 @@ describe("api client interceptors", () => {
       message: "Request failed",
     };
     await expect(
-      api.get("/ping", { adapter: async () => Promise.reject(error) }),
+      api.get("/ping", { adapter: async (config) => Promise.reject({ ...error, config }) }),
     ).rejects.toMatchObject({ message: "Request failed" });
     expect(assignMock).not.toHaveBeenCalled();
+  });
+
+  // Resolves once the request is out, carrying the session of that moment, with the server's refusal still to come.
+  const sentToBeRefused = () =>
+    new Promise<() => Promise<unknown>>((sent) => {
+      const answer = api
+        .get("/ping", {
+          adapter: (config) =>
+            new Promise((_, reject) => {
+              sent(() => {
+                reject({ response: { status: 401, data: { message: "unauthorized", code: "unauthorized" } }, message: "401", config });
+                return answer;
+              });
+            }),
+        })
+        .catch(() => undefined);
+    });
+
+  it("ignores a 401 that answers for the last account's session after the next one signed in", async () => {
+    const assignMock = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { pathname: "/", assign: assignMock } });
+    useSessionStore.getState().login("tok-alice");
+    const refuseNow = await sentToBeRefused();
+    useSessionStore.getState().logout();
+    useSessionStore.getState().login("tok-bob");
+    await refuseNow();
+    expect(useSessionStore.getState().token).toBe("tok-bob");
+    expect(assignMock).not.toHaveBeenCalled();
+  });
+
+  it("a 401 in a tab left on an old session keeps what the account signed in from another tab stored, and opens the app as them", async () => {
+    const assignMock = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { pathname: "/acme/board", assign: assignMock } });
+    useSessionStore.getState().login("tok-alice");
+    useWorkspaceStore.getState().selectWorkspace("ws-1", "acme");
+    const session = JSON.stringify({ state: { token: "tok-bob", isLoggedIn: true }, version: 0 });
+    const pins = JSON.stringify({ state: { pinned: { "ws-2": ["doc-9"] } }, version: 0 });
+    localStorage.setItem("session", session);
+    localStorage.setItem("doc-pins", pins);
+    const refuseNow = await sentToBeRefused();
+    await refuseNow();
+    expect(useSessionStore.getState().token).toBeNull();
+    expect({ session: localStorage.getItem("session"), pins: localStorage.getItem("doc-pins") }).toEqual({ session, pins });
+    expect(assignMock).toHaveBeenCalledWith("/");
   });
 
   it("does not log out on non-401 errors", async () => {
@@ -172,7 +216,7 @@ describe("api client interceptors", () => {
       message: "Request failed",
     };
     await expect(
-      api.get("/ping", { adapter: async () => Promise.reject(error) }),
+      api.get("/ping", { adapter: async (config) => Promise.reject({ ...error, config }) }),
     ).rejects.toMatchObject({ message: "Request failed" });
     expect(useSessionStore.getState().isLoggedIn).toBe(true);
   });
@@ -193,8 +237,8 @@ const sentHeaders = async () => {
 
 const refuse = (status: number, headers: Record<string, string>) =>
   api.get("/ping", {
-    adapter: async () =>
-      Promise.reject({ response: { status, headers, data: { message: "Nova now holds permissions you don't", code: "FORBIDDEN" } }, message: "Request failed" }),
+    adapter: async (config) =>
+      Promise.reject({ config, response: { status, headers, data: { message: "Nova now holds permissions you don't", code: "FORBIDDEN" } }, message: "Request failed" }),
   });
 
 describe("api client while viewing as another member", () => {
@@ -220,6 +264,13 @@ describe("api client while viewing as another member", () => {
     expect(useViewAsStore.getState().target).toBeNull();
     expect(useSessionStore.getState().isLoggedIn).toBe(true);
     expect(toast.error).toHaveBeenCalledWith("Stopped viewing as Alice: Nova now holds permissions you don't");
+  });
+
+  it("an expired session ends the view, so the next sign-in in the tab starts as itself", async () => {
+    useViewAsStore.getState().start(alice);
+    await expect(refuse(401, {})).rejects.toBeDefined();
+    expect(useViewAsStore.getState().target).toBeNull();
+    expect(sessionStorage.getItem("view-as")).not.toContain("u-alice");
   });
 
   it("keeps the view on an ordinary 403, such as a write the view turns away", async () => {
