@@ -188,14 +188,27 @@ const daysPhrase = (dow: string): string => {
   return names.length === 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 };
 
-// The cron in plain words for the common shapes, "Every day at 23:00, London"; anything else reads as a custom schedule.
+// "*/15" as its number when it divides the hour or day evenly, so every gap is the same; 0 for anything else.
+const evenStep = (field: string, of: number): number => {
+  const every = Number(/^\*\/(\d{1,2})$/.exec(field)?.[1] ?? 0);
+  return every > 1 && every < of && of % every === 0 ? every : 0;
+};
+
+// The cron in plain words for the common shapes, "Every day at 23:00, London"; anything else reads as a custom schedule,
+// and a time no clock shows as nothing.
 export const describeSchedule = (cron: string, zone: string): string => {
   const fields = cron.trim().split(/\s+/);
   if (fields.length !== 5) return "";
   const [minute = "", hour = "", dom = "", month = "", dow = ""] = fields;
   const place = zoneName(zone || "UTC");
+  if ((isNumber(minute) && Number(minute) > 59) || (isNumber(hour) && Number(hour) > 23)) return "";
+  const daily = dom === "*" && month === "*" && dow === "*";
+  const minutes = evenStep(minute, 60);
+  if (daily && hour === "*" && minutes) return `Every ${minutes} minutes, ${place}`;
   if (!isNumber(minute) || month !== "*") return `A custom schedule, ${place}`;
-  if (hour === "*" && dom === "*" && dow === "*") return `Every hour at :${twoDigits(minute)}, ${place}`;
+  const hours = evenStep(hour, 24);
+  if (daily && hours) return `Every ${hours} hours from 00:${twoDigits(minute)}, ${place}`;
+  if (hour === "*" && daily) return `Every hour at :${twoDigits(minute)}, ${place}`;
   if (!isNumber(hour)) return `A custom schedule, ${place}`;
   const time = `${twoDigits(hour)}:${twoDigits(minute)}`;
   if (isNumber(dom) && dow === "*") return `On day ${dom} of each month at ${time}, ${place}`;
