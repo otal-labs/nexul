@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { applyReaction, conversationLabel, dropUnsent, externalAuthor, isContinuation, mayOfferPages, splitHtmlPages, splitMessageBody, upsertMessage, type ChatMessage, type Conversation } from "@nexul/client-core/chat";
 import { unknownPerson, type Person } from "@nexul/client-core/person";
+import mirrored from "@nexul/client-core/testdata/mirrored.json";
 
 // Read from disk with the compiler's file system, as routePermissions.test.ts does: vitest runs from web/.
 const fences = ts.sys.readDirectory(ts.sys.resolvePath(`${ts.sys.getCurrentDirectory()}/../client-core/testdata/fences`), [".md"]);
@@ -279,6 +280,11 @@ describe("upsertMessage", () => {
 });
 
 describe("mayOfferPages", () => {
+  it.each(mirrored.messageAuthors)("runs a page from a $author_kind message via '$via' only when the server calls it a member's or the Agent's", ({ author_kind, via, stranger }) => {
+    const member = author_kind === "user" || author_kind === "agent";
+    expect(mayOfferPages({ author_kind: author_kind as ChatMessage["author_kind"], via })).toBe(member && !stranger);
+  });
+
   it.each([
     ["user", "", true],
     ["user", "T3", true],

@@ -206,9 +206,10 @@ var simStrangerOps = []simOpDef{
 	}},
 }
 
-// strangerWrote reports whether t must read as a stranger's: its own text is, or that of a ticket merged into it.
+// strangerWrote reports whether t must read as a stranger's: its own text is, or that of a ticket merged into it,
+// directly or through another.
 func (m *simModel) strangerWrote(t *simTicket) bool {
-	return t.stranger || slices.ContainsFunc(t.mergedFrom, func(from *simTicket) bool { return from.stranger })
+	return t.stranger || slices.ContainsFunc(t.mergedFrom, m.strangerWrote)
 }
 
 // strangerEver reports whether a stranger's text ever reached t, which is all that lets it read as a stranger's.

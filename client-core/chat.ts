@@ -350,9 +350,12 @@ export const mapOutsideCode = (body: string, map: (text: string) => string): str
   return out.join("\n");
 };
 
+// How a message arrives that no member wrote, whoever it is posted as: the server's fence.StrangerMessage, held to it by testdata/mirrored.json.
+const strangerVias = new Set(["email", "ask", "ask_reply"]);
+
 // Whose fences may run as pages: a member's own post (typed, by token or relayed) and the Agent's reply, never mail, a bot or a stranger, such as one agent's ask of another or its reply (ADR 0302).
 export const mayOfferPages = (message: Pick<ChatMessage, "author_kind" | "via">): boolean =>
-  (message.author_kind === "agent" && message.via !== "ask" && message.via !== "ask_reply") || (message.author_kind === "user" && message.via !== "email");
+  (message.author_kind === "agent" || message.author_kind === "user") && !strangerVias.has(message.via ?? "");
 
 export type HtmlPagePart = { kind: "text"; text: string } | { kind: "page"; code: string };
 
