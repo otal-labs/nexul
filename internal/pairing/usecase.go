@@ -272,7 +272,7 @@ func (s *Service) PairComputer(ctx context.Context, userID, computerID string) (
 	return paired, nil
 }
 
-// pair exchanges the secret at serverURL and saves base with the new session; base keeps its id and setup.
+// pair exchanges the secret at serverURL and saves the new session on base's row, which may be renamed or removed meanwhile.
 func (s *Service) pair(ctx context.Context, base Computer, serverURL, secret string) (*Computer, error) {
 	client, ok := s.harnesses[base.Kind]
 	if !ok {
@@ -297,7 +297,7 @@ func (s *Service) pair(ctx context.Context, base Computer, serverURL, secret str
 	if result.Kind != "" {
 		kind = result.Kind
 	}
-	if base.ID != "" && kindStep(kind) < kindStep(base.Kind) {
+	if kindStep(kind) < kindStep(base.Kind) {
 		return nil, fmt.Errorf("%w: %s already moved forward to a newer harness protocol, and Nexul never moves a computer back", apperrs.ErrConflict, name)
 	}
 	encrypted, err := crypto.Encrypt(s.key, []byte(result.BearerToken))
@@ -307,16 +307,11 @@ func (s *Service) pair(ctx context.Context, base Computer, serverURL, secret str
 	now := s.now().UTC()
 	computer := base
 	computer.Kind = kind
-	computer.Name = name
 	computer.ServerURL = serverURL
 	computer.BearerToken = encrypted
 	computer.TokenExpiresAt = now.Add(result.ExpiresIn)
 	computer.HarnessVersion = result.Version
 	computer.UpdatedAt = now
-	if computer.ID == "" {
-		computer.ID = ids.New()
-		computer.CreatedAt = now
-	}
 	evts := []eventbus.OutboxEvent{{ID: ids.New(), Topic: TopicComputerPaired, Payload: ComputerPairedEvent{
 		ComputerID: computer.ID, UserID: computer.UserID, ServerURL: serverURL, HarnessVersion: result.Version, TokenExpiresAt: computer.TokenExpiresAt, MembersOnly: true,
 	}}}
@@ -326,12 +321,16 @@ func (s *Service) pair(ctx context.Context, base Computer, serverURL, secret str
 			ComputerID: computer.ID, UserID: computer.UserID, FromKind: base.Kind, ToKind: kind, HarnessVersion: result.Version, MembersOnly: true,
 		}})
 	}
-	if err := s.repo.SaveComputer(ctx, computer, evts...); err != nil {
-		return nil, fmt.Errorf("save computer: %w", err)
+	if err := s.repo.SaveSession(ctx, computer, evts...); err != nil {
+		return nil, fmt.Errorf("save the session of computer %s: %w", computer.ID, err)
 	}
 	s.notifyComputersChanged(computer.UserID)
-	computer.BearerToken = ""
-	return &computer, nil
+	paired, err := s.ownComputer(ctx, computer.UserID, computer.ID)
+	if err != nil {
+		return nil, err
+	}
+	paired.BearerToken = ""
+	return paired, nil
 }
 
 // pairFailure keeps a harness's own protocol message, else says whether T3 Code was unreachable or refused the token.

@@ -82,7 +82,7 @@ func TestIntegration_DraftingRunThroughTheWiredSeams(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, srcs, plays.InterviewSource{ID: projectSrc, Kind: plays.SourceKindProject, Ref: "p-standards", Label: "Standards", Stance: plays.StanceFollow})
 	now := time.Now().UTC()
-	require.NoError(t, f.store.Pairing.SaveComputer(ctx, pairing.Computer{ID: "c-1", UserID: uOwner, Kind: harness.KindT3Code, Name: "Laptop", CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, f.store.Pairing.CreateComputer(ctx, pairing.Computer{ID: "c-1", UserID: uOwner, Kind: harness.KindT3Code, Name: "Laptop", CreatedAt: now, UpdatedAt: now}))
 	require.NoError(t, f.store.Pairing.SaveCheckout(ctx, uOwner, "p-standards", pairing.Checkout{ComputerID: "c-1", HarnessProjectID: "t3-standards"}))
 	t3Project, err := playsCheckouts{svc: f.svc.pairingSvc}.CheckoutOn(owner, uOwner, "p-standards", "c-1")
 	require.NoError(t, err)

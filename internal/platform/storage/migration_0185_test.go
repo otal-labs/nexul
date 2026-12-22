@@ -48,8 +48,8 @@ func TestPairingRepo_AutoPlaysOffAndUnfinishedRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	blank := newTestComputer("c2", "u1", "")
 	blank.BearerToken, blank.TokenExpiresAt = "", time.Time{}
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("c1", "u1", "home")))
-	require.NoError(t, s.Pairing.SaveComputer(ctx, blank))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("c1", "u1", "home")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, blank))
 
 	require.NoError(t, s.Pairing.SetComputerAutoPlaysOff(ctx, "u1", "c1", true, time.Now()))
 	require.ErrorIs(t, s.Pairing.SetComputerAutoPlaysOff(ctx, "u2", "c1", false, time.Now()), apperrs.ErrNotFound)

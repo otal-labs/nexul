@@ -85,7 +85,7 @@ func tunnelComputer(t *testing.T, svc *Service) string {
 		CreatedAt: now, UpdatedAt: now,
 		Tunnel: &ComputerTunnel{TunnelID: "tun-1", Hostname: "laptop-ab12cd34.example.com", ZoneID: "z1", RecordID: "rec-1", AccessAppID: "app-1"},
 	}
-	require.NoError(t, svc.repo.SaveComputer(t.Context(), c))
+	require.NoError(t, svc.repo.CreateComputer(t.Context(), c))
 	return c.ID
 }
 

@@ -29,7 +29,7 @@ type PairingRepo struct {
 	*ShellJobsRepo
 }
 
-func (r *PairingRepo) SaveComputer(ctx context.Context, c pairing.Computer, evts ...eventbus.OutboxEvent) error {
+func (r *PairingRepo) CreateComputer(ctx context.Context, c pairing.Computer, evts ...eventbus.OutboxEvent) error {
 	var t pairing.ComputerTunnel
 	if c.Tunnel != nil {
 		t = *c.Tunnel
@@ -40,7 +40,7 @@ func (r *PairingRepo) SaveComputer(ctx context.Context, c pairing.Computer, evts
 		if err != nil {
 			return fmt.Errorf("place computer %s: %w", c.ID, err)
 		}
-		err = q.SavePairingComputer(ctx, sqlcgen.SavePairingComputerParams{
+		err = q.CreatePairingComputer(ctx, sqlcgen.CreatePairingComputerParams{
 			ID: c.ID, UserID: c.UserID, Kind: string(c.Kind), Name: c.Name, ServerUrl: c.ServerURL, BearerToken: c.BearerToken,
 			TokenExpiresAt: secondsOrZero(c.TokenExpiresAt), HarnessVersion: c.HarnessVersion,
 			CreatedAt: c.CreatedAt.Unix(), UpdatedAt: c.UpdatedAt.Unix(),
@@ -48,7 +48,48 @@ func (r *PairingRepo) SaveComputer(ctx context.Context, c pairing.Computer, evts
 			TunnelAccessAppID: t.AccessAppID, Position: next,
 		})
 		if err != nil {
-			return fmt.Errorf("save computer %s: %w", c.ID, classifyWriteErr(err))
+			return fmt.Errorf("create computer %s: %w", c.ID, classifyWriteErr(err))
+		}
+		return insertOutboxRows(ctx, tx, evts)
+	})
+}
+
+func (r *PairingRepo) SaveSession(ctx context.Context, c pairing.Computer, evts ...eventbus.OutboxEvent) error {
+	return r.updateComputer(ctx, c.ID, func(q *sqlcgen.Queries) (int64, error) {
+		return q.SavePairingComputerSession(ctx, sqlcgen.SavePairingComputerSessionParams{
+			Kind: string(c.Kind), ServerUrl: c.ServerURL, BearerToken: c.BearerToken, TokenExpiresAt: secondsOrZero(c.TokenExpiresAt),
+			HarnessVersion: c.HarnessVersion, UpdatedAt: c.UpdatedAt.Unix(), ID: c.ID, UserID: c.UserID,
+		})
+	}, evts...)
+}
+
+func (r *PairingRepo) ForgetSession(ctx context.Context, userID, computerID string, at time.Time) error {
+	return r.updateComputer(ctx, computerID, func(q *sqlcgen.Queries) (int64, error) {
+		return q.ForgetPairingComputerSession(ctx, sqlcgen.ForgetPairingComputerSessionParams{UpdatedAt: at.Unix(), ID: computerID, UserID: userID})
+	})
+}
+
+func (r *PairingRepo) RenameComputer(ctx context.Context, userID, computerID, name string, at time.Time) error {
+	return r.updateComputer(ctx, computerID, func(q *sqlcgen.Queries) (int64, error) {
+		return q.RenamePairingComputer(ctx, sqlcgen.RenamePairingComputerParams{Name: name, UpdatedAt: at.Unix(), ID: computerID, UserID: userID})
+	})
+}
+
+func (r *PairingRepo) NameUnnamedComputer(ctx context.Context, userID, computerID, name string, at time.Time) error {
+	return r.updateComputer(ctx, computerID, func(q *sqlcgen.Queries) (int64, error) {
+		return q.NameUnnamedPairingComputer(ctx, sqlcgen.NameUnnamedPairingComputerParams{Name: name, UpdatedAt: at.Unix(), ID: computerID, UserID: userID})
+	})
+}
+
+// updateComputer runs one update of a computer's row with its events, or ErrNotFound when it matched none.
+func (r *PairingRepo) updateComputer(ctx context.Context, computerID string, update func(q *sqlcgen.Queries) (int64, error), evts ...eventbus.OutboxEvent) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := update(r.q.WithTx(tx))
+		if err != nil {
+			return fmt.Errorf("update computer %s: %w", computerID, classifyWriteErr(err))
+		}
+		if n == 0 {
+			return fmt.Errorf("update computer %s: %w", computerID, apperrs.ErrNotFound)
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})

@@ -82,7 +82,7 @@ func (w *simWorld) seedPlays() {
 	require.NoError(t, err)
 	for _, user := range []string{w.actors[0].actor.ID, w.actors[1].actor.ID, w.actors[2].actor.ID} {
 		id := "computer-" + user
-		require.NoError(t, w.store.Pairing.SaveComputer(ctx, pairing.Computer{ID: id, UserID: user, Name: "Laptop", Kind: harness.KindT3Code, ServerURL: "https://example.com",
+		require.NoError(t, w.store.Pairing.CreateComputer(ctx, pairing.Computer{ID: id, UserID: user, Name: "Laptop", Kind: harness.KindT3Code, ServerURL: "https://example.com",
 			BearerToken: sealed, TokenExpiresAt: now.Add(1000 * 24 * time.Hour), CreatedAt: now, UpdatedAt: now}))
 		require.NoError(t, w.store.Pairing.SetSetupConfirmedAt(ctx, user, id, &now, eventbus.OutboxEvent{ID: "sim-setup-" + user, Topic: "test.setup", Payload: map[string]string{"computer_id": id}}))
 		require.NoError(t, w.store.Pairing.SaveProviderSetup(ctx, id, pairing.ProviderSetup{Provider: "provider", ConfirmedAt: &now}, now,

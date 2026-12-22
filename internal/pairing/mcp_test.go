@@ -165,7 +165,7 @@ func TestComputerCreate_OnlyProposes(t *testing.T) {
 		return out.(*computerProposal).Next
 	}
 	assert.Contains(t, next(waiting.Computer.ID), "press Add this computer again")
-	require.NoError(t, repo.SaveComputer(t.Context(), Computer{ID: "c-tunnel", UserID: "u-alice", Kind: harness.KindT3Code, Name: "Old desk",
+	require.NoError(t, repo.CreateComputer(t.Context(), Computer{ID: "c-tunnel", UserID: "u-alice", Kind: harness.KindT3Code, Name: "Old desk",
 		ServerURL: "https://t3.example.com", CreatedAt: testNow, UpdatedAt: testNow}))
 	assert.Contains(t, next("c-tunnel"), "press Move", "a computer paired before the app moves")
 }

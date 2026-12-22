@@ -58,7 +58,7 @@ func saveComputer(t *testing.T, f permFixture, id string, tunnel bool, confirmed
 	if tunnel {
 		c.Tunnel = &pairing.ComputerTunnel{TunnelID: "tun-" + id, Hostname: id + ".example.com"}
 	}
-	require.NoError(t, f.store.Pairing.SaveComputer(ctx, c))
+	require.NoError(t, f.store.Pairing.CreateComputer(ctx, c))
 	if confirmed {
 		require.NoError(t, f.store.Pairing.SetSetupConfirmedAt(ctx, uLena, id, &now, eventbus.OutboxEvent{ID: "evt-" + id, Topic: pairing.TopicSetupConfirmed, Payload: map[string]string{}}))
 	}

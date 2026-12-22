@@ -28,7 +28,7 @@ func newSharingStore(t *testing.T) (*Store, *sql.DB) {
 	_, err := db.Exec(`INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ('ws-other', 'Other', 'other', 1, 1);
 INSERT INTO workspace_members (user_id, workspace_id, created_at) VALUES ('sam', 'workspace-default', 1), ('bob', 'workspace-default', 1), ('lena', 'ws-other', 1);`)
 	require.NoError(t, err)
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("laptop", "sam", "laptop")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("laptop", "sam", "laptop")))
 	require.NoError(t, s.Access.Set(ctx, "computer", "laptop", "bob", permissions.SetOf(permissions.ComputersSee, permissions.ComputersCommands), nil))
 	return s, db
 }
@@ -101,7 +101,7 @@ func TestPairingRepo_ListComputersFor_OwnThenShared(t *testing.T) {
 	t.Parallel()
 	s, db := newSharingStore(t)
 	ctx := context.Background()
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("desk", "bob", "desk")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("desk", "bob", "desk")))
 
 	got, err := s.Pairing.ListComputersFor(ctx, "bob")
 	require.NoError(t, err)
@@ -134,7 +134,7 @@ func TestPairingRepo_OrderShares_PlaceASharedComputerInTheOrderAndGoWithIt(t *te
 	t.Parallel()
 	s, db := newSharingStore(t)
 	ctx := context.Background()
-	require.NoError(t, s.Pairing.SaveComputer(ctx, newTestComputer("desk", "bob", "desk")))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, newTestComputer("desk", "bob", "desk")))
 
 	require.NoError(t, s.Pairing.AddOrderShare(ctx, "bob", "laptop", 1, time.Now()))
 	require.NoError(t, s.Pairing.AddOrderShare(ctx, "bob", "laptop", 7, time.Now()), "adding it twice keeps its place")

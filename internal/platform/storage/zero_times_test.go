@@ -26,7 +26,7 @@ func TestZeroTimes_StoreAsZeroAndReadBackZero(t *testing.T) {
 
 	unpaired := newTestComputer("c-1", "u-1", "desk")
 	unpaired.TokenExpiresAt = time.Time{}
-	require.NoError(t, s.Pairing.SaveComputer(ctx, unpaired))
+	require.NoError(t, s.Pairing.CreateComputer(ctx, unpaired))
 	computer, err := s.Pairing.GetComputer(ctx, "u-1", "c-1")
 	require.NoError(t, err)
 	assert.True(t, computer.TokenExpiresAt.IsZero())

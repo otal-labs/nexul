@@ -92,7 +92,7 @@ func (s *Service) AddComputer(own identity.OwnDevice, userID, name string) (*Com
 	now := s.now().UTC()
 	computer := Computer{ID: ids.New(), UserID: userID, Kind: harness.KindT3Code, Name: name, CreatedAt: now, UpdatedAt: now}
 	computer.Unfinished = computer.IsUnfinishedSetup()
-	if err := s.repo.SaveComputer(ctx, computer); err != nil {
+	if err := s.repo.CreateComputer(ctx, computer); err != nil {
 		return nil, fmt.Errorf("save computer: %w", err)
 	}
 	auditnote.Computer(ctx, computer.ID, userID)
@@ -149,7 +149,7 @@ func (s *Service) forgetRunnerSession(ctx context.Context, c *Computer) error {
 		return nil
 	}
 	c.BearerToken, c.TokenExpiresAt, c.UpdatedAt = "", time.Time{}, s.now().UTC()
-	if err := s.repo.SaveComputer(ctx, *c); err != nil {
+	if err := s.repo.ForgetSession(ctx, c.UserID, c.ID, c.UpdatedAt); err != nil {
 		return fmt.Errorf("forget the session of computer %s: %w", c.ID, err)
 	}
 	s.notifyComputersChanged(c.UserID)
@@ -166,8 +166,8 @@ func (s *Service) RenameComputer(ctx context.Context, userID, computerID, name s
 		return nil, &FieldError{Field: "name", Err: err}
 	}
 	computer.UpdatedAt = s.now().UTC()
-	if err := s.repo.SaveComputer(ctx, *computer); err != nil {
-		return nil, fmt.Errorf("save computer %s: %w", computer.ID, err)
+	if err := s.repo.RenameComputer(ctx, userID, computer.ID, computer.Name, computer.UpdatedAt); err != nil {
+		return nil, fmt.Errorf("rename computer %s: %w", computer.ID, err)
 	}
 	s.notifyComputersChanged(userID)
 	computer.BearerToken = ""
@@ -206,7 +206,12 @@ func (s *Service) nameFromHostname(ctx context.Context, c *Computer, hostname st
 	}
 	c.Name = hostname
 	c.UpdatedAt = s.now().UTC()
-	if err := s.repo.SaveComputer(ctx, *c); err != nil {
+	err := s.repo.NameUnnamedComputer(ctx, c.UserID, c.ID, c.Name, c.UpdatedAt)
+	// Its person named or removed it since it was read.
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("name computer %s: %w", c.ID, err)
 	}
 	s.notifyComputersChanged(c.UserID)
