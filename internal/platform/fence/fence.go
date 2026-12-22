@@ -71,6 +71,12 @@ func Submitted(key, title string) string {
 		"TICKET TITLE", "Its title", title)
 }
 
+// Reported says of a ticket error tracking opened what Mailed says of a mailed one (ADR 0226).
+func Reported(key, title string) string {
+	return stranger(key+" was filed from an error event sent to a stack's error tracking address, which a browser app's code shows to everyone",
+		"its title and body are", "TICKET TITLE", "Its title", title)
+}
+
 // MailedReply is a comment that arrived as a reply by email, said the way Mailed says a mailed ticket: the relay checks
 // no sender, so whoever holds the mail it answers may have written it.
 func MailedReply(text string) string {

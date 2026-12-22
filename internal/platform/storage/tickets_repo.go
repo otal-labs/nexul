@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/crashintake"
 	"github.com/otal-labs/nexul/internal/platform/colors"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
@@ -364,11 +365,14 @@ func (q *pageQuery) ready(all bool, readable string, ordered bool) {
 }
 
 // strangerBase is the one test that a stranger wrote a ticket's text: mailed in, sent through an intake form, promoted from a
-// feedback board, brought in by an import or a GitHub issue sync, or filed from a chat message no person wrote (ADR 0253,
-// ADR 0262, ADR 0287, ADR 0300). A message's half is fence.StrangerMessage's: a reply by email and an agent's ask carry a
+// feedback board, brought in by an import or a GitHub issue sync, opened by error tracking, or filed from a chat message no
+// person wrote (ADR 0226, ADR 0253, ADR 0262, ADR 0287, ADR 0300). Error tracking's is told by its reporter, since its group
+// is deleted after 30 days and the ticket stays. A message's half is fence.StrangerMessage's: a reply by email and an agent's ask carry a
 // member's name but not their words.
 func strangerBase(a string) string {
-	return `(` + a + `.reporter_kind IN ('email', 'form', 'public', 'import', 'github') OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = ` + a + `.id
+	return `(` + a + `.reporter_kind IN ('email', 'form', 'public', 'import', 'github')
+		OR (` + a + `.reporter_kind = 'automation' AND ` + a + `.reporter_automation_id = '' AND ` + a + `.reporter_automation_name = '` + crashintake.Reporter + `')
+		OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = ` + a + `.id
 		AND (m.author_kind <> 'user' OR m.via IN ('email', 'ask', 'ask_reply'))))`
 }
 

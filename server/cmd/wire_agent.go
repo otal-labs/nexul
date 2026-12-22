@@ -8,6 +8,7 @@ import (
 	"github.com/otal-labs/nexul/internal/agent"
 	"github.com/otal-labs/nexul/internal/attachments"
 	"github.com/otal-labs/nexul/internal/chat"
+	"github.com/otal-labs/nexul/internal/crashintake"
 	"github.com/otal-labs/nexul/internal/docs"
 	"github.com/otal-labs/nexul/internal/docs/richtext"
 	"github.com/otal-labs/nexul/internal/harness"
@@ -166,11 +167,12 @@ func (a agentTicketReader) Get(ctx context.Context, id string) (agent.Ticket, er
 	if err != nil {
 		return agent.Ticket{}, err
 	}
+	reported := t.Reporter == tickets.Reporter{Kind: tickets.ActorKindAutomation, AutomationName: crashintake.Reporter}
 	return agent.Ticket{ProjectID: t.ProjectID, Key: ticketKey(prefix, t.Number, t.ID), Title: t.ShownTitle(), Body: body, Done: done, Mailed: stranger,
 		Posted: stranger && t.Reporter.Kind != tickets.ReporterKindEmail && t.Reporter.Kind != tickets.ReporterKindPublic &&
 			t.Reporter.Kind != tickets.ReporterKindForm,
 		Requested: stranger && t.Reporter.Kind == tickets.ReporterKindPublic,
-		Submitted: t.Reporter.Kind == tickets.ReporterKindForm}, nil
+		Submitted: t.Reporter.Kind == tickets.ReporterKindForm, Reported: stranger && reported}, nil
 }
 
 // ticketKey renders PREFIX-NUMBER (ADR 0004), or the id for a ticket whose project has no prefix.

@@ -184,6 +184,8 @@ type Ticket struct {
 	Requested bool
 	// Submitted is a Mailed ticket sent through a public intake form rather than an email.
 	Submitted bool
+	// Reported is a Mailed ticket error tracking opened from an app's error event.
+	Reported bool
 }
 
 // TicketReader is the agent pipeline's seam onto tickets (ADR 0017).

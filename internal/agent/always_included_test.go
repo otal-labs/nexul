@@ -172,3 +172,10 @@ func TestMailedTicket_AFormsReportSaysSoNotAnEmail(t *testing.T) {
 	assert.Contains(t, mailedTicket(Ticket{Key: "SRC-9", Title: "Pay does nothing", Mailed: true, Submitted: true}),
 		"SRC-9 was filed from a public intake form by an unverified sender")
 }
+
+// TestMailedTicket_AnAppsErrorSaysSoNotAnEmail: a ticket error tracking opened is fenced the same way, its note naming
+// where the text came from.
+func TestMailedTicket_AnAppsErrorSaysSoNotAnEmail(t *testing.T) {
+	assert.Contains(t, mailedTicket(Ticket{Key: "SRC-9", Title: "Error: TypeError", Mailed: true, Reported: true}),
+		"SRC-9 was filed from an error event sent to a stack's error tracking address")
+}

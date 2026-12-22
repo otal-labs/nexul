@@ -191,6 +191,12 @@ func TestMerge_AStrangersTicketMarksTheSurvivorUntilUnmerged(t *testing.T) {
 			require.NoError(t, err)
 			return tk
 		},
+		"opened by error tracking, its group since deleted": func(m merges, t *testing.T) *tickets.Ticket {
+			tk, err := m.svc.Create(person(), "project-general", "Error: TypeError: x is undefined", "", "", "",
+				tickets.CreateOptions{Reporter: &tickets.Reporter{Kind: tickets.ActorKindAutomation, AutomationName: "Error tracking"}})
+			require.NoError(t, err)
+			return tk
+		},
 		"filed from a bot's message": func(m merges, t *testing.T) *tickets.Ticket {
 			tk := m.ticket(t, "Deploy failed on main")
 			m.exec(`INSERT INTO conversations (id, kind, workspace_id, created_by, created_at, updated_at) VALUES ('c-bot', 'channel', 'workspace-default', 'alice', 1, 1)`)

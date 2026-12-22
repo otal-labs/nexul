@@ -761,7 +761,7 @@ func (r *Runner) refuseStrangerTicket(ctx context.Context, ticketID string) erro
 	if !f.Stranger {
 		return nil
 	}
-	return fmt.Errorf("%w: a stranger wrote this ticket (mailed in, or filed from a chat message no person wrote), so only a person "+
+	return fmt.Errorf("%w: a stranger wrote this ticket (mailed in, opened by error tracking, or filed from a chat message no person wrote), so only a person "+
 		"signed in to Nexul's web or phone app starts a play on it; open the ticket and run the play yourself", apperrs.ErrForbidden)
 }
 
