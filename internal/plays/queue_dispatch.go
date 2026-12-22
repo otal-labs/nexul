@@ -464,8 +464,8 @@ func (r *Runner) recheck(ctx context.Context, it *QueueItem, trails []*Trail) (*
 	if v := stillMatches(a, it, f); v != goAhead {
 		return nil, target{}, v, nil
 	}
-	if ranSince(it, trails) {
-		return nil, target{}, skip("already ran"), nil
+	if ran := ranSince(it, trails); ran != nil {
+		return nil, target{}, skip(fmt.Sprintf("already ran: %s started %s here while this run waited", r.login(ctx, ran.StarterID), it.PlayLabel)), nil
 	}
 	gone, err := r.pullRequestGone(ctx, it)
 	if err != nil {
@@ -484,9 +484,14 @@ func (r *Runner) recheck(ctx context.Context, it *QueueItem, trails []*Trail) (*
 	return play, tgt, goAhead, nil
 }
 
-// ranSince is whether it's play started on its target after it was queued; an attempt is queued because one did.
-func ranSince(it *QueueItem, trails []*Trail) bool {
-	return it.AttemptsID == "" && slices.ContainsFunc(trails, func(t *Trail) bool { return t.PlayID == it.PlayID && !t.StartedAt.Before(it.QueuedAt) })
+// ranSince is the run of it's play that started on its target after it was queued, nil for none; an attempt is queued
+// because one did.
+func ranSince(it *QueueItem, trails []*Trail) *Trail {
+	i := slices.IndexFunc(trails, func(t *Trail) bool { return t.PlayID == it.PlayID && !t.StartedAt.Before(it.QueuedAt) })
+	if i < 0 || it.AttemptsID != "" {
+		return nil
+	}
+	return trails[i]
 }
 
 // recheckFacts reads the run's target again: one deleted, or in a project the run is not held to, skips it.

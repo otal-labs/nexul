@@ -523,3 +523,24 @@ func TestPipeline_SaysWhoMayNotRunItsPlayInASentence(t *testing.T) {
 		})
 	}
 }
+
+// TestPipeline_APlayRunByHandWhileItsStepWaitedStopsItSayingSo: the hand run was nobody's yes to go on, so its person reads
+// who ran it and goes on by pressing Run it again.
+func TestPipeline_APlayRunByHandWhileItsStepWaitedStopsItSayingSo(t *testing.T) {
+	p := newPipelineRig(t)
+	p.Offline(true)
+	p.start(t)
+	p.clock = p.clock.Add(time.Minute)
+	p.press(t, p.plan.ID, "t-1", tester)
+	p.Offline(false)
+	p.endRuns(t, "t-1")
+	p.clock = p.clock.Add(2 * time.Minute)
+	p.dispatch(t)
+	run := p.now(t)
+	assert.Equal(t, []any{plays.PipelineStopped, "already ran: login-u-tester started Plan here while this run waited"}, []any{run.State, run.Reason})
+
+	_, err := p.Runner.ResumePipeline(person(t.Context(), dev), run.ID)
+	require.NoError(t, err)
+	p.dispatch(t)
+	assert.Equal(t, "Plan as "+dev, p.going(t))
+}
