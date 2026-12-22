@@ -84,38 +84,10 @@ func (s *Service) GetOrCreateTicketThread(ctx context.Context, workspaceID, tick
 	if ticketID == "" {
 		return nil, fmt.Errorf("%w: ticket id is required", apperrs.ErrInvalid)
 	}
-	existing, err := s.repo.GetTicketThread(ctx, ticketID)
-	if err == nil {
-		return existing, s.requireRead(ctx, existing, creatorUserID)
-	}
-	if !errors.Is(err, apperrs.ErrNotFound) {
-		return nil, fmt.Errorf("get ticket thread for ticket %s: %w", ticketID, err)
-	}
-	workspaceID = strings.TrimSpace(workspaceID)
-	if workspaceID == "" {
-		return nil, fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
-	}
-	thread := &Conversation{WorkspaceID: workspaceID, Kind: KindTicketThread, TicketID: ticketID}
-	if err := s.requireNewThread(ctx, thread); err != nil {
-		return nil, err
-	}
-	creatorUserID = strings.TrimSpace(creatorUserID)
-	if creatorUserID == "" {
-		return nil, fmt.Errorf("%w: creator id is required", apperrs.ErrInvalid)
-	}
-	thread.CreatedBy = creatorUserID
-	created, err := s.createConversation(ctx, thread, []string{creatorUserID})
-	if err == nil {
-		return created, nil
-	}
-	if !errors.Is(err, apperrs.ErrConflict) {
-		return nil, err
-	}
-	existing, getErr := s.repo.GetTicketThread(ctx, ticketID)
-	if getErr != nil {
-		return nil, fmt.Errorf("get ticket thread for ticket %s after conflict: %w", ticketID, getErr)
-	}
-	return existing, nil
+	thread := &Conversation{WorkspaceID: strings.TrimSpace(workspaceID), Kind: KindTicketThread, TicketID: ticketID}
+	return s.getOrCreateThread(ctx, thread, creatorUserID, "ticket thread for ticket "+ticketID, func() (*Conversation, error) {
+		return s.repo.GetTicketThread(ctx, ticketID)
+	})
 }
 
 // GetOrCreateDocThread lazily creates the thread; a losing race just re-fetches. callerID must already
@@ -143,23 +115,10 @@ func (s *Service) GetOrCreateDocThread(ctx context.Context, workspaceID, docID, 
 	if workspaceID == "" {
 		return nil, fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
 	}
-	created, err := s.createConversation(ctx, &Conversation{
-		WorkspaceID: workspaceID,
-		Kind:        KindDocThread,
-		DocID:       docID,
-		CreatedBy:   callerID,
-	}, []string{callerID})
-	if err == nil {
-		return created, nil
-	}
-	if !errors.Is(err, apperrs.ErrConflict) {
-		return nil, err
-	}
-	existing, getErr := s.repo.GetDocThread(ctx, docID)
-	if getErr != nil {
-		return nil, fmt.Errorf("get doc thread for doc %s after conflict: %w", docID, getErr)
-	}
-	return existing, nil
+	thread := &Conversation{WorkspaceID: workspaceID, Kind: KindDocThread, DocID: docID, CreatedBy: callerID}
+	return s.createThread(ctx, thread, "doc thread for doc "+docID, func() (*Conversation, error) {
+		return s.repo.GetDocThread(ctx, docID)
+	})
 }
 
 // GetOrCreateInterviewThread lazily creates a project's interview thread; a losing race just re-fetches.
@@ -168,37 +127,10 @@ func (s *Service) GetOrCreateInterviewThread(ctx context.Context, workspaceID, p
 	if projectID == "" {
 		return nil, fmt.Errorf("%w: project id is required", apperrs.ErrInvalid)
 	}
-	existing, err := s.repo.GetInterviewThread(ctx, projectID)
-	if err == nil {
-		return existing, s.requireRead(ctx, existing, creatorUserID)
-	}
-	if !errors.Is(err, apperrs.ErrNotFound) {
-		return nil, fmt.Errorf("get interview thread for project %s: %w", projectID, err)
-	}
-	workspaceID, creatorUserID = strings.TrimSpace(workspaceID), strings.TrimSpace(creatorUserID)
-	if workspaceID == "" {
-		return nil, fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
-	}
-	thread := &Conversation{WorkspaceID: workspaceID, Kind: KindInterviewThread, ProjectID: projectID}
-	if err := s.requireNewThread(ctx, thread); err != nil {
-		return nil, err
-	}
-	if creatorUserID == "" {
-		return nil, fmt.Errorf("%w: creator id is required", apperrs.ErrInvalid)
-	}
-	thread.CreatedBy = creatorUserID
-	created, err := s.createConversation(ctx, thread, []string{creatorUserID})
-	if err == nil {
-		return created, nil
-	}
-	if !errors.Is(err, apperrs.ErrConflict) {
-		return nil, err
-	}
-	existing, getErr := s.repo.GetInterviewThread(ctx, projectID)
-	if getErr != nil {
-		return nil, fmt.Errorf("get interview thread for project %s after conflict: %w", projectID, getErr)
-	}
-	return existing, nil
+	thread := &Conversation{WorkspaceID: strings.TrimSpace(workspaceID), Kind: KindInterviewThread, ProjectID: projectID}
+	return s.getOrCreateThread(ctx, thread, creatorUserID, "interview thread for project "+projectID, func() (*Conversation, error) {
+		return s.repo.GetInterviewThread(ctx, projectID)
+	})
 }
 
 // GetOrCreateStackThread lazily creates a stack's thread in its project; a losing race just re-fetches.
@@ -207,35 +139,46 @@ func (s *Service) GetOrCreateStackThread(ctx context.Context, workspaceID, proje
 	if stackID == "" {
 		return nil, fmt.Errorf("%w: stack id is required", apperrs.ErrInvalid)
 	}
-	existing, err := s.repo.GetStackThread(ctx, stackID)
+	thread := &Conversation{WorkspaceID: strings.TrimSpace(workspaceID), Kind: KindStackThread, ProjectID: strings.TrimSpace(projectID), StackID: stackID}
+	return s.getOrCreateThread(ctx, thread, creatorUserID, "stack thread for stack "+stackID, func() (*Conversation, error) {
+		return s.repo.GetStackThread(ctx, stackID)
+	})
+}
+
+// getOrCreateThread returns the thread find reads if the creator reads it too, and otherwise starts the one given.
+func (s *Service) getOrCreateThread(ctx context.Context, thread *Conversation, creatorUserID, name string, find func() (*Conversation, error)) (*Conversation, error) {
+	existing, err := find()
 	if err == nil {
 		return existing, s.requireRead(ctx, existing, creatorUserID)
 	}
 	if !errors.Is(err, apperrs.ErrNotFound) {
-		return nil, fmt.Errorf("get stack thread for stack %s: %w", stackID, err)
+		return nil, fmt.Errorf("get %s: %w", name, err)
 	}
-	workspaceID, projectID, creatorUserID = strings.TrimSpace(workspaceID), strings.TrimSpace(projectID), strings.TrimSpace(creatorUserID)
-	if workspaceID == "" || projectID == "" {
+	if thread.Kind == KindStackThread && (thread.WorkspaceID == "" || thread.ProjectID == "") {
 		return nil, fmt.Errorf("%w: workspace id and project id are required", apperrs.ErrInvalid)
 	}
-	thread := &Conversation{WorkspaceID: workspaceID, Kind: KindStackThread, ProjectID: projectID, StackID: stackID}
+	if thread.WorkspaceID == "" {
+		return nil, fmt.Errorf("%w: workspace id is required", apperrs.ErrInvalid)
+	}
 	if err := s.requireNewThread(ctx, thread); err != nil {
 		return nil, err
 	}
-	if creatorUserID == "" {
+	thread.CreatedBy = strings.TrimSpace(creatorUserID)
+	if thread.CreatedBy == "" {
 		return nil, fmt.Errorf("%w: creator id is required", apperrs.ErrInvalid)
 	}
-	thread.CreatedBy = creatorUserID
-	created, err := s.createConversation(ctx, thread, []string{creatorUserID})
-	if err == nil {
-		return created, nil
-	}
+	return s.createThread(ctx, thread, name, find)
+}
+
+// createThread starts the thread, or returns the one find reads when somebody else started it first.
+func (s *Service) createThread(ctx context.Context, thread *Conversation, name string, find func() (*Conversation, error)) (*Conversation, error) {
+	created, err := s.createConversation(ctx, thread, []string{thread.CreatedBy})
 	if !errors.Is(err, apperrs.ErrConflict) {
-		return nil, err
+		return created, err
 	}
-	existing, getErr := s.repo.GetStackThread(ctx, stackID)
-	if getErr != nil {
-		return nil, fmt.Errorf("get stack thread for stack %s after conflict: %w", stackID, getErr)
+	existing, err := find()
+	if err != nil {
+		return nil, fmt.Errorf("get %s after conflict: %w", name, err)
 	}
 	return existing, nil
 }
@@ -485,8 +428,8 @@ func (s *Service) TicketThreadsIn(ctx context.Context, projectID string) (map[st
 	return out, nil
 }
 
-// GetConversation returns one conversation by id.
-func (s *Service) GetConversation(ctx context.Context, id string) (*Conversation, error) {
+// loadConversation reads a conversation without asking who may, which is left to the caller.
+func (s *Service) loadConversation(ctx context.Context, id string) (*Conversation, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return nil, fmt.Errorf("%w: conversation id is required", apperrs.ErrInvalid)
@@ -495,8 +438,17 @@ func (s *Service) GetConversation(ctx context.Context, id string) (*Conversation
 	if err != nil {
 		return nil, fmt.Errorf("get conversation %s: %w", id, err)
 	}
+	return c, nil
+}
+
+// GetConversation returns one conversation by id.
+func (s *Service) GetConversation(ctx context.Context, id string) (*Conversation, error) {
+	c, err := s.loadConversation(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.requireRead(ctx, c, ""); err != nil {
-		return nil, fmt.Errorf("get conversation %s: %w", id, err)
+		return nil, fmt.Errorf("get conversation %s: %w", c.ID, err)
 	}
 	return c, nil
 }
@@ -513,17 +465,13 @@ func (s *Service) CommentReadCheck(ctx context.Context, id string) (func(context
 }
 
 func (s *Service) readCheck(ctx context.Context, id string, anchored bool) (func(context.Context) error, error) {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return nil, fmt.Errorf("%w: conversation id is required", apperrs.ErrInvalid)
-	}
-	c, err := s.repo.GetConversation(ctx, id)
+	c, err := s.loadConversation(ctx, id)
 	if err != nil {
-		return nil, fmt.Errorf("get conversation %s: %w", id, err)
+		return nil, err
 	}
 	return func(ctx context.Context) error {
 		if err := s.requireRead(ctx, c, ""); err != nil {
-			return fmt.Errorf("get conversation %s: %w", id, err)
+			return fmt.Errorf("get conversation %s: %w", c.ID, err)
 		}
 		if actor, _ := identity.ActorFromCtx(ctx); anchored && c.Kind == KindDocThread {
 			return s.requireDocRead(ctx, actor.ID, c.DocID)

@@ -506,19 +506,9 @@ func (s *Service) RemoveChannelMembers(ctx context.Context, id string, userIDs [
 
 // privateChannel checks, in order, that the caller reads the conversation and that it is a private channel.
 func (s *Service) privateChannel(ctx context.Context, id string) (*Conversation, error) {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return nil, fmt.Errorf("%w: conversation id is required", apperrs.ErrInvalid)
-	}
-	c, err := s.repo.GetConversation(ctx, id)
+	c, err := s.readableChannel(ctx, id, "has members to manage")
 	if err != nil {
-		return nil, fmt.Errorf("get conversation %s: %w", id, err)
-	}
-	if err := s.requireRead(ctx, c, ""); err != nil {
 		return nil, err
-	}
-	if c.Kind != KindChannel && c.Kind != KindVoiceChannel {
-		return nil, fmt.Errorf("%w: only a channel or voice channel has members to manage, not a %s", apperrs.ErrInvalid, c.Kind)
 	}
 	if !c.Private {
 		return nil, fmt.Errorf("%w: #%s is public, so every member reads it; make it private to choose its members", apperrs.ErrInvalid, c.Name)
@@ -555,21 +545,26 @@ func cleanIDs(in []string) []string {
 	return out
 }
 
-// manageableChannel checks, in order, that the caller reads the conversation, that it is a channel, and holds action.
-func (s *Service) manageableChannel(ctx context.Context, id string, action permissions.Action) (*Conversation, error) {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return nil, fmt.Errorf("%w: conversation id is required", apperrs.ErrInvalid)
-	}
-	c, err := s.repo.GetConversation(ctx, id)
+// readableChannel checks, in order, that the caller reads the conversation and that it is a channel; only words the refusal.
+func (s *Service) readableChannel(ctx context.Context, id, only string) (*Conversation, error) {
+	c, err := s.loadConversation(ctx, id)
 	if err != nil {
-		return nil, fmt.Errorf("get conversation %s: %w", id, err)
+		return nil, err
 	}
 	if err := s.requireRead(ctx, c, ""); err != nil {
 		return nil, err
 	}
 	if c.Kind != KindChannel && c.Kind != KindVoiceChannel {
-		return nil, fmt.Errorf("%w: only a channel or voice channel can be renamed or deleted, not a %s", apperrs.ErrInvalid, c.Kind)
+		return nil, fmt.Errorf("%w: only a channel or voice channel %s, not a %s", apperrs.ErrInvalid, only, c.Kind)
+	}
+	return c, nil
+}
+
+// manageableChannel checks, in order, that the caller reads the conversation, that it is a channel, and holds action.
+func (s *Service) manageableChannel(ctx context.Context, id string, action permissions.Action) (*Conversation, error) {
+	c, err := s.readableChannel(ctx, id, "can be renamed or deleted")
+	if err != nil {
+		return nil, err
 	}
 	if err := s.require(ctx, c.WorkspaceID, action); err != nil {
 		return nil, err
