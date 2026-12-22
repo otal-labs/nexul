@@ -73,7 +73,7 @@ When someone's first sign-in made a second account, whoever can move sign-ins (b
 
 1. Open **Settings → Team** and click the person's own account.
 2. Under **Single sign-on**, click **Move from another account** and pick the account the sign-in made; only accounts whose one way in is single sign-on are listed.
-3. Confirm with **Move sign-in**.
+3. Confirm with **Move sign-in**. If the second account is the only active Owner of a workspace, the question names it.
 
 From then on, signing in through the provider opens their own account. The second account is disabled and signed out, and anything it made stays; remove it from Team when you no longer need it. The row also says **Signs in through** your provider for anyone already linked.
 

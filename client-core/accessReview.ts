@@ -90,7 +90,9 @@ export const leavesOwners = (action: AccountAction | null) => action === "disabl
 
 const listed = (names: string[]): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
-const ownerNote = (left: WithoutOwner | undefined): string => {
+// The sentence a question ends with when the account it shuts out leaves workspaces so; left is undefined when it could
+// not be read.
+export const ownerNote = (left: WithoutOwner | undefined): string => {
   if (!left) return " Couldn't check whether this leaves a workspace without an active Owner.";
   const others = left.others > 0 ? [`${left.others} workspace${left.others === 1 ? "" : "s"} you can't see`] : [];
   const names = [...left.workspaces.map((workspace) => workspace.name), ...others];

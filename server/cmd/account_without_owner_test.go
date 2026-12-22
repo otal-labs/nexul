@@ -9,7 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/access"
 	"github.com/otal-labs/nexul/internal/auth"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 	"github.com/otal-labs/nexul/internal/roles"
 	"github.com/otal-labs/nexul/internal/tenancy"
 )
@@ -53,6 +55,10 @@ func TestAccount_LeavingWorkspacesWithoutAnOwner_SaysWhich(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, callAPI(t, c.h, http.MethodGet, "/api/team/u-dave/without-owner", c.alice, "").Code, "someone who may do neither learns nothing")
 	assert.JSONEq(t, both, ask(c.owner), "not the one with another active Owner, nor the archived one")
 	assert.JSONEq(t, `{"workspaces":[{"id":"Acme","name":"Acme"}],"others":1}`, ask(dave), "a workspace they are not in is only counted")
+
+	require.NoError(t, c.svc.accessSvc.SetRules(as("u-bob"), "u-bob", "instance_area", []string{"sign_ins"}, access.Targets{UserIDs: []string{"u-carol"}}, []permissions.Action{permissions.SignInsMove}, access.StateAllow))
+	exec(`UPDATE roles SET permissions = '[]' WHERE id = 'role-everything'`)
+	assert.JSONEq(t, `{"workspaces":[],"others":2}`, ask(c.everyBits), "someone who may only move sign-ins may ask, since that disables an account too")
 
 	exec(`UPDATE users SET account_status = 'disabled' WHERE id = 'u-carol'`)
 	assert.Contains(t, ask(c.owner), "Initech", "its other Owner can no longer sign in")

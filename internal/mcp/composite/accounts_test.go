@@ -28,7 +28,9 @@ type fakeTeam struct {
 	failErr error
 	// ownersErr fails the read of the workspaces left without an Owner.
 	ownersErr error
-	calls     []string
+	// leaves is what shutting each account out leaves without an Owner.
+	leaves map[string]*tenancy.WithoutOwner
+	calls  []string
 }
 
 func (f *fakeTeam) record(call string) error {
@@ -49,9 +51,12 @@ func (f *fakeTeam) ListTeam(context.Context, string) (*tenancy.Team, error) {
 	return f.team, nil
 }
 
-func (f *fakeTeam) LeavesWithoutOwner(context.Context, string, string) (*tenancy.WithoutOwner, error) {
+func (f *fakeTeam) LeavesWithoutOwner(_ context.Context, _, id string) (*tenancy.WithoutOwner, error) {
 	if f.ownersErr != nil {
 		return nil, f.ownersErr
+	}
+	if left, ok := f.leaves[id]; ok {
+		return left, nil
 	}
 	return &tenancy.WithoutOwner{}, nil
 }
@@ -160,6 +165,23 @@ func TestAccountList_CarriesPresenceProvidersAndEachMembershipWithTheViewersMana
 	require.NoError(t, err)
 	for _, gone := range []string{"role_id", "role_name", "allow", "deny", "every_project", "projects"} {
 		assert.NotContains(t, string(raw), `"`+gone+`"`, "the single role and the per-person fields are gone")
+	}
+}
+
+func TestAccountUpdate_NamesWhatEveryAccountItShutsOutLeaves(t *testing.T) {
+	acme, globex := tenancy.NamedWorkspace{ID: "ws-a", Name: "Acme"}, tenancy.NamedWorkspace{ID: "ws-g", Name: "Globex"}
+	team := &fakeTeam{leaves: map[string]*tenancy.WithoutOwner{
+		"dup": {Workspaces: []tenancy.NamedWorkspace{acme}, Others: 1},
+		"bob": {Workspaces: []tenancy.NamedWorkspace{globex}},
+	}}
+	for args, want := range map[string]*tenancy.WithoutOwner{
+		`{"id":"bob","sso_from":"dup"}`:                     {Workspaces: []tenancy.NamedWorkspace{acme}, Others: 1},
+		`{"id":"bob","sso_from":"dup","status":"disabled"}`: {Workspaces: []tenancy.NamedWorkspace{acme, globex}, Others: 1},
+		`{"id":"bob","status":"active"}`:                    nil,
+	} {
+		got, err := callAccountTool(t, AccountTools(&fakeStatusSetter{}, team, team), "account_update", args)
+		require.NoError(t, err)
+		assert.Equal(t, want, got.(accountUpdateResult).WithoutOwner, args)
 	}
 }
 
