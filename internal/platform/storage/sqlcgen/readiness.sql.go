@@ -147,7 +147,7 @@ func (q *Queries) ReadinessProjects(ctx context.Context) ([]Project, error) {
 }
 
 const readinessTickets = `-- name: ReadinessTickets :many
-SELECT id, title, body, status, doc_id, developer, created_at, updated_at, project_id, category_id, type_id, finished_at, position, number, tester, reporter_kind, reporter_login, reporter_automation_id, reporter_automation_name, due_on, reporter_source, priority, claim_id, claimed_by, claimed_until FROM tickets LIMIT 1
+SELECT id, title, body, status, doc_id, developer, created_at, updated_at, project_id, category_id, type_id, finished_at, position, number, tester, reporter_kind, reporter_login, reporter_automation_id, reporter_automation_name, due_on, reporter_source, priority, claim_id, claimed_by, claimed_until, revision FROM tickets LIMIT 1
 `
 
 func (q *Queries) ReadinessTickets(ctx context.Context) ([]Ticket, error) {
@@ -185,6 +185,7 @@ func (q *Queries) ReadinessTickets(ctx context.Context) ([]Ticket, error) {
 			&i.ClaimID,
 			&i.ClaimedBy,
 			&i.ClaimedUntil,
+			&i.Revision,
 		); err != nil {
 			return nil, err
 		}

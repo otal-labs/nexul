@@ -553,7 +553,7 @@ func (r *TicketsRepo) ListByProjectWithoutBody(ctx context.Context, projectID st
 				FinishedAt: row.FinishedAt, Position: row.Position, Number: row.Number, Tester: row.Tester, ReporterKind: row.ReporterKind,
 				ReporterLogin: row.ReporterLogin, ReporterAutomationID: row.ReporterAutomationID, ReporterAutomationName: row.ReporterAutomationName,
 				ReporterSource: row.ReporterSource, DueOn: row.DueOn, Priority: row.Priority,
-				ClaimID: row.ClaimID, ClaimedBy: row.ClaimedBy, ClaimedUntil: row.ClaimedUntil,
+				ClaimID: row.ClaimID, ClaimedBy: row.ClaimedBy, ClaimedUntil: row.ClaimedUntil, Revision: row.Revision,
 			},
 			DeveloperID: row.DeveloperID, DeveloperLogin: row.DeveloperLogin, TesterID: row.TesterID, TesterLogin: row.TesterLogin,
 		}))
@@ -1009,9 +1009,8 @@ func (r *TicketsRepo) UpdateTicket(ctx context.Context, id string, title, body *
 
 // savedSince refuses a write once the ticket moved on from what guard says it was built on; read inside the write's
 // transaction, so two saves from one read cannot both pass before either writes.
-// shortcut: updated_at is whole seconds, so a save that follows another made in the read's own second passes; a revision counter closes it.
 func savedSince(ctx context.Context, q *sqlcgen.Queries, id string, guard tickets.SaveGuard) error {
-	if guard.ReadAt.IsZero() && guard.Body == nil {
+	if guard == (tickets.SaveGuard{}) {
 		return nil
 	}
 	cur, err := q.GetTicket(ctx, id)
@@ -1021,12 +1020,7 @@ func savedSince(ctx context.Context, q *sqlcgen.Queries, id string, guard ticket
 	if guard.Body != nil && cur.Ticket.Body != *guard.Body {
 		return fmt.Errorf("%w: ticket %s was saved after its body was read", apperrs.ErrConflict, id)
 	}
-	readAt := guard.ReadAt
-	if readAt.IsZero() || cur.Ticket.UpdatedAt <= readAt.Unix() {
-		return nil
-	}
-	return fmt.Errorf("%w: saved at %s, after the %s you read; read it again and reapply your change",
-		apperrs.ErrConflict, time.Unix(cur.Ticket.UpdatedAt, 0).UTC().Format(time.RFC3339), readAt.UTC().Format(time.RFC3339))
+	return guard.Unchanged(toTicket(cur))
 }
 
 // UpdateDoc sets or clears a ticket's source doc, enqueueing the events in the same transaction.
@@ -1094,6 +1088,9 @@ func (r *TicketsRepo) AddLabel(ctx context.Context, id, label string, changes []
 		if n == 0 {
 			return nil
 		}
+		if err := q.BumpTicketRevision(ctx, id); err != nil {
+			return fmt.Errorf("add label %q to ticket %s: %w", label, id, err)
+		}
 		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
 			return err
 		}
@@ -1111,6 +1108,9 @@ func (r *TicketsRepo) RemoveLabel(ctx context.Context, id, label string, changes
 		}
 		if n == 0 {
 			return nil
+		}
+		if err := q.BumpTicketRevision(ctx, id); err != nil {
+			return fmt.Errorf("remove label %q from ticket %s: %w", label, id, err)
 		}
 		if err := settle(ctx, q, id, labelKey(label)); err != nil {
 			return err
@@ -1295,6 +1295,7 @@ func toTicket(people sqlcgen.GetTicketRow) *tickets.Ticket {
 		},
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),
 		UpdatedAt: time.Unix(row.UpdatedAt, 0).UTC(),
+		Revision:  int(row.Revision),
 	}
 	if row.FinishedAt.Valid {
 		t.FinishedAt = atPtr(time.Unix(row.FinishedAt.Int64, 0).UTC())

@@ -2,9 +2,11 @@ package tickets
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/colors"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 )
@@ -189,6 +191,22 @@ type SavedEvents func(title, body string) []eventbus.OutboxEvent
 type SaveGuard struct {
 	// ReadAt is the updated_at the caller read: a save after it refuses the write (ADR 0269).
 	ReadAt time.Time
+	// Revision is the revision the caller read: any other refuses the write, so it also sees a save made in the read's own
+	// second (ADR 0351). Zero skips the check.
+	Revision int
 	// Body is the stored body edits were applied to: any other body refuses the write, so the edits apply again to it.
 	Body *string
+}
+
+// Unchanged refuses with a conflict once current moved on from the updated_at or the revision the caller read.
+func (g SaveGuard) Unchanged(current *Ticket) error {
+	if !g.ReadAt.IsZero() && current.UpdatedAt.Unix() > g.ReadAt.Unix() {
+		return fmt.Errorf("%w: saved at %s, after the %s you read; read it again and reapply your change",
+			apperrs.ErrConflict, current.UpdatedAt.UTC().Format(time.RFC3339), g.ReadAt.UTC().Format(time.RFC3339))
+	}
+	if g.Revision != 0 && g.Revision != current.Revision {
+		return fmt.Errorf("%w: the ticket is at revision %d, not the %d you read; read it again and reapply your change",
+			apperrs.ErrConflict, current.Revision, g.Revision)
+	}
+	return nil
 }

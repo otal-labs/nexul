@@ -148,22 +148,22 @@ SELECT status, category_id, position, priority, doc_id, reporter_kind, reporter_
 FROM tickets WHERE id = ?;
 
 -- name: SetMergedTicketFields :exec
-UPDATE tickets SET priority = ?, doc_id = ?, reporter_kind = ?, reporter_login = ?, reporter_automation_id = ?,
+UPDATE tickets SET revision = revision + 1, priority = ?, doc_id = ?, reporter_kind = ?, reporter_login = ?, reporter_automation_id = ?,
   reporter_automation_name = ?, reporter_source = ?, updated_at = ? WHERE id = ?;
 
 -- name: RestoreTicketPriority :execrows
 -- Only a value nobody changed since the merge goes back.
-UPDATE tickets SET priority = sqlc.arg(old) WHERE id = sqlc.arg(id) AND priority = sqlc.arg(new);
+UPDATE tickets SET revision = revision + 1, priority = sqlc.arg(old) WHERE id = sqlc.arg(id) AND priority = sqlc.arg(new);
 
 -- name: RestoreTicketDoc :execrows
-UPDATE tickets SET doc_id = sqlc.arg(new_doc_id) WHERE id = sqlc.arg(id) AND doc_id = sqlc.arg(doc_id);
+UPDATE tickets SET revision = revision + 1, doc_id = sqlc.arg(new_doc_id) WHERE id = sqlc.arg(id) AND doc_id = sqlc.arg(doc_id);
 
 -- name: RestoreTicketReporter :exec
-UPDATE tickets SET reporter_kind = ?, reporter_login = ?, reporter_automation_id = ?, reporter_automation_name = ?, reporter_source = ?
+UPDATE tickets SET revision = revision + 1, reporter_kind = ?, reporter_login = ?, reporter_automation_id = ?, reporter_automation_name = ?, reporter_source = ?
 WHERE id = ? AND reporter_kind = 'email';
 
 -- name: RestoreTicketStatus :exec
-UPDATE tickets SET status = sqlc.arg(old), position = sqlc.arg(position), updated_at = sqlc.arg(updated_at)
+UPDATE tickets SET revision = revision + 1, status = sqlc.arg(old), position = sqlc.arg(position), updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id) AND status = sqlc.arg(new);
 
 -- name: DeleteTicketPRLinkRow :exec

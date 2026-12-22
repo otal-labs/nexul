@@ -296,6 +296,22 @@ func TestTicketUpdate_StaleRead_TakesNoClaim(t *testing.T) {
 	assert.Equal(t, "Login times out", f.w.tickets["t-1"].Title)
 }
 
+// TestTicketUpdate_ExpectedRevision: a stale one refuses the whole call, the claim step included, and a current one lets
+// the call's own claim through.
+func TestTicketUpdate_ExpectedRevision(t *testing.T) {
+	f := newFixture(t)
+	f.w.tickets["t-1"].Revision = 5
+	_, err := call(t, asUser(t.Context()), f.ticketTools(), "ticket_update", `{"id":"t-1","claim_minutes":30,"title":"Renamed","expected_revision":4}`)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Nil(t, f.w.tickets["t-1"].Claim)
+	assert.Equal(t, "Login times out", f.w.tickets["t-1"].Title)
+
+	_, err = call(t, asUser(t.Context()), f.ticketTools(), "ticket_update", `{"id":"t-1","claim_minutes":30,"title":"Renamed","expected_revision":5}`)
+	require.NoError(t, err)
+	assert.NotNil(t, f.w.tickets["t-1"].Claim)
+	assert.Equal(t, "Renamed", f.w.tickets["t-1"].Title)
+}
+
 func TestTicketUpdate_Errors(t *testing.T) {
 	tests := []struct {
 		name    string

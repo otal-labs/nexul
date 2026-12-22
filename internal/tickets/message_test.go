@@ -118,6 +118,7 @@ func TestCreateFromMessage_FilesOnceTellingOnlyItsAuthorAndCopyingTenFiles(t *te
 	assert.Contains(t, first.Ticket.Body, "/api/attachments/copy-f9)")
 	assert.Contains(t, first.Ticket.Body, "/api/attachments/f10)", "files past the cap stay links")
 	assert.True(t, strings.HasSuffix(first.Ticket.Body, "\n\nFrom [@alice](/people/u-alice) in [chat](/acme/chat/c-eng)."))
+	assert.EqualValues(t, 2, first.Ticket.Revision, "copying the files saved the body a second time")
 	created := repo.eventsFor(TopicCreated)
 	require.Len(t, created, 1)
 	assert.Equal(t, []string{"u-alice"}, created[0].Payload.(CreatedEvent).MentionedUserIDs, "people the quote mentions are not told")

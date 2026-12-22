@@ -2187,6 +2187,7 @@ type Ticket struct {
 	ClaimID                string
 	ClaimedBy              string
 	ClaimedUntil           sql.NullInt64
+	Revision               int64
 }
 
 type TicketBranchLink struct {

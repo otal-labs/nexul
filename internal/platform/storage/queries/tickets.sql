@@ -63,7 +63,7 @@ WHERE tickets.project_id = ? ORDER BY tickets.created_at;
 SELECT tickets.id, tickets.title, CAST('' AS TEXT) AS body, tickets.status, tickets.doc_id, tickets.developer, tickets.created_at, tickets.updated_at,
        tickets.project_id, tickets.category_id, tickets.type_id, tickets.finished_at, tickets.position, tickets.number, tickets.tester,
        tickets.reporter_kind, tickets.reporter_login, tickets.reporter_automation_id, tickets.reporter_automation_name, tickets.reporter_source, tickets.due_on,
-       tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until,
+       tickets.priority, tickets.claim_id, tickets.claimed_by, tickets.claimed_until, tickets.revision,
        CAST(COALESCE(d.id, '') AS TEXT) AS developer_id, CAST(COALESCE(d.login, tickets.developer) AS TEXT) AS developer_login,
        CAST(COALESCE(te.id, '') AS TEXT) AS tester_id, CAST(COALESCE(te.login, tickets.tester) AS TEXT) AS tester_login
 FROM tickets LEFT JOIN users d ON d.id = tickets.developer LEFT JOIN users te ON te.id = tickets.tester
@@ -73,10 +73,10 @@ WHERE tickets.project_id = ? ORDER BY tickets.created_at;
 SELECT status, category_id, project_id FROM tickets WHERE id = ?;
 
 -- name: UpdateTicketStatus :execrows
-UPDATE tickets SET status = ?, position = ?, updated_at = ? WHERE id = ?;
+UPDATE tickets SET revision = revision + 1, status = ?, position = ?, updated_at = ? WHERE id = ?;
 
 -- name: SetTicketPosition :execrows
-UPDATE tickets SET position = ?, updated_at = ? WHERE id = ?;
+UPDATE tickets SET revision = revision + 1, position = ?, updated_at = ? WHERE id = ?;
 
 -- name: MakeRoomAtTicketPosition :exec
 -- An occupied slot pushes the cards at and after it down one, so interleaved reorders never leave two cards on one slot.
@@ -149,13 +149,13 @@ SELECT COUNT(*) FROM categories WHERE id = ? AND project_id = ?;
 SELECT COUNT(*) FROM ticket_types WHERE id = ? AND project_id = ?;
 
 -- name: UpdateTicketType :execrows
-UPDATE tickets SET type_id = ?, updated_at = ? WHERE id = ?;
+UPDATE tickets SET revision = revision + 1, type_id = ?, updated_at = ? WHERE id = ?;
 
 -- name: UpdateTicketDeveloper :execrows
-UPDATE tickets SET developer = ?, updated_at = ? WHERE id = ?;
+UPDATE tickets SET revision = revision + 1, developer = ?, updated_at = ? WHERE id = ?;
 
 -- name: UpdateTicketTester :execrows
-UPDATE tickets SET tester = ?, updated_at = ? WHERE id = ?;
+UPDATE tickets SET revision = revision + 1, tester = ?, updated_at = ? WHERE id = ?;
 
 -- name: ClaimTicketDeveloperLogin :exec
 UPDATE tickets SET developer = sqlc.arg(user_id) WHERE lower(developer) = lower(sqlc.arg(login));
@@ -165,15 +165,15 @@ UPDATE tickets SET tester = sqlc.arg(user_id) WHERE lower(tester) = lower(sqlc.a
 
 -- name: UpdateTicketTitleBody :one
 -- A NULL title or body keeps the stored one.
-UPDATE tickets SET title = COALESCE(sqlc.narg(title), title), body = COALESCE(sqlc.narg(body), body), updated_at = sqlc.arg(updated_at)
+UPDATE tickets SET revision = revision + 1, title = COALESCE(sqlc.narg(title), title), body = COALESCE(sqlc.narg(body), body), updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id)
 RETURNING title, body;
 
 -- name: UpdateTicketDoc :execrows
-UPDATE tickets SET doc_id = ?, updated_at = ? WHERE id = ?;
+UPDATE tickets SET revision = revision + 1, doc_id = ?, updated_at = ? WHERE id = ?;
 
 -- name: MoveTicketCategory :execrows
-UPDATE tickets SET category_id = ?, position = ?, updated_at = ? WHERE id = ?;
+UPDATE tickets SET revision = revision + 1, category_id = ?, position = ?, updated_at = ? WHERE id = ?;
 
 -- name: AddTicketLabel :execrows
 INSERT INTO ticket_labels (ticket_id, label) VALUES (?, ?)
@@ -181,6 +181,10 @@ ON CONFLICT(ticket_id, label) DO NOTHING;
 
 -- name: RemoveTicketLabel :execrows
 DELETE FROM ticket_labels WHERE ticket_id = ? AND label = ?;
+
+-- name: BumpTicketRevision :exec
+-- For a change to the ticket kept outside its row, such as a label.
+UPDATE tickets SET revision = revision + 1 WHERE id = ?;
 
 -- name: ListTicketLabels :many
 SELECT label FROM ticket_labels WHERE ticket_id = ? ORDER BY label;
@@ -227,10 +231,10 @@ DELETE FROM label_colors WHERE label_colors.project_id = sqlc.arg(project_id) AN
                   WHERE tickets.project_id = sqlc.arg(project_id) AND ticket_labels.label = sqlc.arg(label));
 
 -- name: UpdateTicketDueOn :execrows
-UPDATE tickets SET due_on = ?, updated_at = ? WHERE id = ?;
+UPDATE tickets SET revision = revision + 1, due_on = ?, updated_at = ? WHERE id = ?;
 
 -- name: UpdateTicketPriority :execrows
-UPDATE tickets SET priority = ?, updated_at = ? WHERE id = ?;
+UPDATE tickets SET revision = revision + 1, priority = ?, updated_at = ? WHERE id = ?;
 
 -- name: TakeTicketClaim :execrows
 -- Takes the claim under a new id unless another is live: none is held, or the one held lapsed (ADR 0260); an assigned run

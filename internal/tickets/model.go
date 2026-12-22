@@ -50,14 +50,16 @@ type Ticket struct {
 	// IntakeCap is a create's daily cap, checked inside its write; never stored.
 	IntakeCap *IntakeCap `json:"-"`
 	// FromMessage is the chat message a create files, linked to the ticket inside its write; never stored here.
-	FromMessage string     `json:"-"`
-	DueOn       string     `json:"due_on"`
-	Priority    Priority   `json:"priority" enum:",urgent,high,normal,low"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	FinishedAt  *time.Time `json:"finished_at,omitempty"`
-	Labels      []string   `json:"labels"`
-	Claim       *Claim     `json:"claim,omitempty" jsonschema:"Who holds the ticket and until when; absent when nobody has claimed it."`
+	FromMessage string    `json:"-"`
+	DueOn       string    `json:"due_on"`
+	Priority    Priority  `json:"priority" enum:",urgent,high,normal,low"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	// Revision counts the ticket's changes from 1; a claim, its finish and a neighbour's place on the board are none.
+	Revision   int        `json:"revision" jsonschema:"Goes up with each change to the ticket; send it back as expected_revision to refuse a save made on an older read."`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Labels     []string   `json:"labels"`
+	Claim      *Claim     `json:"claim,omitempty" jsonschema:"Who holds the ticket and until when; absent when nobody has claimed it."`
 }
 
 // Claim is a lease on a ticket (ADR 0260): By holds it until Until, and a claim without Until has lapsed. Its id, which

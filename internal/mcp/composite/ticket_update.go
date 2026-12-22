@@ -22,24 +22,24 @@ type ticketUpdateIn struct {
 	IDs              []string      `json:"ids,omitempty" jsonschema:"Instead of id, up to 100 ids or keys to change alike."`
 	Workspace        string        `json:"workspace,omitempty" jsonschema:"Workspace id or slug, when a key is in several of yours; link keys resolve there, else in the ticket's own."`
 	Title            *string       `json:"title,omitempty" jsonschema:"A new title."`
-	Body             *string       `json:"body,omitempty" jsonschema:"The ticket's spec, as markdown; an empty string clears it. Change it only when a person asks; put what you learn later in a note (message_post's file), and if the spec looks wrong, say so."`
+	Body             *string       `json:"body,omitempty" jsonschema:"The ticket's spec, as markdown; empty clears it. Change it only when a person asks; put what you learn later in a note (message_post's file), and if the spec looks wrong, say so."`
 	ProjectID        *string       `json:"project_id,omitempty" jsonschema:"Move it to this project, from project_list; set status_id to one of its columns too."`
 	StatusID         *string       `json:"status_id,omitempty" jsonschema:"Move it to this column, from project_get; it lands at the bottom."`
 	Position         *int          `json:"position,omitempty" jsonschema:"The ticket's place in its column, 0 for the top."`
 	TypeID           *string       `json:"type_id,omitempty" jsonschema:"The ticket type's id, from project_get."`
-	CategoryID       *string       `json:"category_id,omitempty" jsonschema:"From project_get; an empty string uncategorizes it."`
-	Developer        *string       `json:"developer,omitempty" jsonschema:"The member login who builds it, or me; an empty string clears it."`
-	Tester           *string       `json:"tester,omitempty" jsonschema:"The member login who tests it, or me; an empty string clears it."`
-	DueOn            *string       `json:"due_on,omitempty" jsonschema:"YYYY-MM-DD such as 2026-10-30; an empty string clears it."`
-	Priority         *string       `json:"priority,omitempty" jsonschema:"urgent, high, normal or low; an empty string clears it."`
-	DocID            *string       `json:"doc_id,omitempty" jsonschema:"The source doc, from doc_list; an empty string clears it."`
+	CategoryID       *string       `json:"category_id,omitempty" jsonschema:"From project_get; empty uncategorizes it."`
+	Developer        *string       `json:"developer,omitempty" jsonschema:"The member login who builds it, or me; empty clears it."`
+	Tester           *string       `json:"tester,omitempty" jsonschema:"The member login who tests it, or me; empty clears it."`
+	DueOn            *string       `json:"due_on,omitempty" jsonschema:"YYYY-MM-DD such as 2026-10-30; empty clears it."`
+	Priority         *string       `json:"priority,omitempty" jsonschema:"urgent, high, normal or low; empty clears it."`
+	DocID            *string       `json:"doc_id,omitempty" jsonschema:"The source doc, from doc_list; empty clears it."`
 	AddLabels        []string      `json:"add_labels,omitempty" jsonschema:"Labels to attach."`
 	RemoveLabels     []string      `json:"remove_labels,omitempty" jsonschema:"Labels to detach."`
 	FoundInID        string        `json:"found_in_id,omitempty" jsonschema:"The ticket this bug was found in; replaces any earlier one."`
 	FoundInUnknown   bool          `json:"found_in_unknown,omitzero" jsonschema:"true marks the found-in ticket as unknown."`
 	ClearFoundIn     bool          `json:"clear_found_in,omitzero" jsonschema:"true removes the found-in link or unknown marker."`
-	ParentID         *string       `json:"parent_id,omitempty" jsonschema:"The parent ticket; an empty string detaches it."`
-	ReleaseID        *string       `json:"release_id,omitempty" jsonschema:"A release from project_get; an empty string takes it out of its release."`
+	ParentID         *string       `json:"parent_id,omitempty" jsonschema:"The parent ticket; empty detaches it."`
+	ReleaseID        *string       `json:"release_id,omitempty" jsonschema:"A release from project_get; empty takes it out of its release."`
 	AddBlockerIDs    []string      `json:"add_blocker_ids,omitempty" jsonschema:"Tickets that must merge a pull request or reach a done column first."`
 	RemoveBlockerIDs []string      `json:"remove_blocker_ids,omitempty" jsonschema:"Ids or keys of blockers to remove."`
 	LinkPR           *prLinkIn     `json:"link_pr,omitempty" jsonschema:"A pull request to link to the ticket."`
@@ -53,7 +53,8 @@ type ticketUpdateIn struct {
 
 	Edits []textedit.Edit `json:"edits,omitempty" jsonschema:"Replace text in the body instead of resending it."`
 	// ExpectedUpdatedAt guards title, body and edits only; ids refuses it like them, since one read time fits one ticket.
-	ExpectedUpdatedAt time.Time `json:"expected_updated_at,omitzero" jsonschema:"The updated_at you read; a newer save refuses title, body or edits."`
+	ExpectedUpdatedAt time.Time `json:"expected_updated_at,omitzero" jsonschema:"As expected_revision, but to the second."`
+	ExpectedRevision  int       `json:"expected_revision,omitzero" jsonschema:"The revision you read; a newer save refuses title, body or edits."`
 }
 
 // revertsAlone reports a revert sent with no other field, which would otherwise be half applied.
@@ -170,7 +171,7 @@ func (in ticketUpdateIn) checkTargets() error {
 		{"title", in.Title != nil}, {"body", in.Body != nil}, {"edits", len(in.Edits) > 0},
 		{"position", in.Position != nil}, {"revert_to_version", in.RevertToVersion != nil}, {"claim_id", in.ClaimID != ""},
 		{"claim_minutes", in.ClaimMinutes != nil && *in.ClaimMinutes != 0}, {"merge_into", in.MergeInto != ""},
-		{"expected_updated_at", !in.ExpectedUpdatedAt.IsZero()},
+		{"expected_updated_at", !in.ExpectedUpdatedAt.IsZero()}, {"expected_revision", in.ExpectedRevision != 0},
 	} {
 		if f.sent {
 			return fmt.Errorf("%w: %s changes one ticket; send it with id, not ids", apperrs.ErrInvalid, f.name)
@@ -286,8 +287,10 @@ func (u ticketUpdate) allSteps(in ticketUpdateIn) []step {
 func (u ticketUpdate) steps(in ticketUpdateIn) []step {
 	var steps []step
 	// Before the claim, so a stale call takes no claim and moves nothing; the content step checks again inside its write.
-	if !in.ExpectedUpdatedAt.IsZero() {
-		steps = append(steps, step{field: "expected_updated_at", run: func(ctx context.Context) error { return u.unchangedSince(ctx, in.ExpectedUpdatedAt) }})
+	guard := tickets.SaveGuard{ReadAt: in.ExpectedUpdatedAt, Revision: in.ExpectedRevision}
+	if guard != (tickets.SaveGuard{}) {
+		field := pairLabel("expected_updated_at", !guard.ReadAt.IsZero(), "expected_revision", guard.Revision != 0)
+		steps = append(steps, step{field: field, run: func(ctx context.Context) error { return u.unchangedSince(ctx, guard) }})
 	}
 	// First, so a ticket another worker holds is left as it was.
 	if in.ClaimMinutes != nil {
@@ -296,7 +299,7 @@ func (u ticketUpdate) steps(in ticketUpdateIn) []step {
 	edits := len(in.Edits) > 0
 	if in.Title != nil || in.Body != nil || edits {
 		steps = append(steps, step{field: pairLabel("title", in.Title != nil, "body", in.Body != nil || edits), run: func(ctx context.Context) error {
-			return u.content(ctx, in.Title, in.Body, in.Edits, in.ExpectedUpdatedAt)
+			return u.content(ctx, in.Title, in.Body, in.Edits, guard)
 		}})
 	}
 	fields := []struct {
@@ -379,30 +382,26 @@ func (u ticketUpdate) place(ctx context.Context, index int) error {
 	return nil
 }
 
-func (u ticketUpdate) unchangedSince(ctx context.Context, readAt time.Time) error {
+func (u ticketUpdate) unchangedSince(ctx context.Context, guard tickets.SaveGuard) error {
 	current, err := u.t.Get(ctx, u.id)
 	if err != nil {
 		return err
 	}
-	if current.UpdatedAt.Unix() <= readAt.Unix() {
-		return nil
-	}
-	return fmt.Errorf("%w: saved at %s, after the %s you read; read it again and reapply your change",
-		apperrs.ErrConflict, current.UpdatedAt.UTC().Format(time.RFC3339), readAt.UTC().Format(time.RFC3339))
+	return guard.Unchanged(current)
 }
 
 // content saves the sent title and body, or the body with edits applied; a field not sent stays as whoever saved it last left it.
-func (u ticketUpdate) content(ctx context.Context, title, body *string, edits []textedit.Edit, readAt time.Time) error {
+func (u ticketUpdate) content(ctx context.Context, title, body *string, edits []textedit.Edit, guard tickets.SaveGuard) error {
 	if len(edits) == 0 {
-		return discard(u.t.UpdateTicketGuarded(ctx, u.id, title, body, tickets.SaveGuard{ReadAt: readAt}))
+		return discard(u.t.UpdateTicketGuarded(ctx, u.id, title, body, guard))
 	}
 	for attempt := 1; ; attempt++ {
 		edited, base, err := u.t.ApplyEdits(ctx, u.id, edits)
 		if err != nil {
 			return err
 		}
-		_, err = u.t.UpdateTicketGuarded(ctx, u.id, title, &edited, tickets.SaveGuard{ReadAt: readAt, Body: &base})
-		if !errors.Is(err, apperrs.ErrConflict) || !readAt.IsZero() || attempt == editAttempts {
+		_, err = u.t.UpdateTicketGuarded(ctx, u.id, title, &edited, tickets.SaveGuard{ReadAt: guard.ReadAt, Revision: guard.Revision, Body: &base})
+		if !errors.Is(err, apperrs.ErrConflict) || guard != (tickets.SaveGuard{}) || attempt == editAttempts {
 			return err
 		}
 	}

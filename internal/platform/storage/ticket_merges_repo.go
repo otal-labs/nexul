@@ -490,7 +490,10 @@ func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into strin
 	labels := slices.DeleteFunc(mv.Labels, func(label string) bool {
 		return !slices.Contains(held, label) || !mv.hasSay(labelKey(label)) || takesLabel(others, label)
 	})
-	return q.DeleteTicketLabelsIn(ctx, sqlcgen.DeleteTicketLabelsInParams{TicketID: into, Labels: idsJSON(labels)})
+	if err := q.DeleteTicketLabelsIn(ctx, sqlcgen.DeleteTicketLabelsInParams{TicketID: into, Labels: idsJSON(labels)}); err != nil {
+		return err
+	}
+	return q.BumpTicketRevision(ctx, into)
 }
 
 func putBackPRs(ctx context.Context, q *sqlcgen.Queries, src, into string, mv mergeMoved, others []*stillMerged) error {

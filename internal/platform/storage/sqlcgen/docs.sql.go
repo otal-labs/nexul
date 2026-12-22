@@ -31,7 +31,7 @@ func (q *Queries) BumpDocVersion(ctx context.Context, id string) (BumpDocVersion
 }
 
 const clearTicketsSourceDoc = `-- name: ClearTicketsSourceDoc :exec
-UPDATE tickets SET doc_id = NULL WHERE doc_id = ?
+UPDATE tickets SET revision = revision + 1, doc_id = NULL WHERE doc_id = ?
 `
 
 // A purged doc leaves the tickets filed from it with no source, so the purge never meets their reference.

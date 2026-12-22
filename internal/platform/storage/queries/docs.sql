@@ -70,7 +70,7 @@ SELECT id, title, COALESCE(project_id, '') AS project_id FROM docs WHERE deleted
 
 -- name: ClearTicketsSourceDoc :exec
 -- A purged doc leaves the tickets filed from it with no source, so the purge never meets their reference.
-UPDATE tickets SET doc_id = NULL WHERE doc_id = ?;
+UPDATE tickets SET revision = revision + 1, doc_id = NULL WHERE doc_id = ?;
 
 -- name: ListDocVersions :many
 SELECT doc_id, version, title, body, name, author_id, editor_ids, via, created_at FROM doc_versions WHERE doc_id = ? ORDER BY version DESC;
