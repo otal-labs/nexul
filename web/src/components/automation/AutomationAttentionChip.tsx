@@ -1,10 +1,11 @@
-import { AlertTriangle, Clock, KeyRound, Unplug, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Clock, KeyRound, Unplug, UserX, type LucideIcon } from "lucide-react";
 
 import { NoFillBadge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { AutomationAttention, type Automation } from "@/models/Automation";
 
 const chips: Record<AutomationAttention, { icon: LucideIcon; label: (automation: Automation) => string; mono?: boolean }> = {
+  [AutomationAttention.CreatorInactive]: { icon: UserX, label: () => "Stopped: creator's account not active" },
   [AutomationAttention.HostOffline]: { icon: Unplug, label: () => "Host offline" },
   [AutomationAttention.NeedsConfiguration]: { icon: AlertTriangle, label: () => "Needs configuration" },
   [AutomationAttention.TokenRevoked]: { icon: KeyRound, label: () => "Token revoked" },

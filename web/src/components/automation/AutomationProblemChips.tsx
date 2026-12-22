@@ -24,6 +24,7 @@ export const AutomationProblemChips = ({ automation }: AutomationProblemChipsPro
   const { tabPath } = useTabPath();
   const wsPath = useWorkspacePath();
   const fixedAt: Record<AutomationAttention, string> = {
+    [AutomationAttention.CreatorInactive]: "/settings/team",
     [AutomationAttention.HostOffline]: wsPath("/automations/hosts"),
     [AutomationAttention.NeedsConfiguration]: tabPath("settings"),
     [AutomationAttention.TokenRevoked]: tabPath("settings"),

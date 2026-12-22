@@ -6,14 +6,21 @@ VALUES (?, ?, ?, ?, ?);
 INSERT INTO invitation_grants (invitation_id, workspace_id, role_id) VALUES (?, ?, ?);
 
 -- name: GetInvitationByTokenHash :one
-SELECT id, token_hash, invited_by, created_at, expires_at, redeemed_at, redeemed_by
-FROM invitations
-WHERE token_hash = ?;
+-- A link admits nobody while its creator's account is closed, and works again once it is active.
+SELECT i.id, i.token_hash, i.invited_by, i.created_at, i.expires_at, i.redeemed_at, i.redeemed_by
+FROM invitations i
+WHERE i.token_hash = ? AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = i.invited_by AND u.account_status <> 'active');
 
 -- name: GetInvitationByID :one
 SELECT id, token_hash, invited_by, created_at, expires_at, redeemed_at, redeemed_by
 FROM invitations
 WHERE id = ?;
+
+-- name: GetAdmittingInvitationByID :one
+-- The invitation a sign-in is accepting; like its link, it admits nobody while its creator's account is closed.
+SELECT i.id, i.token_hash, i.invited_by, i.created_at, i.expires_at, i.redeemed_at, i.redeemed_by
+FROM invitations i
+WHERE i.id = ? AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = i.invited_by AND u.account_status <> 'active');
 
 -- name: ListManageableInvitationHeaders :many
 SELECT i.id, i.token_hash, i.invited_by, i.created_at, i.expires_at, i.redeemed_at, i.redeemed_by

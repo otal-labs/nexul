@@ -8,7 +8,7 @@ var (
 	WebhookRelayWrites = []TableWrite{Writes("integration_deliveries")}
 	// DialinWrites leaves out automation_cursors, which only ever advance, and outbox updates and deletes, which never
 	// add an event past a cursor.
-	DialinWrites = []TableWrite{Inserts("outbox"), Writes("automations"), Writes("workspaces")}
+	DialinWrites = []TableWrite{Inserts("outbox"), Writes("automations"), Writes("workspaces"), Writes("users")}
 	SettleWrites = []TableWrite{Writes("doc_settles")}
 	// DocsMirrorWrites wakes the docs mirror for a doc, folder or rule changed, a member gone, a role given or changed,
 	// and its own rows, whose outcome writes wake it once more to find nothing new.

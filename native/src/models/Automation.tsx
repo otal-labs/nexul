@@ -8,6 +8,12 @@ export interface Automation {
   description: string;
   kind: "default" | "custom";
   enabled: boolean;
+  creator_inactive?: boolean;
   subscriptions: string[];
   last_run?: { outcome: AutomationRunOutcome; started_at: string; error?: string } | null;
 }
+
+export const automationStateLabel = (a: Automation): string => {
+  if (!a.enabled) return "Off";
+  return a.creator_inactive ? "Stopped: creator's account not active" : "On";
+};

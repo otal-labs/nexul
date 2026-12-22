@@ -71,13 +71,15 @@ func (q *Queries) DeleteAutomation(ctx context.Context, id string) (int64, error
 }
 
 const getAutomation = `-- name: GetAutomation :one
-SELECT a.id, a.name, a.description, a.kind, a.enabled, a.subscriptions, a.config_schema, a.config_values, a.scopes, a.token_hash, a.token_prefix, a.token_revoked_at, a.created_at, a.updated_at, a.created_by, a.host_id, a.workspace_id, EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived
+SELECT a.id, a.name, a.description, a.kind, a.enabled, a.subscriptions, a.config_schema, a.config_values, a.scopes, a.token_hash, a.token_prefix, a.token_revoked_at, a.created_at, a.updated_at, a.created_by, a.host_id, a.workspace_id, EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived,
+  EXISTS (SELECT 1 FROM users u WHERE u.id = a.created_by AND u.account_status <> 'active') AS creator_inactive
 FROM automations a WHERE a.id = ?
 `
 
 type GetAutomationRow struct {
 	Automation        Automation
 	WorkspaceArchived bool
+	CreatorInactive   bool
 }
 
 func (q *Queries) GetAutomation(ctx context.Context, id string) (GetAutomationRow, error) {
@@ -102,18 +104,21 @@ func (q *Queries) GetAutomation(ctx context.Context, id string) (GetAutomationRo
 		&i.Automation.HostID,
 		&i.Automation.WorkspaceID,
 		&i.WorkspaceArchived,
+		&i.CreatorInactive,
 	)
 	return i, err
 }
 
 const getAutomationByTokenHash = `-- name: GetAutomationByTokenHash :one
-SELECT a.id, a.name, a.description, a.kind, a.enabled, a.subscriptions, a.config_schema, a.config_values, a.scopes, a.token_hash, a.token_prefix, a.token_revoked_at, a.created_at, a.updated_at, a.created_by, a.host_id, a.workspace_id, EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived
+SELECT a.id, a.name, a.description, a.kind, a.enabled, a.subscriptions, a.config_schema, a.config_values, a.scopes, a.token_hash, a.token_prefix, a.token_revoked_at, a.created_at, a.updated_at, a.created_by, a.host_id, a.workspace_id, EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived,
+  EXISTS (SELECT 1 FROM users u WHERE u.id = a.created_by AND u.account_status <> 'active') AS creator_inactive
 FROM automations a WHERE a.token_hash = ?
 `
 
 type GetAutomationByTokenHashRow struct {
 	Automation        Automation
 	WorkspaceArchived bool
+	CreatorInactive   bool
 }
 
 func (q *Queries) GetAutomationByTokenHash(ctx context.Context, tokenHash string) (GetAutomationByTokenHashRow, error) {
@@ -138,6 +143,7 @@ func (q *Queries) GetAutomationByTokenHash(ctx context.Context, tokenHash string
 		&i.Automation.HostID,
 		&i.Automation.WorkspaceID,
 		&i.WorkspaceArchived,
+		&i.CreatorInactive,
 	)
 	return i, err
 }
@@ -206,6 +212,7 @@ func (q *Queries) ListAutomationHealth(ctx context.Context, arg ListAutomationHe
 
 const listAutomations = `-- name: ListAutomations :many
 SELECT a.id, a.name, a.description, a.kind, a.enabled, a.subscriptions, a.config_schema, a.config_values, a.scopes, a.token_hash, a.token_prefix, a.token_revoked_at, a.created_at, a.updated_at, a.created_by, a.host_id, a.workspace_id, EXISTS (SELECT 1 FROM workspaces w WHERE w.id = a.workspace_id AND w.archived_at IS NOT NULL) AS workspace_archived,
+  EXISTS (SELECT 1 FROM users u WHERE u.id = a.created_by AND u.account_status <> 'active') AS creator_inactive,
   CAST(COALESCE((SELECT w.slug FROM workspaces w WHERE w.id = a.workspace_id), '') AS TEXT) AS workspace_slug
 FROM automations a ORDER BY a.created_at
 `
@@ -213,6 +220,7 @@ FROM automations a ORDER BY a.created_at
 type ListAutomationsRow struct {
 	Automation        Automation
 	WorkspaceArchived bool
+	CreatorInactive   bool
 	WorkspaceSlug     string
 }
 
@@ -244,6 +252,7 @@ func (q *Queries) ListAutomations(ctx context.Context) ([]ListAutomationsRow, er
 			&i.Automation.HostID,
 			&i.Automation.WorkspaceID,
 			&i.WorkspaceArchived,
+			&i.CreatorInactive,
 			&i.WorkspaceSlug,
 		); err != nil {
 			return nil, err

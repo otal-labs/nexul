@@ -18,6 +18,8 @@ export interface Automation {
   scopes: string[];
   token_prefix?: string;
   token_revoked_at?: string;
+  // Set while the account that made it is disabled or removed: it runs nothing until that account is active again.
+  creator_inactive?: boolean;
   // The automations host it runs on; null means the bundled instance host.
   host_id: string | null;
   created_at: string;
@@ -52,6 +54,7 @@ export const AutomationState = {
 export type AutomationState = (typeof AutomationState)[keyof typeof AutomationState];
 
 export const AutomationAttention = {
+  CreatorInactive: "creator_inactive",
   HostOffline: "host_offline",
   NeedsConfiguration: "needs_configuration",
   TokenRevoked: "token_revoked",
@@ -63,6 +66,7 @@ export type AutomationAttention = (typeof AutomationAttention)[keyof typeof Auto
 // What waits on someone, most urgent first; the instance host (no host_id) is never offline.
 export const automationAttentions = (automation: Automation, offlineHostIds: ReadonlySet<string>): AutomationAttention[] => {
   const causes: [boolean, AutomationAttention][] = [
+    [!!automation.creator_inactive, AutomationAttention.CreatorInactive],
     [!!automation.host_id && offlineHostIds.has(automation.host_id), AutomationAttention.HostOffline],
     [automationNeedsConfiguration(automation), AutomationAttention.NeedsConfiguration],
     [!!automation.token_revoked_at, AutomationAttention.TokenRevoked],

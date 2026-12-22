@@ -59,7 +59,9 @@ DELETE FROM runner_enrollment_codes WHERE computer_id = ? AND computer_id != '';
 DELETE FROM runner_enrollment_codes WHERE owner_user_id = ? AND owner_user_id != '';
 
 -- name: ConsumeRunnerEnrollmentCode :execrows
-DELETE FROM runner_enrollment_codes WHERE code_hash = ? AND expires_at > ?;
+-- A code enrolls only while the account that made it is active.
+DELETE FROM runner_enrollment_codes WHERE code_hash = ? AND expires_at > ?
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id IN (enrolled_by, owner_user_id) AND u.account_status <> 'active');
 
 -- name: CreateRunnerCredential :exec
 INSERT INTO runner_credentials (credential_hash, runner_id, runner_name, created_at) VALUES (?, ?, ?, ?);

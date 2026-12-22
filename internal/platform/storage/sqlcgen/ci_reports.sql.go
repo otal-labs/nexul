@@ -221,8 +221,10 @@ func (q *Queries) DeleteCIReportToken(ctx context.Context, projectID string) err
 
 const projectOfCIReportToken = `-- name: ProjectOfCIReportToken :one
 SELECT project_id FROM ci_report_tokens WHERE token_hash = ?
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = created_by AND u.account_status <> 'active')
 `
 
+// The token answers only while the account that made it is active.
 func (q *Queries) ProjectOfCIReportToken(ctx context.Context, tokenHash string) (string, error) {
 	row := q.db.QueryRowContext(ctx, projectOfCIReportToken, tokenHash)
 	var project_id string

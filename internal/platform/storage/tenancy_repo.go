@@ -107,6 +107,15 @@ func (r *WorkspacesRepo) SetArchived(ctx context.Context, id string, at *time.Ti
 		if n == 0 {
 			return fmt.Errorf("set archived on workspace %s: %w", id, apperrs.ErrNotFound)
 		}
+		if at == nil {
+			held, err := q.ListAutomationIDsInWorkspace(ctx, id)
+			if err != nil {
+				return fmt.Errorf("list automations of workspace %s: %w", id, err)
+			}
+			if err := skipBacklogs(ctx, q, held, now); err != nil {
+				return err
+			}
+		}
 		return insertOutboxRows(ctx, tx, events)
 	})
 }

@@ -9,7 +9,9 @@ ON CONFLICT(project_id) DO UPDATE SET token_hash = excluded.token_hash, created_
 DELETE FROM ci_report_tokens WHERE project_id = ?;
 
 -- name: ProjectOfCIReportToken :one
-SELECT project_id FROM ci_report_tokens WHERE token_hash = ?;
+-- The token answers only while the account that made it is active.
+SELECT project_id FROM ci_report_tokens WHERE token_hash = ?
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = created_by AND u.account_status <> 'active');
 
 -- name: UpsertCIReport :exec
 INSERT INTO ci_reports (id, project_id, repository, commit_sha, branch, suite, tests, passed, failed, skipped, pending, other, duration_ms, run_url, failed_tests, created_at)

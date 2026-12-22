@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
 )
 
@@ -68,4 +69,40 @@ func TestAutomationCursorsRepo_Set_IsolatedPerAutomation(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok)
 	assert.Equal(t, "ev-2", got2.ID)
+}
+
+// An automation that connects the instant it may run again has missed nothing: its cursor moved in the same transaction.
+func TestAutomationCursors_LetRunAgain_AreAlreadyPastWhatTheyMissed(t *testing.T) {
+	t.Parallel()
+	at := time.Unix(1_700_000_000, 0).UTC()
+	for name, tt := range map[string]struct{ stop, resume func(s *Store) error }{
+		"its creator's account is active again": {
+			func(s *Store) error { return s.Users.SetAccountStatus(t.Context(), "alice", auth.AccountDisabled) },
+			func(s *Store) error { return s.Users.SetAccountStatus(t.Context(), "alice", auth.AccountActive) },
+		},
+		"its workspace is restored": {
+			func(s *Store) error { return s.Workspaces.SetArchived(t.Context(), "workspace-default", &at, at) },
+			func(s *Store) error { return s.Workspaces.SetArchived(t.Context(), "workspace-default", nil, at) },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newTestStore(t)
+			ctx := t.Context()
+			_, _, err := s.Users.UpsertUser(ctx, newTestUser("alice", "1", "alice"))
+			require.NoError(t, err)
+			_, err = s.db.ExecContext(ctx, `INSERT INTO automations (id, workspace_id, name, kind, enabled, created_by, token_hash, created_at, updated_at) VALUES ('auto-1', 'workspace-default', 'Nightly', 'custom', 1, 'alice', 'h', 1, 1)`)
+			require.NoError(t, err)
+			require.NoError(t, s.AutomationCursors.Set(ctx, "auto-1", automations.Cursor{CreatedAt: at, ID: "ev-1"}))
+			require.NoError(t, tt.stop(s))
+			_, err = s.db.ExecContext(ctx, `INSERT INTO outbox (id, topic, payload, created_at, published) VALUES ('ev-missed', 'ticket.created', '{}', ?, 1)`, at.Unix()+60)
+			require.NoError(t, err)
+
+			require.NoError(t, tt.resume(s))
+
+			got, _, err := s.AutomationCursors.Get(ctx, "auto-1")
+			require.NoError(t, err)
+			assert.Equal(t, "ev-missed", got.ID)
+		})
+	}
 }

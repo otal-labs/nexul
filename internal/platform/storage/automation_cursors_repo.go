@@ -45,3 +45,27 @@ func (r *AutomationCursorsRepo) Set(ctx context.Context, automationID string, cu
 		return nil
 	})
 }
+
+// skipBacklogs moves each automation past every event so far. It runs in the transaction that lets them run again, so
+// one that connects at once is never handed what it missed.
+func skipBacklogs(ctx context.Context, q *sqlcgen.Queries, automationIDs []string, now time.Time) error {
+	if len(automationIDs) == 0 {
+		return nil
+	}
+	newest, err := q.LatestOutboxPosition(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the newest event: %w", err)
+	}
+	for _, id := range automationIDs {
+		err := q.SetAutomationCursor(ctx, sqlcgen.SetAutomationCursorParams{
+			AutomationID: id, LastCreatedAt: newest.CreatedAt, LastEventID: newest.ID, UpdatedAt: now.Unix(),
+		})
+		if err != nil {
+			return fmt.Errorf("skip automation %s backlog: %w", id, err)
+		}
+	}
+	return nil
+}
