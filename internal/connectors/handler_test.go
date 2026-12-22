@@ -51,6 +51,7 @@ type fakeOAuthClient struct {
 	configured  bool
 	exchangeTS  *connectors.TokenSet
 	exchangeErr error
+	exchanges   int
 	revoked     []string
 }
 
@@ -59,6 +60,7 @@ func (f *fakeOAuthClient) AuthorizeURL(state string) string {
 	return "https://provider.example/authorize?state=" + state
 }
 func (f *fakeOAuthClient) Exchange(context.Context, string) (*connectors.TokenSet, error) {
+	f.exchanges++
 	return f.exchangeTS, f.exchangeErr
 }
 func (f *fakeOAuthClient) Refresh(context.Context, string) (*connectors.TokenSet, error) {
@@ -107,17 +109,119 @@ func (f fakeSettings) GetInstanceURL(context.Context) (string, error) { return f
 
 func newTestHandler(t *testing.T, oauth *fakeOAuthClient) (*connectors.Handler, *memStore) {
 	t.Helper()
+	h, store, _ := newSignInHandler(t, oauth)
+	return h, store
+}
+
+// starters are the accounts a sign-in test may change while the browser is at the provider.
+type starters struct {
+	now      time.Time
+	inactive bool
+	refused  bool
+}
+
+func (*starters) RequireArea(context.Context, string, permissions.Action) error { return nil }
+
+func (s *starters) HoldsArea(context.Context, string, string, permissions.Action) (bool, error) {
+	return !s.refused, nil
+}
+
+func newSignInHandler(t *testing.T, oauth *fakeOAuthClient) (*connectors.Handler, *memStore, *starters) {
+	t.Helper()
 	store := &memStore{rows: map[string]connectors.Credentials{}}
+	who := &starters{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
 	svc := connectors.NewService(connectors.Config{
 		Store:    store,
+		Gate:     who,
+		Active:   func(context.Context, string) (bool, error) { return !who.inactive, nil },
 		Settings: fakeSettings{url: "https://spa.example/"},
 		Registry: []connectors.Connector{
 			{ID: "github", Name: "GitHub", Description: "d", Category: "development", OAuth: oauth},
+			{ID: "gitlab", Name: "GitLab", Description: "d", Category: "development", OAuth: oauth},
 			{ID: "google", Name: "Google", Description: "d", Category: "productivity", OAuth: nil},
 		},
-		Now: func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+		Now: func() time.Time { return who.now },
 	})
-	return connectors.NewHandler(svc), store
+	return connectors.NewHandler(svc), store, who
+}
+
+// startSignIn starts a GitHub sign-in as user-1 and returns its state cookie.
+func startSignIn(t *testing.T, h *connectors.Handler) *http.Cookie {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	withUserID("user-1", h.Routes()).ServeHTTP(rec, httptest.NewRequest("GET", "/api/connectors/github/oauth/start", nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Len(t, rec.Result().Cookies(), 1)
+	return rec.Result().Cookies()[0]
+}
+
+// comeBack is the provider's redirect to connectorID's callback in the browser holding cookie; it returns the answer.
+func comeBack(h *connectors.Handler, connectorID string, cookie *http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("GET", "/auth/connectors/"+connectorID+"/callback?code=abc&state="+url.QueryEscape(cookie.Value), nil)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	h.PublicRoutes().ServeHTTP(rec, req)
+	return rec
+}
+
+func TestOAuthCallback_CompletesOnlyASignInItsStarterMayStillMake(t *testing.T) {
+	tests := []struct {
+		name    string
+		come    func(h *connectors.Handler, who *starters, state *http.Cookie) *httptest.ResponseRecorder
+		refused string
+	}{
+		{"within its time", func(h *connectors.Handler, who *starters, state *http.Cookie) *httptest.ResponseRecorder {
+			who.now = who.now.Add(9 * time.Minute)
+			return comeBack(h, "github", state)
+		}, ""},
+		{"an unknown state", func(h *connectors.Handler, _ *starters, _ *http.Cookie) *httptest.ResponseRecorder {
+			return comeBack(h, "github", &http.Cookie{Name: "nexul_connector_oauth_state", Value: "unknown"})
+		}, "state expired or mismatched"},
+		{"past its time", func(h *connectors.Handler, who *starters, state *http.Cookie) *httptest.ResponseRecorder {
+			who.now = who.now.Add(10 * time.Minute)
+			return comeBack(h, "github", state)
+		}, "state expired or mismatched"},
+		{"on another connector", func(h *connectors.Handler, _ *starters, state *http.Cookie) *httptest.ResponseRecorder {
+			return comeBack(h, "gitlab", state)
+		}, "state expired or mismatched"},
+		{"an account that is no longer active", func(h *connectors.Handler, who *starters, state *http.Cookie) *httptest.ResponseRecorder {
+			who.inactive = true
+			return comeBack(h, "github", state)
+		}, "account is not active"},
+		{"a permission that was taken away", func(h *connectors.Handler, who *starters, state *http.Cookie) *httptest.ResponseRecorder {
+			who.refused = true
+			return comeBack(h, "github", state)
+		}, "connectors:write required"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			oauth := &fakeOAuthClient{configured: true, exchangeTS: &connectors.TokenSet{AccessToken: "at1", ExpiresIn: time.Hour}}
+			h, store, who := newSignInHandler(t, oauth)
+
+			rec := tt.come(h, who, startSignIn(t, h))
+
+			loc, err := url.Parse(rec.Header().Get("Location"))
+			require.NoError(t, err)
+			if tt.refused == "" {
+				assert.Equal(t, "1", loc.Query().Get("connected"))
+				assert.Equal(t, "user-1", store.rows["github"].ConnectedBy)
+				return
+			}
+			assert.Contains(t, loc.Query().Get("error"), tt.refused)
+			assert.Zero(t, oauth.exchanges, "the code is not exchanged")
+			assert.Empty(t, store.rows)
+		})
+	}
+}
+
+func TestOAuthCallback_AStateCompletesOneSignIn(t *testing.T) {
+	oauth := &fakeOAuthClient{configured: true, exchangeTS: &connectors.TokenSet{AccessToken: "at1", ExpiresIn: time.Hour}}
+	h, _ := newTestHandler(t, oauth)
+	state := startSignIn(t, h)
+
+	assert.Contains(t, comeBack(h, "github", state).Header().Get("Location"), "connected=1")
+	assert.Contains(t, comeBack(h, "github", state).Header().Get("Location"), "error=")
+	assert.Equal(t, 1, oauth.exchanges)
 }
 
 func TestConnectFlow_StartCallbackList(t *testing.T) {
@@ -216,13 +320,10 @@ func TestOAuthCallback_NotInstalled_ForwardsToInstall(t *testing.T) {
 	oauth := &fakeOAuthClient{configured: true, exchangeErr: &connectors.NotInstalledError{
 		InstallURL: "https://github.com/apps/my-app/installations/new?redirect_uri=cb",
 	}}
-	h, _ := newTestHandler(t, oauth)
-	pub := h.PublicRoutes()
+	h, store, who := newSignInHandler(t, oauth)
+	started := startSignIn(t, h)
 
-	req := httptest.NewRequest("GET", "/auth/connectors/github/callback?code=abc&state="+url.QueryEscape("nonce-1:user-1"), nil)
-	req.AddCookie(&http.Cookie{Name: "nexul_connector_oauth_state", Value: "nonce-1:user-1"})
-	rec := httptest.NewRecorder()
-	pub.ServeHTTP(rec, req)
+	rec := comeBack(h, "github", started)
 	if rec.Code != http.StatusFound {
 		t.Fatalf("status = %d, want 302 to the install page, body %s", rec.Code, rec.Body.String())
 	}
@@ -231,8 +332,8 @@ func TestOAuthCallback_NotInstalled_ForwardsToInstall(t *testing.T) {
 		t.Fatalf("redirect = %q, want the provider install URL", rec.Header().Get("Location"))
 	}
 	state := loc.Query().Get("state")
-	if state == "" || state == "nonce-1:user-1" || !strings.HasSuffix(state, ":user-1") {
-		t.Fatalf("install redirect state = %q, want a fresh nonce still carrying user-1", state)
+	if state == "" || state == started.Value {
+		t.Fatalf("install redirect state = %q, want a new one", state)
 	}
 	var freshCookie *http.Cookie
 	for _, c := range rec.Result().Cookies() {
@@ -243,17 +344,37 @@ func TestOAuthCallback_NotInstalled_ForwardsToInstall(t *testing.T) {
 	if freshCookie == nil || freshCookie.Value != state {
 		t.Fatalf("cookies = %+v, want a fresh state cookie matching the install URL's state %q", rec.Result().Cookies(), state)
 	}
+
+	oauth.exchangeErr, oauth.exchangeTS = nil, &connectors.TokenSet{AccessToken: "at1", ExpiresIn: time.Hour}
+	who.refused = true
+	assert.Contains(t, comeBack(h, "github", freshCookie).Header().Get("Location"), "error=", "whoever started it is checked after the install too")
+	assert.Empty(t, store.rows)
+	who.refused = false
+	assert.Contains(t, comeBack(h, "github", freshCookie).Header().Get("Location"), "error=", "and its state is spent")
+}
+
+func TestOAuthCallback_AfterTheInstall_ConnectsForWhoeverStartedIt(t *testing.T) {
+	oauth := &fakeOAuthClient{configured: true, exchangeErr: &connectors.NotInstalledError{InstallURL: "https://github.com/apps/my-app/installations/new"}}
+	h, store := newTestHandler(t, oauth)
+	var fresh *http.Cookie
+	for _, c := range comeBack(h, "github", startSignIn(t, h)).Result().Cookies() {
+		if c.MaxAge > 0 {
+			fresh = c
+		}
+	}
+	require.NotNil(t, fresh)
+	oauth.exchangeErr, oauth.exchangeTS = nil, &connectors.TokenSet{AccessToken: "at1", ExpiresIn: time.Hour}
+
+	assert.Contains(t, comeBack(h, "github", fresh).Header().Get("Location"), "connected=1")
+	assert.Equal(t, "user-1", store.rows["github"].ConnectedBy)
 }
 
 func TestOAuthCallback_ExchangeFailure_RedirectsToSPAWithError(t *testing.T) {
 	oauth := &fakeOAuthClient{configured: true, exchangeErr: errors.New("provider exploded")}
 	h, _ := newTestHandler(t, oauth)
-	pub := h.PublicRoutes()
+	started := startSignIn(t, h)
 
-	req := httptest.NewRequest("GET", "/auth/connectors/github/callback?code=abc&state="+url.QueryEscape("nonce-1:user-1"), nil)
-	req.AddCookie(&http.Cookie{Name: "nexul_connector_oauth_state", Value: "nonce-1:user-1"})
-	rec := httptest.NewRecorder()
-	pub.ServeHTTP(rec, req)
+	rec := comeBack(h, "github", started)
 	if rec.Code != http.StatusFound {
 		t.Fatalf("status = %d, want 302 into the SPA, body %s", rec.Code, rec.Body.String())
 	}

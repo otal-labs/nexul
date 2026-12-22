@@ -4,11 +4,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
@@ -72,79 +70,51 @@ func (h *Handler) managers(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string][]secretref.ManagerState{"managers": managers})
 }
 
-// oauthStart mints a CSRF state carrying the user id, the only way the public callback below learns who connected.
+// oauthStart begins a sign-in at the provider, its state kept in a cookie the callback checks.
 func (h *Handler) oauthStart(w http.ResponseWriter, r *http.Request) {
-	connectorID := r.PathValue("id")
 	userID := identity.UserID(r.Context())
 	if userID == "" {
 		httpx.WriteError(w, apperrs.ErrUnauthorized)
 		return
 	}
-	nonce, err := newNonce()
+	start, err := h.svc.StartOAuth(r.Context(), r.PathValue("id"), userID)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	state := nonce + ":" + userID
-	url, err := h.svc.AuthorizeURL(r.Context(), connectorID, state)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
+	setStateCookie(w, r, start.State)
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"url": start.URL})
+}
+
+func setStateCookie(w http.ResponseWriter, r *http.Request, state string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     oauthStateCookie,
 		Value:    state,
 		Path:     "/",
+		MaxAge:   int(signInTTL.Seconds()),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		Secure:   r.TLS != nil,
 	})
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"url": url})
 }
 
-// oauthCallback verifies the state cookie, exchanges the code, and redirects to the SPA; failures redirect too.
+// oauthCallback verifies the state cookie, completes the sign-in, and redirects to the SPA; failures redirect too.
 func (h *Handler) oauthCallback(w http.ResponseWriter, r *http.Request) {
-	connectorID := r.PathValue("id")
+	connectorID, state := r.PathValue("id"), r.URL.Query().Get("state")
 	cookie, err := r.Cookie(oauthStateCookie)
-	if err != nil || cookie.Value == "" || cookie.Value != r.URL.Query().Get("state") {
-		h.redirectSPAError(w, r, connectorID, "sign-in state expired or mismatched — try connecting again")
+	if err != nil || cookie.Value == "" || cookie.Value != state {
+		h.redirectSPAError(w, r, connectorID, errSignInState.Error())
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: oauthStateCookie, Value: "", MaxAge: -1, Path: "/", HttpOnly: true})
-	_, userID, ok := strings.Cut(cookie.Value, ":")
-	if !ok || userID == "" {
-		h.redirectSPAError(w, r, connectorID, "sign-in state carried no user — try connecting again")
-		return
-	}
-	code := r.URL.Query().Get("code")
-	if code == "" {
-		h.redirectSPAError(w, r, connectorID, "the provider sent no authorization code — try connecting again")
-		return
-	}
-	if err := h.svc.CompleteOAuth(r.Context(), connectorID, code, userID); err != nil {
-		// Authorized but not installed: forward to the install page so the post-install redirect lands back here.
-		var notInstalled *NotInstalledError
-		if errors.As(err, &notInstalled) && notInstalled.InstallURL != "" {
-			if nonce, nerr := newNonce(); nerr == nil {
-				if u, perr := url.Parse(notInstalled.InstallURL); perr == nil {
-					state := nonce + ":" + userID
-					http.SetCookie(w, &http.Cookie{
-						Name:     oauthStateCookie,
-						Value:    state,
-						Path:     "/",
-						HttpOnly: true,
-						SameSite: http.SameSiteLaxMode,
-						Secure:   r.TLS != nil,
-					})
-					q := u.Query()
-					q.Set("state", state)
-					u.RawQuery = q.Encode()
-					http.Redirect(w, r, u.String(), http.StatusFound)
-					return
-				}
-			}
-		}
+	next, err := h.svc.CompleteOAuth(r.Context(), connectorID, state, r.URL.Query().Get("code"))
+	if err != nil {
 		h.redirectSPAError(w, r, connectorID, err.Error())
+		return
+	}
+	if next != nil {
+		setStateCookie(w, r, next.State)
+		http.Redirect(w, r, next.URL, http.StatusFound)
 		return
 	}
 	http.Redirect(w, r, h.spaBase(r)+"/settings/connectors?connector="+url.QueryEscape(connectorID)+"&connected=1", http.StatusFound)

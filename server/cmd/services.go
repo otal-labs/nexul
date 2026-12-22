@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"net/http"
@@ -42,6 +43,7 @@ import (
 	"github.com/otal-labs/nexul/internal/pairing"
 	"github.com/otal-labs/nexul/internal/platform/config"
 	"github.com/otal-labs/nexul/internal/platform/crypto"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/githubapp"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
@@ -201,6 +203,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 		Store:          store.Connectors,
 		AppConfigStore: store.ConnectorAppConfig,
 		Gate:           accessSvc,
+		Active:         activeAccount(store.Users),
 		Settings:       dnsSettingsAdapter{store.Settings},
 		Registry:       connectorsRegistry,
 		Managers:       secretManagers,
@@ -631,6 +634,20 @@ func harnessRegistry(opts t3rpc.Options, moved func(ctx context.Context, s harne
 	return harness.Registry{
 		harness.KindT3Code:   harness.Forward(t3client.NewHarness(opts), v2, moved),
 		harness.KindT3CodeV2: v2,
+	}
+}
+
+// activeAccount says whether an account may still act; one that is gone may not.
+func activeAccount(users *storage.UsersRepo) func(context.Context, string) (bool, error) {
+	return func(ctx context.Context, userID string) (bool, error) {
+		u, err := users.GetUserByID(ctx, userID)
+		if errors.Is(err, apperrs.ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return u.AccountStatus == "" || u.AccountStatus == auth.AccountActive, nil
 	}
 }
 
