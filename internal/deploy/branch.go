@@ -510,7 +510,8 @@ func (s *Service) servicesOf(ctx context.Context, base *Stack) (map[string]Decla
 	}
 	out := make(map[string]Declared, len(containers))
 	for _, c := range containers {
-		if !IsPlaceholder(base, c) && c.Status != ServiceStatusStopped {
+		// One a deploy left out is not started; one somebody stopped by hand is.
+		if !IsPlaceholder(base, c) && (c.Status != ServiceStatusStopped || !c.StoppedAt.IsZero()) {
 			out[c.Name] = c.Declared
 		}
 	}

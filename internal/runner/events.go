@@ -91,6 +91,8 @@ type ContainerEvent struct {
 	Service   string `json:"service,omitempty"`
 	Action    string `json:"action"`
 	ExitCode  int    `json:"exit_code,omitempty"`
+	// At is when it happened, in seconds by the machine's clock.
+	At int64 `json:"at,omitempty"`
 }
 
 // ContainerStatesEvent is a machine runner's report of the containers on its host.

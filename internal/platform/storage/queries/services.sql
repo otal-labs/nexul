@@ -13,7 +13,11 @@ ON CONFLICT (stack_id, name) DO UPDATE SET
     networks = excluded.networks,
     ports = excluded.ports,
     observed_at = excluded.observed_at,
-    healthcheck = excluded.healthcheck;
+    healthcheck = excluded.healthcheck,
+    stopped_at = 0;
+
+-- name: SetContainerStopped :execrows
+UPDATE services SET stopped_at = ? WHERE id = ?;
 
 -- name: RenameContainer :exec
 UPDATE services SET name = ? WHERE id = ?;

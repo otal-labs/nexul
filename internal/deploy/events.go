@@ -23,6 +23,8 @@ const (
 	TopicStackDeleted  = "service.deleted"
 	// TopicSecretsChanged is a stack's secrets changing in the secrets manager since its last deploy, found by its runner's secret check.
 	TopicSecretsChanged = "service.secrets_changed"
+	// TopicServiceStatusChanged is a service somebody stopped by hand, or started again after that; no outage opens.
+	TopicServiceStatusChanged = "service.status_changed"
 	// TopicContainerStopped opens an outage; a restart loop raises it once, at its first crash.
 	TopicContainerStopped = "service.container_stopped"
 	// TopicContainerRecovered closes an outage once the container has stayed running.
@@ -93,6 +95,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicStackUpdated, Payload: StackEvent{}},
 		{Name: TopicStackDeleted, Payload: StackDeletedEvent{}},
 		{Name: TopicSecretsChanged, Payload: SecretsChangedEvent{}},
+		{Name: TopicServiceStatusChanged, Payload: ServiceStatusChangedEvent{}},
 		{Name: TopicContainerStopped, Payload: OutageEvent{}},
 		{Name: TopicContainerRecovered, Payload: OutageEvent{}},
 		{Name: TopicErrorRateCrossed, Payload: ErrorRateEvent{}},
@@ -293,6 +296,14 @@ type SecretsChangedEvent struct {
 	StackID   string   `json:"stack_id" jsonschema:"The stack whose secrets changed."`
 	StackName string   `json:"stack_name" jsonschema:"The stack's name."`
 	Variables []string `json:"variables" jsonschema:"The names of every variable of the stack whose secret changed since its last deploy, sorted; a redeploy picks the new values up and clears them."`
+}
+
+// ServiceStatusChangedEvent is the service.status_changed payload.
+type ServiceStatusChangedEvent struct {
+	StackID   string `json:"stack_id" jsonschema:"The stack the service belongs to."`
+	ServiceID string `json:"service_id" jsonschema:"The service's id."`
+	Service   string `json:"service" jsonschema:"The service's name in the stack."`
+	Stopped   bool   `json:"stopped" jsonschema:"True when somebody stopped its container on the machine; false when it was started again."`
 }
 
 // RunbooksChangedEvent is the stack.runbooks_changed payload: which stack to read again, never which doc, since a doc

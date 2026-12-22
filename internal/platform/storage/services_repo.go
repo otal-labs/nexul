@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -30,6 +31,24 @@ func (r *ServicesRepo) Create(ctx context.Context, svc *deploy.Container) error 
 func (r *ServicesRepo) Upsert(ctx context.Context, svc *deploy.Container) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		return r.q.WithTx(tx).UpsertContainer(ctx, sqlcgen.UpsertContainerParams(toCreateContainerParams(svc)))
+	})
+}
+
+// SetStopped implements deploy.ServiceRepo; a service that went meanwhile is no error, and says nothing.
+func (r *ServicesRepo) SetStopped(ctx context.Context, id string, at time.Time, evts ...eventbus.OutboxEvent) error {
+	var stopped int64
+	if !at.IsZero() {
+		stopped = at.Unix()
+	}
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).SetContainerStopped(ctx, sqlcgen.SetContainerStoppedParams{StoppedAt: stopped, ID: id})
+		if err != nil {
+			return fmt.Errorf("note when service %s was stopped: %w", id, err)
+		}
+		if n == 0 {
+			return nil
+		}
+		return insertOutboxRows(ctx, tx, evts)
 	})
 }
 
@@ -109,6 +128,9 @@ func toContainer(row sqlcgen.Service) (*deploy.Container, error) {
 	}
 	if row.ObservedAt > 0 {
 		svc.ObservedAt = time.Unix(row.ObservedAt, 0).UTC()
+	}
+	if row.StoppedAt > 0 {
+		svc.StoppedAt, svc.Status = time.Unix(row.StoppedAt, 0).UTC(), deploy.ServiceStatusStopped
 	}
 	if row.Healthcheck.Valid {
 		svc.Healthcheck = new(row.Healthcheck.Int64 == 1)

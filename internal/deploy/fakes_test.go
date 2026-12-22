@@ -572,6 +572,13 @@ func (f *fakeContainerRepo) Upsert(_ context.Context, svc *Container) error {
 	return nil
 }
 
+func (f *fakeContainerRepo) SetStopped(_ context.Context, id string, at time.Time, _ ...eventbus.OutboxEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stored[id].StoppedAt = at
+	return nil
+}
+
 func (f *fakeContainerRepo) Rename(_ context.Context, id, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

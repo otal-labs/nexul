@@ -138,7 +138,7 @@ export const useFetchStackStats = (stackId: string | undefined, hours: number) =
 const stackServicesQuery = defineQuery({
   key: getStackServicesKey,
   fetch: (stackId: string | undefined) => api.get<Container[]>(`/api/stacks/${stackId}/services`),
-  refreshes: {},
+  refreshes: { "service.status_changed": { key: (p) => p.stack_id } },
 });
 
 export const useFetchStackServices = (stackId: string | undefined) =>

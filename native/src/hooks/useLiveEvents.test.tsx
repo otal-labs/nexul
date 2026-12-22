@@ -17,7 +17,7 @@ import { getDocTrashKey } from "@/hooks/DocTrashHooks";
 import { getMemoryProposalsKey } from "@/hooks/MemoryProposalHooks";
 import { getNotificationsKey, getUnreadCountKey } from "@/hooks/NotificationHooks";
 import { getWorkspacePeopleKey } from "@/hooks/PeopleHooks";
-import { getStackKey } from "@/hooks/StackHooks";
+import { getStackKey, getStackServicesKey } from "@/hooks/StackHooks";
 import { getProjectStatusesKey } from "@/hooks/StatusHooks";
 import { getTicketKey, getTicketsByProjectKey } from "@/hooks/TicketHooks";
 import { dispatch, useLiveEvents } from "@/hooks/useLiveEvents";
@@ -258,6 +258,7 @@ describe("dispatch", () => {
     ["stack.error_rate_crossed", { stack_id: "s-1", episode_id: "e-1" }, getStackKey, "s-1", "s-2"],
     ["stack.error_rate_recovered", { stack_id: "s-1", episode_id: "e-1" }, getStackKey, "s-1", "s-2"],
     ["service.secrets_changed", { stack_id: "s-1", stack_name: "api", variables: ["DB_PASSWORD"] }, getStackKey, "s-1", "s-2"],
+    ["service.status_changed", { stack_id: "s-1", service_id: "c-1", service: "web", stopped: true }, getStackServicesKey, "s-1", "s-2"],
     ["service.updated", { stack: { id: "s-1", project_id: "p-1" } }, getStackKey, "s-1", "s-2"],
   ])("%s refetches only the entry its payload names", (topic, payload, key, named, other) => {
     const client = new QueryClient();

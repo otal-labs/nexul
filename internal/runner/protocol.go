@@ -344,6 +344,9 @@ type ContainerState struct {
 	FinishedAt int64  `json:"finished_at,omitempty"`
 	// UpMS is how long a running one had been up when it was read.
 	UpMS int64 `json:"up_ms,omitempty"`
+	// Stopped is an exited one that somebody stopped. It goes out with exit code 0 whatever its process left with: a server
+	// from before this takes that for a job that finished, and one that hears of a state it does not know hangs up.
+	Stopped bool `json:"stopped,omitempty"`
 }
 
 // ContainerLogLine is one line a container printed: Docker's RFC 3339 timestamp, stdout or stderr, and the text.

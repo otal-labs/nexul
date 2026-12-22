@@ -412,6 +412,57 @@ func TestHandleContainerEvent_AKillCoversOnlyTheDieItPrecedes(t *testing.T) {
 	})
 }
 
+// TestServiceStoppedByHand: its row says stopped until it is started again, and what it said before after that.
+func TestServiceStoppedByHand(t *testing.T) {
+	env := newOutageEnv(t)
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	env.svc.now = func() time.Time { return now }
+	require.NoError(t, env.rows.Upsert(t.Context(), &Container{ID: "c-web", StackID: outageStack, Name: "web", ContainerName: "api-web-1", Status: ServiceStatusHealthy}))
+	stopped := func() time.Time { return env.rows.stored["c-web"].StoppedAt }
+	at := func(ev containerEvent, sec int64) containerEvent { ev.At = sec; return ev }
+	report := func(finished int64) containerState {
+		st := webState(snapshotExited, 0, finished)
+		st.Stopped = true
+		return st
+	}
+	outages := func() int { return len(env.repo.events(t, TopicContainerStopped)) }
+
+	env.handle(t, dockerEvent(containerDie, 0))
+	assert.Zero(t, stopped(), "a job that finished was not stopped")
+
+	// The machine's clock is what a later report of the same exit goes by.
+	for _, exit := range []int{0, 143} {
+		env.handle(t, dockerEvent(containerKill, 0))
+		env.handle(t, at(dockerEvent(containerDie, exit), 5000))
+		assert.Equal(t, time.Unix(5000, 0).UTC(), stopped())
+		env.handle(t, at(dockerEvent(containerStart, 0), 5001))
+		assert.Zero(t, stopped())
+	}
+	require.NoError(t, env.settle(t, report(5000)))
+	assert.Zero(t, stopped(), "the report was read before the start")
+	require.NoError(t, env.settle(t, report(5002)))
+	assert.NotZero(t, stopped(), "stopped again moments later, while nobody watched")
+	env.handle(t, at(dockerEvent(containerStart, 0), 5003))
+
+	env.handle(t, dockerEvent(containerStop, 0))
+	env.handle(t, at(dockerEvent(containerDie, 137), 6000))
+	require.NoError(t, env.settle(t, webState(snapshotExited, 137, 6000)))
+	assert.Zero(t, outages(), "Docker keeps nothing that tells this one, without a restart policy, from a crash; the row does")
+	running := webState(snapshotRunning, 0, 0)
+	running.UpMS = 60_000
+	require.NoError(t, env.settle(t, running))
+	assert.NotZero(t, stopped(), "the report was read before the stop")
+	now = now.Add(2 * time.Minute)
+	require.NoError(t, env.settle(t, running))
+	assert.Zero(t, stopped(), "it was started while nobody watched")
+
+	require.NoError(t, env.settle(t, report(7000)))
+	assert.Equal(t, time.Unix(7000, 0).UTC(), stopped(), "it was stopped while nobody watched")
+	assert.Zero(t, outages())
+	require.NoError(t, env.settle(t, webState(snapshotExited, 137, 7001)))
+	assert.Equal(t, 1, outages(), "started and crashed while nobody watched")
+}
+
 func TestHandleContainerEvent_AKillOnAnotherContainerChangesNothing(t *testing.T) {
 	env := newOutageEnv(t)
 	other := dockerEvent(containerKill, 0)

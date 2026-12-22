@@ -295,6 +295,7 @@ var liveRules = map[string]liveRule{
 	deploy.TopicStackUpdated:           stackFrame,
 	deploy.TopicStackDeleted:           audienceOnly,
 	deploy.TopicSecretsChanged:         outageFrame,
+	deploy.TopicServiceStatusChanged:   outageFrame,
 	deploy.TopicContainerStopped:       outageFrame,
 	deploy.TopicContainerRecovered:     outageFrame,
 	deploy.TopicErrorRateCrossed:       outageFrame,

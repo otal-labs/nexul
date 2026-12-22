@@ -155,8 +155,8 @@ func (c *Client) sendContainerStates(ctx context.Context, conn *websocket.Conn) 
 	}
 }
 
-// containerStates inspects every container on the host and keeps those that are running and those that are down for a
-// reason a crash explains.
+// containerStates inspects every container on the host and keeps those that are running, those somebody stopped and those that are
+// down for a reason a crash explains.
 func (c *Client) containerStates(ctx context.Context) ([]ContainerState, error) {
 	listed, err := c.cfg.Containers.Output(ctx, "ps", "-a", "-q", "--no-trunc")
 	if err != nil {
@@ -219,10 +219,13 @@ func (c *Client) containerState(line string) (ContainerState, bool) {
 		}
 		return st, true
 	}
-	if !oneOf(in.State, "exited", "dead", "restarting") || (in.ExitCode == 0 && !in.OOM) || in.stoppedByHand() {
-		return ContainerState{}, false
+	st.State, st.Stopped = ContainerStateExited, in.stoppedByHand()
+	if !st.Stopped {
+		if !oneOf(in.State, "exited", "dead", "restarting") || (in.ExitCode == 0 && !in.OOM) {
+			return ContainerState{}, false
+		}
+		st.ExitCode, st.OOM = in.ExitCode, in.OOM
 	}
-	st.State, st.ExitCode, st.OOM = ContainerStateExited, in.ExitCode, in.OOM
 	if finished, err := time.Parse(time.RFC3339Nano, in.FinishedAt); err == nil && finished.Unix() > 0 {
 		st.FinishedAt = finished.Unix()
 	}

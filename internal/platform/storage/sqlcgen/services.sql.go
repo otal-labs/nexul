@@ -66,7 +66,7 @@ func (q *Queries) DeleteContainersByStack(ctx context.Context, stackID string) e
 }
 
 const getContainer = `-- name: GetContainer :one
-SELECT id, stack_id, name, declared, container_name, image, status, networks, ports, observed_at, healthcheck FROM services WHERE id = ?
+SELECT id, stack_id, name, declared, container_name, image, status, networks, ports, observed_at, healthcheck, stopped_at FROM services WHERE id = ?
 `
 
 func (q *Queries) GetContainer(ctx context.Context, id string) (Service, error) {
@@ -84,6 +84,7 @@ func (q *Queries) GetContainer(ctx context.Context, id string) (Service, error) 
 		&i.Ports,
 		&i.ObservedAt,
 		&i.Healthcheck,
+		&i.StoppedAt,
 	)
 	return i, err
 }
@@ -117,7 +118,7 @@ func (q *Queries) ListContainerNamesByMachine(ctx context.Context, machine strin
 }
 
 const listContainersByStack = `-- name: ListContainersByStack :many
-SELECT id, stack_id, name, declared, container_name, image, status, networks, ports, observed_at, healthcheck FROM services WHERE stack_id = ? ORDER BY name
+SELECT id, stack_id, name, declared, container_name, image, status, networks, ports, observed_at, healthcheck, stopped_at FROM services WHERE stack_id = ? ORDER BY name
 `
 
 func (q *Queries) ListContainersByStack(ctx context.Context, stackID string) ([]Service, error) {
@@ -141,6 +142,7 @@ func (q *Queries) ListContainersByStack(ctx context.Context, stackID string) ([]
 			&i.Ports,
 			&i.ObservedAt,
 			&i.Healthcheck,
+			&i.StoppedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -156,7 +158,7 @@ func (q *Queries) ListContainersByStack(ctx context.Context, stackID string) ([]
 }
 
 const listContainersByStacks = `-- name: ListContainersByStacks :many
-SELECT id, stack_id, name, declared, container_name, image, status, networks, ports, observed_at, healthcheck FROM services WHERE stack_id IN (/*SLICE:stack_ids*/?) ORDER BY stack_id, name
+SELECT id, stack_id, name, declared, container_name, image, status, networks, ports, observed_at, healthcheck, stopped_at FROM services WHERE stack_id IN (/*SLICE:stack_ids*/?) ORDER BY stack_id, name
 `
 
 func (q *Queries) ListContainersByStacks(ctx context.Context, stackIds []string) ([]Service, error) {
@@ -190,6 +192,7 @@ func (q *Queries) ListContainersByStacks(ctx context.Context, stackIds []string)
 			&i.Ports,
 			&i.ObservedAt,
 			&i.Healthcheck,
+			&i.StoppedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -218,6 +221,23 @@ func (q *Queries) RenameContainer(ctx context.Context, arg RenameContainerParams
 	return err
 }
 
+const setContainerStopped = `-- name: SetContainerStopped :execrows
+UPDATE services SET stopped_at = ? WHERE id = ?
+`
+
+type SetContainerStoppedParams struct {
+	StoppedAt int64
+	ID        string
+}
+
+func (q *Queries) SetContainerStopped(ctx context.Context, arg SetContainerStoppedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setContainerStopped, arg.StoppedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const upsertContainer = `-- name: UpsertContainer :exec
 INSERT INTO services (id, stack_id, name, declared, container_name, image, status, networks, ports, observed_at, healthcheck)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -229,7 +249,8 @@ ON CONFLICT (stack_id, name) DO UPDATE SET
     networks = excluded.networks,
     ports = excluded.ports,
     observed_at = excluded.observed_at,
-    healthcheck = excluded.healthcheck
+    healthcheck = excluded.healthcheck,
+    stopped_at = 0
 `
 
 type UpsertContainerParams struct {

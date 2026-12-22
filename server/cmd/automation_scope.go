@@ -131,7 +131,7 @@ var scopeRules = map[string]scopeRule{
 	"status.created": boardScope("status"), "status.updated": boardScope("status"), "status.deleted": boardScope("status"),
 
 	"service.created": stackScope, "service.updated": stackScope, "service.deleted": stackScope,
-	"service.container_stopped": stackScope, "service.container_recovered": stackScope, "service.secrets_changed": stackScope,
+	"service.container_stopped": stackScope, "service.container_recovered": stackScope, "service.status_changed": stackScope, "service.secrets_changed": stackScope,
 	"stack.error_rate_crossed": stackScope, "stack.error_rate_recovered": stackScope, "stack.runbooks_changed": stackScope, "stack.ownership_changed": stackScope, "stack.episode_acknowledged": stackScope, "stack.episode_unacknowledged": stackScope, "stack.episode_retrospective_written": stackScope,
 	"stack.check_failed": stackScope, "stack.check_recovered": stackScope, "stack.check_certificate_expiring": stackScope, "stack.checks_changed": stackScope, "stack.jobs_changed": stackScope, "stack.job_succeeded": stackScope, "stack.job_failed": stackScope, "stack.slept": stackScope, "stack.woke": stackScope, "stack.wake_failed": stackScope, "stack.check_switched_off": stackScope, "stack.status_page_changed": projectScope, "ticket.feedback_changed": projectScope,
 	"stack.rule_failing": stackScope, "stack.campaign_changed": projectScope,

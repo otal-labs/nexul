@@ -2148,6 +2148,7 @@ type Service struct {
 	Ports         string
 	ObservedAt    int64
 	Healthcheck   sql.NullInt64
+	StoppedAt     int64
 }
 
 type ServiceOutage struct {

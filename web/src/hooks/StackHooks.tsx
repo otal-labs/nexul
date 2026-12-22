@@ -302,6 +302,8 @@ export const stackFollower: LiveFollower = {
     Promise.all(stack_ids.map((id) => client.invalidateQueries({ queryKey: [getStackStatsKey, id] }))),
   // The frame carries the keys and no values, so the stack's own read refetches to show a change made elsewhere.
   "service.updated": ({ stack }: { stack: { id: string } }, { client }) => client.invalidateQueries({ queryKey: [getStackKey, stack.id] }),
+  // Somebody stopped a service by hand, or started it again: only the stack's services say so.
+  "service.status_changed": ({ stack_id }: { stack_id: string }, { client }) => client.invalidateQueries({ queryKey: [getStackServicesKey, stack_id] }),
   // The stack's own read carries its open outages; the frame names the stack and the service, not the list.
   // The same read carries the open error-rate episode, so a crossing and a recovery refetch it too, and the names of
   // the secrets whose value changed since the last deploy, and the runbooks the viewer may open.
