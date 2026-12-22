@@ -274,3 +274,65 @@ func TestUnmerge_ASubTicketPutBackByHand_StaysWithTheSurvivor(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, f.keep.ID, links.Parent.ID)
 }
+
+// Older records carry no "settled": a change a person made between two merges shows only in what the second one found.
+func TestUnmerge_ARecordThatNotesNoChanges_KeepsAPersonsChange(t *testing.T) {
+	f := newMergeFixture(t)
+	f.exec(t, `INSERT INTO docs (id, project_id, title, body, version, created_at, updated_at) VALUES ('d-1','project-general','d','',1,1,1),('d-2','project-general','d','',1,1,1)`)
+	ctx, keep, a, b := person(), f.keep.ID, f.dup.ID, f.ticket(t, "b").ID
+	set := func(id, priority, doc string) {
+		_, err := f.svc.SetPriority(ctx, id, priority)
+		require.NoError(t, err)
+		_, err = f.svc.SetSource(ctx, id, doc)
+		require.NoError(t, err)
+	}
+	set(a, "normal", "d-1")
+	set(b, "urgent", "d-2")
+	for _, id := range []string{a, b} {
+		_, err := f.svc.AddLabel(ctx, id, "web")
+		require.NoError(t, err)
+	}
+	_, err := f.svc.Merge(ctx, a, keep)
+	require.NoError(t, err)
+	set(keep, "low", "")
+	_, err = f.svc.RemoveLabel(ctx, keep, "web")
+	require.NoError(t, err)
+	f.exec(t, `UPDATE ticket_merges SET merged_at = 1, moved = json_remove(moved, '$.settled') WHERE ticket_id = ?`, a)
+	_, err = f.svc.Merge(ctx, b, keep)
+	require.NoError(t, err)
+
+	require.NoError(t, f.svc.Unmerge(identitytest.OwnDevice(ctx), b))
+	got, err := f.svc.Get(ctx, keep)
+	require.NoError(t, err)
+	require.Equal(t, "low", string(got.Priority))
+	require.Empty(t, got.DocID, "the person took the source doc off")
+	labels, err := f.svc.ListLabels(ctx, keep)
+	require.NoError(t, err)
+	require.Empty(t, labels, "and the label")
+}
+
+func TestUnmerge_ARecordThatNotesNoChanges_KeepsThePriorityAPersonSetWhenTheFirstLeavesFirst(t *testing.T) {
+	for _, second := range []string{"urgent", "low"} {
+		t.Run(second, func(t *testing.T) {
+			f := newMergeFixture(t)
+			ctx, keep, a, b := person(), f.keep.ID, f.dup.ID, f.ticket(t, "b").ID
+			for id, p := range map[string]string{a: "normal", b: second} {
+				_, err := f.svc.SetPriority(ctx, id, p)
+				require.NoError(t, err)
+			}
+			_, err := f.svc.Merge(ctx, a, keep)
+			require.NoError(t, err)
+			_, err = f.svc.SetPriority(ctx, keep, "low")
+			require.NoError(t, err)
+			f.exec(t, `UPDATE ticket_merges SET merged_at = 1, moved = json_remove(moved, '$.settled') WHERE ticket_id = ?`, a)
+			_, err = f.svc.Merge(ctx, b, keep)
+			require.NoError(t, err)
+			for _, id := range []string{a, b} {
+				require.NoError(t, f.svc.Unmerge(identitytest.OwnDevice(ctx), id))
+			}
+			got, err := f.svc.Get(ctx, keep)
+			require.NoError(t, err)
+			require.Equal(t, "low", string(got.Priority))
+		})
+	}
+}

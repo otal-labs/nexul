@@ -22,7 +22,7 @@ type stillMerged struct {
 	took           bool
 }
 
-// othersMerged reads the duplicates still merged into the survivor besides src, the earliest merge first.
+// othersMerged reads the duplicates merged into the survivor after src and still in it, the earliest merge first.
 func othersMerged(ctx context.Context, q *sqlcgen.Queries, src, into string) ([]*stillMerged, error) {
 	rows, err := q.ListOtherMergesInto(ctx, sqlcgen.ListOtherMergesIntoParams{IntoID: into, TicketID: src})
 	if err != nil {
@@ -192,21 +192,33 @@ func putBackPriority(ctx context.Context, q *sqlcgen.Queries, into string, p *[2
 	if p == nil {
 		return nil
 	}
-	own, top := p[0], p[1]
 	rest := slices.DeleteFunc(slices.Clone(others), func(o *stillMerged) bool { return !o.mv.hasSay(settledPriority) })
+	own, top, onwards := p[0], p[1], false
 	for _, o := range rest {
-		if o.mv.Priority != nil {
-			own, top = min(own, o.mv.Priority[0]), max(top, o.mv.Priority[1])
+		if o.mv.Priority == nil {
+			continue
 		}
+		own, top = min(own, o.mv.Priority[0]), max(top, o.mv.Priority[1])
+		onwards = onwards || o.mv.Priority[0] == p[1]
 	}
-	to := own
-	for _, o := range rest {
-		o.mv.Priority, o.took = nil, true
+	// Raised further, but not from here: a person changed it in between, before records noted that.
+	if top != p[1] && !onwards {
+		return nil
+	}
+	to, raised := own, make([]*[2]int64, len(rest))
+	for i, o := range rest {
 		if o.own.Priority > to {
-			o.mv.Priority, to = &[2]int64{to, o.own.Priority}, o.own.Priority
+			raised[i], to = &[2]int64{to, o.own.Priority}, o.own.Priority
 		}
 	}
-	return q.RestoreTicketPriority(ctx, sqlcgen.RestoreTicketPriorityParams{Old: to, ID: into, New: top})
+	n, err := q.RestoreTicketPriority(ctx, sqlcgen.RestoreTicketPriorityParams{Old: to, ID: into, New: top})
+	if err != nil || n == 0 {
+		return err
+	}
+	for i, o := range rest {
+		o.mv.Priority, o.took = raised[i], true
+	}
+	return nil
 }
 
 // putBackDoc takes the source doc the merge gave off the survivor, giving it the next duplicate's instead.

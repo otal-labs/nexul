@@ -433,13 +433,18 @@ func putBackThread(ctx context.Context, q *sqlcgen.Queries, src string, mv merge
 // survivor those the merge added; a link someone removed from the survivor since stays removed.
 func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into string, mv mergeMoved, others []*stillMerged) error {
 	for _, pr := range mv.PRs {
-		added := mv.hasSay(prKey(pr.PrOwner, pr.PrRepo, pr.PrNumber)) && slices.ContainsFunc(mv.PRsAdded, func(a sqlcgen.TicketPrLink) bool { return samePR(a, pr) })
-		held, err := prHeld(ctx, q, into, pr, added && !takesPR(others, into, pr))
+		held, err := q.CountTicketPRLink(ctx, sqlcgen.CountTicketPRLinkParams{TicketID: into, PrOwner: pr.PrOwner, PrRepo: pr.PrRepo, PrNumber: pr.PrNumber})
 		if err != nil {
 			return err
 		}
-		if !held {
+		if held == 0 {
 			continue
+		}
+		added := mv.hasSay(prKey(pr.PrOwner, pr.PrRepo, pr.PrNumber)) && slices.ContainsFunc(mv.PRsAdded, func(a sqlcgen.TicketPrLink) bool { return samePR(a, pr) })
+		if added && !takesPR(others, into, pr) {
+			if _, err := q.DeleteTicketPRLinkRow(ctx, sqlcgen.DeleteTicketPRLinkRowParams{TicketID: into, PrOwner: pr.PrOwner, PrRepo: pr.PrRepo, PrNumber: pr.PrNumber}); err != nil {
+				return err
+			}
 		}
 		pr.TicketID = src
 		if _, err := q.PutTicketPRLinkRow(ctx, prLinkRow(pr)); err != nil {
@@ -447,40 +452,32 @@ func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into strin
 		}
 	}
 	for _, b := range mv.Branches {
-		added := mv.hasSay(branchKey(b.BranchOwner, b.BranchRepo, b.BranchName)) && slices.ContainsFunc(mv.BranchesAdded, func(a sqlcgen.TicketBranchLink) bool { return sameBranch(a, b) })
-		held, err := branchHeld(ctx, q, into, b, added && !takesBranch(others, into, b))
+		held, err := q.CountTicketBranchLink(ctx, sqlcgen.CountTicketBranchLinkParams{TicketID: into, BranchOwner: b.BranchOwner, BranchRepo: b.BranchRepo, BranchName: b.BranchName})
 		if err != nil {
 			return err
 		}
-		if !held {
+		if held == 0 {
 			continue
+		}
+		added := mv.hasSay(branchKey(b.BranchOwner, b.BranchRepo, b.BranchName)) && slices.ContainsFunc(mv.BranchesAdded, func(a sqlcgen.TicketBranchLink) bool { return sameBranch(a, b) })
+		if added && !takesBranch(others, into, b) {
+			if _, err := q.DeleteTicketBranchLinkRow(ctx, sqlcgen.DeleteTicketBranchLinkRowParams{TicketID: into, BranchOwner: b.BranchOwner, BranchRepo: b.BranchRepo, BranchName: b.BranchName}); err != nil {
+				return err
+			}
 		}
 		b.TicketID = src
 		if _, err := q.PutTicketBranchLinkRow(ctx, sqlcgen.PutTicketBranchLinkRowParams(b)); err != nil {
 			return err
 		}
 	}
-	labels := slices.DeleteFunc(mv.Labels, func(label string) bool { return !mv.hasSay(labelKey(label)) || takesLabel(others, label) })
+	held, err := q.ListTicketLabels(ctx, into)
+	if err != nil {
+		return err
+	}
+	labels := slices.DeleteFunc(mv.Labels, func(label string) bool {
+		return !slices.Contains(held, label) || !mv.hasSay(labelKey(label)) || takesLabel(others, label)
+	})
 	return q.DeleteTicketLabelsIn(ctx, sqlcgen.DeleteTicketLabelsInParams{TicketID: into, Labels: idsJSON(labels)})
-}
-
-// prHeld reports whether the survivor still links pr, taking the link off it when the merge added it.
-func prHeld(ctx context.Context, q *sqlcgen.Queries, into string, pr sqlcgen.TicketPrLink, added bool) (bool, error) {
-	if added {
-		n, err := q.DeleteTicketPRLinkRow(ctx, sqlcgen.DeleteTicketPRLinkRowParams{TicketID: into, PrOwner: pr.PrOwner, PrRepo: pr.PrRepo, PrNumber: pr.PrNumber})
-		return n == 1, err
-	}
-	n, err := q.CountTicketPRLink(ctx, sqlcgen.CountTicketPRLinkParams{TicketID: into, PrOwner: pr.PrOwner, PrRepo: pr.PrRepo, PrNumber: pr.PrNumber})
-	return n == 1, err
-}
-
-func branchHeld(ctx context.Context, q *sqlcgen.Queries, into string, b sqlcgen.TicketBranchLink, added bool) (bool, error) {
-	if added {
-		n, err := q.DeleteTicketBranchLinkRow(ctx, sqlcgen.DeleteTicketBranchLinkRowParams{TicketID: into, BranchOwner: b.BranchOwner, BranchRepo: b.BranchRepo, BranchName: b.BranchName})
-		return n == 1, err
-	}
-	n, err := q.CountTicketBranchLink(ctx, sqlcgen.CountTicketBranchLinkParams{TicketID: into, BranchOwner: b.BranchOwner, BranchRepo: b.BranchRepo, BranchName: b.BranchName})
-	return n == 1, err
 }
 
 func samePR(a, b sqlcgen.TicketPrLink) bool {

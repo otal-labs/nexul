@@ -140,7 +140,7 @@ FROM tickets WHERE id = ?;
 UPDATE tickets SET priority = ?, doc_id = ?, reporter_kind = ?, reporter_login = ?, reporter_automation_id = ?,
   reporter_automation_name = ?, reporter_source = ?, updated_at = ? WHERE id = ?;
 
--- name: RestoreTicketPriority :exec
+-- name: RestoreTicketPriority :execrows
 -- Only a value nobody changed since the merge goes back.
 UPDATE tickets SET priority = sqlc.arg(old) WHERE id = sqlc.arg(id) AND priority = sqlc.arg(new);
 
@@ -168,8 +168,8 @@ DELETE FROM ticket_branch_links WHERE ticket_id = ? AND branch_owner = ? AND bra
 SELECT COUNT(*) FROM ticket_branch_links WHERE ticket_id = ? AND branch_owner = ? AND branch_repo = ? AND branch_name = ?;
 
 -- name: ListOtherMergesInto :many
--- The duplicates besides ticket_id still merged into the survivor, the earliest first, with what each has of its own that
--- a merge shares out; labels and people, those of its thread, are JSON arrays.
+-- The duplicates merged into the survivor after ticket_id (or in the same second) and still there, the earliest first: what
+-- one merged before it brought was there already, or a person has taken it off. Each with what it has of its own that a merge shares out; labels and people, those of its thread, are JSON arrays.
 SELECT m.ticket_id, m.moved, t.priority, t.doc_id, t.reporter_kind = 'email' AS mailed,
        t.reporter_kind, t.reporter_login, t.reporter_automation_id, t.reporter_automation_name, t.reporter_source,
        CAST(COALESCE((SELECT r.release_id FROM release_tickets r WHERE r.ticket_id = t.id), '') AS TEXT) AS release_id,
@@ -178,6 +178,7 @@ SELECT m.ticket_id, m.moved, t.priority, t.doc_id, t.reporter_kind = 'email' AS 
              WHERE c.ticket_id = t.id) AS TEXT) AS people
 FROM ticket_merges m JOIN tickets t ON t.id = m.ticket_id
 WHERE m.into_id = sqlc.arg(into_id) AND m.state = 'merged' AND m.ticket_id != sqlc.arg(ticket_id)
+  AND m.merged_at >= (SELECT l.merged_at FROM ticket_merges l WHERE l.ticket_id = sqlc.arg(ticket_id))
 ORDER BY m.merged_at, m.ticket_id;
 
 -- name: SettleTicketMerges :exec

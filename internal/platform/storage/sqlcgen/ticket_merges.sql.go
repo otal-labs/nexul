@@ -385,6 +385,7 @@ SELECT m.ticket_id, m.moved, t.priority, t.doc_id, t.reporter_kind = 'email' AS 
              WHERE c.ticket_id = t.id) AS TEXT) AS people
 FROM ticket_merges m JOIN tickets t ON t.id = m.ticket_id
 WHERE m.into_id = ?1 AND m.state = 'merged' AND m.ticket_id != ?2
+  AND m.merged_at >= (SELECT l.merged_at FROM ticket_merges l WHERE l.ticket_id = ?2)
 ORDER BY m.merged_at, m.ticket_id
 `
 
@@ -409,8 +410,8 @@ type ListOtherMergesIntoRow struct {
 	People                 string
 }
 
-// The duplicates besides ticket_id still merged into the survivor, the earliest first, with what each has of its own that
-// a merge shares out; labels and people, those of its thread, are JSON arrays.
+// The duplicates merged into the survivor after ticket_id (or in the same second) and still there, the earliest first: what
+// one merged before it brought was there already, or a person has taken it off. Each with what it has of its own that a merge shares out; labels and people, those of its thread, are JSON arrays.
 func (q *Queries) ListOtherMergesInto(ctx context.Context, arg ListOtherMergesIntoParams) ([]ListOtherMergesIntoRow, error) {
 	rows, err := q.db.QueryContext(ctx, listOtherMergesInto, arg.IntoID, arg.TicketID)
 	if err != nil {
@@ -1075,7 +1076,7 @@ func (q *Queries) RestoreTicketDoc(ctx context.Context, arg RestoreTicketDocPara
 	return result.RowsAffected()
 }
 
-const restoreTicketPriority = `-- name: RestoreTicketPriority :exec
+const restoreTicketPriority = `-- name: RestoreTicketPriority :execrows
 UPDATE tickets SET priority = ?1 WHERE id = ?2 AND priority = ?3
 `
 
@@ -1086,9 +1087,12 @@ type RestoreTicketPriorityParams struct {
 }
 
 // Only a value nobody changed since the merge goes back.
-func (q *Queries) RestoreTicketPriority(ctx context.Context, arg RestoreTicketPriorityParams) error {
-	_, err := q.db.ExecContext(ctx, restoreTicketPriority, arg.Old, arg.ID, arg.New)
-	return err
+func (q *Queries) RestoreTicketPriority(ctx context.Context, arg RestoreTicketPriorityParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restoreTicketPriority, arg.Old, arg.ID, arg.New)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const restoreTicketReporter = `-- name: RestoreTicketReporter :exec
