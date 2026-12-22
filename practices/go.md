@@ -41,6 +41,7 @@ internal/
   mcp/                   # MCP server adapter (tools/resources/prompts)
   memories/              # per-project agent memory domain, own entity from docs
   mentions/              # @-mention and chip resolution
+  newservice/            # a service started from a template repository: the repository, its stack and its hostname
   pairing/               # device pairing exchange
   platform/              # cross-cutting infrastructure (shared by all services)
     eventbus/            # EventBus interface, in-process bus, outbox relay, dead letters

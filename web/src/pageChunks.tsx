@@ -51,6 +51,7 @@ export const OwnerWizardPage = page(() => import("@/pages/OwnerWizardPage"), (m)
 export const AgentPage = page(() => import("@/pages/AgentPage"), (m) => m.AgentPage);
 export const ProjectSettingsPage = page(() => import("@/pages/ProjectSettingsPage"), (m) => m.ProjectSettingsPage);
 export const ProjectWizardImportPage = page(() => import("@/pages/ProjectWizardImportPage"), (m) => m.ProjectWizardImportPage);
+export const ProjectWizardNewServicePage = page(() => import("@/pages/ProjectWizardNewServicePage"), (m) => m.ProjectWizardNewServicePage);
 export const ProjectWizardTemplatePage = page(() => import("@/pages/ProjectWizardTemplatePage"), (m) => m.ProjectWizardTemplatePage);
 export const ProjectWizardPage = page(() => import("@/pages/ProjectWizardPage"), (m) => m.ProjectWizardPage);
 export const ReleasesPage = page(() => import("@/pages/ReleasesPage"), (m) => m.ReleasesPage);
@@ -86,6 +87,7 @@ const warmed: (() => Promise<unknown>)[] = [
   AgentPage.preload,
   ProjectSettingsPage.preload,
   ProjectWizardImportPage.preload,
+  ProjectWizardNewServicePage.preload,
   ProjectWizardTemplatePage.preload,
   ProjectWizardPage.preload,
   ReleasesPage.preload,

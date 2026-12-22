@@ -32,6 +32,7 @@ import (
 	"github.com/otal-labs/nexul/internal/mcp/composite"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/mentions"
+	"github.com/otal-labs/nexul/internal/newservice"
 	"github.com/otal-labs/nexul/internal/platform/config"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/inprocess"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
@@ -136,6 +137,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	mountExact(apiMux, requireUserID(issuesync.NewHandler(svc.issueSyncSvc).Routes()))
 	mountExact(apiMux, requireUserID(secretscan.NewHandler(svc.secretScanSvc).Routes()))
 	mountExact(apiMux, requireUserID(stacksync.NewHandler(svc.stackSyncSvc).Routes()))
+	mountExact(apiMux, requireUserID(newservice.NewHandler(svc.newServiceSvc).Routes()))
 	mountGateway(apiMux, "/api/invitations", requireUserID(svc.invitationHandler.Routes()))
 	mountGateway(apiMux, "/api/email", requireUserID(email.NewHandler(svc.emailSvc).Routes()))
 	emailRoutes := requireUserID(email.NewHandler(svc.emailSvc).Routes())
@@ -238,6 +240,7 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 		IssueSync:     svc.issueSyncSvc,
 		SecretScan:    svc.secretScanSvc,
 		StackSync:     svc.stackSyncSvc,
+		NewService:    svc.newServiceSvc,
 		Notifications: svc.notifSvc,
 		Git:           svc.gitRouter,
 		ChangeContext: changeContext,
@@ -614,6 +617,13 @@ func registerOpenAPIRoutes(spec *openapi.Spec, routes []httpx.Route) {
 	spec.Register("GET", "/api/reviews/{id}", "Get a code review", "reviews")
 	spec.Register("GET", "/api/repos/{owner}/{repo}/prs", "List pull requests", "repos")
 	spec.Register("GET", "/api/repos/{owner}/{repo}/prs/{number}/diff", "A pull request's changed files with their unified diffs at its head commit, at most 300 files, 200 KB a file and 1 MB in all; cut marks what was left out (repos:read and repos:code, which shows source code)", "repos")
+	spec.Register("GET", "/api/projects/{id}/new-services", "The caller's own unfinished services being started from a template repository, newest first (stacks:read)", "projects")
+	spec.Register("GET", "/api/projects/{id}/new-services/accounts", "The GitHub accounts the project's workspace uses that the caller can make a repository in, each with whether it lets the App and where that is given", "projects")
+	spec.Register("POST", "/api/projects/{id}/new-services/plan", "What starting a service from a template repository would make, and what stands in the way; makes nothing: {template, owner, name, public, machine, path, hostname, service, port}", "projects")
+	spec.Register("POST", "/api/projects/{id}/new-services", "Keep those answers as a new service with every step waiting (projects:create, projects:write, stacks:write, deploys:write, Deploy to on the machine, and dns:write for a hostname)", "projects")
+	spec.Register("GET", "/api/projects/{id}/new-services/{new_service_id}", "One of the caller's own services being started, with its steps", "projects")
+	spec.Register("POST", "/api/projects/{id}/new-services/{new_service_id}/run", "Make the steps that are not done, in order, stopping at the first that fails with its reason", "projects")
+	spec.Register("DELETE", "/api/projects/{id}/new-services/{new_service_id}", "Forget a service being started; what it made stays", "projects")
 	spec.Register("POST", "/api/repositories/scan", "Scan a repository's tree for deployable candidates", "repositories")
 	spec.Register("GET", "/api/repositories", "List the repositories the caller's own GitHub account can open where the App is installed; ?workspace_id= checks projects:create there, ?q= (3 or more characters) keeps those whose owner/name contains it, ?refresh=1 skips the one-minute cache; 403 github_not_connected or github_reconnect without a live GitHub sign-in", "repositories")
 	spec.Register("GET", "/api/repositories/installations", "List the GitHub App's installations the caller's own GitHub account sees, with the caller's workspaces that use each", "repositories")

@@ -74,9 +74,9 @@ func toTrialResult(t *Trial) *trialResult {
 func gatewayTools(s *Service) []mcptool.Tool {
 	return []mcptool.Tool{
 		mcptool.New("gateway_list", "List gateways",
-			"Lists the gateways Nexul deployed, oldest first, with kind, docker networks, machine, backing stack, and the "+
-				"tunnel or server address behind each. Use it to pick a gateway_id for exposure_create, or to find the "+
-				"gateway a network already has. A tunnel's live connection state is on dns_tunnel_list with the tunnel's id.",
+			"Lists the gateways Nexul deployed, oldest first, with the networks each serves, its backing stack, and the "+
+				"tunnel or server address behind it. Use it to pick a gateway_id for exposure_create. A tunnel's live state is "+
+				"on dns_tunnel_list with its id.",
 			mcptool.Hints{ReadOnly: true, Local: true},
 			func(ctx context.Context, in gatewayListIn) (any, error) {
 				gws, err := s.ListGateways(ctx)
@@ -108,9 +108,8 @@ func gatewayTools(s *Service) []mcptool.Tool {
 				return toGatewayResult(g), nil
 			}).With(mcptool.Only("instance_domain", "machine", "docker_network", "email"), mcptool.Needs("email", "instance_domain")),
 		mcptool.New("gateway_delete", "Delete gateway",
-			"Deletes a gateway and tears down its backing stack. It refuses while exposures still route through the "+
-				"gateway: exposure_list with gateway_id finds them and exposure_delete removes them. The tunnel behind a "+
-				"tunnel gateway stays, since other gateways or the instance may use it; dns_tunnel_delete removes it.",
+			"Deletes a gateway and tears down its backing stack. It refuses while exposures route through it: exposure_list "+
+				"with gateway_id finds them. The tunnel behind a tunnel gateway stays; dns_tunnel_delete removes it.",
 			mcptool.Hints{Idempotent: true},
 			func(ctx context.Context, in gatewayDeleteIn) (any, error) {
 				if err := s.DeleteGateway(ctx, in.ID); err != nil {
@@ -147,8 +146,8 @@ type exposureCreateIn struct {
 	Port      int         `json:"port" jsonschema:"The container port to route to."`
 	ZoneID    string      `json:"zone_id" jsonschema:"The hostname's zone, from dns_zone_list."`
 	Zone      string      `json:"zone" jsonschema:"That zone's domain name."`
-	GatewayID string      `json:"gateway_id,omitempty" jsonschema:"The gateway to route through, from gateway_list. Omit to reuse or deploy one on the container's machine."`
-	Kind      GatewayKind `json:"kind,omitempty" jsonschema:"tunnel or proxy: the kind of gateway to deploy when none is reused. Omit to pick tunnel when Cloudflare is connected and a tunnel exists, else proxy."`
+	GatewayID string      `json:"gateway_id,omitempty" jsonschema:"The gateway, from gateway_list. By default one on the container's machine, on its network where there is one, else a new one."`
+	Kind      GatewayKind `json:"kind,omitempty" jsonschema:"tunnel or proxy, for a new gateway. By default tunnel when Cloudflare is connected and has one, else proxy."`
 }
 
 type exposureDeleteIn struct {
@@ -178,9 +177,8 @@ func toExposureResult(e *Exposure) exposureResult {
 func exposureTools(s *Service) []mcptool.Tool {
 	return []mcptool.Tool{
 		mcptool.New("exposure_list", "List exposures",
-			"Lists exposures, the hostnames Nexul routes through a gateway to a container, oldest first, optionally "+
-				"narrowed to one container or one gateway. Each carries the record_id of the DNS record behind it. Use it to "+
-				"find where a service is reachable, or the exposure id exposure_delete needs.",
+			"Lists exposures, the hostnames Nexul routes through a gateway to a container, oldest first. Each carries the "+
+				"record_id of its DNS record. Use it to find where a service is reachable, or the id exposure_delete needs.",
 			mcptool.Hints{ReadOnly: true, Local: true},
 			func(ctx context.Context, in exposureListIn) (any, error) {
 				exps, err := s.ListExposures(ctx)
@@ -194,9 +192,7 @@ func exposureTools(s *Service) []mcptool.Tool {
 			}),
 		mcptool.New("exposure_create", "Expose container",
 			"Makes a container reachable at a hostname: routes it through a gateway to the container's port and creates "+
-				"its DNS record. Without gateway_id it reuses a gateway on the container's machine, preferring one on its "+
-				"network, or deploys one of the given kind; the gateway joins the container's networks when it is running, "+
-				"else on its next deploy. Returns the exposure. "+trialNote,
+				"its DNS record. The gateway joins the container's networks when it is running, else on its next deploy. "+trialNote,
 			mcptool.Hints{},
 			func(ctx context.Context, in exposureCreateIn) (any, error) {
 				e, err := s.CreateExposure(ctx, CreateExposureInput{
@@ -209,9 +205,8 @@ func exposureTools(s *Service) []mcptool.Tool {
 				return toExposureResult(e), nil
 			}),
 		mcptool.New("exposure_delete", "Delete exposure",
-			"Removes an exposure: the tunnel's ingress rule for the hostname on a tunnel gateway, the hostname's DNS "+
-				"record, and Nexul's record of the exposure. The container and the gateway keep running. gateway_delete "+
-				"removes a gateway once no exposure routes through it.",
+			"Removes an exposure: the hostname's route, its DNS record, and Nexul's record of it. The container and the "+
+				"gateway keep running. gateway_delete removes a gateway.",
 			mcptool.Hints{Idempotent: true},
 			func(ctx context.Context, in exposureDeleteIn) (any, error) {
 				if err := s.DeleteExposure(ctx, in.ID); err != nil {

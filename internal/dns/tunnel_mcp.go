@@ -15,7 +15,7 @@ type tunnelListIn struct {
 
 type tunnelCreateIn struct {
 	Name      string `json:"name" jsonschema:"The tunnel's name at Cloudflare, for example instance."`
-	AccountID string `json:"account_id,omitempty" jsonschema:"The Cloudflare account to create it in: the account_id of the zone its hostname will use, from dns_zone_list. Required when the token reaches more than one account."`
+	AccountID string `json:"account_id,omitempty" jsonschema:"The account_id of the zone its hostname will use, from dns_zone_list. Required when the token reaches more than one account."`
 }
 
 type tunnelUpdateIn struct {
@@ -67,10 +67,9 @@ type tunnelUpdateResult struct {
 func tunnelTools(s *Service) []mcptool.Tool {
 	return []mcptool.Tool{
 		mcptool.New("dns_tunnel_list", "List tunnels",
-			"Lists the Cloudflare tunnels Nexul manages, oldest first, with hostname, zone, origin_url, and the stack_id "+
-				"of the stack running cloudflared. With an id it returns only that tunnel with its live status from "+
-				"Cloudflare (healthy once cloudflared is connected, which is how to wait for a new tunnel gateway); verify "+
-				"adds the routed hostname's checks. Tunnel tokens are never returned.",
+			"Lists the Cloudflare tunnels Nexul manages, oldest first, with the stack_id of the stack running cloudflared. "+
+				"With an id it returns only that one with its live status (healthy once cloudflared is connected). A tunnel's "+
+				"token is never returned.",
 			mcptool.Hints{ReadOnly: true},
 			func(ctx context.Context, in tunnelListIn) (any, error) {
 				if in.ID != "" {
@@ -92,9 +91,9 @@ func tunnelTools(s *Service) []mcptool.Tool {
 				return mcptool.Paginate(shapeAll(tunnels, toTunnelResult), in.PageArgs), nil
 			}).With(mcptool.Needs("verify", "id")),
 		mcptool.New("dns_tunnel_create", "Create tunnel",
-			"Creates a Cloudflare tunnel and stores its token encrypted; the token is never returned. A name Nexul "+
-				"already tracks returns that tunnel instead of a second one, so a retry is safe. Next, run cloudflared for it "+
-				"with gateway_create (kind tunnel), then route a hostname into it with exposure_create or dns_tunnel_update.",
+			"Creates a Cloudflare tunnel and keeps its token, never returned. A name Nexul already tracks returns that "+
+				"tunnel, so a retry is safe. Next, run cloudflared for it with gateway_create (kind tunnel), then route a "+
+				"hostname into it with exposure_create or dns_tunnel_update.",
 			mcptool.Hints{Additive: true, Idempotent: true},
 			func(ctx context.Context, in tunnelCreateIn) (any, error) {
 				t, err := s.CreateTunnel(ctx, CreateTunnelInput(in))
@@ -104,12 +103,10 @@ func tunnelTools(s *Service) []mcptool.Tool {
 				return toTunnelResult(t), nil
 			}),
 		mcptool.New("dns_tunnel_update", "Update tunnel",
-			"Routes a public hostname into a tunnel, rotates its credentials, or both. Routing sets the ingress rule "+
-				"sending hostname to origin_url plus a proxied CNAME to the tunnel, so passing only origin_url re-points the "+
-				"current hostname; for a container Nexul deploys, use exposure_create instead. rotate_credentials issues and "+
-				"stores a new token: a running cloudflared keeps its connection but its stack still holds the old token, so "+
-				"its next reconnect fails until the gateway is recreated. Routing runs before rotation; the result lists what "+
-				"was applied.",
+			"Routes a public hostname into a tunnel, then rotates its credentials, or either. Routing sends hostname to "+
+				"origin_url through a proxied CNAME, and only origin_url re-points the current hostname; for a container Nexul "+
+				"deploys, use exposure_create. After rotate_credentials a running cloudflared still holds the old token, so its "+
+				"next reconnect fails until the gateway is recreated. Lists what was applied.",
 			mcptool.Hints{},
 			func(ctx context.Context, in tunnelUpdateIn) (any, error) {
 				t, err := s.GetTunnel(ctx, in.ID)
@@ -140,11 +137,9 @@ func tunnelTools(s *Service) []mcptool.Tool {
 				return tunnelUpdateResult{Tunnel: toTunnelResult(t), Applied: applied}, nil
 			}),
 		mcptool.New("dns_tunnel_delete", "Delete tunnel",
-			"Deletes a Cloudflare tunnel, the proxied CNAME its own hostname route created, and Nexul's record of it. It "+
-				"is refused, naming each, while a gateway routes through the tunnel, a hostname is exposed on one, the tunnel "+
-				"serves this instance's own address, or its cloudflared stack still exists; remove those with gateway_delete, "+
-				"exposure_delete and stack_delete. Other DNS records pointing at the tunnel stay; dns_record_delete removes "+
-				"them.",
+			"Deletes a Cloudflare tunnel, the CNAME its own hostname route created, and Nexul's record of it. It is "+
+				"refused, naming each, while something uses the tunnel: gateway_delete, exposure_delete and stack_delete remove "+
+				"those, and this instance's own address keeps it. Other DNS records pointing at it stay.",
 			mcptool.Hints{Idempotent: true},
 			func(ctx context.Context, in tunnelDeleteIn) (any, error) {
 				if err := s.DeleteTunnel(ctx, in.ID); err != nil {

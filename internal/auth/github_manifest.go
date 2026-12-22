@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"fmt"
+	"maps"
 	"net/url"
 	"strings"
 	"time"
@@ -38,6 +39,15 @@ const manifestTTL = 15 * time.Minute
 // gitHubAppPermissions is what an App needs: the manifest asks for it, and setup lists it to whoever registers one by hand.
 var gitHubAppPermissions = map[string]string{"checks": "read", "contents": "read", "issues": "write", "pull_requests": "write", "repository_hooks": "write"}
 
+// createdAppPermissions adds what only a created App is asked for: Administration, for the one call that makes a repository
+// from a template (ADR 0495). It comes with its private key; one registered by hand has none yet, and is asked for it by
+// the form that needs it.
+func createdAppPermissions() map[string]string {
+	all := maps.Clone(gitHubAppPermissions)
+	all["administration"] = "write"
+	return all
+}
+
 // StartGitHubManifest binds registration to the exact setup pass, rather than the shared setup identity.
 func (s *Service) StartGitHubManifest(ctx context.Context, callerID, pass string) (map[string]any, error) {
 	if err := s.requireManifestSetup(ctx, callerID, pass); err != nil {
@@ -67,7 +77,7 @@ func (s *Service) StartGitHubManifest(ctx context.Context, callerID, pass string
 			"callback_urls":   []string{base + "/auth/callback", base + "/auth/connectors/github/callback"},
 			"hook_attributes": map[string]any{"url": base + "/hooks/github", "active": false},
 			"public":          true, "request_oauth_on_install": true,
-			"default_permissions": gitHubAppPermissions,
+			"default_permissions": createdAppPermissions(),
 		},
 	}, nil
 }

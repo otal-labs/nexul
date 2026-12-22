@@ -47,9 +47,10 @@ func (f *repoFile) Read(context.Context, string, string, string) ([]byte, error)
 type cloudflareState struct {
 	plainRecords
 	dns.TunnelProvider
-	records   []dns.Record
-	routes    []dns.TunnelRoute
-	routesErr error
+	records    []dns.Record
+	recordsErr error
+	routes     []dns.TunnelRoute
+	routesErr  error
 }
 
 func (*cloudflareState) ListZones(context.Context) ([]dns.Zone, error) {
@@ -57,7 +58,7 @@ func (*cloudflareState) ListZones(context.Context) ([]dns.Zone, error) {
 }
 
 func (c *cloudflareState) ListRecords(context.Context, string) ([]dns.Record, error) {
-	return c.records, nil
+	return c.records, c.recordsErr
 }
 
 func (c *cloudflareState) ListTunnelHostnames(context.Context, string) ([]dns.TunnelRoute, error) {

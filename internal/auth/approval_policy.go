@@ -117,6 +117,10 @@ var toolRules = map[string]ToolRule{
 		StandsFor: func(a CallArgs) []string {
 			return when(a.given("apply"), "stack_create", "stack_update", "stack_deploy", "exposure_create")
 		}},
+	"service_create": {Class: Mapped, Why: "makes a repository on GitHub as the person, deploys its code on a machine and routes a public name to it; plan and a list make nothing.",
+		Asks: func(a CallArgs) bool {
+			return !a.is("plan", "true") && a.given("template", "owner", "name", "public", "machine", "path", "hostname", "service", "port", "id", "dismiss")
+		}},
 	"machine_import":   {Class: Plain},
 	"machine_update":   {Class: Plain},
 	"instance_upgrade": {Class: Always, Why: "replaces the server's own code."},

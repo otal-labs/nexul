@@ -41,6 +41,7 @@ import {
   OwnerWizardPage,
   ProjectSettingsPage,
   ProjectWizardImportPage,
+  ProjectWizardNewServicePage,
   ProjectWizardTemplatePage,
   ProjectWizardPage,
   ReleasesPage,
@@ -78,6 +79,7 @@ const workspaceRoutes: RouteObject[] = [
   { path: "chat/:conversationId", element: <ChatPage /> },
   { path: "wizard/project/import", handle: gate("editStacks"), element: <ProjectWizardImportPage /> },
   { path: "wizard/project/template", handle: gate("editStacks"), element: <ProjectWizardTemplatePage /> },
+  { path: "wizard/project/new-service", handle: gate("editStacks"), element: <ProjectWizardNewServicePage /> },
   { path: "wizard/project/:step", handle: gate("wizard"), element: <ProjectWizardPage /> },
   {
     path: "topology",

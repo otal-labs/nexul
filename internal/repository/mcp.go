@@ -16,10 +16,10 @@ func MCPTools(svc *Service) []mcptool.Tool {
 
 type repositoryListIn struct {
 	mcptool.PageArgs
-	WorkspaceID   string `json:"workspace_id,omitempty" jsonschema:"A workspace's id from workspace_list where you can create projects. Omit it to need that in any workspace; the list is your own GitHub view either way."`
-	Query         string `json:"q,omitempty" jsonschema:"Keeps only repositories whose owner/name contains this text, ignoring case. At least 3 characters. Omit it to list every repository."`
-	Refresh       bool   `json:"refresh,omitempty" jsonschema:"Ask the git provider again instead of using the last minute's answer, for an App just installed on another account."`
-	Installations bool   `json:"installations,omitempty" jsonschema:"Also return the App's installations your GitHub account can see."`
+	WorkspaceID   string `json:"workspace_id,omitempty" jsonschema:"A workspace from workspace_list where you can create projects; any of them by default."`
+	Query         string `json:"q,omitempty" jsonschema:"Only repositories whose owner/name contains this, in 3 characters or more."`
+	Refresh       bool   `json:"refresh,omitempty" jsonschema:"Ask GitHub again instead of using the last minute's answer."`
+	Installations bool   `json:"installations,omitempty" jsonschema:"Also return the accounts the App is installed on: which repositories each grants, the workspaces that use it, and where that is changed."`
 }
 
 // repositoryListOut is the page plus the installations behind it, returned only when they were asked for.
@@ -31,11 +31,8 @@ type repositoryListOut struct {
 func repositoryListTool(svc *Service) mcptool.Tool {
 	return mcptool.New("repository_list", "List repositories",
 		"Lists the repositories you can make a project from: those your own GitHub account can open where Nexul's "+
-			"GitHub App is installed. Use it to pick a repository for repository_scan or project_update's "+
-			"add_repositories; q searches by owner/name text. A missing one means your GitHub account cannot open it or "+
-			"the App is not installed on its owner (install it at https://github.com/apps/<app slug>/installations/new). "+
-			"installations adds the accounts and organisations the App is installed on, whether each grants all or "+
-			"selected repositories, the workspaces that use it, and where its access is managed.",
+			"GitHub App is installed. Pick one for repository_scan or project_update's add_repositories. A missing one means "+
+			"your account cannot open it or its owner lacks the App (https://github.com/apps/<app slug>/installations/new).",
 		mcptool.Hints{ReadOnly: true},
 		func(ctx context.Context, in repositoryListIn) (any, error) {
 			repos, err := svc.ListRepos(ctx, in.WorkspaceID, in.Query, in.Refresh)
@@ -55,7 +52,7 @@ func repositoryListTool(svc *Service) mcptool.Tool {
 }
 
 type repositoryScanIn struct {
-	WorkspaceID string `json:"workspace_id,omitempty" jsonschema:"A workspace where you can create projects, from workspace_list. Omit it to need that in any workspace."`
+	WorkspaceID string `json:"workspace_id,omitempty" jsonschema:"A workspace from workspace_list where you can create projects; any of them by default."`
 	Owner       string `json:"owner" jsonschema:"The repository's owner."`
 	Repo        string `json:"repo" jsonschema:"The repository's name."`
 	Ref         string `json:"ref,omitempty" jsonschema:"The branch, tag, or commit to scan. Defaults to the repository's default branch."`

@@ -23,20 +23,26 @@ export interface RepositorySearchProps {
   label?: string;
   // The picked repository's row, opened in place of its plain one.
   openRow?: { id: number; row: ReactNode } | undefined;
+  // Lists only repositories a new one can be made from.
+  templatesOnly?: boolean;
+  // Offers a typed owner/name the list doesn't have, such as someone's public repository.
+  onName?: (fullName: string) => void;
 }
 
 // A search lists this many matches and grows by as many on "Show more".
 const RESULT_WINDOW = 10;
 
+const fullName = /^[\w.-]+\/[\w.-]+$/;
+
 // Nothing loads until enough letters are typed: an installation can grant thousands of repositories.
-export const RepositorySearchField = ({ onSelect, exclude, busyId, label = "Search repositories", openRow }: RepositorySearchProps) => {
+export const RepositorySearchField = ({ onSelect, exclude, busyId, label = "Search repositories", openRow, templatesOnly, onName }: RepositorySearchProps) => {
   const [text, setText] = useState("");
   const [more, setMore] = useState({ q: "", shown: RESULT_WINDOW });
   const q = text.trim();
   const typed = q.length;
   const searching = typed >= REPOSITORY_SEARCH_MIN_LENGTH;
   const { data, isFetching, error } = useSearchRepositories(text);
-  const matches = searching ? data?.filter((r) => !exclude?.includes(r.full_name)) : undefined;
+  const matches = searching ? data?.filter((r) => !exclude?.includes(r.full_name) && (!templatesOnly || r.is_template)) : undefined;
   // A new search starts back at one window.
   const shown = more.q === q ? more.shown : RESULT_WINDOW;
   const repos = matches?.slice(0, shown);
@@ -78,7 +84,12 @@ export const RepositorySearchField = ({ onSelect, exclude, busyId, label = "Sear
       {refusal && <ConnectGitHubPrompt state={refusal} />}
       {searching && error && !refusal && <ErrorDisplay error={error} title="Couldn't load repositories." />}
       {repos?.length === 0 && (
-        <EmptyState title="No repositories match" message="Try a different search." size="compact" />
+        <EmptyState
+          title={templatesOnly ? "No template repositories match" : "No repositories match"}
+          message={templatesOnly ? "A repository becomes one with Template repository in its settings on GitHub." : "Try a different search."}
+          size="compact"
+          action={onName && fullName.test(q) && <Button type="button" variant="outline" size="sm" onClick={() => onName(q)}>Use {q}</Button>}
+        />
       )}
       {repos && repos.length > 0 && (
         <ul className="divide-y divide-border border-y border-border">

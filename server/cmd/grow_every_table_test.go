@@ -76,6 +76,8 @@ var columnValues = map[string]string{
 	"booking_pages.hours":                `'[{"day":1,"from":"09:00","to":"17:00"}]'`,
 	"doc_change_requests.edits":          `'[{"find":"a","replace":"b"}]'`,
 	"integration_installs.scopes":        "'[]'",
+	"new_services.answers":               "'{}'",
+	"new_services.steps":                 "'[]'",
 	"notification_destinations.secret":   "'SEALED'",
 	"notification_destinations.url":      "'SEALED'",
 	"messages.ticket_id":                 "(SELECT id FROM tickets ORDER BY id LIMIT 1)",

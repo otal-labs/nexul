@@ -14,6 +14,8 @@ import (
 type ExposurePreview struct {
 	// Refused is why it can't be added now, nil when it can.
 	Refused error
+	// Unread is set when it is refused only because the DNS provider did not answer, which may be over by the time it is added.
+	Unread bool
 	// Gateway is the gateway it would deploy first, nil when the machine has one to use.
 	Gateway *CreateGatewayInput
 	// Waits is set when an earlier input's gateway goes on trial, which nothing else may land on until a person keeps it.
@@ -21,6 +23,11 @@ type ExposurePreview struct {
 	// Replaces is the wildcard name that answers for the hostname now.
 	Replaces string
 }
+
+// unreadError is a refusal because the DNS provider did not answer.
+type unreadError struct{ error }
+
+func (e unreadError) Unwrap() error { return e.error }
 
 var errHostnameInUse = fmt.Errorf("%w: this hostname is already in use", apperrs.ErrConflict)
 
@@ -44,10 +51,43 @@ type providerRead[T any] struct {
 // nothing. It refuses more than CreateExposure does: a route or record someone made at the provider is a live site, and
 // one that can't be read may be.
 func (s *Service) PreviewExposures(ctx context.Context, ins []CreateExposureInput) ([]ExposurePreview, error) {
+	p, err := s.newPreviewer(ctx, ins)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ExposurePreview, len(ins))
+	for i, in := range ins {
+		if err := p.preview(ctx, in, &out[i]); err != nil {
+			if !refuses(err) {
+				return nil, err
+			}
+			out[i] = refused(err)
+		}
+	}
+	return out, nil
+}
+
+// PreviewExposureOn is PreviewExposures for one hostname of a container that is not there yet, at target's port and machine.
+func (s *Service) PreviewExposureOn(ctx context.Context, in CreateExposureInput, target ExposureTarget) (ExposurePreview, error) {
+	p, err := s.newPreviewer(ctx, []CreateExposureInput{in})
+	if err != nil {
+		return ExposurePreview{}, err
+	}
+	var out ExposurePreview
+	if err := p.previewOn(ctx, in, &target, &out); err != nil {
+		if !refuses(err) {
+			return ExposurePreview{}, err
+		}
+		out = refused(err)
+	}
+	return out, nil
+}
+
+func (s *Service) newPreviewer(ctx context.Context, ins []CreateExposureInput) (*exposurePreviewer, error) {
 	if err := s.require(ctx, permissions.DNSWrite); err != nil {
 		return nil, err
 	}
-	p := exposurePreviewer{Service: s, made: map[string]*Gateway{}, records: map[string]providerRead[Record]{}, routes: map[string]providerRead[TunnelRoute]{}}
+	p := &exposurePreviewer{Service: s, made: map[string]*Gateway{}, records: map[string]providerRead[Record]{}, routes: map[string]providerRead[TunnelRoute]{}}
 	var err error
 	if p.taken, err = s.hostnamesInUse(ctx, ins); err != nil {
 		return nil, err
@@ -60,16 +100,11 @@ func (s *Service) PreviewExposures(ctx context.Context, ins []CreateExposureInpu
 		return nil, err
 	}
 	p.trials = window > 0
-	out := make([]ExposurePreview, len(ins))
-	for i, in := range ins {
-		if err := p.preview(ctx, in, &out[i]); err != nil {
-			if !refuses(err) {
-				return nil, err
-			}
-			out[i] = ExposurePreview{Refused: err}
-		}
-	}
-	return out, nil
+	return p, nil
+}
+
+func refused(err error) ExposurePreview {
+	return ExposurePreview{Refused: err, Unread: errors.As(err, new(unreadError))}
 }
 
 // refuses tells an answer about the input from a failure of ours.
@@ -81,6 +116,11 @@ func (p *exposurePreviewer) preview(ctx context.Context, in CreateExposureInput,
 	if err := in.Validate(); err != nil {
 		return err
 	}
+	return p.previewOn(ctx, in, nil, out)
+}
+
+// previewOn answers for target, or for the container in names when target is nil.
+func (p *exposurePreviewer) previewOn(ctx context.Context, in CreateExposureInput, target *ExposureTarget, out *ExposurePreview) error {
 	in.Hostname = cleanHostname(in.Hostname)
 	if _, err := recordNameFor(in.Hostname, in.Zone); err != nil {
 		return err
@@ -88,7 +128,10 @@ func (p *exposurePreviewer) preview(ctx context.Context, in CreateExposureInput,
 	if p.taken[in.Hostname] {
 		return errHostnameInUse
 	}
-	target, err := p.resolveExposureTarget(ctx, in)
+	var err error
+	if target == nil {
+		target, err = p.resolveExposureTarget(ctx, in)
+	}
 	if err != nil {
 		return err
 	}
@@ -199,7 +242,7 @@ func unread(ctx context.Context, what string, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	return fmt.Errorf("%w: %s can't be read now, so nothing says this hostname is free; check the Cloudflare connector, then compare again", apperrs.ErrConflict, what)
+	return unreadError{fmt.Errorf("%w: %s can't be read now, so nothing says this hostname is free; check the Cloudflare connector, then try again", apperrs.ErrConflict, what)}
 }
 
 func wildcardCovers(name, hostname string) bool {

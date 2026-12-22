@@ -74,6 +74,8 @@ func TestGitHubManifest_ThroughSetupConsumesTheInitiatingPassAndStoresNoPublicSe
 		require.NoError(t, err)
 		assert.Equal(t, "github.com", u.Host)
 		assert.Equal(t, "https://nexul.example.com/auth/github/manifest/callback", out.Manifest["redirect_url"])
+		assert.Equal(t, map[string]any{"administration": "write", "checks": "read", "contents": "read", "issues": "write", "pull_requests": "write", "repository_hooks": "write"},
+			out.Manifest["default_permissions"], "it comes with its key, so it may ask for what the list for one registered by hand leaves out")
 		assert.Equal(t, true, out.Manifest["request_oauth_on_install"])
 		assert.NotContains(t, rec.Body.String(), pass.Token)
 		return u.Query().Get("state")

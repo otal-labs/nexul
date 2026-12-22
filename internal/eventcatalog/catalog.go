@@ -26,6 +26,7 @@ import (
 	"github.com/otal-labs/nexul/internal/gitprovider"
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/memories"
+	"github.com/otal-labs/nexul/internal/newservice"
 	"github.com/otal-labs/nexul/internal/pairing"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
@@ -100,6 +101,7 @@ func declared() []eventbus.Topic {
 		secretscan.Topics(),
 		stacksync.Topics(),
 		automations.Topics(),
+		newservice.Topics(),
 		traces.Topics(),
 	} {
 		all = append(all, topics...)

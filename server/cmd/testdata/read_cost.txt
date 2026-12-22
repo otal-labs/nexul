@@ -106,6 +106,7 @@ GET /api/projects/{id}/ci-tests answers 404 # no CI report names the test
 GET /api/projects/{id}/detail 0 13 # answers the project's categories, the project's issue syncs, the project's label colours, the project's repositories, the project's label names, the project's secret scans, the project's saved views, its ticket fields, 50 at most, its visual pages, 20 at most, and a page of 100 releases; reads each repository's open secret findings and every doc of the project without answering them; reads the workspace's projects to find the ones the caller sees
 GET /api/projects/{id}/feedback-board 0 1 # answers a page of 200 feedback requests
 GET /api/projects/{id}/issue-sync 0 1 # answers the project's issue syncs
+GET /api/projects/{id}/new-services/accounts answers 403 # an instance with no GitHub sign-in; TestNewService asks it
 GET /api/projects/{id}/repos 0 1 # answers the project's repositories
 GET /api/projects/{id}/secret-scans 0 2 # answers the project's secret scans; reads each repository's open secret findings without answering them
 GET /api/projects/{id}/shipped 0 2 # reads the workspace's projects to find the ones the caller sees
