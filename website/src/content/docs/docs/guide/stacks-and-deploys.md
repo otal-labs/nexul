@@ -368,6 +368,23 @@ Switch on **A hostname for every exposed service** when the app needs more than 
 
 The app itself still has to know its addresses: a page that calls `api.example.com` calls the stack's API, not the copy's, unless an override says otherwise.
 
+### Let idle copies sleep
+
+Copies nobody opens still use the server's memory. **Sleep when idle**, a switch on a saved rule that deploys copies to a hostname, stops a copy once its hostnames have had no request for the time you pick, 4 hours unless you change it. It is off by default. Containers are stopped, not removed, so the copy's data stays.
+
+The next request to one of its hostnames starts it. Whoever opened it sees a page saying the preview is starting, which turns into the app by itself, usually within a minute. A form sent to a sleeping copy is not delivered, and the page says so; an API call gets a `503` with `Retry-After`. A script or an agent that tests a copy should wait for the first answer that is not a `503`.
+
+A sleeping copy says **Asleep** on its own page and under **Live branch deployments**. **Wake** on its page starts it by hand, for whoever may change the stack. A push to its branch deploys it and leaves it awake.
+
+While a copy sleeps its [checks](#checks) record nothing, so nobody is told it is down, and its cron jobs skip their times. Neither keeps it awake. Four things to know:
+
+- Only a copy behind a proxy gateway sleeps, since a tunnel cannot send its visitors to the page that wakes it. A copy that publishes a port on the machine, or has no hostname, never sleeps either. Its page says which it is.
+- An open connection alone, such as a WebSocket, does not count as use until it closes.
+- A copy that works without web traffic, such as one that only takes jobs from a queue, looks idle and is stopped. Leave the switch off for a rule whose copies do.
+- Search engines and scanners wake a copy like anyone else.
+
+A stack itself never sleeps. Agents set `sleep_after_minutes` on a rule with `stack_update`, 15 at the least and 0 for never, wake a copy with `wake`, and read `sleep` with `stack_get`.
+
 ### When a copy goes away
 
 A wildcard rule's copy is removed, with its containers and hostnames, when its branch is deleted on GitHub, or when someone presses **Tear down** or deletes its stack; the next push to the branch makes it again. Finishing the ticket does not remove it. Its volumes stay on the machine. Removing a rule, or switching a rule's hostnames off, leaves the copies already running as they are.
@@ -378,4 +395,4 @@ A copy on the same network as the default branch, with no overrides, shares prod
 
 A ticket whose linked branch has a copy shows a **Preview** link under **Development** once a deploy of the copy is healthy and its hostname leads to it. When another deployment has the hostname, or it could not be made, the ticket says so and offers no address, to people and agents alike. The ticket is tested on that copy, at the commit of its newest healthy deploy. A test result records that deploy and its commit, so it says which build was tested; a failed or running deploy leaves the result on the last healthy one.
 
-Agents set rules, overrides and `expose_all` included, with the `stack_update` MCP tool, and read each copy's hostnames with `stack_get`.
+Agents set rules, overrides, `expose_all` and `sleep_after_minutes` included, with the `stack_update` MCP tool, and read each copy's hostnames with `stack_get`.

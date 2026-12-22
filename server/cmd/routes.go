@@ -333,6 +333,8 @@ func buildRoutes(cfg *config.Config, bus *inprocess.Bus, store *storage.Store, s
 	httpMux.Handle("POST /api/bookings/{id}/reschedule", publicGate.WrapUpload(calendar.PublicBody, bookingPublic.ServeHTTP))
 	// A doc site and a status page are for anyone: no session, cookie or audit of the signed-in API reaches them.
 	httpMux.Handle("/pub/", docs.NewPublicHandler(svc.docsSvc, publicGate, logger).Routes())
+	// A sleeping branch copy's gateway sends its visitors here; the request wakes it and gets the waiting page (ADR 0420).
+	httpMux.Handle(deploy.AsleepPath+"{container}", deploy.NewAsleepHandler(svc.deploySvc, publicGate, logger).Routes())
 	httpMux.Handle("GET /pub/status/{site}", deploy.NewStatusPageHandler(svc.deploySvc, publicGate, logger).Routes())
 	// An agent on a computer reads its install steps with only the one-time token in the path (ADR 0295).
 	httpMux.Handle("GET "+runner.ComputerStepsPath+"{token}", publicGate.Wrap(runnerPublic.ServeHTTP))

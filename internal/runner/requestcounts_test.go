@@ -195,6 +195,7 @@ func TestWatchRequests_ReadsTheGatewayOnItsAddressAndSendsDeltas(t *testing.T) {
 	assert.Empty(t, first.Counts, "the first read is the baseline, and the frame still says the read worked")
 	second := nextFrame(t, frames)
 	assert.Equal(t, []RouterCount{{Router: "nexul-e1@file", Requests: 32, Errors: 2}}, second.Counts)
+	assert.True(t, second.Partial, "web1 has no address to ask, so what it served is missing")
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	assert.NotContains(t, strings.Join(h.urls, " "), "postgres")

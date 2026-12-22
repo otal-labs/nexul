@@ -49,6 +49,8 @@ type Repo interface {
 type StackRepo interface {
 	Create(ctx context.Context, s *Stack, evts ...eventbus.OutboxEvent) error
 	GetByID(ctx context.Context, id string) (*Stack, error)
+	// ListByIDs reads many stacks in one statement, leaving out the ones that are gone.
+	ListByIDs(ctx context.Context, ids []string) ([]*Stack, error)
 	// GetBySlugAndMachine looks up a stack by its unique (machine, slug) pair.
 	GetBySlugAndMachine(ctx context.Context, slug, machine string) (*Stack, error)
 	// ListByName lists every stack with this name, oldest first: only a slug on a machine is unique.

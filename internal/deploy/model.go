@@ -187,6 +187,9 @@ type BranchDeployRule struct {
 	ExposeAll bool `json:"expose_all,omitempty"`
 	// Overrides replace the base stack's env values in this rule's branch deployments only.
 	Overrides map[string]string `json:"overrides,omitempty"`
+	// SleepAfterMinutes stops each copy of this rule once its hostnames saw no request for that long, until the next one
+	// (ADR 0420); 0 is never.
+	SleepAfterMinutes int `json:"sleep_after_minutes,omitempty" jsonschema:"Idle minutes until a copy of this rule sleeps; absent for never."`
 }
 
 // Validate rejects a rule that cannot be evaluated or saved.
@@ -216,6 +219,9 @@ func (r BranchDeployRule) Validate() error {
 	}
 	if r.ExposeAll && (r.HostnameTemplate == "" || !r.DerivesClone()) {
 		return fmt.Errorf("%w: branch deploy rule %q can expose every service only on its own copy, with a hostname template", apperrs.ErrInvalid, r.Pattern)
+	}
+	if err := r.validateSleep(); err != nil {
+		return err
 	}
 	return r.validateOverrides()
 }

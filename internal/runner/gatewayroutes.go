@@ -50,7 +50,7 @@ func setGatewayRoutes(ctx context.Context, cmd CommandRunner, container, routes 
 	return nil
 }
 
-// mergeRoutes adds the routers and services of routes (an http fragment) to the base config; the base's own entries stay,
+// mergeRoutes adds the routers, services and middlewares of routes (an http fragment) to the base config; the base's own entries stay,
 // and a section left empty is dropped.
 func mergeRoutes(base, routes string) (string, error) {
 	cfg := map[string]any{}
@@ -64,7 +64,7 @@ func mergeRoutes(base, routes string) (string, error) {
 		return "", fmt.Errorf("parse the gateway routes: %w", err)
 	}
 	httpCfg := objectAt(cfg, "http")
-	for _, section := range []string{"routers", "services"} {
+	for _, section := range []string{"routers", "services", "middlewares"} {
 		target := objectAt(httpCfg, section)
 		for name, v := range frag[section] {
 			target[name] = v

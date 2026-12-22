@@ -109,6 +109,11 @@ const (
 	// FrameContainerRun (server -> runner) runs script inside container on a machine's runner, for a stack's job (ADR 0361). A
 	// shell_cancel stops it; its last lines come back as shell_output and its end as shell_result.
 	FrameContainerRun FrameType = "container_run"
+	// FrameStackSleep and FrameStackWake (server -> runner) stop and start a branch copy's containers (ADR 0420), answered by
+	// FrameStackSleepResult once that is done.
+	FrameStackSleep       FrameType = "stack_sleep"
+	FrameStackWake        FrameType = "stack_wake"
+	FrameStackSleepResult FrameType = "stack_sleep_result"
 	// FrameTerminalOpen (server -> runner) opens a terminal: the runner starts its default shell on a pseudo-terminal and opens
 	// stream id to carry it (ADR 0212), or answers harness_dial_refused.
 	FrameTerminalOpen FrameType = "terminal_open"
@@ -216,6 +221,8 @@ type Frame struct {
 	JoinNetworks     []string `json:"join_networks,omitempty"`
 	// SwapServices names, on an assign frame, the services a gateway routes to, each swapped when it can run twice.
 	SwapServices []string `json:"swap_services,omitempty"`
+	// Upstreams are a stack_wake's services a gateway routes to, as container:port.
+	Upstreams []string `json:"upstreams,omitempty"`
 	// GatewayRoutes is a gateway_routes frame's file-provider fragment: the http.routers and http.services to merge into the
 	// gateway's base config.
 	GatewayRoutes string `json:"gateway_routes,omitempty"`
@@ -257,6 +264,8 @@ type Frame struct {
 	Records []logging.Record `json:"records,omitempty"`
 	// Counts carries a request_counts frame's per-router deltas.
 	Counts []RouterCount `json:"counts,omitempty"`
+	// Partial is that a proxy on the host did not answer, so Counts leaves out what it served.
+	Partial bool `json:"partial,omitempty"`
 	// Metrics carries a machine_metrics frame's sample.
 	Metrics *HostSample `json:"metrics,omitempty"`
 	// StatsWanted on a metrics_wanted asks for Stats, each container's CPU and memory, beside every machine_metrics.
@@ -402,6 +411,9 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameShellRun:            (*Frame).validateShellRun,
 	FrameShellCancel:         (*Frame).validateID,
 	FrameContainerRun:        (*Frame).validateContainerRun,
+	FrameStackSleep:          (*Frame).validateStackTeardown,
+	FrameStackWake:           (*Frame).validateStackTeardown,
+	FrameStackSleepResult:    (*Frame).validateID,
 	FrameShellOutput:         (*Frame).validateLogsChunk,
 	FrameShellResult:         (*Frame).validateShellResult,
 	FrameTerminalOpen:        (*Frame).validateTerminalOpen,

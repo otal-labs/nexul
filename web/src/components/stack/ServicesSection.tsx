@@ -68,6 +68,7 @@ export const ServicesSection = ({ stackId }: ServicesSectionProps) => {
               container={c}
               hostnames={hostnamesOf(c.id)}
               outage={outageOf(c)}
+              asleep={!!stack?.sleep?.asleep}
               deployNote={modes ? deployNote(modes, c.name) : ""}
             />
           ))}

@@ -5,6 +5,7 @@ import type { Crumb } from "@/components/PageBreadcrumb";
 import { RowActions } from "@/components/listpane/RowActions";
 import { StackDeployButton } from "@/components/stack/StackDeployButton";
 import { StackMetaLine } from "@/components/stack/StackMetaLine";
+import { StackWakeButton } from "@/components/stack/StackWakeButton";
 import { StackWatchButton } from "@/components/stack/StackWatchButton";
 import { ActionButton } from "@/components/action/ActionButton";
 import { useAreaAccess } from "@/hooks/AccessHooks";
@@ -59,6 +60,7 @@ export const StackHeaderSection = ({ stack, lastHealthy, image }: StackHeaderSec
                 Attach repository
               </ActionButton>
             )}
+            {stack.sleep?.asleep && <StackWakeButton stack={stack} sleep={stack.sleep} />}
             <StackDeployButton stack={stack} lastHealthy={lastHealthy} image={image} />
             <StackWatchButton stackId={stack.id} />
             {manages && <RowActions itemLabel={stack.name} {...menu} />}
@@ -68,6 +70,8 @@ export const StackHeaderSection = ({ stack, lastHealthy, image }: StackHeaderSec
       {/* Under the title row, not beside it, so the facts take the page's width rather than what the actions leave. */}
       <div className="mt-2 text-sm text-muted-foreground">
         <StackMetaLine stack={stack} image={image} />
+        {stack.sleep?.error && <p className="mt-1 text-xs text-destructive wrap-anywhere">{`It could not be woken: ${stack.sleep.error}`}</p>}
+        {stack.sleep?.unavailable && <p className="mt-1 text-xs">{`Never sleeps, although its branch rule allows it. ${stack.sleep.unavailable}`}</p>}
       </div>
     </div>
   );

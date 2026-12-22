@@ -244,6 +244,7 @@ type stackDetail struct {
 	ChecksPausedSince    *time.Time       `json:"checks_paused_since,omitempty"`
 	RecentDeploys        []deployResult   `json:"recent_deploys"`
 	BranchDeployments    []stackSummary   `json:"branch_deployments,omitempty"`
+	Sleep                *StackSleep      `json:"sleep,omitempty"`
 	Logs                 *serviceLogs     `json:"logs,omitempty"`
 	Resources            *resourcesResult `json:"resources,omitempty"`
 	Episode              *EpisodeTimeline `json:"episode,omitempty"`
@@ -525,17 +526,26 @@ func stackDetailFor(ctx context.Context, s *Service, stack *Stack, bodies bool) 
 	if out.Ownership, err = ownershipFor(ctx, s, stack); err != nil {
 		return stackDetail{}, err
 	}
+	if out.Sleep, err = s.SleepOf(ctx, stack); err != nil {
+		return stackDetail{}, err
+	}
 	if stack.DerivedFrom != "" {
 		return out, nil
 	}
-	branches, err := s.BranchDeploymentsWithHostnames(ctx, stack.ID)
+	out.BranchDeployments, err = branchSummaries(ctx, s, stack.ID)
+	return out, err
+}
+
+func branchSummaries(ctx context.Context, s *Service, baseID string) ([]stackSummary, error) {
+	branches, err := s.BranchDeploymentsWithHostnames(ctx, baseID)
 	if err != nil {
-		return stackDetail{}, err
+		return nil, err
 	}
+	var out []stackSummary
 	for _, b := range branches {
 		summary := toStackSummary(b.Stack)
-		summary.Hostnames = b.Hostnames
-		out.BranchDeployments = append(out.BranchDeployments, summary)
+		summary.Hostnames, summary.Asleep = b.Hostnames, b.Sleep != nil && b.Sleep.Asleep
+		out = append(out, summary)
 	}
 	return out, nil
 }
@@ -616,13 +626,14 @@ type buildSourceIn struct {
 }
 
 type branchRuleIn struct {
-	Pattern          string            `json:"pattern" jsonschema:"A branch name, or a prefix such as feature/*."`
-	DockerNetwork    string            `json:"docker_network" jsonschema:"The docker network it joins."`
-	HostnameTemplate string            `json:"hostname_template,omitempty" jsonschema:"Its hostname, such as {branch}.example.com, the branch as a label. Needs port and a gateway on the network."`
-	Port             int               `json:"port,omitzero" jsonschema:"The container port it exposes."`
-	ExposeAll        *bool             `json:"expose_all,omitempty" jsonschema:"Clones: a hostname per exposed service, such as x-api."`
-	NameSuffix       string            `json:"name_suffix,omitempty" jsonschema:"Exact patterns: deploys a clone, <stack>-<suffix>, not in place."`
-	Overrides        map[string]string `json:"overrides,omitempty" jsonschema:"Env values that replace the stack's; clones only. On stack_update, omit to keep the rule's, {} clears them."`
+	Pattern           string            `json:"pattern" jsonschema:"A branch name, or a prefix such as feature/*."`
+	DockerNetwork     string            `json:"docker_network" jsonschema:"The docker network it joins."`
+	HostnameTemplate  string            `json:"hostname_template,omitempty" jsonschema:"Its hostname, such as {branch}.example.com, the branch as a label. Needs port and a gateway on the network."`
+	Port              int               `json:"port,omitzero" jsonschema:"The container port it exposes."`
+	ExposeAll         *bool             `json:"expose_all,omitempty" jsonschema:"Clones: a hostname per exposed service, such as x-api."`
+	NameSuffix        string            `json:"name_suffix,omitempty" jsonschema:"Exact patterns: deploys a clone, <stack>-<suffix>, not in place."`
+	Overrides         map[string]string `json:"overrides,omitempty" jsonschema:"Env values that replace the stack's; clones only. On stack_update, omit to keep the rule's, {} clears them."`
+	SleepAfterMinutes *int              `json:"sleep_after_minutes,omitempty" jsonschema:"Clones on a proxy gateway: idle minutes until stopped, 15 up; a request wakes one. 0 never."`
 }
 
 type candidateBuildIn struct {
@@ -813,6 +824,7 @@ type stackUpdateIn struct {
 	RemoveCheckID             *string             `json:"remove_check_id,omitempty" jsonschema:"Removes this check."`
 	Job                       *jobIn              `json:"job,omitempty" jsonschema:"Adds a cron job; id changes one."`
 	RemoveJobID               *string             `json:"remove_job_id,omitempty" jsonschema:"Its runs stay."`
+	Wake                      bool                `json:"wake,omitzero" jsonschema:"Starts a sleeping clone."`
 	Ownership                 *ownershipIn        `json:"ownership,omitempty" jsonschema:"Who new crash and error tickets go to."`
 }
 
@@ -860,15 +872,16 @@ type stackUpdated struct {
 	Job *StackJob `json:"job,omitempty"`
 	// Ownership is the stack's ownership after a call that changed it.
 	Ownership *OwnershipView `json:"ownership,omitempty"`
+	// Sleep is how the branch deployment stands after a call that woke it.
+	Sleep *StackSleep `json:"sleep,omitempty"`
 }
 
 func stackUpdateTool(s *Service) mcptool.Tool {
 	return mcptool.New("stack_update", "Update stack",
-		"Changes a stack's definition. Env changes go through set and unset; branch_deploy_rules replaces the whole "+
-			"list, but a rule sent without overrides, port or expose_all keeps those of the rule with its pattern. "+
-			"crash_tickets, crash_notice_conversation_id and error_rate set up crash tickets, channel notices, and the "+
-			"5xx-rate rule; watching starts or stops your own notices and alone needs only read access. It does not "+
-			"redeploy: use stack_deploy.",
+		"Changes a stack. Env changes go through set and unset; branch_deploy_rules replaces the whole "+
+			"list, but a rule sent without overrides, port, expose_all or sleep_after_minutes keeps the ones its pattern had. "+
+			"watching starts or stops your own notices and alone needs only read access. It does not redeploy: use "+
+			"stack_deploy.",
 		mcptool.Hints{Idempotent: true, Local: true},
 		func(ctx context.Context, in stackUpdateIn) (any, error) {
 			cur, err := s.GetStack(ctx, in.ID)
@@ -911,11 +924,11 @@ func stackUpdateTool(s *Service) mcptool.Tool {
 			if ownership != nil {
 				applied = append(applied, "ownership")
 			}
-			watching, err := watchingAfter(ctx, s, updated.ID, in.Watching)
+			sleep, watching, err := wakeThenWatch(ctx, s, updated.ID, in, applied)
 			if err != nil {
-				return nil, partial(applied, "watching", err)
+				return nil, err
 			}
-			return stackUpdated{stackResult: toStackResult(updated), Runbooks: runbooks, Watching: watching, Check: check, Job: job, Ownership: ownership}, nil
+			return stackUpdated{Sleep: sleep, stackResult: toStackResult(updated), Runbooks: runbooks, Watching: watching, Check: check, Job: job, Ownership: ownership}, nil
 		})
 }
 
@@ -949,6 +962,20 @@ func jobAfter(ctx context.Context, s *Service, stackID string, in stackUpdateIn)
 		return s.CreateJob(ctx, stackID, in.Job.JobInput)
 	}
 	return s.UpdateJob(ctx, stackID, in.Job.ID, in.Job.JobInput)
+}
+
+// wakeThenWatch wakes the stack when the call asks for it, then applies its watching choice.
+func wakeThenWatch(ctx context.Context, s *Service, stackID string, in stackUpdateIn, applied []string) (sleep *StackSleep, watching bool, err error) {
+	if in.Wake {
+		if sleep, err = s.WakeStack(ctx, stackID); err != nil {
+			return nil, false, partial(applied, "wake", err)
+		}
+		applied = append(applied, "wake")
+	}
+	if watching, err = watchingAfter(ctx, s, stackID, in.Watching); err != nil {
+		return nil, false, partial(applied, "watching", err)
+	}
+	return sleep, watching, nil
 }
 
 // watchingAfter applies the caller's watching choice when they sent one, and reads the state either way.
@@ -992,10 +1019,10 @@ func onlyWatchingOrRunbooks(in stackUpdateIn) bool {
 	extras := stackUpdateIn{
 		ID: in.ID, Watching: in.Watching, AddRunbookDocIDs: in.AddRunbookDocIDs, RemoveRunbookDocIDs: in.RemoveRunbookDocIDs,
 		AddCheck: in.AddCheck, UpdateCheck: in.UpdateCheck, RemoveCheckID: in.RemoveCheckID, Ownership: in.Ownership,
-		Job: in.Job, RemoveJobID: in.RemoveJobID,
+		Job: in.Job, RemoveJobID: in.RemoveJobID, Wake: in.Wake,
 	}
 	named := in.Watching != nil || in.AddRunbookDocIDs != nil || in.RemoveRunbookDocIDs != nil || in.AddCheck != nil ||
-		in.UpdateCheck != nil || in.RemoveCheckID != nil || in.Ownership != nil || in.Job != nil || in.RemoveJobID != nil
+		in.UpdateCheck != nil || in.RemoveCheckID != nil || in.Ownership != nil || in.Job != nil || in.RemoveJobID != nil || in.Wake
 	return named && reflect.DeepEqual(in, extras)
 }
 
@@ -1069,8 +1096,8 @@ func patchBuildSource(cur *BuildSource, p *buildSourcePatchIn) *BuildSource {
 	return &bs
 }
 
-// toBranchRules converts rule inputs; a rule sent without overrides, port or expose_all keeps those of the current rule
-// with its pattern, where they still apply.
+// toBranchRules converts rule inputs; a rule sent without overrides, port, expose_all or an idle time keeps those of the
+// current rule with its pattern, where they still apply.
 func toBranchRules(in []branchRuleIn, cur []BranchDeployRule) []BranchDeployRule {
 	if in == nil {
 		return nil
@@ -1096,6 +1123,10 @@ func toBranchRules(in []branchRuleIn, cur []BranchDeployRule) []BranchDeployRule
 			rule.ExposeAll = was.ExposeAll
 		}
 		set(&rule.ExposeAll, r.ExposeAll)
+		if rule.DerivesClone() {
+			rule.SleepAfterMinutes = was.SleepAfterMinutes
+		}
+		set(&rule.SleepAfterMinutes, r.SleepAfterMinutes)
 		out = append(out, rule)
 	}
 	return out
@@ -1278,6 +1309,7 @@ type stackSummary struct {
 	BuildSource *BuildSource `json:"build_source,omitempty"`
 	Branch      string       `json:"branch,omitempty"`
 	Hostnames   []string     `json:"hostnames,omitempty"`
+	Asleep      bool         `json:"asleep,omitempty"`
 	Scorecard   *Scorecard   `json:"scorecard,omitempty"`
 }
 
@@ -1305,6 +1337,7 @@ type branchRuleResult struct {
 	ExposeAll        bool     `json:"expose_all,omitempty"`
 	NameSuffix       string   `json:"name_suffix,omitempty"`
 	OverrideKeys     []string `json:"override_keys,omitempty"`
+	SleepAfter       int      `json:"sleep_after_minutes,omitempty"`
 }
 
 // stackResult is a stack's definition with env values withheld: a stack's env holds secrets such as TUNNEL_TOKEN.
@@ -1330,7 +1363,7 @@ func toStackResult(st *Stack) stackResult {
 	for _, r := range st.BranchDeployRules {
 		rules = append(rules, branchRuleResult{
 			Pattern: r.Pattern, DockerNetwork: r.DockerNetwork, HostnameTemplate: r.HostnameTemplate,
-			Port: r.Port, ExposeAll: r.ExposeAll, NameSuffix: r.NameSuffix, OverrideKeys: slices.Sorted(maps.Keys(r.Overrides)),
+			Port: r.Port, ExposeAll: r.ExposeAll, NameSuffix: r.NameSuffix, OverrideKeys: slices.Sorted(maps.Keys(r.Overrides)), SleepAfter: r.SleepAfterMinutes,
 		})
 	}
 	return stackResult{

@@ -186,6 +186,7 @@ stack_jobs person # someone adds each one and can delete or archive it
 stack_ownership one-per # one per stack
 stack_scorecards one-per # one per stack
 on_call_rotations one-per # one per project
+stack_sleep one-per # one per branch copy, gone with it
 scorecard_campaigns one-per # one per project and scorecard rule
 scorecard_campaign_tickets one-per # one per stack and scorecard rule
 stack_request_minutes deleted:PruneStackRequestMinutes # each count drops the old ones

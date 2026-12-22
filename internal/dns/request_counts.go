@@ -18,6 +18,7 @@ type RequestRoute struct {
 	Router      string
 	Hostname    string
 	ContainerID string
+	Port        int
 	ZoneID      string
 	Machine     string
 	// Tunnel is true when Cloudflare counts the hostname, false when the machine's Traefik does.
@@ -59,7 +60,7 @@ func (s *Service) RequestRoutes(ctx context.Context) ([]RequestRoute, error) {
 			continue
 		}
 		routes = append(routes, RequestRoute{
-			Router: RouterName(e.ID), Hostname: e.Hostname, ContainerID: e.ServiceID, ZoneID: e.ZoneID,
+			Router: RouterName(e.ID), Hostname: e.Hostname, ContainerID: e.ServiceID, Port: e.Port, ZoneID: e.ZoneID,
 			Machine: g.Machine, Tunnel: g.Kind == GatewayTunnel,
 		})
 	}

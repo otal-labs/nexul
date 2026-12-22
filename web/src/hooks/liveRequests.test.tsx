@@ -25,7 +25,7 @@ import { useFetchWorkspaceRoles } from "@/hooks/RoleHooks";
 import { useRunnerQueue, useRunners } from "@/hooks/RunnerHooks";
 import { useSearchRepositories } from "@/hooks/RepositoryHooks";
 import { useFetchShipped } from "@/hooks/ShippedHooks";
-import { useFetchStackDeployHistory, useFetchStackDeploys } from "@/hooks/StackHooks";
+import { useFetchStack, useFetchStackDeployHistory, useFetchStackDeploys } from "@/hooks/StackHooks";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import { useFetchTeam } from "@/hooks/TeamHooks";
 import { useFetchTicket, useFetchTicketsByProject } from "@/hooks/TicketHooks";
@@ -450,6 +450,19 @@ describe("requests a live frame sends", () => {
     const reads = ["/api/stacks/s-1/job-runs?limit=25&offset=0", "/api/stacks/s-1/jobs"];
     expect((await requestsAfter("stack.jobs_changed", place)).sort()).toEqual(reads);
     expect((await requestsAfter("stack.job_failed", { ...place, run_id: "r-1" })).sort()).toEqual(reads);
+  });
+
+  it("refetches a copy and its base stack, and no other, when the copy falls asleep", async () => {
+    const { requestsAfter } = await mountLive(
+      view(() => {
+        useFetchStack("s-1");
+        useFetchStack("s-1-x");
+        useFetchStack("s-2");
+      }),
+      respond,
+    );
+    const slept = { workspace_id: "ws-1", project_id: "p-1", stack_id: "s-1-x", stack_name: "api-x", base_stack_id: "s-1", branch: "feature/x" };
+    expect((await requestsAfter("stack.slept", slept)).sort()).toEqual(["/api/stacks/s-1", "/api/stacks/s-1-x"]);
   });
 
   it("refetches only its workspace's memory list once an interview run finishes", async () => {

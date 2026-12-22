@@ -130,7 +130,7 @@ func (a deployRequestSourcesAdapter) Routes(ctx context.Context) ([]deploy.Reque
 	out := make([]deploy.RequestRoute, 0, len(routes))
 	for _, r := range routes {
 		out = append(out, deploy.RequestRoute{
-			Router: r.Router, Hostname: r.Hostname, ContainerID: r.ContainerID, ZoneID: r.ZoneID, Machine: r.Machine, Tunnel: r.Tunnel,
+			Router: r.Router, Hostname: r.Hostname, ContainerID: r.ContainerID, Port: r.Port, ZoneID: r.ZoneID, Machine: r.Machine, Tunnel: r.Tunnel,
 		})
 	}
 	return out, nil

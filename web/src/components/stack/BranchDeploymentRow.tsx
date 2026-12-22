@@ -1,4 +1,7 @@
+import { MoonIcon } from "lucide-react";
+
 import { ActionButton } from "@/components/action/ActionButton";
+import { NoFillBadge } from "@/components/ui/badge";
 import { useDeleteStack } from "@/hooks/StackHooks";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
 import { useEntityActions } from "@/hooks/useEntityActions";
@@ -30,6 +33,11 @@ export const BranchDeploymentRow = ({ deployment }: BranchDeploymentRowProps) =>
           {deployment.name}
         </p>
         <p className="wrap-anywhere font-mono text-muted-foreground">branch {deployment.branch}</p>
+        {deployment.sleep?.asleep && (
+          <NoFillBadge icon={MoonIcon} color="text-muted-foreground">
+            Asleep
+          </NoFillBadge>
+        )}
         {deployment.hostnames?.map((hostname) => (
           <a
             key={hostname}

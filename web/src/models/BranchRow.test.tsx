@@ -17,6 +17,7 @@ const row = (overrides: Partial<BranchRow> = {}): BranchRow => ({
   port: "8080",
   overrides: "",
   exposeAll: false,
+  sleepAfter: 0,
   ...overrides,
 });
 

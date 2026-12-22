@@ -39,6 +39,8 @@ export interface BranchDeployRule {
   expose_all?: boolean;
   // Env values that replace the base stack's in this rule's branch deployments only.
   overrides?: Record<string, string>;
+  // Idle minutes until a copy's containers are stopped, to start again on its next request; absent or 0 is never.
+  sleep_after_minutes?: number;
 }
 
 // An in-place rule redeploys the base stack itself, so it has no deployment of its own to override.
@@ -103,11 +105,24 @@ export interface Stack {
 // A copy of a stack for one branch, with the hostnames that reach it, the rule's own first.
 export interface BranchDeployment extends Stack {
   hostnames?: string[];
+  sleep?: StackSleep;
+}
+
+// A copy's sleep (internal/deploy/sleep.go); absent for a stack that is no copy, or whose rule never lets it sleep.
+export interface StackSleep {
+  after_minutes: number;
+  asleep: boolean;
+  waking?: boolean;
+  since?: string;
+  // Why it could not be woken, and why it stays awake although its rule lets it sleep.
+  error?: string;
+  unavailable?: string;
 }
 
 // GET /api/stacks/{id} attaches the base stack's live branch deployments (empty for a derived stack) and the services that are down now.
 export interface StackWithBranches extends Stack {
   branch_deployments?: BranchDeployment[];
+  sleep?: StackSleep;
   outages?: ServiceOutage[];
   // Set while the stack's 5xx share is over its rule; the time the last episode ended when that was within the hour.
   error_rate_episode?: ErrorRateEpisode | null;

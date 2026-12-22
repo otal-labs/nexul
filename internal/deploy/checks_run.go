@@ -34,6 +34,9 @@ const (
 	checkRetry = 30 * time.Second
 )
 
+// CheckAgent is the User-Agent a probe names itself by.
+const CheckAgent = "Nexul-Check/1"
+
 // ProbeResult is what one probe learned: the status a person may read, the answer's code, and the expiry of the
 // certificate it was served.
 type ProbeResult struct {
@@ -63,7 +66,7 @@ func NewProber() Prober {
 		if err != nil {
 			return ProbeResult{Status: CheckUnreachable}
 		}
-		req.Header.Set("User-Agent", "Nexul-Check/1")
+		req.Header.Set("User-Agent", CheckAgent)
 		resp, err := client.Do(req)
 		if err != nil {
 			return ProbeResult{Status: CheckUnreachable}
@@ -143,6 +146,10 @@ func (s *Service) runChecks(ctx context.Context, due []*Check, now time.Time) er
 		return err
 	}
 	var errs []error
+	due, err = s.passSleeping(ctx, due, now)
+	if err != nil {
+		errs = append(errs, err)
+	}
 	probing := make([]*Check, 0, len(due))
 	for _, c := range due {
 		if routed == nil || c.Kind != CheckHTTP || routed[c.StackID][c.Hostname] {
@@ -170,7 +177,15 @@ func (s *Service) runChecks(ctx context.Context, due []*Check, now time.Time) er
 		})
 	}
 	wg.Wait()
+	// A copy that fell asleep under its probe did not fail it.
+	asleep, err := s.asleepAmong(ctx, checkedStacks(probing))
+	if err != nil {
+		return errors.Join(append(errs, err)...)
+	}
 	for i, c := range probing {
+		if asleep[c.StackID] {
+			continue
+		}
 		if results[i].Status == CheckUnreachable {
 			s.unanswered[c.ID] = true
 		}
@@ -232,6 +247,46 @@ func (s *Service) switchOffUnrouted(ctx context.Context, read *Check, now time.T
 			WorkspaceID: info.place.WorkspaceID, ProjectID: info.place.ProjectID, StackID: info.stack.ID, StackName: info.stack.Name,
 			CheckID: c.ID, CheckName: c.Name, Hostname: c.Hostname,
 		}}}, nil
+	})
+}
+
+func checkedStacks(checks []*Check) []string {
+	out := make([]string, 0, len(checks))
+	for _, c := range checks {
+		out = append(out, c.StackID)
+	}
+	return out
+}
+
+// passSleeping moves the checks of sleeping copies on to their next time and answers the rest.
+func (s *Service) passSleeping(ctx context.Context, due []*Check, now time.Time) ([]*Check, error) {
+	asleep, err := s.asleepAmong(ctx, checkedStacks(due))
+	if err != nil || len(asleep) == 0 {
+		return due, err
+	}
+	var errs []error
+	awake := make([]*Check, 0, len(due))
+	for _, c := range due {
+		if !asleep[c.StackID] {
+			awake = append(awake, c)
+			continue
+		}
+		if err := s.passOver(ctx, c, now); err != nil {
+			errs = append(errs, fmt.Errorf("check %s: %w", c.ID, err))
+		}
+	}
+	return awake, errors.Join(errs...)
+}
+
+// passOver moves a sleeping copy's check on to its next time and records nothing: it is neither up nor down.
+func (s *Service) passOver(ctx context.Context, read *Check, now time.Time) error {
+	return s.updateCheck(ctx, read, func(c *Check, _ *checkInfo) ([]eventbus.OutboxEvent, error) {
+		if !c.Enabled || c.NextRunAt == nil || c.NextRunAt.After(now) {
+			return nil, ErrCheckUnchanged
+		}
+		next := now.Add(c.interval())
+		c.NextRunAt = &next
+		return nil, nil
 	})
 }
 

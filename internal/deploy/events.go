@@ -44,6 +44,11 @@ const (
 	// TopicJobSucceeded and TopicJobFailed are a run of a stack's job ending (ADR 0361).
 	TopicJobSucceeded = "stack.job_succeeded"
 	TopicJobFailed    = "stack.job_failed"
+	// TopicStackSlept is an idle branch copy going to sleep, TopicStackWoke one starting again, and TopicStackWakeFailed one
+	// that could not be started when it was asked for (ADR 0420).
+	TopicStackSlept      = "stack.slept"
+	TopicStackWoke       = "stack.woke"
+	TopicStackWakeFailed = "stack.wake_failed"
 	// TopicChecksPaused is the episodes of unreachable uptime checks being held back because the server itself seems unable
 	// to reach them (ADR 0360), and TopicChecksResumed the end of that.
 	TopicChecksPaused  = "instance.checks_paused"
@@ -111,6 +116,9 @@ func Topics() []eventbus.Topic {
 		{Name: TopicJobsChanged, Payload: JobsChangedEvent{}},
 		{Name: TopicJobSucceeded, Payload: JobRunEvent{}},
 		{Name: TopicJobFailed, Payload: JobRunEvent{}},
+		{Name: TopicStackSlept, Payload: StackSleepEvent{}},
+		{Name: TopicStackWoke, Payload: StackSleepEvent{}},
+		{Name: TopicStackWakeFailed, Payload: StackSleepEvent{}},
 		{Name: TopicStatsSampled, Payload: StatsSampledEvent{}},
 		{Name: TopicStatusPageChanged, Payload: StatusPageChangedEvent{}},
 		{Name: TopicRuleFailing, Payload: RuleFailingEvent{}},
@@ -125,6 +133,17 @@ type DeployUpdatedEvent struct {
 	StackID string `json:"stack_id" jsonschema:"The deploying stack's id."`
 	// CreatedAt lets a page that lists deploys from a moment on tell a deploy it will never show from a new one.
 	CreatedAt time.Time `json:"created_at,omitzero" jsonschema:"When the deploy was asked for."`
+}
+
+// StackSleepEvent is the stack.slept, stack.woke and stack.wake_failed payload.
+type StackSleepEvent struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"The workspace of the stack's project."`
+	ProjectID   string `json:"project_id" jsonschema:"The stack's project."`
+	StackID     string `json:"stack_id" jsonschema:"The branch copy."`
+	StackName   string `json:"stack_name" jsonschema:"The copy's name."`
+	BaseStackID string `json:"base_stack_id" jsonschema:"The stack it is a copy of."`
+	Branch      string `json:"branch" jsonschema:"The branch it was deployed for."`
+	Error       string `json:"error,omitempty" jsonschema:"Why it could not be woken; only with stack.wake_failed."`
 }
 
 // DeployRetriedEvent is the deploy.retried payload: a failed deploy was started again as a new one.

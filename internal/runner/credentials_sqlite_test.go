@@ -95,6 +95,10 @@ func (e *recordingExecutor) SetRoutes(context.Context, string, string, func(runn
 
 func (e *recordingExecutor) Teardown(context.Context, string, string, func(runner.Frame)) {}
 
+func (e *recordingExecutor) SleepStack(context.Context, string, string) error { return nil }
+
+func (e *recordingExecutor) WakeStack(context.Context, runner.Frame) error { return nil }
+
 func (e *recordingExecutor) Upgrade(context.Context, runner.Frame, func(runner.Frame) error) error {
 	return nil
 }

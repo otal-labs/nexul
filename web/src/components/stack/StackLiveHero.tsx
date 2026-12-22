@@ -40,7 +40,7 @@ const episodeLink = "hover:underline hover:underline-offset-2";
 const newestObservation = (services: Container[]): string => services.map((c) => c.observed_at ?? "").reduce((a, b) => (a > b ? a : b), "");
 
 const Health = ({ services, stack }: { services: Container[] | undefined; stack: StackWithBranches }) => {
-  const names = services ? downNames(services, stack) : [];
+  const names = services && !stack.sleep?.asleep ? downNames(services, stack) : [];
   const total = services?.length ?? 0;
   const rate = errorRateHealth(stack);
   const { data: checks } = useFetchStackChecks(stack.id);
@@ -49,7 +49,8 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
   const now = useNow(false);
   const stale = !!observed && now - Date.parse(observed) > STALE_MS;
   const seen = stale ? `observed ${formatRelativeTime(observed)}` : "";
-  const clear = !!services && names.length === 0 && !rate && failing.length === 0;
+  const asleep = !!stack.sleep?.asleep;
+  const clear = !asleep && !!services && names.length === 0 && !rate && failing.length === 0;
   const wsPath = useWorkspacePath();
   const episodePath = (id: string) => wsPath(`/stacks/${stack.id}/episodes/${id}`);
   // One service down opens its outage's page; with several, each service's row below links its own.
@@ -58,6 +59,8 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
   return (
     <HeroCell label="Health">
       {!services && <HeroDetail>—</HeroDetail>}
+      {asleep && <HeroLine dot="bg-muted-foreground">{stack.sleep?.waking ? "Waking up" : "Asleep"}</HeroLine>}
+      {asleep && stack.sleep?.since && <HeroDetail indent>{formatRelativeTime(stack.sleep.since)}</HeroDetail>}
       {/* A clean report from a fortnight ago is not today's health, so a stale one says so instead of "No issues". */}
       {clear && !stale && <HeroLine dot="bg-success">No issues</HeroLine>}
       {clear && stale && <HeroLine dot="bg-muted-foreground">No recent report</HeroLine>}
@@ -100,7 +103,7 @@ const Health = ({ services, stack }: { services: Container[] | undefined; stack:
         </HeroLine>
       )}
       {rate && <HeroDetail indent>{`${rate.tone === "warning" ? "since" : "at"} ${formatClockTime(rate.at)}`}</HeroDetail>}
-      {!clear && seen && <HeroDetail indent>{`last ${seen}`}</HeroDetail>}
+      {!clear && !asleep && seen && <HeroDetail indent>{`last ${seen}`}</HeroDetail>}
     </HeroCell>
   );
 };

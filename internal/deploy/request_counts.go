@@ -14,6 +14,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // TopicRunnerRequestCounts is the internal bus topic a machine runner's proxy counts arrive on; never part of the catalog.
@@ -37,6 +38,7 @@ type RequestRoute struct {
 	Router      string
 	Hostname    string
 	ContainerID string
+	Port        int
 	ZoneID      string
 	Machine     string
 	// Tunnel is true when Cloudflare counts the hostname and false when the machine's Traefik does.
@@ -138,6 +140,8 @@ type routerCount struct {
 type requestCountsEvent struct {
 	Machine string        `json:"machine"`
 	Counts  []routerCount `json:"counts"`
+	// Partial is that a proxy on the machine did not answer, so Counts leaves out what it served.
+	Partial bool `json:"partial"`
 }
 
 // SetRequestCounts wires request counting; unset, no stack has counts.
@@ -163,6 +167,10 @@ func (s *Service) HandleRequestCounts(ctx context.Context, ev eventbus.Event) er
 	routes, err := s.requests.sources.Routes(ctx)
 	if err != nil {
 		return fmt.Errorf("list routes: %w", err)
+	}
+	// Logged, not returned: the bus would give the whole report again, and its counts add up. The next one looks again.
+	if err := s.followCopies(ctx, p, routes); err != nil {
+		logging.FromCtx(ctx).Warn("follow the branch copies", "machine", p.Machine, "error", err)
 	}
 	routerStack := map[string]string{}
 	minute := s.now().UTC().Truncate(time.Minute)
@@ -429,6 +437,9 @@ func (s *Service) RequestWindow(ctx context.Context, stack *Stack) (*RequestWind
 
 // stackRoutes lists the exposures that reach one of the stack's containers.
 func (s *Service) stackRoutes(ctx context.Context, stackID string) ([]RequestRoute, error) {
+	if s.requests == nil {
+		return nil, nil
+	}
 	routes, err := s.requests.sources.Routes(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list routes: %w", err)

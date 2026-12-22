@@ -1051,7 +1051,7 @@ func (h *Handler) dispatchFrame(ctx context.Context, c *runnerConn, f Frame) err
 		c.clearJob(f.ID)
 		h.wake(c)
 		return err
-	case FrameDiscoverResult, FrameLogsChunk, FrameLogsEnd, FrameHarnessDialRefused, FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameShellOutput, FrameShellResult:
+	case FrameDiscoverResult, FrameLogsChunk, FrameLogsEnd, FrameHarnessDialRefused, FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult, FrameShellOutput, FrameShellResult:
 		h.deliverReply(c, f)
 		return nil
 	case FrameFacts:
@@ -1133,7 +1133,7 @@ func (h *Handler) publishRequestCounts(ctx context.Context, c *runnerConn, f Fra
 		h.log.Warn("request counts from a personal runner", "runner_id", c.id)
 		return nil
 	}
-	return h.bus.Publish(ctx, TopicRequestCounts, RequestCountsEvent{Machine: c.machine, Counts: f.Counts})
+	return h.bus.Publish(ctx, TopicRequestCounts, RequestCountsEvent{Machine: c.machine, Counts: f.Counts, Partial: f.Partial})
 }
 
 // publishSecretsChanged hands a machine runner's secret check to the deploy domain, stamped with the machine its
@@ -1198,7 +1198,7 @@ func (h *Handler) deliverReply(c *runnerConn, f Frame) {
 		h.deliverLogs(f)
 	case FrameHarnessDialRefused:
 		h.deliverRefusal(c, f)
-	case FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult:
+	case FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameStackSleepResult:
 		h.deliverAnswer(c, f)
 	case FrameShellOutput, FrameShellResult:
 		h.deliverShell(c, f)
