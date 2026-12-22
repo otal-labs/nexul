@@ -371,3 +371,43 @@ func TestTrial_ARevertTheProviderKeepsRefusingEndsAsFailedAndClosesTheGatewayItL
 	require.ErrorIs(t, store.DNS.SaveExposure(t.Context(), other), apperrs.ErrConflict,
 		"the gateway it left may have lost its stack, so no new exposure lands on it")
 }
+
+// Someone deletes the gateway during its trial and its machine refuses once: the claim is made and nothing else would look at it before the deadline.
+func TestTrial_ADeleteThatFailsHalfWayIsCarriedOnByTheLoopAtOnce(t *testing.T) {
+	store := openStore(t)
+	prov := &trialProvisioner{refuse: errors.New("the machine did not answer")}
+	start := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	s := trialService(store, prov, start)
+	g := createTrialGateway(t, s)
+	require.ErrorContains(t, s.DeleteGateway(asPerson(true), g.ID), "the machine did not answer")
+
+	wait, err := s.RevertDueTrials(t.Context())
+	require.ErrorContains(t, err, "the machine did not answer")
+	assert.Equal(t, 30*time.Second, wait, "it is retried soon")
+	prov.refuse = nil
+	wait, err = s.RevertDueTrials(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, time.Hour, wait, "nothing is left to do")
+	assert.Equal(t, []string{"stack-traefik"}, prov.removedIDs())
+	_, err = store.DNS.GetGateway(t.Context(), g.ID)
+	require.ErrorIs(t, err, apperrs.ErrNotFound)
+}
+
+// A server that dies while it deletes what is on trial leaves the claim; the next one carries it on by the deadline.
+func TestTrial_ADeleteCutOffByARestartIsCarriedOnAtTheDeadline(t *testing.T) {
+	store := openStore(t)
+	prov := &trialProvisioner{}
+	start := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	g := createTrialGateway(t, trialService(store, prov, start))
+	won, err := store.DNS.ClaimTrial(t.Context(), g.Trial.ID, g.Trial.Deadline)
+	require.NoError(t, err)
+	require.True(t, won)
+
+	wait, err := trialService(store, prov, start).RevertDueTrials(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, dns.TrialWindow, wait)
+	assert.Empty(t, prov.removedIDs(), "a delete may still be at work on it until then")
+	_, err = trialService(store, prov, start.Add(dns.TrialWindow)).RevertDueTrials(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"stack-traefik"}, prov.removedIDs())
+}

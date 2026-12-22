@@ -136,7 +136,11 @@ SELECT * FROM dns_trials WHERE state IN ('pending', 'reverting') AND deadline <=
 UPDATE dns_trials SET state = 'reverting' WHERE id = ? AND state = 'pending' AND deadline <= ?;
 
 -- name: NextTrialDeadline :one
-SELECT CAST(COALESCE(MIN(deadline), 0) AS INTEGER) FROM dns_trials WHERE state = 'pending';
+-- A revert a delete began early and a restart cut off waits for its deadline; one already due failed, and is retried by the loop's own pause.
+SELECT CAST(COALESCE(MIN(deadline), 0) AS INTEGER) FROM dns_trials WHERE state = 'pending' OR (state = 'reverting' AND deadline > ?);
+
+-- name: BringTrialForward :exec
+UPDATE dns_trials SET deadline = sqlc.arg(now) WHERE id = sqlc.arg(id) AND state = 'reverting' AND deadline > sqlc.arg(now);
 
 -- name: SettleTrial :execrows
 UPDATE dns_trials SET state = sqlc.arg(to_state), settled_by = sqlc.arg(settled_by), settled_at = sqlc.arg(settled_at)

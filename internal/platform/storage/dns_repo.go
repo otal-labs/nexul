@@ -593,12 +593,22 @@ func (r *DNSRepo) ListTrialsToShow(ctx context.Context) ([]*dns.Trial, error) {
 	return toTrials(rows), nil
 }
 
-func (r *DNSRepo) NextTrialDeadline(ctx context.Context) (time.Time, bool, error) {
-	at, err := r.q.NextTrialDeadline(ctx)
+func (r *DNSRepo) NextTrialDeadline(ctx context.Context, now time.Time) (time.Time, bool, error) {
+	at, err := r.q.NextTrialDeadline(ctx, now.Unix())
 	if err != nil {
 		return time.Time{}, false, fmt.Errorf("next trial deadline: %w", err)
 	}
 	return time.Unix(at, 0).UTC(), at != 0, nil
+}
+
+func (r *DNSRepo) BringTrialForward(ctx context.Context, trialID string, now time.Time) error {
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		return r.q.WithTx(tx).BringTrialForward(ctx, sqlcgen.BringTrialForwardParams{Now: now.Unix(), ID: trialID})
+	})
+	if err != nil {
+		return fmt.Errorf("bring trial %s forward: %w", trialID, err)
+	}
+	return nil
 }
 
 func (r *DNSRepo) ClaimTrial(ctx context.Context, trialID string, now time.Time) (bool, error) {
