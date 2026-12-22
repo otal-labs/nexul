@@ -43,7 +43,7 @@ func (s *Service) DeleteMachine(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMachineDeleted, Payload: MachineDeletedEvent{MachineID: id, Name: m.Name, UserIDs: viewers}}
+	evt := eventbus.OutboxEvent{ID: ids.New(), Topic: TopicMachineDeleted, Payload: eventbus.ToPeople(MachineDeletedEvent{MachineID: id, Name: m.Name, UserIDs: []string{}}, viewers)}
 	if err := s.machines.Delete(ctx, m, s.now().UTC(), evt); err != nil {
 		return fmt.Errorf("delete machine %s: %w", id, err)
 	}

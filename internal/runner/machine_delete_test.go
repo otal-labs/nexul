@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 type fakeViewers []string
@@ -72,7 +73,7 @@ func TestDeleteMachine_Free_WritesTheEventForItsViewersAndRetiresItsRunners(t *t
 	assert.Empty(t, repo.machines.machines)
 	require.Len(t, repo.machines.deleted, 1)
 	assert.Equal(t, TopicMachineDeleted, repo.machines.deleted[0].Topic)
-	assert.Equal(t, MachineDeletedEvent{MachineID: "m-edge-box", Name: "edge-box", UserIDs: []string{"u-alice", "u-bob"}}, repo.machines.deleted[0].Payload)
+	assert.Equal(t, eventbus.ToPeople(MachineDeletedEvent{MachineID: "m-edge-box", Name: "edge-box", UserIDs: []string{}}, []string{"u-alice", "u-bob"}), repo.machines.deleted[0].Payload)
 	assert.Equal(t, []string{"r-1"}, live.uninstalled)
 }
 

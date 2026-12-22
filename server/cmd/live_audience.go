@@ -307,7 +307,7 @@ var liveRules = map[string]liveRule{
 	runner.TopicThresholdCrossed:       runnerFrame,
 	runner.TopicThresholdRecovered:     runnerFrame,
 	runner.TopicShellJobChanged:        machineShellFrame,
-	runner.TopicMachineDeleted:         recipientFrame,
+	runner.TopicMachineDeleted:         audienceOnly,
 	runner.TopicInstanceUpgradeChanged: anywhere(permissions.InstanceRead),
 	license.TopicChanged:               anywhere(permissions.InstanceRead),
 	license.TopicAutoRefreshChanged:    anywhere(permissions.InstanceRead),
