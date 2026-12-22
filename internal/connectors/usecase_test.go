@@ -14,6 +14,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/logging"
+	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
 
 // fakeOAuthClient is a canned OAuthClient for tests, mirroring the
@@ -42,6 +43,14 @@ func (f *fakeOAuthClient) Refresh(context.Context, string) (*TokenSet, error) {
 func (f *fakeOAuthClient) Revoke(_ context.Context, accessToken string) error {
 	f.revokedToken = accessToken
 	return f.revokeErr
+}
+
+// allowAll is a Gate everyone passes.
+type allowAll struct{}
+
+func (allowAll) RequireArea(context.Context, string, permissions.Action) error { return nil }
+func (allowAll) HoldsArea(context.Context, string, string, permissions.Action) (bool, error) {
+	return true, nil
 }
 
 // memStore is a minimal in-memory CredentialsStore for tests.
@@ -86,7 +95,9 @@ func testService(t *testing.T, oauth OAuthClient, now func() time.Time) (*Servic
 	t.Helper()
 	store := newMemStore()
 	svc := NewService(Config{
-		Store: store,
+		Store:  store,
+		Gate:   allowAll{},
+		Active: func(context.Context, string) (bool, error) { return true, nil },
 		Registry: []Connector{
 			{ID: "github", Name: "GitHub", Description: "d", Category: "development", OAuth: oauth},
 			{ID: "google", Name: "Google", Description: "d", Category: "productivity", OAuth: nil},
@@ -298,7 +309,8 @@ func TestAuthorizeURL_Configured_ReturnsProviderURL(t *testing.T) {
 
 func TestCompleteOAuth_ComingSoon_Rejected(t *testing.T) {
 	svc, _ := testService(t, &fakeOAuthClient{configured: true}, nil)
-	if err := svc.CompleteOAuth(context.Background(), "google", "code", "u1"); !errors.Is(err, apperrs.ErrInvalid) {
+	svc.await("state", "google", "u1")
+	if _, err := svc.CompleteOAuth(context.Background(), "google", "state", "code"); !errors.Is(err, apperrs.ErrInvalid) {
 		t.Fatalf("CompleteOAuth(google) = %v, want ErrInvalid", err)
 	}
 }
@@ -310,7 +322,8 @@ func TestCompleteOAuth_SavesCredentials(t *testing.T) {
 	}}
 	svc, store := testService(t, oauth, func() time.Time { return now })
 
-	if err := svc.CompleteOAuth(context.Background(), "github", "code", "user-1"); err != nil {
+	svc.await("state", "github", "user-1")
+	if _, err := svc.CompleteOAuth(context.Background(), "github", "state", "code"); err != nil {
 		t.Fatalf("CompleteOAuth: %v", err)
 	}
 	cred, err := store.GetCredentials(context.Background(), "github")

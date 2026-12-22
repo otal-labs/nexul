@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -37,6 +38,8 @@ type Config struct {
 	AppConfigStore AppConfigStore
 	// Gate checks connector reads and writes; nil lets only the server's own calls through.
 	Gate Gate
+	// Active says whether an account may still act; nil completes no provider sign-in.
+	Active func(ctx context.Context, userID string) (bool, error)
 	// Settings resolves the SPA's URL for the post-OAuth redirect; the provider's API host may not be browser-reachable.
 	Settings SettingsReader
 	// Registry overrides the package's static Registry() for tests.
@@ -54,6 +57,8 @@ type Service struct {
 	store          CredentialsStore
 	appConfigStore AppConfigStore
 	gate           Gate
+	active         func(ctx context.Context, userID string) (bool, error)
+	signIns        signIns
 	settings       SettingsReader
 	managers       ManagerLister
 	secrets        SecretValues
@@ -78,6 +83,7 @@ func NewService(cfg Config) *Service {
 		store:          cfg.Store,
 		appConfigStore: cfg.AppConfigStore,
 		gate:           cfg.Gate,
+		active:         cfg.Active,
 		settings:       cfg.Settings,
 		managers:       cfg.Managers,
 		secrets:        cfg.Secrets,
@@ -175,28 +181,93 @@ func (s *Service) AuthorizeURL(ctx context.Context, connectorID, state string) (
 	return c.OAuth.AuthorizeURL(state), nil
 }
 
-// CompleteOAuth exchanges a code for tokens and stores them as the connector's credential, attributed to userID.
-func (s *Service) CompleteOAuth(ctx context.Context, connectorID, code, userID string) error {
+// StartOAuth begins userID's sign-in at connectorID's provider.
+func (s *Service) StartOAuth(ctx context.Context, connectorID, userID string) (OAuthStart, error) {
+	state, err := newNonce()
+	if err != nil {
+		return OAuthStart{}, err
+	}
+	target, err := s.AuthorizeURL(ctx, connectorID, state)
+	if err != nil {
+		return OAuthStart{}, err
+	}
+	s.await(state, connectorID, userID)
+	return OAuthStart{URL: target, State: state}, nil
+}
+
+func (s *Service) await(state, connectorID, userID string) {
+	now := s.now()
+	s.signIns.add(state, signIn{connectorID: connectorID, userID: userID, expires: now.Add(signInTTL)}, now)
+}
+
+// CompleteOAuth ends the sign-in state names: it exchanges the code and stores the tokens as the connector's credential,
+// attributed to whoever started it, who must still be active and hold connectors:write. When the app is authorized but
+// not installed, it returns the install page to go to next, under a new state for the same person.
+func (s *Service) CompleteOAuth(ctx context.Context, connectorID, state, code string) (*OAuthStart, error) {
+	in, err := s.signIns.take(state, connectorID, s.now())
+	if err != nil {
+		return nil, err
+	}
 	c, err := s.get(connectorID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if strings.TrimSpace(code) == "" {
-		return fmt.Errorf("%w: code is required", apperrs.ErrInvalid)
+		return nil, fmt.Errorf("%w: the provider sent no authorization code — try connecting again", apperrs.ErrInvalid)
+	}
+	if err := s.requireStarter(ctx, in); err != nil {
+		return nil, err
 	}
 	ts, err := c.OAuth.Exchange(ctx, code)
 	if err != nil {
-		return fmt.Errorf("exchange %s oauth code: %w", connectorID, err)
+		return s.toInstall(in, fmt.Errorf("exchange %s oauth code: %w", connectorID, err))
 	}
 	now := s.now().UTC()
-	return s.store.SaveCredentials(ctx, Credentials{
+	return nil, s.store.SaveCredentials(ctx, Credentials{
 		ConnectorID:  connectorID,
 		AccessToken:  ts.AccessToken,
 		RefreshToken: ts.RefreshToken,
 		ExpiresAt:    now.Add(ts.ExpiresIn),
-		ConnectedBy:  userID,
+		ConnectedBy:  in.userID,
 		ConnectedAt:  now,
 	})
+}
+
+// requireStarter checks whoever started a sign-in as they are now, since time passes at the provider.
+func (s *Service) requireStarter(ctx context.Context, in signIn) error {
+	if s.active == nil {
+		return fmt.Errorf("%w: no account check wired", apperrs.ErrForbidden)
+	}
+	active, err := s.active(ctx, in.userID)
+	if err != nil {
+		return fmt.Errorf("check account: %w", err)
+	}
+	if !active {
+		return fmt.Errorf("%w: account is not active", apperrs.ErrForbidden)
+	}
+	return s.requireAppWriter(ctx, in.userID, in.connectorID)
+}
+
+// toInstall turns a not-installed exchange into the install page, whose redirect lands on the same callback; any other
+// error stays as it is.
+func (s *Service) toInstall(in signIn, exchangeErr error) (*OAuthStart, error) {
+	var notInstalled *NotInstalledError
+	if !errors.As(exchangeErr, &notInstalled) || notInstalled.InstallURL == "" {
+		return nil, exchangeErr
+	}
+	u, err := url.Parse(notInstalled.InstallURL)
+	if err != nil {
+		return nil, exchangeErr
+	}
+	state, err := newNonce()
+	if err != nil {
+		return nil, err
+	}
+	q := u.Query()
+	q.Set("state", state)
+	u.RawQuery = q.Encode()
+	s.await(state, in.connectorID, in.userID)
+	return &OAuthStart{URL: u.String(), State: state}, nil
 }
 
 // Disconnect revokes and deletes the stored credential; the local row is deleted even if provider revocation fails.
