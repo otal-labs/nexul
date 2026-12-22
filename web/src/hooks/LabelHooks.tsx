@@ -4,6 +4,8 @@ import { requires } from "@nexul/client-core/requires";
 
 import { api } from "@/api/client";
 import { useChange } from "@/hooks/useChange";
+import { followEach, refetchHolding, type LiveFollower } from "@/lib/live";
+import type { Ticket } from "@/models/Ticket";
 
 export const getAllLabelsKey = "getAllLabels";
 const getLabelColorsKey = "getLabelColors";
@@ -60,3 +62,12 @@ export const useDeleteLabel = () =>
     refresh: [[getAllLabelsKey]],
     done: "Label deleted",
   });
+
+// Only a label no list has yet is news: a board's filter and colors, the pickers and the settings list then read it.
+export const labelFollower: LiveFollower = followEach(["ticket.created", "ticket.labels_changed"], ({ ticket }: { ticket: Ticket }, { client }) =>
+  Promise.all(
+    [ticket.project_id, undefined].map((projectId) =>
+      refetchHolding(client, [getAllLabelsKey, projectId], (known: string[]) => (ticket.labels ?? []).some((label) => !known.includes(label))),
+    ),
+  ),
+);

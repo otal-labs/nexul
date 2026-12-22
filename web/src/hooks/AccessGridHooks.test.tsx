@@ -59,6 +59,24 @@ describe("the access grid follower", () => {
     expect(isStale(client, ["getAccessGrid", "ws-1"])).toBe(true);
   });
 
+  it.each([
+    ["project.updated", { project_id: "p-1", workspace_id: "ws-1", name: "Shop two" }],
+    ["project.created", { project_id: "p-9", workspace_id: "ws-1" }],
+    ["project.deleted", { workspace_id: "ws-1" }],
+    ["chat.conversation.updated", { conversation_id: "c-1", workspace_id: "ws-1", kind: "channel" }],
+    ["chat.conversation.created", { conversation: { id: "c-9", workspace_id: "ws-1", kind: "channel" } }],
+  ])("rereads the workspace's grid, whose rows are projects and channels, on %s", async (topic, payload) => {
+    const client = grids();
+    await followFrame(accessGridFollower, topic, payload, client);
+    expect([isStale(client, ["getAccessGrid", "ws-1"]), isStale(client, ["getAccessGrid", "ws-2"])]).toEqual([true, false]);
+  });
+
+  it("leaves the grid alone for a new thread, which is no row", async () => {
+    const client = grids();
+    await followFrame(accessGridFollower, "chat.conversation.created", { conversation: { id: "t-1", workspace_id: "ws-1", kind: "ticket_thread" } }, client);
+    expect(isStale(client, ["getAccessGrid", "ws-1"])).toBe(false);
+  });
+
   it("rereads a workspace's grid when its roles or members move", async () => {
     const client = grids();
     await followFrame(accessGridFollower, "role.updated", { workspace_id: "ws-1" }, client);

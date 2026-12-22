@@ -37,12 +37,14 @@ export const useSaveAccessGrid = (workspaceId: string) => {
   });
 };
 
-// Any rule change, role or membership can move a tick or a holder count; a grant frame names no workspace for a doc,
-// play, project or channel rule, so those reread every open grid.
+// Any rule change, role or membership can move a tick or a holder count, and a project or channel is a row; a grant frame
+// names no workspace for a doc, play, project or channel rule, so those reread every open grid.
 export const accessGridFollower: LiveFollower = {
   "access.grant.changed": ({ resource_type, resource_id }: { resource_type: string; resource_id: string }, { client }) =>
     client.invalidateQueries({ queryKey: resource_type === "workspace" ? [getAccessGridKey, resource_id] : [getAccessGridKey] }),
-  ...followEach(["role.updated", "workspace.member.added", "workspace.member.removed", "workspace.member.updated"], ({ workspace_id }: { workspace_id: string }, { client }) =>
+  "chat.conversation.created": ({ conversation }: { conversation: { workspace_id: string; kind: string } }, { client }) =>
+    conversation.kind.endsWith("channel") && client.invalidateQueries({ queryKey: [getAccessGridKey, conversation.workspace_id] }),
+  ...followEach(["role.updated", "workspace.member.added", "workspace.member.removed", "workspace.member.updated", "project.created", "project.updated", "project.deleted", "project.reordered", "chat.conversation.updated", "chat.conversation.deleted"], ({ workspace_id }: { workspace_id: string }, { client }) =>
     client.invalidateQueries({ queryKey: [getAccessGridKey, workspace_id] }),
   ),
 };

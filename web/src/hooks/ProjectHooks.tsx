@@ -231,6 +231,11 @@ export const useRemoveProjectRepo = () =>
 const ticketCountsChanged = (_: unknown, { client }: { client: QueryClient }) =>
   client.invalidateQueries({ queryKey: [getProjectTicketCountsKey] });
 
+// How much a project holds, which its settings' header and Danger zone show; read again only while one of them is open.
+const projectSizeChanged = (_: unknown, { client }: { client: QueryClient }) => client.invalidateQueries({ queryKey: [getProjectImpactKey] });
+
+const sizeAndCountsChanged = (payload: unknown, live: { client: QueryClient }) => Promise.all([ticketCountsChanged(payload, live), projectSizeChanged(payload, live)]);
+
 export const projectFollower: LiveFollower = {
   "project.setup_changed": (payload: SetupChangedPayload, { client }) => followSetup(client, payload),
   ...followEach(["project.created", "project.reordered"], projectsMoved),
@@ -238,5 +243,7 @@ export const projectFollower: LiveFollower = {
   "project.deleted": (place: WorkspacePlace, live) =>
     Promise.all([projectsMoved(place, live), refetchHolding(live.client, [getProjectKey], (project: Project) => project.workspace_id === place.workspace_id)]),
   "project.updated": (payload: ProjectUpdatedPayload, { client }) => projectRenamed(client, payload),
-  ...followEach(["ticket.created", "ticket.updated", "ticket.status_changed", "ticket.category_changed", "ticket.project_changed", "ticket.deleted", "ticket.merged", "ticket.unmerged"], ticketCountsChanged),
+  ...followEach(["ticket.updated", "ticket.status_changed", "ticket.category_changed", "ticket.labels_changed", "ticket.merged", "ticket.unmerged"], ticketCountsChanged),
+  ...followEach(["ticket.created", "ticket.project_changed", "ticket.deleted"], sizeAndCountsChanged),
+  ...followEach(["doc.created", "doc.moved", "doc.trashed", "doc.restored", "doc.deleted", "service.created", "service.deleted"], projectSizeChanged),
 };
