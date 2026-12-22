@@ -36,6 +36,7 @@ says how many before the switch), a score column on a stack list the web doesn't
 
 Rejected: a schedule that looks at every stack (it is a poll), and storing the score for history (nobody asked to see one).
 
-`campaign_update` is a new tool, paid for by shortening the stack tools' text; the budget is unchanged.
+`campaign_update` is a new tool, mostly paid for by shortening the stack tools' text; `advertisedBudget` rises by the 520
+characters left.
 
 Decided 2026-12-22.
