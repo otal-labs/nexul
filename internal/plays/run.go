@@ -248,6 +248,8 @@ type Threads interface {
 type TurnRunner interface {
 	RunTurn(ctx context.Context, req agent.TurnRequest)
 	Interrupt(ctx context.Context, conversationID string) error
+	// TakeBack stops, in the background, the turn req.TurnID names on req.Target's thread if it is still going.
+	TakeBack(ctx context.Context, req agent.TurnRequest)
 	// Answer resolves the live turn's pending question; ErrNotFound when no turn is running on the conversation.
 	Answer(ctx context.Context, conversationID, requestID string, answer harness.QuestionAnswer) error
 }

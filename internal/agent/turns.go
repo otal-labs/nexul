@@ -41,6 +41,39 @@ type activeTurn struct {
 	heldTo []string
 	// steer is a steer-only turn, which never runs on its own (ADR 0273).
 	steer bool
+	// abort gives up a turn whose prompt the harness has not answered yet, and the harness client takes the prompt back;
+	// nil once it is open, and for a turn that sends no prompt of its own. Under Service.mu.
+	abort context.CancelCauseFunc
+	// opened is the thread the turn's prompt went to, "" before it does and once the harness refused it.
+	opened string
+}
+
+// errStoppedOpening is a turn stopped before the harness had opened it.
+var errStoppedOpening = errors.New("stopped while it was starting")
+
+// stopTurns gives up the conversation's turns still opening and returns copies of the open ones for the caller to interrupt,
+// newest first, and whether it gave any up. One lock covers both, and openTurn takes it as a turn opens, so every turn is
+// either given up in time or interrupted as an open one, never left to run unseen.
+func (s *Service) stopTurns(conversationID string) (open []activeTurn, gaveUp bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range slices.Backward(s.active[conversationID]) {
+		if t.giveUp() {
+			gaveUp = true
+			continue
+		}
+		open = append(open, *t)
+	}
+	return open, gaveUp
+}
+
+// giveUp gives the turn up while it is still opening, false once it is open. Called under Service.mu.
+func (t *activeTurn) giveUp() bool {
+	if t.abort == nil {
+		return false
+	}
+	t.abort(errStoppedOpening)
+	return true
 }
 
 // setQueued marks or unmarks the turn's request message as waiting in the harness's queue, once per change; a mention
@@ -340,12 +373,11 @@ func (s *Service) Interrupt(ctx context.Context, conversationID string) error {
 	if _, err := s.conversations.GetConversation(ctx, conversationID); err != nil {
 		return fmt.Errorf("interrupt agent turn: %w", err)
 	}
-	turns := s.liveTurns(conversationID)
-	if len(turns) == 0 {
+	turns, stopped := s.stopTurns(conversationID)
+	if len(turns) == 0 && !stopped {
 		return fmt.Errorf("%w: no active agent turn on conversation %s", apperrs.ErrNotFound, conversationID)
 	}
 	var first error
-	stopped := false
 	for _, t := range turns {
 		err := t.client.Interrupt(ctx, t.target)
 		stopped = stopped || err == nil

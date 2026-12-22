@@ -529,8 +529,13 @@ func (s *Service) runSetupTurn(ctx context.Context, userID string, run SetupRun,
 func (s *Service) runSetupSession(ctx context.Context, client harness.Client, target harness.Target, turn *SetupTurn, title, prompt string) string {
 	ctx, cancel := context.WithTimeout(ctx, setupSessionTimeout)
 	defer cancel()
+	target.TurnID, target.Opening = ids.New(), func(sessionID string) { target.SessionID = sessionID }
 	started, err := client.StartTurn(ctx, target, title, harness.TurnPrompts{Full: prompt, Incremental: prompt})
 	if err != nil {
+		s.takeBackSetup(ctx, client, target, err)
+		if errors.Is(context.Cause(ctx), errSetupStopped) {
+			return "Stopped"
+		}
 		return "Could not start the setup turn: " + err.Error()
 	}
 	target.SessionID, target.TurnID = started.SessionID, started.TurnID
@@ -625,6 +630,23 @@ func (s *Service) interruptSetup(ctx context.Context, client harness.Client, tar
 	}
 }
 
+// takeBackSetup stops the agent of a session given up on with its prompt out, after the turn ended, since T3 may take a
+// while to start it. A stopping server cannot reach it.
+func (s *Service) takeBackSetup(ctx context.Context, client harness.Client, target harness.Target, err error) {
+	var unanswered *harness.UnansweredError
+	if !errors.As(err, &unanswered) || s.shuttingDown() {
+		return
+	}
+	s.setupRuns.Go(func() {
+		defer logging.Recover(logging.FromCtx(ctx), "setup take back")
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), harness.TakeBackWithin(target))
+		defer cancel()
+		if _, err := client.TakeBack(ctx, target); err != nil {
+			logging.FromCtx(ctx).Warn("take back setup turn", "session", target.SessionID, "error", err)
+		}
+	})
+}
+
 // confirmedSkillsSince returns the skills a confirmation made during this turn recorded, nil when none was made.
 func (s *Service) confirmedSkillsSince(ctx context.Context, computerID, driver string, since time.Time) ([]string, error) {
 	setups, err := s.repo.ListProviderSetups(ctx, computerID)
@@ -660,9 +682,13 @@ func (s *Service) SetShutdown(shutdown <-chan struct{}) { s.shutdown = shutdown 
 // cutByShutdown is a turn that failed because the server is stopping. Its row stays running, for the next boot to end with
 // the true reason.
 func (s *Service) cutByShutdown(turn SetupTurn) bool {
+	return s.shuttingDown() && turn.State == SetupTurnFailed
+}
+
+func (s *Service) shuttingDown() bool {
 	select {
 	case <-s.shutdown:
-		return turn.State == SetupTurnFailed
+		return true
 	default:
 		return false
 	}

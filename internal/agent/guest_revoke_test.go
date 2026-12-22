@@ -24,13 +24,21 @@ func grantEvent(t *testing.T, permissions ...string) eventbus.Event {
 
 func TestHandleComputerGrantChanged_InterruptsOnlyTheTurnsTheShareNoLongerAllows(t *testing.T) {
 	bobs, alices := &fakeHarness{interruptCh: make(chan struct{})}, &fakeHarness{interruptCh: make(chan struct{})}
+	opening, giveUp := context.WithCancelCause(t.Context())
+	defer giveUp(nil)
 	s := &Service{log: slog.New(slog.DiscardHandler), active: map[string][]*activeTurn{
 		"conv-bob":   {{client: bobs, computerID: "c-laptop", ownerID: "u-alice", viaUserID: "u-bob"}},
+		"conv-new":   {{client: alices, abort: giveUp, computerID: "c-laptop", ownerID: "u-alice", viaUserID: "u-bob"}},
 		"conv-alice": {{client: alices, computerID: "c-laptop", ownerID: "u-alice", viaUserID: "u-alice"}},
 	}}
 
 	require.NoError(t, s.HandleComputerGrantChanged(t.Context(), grantEvent(t, "computers:see", "computers:run_agents")))
-	assert.Len(t, s.guestTurns("c-laptop", "u-bob"), 1, "a share that still gives Run agents stops nothing")
+	select {
+	case <-bobs.interruptCh:
+		t.Fatal("a share that still gives Run agents stops nothing")
+	default:
+	}
+	require.NoError(t, opening.Err())
 
 	require.NoError(t, s.HandleComputerGrantChanged(t.Context(), grantEvent(t, "computers:see", "computers:run_commands")))
 
@@ -39,6 +47,7 @@ func TestHandleComputerGrantChanged_InterruptsOnlyTheTurnsTheShareNoLongerAllows
 	default:
 		t.Fatal("bob's turn on alice's computer was not interrupted")
 	}
+	require.ErrorIs(t, context.Cause(opening), errStoppedOpening, "bob's turn still opening there is given up")
 	select {
 	case <-alices.interruptCh:
 		t.Fatal("alice's own turn was interrupted")

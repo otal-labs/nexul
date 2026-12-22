@@ -628,21 +628,26 @@ func (w *watch) leave() *harness.TurnResult {
 }
 
 // stop ends a turn without waiting on T3, since a stopped waiting run can stay waiting and dropped work reports no end.
+// Stop reached every run it followed, so the end of one T3 has yet to report is no news.
 func (w *watch) stop() *harness.TurnResult {
 	w.ended = true
-	return &harness.TurnResult{State: harness.TurnInterrupted, Marker: w.marker()}
+	return &harness.TurnResult{State: harness.TurnInterrupted, Marker: w.newest(func(run) bool { return true }).ID}
 }
 
 // marker is the newest followed run T3 has finished with, so work still running after the turn reads as news later.
 func (w *watch) marker() string {
+	return w.newest(func(r run) bool { return terminal(r.Status) != nil }).ID
+}
+
+// newest is the last followed run that is ok.
+func (w *watch) newest(ok func(run) bool) run {
 	newest := run{}
 	for id := range w.followed {
-		r := w.runs[id]
-		if terminal(r.Status) != nil && (newest.ID == "" || r.Ordinal > newest.Ordinal) {
+		if r := w.runs[id]; ok(r) && (newest.ID == "" || r.Ordinal > newest.Ordinal) {
 			newest = r
 		}
 	}
-	return newest.ID
+	return newest
 }
 
 // handoffs is what Stop must reach besides the turn's own run.

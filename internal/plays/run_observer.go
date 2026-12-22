@@ -74,14 +74,11 @@ func (o *trailObserver) OnOpening(sessionID string) {
 }
 
 // end finishes the run, except one the server's own shutdown cut: that shutdown closes the way to every computer first, so
-// the agent works on, and the next boot follows the run from its trail as it stands. One whose turn never opened goes
-// back to the thread it was on before, "" for a first turn, unless its agent may be at work on the new one all the same.
+// the agent works on, and the next boot follows the run from its trail as it stands. One stopped while it was opening
+// keeps the thread its prompt went to, where the next boot finds the agent if this one is cut off looking for it.
 func (o *trailObserver) end(result harness.TurnResult, replyMessageID, note string) {
 	if o.r.shuttingDown() && result.State == harness.TurnError && !result.SessionGone {
 		return
-	}
-	if o.trail.State == TrailStarting && !o.reopened {
-		o.trail.HarnessSessionID = o.priorThread
 	}
 	if o.trail.State == TrailStarting && result.SessionGone {
 		o.trail.HarnessSessionID = o.priorThread
@@ -405,7 +402,7 @@ func (r *Runner) ResumeRunsAfterRestart(ctx context.Context) error {
 		}
 		r.start(ctx, o, req)
 	}
-	return r.endLeftoverRounds(ctx)
+	return errors.Join(r.endLeftoverRounds(ctx), r.finishStops(ctx))
 }
 
 // endLeftoverRounds frees the docs a crash between saving a run's end and ending its round left locked.
@@ -416,6 +413,30 @@ func (r *Runner) endLeftoverRounds(ctx context.Context) error {
 	}
 	for _, trail := range ended {
 		r.endRound(ctx, trail)
+	}
+	return nil
+}
+
+// stopsWithin is how far back boot looks for runs whose Stop the last shutdown may have cut short: longer than the look for
+// a stopped run's agent and a restart take together.
+const stopsWithin = time.Hour
+
+// finishStops takes up the Stops the last shutdown cut while they looked for an agent still starting; a run that is over
+// is left alone. Stop interrupts an answered question's turn as a running one, so there is nothing to look for there.
+func (r *Runner) finishStops(ctx context.Context) error {
+	trails, err := r.trails.ListStoppedTrails(ctx, r.now().Add(-stopsWithin))
+	if err != nil {
+		return fmt.Errorf("list stopped trails: %w", err)
+	}
+	for _, trail := range trails {
+		id, answer := trail.promptID()
+		if answer || trail.ConversationID == "" {
+			continue
+		}
+		target := trailTarget(trail)
+		// Only a first turn makes a worktree, which is what the longer wait is for.
+		target.Worktree = target.Worktree && id == trail.ID
+		r.turns.TakeBack(ctx, agent.TurnRequest{ConversationID: trail.ConversationID, ViaUserID: trail.StarterID, TurnID: id, Target: target})
 	}
 	return nil
 }

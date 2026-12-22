@@ -26,6 +26,7 @@ type Client struct {
 	StartTurnFn        func(ctx context.Context, t harness.Target, title string, prompts harness.TurnPrompts) (harness.StartResult, error)
 	WatchFn            func(ctx context.Context, t harness.Target) (harness.StartResult, error)
 	InterruptFn        func(ctx context.Context, t harness.Target) error
+	TakeBackFn         func(ctx context.Context, t harness.Target) (string, error)
 	AnswerFn           func(ctx context.Context, t harness.Target, requestID string, answer harness.QuestionAnswer) error
 	AnswerSecretFn     func(ctx context.Context, t harness.Target, requestID, secret string) error
 	SettleFn           func(ctx context.Context, t harness.Target) error
@@ -155,6 +156,13 @@ func (c *Client) Interrupt(ctx context.Context, t harness.Target) error {
 		return nil
 	}
 	return c.InterruptFn(ctx, t)
+}
+
+func (c *Client) TakeBack(ctx context.Context, t harness.Target) (string, error) {
+	if c.TakeBackFn == nil {
+		return "", nil
+	}
+	return c.TakeBackFn(ctx, t)
 }
 
 var _ harness.Client = (*Client)(nil)

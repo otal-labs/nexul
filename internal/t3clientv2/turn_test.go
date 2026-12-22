@@ -1047,12 +1047,14 @@ func TestStartTurn_NamedTurn_AnnouncesItsThreadBeforeThePromptGoesOut(t *testing
 		var threadID string
 		target.Opening = func(id string) { threadID = id; opened <- len(f.Launched) }
 		f.Branches = map[string]string{"/home/me/app": "main"}
-		go func() { _, _ = h.StartTurn(t.Context(), target, "Fix login", testPrompts) }() //nolint:errcheck // the test ends before the turn does
+		done := beginAs(t, h, target, testPrompts)
 		if worktree {
 			assert.Zero(t, t3rpctest.WaitFor(t, opened, "the announcement"))
 			launch := t3rpctest.WaitFor(t, f.Launched, "launch")
 			assert.Equal(t, launch["threadId"], threadID)
 			assert.Equal(t, nexulMessagePrefix+"tr-1", launch["initialMessage"].(map[string]any)["messageId"])
+			f.Write(t3rpctest.Chunk(t3rpctest.WaitFor(t, f.Subscribed, "subscribeThread"), recorded(t, "thread-create"+nightly)[0]))
+			require.NoError(t, (<-done).err)
 			continue
 		}
 		create := t3rpctest.WaitFor(t, f.Dispatched, "thread.create")
@@ -1060,6 +1062,7 @@ func TestStartTurn_NamedTurn_AnnouncesItsThreadBeforeThePromptGoesOut(t *testing
 		t3rpctest.WaitFor(t, opened, "the announcement")
 		assert.Equal(t, create["threadId"], threadID)
 		assert.Equal(t, nexulMessagePrefix+"tr-1", t3rpctest.WaitFor(t, f.Dispatched, "message.dispatch")["messageId"])
+		require.NoError(t, (<-done).err)
 	}
 }
 

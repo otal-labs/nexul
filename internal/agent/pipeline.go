@@ -19,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/fence"
 	"github.com/otal-labs/nexul/internal/platform/identity"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/redact"
@@ -281,6 +282,8 @@ type Service struct {
 	ended  map[string]endedTurn     // ticket or doc id -> its thread's last turn, until that thread is settled
 	// following holds the conversations a catch-up was started on, until its turn ends (ADR 0127).
 	following map[string]bool
+	// held is the news on the threads where a turn is being taken back, per conversation.
+	held map[string]*heldNews
 	// background holds the ticket threads, by harness thread, the harness reports work running on past its turn.
 	background map[string]backgroundWork
 	// cutTurns are the chat turns a restart cut off that nobody has followed to their end yet, per conversation.
@@ -318,6 +321,7 @@ func NewService(cfg Config) *Service {
 		active:        map[string][]*activeTurn{},
 		ended:         map[string]endedTurn{},
 		following:     map[string]bool{},
+		held:          map[string]*heldNews{},
 		background:    map[string]backgroundWork{},
 		cutTurns:      map[string][]openTurnRecord{},
 		openTurns:     map[string]seenMark{},
@@ -529,7 +533,8 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 	}
 
 	// Failure posts stay on ctx: the window cancels setupCtx when it cuts setup off, and a post on it would fail.
-	setupCtx, disarm := setupWindow(ctx, req.Silence)
+	setupCtx, abort, disarm := setupWindow(ctx, req.Silence)
+	defer abort(nil)
 	defer disarm()
 	target, err := s.resolveWithin(ctx, setupCtx, viaUserID, projectID, req)
 	if err != nil {
@@ -565,10 +570,11 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 		Worktree:     target.Worktree,
 		Since:        req.Since,
 		KeepSession:  req.KeepThread,
-		TurnID:       req.TurnID,
+		TurnID:       turnID(req),
 		OnlyTurn:     req.OnlyTurn,
 	}}
-	turn.target.Opening = s.opening(ctx, conv, &currentThread, ownSession || turn.steer, obs)
+	turn.target.Opening = s.opening(ctx, conv, turn, &currentThread, ownSession || turn.steer, obs)
+	turn.abort = abortable(req, abort)
 	if reason := s.steerRefusal(conversationID, viaUserID, target.Computer, turn); reason != "" {
 		failed(reason)
 		return
@@ -583,9 +589,10 @@ func (s *Service) RunTurn(ctx context.Context, req TurnRequest) {
 	s.setActive(conversationID, turn)
 	defer s.endTurn(ctx, conv, turn)
 
-	result, err := openTurn(setupCtx, client, turn.target, threadTitle(conv, thread), prompts, req.Watch)
+	result, err := s.openTurn(setupCtx, turn, threadTitle(conv, thread), prompts, req.Watch)
 	disarm()
 	if err != nil {
+		s.takeBack(ctx, conv, viaUserID, turn, err, ownSession)
 		if setupCtx.Err() != nil && ctx.Err() == nil {
 			err = context.Cause(setupCtx)
 		}
@@ -636,7 +643,13 @@ func (s *Service) openFailed(ctx context.Context, req TurnRequest, err error, ob
 		obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: err.Error(), SessionGone: true}, "")
 		return
 	}
-	if !s.shuttingDown() {
+	if errors.Is(err, errStoppedOpening) {
+		s.postSystemMessage(ctx, req.ConversationID, req.ViaUserID, "Agent turn interrupted.")
+		obs.OnFinished(harness.TurnResult{State: harness.TurnInterrupted}, "")
+		return
+	}
+	// Whoever cancelled the turn itself has told the thread why.
+	if !s.shuttingDown() && !cancelledWithCause(ctx) {
 		s.postSystemMessage(ctx, req.ConversationID, req.ViaUserID, fmt.Sprintf("Agent turn failed to %s: %v", startVerb(req), err))
 	}
 	obs.OnFinished(harness.TurnResult{State: harness.TurnError, LastError: err.Error()}, "")
@@ -681,12 +694,45 @@ func (s *Service) sharedRunLine(ctx context.Context, starterID string, computer 
 	return fmt.Sprintf("Run by %s using %s's %s", starter, owner, computer.Name)
 }
 
-// openTurn starts the turn, or with watch follows the one already running on t's session.
-func openTurn(ctx context.Context, client harness.Client, t harness.Target, title string, prompts harness.TurnPrompts, watch bool) (harness.StartResult, error) {
+// openTurn starts the turn, or with watch follows the one already running on its session. A turn given up just as the
+// harness answered is open there with nobody to follow it, so its prompt counts as unanswered.
+func (s *Service) openTurn(ctx context.Context, turn *activeTurn, title string, prompts harness.TurnPrompts, watch bool) (harness.StartResult, error) {
+	var result harness.StartResult
+	var err error
 	if watch {
-		return client.Watch(ctx, t)
+		result, err = turn.client.Watch(ctx, turn.target)
 	}
-	return client.StartTurn(ctx, t, title, prompts)
+	if !watch {
+		result, err = turn.client.StartTurn(ctx, turn.target, title, prompts)
+	}
+	s.mu.Lock()
+	turn.abort = nil
+	cause := context.Cause(ctx)
+	s.mu.Unlock()
+	// The prompt a boot looks for is out already, and its agent may start only after the look was given up.
+	looked := watch && turn.target.TurnID != ""
+	if cause == nil || !looked && (watch || err != nil) {
+		return result, err
+	}
+	turn.opened = cmp.Or(result.SessionID, turn.target.SessionID)
+	return harness.StartResult{}, &harness.UnansweredError{Err: cause}
+}
+
+// abortable is abort for a turn a Stop gives up while it opens. A watch of whatever runs there, and an answer, which may
+// have set a run of the harness's own going again, are interrupted on their session instead.
+func abortable(req TurnRequest, abort context.CancelCauseFunc) context.CancelCauseFunc {
+	if req.Watch && !req.OnlyTurn || req.Answer != nil {
+		return nil
+	}
+	return abort
+}
+
+// turnID is the id a turn's prompt goes out under, so it can be found again; a watch looks only for one it was given.
+func turnID(req TurnRequest) string {
+	if req.Watch {
+		return req.TurnID
+	}
+	return cmp.Or(req.TurnID, ids.New())
 }
 
 func startVerb(req TurnRequest) string {
@@ -696,17 +742,18 @@ func startVerb(req TurnRequest) string {
 	return "start"
 }
 
-// setupWindow cuts off the harness calls made before the stream exists, which have no HTTP timeout, after d; zero is no bound.
-func setupWindow(ctx context.Context, d time.Duration) (context.Context, func() bool) {
-	if d <= 0 {
-		return ctx, func() bool { return false }
-	}
+// setupWindow cuts off the harness calls made before the stream exists, which have no HTTP timeout, after d; zero is no
+// bound. abort cuts them off sooner, and disarm lifts the bound once the stream is there.
+func setupWindow(ctx context.Context, d time.Duration) (_ context.Context, abort context.CancelCauseFunc, disarm func() bool) {
 	bounded, cancel := context.WithCancelCause(ctx)
+	if d <= 0 {
+		return bounded, cancel, func() bool { return false }
+	}
 	t := time.AfterFunc(d, func() {
 		defer logging.Recover(logging.FromCtx(ctx), "agent answer timer")
 		cancel(fmt.Errorf("the harness did not answer within %s", d))
 	})
-	return bounded, t.Stop
+	return bounded, cancel, t.Stop
 }
 
 // threadTitle names a freshly created harness session after what the conversation is about, never its raw id.
@@ -1053,10 +1100,11 @@ func (s *Service) moveToThread(ctx context.Context, conv Conversation, req TurnR
 
 // opening records the thread a prompt is about to go to as the conversation's, so a server that stops before the harness
 // answers still finds the agent's work there as news (ADR 0127). "" is the harness refusing it, which puts recorded back.
-func (s *Service) opening(ctx context.Context, conv Conversation, recorded *string, ownSession bool, obs Observer) func(string) {
+func (s *Service) opening(ctx context.Context, conv Conversation, turn *activeTurn, recorded *string, ownSession bool, obs Observer) func(string) {
 	before := *recorded
 	return func(threadID string) {
 		obs.OnOpening(threadID)
+		turn.opened = threadID
 		if threadID == "" {
 			threadID = before
 		}

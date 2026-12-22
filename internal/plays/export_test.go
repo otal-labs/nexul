@@ -480,6 +480,8 @@ func (t *idleTurns) RunTurn(ctx context.Context, req agent.TurnRequest) {
 
 func (*idleTurns) Interrupt(context.Context, string) error { return nil }
 
+func (*idleTurns) TakeBack(context.Context, agent.TurnRequest) {}
+
 func (*idleTurns) Answer(context.Context, string, string, harness.QuestionAnswer) error { return nil }
 
 // FencedBody returns the text between a kind's markers and what follows its closing marker, paired by their nonce;

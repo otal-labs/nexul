@@ -46,6 +46,23 @@ func (e *CloneFailedError) Unwrap() error { return apperrs.ErrInvalid }
 // ErrSessionGone marks a session the harness no longer has, deleted there or never kept.
 var ErrSessionGone = errors.New("the harness session is gone")
 
+// UnansweredError is a StartTurn that gave up, or lost its connection, with its prompt out: the harness may have it, and
+// nobody follows the turn.
+type UnansweredError struct{ Err error }
+
+func (e *UnansweredError) Error() string { return e.Err.Error() }
+
+func (e *UnansweredError) Unwrap() error { return e.Err }
+
+// TakeBackWithin is how long to try to take back a prompt sent to t: long enough for a computer that dropped to
+// reconnect, and for the worktree the turn waits for.
+func TakeBackWithin(t Target) time.Duration {
+	if t.Worktree {
+		return 11 * time.Minute
+	}
+	return time.Minute
+}
+
 // ProtocolRefusal is an error matching ErrProtocol and ErrInvalid whose text is msg alone, so callers show it as is.
 func ProtocolRefusal(msg string) error {
 	return protocolRefusal(msg)
@@ -510,6 +527,10 @@ type Client interface {
 	Watch(ctx context.Context, t Target) (StartResult, error)
 	// Interrupt aborts the turn t.TurnID names on t's session, or whatever turn is active there when it names none.
 	Interrupt(ctx context.Context, t Target) error
+	// TakeBack stops the turn t.TurnID names on t's session and no other, for a prompt StartTurn left unanswered: it waits
+	// for the turn to begin, and fails with ErrSessionGone once the prompt cannot be on its way any more. marker is the turn
+	// in TurnResult.Marker's terms, "" when t.Since is past it already or the harness keeps none.
+	TakeBack(ctx context.Context, t Target) (marker string, err error)
 	// Answer resolves the pending Question requestID on t's session so the turn continues; ErrConflict when the
 	// harness already holds an answer for it.
 	Answer(ctx context.Context, t Target, requestID string, answer QuestionAnswer) error

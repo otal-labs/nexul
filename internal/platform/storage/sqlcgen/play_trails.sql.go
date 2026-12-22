@@ -742,6 +742,68 @@ func (q *Queries) ListRunningPlayTrails(ctx context.Context) ([]PlayTrail, error
 	return items, nil
 }
 
+const listStoppedPlayTrails = `-- name: ListStoppedPlayTrails :many
+SELECT id, workspace_id, play_id, play_label, target_type, target_id, project_id, conversation_id, starter_id, via, selected_memory_ids, custom_instructions, harness_session_id, state, started_at, ended_at, last_error, reply_message_id, activity, computer_id, provider, model, question, failure_reason, model_options, harness_project_id, worktree, passed_over, instructions_version, toolset, held_to, question_reminded_at, teammates_steer, inputs FROM play_trails WHERE state = 'interrupted' AND harness_session_id <> '' AND ended_at >= ?1
+`
+
+func (q *Queries) ListStoppedPlayTrails(ctx context.Context, since sql.NullInt64) ([]PlayTrail, error) {
+	rows, err := q.db.QueryContext(ctx, listStoppedPlayTrails, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlayTrail
+	for rows.Next() {
+		var i PlayTrail
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.PlayID,
+			&i.PlayLabel,
+			&i.TargetType,
+			&i.TargetID,
+			&i.ProjectID,
+			&i.ConversationID,
+			&i.StarterID,
+			&i.Via,
+			&i.SelectedMemoryIds,
+			&i.CustomInstructions,
+			&i.HarnessSessionID,
+			&i.State,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.LastError,
+			&i.ReplyMessageID,
+			&i.Activity,
+			&i.ComputerID,
+			&i.Provider,
+			&i.Model,
+			&i.Question,
+			&i.FailureReason,
+			&i.ModelOptions,
+			&i.HarnessProjectID,
+			&i.Worktree,
+			&i.PassedOver,
+			&i.InstructionsVersion,
+			&i.Toolset,
+			&i.HeldTo,
+			&i.QuestionRemindedAt,
+			&i.TeammatesSteer,
+			&i.Inputs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTrailMemoryReads = `-- name: ListTrailMemoryReads :many
 SELECT r.memory_id, COALESCE(m.title, r.title) AS title, CAST(m.id IS NULL AS INTEGER) AS deleted
 FROM trail_memory_reads r LEFT JOIN memories m ON m.id = r.memory_id

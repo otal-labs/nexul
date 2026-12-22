@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -753,4 +754,12 @@ func TestWatch_RunCutByAT3Restart(t *testing.T) {
 			assert.Nil(t, w.standingNote(), "a continuation shows its own steps, not the hand-off note")
 		})
 	}
+}
+
+// T3 reports a stopped run's end a moment after Stop: it must not read as news on the thread by then.
+func TestWatchStop_RunHasYetToEnd_CountsAsSeen(t *testing.T) {
+	t.Parallel()
+	w := newWatch("msg-1")
+	w.apply(decodeItem(slog.New(slog.DiscardHandler), threadAt([]any{runOf("msg-1", "running")}, nil)))
+	assert.Equal(t, runOne, w.stop().Marker)
 }

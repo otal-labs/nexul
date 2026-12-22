@@ -262,6 +262,19 @@ func (f *fakeTrailRepo) ListRunningTrails(_ context.Context) ([]*Trail, error) {
 	return out, nil
 }
 
+func (f *fakeTrailRepo) ListStoppedTrails(_ context.Context, since time.Time) ([]*Trail, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []*Trail
+	for _, t := range f.byID {
+		if t.State == TrailInterrupted && t.HarnessSessionID != "" && t.EndedAt != nil && !t.EndedAt.Before(since) {
+			cp := *t
+			out = append(out, &cp)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeTrailRepo) LatestTrailForChoices(_ context.Context, starterID, playID, projectID string) (*Trail, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -772,6 +785,7 @@ type fakeTurns struct {
 	mu           sync.Mutex
 	reqs         []agent.TurnRequest
 	interrupted  []string
+	takenBack    []agent.TurnRequest
 	interruptErr error
 	answered     []harness.QuestionAnswer
 	answerErr    error
@@ -804,6 +818,12 @@ func (f *fakeTurns) RunTurn(ctx context.Context, req agent.TurnRequest) {
 
 func (f *fakeTurns) releaseAll() {
 	f.once.Do(func() { close(f.release) })
+}
+
+func (f *fakeTurns) TakeBack(_ context.Context, req agent.TurnRequest) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.takenBack = append(f.takenBack, req)
 }
 
 func (f *fakeTurns) Interrupt(_ context.Context, conversationID string) error {
