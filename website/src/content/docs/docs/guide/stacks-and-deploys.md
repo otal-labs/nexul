@@ -122,13 +122,21 @@ Agents read the same timeline with `stack_get` and `episode`: the `id` from `ope
 
 ### Retrospective
 
-Once an episode has recovered, **Write retrospective** in its page's header writes its timeline into a new doc in the stack's project, in the project's default folder, and opens it. The doc says the episode is resolved, links its page and its crash ticket, and gives its span; the timeline sits oldest first in one plain-text block, since ticket titles, comments and error messages can be anyone's words; and **What happened**, **Why it happened** and **What we change** are left for you to write. Nothing is drafted for you yet, and no follow-up tickets are made from it.
+Once an episode has recovered, **Write retrospective** in its page's header writes its timeline into a new doc in the stack's project, in the project's default folder, and opens it. The doc says the episode is resolved, links its page and its crash ticket, and gives its span; the timeline sits oldest first in one plain-text block, since ticket titles, comments and error messages can be anyone's words; and **What happened**, **Why it happened** and **What we change** are left for you to write.
 
 A doc is read by everyone who can read its folder, so it holds only the lines every one of them could open at their source: the stack's deploys and errors only when all of them may read the stack, and the crash ticket and its comments only when all of them may read tickets in the ticket's project. Play runs, the lesson proposed from the ticket and the sends to notification destinations never go in. In a workspace of more than 200 members nobody is checked one by one, so none of those lines go in. The doc's first line, and the message when it is written, says how many lines were left out; the episode page still shows each reader what they can open. The lines are chosen for the people who could read the doc when it was written: moving it to a folder more people read, into a published folder, or sharing it by link shows them to new readers.
 
 It needs permission to read the stack and to write docs in the project. It is never written into a published folder, whoever asks: write it in a private folder, edit it, then move it there yourself, which takes permission to publish. An episode still open is refused. Each episode has one retrospective: pressing again, or anyone else pressing, opens it, for whoever can read the doc; the page shows **Open retrospective** to them. Moving the doc to the trash, or deleting it, unlinks it, and the next press writes a new one.
 
-Agents write it with `doc_create` and `episode_id`, and may name a `folder_id`; the answer's `note` says how many lines were left out, or that it was written before.
+#### Draft the narrative
+
+The built-in doc play **Draft retrospective** drafts **What happened** and **Why it happened** from the timeline already in the doc, for you to edit. It ships switched off: turn it on under **Agent → Doc plays**, and an episode's page shows **Draft narrative** beside **Open retrospective**. It runs on your paired computer, as you, and only when pressed.
+
+For each change you listed under **What we change** that links no ticket yet, the run proposes a follow-up ticket, blocked by the crash ticket. Each one waits in your Inbox with its exact title and body, and is created only when you approve it; deny it and the run goes on to the next. Write that section first, or press again once you have. A proposal nobody answers within 30 minutes expires.
+
+The run can open that one doc and nothing else in Nexul: no other doc, no ticket and no memory. What it may do there is add to the doc's text and ask for those tickets. It is refused on a doc that is no episode's retrospective, while the doc is locked, while anyone can open it through a published folder or a share link, and to someone who can't edit the doc. If you make the doc public while a run works, its save is refused and the draft is in its reply. It still has a shell on your computer, as every run does. No agent has run it yet: its text, its refusals and what its token can reach are checked, not what it writes.
+
+Agents start it with `play_run` on the doc. Agents write the retrospective itself with `doc_create` and `episode_id`, and may name a `folder_id`; the answer's `note` says how many lines were left out, or that it was written before.
 
 ### Crash tickets
 

@@ -11,7 +11,7 @@ import { useChange } from "@/hooks/useChange";
 import { useFetchProjectStatuses } from "@/hooks/StatusHooks";
 import type { AutoPlay, SaveAutoPlayRequest } from "@/models/AutoPlay";
 import type { ListedPlay, Play, PlayRenameImpact, PlayType, SavePlayFormData, WorkspacePlay } from "@/models/Play";
-import { RELEASE_NOTES_KEY, toSavePlayRequest } from "@/models/Play";
+import { RELEASE_NOTES_KEY, RETROSPECTIVE_KEY, toSavePlayRequest } from "@/models/Play";
 import type { Ticket } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { followEach, type LiveFollower } from "@/lib/live";
@@ -148,6 +148,13 @@ export const useReleaseNotesPlay = (projectId: string) => {
     runnable: applicable?.find((p) => p.builtin_key === RELEASE_NOTES_KEY),
     off: plays?.find((p) => p.builtin_key === RELEASE_NOTES_KEY && !p.enabled && p.can_write),
   };
+};
+
+// The seeded Draft retrospective play, when it is on and the caller may run it on this project.
+export const useRetrospectivePlay = (projectId: string) => {
+  const workspaceId = useWorkspaceStore((s) => s.selectedWorkspaceId);
+  const { data: plays } = useFetchApplicablePlays(workspaceId, projectId, "doc", undefined);
+  return plays?.find((p) => p.builtin_key === RETROSPECTIVE_KEY);
 };
 
 // The stack's seeded Investigate a crash play, when the caller may run it on this project.

@@ -481,6 +481,8 @@ func Builtins() []Builtin {
 			KeepsToolset: true, Description: classifyDescription, Instructions: classifyInstructions},
 		{Key: DraftNotesKey, Label: draftNotesLabel, Type: TypeDoc, Toolset: mcptool.ToolsetTicketsDocs, KeepsToolset: true, Off: true,
 			Description: draftNotesDescription, Instructions: draftNotesInstructions},
+		{Key: DraftRetrospectiveKey, Label: draftRetrospectiveLabel, Type: TypeDoc, Toolset: mcptool.ToolsetTicketsDocs, KeepsToolset: true, Off: true,
+			Description: draftRetrospectiveDescription, Instructions: draftRetrospectiveInstructions},
 	}
 }
 

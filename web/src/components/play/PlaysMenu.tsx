@@ -10,7 +10,7 @@ import { useFetchApplicablePlays } from "@/hooks/PlayHooks";
 import { useActiveTrail, useStopTrail } from "@/hooks/TrailHooks";
 import { useHasPermission } from "@/hooks/WorkspaceHooks";
 import { useRunBlock } from "@/hooks/PairingProjectHooks";
-import { RELEASE_NOTES_KEY, type Play } from "@/models/Play";
+import { RELEASE_NOTES_KEY, RETROSPECTIVE_KEY, type Play } from "@/models/Play";
 
 interface PlayMenuRowProps {
   play: Play;
@@ -49,8 +49,8 @@ export const PlaysMenu = ({ workspaceId, projectId, docId }: PlaysMenuProps) => 
   const canWrite = useHasPermission("plays:write");
   const { data: me } = useFetchMe();
   const { data: applicable } = useFetchApplicablePlays(workspaceId, projectId, "doc", undefined);
-  // A release's notes are drafted from its page: here every doc would offer it.
-  const plays = applicable?.filter((p) => p.can_run && p.builtin_key !== RELEASE_NOTES_KEY);
+  // A release's notes and a retrospective are drafted from their own pages: here every doc would offer them.
+  const plays = applicable?.filter((p) => p.can_run && p.builtin_key !== RELEASE_NOTES_KEY && p.builtin_key !== RETROSPECTIVE_KEY);
   const block = useRunBlock(projectId);
   const blocked = block?.message;
   const activeTrail = useActiveTrail("doc", docId);

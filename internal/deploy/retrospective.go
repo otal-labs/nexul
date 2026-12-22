@@ -155,6 +155,14 @@ func (s *Service) existingRetrospective(ctx context.Context, ep *Episode) (*Retr
 	return &Retrospective{DocID: ep.RetrospectiveDocID, Existing: true}, nil
 }
 
+// IsRetrospective says whether docID is an episode's retrospective, whoever asks; the caller checks who may read it.
+func (s *Service) IsRetrospective(ctx context.Context, docID string) (bool, error) {
+	if s.episodes == nil || docID == "" {
+		return false, nil
+	}
+	return s.episodes.HasRetrospective(ctx, docID)
+}
+
 // readableRetrospective is the episode's linked doc when the caller may read it and it is out of the trash, else "".
 func (s *Service) readableRetrospective(ctx context.Context, ep *Episode) (string, error) {
 	if ep.RetrospectiveDocID == "" || s.retros == nil {

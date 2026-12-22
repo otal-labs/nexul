@@ -323,19 +323,20 @@ type ticketCreateIn struct {
 	ProjectID     string        `json:"project_id" jsonschema:"The project's id, from project_list."`
 	Title         string        `json:"title,omitempty" jsonschema:"A short summary."`
 	Tickets       []newTicketIn `json:"tickets,omitempty" jsonschema:"Instead of title and body, up to 100 tickets sharing every other field."`
-	Body          string        `json:"body,omitempty" jsonschema:"The body in markdown. Fill the type's body_template from project_get; omit it with a type_id to start from that template."`
+	Body          string        `json:"body,omitempty" jsonschema:"Markdown filling the type's body_template from project_get; omitted with a type_id, it starts from that template."`
 	TypeID        string        `json:"type_id,omitempty" jsonschema:"From project_get; omitted, the project's first type."`
-	CategoryID    string        `json:"category_id,omitempty" jsonschema:"The category's id, from project_get."`
+	CategoryID    string        `json:"category_id,omitempty" jsonschema:"From project_get."`
 	Developer     string        `json:"developer,omitempty" jsonschema:"The member login who builds it, or me."`
 	Tester        string        `json:"tester,omitempty" jsonschema:"The member login who tests it, or me."`
-	DocID         string        `json:"doc_id,omitempty" jsonschema:"The doc this ticket is derived from, from doc_list."`
-	OriginID      string        `json:"origin_id,omitempty" jsonschema:"For a bug: the ticket it was found in, such as REF-98."`
-	OriginUnknown bool          `json:"origin_unknown,omitzero" jsonschema:"For a bug: true when nobody knows which ticket it was found in."`
+	DocID         string        `json:"doc_id,omitempty" jsonschema:"The doc it comes from, from doc_list."`
+	OriginID      string        `json:"origin_id,omitempty" jsonschema:"For a bug: the ticket it was found in."`
+	OriginUnknown bool          `json:"origin_unknown,omitzero" jsonschema:"For a bug: true when nobody knows."`
 	ParentID      string        `json:"parent_id,omitempty" jsonschema:"The parent ticket's id or key, in the same project."`
 	Feedback      bool          `json:"feedback,omitzero" jsonschema:"true reports doc_id as wrong, body saying why: noted on its open doc-feedback ticket (joined), else filed in its project. Ignores other fields."`
 	Quote         string        `json:"quote,omitempty" jsonschema:"With feedback: the passage it is about."`
 	MessageID     string        `json:"message_id,omitempty" jsonschema:"A chat message to file, quoted; title defaults to its first line. If filed, answers joined."`
 	Priority      string        `json:"priority,omitempty" jsonschema:"urgent, high, normal or low."`
+	BlockerIDs    []string      `json:"blocker_ids,omitempty" jsonschema:"Tickets it waits on."`
 }
 
 type newTicketIn struct {
@@ -357,7 +358,7 @@ func ticketCreateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 	return mcptool.New("ticket_create", "Create ticket",
 		"Creates a ticket in a project, returning its key; the reporter is Nexul on behalf of you. "+
 			"A bug (the type named bug) needs origin_id or origin_unknown; never guess an origin. It lands in the project's first column; set "+
-			"status, labels and blockers later with ticket_update. With tickets it creates each in order, stops at the first "+
+			"status and labels later with ticket_update. With tickets it creates each in order, stops at the first "+
 			"that fails, and returns their keys.",
 		mcptool.Hints{Additive: true, Local: true},
 		func(ctx context.Context, in ticketCreateIn) (any, error) {
@@ -379,6 +380,12 @@ func ticketCreateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			}
 			if in.ParentID, err = refOf(ctx, t, w, in.ProjectID, "parent_id", in.ParentID); err != nil {
 				return nil, err
+			}
+			// Resolved before anything is created, so a bad key files no ticket without its blocker.
+			for i, ref := range in.BlockerIDs {
+				if in.BlockerIDs[i], err = refOf(ctx, t, w, in.ProjectID, fmt.Sprintf("blocker_ids[%d]", i), ref); err != nil {
+					return nil, err
+				}
 			}
 			if len(in.Tickets) > 0 {
 				if err := checkRunCap(ctx, t, in); err != nil {
@@ -425,6 +432,14 @@ func createOne(ctx context.Context, t *tickets.Service, in ticketCreateIn, origi
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w (%s)", err, createHint)
+	}
+	for _, id := range in.BlockerIDs {
+		if id == "" {
+			continue
+		}
+		if _, err := t.AddBlocker(ctx, created.ID, id); err != nil {
+			return nil, &mcptool.PartialError{Applied: []string{created.ID}, Err: fmt.Errorf("blocker_ids: %w", err)}
+		}
 	}
 	return created, nil
 }

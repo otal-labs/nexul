@@ -76,3 +76,8 @@ UPDATE service_outages SET retrospective_doc_id = sqlc.arg(doc_id) WHERE id = sq
 
 -- name: EpisodeLinkRetrospectiveErrorRate :execrows
 UPDATE error_rate_episodes SET retrospective_doc_id = sqlc.arg(doc_id) WHERE id = sqlc.arg(id) AND retrospective_doc_id = sqlc.arg(was);
+
+-- name: EpisodesOfRetrospective :one
+-- The != '' lets each half use its partial index.
+SELECT CAST((SELECT COUNT(*) FROM service_outages AS o WHERE o.retrospective_doc_id = sqlc.arg(doc_id) AND o.retrospective_doc_id != '')
+    + (SELECT COUNT(*) FROM error_rate_episodes AS e WHERE e.retrospective_doc_id = sqlc.arg(doc_id) AND e.retrospective_doc_id != '') AS INTEGER);

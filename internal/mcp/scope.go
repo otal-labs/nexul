@@ -1,5 +1,13 @@
 package mcp
 
+import (
+	"context"
+	"encoding/json"
+	"slices"
+
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
+)
+
 // inProject classifies every MCP tool for a token held to projects (ADR 0249): true serves it, since everything it
 // reaches sits in a project and the access layer holds the token to its own; false refuses it, since it reaches the
 // workspace, the instance, a person's own things, or mints or widens a credential. A test fails for a tool left out.
@@ -56,3 +64,40 @@ var inProject = map[string]bool{
 // refuses a token held to projects that mention below the tool, since the turn would run on a computer holding its own
 // unscoped token (ADR 0249). A test fails for a served tool that can stand for play_run and is not listed here.
 var startsNoAgent = map[string]bool{"message_post": true, "ticket_create": true, "ticket_test_report": true}
+
+// heldDocArgs are the only tools a token held to a doc is served, each with the only arguments it may send: it edits that
+// doc's text and files one ticket a call, and moves, archives, unlocks or reads nothing else (ADR 0343).
+var heldDocArgs = map[string][]string{
+	"doc_get":       {"id"},
+	"doc_update":    {"id", "edits"},
+	"ticket_create": {"project_id", "title", "body", "type_id", "priority", "doc_id", "blocker_ids"},
+}
+
+// heldDocRefusal is why a token held to a doc may not make this call, or "" when it may or is held to none.
+func heldDocRefusal(ctx context.Context, tool string, args json.RawMessage) string {
+	held := eventbus.HeldDocs(ctx)
+	if len(held) == 0 {
+		return ""
+	}
+	allowed, ok := heldDocArgs[tool]
+	if !ok {
+		return tool + " is not served to this run: it may call only doc_get, doc_update and ticket_create."
+	}
+	var sent map[string]json.RawMessage
+	if err := json.Unmarshal(args, &sent); err != nil {
+		return "The arguments are not a JSON object."
+	}
+	for name := range sent {
+		if !slices.Contains(allowed, name) {
+			return "This run may not send " + name + " to " + tool + "."
+		}
+	}
+	if tool == "ticket_create" {
+		return ""
+	}
+	var id string
+	if err := json.Unmarshal(sent["id"], &id); err != nil || !slices.Equal(held, []string{id}) {
+		return "This run reads and writes only the doc it was started on."
+	}
+	return ""
+}

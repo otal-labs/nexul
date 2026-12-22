@@ -10,6 +10,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
@@ -36,6 +37,9 @@ func (r resource) handler(logger *slog.Logger) sdk.ResourceHandler {
 	return func(ctx context.Context, req *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
 		uri := req.Params.URI
 		id := strings.TrimPrefix(uri, prefix)
+		if len(eventbus.HeldDocs(ctx)) > 0 {
+			return nil, sdk.ResourceNotFoundError(uri)
+		}
 		text, err := r.read(ctx, id)
 		if errors.Is(err, apperrs.ErrNotFound) || errors.Is(err, apperrs.ErrForbidden) || errors.Is(err, apperrs.ErrUnauthorized) {
 			return nil, sdk.ResourceNotFoundError(uri)

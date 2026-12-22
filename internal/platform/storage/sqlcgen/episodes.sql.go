@@ -550,3 +550,16 @@ func (q *Queries) EpisodeUnacknowledgeOutage(ctx context.Context, id string) (in
 	}
 	return result.RowsAffected()
 }
+
+const episodesOfRetrospective = `-- name: EpisodesOfRetrospective :one
+SELECT CAST((SELECT COUNT(*) FROM service_outages AS o WHERE o.retrospective_doc_id = ?1 AND o.retrospective_doc_id != '')
+    + (SELECT COUNT(*) FROM error_rate_episodes AS e WHERE e.retrospective_doc_id = ?1 AND e.retrospective_doc_id != '') AS INTEGER)
+`
+
+// The != ” lets each half use its partial index.
+func (q *Queries) EpisodesOfRetrospective(ctx context.Context, docID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, episodesOfRetrospective, docID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}

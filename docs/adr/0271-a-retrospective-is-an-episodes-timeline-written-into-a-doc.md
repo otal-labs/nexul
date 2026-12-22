@@ -5,9 +5,8 @@ doc and often never happens.
 
 Decision: a resolved episode's retrospective is its timeline, as `deploy.Service.EpisodeTimeline` reads it for the
 person who asks, written once into an ordinary doc with empty sections for a person to fill: What happened, Why it
-happened, What we change. No second gathering of the same facts, and no drafted narrative in this first version: the
-drafting play and follow-up tickets proposed for approval, both in the feature's first version, are not built (see
-"Not yet").
+happened, What we change. No second gathering of the same facts. The play that drafts the narrative and proposes
+follow-up tickets came later (ADR 0343).
 
 ## Who reads what
 
@@ -55,10 +54,7 @@ the episode's open pages and names no doc; a trashed or deleted doc's own frame 
 
 ## Not yet
 
-- A built-in play that drafts the narrative from the timeline, seeded switched off; no computer is paired to verify a
-  run against.
-- Follow-up tickets proposed from "What we change" for a person to approve, an auto play on resolve, a recurring-cause
-  view and a memory suggestion.
+- An auto play on resolve, a recurring-cause view and a memory suggestion.
 
 Rejected: a retrospective table copying the timeline, which goes stale and re-checks access per copied line; writing
 every line the author can see, which would show a stranger's crash ticket to everyone who reads the folder; and

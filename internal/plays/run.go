@@ -297,6 +297,8 @@ type RunnerConfig struct {
 	Rounds ClarifyRounds
 	// Releases is optional; nil refuses every notes run.
 	Releases ReleaseNotes
+	// Retrospectives is optional; nil refuses every retrospective run.
+	Retrospectives Retrospectives
 	// Checkouts is optional; nil names every project source with no checkout on the run's computer.
 	Checkouts Checkouts
 	// Background is optional; nil means no ticket shows harness work left running past its turn.
@@ -328,6 +330,7 @@ type Runner struct {
 	docs      DocLocker
 	rounds    ClarifyRounds
 	releases  ReleaseNotes
+	retros    Retrospectives
 	projects  ProjectLookup
 	harness   HarnessResolver
 	memories  MemoryReader
@@ -396,7 +399,7 @@ func NewRunner(cfg RunnerConfig) *Runner {
 		cfg.Answers = redactedAnswers{cfg.Answers}
 	}
 	return &Runner{
-		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, releases: cfg.Releases, projects: cfg.Projects,
+		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, releases: cfg.Releases, retros: cfg.Retrospectives, projects: cfg.Projects,
 		harness: cfg.Harness, memories: cfg.Memories, threads: redactedThreads{cfg.Threads}, turns: cfg.Turns,
 		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts,
 		pulls: cfg.PullRequests, stacks: cfg.Stacks,
@@ -453,6 +456,8 @@ type target struct {
 	wake string
 	// release is a notes run's release and the tickets it may write about.
 	release string
+	// retrospective is the text of the doc a retrospective run drafts in.
+	retrospective string
 	// ticketTitle and ticketBody are a ticket's text, which only a triage, test plan or split run is handed.
 	ticketTitle, ticketBody string
 	claimedBy               string

@@ -203,14 +203,19 @@ func (r *Runner) launch(ctx context.Context, play *Play, trail *Trail, tgt targe
 	return &snapshot, nil
 }
 
-// takeInputs settles what the run works from: its press's inputs and, for a notes run, its release and the hold on it.
+// takeInputs settles what the run works from: its press's inputs and, for a notes or a retrospective run, what it writes
+// from and the hold on it.
 func (r *Runner) takeInputs(ctx context.Context, play *Play, trail *Trail, tgt *target) (context.Context, error) {
 	inputs, err := resolveInputs(play.Inputs, tgt.inputs)
 	if err != nil {
 		return nil, err
 	}
 	trail.Inputs = inputs
-	return r.readRelease(ctx, play, trail, tgt)
+	ctx, err = r.readRelease(ctx, play, trail, tgt)
+	if err != nil {
+		return nil, err
+	}
+	return r.readRetrospective(ctx, play, trail, tgt)
 }
 
 // recordChoice keeps where the run resolved to on its trail; only a queued run's insert is held to its computer's room.
@@ -233,6 +238,7 @@ func (r *Runner) runBlocks(ctx context.Context, play *Play, trail *Trail, tgt ta
 	links = append(links, stackBlocks(trail, tgt)...)
 	links = append(links, wakeBlocks(tgt)...)
 	links = append(links, releaseBlocks(tgt)...)
+	links = append(links, retrospectiveBlocks(tgt)...)
 	links = append(links, ticketTextBlocks(play, trail, tgt)...)
 	links = append(links, memoryBlocks(play)...)
 	return append(links, inputsBlocks(play.Inputs, trail.Inputs)...), nil
@@ -433,9 +439,9 @@ func (r *Runner) checkoutPaths(ctx context.Context, trail *Trail) func(projectID
 }
 
 // prepareDoc locks a doc play's doc and, for a Clarify or Update doc run, opens its round, which the agent posts to (ADR
-// 0121). A notes run's doc stays unlocked: writing it is the run's job.
+// 0121). A notes or a retrospective run's doc stays unlocked: writing it is the run's job.
 func (r *Runner) prepareDoc(ctx context.Context, play *Play, trail *Trail) error {
-	if trail.TargetType != TargetDoc || play.BuiltinKey == DraftNotesKey {
+	if trail.TargetType != TargetDoc || play.BuiltinKey == DraftNotesKey || play.BuiltinKey == DraftRetrospectiveKey {
 		return nil
 	}
 	clarify := (play.BuiltinKey == ClarifyKey || play.BuiltinKey == UpdateDocKey) && r.rounds != nil
@@ -982,6 +988,10 @@ func (r *Runner) refuseIfActive(ctx context.Context, targetType TargetType, targ
 // dropMissing, as for an auto run whose picks span projects: the interview memory, then the other always-included ones,
 // then the rest of the selection; footer memories come apart.
 func (r *Runner) memoriesToRead(ctx context.Context, projectID string, selected []string, dropMissing bool) (runMemories, error) {
+	// A run held to a doc can open no memory, and a reader of that doc may not either.
+	if len(eventbus.HeldDocs(ctx)) > 0 {
+		return runMemories{}, nil
+	}
 	all, err := r.memories.ListForProject(ctx, projectID)
 	if errors.Is(err, apperrs.ErrForbidden) && (len(selected) == 0 || dropMissing) {
 		return runMemories{}, nil
@@ -1005,6 +1015,9 @@ func (r *Runner) answerContext(ctx context.Context, trail *Trail) *agent.PlayCon
 		play = &Play{}
 	}
 	pc := &agent.PlayContext{Label: play.Label, Instructions: play.Instructions, Blocks: inputsBlocks(play.Inputs, trail.Inputs)}
+	if len(eventbus.HeldDocs(eventbus.WithHeldTo(ctx, trail.HeldTo))) > 0 {
+		return pc
+	}
 	all, err := r.memories.ListForProject(identity.WithActor(ctx, identity.Actor{ID: trail.StarterID}), trail.ProjectID)
 	if err != nil {
 		r.log.Warn("plays: answer could not list the run's memories", "trail", trail.ID, "error", err)
