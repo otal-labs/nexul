@@ -56,16 +56,19 @@ func TestArchivedWorkspace_AutomationGetsNothingUntilRestored(t *testing.T) {
 	assert.ErrorIs(t, err, apperrs.ErrUnauthorized, "its token is refused to the API")
 
 	setup.seedEvent(t, "ev-archived", "ticket.created", `{}`, now.Add(time.Second))
-	conn = dialAnnounce(t, setup.wsURL(token), announce)
+	dialAnnounce(t, setup.wsURL(token), announce)
 	setup.seedEvent(t, "ev-archived-connected", "ticket.created", `{}`, now.Add(2*time.Second))
 
 	setArchived(t, store, false)
-	require.NoError(t, setup.svc.HandleWorkspaceRestored(t.Context(), workspaceEventOf("workspace.restored")))
-	require.Error(t, wsjson.Read(t.Context(), conn, &ev), "restoring drops it again, so it reconnects with its secrets")
 	conn = dialAnnounce(t, setup.wsURL(token), announce)
 	setup.seedEvent(t, "ev-restored", "ticket.created", `{}`, now.Add(3*time.Second))
 	require.NoError(t, wsjson.Read(t.Context(), conn, &ev))
-	assert.Equal(t, "ev-restored", ev.EventID, "delivery resumes, and nothing from the archived time is replayed")
+	assert.Equal(t, "ev-restored", ev.EventID, "delivery resumes with the restore itself, and nothing from the archived time is replayed")
+	require.NoError(t, setup.svc.HandleWorkspaceRestored(t.Context(), workspaceEventOf("workspace.restored")))
+	require.Error(t, wsjson.Read(t.Context(), conn, &ev), "restoring drops a connection made before it, so it reconnects with its secrets")
+	conn = dialAnnounce(t, setup.wsURL(token), announce)
+	require.NoError(t, wsjson.Read(t.Context(), conn, &ev))
+	assert.Equal(t, "ev-restored", ev.EventID, "an event since the restore that no run finished is not skipped")
 }
 
 // The host drops the worker on its next poll, but the worker token stops working at once.

@@ -68,7 +68,7 @@ func TestEventRetention_DeleteOutboxBefore_KeepsTheCursorsEventAndWhatCommittedA
 	insertOutboxTestRowAt(t, s, "unread-after-the-clock-stepped-back", "t", []byte(`{}`), old.Add(-time.Hour))
 	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET published = 1`)
 	require.NoError(t, err)
-	_, err = s.db.ExecContext(ctx, `INSERT INTO automations (id, name, kind, enabled, token_hash, created_at, updated_at) VALUES ('a1', 'a1', 'k', 1, 'h', 1, 1)`)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO automations (id, name, kind, enabled, subscriptions, token_hash, created_at, updated_at) VALUES ('a1', 'a1', 'k', 1, '["t"]', 'h', 1, 1)`)
 	require.NoError(t, err)
 	require.NoError(t, s.AutomationCursors.Set(ctx, "a1", automations.Cursor{CreatedAt: old, ID: "cursor"}))
 
@@ -76,6 +76,41 @@ func TestEventRetention_DeleteOutboxBefore_KeepsTheCursorsEventAndWhatCommittedA
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), n)
 	assert.Equal(t, 0, countRows(t, s, `SELECT COUNT(*) FROM outbox WHERE id = 'read'`))
+}
+
+// Only an automation that can still be handed an event holds the log back; each of the others would keep it for ever.
+func TestEventRetention_DeleteOutboxBefore_OnlyAnAutomationThatCanBeHandedAnEventHoldsTheLogBack(t *testing.T) {
+	tests := []struct {
+		name          string
+		enabled       int
+		subscriptions string
+		archived      any
+		holds         bool
+	}{
+		{"on, subscribed, in a live workspace", 1, `["ticket.created"]`, nil, true},
+		{"switched off", 0, `["ticket.created"]`, nil, false},
+		{"subscribed to nothing", 1, `[]`, nil, false},
+		{"never announced", 1, `null`, nil, false},
+		{"in an archived workspace", 1, `["ticket.created"]`, 1, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newTestStore(t)
+			ctx := t.Context()
+			_, err := s.db.ExecContext(ctx, `INSERT INTO workspaces (id, name, slug, archived_at, created_at, updated_at) VALUES ('ws-acme', 'Acme', 'acme', ?, 1, 1)`, tt.archived)
+			require.NoError(t, err)
+			_, err = s.db.ExecContext(ctx, `INSERT INTO automations (id, workspace_id, name, kind, enabled, subscriptions, token_hash, created_at, updated_at) VALUES ('a1', 'ws-acme', 'a1', 'k', ?, CAST(? AS BLOB), 'h', 1, 1)`, tt.enabled, tt.subscriptions)
+			require.NoError(t, err)
+			_, err = s.db.ExecContext(ctx, `INSERT INTO automation_cursors (automation_id, last_created_at, last_event_id, updated_at) VALUES ('a1', 0, '', 1)`)
+			require.NoError(t, err)
+			insertOutboxTestRowAt(t, s, "old", "ticket.created", []byte(`{}`), retentionCutoff.Add(-time.Hour))
+			require.NoError(t, s.Outbox.MarkPublished(ctx, "old"))
+
+			_, err = s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, 10)
+			require.NoError(t, err)
+			assert.Equal(t, tt.holds, countRows(t, s, `SELECT COUNT(*) FROM outbox`) == 1)
+		})
+	}
 }
 
 func TestEventRetention_DeleteOutboxBefore_KeepsUnpublishedAndWhatAnEnabledAutomationHasNotRead(t *testing.T) {
@@ -97,7 +132,7 @@ func TestEventRetention_DeleteOutboxBefore_KeepsUnpublishedAndWhatAnEnabledAutom
 		require.NoError(t, err)
 	}
 	cursor := func(automationID string, enabled int, at int64) {
-		_, err := s.db.ExecContext(ctx, `INSERT INTO automations (id, name, kind, enabled, token_hash, created_at, updated_at) VALUES (?, ?, 'k', ?, 'h', 1, 1)`, automationID, automationID, enabled)
+		_, err := s.db.ExecContext(ctx, `INSERT INTO automations (id, name, kind, enabled, subscriptions, token_hash, created_at, updated_at) VALUES (?, ?, 'k', ?, '["t"]', 'h', 1, 1)`, automationID, automationID, enabled)
 		require.NoError(t, err)
 		_, err = s.db.ExecContext(ctx, `INSERT INTO automation_cursors (automation_id, last_created_at, last_event_id, updated_at) VALUES (?, ?, '', 1)`, automationID, at)
 		require.NoError(t, err)

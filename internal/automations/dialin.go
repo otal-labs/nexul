@@ -432,7 +432,7 @@ func (h *DialinHandler) deliverPending(ctx context.Context, c *automationConn) (
 		h.log.Warn("automation lookup failed during delivery", "automation_id", c.id, "error", err)
 		return false, true
 	}
-	if !automation.Runs() || len(automation.Subscriptions) == 0 {
+	if !automation.Runs() {
 		return false, true
 	}
 	cursor, _, err := h.cfg.Cursors.Get(ctx, c.id)
