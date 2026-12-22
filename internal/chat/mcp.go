@@ -60,6 +60,11 @@ type resolveIn struct {
 	Reopen    bool   `json:"reopen,omitempty" jsonschema:"true reopens it."`
 }
 
+// moreThanAPost reports a field that makes the call something other than a plain message, which would leave diff_line out.
+func (in messagePostIn) moreThanAPost() bool {
+	return in.Ask != "" || in.File != nil || in.Schedule != nil || in.Anchor != "" || in.ReplyTo != "" || in.Reaction != nil || in.Resolve != nil
+}
+
 type reactionIn struct {
 	MessageID string `json:"message_id" jsonschema:"The message's id, from message_list."`
 	Emoji     string `json:"emoji" jsonschema:"One emoji, such as 👍."`
@@ -343,6 +348,9 @@ func messagePostTool(s *Service) mcptool.Tool {
 			caller, err := callerID(ctx)
 			if err != nil {
 				return nil, err
+			}
+			if in.DiffLine != "" && in.moreThanAPost() {
+				return nil, fmt.Errorf("%w: diff_line goes with only a body and the ticket; send the rest as a message of its own", apperrs.ErrInvalid)
 			}
 			if in.Schedule != nil {
 				return schedule(ctx, s, in, caller)

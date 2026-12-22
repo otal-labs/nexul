@@ -99,6 +99,8 @@ func TestMCPTools_Errors(t *testing.T) {
 		{"post without a caller", context.Background(), "message_post", `{"ticket_id":"t-1","body":"hi"}`, apperrs.ErrUnauthorized},
 		{"react with a body", as("u-1"), "message_post", `{"body":"hi","reaction":{"message_id":"m-1","emoji":"👍"}}`, apperrs.ErrInvalid},
 		{"react with a target", as("u-1"), "message_post", `{"ticket_id":"t-1","reaction":{"message_id":"m-1","emoji":"👍"}}`, apperrs.ErrInvalid},
+		{"a line comment sent as a note would lose one of them", as("u-1"), "message_post", `{"ticket_id":"t-1","workspace_id":"w-1","body":"hi","diff_line":"acme/app#7@abc1234:12:web/app.ts","file":{"markdown":"x"}}`, apperrs.ErrInvalid},
+		{"a line comment sent as an ask would lose its line", as("u-1"), "message_post", `{"ticket_id":"t-1","workspace_id":"w-1","body":"hi","diff_line":"acme/app#7@abc1234:12:web/app.ts","ask":"u-2"}`, apperrs.ErrInvalid},
 		{"react to a missing message", as("u-1"), "message_post", `{"reaction":{"message_id":"nope","emoji":"👍"}}`, apperrs.ErrNotFound},
 	}
 	for _, tt := range tests {

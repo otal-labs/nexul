@@ -113,6 +113,8 @@ func TestCampaigns_LeaveOutAStackSomeTicketReaderCannotOpen(t *testing.T) {
 		require.NoError(t, consume(t.Context(), eventbus.Event{Topic: topic, Payload: raw}))
 	}
 
+	_, err = update.Call(as(uOwner), json.RawMessage(`{"project_id":"`+pGeneral+`","enabled":true}`))
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "a switch with no rule named must not answer as if it was thrown")
 	call(`{"project_id":"` + pGeneral + `","rule":"runbook","enabled":true}`)
 	handle(deploy.TopicCampaignChanged, deploy.CampaignChangedEvent{ProjectID: pGeneral, Rule: deploy.RuleRunbook, Enabled: true})
 	handle(deploy.TopicRuleFailing, deploy.RuleFailingEvent{ProjectID: pGeneral, StackID: "s-hidden", Rule: deploy.RuleRunbook})
