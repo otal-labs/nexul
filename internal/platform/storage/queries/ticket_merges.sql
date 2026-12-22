@@ -140,7 +140,7 @@ FROM tickets WHERE id = ?;
 UPDATE tickets SET priority = ?, doc_id = ?, reporter_kind = ?, reporter_login = ?, reporter_automation_id = ?,
   reporter_automation_name = ?, reporter_source = ?, updated_at = ? WHERE id = ?;
 
--- name: RestoreTicketPriority :execrows
+-- name: RestoreTicketPriority :exec
 -- Only a value nobody changed since the merge goes back.
 UPDATE tickets SET priority = sqlc.arg(old) WHERE id = sqlc.arg(id) AND priority = sqlc.arg(new);
 
@@ -179,6 +179,12 @@ SELECT m.ticket_id, m.moved, t.priority, t.doc_id, t.reporter_kind = 'email' AS 
 FROM ticket_merges m JOIN tickets t ON t.id = m.ticket_id
 WHERE m.into_id = sqlc.arg(into_id) AND m.state = 'merged' AND m.ticket_id != sqlc.arg(ticket_id)
 ORDER BY m.merged_at, m.ticket_id;
+
+-- name: SettleTicketMerges :exec
+-- A person changed what on the survivor, so no merge into it so far has a say in that value any more.
+UPDATE ticket_merges SET moved = json_insert(moved, '$.settled[#]', CAST(sqlc.arg(what) AS TEXT))
+WHERE into_id = sqlc.arg(into_id) AND state = 'merged'
+  AND NOT EXISTS (SELECT 1 FROM json_each(ticket_merges.moved, '$.settled') s WHERE s.value = CAST(sqlc.arg(what) AS TEXT));
 
 -- name: SetTicketMergeMoved :exec
 UPDATE ticket_merges SET moved = ? WHERE ticket_id = ?;

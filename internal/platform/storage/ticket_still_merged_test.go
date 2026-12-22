@@ -2,154 +2,275 @@ package storage_test
 
 import (
 	"fmt"
+	"maps"
 	"slices"
-	"sort"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
 	"github.com/otal-labs/nexul/internal/platform/identity/identitytest"
+	"github.com/otal-labs/nexul/internal/tickets"
 )
 
-// brings is what a ticket holds of its own that a merge gives the survivor; a doc, release or sender is "" for none.
-type brings struct {
-	prs, branches, labels, waiting, people []string
-	priority                               int
-	doc, release, sender                   string
+// held is what a ticket holds that a merge gives the survivor: many of some kinds ("label web"), one of others, "" for none.
+type held struct {
+	many map[string]bool
+	one  map[string]string
 }
 
-func drawBrings(t *rapid.T, who string) brings {
-	some := func(what string, of ...string) []string {
-		return rapid.SliceOfDistinct(rapid.SampledFrom(of), rapid.ID[string]).Draw(t, who+" "+what)
-	}
-	return brings{
-		prs: some("prs", "1", "2"), branches: some("branches", "fix-a", "fix-b"), labels: some("labels", "mobile", "web"),
-		waiting: some("waiting", "0", "1"), people: some("people", "alice", "bob"),
-		priority: rapid.IntRange(0, 3).Draw(t, who+" priority"),
-		doc:      rapid.SampledFrom([]string{"", "d-1", "d-2"}).Draw(t, who+" doc"),
-		release:  rapid.SampledFrom([]string{"", "r-1", "r-2"}).Draw(t, who+" release"),
-		sender:   rapid.SampledFrom([]string{"", who + "@example.com"}).Draw(t, who+" sender"),
-	}
+var (
+	manyValues = []string{"pr 1", "pr 2", "branch a", "branch b", "label mobile", "label web", "waits 0", "waits 1", "blocker 2", "blocker 3", "person alice", "person bob"}
+	oneValues  = map[string][]string{"priority": {"", "low", "normal", "high", "urgent"}, "doc": {"", "d-1", "d-2"}, "release": {"", "r-1", "r-2"}}
+	// movedKinds leave the duplicate for the survivor, so one a person took off the survivor is not there to come back.
+	movedKinds = []string{"pr", "branch", "waits", "blocker"}
+)
+
+func (h held) clone() held { return held{many: maps.Clone(h.many), one: maps.Clone(h.one)} }
+
+func (h held) text() string {
+	return fmt.Sprint(slices.Sorted(maps.Keys(h.many)), h.one)
 }
 
-// give makes id hold b; waiting are the tickets that may wait on it.
-func (f mergeFixture) give(t *testing.T, id string, b brings, waiting []string) {
-	for _, n := range b.prs {
-		f.exec(t, `INSERT INTO ticket_pr_links (ticket_id, pr_owner, pr_repo, pr_number, pr_title, pr_sha, pr_state, linked_at) VALUES (?, 'acme', 'web', ?, '', '', 'open', 1)`, id, n)
-	}
-	for _, name := range b.branches {
-		f.exec(t, `INSERT INTO ticket_branch_links (ticket_id, branch_owner, branch_repo, branch_name, linked_at) VALUES (?, 'acme', 'web', ?, 1)`, id, name)
-	}
-	for _, label := range b.labels {
-		f.exec(t, `INSERT INTO ticket_labels (ticket_id, label) VALUES (?, ?)`, id, label)
-	}
-	for _, i := range b.waiting {
-		f.exec(t, `INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES (?, 'blocked_by', ?, 1)`, waiting[int(i[0]-'0')], id)
-	}
-	f.exec(t, `INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at) VALUES ('c-' || ?, 'workspace-default', 'ticket_thread', ?, 'alice', 1, 1)`, id, id)
-	for _, person := range b.people {
-		f.exec(t, `INSERT INTO conversation_participants VALUES ('c-' || ?, ?, 1)`, id, person)
-	}
-	f.exec(t, `UPDATE tickets SET priority = ?, doc_id = NULLIF(?, '') WHERE id = ?`, b.priority, b.doc, id)
-	if b.sender != "" {
-		f.exec(t, `UPDATE tickets SET reporter_kind = 'email', reporter_source = ? WHERE id = ?`, b.sender, id)
-	}
-	if b.release != "" {
-		f.exec(t, `INSERT INTO release_tickets VALUES (?, ?, 1)`, id, b.release)
-	}
+// edit is a step a survivor goes through: a duplicate merged into or out of it, or a person's change of one value on it.
+type edit struct {
+	dup       int // -1 for a person's change
+	kind, val string
+	add       bool
+	in        held // what the duplicate came with at its last merge
 }
 
-// holds reads what id holds now.
-func (f mergeFixture) holds(t *testing.T, id string, waiting []string) brings {
-	list := func(q string) []string {
-		var joined string
-		require.NoError(t, f.db.QueryRowContext(t.Context(), `SELECT COALESCE(group_concat(v, ' '), '') FROM (`+q+` ORDER BY v)`, id).Scan(&joined))
-		return strings.Fields(joined)
+// on applies a person's change: a value of a kind a ticket holds many of comes on or goes off, any other becomes val.
+func (e edit) on(h held) {
+	if _, ok := oneValues[e.kind]; ok {
+		h.one[e.kind] = e.val
+		return
 	}
-	var b brings
-	b.prs = list(`SELECT pr_number AS v FROM ticket_pr_links WHERE ticket_id = ?`)
-	b.branches = list(`SELECT branch_name AS v FROM ticket_branch_links WHERE ticket_id = ?`)
-	b.labels = list(`SELECT label AS v FROM ticket_labels WHERE ticket_id = ?`)
-	b.people = list(`SELECT p.user_id AS v FROM conversation_participants p JOIN conversations c ON c.id = p.conversation_id WHERE c.ticket_id = ?`)
-	for _, w := range list(`SELECT ticket_id AS v FROM ticket_links WHERE kind = 'blocked_by' AND target_id = ?`) {
-		b.waiting = append(b.waiting, fmt.Sprint(slices.Index(waiting, w)))
+	if e.add {
+		h.many[e.kind] = true
+		return
 	}
-	require.NoError(t, f.db.QueryRowContext(t.Context(), `SELECT priority, COALESCE(doc_id, ''), CASE reporter_kind WHEN 'email' THEN reporter_source ELSE '' END,
-		COALESCE((SELECT release_id FROM release_tickets WHERE ticket_id = tickets.id), '') FROM tickets WHERE id = ?`, id).Scan(&b.priority, &b.doc, &b.sender, &b.release))
-	return b
+	delete(h.many, e.kind)
 }
 
-func (b brings) text() string {
-	for _, l := range [][]string{b.prs, b.branches, b.labels, b.waiting, b.people} {
-		sort.Strings(l)
-	}
-	return fmt.Sprintf("prs %v branches %v labels %v waiting %v people %v priority %d doc %q release %q sender %q",
-		b.prs, b.branches, b.labels, b.waiting, b.people, b.priority, b.doc, b.release, b.sender)
-}
-
-// survivorOf is what a survivor holds with the duplicates in merged folded into it, in that order.
-func survivorOf(own brings, merged []brings) brings {
-	out := own
-	union := func(a, b []string) []string { return slices.Compact(slices.Sorted(slices.Values(slices.Concat(a, b)))) }
-	for _, d := range merged {
-		out.prs, out.branches, out.labels = union(out.prs, d.prs), union(out.branches, d.branches), union(out.labels, d.labels)
-		out.waiting, out.people = union(out.waiting, d.waiting), union(out.people, d.people)
-		out.priority = max(out.priority, d.priority)
-		if out.doc == "" {
-			out.doc = d.doc
+// replay is what the survivor holds with only these steps taken.
+func replay(own held, steps []edit) held {
+	out := own.clone()
+	for _, s := range steps {
+		if s.dup < 0 {
+			s.on(out)
+			continue
 		}
-		if out.release == "" {
-			out.release = d.release
-		}
-		if out.sender == "" {
-			out.sender = d.sender
+		maps.Copy(out.many, s.in.many)
+		for kind, v := range s.in.one {
+			if out.one[kind] == "" || kind == "priority" && slices.Index(oneValues[kind], v) > slices.Index(oneValues[kind], out.one[kind]) {
+				out.one[kind] = v
+			}
 		}
 	}
 	return out
 }
 
-// Whatever order duplicates are merged and un-merged in, the survivor holds what the ones still merged in give it and no
-// more, and one that left holds what it came with.
-func TestUnmerge_AnyOrder_LeavesTheSurvivorAsIfOnlyTheRestWereMerged(t *testing.T) {
-	f := newMergeFixture(t)
+// stillMergedFixture has one ticket others wait on, one that is waited for, and the docs and releases a ticket may have.
+type stillMergedFixture struct {
+	mergeFixture
+	ends [4]string
+}
+
+func newStillMergedFixture(t *testing.T) *stillMergedFixture {
+	f := &stillMergedFixture{mergeFixture: newMergeFixture(t)}
 	seedUser(t, f.s, "bob", "bob")
-	for _, id := range []string{"d-1", "d-2"} {
-		f.exec(t, `INSERT INTO docs (id, project_id, title, body, version, created_at, updated_at) VALUES (?, 'project-general', ?, '', 1, 1, 1)`, id, id)
-	}
+	f.exec(t, `INSERT INTO docs (id, project_id, title, body, version, created_at, updated_at) VALUES ('d-1', 'project-general', 'd', '', 1, 1, 1), ('d-2', 'project-general', 'd', '', 1, 1, 1)`)
 	f.exec(t, `INSERT INTO releases (id, project_id, name, created_at, updated_at) VALUES ('r-1', 'project-general', '1.0', 1, 1), ('r-2', 'project-general', '2.0', 1, 1)`)
-	rapid.Check(t, func(rt *rapid.T) {
-		waiting := []string{f.ticket(t, "waits 0").ID, f.ticket(t, "waits 1").ID}
-		keep, own := f.ticket(t, "keep").ID, drawBrings(rt, "keep")
-		f.give(t, keep, own, waiting)
-		dups, came := make([]string, 3), make([]brings, 3)
-		for i := range dups {
-			dups[i], came[i] = f.ticket(t, "dup").ID, drawBrings(rt, fmt.Sprintf("dup%d", i))
-			f.give(t, dups[i], came[i], waiting)
+	for i := range f.ends {
+		f.ends[i] = f.ticket(t, "end").ID
+	}
+	return f
+}
+
+// change gives a ticket one value or takes it away, as a person does.
+func (f *stillMergedFixture) change(t *testing.T, id, kind, val string, add bool) error {
+	ctx := person()
+	name, v, _ := strings.Cut(kind, " ")
+	n, _ := strconv.Atoi(v)
+	pr := tickets.PRRef{Owner: "acme", Repo: "web", Number: n}
+	var err error
+	switch name + map[bool]string{true: "+", false: "-"}[add] {
+	case "pr+":
+		err = f.svc.LinkPR(ctx, id, pr)
+	case "pr-":
+		err = f.svc.UnlinkPR(ctx, id, pr)
+	case "branch+":
+		err = f.svc.LinkBranch(ctx, id, "acme", "web", v)
+	case "branch-":
+		err = f.svc.UnlinkBranch(ctx, id, "acme", "web", v)
+	case "label+":
+		_, err = f.svc.AddLabel(ctx, id, v)
+	case "label-":
+		_, err = f.svc.RemoveLabel(ctx, id, v)
+	case "waits+":
+		_, err = f.svc.AddBlocker(ctx, f.ends[n], id)
+	case "waits-":
+		_, err = f.svc.RemoveBlocker(ctx, f.ends[n], id)
+	case "blocker+":
+		_, err = f.svc.AddBlocker(ctx, id, f.ends[n])
+	case "blocker-":
+		_, err = f.svc.RemoveBlocker(ctx, id, f.ends[n])
+	case "person+":
+		f.exec(t, `INSERT INTO conversation_participants VALUES ('c-' || ?, ?, 1)`, id, v)
+	case "priority+":
+		_, err = f.svc.SetPriority(ctx, id, val)
+	case "doc+":
+		_, err = f.svc.SetSource(ctx, id, val)
+	case "release+":
+		err = f.s.Tickets.SetTicketRelease(ctx, id, val, time.Unix(1, 0))
+	case "sender+":
+		f.exec(t, `UPDATE tickets SET reporter_kind = 'email', reporter_source = ? WHERE id = ?`, val, id)
+	default:
+		err = fmt.Errorf("no such change: %s", kind)
+	}
+	return err
+}
+
+// ticketWith makes a ticket that holds h.
+func (f *stillMergedFixture) ticketWith(t *testing.T, rt *rapid.T, h held) string {
+	id := f.ticket(t, "ticket").ID
+	f.exec(t, `INSERT INTO conversations (id, workspace_id, kind, ticket_id, created_by, created_at, updated_at) VALUES ('c-' || ?, 'workspace-default', 'ticket_thread', ?, 'alice', 1, 1)`, id, id)
+	for kind := range h.many {
+		require.NoError(rt, f.change(t, id, kind, "", true))
+	}
+	for kind, v := range h.one {
+		if v != "" {
+			require.NoError(rt, f.change(t, id, kind, v, true))
 		}
-		var merged []int
-		for step, i := range rapid.SliceOfN(rapid.IntRange(0, 2), 1, 10).Draw(rt, "merge or un-merge") {
-			at := slices.Index(merged, i)
-			if at < 0 {
-				_, err := f.svc.Merge(person(), dups[i], keep)
-				require.NoError(rt, err)
-				// Merges are ordered to the second they happened in.
-				f.exec(t, `UPDATE ticket_merges SET merged_at = ? WHERE ticket_id = ?`, step, dups[i])
-				merged = append(merged, i)
-			}
-			if at >= 0 {
-				require.NoError(rt, f.svc.Unmerge(identitytest.OwnDevice(person()), dups[i]))
-				merged = slices.Delete(merged, at, at+1)
-				got := f.holds(t, dups[i], waiting)
-				require.Equal(rt, came[i].text(), got.text(), "step %d: dup%d left with what it came with", step, i)
-			}
-			var in []brings
-			for _, m := range merged {
-				in = append(in, came[m])
-			}
-			want, got := survivorOf(own, in), f.holds(t, keep, waiting)
-			require.Equal(rt, want.text(), got.text(), "step %d: the survivor with %v merged in", step, merged)
+	}
+	return id
+}
+
+func (f *stillMergedFixture) holds(t *testing.T, id string) held {
+	h := held{many: map[string]bool{}, one: map[string]string{}}
+	rows, err := f.db.QueryContext(t.Context(), `
+		SELECT 'pr ' || pr_number FROM ticket_pr_links WHERE ticket_id = ?1
+		UNION ALL SELECT 'branch ' || branch_name FROM ticket_branch_links WHERE ticket_id = ?1
+		UNION ALL SELECT 'label ' || label FROM ticket_labels WHERE ticket_id = ?1
+		UNION ALL SELECT 'waits ' || ticket_id FROM ticket_links WHERE kind = 'blocked_by' AND target_id = ?1
+		UNION ALL SELECT 'blocker ' || target_id FROM ticket_links WHERE kind = 'blocked_by' AND ticket_id = ?1
+		UNION ALL SELECT 'person ' || p.user_id FROM conversation_participants p JOIN conversations c ON c.id = p.conversation_id WHERE c.ticket_id = ?1`, id)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, rows.Close()) }()
+	for rows.Next() {
+		var v string
+		require.NoError(t, rows.Scan(&v))
+		for i, end := range f.ends {
+			v = strings.ReplaceAll(v, end, strconv.Itoa(i))
 		}
-	})
+		h.many[v] = true
+	}
+	require.NoError(t, rows.Err())
+	var rank int
+	var doc, release, sender string
+	require.NoError(t, f.db.QueryRowContext(t.Context(), `SELECT priority, COALESCE(doc_id, ''), CASE reporter_kind WHEN 'email' THEN reporter_source ELSE '' END,
+		COALESCE((SELECT release_id FROM release_tickets WHERE ticket_id = tickets.id), '') FROM tickets WHERE id = ?`, id).Scan(&rank, &doc, &sender, &release))
+	h.one = map[string]string{"priority": oneValues["priority"][rank], "doc": doc, "release": release, "sender": sender}
+	return h
+}
+
+func drawHeld(t *rapid.T, who string, among []string) held {
+	h := held{many: map[string]bool{}, one: map[string]string{"sender": rapid.SampledFrom([]string{"", who + "@example.com"}).Draw(t, who+" sender")}}
+	for _, v := range rapid.SliceOfDistinct(rapid.SampledFrom(among), rapid.ID[string]).Draw(t, who+" holds") {
+		h.many[v] = true
+	}
+	for _, kind := range slices.Sorted(maps.Keys(oneValues)) {
+		h.one[kind] = rapid.SampledFrom(oneValues[kind]).Draw(t, who+" "+kind)
+	}
+	return h
+}
+
+// Whatever order duplicates are merged and un-merged in, and whatever a person changes on the survivor between, it holds
+// what it would had only the ones still merged in been merged, and one that left holds what it came with.
+func TestUnmerge_AnyOrder_LeavesTheSurvivorAsIfOnlyTheRestWereMerged(t *testing.T) {
+	f := newStillMergedFixture(t)
+	rapid.Check(t, func(rt *rapid.T) { f.checkUnmerges(t, rt) })
+}
+
+func (f *stillMergedFixture) checkUnmerges(t *testing.T, rt *rapid.T) {
+	// Few values among four tickets, so that two bring the same one and a person changes it too.
+	among := rapid.SliceOfNDistinct(rapid.SampledFrom(manyValues), 2, 3, rapid.ID[string]).Draw(rt, "values")
+	own := drawHeld(rt, "keep", among)
+	keep := f.ticketWith(t, rt, own)
+	dups, came := make([]string, 3), make([]held, 3)
+	for i := range dups {
+		came[i] = drawHeld(rt, fmt.Sprintf("dup%d", i), among)
+		dups[i] = f.ticketWith(t, rt, came[i])
+	}
+	var steps []edit
+	takenOff := map[int]map[string]bool{} // what a person took off the survivor while each duplicate was in it
+	for step := range rapid.IntRange(1, 12).Draw(rt, "steps") {
+		i := rapid.IntRange(-3, 2).Draw(rt, "duplicate, or below 0 a change by hand")
+		at := slices.IndexFunc(steps, func(s edit) bool { return s.dup == i })
+		switch {
+		case i < 0:
+			e := drawChange(rt, replay(own, steps), among)
+			require.NoError(rt, f.change(t, keep, e.kind, e.val, e.add))
+			steps = append(steps, e)
+			for _, gone := range takenOff {
+				gone[e.kind] = true
+			}
+		case at < 0:
+			_, err := f.svc.Merge(person(), dups[i], keep)
+			require.NoError(rt, err)
+			// Merges are ordered to the second they happened in.
+			f.exec(t, `UPDATE ticket_merges SET merged_at = ? WHERE ticket_id = ?`, step, dups[i])
+			steps = append(steps, edit{dup: i, in: came[i]})
+			takenOff[i] = map[string]bool{}
+		default:
+			require.NoError(rt, f.svc.Unmerge(identitytest.OwnDevice(person()), dups[i]))
+			steps = slices.Delete(steps, at, at+1)
+			left := f.holds(t, dups[i])
+			for v := range came[i].many {
+				kind, _, _ := strings.Cut(v, " ")
+				if !left.many[v] && takenOff[i][v] && slices.Contains(movedKinds, kind) {
+					delete(came[i].many, v)
+				}
+			}
+			delete(takenOff, i)
+			require.Equal(rt, came[i].text(), left.text(), "step %d: dup%d left with what it came with", step, i)
+		}
+		require.Equal(rt, replay(own, steps).text(), f.holds(t, keep).text(), "step %d: the survivor", step)
+	}
+}
+
+// drawChange is one change a person makes on a survivor that holds now: one value more, one less, or another one.
+func drawChange(t *rapid.T, now held, among []string) edit {
+	byHand := slices.DeleteFunc(slices.Clone(among), func(v string) bool { return strings.HasPrefix(v, "person") })
+	kind := rapid.SampledFrom(slices.Concat(byHand, []string{"priority", "doc", "release"})).Draw(t, "changed by hand")
+	e := edit{dup: -1, kind: kind, add: !now.many[kind]}
+	if values, ok := oneValues[kind]; ok {
+		e.add = true
+		e.val = rapid.SampledFrom(slices.DeleteFunc(slices.Clone(values), func(v string) bool { return v == now.one[kind] })).Draw(t, "to")
+	}
+	return e
+}
+
+// A sub-ticket has one parent, so the property's shared values miss it: one a person took off the survivor and put back is
+// theirs, and stays there when the duplicate it first came with leaves.
+func TestUnmerge_ASubTicketPutBackByHand_StaysWithTheSurvivor(t *testing.T) {
+	f := newMergeFixture(t)
+	child := f.ticket(t, "Retry the request").ID
+	_, err := f.svc.SetParent(person(), child, f.dup.ID)
+	require.NoError(t, err)
+	_, err = f.svc.Merge(person(), f.dup.ID, f.keep.ID)
+	require.NoError(t, err)
+	_, err = f.svc.SetParent(person(), child, f.ticket(t, "Another").ID)
+	require.NoError(t, err)
+	_, err = f.svc.SetParent(person(), child, f.keep.ID)
+	require.NoError(t, err)
+
+	require.NoError(t, f.svc.Unmerge(identitytest.OwnDevice(person()), f.dup.ID))
+	links, err := f.svc.Links(person(), child)
+	require.NoError(t, err)
+	require.Equal(t, f.keep.ID, links.Parent.ID)
 }

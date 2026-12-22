@@ -1075,7 +1075,7 @@ func (q *Queries) RestoreTicketDoc(ctx context.Context, arg RestoreTicketDocPara
 	return result.RowsAffected()
 }
 
-const restoreTicketPriority = `-- name: RestoreTicketPriority :execrows
+const restoreTicketPriority = `-- name: RestoreTicketPriority :exec
 UPDATE tickets SET priority = ?1 WHERE id = ?2 AND priority = ?3
 `
 
@@ -1086,12 +1086,9 @@ type RestoreTicketPriorityParams struct {
 }
 
 // Only a value nobody changed since the merge goes back.
-func (q *Queries) RestoreTicketPriority(ctx context.Context, arg RestoreTicketPriorityParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, restoreTicketPriority, arg.Old, arg.ID, arg.New)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+func (q *Queries) RestoreTicketPriority(ctx context.Context, arg RestoreTicketPriorityParams) error {
+	_, err := q.db.ExecContext(ctx, restoreTicketPriority, arg.Old, arg.ID, arg.New)
+	return err
 }
 
 const restoreTicketReporter = `-- name: RestoreTicketReporter :exec
@@ -1201,6 +1198,23 @@ type SetTicketMergeMovedParams struct {
 
 func (q *Queries) SetTicketMergeMoved(ctx context.Context, arg SetTicketMergeMovedParams) error {
 	_, err := q.db.ExecContext(ctx, setTicketMergeMoved, arg.Moved, arg.TicketID)
+	return err
+}
+
+const settleTicketMerges = `-- name: SettleTicketMerges :exec
+UPDATE ticket_merges SET moved = json_insert(moved, '$.settled[#]', CAST(?1 AS TEXT))
+WHERE into_id = ?2 AND state = 'merged'
+  AND NOT EXISTS (SELECT 1 FROM json_each(ticket_merges.moved, '$.settled') s WHERE s.value = CAST(?1 AS TEXT))
+`
+
+type SettleTicketMergesParams struct {
+	What   string
+	IntoID string
+}
+
+// A person changed what on the survivor, so no merge into it so far has a say in that value any more.
+func (q *Queries) SettleTicketMerges(ctx context.Context, arg SettleTicketMergesParams) error {
+	_, err := q.db.ExecContext(ctx, settleTicketMerges, arg.What, arg.IntoID)
 	return err
 }
 

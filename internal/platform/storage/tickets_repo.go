@@ -674,13 +674,14 @@ func (r *TicketsRepo) LinkPR(ctx context.Context, id string, ref tickets.PRRef, 
 
 func (r *TicketsRepo) UnlinkPR(ctx context.Context, id string, ref tickets.PRRef) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).DeleteTicketPRLink(ctx, sqlcgen.DeleteTicketPRLinkParams{
+		q := r.q.WithTx(tx)
+		err := q.DeleteTicketPRLink(ctx, sqlcgen.DeleteTicketPRLinkParams{
 			TicketID: id, PrOwner: ref.Owner, PrRepo: ref.Repo, PrNumber: int64(ref.Number),
 		})
 		if err != nil {
 			return fmt.Errorf("unlink pr from ticket %s: %w", id, err)
 		}
-		return nil
+		return settle(ctx, q, id, prKey(ref.Owner, ref.Repo, int64(ref.Number)))
 	})
 }
 
@@ -835,13 +836,14 @@ func (r *TicketsRepo) LinkBranch(ctx context.Context, id string, link tickets.Br
 
 func (r *TicketsRepo) UnlinkBranch(ctx context.Context, id string, link tickets.BranchLink) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		err := r.q.WithTx(tx).DeleteTicketBranchLink(ctx, sqlcgen.DeleteTicketBranchLinkParams{
+		q := r.q.WithTx(tx)
+		err := q.DeleteTicketBranchLink(ctx, sqlcgen.DeleteTicketBranchLinkParams{
 			TicketID: id, BranchOwner: link.Owner, BranchRepo: link.Repo, BranchName: link.Branch,
 		})
 		if err != nil {
 			return fmt.Errorf("unlink branch from ticket %s: %w", id, err)
 		}
-		return nil
+		return settle(ctx, q, id, branchKey(link.Owner, link.Repo, link.Branch))
 	})
 }
 
@@ -932,6 +934,9 @@ func (r *TicketsRepo) UpdatePriority(ctx context.Context, id string, p tickets.P
 		}
 		if n == 0 {
 			return fmt.Errorf("update ticket %s priority: %w", id, apperrs.ErrNotFound)
+		}
+		if err := settle(ctx, q, id, settledPriority); err != nil {
+			return err
 		}
 		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
 			return err
@@ -1027,6 +1032,9 @@ func (r *TicketsRepo) UpdateDoc(ctx context.Context, id, docID string, changes [
 		if n == 0 {
 			return fmt.Errorf("update ticket %s doc: %w", id, apperrs.ErrNotFound)
 		}
+		if err := settle(ctx, q, id, settledDoc); err != nil {
+			return err
+		}
 		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
 			return err
 		}
@@ -1109,6 +1117,9 @@ func (r *TicketsRepo) RemoveLabel(ctx context.Context, id, label string, changes
 		}
 		if n == 0 {
 			return nil
+		}
+		if err := settle(ctx, q, id, labelKey(label)); err != nil {
+			return err
 		}
 		if err := writeTicketChanges(ctx, q, id, changes); err != nil {
 			return err

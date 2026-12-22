@@ -1,8 +1,8 @@
 -- name: InsertTicketLink :exec
 INSERT INTO ticket_links (ticket_id, kind, target_id, created_at) VALUES (?, ?, ?, ?);
 
--- name: DeleteTicketFoundIn :execrows
-DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'found_in';
+-- name: DeleteTicketFoundIn :many
+DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'found_in' RETURNING target_id;
 
 -- name: InsertTicketParent :execrows
 -- Inside the write, so two saves at one instant can never make a second level or a cycle.
@@ -15,8 +15,8 @@ WHERE NOT EXISTS (
 -- name: CountTicketChildren :one
 SELECT COUNT(*) FROM ticket_links WHERE kind = 'parent' AND target_id = ?;
 
--- name: DeleteTicketParent :execrows
-DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'parent';
+-- name: DeleteTicketParent :many
+DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'parent' RETURNING target_id;
 
 -- name: DeleteTicketBlocker :execrows
 DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'blocked_by' AND target_id = ?;

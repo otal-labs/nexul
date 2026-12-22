@@ -101,6 +101,9 @@ func (r *TicketsRepo) SetTicketRelease(ctx context.Context, ticketID, releaseID 
 		if err != nil {
 			return fmt.Errorf("set release of ticket %s: %w", ticketID, classifyWriteErr(err))
 		}
+		if err := settle(ctx, q, ticketID, settledRelease); err != nil {
+			return err
+		}
 		return enqueueTicketsOutbox(ctx, tx, evts)
 	})
 }

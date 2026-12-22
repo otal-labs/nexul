@@ -67,10 +67,47 @@ func firstOf(others []*stillMerged, match func(*stillMerged) bool) *stillMerged 
 	return others[i]
 }
 
+// settle ends the say every merge into the ticket so far has in what, because a person changed it there: un-merging one
+// leaves the value as the person set it, and gives it to no other duplicate that brought it before.
+func settle(ctx context.Context, q *sqlcgen.Queries, ticketID, what string) error {
+	if err := q.SettleTicketMerges(ctx, sqlcgen.SettleTicketMergesParams{What: what, IntoID: ticketID}); err != nil {
+		return fmt.Errorf("settle %s on ticket %s: %w", what, ticketID, err)
+	}
+	return nil
+}
+
+// settleLink settles a link someone removed, which a merge into either of its ends may have pointed there.
+func settleLink(ctx context.Context, q *sqlcgen.Queries, link tickets.TicketLink) error {
+	return errors.Join(settle(ctx, q, link.TicketID, linkKey(link)), settle(ctx, q, link.TargetID, linkKey(link)))
+}
+
+const (
+	settledPriority = "priority"
+	settledDoc      = "doc"
+	settledRelease  = "release"
+)
+
+func labelKey(label string) string { return "label " + label }
+
+func prKey(owner, repo string, number int64) string {
+	return fmt.Sprintf("pr %s/%s#%d", owner, repo, number)
+}
+
+func branchKey(owner, repo, name string) string {
+	return fmt.Sprintf("branch %s/%s %s", owner, repo, name)
+}
+
+func linkKey(l tickets.TicketLink) string {
+	return fmt.Sprintf("link %s %s %s", l.TicketID, l.Kind, l.TargetID)
+}
+
+// hasSay reports whether nobody changed what on the survivor since this merge.
+func (mv *mergeMoved) hasSay(what string) bool { return !slices.Contains(mv.Settled, what) }
+
 // takesPR reports whether another duplicate brought pr too and now holds it on the survivor.
 func takesPR(others []*stillMerged, into string, pr sqlcgen.TicketPrLink) bool {
 	o := firstOf(others, func(o *stillMerged) bool {
-		return slices.ContainsFunc(o.mv.PRs, func(b sqlcgen.TicketPrLink) bool { return samePR(b, pr) })
+		return o.mv.hasSay(prKey(pr.PrOwner, pr.PrRepo, pr.PrNumber)) && slices.ContainsFunc(o.mv.PRs, func(b sqlcgen.TicketPrLink) bool { return samePR(b, pr) })
 	})
 	if o == nil {
 		return false
@@ -82,7 +119,7 @@ func takesPR(others []*stillMerged, into string, pr sqlcgen.TicketPrLink) bool {
 
 func takesBranch(others []*stillMerged, into string, branch sqlcgen.TicketBranchLink) bool {
 	o := firstOf(others, func(o *stillMerged) bool {
-		return slices.ContainsFunc(o.mv.Branches, func(b sqlcgen.TicketBranchLink) bool { return sameBranch(b, branch) })
+		return o.mv.hasSay(branchKey(branch.BranchOwner, branch.BranchRepo, branch.BranchName)) && slices.ContainsFunc(o.mv.Branches, func(b sqlcgen.TicketBranchLink) bool { return sameBranch(b, branch) })
 	})
 	if o == nil {
 		return false
@@ -93,7 +130,7 @@ func takesBranch(others []*stillMerged, into string, branch sqlcgen.TicketBranch
 }
 
 func takesLabel(others []*stillMerged, label string) bool {
-	o := firstOf(others, func(o *stillMerged) bool { return slices.Contains(o.labels, label) })
+	o := firstOf(others, func(o *stillMerged) bool { return o.mv.hasSay(labelKey(label)) && slices.Contains(o.labels, label) })
 	if o == nil {
 		return false
 	}
@@ -115,6 +152,9 @@ func takesPerson(others []*stillMerged, userID string) bool {
 // at the survivor, which had only room for one.
 func putBackLinks(ctx context.Context, q *sqlcgen.Queries, into string, mv mergeMoved, others []*stillMerged) error {
 	for _, m := range mv.Links {
+		if !mv.hasSay(linkKey(m.To)) {
+			continue
+		}
 		n, err := q.RepointTicketLink(ctx, repoint(m.To, m.From))
 		if err != nil {
 			return err
@@ -123,6 +163,9 @@ func putBackLinks(ctx context.Context, q *sqlcgen.Queries, into string, mv merge
 			continue
 		}
 		for _, o := range others {
+			if !o.mv.hasSay(linkKey(m.To)) {
+				continue
+			}
 			own := m.To
 			if own.TicketID == into {
 				own.TicketID = o.own.TicketID
@@ -143,32 +186,27 @@ func putBackLinks(ctx context.Context, q *sqlcgen.Queries, into string, mv merge
 	return nil
 }
 
-// putBackPriority takes the survivor down to the highest priority still merged in, or its own.
+// putBackPriority takes the survivor down to the highest priority still merged in, or its own. The records are rewritten as
+// if the rest had been merged one after the other, since each says what it raised the survivor from.
 func putBackPriority(ctx context.Context, q *sqlcgen.Queries, into string, p *[2]int64, others []*stillMerged) error {
 	if p == nil {
 		return nil
 	}
-	own, raised := p[0], p[1]
-	// One that raised it further did so from this one's priority, which now goes: it goes back to what was there before.
-	if above := firstOf(others, func(o *stillMerged) bool { return o.mv.Priority != nil && o.mv.Priority[0] == raised }); above != nil {
-		above.mv.Priority[0] = own
-		return nil
-	}
-	var next *stillMerged
-	for _, o := range others {
-		if o.own.Priority > own && o.own.Priority <= raised && (next == nil || o.own.Priority > next.own.Priority) {
-			next = o
+	own, top := p[0], p[1]
+	rest := slices.DeleteFunc(slices.Clone(others), func(o *stillMerged) bool { return !o.mv.hasSay(settledPriority) })
+	for _, o := range rest {
+		if o.mv.Priority != nil {
+			own, top = min(own, o.mv.Priority[0]), max(top, o.mv.Priority[1])
 		}
 	}
 	to := own
-	if next != nil {
-		to = next.own.Priority
+	for _, o := range rest {
+		o.mv.Priority, o.took = nil, true
+		if o.own.Priority > to {
+			o.mv.Priority, to = &[2]int64{to, o.own.Priority}, o.own.Priority
+		}
 	}
-	n, err := q.RestoreTicketPriority(ctx, sqlcgen.RestoreTicketPriorityParams{Old: to, ID: into, New: raised})
-	if err == nil && n == 1 && next != nil {
-		next.mv.Priority, next.took = &[2]int64{own, to}, true
-	}
-	return err
+	return q.RestoreTicketPriority(ctx, sqlcgen.RestoreTicketPriorityParams{Old: to, ID: into, New: top})
 }
 
 // putBackDoc takes the source doc the merge gave off the survivor, giving it the next duplicate's instead.
@@ -176,7 +214,7 @@ func putBackDoc(ctx context.Context, q *sqlcgen.Queries, into, docID string, oth
 	if docID == "" {
 		return nil
 	}
-	next := slices.IndexFunc(others, func(o *stillMerged) bool { return o.own.DocID.Valid })
+	next := slices.IndexFunc(others, func(o *stillMerged) bool { return o.mv.hasSay(settledDoc) && o.own.DocID.Valid })
 	var to sql.NullString
 	if next >= 0 {
 		to = others[next].own.DocID
@@ -197,7 +235,7 @@ func putBackRelease(ctx context.Context, q *sqlcgen.Queries, into, releaseID str
 	if err != nil || n == 0 {
 		return err
 	}
-	next := firstOf(others, func(o *stillMerged) bool { return o.own.ReleaseID != "" })
+	next := firstOf(others, func(o *stillMerged) bool { return o.mv.hasSay(settledRelease) && o.own.ReleaseID != "" })
 	if next == nil {
 		return nil
 	}

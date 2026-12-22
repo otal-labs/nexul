@@ -77,28 +77,58 @@ func (q *Queries) DeleteTicketBlocker(ctx context.Context, arg DeleteTicketBlock
 	return result.RowsAffected()
 }
 
-const deleteTicketFoundIn = `-- name: DeleteTicketFoundIn :execrows
-DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'found_in'
+const deleteTicketFoundIn = `-- name: DeleteTicketFoundIn :many
+DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'found_in' RETURNING target_id
 `
 
-func (q *Queries) DeleteTicketFoundIn(ctx context.Context, ticketID string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteTicketFoundIn, ticketID)
+func (q *Queries) DeleteTicketFoundIn(ctx context.Context, ticketID string) ([]sql.NullString, error) {
+	rows, err := q.db.QueryContext(ctx, deleteTicketFoundIn, ticketID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected()
+	defer rows.Close()
+	var items []sql.NullString
+	for rows.Next() {
+		var target_id sql.NullString
+		if err := rows.Scan(&target_id); err != nil {
+			return nil, err
+		}
+		items = append(items, target_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const deleteTicketParent = `-- name: DeleteTicketParent :execrows
-DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'parent'
+const deleteTicketParent = `-- name: DeleteTicketParent :many
+DELETE FROM ticket_links WHERE ticket_id = ? AND kind = 'parent' RETURNING target_id
 `
 
-func (q *Queries) DeleteTicketParent(ctx context.Context, ticketID string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteTicketParent, ticketID)
+func (q *Queries) DeleteTicketParent(ctx context.Context, ticketID string) ([]sql.NullString, error) {
+	rows, err := q.db.QueryContext(ctx, deleteTicketParent, ticketID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected()
+	defer rows.Close()
+	var items []sql.NullString
+	for rows.Next() {
+		var target_id sql.NullString
+		if err := rows.Scan(&target_id); err != nil {
+			return nil, err
+		}
+		items = append(items, target_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getTicketBlockerState = `-- name: GetTicketBlockerState :one

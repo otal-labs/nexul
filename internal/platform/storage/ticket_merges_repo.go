@@ -42,6 +42,8 @@ type mergeMoved struct {
 	DocID          string                        `json:"doc_id,omitempty"`
 	ReleaseID      string                        `json:"release_id,omitempty"`
 	ReporterBefore *sqlcgen.GetTicketMergeFieldsRow
+	// Settled names what a person changed on the survivor since, which this merge has no more say in.
+	Settled []string `json:"settled,omitempty"`
 }
 
 func (r *TicketsRepo) GetMerge(ctx context.Context, ticketID string) (*tickets.Merge, error) {
@@ -431,8 +433,8 @@ func putBackThread(ctx context.Context, q *sqlcgen.Queries, src string, mv merge
 // survivor those the merge added; a link someone removed from the survivor since stays removed.
 func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into string, mv mergeMoved, others []*stillMerged) error {
 	for _, pr := range mv.PRs {
-		added := slices.ContainsFunc(mv.PRsAdded, func(a sqlcgen.TicketPrLink) bool { return samePR(a, pr) }) && !takesPR(others, into, pr)
-		held, err := prHeld(ctx, q, into, pr, added)
+		added := mv.hasSay(prKey(pr.PrOwner, pr.PrRepo, pr.PrNumber)) && slices.ContainsFunc(mv.PRsAdded, func(a sqlcgen.TicketPrLink) bool { return samePR(a, pr) })
+		held, err := prHeld(ctx, q, into, pr, added && !takesPR(others, into, pr))
 		if err != nil {
 			return err
 		}
@@ -445,8 +447,8 @@ func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into strin
 		}
 	}
 	for _, b := range mv.Branches {
-		added := slices.ContainsFunc(mv.BranchesAdded, func(a sqlcgen.TicketBranchLink) bool { return sameBranch(a, b) }) && !takesBranch(others, into, b)
-		held, err := branchHeld(ctx, q, into, b, added)
+		added := mv.hasSay(branchKey(b.BranchOwner, b.BranchRepo, b.BranchName)) && slices.ContainsFunc(mv.BranchesAdded, func(a sqlcgen.TicketBranchLink) bool { return sameBranch(a, b) })
+		held, err := branchHeld(ctx, q, into, b, added && !takesBranch(others, into, b))
 		if err != nil {
 			return err
 		}
@@ -458,7 +460,7 @@ func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into strin
 			return err
 		}
 	}
-	labels := slices.DeleteFunc(mv.Labels, func(label string) bool { return takesLabel(others, label) })
+	labels := slices.DeleteFunc(mv.Labels, func(label string) bool { return !mv.hasSay(labelKey(label)) || takesLabel(others, label) })
 	return q.DeleteTicketLabelsIn(ctx, sqlcgen.DeleteTicketLabelsInParams{TicketID: into, Labels: idsJSON(labels)})
 }
 
@@ -490,14 +492,20 @@ func sameBranch(a, b sqlcgen.TicketBranchLink) bool {
 }
 
 func putBackFields(ctx context.Context, tx *sql.Tx, q *sqlcgen.Queries, src, into string, at time.Time, mv mergeMoved, others []*stillMerged) error {
-	if err := putBackPriority(ctx, q, into, mv.Priority, others); err != nil {
-		return err
+	if mv.hasSay(settledPriority) {
+		if err := putBackPriority(ctx, q, into, mv.Priority, others); err != nil {
+			return err
+		}
 	}
-	if err := putBackDoc(ctx, q, into, mv.DocID, others); err != nil {
-		return err
+	if mv.hasSay(settledDoc) {
+		if err := putBackDoc(ctx, q, into, mv.DocID, others); err != nil {
+			return err
+		}
 	}
-	if err := putBackRelease(ctx, q, into, mv.ReleaseID, at, others); err != nil {
-		return err
+	if mv.hasSay(settledRelease) {
+		if err := putBackRelease(ctx, q, into, mv.ReleaseID, at, others); err != nil {
+			return err
+		}
 	}
 	if err := putBackReporter(ctx, q, into, mv.ReporterBefore, others); err != nil {
 		return err
