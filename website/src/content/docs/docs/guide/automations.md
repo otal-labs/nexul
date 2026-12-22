@@ -66,7 +66,7 @@ The **Decisions check** isn't here: it's a [play](/docs/guide/plays/#the-decisio
    export default automation;
    ```
 
-   Return `true` for success. A thrown error, a timeout (30 seconds by default), or any other value counts as a failed run. At the timeout the run is over: requests through `ctx` are cancelled and no further step starts. Code that still goes on 5 seconds later is ended by restarting the automation, so the next event never runs beside it. `payload` is typed from the event catalog, and a list in it is always an array, `[]` when empty. `ctx` gives you `ctx.api`, a typed client acting with the automation's token, plus `ctx.config`, `ctx.secrets`, `ctx.log`, and `ctx.runPlay` ([Start a play](#start-a-play)).
+   Return `true` for success. A thrown error, a timeout (30 seconds by default), or any other value counts as a failed run. At the timeout the run is over: requests through `ctx` are cancelled and no further step starts. Code that still goes on 5 seconds later is ended by restarting the automation, so the next event never runs beside it. `payload` is typed from the event catalog, and a list in it is always an array, `[]` when empty. `ctx` gives you `ctx.api`, a typed client acting with the automation's token, plus `ctx.config`, `ctx.secrets`, `ctx.log`, and `ctx.runPlay` ([Start a play](#start-a-play)). A `ctx.api` call the server answers `429`, `500`, `502`, `503` or `504`, or that loses its connection, is sent up to three more times over about 3 seconds before it throws. A `POST` is sent again only after `429`, or a `503` without the code `RETRYABLE`, so nothing is created twice.
 4. Run `bunx nexul dev`, pick a topic, and it fires a sample event at your handler. You see the outcome, the logs, and every API call it would have made. Nothing reaches your instance.
 5. Run `bunx nexul push <automation-id> "message"` to upload the code as a pending version.
 6. On the automation's **Versions** tab, read the new code against the active one and press **Merge**. The automation restarts on the new code.
@@ -118,7 +118,7 @@ Code you already pushed keeps the name it was written with. Renaming a play warn
 
 ## Durable steps
 
-A handler can be delivered the same event twice: when its host restarts or loses its connection mid-run, the run is recorded as a crash and the event comes again once it reconnects. Without steps, everything the handler did before the restart runs again. Wrap each side effect in `ctx.step.run` and it runs once per event:
+A handler can be delivered the same event twice: when its host restarts or loses its connection mid-run, the run is recorded as a crash and the event comes again once it reconnects. An error your handler throws is a failed run instead, and its event does not come again; `ctx.api` sends a call that failed in passing again by itself, and `retries` covers anything else, or a longer outage. Without steps, everything the handler did before the restart runs again. Wrap each side effect in `ctx.step.run` and it runs once per event:
 
 ```ts
 automation.on("deploy.status_changed", async (payload, ctx) => {
@@ -132,7 +132,7 @@ automation.on("deploy.status_changed", async (payload, ctx) => {
 });
 ```
 
-- `ctx.step.run(name, fn, { retries, backoffMs })` stores what `fn` returns against the event. When the event is delivered again, a finished step returns that stored result without calling `fn`, so the handler carries on from the first step that didn't finish. A failing `fn` runs up to `retries` more times (0 by default, at most 10), waiting `backoffMs` (1 second by default, at most an hour) and twice as long each time after; out of retries, the step is recorded as failed and the run crashes.
+- `ctx.step.run(name, fn, { retries, backoffMs })` stores what `fn` returns against the event. When the event is delivered again, a finished step returns that stored result without calling `fn`, so the handler carries on from the first step that didn't finish. A failing `fn` runs up to `retries` more times (0 by default, at most 10), waiting `backoffMs` (1 second by default, at most an hour) and twice as long each time after; out of retries, the step is recorded as failed and the run fails.
 - `ctx.step.sleep(name, ms)` waits up to an hour. Its wake-up time is stored, so after a restart it waits only what is left. Time spent sleeping or waiting between retries doesn't count against the handler's timeout, but one run waits at most 6 hours in all, and a run still going after 7 hours fails. The automation handles one event at a time, so a long sleep holds back its next events.
 - Switching the automation off, or losing the connection, stops a run that is waiting: no step starts after it. When the event comes back, the steps that finished are skipped.
 - Steps need a Nexul server that stores them. Against an older one, `ctx.step.run` and `ctx.step.sleep` throw before running anything; update the server first.

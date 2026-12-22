@@ -40,7 +40,7 @@ const FeaturePings = "pings"
 // PingInterval is part of the protocol: an SDK counts silence in it, so it may only get shorter.
 const PingInterval = 30 * time.Second
 
-// Outcomes carried on a run_finished frame; a crash where the worker never reports rides on run_crashed instead.
+// Outcomes carried on a run_finished frame; a handler that threw reports run_crashed instead, a failure with its error.
 const (
 	OutcomeSuccess = "success"
 	OutcomeFailure = "failure"

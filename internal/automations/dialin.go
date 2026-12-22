@@ -316,7 +316,9 @@ func (h *DialinHandler) dispatchFrame(ctx context.Context, c *automationConn, f 
 		if err != nil {
 			return err
 		}
-		h.recordRun(ctx, c.id, a, RunOutcomeCrash, f.Error, f.Log)
+		// The handler ran and threw, so its event is settled: delivered again, a handler that writes and then throws would
+		// wake itself with its own write, without end.
+		h.recordRun(ctx, c.id, a, RunOutcomeFailure, f.Error, f.Log)
 		return nil
 	case FrameStepFinished:
 		return h.saveStep(ctx, c, f)
@@ -364,7 +366,8 @@ func (h *DialinHandler) doneSteps(ctx context.Context, automationID, eventID str
 	return done, nil
 }
 
-// recordRun persists a report; a clean finish advances the cursor, a crash keeps it so reconnect redelivers (ADR 0046).
+// recordRun persists a report. A run the automation reported moves the cursor past its event, whatever its outcome; a
+// crash, whose connection died before any report, keeps it so the reconnect redelivers (ADR 0046).
 func (h *DialinHandler) recordRun(ctx context.Context, automationID string, a *activeRun, outcome RunOutcome, errMsg, finalLog string) {
 	now := time.Now().UTC()
 	run := &Run{

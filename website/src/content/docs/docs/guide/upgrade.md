@@ -42,7 +42,7 @@ sudo nexul upgrade
 
 This takes the newest release on your channel (stable, or beta if you installed a beta), checks it against the release's `checksums.txt`, and moves every Nexul service on this machine to it. A service already on that release keeps running. `nexul status` shows each service's version afterwards.
 
-Runners on other machines update themselves the next time they connect to the upgraded server (see [Runners](/docs/guide/runners/#updates)). An automations host on another machine moves when you run `nexul upgrade` on that machine.
+Runners on other machines update themselves the next time they connect to the upgraded server (see [Runners](/docs/guide/runners/#updates)). An automations host on another machine moves when you run `nexul upgrade` on that machine. Do that right after the server's upgrade: the server no longer sends an event again when its handler throws, and only an upgraded host repeats an API call that failed in passing, so on an older one a brief outage can end a run as failed. If you run `@otal-labs/nexul-sdk` in a program of your own, update the package at the same time.
 
 ## Pinning and rolling back
 

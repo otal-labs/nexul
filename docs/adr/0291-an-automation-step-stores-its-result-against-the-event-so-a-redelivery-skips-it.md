@@ -42,6 +42,20 @@ without calling `fn`.
   holds the next event until the handler has ended. Only ending its thread stops code that ignores this, so after 5
   seconds the host's worker exits and the supervisor starts a new one. Otherwise a run shown as failed went on to do
   its work, and a person who ran it by hand did that work twice.
+- **A thrown error settles its event.** A handler that throws, a step out of retries included, is a failed run with the
+  error, and the event is not delivered again; only a run whose connection died without a report is. Delivering it
+  again let a handler that writes something and then throws wake itself with its own write, over and over, and whether
+  an event was tried again or passed over hung on what arrived behind it.
+- **A call that fails in passing is sent again by the client, not the event.** `ctx.api` repeats a call answered 429, 500,
+  502, 503 or 504, or never answered, up to three times over 3 seconds, and stops with the run. It sits in the host's
+  client so that automations already running have it without a new version. A POST is repeated only after 429, or a 503
+  whose code is not `RETRYABLE`: that code can come from halfway through the work (a tunnel's credentials changed and its
+  old connections not dropped), and a reply lost after the work would make it twice. The crash intake, whose repeat files
+  no second ticket, answers its own failures with a 503 coded `SEND_AGAIN`. No other method's route does its work twice:
+  each sets a value, and the few that name what they read (a ticket's `expected_updated_at`, a memory's
+  `expected_version`, one occurrence of a meeting) or take a ticket's claim refuse the repeat, whose error then also
+  carries the first failure. Known limit: a repeated change of a ticket's title or position, a doc, a memory or a
+  message whose first reply was lost is stored once more as it is, so its event goes out twice.
 - **A new connection waits for the one it replaces.** The event goes to the new connection only after the old one
   has stored the frame it was handling and recorded its run. Otherwise a step saved a moment later is missing from the
   steps handed over and runs again, and a run that had just finished is delivered a second time. A finished run and

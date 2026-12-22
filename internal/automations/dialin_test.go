@@ -489,34 +489,33 @@ func TestDialinHandler_RunPastLengthCap_FailsAndDropsConnection(t *testing.T) {
 	assert.Equal(t, "ev-1", cursor.ID, "a run past its cap is not delivered again")
 }
 
-func TestDialinHandler_RunCrashedFrame_DoesNotAdvanceCursor(t *testing.T) {
+// TestDialinHandler_AHandlerThatThrows_IsNotHandedTheSameEventAgain: a thrown error is a failed run, and the connection
+// that reported it goes on to the next event.
+func TestDialinHandler_AHandlerThatThrows_IsNotHandedTheSameEventAgain(t *testing.T) {
 	setup := newDialinSetup(t)
 	created, token, err := setup.svc.Create(context.Background(), "owner", "ws-1", "x", []string{"tickets:read"})
 	require.NoError(t, err)
 	_, err = setup.svc.SetEnabled(context.Background(), "owner", created.ID, true)
 	require.NoError(t, err)
-
 	conn := dialAnnounce(t, setup.wsURL(token), automations.Frame{Subscriptions: []string{"ticket.created"}})
-	setup.seedEvent(t, "ev-1", "ticket.created", `{}`, time.Now())
+	next := func() automations.Frame {
+		var ev automations.Frame
+		require.NoError(t, wsjson.Read(t.Context(), conn, &ev))
+		return ev
+	}
 
-	var ev automations.Frame
-	require.NoError(t, wsjson.Read(context.Background(), conn, &ev))
-	require.NoError(t, wsjson.Write(context.Background(), conn, automations.Frame{Type: automations.FrameRunStarted, RunID: ev.RunID}))
-	require.NoError(t, wsjson.Write(context.Background(), conn, automations.Frame{Type: automations.FrameRunCrashed, RunID: ev.RunID, Error: "panic: boom"}))
-
-	store := storage.New(setup.db, []byte("0123456789abcdef0123456789abcdef"))
+	setup.seedEvent(t, "ev-1", "ticket.created", `{}`, time.Now().Add(-2*time.Minute))
+	threw := next()
+	require.Equal(t, "ev-1", threw.EventID)
+	require.NoError(t, wsjson.Write(t.Context(), conn, automations.Frame{Type: automations.FrameRunCrashed, RunID: threw.RunID, Error: "Error: 502"}))
+	runsRepo := storage.New(setup.db, []byte("0123456789abcdef0123456789abcdef")).AutomationRuns
 	require.Eventually(t, func() bool {
-		runs, err := store.AutomationRuns.ListByAutomation(context.Background(), created.ID, 10)
-		return err == nil && len(runs) == 1 && runs[0].Outcome == automations.RunOutcomeCrash && runs[0].Error == "panic: boom"
-	}, 2*time.Second, 10*time.Millisecond)
+		runs, err := runsRepo.ListByAutomation(t.Context(), created.ID, 10)
+		return err == nil && len(runs) == 1 && runs[0].Outcome == automations.RunOutcomeFailure && runs[0].Error == "Error: 502"
+	}, 5*time.Second, 5*time.Millisecond, "a thrown error is a failed run with its message")
 
-	// The connect-time cursor (established on the empty log, before ev-1 was
-	// seeded) must be unchanged: a crash never advances it past the event it
-	// crashed on.
-	got, ok, err := store.AutomationCursors.Get(context.Background(), created.ID)
-	require.NoError(t, err)
-	require.True(t, ok, "connect always establishes a baseline cursor")
-	assert.Empty(t, got.ID, "a crash must not advance the cursor past the event it crashed on")
+	setup.seedEvent(t, "ev-2", "ticket.created", `{}`, time.Now().Add(-time.Minute))
+	assert.Equal(t, "ev-2", next().EventID, "the event whose handler threw does not come again")
 }
 
 func TestDialinHandler_RunFinishedFailure_StillAdvancesCursor(t *testing.T) {
