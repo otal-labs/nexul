@@ -59,6 +59,22 @@ and then never answers, and it would have the release that failed decide what to
 snapshot through the restore path (ADR 0229). A restore gives the database a new instance id for a drill on a second
 machine, which a rollback on the same machine must not do.
 
+**Run again after it was cut short.** An upgrade that Ctrl-C, a dropped connection or a reboot ends is finished by
+running the command again, so nothing may say a step is done before it is. A unit's record is marked pending until its
+service has restarted on it. The server's record names the release before until the new one answers, and the binary
+before stays beside it as `.previous`. The next run works out where the last one stopped from those files and from the
+release the running server says it is (`GET /api/about`), not from the record: a server that answers as the binary in
+place only lacked its record; any other is upgraded over, and goes back to the release before if it fails. Going back
+renames `.previous` to `.going-back` first, so a rollback that was cut short is finished and not started over.
+
+`rollback` therefore takes, of the snapshots since the upgrade first began, the one with the fewest migrations, and the
+marker's only when there is none: an upgrade cut short and then made again to a later release leaves a snapshot for
+each, and the release before opens only the first.
+
+An upgrade first started more than an hour ago does not go back by itself. The person may have given up on a slow
+migration that then came up, and people may have worked on it for days; going back would put their work aside. The
+error says how to do it by hand, and the binary before is kept.
+
 Not covered: a downgrade after a successful upgrade, and an upgrade without downtime.
 
 Decided: 2026-12-11

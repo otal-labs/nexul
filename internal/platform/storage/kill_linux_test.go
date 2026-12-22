@@ -415,7 +415,7 @@ func TestKilledChild(t *testing.T) {
 func runOp(ctx context.Context, op, dbPath string, since time.Time) (err error) {
 	switch op {
 	case "rollback":
-		_, err := RollBackUpgrade(ctx, dbPath, "v2", since)
+		_, err := RollBackUpgrade(ctx, dbPath, since)
 		return err
 	case "restore":
 		cp, err := prepareFrom(ctx, dbPath, filepath.Join(filepath.Dir(filepath.Dir(dbPath)), "backup.db"))

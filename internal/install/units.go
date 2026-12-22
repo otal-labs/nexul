@@ -47,6 +47,8 @@ type Unit struct {
 	Foreground bool `json:"foreground,omitempty"`
 	// T3 is the command line the supervisor runs T3 Code with; empty when T3 Code is left to its person.
 	T3 []string `json:"t3,omitempty"`
+	// Pending says the record is ahead of the service, which has not restarted on it yet.
+	Pending bool `json:"pending,omitempty"`
 }
 
 // unitName is the service name for a kind: nexul-server, nexul-openobserve, nexul-runner-<host>.
@@ -148,6 +150,20 @@ func (h *Host) saveUnit(u Unit) error {
 		return fmt.Errorf("write %s record: %w", u.Name, err)
 	}
 	return nil
+}
+
+// apply saves the unit and restarts its service on it. The record is pending until then, so a command cut short in
+// between is finished by the next one instead of being taken for done.
+func (h *Host) apply(ctx context.Context, u Unit) error {
+	u.Pending = true
+	if err := h.saveUnit(u); err != nil {
+		return err
+	}
+	if err := h.services().install(ctx, u); err != nil {
+		return err
+	}
+	u.Pending = false
+	return h.saveUnit(u)
 }
 
 // loadUnit reads one unit's record; nil, nil when no unit by that name is installed.
