@@ -58,6 +58,8 @@ Integration webhooks and notification destinations post to public addresses unle
 
 Single sign-on and the audit stream are not under that setting: their provider and receiver may stay on your own network. They never reach a link-local address such as a cloud's metadata service themselves; a proxy named in `HTTPS_PROXY` still carries them, as before.
 
+The mail server is held to the same rule: it may stay on your own network or on the same host, and a link-local address is refused. A mail server entered as `0.0.0.0` is refused too, so before you upgrade, change it to `127.0.0.1` in the email settings.
+
 ## What happens to the database
 
 Before the server applies a database migration, it copies the database to `data/backups/` in the install directory and keeps the newest five copies. No migration, no copy. These snapshots sit on the same disk as the database; [Backups](/docs/guide/backups/), once you switch them on, copies it off the machine every night.
