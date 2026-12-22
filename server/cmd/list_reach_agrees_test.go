@@ -118,7 +118,8 @@ func TestStackReach_AgreesWithTheCheckOnEveryRulePair(t *testing.T) {
 	}
 }
 
-// TestDocReach_AgreesWithTheCheckOnEveryRuleChain is the same for docs, through the folder between project and doc.
+// TestDocReach_AgreesWithTheCheckOnEveryRuleChain is the same for docs, through the folder between project and doc, and
+// for a doc whose folder is gone, as a trashed one's may be: only the project's rules and its own reach it.
 func TestDocReach_AgreesWithTheCheckOnEveryRuleChain(t *testing.T) {
 	t.Parallel()
 	f := newPermFixture(t)
@@ -141,6 +142,12 @@ func TestDocReach_AgreesWithTheCheckOnEveryRuleChain(t *testing.T) {
 				s.rule("doc", doc, own)
 				all = append(all, place{doc, folder, project})
 			}
+		}
+		for k, own := range ruleStates() {
+			doc := fmt.Sprintf("%s-gone-d%d", project, k)
+			s.exec(`INSERT INTO docs (id, title, body, project_id, folder_id, created_at, updated_at) VALUES (?,?,'{}',?,'folder-gone',1,1)`, doc, doc, project)
+			s.rule("doc", doc, own)
+			all = append(all, place{doc, "folder-gone", project})
 		}
 	}
 	require.NoError(t, tx.Commit())

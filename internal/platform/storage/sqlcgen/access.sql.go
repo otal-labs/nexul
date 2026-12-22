@@ -543,9 +543,9 @@ WHERE t.state != t.in_project
 UNION ALL
 SELECT 'doc' AS kind, t.resource_id, t.state FROM (
   SELECT ds.resource_id,
-    CASE WHEN COALESCE(ds.read_state, fs.read_state) = 0 THEN 0
+    CASE WHEN COALESCE(ds.read_state, fs.read_state, CASE WHEN d.project_id IN (SELECT value FROM json_each(?4)) THEN 0 END) = 0 THEN 0
       ELSE COALESCE(ds.state, fs.state, d.project_id IN (SELECT value FROM json_each(?5))) END AS state,
-    CASE WHEN fs.read_state = 0 THEN 0
+    CASE WHEN COALESCE(fs.read_state, CASE WHEN d.project_id IN (SELECT value FROM json_each(?4)) THEN 0 END) = 0 THEN 0
       ELSE COALESCE(fs.state, d.project_id IN (SELECT value FROM json_each(?5))) END AS folder_state
   FROM doc_states ds JOIN docs d ON d.id = ds.resource_id
   LEFT JOIN folder_states fs ON fs.resource_id = d.folder_id
