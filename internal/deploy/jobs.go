@@ -221,11 +221,11 @@ func (s *Service) movedFrom(ctx context.Context, stack *Stack) (string, error) {
 	if s.machines == nil {
 		return last.Target, nil
 	}
-	machines, err := s.machines.Machines(ctx)
+	named, err := s.machines.Named(ctx, last.Target)
 	if err != nil {
-		return "", fmt.Errorf("list machines: %w", err)
+		return "", fmt.Errorf("look for machine %s: %w", last.Target, err)
 	}
-	if !slices.ContainsFunc(machines, func(m MachineRef) bool { return m.Name == last.Target }) {
+	if !named {
 		return "", nil
 	}
 	return last.Target, nil

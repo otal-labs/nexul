@@ -354,6 +354,10 @@ func (k knownMachines) Machines(context.Context) ([]deploy.MachineRef, error) {
 	return out, nil
 }
 
+func (k knownMachines) Named(_ context.Context, name string) (bool, error) {
+	return slices.Contains(k, name), nil
+}
+
 // TestJobs_ARenamedMachineIsNoMove: the stack's last deploy names the machine as it was called then, also one renamed
 // before deploys followed a rename, and its containers never went anywhere.
 func TestJobs_ARenamedMachineIsNoMove(t *testing.T) {
