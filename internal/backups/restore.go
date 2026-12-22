@@ -22,6 +22,8 @@ func (s *Service) Restore(ctx context.Context, id, confirm string) (RestoreState
 	if err := s.require(ctx, permissions.InstanceRestore); err != nil {
 		return RestoreState{}, err
 	}
+	s.listing.Lock() // so no other bucket is saved between reading the settings and the restore being known
+	defer s.listing.Unlock()
 	b, err := s.cfg.Repo.Get(ctx, id)
 	if err != nil {
 		return RestoreState{}, err
@@ -68,7 +70,9 @@ func (s *Service) stage(ctx context.Context, st Settings, b Backup, state Restor
 	}
 	s.cfg.Files.Discard(path)
 	s.cfg.Log.Warn("restore refused", "name", b.Name, "error", err)
-	state.State, state.Error, state.At = RestoreFailed, reason(err), s.cfg.Now().UTC()
+	state.State, state.Error, state.At = RestoreFailed, reason(s.whyEnded(ctx, err)), s.cfg.Now().UTC()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
+	defer cancel()
 	if err := s.setRestore(ctx, state); err != nil {
 		s.cfg.Log.Error("record the refused restore", "name", b.Name, "error", err)
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/netguard"
 )
 
@@ -27,7 +29,37 @@ type s3Bucket struct {
 	client *minio.Client
 	bucket string
 	prefix string
+	// stalled is how long a copy may stand still on its way.
+	stalled time.Duration
 }
+
+// stalledAfter ends a transfer no byte of which has moved for that long: a dead peer would otherwise hold it for hours.
+const stalledAfter = 5 * time.Minute
+
+var errStalled = errors.New("the bucket stopped answering: nothing moved for five minutes")
+
+// untilStalled runs transfer until it ends or nothing has passed through moving for that long.
+func untilStalled(ctx context.Context, after time.Duration, transfer func(ctx context.Context, moving passing) error) error {
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	timer := time.AfterFunc(after, func() {
+		defer logging.Recover(slog.Default(), "stalled transfer")
+		stop(errStalled)
+	})
+	defer timer.Stop()
+	err := transfer(ctx, func() { timer.Reset(after) })
+	if err != nil && errors.Is(context.Cause(ctx), errStalled) {
+		return errStalled
+	}
+	return err
+}
+
+// passing hears of every piece of a copy that is read or written.
+type passing func()
+
+func (p passing) Read(b []byte) (int, error) { p(); return len(b), nil }
+
+func (p passing) Write(b []byte) (int, error) { p(); return len(b), nil }
 
 // dialS3 opens the bucket the settings name; nothing is sent until the first call.
 func dialS3(st Settings) (Bucket, error) {
@@ -50,7 +82,7 @@ func dialS3(st Settings) (Bucket, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", u.Host, err)
 	}
-	return &s3Bucket{client: client, bucket: st.Bucket, prefix: st.Prefix}, nil
+	return &s3Bucket{client: client, bucket: st.Bucket, prefix: st.Prefix, stalled: stalledAfter}, nil
 }
 
 // endsOnRefusal ends the call a refused dial belongs to: the client would retry it ten times, and the rule stays the same.
@@ -87,18 +119,29 @@ func (b *s3Bucket) key(name string) string {
 func (b *s3Bucket) Put(ctx context.Context, name, file, sha256 string) (err error) {
 	ctx, finish := call(ctx)
 	defer finish(&err)
-	_, err = b.client.FPutObject(ctx, b.bucket, b.key(name), file, minio.PutObjectOptions{
-		ContentType:  "application/vnd.sqlite3",
-		UserMetadata: map[string]string{checksumKey: sha256},
+	return untilStalled(ctx, b.stalled, func(ctx context.Context, moving passing) error {
+		_, err := b.client.FPutObject(ctx, b.bucket, b.key(name), file, minio.PutObjectOptions{
+			ContentType:  "application/vnd.sqlite3",
+			UserMetadata: map[string]string{checksumKey: sha256},
+			Progress:     moving,
+		})
+		return err
 	})
-	return err
 }
 
 // Get streams the object into file itself: the client's own file download keeps a part file beside a download that
 // failed, and a copy as large as the database must not stay on the database's disk.
-func (b *s3Bucket) Get(ctx context.Context, name, file string) (_ string, err error) {
+func (b *s3Bucket) Get(ctx context.Context, name, file string) (sha256 string, err error) {
 	ctx, finish := call(ctx)
 	defer finish(&err)
+	err = untilStalled(ctx, b.stalled, func(ctx context.Context, moving passing) error {
+		sha256, err = b.download(ctx, name, file, moving)
+		return err
+	})
+	return sha256, err
+}
+
+func (b *s3Bucket) download(ctx context.Context, name, file string, moving passing) (string, error) {
 	obj, err := b.client.GetObject(ctx, b.bucket, b.key(name), minio.GetObjectOptions{})
 	if err != nil {
 		return "", err
@@ -115,7 +158,7 @@ func (b *s3Bucket) Get(ctx context.Context, name, file string) (_ string, err er
 	if err != nil {
 		return "", fmt.Errorf("create the download: %w", err)
 	}
-	if _, err := io.Copy(out, obj); err != nil {
+	if _, err := io.Copy(out, io.TeeReader(obj, moving)); err != nil {
 		_ = out.Close()     //nolint:errcheck // best-effort: the copy's error is the one to report
 		_ = os.Remove(file) //nolint:errcheck // best-effort: a partial download must not stay
 		return "", err
