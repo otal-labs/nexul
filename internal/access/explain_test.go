@@ -338,7 +338,7 @@ func TestExplain_RunNamesTheSeeItNeeds(t *testing.T) {
 	s.SetRoleWorkspaces(fakeRoleWorkspaces{"role-client": "ws"})
 	ctx := context.Background()
 	require.NoError(t, s.repo.Set(ctx, resourceTypePlay, "play-notes", "sam", permissions.SetOf(permissions.PlaysRun), permissions.SetOf(permissions.PlaysRead)))
-	require.NoError(t, s.repo.SetRole(ctx, resourceTypePlay, "play-notes", "role-client", permissions.SetOf(permissions.PlaysRun), permissions.SetOf(permissions.PlaysRead)))
+	require.NoError(t, s.repo.(*fakeRepo).SetRole(ctx, resourceTypePlay, "play-notes", "role-client", permissions.SetOf(permissions.PlaysRun), permissions.SetOf(permissions.PlaysRead)))
 	run := func(t *testing.T, e *Explanation) Answer {
 		t.Helper()
 		i := slices.IndexFunc(e.Effective, func(a Answer) bool { return a.Action == permissions.PlaysRun })
@@ -380,7 +380,7 @@ func TestExplainRole(t *testing.T) {
 	s, _ := explainFixture(t)
 	s.SetRoleWorkspaces(fakeRoleWorkspaces{"role-owner": "ws", "role-dev": "ws", "role-client": "ws", "role-elsewhere": "ws-2"})
 	ctx := context.Background()
-	require.NoError(t, s.repo.SetRole(ctx, resourceTypeDoc, "d-price", "role-dev", nil, permissions.SetOf(permissions.DocsWrite)))
+	require.NoError(t, s.repo.(*fakeRepo).SetRole(ctx, resourceTypeDoc, "d-price", "role-dev", nil, permissions.SetOf(permissions.DocsWrite)))
 	answer := func(t *testing.T, e *Explanation, action permissions.Action) Answer {
 		t.Helper()
 		for _, a := range e.Effective {

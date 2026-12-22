@@ -101,22 +101,22 @@ func (s *Service) ownedComputer(ctx context.Context, actorID, computerID string)
 	return nil
 }
 
-// checkComputerTarget lets anyone be taken off, but allows only active people who share a workspace with the owner.
-func (s *Service) checkComputerTarget(ctx context.Context, ownerID string, w ruleWrite) error {
-	if w.targetID == ownerID {
-		return fmt.Errorf("%w: you own this computer; name the person to share it with", apperrs.ErrInvalid)
+// sharesWith is those of userIDs who share a workspace with a computer's owner; the owner themselves is refused.
+func (s *Service) sharesWith(ctx context.Context, ownerID string, userIDs []string) ([]string, error) {
+	var out []string
+	for _, id := range userIDs {
+		if id == ownerID {
+			return nil, fmt.Errorf("%w: you own this computer; name the person to share it with", apperrs.ErrInvalid)
+		}
+		shares, err := s.computers.SharesWithOwner(ctx, ownerID, id)
+		if err != nil {
+			return nil, err
+		}
+		if shares {
+			out = append(out, id)
+		}
 	}
-	if len(w.allow) == 0 {
-		return nil
-	}
-	shares, err := s.computers.SharesWithOwner(ctx, ownerID, w.targetID)
-	if err != nil {
-		return err
-	}
-	if !shares {
-		return fmt.Errorf("%w: %s shares no workspace with you", apperrs.ErrInvalid, w.targetID)
-	}
-	return nil
+	return out, nil
 }
 
 // computerGrantEvent is the outbox row of a computer rule changing; userID now holds allow.

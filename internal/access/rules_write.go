@@ -94,15 +94,42 @@ func (s *Service) ApplyRules(ctx context.Context, actorID, resourceType string, 
 			return Changes{}, err
 		}
 	}
-	writes := make([]ruleWrite, 0, len(resourceIDs)*(len(to.UserIDs)+len(to.RoleIDs)))
+	mays := make([]mayWrite, 0, len(resourceIDs))
 	for _, id := range resourceIDs {
-		planned, err := s.planRules(ctx, actorID, resourceType, id, to, actions, state)
+		may, err := s.mayWriteRules(ctx, actorID, resourceType, id, to, actions, state)
 		if err != nil {
 			return Changes{}, err
 		}
-		writes = append(writes, planned...)
+		mays = append(mays, may)
 	}
+	var out Changes
+	err := s.repo.ChangeRules(ctx, func(rules RuleTx) error {
+		var err error
+		out, err = changeRules(ctx, rules, actorID, resourceType, mays, to, actions, state)
+		return err
+	})
+	if err != nil {
+		return Changes{}, err
+	}
+	return out, nil
+}
+
+// changeRules moves actions to state on each target's rule as the transaction reads it, so a change made at the same
+// moment is kept; a Fallback where no rule is changes nothing and writes nothing.
+func changeRules(ctx context.Context, rules RuleTx, actorID, resourceType string, mays []mayWrite, to Targets, actions []permissions.Action, state string) (Changes, error) {
 	out := Changes{Rules: []ChangedRule{}}
+	var writes []ruleWrite
+	for _, may := range mays {
+		for _, t := range to.each() {
+			w, err := nextRule(ctx, rules, resourceType, may, t, actions, state)
+			if err != nil {
+				return Changes{}, err
+			}
+			if w.existed || len(w.allow)+len(w.deny) > 0 {
+				writes = append(writes, w)
+			}
+		}
+	}
 	for _, w := range writes {
 		event := GrantEvent{ResourceType: resourceType, ResourceID: w.resourceID, Target: w.target, ActorID: actorID}
 		if w.target == TargetRole {
@@ -115,8 +142,8 @@ func (s *Service) ApplyRules(ctx context.Context, actorID, resourceType string, 
 		if resourceType == resourceTypeComputer {
 			outbox = computerGrantEvent(w.resourceID, actorID, w.targetID, actorID, w.allow)
 		}
-		if err := s.store(ctx, resourceType, w, outbox); err != nil {
-			return out, fmt.Errorf("set overwrite %s/%s/%s: %w", resourceType, w.resourceID, w.targetID, err)
+		if err := store(ctx, rules, resourceType, w, outbox); err != nil {
+			return Changes{}, fmt.Errorf("set overwrite %s/%s/%s: %w", resourceType, w.resourceID, w.targetID, err)
 		}
 		if w.changed() {
 			out.Rules = append(out.Rules, w.rule())
@@ -140,42 +167,48 @@ func checkWrite(actorID, resourceType string, resourceIDs []string, to Targets, 
 	return checkRuleActions(resourceType, actions)
 }
 
-// planRules is each target's next rule on one resource, refused before anything is stored; a Fallback where no rule
-// is changes nothing and plans no write.
-func (s *Service) planRules(ctx context.Context, actorID, resourceType, resourceID string, to Targets, actions []permissions.Action, state string) ([]ruleWrite, error) {
+// mayWrite is what an actor may do to one resource's rules, read before the write transaction so it holds no lock:
+// the actions they hold there, and for a computer the people who share a workspace with them.
+type mayWrite struct {
+	resourceID string
+	held       permissions.Set
+	shares     []string
+}
+
+// mayWriteRules refuses an actor who doesn't manage the resource's rules, and reads what the ones to come may give.
+func (s *Service) mayWriteRules(ctx context.Context, actorID, resourceType, resourceID string, to Targets, actions []permissions.Action, state string) (mayWrite, error) {
+	may := mayWrite{resourceID: resourceID}
 	if err := s.requireOpens(ctx, actorID, resourceType, resourceID); err != nil {
-		return nil, err
+		return may, err
 	}
 	ok, err := s.canManage(ctx, actorID, resourceType, resourceID)
 	if err != nil {
-		return nil, err
+		return may, err
 	}
 	if !ok {
-		return nil, fmt.Errorf("%w: manage permission required on %s %s", apperrs.ErrForbidden, resourceType, resourceID)
+		return may, fmt.Errorf("%w: manage permission required on %s %s", apperrs.ErrForbidden, resourceType, resourceID)
 	}
 	if err := s.checkArea(resourceType, resourceID, actions); err != nil {
-		return nil, err
+		return may, err
 	}
 	if err := s.requireRolesOf(ctx, resourceType, resourceID, to.RoleIDs); err != nil {
-		return nil, err
+		return may, err
 	}
-	var out []ruleWrite
-	for _, t := range to.each() {
-		w, err := s.nextRule(ctx, actorID, resourceType, resourceID, t, actions, state)
-		if err != nil {
-			return nil, err
-		}
-		if resourceType == resourceTypeComputer {
-			w.allow, w.deny = computerRule(w.allow, actions, state), nil
-			if err := s.checkComputerTarget(ctx, actorID, w); err != nil {
-				return nil, err
-			}
-		}
-		if w.existed || len(w.allow)+len(w.deny) > 0 {
-			out = append(out, w)
+	if resourceType == resourceTypeComputer {
+		if may.shares, err = s.sharesWith(ctx, actorID, to.UserIDs); err != nil {
+			return may, err
 		}
 	}
-	return out, nil
+	// A Deny gives nobody anything, and neither does taking an Allow back.
+	if state == StateDeny || state == stateRevoke {
+		return may, nil
+	}
+	for _, a := range actions {
+		if s.holds(ctx, actorID, resourceType, resourceID, a) {
+			may.held = may.held.With(a)
+		}
+	}
+	return may, nil
 }
 
 // each is every target as a (target type, id) pair, people first.
@@ -265,20 +298,20 @@ func anyWorkspace(resourceType string) bool {
 	return resourceType == resourceTypeInstanceArea || resourceType == resourceTypeMachine
 }
 
-func (s *Service) store(ctx context.Context, resourceType string, w ruleWrite, event eventbus.OutboxEvent) error {
+func store(ctx context.Context, rules RuleTx, resourceType string, w ruleWrite, event eventbus.OutboxEvent) error {
 	if w.target == TargetRole {
-		return s.repo.SetRole(ctx, resourceType, w.resourceID, w.targetID, w.allow, w.deny, event)
+		return rules.SetRole(ctx, resourceType, w.resourceID, w.targetID, w.allow, w.deny, event)
 	}
-	return s.repo.Set(ctx, resourceType, w.resourceID, w.targetID, w.allow, w.deny, event)
+	return rules.Set(ctx, resourceType, w.resourceID, w.targetID, w.allow, w.deny, event)
 }
 
 // nextRule is the target's rule on the resource with actions moved to state, refused when it allows or lifts a Deny on
 // an action the actor doesn't hold there.
-func (s *Service) nextRule(ctx context.Context, actorID, resourceType, resourceID string, target [2]string, actions []permissions.Action, state string) (ruleWrite, error) {
-	w := ruleWrite{resourceID: resourceID, target: target[0], targetID: target[1]}
-	existing, err := s.existingRule(ctx, resourceType, resourceID, w.target, w.targetID)
+func nextRule(ctx context.Context, rules RuleTx, resourceType string, may mayWrite, target [2]string, actions []permissions.Action, state string) (ruleWrite, error) {
+	w := ruleWrite{resourceID: may.resourceID, target: target[0], targetID: target[1]}
+	existing, err := existingRule(ctx, rules, resourceType, w.resourceID, w.target, w.targetID)
 	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
-		return w, fmt.Errorf("get overwrite %s/%s/%s: %w", resourceType, resourceID, w.targetID, err)
+		return w, fmt.Errorf("get overwrite %s/%s/%s: %w", resourceType, w.resourceID, w.targetID, err)
 	}
 	if err == nil {
 		w.allow, w.deny, w.existed = existing.Allow, existing.Deny, true
@@ -287,19 +320,26 @@ func (s *Service) nextRule(ctx context.Context, actorID, resourceType, resourceI
 	for _, a := range actions {
 		allow, deny := moveTo(w.allow, w.deny, a, state)
 		gives := (allow.Has(a) && !w.allow.Has(a)) || (w.deny.Has(a) && !deny.Has(a))
-		if gives && !s.holds(ctx, actorID, resourceType, resourceID, a) {
+		if gives && !may.held.Has(a) {
 			return w, fmt.Errorf("%w: you can't allow, or lift a Deny on, %s: you don't hold it on this %s", apperrs.ErrForbidden, a, resourceType)
 		}
 		w.allow, w.deny = allow, deny
 	}
+	if resourceType != resourceTypeComputer {
+		return w, nil
+	}
+	w.allow, w.deny = computerRule(w.allow, actions, state), nil
+	if len(w.allow) > 0 && !slices.Contains(may.shares, w.targetID) {
+		return w, fmt.Errorf("%w: %s shares no workspace with you", apperrs.ErrInvalid, w.targetID)
+	}
 	return w, nil
 }
 
-func (s *Service) existingRule(ctx context.Context, resourceType, resourceID, target, targetID string) (*Overwrite, error) {
+func existingRule(ctx context.Context, rules RuleTx, resourceType, resourceID, target, targetID string) (*Overwrite, error) {
 	if target == TargetRole {
-		return s.repo.GetRole(ctx, resourceType, resourceID, targetID)
+		return rules.GetRole(ctx, resourceType, resourceID, targetID)
 	}
-	return s.repo.Get(ctx, resourceType, resourceID, targetID)
+	return rules.Get(ctx, resourceType, resourceID, targetID)
 }
 
 func moveTo(allow, deny permissions.Set, a permissions.Action, state string) (permissions.Set, permissions.Set) {

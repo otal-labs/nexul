@@ -328,6 +328,9 @@ func (f *fakeRepo) HasAllowAny(_ context.Context, resourceType, userID string, a
 	return false, nil
 }
 
+// ChangeRules runs change over the fake itself: one test drives it at a time, so nothing can come between.
+func (f *fakeRepo) ChangeRules(_ context.Context, change func(RuleTx) error) error { return change(f) }
+
 func (f *fakeRepo) Grid(context.Context, string) (*GridSource, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

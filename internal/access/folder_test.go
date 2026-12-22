@@ -197,7 +197,7 @@ func TestExplainRole_ADocsAnswerPassesThroughItsFolder(t *testing.T) {
 		folders: map[string]DocScope{"f-sales": {WorkspaceID: "ws", ProjectID: "p-store"}},
 	})
 	ctx := t.Context()
-	require.NoError(t, s.repo.SetRole(ctx, "folder", "f-sales", "role-dev", nil, permissions.SetOf(permissions.DocsRead)))
+	require.NoError(t, s.repo.(*fakeRepo).SetRole(ctx, "folder", "f-sales", "role-dev", nil, permissions.SetOf(permissions.DocsRead)))
 	for _, entity := range [][2]string{{"doc", "d-price"}, {"folder", "f-sales"}} {
 		e, err := s.ExplainRole(ctx, "alice", entity[0], entity[1], "role-dev")
 		require.NoError(t, err)
