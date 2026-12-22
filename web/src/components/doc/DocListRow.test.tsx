@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +7,7 @@ import { DocListRow } from "@/components/doc/DocListRow";
 import { useDocRunStates } from "@/hooks/TrailHooks";
 import type { DocListItem } from "@/models/Doc";
 import { usePlayRunStore } from "@/stores/playRunStore";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() }, errorMessage: vi.fn() }));
 vi.mock("@/hooks/useWorkspacePath", () => ({ useWorkspacePath: () => (path: string) => path }));
@@ -42,18 +42,14 @@ const Row = ({ doc }: { doc: DocListItem }) => {
   return <DocListRow doc={doc} projectToken="p" selected={false} menuOf={() => ({})} runState={state} ago="now" />;
 };
 
-const renderRow = (d: DocListItem) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <ul>
-          <Row doc={d} />
-        </ul>
-      </MemoryRouter>
-    </QueryClientProvider>,
+const renderRow = (d: DocListItem) =>
+  renderWithClient(
+    <MemoryRouter>
+      <ul>
+        <Row doc={d} />
+      </ul>
+    </MemoryRouter>,
   );
-};
 
 describe("DocListRow run indicator", () => {
   beforeEach(() => {

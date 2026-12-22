@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/api/client";
 import { dropBlockedUnload } from "@/components/doc/drawing/drawing";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
+import { renderWithClient } from "@/test/renderWithClient";
 
 // Counts loads of the whiteboard library: the guard that keeps it off pages that don't draw.
 const board = vi.hoisted(() => ({ loads: 0, props: null as Record<string, unknown> | null, saved: [] as { type: string; link?: unknown }[] }));
@@ -56,14 +56,7 @@ const ownFiles = [
 let sceneText = '{"type":"excalidraw","elements":[]}';
 let listed = ownFiles;
 
-const wrap = (ui: React.ReactNode) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>{ui}</MemoryRouter>
-    </QueryClientProvider>,
-  );
-};
+const wrap = (ui: React.ReactNode) => renderWithClient(<MemoryRouter>{ui}</MemoryRouter>);
 
 beforeEach(() => {
   URL.createObjectURL = vi.fn(() => "blob:drawing");

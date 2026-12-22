@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +13,8 @@ import type { Project } from "@/models/Project";
 import { TicketStatus, type Ticket } from "@/models/Ticket";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { renderWithClient } from "@/test/renderWithClient";
+import { makeTicket } from "@/test/makeTicket";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn().mockResolvedValue({ data: [] }), post: vi.fn().mockResolvedValue({ data: [] }) },
@@ -50,20 +52,19 @@ const renderDetail = async (ticket: Ticket, opts: { project?: Project; permissio
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData([getMeKey], { user: opts.user ?? { name: "Alice" }, needs_owner_wizard: false, needs_first_login_wizard: false });
   client.setQueryData([getMyRoleKey, "ws-1"], { role_name: "Member", permissions: opts.permissions ?? reader });
-  const result = render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <TicketDetail
-          ticket={ticket}
-          workspaceId="ws-1"
-          {...(opts.project ? { project: opts.project } : {})}
-          wsFactory={(url) => {
-            urls.push(url);
-            return socket;
-          }}
-        />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  const result = renderWithClient(
+    <MemoryRouter>
+      <TicketDetail
+        ticket={ticket}
+        workspaceId="ws-1"
+        {...(opts.project ? { project: opts.project } : {})}
+        wsFactory={(url) => {
+          urls.push(url);
+          return socket;
+        }}
+      />
+    </MemoryRouter>,
+    client,
   );
   // connect() defers a tick so StrictMode's throwaway session never opens a socket.
   await act(() => new Promise((r) => setTimeout(r, 0)));
@@ -75,27 +76,16 @@ beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });
 });
 
-const ticket: Ticket = {
+const ticket: Ticket = makeTicket({
   id: "t-1",
   project_id: "p-1",
-  category_id: "",
-  type_id: "ticket-type-task",
   title: "Write migrations",
   body: "Add the migration runner.",
   status: TicketStatus.InProgress,
-  position: 0,
   number: 1,
   doc_id: "doc-1",
   developer: "onik97",
-  tester: "",
-  developer_id: "",
-  tester_id: "",
-  reporter: { kind: "user", login: "onik97" },
-  due_on: "",
-  labels: [],
-  created_at: "2026-08-02T12:00:00Z",
-  updated_at: "2026-08-02T12:00:00Z",
-};
+});
 
 const project: Project = {
   id: "p-1",

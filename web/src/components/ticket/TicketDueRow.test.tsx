@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +7,8 @@ import { TicketDueRow } from "@/components/ticket/TicketDueRow";
 import type { Ticket } from "@/models/Ticket";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { withOwner } from "@/test/viewer";
+import { renderWithClient } from "@/test/renderWithClient";
+import { makeTicket } from "@/test/makeTicket";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), patch: vi.fn() },
@@ -16,34 +17,10 @@ vi.mock("@/api/client", () => ({
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const ticket: Ticket = {
-  id: "t-1",
-  project_id: "p-1",
-  category_id: "",
-  type_id: "tt-task",
-  title: "Write migrations",
-  body: "",
-  status: "st-doing",
-  position: 0,
-  number: 1,
-  doc_id: "",
-  developer: "",
-  tester: "",
-  developer_id: "",
-  tester_id: "",
-  reporter: { kind: "user", login: "onik97" },
-  due_on: "",
-  labels: [],
-  created_at: "2026-08-02T12:00:00Z",
-  updated_at: "2026-08-02T12:00:00Z",
-};
+const ticket: Ticket = makeTicket({ id: "t-1", title: "Write migrations", status: "st-doing" });
 
 const renderRow = (due_on = "") =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <TicketDueRow ticket={{ ...ticket, due_on }} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<TicketDueRow ticket={{ ...ticket, due_on }} />);
 
 beforeEach(() => {
   useWorkspaceStore.setState({ selectedWorkspaceId: "ws-1" });

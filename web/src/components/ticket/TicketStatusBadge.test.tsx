@@ -1,9 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { TicketStatusBadge } from "@/components/ticket/TicketStatusBadge";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() } }));
 
@@ -13,11 +13,7 @@ const statuses = [
 ];
 
 const renderBadge = (status: string) =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <TicketStatusBadge ticket={{ project_id: "p-1", status }} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<TicketStatusBadge ticket={{ project_id: "p-1", status }} />);
 
 beforeEach(() => {
   vi.mocked(api.get).mockReset();

@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +12,8 @@ import { getMyRoleKey } from "@/hooks/WorkspaceHooks";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { Doc } from "@/models/Doc";
+import { renderWithClient, testClient } from "@/test/renderWithClient";
+import { makeTrail } from "@/test/makeTrail";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -63,7 +64,7 @@ const noClarification = { rounds: [], running: false, closed: false, can_answer:
 const LocationSpy = () => <p data-testid="location">{useLocation().search}</p>;
 
 const renderDetailRaw = (socket: FakeSocket, shown: Doc = doc, permissions: string[] = writer, path = "/") => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testClient();
   // Prime the profile cache (production warms it via OnboardingGate): the collab
   // session's `name` is a session-rebuilding dep, so it must be present on the first render.
   client.setQueryData([getMeKey], {
@@ -72,21 +73,20 @@ const renderDetailRaw = (socket: FakeSocket, shown: Doc = doc, permissions: stri
     needs_first_login_wizard: false,
   });
   client.setQueryData([getMyRoleKey, "ws-1"], { role_name: "Member", permissions });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <LocationSpy />
-        <DocDetail
-          doc={shown}
-          workspaceId="ws-1"
-          wsFactory={() => socket}
-          onCreateTicket={vi.fn()}
-          onPermissions={vi.fn()}
-          onArchive={vi.fn()}
-          onRestore={vi.fn()}
-        />
-      </MemoryRouter>
-    </QueryClientProvider>,
+  return renderWithClient(
+    <MemoryRouter initialEntries={[path]}>
+      <LocationSpy />
+      <DocDetail
+        doc={shown}
+        workspaceId="ws-1"
+        wsFactory={() => socket}
+        onCreateTicket={vi.fn()}
+        onPermissions={vi.fn()}
+        onArchive={vi.fn()}
+        onRestore={vi.fn()}
+      />
+    </MemoryRouter>,
+    client,
   );
 };
 
@@ -296,7 +296,7 @@ describe("DocDetail", () => {
       if (url === "/api/plays/runs") {
         return {
           data: [
-            {
+            makeTrail({
               id: "tr-1",
               workspace_id: "ws-1",
               play_id: "play-doc",
@@ -306,20 +306,9 @@ describe("DocDetail", () => {
               project_id: "p-1",
               conversation_id: "c-1",
               starter_id: "u-1",
-              via: "web",
-              selected_memory_ids: [],
-              custom_instructions: "",
-              computer_id: "",
-              provider: "",
-              model: "",
-              harness_session_id: "",
               state: "done",
-              started_at: "2026-09-17T10:00:00Z",
               ended_at: "2026-09-17T10:01:00Z",
-              last_error: "",
-              reply_message_id: "",
-              activity: [],
-            },
+            }),
           ],
         };
       }

@@ -1,10 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { DocWatchButton } from "@/components/doc/DocWatchButton";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -17,14 +17,7 @@ const watcher = (userId: string, source: "auto" | "manual") => ({
   created_at: "2026-10-01T12:00:00Z",
 });
 
-const renderButton = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <DocWatchButton docId="doc-1" />
-    </QueryClientProvider>,
-  );
-};
+const renderButton = () => renderWithClient(<DocWatchButton docId="doc-1" />);
 
 beforeEach(() => {
   vi.mocked(api.get).mockReset();

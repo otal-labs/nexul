@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +11,7 @@ import frameFile from "../../../../public/html-page-frame.html?raw";
 import { DocBodyView } from "@/components/doc/DocBodyView";
 import { buildEditorExtensions } from "@/components/doc/mention/editorExtensions";
 import { RichTextEditor } from "@/components/doc/RichTextEditor";
+import { renderWithClient } from "@/test/renderWithClient";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn().mockResolvedValue({ data: { chips: [] } }), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -20,14 +20,7 @@ vi.mock("@/api/client", () => ({
 
 const page = "```html-page\n<h1>Release</h1>\n```";
 
-const wrap = (node: React.ReactNode) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>{node}</MemoryRouter>
-    </QueryClientProvider>,
-  );
-};
+const wrap = (node: React.ReactNode) => renderWithClient(<MemoryRouter>{node}</MemoryRouter>);
 
 const post = (frame: HTMLIFrameElement, data: unknown, source: MessageEventSource | null = frame.contentWindow) =>
   act(() => {
