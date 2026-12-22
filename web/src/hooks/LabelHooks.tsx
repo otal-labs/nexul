@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
 
 import { requires } from "@nexul/client-core/requires";
 
-import { api, errorMessage } from "@/api/client";
+import { api } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 
 export const getAllLabelsKey = "getAllLabels";
 const getLabelColorsKey = "getLabelColors";
@@ -38,38 +38,25 @@ export const useFetchLabelColors = (projectId: string | undefined) => {
   });
 };
 
-export const useSetLabelColor = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useSetLabelColor = () =>
+  useChange({
     mutationFn: putLabelColor,
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getLabelColorsKey] });
-      toast.success("Label color updated");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getLabelColorsKey]],
+    done: "Label color updated",
   });
-};
 
 // A label is made by giving it a color, so it exists before any ticket carries it; its new row is the feedback.
-export const useCreateLabel = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateLabel = () =>
+  useChange({
     mutationFn: putLabelColor,
-    onSuccess: () => client.invalidateQueries({ queryKey: [getAllLabelsKey] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getAllLabelsKey]],
   });
-};
 
-export const useDeleteLabel = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeleteLabel = () =>
+  useChange({
     mutationFn: requires("tickets:write", async ({ label, project_id }: LabelInput) => {
       await api.delete(`/api/tickets/labels/colors/${encodeURIComponent(label)}`, { params: { project_id } });
     }),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getAllLabelsKey] });
-      toast.success("Label deleted");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getAllLabelsKey]],
+    done: "Label deleted",
   });
-};

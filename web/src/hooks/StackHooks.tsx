@@ -12,6 +12,7 @@ import type { StackStats } from "@nexul/client-core/stackStats";
 import { pauseReads } from "@nexul/client-core/pausedReads";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { refetchDeployHistory, type DeployFrame } from "@/hooks/DeployHooks";
 import { useFetchGateways } from "@/hooks/DnsHooks";
 import type { Container, CreateStackInput, CreateStackResponse, Deploy, Runbook, Stack, StackRequests, StackWithBranches } from "@/models/Stack";
@@ -183,54 +184,34 @@ export const useUpdateStackOwnership = (stackId: string) => {
   });
 };
 
-export const useDeleteStack = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeleteStack = () =>
+  useChange({
     mutationFn: requires("stacks:delete", async (id: string) => api.delete(`/api/stacks/${id}`)),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getStacksKey] });
-      toast.success("Stack removed");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getStacksKey]],
+    done: "Stack removed",
   });
-};
 
-export const useDeployStack = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeployStack = () =>
+  useChange({
     mutationFn: requires("deploys:write", async ({ stackId, image, ref }: { stackId: string; image?: string; ref?: string }) =>
       (await api.post<Deploy>("/api/deploys", { stack_id: stackId, image, ref })).data),
-    onSuccess: async (_data, vars) => {
-      await client.invalidateQueries({ queryKey: [getStackDeploysKey, vars.stackId] });
-      toast.success("Deploy triggered");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (_data, vars) => [[getStackDeploysKey, vars.stackId]],
+    done: "Deploy triggered",
   });
-};
 
-export const useRetryDeploy = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRetryDeploy = () =>
+  useChange({
     mutationFn: requires("deploys:write", async (deploy: Pick<Deploy, "id" | "stack_id">) => (await api.post<Deploy>(`/api/deploys/${deploy.id}/retry`)).data),
-    onSuccess: async (_data, deploy) => {
-      await client.invalidateQueries({ queryKey: [getStackDeploysKey, deploy.stack_id] });
-      toast.success("Retry started");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (_data, deploy) => [[getStackDeploysKey, deploy.stack_id]],
+    done: "Retry started",
   });
-};
 
-export const useRollbackStack = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRollbackStack = () =>
+  useChange({
     mutationFn: requires("deploys:write", async (stackId: string) => (await api.post<Deploy>(`/api/stacks/${stackId}/rollback`)).data),
-    onSuccess: async (_data, stackId) => {
-      await client.invalidateQueries({ queryKey: [getStackDeploysKey, stackId] });
-      toast.success("Rollback triggered");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (_data, stackId) => [[getStackDeploysKey, stackId]],
+    done: "Rollback triggered",
   });
-};
 
 // Workspace-wide containers for the topology canvas: no single "all containers" endpoint exists (containers are
 // listed per stack), so this fans out one request per stack once the stack list is known.
@@ -284,18 +265,13 @@ export const useUpdateStackEnv = ({ quiet = false, inline = false }: { quiet?: b
 // deploy: true (plus declared/link_repository) makes this a one-call "create & deploy"; the 201 body carries the
 // stack plus a `deploy` ref when that flag was set.
 
-export const useCreateStack = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateStack = () =>
+  useChange({
     mutationFn: requires("stacks:write", async (input: CreateStackInput) => (await api.post<CreateStackResponse>("/api/stacks", input)).data),
-    onSuccess: async () => {
-      // The older list key still backs ProjectServices until that page moves to stacks.
-      await client.invalidateQueries({ queryKey: [getStacksKey] });
-      toast.success("Stack created");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    // The older list key still backs ProjectServices until that page moves to stacks.
+    refresh: [[getStacksKey]],
+    done: "Stack created",
   });
-};
 
 export const stackFollower: LiveFollower = {
   "deploy.updated": (frame: DeployFrame, { client }) => refetchDeployHistory(client, getStackDeploysKey, frame),

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import type { LiveFollower } from "@/lib/live";
 import type { DocsMirror } from "@/models/DocsMirror";
 
@@ -37,10 +38,9 @@ export const useSaveDocsMirror = (projectId: string) => {
 };
 
 export const useSyncDocsMirror = (projectId: string) =>
-  useMutation({
+  useChange({
     mutationFn: requires("docs:publish", async () => api.post("/api/docs/mirror/sync", { project_id: projectId })),
-    onSuccess: () => toast.success("Pushing docs now"),
-    onError: (error) => toast.error(errorMessage(error)),
+    done: "Pushing docs now",
   });
 
 export const useDeleteDocsMirror = (projectId: string) => {

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import type { Export } from "@nexul/client-core/exports";
 import type { LiveFollower } from "@/lib/live";
 
@@ -36,7 +37,7 @@ export const useStartExport = () => {
 
 // The link takes the Bearer token a plain <a href> can't send, so the zip comes down as a blob first.
 export const useDownloadExport = () =>
-  useMutation({
+  useChange({
     mutationFn: async ({ url, name }: { url: string; name: string }) => {
       const blob = (await api.get<Blob>(url, { responseType: "blob" })).data;
       const href = URL.createObjectURL(blob);
@@ -46,7 +47,6 @@ export const useDownloadExport = () =>
       a.click();
       URL.revokeObjectURL(href);
     },
-    onError: (error) => toast.error(errorMessage(error)),
   });
 
 // A finished export expires its creator's earlier zips of the project, so its workspace's list is read again; a

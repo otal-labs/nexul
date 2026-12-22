@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { getRunnerEnrollmentsKey, refetchRunnersAndQueue } from "@/hooks/RunnerHooks";
 import { dropRow, followEach, type LiveFollower } from "@/lib/live";
 import type { DeployTarget, GroupedDiscovery, ImportRequest, ImportResult, Machine } from "@/models/Machine";
@@ -87,16 +88,14 @@ export const useDeleteMachine = () => {
 };
 
 export const useDiscoverMachine = () =>
-  useMutation({
+  useChange({
     mutationFn: requires("machines:write", async (machineId: string) =>
       (await api.post<GroupedDiscovery>(`/api/machines/${machineId}/discover`)).data),
-    onError: (error) => toast.error(errorMessage(error)),
   });
 
 export const useImportMachine = () =>
-  useMutation({
+  useChange({
     mutationFn: requires("stacks:write", async ({ machineId, input }: { machineId: string; input: ImportRequest }) =>
       (await api.post<ImportResult>(`/api/machines/${machineId}/import`, input)).data),
-    onSuccess: () => toast.success("Stacks imported"),
-    onError: (error) => toast.error(errorMessage(error)),
+    done: "Stacks imported",
   });

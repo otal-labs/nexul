@@ -6,6 +6,7 @@ import { orderComputers } from "@nexul/client-core/computerOrder";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage, type ApiErrorBody } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { getPATsKey } from "@/hooks/AuthHooks";
 import {
   HARNESS_READINESS_COPY,
@@ -113,19 +114,14 @@ export const useDeleteComputer = () => {
 };
 
 // Setups that never enrolled hold no session, so clearing them is one delete each and one note.
-export const useClearUnfinishedComputers = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useClearUnfinishedComputers = () =>
+  useChange({
     mutationFn: requires("none", async (computers: Computer[]) => {
       await Promise.all(computers.map((c) => api.delete(`/api/pairing/computers/${c.id}`)));
     }),
-    onSuccess: async (_, computers) => {
-      await client.invalidateQueries({ queryKey: [getComputersKey] });
-      toast.success(computers.length === 1 ? "Setup cleared" : `${computers.length} setups cleared`);
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getComputersKey]],
+    done: (_, computers) => computers.length === 1 ? "Setup cleared" : `${computers.length} setups cleared`,
   });
-};
 
 // Metadata only; the raw token exists solely on the mint mutation's data.
 export const useFetchMCPToken = (computerId: string) =>
@@ -295,17 +291,12 @@ export const useFetchPairingDefaults = () =>
     queryFn: async () => (await api.get<PairingDefaults>("/api/pairing/defaults")).data,
   });
 
-export const useUpdatePairingDefaults = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useUpdatePairingDefaults = () =>
+  useChange({
     mutationFn: requires("none", async (input: PairingDefaultsFormData) =>
       (await api.put<PairingDefaults>("/api/pairing/defaults", input)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getPairingDefaultsKey] });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getPairingDefaultsKey]],
   });
-};
 
 // The order is the person's alone and every runs-at-once row reads from it, so it lands in the list at once and rolls
 // back if the server refuses it.

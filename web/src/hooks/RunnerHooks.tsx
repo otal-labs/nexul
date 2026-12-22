@@ -5,6 +5,7 @@ import { machineAnswer, type EntityAnswer } from "@nexul/client-core/actionState
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { wakeParkedLogStreams } from "@/api/logStream";
 import type { Machine, OpenEnrollment, QueuedJob, Runner, RunnerEnrollment, RunnerEnrollmentInput } from "@/models/Runner";
 import { followEach, type LiveFollower } from "@/lib/live";
@@ -34,27 +35,19 @@ export const useOpenEnrollments = (computers: boolean) =>
     select: (codes) => codes.filter((c) => !!c.computer_id === computers),
   });
 
-export const useCreateRunnerEnrollment = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateRunnerEnrollment = () =>
+  useChange({
     mutationFn: requires("machines:create", async ({ name, machine }: RunnerEnrollmentInput) =>
       (await api.post<RunnerEnrollment>("/api/runners/enrollments", { name, machine })).data),
-    onSuccess: () => client.invalidateQueries({ queryKey: [getRunnerEnrollmentsKey] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getRunnerEnrollmentsKey]],
   });
-};
 
-export const useRevokeEnrollment = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRevokeEnrollment = () =>
+  useChange({
     mutationFn: requires("machines:write", async (id: string) => api.delete(`/api/runners/enrollments/${id}`)),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getRunnerEnrollmentsKey] });
-      toast.success("Code revoked");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getRunnerEnrollmentsKey]],
+    done: "Code revoked",
   });
-};
 
 export const useRemoveRunner = () => {
   const client = useQueryClient();
@@ -86,18 +79,13 @@ export const useDeployToAnswer = (name: string | undefined): EntityAnswer | unde
   return { allowed: !!machine && machineAnswer(machine, "machines:deploy").allowed, source: { sentence: `No Deploy to on machine ${name}` } };
 };
 
-export const useUpdateMachine = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useUpdateMachine = () =>
+  useChange({
     mutationFn: requires("machines:write", async ({ id, stackRoot }: { id: string; stackRoot: string }) =>
       (await api.patch<Machine>(`/api/machines/${id}`, { stack_root: stackRoot })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getMachinesKey] });
-      toast.success("Stack root updated");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getMachinesKey]],
+    done: "Stack root updated",
   });
-};
 
 const refetch = (client: QueryClient, key: string) => client.invalidateQueries({ queryKey: [key], exact: true });
 

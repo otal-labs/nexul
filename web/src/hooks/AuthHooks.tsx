@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { getLicenseKey } from "@/ee/hooks/LicenseHooks";
 import { forgetAccount } from "@/lib/forgetAccount";
 import { startOver } from "@/lib/startOver";
@@ -86,25 +87,18 @@ export const useFetchSettings = () =>
     queryFn: async () => (await api.get<InstanceSettings>("/api/auth/settings")).data,
   });
 
-export const useUpdateSettings = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useUpdateSettings = () =>
+  useChange({
     mutationFn: requires("instance:write", async (instance_url: string) =>
       (await api.put<InstanceSettings>("/api/auth/settings", { instance_url })).data),
-    onSuccess: async () => {
-      // No toast: the card's Save answers, and its row already says new connection tokens use the address.
-      await client.invalidateQueries({ queryKey: [getSettingsKey] });
-      // A license key names the address, so a new one can stop the key fitting.
-      await client.invalidateQueries({ queryKey: [getLicenseKey] });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    // No toast: the card's Save answers, and its row already says new connection tokens use the address.
+    // A license key names the address, so a new one can stop the key fitting.
+    refresh: [[getSettingsKey], [getLicenseKey]],
   });
-};
 
 // The secret is write-only; the response never echoes it back.
-export const useUpdateProviderOAuth = (provider: OptionalProvider, label: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useUpdateProviderOAuth = (provider: OptionalProvider, label: string) =>
+  useChange({
     mutationFn: requires("instance:write", async (data: { client_id: string; client_secret: string }) =>
       (
         await api.put<{ provider: OptionalProvider; client_id: string; callback: string; configured: boolean }>(
@@ -112,23 +106,17 @@ export const useUpdateProviderOAuth = (provider: OptionalProvider, label: string
           data,
         )
       ).data),
-    onSuccess: async (data) => {
-      await client.invalidateQueries({ queryKey: [getSettingsKey] });
-      await client.invalidateQueries({ queryKey: [getBootstrapStatusKey] });
-      toast.success(data.configured ? `${label} sign-in enabled` : `${label} sign-in disabled`);
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getSettingsKey], [getBootstrapStatusKey]],
+    done: (data) => data.configured ? `${label} sign-in enabled` : `${label} sign-in disabled`,
   });
-};
 
 // Mints and copies in one step; the caller shows the tick, so success needs no toast.
 export const useCopyConnectionToken = () =>
-  useMutation({
+  useChange({
     mutationFn: requires("instance:read", async () => {
       const { token } = (await api.post<ConnectionToken>("/api/auth/connection-token")).data;
       await navigator.clipboard.writeText(token);
     }),
-    onError: (error) => toast.error(errorMessage(error)),
   });
 
 interface PATList {
@@ -165,31 +153,21 @@ export const useSetPATProjects = (id: string) => {
   });
 };
 
-export const useMintPAT = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useMintPAT = () =>
+  useChange({
     mutationFn: requires("none", async ({ name, project_ids }: { name: string; project_ids: string[] }) =>
       (await api.post<MintPATResponse>("/api/auth/tokens", { name, project_ids })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getPATsKey] });
-      toast.success("Token created. Copy it now. It won't be shown again.");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getPATsKey]],
+    done: "Token created. Copy it now. It won't be shown again.",
   });
-};
 
-export const useRevokePAT = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRevokePAT = () =>
+  useChange({
     mutationFn: requires("none", async (id: string) =>
       (await api.delete<{ tokens: PersonalAccessToken[] }>(`/api/auth/tokens/${id}`)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getPATsKey] });
-      toast.success("Token revoked");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getPATsKey]],
+    done: "Token revoked",
   });
-};
 
 export const useListSessions = () =>
   useQuery({
@@ -203,23 +181,17 @@ export const useConnectCode = () =>
     mutationFn: requires("none", async () => (await api.post<ConnectCode>("/api/auth/connect-codes")).data),
   });
 
-export const useSignOutSession = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useSignOutSession = () =>
+  useChange({
     mutationFn: requires("none", async (id: string) => api.delete(`/api/auth/sessions/${id}`)),
-    onSuccess: () => client.invalidateQueries({ queryKey: [getSessionsKey] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getSessionsKey]],
   });
-};
 
-export const useSignOutOtherSessions = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useSignOutOtherSessions = () =>
+  useChange({
     mutationFn: requires("none", async () => api.delete("/api/auth/sessions/others")),
-    onSuccess: () => client.invalidateQueries({ queryKey: [getSessionsKey] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getSessionsKey]],
   });
-};
 
 export const useFetchIdentities = () =>
   useQuery({
@@ -237,19 +209,13 @@ export const useStartIdentityLink = (returnTo?: string) =>
     onError: (error) => toast.error(errorMessage(error)),
   });
 
-export const useUnlinkIdentity = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useUnlinkIdentity = () =>
+  useChange({
     mutationFn: requires("none", async (provider: Provider) => api.delete(`/api/auth/identities/${provider}`)),
-    onSuccess: async (_, provider) => {
-      // Unlinking GitHub forgets its token too, so the GitHub row goes stale with the identities.
-      await client.invalidateQueries({ queryKey: [getIdentitiesKey] });
-      await client.invalidateQueries({ queryKey: [getGitHubLinkKey] });
-      toast.success(`${providerLabel[provider]} unlinked`);
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    // Unlinking GitHub forgets its token too, so the GitHub row goes stale with the identities.
+    refresh: [[getIdentitiesKey], [getGitHubLinkKey]],
+    done: (_, provider) => `${providerLabel[provider]} unlinked`,
   });
-};
 
 // Deletes the session server-side first; local state clears either way, since a failed delete still means leaving.
 // `to` is where the signed-out app opens, such as the invitation the person is switching accounts for.
@@ -282,17 +248,12 @@ export const useBootstrapStatus = () =>
     queryFn: async () => (await api.get<BootstrapStatus>("/api/auth/bootstrap-status")).data,
   });
 
-export const useBootstrap = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useBootstrap = () =>
+  useChange({
     mutationFn: requires("none", async (data: { instance_url: string; client_id: string; client_secret: string; app_slug: string }) =>
       (await api.post<BootstrapResponse>("/api/auth/bootstrap", data)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getBootstrapStatusKey] });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getBootstrapStatusKey]],
   });
-};
 
 // The metadata of a session that just signed in; never the token.
 interface SessionCreatedPayload {

@@ -3,7 +3,8 @@ import { toast } from "sonner";
 
 import { requires } from "@nexul/client-core/requires";
 
-import { api, errorMessage } from "@/api/client";
+import { api } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { followEach, type LiveFollower } from "@/lib/live";
 import type { CheckInput, StackCheck, StackChecks } from "@/models/StackCheck";
 
@@ -27,28 +28,20 @@ export const useCreateStackCheck = (stackId: string) => {
   });
 };
 
-export const useUpdateStackCheck = (stackId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useUpdateStackCheck = (stackId: string) =>
+  useChange({
     mutationFn: requires("stacks:write", async ({ id, patch }: { id: string; patch: CheckInput }) =>
       (await api.patch<StackCheck>(`/api/stacks/${stackId}/checks/${id}`, patch)).data,
     ),
-    onSuccess: () => client.invalidateQueries({ queryKey: [getStackChecksKey, stackId] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getStackChecksKey, stackId]],
   });
-};
 
-export const useDeleteStackCheck = (stackId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeleteStackCheck = (stackId: string) =>
+  useChange({
     mutationFn: requires("stacks:write", async (id: string) => api.delete(`/api/stacks/${stackId}/checks/${id}`)),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getStackChecksKey, stackId] });
-      toast.success("Check removed");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getStackChecksKey, stackId]],
+    done: "Check removed",
   });
-};
 
 // A frame names the stack, so only its checks refetch: an add, a change, a status flip, an episode opening or closing.
 export const stackCheckFollower: LiveFollower = followEach(

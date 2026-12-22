@@ -5,6 +5,7 @@ import { requires } from "@nexul/client-core/requires";
 import { pauseReads } from "@nexul/client-core/pausedReads";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { getHarnessProvidersKey, useListComputers } from "@/hooks/PairingHooks";
 import { useSetupActivityStore } from "@/stores/setupActivityStore";
 import { type ComputerSetup, type OptionSetting, type SetupChoices, type SetupRun } from "@/models/Pairing";
@@ -40,9 +41,8 @@ export interface RunSetupInput {
 }
 
 // Without a provider it starts setup for the chosen providers; with one it re-runs only that provider, on its picked model.
-export const useRunSetup = (computerId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRunSetup = (computerId: string) =>
+  useChange({
     mutationFn: requires("none", async ({ models, options, folder, providers, provider }: RunSetupInput) => {
       if (provider) {
         const url = `/api/pairing/computers/${computerId}/setup/providers/${encodeURIComponent(provider)}/retry`;
@@ -51,21 +51,16 @@ export const useRunSetup = (computerId: string) => {
       const body = { models, model_options: options, folder, ...(providers && providers.length > 0 ? { providers } : {}) };
       return (await api.post<SetupRun>(`/api/pairing/computers/${computerId}/setup/runs`, body)).data;
     }),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getComputerSetupKey, computerId] });
-      toast.success("Setup started");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getComputerSetupKey, computerId]],
+    done: "Setup started",
   });
-};
 
 // Ends one provider's running setup or skills turn; it settles as failed, Stopped, through the setup push.
 export const useStopSetup = (computerId: string) =>
-  useMutation({
+  useChange({
     mutationFn: requires("none", async (provider: string) => {
       await api.post(`/api/pairing/computers/${computerId}/setup/providers/${encodeURIComponent(provider)}/stop`);
     }),
-    onError: (error) => toast.error(errorMessage(error)),
   });
 
 // Removes a provider T3 Code no longer lists from the computer's setup: its confirmation and its turns.
@@ -81,17 +76,12 @@ export const useForgetSetupProvider = (computerId: string) => {
 };
 
 // One short turn on the computer's first confirmed provider rewrites Nexul's skills for every provider there.
-export const useUpdateSkills = (computerId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useUpdateSkills = (computerId: string) =>
+  useChange({
     mutationFn: requires("none", async () => (await api.post<SetupRun>(`/api/pairing/computers/${computerId}/setup/skills`)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getComputerSetupKey, computerId] });
-      toast.success("Skills update started");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getComputerSetupKey, computerId]],
+    done: "Skills update started",
   });
-};
 
 // A provider's switch, and Done on the Set up step: keeps the switches, models, options, and folder without running anything.
 export const useSaveSetupChoices = (computerId: string) => {

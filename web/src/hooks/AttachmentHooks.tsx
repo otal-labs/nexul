@@ -1,10 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
 
 import type { AttachmentTrace } from "@nexul/client-core/attachmentTrace";
 import { requires } from "@nexul/client-core/requires";
 
-import { api, errorMessage } from "@/api/client";
+import { api } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { attachmentPath, type Attachment, type AttachmentOwner } from "@/models/Attachment";
 import { csvDelimiter, parseCsv } from "@/utils/CsvUtility";
 
@@ -39,30 +39,20 @@ export const uploadAttachment = requires("docs:write", async (owner: AttachmentO
   return (await api.post<Attachment>("/api/attachments", form)).data;
 });
 
-export const useUploadAttachment = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useUploadAttachment = () =>
+  useChange({
     mutationFn: ({ owner, file }: { owner: AttachmentOwner; file: File }) => uploadAttachment(owner, file),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getAttachmentsKey] });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getAttachmentsKey]],
   });
-};
 
-export const useDeleteAttachment = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeleteAttachment = () =>
+  useChange({
     mutationFn: requires("docs:write", async (id: string) => {
       await api.delete(attachmentPath(id));
     }),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getAttachmentsKey] });
-      toast.success("Attachment deleted");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getAttachmentsKey]],
+    done: "Attachment deleted",
   });
-};
 
 // type relabels the bytes, since the server serves an SVG as text and the browser renders by the blob's type.
 const fetchBlobUrl = async (src: string, type?: string): Promise<string> => {

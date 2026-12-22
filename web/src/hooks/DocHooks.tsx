@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient }
 import { toast } from "sonner";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { patchAnythingElse, patchQuestion, type Clarification, type ClarificationAnswerInput, type ClarificationQuestion, type ClarificationRound } from "@nexul/client-core/clarification";
 import type { Conversation } from "@nexul/client-core/chat";
 import type { DocChangeRequests } from "@nexul/client-core/docChanges";
@@ -91,85 +92,51 @@ export const docChanged = (client: QueryClient, doc: Doc) => {
   );
 };
 
-export const useCreateDoc = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateDoc = () =>
+  useChange({
     mutationFn: requires("docs:write", async (input: SaveDocFormData) => (await api.post<Doc>("/api/docs", input)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDocsKey] });
-      toast.success("Doc created");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDocsKey]],
+    done: "Doc created",
   });
-};
 
 // The doc page edits through its live session; this REST save is the follow-up of a doc created with pasted files.
-export const useUpdateDoc = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useUpdateDoc = () =>
+  useChange({
     mutationFn: requires("docs:write", async ({ id, title, body }: { id: string; title: string; body: string }) =>
       (await api.put<Doc>(`/api/docs/${id}`, { title, body })).data),
-    onSuccess: async (_, vars) => {
-      await client.invalidateQueries({ queryKey: [getDocsKey] });
-      await client.invalidateQueries({ queryKey: [getDocKey, vars.id] });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (_, vars) => [[getDocsKey], [getDocKey, vars.id]],
   });
-};
 
-export const useArchiveDoc = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useArchiveDoc = () =>
+  useChange({
     mutationFn: requires("docs:write", async (id: string) => (await api.post<Doc>(`/api/docs/${id}/archive`)).data),
-    onSuccess: async (_, id) => {
-      await client.invalidateQueries({ queryKey: [getDocsKey] });
-      await client.invalidateQueries({ queryKey: [getDocKey, id] });
-      toast.success("Doc archived");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (_, id) => [[getDocsKey], [getDocKey, id]],
+    done: "Doc archived",
   });
-};
 
-export const useRestoreDoc = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRestoreDoc = () =>
+  useChange({
     mutationFn: requires("docs:write", async (id: string) => (await api.post<Doc>(`/api/docs/${id}/restore`)).data),
-    onSuccess: async (_, id) => {
-      await client.invalidateQueries({ queryKey: [getDocsKey] });
-      await client.invalidateQueries({ queryKey: [getDocKey, id] });
-      toast.success("Doc restored");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (_, id) => [[getDocsKey], [getDocKey, id]],
+    done: "Doc restored",
   });
-};
 
-export const useSetDocLocked = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useSetDocLocked = () =>
+  useChange({
     mutationFn: requires("docs:lock", async ({ id, locked }: { id: string; locked: boolean }) =>
       (await api.post<Doc>(`/api/docs/${id}/${locked ? "lock" : "unlock"}`)).data),
-    onSuccess: async (_, { id, locked }) => {
-      await client.invalidateQueries({ queryKey: [getDocsKey] });
-      await client.invalidateQueries({ queryKey: [getDocKey, id] });
-      toast.success(locked ? "Doc locked" : "Doc unlocked");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (_, { id }) => [[getDocsKey], [getDocKey, id]],
+    done: (_, { locked }) => locked ? "Doc locked" : "Doc unlocked",
   });
-};
 
 // projectId "" duplicates the doc in its own project.
-export const useCloneDoc = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCloneDoc = () =>
+  useChange({
     mutationFn: requires("docs:clone", async ({ id, projectId }: { id: string; projectId: string }) =>
       (await api.post<Doc>(`/api/docs/${id}/clone`, { project_id: projectId })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDocsKey] });
-      toast.success("Doc cloned");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDocsKey]],
+    done: "Doc cloned",
   });
-};
 
 export const useFetchDocWatchers = (docId: string) =>
   useQuery({

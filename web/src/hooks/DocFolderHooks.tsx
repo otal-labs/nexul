@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { getDocKey, getDocsKey } from "@/hooks/DocHooks";
 import type { Doc } from "@/models/Doc";
 import { useConfirmationDialog } from "@/hooks/useConfirmationDialog";
@@ -37,61 +38,40 @@ export const useDocFolderNames = (projectId: string) => {
   return (folderId: string) => (folders && folderPath(folders, folderId)) || fallback;
 };
 
-export const useCreateDocFolder = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateDocFolder = () =>
+  useChange({
     mutationFn: requires("docs:write", async (input: { projectId: string; parentId?: string | undefined; name: string }) =>
       (await api.post<DocFolder>("/api/docs/folders", { project_id: input.projectId, parent_id: input.parentId ?? "", name: input.name })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDocFoldersKey] });
-      toast.success("Folder created");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDocFoldersKey]],
+    done: "Folder created",
   });
-};
 
-export const useRenameDocFolder = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRenameDocFolder = () =>
+  useChange({
     mutationFn: requires("docs:write", async (input: { id: string; name: string }) =>
       (await api.put<DocFolder>(`/api/docs/folders/${input.id}`, { name: input.name })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDocFoldersKey] });
-      toast.success("Folder renamed");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDocFoldersKey]],
+    done: "Folder renamed",
   });
-};
 
 // An empty parentId puts the folder at the top level; everything inside it moves with it.
-export const useMoveDocFolder = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useMoveDocFolder = () =>
+  useChange({
     mutationFn: requires("docs:write", async (input: { id: string; parentId: string }) =>
       (await api.post<DocFolder>(`/api/docs/folders/${input.id}/move`, { parent_id: input.parentId })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDocFoldersKey] });
-      toast.success("Folder moved");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDocFoldersKey]],
+    done: "Folder moved",
   });
-};
 
 // The folder goes with every folder inside it; their docs move to its parent, or the default folder; none is deleted.
-export const useDeleteDocFolder = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeleteDocFolder = () =>
+  useChange({
     mutationFn: requires("docs:write", async (id: string) => {
       await api.delete(`/api/docs/folders/${id}`);
     }),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getDocFoldersKey] });
-      await client.invalidateQueries({ queryKey: [getDocsKey] });
-      toast.success("Folder deleted");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getDocFoldersKey], [getDocsKey]],
+    done: "Folder deleted",
   });
-};
 
 // Publishing replaces the site's address only when it wasn't public; unpublishing answers 404 at once.
 export const usePublishDocFolder = () => {
@@ -122,20 +102,13 @@ export const useSetDocFolderReview = () => {
   });
 };
 
-export const useMoveDoc = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useMoveDoc = () =>
+  useChange({
     mutationFn: requires("docs:write", async (input: { id: string; folderId: string }) =>
       (await api.post<Doc>(`/api/docs/${input.id}/move`, { folder_id: input.folderId })).data),
-    onSuccess: async (_, { id }) => {
-      await client.invalidateQueries({ queryKey: [getDocsKey] });
-      await client.invalidateQueries({ queryKey: [getDocKey, id] });
-      await client.invalidateQueries({ queryKey: [getDocFoldersKey] });
-      toast.success("Doc moved");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (_, { id }) => [[getDocsKey], [getDocKey, id], [getDocFoldersKey]],
+    done: "Doc moved",
   });
-};
 
 // Moving a doc into a published folder publishes it, so the move asks first and names the doc's public address.
 export const useMoveDocAsking = () => {

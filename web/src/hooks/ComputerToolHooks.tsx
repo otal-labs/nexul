@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { CommandRow } from "@/components/pairing/CommandRow";
 import { SudoPasswordForm } from "@/components/settings/SudoPasswordForm";
 import { computersQuery, getComputersKey } from "@/hooks/PairingHooks";
@@ -90,13 +91,10 @@ export const useInstallTool = (computerId: string) => {
 export const useSetGitIdentity = (computer: Computer) => {
   const client = useQueryClient();
   const { open: confirm } = useConfirmationDialog();
-  const set = useMutation({
+  const set = useChange({
     mutationFn: requires("none", async () => (await api.post<GitIdentity>(`/api/pairing/computers/${computer.id}/git-identity`)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getComputersKey] });
-      toast.success(`Git identity set on ${computer.name}`);
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getComputersKey]],
+    done: `Git identity set on ${computer.name}`,
   });
   const ask = async () => {
     const identity = await client

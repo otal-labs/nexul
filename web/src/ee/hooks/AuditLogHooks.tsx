@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import type { AuditSettings, AuditSettingsPatch, AuditStreamTest } from "@/ee/models/AuditLog";
 import type { LiveFollower } from "@/lib/live";
 
@@ -48,11 +49,10 @@ export const useRemoveAuditSettings = () => {
 
 // Sends one signed sample to the form's destination; the receiver's answer shows under the field, nothing is saved.
 export const useTestAuditStream = () =>
-  useMutation({
+  useChange({
     mutationFn: requires("instance:write", async (patch: Pick<AuditSettingsPatch, "stream_url" | "stream_secret">) =>
       (await api.post<AuditStreamTest>("/api/instance/audit/stream/test", patch)).data,
     ),
-    onError: (error) => toast.error(errorMessage(error)),
   });
 
 export const useRetryAuditStream = () => {

@@ -7,6 +7,7 @@ import { hasPermission, projectPermissions, type MyWorkspaceInfo } from "@nexul/
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { replaceWorkspaceSlug, type Workspace, type WorkspaceArchiveFrame, type WorkspaceUpdate } from "@/models/Workspace";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { Live, LiveFollower } from "@/lib/live";
@@ -64,17 +65,12 @@ export const useHasPermission = (value: string): boolean => {
 };
 
 // No success toast: the owner wizard batches this with other finish-step mutations and shows its own confirmation.
-export const useRenameWorkspace = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRenameWorkspace = () =>
+  useChange({
     mutationFn: requires("workspaces:write", async ({ id, ...body }: { id: string; name: string; slug?: string }) =>
       (await api.patch<Workspace>(`/api/workspaces/${id}`, body)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getWorkspacesKey] });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getWorkspacesKey]],
   });
-};
 
 // Applies a workspace's new name and slug everywhere at once: the list the switchers read, the selection, and the
 // address bar when it sits inside that workspace, so nobody lands on a page the old slug no longer names.
@@ -111,33 +107,23 @@ export const useUpdateWorkspace = () => {
 };
 
 // Gated server-side on workspaces:write in that workspace; the list read stays open to every member since chips need it.
-export const useUpdateMentionChipTemplate = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useUpdateMentionChipTemplate = () =>
+  useChange({
     mutationFn: requires("workspaces:write", async (payload: { id: string; template: string }) =>
       (
         await api.patch<Workspace>(`/api/workspaces/${payload.id}/mention-chip-template`, {
           mention_chip_template: payload.template,
         })
       ).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getWorkspacesKey] });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getWorkspacesKey]],
   });
-};
 
-export const useCreateWorkspace = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateWorkspace = () =>
+  useChange({
     mutationFn: requires("workspaces:create", async (name: string) => (await api.post<Workspace>("/api/workspaces", { name })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getWorkspacesKey] });
-      toast.success("Workspace created");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getWorkspacesKey]],
+    done: "Workspace created",
   });
-};
 
 export const getArchivedWorkspacesKey = "getArchivedWorkspaces";
 

@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
 
 import { requires } from "@nexul/client-core/requires";
 
-import { api, errorMessage } from "@/api/client";
+import { api } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import type { LiveFollower } from "@/lib/live";
 import type { TicketView, TicketViewFilter } from "@nexul/client-core/ticketViews";
 
@@ -23,17 +23,12 @@ interface CreateTicketView {
   filter: TicketViewFilter;
 }
 
-export const useCreateTicketView = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateTicketView = () =>
+  useChange({
     mutationFn: requires("tickets:read", async (view: CreateTicketView) => (await api.post<TicketView>("/api/ticket-views", view)).data),
-    onSuccess: async (view) => {
-      await client.invalidateQueries({ queryKey: [getTicketViewsKey, view.project_id] });
-      toast.success(`Saved view "${view.name}"`);
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (view) => [[getTicketViewsKey, view.project_id]],
+    done: (view) => `Saved view "${view.name}"`,
   });
-};
 
 interface UpdateTicketView {
   id: string;
@@ -42,26 +37,18 @@ interface UpdateTicketView {
   filter?: TicketViewFilter;
 }
 
-export const useUpdateTicketView = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useUpdateTicketView = () =>
+  useChange({
     mutationFn: requires("none", async ({ id, ...patch }: UpdateTicketView) => (await api.patch<TicketView>(`/api/ticket-views/${id}`, patch)).data),
-    onSuccess: (view) => client.invalidateQueries({ queryKey: [getTicketViewsKey, view.project_id] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (view) => [[getTicketViewsKey, view.project_id]],
   });
-};
 
-export const useDeleteTicketView = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeleteTicketView = () =>
+  useChange({
     mutationFn: requires("none", async (view: TicketView) => api.delete(`/api/ticket-views/${view.id}`)),
-    onSuccess: async (_, view) => {
-      await client.invalidateQueries({ queryKey: [getTicketViewsKey, view.project_id] });
-      toast.success(`Deleted view "${view.name}"`);
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: (_, view) => [[getTicketViewsKey, view.project_id]],
+    done: (_, view) => `Deleted view "${view.name}"`,
   });
-};
 
 export const ticketViewFollower: LiveFollower = {
   "ticket_view.changed": ({ project_id }: { project_id: string }, { client }) =>

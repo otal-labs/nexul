@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { requires } from "@nexul/client-core/requires";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { createPasskey, getPasskey, passkeyCancelled } from "@/lib/passkeys";
 import { useSessionStore } from "@/stores/sessionStore";
 import { takeSignInReturn } from "@/stores/signInReturnStore";
@@ -44,27 +45,19 @@ export const useAddPasskey = () => {
   });
 };
 
-export const useRenamePasskey = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useRenamePasskey = () =>
+  useChange({
     mutationFn: requires("none", async ({ id, name }: { id: string; name: string }) =>
       api.patch(`/api/auth/passkeys/${encodeURIComponent(id)}`, { name })),
-    onSuccess: () => client.invalidateQueries({ queryKey: [getPasskeysKey] }),
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getPasskeysKey]],
   });
-};
 
-export const useDeletePasskey = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeletePasskey = () =>
+  useChange({
     mutationFn: requires("none", async (passkey: Passkey) => api.delete(`/api/auth/passkeys/${encodeURIComponent(passkey.id)}`)),
-    onSuccess: async (_, passkey) => {
-      await client.invalidateQueries({ queryKey: [getPasskeysKey] });
-      toast.success(`${passkey.name} removed`);
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getPasskeysKey]],
+    done: (_, passkey) => `${passkey.name} removed`,
   });
-};
 
 const startPasskeySignIn = requires("none", async () =>
   (await api.post<PasskeyCeremony<PublicKeyCredentialRequestOptionsJSON>>("/api/auth/passkeys/login/start")).data);

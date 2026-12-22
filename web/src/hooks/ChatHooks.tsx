@@ -8,6 +8,7 @@ import { requires } from "@nexul/client-core/requires";
 import { pauseReads } from "@nexul/client-core/pausedReads";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { getMeKey } from "@/hooks/AuthHooks";
 import { useAgentStreamStore } from "@/stores/agentStreamStore";
 import { useVoiceCallStore } from "@/stores/voiceCallStore";
@@ -150,19 +151,14 @@ export const useDeleteChannel = () => {
   });
 };
 
-export const useCreateDM = (workspaceId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateDM = (workspaceId: string) =>
+  useChange({
     mutationFn: requires("chat:write", async (participantIds: string[]) =>
       (await api.post<Conversation>("/api/chat/dms", { workspace_id: workspaceId, participant_ids: participantIds }))
         .data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getChatConversationsKey, workspaceId] });
-      toast.success("Direct message started");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getChatConversationsKey, workspaceId]],
+    done: "Direct message started",
   });
-};
 
 // Wraps the idempotent get-or-create endpoint as a query, not a mutation, so no create-on-mount effect (F5).
 export const useFetchOrCreateTicketThread = (workspaceId: string, ticketId: string | undefined, enabled: boolean) =>
@@ -183,17 +179,12 @@ export const useTicketThreadMessages = (workspaceId: string, ticketId: string | 
 
 // The doc thread's Thread button navigates to the chat page (ADR 0093) rather than rendering inline like a ticket's,
 // so this is a mutation triggered by the click, not a query loaded on mount.
-export const useGetOrCreateDocThread = (workspaceId: string) => {
-  const client = useQueryClient();
-  return useMutation({
+export const useGetOrCreateDocThread = (workspaceId: string) =>
+  useChange({
     mutationFn: requires("docs:thread", async (docId: string) =>
       (await api.post<Conversation>(`/api/chat/docs/${docId}/thread`, { workspace_id: workspaceId })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getChatConversationsKey, workspaceId] });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getChatConversationsKey, workspaceId]],
   });
-};
 
 // Mutation results and push frames land straight in the cache; refetching the list after every message lagged and flickered.
 export const upsertCachedMessage = (client: QueryClient, message: Message) =>
@@ -286,9 +277,8 @@ export const useMarkChatRead = () => {
 
 // The stream bubble clears when the real chat.message.created frame arrives, not on this call's success.
 export const useInterruptAgentTurn = (conversationId: string) =>
-  useMutation({
+  useChange({
     mutationFn: requires("none", async () => api.post(`/api/agent/conversations/${conversationId}/interrupt`)),
-    onError: (error) => toast.error(errorMessage(error)),
   });
 
 // The queued line leaves at once; the turn under way replies to the message, and the steered turn ends without a reply.
@@ -301,8 +291,7 @@ export const useSteerAgentTurn = (conversationId: string) =>
 
 // The answer is posted as the caller's message by the server and hands the turn its reply; the thread updates live.
 export const useAnswerAgentQuestion = (conversationId: string) =>
-  useMutation({
+  useChange({
     mutationFn: requires("none", async ({ requestId, answers }: { requestId: string; answers: QuestionAnswers }) =>
       api.post(`/api/agent/conversations/${conversationId}/answer`, { request_id: requestId, answers })),
-    onError: (error) => toast.error(errorMessage(error)),
   });

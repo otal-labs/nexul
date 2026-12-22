@@ -5,6 +5,7 @@ import { requires } from "@nexul/client-core/requires";
 import { isTrailActive } from "@nexul/client-core/trail";
 
 import { api, errorMessage } from "@/api/client";
+import { useChange } from "@/hooks/useChange";
 import { getHistoryKey } from "@/hooks/HistoryHooks";
 import { useFetchWorkspaces } from "@/hooks/WorkspaceHooks";
 import type { InterviewAnswer, SaveInterviewAnswerInput } from "@/models/InterviewAnswer";
@@ -44,17 +45,12 @@ export const useFetchMemory = (id: string | undefined) =>
     enabled: !!id,
   });
 
-export const useCreateMemory = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCreateMemory = () =>
+  useChange({
     mutationFn: requires("memories:write", async (input: CreateMemoryFormData) => (await api.post<Memory>("/api/memories", input)).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getMemoriesKey] });
-      toast.success("Memory created");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getMemoriesKey]],
+    done: "Memory created",
   });
-};
 
 interface UpdateMemoryInput {
   id: string;
@@ -123,35 +119,25 @@ export const useSetMemoryFlag = (flag: "always_included" | "footer") => {
   });
 };
 
-export const useDeleteMemory = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useDeleteMemory = () =>
+  useChange({
     mutationFn: requires("memories:delete", async (id: string) => {
       await api.delete(`/api/memories/${id}`);
     }),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getMemoriesKey] });
-      toast.success("Memory deleted");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getMemoriesKey]],
+    done: "Memory deleted",
   });
-};
 
 export const memoryHistoryUrl = (memoryId: string) => `/api/memories/${memoryId}/history`;
 export const memoryVersionUrl = (memoryId: string, version: number) => `/api/memories/${memoryId}/versions/${version}`;
 
-export const useCloneMemory = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useCloneMemory = () =>
+  useChange({
     mutationFn: requires("memories:clone", async ({ id, projectId }: { id: string; projectId: string }) =>
       (await api.post<Memory>(`/api/memories/${id}/clone`, { project_id: projectId })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getMemoriesKey] });
-      toast.success("Memory cloned");
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getMemoriesKey]],
+    done: "Memory cloned",
   });
-};
 
 export const useFetchInterviewTemplate = (workspaceId: string) =>
   useQuery({
@@ -170,17 +156,12 @@ export const useFetchProjectInterviewTemplate = (projectId: string) =>
       (await api.get<InterviewTemplate>("/api/memories/interview-template", { params: { project_id: projectId } })).data,
   });
 
-export const useSaveInterviewTemplate = () => {
-  const client = useQueryClient();
-  return useMutation({
+export const useSaveInterviewTemplate = () =>
+  useChange({
     mutationFn: requires("memories:template", async ({ workspaceId, body }: { workspaceId: string; body: string }) =>
       (await api.put<InterviewTemplate>("/api/memories/interview-template", { workspace_id: workspaceId, body })).data),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [getInterviewTemplateKey] });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
+    refresh: [[getInterviewTemplateKey]],
   });
-};
 
 export const useFetchInterviewAnswers = (projectId: string) =>
   useQuery({
