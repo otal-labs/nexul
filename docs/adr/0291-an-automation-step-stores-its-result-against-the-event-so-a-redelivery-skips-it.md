@@ -42,6 +42,11 @@ without calling `fn`.
   holds the next event until the handler has ended. Only ending its thread stops code that ignores this, so after 5
   seconds the host's worker exits and the supervisor starts a new one. Otherwise a run shown as failed went on to do
   its work, and a person who ran it by hand did that work twice.
+- **A thrown error settles its event.** A handler that throws, a step out of retries included, is a failed run with the
+  error, and the event is not delivered again; only a run whose connection died without a report is. Delivering it
+  again let a handler that writes something and then throws wake itself with its own write, over and over, and whether
+  an event was tried again or passed over hung on what arrived behind it. A call that may fail in passing takes
+  `retries`.
 - **A new connection waits for the one it replaces.** The event goes to the new connection only after the old one
   has stored the frame it was handling and recorded its run. Otherwise a step saved a moment later is missing from the
   steps handed over and runs again, and a run that had just finished is delivered a second time. A finished run and
