@@ -7,7 +7,7 @@ still had active connections.
 Decision: `service.deleted` carries the stack's machine, slug, strategy and whether it is managed, and the runner domain
 consumes it. For a managed stack it sends the machine's runner a `stack_teardown` frame: `docker compose -p <slug> down
 --remove-orphans` for a compose stack, `docker rm -f <slug>` for a run stack. The compose call names only the project, so it
-needs neither the checkout nor the compose file; Docker finds the project's containers by label. Volumes, networks and the
+needs neither the checkout nor the compose file; Docker finds the project's containers by label. Volumes and the
 checkout stay. The result frame is logged, and a failure is not retried because the stack record that would carry the retry
 is gone.
 
@@ -15,6 +15,9 @@ is gone.
   repository and nothing Nexul created; removing it would delete someone else's workload on the strength of a button
   labelled for Nexul's own. The confirm says so. Attaching a repository makes the stack managed, and deleting it then
   removes its containers.
+- **A compose project's networks go too.** Compose removes them itself, except one a gateway is still on, and Docker has
+  some thirty networks to give: a machine whose branch copies came and went could start no new stack in the end. The
+  runner takes the gateways off such a network and removes it. One that a container of another stack is on stays.
 - **What an unfinished swap left goes too.** A runner killed during a swap leaves `<slug>-next` or `<slug>-old`, which would
   run on with the stack's environment. The teardown of a run stack removes them when their label says that they are the
   stack's (ADR 0206), so a stack of that name keeps its container.

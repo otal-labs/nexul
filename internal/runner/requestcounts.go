@@ -21,6 +21,7 @@ const (
 	metricsFetchWait     = 10 * time.Second
 	metricsMaxBytes      = 8 << 20
 	gatewayImageRepo     = "traefik"
+	tunnelImageRepo      = "cloudflared"
 	psGatewaysFormat     = "{{.ID}} {{.Image}}"
 	inspectAddressesFmt  = `{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}`
 )
@@ -200,12 +201,17 @@ func (c *Client) gatewayContainers(ctx context.Context) ([]string, error) {
 		if !ok {
 			continue
 		}
-		repo, _, _ := strings.Cut(image[strings.LastIndex(image, "/")+1:], ":")
-		if repo == gatewayImageRepo {
+		if imageName(image) == gatewayImageRepo {
 			ids = append(ids, id)
 		}
 	}
 	return ids, nil
+}
+
+// imageName is an image's own name, without its registry, path and tag.
+func imageName(image string) string {
+	name, _, _ := strings.Cut(image[strings.LastIndex(image, "/")+1:], ":")
+	return name
 }
 
 // fetchGatewayMetrics reads the metrics page on the first of the container's addresses that answers.
