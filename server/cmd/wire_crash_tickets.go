@@ -25,6 +25,7 @@ type crashTicketDesk struct {
 	types    *storage.TicketTypesRepo
 	projects *storage.ProjectsRepo
 	users    *storage.UsersRepo
+	merges   *storage.TicketsRepo
 	// quiet files a ticket no auto play starts on, for a finding whose readers decide what to run.
 	quiet bool
 }
@@ -60,8 +61,16 @@ func createOwned(ctx context.Context, svc *tickets.Service, projectID, title, bo
 	return svc.Create(ctx, projectID, title, body, "", "", opt)
 }
 
-// Open treats a ticket in a done column, or in the legacy done or closed status, as finished.
+// Open treats a ticket in a done column, or in the legacy done or closed status, as finished, and one merged into another
+// as open while that one is: a campaign goes on naming the ticket it filed.
 func (d crashTicketDesk) Open(ctx context.Context, ticketID string) (bool, error) {
+	m, err := d.merges.GetMerge(ctx, ticketID)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		return false, err
+	}
+	if err == nil && m.State == tickets.MergeMerged {
+		return d.Open(ctx, m.IntoID)
+	}
 	t, err := d.tickets.Get(ctx, ticketID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return false, nil
