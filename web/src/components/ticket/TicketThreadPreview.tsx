@@ -37,7 +37,7 @@ export const TicketThreadPreview = ({ workspaceId, ticketId, threadPath }: Ticke
           <h2 id={headingId} className={microheaderClass}>
             Thread
           </h2>
-          <Link to={threadPath} className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+          <Link to={threadPath} className="hit-area text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
             Open thread
           </Link>
         </div>

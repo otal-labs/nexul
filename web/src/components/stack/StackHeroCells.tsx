@@ -50,7 +50,7 @@ export const StackHostnamesCell = ({ hostnames }: { hostnames: string[] }) => {
   return (
     <HeroCell label="Hostnames">
       {!first && <p className="text-sm text-muted-foreground">{readsDns ? "None" : "Not visible to you"}</p>}
-      {first && <HostLink hostname={first} />}
+      {first && <HostLink hostname={first} className="hit-area" />}
       {more.length > 0 && (
         <Popover>
           <PopoverTrigger className="rounded-sm font-mono text-xs text-muted-foreground hover:text-foreground hover:underline hover:underline-offset-2">
