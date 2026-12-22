@@ -16,7 +16,10 @@ WHERE id = ?;
 DELETE FROM stack_jobs WHERE id = ?;
 
 -- name: DueStackJobs :many
-SELECT * FROM stack_jobs WHERE enabled = 1 AND next_run_at <= ? ORDER BY next_run_at, id;
+SELECT sqlc.embed(j), EXISTS (
+    SELECT 1 FROM stacks s JOIN projects p ON p.id = s.project_id JOIN workspaces w ON w.id = p.workspace_id
+    WHERE s.id = j.stack_id AND w.archived_at IS NOT NULL) AS workspace_archived
+FROM stack_jobs j WHERE j.enabled = 1 AND j.next_run_at <= ? ORDER BY j.next_run_at, j.id;
 
 -- name: NextStackJobDue :one
 SELECT MIN(next_run_at) FROM stack_jobs WHERE enabled = 1 AND next_run_at > ?;

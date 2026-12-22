@@ -122,7 +122,9 @@ func (r *StackJobsRepo) DueJobs(ctx context.Context, now time.Time) ([]*deploy.S
 	}
 	out := make([]*deploy.StackJob, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, toStackJob(row))
+		j := toStackJob(row.StackJob)
+		j.WorkspaceArchived = row.WorkspaceArchived
+		out = append(out, j)
 	}
 	return out, nil
 }

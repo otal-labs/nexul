@@ -30,7 +30,7 @@ A run fails when the command exits with anything but 0, and when it couldn't sta
 - A job due while its last run is still going waits for its next time.
 - A job whose time passed while the server restarted or the machine's runner was away still runs, up to 15 minutes late; after that it is listed once as missed.
 - When clocks go back, a job for every hour (`*` in the hour field) runs in both showings of the repeated hour, and any other job only in the first. When clocks go forward, a time inside the skipped hour does not run that day.
-- After you move a stack to another machine, its jobs wait, and the card says so, until it has deployed there. A [sleeping branch copy](/docs/guide/branch-deploys/#let-idle-copies-sleep) skips its times.
+- After you move a stack to another machine, its jobs wait, and the card says so, until it has deployed there. A [sleeping branch copy](/docs/guide/branch-deploys/#let-idle-copies-sleep) skips its times, and so does every job in an [archived workspace](/docs/guide/projects-and-repositories/#archive-a-workspace).
 - Removing a job keeps its runs until they are 30 days old. Deleting the stack removes both and stops what is running.
 
 Agents read `jobs` on `stack_get`, their runs with `job_runs` (and one run's output with its `run_id`), and add or change a job with `job` on `stack_update`, or remove one with `remove_job_id`. A run ending publishes `stack.job_succeeded` or `stack.job_failed`.

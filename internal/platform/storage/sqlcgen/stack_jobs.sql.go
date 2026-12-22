@@ -102,30 +102,39 @@ func (q *Queries) DropOldStackJobOutput(ctx context.Context, arg DropOldStackJob
 }
 
 const dueStackJobs = `-- name: DueStackJobs :many
-SELECT id, stack_id, name, cron, timezone, service, command, enabled, next_run_at, created_at, updated_at FROM stack_jobs WHERE enabled = 1 AND next_run_at <= ? ORDER BY next_run_at, id
+SELECT j.id, j.stack_id, j.name, j.cron, j.timezone, j.service, j.command, j.enabled, j.next_run_at, j.created_at, j.updated_at, EXISTS (
+    SELECT 1 FROM stacks s JOIN projects p ON p.id = s.project_id JOIN workspaces w ON w.id = p.workspace_id
+    WHERE s.id = j.stack_id AND w.archived_at IS NOT NULL) AS workspace_archived
+FROM stack_jobs j WHERE j.enabled = 1 AND j.next_run_at <= ? ORDER BY j.next_run_at, j.id
 `
 
-func (q *Queries) DueStackJobs(ctx context.Context, nextRunAt sql.NullInt64) ([]StackJob, error) {
+type DueStackJobsRow struct {
+	StackJob          StackJob
+	WorkspaceArchived bool
+}
+
+func (q *Queries) DueStackJobs(ctx context.Context, nextRunAt sql.NullInt64) ([]DueStackJobsRow, error) {
 	rows, err := q.db.QueryContext(ctx, dueStackJobs, nextRunAt)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []StackJob
+	var items []DueStackJobsRow
 	for rows.Next() {
-		var i StackJob
+		var i DueStackJobsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.StackID,
-			&i.Name,
-			&i.Cron,
-			&i.Timezone,
-			&i.Service,
-			&i.Command,
-			&i.Enabled,
-			&i.NextRunAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
+			&i.StackJob.ID,
+			&i.StackJob.StackID,
+			&i.StackJob.Name,
+			&i.StackJob.Cron,
+			&i.StackJob.Timezone,
+			&i.StackJob.Service,
+			&i.StackJob.Command,
+			&i.StackJob.Enabled,
+			&i.StackJob.NextRunAt,
+			&i.StackJob.CreatedAt,
+			&i.StackJob.UpdatedAt,
+			&i.WorkspaceArchived,
 		); err != nil {
 			return nil, err
 		}
