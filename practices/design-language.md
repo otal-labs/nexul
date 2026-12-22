@@ -1140,7 +1140,8 @@ inbox rows are the inbox's own `NotificationItem`, unread first, then the latest
 `status-pulse` `info` dot, or a still `warning-mark` one while it waits for an
 answer. "Waits on you" is the board card's person (the tester while testing,
 else the developer). Each section loads in its own row shape and says it is
-empty in one `EmptyRow` sentence. `WorkspaceOverview` in
+empty in one `EmptyRow` sentence; a workspace with no project shows
+`NoProjectsState`, with New project, in their place. `WorkspaceOverview` in
 `web/src/components/home/` is the reference.
 
 Error page. The not-found and crash screen (`ErrorScreen`) is the empty state at
