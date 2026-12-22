@@ -312,8 +312,7 @@ func TestInstall_FailingStep_StopsTheRest(t *testing.T) {
 func TestInstall_ServerWritesNoCode_FailsNamingTheFile(t *testing.T) {
 	th := newTestHost(t)
 	withVersion(t, "v0.2.1")
-	th.HealthTimeout = time.Minute
-	th.HTTP = &http.Client{Transport: inMemory{release: th.release.handler(), instance: th.instance.handler()}}
+	th.answerInMemory()
 	logs := th.newUnit(kindLogs, "", th.OpenObserve.Version) // there already, so nothing is fetched over a real connection
 	require.NoError(t, os.MkdirAll(logs.Dir, 0o755))
 	require.NoError(t, th.saveUnit(logs))

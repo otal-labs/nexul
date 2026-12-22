@@ -66,11 +66,17 @@ func upgradeMachine(t *testing.T, broken bool) *machine {
 		m.running[name] = "old"
 	}
 	th.set(u.Exec+".next rehearse", "3 migrations ran on a copy in 0.4s", nil)
-	th.HealthTimeout, th.PollInterval = 3*time.Minute, time.Minute
-	th.HTTP = &http.Client{Transport: inMemory{release: th.release.handler(), instance: th.instance.handler()}}
+	th.answerInMemory()
 	th.exec.onRun = m.run
 	m.answer()
 	return m
+}
+
+// answerInMemory leaves nothing but the clock in how long a wait takes, for a test whose clock is virtual: on a real one
+// a loaded machine misses a short wait that ends in an answer.
+func (th *testHost) answerInMemory() {
+	th.HealthTimeout, th.PollInterval = 3*time.Minute, time.Minute
+	th.HTTP = &http.Client{Transport: inMemory{release: th.release.handler(), instance: th.instance.handler()}}
 }
 
 // inMemory answers a request on the spot, so nothing but the virtual clock decides how long a wait takes.
