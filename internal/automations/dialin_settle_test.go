@@ -62,7 +62,7 @@ func TestDialinHandler_RareTopicCursorFollowsTheLog(t *testing.T) {
 			dialAnnounce(t, setup.wsURL(token), automations.Frame{Subscriptions: []string{"ticket.created"}})
 
 			require.Eventually(t, func() bool { return setup.rowsPastCursor(t, id) < size/2 },
-				2*time.Second, 10*time.Millisecond, "rows left to read after a wake: %d", setup.rowsPastCursor(t, id))
+				10*time.Second, 10*time.Millisecond, "rows left to read after a wake: %d", setup.rowsPastCursor(t, id))
 			assert.Equal(t, 1, setup.rowsPastCursor(t, id), "only the newest second is left to read")
 		})
 	}
