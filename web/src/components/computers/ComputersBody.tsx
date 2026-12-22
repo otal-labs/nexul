@@ -4,6 +4,7 @@ import { useState, type MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ComputerPane } from "@/components/computers/ComputerPane";
 import { ComputersList } from "@/components/computers/ComputersList";
+import { LiveSessionsPane } from "@/components/computers/LiveSessionsPane";
 import { NoDataDisplay } from "@/components/NoDataDisplay";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { LoadingDisplay } from "@/components/LoadingDisplay";
@@ -16,7 +17,7 @@ import { useFlash } from "@/hooks/useFlash";
 import { useFetchProjectLinks, useProjectLinkSummary } from "@/hooks/PairingProjectHooks";
 import { useFetchWorkspaceProjects } from "@/hooks/ProjectHooks";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import { DEFAULTS_ID, PROJECT_TARGET_PREFIX } from "@/models/Agent";
+import { DEFAULTS_ID, PROJECT_TARGET_PREFIX, SESSIONS_ID } from "@/models/Agent";
 import { cn } from "@/lib/utils";
 
 interface ProjectRunPaneProps {
@@ -73,7 +74,7 @@ const SINGLE_PANE_PLAIN =
   "max-[919px]:[&_li:has(a[aria-current=page])]:bg-transparent! max-[919px]:[&_li:has(a[aria-current=page])>span[aria-hidden]]:hidden";
 
 interface ComputersBodyProps {
-  // The `computers` param: "" the first computer, a computer's id, "defaults", or "project:<id>".
+  // The `computers` param: "" the first computer, a computer's id, "sessions", "defaults", or "project:<id>".
   target: string;
 }
 
@@ -86,7 +87,7 @@ export const ComputersBody = ({ target }: ComputersBodyProps) => {
   const listShown = listFor === target;
   const current = target === "" ? (computers?.[0]?.id ?? "") : target;
   const isProject = current.startsWith(PROJECT_TARGET_PREFIX);
-  const isComputer = current !== "" && current !== DEFAULTS_ID && !isProject;
+  const isComputer = current !== "" && current !== DEFAULTS_ID && current !== SESSIONS_ID && !isProject;
 
   const onListClick = (e: MouseEvent) => {
     if ((e.target as HTMLElement).closest("a")) setListFor(null);
@@ -111,6 +112,7 @@ export const ComputersBody = ({ target }: ComputersBodyProps) => {
         </Button>
         <div className="space-y-6">
           {isComputer && <ComputerPane key={current} computerId={current} />}
+          {current === SESSIONS_ID && <LiveSessionsPane />}
           {current === DEFAULTS_ID && <DefaultsRunPane />}
           {isProject && <ProjectRunPane key={current} projectId={current.slice(PROJECT_TARGET_PREFIX.length)} />}
           {computers && computers.length === 0 && current === "" && <NoDataDisplay message="No computers yet. Add one to run plays on it." />}

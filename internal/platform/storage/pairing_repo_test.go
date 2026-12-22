@@ -217,6 +217,24 @@ func TestPairingRepo_CountRunning_CountsTheRunsGoingOnEachComputer(t *testing.T)
 	assert.Empty(t, none)
 }
 
+func TestPairingRepo_OwnSessions_AreTheOnesTheirPersonsRunsWentOn(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := t.Context()
+	seedPlays(t, s, "play-1")
+	for id, tr := range map[string]struct{ computer, starter string }{"mine": {"c1", "u1"}, "theirs": {"c1", "u2"}, "elsewhere": {"c2", "u1"}} {
+		require.NoError(t, s.PlayTrails.CreateTrail(ctx, &plays.Trail{
+			ID: "tr-" + id, WorkspaceID: "ws-1", PlayID: "play-1", TargetType: plays.TargetTicket, TargetID: "t-1", StarterID: tr.starter, Via: plays.ViaWeb,
+			SelectedMemoryIDs: []string{}, State: plays.TrailDone, StartedAt: time.Now(), ComputerID: tr.computer, HarnessSessionID: id,
+		}))
+	}
+
+	own, err := s.Pairing.OwnSessions(ctx, "c1", "u1", []string{"mine", "theirs", "elsewhere", "unknown"})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"mine"}, own)
+}
+
 func TestPairingRepo_ListComputers_Empty(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)

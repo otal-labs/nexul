@@ -48,6 +48,7 @@
   "computer.paired",
   "computer.presence_changed",
   "computer.removed",
+  "computer.sessions_changed",
   "computer.setup_confirmed",
   "computer.setup_finished",
   "computer.setup_turn_activity",

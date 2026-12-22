@@ -22,15 +22,17 @@ import (
 
 // fakeRepo is an in-memory pairing.Repo for use-case tests.
 type fakeRepo struct {
-	mu           sync.Mutex
-	orderShares  map[string][]OrderShare
-	computers    map[string]Computer
-	defaults     map[string]Defaults
-	projectLinks map[string]ProjectLink
-	setups       map[string][]ProviderSetup
-	turns        map[string]SetupTurn
-	outbox       []eventbus.OutboxEvent
-	toMove       []Computer
+	mu          sync.Mutex
+	orderShares map[string][]OrderShare
+	// sessionStarters is who started the play run each harness session belongs to.
+	sessionStarters map[string]string
+	computers       map[string]Computer
+	defaults        map[string]Defaults
+	projectLinks    map[string]ProjectLink
+	setups          map[string][]ProviderSetup
+	turns           map[string]SetupTurn
+	outbox          []eventbus.OutboxEvent
+	toMove          []Computer
 	// sharedWith is, per person, the computers others share with them, as the list query returns them.
 	sharedWith  map[string][]Computer
 	moveNotices map[string]time.Time
@@ -659,6 +661,12 @@ func pairAt(svc *Service, ctx context.Context, userID string, kind harness.Kind,
 
 func (f *fakeRepo) ListSharedRuns(context.Context, string, string, int) ([]SharedRun, error) {
 	return nil, nil
+}
+
+func (f *fakeRepo) OwnSessions(_ context.Context, _, userID string, sessionIDs []string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(sessionIDs), func(id string) bool { return f.sessionStarters[id] != userID }), nil
 }
 
 func (f *fakeRepo) ListOrderShares(_ context.Context, userID string) ([]OrderShare, error) {

@@ -127,6 +127,7 @@ var liveRules = map[string]liveRule{
 	pairing.TopicFactsChanged:        ownFrame,
 	pairing.TopicPairFailed:          ownFrame,
 	pairing.TopicPresenceChanged:     ownFrame,
+	pairing.TopicSessionsChanged:     ownFrame,
 	pairing.TopicShellJobChanged:     computerGrantFrame,
 	imports.TopicProgress:            ownFrame,
 	exports.TopicCompleted:           ownFrame,

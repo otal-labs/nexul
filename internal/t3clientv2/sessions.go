@@ -3,10 +3,13 @@ package t3clientv2
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/platform/logging"
@@ -38,6 +41,13 @@ type shellThread struct {
 	Status                 string            `json:"status"`
 	LatestRunStartedAt     *string           `json:"latestRunStartedAt"`
 	PendingBackgroundTasks []json.RawMessage `json:"pendingBackgroundTasks"`
+
+	Title                 string          `json:"title"`
+	ProjectID             string          `json:"projectId"`
+	Branch                string          `json:"branch"`
+	ProviderInstanceID    string          `json:"providerInstanceId"`
+	ActivityRunStartedAt  string          `json:"activityRunStartedAt"`
+	PendingRuntimeRequest *map[string]any `json:"pendingRuntimeRequest"`
 }
 
 func (t shellThread) update() harness.SessionUpdate {
@@ -47,6 +57,13 @@ func (t shellThread) update() harness.SessionUpdate {
 	}
 	if t.ActivityRunStatus != nil {
 		u.Working = slices.Contains(workingActivity, *t.ActivityRunStatus)
+	}
+	u.Row = harness.SessionRow{
+		Title: t.Title, ProjectID: t.ProjectID, Branch: t.Branch, Asking: t.PendingRuntimeRequest != nil,
+		OwnToken: strings.HasPrefix(t.ProviderInstanceID, guestInstancePrefix),
+	}
+	if at, err := time.Parse(time.RFC3339Nano, t.ActivityRunStartedAt); err == nil {
+		u.Row.Since = at.UTC()
 	}
 	return u
 }
@@ -77,14 +94,43 @@ func (h *Harness) WatchSessions(ctx context.Context, s harness.Session, onUpdate
 	return w, nil
 }
 
+// ListSessions implements harness.SessionLister: the shell stream opens on a snapshot of every thread.
+func (h *Harness) ListSessions(ctx context.Context, s harness.Session) (out []harness.SessionUpdate, err error) {
+	c, err := h.connect(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, c.Close()) }()
+	stream, err := c.Stream(ctx, subscribeShell, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer stream.Close()
+	for {
+		values, err := stream.Next(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("read the threads of T3 Code: %w", err)
+		}
+		for _, raw := range values {
+			var item shellItem
+			if json.Unmarshal(raw, &item) == nil && item.Kind == "snapshot" {
+				return shellUpdates(item), nil
+			}
+		}
+	}
+}
+
 // readShell reports each thread's change in what Nexul follows it by, until the stream or ctx ends.
 func readShell(ctx context.Context, stream *t3rpc.Stream, log *slog.Logger, onUpdate func(harness.SessionUpdate)) {
 	last := map[string]harness.SessionUpdate{}
 	report := func(u harness.SessionUpdate) {
-		if u.SessionID == "" || last[u.SessionID] == u {
+		was, known := last[u.SessionID]
+		if u.SessionID == "" || known && was == u {
 			return
 		}
 		last[u.SessionID] = u
+		was.Row = u.Row
+		u.RowOnly = known && was == u
 		onUpdate(u)
 	}
 	for {
@@ -138,7 +184,10 @@ func (w *sessionsConn) Close() error {
 	return w.conn.Close()
 }
 
-var _ harness.SessionWatcher = (*Harness)(nil)
+var (
+	_ harness.SessionWatcher = (*Harness)(nil)
+	_ harness.SessionLister  = (*Harness)(nil)
+)
 
 // MarkerOrder implements harness.MarkerOrderer: a run's id ends with its place on its thread.
 func (h *Harness) MarkerOrder(marker string) int {

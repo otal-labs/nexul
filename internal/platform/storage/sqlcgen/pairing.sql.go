@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
 
 const clearPairingComputerTunnel = `-- name: ClearPairingComputerTunnel :execrows
@@ -587,6 +588,52 @@ func (q *Queries) ListPairingOrderShares(ctx context.Context, userID string) ([]
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPairingOwnSessions = `-- name: ListPairingOwnSessions :many
+SELECT DISTINCT harness_session_id FROM play_trails
+WHERE computer_id = ?1 AND starter_id = ?2 AND harness_session_id IN (/*SLICE:session_ids*/?)
+`
+
+type ListPairingOwnSessionsParams struct {
+	ComputerID string
+	StarterID  string
+	SessionIds []string
+}
+
+func (q *Queries) ListPairingOwnSessions(ctx context.Context, arg ListPairingOwnSessionsParams) ([]string, error) {
+	query := listPairingOwnSessions
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ComputerID)
+	queryParams = append(queryParams, arg.StarterID)
+	if len(arg.SessionIds) > 0 {
+		for _, v := range arg.SessionIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:session_ids*/?", strings.Repeat(",?", len(arg.SessionIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:session_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var harness_session_id string
+		if err := rows.Scan(&harness_session_id); err != nil {
+			return nil, err
+		}
+		items = append(items, harness_session_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

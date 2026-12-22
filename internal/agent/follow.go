@@ -61,7 +61,7 @@ func (s *Service) SetFollower(f ThreadFollower) {
 // is watching: work under way, or a turn newer than the last one a turn here saw end (ADR 0127). It never blocks the
 // harness's stream for longer than one lookup.
 func (s *Service) OnSessionUpdate(userID, computerID string, u harness.SessionUpdate) {
-	if u.SessionID == "" || userID == "" {
+	if u.SessionID == "" || userID == "" || u.RowOnly {
 		return
 	}
 	// News from a computer says it is there, for the turns a restart cut off on it.

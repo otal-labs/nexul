@@ -384,6 +384,11 @@ resets. With the computer's switch `skip_when_spent` on, a computer whose window
 over as `spent` (ADR 0400).
 _Avoid_: Quota, rate limit, credits
 
+**Live session**:
+An agent session going on now on a computer: working, waiting for its person, or with background work left running,
+started from Nexul or in T3 Code itself. Only the computer's owner sees them (ADR 0401).
+_Avoid_: Active thread, running agent
+
 **Unfinished setup**:
 A computer added but never enrolled: no name, no session, no runner. It is in no run order and no passed-over list, and
 a client lists it as `unfinished` so it can be cleared (ADR 0213).

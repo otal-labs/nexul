@@ -140,6 +140,8 @@ type computerResult struct {
 	FactsAt          *time.Time             `json:"facts_at,omitempty"`
 	Containers       []Container            `json:"containers,omitempty"`
 	ContainersError  string                 `json:"containers_error,omitempty"`
+	Sessions         []LiveSession          `json:"sessions,omitempty"`
+	SessionsError    string                 `json:"sessions_error,omitempty"`
 	ContainerLogs    *computerContainerLogs `json:"container_logs,omitempty"`
 	RunnerLogs       *computerRunnerLogs    `json:"runner_logs,omitempty"`
 	Commands         []shelljob.Job         `json:"commands,omitempty"`
@@ -180,13 +182,12 @@ func computerListTool(s *Service) mcptool.Tool {
 	return mcptool.New("computer_list", "List paired computers",
 		"Lists the computers you own in your order, each with its "+
 			"position, runs_at_once, running, chat_project_id, setup confirmation (overall, per provider, newest "+
-			"setup turn) and its MCP token's metadata, never the token. With id it adds its picked checkouts. "+
+			"setup turn) and its MCP token's metadata, never the token. With id it adds its picked checkouts and the agent sessions going on there. "+
 			"paired false means no harness session yet (pair_error says why); "+
 			"no runner means it predates the Nexul app and runs no agent work until its person moves it in the "+
 			"web app; no setup.confirmed_at needs computer_setup_run first. A computer with a runner carries facts "+
 			"only you can read. With id and docker in its facts it also lists Docker containers; "+
-			"container_logs reads a container's last lines and runner_logs the Nexul app's own (each line cut at 2000 "+
-			"characters), both needing its Nexul app connected. Computers shared with you follow, named "+
+			"container_logs and runner_logs (lines cut at 2000 characters) need its Nexul app connected. Computers shared with you follow, named "+
 			"\"<owner>'s <computer> (shared)\", with runner state and shared (owner and your permissions: "+
 			"computers:see, computers:run_agents, computers:run_commands, computers:read_logs); computers:read_logs "+
 			"adds containers and both logs, container env values hidden. Its owner shares one with "+
@@ -275,7 +276,9 @@ func listedComputer(ctx context.Context, s *Service, userID string, c Computer, 
 		return r, nil
 	}
 	if r.Paired {
-		r.T3Projects, r.T3ProjectsError = listedT3Projects(ctx, s, userID, c.ID)
+		if err := addT3Reads(ctx, s, userID, &r); err != nil {
+			return r, err
+		}
 	}
 	if r.Checkouts, err = pickedCheckouts(ctx, s, userID, c.ID); err != nil {
 		return r, err
@@ -287,6 +290,21 @@ func listedComputer(ctx context.Context, s *Service, userID string, c Computer, 
 		r.Containers, r.ContainersError = listedContainers(ctx, s, userID, c)
 	}
 	return r, nil
+}
+
+// addT3Reads adds a computer's T3 projects and live sessions, asking for the second only once it answered the first, so
+// one that is off is waited for once.
+func addT3Reads(ctx context.Context, s *Service, userID string, r *computerResult) error {
+	r.T3Projects, r.T3ProjectsError = listedT3Projects(ctx, s, userID, r.ID)
+	if r.T3ProjectsError != "" {
+		return nil
+	}
+	sessions, err := s.ComputerSessions(ctx, userID, r.ID)
+	if err != nil {
+		return err
+	}
+	r.Sessions, r.SessionsError = sessions.Sessions, sessions.Unread
+	return nil
 }
 
 // pickedCheckouts are the caller's picks on computerID across the projects they can open.

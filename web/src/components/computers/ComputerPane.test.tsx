@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { computer, pairedBefore, renderComputers, unconfirmed } from "@/test/agentComputers";
 import { asOwner } from "@/test/viewer";
+import { pairingFollower } from "@/hooks/PairingHooks";
+import { followFrame } from "@/test/followFrame";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn(), patch: vi.fn(), del: vi.fn(), errorMessage: vi.fn() }));
 
@@ -19,6 +21,7 @@ vi.mock("@/components/settings/ComputerMCPToken", () => ({ ComputerMCPToken: () 
 let setup: Record<string, unknown> = unconfirmed;
 let presence: Record<string, string> = {};
 let computers: unknown[] = [];
+let sessions: unknown[] = [];
 let extra: (url: string) => unknown = () => undefined;
 
 // Every read the page makes, with the computers as the list and the open pane both see them.
@@ -27,6 +30,7 @@ const rest = (url: string) => {
   if (own !== undefined) return own;
   if (url === "/api/pairing/computers") return { computers };
   if (url === "/api/pairing/presence") return { computers: presence };
+  if (url === "/api/pairing/sessions") return { computers: sessions };
   if (url === "/api/runners/enrollments") return [];
   if (url === "/api/pairing/defaults") return {};
   if (url === "/api/pairing/projects") return { links: [] };
@@ -62,7 +66,28 @@ describe("the computers on the Agent page", () => {
     setup = unconfirmed;
     presence = {};
     computers = [];
+    sessions = [];
     extra = () => undefined;
+  });
+
+  it("lists the sessions going on now on each computer, and says when one isn't connected", async () => {
+    serveComputers([computer(), computer({ id: "c2", name: "Desk" })]);
+    sessions = [
+      { computer_id: "c1", name: "Home", sessions: [{ id: "th-1", title: "Fix login", project: "Shop", branch: "fix-login", state: "waiting" }] },
+      { computer_id: "c2", name: "Desk", unread: "T3 Code on Desk isn't connected", sessions: [] },
+    ];
+    const { client } = renderComputers(openComputer());
+
+    const row = await screen.findByRole("link", { name: /Live sessions/ });
+    await waitFor(() => expect(row).toHaveTextContent("1 waiting for you"));
+    await userEvent.setup().click(row);
+    const home = await screen.findByRole("region", { name: "Home" });
+    expect(home).toHaveTextContent(/Fix login.*Shop.*fix-login.*Waiting for you/);
+    expect(screen.getByRole("region", { name: "Desk" })).toHaveTextContent("isn't connected");
+
+    sessions = [{ computer_id: "c1", name: "Home", sessions: [] }];
+    await act(() => followFrame(pairingFollower, "computer.sessions_changed", { computer_id: "c1", user_id: "u1" }, client));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Home" })).toHaveTextContent("Nothing going on"));
   });
 
   it("lists a computer someone shares with you under yours, by its owner's name and online state only", async () => {

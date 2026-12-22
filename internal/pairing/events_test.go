@@ -85,8 +85,12 @@ func TestComputerEvents_AreMembersOnly(t *testing.T) {
 		check(TopicPlacementChanged, p)
 	}
 	placed.svc.PublishPresence("u1", "a", "connected")
+	placed.svc.NoteSession("u1", "a", harness.SessionUpdate{SessionID: "th-1", Working: true})
 	for _, p := range placedBus.presence {
 		check(TopicPresenceChanged, p)
+	}
+	for _, p := range placedBus.sessions {
+		check(TopicSessionsChanged, p)
 	}
 
 	commands, commandsRepo, shells := newShellService(t)

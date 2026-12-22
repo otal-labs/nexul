@@ -49,6 +49,7 @@ type fakeBus struct {
 	pairFailed []PairFailedEvent
 	placements []PlacementChangedEvent
 	presence   []PresenceChangedEvent
+	sessions   []SessionsChangedEvent
 }
 
 func (b *fakeBus) Publish(_ context.Context, topic string, payload any) error {
@@ -59,6 +60,9 @@ func (b *fakeBus) Publish(_ context.Context, topic string, payload any) error {
 	}
 	if topic == TopicPlacementChanged {
 		b.placements = append(b.placements, payload.(PlacementChangedEvent))
+	}
+	if topic == TopicSessionsChanged {
+		b.sessions = append(b.sessions, payload.(SessionsChangedEvent))
 	}
 	if topic == TopicPresenceChanged {
 		b.presence = append(b.presence, payload.(PresenceChangedEvent))

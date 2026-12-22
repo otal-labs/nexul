@@ -303,6 +303,24 @@ type SessionUpdate struct {
 	Background bool
 	// Gone is a session deleted in the harness.
 	Gone bool
+	// Row is what a list of sessions shows of it.
+	Row SessionRow
+	// RowOnly is an update in which nothing but Row changed.
+	RowOnly bool
+}
+
+// SessionRow is what a list of sessions shows of one.
+type SessionRow struct {
+	Title string
+	// ProjectID is the harness's own project, and Branch the git branch it works on, "" when it names none.
+	ProjectID string
+	Branch    string
+	// Asking is a turn stopped on a question or an approval.
+	Asking bool
+	// Since is when the work under way began; zero without any.
+	Since time.Time
+	// OwnToken is a session on an instance made for one run, which may be somebody else's on a shared computer.
+	OwnToken bool
 }
 
 // MarkerOrderer is a Client that can tell which of two TurnResult.Markers of one session came later: the higher; 0 is a
@@ -315,6 +333,12 @@ type MarkerOrderer interface {
 type SessionWatcher interface {
 	// WatchSessions holds like Hold and calls onUpdate for every session as held, then for each change, until Done.
 	WatchSessions(ctx context.Context, s Session, onUpdate func(SessionUpdate)) (Conn, error)
+}
+
+// SessionLister is a Client that can also say how every session stands, for a computer nobody holds.
+type SessionLister interface {
+	// ListSessions reads every session as it stands now, and holds nothing.
+	ListSessions(ctx context.Context, s Session) ([]SessionUpdate, error)
 }
 
 // Snapshot is one cumulative reply, re-emitted per MessageID until Streaming goes false.

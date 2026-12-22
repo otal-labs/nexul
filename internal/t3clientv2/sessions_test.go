@@ -1,6 +1,7 @@
 package t3clientv2
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -49,6 +50,7 @@ func TestWatchSessions_ReportsEachThreadsNewsOnceUntilClosed(t *testing.T) {
 	for i, w := range want {
 		select {
 		case got := <-updates:
+			got.Row = harness.SessionRow{}
 			assert.Equal(t, w, got, "update %d", i)
 		case <-time.After(5 * time.Second):
 			t.Fatalf("update %d never came", i)
@@ -115,4 +117,52 @@ func TestShellUpdates_ReadsEveryKindItCarriesAndNothingElse(t *testing.T) {
 			assert.Equal(t, tt.want, shellUpdates(tt.item))
 		})
 	}
+}
+
+func TestShellThreadUpdate_RowSaysWhatAListShows(t *testing.T) {
+	t.Parallel()
+	var row shellThread
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"th-1","title":"Fix login","projectId":"pr-1","branch":"fix-login","providerInstanceId":"nexul-guest-01a2",
+		"latestRunId":"run-1","activityRunStatus":"running","activityRunStartedAt":"2026-12-22T09:30:00.000Z","status":"running","pendingRuntimeRequest":{"id":"rq-1","kind":"approval"}}`), &row))
+
+	assert.Equal(t, harness.SessionUpdate{SessionID: "th-1", Latest: "run-1", Working: true, Row: harness.SessionRow{
+		Title: "Fix login", ProjectID: "pr-1", Branch: "fix-login", Asking: true, Since: time.Date(2026, 12, 22, 9, 30, 0, 0, time.UTC), OwnToken: true,
+	}}, row.update())
+
+	var idle shellThread
+	require.NoError(t, json.Unmarshal([]byte(`{"title":"Fix login","projectId":"pr-1","branch":null,"activityRunStartedAt":null,"pendingRuntimeRequest":null,"providerInstanceId":"codex"}`), &idle))
+	assert.Equal(t, harness.SessionRow{Title: "Fix login", ProjectID: "pr-1"}, idle.update().Row)
+}
+
+func TestWatchSessions_AChangeOnlyAListShows_SaysSo(t *testing.T) {
+	t.Parallel()
+	f, h := newFake(t, 2)
+	f.ShellThreads = []any{shellRow("th-1", "run-1", nil, 4)}
+	renamed := shellRow("th-1", "run-1", nil, 4)
+	renamed["title"] = "Fix the login page"
+	updates := make(chan harness.SessionUpdate, 4)
+
+	conn, err := h.WatchSessions(t.Context(), laptop(f), func(u harness.SessionUpdate) { updates <- u })
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, conn.Close()) })
+	subID := t3rpctest.WaitFor(t, f.ShellSubscribed, "subscribeShell")
+	f.Write(t3rpctest.Chunk(subID, map[string]any{"kind": "thread.updated", "sequence": 2, "location": "active", "thread": renamed}))
+
+	assert.False(t, t3rpctest.WaitFor(t, updates, "the snapshot").RowOnly)
+	got := t3rpctest.WaitFor(t, updates, "the rename")
+	assert.True(t, got.RowOnly)
+	assert.Equal(t, "Fix the login page", got.Row.Title)
+}
+
+func TestListSessions_ReadsTheSnapshotAndHangsUp(t *testing.T) {
+	t.Parallel()
+	f, h := newFake(t, 2)
+	f.ShellThreads = []any{shellRow("th-1", "run-1", "running", 4), shellRow("th-2", nil, nil, 0)}
+
+	got, err := h.ListSessions(t.Context(), laptop(f))
+
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.True(t, got[0].Working)
+	assert.False(t, got[1].Working)
 }

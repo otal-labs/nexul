@@ -470,6 +470,7 @@ GET /api/pairing/projects/{id} legacy
 PUT /api/pairing/projects/{id} legacy
 GET /api/pairing/projects/{id}/placement tool computer_list
 GET /api/pairing/resolve legacy
+GET /api/pairing/sessions tool computer_list
 GET /api/people/{userID}/avatar legacy
 GET /api/permissions tool permission_overwrite_list
 PUT /api/permissions tool permission_overwrite_update
