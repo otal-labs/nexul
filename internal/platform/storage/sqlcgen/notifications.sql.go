@@ -208,6 +208,46 @@ func (q *Queries) ListNotificationsByIDs(ctx context.Context, ids interface{}) (
 	return items, nil
 }
 
+const listPeopleNotifiedSince = `-- name: ListPeopleNotifiedSince :many
+SELECT user_id FROM notifications WHERE created_at >= ?1 AND kind = ?2 AND subject_type = ?3 AND subject_id = ?4
+`
+
+type ListPeopleNotifiedSinceParams struct {
+	Since       int64
+	Kind        string
+	SubjectType string
+	SubjectID   string
+}
+
+// Whose notices of the kind on the subject came since, a person once for each; idx_notifications_created serves it.
+func (q *Queries) ListPeopleNotifiedSince(ctx context.Context, arg ListPeopleNotifiedSinceParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listPeopleNotifiedSince,
+		arg.Since,
+		arg.Kind,
+		arg.SubjectType,
+		arg.SubjectID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markAllNotificationsRead = `-- name: MarkAllNotificationsRead :exec
 UPDATE notifications SET read = 1, read_at = ?1
 WHERE user_id = ?2 AND read = 0 AND (?3 = '' OR workspace_id = ?3)

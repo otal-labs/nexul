@@ -538,3 +538,20 @@ func TestNotificationsRepo_AnInterviewNoticeFollowsItsProjectsAccess(t *testing.
 	}
 	assert.Equal(t, map[string]int{"project-general": 1, "p-hidden": 1}, byProject)
 }
+
+// TestNotificationsRepo_PeopleNotifiedSince_ReadsOnlyRecentNotices: it runs as an outage ends, over everyone's inboxes.
+func TestNotificationsRepo_PeopleNotifiedSince_ReadsOnlyRecentNotices(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	_, err := s.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 49)
+		INSERT INTO users (id, login, created_at, updated_at) SELECT 'u-' || i, 'u-' || i, 1, 1 FROM n;
+		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+		INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, created_at)
+		SELECT 'n-' || i, 'u-' || (i % 50), 'ws', 'stack.on_call_paged', 'stack', 'st-1', '', 0, i FROM n; ANALYZE`)
+	require.NoError(t, err)
+	people, err := s.Notifications.PeopleNotifiedSince(t.Context(), workspace.KindOnCallPaged, workspace.SubjectStack, "st-1", time.Unix(4999, 0))
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"u-49", "u-0"}, people)
+	assert.Contains(t, queryPlan(t, s.db, `SELECT user_id FROM notifications WHERE created_at >= ? AND kind = ? AND subject_type = ? AND subject_id = ?`, 4999, "stack.on_call_paged", "stack", "st-1"),
+		"SEARCH notifications USING INDEX idx_notifications_created (created_at>?)")
+}

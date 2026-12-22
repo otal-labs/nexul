@@ -272,6 +272,25 @@ func TestHandleOnCallPaged(t *testing.T) {
 	})
 }
 
+// TestHandleOnCallOver_TellsEveryoneTheOutagePaged: the week changed hands while the stack was down, and the first person's
+// notice would go on saying it is. A page of an earlier outage is no news now.
+func TestHandleOnCallOver_TellsEveryoneTheOutagePaged(t *testing.T) {
+	repo := newFakeNotifRepo()
+	s := newStackNotifService(repo, &fakeAccessChecker{}, &fakeStackUnwatchers{})
+	for i, user := range []string{"alice", "bob"} {
+		page := map[string]any{"workspace_id": "ws-1", "project_id": "p-1", "stack_id": "st-1", "stack_name": "acme-web", "user_id": user, "services": []string{"api"}, "page": i + 1}
+		require.NoError(t, HandleOnCallPaged(t.Context(), s, notifEvFor(t, "stack.on_call_paged", page)))
+	}
+	began := repo.notifsFor("alice")[0].CreatedAt
+	repo.create(t, &Notification{ID: "old", UserID: "carol", WorkspaceID: "ws-1", Kind: KindOnCallPaged, SubjectType: SubjectStack, SubjectID: "st-1", CreatedAt: began.AddDate(0, 0, -7)})
+	over := map[string]any{"workspace_id": "ws-1", "project_id": "p-1", "stack_id": "st-1", "stack_name": "acme-web", "user_id": "bob", "service": "api", "since": began}
+	require.NoError(t, HandleOnCallOver(t.Context(), s, notifEvFor(t, "stack.on_call_over", over)))
+	for user, kind := range map[string]Kind{"alice": KindOnCallOver, "bob": KindOnCallOver, "carol": KindOnCallPaged} {
+		require.Len(t, repo.notifsFor(user), 1, user)
+		assert.Equal(t, kind, repo.notifsFor(user)[0].Kind, user)
+	}
+}
+
 func TestHandleOnCallOver_ClosesThePageInPlaceOnce(t *testing.T) {
 	repo := newFakeNotifRepo()
 	s := newStackNotifService(repo, &fakeAccessChecker{}, &fakeStackUnwatchers{})

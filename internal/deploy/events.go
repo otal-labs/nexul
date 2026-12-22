@@ -330,13 +330,14 @@ type OnCallPagedEvent struct {
 
 // OnCallOverEvent is the stack.on_call_over payload.
 type OnCallOverEvent struct {
-	WorkspaceID string `json:"workspace_id" jsonschema:"The workspace of the stack's project."`
-	ProjectID   string `json:"project_id" jsonschema:"The stack's project."`
-	StackID     string `json:"stack_id" jsonschema:"The stack that is back."`
-	StackName   string `json:"stack_name" jsonschema:"The stack's name."`
-	UserID      string `json:"user_id" jsonschema:"Who was paged last."`
-	Service     string `json:"service" jsonschema:"The service that came back last."`
-	Removed     bool   `json:"removed,omitempty" jsonschema:"True when a deploy took that service out of the stack instead."`
+	WorkspaceID string    `json:"workspace_id" jsonschema:"The workspace of the stack's project."`
+	ProjectID   string    `json:"project_id" jsonschema:"The stack's project."`
+	StackID     string    `json:"stack_id" jsonschema:"The stack that is back."`
+	StackName   string    `json:"stack_name" jsonschema:"The stack's name."`
+	UserID      string    `json:"user_id" jsonschema:"Who was paged last."`
+	Service     string    `json:"service" jsonschema:"The service that came back last."`
+	Removed     bool      `json:"removed,omitempty" jsonschema:"True when a deploy took that service out of the stack instead."`
+	Since       time.Time `json:"since" jsonschema:"When the outage that ended began; everyone paged since hears it is over."`
 }
 
 // OnCallAssignedEvent is the stack.on_call_assigned payload.

@@ -82,6 +82,20 @@ func (f *fakeNotifRepo) Reword(_ context.Context, userID string, kind Kind, subj
 	return nil
 }
 
+func (f *fakeNotifRepo) PeopleNotifiedSince(_ context.Context, kind Kind, subjectType SubjectType, subjectID string, since time.Time) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for userID, notices := range f.byUser {
+		for _, n := range notices {
+			if n.Kind == kind && n.SubjectType == subjectType && n.SubjectID == subjectID && !n.CreatedAt.Before(since) {
+				out = append(out, userID)
+			}
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeNotifRepo) CloseNotice(_ context.Context, n *Notification, from Kind, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

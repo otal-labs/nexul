@@ -74,6 +74,8 @@ type NotificationRepo interface {
 	MarkAllRead(ctx context.Context, userID, workspaceID string, at time.Time) error
 	// Reword retitles userID's newest notice of kind on the subject, and writes evts, only while its title is still from.
 	Reword(ctx context.Context, userID string, kind Kind, subjectType SubjectType, subjectID, from, to string, evts ...eventbus.OutboxEvent) error
+	// PeopleNotifiedSince is whose notices of kind on the subject came since, a person once for each.
+	PeopleNotifiedSince(ctx context.Context, kind Kind, subjectType SubjectType, subjectID string, since time.Time) ([]string, error)
 	// CloseNotice turns userID's newest notice of from on n's subject into n, unread, and writes evts; one already of n's kind
 	// changes nothing.
 	CloseNotice(ctx context.Context, n *Notification, from Kind, evts ...eventbus.OutboxEvent) error
