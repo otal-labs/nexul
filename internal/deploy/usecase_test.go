@@ -1078,6 +1078,37 @@ func TestHandleStatusChanged(t *testing.T) {
 		assert.ElementsMatch(t, []string{"api", "web"}, names, "the guess named after the stack never ran, so it is no service")
 	})
 
+	t.Run("a compose stack's placeholder keeps what a hostname points at", func(t *testing.T) {
+		api := ObservedService{Name: "api", ContainerName: "shop-api-1", Status: "healthy"}
+		web := ObservedService{Name: "web", ContainerName: "shop-web-1", Status: "running"}
+		for name, tt := range map[string]struct {
+			observed []ObservedService
+			want     string
+		}{
+			"it becomes the one service that runs":            {[]ObservedService{api}, "api"},
+			"it stays beside several, none of which it names": {[]ObservedService{api, web}, "shop"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				repo, containers, stacks := newFakeRepo(), newFakeContainerRepo(), newFakeStackRepo()
+				require.NoError(t, stacks.Create(t.Context(), &Stack{ID: "svc-1", Name: "shop", Slug: "shop", Strategy: StrategyCompose}))
+				s := newTestServiceWith(repo, stacks, containers, newFakeProjects())
+				s.SetGatewayJoin(fakeGatewayJoin{routed: []string{"c-guess"}})
+				require.NoError(t, containers.Create(t.Context(), &Container{ID: "c-guess", StackID: "svc-1", Name: "shop", Status: ServiceStatusPending}))
+				for _, id := range []string{"d1", "d2"} {
+					require.NoError(t, repo.Create(t.Context(), &Deploy{ID: id, StackID: "svc-1", Status: StatusPending}))
+					ev := DeployStatusChangedEvent{ID: id, Status: string(StatusHealthy), Services: tt.observed}
+					require.NoError(t, s.HandleStatusChanged(t.Context(), eventbus.Event{Payload: mustMarshal(t, ev)}))
+				}
+				kept, err := containers.Get(t.Context(), "c-guess")
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, kept.Name)
+				all, err := containers.ListByStack(t.Context(), "svc-1")
+				require.NoError(t, err)
+				assert.Len(t, all, len(tt.observed)*2-1, "no service is there twice")
+			})
+		}
+	})
+
 	t.Run("a failed deploy with no report leaves existing services untouched", func(t *testing.T) {
 		repo := newFakeRepo()
 		containers := newFakeContainerRepo()

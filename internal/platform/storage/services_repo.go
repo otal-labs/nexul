@@ -77,6 +77,12 @@ func (r *ServicesRepo) DeleteByStack(ctx context.Context, stackID string) error 
 	})
 }
 
+func (r *ServicesRepo) Rename(ctx context.Context, id, name string) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		return r.q.WithTx(tx).RenameContainer(ctx, sqlcgen.RenameContainerParams{Name: name, ID: id})
+	})
+}
+
 func (r *ServicesRepo) Delete(ctx context.Context, id string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		return r.q.WithTx(tx).DeleteContainer(ctx, id)

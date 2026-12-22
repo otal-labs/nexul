@@ -15,6 +15,9 @@ ON CONFLICT (stack_id, name) DO UPDATE SET
     observed_at = excluded.observed_at,
     healthcheck = excluded.healthcheck;
 
+-- name: RenameContainer :exec
+UPDATE services SET name = ? WHERE id = ?;
+
 -- name: GetContainer :one
 SELECT * FROM services WHERE id = ?;
 

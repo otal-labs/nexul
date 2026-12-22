@@ -136,6 +136,9 @@ func runningTargets(stack *deploy.Stack, containers []*deploy.Container, observe
 	for _, c := range containers {
 		t := exposureTargetFor(stack, c)
 		o, reported := report[c.Name]
+		if !reported && stack.Strategy == deploy.StrategyCompose && deploy.GuessedService(containers, observed) {
+			o, reported = observed[0], true
+		}
 		if len(observed) > 0 && !reported {
 			continue
 		}

@@ -378,7 +378,7 @@ func TestTopologyDeployStatusHandler_ARetryAfterAFailedSyncShowsTheReportedConta
 	require.NoError(t, err)
 	addDeploy(t, f, "deploy-shop", deploy.StatusRunning)
 	ev := event(t, deploy.TopicDeployStatusChanged, deploy.DeployStatusChangedEvent{ID: "deploy-shop", Status: "healthy", Services: []deploy.ObservedService{
-		{Name: "web", ContainerName: "shop-web-1", Status: "running"},
+		{Name: "api", ContainerName: "shop-api-1", Status: "running"}, {Name: "web", ContainerName: "shop-web-1", Status: "running"},
 	}})
 	handle := topologyDeployStatusHandler(f.svc.deploySvc, f.svc.topoSvc)
 
@@ -386,9 +386,9 @@ func TestTopologyDeployStatusHandler_ARetryAfterAFailedSyncShowsTheReportedConta
 	require.Error(t, handle(as(uReader), ev))
 	services, err := f.svc.deploySvc.ListServices(t.Context(), "stack-shop")
 	require.NoError(t, err)
-	require.Len(t, services, 1, "the reconcile already replaced the placeholder with the real container")
-	assert.Empty(t, canvasBadges(t, f), "the placeholder's row is gone and the real container has no node yet")
+	require.Len(t, services, 2, "the reconcile already replaced the placeholder with the real containers")
+	assert.Empty(t, canvasBadges(t, f), "the placeholder's row is gone and the real containers have no node yet")
 
 	require.NoError(t, handle(t.Context(), ev))
-	assert.Equal(t, map[string]badge{"shop": {status: topology.ServiceRunning}}, canvasBadges(t, f), "the retry anchors the reported container")
+	assert.Equal(t, map[string]badge{"shop/api": {status: topology.ServiceRunning}, "shop/web": {status: topology.ServiceRunning}}, canvasBadges(t, f), "the retry anchors the reported containers")
 }

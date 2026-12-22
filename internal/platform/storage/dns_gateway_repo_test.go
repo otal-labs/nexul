@@ -161,6 +161,7 @@ func TestDNSRepo_ListExposuresByStack_LeavesOutEveryOtherStacks(t *testing.T) {
 		{ID: "web-by-name", GatewayID: "gw-m1", Service: "web"},
 		{ID: "left-on-the-old-machine", GatewayID: "gw-m1", Service: "worker"},
 		{ID: "name-of-two", GatewayID: "gw-m1", Service: "Twin"},
+		{ID: "of-a-dropped-placeholder", GatewayID: "gw-m2", ServiceID: "ctr-gone", Service: "worker-worker-1"},
 	} {
 		e.Hostname, e.CreatedAt = e.ID+".example.com", now.Add(time.Duration(i)*time.Second)
 		require.NoError(t, store.DNS.SaveExposure(ctx, e))
@@ -171,7 +172,7 @@ func TestDNSRepo_ListExposuresByStack_LeavesOutEveryOtherStacks(t *testing.T) {
 		"same-name": {"other-machine"},
 		"renamed":   nil,
 		"web":       {"other-stacks-container", "web-by-name"},
-		"moved":     {"left-on-the-old-machine"},
+		"moved":     {"left-on-the-old-machine", "of-a-dropped-placeholder"},
 		"twin":      nil,
 	} {
 		exps, err := store.DNS.ListExposuresByStack(ctx, stack)

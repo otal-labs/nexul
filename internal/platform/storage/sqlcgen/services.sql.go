@@ -204,6 +204,20 @@ func (q *Queries) ListContainersByStacks(ctx context.Context, stackIds []string)
 	return items, nil
 }
 
+const renameContainer = `-- name: RenameContainer :exec
+UPDATE services SET name = ? WHERE id = ?
+`
+
+type RenameContainerParams struct {
+	Name string
+	ID   string
+}
+
+func (q *Queries) RenameContainer(ctx context.Context, arg RenameContainerParams) error {
+	_, err := q.db.ExecContext(ctx, renameContainer, arg.Name, arg.ID)
+	return err
+}
+
 const upsertContainer = `-- name: UpsertContainer :exec
 INSERT INTO services (id, stack_id, name, declared, container_name, image, status, networks, ports, observed_at, healthcheck)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
