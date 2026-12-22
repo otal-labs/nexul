@@ -678,7 +678,7 @@ func (e *notReadyError) Unwrap() error { return e.err }
 // a passing one names this server's own addresses and changes with every try, so only its kind is said.
 func whyNotReady(err error) string {
 	if errors.Is(err, apperrs.ErrFatal) {
-		return err.Error()
+		return strings.TrimPrefix(err.Error(), apperrs.ErrFatal.Error()+": ")
 	}
 	what := "it could not be prepared"
 	var failed *notReadyError
