@@ -41,10 +41,11 @@ func subjectTypes(t *testing.T) []workspace.SubjectType {
 // A kind of subject nobody mapped would show its notices, titles included, to someone who lost the project.
 func TestNoticeProjects_NamesEverySubjectType(t *testing.T) {
 	t.Parallel()
-	for _, subject := range subjectTypes(t) {
-		assert.Contains(t, noticeProjects, subject, "say in noticeProjects which project a %q notice is about, or \"\" for none", subject)
+	var mapped []workspace.SubjectType
+	for _, s := range noticeProjects {
+		mapped = append(mapped, s.subject)
 	}
-	assert.Len(t, noticeProjects, len(subjectTypes(t)))
+	assert.ElementsMatch(t, subjectTypes(t), mapped, "say in noticeProjects which project each kind of notice is about, or \"\" for none")
 }
 
 // A notice whose subject is the project itself leaves the inbox and the mail with the project, and counts under it.
@@ -55,12 +56,12 @@ func TestNotice_AboutAProjectTheReaderLost_IsHidden(t *testing.T) {
 	mustCreateUser(t, s, "u1", "alice")
 	seedProject(t, s, "p-hidden", "workspace-default", "HID")
 	var rows []*workspace.Notification
-	for subject, project := range noticeProjects {
-		if project != "n.subject_id" {
+	for _, s := range noticeProjects {
+		if s.project != "n.subject_id" {
 			continue
 		}
-		n := newTestNotification("n-"+string(subject), "u1", false)
-		n.WorkspaceID, n.SubjectType, n.SubjectID = "workspace-default", subject, "p-hidden"
+		n := newTestNotification("n-"+string(s.subject), "u1", false)
+		n.WorkspaceID, n.SubjectType, n.SubjectID = "workspace-default", s.subject, "p-hidden"
 		rows = append(rows, n)
 	}
 	require.NoError(t, s.Notifications.CreateMany(ctx, rows))

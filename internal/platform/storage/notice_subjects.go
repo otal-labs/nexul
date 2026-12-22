@@ -2,8 +2,6 @@ package storage
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -12,27 +10,33 @@ import (
 // noticeProjects reads the project a notice is about, per kind of subject, from the notice row n; it is what hides a
 // notice from someone who lost the project. "" is a subject in no project. A new kind takes a line here or the test fails.
 // hand-written: sqlc cannot express a fragment four queries share.
-var noticeProjects = map[workspace.SubjectType]string{
-	workspace.SubjectTicket:          "(SELECT t.project_id FROM tickets t WHERE t.id = n.subject_id)",
-	workspace.SubjectDoc:             "(SELECT d.project_id FROM docs d WHERE d.id = n.subject_id)",
-	workspace.SubjectMemory:          "(SELECT m.project_id FROM memories m WHERE m.id = n.subject_id)",
-	workspace.SubjectStack:           "(SELECT st.project_id FROM stacks st WHERE st.id = n.subject_id)",
-	workspace.SubjectInterview:       "n.subject_id",
-	workspace.SubjectShipped:         "n.subject_id",
-	workspace.SubjectSecretFindings:  "n.subject_id",
-	workspace.SubjectMemoryProposals: "n.subject_id",
-	workspace.SubjectDocsMirror:      "n.subject_id",
-	workspace.SubjectMailAddress:     "n.subject_id",
-	workspace.SubjectComputer:        "",
-	workspace.SubjectMeeting:         "",
-	workspace.SubjectSweep:           "",
-	workspace.SubjectSecretsManager:  "",
-	workspace.SubjectMachine:         "",
-	workspace.SubjectDestination:     "",
-	workspace.SubjectBackups:         "",
-	workspace.SubjectApproval:        "",
-	workspace.SubjectRunCaps:         "",
-	workspace.SubjectConversation:    "",
+// The commonest kinds come first: each row tests them in this order.
+var noticeProjects = []noticeSubject{
+	{workspace.SubjectTicket, "(SELECT t.project_id FROM tickets t WHERE t.id = n.subject_id)"},
+	{workspace.SubjectDoc, "(SELECT d.project_id FROM docs d WHERE d.id = n.subject_id)"},
+	{workspace.SubjectMemory, "(SELECT m.project_id FROM memories m WHERE m.id = n.subject_id)"},
+	{workspace.SubjectStack, "(SELECT st.project_id FROM stacks st WHERE st.id = n.subject_id)"},
+	{workspace.SubjectInterview, "n.subject_id"},
+	{workspace.SubjectShipped, "n.subject_id"},
+	{workspace.SubjectSecretFindings, "n.subject_id"},
+	{workspace.SubjectMemoryProposals, "n.subject_id"},
+	{workspace.SubjectDocsMirror, "n.subject_id"},
+	{workspace.SubjectMailAddress, "n.subject_id"},
+	{workspace.SubjectComputer, ""},
+	{workspace.SubjectMeeting, ""},
+	{workspace.SubjectSweep, ""},
+	{workspace.SubjectSecretsManager, ""},
+	{workspace.SubjectMachine, ""},
+	{workspace.SubjectDestination, ""},
+	{workspace.SubjectBackups, ""},
+	{workspace.SubjectApproval, ""},
+	{workspace.SubjectRunCaps, ""},
+	{workspace.SubjectConversation, ""},
+}
+
+type noticeSubject struct {
+	subject workspace.SubjectType
+	project string
 }
 
 // noticeProject is noticeProjects as one expression, read at read time because a doc or ticket can move after the notice
@@ -40,9 +44,9 @@ var noticeProjects = map[workspace.SubjectType]string{
 var noticeProject = func() string {
 	var b strings.Builder
 	b.WriteString("COALESCE(CASE n.subject_type")
-	for _, subject := range slices.Sorted(maps.Keys(noticeProjects)) {
-		if project := noticeProjects[subject]; project != "" {
-			fmt.Fprintf(&b, " WHEN '%s' THEN %s", subject, project)
+	for _, s := range noticeProjects {
+		if s.project != "" {
+			fmt.Fprintf(&b, " WHEN '%s' THEN %s", s.subject, s.project)
 		}
 	}
 	b.WriteString(" END, '')")
