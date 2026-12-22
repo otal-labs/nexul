@@ -405,7 +405,9 @@ func (e *ShellExecutor) swapCompose(ctx context.Context, req DeployRequestedEven
 
 // removeNewReplicas drops whatever a failed scale-up started beside the old container.
 func (e *ShellExecutor) removeNewReplicas(ctx context.Context, project string, s composeSwap) {
-	for _, c := range e.serviceContainers(context.WithoutCancel(ctx), project, s.service) {
+	listCtx, cancel := cleanupCtx(ctx)
+	defer cancel()
+	for _, c := range e.serviceContainers(listCtx, project, s.service) {
 		if c != s.old {
 			e.removeContainer(ctx, c)
 		}

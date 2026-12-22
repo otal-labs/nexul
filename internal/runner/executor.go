@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -28,16 +29,31 @@ const maxLogLen = 4096
 type CommandRunner func(ctx context.Context, dir string, logf func(string), name string, args ...string) error
 
 // ShellCommandRunner streams stdout+stderr through logf; a non-zero exit carries the output tail in its error.
+// A cancel ends it with everything it started.
 func ShellCommandRunner(ctx context.Context, dir string, logf func(string), name string, args ...string) error {
+	return runStoppable(ctx, commandStopWait, dir, logf, name, args...)
+}
+
+// commandStopWait is how long a cancelled command may take to stop, and a child of a finished one to let go of its output:
+// the next job waits for this one, so neither may take forever.
+const commandStopWait = 10 * time.Second
+
+func runStoppable(ctx context.Context, stopWait time.Duration, dir string, logf func(string), name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
+	killTree(cmd)
 	if name == "git" {
 		stopGit(cmd)
 	}
+	cmd.WaitDelay = stopWait
 	var buf bytes.Buffer
 	cmd.Stdout = &lineWriter{linef: logf, buf: &buf}
 	cmd.Stderr = &lineWriter{linef: logf, buf: &buf}
 	err := cmd.Run()
+	// It ended well, and only something it left behind still holds its output.
+	if errors.Is(err, exec.ErrWaitDelay) && ctx.Err() == nil {
+		return nil
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("cancelled: %w", ctx.Err())
@@ -52,13 +68,9 @@ func ShellCommandRunner(ctx context.Context, dir string, logf func(string), name
 	return nil
 }
 
-// gitStopWait is how long a stopped git gets to clean up before it is killed.
-const gitStopWait = 10 * time.Second
-
 // stopGit asks git to stop instead of killing it, so it takes its lock files, and a clone its half-made directory, along;
-// Windows has no such signal and kills it.
+// after WaitDelay it is killed. Windows has no such signal and kills it at once.
 func stopGit(cmd *exec.Cmd) {
-	cmd.WaitDelay = gitStopWait
 	cmd.Cancel = func() error {
 		if cmd.Process.Signal(syscall.SIGTERM) == nil {
 			return nil

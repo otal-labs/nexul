@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
 
@@ -102,6 +104,27 @@ func maskOf(values []string) *strings.Replacer {
 	return strings.NewReplacer(pairs...)
 }
 
+// resolveUntilDone is ResolveAll that returns once ctx ends: the resolver takes one call at a time, the secret check's
+// included, and waits for its turn without looking at ctx.
+func resolveUntilDone(ctx context.Context, res secretref.Resolver, refs []string) ([]secretref.Result, error) {
+	type answer struct {
+		results []secretref.Result
+		err     error
+	}
+	got := make(chan answer, 1)
+	logging.Go(slog.Default(), "resolve secrets", func() {
+		a := answer{err: secretref.ErrFailed}
+		defer func() { got <- a }()
+		a.results, a.err = res.ResolveAll(ctx, refs)
+	})
+	select {
+	case a := <-got:
+		return a.results, a.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 // resolveBatch resolves the variables holding one scheme's references in a single call to its resolver.
 func resolveBatch(ctx context.Context, reg secretref.Registry, scheme string, env map[string]string, keys []string) (map[string]string, map[string]string) {
 	failed := map[string]string{}
@@ -121,7 +144,7 @@ func resolveBatch(ctx context.Context, reg secretref.Registry, scheme string, en
 			refs = append(refs, env[k])
 		}
 	}
-	results, err := res.ResolveAll(ctx, refs)
+	results, err := resolveUntilDone(ctx, res, refs)
 	if err == nil && len(results) != len(refs) {
 		err = secretref.ErrFailed
 	}
