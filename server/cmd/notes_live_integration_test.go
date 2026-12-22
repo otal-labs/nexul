@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,8 +31,12 @@ func TestIntegration_LiveNote(t *testing.T) {
 	note, _, err := s.chatSvc.PostNote(as(uWriter), thread.ID, uWriter, "Left a handoff", chat.NoteFileInput{Name: "handoff", Markdown: "first draft"})
 	require.NoError(t, err)
 
+	// A closed socket leaves the room only once the server is done with it, so a test that moves on waits for that.
+	var visits sync.WaitGroup
 	mux := http.NewServeMux()
 	mux.Handle("GET /ws/collab/notes/{id}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		visits.Add(1)
+		defer visits.Done()
 		s.notesHub.ServeHTTP(w, r.WithContext(identity.WithActor(r.Context(), identity.Actor{ID: r.URL.Query().Get("as")})))
 	}))
 	srv := httptest.NewServer(opensockettest.Hold(mux))
@@ -74,6 +79,7 @@ func TestIntegration_LiveNote(t *testing.T) {
 		sendCollab(t, idle, collab.ClientMsg{Type: "hello", ClientID: 3})
 		sendCollab(t, idle, collab.ClientMsg{Type: "update", Update: "c2VlZA=="})
 		require.NoError(t, idle.Close(websocket.StatusNormalClosure, ""))
+		visits.Wait()
 		assert.Equal(t, "first draft", file())
 		assert.Equal(t, before, noteUpdates(t, f, note.ID), "no chat.message.updated for a visit")
 	})
