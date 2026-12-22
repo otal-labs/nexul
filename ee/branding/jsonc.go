@@ -24,37 +24,40 @@ func parseJSONC(source string) (map[string]any, error) {
 func stripJSONC(src string) string {
 	var out strings.Builder
 	out.Grow(len(src))
-	inString, escaped := false, false
 	for i := 0; i < len(src); i++ {
 		c := src[i]
-		if inString {
-			out.WriteByte(c)
-			switch {
-			case escaped:
-				escaped = false
-			case c == '\\':
-				escaped = true
-			case c == '"':
-				inString = false
-			}
+		if c == '"' {
+			end := stringEnd(src, i)
+			out.WriteString(src[i : end+1])
+			i = end
 			continue
 		}
-		switch {
-		case c == '"':
-			inString = true
+		if c != '/' || i+1 == len(src) || (src[i+1] != '/' && src[i+1] != '*') {
 			out.WriteByte(c)
-		case c == '/' && i+1 < len(src) && (src[i+1] == '/' || src[i+1] == '*'):
-			next, ok := skipComment(src, i)
-			if !ok {
-				return out.String()
-			}
-			i = next
-			out.WriteByte(' ')
-		default:
-			out.WriteByte(c)
+			continue
 		}
+		end, ok := skipComment(src, i)
+		if !ok {
+			return out.String()
+		}
+		i = end
+		out.WriteByte(' ')
 	}
 	return dropTrailingCommas(out.String())
+}
+
+// stringEnd returns the index of the quote closing the string opening at i, or of the last byte when none does.
+func stringEnd(src string, i int) int {
+	for j := i + 1; j < len(src); j++ {
+		if src[j] == '\\' {
+			j++
+			continue
+		}
+		if src[j] == '"' {
+			return j
+		}
+	}
+	return len(src) - 1
 }
 
 // skipComment returns the index of the last byte of the comment opening at i; false when a block comment never closes.
@@ -76,28 +79,17 @@ func skipComment(src string, i int) (int, bool) {
 func dropTrailingCommas(src string) string {
 	var out strings.Builder
 	out.Grow(len(src))
-	inString, escaped := false, false
 	for i := 0; i < len(src); i++ {
-		c := src[i]
-		if inString {
-			out.WriteByte(c)
-			switch {
-			case escaped:
-				escaped = false
-			case c == '\\':
-				escaped = true
-			case c == '"':
-				inString = false
-			}
+		if src[i] == '"' {
+			end := stringEnd(src, i)
+			out.WriteString(src[i : end+1])
+			i = end
 			continue
 		}
-		if c == '"' {
-			inString = true
-		}
-		if c == ',' && closesNext(src[i+1:]) {
+		if src[i] == ',' && closesNext(src[i+1:]) {
 			continue
 		}
-		out.WriteByte(c)
+		out.WriteByte(src[i])
 	}
 	return out.String()
 }

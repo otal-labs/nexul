@@ -41,21 +41,7 @@ func (s *Service) IsInstanceOwner(ctx context.Context, userID string) (bool, err
 
 // InstanceOwners is the people holding the Owner role of the default workspace.
 func (s *Service) InstanceOwners(ctx context.Context) ([]string, error) {
-	users, err := s.users.ListUsers(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list users: %w", err)
-	}
-	owners := []string{}
-	for _, u := range users {
-		owner, err := s.IsInstanceOwner(ctx, u.ID)
-		if err != nil {
-			return nil, err
-		}
-		if owner {
-			owners = append(owners, u.ID)
-		}
-	}
-	return owners, nil
+	return s.peopleWho(ctx, s.IsInstanceOwner)
 }
 
 // RequireArea checks the caller on ctx holds action on the instance area keyed area; a forbidden answer names its
@@ -234,30 +220,19 @@ func (s *Service) explainRoleArea(ctx context.Context, actorID, key, roleID stri
 	if err := s.requireInstanceOwner(ctx, actorID); err != nil {
 		return nil, err
 	}
-	if s.roleWorkspace == nil {
-		return nil, fmt.Errorf("%w: no role lookup wired", apperrs.ErrForbidden)
-	}
-	workspaceID, err := s.roleWorkspace.WorkspaceIDForRole(ctx, roleID)
+	ws, own, err := s.roleAlone(ctx, resourceTypeInstanceArea, key, roleID)
 	if err != nil {
-		return nil, fmt.Errorf("resolve role %s: %w", roleID, err)
+		return nil, err
 	}
-	held, err := s.roleWorkspace.HeldRole(ctx, roleID)
-	if err != nil {
-		return nil, fmt.Errorf("read role %s: %w", roleID, err)
-	}
-	own, err := s.repo.RoleRules(ctx, resourceTypeInstanceArea, []string{key}, []string{roleID})
-	if err != nil {
-		return nil, fmt.Errorf("rules for role %s on %s: %w", roleID, key, err)
-	}
-	held.ID = roleID
-	instanceOwner := held.IsOwner && workspaceID == s.ownerWorkspace
-	ws := workspaceLayers{workspaceID: workspaceID, member: true, owner: instanceOwner, roles: RolesHeld(held)}
+	instanceOwner := ws.owner && ws.workspaceID == s.ownerWorkspace
+	ownsAnother := ws.owner && !instanceOwner
+	ws.owner = instanceOwner
 	n := s.namer(ctx)
 	out := &Explanation{ResourceType: resourceTypeInstanceArea, ResourceID: key, RoleID: roleID, Effective: make([]Answer, 0, len(area.Actions))}
 	for _, a := range area.Actions {
-		with, src := decide(ws, a, func() []*Rules { return []*Rules{{Roles: own[key]}} })
-		without, from := decide(ws, a, func() []*Rules { return []*Rules{{Roles: atFallback(own[key], a)}} })
-		if held.IsOwner && !instanceOwner {
+		with, src := decide(ws, a, func() []*Rules { return []*Rules{{Roles: own}} })
+		without, from := decide(ws, a, func() []*Rules { return []*Rules{{Roles: atFallback(own, a)}} })
+		if ownsAnother {
 			src, from = onlyInstanceOwner(src, key), onlyInstanceOwner(from, key)
 		}
 		out.Effective = append(out.Effective, Answer{Action: a, Verdict: Verdict{with, n.named(src)}, Fallback: Verdict{without, n.named(from)}})

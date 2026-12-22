@@ -457,28 +457,14 @@ func (s *Service) standing(ctx context.Context, userID, workspaceID string) (Rol
 // ProjectActions is each project of workspaceID userID is in, with the project-area actions they hold there, from one
 // read of the workspace's projects and one of the rules reaching them (feeds /api/workspaces/{id}/me).
 func (s *Service) ProjectActions(ctx context.Context, userID, workspaceID string) ([]ProjectHeld, error) {
-	if userID == "" || s.scopes == nil {
-		return []ProjectHeld{}, nil
-	}
-	ctx = s.memoized(ctx)
-	projectIDs, err := remember(ctx, workspaceProjectsKey{workspaceID}, func() ([]string, error) {
-		return s.scopes.ProjectIDs(ctx, workspaceID)
+	out := []ProjectHeld{}
+	err := s.eachProject(ctx, userID, workspaceID, func(in workspaceLayers) {
+		if in.member && !in.hidden() {
+			out = append(out, ProjectHeld{ProjectID: in.projectID, Actions: in.projectActions()})
+		}
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list projects of workspace %s: %w", workspaceID, err)
-	}
-	projects, err := s.layerRules(ctx, userID, workspaceID, s.roleIDsIn(ctx, userID, workspaceID), projectIDs)
-	if err != nil {
 		return nil, err
-	}
-	ws := s.layers(ctx, userID, workspaceID, "")
-	out := make([]ProjectHeld, 0, len(projectIDs))
-	for _, projectID := range projectIDs {
-		in := ws.in(projectID, projects[projectID])
-		if !in.member || in.hidden() {
-			continue
-		}
-		out = append(out, ProjectHeld{ProjectID: projectID, Actions: in.projectActions()})
 	}
 	return out, nil
 }
@@ -508,26 +494,38 @@ func (s *Service) ProjectsWith(ctx context.Context, userID, workspaceID string, 
 
 // projectsWhere is the projects of workspaceID whose layers for userID pass keep, from one read of their rules.
 func (s *Service) projectsWhere(ctx context.Context, userID, workspaceID string, keep func(workspaceLayers) bool) ([]string, error) {
+	out := []string{}
+	err := s.eachProject(ctx, userID, workspaceID, func(in workspaceLayers) {
+		if keep(in) {
+			out = append(out, in.projectID)
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// eachProject visits userID's layers inside each project of workspaceID, from one read of the projects and one of the
+// rules reaching them.
+func (s *Service) eachProject(ctx context.Context, userID, workspaceID string, visit func(workspaceLayers)) error {
 	if userID == "" || s.scopes == nil {
-		return []string{}, nil
+		return nil
 	}
 	ctx = s.memoized(ctx)
 	projectIDs, err := remember(ctx, workspaceProjectsKey{workspaceID}, func() ([]string, error) {
 		return s.scopes.ProjectIDs(ctx, workspaceID)
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list projects of workspace %s: %w", workspaceID, err)
+		return fmt.Errorf("list projects of workspace %s: %w", workspaceID, err)
 	}
 	projects, err := s.layerRules(ctx, userID, workspaceID, s.roleIDsIn(ctx, userID, workspaceID), projectIDs)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	ws := s.layers(ctx, userID, workspaceID, "")
-	out := make([]string, 0, len(projectIDs))
 	for _, projectID := range projectIDs {
-		if keep(ws.in(projectID, projects[projectID])) {
-			out = append(out, projectID)
-		}
+		visit(ws.in(projectID, projects[projectID]))
 	}
-	return out, nil
+	return nil
 }

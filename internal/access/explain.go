@@ -266,9 +266,9 @@ func (s *Service) ExplainRole(ctx context.Context, actorID, resourceType, resour
 	if err != nil {
 		return nil, fmt.Errorf("read role %s: %w", roleID, err)
 	}
-	own, err := s.repo.RoleRules(ctx, e.kind, []string{e.id}, []string{roleID})
+	own, err := s.roleRulesOn(ctx, e.kind, e.id, roleID)
 	if err != nil {
-		return nil, fmt.Errorf("rules for role %s on %s %s: %w", roleID, e.kind, e.id, err)
+		return nil, err
 	}
 	ws := workspaceLayers{workspaceID: e.workspaceID, member: true, owner: held.IsOwner, roles: RolesHeld(held)}
 	inProject, inFolders, err := s.roleRulesAround(ctx, e, roleID)
@@ -290,8 +290,8 @@ func (s *Service) ExplainRole(ctx context.Context, actorID, resourceType, resour
 		return nil, err
 	}
 	for _, a := range e.actions {
-		with, src := roleAnswer(ws, e, roleID, a, inProject, inFolders, own[e.id], private)
-		without, from := roleAnswer(ws, e, roleID, a, inProject, inFolders, atFallback(own[e.id], a), private)
+		with, src := roleAnswer(ws, e, roleID, a, inProject, inFolders, own, private)
+		without, from := roleAnswer(ws, e, roleID, a, inProject, inFolders, atFallback(own, a), private)
 		if a == permissions.DeploysWrite {
 			with, src = refusedBy(with, src, noDeploy)
 			without, from = refusedBy(without, from, noDeploy)
@@ -337,6 +337,24 @@ func (s *Service) roleRulesOn(ctx context.Context, resourceType, resourceID, rol
 		return nil, fmt.Errorf("rules for role %s on %s %s: %w", roleID, resourceType, resourceID, err)
 	}
 	return got[resourceID], nil
+}
+
+// roleAlone is what a holder of roleID alone stands on, whatever workspace the role is of, and its rules on one entity.
+func (s *Service) roleAlone(ctx context.Context, resourceType, resourceID, roleID string) (workspaceLayers, []*Overwrite, error) {
+	if s.roleWorkspace == nil {
+		return workspaceLayers{}, nil, fmt.Errorf("%w: no role lookup wired", apperrs.ErrForbidden)
+	}
+	workspaceID, err := s.roleWorkspace.WorkspaceIDForRole(ctx, roleID)
+	if err != nil {
+		return workspaceLayers{}, nil, fmt.Errorf("resolve role %s: %w", roleID, err)
+	}
+	held, err := s.roleWorkspace.HeldRole(ctx, roleID)
+	if err != nil {
+		return workspaceLayers{}, nil, fmt.Errorf("read role %s: %w", roleID, err)
+	}
+	held.ID = roleID
+	own, err := s.roleRulesOn(ctx, resourceType, resourceID, roleID)
+	return workspaceLayers{workspaceID: workspaceID, member: true, owner: held.IsOwner, roles: RolesHeld(held)}, own, err
 }
 
 // atFallback is rules each holding action at Fallback.
