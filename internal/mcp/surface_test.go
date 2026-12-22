@@ -229,8 +229,8 @@ func TestSurface_NoNarrowedToolsetServesACredential(t *testing.T) {
 	}
 }
 
-// byHand are the arguments whose description ties them to another and whose tool checks that itself, because what goes with
-// them hangs on more than which others were sent.
+// byHand are the arguments whose description ties them to another without a rule: the tool refuses the rest itself, or what
+// goes with them hangs on a value, such as a gateway's kind, or the words only say what the argument changes.
 var byHand = map[string][]string{
 	"attachment_create":           {"doc_id"},
 	"botwebhook_list":             {"deleted"},
