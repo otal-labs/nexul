@@ -95,7 +95,7 @@ func (g *Gate) wrap(maxBytes int64, next http.HandlerFunc) http.HandlerFunc {
 		hdr.Set("X-Content-Type-Options", "nosniff")
 		hdr.Set("Referrer-Policy", "no-referrer")
 		hdr.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-		addr := LimitKey(httpx.ClientAddr(r))
+		addr := httpx.LimitKey(httpx.ClientAddr(r))
 		if !g.allow(addr) {
 			hdr.Set("Retry-After", "10")
 			RefuseUnread(w, r, "Too many requests from here; try again in a moment.", http.StatusTooManyRequests)
@@ -294,19 +294,6 @@ func networkKey(addr string) string {
 	p, err := ip.Prefix(56)
 	if err != nil {
 		return ""
-	}
-	return p.String()
-}
-
-// LimitKey is whose budget a request spends: its IPv4 address, or its IPv6 /64, which one subscriber holds whole.
-func LimitKey(addr string) string {
-	ip, err := netip.ParseAddr(addr)
-	if err != nil || ip.Unmap().Is4() {
-		return addr
-	}
-	p, err := ip.Prefix(64)
-	if err != nil {
-		return addr
 	}
 	return p.String()
 }

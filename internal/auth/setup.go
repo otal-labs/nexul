@@ -20,6 +20,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/crypto"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/hostcred"
+	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 	"github.com/otal-labs/nexul/internal/platform/permissions"
 )
@@ -333,7 +334,7 @@ func newFailureLimiter(maxFailures int, window time.Duration) *failureLimiter {
 func (l *failureLimiter) blocked(addr string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return len(l.recent(l.failures[addr], now)) >= l.max
+	return len(l.recent(l.failures[httpx.LimitKey(addr)], now)) >= l.max
 }
 
 func (l *failureLimiter) fail(addr string, now time.Time) {
@@ -346,7 +347,8 @@ func (l *failureLimiter) fail(addr string, now time.Time) {
 		}
 		delete(l.failures, key)
 	}
-	l.failures[addr] = append(l.failures[addr], now)
+	key := httpx.LimitKey(addr)
+	l.failures[key] = append(l.failures[key], now)
 }
 
 func (l *failureLimiter) recent(times []time.Time, now time.Time) []time.Time {

@@ -208,7 +208,7 @@ func (h *ExecuteHandler) refuse(w http.ResponseWriter, log *slog.Logger, addr st
 		h.fail(w, log, err)
 		return
 	}
-	if q, ok := h.rejects.take(addr); !ok {
+	if q, ok := h.rejects.take(httpx.LimitKey(addr)); !ok {
 		h.limited.Do(func(more int) {
 			log.Info("bot post refused: too many rejected requests from this address", "suppressed", more)
 		})

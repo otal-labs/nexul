@@ -243,9 +243,9 @@ func TestBook_RateLimits(t *testing.T) {
 		return err
 	}
 	for i := range bookingsPerAddress {
-		require.NoError(t, book(i, "203.0.113.7"))
+		require.NoError(t, book(i, "2001:db8:1:2::"+strconv.Itoa(i+1)))
 	}
-	require.ErrorIs(t, book(bookingsPerAddress, "203.0.113.7"), apperrs.ErrRateLimited, "one address books five an hour")
+	require.ErrorIs(t, book(bookingsPerAddress, "2001:db8:1:2::9"), apperrs.ErrRateLimited, "one IPv6 network books five an hour")
 	h.now = h.now.Add(time.Hour)
 	for i := bookingsPerAddress; i < bookingsPerDay; i++ {
 		require.NoError(t, book(i, "198.51.100."+strconv.Itoa(i)))
