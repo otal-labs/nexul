@@ -169,10 +169,27 @@ func (s *Service) fileMessage(ctx context.Context, in MessageTicket, m SourceMes
 	if err := s.copyFiles(ctx, t, m); err != nil {
 		return nil, s.discard(ctx, t, err)
 	}
-	if err := s.messages.LinkTicket(ctx, m.ID, t.ID); err != nil {
+	return s.link(ctx, t, m.ID)
+}
+
+// link ties the new ticket to the message it came from, or takes the ticket back out: unlinked, a stranger's text would
+// read as a member's.
+func (s *Service) link(ctx context.Context, t *Ticket, messageID string) (*Ticket, error) {
+	if err := s.messages.LinkTicket(ctx, messageID, t.ID); err != nil {
 		return nil, s.discard(ctx, t, err)
 	}
 	return t, nil
+}
+
+// CreateFromBotMessage is Create for a ticket whose text the caller worked out from a bot's message it already checked,
+// linked to that message like one filed by hand: a stranger's text, whose filing starts no auto play (ADR 0262).
+func (s *Service) CreateFromBotMessage(ctx context.Context, messageID, projectID, title, body string, opt CreateOptions) (*Ticket, error) {
+	opt.Quiet = true
+	t, err := s.Create(ctx, projectID, title, body, "", "", opt)
+	if err != nil {
+		return nil, err
+	}
+	return s.link(ctx, t, messageID)
 }
 
 // discard deletes a ticket its filing could not finish, even once the request is gone, and returns cause.

@@ -57,6 +57,29 @@ type crashIntakeDesk struct {
 	statuses *storage.StatusesRepo
 	types    *storage.TicketTypesRepo
 	comments crashTicketDesk
+	chat     *chat.Service
+	projects *storage.ProjectsRepo
+}
+
+// MessageTicket reads the message as the calling person may, or for a shipped default automation, which has none, only
+// where its whole workspace reads.
+func (d crashIntakeDesk) MessageTicket(ctx context.Context, projectID, messageID string) (string, error) {
+	read := d.chat.OpenBotMessage
+	if actor, _ := identity.ActorFromCtx(ctx); actor.ID != "" {
+		read = d.chat.MessageForTicket
+	}
+	m, c, err := read(ctx, messageID)
+	if err != nil {
+		return "", err
+	}
+	project, err := d.projects.Get(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	if !m.ByBot() || c.WorkspaceID != project.WorkspaceID {
+		return "", fmt.Errorf("%w: message %s is not a bot's post in project %s's workspace", apperrs.ErrInvalid, messageID, projectID)
+	}
+	return m.TicketID, nil
 }
 
 // Reopen raises the regressed ticket to high, moves it out of a done column to its project's first column, where new
@@ -155,7 +178,13 @@ func (d crashIntakeDesk) File(ctx context.Context, bug crashintake.Bug) (string,
 	if bug.Reporter != "" {
 		opt.Reporter = &tickets.Reporter{Kind: tickets.ActorKindAutomation, AutomationName: bug.Reporter}
 	}
-	t, err := createOwned(ctx, d.tickets, bug.ProjectID, bug.Title, bug.Body, bug.Developer, opt)
+	create := func() (*tickets.Ticket, error) {
+		if bug.MessageID != "" {
+			return d.tickets.CreateFromBotMessage(ctx, bug.MessageID, bug.ProjectID, bug.Title, bug.Body, opt)
+		}
+		return createOwned(ctx, d.tickets, bug.ProjectID, bug.Title, bug.Body, bug.Developer, opt)
+	}
+	t, err := create()
 	if err != nil {
 		return "", err
 	}

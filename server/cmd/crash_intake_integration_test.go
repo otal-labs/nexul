@@ -9,8 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/crashintake"
 	"github.com/otal-labs/nexul/internal/integrations"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -100,6 +102,57 @@ func TestCrashIntake_ADefaultAutomationFilesNotesAndFilesARegression(t *testing.
 	require.NoError(t, err)
 	require.NotNil(t, links.FoundIn)
 	assert.Equal(t, filed.ID, links.FoundIn.ID)
+}
+
+// TestCrashIntake_ATicketFromABotsReport_IsAStrangers files a report the way the shipped automation does, naming the
+// message: whoever holds the bot's address wrote it, so the ticket is linked to the message, counts as a stranger's and
+// its filing starts no auto play. A report someone already filed by hand files no second ticket.
+func TestCrashIntake_ATicketFromABotsReport_IsAStrangers(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	ctx, cfg := asDefaultAutomation(), crashintake.Config{ProjectID: "project-general"}
+	report := func(conversationID, fingerprint string) crashintake.Post {
+		post := crashPost(t, strings.Repeat(fingerprint, 32), "2.0.0")
+		bot, err := f.svc.botwebhookSvc.Create(as(uOwner), conversationID, "Crashes "+fingerprint, "")
+		require.NoError(t, err)
+		m, err := f.svc.chatSvc.PostBotMessage(t.Context(), chat.BotPost{ConversationID: conversationID, BotID: bot.ID, Name: "Crashes", Body: post.Content, CreatorID: uOwner})
+		require.NoError(t, err)
+		post.MessageID = m.ID
+		return post
+	}
+
+	post := report(f.channel.ID, "12")
+	res, err := f.svc.crashIntakeSvc.Intake(ctx, cfg, post)
+	require.NoError(t, err)
+	require.Equal(t, crashintake.OutcomeFiled, res.Outcome)
+	stranger, err := f.svc.ticketsSvc.StrangerWrote(t.Context(), res.TicketID)
+	require.NoError(t, err)
+	assert.True(t, stranger)
+	m, _, err := f.svc.chatSvc.MessageForTicket(as(uOwner), post.MessageID)
+	require.NoError(t, err)
+	assert.Equal(t, res.TicketID, m.TicketID, "the report links to its ticket")
+	var quiet bool
+	require.NoError(t, f.db.QueryRow(`SELECT json_extract(payload, '$.quiet') FROM outbox WHERE topic = 'ticket.created' AND json_extract(payload, '$.ticket.id') = ?`, res.TicketID).Scan(&quiet))
+	assert.True(t, quiet)
+
+	byHand := report(f.channel.ID, "34")
+	made, err := f.svc.ticketsSvc.CreateFromMessage(as(uOwner), tickets.MessageTicket{MessageID: byHand.MessageID, ProjectID: cfg.ProjectID})
+	require.NoError(t, err)
+	res, err = f.svc.crashIntakeSvc.Intake(ctx, cfg, byHand)
+	require.NoError(t, err)
+	assert.Equal(t, crashintake.OutcomeIgnored, res.Outcome)
+	assert.Equal(t, made.Ticket.ID, res.TicketID)
+
+	closed, err := f.svc.chatSvc.CreatePrivateChannel(as(uOwner), "workspace-default", uOwner, "leads", chat.KindChannel, nil)
+	require.NoError(t, err)
+	private := report(closed.ID, "56")
+	_, err = f.svc.crashIntakeSvc.Intake(ctx, cfg, private)
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "an automation with no person names no message its workspace can't read")
+	person, err := f.svc.chatSvc.PostMessage(t.Context(), f.channel.ID, uOwner, private.Content)
+	require.NoError(t, err)
+	private.MessageID = person.ID
+	_, err = f.svc.crashIntakeSvc.Intake(as(uOwner), cfg, private)
+	require.ErrorIs(t, err, apperrs.ErrInvalid, "a person's message is not a bot's report")
 }
 
 func moveToDone(t *testing.T, f permFixture, ticketID string) {

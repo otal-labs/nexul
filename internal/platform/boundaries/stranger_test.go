@@ -36,6 +36,7 @@ var strangerDeciders = map[string]string{
 	"chat/mcp.go:toMessageResult":                        "says whose agent wrote an ask's reply, for its fence",
 	"chat/message_usecase.go:botVia":                     "names the via a bot's post is stored with",
 	"agent/pipeline.go:askedKind":                        "says whose agent wrote an ask's reply, for its fence",
+	"chat/ticket_source.go:ByBot":                        "names what a crash report may be linked to; the mark is strangerWrote's",
 	"chat/message_usecase.go:EditMessage":                "keeps a copied-in message's edit mentioning nobody, as its post did",
 	"workspace/events.go:HandleAgentAsked":               "tells the member an ask waits on them",
 	"platform/storage/ticket_merges_repo.go:mergeFields": "moves a mailed duplicate's sender for replies; the mark is strangerWrote's",

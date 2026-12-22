@@ -30,6 +30,7 @@ automation.on("chat.bot_message.posted", async (payload, ctx) => {
     project_id: projectId,
     bug_type: bugType,
     label,
+    message_id: payload.message_id,
     content: payload.content,
     embeds: payload.embeds ?? [],
   });

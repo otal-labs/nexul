@@ -71,6 +71,7 @@ func DefaultDefinitions() []DefaultDefinition {
 			Name:        "Crash intake",
 			Description: "Files each crash report a bot posts in a channel as one bug ticket, notes repeats on it, and files a high-priority bug when a fixed crash comes back.",
 			Code:        crashIntakeBundle,
+			Message:     "Links each bug to the report it came from, so it counts as text from outside your team",
 			Scopes:      []string{"tickets:read", "tickets:write"},
 			// Off until someone picks its channel and project.
 			Enabled: false,

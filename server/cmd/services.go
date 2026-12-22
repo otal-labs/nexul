@@ -449,7 +449,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	repoScanner := newRepositoryScanner(gitRouter, appConfigs)
 	emailSvc.SetDesk(mailDesk{desk: issueDesk{tickets: ticketsSvc, statuses: store.Statuses, types: store.TicketTypes}, files: attachmentsSvc, chat: chatSvc, projects: store.Projects, merges: store.Tickets})
 	crashIntakeSvc := crashintake.NewService(
-		crashIntakeDesk{tickets: ticketsSvc, statuses: store.Statuses, types: store.TicketTypes, comments: crashDesk},
+		crashIntakeDesk{tickets: ticketsSvc, statuses: store.Statuses, types: store.TicketTypes, comments: crashDesk, chat: chatSvc, projects: store.Projects},
 		crashIntakeNotes{tickets: ticketsSvc, chat: chatSvc, projects: store.Projects, users: store.Users},
 		gitRouter, logger).WithErrors(store.ErrorGroups, errorStacks{deploy: deploySvc, deploys: store.Deploys}, dnsSettingsAdapter{store.Settings}.GetInstanceURL)
 	importsSvc := imports.NewService(imports.Deps{
