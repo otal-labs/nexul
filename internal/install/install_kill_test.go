@@ -242,6 +242,96 @@ func TestInstallHost_AgainForWhatOnlyANewEnrollmentGives_IsRefused(t *testing.T)
 	}
 }
 
+// A runner that has worked for months is pending too while another command restarts it. Its command from Add runner, as
+// the web app shows it, then only finishes that restart. One that asks for something else is refused, as on any runner
+// that is there already; a record an earlier release wrote has neither mark, so it is always such a runner.
+func TestInstallHost_AgainOnAWorkingRunnerWhoseRestartWasCutShort_KeepsItsSettings(t *testing.T) {
+	add := HostOptions{Kind: kindRunner, Name: "edge", Code: "nxe_once"}
+	for _, tt := range []struct {
+		name    string
+		cut     func(t *testing.T, th *testHost) error
+		change  func(o *HostOptions)
+		refused bool
+	}{
+		{name: "a new token", cut: func(t *testing.T, th *testHost) error { return th.SetRunnerToken(t.Context(), "edge", "ops_new") }},
+		{name: "an upgrade", cut: func(t *testing.T, th *testHost) error {
+			withVersion(t, "v0.2.1")
+			return th.Upgrade(t.Context(), "v0.2.1")
+		}},
+		{name: "another git token", cut: func(t *testing.T, th *testHost) error { return th.SetRunnerToken(t.Context(), "edge", "ops_new") },
+			change: func(o *HostOptions) { o.GitToken = "ghp_other" }, refused: true},
+		{name: "another instance", cut: func(t *testing.T, th *testHost) error { return th.SetRunnerToken(t.Context(), "edge", "ops_new") },
+			change: func(o *HostOptions) { o.Server = "https://nexul.example.com" }, refused: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			th := newTestHost(t)
+			withVersion(t, "v0.2.0")
+			full := add
+			full.Server, full.GitToken, full.OnePasswordToken, full.AllowShell = th.web.URL, "ghp_private", "ops_old", true
+			require.NoError(t, th.InstallHost(t.Context(), full))
+			kill := true
+			th.exec.onRun = func(line string) {
+				if kill && strings.HasPrefix(line, "systemctl restart nexul-runner-edge") {
+					kill = false
+					panic(killed{})
+				}
+			}
+			died, _ := survive(func() error { return tt.cut(t, th) }) //nolint:errcheck // a killed run returns nothing
+			require.True(t, died)
+			before, err := th.loadUnit("nexul-runner-edge")
+			require.NoError(t, err)
+			again := add
+			again.Server = th.web.URL
+			if tt.change != nil {
+				tt.change(&again)
+			}
+			th.exec.calls = nil
+
+			err = th.InstallHost(t.Context(), again)
+
+			after, lerr := th.loadUnit("nexul-runner-edge")
+			require.NoError(t, lerr)
+			assert.Equal(t, before.Env, after.Env)
+			assert.Equal(t, before.Version, after.Version)
+			assert.Equal(t, tt.refused, after.Pending)
+			assert.Equal(t, !tt.refused, th.exec.ran("systemctl restart nexul-runner-edge"))
+			if tt.refused {
+				require.ErrorContains(t, err, "already installed here")
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
+}
+
+// An automations host cut short before its files were its own is finished by whichever command comes next, and is a
+// working one from then on.
+func TestUpgrade_AHalfMadeHost_IsFinished(t *testing.T) {
+	th := newTestHost(t)
+	withVersion(t, "v0.2.0")
+	kill := true
+	th.exec.onRun = func(line string) {
+		if kill && strings.HasPrefix(line, "chown -R nexul:nexul "+th.unitDir("nexul-automations-edge")) {
+			kill = false
+			panic(killed{})
+		}
+	}
+	died, _ := survive(func() error { //nolint:errcheck // a killed run returns nothing
+		return th.InstallHost(t.Context(), HostOptions{Kind: kindAutomations, Name: "edge", Server: th.web.URL, Code: "nxe_once"})
+	})
+	require.True(t, died)
+	th.exec.calls = nil
+	withVersion(t, "v0.2.1")
+
+	require.NoError(t, th.Upgrade(t.Context(), "v0.2.1"))
+
+	assert.True(t, th.exec.ran("chown -R nexul:nexul "+th.unitDir("nexul-automations-edge")))
+	assert.FileExists(t, th.sudoersPath("edge"))
+	u, err := th.loadUnit("nexul-automations-edge")
+	require.NoError(t, err)
+	assert.False(t, u.Installing)
+}
+
 func TestInstallComputer_AgainWithNoShell_TurnsCommandsOff(t *testing.T) {
 	th := newTestHost(t)
 	th.sudoFromAlice(t)

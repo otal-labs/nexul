@@ -426,7 +426,10 @@ func (h *Host) installBundled(ctx context.Context, o Options, kind, tag string) 
 // restarts the runner; with none given the runner's token stays.
 func (h *Host) keepBundled(ctx context.Context, existing *Unit, o Options) (string, error) {
 	if state := h.services().state(ctx, *existing); existing.Pending || (state != "active" && state != "running") {
-		if err := h.startHost(ctx, *existing); err != nil {
+		if err := h.handOver(ctx, *existing); err != nil { // an earlier release left no mark on a host it did not finish
+			return "", err
+		}
+		if err := h.apply(ctx, *existing); err != nil {
 			return "", err
 		}
 	}

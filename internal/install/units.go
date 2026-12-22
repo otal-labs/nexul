@@ -49,6 +49,8 @@ type Unit struct {
 	T3 []string `json:"t3,omitempty"`
 	// Pending says the record is ahead of the service, which has not restarted on it yet.
 	Pending bool `json:"pending,omitempty"`
+	// Installing says the install that made this host never got to the end, so nothing has run on its settings yet.
+	Installing bool `json:"installing,omitempty"`
 }
 
 // unitName is the service name for a kind: nexul-server, nexul-openobserve, nexul-runner-<host>.
@@ -153,16 +155,22 @@ func (h *Host) saveUnit(u Unit) error {
 }
 
 // apply saves the unit and restarts its service on it. The record is pending until then, so a command cut short in
-// between is finished by the next one instead of being taken for done.
+// between is finished by the next one instead of being taken for done. It does all that a half-made host still lacks, so
+// whichever command comes first finishes the install.
 func (h *Host) apply(ctx context.Context, u Unit) error {
 	u.Pending = true
 	if err := h.saveUnit(u); err != nil {
 		return err
 	}
+	if u.Installing {
+		if err := h.handOver(ctx, u); err != nil {
+			return err
+		}
+	}
 	if err := h.services().install(ctx, u); err != nil {
 		return err
 	}
-	u.Pending = false
+	u.Pending, u.Installing = false, false
 	return h.saveUnit(u)
 }
 

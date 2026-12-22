@@ -129,8 +129,11 @@ func (h *Host) installHost(ctx context.Context, o HostOptions, tag string) (stri
 	if err != nil {
 		return "", err
 	}
-	if existing != nil && existing.Pending {
+	if existing != nil && existing.Installing {
 		return h.finishHost(ctx, *existing, o, tag)
+	}
+	if existing != nil && existing.Pending && o.asks(*existing) {
+		return u.Name + ", " + existing.Version + ", already installed, its restart finished", h.apply(ctx, *existing)
 	}
 	if existing != nil {
 		return "", fmt.Errorf("a %s named %s is already installed here; remove it first with: nexul uninstall %s %s", o.Kind, o.Name, o.Kind, o.Name)
@@ -166,7 +169,22 @@ func (h *Host) finishHost(ctx context.Context, u Unit, o HostOptions, tag string
 		u.Version = tag
 	}
 	u.Env = hostEnv(o, server, u.Env["NEXUL_CREDENTIAL_FILE"], h.ctlPath())
-	return u.Name + ", finished", h.startHost(ctx, u)
+	return u.Name + ", finished", h.apply(ctx, u)
+}
+
+// asks reports whether u, which has worked, already is what the command asks for: the same instance, and every setting
+// the command gives. What it leaves out may have been set since, so that is no difference.
+func (o HostOptions) asks(u Unit) bool {
+	given := map[string]string{"NEXUL_SERVER_URL": strings.TrimSuffix(o.Server, "/"), "NEXUL_STACK_ROOT": o.StackRoot, "NEXUL_GIT_TOKEN": o.GitToken, opTokenEnv: o.OnePasswordToken}
+	if o.AllowShell {
+		given[shellEnvKey] = shellOn
+	}
+	for key, value := range given {
+		if value != "" && u.Env[key] != value {
+			return false
+		}
+	}
+	return true
 }
 
 func (h *Host) setUpHost(ctx context.Context, u *Unit, o HostOptions, tag string) error {
@@ -193,25 +211,19 @@ func (h *Host) setUpHost(ctx context.Context, u *Unit, o HostOptions, tag string
 	if o.Kind == kindAutomations && h.GOOS == "linux" {
 		u.User = serviceUser
 	}
-	return h.startHost(ctx, *u)
+	u.Installing = true
+	return h.apply(ctx, *u)
 }
 
-// startHost does what is left once a host holds its credential, whose code is spent by then: every step may be run
-// again, so an install that was cut short is finished from its record.
-func (h *Host) startHost(ctx context.Context, u Unit) error {
-	u.Pending = true
-	if err := h.saveUnit(u); err != nil {
+// handOver gives a host that does not run as root its files and the right to remove itself. It may be done again.
+func (h *Host) handOver(ctx context.Context, u Unit) error {
+	if u.User == "" {
+		return nil
+	}
+	if err := h.giveToServiceUser(ctx, u.Dir); err != nil {
 		return err
 	}
-	if u.User != "" {
-		if err := h.giveToServiceUser(ctx, u.Dir); err != nil {
-			return err
-		}
-		if err := h.writeSudoers(ctx, u.Host); err != nil {
-			return err
-		}
-	}
-	return h.apply(ctx, u)
+	return h.writeSudoers(ctx, u.Host)
 }
 
 // hostEnv is the env contract a runner or automations host reads.
