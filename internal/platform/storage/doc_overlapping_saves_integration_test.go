@@ -38,6 +38,7 @@ type overlapFixture struct {
 	// slow is the service whose saves repo interrupts; quick is anyone else's.
 	repo        *readThen
 	slow, quick *docs.Service
+	access      *access.Service
 }
 
 func newOverlapFixture(t *testing.T) overlapFixture {
@@ -48,7 +49,7 @@ func newOverlapFixture(t *testing.T) overlapFixture {
 	seedUser(t, s, "alice", "alice")
 	joinDefaultWorkspace(t, s, accessSvc, "alice")
 	repo := &readThen{Repo: s.Docs}
-	return overlapFixture{db: db, repo: repo, slow: docs.NewService(repo, accessSvc, nil), quick: docs.NewService(s.Docs, accessSvc, nil)}
+	return overlapFixture{db: db, repo: repo, slow: docs.NewService(repo, accessSvc, nil), quick: docs.NewService(s.Docs, accessSvc, nil), access: accessSvc}
 }
 
 // newDoc files a doc whose version 1 reads "Draft" and "old: first", and version 2 "Spec" and "first".

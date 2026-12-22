@@ -51,8 +51,8 @@ type ClarificationRepo interface {
 	GetClarificationQuestion(ctx context.Context, id string) (*ClarificationQuestion, error)
 	// CreateClarificationRound returns ErrConflict when the doc already has a round of that number.
 	CreateClarificationRound(ctx context.Context, r *ClarificationRound, evts ...eventbus.OutboxEvent) error
-	// SaveClarification updates the given rounds and inserts the new questions in one transaction.
-	SaveClarification(ctx context.Context, rounds []*ClarificationRound, questions []*ClarificationQuestion, evts ...eventbus.OutboxEvent) error
+	// SaveClarification makes the given changes to rounds and inserts the new questions in one transaction.
+	SaveClarification(ctx context.Context, changes []RoundChange, questions []*ClarificationQuestion, evts ...eventbus.OutboxEvent) error
 	DeleteClarificationRound(ctx context.Context, docID string, round int, evts ...eventbus.OutboxEvent) error
 	// SaveClarificationAnswer stores q's answer, writing roundAnswered too only when no question of q's round stays pending.
 	SaveClarificationAnswer(ctx context.Context, q *ClarificationQuestion, roundAnswered *eventbus.OutboxEvent, evts ...eventbus.OutboxEvent) error

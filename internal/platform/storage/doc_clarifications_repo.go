@@ -84,7 +84,7 @@ func (r *DocsRepo) CreateClarificationRound(ctx context.Context, round *docs.Cla
 	})
 }
 
-func (r *DocsRepo) SaveClarification(ctx context.Context, rounds []*docs.ClarificationRound, questions []*docs.ClarificationQuestion, evts ...eventbus.OutboxEvent) error {
+func (r *DocsRepo) SaveClarification(ctx context.Context, changes []docs.RoundChange, questions []*docs.ClarificationQuestion, evts ...eventbus.OutboxEvent) error {
 	inserts := make([]sqlcgen.InsertDocClarificationQuestionParams, 0, len(questions))
 	for _, q := range questions {
 		options, err := json.Marshal(q.Options)
@@ -98,18 +98,13 @@ func (r *DocsRepo) SaveClarification(ctx context.Context, rounds []*docs.Clarifi
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
-		for _, round := range rounds {
-			n, err := q.UpdateDocClarificationRound(ctx, sqlcgen.UpdateDocClarificationRoundParams{
-				Running: int64(boolInt(round.Running)), AnythingElse: round.AnythingElse, AnythingElseBy: round.AnythingElseBy,
-				AnythingElseAt: unixOrZero(round.AnythingElseAt), AnythingElseReply: round.AnythingElseReply,
-				NoGapsAt: unixOrZero(round.NoGapsAt), ClosedBy: round.ClosedBy, ClosedAt: unixOrZero(round.ClosedAt),
-				DocID: round.DocID, Round: int64(round.Round),
-			})
+		for _, c := range changes {
+			n, err := q.UpdateDocClarificationRound(ctx, roundChangeParams(c))
 			if err != nil {
-				return fmt.Errorf("update round %d of doc %s: %w", round.Round, round.DocID, err)
+				return fmt.Errorf("update round %d of doc %s: %w", c.Round, c.DocID, err)
 			}
 			if n == 0 {
-				return fmt.Errorf("update round %d of doc %s: %w", round.Round, round.DocID, apperrs.ErrNotFound)
+				return fmt.Errorf("update round %d of doc %s: %w", c.Round, c.DocID, apperrs.ErrNotFound)
 			}
 		}
 		for _, p := range inserts {
@@ -119,6 +114,20 @@ func (r *DocsRepo) SaveClarification(ctx context.Context, rounds []*docs.Clarifi
 		}
 		return enqueueDocsOutbox(ctx, tx, evts)
 	})
+}
+
+func roundChangeParams(c docs.RoundChange) sqlcgen.UpdateDocClarificationRoundParams {
+	p := sqlcgen.UpdateDocClarificationRoundParams{
+		DocID: c.DocID, Round: int64(c.Round), Running: sql.NullInt64{Valid: c.Ended}, AnythingElseReply: nullStringPtr(c.Reply), NoGapsAt: nullUnixPtr(c.NoGapsAt),
+	}
+	if t := c.AnythingElse; t != nil {
+		p.AnythingElse, p.AnythingElseBy = nullStringPtr(&t.Text), nullStringPtr(&t.By)
+		p.AnythingElseAt = sql.NullInt64{Int64: unixOrZero(t.At), Valid: true}
+	}
+	if t := c.Closed; t != nil {
+		p.ClosedBy, p.ClosedAt = nullStringPtr(&t.By), sql.NullInt64{Int64: unixOrZero(t.At), Valid: true}
+	}
+	return p
 }
 
 func (r *DocsRepo) DeleteClarificationRound(ctx context.Context, docID string, round int, evts ...eventbus.OutboxEvent) error {

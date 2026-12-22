@@ -88,20 +88,18 @@ func (f *fakeRepo) CreateClarificationRound(_ context.Context, r *ClarificationR
 	return nil
 }
 
-func (f *fakeRepo) SaveClarification(_ context.Context, rounds []*ClarificationRound, questions []*ClarificationQuestion, evts ...eventbus.OutboxEvent) error {
+func (f *fakeRepo) SaveClarification(_ context.Context, changes []RoundChange, questions []*ClarificationQuestion, evts ...eventbus.OutboxEvent) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.clarifyErr != nil {
 		return f.clarifyErr
 	}
-	for _, r := range rounds {
-		i := slices.IndexFunc(f.rounds, func(o *ClarificationRound) bool { return o.DocID == r.DocID && o.Round == r.Round })
+	for _, c := range changes {
+		i := slices.IndexFunc(f.rounds, func(o *ClarificationRound) bool { return o.DocID == c.DocID && o.Round == c.Round })
 		if i < 0 {
 			return apperrs.ErrNotFound
 		}
-		cp := *r
-		cp.Questions = nil
-		f.rounds[i] = &cp
+		c.applyTo(f.rounds[i])
 	}
 	for _, q := range questions {
 		cp := *q
@@ -109,6 +107,22 @@ func (f *fakeRepo) SaveClarification(_ context.Context, rounds []*ClarificationR
 	}
 	f.events = append(f.events, evts...)
 	return nil
+}
+
+func (c RoundChange) applyTo(r *ClarificationRound) {
+	r.Running = r.Running && !c.Ended
+	if t := c.AnythingElse; t != nil {
+		r.AnythingElse, r.AnythingElseBy, r.AnythingElseAt = t.Text, t.By, t.At
+	}
+	if c.Reply != nil {
+		r.AnythingElseReply = *c.Reply
+	}
+	if c.NoGapsAt != nil {
+		r.NoGapsAt = c.NoGapsAt
+	}
+	if t := c.Closed; t != nil {
+		r.ClosedBy, r.ClosedAt = t.By, t.At
+	}
 }
 
 func (f *fakeRepo) DeleteClarificationRound(_ context.Context, docID string, round int, evts ...eventbus.OutboxEvent) error {

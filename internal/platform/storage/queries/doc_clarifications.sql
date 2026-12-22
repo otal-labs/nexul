@@ -6,9 +6,13 @@ INSERT INTO doc_clarification_rounds (doc_id, round, started_by, trail_id, start
 VALUES (?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateDocClarificationRound :execrows
-UPDATE doc_clarification_rounds SET running = ?, anything_else = ?, anything_else_by = ?, anything_else_at = ?,
-    anything_else_reply = ?, no_gaps_at = ?, closed_by = ?, closed_at = ?
-WHERE doc_id = ? AND round = ?;
+-- A NULL keeps the stored value.
+UPDATE doc_clarification_rounds SET running = COALESCE(sqlc.narg(running), running),
+    anything_else = COALESCE(sqlc.narg(anything_else), anything_else), anything_else_by = COALESCE(sqlc.narg(anything_else_by), anything_else_by),
+    anything_else_at = COALESCE(sqlc.narg(anything_else_at), anything_else_at),
+    anything_else_reply = COALESCE(sqlc.narg(anything_else_reply), anything_else_reply), no_gaps_at = COALESCE(sqlc.narg(no_gaps_at), no_gaps_at),
+    closed_by = COALESCE(sqlc.narg(closed_by), closed_by), closed_at = COALESCE(sqlc.narg(closed_at), closed_at)
+WHERE doc_id = sqlc.arg(doc_id) AND round = sqlc.arg(round);
 
 -- name: DeleteDocClarificationRound :execrows
 DELETE FROM doc_clarification_rounds WHERE doc_id = ? AND round = ?;
