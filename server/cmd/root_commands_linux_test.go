@@ -93,7 +93,8 @@ func asRoot(t *testing.T, db string) {
 		t.Run(tt.name, func(t *testing.T) {
 			root, err := os.MkdirTemp("", "instance-")
 			require.NoError(t, err)
-			require.NoError(t, os.Chmod(filepath.Dir(root), 0o755))
+			// Open to all like any temporary folder: a coverage build writes its counts there as the command exits.
+			require.NoError(t, os.Chmod(filepath.Dir(root), 0o777|os.ModeSticky))
 			require.NoError(t, os.Chmod(root, 0o755))
 			data, outside := filepath.Join(root, "data"), filepath.Join(root, "outside")
 			require.NoError(t, os.MkdirAll(filepath.Join(data, "backups"), 0o755))
