@@ -25,7 +25,7 @@ type secretDesk struct {
 }
 
 func (d secretDesk) File(ctx context.Context, projectID, title, body string) (string, error) {
-	return d.crash.File(ctx, projectID, title, body, "")
+	return d.crash.File(ctx, "", projectID, title, body, "")
 }
 
 // secretDiffs reads a push's changes as the router resolves the repository: the App's installation once a key is set.

@@ -15,8 +15,9 @@ import (
 
 // TicketDesk is the tickets side of crash tickets, wired in the composition root (ADR 0017).
 type TicketDesk interface {
-	// File opens a ticket in the project with developer, a login or empty for nobody, and returns its id.
-	File(ctx context.Context, projectID, title, body, developer string) (string, error)
+	// File opens a ticket in the project with developer, a login or empty for nobody, and returns its id. key names what it
+	// is filed for: the same key again, as after a crash before the id was kept, returns the ticket it opened.
+	File(ctx context.Context, key, projectID, title, body, developer string) (string, error)
 	// Open reports whether the ticket still exists and is not in the done stage.
 	Open(ctx context.Context, ticketID string) (bool, error)
 	// Comment adds body to the ticket's thread.
@@ -162,15 +163,15 @@ func (s *Service) FileOrComment(ctx context.Context, stack *Stack, subject, titl
 	if !s.ticketsOn(stack) {
 		return "", nil
 	}
-	id, err := s.openCrashTicket(ctx, stack.ID, subject)
+	last, open, err := s.lastCrashTicket(ctx, stack.ID, subject)
 	if err != nil {
 		return "", err
 	}
-	if id != "" {
-		return id, s.desk.Comment(ctx, id, repeat)
+	if open {
+		return last, s.desk.Comment(ctx, last, repeat)
 	}
 	owner := s.assignee(ctx, stack, serviceOf(subject), "")
-	id, err = s.desk.File(ctx, stack.ProjectID, title, body+s.runbookSection(ctx, stack)+owner.Reason, owner.Login)
+	id, err := s.desk.File(ctx, "crash\x00"+stack.ID+"\x00"+subject+"\x00"+last, stack.ProjectID, title, body+s.runbookSection(ctx, stack)+owner.Reason, owner.Login)
 	if err != nil {
 		return "", fmt.Errorf("open ticket for %s on stack %s: %w", subject, stack.ID, err)
 	}
@@ -190,30 +191,26 @@ func (s *Service) CommentOpen(ctx context.Context, stack *Stack, subject, commen
 	if !s.ticketsOn(stack) {
 		return "", nil
 	}
-	id, err := s.openCrashTicket(ctx, stack.ID, subject)
-	if err != nil || id == "" {
+	id, open, err := s.lastCrashTicket(ctx, stack.ID, subject)
+	if err != nil || !open {
 		return "", err
 	}
 	return id, s.desk.Comment(ctx, id, comment)
 }
 
-// openCrashTicket is the id of subject's linked ticket while it is open, else "".
-func (s *Service) openCrashTicket(ctx context.Context, stackID, subject string) (string, error) {
-	id, err := s.crashLinks.Get(ctx, stackID, subject)
+// lastCrashTicket is the id of subject's newest linked ticket, "" for none, and whether it is open.
+func (s *Service) lastCrashTicket(ctx context.Context, stackID, subject string) (id string, open bool, err error) {
+	id, err = s.crashLinks.Get(ctx, stackID, subject)
 	if errors.Is(err, apperrs.ErrNotFound) {
-		return "", nil
+		return "", false, nil
 	}
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	open, err := s.desk.Open(ctx, id)
-	if err != nil {
-		return "", fmt.Errorf("check ticket %s: %w", id, err)
+	if open, err = s.desk.Open(ctx, id); err != nil {
+		return "", false, fmt.Errorf("check ticket %s: %w", id, err)
 	}
-	if !open {
-		return "", nil
-	}
-	return id, nil
+	return id, open, nil
 }
 
 // episodeLink is an episode's id as a link to its page (ADR 0259), or the bare id when no page address can be made:

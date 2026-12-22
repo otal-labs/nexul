@@ -8,6 +8,7 @@ import (
 	"github.com/otal-labs/nexul/internal/chat"
 	"github.com/otal-labs/nexul/internal/deploy"
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/storage"
 	"github.com/otal-labs/nexul/internal/tickets"
 	"github.com/otal-labs/nexul/internal/workspace"
@@ -31,12 +32,15 @@ type crashTicketDesk struct {
 }
 
 // File gives the ticket the project's default type; a bug type needs a found-in, which no one can name here, so it is marked unknown.
-func (d crashTicketDesk) File(ctx context.Context, projectID, title, body, developer string) (string, error) {
+func (d crashTicketDesk) File(ctx context.Context, key, projectID, title, body, developer string) (string, error) {
 	typeID, err := d.types.FirstType(ctx, projectID)
 	if err != nil {
 		return "", err
 	}
 	opt := tickets.CreateOptions{TypeID: typeID, Quiet: d.quiet}
+	if key != "" {
+		opt.ID = ids.From("filed-ticket\x00" + key)
+	}
 	if typeID != "" {
 		name, err := d.types.TypeName(ctx, typeID)
 		if err != nil {
@@ -44,6 +48,24 @@ func (d crashTicketDesk) File(ctx context.Context, projectID, title, body, devel
 		}
 		opt.OriginUnknown = tickets.IsBugType(name)
 	}
+	t, err := createOwned(ctx, d.tickets, projectID, title, body, developer, opt)
+	if errors.Is(err, apperrs.ErrConflict) && opt.ID != "" {
+		return d.filedBefore(ctx, projectID, title, body, developer, opt)
+	}
+	if err != nil {
+		return "", err
+	}
+	return t.ID, nil
+}
+
+// filedBefore is the ticket opt's id was already filed under while it is open. A done one is an earlier trouble's whose
+// successor was deleted, taking the record of both with it, so this one gets a ticket of its own.
+func (d crashTicketDesk) filedBefore(ctx context.Context, projectID, title, body, developer string, opt tickets.CreateOptions) (string, error) {
+	open, err := d.Open(ctx, opt.ID)
+	if err != nil || open {
+		return opt.ID, err
+	}
+	opt.ID = ""
 	t, err := createOwned(ctx, d.tickets, projectID, title, body, developer, opt)
 	if err != nil {
 		return "", err

@@ -29,7 +29,7 @@ func newFakeDesk() *fakeDesk {
 	return &fakeDesk{comments: map[string][]string{}, closed: map[string]bool{}}
 }
 
-func (f *fakeDesk) File(_ context.Context, projectID, title, body, developer string) (string, error) {
+func (f *fakeDesk) File(_ context.Context, _, projectID, title, body, developer string) (string, error) {
 	if f.fileErr != nil {
 		return "", f.fileErr
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -236,4 +237,45 @@ func TestCampaigns_ATicketMergedAwayIsOpenWhileItsSurvivorIs(t *testing.T) {
 	_, err = f.db.Exec(`UPDATE tickets SET status = 'done' WHERE id = ?`, f.ticket.ID)
 	require.NoError(t, err)
 	assert.Len(t, fails(), len(filed)+1, "that one is done and the rule fails again")
+}
+
+// TestStackTickets_FiledAgainAfterACrashAreTheSameTicket: the server stops between filing a ticket and keeping its id, so the
+// event comes again and finds nothing kept.
+func TestStackTickets_FiledAgainAfterACrashAreTheSameTicket(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	d := f.svc.deploySvc
+	openStacksToTicketReaders(t, f)
+	switchCrashTickets(t, f, f.stack, true)
+	require.NoError(t, d.LookAtScorecards(t.Context(), deploy.ScorecardScope{}))
+	on := true
+	_, err := d.SetCampaign(as(uOwner), pGeneral, deploy.RuleRunbook, deploy.CampaignChange{Enabled: &on})
+	require.NoError(t, err)
+	before := len(projectTickets(t, f))
+	deliver := func() []*tickets.Ticket {
+		raw, err := json.Marshal(deploy.RuleFailingEvent{ProjectID: pGeneral, StackID: f.stack, Rule: deploy.RuleRunbook})
+		require.NoError(t, err)
+		require.NoError(t, d.HandleRuleFailing(t.Context(), eventbus.Event{Topic: deploy.TopicRuleFailing, Payload: raw}))
+		require.NoError(t, d.HandleContainerStopped(t.Context(), crashEvent(t, deploy.TopicContainerStopped, f.stack, "o1")))
+		return projectTickets(t, f)[before:]
+	}
+	first := deliver()
+	require.Len(t, first, 2, "the campaign's and the crash's")
+	for _, table := range []string{"scorecard_campaign_tickets", "stack_crash_tickets"} {
+		_, err = f.db.Exec(`DELETE FROM ` + table)
+		require.NoError(t, err)
+	}
+	assert.Len(t, deliver(), 2)
+
+	_, err = f.db.Exec(`UPDATE tickets SET status = 'done' WHERE project_id = ?`, pGeneral)
+	require.NoError(t, err)
+	next := deliver()
+	require.Len(t, next, 4, "both are done, so the next failure and the next crash get new ones")
+
+	_, err = f.db.Exec(`DELETE FROM scorecard_campaign_tickets; DELETE FROM tickets WHERE project_id = ? AND status != 'done' AND id != ?`, pGeneral, f.ticket.ID)
+	require.NoError(t, err)
+	again := deliver()
+	require.Len(t, again, 4, "the newer two were deleted, so nothing is on record, and the older ones are done")
+	open := slices.DeleteFunc(again, func(tk *tickets.Ticket) bool { return tk.Status == "done" })
+	assert.Len(t, open, 2, "a live crash and a failing rule each have an open ticket")
 }
