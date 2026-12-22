@@ -352,6 +352,9 @@ or on a schedule.
 | `NEXUL_UPDATES_URL` | variable | The manifest URL, `https://<update server>/manifest`; baked into every build and read by the publish CLI |
 | `NEXUL_UPDATES_APP_ID` | variable | The app's id in the update server's dashboard, sent as the `expo-app-id` header |
 
+The secrets live in the `phone-release` environment, which only `master` may
+use, so a workflow changed on another branch cannot read them.
+
 The signing key is generated once and never changes: an APK signed with a
 different key cannot install over the old one. An offline copy of the
 keystore lives with the owner.
