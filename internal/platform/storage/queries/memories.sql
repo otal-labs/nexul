@@ -10,6 +10,9 @@ FROM memories WHERE id = ?;
 SELECT sqlc.embed(memories), (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
 FROM memories WHERE workspace_id = ? ORDER BY project_id, created_at;
 
+-- name: ListMemoryTitles :many
+SELECT id, project_id, title, updated_at, published_version, published_title FROM memories WHERE workspace_id = ?;
+
 -- name: ListMemoriesByProject :many
 SELECT sqlc.embed(memories), (SELECT MAX(r.read_at) FROM trail_memory_reads r WHERE r.memory_id = memories.id) AS last_read_at
 FROM memories WHERE project_id = ? ORDER BY created_at;

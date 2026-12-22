@@ -76,6 +76,8 @@ type Repo interface {
 	// ListConversationsForUser includes every workspace channel plus conversations with an explicit participant row, of
 	// kinds alone when any are named.
 	ListConversationsForUser(ctx context.Context, workspaceID, userID string, kinds ...Kind) ([]*Conversation, error)
+	// ListChannels is every text channel of a workspace, private ones included.
+	ListChannels(ctx context.Context, workspaceID string) ([]*Conversation, error)
 	// ListMemberConversationsForUser is ListConversationsForUser without its doc and ticket threads.
 	ListMemberConversationsForUser(ctx context.Context, workspaceID, userID string) ([]*Conversation, error)
 	// PageConversations reads one window of the conversations p lets through, oldest first, and how many there are.

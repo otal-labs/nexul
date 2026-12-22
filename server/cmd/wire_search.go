@@ -99,15 +99,12 @@ type searchChannels struct{ svc *chat.Service }
 
 func (a searchChannels) Find(ctx context.Context, workspaceID string, _ []string) ([]mentions.Named, error) {
 	actor, _ := identity.ActorFromCtx(ctx)
-	conversations, err := a.svc.ListConversations(ctx, workspaceID, actor.ID)
+	channels, err := a.svc.ListChannels(ctx, workspaceID, actor.ID)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]mentions.Named, 0, len(conversations))
-	for _, c := range conversations {
-		if c.Kind != chat.KindChannel {
-			continue
-		}
+	out := make([]mentions.Named, 0, len(channels))
+	for _, c := range channels {
 		out = append(out, mentions.Named{ID: c.ID, Title: c.Name, UpdatedAt: c.UpdatedAt})
 	}
 	return out, nil
@@ -116,7 +113,7 @@ func (a searchChannels) Find(ctx context.Context, workspaceID string, _ []string
 type searchMemories struct{ svc *memories.Service }
 
 func (a searchMemories) Find(ctx context.Context, workspaceID string, _ []string) ([]mentions.Named, error) {
-	list, err := a.svc.List(ctx, workspaceID)
+	list, err := a.svc.Titles(ctx, workspaceID)
 	if err != nil {
 		return nil, err
 	}

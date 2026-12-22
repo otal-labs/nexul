@@ -714,6 +714,51 @@ func (q *Queries) ListAcceptedAsks(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const listChannelsInWorkspace = `-- name: ListChannelsInWorkspace :many
+SELECT id, workspace_id, kind, name, ticket_id, parent_message_id, created_by, created_at, updated_at, agent_thread_id, agent_synced_at, doc_id, project_id, is_general, private, agent_seen, stack_id FROM conversations WHERE workspace_id = ? AND kind = 'channel' ORDER BY created_at
+`
+
+func (q *Queries) ListChannelsInWorkspace(ctx context.Context, workspaceID string) ([]Conversation, error) {
+	rows, err := q.db.QueryContext(ctx, listChannelsInWorkspace, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Conversation
+	for rows.Next() {
+		var i Conversation
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Kind,
+			&i.Name,
+			&i.TicketID,
+			&i.ParentMessageID,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AgentThreadID,
+			&i.AgentSyncedAt,
+			&i.DocID,
+			&i.ProjectID,
+			&i.IsGeneral,
+			&i.Private,
+			&i.AgentSeen,
+			&i.StackID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listConversationsByIDs = `-- name: ListConversationsByIDs :many
 SELECT c.id, c.workspace_id, c.kind, c.name, c.ticket_id, c.parent_message_id, c.created_by, c.created_at, c.updated_at, c.agent_thread_id, c.agent_synced_at, c.doc_id, c.project_id, c.is_general, c.private, c.agent_seen, c.stack_id, COALESCE(d.title, '') AS doc_title FROM conversations c
 LEFT JOIN docs d ON d.id = c.doc_id AND d.deleted_at IS NULL
