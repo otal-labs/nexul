@@ -10,16 +10,18 @@ interface CollabRichTextEditorProps
   session: CollabSession;
 }
 
-// The editor mounts empty and fills a frame or two later; the static body's height is held meanwhile, so what sits under
-// it doesn't jump up and back.
+// A body mounts empty and fills a frame or two later; the height of the one it replaces is held meanwhile, so what sits
+// under it doesn't jump up and back, and a reader keeps their place when someone else's save reloads the room.
 const HOLD_MS = 500;
+const holds = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 const holdHeight = (shown: HTMLElement | null) => {
   if (!shown) return;
   return () => {
     const frame = shown.parentElement;
     if (!frame) return;
-    frame.style.minHeight = `${shown.offsetHeight}px`;
-    setTimeout(() => (frame.style.minHeight = ""), HOLD_MS);
+    clearTimeout(holds.get(frame));
+    frame.style.minHeight = `${Math.max(shown.offsetHeight, parseFloat(frame.style.minHeight) || 0)}px`;
+    holds.set(frame, setTimeout(() => (frame.style.minHeight = ""), HOLD_MS));
   };
 };
 
@@ -32,11 +34,9 @@ export const CollabRichTextEditor = ({ session, ...editor }: CollabRichTextEdito
       </div>
     )}
     {session.synced && (
-      <RichTextEditor
-        key={session.key}
-        {...editor}
-        collab={{ doc: session.doc, provider: session.provider, user: session.user, seed: session.seed }}
-      />
+      <div key={session.key} ref={holdHeight}>
+        <RichTextEditor {...editor} collab={{ doc: session.doc, provider: session.provider, user: session.user, seed: session.seed }} />
+      </div>
     )}
     {session.applyError && (
       <ConflictBanner
