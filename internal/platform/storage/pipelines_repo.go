@@ -85,6 +85,14 @@ func (r *PipelinesRepo) StartPipelineRun(ctx context.Context, run *plays.Pipelin
 		return fmt.Errorf("encode the steps of pipeline run %s: %w", run.ID, err)
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		// Its first play would wait for the attempts left, and they for the pipeline to be over.
+		left, err := r.q.WithTx(tx).AttemptsLeftOnTicket(ctx, run.TicketID)
+		if err != nil {
+			return fmt.Errorf("read the attempts left on ticket %s: %w", run.TicketID, err)
+		}
+		if left != 0 {
+			return plays.ErrAttemptsGoing
+		}
 		n, err := r.q.WithTx(tx).InsertPipelineRun(ctx, sqlcgen.InsertPipelineRunParams{
 			ID: run.ID, PipelineID: run.PipelineID, Name: run.Name, WorkspaceID: run.WorkspaceID, TicketID: run.TicketID, PersonID: run.PersonID,
 			Steps: string(steps), State: string(run.State), StartedAt: run.StartedAt.Unix(), ReadStranger: boolToInt(run.ReadStranger), PipelineRev: int64(pipelineRev),

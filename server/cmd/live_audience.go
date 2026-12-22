@@ -268,6 +268,7 @@ var liveRules = map[string]liveRule{
 	plays.TopicPipelineRunUpdated:        pipelineRunFrame,
 	plays.TopicPipelineGateWaiting:       pipelineRunFrame,
 	plays.TopicPipelineSentBack:          pipelineRunFrame,
+	plays.TopicAttemptsChanged:           attemptsFrame,
 	plays.TopicSweepStarted:              sweepFrame,
 	plays.TopicSweepFinished:             sweepFrame,
 	plays.TopicCapsUpdated:               autoPlayFrame,
@@ -998,6 +999,11 @@ var pipelineFrame = perPerson(func(ctx context.Context, a liveAudience, p plays.
 
 // pipelineRunFrame reaches whoever reads the ticket the pipeline is on.
 var pipelineRunFrame = prepared(func(a liveAudience, p plays.PipelineRunEvent) liveCheck {
+	return playRunTarget(a, plays.TargetTicket, p.TicketID)
+})
+
+// attemptsFrame reaches whoever reads the ticket.
+var attemptsFrame = prepared(func(a liveAudience, p plays.AttemptsChangedEvent) liveCheck {
 	return playRunTarget(a, plays.TargetTicket, p.TicketID)
 })
 

@@ -43,6 +43,8 @@ type PullRequestHead struct {
 	Owner, Repo string
 	Number      int
 	Base, Head  string
+	// Branch is the head's branch, "" when its host did not say.
+	Branch string
 	// Fork and OutsideProject mark a head a heal run must not check out, run or push from.
 	Fork, OutsideProject bool
 }

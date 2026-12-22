@@ -42,6 +42,13 @@ type LinkReader interface {
 	PullRequestHeads(ctx context.Context, ticketID string) ([]PullRequestHead, error)
 	// HealHeads reads the ticket's open linked pull requests strictly, marking each fork's head and each outside the project.
 	HealHeads(ctx context.Context, ticketID string) ([]PullRequestHead, error)
+	// SetPullRequestOpen closes a pull request linked to the ticket on its git host, or opens it again, as the caller may
+	// change the ticket; one outside the project's repositories, or in one they may not read, is refused.
+	SetPullRequestOpen(ctx context.Context, ticketID string, pr AttemptPR, open bool) error
+	// PullRequestOpen asks its git host whether a pull request linked to the ticket is open.
+	PullRequestOpen(ctx context.Context, ticketID string, pr AttemptPR) (bool, error)
+	// OpenPullRequests reads the ticket's open linked pull requests with one request for each repository they are in.
+	OpenPullRequests(ctx context.Context, ticketID string) ([]PullRequestHead, error)
 	// FailingTests reads the suites of the ticket's current CI reports that have failed tests, as the caller may read the ticket.
 	FailingTests(ctx context.Context, ticketID string) ([]FailingSuite, error)
 }

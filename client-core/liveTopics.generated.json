@@ -155,6 +155,7 @@
   "pipeline.gate_waiting",
   "pipeline.run_updated",
   "pipeline.sent_back",
+  "play.attempts_changed",
   "play.created",
   "play.deleted",
   "play.goal_updated",

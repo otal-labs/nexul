@@ -154,6 +154,28 @@ describe("PlayRunDialog", () => {
     expect(api.post).toHaveBeenCalledWith("/api/plays/play-1/run", expect.objectContaining({ deploy_id: "d-1" }));
   });
 
+  it("says how many runs several attempts start before the press, and asks for them", async () => {
+    const user = userEvent.setup();
+    mockApi(["plays:run", "tickets:write"]);
+    vi.mocked(api.post).mockResolvedValue({ data: { id: "at-1", ticket_id: "t-1", play_label: "Fix with AI", wanted: 3, attempts: [] } });
+    const { onClose } = renderDialog();
+
+    await user.click(await screen.findByRole("radio", { name: "3 attempts" }));
+    expect(screen.getByText(/Starts 3 full runs on your computers and tokens/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Run 3 attempts" }));
+
+    expect(api.post).toHaveBeenCalledWith("/api/plays/play-1/attempts", expect.objectContaining({ attempts: 3, target_id: "t-1" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("offers one run only for a play that can open no pull request", async () => {
+    mockApi(["plays:run", "tickets:write"]);
+    renderDialog(true, undefined, { ...play, toolset: "read_only" });
+
+    expect(await screen.findByRole("button", { name: "Run Fix with AI" })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "3 attempts" })).not.toBeInTheDocument();
+  });
+
   it("asks for the play's inputs, holds Run until a required one is filled, and posts them as text", async () => {
     const user = userEvent.setup();
     mockApi(["plays:run", "tickets:write"]);

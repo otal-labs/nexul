@@ -3,6 +3,7 @@ package tickets
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,6 +14,7 @@ import (
 
 // healHost is a git host whose pull requests are acme/shop's own unless named a fork's, failing every read with readErr.
 type healHost struct {
+	set     *[]string
 	forks   map[int]bool
 	readErr error
 }
@@ -24,6 +26,20 @@ func (h healHost) PR(_ context.Context, owner, repo string, number int) (PRHead,
 		return PRHead{}, h.readErr
 	}
 	return PRHead{Owner: owner, Repo: repo, Number: number, Base: "main", Head: "abc1234", Open: true, Fork: h.forks[number]}, nil
+}
+
+func (h healHost) SetOpen(_ context.Context, owner, repo string, number int, open bool) error {
+	if h.set != nil {
+		*h.set = append(*h.set, fmt.Sprintf("%s/%s#%d %t", owner, repo, number, open))
+	}
+	return nil
+}
+
+func (h healHost) OpenPRs(_ context.Context, owner, repo string) ([]PRHead, error) {
+	if h.set != nil {
+		*h.set = append(*h.set, "list "+owner+"/"+repo)
+	}
+	return []PRHead{{Owner: owner, Repo: repo, Number: 7, Branch: "one", Open: true}, {Owner: owner, Repo: repo, Number: 9, Branch: "nobody-linked"}}, h.readErr
 }
 
 func (healHost) Comment(context.Context, string, string, int, string) (string, error) { return "", nil }
@@ -78,4 +94,36 @@ func TestHealHeads_MarksAForksHeadAndAnotherRepositorys(t *testing.T) {
 		got[h.Number] = [2]bool{h.Fork, h.OutsideProject}
 	}
 	assert.Equal(t, map[int][2]bool{12: {false, false}, 13: {true, false}, 1: {false, true}}, got)
+}
+
+func TestSetPullRequestOpen_OnlyOneLinkedInTheProjectsRepositories(t *testing.T) {
+	t.Parallel()
+	var set []string
+	s, id := healTicket(t, healHost{set: &set}, PRRef{Owner: "acme", Repo: "shop", Number: 7}, PRRef{Owner: "acme", Repo: "docs", Number: 8})
+
+	require.ErrorIs(t, s.SetPullRequestOpen(t.Context(), id, "acme", "shop", 9, false), apperrs.ErrNotFound, "not linked to the ticket")
+	require.ErrorIs(t, s.SetPullRequestOpen(t.Context(), id, "acme", "docs", 8, false), apperrs.ErrForbidden, "not the project's repository")
+	require.Error(t, s.SetPullRequestOpen(t.Context(), "gone", "acme", "shop", 7, false))
+	assert.Empty(t, set)
+
+	require.NoError(t, s.SetPullRequestOpen(t.Context(), id, "acme", "shop", 7, false))
+	require.NoError(t, s.SetPullRequestOpen(t.Context(), id, "acme", "shop", 7, true))
+	assert.Equal(t, []string{"acme/shop#7 false", "acme/shop#7 true"}, set)
+}
+
+func TestOpenPullRequests_ReadsEachRepositoryOnceAndOnlyWhatIsLinked(t *testing.T) {
+	t.Parallel()
+	var asked []string
+	s, id := healTicket(t, healHost{set: &asked}, PRRef{Owner: "acme", Repo: "shop", Number: 7}, PRRef{Owner: "acme", Repo: "shop", Number: 8})
+
+	heads, err := s.OpenPullRequests(t.Context(), id)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"list acme/shop"}, asked)
+	assert.Equal(t, []PRHead{{Owner: "acme", Repo: "shop", Number: 7, Branch: "one", Open: true}}, heads)
+	open, err := s.PullRequestOpen(t.Context(), id, "acme", "shop", 7)
+	require.NoError(t, err)
+	assert.True(t, open)
+	_, err = s.PullRequestOpen(t.Context(), id, "acme", "shop", 9)
+	require.ErrorIs(t, err, apperrs.ErrNotFound, "nobody linked it here")
 }

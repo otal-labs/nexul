@@ -706,6 +706,11 @@ A step of a pipeline that waits until a person approves the work or sends it bac
 the one role whose holders decide it.
 _Avoid_: Approval (a token's call waiting on its owner), check, stage
 
+**Attempts**:
+Two or three runs of one play at one ticket from a single press, one after another, each on its own branch and pull
+request; the person who pressed keeps one, and the others' runs are archived (ADR 0402).
+_Avoid_: Retries, parallel runs, candidates
+
 **Trail**:
 What one press of a play leaves behind: who started it, on which ticket,
 doc, or project interview, with which memories and instructions, every step the Agent took,

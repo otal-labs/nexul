@@ -144,6 +144,7 @@ permission_overwrites person # someone adds each one and can delete or archive i
 personal_access_tokens kept # one per token made, revoked ones included: the audit log names them
 pipelines person # someone makes each one and can delete it
 pipeline_runs person # a person starts each one; it goes with its ticket
+play_attempts kept # what a press of several attempts started and which was kept, for the ticket
 play_breakers one-per # one per play and target
 play_changes deleted:PrunePlayChanges # each save keeps the newest
 play_instruction_versions deleted:PrunePlayInstructionVersions # each save keeps the newest

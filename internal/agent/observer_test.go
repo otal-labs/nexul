@@ -168,6 +168,20 @@ func TestRunTurn_Observer_ReusedSessionReportsTheThreadID(t *testing.T) {
 	assert.Empty(t, obs.replyID, "no reply text means no reply id")
 }
 
+func TestRunTurn_NewThread_LeavesTheConversationsThreadBehind(t *testing.T) {
+	conv := newFakeConversations(Conversation{ID: "conv-1", ThreadID: "thread-old"})
+	client := &fakeHarness{startResult: harness.StartResult{SessionID: "thread-new", PromptSent: true, Updates: updatesChan(
+		harness.Update{Terminal: &harness.TurnResult{State: harness.TurnDone}},
+	)}}
+	svc := NewService(Config{Conversations: conv, Targets: &fakeTargets{target: testTarget()}, Harnesses: registryOf(client), Live: &fakeLive{}})
+	obs := &fakeObserver{}
+
+	svc.RunTurn(t.Context(), TurnRequest{ConversationID: "conv-1", ViaUserID: "u-1", NewThread: true, Play: &PlayContext{Label: "Fix it"}, Observer: obs})
+
+	assert.Empty(t, client.lastTarget.SessionID, "a turn that starts from scratch names no thread to go on")
+	assert.Equal(t, "thread-new", obs.sessionID)
+}
+
 func TestRunTurn_Observer_StartTurnError_FinishesFailedWithReason(t *testing.T) {
 	conv := newFakeConversations(Conversation{ID: "conv-1"})
 	client := &fakeHarness{startErr: errors.New("harness refused")}

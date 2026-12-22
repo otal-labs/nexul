@@ -111,7 +111,33 @@ func (h ticketPRHost) PR(ctx context.Context, owner, repo string, number int) (t
 	if err != nil {
 		return tickets.PRHead{}, err
 	}
-	return tickets.PRHead{Owner: owner, Repo: repo, Number: number, Base: pr.BaseBranch, Head: pr.HeadSHA, Open: pr.State == gitprovider.PRStateOpen && !pr.Merged, Fork: pr.Fork}, nil
+	return prHead(owner, repo, pr), nil
+}
+
+func prHead(owner, repo string, pr *gitprovider.PR) tickets.PRHead {
+	return tickets.PRHead{Owner: owner, Repo: repo, Number: pr.Number, Base: pr.BaseBranch, Head: pr.HeadSHA, Branch: pr.HeadBranch, Open: pr.State == gitprovider.PRStateOpen && !pr.Merged, Fork: pr.Fork}
+}
+
+func (h ticketPRHost) OpenPRs(ctx context.Context, owner, repo string) ([]tickets.PRHead, error) {
+	prs, err := h.git.ListPRs(ctx, owner, repo, gitprovider.PROpts{State: "open", Limit: 100})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]tickets.PRHead, 0, len(prs))
+	for _, pr := range prs {
+		out = append(out, prHead(owner, repo, pr))
+	}
+	return out, nil
+}
+
+// SetOpen goes through the issue a pull request is on its host: closing one there closes it unmerged.
+func (h ticketPRHost) SetOpen(ctx context.Context, owner, repo string, number int, open bool) error {
+	state := "closed"
+	if open {
+		state = "open"
+	}
+	_, err := h.git.UpdateIssue(ctx, owner, repo, number, gitprovider.IssuePatch{State: &state})
+	return err
 }
 
 func (h ticketPRHost) Comment(ctx context.Context, owner, repo string, number int, body string) (string, error) {

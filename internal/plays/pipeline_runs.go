@@ -217,7 +217,7 @@ func (r *Runner) StartPipeline(own identity.OwnDevice, pipelineID, ticketID stri
 		return nil, err
 	}
 	err = r.pipelines.StartPipelineRun(ctx, run, rev, evts...)
-	if errors.Is(err, ErrPipelineChanged) {
+	if errors.Is(err, ErrPipelineChanged) || errors.Is(err, ErrAttemptsGoing) {
 		return nil, err
 	}
 	if errors.Is(err, apperrs.ErrConflict) {

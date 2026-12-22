@@ -104,8 +104,9 @@ type playRunIn struct {
 	T3ProjectID        string                  `json:"t3_project_id,omitempty" jsonschema:"With computer_id: the T3 project to run in, from computer_list; remembered as the project's checkout there. Required when no computer of yours has one."`
 	Provider           string                  `json:"provider,omitempty" jsonschema:"Harness provider, for example claude. Omit for the computer's default."`
 	Model              string                  `json:"model,omitempty" jsonschema:"Model, for example sonnet-5. Omit for the provider's default."`
-	ModelOptions       []harness.OptionSetting `json:"model_options,omitempty" jsonschema:"Options for the picked model, for example [{\"id\": \"effort\", \"value\": \"high\"}, {\"id\": \"fastMode\", \"value\": true}]: a choice id for a select option, true or false for a switch, as the harness lists them per model. Only applies with model."`
+	ModelOptions       []harness.OptionSetting `json:"model_options,omitempty" jsonschema:"With model: its options, such as [{\"id\": \"effort\", \"value\": \"high\"}, {\"id\": \"fastMode\", \"value\": true}]: a choice id for a select option, true or false for a switch."`
 	DeployID           string                  `json:"deploy_id,omitempty" jsonschema:"Stack deploy to diagnose."`
+	Attempts           int                     `json:"attempts,omitzero" jsonschema:"2 or 3 separate tries at a ticket, one after another, each its own run, tokens and pull request; a person keeps one in the app."`
 	Queue              bool                    `json:"queue,omitempty" jsonschema:"true assigns the ticket play to target_id, queued as the caller until their computer is free; trail_update cancel unassigns."`
 	Inputs             map[string]any          `json:"inputs,omitempty" jsonschema:"Values for the play's inputs, by name."`
 }
@@ -135,16 +136,22 @@ func RunMCPTools(r *Runner) []mcptool.Tool {
 		mcptool.New("play_run", "Run play",
 			"Starts a play on a ticket, a doc, or a project's interview as the calling user, on their own "+
 				"paired computer, and posts the run into the target's thread; one run at a time per target. Check "+
-				"play_list with type first for the plays the caller may run there. A doc play locks its doc as the run "+
-				"starts and leaves it locked, so its title and body refuse edits until someone unlocks it; "+
+				"play_list with type first for the plays the caller may run there. A doc play leaves its doc locked, so its "+
+				"title and body refuse edits until someone unlocks it; "+
 				"Clarify via AI instead opens the doc's next clarification round and unlocks the doc when it ends, "+
 				"unless it was locked before. Returns the trail in state starting; poll "+
-				"trail_list with its id, and stop it with trail_update. The first run in a project the "+
-				"caller has not linked needs computer_id and t3_project_id, saved as their link there.",
+				"trail_list with its id, and stop it with trail_update.",
 			mcptool.Hints{},
 			func(ctx context.Context, in playRunIn) (any, error) {
+				if in.Queue && in.Attempts != 0 {
+					return nil, fmt.Errorf("%w: queue and attempts do not go together; attempts are queued by themselves", apperrs.ErrInvalid)
+				}
 				if in.Queue {
 					return assignPlay(ctx, r, in)
+				}
+				if in.Attempts != 0 && in.Attempts != 1 {
+					a, err := r.RunAttempts(ctx, in.press(), in.Attempts)
+					return a, startHint(err)
 				}
 				t, err := runPlay(ctx, r, in)
 				if err != nil {
@@ -156,7 +163,7 @@ func RunMCPTools(r *Runner) []mcptool.Tool {
 			"Lists the trails of play runs on one target, newest first, optionally of one play, or with play_id alone "+
 				"the runs of that play on every target. With id it returns that one trail instead, with its run "+
 				"choices, the memories it found itself, the question a waiting run stopped on, and its newest steps. "+
-				"With queue true it lists the auto runs of the target instead, its tripped loop breakers, and a split goal's runs per sub-ticket. A trail is visible to its starter and to "+
+				"With queue true it lists the auto runs of the target instead, its tripped loop breakers, a split goal's runs per sub-ticket, and attempts at a ticket. A trail is visible to its starter and to "+
 				"whoever can see its play (a doc trail also needs the doc thread permission).",
 			mcptool.Hints{ReadOnly: true, Local: true},
 			func(ctx context.Context, in trailListIn) (any, error) {
@@ -190,6 +197,11 @@ func listQueue(ctx context.Context, r *Runner, in trailListIn) (any, error) {
 		return nil, err
 	}
 	out := queuePage{Page: mcptool.PageOf(q.Items, q.Total, w), Breakers: q.Breakers}
+	if in.TargetType == TargetTicket {
+		if out.Attempts, err = r.attemptsOn(ctx, in.TargetID); err != nil {
+			return nil, err
+		}
+	}
 	if in.TargetType != TargetTicket || r.goals == nil {
 		return out, nil
 	}
@@ -220,6 +232,8 @@ type queuePage struct {
 	Breakers []*Breaker `json:"breakers"`
 	// Goal is a split goal's approval and where each of its pieces' runs stands; absent while nobody approved it.
 	Goal *GoalRuns `json:"goal,omitempty"`
+	// Attempts are the ticket's newest presses that asked for several attempts, with each one's run.
+	Attempts []*Attempts `json:"attempts,omitempty"`
 }
 
 // assignPlay is play_run's queue: the play assigned to a ticket, waiting for the caller's computer.
@@ -236,18 +250,22 @@ func assignPlay(ctx context.Context, r *Runner, in playRunIn) (any, error) {
 	return it, nil
 }
 
+func (in playRunIn) press() RunInput {
+	return RunInput{
+		PlayID: in.PlayID, TargetType: in.TargetType, TargetID: in.TargetID, MemoryIDs: in.MemoryIDs,
+		CustomInstructions: in.CustomInstructions,
+		ComputerID:         in.ComputerID, HarnessProjectID: in.T3ProjectID, Provider: in.Provider, Model: in.Model,
+		ModelOptions: in.ModelOptions, Via: ViaMCP, DeployID: in.DeployID, Inputs: in.Inputs,
+	}
+}
+
 // runPlay starts the named play, or with decisions_check the workspace's seeded decisions check.
 func runPlay(ctx context.Context, r *Runner, in playRunIn) (*Trail, error) {
 	if !in.DecisionsCheck {
 		if in.PlayID == "" {
 			return nil, fmt.Errorf("%w: pass play_id from play_list, or decisions_check true to rerun the decisions check", apperrs.ErrInvalid)
 		}
-		return r.Run(ctx, RunInput{
-			PlayID: in.PlayID, TargetType: in.TargetType, TargetID: in.TargetID, MemoryIDs: in.MemoryIDs,
-			CustomInstructions: in.CustomInstructions,
-			ComputerID:         in.ComputerID, HarnessProjectID: in.T3ProjectID, Provider: in.Provider, Model: in.Model,
-			ModelOptions: in.ModelOptions, Via: ViaMCP, DeployID: in.DeployID, Inputs: in.Inputs,
-		})
+		return r.Run(ctx, in.press())
 	}
 	choices := in.PlayID != "" || len(in.MemoryIDs) > 0 || in.CustomInstructions != "" || in.DeployID != "" || len(in.Inputs) > 0 ||
 		in.ComputerID != "" || in.T3ProjectID != "" || in.Provider != "" || in.Model != "" || len(in.ModelOptions) > 0

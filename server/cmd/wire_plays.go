@@ -359,13 +359,25 @@ func (a playsLinkReader) HealHeads(ctx context.Context, id string) ([]plays.Pull
 	return playsHeads(a.tickets.HealHeads(ctx, id))
 }
 
+func (a playsLinkReader) SetPullRequestOpen(ctx context.Context, id string, pr plays.AttemptPR, open bool) error {
+	return a.tickets.SetPullRequestOpen(ctx, id, pr.Owner, pr.Repo, pr.Number, open)
+}
+
+func (a playsLinkReader) PullRequestOpen(ctx context.Context, id string, pr plays.AttemptPR) (bool, error) {
+	return a.tickets.PullRequestOpen(ctx, id, pr.Owner, pr.Repo, pr.Number)
+}
+
+func (a playsLinkReader) OpenPullRequests(ctx context.Context, id string) ([]plays.PullRequestHead, error) {
+	return playsHeads(a.tickets.OpenPullRequests(ctx, id))
+}
+
 func playsHeads(heads []tickets.PRHead, err error) ([]plays.PullRequestHead, error) {
 	if err != nil {
 		return nil, err
 	}
 	out := make([]plays.PullRequestHead, 0, len(heads))
 	for _, h := range heads {
-		out = append(out, plays.PullRequestHead{Owner: h.Owner, Repo: h.Repo, Number: h.Number, Base: h.Base, Head: h.Head, Fork: h.Fork, OutsideProject: h.OutsideProject})
+		out = append(out, plays.PullRequestHead{Owner: h.Owner, Repo: h.Repo, Number: h.Number, Base: h.Base, Head: h.Head, Branch: h.Branch, Fork: h.Fork, OutsideProject: h.OutsideProject})
 	}
 	return out, nil
 }

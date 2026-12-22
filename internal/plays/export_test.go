@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -65,6 +66,83 @@ func (q *QueueRig) SetGoals(g GoalRepo) {
 	for id := range q.perm.grants {
 		q.perm.grants[id] = append(q.perm.grants[id], permissions.TicketsWrite)
 	}
+}
+
+// GitHost is a git host with the ticket's pull requests, each number on its branch, all linked and in the project.
+type GitHost struct {
+	fakeLinks
+	Branches map[int]string
+	Closed   map[int]bool
+	// Before and After run around a pull request being closed or opened; an error from Before leaves it as it is, one from
+	// After is an answer that never came back.
+	Before, After func(number int, open bool) error
+	// Unread fails every read, Reads counts them.
+	Unread error
+	Reads  int
+}
+
+func (h *GitHost) PullRequestHeads(context.Context, string) ([]PullRequestHead, error) {
+	h.Reads++
+	if h.Unread != nil {
+		return nil, h.Unread
+	}
+	var heads []PullRequestHead
+	for _, number := range slices.Sorted(maps.Keys(h.Branches)) {
+		if !h.Closed[number] {
+			heads = append(heads, PullRequestHead{Owner: "acme", Repo: "shop", Number: number, Branch: h.Branches[number]})
+		}
+	}
+	return heads, nil
+}
+
+func (h *GitHost) HealHeads(ctx context.Context, id string) ([]PullRequestHead, error) {
+	return h.PullRequestHeads(ctx, id)
+}
+
+func (h *GitHost) SetPullRequestOpen(_ context.Context, _ string, pr AttemptPR, open bool) error {
+	if h.Before != nil {
+		if err := h.Before(pr.Number, open); err != nil {
+			return err
+		}
+	}
+	h.Closed[pr.Number] = !open
+	if h.After != nil {
+		return h.After(pr.Number, open)
+	}
+	return nil
+}
+
+func (h *GitHost) OpenPullRequests(ctx context.Context, id string) ([]PullRequestHead, error) {
+	return h.PullRequestHeads(ctx, id)
+}
+
+func (h *GitHost) PullRequestOpen(_ context.Context, _ string, pr AttemptPR) (bool, error) {
+	return !h.Closed[pr.Number], h.Unread
+}
+
+// Shut are the numbers closed now.
+func (h *GitHost) Shut() []int {
+	out := []int{}
+	for _, number := range slices.Sorted(maps.Keys(h.Closed)) {
+		if h.Closed[number] {
+			out = append(out, number)
+		}
+	}
+	return out
+}
+
+// SetAttempts wires the store presses of several attempts are kept in, and a git host with no pull request yet.
+func (q *QueueRig) SetAttempts(a AttemptRepo) *GitHost {
+	h := &GitHost{Branches: map[int]string{}, Closed: map[int]bool{}}
+	q.Runner.attempts, q.Runner.links = a, h
+	return h
+}
+
+// LastTurn is the last started run's request.
+func (q *QueueRig) LastTurn() agent.TurnRequest {
+	q.turns.mu.Lock()
+	defer q.turns.mu.Unlock()
+	return q.turns.last
 }
 
 // SetPullRequest sets a pull request's state now, repo as owner/name, and the tickets linking it.

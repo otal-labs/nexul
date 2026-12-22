@@ -89,6 +89,7 @@ type Store struct {
 	PlayQueue             *PlayQueueRepo
 	Goals                 *GoalRunsRepo
 	Pipelines             *PipelinesRepo
+	Attempts              *PlayAttemptsRepo
 	DNS                   *DNSRepo
 	Automations           *AutomationsRepo
 	AutomationHosts       *AutomationHostsRepo
@@ -210,6 +211,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		PlayQueue:             &PlayQueueRepo{db: db, w: w, q: q},
 		Goals:                 &GoalRunsRepo{db: db, w: w, q: q},
 		Pipelines:             &PipelinesRepo{db: db, w: w, q: q},
+		Attempts:              &PlayAttemptsRepo{db: db, w: w, q: q},
 		DNS:                   &DNSRepo{db: db, w: w, q: q, stream: stream},
 		Automations:           &AutomationsRepo{db: db, w: w, q: q},
 		AutomationHosts:       &AutomationHostsRepo{db: db, w: w, q: q},

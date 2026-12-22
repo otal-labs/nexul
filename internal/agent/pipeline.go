@@ -499,6 +499,8 @@ type TurnRequest struct {
 	// KeepThread continues Target's harness thread, or without a Target the conversation's, or nothing: one that is gone
 	// or was never there ends the turn SessionGone.
 	KeepThread bool
+	// NewThread starts a harness thread of its own, which becomes the conversation's, so the turn carries nothing said before.
+	NewThread bool
 	// Toolset narrows the MCP tools a play run's turn is served; empty or full serves them all (ADR 0228).
 	Toolset mcptool.Toolset
 	// SteerOnly makes the turn a steer of the turn under way on the conversation: it is asked right before the steer,
@@ -1175,7 +1177,7 @@ func (s *Service) shuttingDown() bool {
 // conversation's may carry the asker's run (ADR 0302), and a run's follow-up goes on that run's thread, since the
 // conversation's moves on with each run and mention (ADR 0128).
 func threadFor(conv Conversation, req TurnRequest) string {
-	if req.AskID != "" {
+	if req.AskID != "" || req.NewThread {
 		return ""
 	}
 	if req.Target != nil && (req.Target.ThreadID != "" || req.KeepThread) {

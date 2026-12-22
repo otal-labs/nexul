@@ -64,6 +64,9 @@ func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts .
 		if err := refuseStranger(ctx, tx, t); err != nil {
 			return err
 		}
+		if err := refuseAttempt(ctx, r.q.WithTx(tx), t); err != nil {
+			return err
+		}
 		version, err := r.q.WithTx(tx).CreatePlayTrail(ctx, sqlcgen.CreatePlayTrailParams{
 			ID: t.ID, WorkspaceID: t.WorkspaceID, PlayID: t.PlayID, PlayLabel: t.PlayLabel,
 			TargetType: string(t.TargetType), TargetID: t.TargetID, ProjectID: t.ProjectID, ConversationID: t.ConversationID,
@@ -72,7 +75,7 @@ func (r *PlayTrailsRepo) CreateTrail(ctx context.Context, t *plays.Trail, evts .
 			StartedAt: t.StartedAt.Unix(), EndedAt: trailEnd(t), LastError: t.LastError,
 			ReplyMessageID: t.ReplyMessageID, Activity: activity, ComputerID: t.ComputerID, Provider: t.Provider, Model: t.Model, ModelOptions: options,
 			Question: question, FailureReason: t.FailureReason, HarnessProjectID: t.HarnessProjectID, Worktree: boolToInt(t.Worktree),
-			PassedOver: string(passedOver), Toolset: cmp.Or(string(t.Toolset), string(mcptool.ToolsetFull)), WritesMemories: boolToInt(t.WritesMemories), HeldTo: strings.Join(t.HeldTo, ","), Inputs: string(inputs), VersionPlayID: t.PlayID,
+			PassedOver: string(passedOver), Toolset: cmp.Or(string(t.Toolset), string(mcptool.ToolsetFull)), WritesMemories: boolToInt(t.WritesMemories), HeldTo: strings.Join(t.HeldTo, ","), Inputs: string(inputs), AttemptsID: t.AttemptsID, Attempt: int64(t.Attempt), VersionPlayID: t.PlayID,
 		})
 		if err != nil {
 			return fmt.Errorf("insert trail %s: %w", t.ID, classifyWriteErr(err))
@@ -113,6 +116,25 @@ func refuseStranger(ctx context.Context, tx *sql.Tx, t *plays.Trail) error {
 	}
 	if stranger {
 		return fmt.Errorf("insert trail %s: %w", t.ID, plays.ErrStrangerTicket)
+	}
+	return nil
+}
+
+// refuseAttempt refuses an attempt's trail once another attempt is kept or its ticket is done, read in the insert's own
+// transaction, so one kept while this one picked its computer never lets it run.
+func refuseAttempt(ctx context.Context, q *sqlcgen.Queries, t *plays.Trail) error {
+	if t.AttemptsID == "" {
+		return nil
+	}
+	why, err := q.WhyAttemptStartsNoRun(ctx, t.AttemptsID)
+	if err != nil {
+		return fmt.Errorf("read attempts %s: %w", t.AttemptsID, notFoundIfNoRows(err))
+	}
+	if why.Kept != 0 {
+		return fmt.Errorf("insert trail %s: %w", t.ID, plays.ErrAttemptKept)
+	}
+	if why.Done != 0 {
+		return fmt.Errorf("insert trail %s: %w", t.ID, plays.ErrAttemptDone)
 	}
 	return nil
 }
@@ -218,6 +240,7 @@ func (r *PlayTrailsRepo) TrailPlaysOnTarget(ctx context.Context, targetType play
 func (r *PlayTrailsRepo) PageTrailsByTarget(ctx context.Context, f plays.TargetRuns, w paging.Window) ([]*plays.Trail, int, error) {
 	q := &pageQuery{from: "play_trails pt", id: "pt.id", order: "pt.started_at DESC, pt.id DESC"}
 	q.where("pt.target_type = ? AND pt.target_id = ?", string(f.TargetType), f.TargetID)
+	q.where("pt.archived = 0")
 	if f.PlayID != "" {
 		q.where("pt.play_id = ?", f.PlayID)
 	}
@@ -438,6 +461,7 @@ func toTrail(row sqlcgen.PlayTrail) (*plays.Trail, error) {
 		StartedAt: time.Unix(row.StartedAt, 0).UTC(), EndedAt: endedAt, LastError: row.LastError, FailureReason: row.FailureReason,
 		ReplyMessageID: row.ReplyMessageID, Activity: activity, Question: question,
 		InstructionsVersion: optionalIntPtr(row.InstructionsVersion), Masked: redact.Count(row.Activity), TeammatesSteer: row.TeammatesSteer != 0,
+		AttemptsID: row.AttemptsID, Attempt: int(row.Attempt), Archived: row.Archived != 0,
 	}, nil
 }
 

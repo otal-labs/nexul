@@ -84,6 +84,9 @@ type QueueItem struct {
 	GoalID string `json:"-"`
 	// PipelineRunID is the pipeline whose step the run is; empty for any other (ADR 0391).
 	PipelineRunID string `json:"-"`
+	// AttemptsID and Attempt are the press of several attempts the run is one of, and its number (ADR 0402).
+	AttemptsID string `json:"-"`
+	Attempt    int    `json:"-"`
 }
 
 // Queue is a target's auto runs as its page shows them: every item newest first, and what stops them.
@@ -327,6 +330,9 @@ func (r *Runner) move(ctx context.Context, it *QueueItem, from, to QueueStatus, 
 	if err != nil {
 		*it = prev
 		return fmt.Errorf("move queue item %s to %s: %w", it.ID, to, err)
+	}
+	if to == QueueCancelled || to == QueueSkipped || to == QueueDidntRun {
+		r.endAttempts(ctx, it.AttemptsID)
 	}
 	return nil
 }

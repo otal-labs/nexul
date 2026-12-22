@@ -477,6 +477,9 @@ PUT /api/permissions tool permission_overwrite_update
 GET /api/permissions/catalog tool permission_overwrite_list
 GET /api/permissions/explain tool permission_overwrite_list
 GET /api/permissions/users legacy
+GET /api/plays/attempts tool trail_list
+DELETE /api/plays/attempts/{attemptsID}/kept session UnkeepAttempt takes identity.OwnDevice
+PUT /api/plays/attempts/{attemptsID}/kept session KeepAttempt takes identity.OwnDevice
 POST /api/plays/breakers/{breakerID}/reset tool trail_update
 GET /api/plays/caps legacy
 PATCH /api/plays/caps legacy
@@ -515,6 +518,7 @@ GET /api/plays/sweeps legacy
 GET /api/plays/sweeps/{sweepID} legacy
 POST /api/plays/{id}/assign tool play_run
 GET /api/plays/{id}/history tool play_list
+POST /api/plays/{id}/attempts tool play_run
 POST /api/plays/{id}/run tool play_run
 GET /api/plays/{id}/versions/{n} tool play_list
 POST /api/plays/{id}/versions/{n}/restore tool play_update

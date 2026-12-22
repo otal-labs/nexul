@@ -306,6 +306,8 @@ type RunnerConfig struct {
 	// Pipelines and Roles are optional; without both a workspace has no pipelines.
 	Pipelines PipelineRepo
 	Roles     RoleReader
+	// Attempts is optional; nil refuses a press that asks for several attempts.
+	Attempts AttemptRepo
 	// Checkouts is optional; nil names every project source with no checkout on the run's computer.
 	Checkouts Checkouts
 	// Background is optional; nil means no ticket shows harness work left running past its turn.
@@ -341,6 +343,7 @@ type Runner struct {
 	goals     GoalRepo
 	pipelines PipelineRepo
 	roles     RoleReader
+	attempts  AttemptRepo
 	projects  ProjectLookup
 	harness   HarnessResolver
 	memories  MemoryReader
@@ -409,7 +412,7 @@ func NewRunner(cfg RunnerConfig) *Runner {
 		cfg.Answers = redactedAnswers{cfg.Answers}
 	}
 	return &Runner{
-		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, releases: cfg.Releases, retros: cfg.Retrospectives, goals: cfg.Goals, pipelines: cfg.Pipelines, roles: cfg.Roles, projects: cfg.Projects,
+		plays: cfg.Plays, trails: redactedTrails{cfg.Trails}, perm: cfg.Perm, targets: cfg.Targets, docs: cfg.Docs, rounds: cfg.Rounds, releases: cfg.Releases, retros: cfg.Retrospectives, goals: cfg.Goals, attempts: cfg.Attempts, pipelines: cfg.Pipelines, roles: cfg.Roles, projects: cfg.Projects,
 		harness: cfg.Harness, memories: cfg.Memories, threads: redactedThreads{cfg.Threads}, turns: cfg.Turns,
 		live: cfg.Live, users: cfg.Users, links: cfg.Links, answers: cfg.Answers, checkouts: cfg.Checkouts, background: cfg.Background, queue: cfg.Queue, facts: cfg.Facts,
 		pulls: cfg.PullRequests, stacks: cfg.Stacks,
@@ -476,6 +479,8 @@ type target struct {
 	computerRule labels.ComputerRule
 	// inputs are a press's values for the play's inputs; a queued run has none, so it takes the defaults.
 	inputs map[string]any
+	// attemptBranch is the branch an attempt works on, "" for any other run.
+	attemptBranch string
 }
 
 // finish is the run's terminal step; note is the runner's own reason for the thread, empty when the pipeline already posted one.
@@ -492,6 +497,10 @@ func (r *Runner) finish(ctx context.Context, trail *Trail, targetTitle string, r
 	}
 	r.save(ctx, trail, r.finishedEvent(trail, targetTitle))
 	r.endRound(ctx, trail)
+	// Whoever stops an attempt means to stop spending, so the next one does not start by itself.
+	if trail.State == TrailInterrupted {
+		r.endAttempts(ctx, trail.AttemptsID)
+	}
 }
 
 func (r *Runner) createFailed(ctx context.Context, trail *Trail, targetTitle, reason string) {

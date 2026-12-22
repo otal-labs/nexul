@@ -206,7 +206,7 @@ func (r *Runner) dispatch(ctx context.Context) (time.Duration, error) {
 	if err := r.advancePipelines(ctx, pass); err != nil {
 		return 0, err
 	}
-	if err := r.queueGoalPieces(ctx); err != nil {
+	if err := errors.Join(r.queueGoalPieces(ctx), r.queueAttempts(ctx)); err != nil {
 		return 0, err
 	}
 	people, err := r.queue.QueuedPeople(ctx, pass.now)
@@ -368,7 +368,10 @@ func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt
 	// A goal piece or a pipeline's play runs on the computers of the person who agreed, never one shared with them; a standing yes is no press,
 	// so a computer that takes no auto plays does not take it.
 	pick := HarnessChoice{Repository: it.Repository, Auto: it.AutoPlayID != "" || standing, Assigned: it.Moment == MomentTicketAssigned, OwnOnly: it.GoalID != "" || it.PipelineRunID != ""}
-	_, err := r.launch(runCtx, play, trail, tgt, pick, launchQueued)
+	err := r.asAttempt(ctx, it, trail, &tgt, &pick)
+	if err == nil {
+		_, err = r.launch(runCtx, play, trail, tgt, pick, launchQueued)
+	}
 	if err == nil {
 		r.logDecide(ctx, it, QueueDispatching, QueueStarted, "")
 		r.noticeCap(ctx, it.WorkspaceID, caps.caps, caps.used+1, now)
@@ -385,19 +388,29 @@ func (r *Runner) startQueued(ctx context.Context, it *QueueItem, play *Play, tgt
 		r.requeue(ctx, it, refusal.Reason, held, now.Add(heldRetry))
 		return
 	}
-	if errors.Is(err, apperrs.ErrConflict) {
-		r.requeue(ctx, it, ReasonTicketBusy, held, now)
+	if skip := startSkip(err); skip != "" {
+		it.TrailID = ""
+		r.logDecide(ctx, it, QueueDispatching, QueueSkipped, skip)
 		return
 	}
-	if errors.Is(err, ErrStrangerTicket) {
-		it.TrailID = ""
-		r.logDecide(ctx, it, QueueDispatching, QueueSkipped, strangerSkip)
+	if errors.Is(err, apperrs.ErrConflict) {
+		r.requeue(ctx, it, ReasonTicketBusy, held, now)
 		return
 	}
 	if _, gerr := r.trails.GetTrail(ctx, it.TrailID); gerr != nil {
 		it.TrailID = ""
 	}
 	r.logDecide(ctx, it, QueueDispatching, QueueDidntRun, err.Error())
+}
+
+// startSkip is why a start that failed with err is skipped for good, "" for any other failure.
+func startSkip(err error) string {
+	for skipped, why := range map[error]string{ErrAttemptKept: attemptKeptSkip, ErrAttemptDone: attemptDoneSkip, ErrStrangerTicket: strangerSkip} {
+		if errors.Is(err, skipped) {
+			return why
+		}
+	}
+	return ""
 }
 
 // onlyFull is whether every computer that could not take a run was only full, or left out by the auto play's rule, with one full: a run ending frees one and kicks the
@@ -449,7 +462,7 @@ func (r *Runner) recheck(ctx context.Context, it *QueueItem, trails []*Trail) (*
 	if v := stillMatches(a, it, f); v != goAhead {
 		return nil, target{}, v, nil
 	}
-	if slices.ContainsFunc(trails, func(t *Trail) bool { return t.PlayID == it.PlayID && !t.StartedAt.Before(it.QueuedAt) }) {
+	if ranSince(it, trails) {
 		return nil, target{}, skip("already ran"), nil
 	}
 	gone, err := r.pullRequestGone(ctx, it)
@@ -467,6 +480,11 @@ func (r *Runner) recheck(ctx context.Context, it *QueueItem, trails []*Trail) (*
 		tgt.memoryIDs, tgt.computerRule = a.MemoryIDs, a.ComputerRule
 	}
 	return play, tgt, goAhead, nil
+}
+
+// ranSince is whether it's play started on its target after it was queued; an attempt is queued because one did.
+func ranSince(it *QueueItem, trails []*Trail) bool {
+	return it.AttemptsID == "" && slices.ContainsFunc(trails, func(t *Trail) bool { return t.PlayID == it.PlayID && !t.StartedAt.Before(it.QueuedAt) })
 }
 
 // recheckFacts reads the run's target again: one deleted, or in a project the run is not held to, skips it.
