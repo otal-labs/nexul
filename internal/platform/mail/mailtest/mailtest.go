@@ -3,6 +3,7 @@ package mailtest
 
 import (
 	"bufio"
+	"cmp"
 	"net"
 	"strconv"
 	"strings"
@@ -22,7 +23,9 @@ type Sink struct {
 	Port int
 	mu   sync.Mutex
 	got  []Mail
-	wg   sync.WaitGroup
+	// answers is what a recipient gets instead of 250, by address.
+	answers map[string]string
+	wg      sync.WaitGroup
 }
 
 // Start listens on loopback until the test ends.
@@ -55,6 +58,22 @@ func (s *Sink) Fields(from string) map[string]string {
 	return map[string]string{"host": s.Host, "port": strconv.Itoa(s.Port), "username": "alice", "password": "sink-secret", "from": from}
 }
 
+// HangUp is an Answer that takes the mail whole, then closes the connection without a word.
+const HangUp = "hang up"
+
+// Drop is an Answer that closes the connection as soon as the address is named.
+const Drop = "drop"
+
+// Answer has the server say line, such as "451 try later", to mail for to; an empty line takes it again.
+func (s *Sink) Answer(to, line string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.answers == nil {
+		s.answers = map[string]string{}
+	}
+	s.answers[to] = line
+}
+
 // Mails is every mail taken so far.
 func (s *Sink) Mails() []Mail {
 	s.mu.Lock()
@@ -68,6 +87,7 @@ func (s *Sink) serve(conn net.Conn) {
 	say := func(line string) { _, _ = conn.Write([]byte(line + "\r\n")) } //nolint:errcheck // a test fake: a client that hung up fails its own read
 	say("220 mailtest")
 	var to string
+	hangUp := false
 	for {
 		line, err := r.ReadString('\n')
 		if err != nil {
@@ -81,7 +101,17 @@ func (s *Sink) serve(conn net.Conn) {
 			say("235 ok")
 		case strings.HasPrefix(cmd, "RCPT TO:"):
 			to = strings.Trim(strings.TrimSpace(line)[len("RCPT TO:"):], "<>")
-			say("250 ok")
+			s.mu.Lock()
+			line := s.answers[to]
+			s.mu.Unlock()
+			if line == Drop {
+				return
+			}
+			hangUp = line == HangUp
+			if hangUp {
+				line = ""
+			}
+			say(cmp.Or(line, "250 ok"))
 		case cmd == "DATA":
 			say("354 go on")
 			var data strings.Builder
@@ -95,6 +125,9 @@ func (s *Sink) serve(conn net.Conn) {
 			s.mu.Lock()
 			s.got = append(s.got, Mail{To: to, Data: data.String()})
 			s.mu.Unlock()
+			if hangUp {
+				return
+			}
 			say("250 queued")
 		case cmd == "QUIT":
 			say("221 bye")

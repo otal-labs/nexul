@@ -82,42 +82,89 @@ func (s Server) Check(ctx context.Context) error {
 	return c.Quit()
 }
 
+// Undelivered is a failed send that is about this one mail, so the next one may still go: it can't be written, or it failed
+// once the server had let the sender in. Any other error of a send says only that the server could not be used.
+type Undelivered struct {
+	// Final is a mail to not send again: a 5xx reply, one that can't be written, or one the server took and never answered.
+	// Any other is worth a later try: a 4xx reply, or a connection that dropped before the whole mail was there.
+	Final bool
+	err   error
+}
+
+func (u *Undelivered) Error() string { return u.err.Error() }
+func (u *Undelivered) Unwrap() error { return u.err }
+
+func undelivered(step string, err error) error {
+	var code *textproto.Error
+	return &Undelivered{Final: errors.As(err, &code) && code.Code >= 500, err: fmt.Errorf("smtp %s: %w", step, err)}
+}
+
+// QuoteAddress writes a parsed address so that it parses again, which one with a space in its local part needs quotes for.
+func QuoteAddress(address string) string {
+	return strings.TrimSuffix(strings.TrimPrefix((&netmail.Address{Address: address}).String(), "<"), ">")
+}
+
+// parseTo also takes an address that was stored without the quotes it needs.
+func parseTo(raw string) (*netmail.Address, error) {
+	to, err := netmail.ParseAddress(raw)
+	if err == nil {
+		return to, nil
+	}
+	if quoted, qerr := netmail.ParseAddress(QuoteAddress(raw)); qerr == nil {
+		return quoted, nil
+	}
+	return nil, err
+}
+
 // Send delivers one message.
 func (s Server) Send(ctx context.Context, m Message) error {
 	from, err := netmail.ParseAddress(s.From)
 	if err != nil {
 		return fmt.Errorf("parse from: %w", err)
 	}
-	to, err := netmail.ParseAddress(m.To)
+	to, err := parseTo(m.To)
 	if err != nil {
-		return fmt.Errorf("parse to: %w", err)
+		return &Undelivered{Final: true, err: fmt.Errorf("parse to: %w", err)}
 	}
 	body, err := Compose(from, to, m, time.Now())
 	if err != nil {
-		return err
+		return &Undelivered{Final: true, err: err}
 	}
 	c, err := s.open(ctx)
 	if err != nil {
 		return err
 	}
 	defer closeQuietly(c)
-	if err := c.Mail(from.Address); err != nil {
-		return fmt.Errorf("smtp mail from: %w", err)
+	if err := c.Mail(QuoteAddress(from.Address)); err != nil {
+		return undelivered("mail from", err)
 	}
-	if err := c.Rcpt(to.Address); err != nil {
-		return fmt.Errorf("smtp rcpt to: %w", err)
+	if err := c.Rcpt(QuoteAddress(to.Address)); err != nil {
+		return undelivered("rcpt to", err)
 	}
 	w, err := c.Data()
 	if err != nil {
-		return fmt.Errorf("smtp data: %w", err)
+		return undelivered("data", err)
 	}
 	if _, err := w.Write(body); err != nil {
-		return fmt.Errorf("smtp write: %w", err)
+		return undelivered("write", err)
+	}
+	if err := c.Text.W.Flush(); err != nil {
+		return undelivered("write", err)
 	}
 	if err := w.Close(); err != nil {
-		return fmt.Errorf("smtp end data: %w", err)
+		return ended(err)
 	}
-	return c.Quit()
+	_ = c.Quit() //nolint:errcheck // the server has taken the mail; an error here would have it sent twice
+	return nil
+}
+
+// ended is what the server said to the whole mail. Without an answer it may well have it, so the mail is not sent again.
+func ended(err error) error {
+	var code *textproto.Error
+	if errors.As(err, &code) {
+		return undelivered("end data", err)
+	}
+	return &Undelivered{Final: true, err: fmt.Errorf("the SMTP server took the mail and gave no answer, so it may have arrived: %w", err)}
 }
 
 // open connects, with TLS from the start on port 465 and through STARTTLS otherwise, and signs in.

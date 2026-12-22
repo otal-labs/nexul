@@ -125,7 +125,7 @@ func replyText(m mail.Inbound, target ReplyTarget) (text, reason string) {
 	if m.UnknownCharset != "" {
 		return "", "its text is in a charset Nexul cannot read"
 	}
-	if !strings.EqualFold(m.From, target.Address) {
+	if !strings.EqualFold(m.From, target.Address) && !strings.EqualFold(mail.QuoteAddress(m.From), target.Address) {
 		return "", "the sender is not the address this reply address was mailed to"
 	}
 	if text = mail.ReplyText(m.Text); text == "" {

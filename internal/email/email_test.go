@@ -6,9 +6,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"maps"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -306,7 +308,7 @@ func TestSendMissed_AFailureShowsOnSettingsUntilAMailGoes(t *testing.T) {
 
 	f.now = f.now.Add(20 * time.Minute)
 	_, err := f.svc.SendMissed(ctx)
-	require.NoError(t, err)
+	require.ErrorContains(t, err, "connect to")
 	st, err := f.svc.Settings(ctx)
 	require.NoError(t, err)
 	assert.Contains(t, st.LastError, "connect to", "a refused send shows where admins look")
@@ -319,6 +321,217 @@ func TestSendMissed_AFailureShowsOnSettingsUntilAMailGoes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, st.LastError, "the next mail that goes clears it")
 	assert.Nil(t, st.LastErrorAt)
+}
+
+// A mail that is final counts as sent: the server refused it, or took it and gave no answer. A server that is away, or
+// asks to send later, gets the same items again.
+func TestSendMissed_AMailThatDidNotGo_GoesOnceTheServerTakesIt(t *testing.T) {
+	away := func(f *fixture) {
+		fields := f.sink.Fields("team@example.com")
+		fields["port"] = "1"
+		require.NoError(t, f.conn.Save(t.Context(), "", fields))
+	}
+	answer := func(line string) func(*fixture) {
+		return func(f *fixture) { f.sink.Answer("alice@example.com", line) }
+	}
+	tests := []struct {
+		name    string
+		trouble func(f *fixture)
+		err     string
+		mails   int
+	}{
+		{"the server is away", away, "connect to", 1},
+		{"the server asks to send later", answer("451 greylisted, try later"), "", 1},
+		{"the server refuses the address", answer("550 no such mailbox"), "", 0},
+		{"the server takes the mail and hangs up", answer(mailtest.HangUp), "", 1},
+		{"the server drops the connection on the address", answer(mailtest.Drop), "", 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.mailing(t, email.LevelAll)
+			tt.trouble(f)
+			f.notify(t, "mention", "ticket.mentioned", f.now.Add(time.Minute), false)
+			f.now = f.now.Add(20 * time.Minute)
+			_, err := f.svc.SendMissed(t.Context())
+			if tt.err != "" {
+				require.ErrorContains(t, err, tt.err)
+			}
+			if tt.err == "" {
+				require.NoError(t, err)
+			}
+			st, err := f.svc.Settings(t.Context())
+			require.NoError(t, err)
+			assert.NotEmpty(t, st.LastError, "Settings shows it")
+
+			require.NoError(t, f.conn.Save(t.Context(), "", f.sink.Fields("team@example.com")))
+			f.sink.Answer("alice@example.com", "")
+			for range 2 {
+				f.now = f.now.Add(time.Hour)
+				_, err = f.svc.SendMissed(t.Context())
+				require.NoError(t, err)
+			}
+			assert.Len(t, f.sink.Mails(), tt.mails)
+		})
+	}
+}
+
+// addZoe is a second person, mailed the same items as alice.
+func (f *fixture) addZoe(t *testing.T) {
+	t.Helper()
+	_, err := f.db.Exec(`INSERT INTO users (id, login, created_at, updated_at) VALUES ('zoe', 'zoe', 1, 1);
+		INSERT INTO email_preferences (user_id, address, level, mailed_through, unsubscribe_token, updated_at) VALUES ('zoe', 'zoe@example.com', 'all', 0, 'u-zoe', 0);
+		INSERT INTO notifications (id, user_id, workspace_id, kind, subject_type, subject_id, subject_title, read, created_at)
+			SELECT 'n-zoe', 'zoe', workspace_id, kind, subject_type, subject_id, subject_title, read, created_at FROM notifications WHERE user_id = 'alice'`)
+	require.NoError(t, err)
+}
+
+// An address with a space in its local part needs quotes. It is stored with them, and one stored without is mailed too.
+func TestSendMissed_AnAddressThatNeedsQuotes_IsMailed(t *testing.T) {
+	for name, stored := range map[string]string{"as settings store it": "", "stored without its quotes": "alice smith@example.com"} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.mailing(t, email.LevelAll)
+			got, err := f.svc.SetPreference(t.Context(), "alice", email.PreferencePatch{Address: new(`"alice smith"@example.com`)})
+			require.NoError(t, err)
+			assert.Equal(t, `"alice smith"@example.com`, got.Address)
+			if stored != "" {
+				_, err := f.db.Exec(`UPDATE email_preferences SET address = ?`, stored)
+				require.NoError(t, err)
+			}
+			f.notify(t, "mention", "ticket.mentioned", f.now.Add(time.Minute), false)
+			f.addZoe(t)
+			f.now = f.now.Add(20 * time.Minute)
+
+			_, err = f.svc.SendMissed(t.Context())
+
+			require.NoError(t, err)
+			to := []string{}
+			for _, m := range f.sink.Mails() {
+				to = append(to, m.To)
+			}
+			assert.ElementsMatch(t, []string{`"alice smith"@example.com`, "zoe@example.com"}, to)
+		})
+	}
+}
+
+// The server never takes one person's mail: they wait longer each time, nobody else waits, and after two days of tries the
+// items it was about are given up while a newer one is still tried.
+func TestSendMissed_AMailAlwaysPutOff_IsGivenUpInTheEnd(t *testing.T) {
+	f := newFixture(t)
+	f.mailing(t, email.LevelAll)
+	f.sink.Answer("alice@example.com", "452 mailbox full")
+	f.notify(t, "mention", "ticket.mentioned", f.now.Add(time.Minute), false)
+	f.now = f.now.Add(20 * time.Minute)
+	started := f.now
+	waits := []time.Duration{}
+	for range 47 {
+		wait, err := f.svc.SendMissed(t.Context())
+		require.NoError(t, err)
+		waits = append(waits, wait)
+		f.now = f.now.Add(wait)
+	}
+	assert.Equal(t, []time.Duration{5 * time.Minute, 10 * time.Minute, 20 * time.Minute, 40 * time.Minute, time.Hour, time.Hour}, waits[:6])
+	assert.InDelta(t, 48*time.Hour, f.now.Sub(started), float64(6*time.Hour))
+	f.notify(t, "newer", "ticket.mentioned", f.now.Add(-time.Hour), false)
+	_, err := f.svc.SendMissed(t.Context())
+	require.NoError(t, err)
+
+	f.sink.Answer("alice@example.com", "")
+	f.now = f.now.Add(time.Hour)
+	_, err = f.svc.SendMissed(t.Context())
+	require.NoError(t, err)
+
+	mails := f.sink.Mails()
+	require.Len(t, mails, 1)
+	assert.Contains(t, mails[0].Data, "newer")
+	assert.NotContains(t, mails[0].Data, "Title of mention", "the item that was tried for two days stays in the inbox")
+}
+
+func TestSendMissed_OnePersonsMailPutOff_HoldsUpNobodyElse(t *testing.T) {
+	for _, answer := range []string{"452 mailbox full", mailtest.Drop} {
+		t.Run(answer, func(t *testing.T) {
+			f := newFixture(t)
+			f.mailing(t, email.LevelAll)
+			f.sink.Answer("alice@example.com", answer)
+			f.notify(t, "mention", "ticket.mentioned", f.now.Add(time.Minute), false)
+			f.addZoe(t)
+
+			f.now = f.now.Add(20 * time.Minute)
+			wait, err := f.svc.SendMissed(t.Context())
+
+			require.NoError(t, err)
+			assert.Equal(t, 5*time.Minute, wait, "alice's is tried again")
+			require.Len(t, f.sink.Mails(), 1)
+			assert.Equal(t, "zoe@example.com", f.sink.Mails()[0].To)
+		})
+	}
+}
+
+// An item is stamped before its write waits its turn, so one can land behind items already read; a mail lists only what
+// is a minute old, and the rest go in the next.
+func TestSendMissed_AnItemFiledWhileAMailGoesOut_IsInTheNextOne(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	f.mailing(t, email.LevelAll)
+	f.notify(t, "first", "ticket.mentioned", f.now.Add(time.Minute), false)
+	f.now = f.now.Add(20 * time.Minute)
+	f.notify(t, "just-now", "ticket.mentioned", f.now, false)
+	_, err := f.svc.SendMissed(ctx)
+	require.NoError(t, err)
+	require.Len(t, f.sink.Mails(), 1)
+	f.notify(t, "late", "ticket.mentioned", f.now.Add(-2*time.Second), false)
+
+	f.now = f.now.Add(time.Hour)
+	_, err = f.svc.SendMissed(ctx)
+	require.NoError(t, err)
+
+	mails := f.sink.Mails()
+	require.Len(t, mails, 2)
+	assert.NotContains(t, mails[0].Data, "just-now")
+	assert.Contains(t, mails[1].Data, "just-now")
+	assert.Contains(t, mails[1].Data, "late")
+}
+
+// failingPass is a repo whose every pass fails, as with the mail server away.
+type failingPass struct {
+	email.Repo
+	passes int
+}
+
+func (*failingPass) Enabled(context.Context) (bool, error) { return true, nil }
+func (r *failingPass) MissedOptedIn(context.Context) ([]email.StoredPreference, error) {
+	r.passes++
+	return nil, errors.New("the mail server is away")
+}
+
+// A failed send writes its own error down, so a loop that woke on that commit would try again at once, for ever.
+func TestRunMissedLoop_AFailingPassWaitsLongerEachTimeWhateverCommits(t *testing.T) {
+	conn := &connector{fields: map[string]string{"host": "smtp.example.com"}}
+	synctest.Test(t, func(t *testing.T) {
+		repo := &failingPass{}
+		svc := email.NewService(email.Config{Repo: repo, Connector: conn, Now: time.Now, Gate: everyArea{}})
+		committed := make(chan struct{})
+		close(committed)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		saved := make(chan struct{}, 1)
+		go svc.RunMissedLoop(ctx, func() <-chan struct{} { return committed }, func() <-chan struct{} { return saved }, slog.New(slog.DiscardHandler))
+
+		time.Sleep(4*time.Hour + time.Minute)
+		synctest.Wait()
+
+		assert.Equal(t, 7, repo.passes, "at 0, 5, 15, 35, 75, 135 and 195 minutes")
+		saved <- struct{}{} // another connector's
+		time.Sleep(time.Second)
+		synctest.Wait()
+		assert.Equal(t, 7, repo.passes, "another connector's change is not waited for")
+		require.NoError(t, conn.Save(ctx, "", map[string]string{"host": "mail.example.com"}))
+		saved <- struct{}{}
+		time.Sleep(5*time.Minute + time.Second)
+		synctest.Wait()
+		assert.Equal(t, 9, repo.passes, "a change of the SMTP server is tried at once, and then as from the start")
+	})
 }
 
 // failingRead fails the connector read numbered failOn, as a locked database would.

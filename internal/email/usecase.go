@@ -38,8 +38,10 @@ type Config struct {
 
 // Service is the one place mail leaves the instance.
 type Service struct {
-	cfg      Config
-	desk     Desk
+	cfg  Config
+	desk Desk
+	// putOff is RunMissedLoop's alone.
+	putOff   map[mailTo]putOff
 	channels Channels
 	// receiving holds the mails being filed now, by the hash of their text, each with a channel that closes when it ends.
 	receiving sync.Map
@@ -53,7 +55,7 @@ func NewService(cfg Config) *Service {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	return &Service{cfg: cfg}
+	return &Service{cfg: cfg, putOff: map[mailTo]putOff{}}
 }
 
 func (s *Service) require(ctx context.Context, action permissions.Action) error {
@@ -178,8 +180,8 @@ func (s *Service) Send(ctx context.Context, m mail.Message) error {
 	return s.deliver(ctx, m, "")
 }
 
-// errRefused is deliver's error when the SMTP server did not take a mail it reached for.
-var errRefused = errors.New("the SMTP server did not take the mail")
+// errNotSent is deliver's error when a mail did not go; a mail.Undelivered under it is about the mail itself.
+var errNotSent = errors.New("the SMTP server did not take the mail")
 
 // deliver sends m and records mail.sent or mail.failed; the address and text stay out of the record.
 func (s *Service) deliver(ctx context.Context, m mail.Message, userID string) error {
@@ -212,7 +214,7 @@ func (s *Service) deliver(ctx context.Context, m mail.Message, userID string) er
 		return errors.Join(sendErr, fmt.Errorf("record %s: %w", topic, err))
 	}
 	if sendErr != nil {
-		return fmt.Errorf("%w: %w: %w", apperrs.ErrInvalid, errRefused, sendErr)
+		return fmt.Errorf("%w: %w: %w", apperrs.ErrInvalid, errNotSent, sendErr)
 	}
 	return nil
 }
@@ -274,7 +276,7 @@ func (s *Service) SetPreference(ctx context.Context, userID string, patch Prefer
 		return Preference{}, err
 	}
 	if next.Level != LevelOff {
-		gone, err := s.cfg.Repo.Unsubscribed(ctx, next.Address)
+		gone, err := s.unsubscribed(ctx, next.Address)
 		if err != nil {
 			return Preference{}, err
 		}
@@ -297,6 +299,19 @@ func (s *Service) SetPreference(ctx context.Context, userID string, patch Prefer
 	return Preference{Address: next.Address, Level: next.Level, MailOn: s.Ready(ctx)}, nil
 }
 
+// unsubscribed asks for address as it is stored now and as it once was, without quotes.
+func (s *Service) unsubscribed(ctx context.Context, address string) (bool, error) {
+	gone, err := s.cfg.Repo.Unsubscribed(ctx, address)
+	if err != nil || gone {
+		return gone, err
+	}
+	bare, err := netmail.ParseAddress(address)
+	if err != nil || bare.Address == address {
+		return false, nil //nolint:nilerr // an address stored without its quotes is asked for as it is
+	}
+	return s.cfg.Repo.Unsubscribed(ctx, bare.Address)
+}
+
 // patched applies patch to cur and checks the result can be mailed.
 func patched(cur StoredPreference, patch PreferencePatch) (StoredPreference, error) {
 	next := cur
@@ -307,7 +322,7 @@ func patched(cur StoredPreference, patch PreferencePatch) (StoredPreference, err
 			if err != nil {
 				return next, err
 			}
-			next.Address = addr
+			next.Address = mail.QuoteAddress(addr)
 		}
 	}
 	if patch.Level != nil {

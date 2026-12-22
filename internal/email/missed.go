@@ -2,6 +2,8 @@ package email
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -19,32 +21,79 @@ const (
 	MissedDelay = 15 * time.Minute
 	// missedLimit is how many items one mail lists; the rest wait in the inbox.
 	missedLimit = 50
-	// missedRetry is how soon a pass that failed to read runs again.
-	missedRetry = 5 * time.Minute
+	// missedRetry is how soon a pass that failed runs again, doubling up to missedRetryMax while it keeps failing.
+	missedRetry    = 5 * time.Minute
+	missedRetryMax = time.Hour
+	// missedTries is how often a mail the server asks to have later is sent, about two days of tries.
+	missedTries = 48
+	// missedSettle is how old an item is before a mail lists it: one is stamped before its write waits its turn, and the
+	// mail moves the cursor past everything up to its last item, one still on its way in included.
+	missedSettle = time.Minute
 	// missedIdle is the fallback wait with nothing pending; a commit that may bring work wakes the loop sooner.
 	missedIdle = 24 * time.Hour
 )
 
 // RunMissedLoop mails each person their unread items once the oldest has waited MissedDelay, sleeping until the next is
-// due or a commit that may bring one, until ctx ends.
-func (s *Service) RunMissedLoop(ctx context.Context, wake func() <-chan struct{}, logger *slog.Logger) {
+// due or a commit that may bring one, until ctx ends. credentials wakes it on a change of any connector's; one that
+// changed the SMTP server ends every wait for it.
+func (s *Service) RunMissedLoop(ctx context.Context, wake, credentials func() <-chan struct{}, logger *slog.Logger) {
+	retry := missedRetry
+	changed, server := credentials(), s.serverSum(ctx)
 	for {
 		committed := wake()
 		wait, err := s.SendMissed(ctx)
 		if err != nil {
 			logger.Error("send missed-item mail", "error", err)
-			wait = missedRetry
+			// A failed send writes its own error down, a commit that would start the next try at once.
+			committed = nil
+			wait, retry = retry, min(2*retry, missedRetryMax)
+		}
+		if err == nil {
+			retry = missedRetry
 		}
 		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-committed:
-		case <-timer.C:
+		for resting := true; resting; {
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-changed:
+				changed = credentials()
+				if now := s.serverSum(ctx); now != server {
+					server, retry, resting = now, missedRetry, false
+					clear(s.putOff)
+				}
+			case <-committed:
+				resting = false
+			case <-timer.C:
+				resting = false
+			}
 		}
 		timer.Stop()
 	}
+}
+
+// serverSum tells one SMTP server's settings from another's; it is empty with none set.
+func (s *Service) serverSum(ctx context.Context) string {
+	fields, err := s.cfg.Connector.Fields(ctx)
+	if err != nil {
+		return ""
+	}
+	raw, _ := json.Marshal(fields) //nolint:errcheck // a map of strings always encodes, its keys in order
+	sum := sha256.Sum256(raw)
+	return string(sum[:])
+}
+
+// mailTo is whose mail a wait is for; a new address starts without one.
+type mailTo struct{ userID, address string }
+
+// putOff is a person whose mail did not go and may go later.
+// shortcut: kept in memory, so a restart starts every count over, which holds nobody up; keeping it needs a column.
+type putOff struct {
+	tries int
+	next  time.Time
+	// through is what the first of these tries covered, which giving up passes over.
+	through time.Time
 }
 
 // SendMissed mails everyone whose oldest unmailed unread item is due and returns how long until the next one is.
@@ -61,6 +110,10 @@ func (s *Service) SendMissed(ctx context.Context) (time.Duration, error) {
 	now := s.cfg.Now().UTC()
 	next := now.Add(missedIdle)
 	for _, p := range opted {
+		if until := s.putOff[mailTo{p.UserID, p.Address}].next; until.After(now) {
+			next = minTime(next, until)
+			continue
+		}
 		items, err := s.visibleMissed(ctx, p)
 		if err != nil {
 			return 0, err
@@ -77,11 +130,40 @@ func (s *Service) SendMissed(ctx context.Context) (time.Duration, error) {
 			next = minTime(next, held)
 			continue
 		}
-		if err := s.mailMissed(ctx, p, items, now); err != nil {
+		through, err := s.mailMissed(ctx, p, items, now.Add(-missedSettle))
+		// What went wrong with one person's mail holds up nobody else's; a server that can't be used fails for the next as well.
+		if undelivered := (*mail.Undelivered)(nil); errors.As(err, &undelivered) {
+			until, err := s.later(ctx, p, through, now)
+			if err != nil {
+				return 0, err
+			}
+			next = minTime(next, until)
+			continue
+		}
+		if err != nil {
 			return 0, err
 		}
+		delete(s.putOff, mailTo{p.UserID, p.Address})
 	}
 	return next.Sub(now), nil
+}
+
+// later puts p's mail off and returns when to try again, each wait longer than the last. After missedTries it gives up on
+// the items the first try covered, which stay in the inbox.
+func (s *Service) later(ctx context.Context, p StoredPreference, through, now time.Time) (time.Time, error) {
+	w := s.putOff[mailTo{p.UserID, p.Address}]
+	if w.tries == 0 {
+		w.through = through
+	}
+	w.tries++
+	if w.tries >= missedTries {
+		s.cfg.Logger.WarnContext(ctx, "missed-item mail given up", "user_id", p.UserID, "tries", w.tries)
+		delete(s.putOff, mailTo{p.UserID, p.Address})
+		return now.Add(missedRetry), s.cfg.Repo.MarkMailed(ctx, p.UserID, w.through)
+	}
+	w.next = now.Add(min(missedRetry<<min(w.tries-1, 10), missedRetryMax))
+	s.putOff[mailTo{p.UserID, p.Address}] = w
+	return w.next, nil
 }
 
 // unheld is the items before the first one an acknowledged episode holds back (ADR 0259), and when that hold ends. The
@@ -112,27 +194,30 @@ func (s *Service) visibleMissed(ctx context.Context, p StoredPreference) ([]Item
 	return items, nil
 }
 
-// mailMissed sends one batch; a refused mail still counts as sent, since the items stay in the inbox and a retry would
-// hit the same refusal every pass. deliver keeps the refusal for Settings to show.
-func (s *Service) mailMissed(ctx context.Context, p StoredPreference, items []Item, now time.Time) error {
-	through := items[len(items)-1].CreatedAt
-	if len(items) > missedLimit {
-		items, through = items[:missedLimit], now
+// mailMissed sends one batch of what was filed by settled and returns the time it covers items through; a mail that is
+// final still counts as sent, since the items stay in the inbox and a retry would meet the same refusal every pass, or
+// mail them twice. deliver keeps the refusal for Settings to show. Any other mail that did not go is left for later.
+func (s *Service) mailMissed(ctx context.Context, p StoredPreference, items []Item, settled time.Time) (through time.Time, err error) {
+	items = slices.DeleteFunc(slices.Clone(items), func(it Item) bool { return it.CreatedAt.After(settled) })
+	more := len(items) > missedLimit
+	through = items[len(items)-1].CreatedAt
+	if more {
+		items, through = items[:missedLimit], settled
 	}
-	m := s.missedMessage(ctx, p, items, through.Equal(now))
+	m := s.missedMessage(ctx, p, items, more)
 	// Only a mail about one ticket takes a reply: in a batch, nothing says which ticket a reply means.
 	if len(items) == 1 {
 		replyTo, err := s.replyAddress(ctx, p, items[0])
 		if err != nil {
-			return err
+			return through, err
 		}
 		m = withReplyTo(m, replyTo)
 	}
-	// A refusal is already logged and on Settings, so it ends the batch; any other failure leaves it for the next pass.
-	if err := s.deliver(ctx, m, p.UserID); err != nil && !errors.Is(err, errRefused) {
-		return err
+	err = s.deliver(ctx, m, p.UserID)
+	if undelivered := (*mail.Undelivered)(nil); err != nil && (!errors.As(err, &undelivered) || !undelivered.Final) {
+		return through, err
 	}
-	return s.cfg.Repo.MarkMailed(ctx, p.UserID, through)
+	return through, s.cfg.Repo.MarkMailed(ctx, p.UserID, through)
 }
 
 // missedMessage lists titles and links only: an item's text never leaves the instance in a mail.
