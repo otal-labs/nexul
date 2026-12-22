@@ -45,11 +45,7 @@ func (h *Handler) CIReportRoutes() http.Handler {
 
 func (h *Handler) ciReports(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.CIReports(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *Handler) setCIReports(w http.ResponseWriter, r *http.Request) {
@@ -61,11 +57,7 @@ func (h *Handler) setCIReports(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.SetCIReportsOn(r.Context(), r.PathValue("id"), req.Enabled)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *Handler) reportCI(w http.ResponseWriter, r *http.Request) {
@@ -76,18 +68,10 @@ func (h *Handler) reportCI(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	target := CIReportTarget{Repository: q.Get("repository"), Commit: q.Get("commit"), Branch: q.Get("branch"), Suite: q.Get("suite"), RunURL: q.Get("run_url")}
 	out, err := h.svc.ReportCI(r.Context(), strings.TrimSpace(token), target, r.Body)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, out)
+	httpx.Reply(w, http.StatusCreated, out, err)
 }
 
 func (h *Handler) ciTestHistory(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.CITestHistory(r.Context(), r.PathValue("id"), r.URL.Query())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }

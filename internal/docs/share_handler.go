@@ -13,11 +13,7 @@ type createShareLinkRequest struct {
 
 func (h *Handler) listShareLinks(w http.ResponseWriter, r *http.Request) {
 	links, err := h.svc.ShareLinks(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, links)
+	httpx.Reply(w, http.StatusOK, links, err)
 }
 
 // createShareLink answers with the link's url, the one time it is shown.
@@ -41,9 +37,5 @@ func (h *Handler) createShareLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) revokeShareLink(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.RevokeShareLink(r.Context(), r.PathValue("id"), r.PathValue("linkId")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RevokeShareLink(r.Context(), r.PathValue("id"), r.PathValue("linkId")))
 }

@@ -47,11 +47,7 @@ func (h *Handler) Routes() http.Handler {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	rs, err := h.svc.ListForMember(r.Context(), r.PathValue("workspaceID"), identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, rs)
+	httpx.Reply(w, http.StatusOK, rs, err)
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
@@ -61,20 +57,12 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role, err := h.svc.Create(r.Context(), r.PathValue("workspaceID"), identity.UserID(r.Context()), req.Name, deref(req.Description, ""), setFromActions(req.Actions), req.WelcomeSteps, deref(req.ShowLockedActions, false))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, role)
+	httpx.Reply(w, http.StatusCreated, role, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	role, err := h.svc.GetForMember(r.Context(), r.PathValue("workspaceID"), r.PathValue("roleID"), identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, role)
+	httpx.Reply(w, http.StatusOK, role, err)
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -84,19 +72,11 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role, err := h.svc.Update(r.Context(), r.PathValue("workspaceID"), r.PathValue("roleID"), identity.UserID(r.Context()), req.Name, req.Description, setFromActions(req.Actions), req.WelcomeSteps, req.ShowLockedActions)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, role)
+	httpx.Reply(w, http.StatusOK, role, err)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Delete(r.Context(), r.PathValue("workspaceID"), r.PathValue("roleID"), identity.UserID(r.Context())); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Delete(r.Context(), r.PathValue("workspaceID"), r.PathValue("roleID"), identity.UserID(r.Context())))
 }
 
 func (h *Handler) clone(w http.ResponseWriter, r *http.Request) {
@@ -106,11 +86,7 @@ func (h *Handler) clone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role, err := h.svc.Clone(r.Context(), r.PathValue("workspaceID"), r.PathValue("roleID"), req.WorkspaceID, identity.UserID(r.Context()))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, role)
+	httpx.Reply(w, http.StatusCreated, role, err)
 }
 
 // setFromActions silently drops unknown action names, so a client on an older grid never gets a 400.

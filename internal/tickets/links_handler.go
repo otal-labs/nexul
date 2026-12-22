@@ -74,11 +74,7 @@ func (h *Handler) merge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.Merge(r.Context(), r.PathValue("id"), req.IntoID)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *Handler) unmerge(w http.ResponseWriter, r *http.Request) {
@@ -103,29 +99,17 @@ func (h *Handler) dismissMerge(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) subProgress(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.SubProgress(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *Handler) unclearedBlockers(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.UnclearedBlockers(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 // writeLinkSet returns a writer taking a link use-case's two results directly.
 func writeLinkSet(w http.ResponseWriter) func(*LinkSet, error) {
 	return func(set *LinkSet, err error) {
-		if err != nil {
-			httpx.WriteError(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, set)
+		httpx.Reply(w, http.StatusOK, set, err)
 	}
 }

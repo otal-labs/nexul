@@ -146,11 +146,7 @@ func (h *Handler) Routes() http.Handler {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	projects, err := h.svc.List(r.Context(), r.URL.Query().Get("workspace_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, projects)
+	httpx.Reply(w, http.StatusOK, projects, err)
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
@@ -164,11 +160,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		create = h.svc.CreateInSetup
 	}
 	p, err := create(r.Context(), req.WorkspaceID, req.Name, req.Prefix, ProjectIcon(req.Icon))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, p)
+	httpx.Reply(w, http.StatusCreated, p, err)
 }
 
 func (h *Handler) changeSetup(w http.ResponseWriter, r *http.Request) {
@@ -178,20 +170,12 @@ func (h *Handler) changeSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := h.svc.ChangeSetup(r.Context(), r.PathValue("id"), SetupChange(req))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, p)
+	httpx.Reply(w, http.StatusOK, p, err)
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	p, err := h.svc.Get(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, p)
+	httpx.Reply(w, http.StatusOK, p, err)
 }
 
 func (h *Handler) rename(w http.ResponseWriter, r *http.Request) {
@@ -201,11 +185,7 @@ func (h *Handler) rename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := h.svc.Rename(r.Context(), r.PathValue("id"), req.Name, (*ProjectIcon)(req.Icon))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, p)
+	httpx.Reply(w, http.StatusOK, p, err)
 }
 
 func (h *Handler) setPrefix(w http.ResponseWriter, r *http.Request) {
@@ -215,11 +195,7 @@ func (h *Handler) setPrefix(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := h.svc.SetPrefix(r.Context(), r.PathValue("id"), req.Prefix)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, p)
+	httpx.Reply(w, http.StatusOK, p, err)
 }
 
 func (h *Handler) setTestsLocation(w http.ResponseWriter, r *http.Request) {
@@ -229,37 +205,21 @@ func (h *Handler) setTestsLocation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := h.svc.SetTestsLocation(r.Context(), r.PathValue("id"), TestsLocation(req.TestsLocation))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, p)
+	httpx.Reply(w, http.StatusOK, p, err)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Delete(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Delete(r.Context(), r.PathValue("id")))
 }
 
 func (h *Handler) impact(w http.ResponseWriter, r *http.Request) {
 	impact, err := h.svc.DeleteImpact(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, impact)
+	httpx.Reply(w, http.StatusOK, impact, err)
 }
 
 func (h *Handler) ticketCounts(w http.ResponseWriter, r *http.Request) {
 	counts, err := h.svc.TicketCounts(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, counts)
+	httpx.Reply(w, http.StatusOK, counts, err)
 }
 
 // shipped is what shipped in the project over since and until, the last week when neither is given.
@@ -270,11 +230,7 @@ func (h *Handler) shipped(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.Shipped(r.Context(), r.PathValue("id"), window)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 // access lists the Restricted members holding access to the project, for project settings' People with access.
@@ -293,20 +249,12 @@ func (h *Handler) reorder(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.Reorder(r.Context(), req.WorkspaceID, req.IDs); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Reorder(r.Context(), req.WorkspaceID, req.IDs))
 }
 
 func (h *Handler) listRepos(w http.ResponseWriter, r *http.Request) {
 	repos, err := h.svc.ListRepos(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, repos)
+	httpx.Reply(w, http.StatusOK, repos, err)
 }
 
 func (h *Handler) addRepo(w http.ResponseWriter, r *http.Request) {
@@ -315,27 +263,15 @@ func (h *Handler) addRepo(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.AddRepo(r.Context(), r.PathValue("id"), req.Owner, req.Name, req.ConnectorID, RepoRole(req.Role)); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.AddRepo(r.Context(), r.PathValue("id"), req.Owner, req.Name, req.ConnectorID, RepoRole(req.Role)))
 }
 
 func (h *Handler) removeRepo(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.RemoveRepo(r.Context(), r.PathValue("owner"), r.PathValue("name")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.RemoveRepo(r.Context(), r.PathValue("owner"), r.PathValue("name")))
 }
 
 func (h *Handler) moveTicket(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.MoveTicket(r.Context(), r.PathValue("ticketID"), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.MoveTicket(r.Context(), r.PathValue("ticketID"), r.PathValue("id")))
 }
 
 func (h *Handler) listCategories(w http.ResponseWriter, r *http.Request) {
@@ -349,11 +285,7 @@ func (h *Handler) listCategories(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cats, err := h.svc.ListCategories(r.Context())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, cats)
+	httpx.Reply(w, http.StatusOK, cats, err)
 }
 
 func (h *Handler) createCategory(w http.ResponseWriter, r *http.Request) {
@@ -363,20 +295,12 @@ func (h *Handler) createCategory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.svc.CreateCategory(r.Context(), req.ProjectID, req.Name, colors.Color(req.Color), req.days())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, c)
+	httpx.Reply(w, http.StatusCreated, c, err)
 }
 
 func (h *Handler) getCategory(w http.ResponseWriter, r *http.Request) {
 	c, err := h.svc.GetCategory(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, c)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) renameCategory(w http.ResponseWriter, r *http.Request) {
@@ -386,19 +310,11 @@ func (h *Handler) renameCategory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.svc.UpdateCategory(r.Context(), r.PathValue("id"), req.Name, colors.Color(req.Color), req.days())
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, c)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) deleteCategory(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteCategory(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DeleteCategory(r.Context(), r.PathValue("id")))
 }
 
 func (h *Handler) reorderCategories(w http.ResponseWriter, r *http.Request) {
@@ -407,36 +323,20 @@ func (h *Handler) reorderCategories(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.ReorderCategories(r.Context(), req.ProjectID, req.IDs); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.ReorderCategories(r.Context(), req.ProjectID, req.IDs))
 }
 
 func (h *Handler) moveTicketToCategory(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.MoveTicketToCategory(r.Context(), r.PathValue("ticketID"), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.MoveTicketToCategory(r.Context(), r.PathValue("ticketID"), r.PathValue("id")))
 }
 
 func (h *Handler) clearTicketCategory(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.MoveTicketToCategory(r.Context(), r.PathValue("ticketID"), ""); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.MoveTicketToCategory(r.Context(), r.PathValue("ticketID"), ""))
 }
 
 func (h *Handler) listTicketTypes(w http.ResponseWriter, r *http.Request) {
 	types, err := h.svc.ListTicketTypesByProject(r.Context(), r.URL.Query().Get("project_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, types)
+	httpx.Reply(w, http.StatusOK, types, err)
 }
 
 func (h *Handler) createTicketType(w http.ResponseWriter, r *http.Request) {
@@ -446,20 +346,12 @@ func (h *Handler) createTicketType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tt, err := h.svc.CreateTicketType(r.Context(), req.ProjectID, req.Name, colors.Color(req.Color))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, tt)
+	httpx.Reply(w, http.StatusCreated, tt, err)
 }
 
 func (h *Handler) getTicketType(w http.ResponseWriter, r *http.Request) {
 	tt, err := h.svc.GetTicketType(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, tt)
+	httpx.Reply(w, http.StatusOK, tt, err)
 }
 
 func (h *Handler) renameTicketType(w http.ResponseWriter, r *http.Request) {
@@ -469,11 +361,7 @@ func (h *Handler) renameTicketType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tt, err := h.svc.RenameTicketType(r.Context(), r.PathValue("id"), req.Name, colors.Color(req.Color))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, tt)
+	httpx.Reply(w, http.StatusOK, tt, err)
 }
 
 func (h *Handler) setTicketTypeTemplate(w http.ResponseWriter, r *http.Request) {
@@ -483,11 +371,7 @@ func (h *Handler) setTicketTypeTemplate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	tt, err := h.svc.SetTicketTypeTemplate(r.Context(), r.PathValue("id"), req.BodyTemplate)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, tt)
+	httpx.Reply(w, http.StatusOK, tt, err)
 }
 
 func (h *Handler) setTicketTypeDoneChecklist(w http.ResponseWriter, r *http.Request) {
@@ -497,19 +381,11 @@ func (h *Handler) setTicketTypeDoneChecklist(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	tt, err := h.svc.SetTicketTypeDoneChecklist(r.Context(), r.PathValue("id"), req.Lines)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, tt)
+	httpx.Reply(w, http.StatusOK, tt, err)
 }
 
 func (h *Handler) deleteTicketType(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteTicketType(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DeleteTicketType(r.Context(), r.PathValue("id")))
 }
 
 func (h *Handler) reorderTicketTypes(w http.ResponseWriter, r *http.Request) {
@@ -518,20 +394,12 @@ func (h *Handler) reorderTicketTypes(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.ReorderTicketTypes(r.Context(), req.ProjectID, req.IDs); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.ReorderTicketTypes(r.Context(), req.ProjectID, req.IDs))
 }
 
 func (h *Handler) listStatuses(w http.ResponseWriter, r *http.Request) {
 	statuses, err := h.svc.ListStatusesByProject(r.Context(), r.URL.Query().Get("project_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, statuses)
+	httpx.Reply(w, http.StatusOK, statuses, err)
 }
 
 func (h *Handler) createStatus(w http.ResponseWriter, r *http.Request) {
@@ -541,20 +409,12 @@ func (h *Handler) createStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := h.svc.CreateStatus(r.Context(), req.ProjectID, req.Name, StatusKind(req.Kind), StatusIcon(req.Icon))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, st)
+	httpx.Reply(w, http.StatusCreated, st, err)
 }
 
 func (h *Handler) getStatus(w http.ResponseWriter, r *http.Request) {
 	st, err := h.svc.GetStatus(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *Handler) renameStatus(w http.ResponseWriter, r *http.Request) {
@@ -564,19 +424,11 @@ func (h *Handler) renameStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st, err := h.svc.RenameStatus(r.Context(), r.PathValue("id"), req.Name, StatusKind(req.Kind), StatusIcon(req.Icon))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	httpx.Reply(w, http.StatusOK, st, err)
 }
 
 func (h *Handler) deleteStatus(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteStatus(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DeleteStatus(r.Context(), r.PathValue("id")))
 }
 
 func (h *Handler) reorderStatuses(w http.ResponseWriter, r *http.Request) {
@@ -585,11 +437,7 @@ func (h *Handler) reorderStatuses(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.svc.ReorderStatuses(r.Context(), req.ProjectID, req.IDs); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.ReorderStatuses(r.Context(), req.ProjectID, req.IDs))
 }
 
 // days is nil when the request sent neither day, so a save without them keeps a cycle's days.

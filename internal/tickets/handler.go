@@ -192,11 +192,7 @@ func (h *Handler) Routes() http.Handler {
 
 func (h *Handler) history(w http.ResponseWriter, r *http.Request) {
 	hist, err := h.svc.History(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, hist)
+	httpx.Reply(w, http.StatusOK, hist, err)
 }
 
 // versionNumber reads the {version} path value, which counts from 1.
@@ -215,11 +211,7 @@ func (h *Handler) getVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.svc.GetVersion(r.Context(), r.PathValue("id"), version)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, v)
+	httpx.Reply(w, http.StatusOK, v, err)
 }
 
 func (h *Handler) restoreVersion(w http.ResponseWriter, r *http.Request) {
@@ -229,11 +221,7 @@ func (h *Handler) restoreVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.RestoreVersion(r.Context(), r.PathValue("id"), version)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 type docFeedbackRequest struct {
@@ -296,11 +284,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		CategoryID: req.CategoryID, TypeID: req.TypeID, Tester: req.Tester, OriginID: req.OriginID, OriginUnknown: req.OriginUnknown,
 		ParentID: req.ParentID, Priority: Priority(req.Priority),
 	})
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusCreated, t)
+	httpx.Reply(w, http.StatusCreated, t, err)
 }
 
 // list takes ?without=body for a board, which shows titles only: bodies are most of a list's bytes.
@@ -425,21 +409,13 @@ func (h *Handler) listFiltered(r *http.Request) ([]*Ticket, error) {
 
 func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	results, err := h.svc.Search(r.Context(), r.URL.Query().Get("q"), 0)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, results)
+	httpx.Reply(w, http.StatusOK, results, err)
 }
 
 // get takes an id or a key; ?workspace= (an id or slug) picks the workspace a key is unique in (ADR 0089).
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	t, err := h.svc.Resolve(r.Context(), r.URL.Query().Get("workspace"), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
@@ -449,11 +425,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.UpdateTicketFrom(r.Context(), r.PathValue("id"), req.Title, req.Body, req.ExpectedUpdatedAt)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) updateStatus(w http.ResponseWriter, r *http.Request) {
@@ -467,11 +439,7 @@ func (h *Handler) updateStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.UpdateStatus(r.Context(), r.PathValue("id"), req.Status)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) updatePosition(w http.ResponseWriter, r *http.Request) {
@@ -481,11 +449,7 @@ func (h *Handler) updatePosition(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.SetPosition(r.Context(), r.PathValue("id"), req.Position)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) setType(w http.ResponseWriter, r *http.Request) {
@@ -499,11 +463,7 @@ func (h *Handler) setType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.SetType(r.Context(), r.PathValue("id"), req.TypeID)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 // setSource sets the doc the ticket was derived from; an empty doc_id clears it.
@@ -514,11 +474,7 @@ func (h *Handler) setSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.SetSource(r.Context(), r.PathValue("id"), req.DocID)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) setPerson(role Role) http.HandlerFunc {
@@ -545,11 +501,7 @@ func (h *Handler) setPriority(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.SetPriority(r.Context(), r.PathValue("id"), req.Priority)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 // claim takes the ticket for the caller, or renews their claim; another live claim answers 409 naming its holder.
@@ -573,11 +525,7 @@ func (h *Handler) claim(w http.ResponseWriter, r *http.Request) {
 // releaseClaim frees the ticket from its claim, whoever holds it.
 func (h *Handler) releaseClaim(w http.ResponseWriter, r *http.Request) {
 	t, err := h.svc.ReleaseClaim(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 // setDueOn sets the ticket's due date as YYYY-MM-DD; an empty due_on clears it.
@@ -588,11 +536,7 @@ func (h *Handler) setDueOn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.SetDueOn(r.Context(), r.PathValue("id"), req.DueOn)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 // dueList is the tickets due in a range of days.
@@ -613,11 +557,7 @@ func (h *Handler) due(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listLabels(w http.ResponseWriter, r *http.Request) {
 	labels, err := h.svc.ListLabels(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, labels)
+	httpx.Reply(w, http.StatusOK, labels, err)
 }
 
 func (h *Handler) addLabel(w http.ResponseWriter, r *http.Request) {
@@ -627,29 +567,17 @@ func (h *Handler) addLabel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := h.svc.AddLabel(r.Context(), r.PathValue("id"), req.Label)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) removeLabel(w http.ResponseWriter, r *http.Request) {
 	t, err := h.svc.RemoveLabel(r.Context(), r.PathValue("id"), r.PathValue("label"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, t)
+	httpx.Reply(w, http.StatusOK, t, err)
 }
 
 func (h *Handler) listAllLabels(w http.ResponseWriter, r *http.Request) {
 	labels, err := h.svc.ListAllLabels(r.Context(), r.URL.Query().Get("project_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, labels)
+	httpx.Reply(w, http.StatusOK, labels, err)
 }
 
 func (h *Handler) setLabelColor(w http.ResponseWriter, r *http.Request) {
@@ -659,19 +587,11 @@ func (h *Handler) setLabelColor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lc, err := h.svc.SetLabelColor(r.Context(), req.ProjectID, r.PathValue("label"), colors.Color(req.Color))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, lc)
+	httpx.Reply(w, http.StatusOK, lc, err)
 }
 
 func (h *Handler) deleteLabel(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteLabel(r.Context(), r.URL.Query().Get("project_id"), r.PathValue("label")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.DeleteLabel(r.Context(), r.URL.Query().Get("project_id"), r.PathValue("label")))
 }
 
 func (h *Handler) labelColors(w http.ResponseWriter, r *http.Request) {
@@ -681,11 +601,7 @@ func (h *Handler) labelColors(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.LabelColors(r.Context(), req.ProjectID, req.Labels)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out, err)
 }
 
 func (h *Handler) devStatus(w http.ResponseWriter, r *http.Request) {
@@ -695,38 +611,22 @@ func (h *Handler) devStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	statuses, err := h.svc.DevStatus(r.Context(), req.TicketIDs)
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, statuses)
+	httpx.Reply(w, http.StatusOK, statuses, err)
 }
 
 func (h *Handler) evidence(w http.ResponseWriter, r *http.Request) {
 	e, err := h.svc.Evidence(r.Context(), r.PathValue("id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, e)
+	httpx.Reply(w, http.StatusOK, e, err)
 }
 
 // provenTickets maps each proven ticket of project_id to true, for the board's marker.
 func (h *Handler) provenTickets(w http.ResponseWriter, r *http.Request) {
 	proven, err := h.svc.ProvenTickets(r.Context(), r.URL.Query().Get("project_id"))
-	if err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, proven)
+	httpx.Reply(w, http.StatusOK, proven, err)
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Delete(r.Context(), r.PathValue("id")); err != nil {
-		httpx.WriteError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w, h.svc.Delete(r.Context(), r.PathValue("id")))
 }
 
 func (h *Handler) listLinks(w http.ResponseWriter, r *http.Request) {
