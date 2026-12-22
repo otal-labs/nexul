@@ -54,13 +54,14 @@ export interface EventPayloads {
   "computer.placement_changed": { "user_id": string; "members_only": boolean; };
   "computer.presence_changed": { "computer_id": string; "user_id": string; "state": string; "members_only": boolean; };
   "computer.removed": { "computer_id": string; "user_id": string; "members_only": boolean; };
-  "computer.sessions_changed": { "computer_id": string; "user_id": string; "members_only": boolean; };
+  "computer.sessions_changed": { "computer_id": string; "user_id": string; "shown"?: boolean; "members_only": boolean; };
   "computer.setup_confirmed": { "computer_id": string; "user_id": string; "provider"?: string; "confirmed_at"?: string; "skills"?: string[]; "members_only": boolean; };
   "computer.setup_finished": { "computer_id": string; "user_id": string; "run_id": string; "confirmed": boolean; "providers": ({ "provider": string; "state": "running" | "confirmed" | "failed"; "status": string; })[]; "members_only": boolean; };
   "computer.setup_turn_activity": { "computer_id": string; "user_id": string; "run_id": string; "turn_id": string; "provider": string; "status": string; "call_id"?: string; "kind"?: "tool_call" | "tool_result" | "text" | "question" | "other" | "note" | "user_message" | "reasoning"; "tool"?: string; "text"?: string; "at": string; "members_only": boolean; };
   "computer.setup_turn_changed": { "computer_id": string; "user_id": string; "run_id": string; "turn_id": string; "provider": string; "provider_name": string; "model"?: string; "state": "running" | "confirmed" | "failed"; "status": string; "started_at": string; "ended_at"?: string; "members_only": boolean; };
   "computer.setup_unconfirmed": { "computer_id": string; "user_id": string; "provider"?: string; "confirmed_at"?: string; "skills"?: string[]; "members_only": boolean; };
   "computer.shell_job_changed": { "job_id": string; "computer_id": string; "owner_id": string; "user_id": string; "status": string; "members_only": boolean; };
+  "computer.team_sessions_changed": { "project_ids": string[]; "ticket_project_id"?: string; "members_only": boolean; };
   "computer.tunnel_created": { "computer_id": string; "user_id": string; "tunnel_id": string; "hostname": string; "members_only": boolean; };
   "computer.tunnel_removed": { "computer_id": string; "user_id": string; "tunnel_id": string; "hostname": string; "members_only": boolean; };
   "computer.tunnel_status_changed": { "computer_id": string; "user_id": string; "tunnel": string; "harness_reachable": boolean; "harness_version"?: string; "members_only": boolean; };
@@ -382,6 +383,7 @@ export const TOPICS: Topic[] = [
   "computer.setup_turn_changed",
   "computer.setup_unconfirmed",
   "computer.shell_job_changed",
+  "computer.team_sessions_changed",
   "computer.tunnel_created",
   "computer.tunnel_removed",
   "computer.tunnel_status_changed",
@@ -694,13 +696,14 @@ export const eventFixtures: { [K in Topic]: EventPayloads[K] } = {
   "computer.placement_changed": {"user_id":"fixture-user_id","members_only":false},
   "computer.presence_changed": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","state":"fixture-state","members_only":false},
   "computer.removed": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","members_only":false},
-  "computer.sessions_changed": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","members_only":false},
+  "computer.sessions_changed": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","shown":false,"members_only":false},
   "computer.setup_confirmed": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","provider":"fixture-provider","confirmed_at":"2026-01-01T00:00:00Z","skills":["fixture-skills"],"members_only":false},
   "computer.setup_finished": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","run_id":"fixture-run_id","confirmed":false,"providers":[{"provider":"fixture-provider","state":"running","status":"fixture-status"}],"members_only":false},
   "computer.setup_turn_activity": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","run_id":"fixture-run_id","turn_id":"fixture-turn_id","provider":"fixture-provider","status":"fixture-status","call_id":"fixture-call_id","kind":"tool_call","tool":"fixture-tool","text":"fixture-text","at":"2026-01-01T00:00:00Z","members_only":false},
   "computer.setup_turn_changed": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","run_id":"fixture-run_id","turn_id":"fixture-turn_id","provider":"fixture-provider","provider_name":"fixture-provider_name","model":"fixture-model","state":"running","status":"fixture-status","started_at":"2026-01-01T00:00:00Z","ended_at":"2026-01-01T00:00:00Z","members_only":false},
   "computer.setup_unconfirmed": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","provider":"fixture-provider","confirmed_at":"2026-01-01T00:00:00Z","skills":["fixture-skills"],"members_only":false},
   "computer.shell_job_changed": {"job_id":"fixture-job_id","computer_id":"fixture-computer_id","owner_id":"fixture-owner_id","user_id":"fixture-user_id","status":"fixture-status","members_only":false},
+  "computer.team_sessions_changed": {"project_ids":["fixture-project_ids"],"ticket_project_id":"fixture-ticket_project_id","members_only":false},
   "computer.tunnel_created": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","tunnel_id":"fixture-tunnel_id","hostname":"fixture-hostname","members_only":false},
   "computer.tunnel_removed": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","tunnel_id":"fixture-tunnel_id","hostname":"fixture-hostname","members_only":false},
   "computer.tunnel_status_changed": {"computer_id":"fixture-computer_id","user_id":"fixture-user_id","tunnel":"fixture-tunnel","harness_reachable":false,"harness_version":"fixture-harness_version","members_only":false},

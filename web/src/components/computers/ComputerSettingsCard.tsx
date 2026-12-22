@@ -3,7 +3,7 @@ import { ComputerLabels } from "@/components/settings/ComputerLabels";
 import { SettingsRow } from "@/components/settings/SettingsRow";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { useUpdateComputerSettings } from "@/hooks/PairingHooks";
+import { useShowSessions, useUpdateComputerSettings } from "@/hooks/PairingHooks";
 import { cn } from "@/lib/utils";
 import { computerModelName } from "@/models/ModelPick";
 import { providerSetupLines, RUNS_AT_ONCE_CHOICES, type Computer, type ComputerSetup } from "@/models/Pairing";
@@ -30,7 +30,7 @@ interface ComputerSettingsCardProps {
   setup: ComputerSetup | undefined;
 }
 
-// What its owner lets the computer do and how much: four switches that save at once, runs at once (ADR 0166, the only
+// What its owner lets the computer do and how much: five switches that save at once, runs at once (ADR 0166, the only
 // limit on how much runs), the model each confirmed provider runs on (picked in the Set up step), where chats outside a
 // project run, and labels.
 export const ComputerSettingsCard = ({ computer, setup }: ComputerSettingsCardProps) => {
@@ -38,6 +38,7 @@ export const ComputerSettingsCard = ({ computer, setup }: ComputerSettingsCardPr
   // Their own saves, so changing one never disables the switches.
   const runs = useUpdateComputerSettings(computer.id);
   const chat = useUpdateComputerSettings(computer.id);
+  const showing = useShowSessions(computer.id);
   const models = setup ? providerSetupLines(setup).filter((l) => l.state === "confirmed") : [];
   const folders = computer.facts?.projects ?? [];
   const folder = folders.find((p) => p.id === computer.chat_project_id);
@@ -71,6 +72,13 @@ export const ComputerSettingsCard = ({ computer, setup }: ComputerSettingsCardPr
         checked={computer.shell_enabled}
         disabled={update.isPending}
         onChange={(on) => update.mutate({ shell_enabled: on })}
+      />
+      <SwitchRow
+        label="Show my sessions to my team"
+        description="Teammates who can open a session's project see its title and state, also for one you start in T3 Code"
+        checked={computer.show_sessions ?? false}
+        disabled={showing.isPending}
+        onChange={(on) => showing.mutate(on)}
       />
       <SettingsRow label="Runs at once" description="How many runs this computer takes together" compact className="last:pb-4">
         <Select value={String(computer.runs_at_once)} onValueChange={(v) => runs.mutate({ runs_at_once: Number(v) })}>

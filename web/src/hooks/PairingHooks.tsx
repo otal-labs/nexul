@@ -353,6 +353,25 @@ export const useUpdateComputerSettings = (computerId: string) => {
   });
 };
 
+// Its own route: only the owner's own session may show or hide their sessions, never a token (ADR 0485).
+export const useShowSessions = (computerId: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: requires("none", async (on: boolean) => {
+      await api.put(`/api/pairing/computers/${computerId}/show-sessions`, { on });
+      return on;
+    }),
+    onSuccess: (on) => {
+      patchShown(client, computerId, on);
+      return client.invalidateQueries({ queryKey: [getLiveSessionsKey] });
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+};
+
+const patchShown = (client: QueryClient, computerId: string, on: boolean) =>
+  client.setQueryData<Computer[]>([getComputersKey], (old) => old?.map((c) => (c.id === computerId ? { ...c, show_sessions: on } : c)));
+
 const pick = (c: Computer) => ({ runs_at_once: c.runs_at_once, chat_project_id: c.chat_project_id, shell_enabled: c.shell_enabled, plays_off: c.plays_off ?? false, auto_plays_off: c.auto_plays_off ?? false, skip_when_spent: c.skip_when_spent ?? false, labels: c.labels ?? [] });
 
 // Pairing frames name the computer they are about (internal/pairing/events.go).
@@ -391,7 +410,18 @@ export const pairingFollower: LiveFollower = {
     });
     return client.invalidateQueries({ queryKey: [getLiveSessionsKey] });
   },
-  "computer.sessions_changed": (_p: unknown, { client }) => client.invalidateQueries({ queryKey: [getLiveSessionsKey] }),
+  "computer.sessions_changed": ({ computer_id, shown }: ComputerPayload & { shown?: boolean }, { client }) => {
+    if (shown !== undefined) patchShown(client, computer_id, shown);
+    return client.invalidateQueries({ queryKey: [getLiveSessionsKey] });
+  },
+  // Teammates' sessions follow what they show, and whatever may open or close a project or an account.
+  ...followEach(
+    [
+      "computer.team_sessions_changed", "access.grant.changed", "role.updated", "workspace.member.added", "workspace.member.removed", "workspace.member.updated",
+      "workspace.archived", "workspace.restored", "project.deleted", "project.updated", "ticket.project_changed", "account.disabled", "account.reactivated", "account.removed",
+    ],
+    (_p: unknown, { client }) => client.invalidateQueries({ queryKey: [getLiveSessionsKey] }),
+  ),
   // The pickers' "needs setup" tags and the settings dot follow a setup turn confirming or withdrawing a provider.
   ...followEach(["computer.setup_confirmed", "computer.setup_unconfirmed", "computer.setup_finished"], ({ computer_id }: ComputerPayload, { client }) =>
     Promise.all([

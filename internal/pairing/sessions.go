@@ -40,10 +40,12 @@ type LiveSession struct {
 
 // ComputerSessions are the live sessions on one computer; Unread is why they are not known.
 type ComputerSessions struct {
-	ComputerID string        `json:"computer_id"`
-	Name       string        `json:"name"`
-	Unread     string        `json:"unread,omitempty"`
-	Sessions   []LiveSession `json:"sessions"`
+	ComputerID string `json:"computer_id"`
+	Name       string `json:"name"`
+	// Shown is its owner's switch showing these to teammates (ADR 0485).
+	Shown    bool          `json:"shown,omitempty"`
+	Unread   string        `json:"unread,omitempty"`
+	Sessions []LiveSession `json:"sessions"`
 }
 
 // heldSessions are the live sessions of a computer, as its held connection reports them.
@@ -60,6 +62,7 @@ func isLive(u harness.SessionUpdate) bool {
 
 // noteHeld follows Nexul's connection to a computer: each new one reports every session again, so an ended one keeps none.
 func (s *Service) noteHeld(computerID, state string) {
+	defer s.announceShown(context.Background(), computerID)
 	s.liveMu.Lock()
 	defer s.liveMu.Unlock()
 	if state != presenceConnected {
@@ -94,8 +97,16 @@ func (s *Service) NoteSession(userID, computerID string, u harness.SessionUpdate
 		return
 	}
 	ctx := context.Background()
-	if err := s.bus.Publish(ctx, TopicSessionsChanged, SessionsChangedEvent{ComputerID: computerID, UserID: userID, MembersOnly: true}); err != nil {
-		logging.FromCtx(ctx).Warn("publish live sessions change", "computer_id", computerID, "error", err)
+	s.publishSessions(ctx, SessionsChangedEvent{ComputerID: computerID, UserID: userID, MembersOnly: true})
+	s.announceShown(ctx, computerID)
+}
+
+func (s *Service) publishSessions(ctx context.Context, e SessionsChangedEvent) {
+	if s.bus == nil {
+		return
+	}
+	if err := s.bus.Publish(ctx, TopicSessionsChanged, e); err != nil {
+		logging.FromCtx(ctx).Warn("publish live sessions change", "computer_id", e.ComputerID, "error", err)
 	}
 }
 
@@ -172,21 +183,12 @@ func (s *Service) sharedOnes(ctx context.Context, cs ...Computer) ([]string, err
 
 // sessionsOn reads c's sessions from what its held connection reported.
 func (s *Service) sessionsOn(ctx context.Context, c Computer, shared bool) (ComputerSessions, error) {
-	out := ComputerSessions{ComputerID: c.ID, Name: c.Name, Sessions: []LiveSession{}}
+	out := ComputerSessions{ComputerID: c.ID, Name: c.Name, Shown: c.ShowSessions, Sessions: []LiveSession{}}
 	if _, ok := s.harnesses[c.Kind].(harness.SessionWatcher); !ok {
 		out.Unread = "Update T3 Code on " + c.Name + " to see its sessions"
 		return out, nil
 	}
-	s.liveMu.Lock()
-	h := s.live[c.ID]
-	connected := h != nil && h.connected
-	var rows []harness.SessionUpdate
-	if connected {
-		for _, u := range h.rows {
-			rows = append(rows, u)
-		}
-	}
-	s.liveMu.Unlock()
+	rows, connected := s.heldRows(c.ID)
 	if !connected {
 		out.Unread = "T3 Code on " + c.Name + " isn't connected"
 		return out, nil
@@ -196,9 +198,39 @@ func (s *Service) sessionsOn(ctx context.Context, c Computer, shared bool) (Comp
 	return out, err
 }
 
-// liveSessions is rows as c's owner reads them, longest under way first. One that may be somebody else's is left out unless
-// a run of the owner's is at the root of its line: its title may name what they can open and the owner cannot.
+// heldRows are the live sessions computerID's held connection reported; connected is false when none is held.
+func (s *Service) heldRows(computerID string) (rows []harness.SessionUpdate, connected bool) {
+	s.liveMu.Lock()
+	defer s.liveMu.Unlock()
+	h := s.live[computerID]
+	if h == nil || !h.connected {
+		return nil, false
+	}
+	for _, u := range h.rows {
+		rows = append(rows, u)
+	}
+	return rows, true
+}
+
+// liveSessions is rows as c's owner reads them, longest under way first.
 func (s *Service) liveSessions(ctx context.Context, c Computer, shared bool, rows []harness.SessionUpdate) ([]LiveSession, error) {
+	rows, err := s.ownRows(ctx, c, shared, rows)
+	if err != nil {
+		return nil, err
+	}
+	out := []LiveSession{}
+	for _, u := range rows {
+		out = append(out, liveSession(c, u))
+	}
+	slices.SortFunc(out, func(a, b LiveSession) int {
+		return cmp.Or(deref(a.Since, time.Time{}).Compare(deref(b.Since, time.Time{})), cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
+}
+
+// ownRows are the rows that are c's owner's. One that may be somebody else's is left out unless a run of the owner's is at
+// the root of its line: its title may name what they can open and the owner cannot.
+func (s *Service) ownRows(ctx context.Context, c Computer, shared bool, rows []harness.SessionUpdate) ([]harness.SessionUpdate, error) {
 	// Nothing on a thread an agent opened by itself says whose agent it was.
 	doubtful := func(u harness.SessionUpdate) bool { return u.Row.OwnToken || shared && u.Row.ByAgent }
 	var asked []string
@@ -214,27 +246,23 @@ func (s *Service) liveSessions(ctx context.Context, c Computer, shared bool, row
 			return nil, fmt.Errorf("read whose sessions run on %s: %w", c.Name, err)
 		}
 	}
-	out := []LiveSession{}
-	for _, u := range rows {
-		if doubtful(u) && !slices.Contains(own, u.Row.RootID) {
-			continue
-		}
-		out = append(out, liveSession(c, u))
+	return slices.DeleteFunc(slices.Clone(rows), func(u harness.SessionUpdate) bool {
+		return doubtful(u) && !slices.Contains(own, u.Row.RootID)
+	}), nil
+}
+
+func stateOf(u harness.SessionUpdate) SessionState {
+	if u.Row.Asking {
+		return SessionWaiting
 	}
-	slices.SortFunc(out, func(a, b LiveSession) int {
-		return cmp.Or(deref(a.Since, time.Time{}).Compare(deref(b.Since, time.Time{})), cmp.Compare(a.ID, b.ID))
-	})
-	return out, nil
+	if u.Working {
+		return SessionWorking
+	}
+	return SessionBackground
 }
 
 func liveSession(c Computer, u harness.SessionUpdate) LiveSession {
-	l := LiveSession{ID: u.SessionID, Title: u.Row.Title, Branch: u.Row.Branch, State: SessionBackground}
-	if u.Working {
-		l.State = SessionWorking
-	}
-	if u.Row.Asking {
-		l.State = SessionWaiting
-	}
+	l := LiveSession{ID: u.SessionID, Title: u.Row.Title, Branch: u.Row.Branch, State: stateOf(u)}
 	if !u.Row.Since.IsZero() {
 		l.Since = &u.Row.Since
 	}

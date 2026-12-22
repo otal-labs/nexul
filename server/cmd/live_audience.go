@@ -129,6 +129,7 @@ var liveRules = map[string]liveRule{
 	pairing.TopicPairFailed:          ownFrame,
 	pairing.TopicPresenceChanged:     ownFrame,
 	pairing.TopicSessionsChanged:     ownFrame,
+	pairing.TopicTeamSessionsChanged: teamSessionsFrame,
 	pairing.TopicShellJobChanged:     computerGrantFrame,
 	imports.TopicProgress:            ownFrame,
 	exports.TopicCompleted:           ownFrame,
@@ -470,6 +471,16 @@ var computerGrantFrame = perPerson(func(ctx context.Context, _ liveAudience, p s
 }) bool {
 	me := actorID(ctx)
 	return me != "" && (p.OwnerID == me || p.UserID == me)
+})
+
+// teamSessionsFrame reaches whoever may read the session it is about, by the rule of pairing's TeamSessions (ADR 0485).
+var teamSessionsFrame = perPerson(func(ctx context.Context, a liveAudience, p pairing.TeamSessionsChangedEvent) bool {
+	for _, projectID := range p.ProjectIDs {
+		if a.access.RequireProject(ctx, projectID, permissions.Member) != nil {
+			return false
+		}
+	}
+	return len(p.ProjectIDs) > 0 && (p.TicketProjectID == "" || a.access.RequireProject(ctx, p.TicketProjectID, permissions.TicketsRead) == nil)
 })
 
 // recipientFrame reaches only the people whose inbox the frame names, or who saw the machine it says went.

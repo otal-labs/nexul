@@ -236,6 +236,7 @@ Each computer's pane sets these for it, on one card:
 - **Auto plays**, on by default: runs that start by themselves. Off, an auto play's queued runs pass the computer over, as "desk takes no auto plays", while a run you press still lands there.
 - **Skip when out of usage**, off by default: on, a run passes the computer over while the account its provider is signed in to has used up a limit, and goes to your next computer, as "laptop has no Claude usage left (Weekly) until 2026-12-25 18:00 UTC". Only a limit that counts for the run's model does this, so a used-up limit on one model leaves runs on the others alone. It works for Claude, Codex, Grok and Cursor's overall limit; the limits of OpenCode Go and Antigravity, and Cursor's others, are for a plan or a family of models Nexul can't match to a run, so they are shown and skip nothing. When every computer is out of usage, a run waiting in the queue waits for a limit to reset, asking the computer again every 15 minutes in case it lifted early, while a run you press, and a chat, still start on the first computer, in case the reading is wrong. A run that hits its limit halfway is not moved.
 - **Terminal**: the switch for [commands on the computer](#commands-on-the-computer).
+- **Show my sessions to my team**, off by default: teammates see [the sessions going on there](#show-your-sessions-to-your-team) in projects they can open.
 - **Runs at once**, 1 to 5: how many play runs it takes side by side, and the only limit on how much runs. Its pane says how many are going, such as "1 of 2 running". A full computer is passed over like an offline one. Only play runs count; chats never fill a computer. Lowering it stops no run already going: new runs wait until fewer than the new number are running.
 - **Models**: each set-up provider's mark and the model it runs on, picked in the Set up step.
 - **Chat folder**: the T3 project `@Agent` works in from a channel or direct message, where there is no project to find. It must be one T3 Code lists now; once its folder is deleted, chats go to the next computer and setup runs in another of its projects.
@@ -246,7 +247,23 @@ Under **Provider CLIs** in the computer's details, each provider that reports it
 
 **Live sessions** in Computers lists the agent sessions going on now on each of your own computers: its title, T3 project, branch and how it stands. **Working** has a turn under way, **Waiting for you** stopped on a question or an approval, and **Background work** ended its turn with a command or a subagent still running. A session you started in T3 Code itself is listed like one from Nexul, and the list follows them as they come and go. A computer Nexul has no connection to says so. The page only shows sessions: answer or stop one from its thread, its run, or T3 Code.
 
-Only you see your sessions. A run someone else started on a computer you share isn't in the list, nor is anything it opened, since a title may name something you can't open; on a shared computer that also leaves out a thread your own agent opened by itself, which nothing tells apart. Subagents aren't listed apart from the session they work for; **Runs by others** on the computer says who ran which play. Agents read the same list with `computer_list` and the computer's `id`.
+Only you see your sessions, unless you [show them to your team](#show-your-sessions-to-your-team). A run someone else started on a computer you share isn't in the list, nor is anything it opened, since a title may name something you can't open; on a shared computer that also leaves out a thread your own agent opened by itself, which nothing tells apart. Subagents aren't listed apart from the session they work for; **Runs by others** on the computer says who ran which play. Agents read the same list with `computer_list` and the computer's `id`.
+
+#### Show your sessions to your team
+
+**Show my sessions to my team**, in a computer's settings, lets teammates see what is going on there, so two people don't start on the same thing. It is off for every computer until you switch it on, and only you can, signed in to Nexul as yourself: no role, token or agent switches it, and nobody, an Owner included, sees your sessions while it is off.
+
+A teammate reads your name, the computer's name, the session's title, its project and whether it is working, waiting for you or has background work left. The title is the one T3 Code shows, which it often makes from your first message, so this also covers a session you start in T3 Code yourself. It is cut to 120 characters, and tokens Nexul recognizes in it are masked. Branches, folders and messages are never shown, and nobody can start, answer or stop your session from the list.
+
+A session is shown only to people who can open its project:
+
+- Its project is the one you picked its T3 project for, or the one whose repository it is a clone of. A session in a folder of no Nexul project is never shown.
+- When its folder belongs to two projects, only people who can open both see it.
+- A run on a ticket also needs its reader to be able to read tickets in that project.
+- A run on a doc or a stack, an interview and an `@Agent` chat outside a ticket are never shown, since those have readers of their own.
+- What your own list leaves out on a computer you share stays out here too, so nobody reads somebody else's run as yours.
+
+**Live sessions** lists what teammates show under **Your team**, also for someone with no computer. A row goes within seconds when the session ends, its owner switches the setting off or their account is disabled, or you lose the project. Nexul hears a computer only while its owner has Nexul open, so an empty list doesn't mean nobody is working. Your agents read the same rows with `computer_list` and `team_sessions`; automations and integrations read none.
 
 ### Defaults and each project
 

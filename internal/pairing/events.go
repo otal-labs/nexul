@@ -37,6 +37,9 @@ const (
 	// TopicSessionsChanged is ephemeral: a live session on a computer began, ended or changed how it stands; which one, and
 	// its title, are read by the owner.
 	TopicSessionsChanged = "computer.sessions_changed"
+	// TopicTeamSessionsChanged is ephemeral: a session someone shows their team began, ended or changed; it names neither
+	// the session nor whose it is, and only those who could read it hear it.
+	TopicTeamSessionsChanged = "computer.team_sessions_changed"
 	// TopicShellJobChanged names a command on a computer that was queued, started or ended; its output is never in it.
 	TopicShellJobChanged = "computer.shell_job_changed"
 )
@@ -61,6 +64,7 @@ func Topics() []eventbus.Topic {
 		{Name: TopicPlacementChanged, Payload: PlacementChangedEvent{}},
 		{Name: TopicPresenceChanged, Payload: PresenceChangedEvent{}},
 		{Name: TopicSessionsChanged, Payload: SessionsChangedEvent{}},
+		{Name: TopicTeamSessionsChanged, Payload: TeamSessionsChangedEvent{}},
 		{Name: TopicShellJobChanged, Payload: ShellJobChangedEvent{}},
 	}
 }
@@ -214,8 +218,17 @@ type PresenceChangedEvent struct {
 // SessionsChangedEvent names a computer whose live sessions changed, and nothing about them.
 type SessionsChangedEvent struct {
 	ComputerID  string `json:"computer_id"`
-	UserID      string `json:"user_id" jsonschema:"The computer's owner, the only person who reads its sessions."`
+	UserID      string `json:"user_id" jsonschema:"The computer's owner, the only person told."`
+	Shown       *bool  `json:"shown,omitempty" jsonschema:"Set when the owner just switched showing its sessions to their team on or off."`
 	MembersOnly bool   `json:"members_only" jsonschema:"Always true: a person's computer is never delivered to integrations or automations."`
+}
+
+// TeamSessionsChangedEvent says who reads the list of teammates' sessions again: whoever can open every one of ProjectIDs
+// and, for a session about a ticket, read tickets in TicketProjectID.
+type TeamSessionsChangedEvent struct {
+	ProjectIDs      []string `json:"project_ids" jsonschema:"The projects the session's folder belongs to; its reader can open every one."`
+	TicketProjectID string   `json:"ticket_project_id,omitempty" jsonschema:"The project whose ticket the session is about, where its reader reads tickets."`
+	MembersOnly     bool     `json:"members_only" jsonschema:"Always true: a person's computer is never delivered to integrations or automations."`
 }
 
 // ShellJobChangedEvent names a command on a computer and its new status, for the computer's owner and the person who

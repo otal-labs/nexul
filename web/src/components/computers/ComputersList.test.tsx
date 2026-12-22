@@ -160,6 +160,18 @@ describe("Your computers", () => {
     expect(mocks.patch).toHaveBeenLastCalledWith("/api/pairing/computers/c-laptop", { skip_when_spent: true });
   });
 
+  it("shows a computer's sessions to the team only once switched on, over the route no token may take", async () => {
+    const user = userEvent.setup();
+    mocks.put.mockResolvedValue({ data: {} });
+    renderComputers("/acme/agent?computers=c-laptop");
+
+    const show = await screen.findByRole("switch", { name: "Show my sessions to my team" });
+    expect(show).not.toBeChecked();
+    await user.click(show);
+    expect(mocks.put).toHaveBeenLastCalledWith("/api/pairing/computers/c-laptop/show-sessions", { on: true });
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Show my sessions to my team" })).toBeChecked());
+  });
+
   it("offers Open terminal in the header only while the terminal is on and the computer online", async () => {
     computers = [computers[0]!, { ...computers[1]!, shell_enabled: false }];
     const user = userEvent.setup();

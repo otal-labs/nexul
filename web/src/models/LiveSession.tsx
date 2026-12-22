@@ -18,7 +18,23 @@ export interface ComputerSessions {
   computer_id: string;
   name: string;
   unread?: string;
+  // The reader shows these to their team (ADR 0485).
+  shown?: boolean;
   sessions: LiveSession[];
+}
+
+// Mirrors pairing.TeamSession: all a teammate reads of a session its owner shows.
+export interface TeamSession {
+  person: string;
+  computer: string;
+  title: string;
+  projects: string[];
+  state: SessionState;
+}
+
+export interface LiveSessions {
+  computers: ComputerSessions[];
+  team: TeamSession[];
 }
 
 export const SESSION_STATE: Record<SessionState, { tone: SettingsStatusTone; text: string }> = {

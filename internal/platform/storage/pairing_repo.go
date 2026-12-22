@@ -282,6 +282,70 @@ func (r *PairingRepo) SetComputerSkipWhenSpent(ctx context.Context, userID, comp
 	})
 }
 
+func (r *PairingRepo) SetComputerShowSessions(ctx context.Context, userID, computerID string, on bool, at time.Time) error {
+	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		n, err := r.q.WithTx(tx).SetPairingComputerShowSessions(ctx, sqlcgen.SetPairingComputerShowSessionsParams{ShowSessions: boolToInt(on), UpdatedAt: at.Unix(), ID: computerID, UserID: userID})
+		return affectedOne(n, err, "set show sessions of computer %s", computerID)
+	})
+}
+
+func (r *PairingRepo) ListShowingComputers(ctx context.Context, computerIDs []string) ([]pairing.Computer, error) {
+	rows, err := r.q.ListPairingShowingComputers(ctx, idsJSON(computerIDs))
+	if err != nil {
+		return nil, fmt.Errorf("list computers showing their sessions: %w", err)
+	}
+	out := make([]pairing.Computer, 0, len(rows))
+	for _, row := range rows {
+		c := toPairingComputer(row.PairingComputer)
+		c.Shared = &pairing.SharedComputer{OwnerID: c.UserID, OwnerName: row.OwnerName}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+func (r *PairingRepo) SessionTargets(ctx context.Context, sessionIDs []string) ([]pairing.SessionTarget, error) {
+	runs, err := r.q.ListPairingRunTargets(ctx, sessionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list the runs on sessions: %w", err)
+	}
+	conversations, err := r.q.ListPairingConversationTargets(ctx, sessionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list the conversations on sessions: %w", err)
+	}
+	out := make([]pairing.SessionTarget, 0, len(runs)+len(conversations))
+	for _, row := range runs {
+		out = append(out, pairing.SessionTarget(row))
+	}
+	for _, row := range conversations {
+		out = append(out, pairing.SessionTarget(row))
+	}
+	return out, nil
+}
+
+func (r *PairingRepo) ProjectsOfRepositories(ctx context.Context, repositories []string) (map[string]string, error) {
+	rows, err := r.q.ListPairingRepositoryProjects(ctx, idsJSON(repositories))
+	if err != nil {
+		return nil, fmt.Errorf("list the projects of repositories: %w", err)
+	}
+	out := make(map[string]string, len(rows))
+	for _, row := range rows {
+		out[row.Repository] = row.ProjectID
+	}
+	return out, nil
+}
+
+func (r *PairingRepo) ProjectNames(ctx context.Context, projectIDs []string) (map[string]string, error) {
+	rows, err := r.q.ListPairingProjectNames(ctx, idsJSON(projectIDs))
+	if err != nil {
+		return nil, fmt.Errorf("list project names: %w", err)
+	}
+	out := make(map[string]string, len(rows))
+	for _, row := range rows {
+		out[row.ID] = row.Name
+	}
+	return out, nil
+}
+
 func (r *PairingRepo) SetComputerPlacement(ctx context.Context, userID, computerID string, runsAtOnce int, chatProjectID string, at time.Time) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetPairingComputerPlacement(ctx, sqlcgen.SetPairingComputerPlacementParams{
@@ -702,6 +766,7 @@ func toPairingComputer(row sqlcgen.PairingComputer) pairing.Computer {
 		PlaysOff:      row.PlaysOff != 0,
 		AutoPlaysOff:  row.AutoPlaysOff != 0,
 		SkipWhenSpent: row.SkipWhenSpent != 0,
+		ShowSessions:  row.ShowSessions != 0,
 		Labels:        decodeJSON(row.Labels, []string{}),
 		DerivedLabels: pairing.DerivedLabels(facts),
 	}

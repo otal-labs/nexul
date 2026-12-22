@@ -456,6 +456,7 @@ POST /api/pairing/computers/{id}/setup/providers/{provider}/stop tool computer_s
 POST /api/pairing/computers/{id}/setup/runs tool computer_setup_run
 POST /api/pairing/computers/{id}/setup/skills tool computer_setup_run
 GET /api/pairing/computers/{id}/shared-runs tool computer_list
+PUT /api/pairing/computers/{id}/show-sessions session ShowSessions takes identity.OwnDevice
 POST /api/pairing/computers/{id}/terminals legacy
 POST /api/pairing/computers/{id}/tools tool computer_pair
 GET /api/pairing/computers/{id}/tunnel/status legacy

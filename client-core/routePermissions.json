@@ -456,6 +456,7 @@
   "PUT /api/notifications/shipped-digest": ["none"],
   "PUT /api/pairing/computers/order": ["none"],
   "PUT /api/pairing/computers/{id}/setup/choices": ["none"],
+  "PUT /api/pairing/computers/{id}/show-sessions": ["none"],
   "PUT /api/pairing/defaults": ["none"],
   "PUT /api/pairing/projects/{id}": ["none"],
   "PUT /api/permissions": ["permissions:write","plays:write","projects:access","stacks:write","channels:write","machines:write","none"],

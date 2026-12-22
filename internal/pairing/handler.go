@@ -3,11 +3,13 @@ package pairing
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/otal-labs/nexul/internal/harness"
 	"github.com/otal-labs/nexul/internal/platform/containerlog"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/httpx"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/opensocket"
@@ -30,6 +32,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/pairing/computers", retired)
 	mux.HandleFunc("POST /api/pairing/computers/enrollments", h.enrollComputer)
 	mux.HandleFunc("PATCH /api/pairing/computers/{id}", h.updateComputer)
+	mux.HandleFunc("PUT /api/pairing/computers/{id}/show-sessions", h.showSessions)
 	mux.HandleFunc("PUT /api/pairing/computers/order", h.reorderComputers)
 	mux.HandleFunc("POST /api/pairing/computers/{id}/order", h.addToOrder)
 	mux.HandleFunc("DELETE /api/pairing/computers/{id}/order", h.removeFromOrder)
@@ -93,7 +96,32 @@ func (h *Handler) listLiveSessions(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"computers": sessions})
+	team, err := h.svc.TeamSessions(r.Context())
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"computers": sessions, "team": team})
+}
+
+func (h *Handler) showSessions(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		On *bool `json:"on"`
+	}
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	own, ok := httpx.OwnDevice(w, r, errShowOnOwnDevice)
+	if !ok {
+		return
+	}
+	if req.On == nil {
+		httpx.WriteError(w, fmt.Errorf("%w: on is required", apperrs.ErrInvalid))
+		return
+	}
+	c, err := h.svc.ShowSessions(own, actorID(r), r.PathValue("id"), *req.On)
+	httpx.Reply(w, http.StatusOK, c, err)
 }
 
 func (h *Handler) listProjects(w http.ResponseWriter, r *http.Request) {

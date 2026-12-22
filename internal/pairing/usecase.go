@@ -124,6 +124,9 @@ type Service struct {
 	// liveMu guards live: the sessions going on now on each computer Nexul holds a connection to.
 	liveMu sync.Mutex
 	live   map[string]*heldSessions
+	// shownMu guards shown: the sessions last announced to teammates on each computer whose owner shows them (ADR 0485).
+	shownMu sync.Mutex
+	shown   map[string][]shownSession
 }
 
 // NewService wires the pairing use-cases.
@@ -134,7 +137,7 @@ func NewService(cfg Config) *Service {
 	s := &Service{
 		repo: cfg.Repo, harnesses: cfg.Harnesses, key: cfg.EncryptionKey, now: cfg.Now, changed: cfg.OnComputersChanged,
 		tunnels: cfg.Tunnels, bus: cfg.Bus, tokens: cfg.Tokens, instance: cfg.Instance, projects: cfg.Projects, runners: cfg.Runners, containers: cfg.Containers, computerAccess: cfg.ComputerAccess, repositories: cfg.Repositories, cloner: cfg.Cloner, restarter: cfg.Restarter, tools: cfg.Tools, identities: cfg.Identities, shells: cfg.Shells, runTokens: cfg.RunTokens, active: cfg.Active, settingUp: map[string]context.CancelCauseFunc{},
-		pairFailures: map[string]string{}, folderScope: map[string]time.Time{}, usageAsked: map[string]time.Time{}, live: map[string]*heldSessions{},
+		pairFailures: map[string]string{}, folderScope: map[string]time.Time{}, usageAsked: map[string]time.Time{}, live: map[string]*heldSessions{}, shown: map[string][]shownSession{},
 	}
 	s.shellQueue = newShellQueue(s)
 	s.terminals = shelljob.NewTerminals(shelljob.Config{Store: s.repo, Event: shellJobEvent, Now: s.now, StartError: shellStartError})
@@ -530,6 +533,7 @@ func (s *Service) SetProjectLink(ctx context.Context, userID, projectID string, 
 		return ProjectLink{}, fmt.Errorf("save project link %s: %w", projectID, err)
 	}
 	s.placementChanged(ctx, userID)
+	s.announceShownBy(ctx, userID)
 	return link, nil
 }
 
@@ -626,6 +630,7 @@ func (s *Service) PickCheckout(ctx context.Context, userID, projectID string, pi
 		return fmt.Errorf("save the checkout for project %s: %w", projectID, err)
 	}
 	s.placementChanged(ctx, userID)
+	s.announceShown(ctx, checkouts[0].ComputerID)
 	return nil
 }
 
