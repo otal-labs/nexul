@@ -16,10 +16,12 @@ interface CatalogCampaignProps {
 
 // What the campaign does to the stacks failing its rule now, and how many it can't file for.
 const campaignText = ({ enabled, failing, left_out }: Campaign) => {
-  const filed = countLabel(failing - left_out, "stack", "stacks");
-  const does = enabled
-    ? `On: ${filed} failing this rule ${failing - left_out === 1 ? "has" : "have"} a ticket, and one that starts failing gets one.`
-    : `Off. On files a ticket for ${filed} now, and for each one that starts failing. Nothing runs by itself.`;
+  const count = failing - left_out;
+  const filed = countLabel(count, "stack", "stacks");
+  const now = enabled ? `${filed} failing this rule ${count === 1 ? "has" : "have"} a ticket, and one that starts failing gets one.` : `On files a ticket for ${filed} now, and for each one that starts failing.`;
+  const later = enabled ? "a stack that starts failing this rule gets a ticket." : "On files a ticket for each stack that starts failing this rule.";
+  const files = count === 0 ? later : now;
+  const does = enabled ? `On: ${files}` : `Off. ${files} Nothing runs by itself.`;
   if (left_out === 0) return does;
   return `${does} ${countLabel(left_out, "stack is", "stacks are")} left out, because not everyone who reads this project's tickets can open ${left_out === 1 ? "it" : "them"}.`;
 };

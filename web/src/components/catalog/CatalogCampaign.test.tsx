@@ -38,6 +38,14 @@ it("says how many tickets switching on files and how many stacks it leaves out, 
   expect(await screen.findByText(/^On: 2 stacks failing this rule have a ticket/)).toBeInTheDocument();
 });
 
+it.each([
+  [true, "On: a stack that starts failing this rule gets a ticket. 4 stacks are left out"],
+  [false, "Off. On files a ticket for each stack that starts failing this rule. Nothing runs by itself. 4 stacks are left out"],
+])("counts no stack when it can file for none now (on: %s)", async (enabled, text) => {
+  show([{ rule: "runbook", play_id: "", play: "", enabled, failing: 4, left_out: 4 }]);
+  expect(await screen.findByText(new RegExp(`^${text}`))).toBeInTheDocument();
+});
+
 it("shows a picked play the viewer can't use instead of an empty picker", async () => {
   show([{ rule: "runbook", play_id: "play-hidden", play: "", enabled: true, failing: 0, left_out: 0 }]);
   expect(await screen.findByText("A play you can't use")).toBeInTheDocument();
