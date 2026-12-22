@@ -425,6 +425,7 @@ var routePermissions = map[string][]string{
 	// Listing a release into a doc writes a doc of its project, so it needs docs:write there as well.
 	"POST /api/releases":            {"tickets:write"},
 	"PATCH /api/releases/{id}":      {"tickets:write"},
+	"DELETE /api/releases/{id}":     {"tickets:delete"},
 	"POST /api/releases/{id}/notes": {"tickets:write", "docs:write"},
 	"PUT /api/tickets/{id}/release": {"tickets:write"},
 

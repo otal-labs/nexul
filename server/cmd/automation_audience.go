@@ -150,6 +150,7 @@ var automationRules = map[string]automationRule{
 	"mail.failed":                     asLive(failedMailFrame),
 	"runner.heartbeat":                instanceEvent,
 	"instance.upgrade_requested":      instanceEvent,
+	"access_review.due":               instanceEvent,
 	"secret_manager.token_rejected":   instanceEvent,
 	"git.pr_opened":                   repoEvent,
 	"git.pr_merged":                   repoEvent,
