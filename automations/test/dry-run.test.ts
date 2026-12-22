@@ -1,4 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DRY_RUN_ARG, dryRunner, runDryRun, type DryRunJob, type DryRunLimits, type DryRunMessage, type DryRunReport, type DryRunSpec } from "../src/dry-run.ts";
 import { WorkspaceManagers } from "../src/managers.ts";
@@ -204,7 +207,7 @@ describe("a dry run's code", () => {
 
 // Starts the process itself, as the host does, and answers once it is gone.
 const startChild = (job: Partial<DryRunJob>) => {
-  const child = Bun.spawn([process.execPath, fileURLToPath(new URL("../src/main.ts", import.meta.url)), DRY_RUN_ARG], { stdio: ["ignore", "ignore", "ignore"], serialization: "json", ipc: (m: DryRunMessage) => started(m) });
+  const child = Bun.spawn([process.execPath, fileURLToPath(new URL("../src/main.ts", import.meta.url)), DRY_RUN_ARG], { cwd: mkdtempSync(join(tmpdir(), "nexul-dry-run-test-")), stdio: ["ignore", "ignore", "ignore"], serialization: "json", ipc: (m: DryRunMessage) => started(m) });
   let started: (m: DryRunMessage) => void = () => {};
   const running = new Promise<DryRunMessage>((resolve) => (started = resolve));
   child.send({ ...specOf(handles(`ctx.log("up"); while (true) {}`)), server_url: "http://127.0.0.1:1", timeout_ms: 60_000, end_ms: 60_000, memory_mb: 512, ...job });
