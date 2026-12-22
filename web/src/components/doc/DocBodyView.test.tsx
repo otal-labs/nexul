@@ -47,6 +47,17 @@ describe("DocBodyView", () => {
     expect([screen.queryByRole("textbox"), screen.getByRole("document")]).toEqual([null, expect.anything()]);
   });
 
+  it("shows the body as someone else just saved it, whichever form it is stored in", async () => {
+    const { rerender } = renderBody("Ship behind the flag first.");
+    expect(await screen.findByText("Ship behind the flag first.")).toBeInTheDocument();
+    const shows = (body: string) => rerender(<MemoryRouter><DocBodyView body={body} /></MemoryRouter>);
+    shows("Ship it to everyone.");
+    expect(await screen.findByText("Ship it to everyone.")).toBeInTheDocument();
+    expect(screen.queryByText("Ship behind the flag first.")).not.toBeInTheDocument();
+    shows('{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Rolled back."}]}]}');
+    expect(await screen.findByText("Rolled back.")).toBeInTheDocument();
+  });
+
   it("renders prose from structured JSON", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: { chips } });
     renderBody(structuredWithMention);

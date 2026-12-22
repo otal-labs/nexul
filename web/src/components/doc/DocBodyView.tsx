@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 
 import type { MentionChipData } from "@nexul/client-core/mention";
@@ -34,6 +34,14 @@ export const DocBodyView = ({ body, className, pageAuthor, holdOutsideImages }: 
     // Tiptap makes every editor a textbox; a body that only reads is a document, not an empty field to fill.
     editorProps: { attributes: { role: "document" } },
   });
+
+  // The editor takes its content once, as it is made; a body that changes while it is read is put in its place.
+  const shown = useRef(body);
+  useEffect(() => {
+    if (!editor || shown.current === body) return;
+    shown.current = body;
+    editor.commands.setContent(parseBodyToJSON(body), { emitUpdate: false });
+  }, [editor, body]);
 
   const refs = useMemo(() => extractMentionRefs(parseBodyToJSON(body)), [body]);
   const { data } = useResolveMentions(refs);
