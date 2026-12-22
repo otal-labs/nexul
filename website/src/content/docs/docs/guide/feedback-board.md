@@ -15,7 +15,7 @@ Nothing is public until an Owner switches the board on.
 2. Give the board a title, such as your product's name, and switch **Public** on.
 3. Save. The board gets an address under `/pub/feedback/` on your instance. Copy it and link it from your product's site or app.
 
-Only someone with **Publish the project's feedback board and moderate its requests** (`tickets:publish`) can do this, and only signed in as themselves, in the web app or the phone app: an access token, an automation or an agent can't. No shipped role holds it, so it's the Owner's until they give it to a role.
+Only someone with **Publish the project's intake form and feedback board** (`tickets:publish`) can do this, and only signed in as themselves, in the web app or the phone app: an access token, an automation or an agent can't. No shipped role holds it, so it's the Owner's until they give it to a role.
 
 Switching the board off stops the address working at once. Switching it on again gives it a new address, so an old link never comes back.
 

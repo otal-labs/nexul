@@ -123,7 +123,7 @@ Edit the instance's in **Settings → Templates**, under Instance settings, with
 |---|---|---|
 | Interview | **Configuration → Interview template** | yes, until edited |
 | Mention chip | **Configuration → Mention chips** | yes, until edited |
-| Play instructions | each built-in play in **Plays** | no, copied when the workspace is made |
+| Play instructions | each built-in play on the **Agent** page | no, copied when the workspace is made |
 | Ticket body | a ticket type in project settings | no, copied when the project is made |
 | Default memories | the project's **Memories** | no, copied when the project is made |
 

@@ -20,7 +20,7 @@ Press **New meeting** and fill in:
 - **Reminder**: how long before each meeting the reminder goes, 10 minutes unless you pick another time.
 - **Notes**, in markdown.
 
-Creating meetings takes **Create meetings** (`calendar:write`). Every role starts without it except the Owner, so an admin turns it on for the roles that need it on the [Access page](/docs/guide/people-and-access/). Without it the button is hidden, or shown locked with the reason for a role set to show locked actions.
+Creating meetings takes **Create meetings** (`calendar:write`). In a new workspace only the Owner and the Administrator role hold it, so an admin turns it on for the other roles that need it on the [Access page](/docs/guide/people-and-access/). Without it the button is hidden, or shown locked with the reason for a role set to show locked actions.
 
 ## Reply, change, cancel
 
