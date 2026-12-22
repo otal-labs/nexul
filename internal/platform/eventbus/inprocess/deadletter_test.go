@@ -3,6 +3,7 @@ package inprocess
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"testing"
@@ -70,6 +71,19 @@ func TestDeadLetter_ContextCancellationIsNotDeadLettered(t *testing.T) {
 
 	_, gerr := store.Get(context.Background(), "e2")
 	require.ErrorIs(t, gerr, apperrs.ErrNotFound)
+}
+
+// An HTTP client's own timeout is a deadline exceeded too, and says nothing about the bus shutting down.
+func TestDeadLetter_AHandlersOwnTimeout_IsDeadLettered(t *testing.T) {
+	store := newDeadLetterStore(t)
+	mw := NewDeadLetter(store, slog.New(slog.DiscardHandler))
+
+	timedOut := &RetryExhausted{Err: fmt.Errorf("call the other side: %w", context.DeadlineExceeded), Attempts: 3}
+	require.NoError(t, mw(func(context.Context, eventbus.Event) error { return timedOut })(t.Context(), eventbus.Event{ID: "e5", Topic: "t", Payload: json.RawMessage(`{}`)}))
+
+	dl, err := store.Get(t.Context(), "e5")
+	require.NoError(t, err)
+	assert.Equal(t, 3, dl.Attempts)
 }
 
 func TestDeadLetter_SuccessIsNotDeadLettered(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"sync"
 	"time"
 
@@ -28,12 +29,16 @@ type Relay struct {
 	log       *slog.Logger
 
 	mu sync.Mutex
-	// inflight holds the rows handed to the bus whose handlers have not all returned; settled, those that since have.
-	inflight map[string]bool
-	settled  []string
+	// inflight holds the rows handed to the bus until the first flush after their handlers have all returned.
+	inflight map[string]*flight
 	// failed carries a delivery that failed after its publish returned, which no commit announces.
 	failed chan struct{}
+	// passedOver carries a settled row that a flush read as unpublished and left alone, as it was still in flight.
+	passedOver chan struct{}
 }
+
+// flight is one row between its publish and the first flush after it settled.
+type flight struct{ settled, passedOver bool }
 
 // RelayConfig tunes the outbox relay. Zero values get the documented
 // defaults.
@@ -70,8 +75,10 @@ func NewRelay(store Storer, p Publisher, cfg RelayConfig) *Relay {
 		batchSize: cfg.BatchSize,
 		wake:      cfg.Wake,
 		log:       cfg.Logger,
-		inflight:  map[string]bool{},
+		inflight:  map[string]*flight{},
 		failed:    make(chan struct{}, 1),
+
+		passedOver: make(chan struct{}, 1),
 	}
 }
 
@@ -95,6 +102,8 @@ func (r *Relay) Run(ctx context.Context) error {
 				retry, waiting = nil, false
 			case <-committed:
 				waiting = false
+			case <-r.passedOver:
+				waiting = false
 			}
 		}
 	}
@@ -113,10 +122,7 @@ func (r *Relay) retryAfter(set <-chan time.Time) <-chan time.Time {
 // forgotten before the read, so a stale read cannot hand a row out twice.
 func (r *Relay) flush(ctx context.Context) error {
 	r.mu.Lock()
-	for _, id := range r.settled {
-		delete(r.inflight, id)
-	}
-	r.settled = r.settled[:0]
+	maps.DeleteFunc(r.inflight, func(_ string, f *flight) bool { return f.settled })
 	// Rows in flight widen the read by as many, so a topic whose handlers are slow holds back none of the rows behind it.
 	limit := r.batchSize + len(r.inflight)
 	r.mu.Unlock()
@@ -126,11 +132,7 @@ func (r *Relay) flush(ctx context.Context) error {
 		return fmt.Errorf("outbox next batch: %w", err)
 	}
 	for _, e := range batch {
-		r.mu.Lock()
-		busy := r.inflight[e.ID]
-		r.inflight[e.ID] = true
-		r.mu.Unlock()
-		if busy {
+		if !r.take(e.ID) {
 			continue
 		}
 		if err := r.publisher.PublishTracked(eventbus.WithNarrowed(eventbus.WithHeldTo(ctx, e.HeldTo), e.Narrowed), e.ID, e.Topic, json.RawMessage(e.Payload), r.settle(ctx, e.ID)); err != nil {
@@ -140,30 +142,58 @@ func (r *Relay) flush(ctx context.Context) error {
 	return nil
 }
 
+// take puts the row in flight, or reports false when it already is.
+func (r *Relay) take(id string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	f, busy := r.inflight[id]
+	if !busy {
+		r.inflight[id] = &flight{}
+		return true
+	}
+	f.passedOver = true
+	if f.settled {
+		signal(r.passedOver)
+	}
+	return false
+}
+
 // settle marks the row once its handlers all returned without error; either way the next flush may read it again.
 func (r *Relay) settle(ctx context.Context, id string) func(error) {
 	return func(err error) {
-		defer func() {
-			r.mu.Lock()
-			r.settled = append(r.settled, id)
-			r.mu.Unlock()
-		}()
 		if err != nil {
 			r.log.Warn("outbox delivery failed, the row is sent again", "id", id, "err", err)
-			r.retry()
+			r.land(id, false)
+			signal(r.failed)
 			return
 		}
-		if err := r.store.MarkPublished(ctx, id); err != nil {
+		// The handlers are done whether or not the server is stopping, and an unmarked row would run them again.
+		if err := r.store.MarkPublished(context.WithoutCancel(ctx), id); err != nil {
 			r.log.Error("outbox mark", "id", id, "err", err)
-			r.retry()
+			r.land(id, false)
+			signal(r.failed)
+			return
 		}
+		r.land(id, true)
 	}
 }
 
-// retry asks Run to read again after the interval; one request already waiting covers this one.
-func (r *Relay) retry() {
+// land ends the row's flight. A marked row that a flush passed over may have been replayed since its mark, whose commit
+// is spent, so it is read again; a failed one waits out the interval.
+func (r *Relay) land(id string, marked bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	f := r.inflight[id]
+	f.settled = true
+	if marked && f.passedOver {
+		signal(r.passedOver)
+	}
+}
+
+// signal asks Run to read again; one request already waiting covers this one.
+func signal(ch chan struct{}) {
 	select {
-	case r.failed <- struct{}{}:
+	case ch <- struct{}{}:
 	default:
 	}
 }

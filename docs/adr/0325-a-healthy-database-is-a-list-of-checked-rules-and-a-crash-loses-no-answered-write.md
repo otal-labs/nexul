@@ -44,8 +44,8 @@ past the WAL checkpoint size, and with the file size capped as a full disk would
 - a write is one transaction with the events it announces, so a ticket, doc or message is never there without its
   event, and an unanswered write is there whole or not at all;
 - the outbox delivers every committed event after the restart, at least once per handler. Handlers skip an event id
-  they have already processed. A handler that keeps failing ends in dead letters, and a dead letter is never also
-  pending;
+  they have already processed. A handler that keeps failing, its own timeouts included, ends in dead letters,
+  and a dead letter is never also pending;
 - a migration, its Go step and its `schema_migrations` row commit together, so a killed upgrade resumes at the
   migration it was in;
 - attachments live in the database, so there is no file store to fall out of step with its rows.
