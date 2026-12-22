@@ -780,18 +780,18 @@ func (q *Queries) ListConversationsByIDs(ctx context.Context, ids []string) ([]L
 const listConversationsForUser = `-- name: ListConversationsForUser :many
 WITH listed AS (
     SELECT c.id FROM conversations c
-    LEFT JOIN conversation_participants p ON p.conversation_id = c.id AND p.user_id = ?3
-    WHERE c.workspace_id = ?4 AND (c.kind IN ('channel', 'voice_channel', 'doc_thread') OR p.user_id IS NOT NULL)
+    WHERE c.workspace_id = ?3 AND c.kind IN ('channel', 'voice_channel', 'doc_thread')
     UNION
     SELECT c.id FROM conversation_participants p
     JOIN conversations c ON c.id = p.conversation_id
-    WHERE p.user_id = ?3 AND c.kind = 'dm' AND NOT EXISTS (
+    WHERE p.user_id = ?4 AND (c.workspace_id = ?3 OR c.kind = 'dm' AND NOT EXISTS (
         SELECT 1 FROM conversation_participants o
         WHERE o.conversation_id = c.id AND NOT EXISTS (
-            SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = ?4))
+            SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = ?3)))
 )
-SELECT c.id, c.workspace_id, c.kind, c.name, c.ticket_id, c.parent_message_id, c.created_by, c.created_at, c.updated_at, c.agent_thread_id, c.agent_synced_at, c.doc_id, c.project_id, c.is_general, c.private, c.agent_seen, c.stack_id, COALESCE(d.title, '') AS doc_title FROM conversations c JOIN listed l ON l.id = c.id
+SELECT c.id, c.workspace_id, c.kind, c.name, c.ticket_id, c.parent_message_id, c.created_by, c.created_at, c.updated_at, c.agent_thread_id, c.agent_synced_at, c.doc_id, c.project_id, c.is_general, c.private, c.agent_seen, c.stack_id, COALESCE(d.title, '') AS doc_title, COALESCE(t.project_id, '') AS ticket_project FROM conversations c JOIN listed l ON l.id = c.id
 LEFT JOIN docs d ON d.id = c.doc_id AND d.deleted_at IS NULL
+LEFT JOIN tickets t ON t.id = c.ticket_id
 WHERE ?1 OR c.kind IN (SELECT value FROM json_each(?2))
 ORDER BY c.created_at
 `
@@ -799,22 +799,24 @@ ORDER BY c.created_at
 type ListConversationsForUserParams struct {
 	EveryKind   interface{}
 	Kinds       interface{}
-	UserID      string
 	WorkspaceID string
+	UserID      string
 }
 
 type ListConversationsForUserRow struct {
-	Conversation Conversation
-	DocTitle     string
+	Conversation  Conversation
+	DocTitle      string
+	TicketProject string
 }
 
 // every_kind lists all of them; otherwise only kinds, so a client that shows channels never reads the ticket threads.
+// Found from the person's own ones: a workspace holds a thread per ticket, and most are not theirs.
 func (q *Queries) ListConversationsForUser(ctx context.Context, arg ListConversationsForUserParams) ([]ListConversationsForUserRow, error) {
 	rows, err := q.db.QueryContext(ctx, listConversationsForUser,
 		arg.EveryKind,
 		arg.Kinds,
-		arg.UserID,
 		arg.WorkspaceID,
+		arg.UserID,
 	)
 	if err != nil {
 		return nil, err
@@ -842,6 +844,7 @@ func (q *Queries) ListConversationsForUser(ctx context.Context, arg ListConversa
 			&i.Conversation.AgentSeen,
 			&i.Conversation.StackID,
 			&i.DocTitle,
+			&i.TicketProject,
 		); err != nil {
 			return nil, err
 		}
@@ -1017,23 +1020,22 @@ func (q *Queries) ListLiveMessagesNewestFirst(ctx context.Context, arg ListLiveM
 const listMemberConversationsForUser = `-- name: ListMemberConversationsForUser :many
 WITH listed AS (
     SELECT c.id FROM conversations c
-    LEFT JOIN conversation_participants p ON p.conversation_id = c.id AND p.user_id = ?1
-    WHERE c.workspace_id = ?2 AND c.kind NOT IN ('doc_thread', 'ticket_thread')
-      AND (c.kind IN ('channel', 'voice_channel') OR p.user_id IS NOT NULL)
+    WHERE c.workspace_id = ?1 AND c.kind IN ('channel', 'voice_channel')
     UNION
     SELECT c.id FROM conversation_participants p
     JOIN conversations c ON c.id = p.conversation_id
-    WHERE p.user_id = ?1 AND c.kind = 'dm' AND NOT EXISTS (
+    WHERE p.user_id = ?2 AND c.kind NOT IN ('doc_thread', 'ticket_thread')
+      AND (c.workspace_id = ?1 OR c.kind = 'dm' AND NOT EXISTS (
         SELECT 1 FROM conversation_participants o
         WHERE o.conversation_id = c.id AND NOT EXISTS (
-            SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = ?2))
+            SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = ?1)))
 )
 SELECT c.id, c.workspace_id, c.kind, c.name, c.ticket_id, c.parent_message_id, c.created_by, c.created_at, c.updated_at, c.agent_thread_id, c.agent_synced_at, c.doc_id, c.project_id, c.is_general, c.private, c.agent_seen, c.stack_id FROM conversations c JOIN listed l ON l.id = c.id
 `
 
 type ListMemberConversationsForUserParams struct {
-	UserID      string
 	WorkspaceID string
+	UserID      string
 }
 
 type ListMemberConversationsForUserRow struct {
@@ -1042,7 +1044,7 @@ type ListMemberConversationsForUserRow struct {
 
 // ListConversationsForUser without doc and ticket threads, which a paged list decides by access in SQL (ADR 0140).
 func (q *Queries) ListMemberConversationsForUser(ctx context.Context, arg ListMemberConversationsForUserParams) ([]ListMemberConversationsForUserRow, error) {
-	rows, err := q.db.QueryContext(ctx, listMemberConversationsForUser, arg.UserID, arg.WorkspaceID)
+	rows, err := q.db.QueryContext(ctx, listMemberConversationsForUser, arg.WorkspaceID, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -1733,12 +1735,13 @@ WITH listed AS (
         WHERE o.conversation_id = c.id AND NOT EXISTS (
             SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = ?2)))
 )
-SELECT c.id, c.workspace_id, c.kind, c.name, c.ticket_id, c.parent_message_id, c.created_by, c.created_at, c.updated_at, c.agent_thread_id, c.agent_synced_at, c.doc_id, c.project_id, c.is_general, c.private, c.agent_seen, c.stack_id, n.count FROM (
+SELECT c.id, c.workspace_id, c.kind, c.name, c.ticket_id, c.parent_message_id, c.created_by, c.created_at, c.updated_at, c.agent_thread_id, c.agent_synced_at, c.doc_id, c.project_id, c.is_general, c.private, c.agent_seen, c.stack_id, COALESCE(t.project_id, '') AS ticket_project, n.count FROM (
     SELECT l.id, COUNT(*) AS count FROM listed l
     LEFT JOIN conversation_unread_state u ON u.conversation_id = l.id AND u.user_id = ?1
     JOIN messages m ON m.conversation_id = l.id AND m.deleted_at IS NULL AND m.author_id != ?1 AND m.created_at > COALESCE(u.last_read_at, 0)
     GROUP BY l.id
 ) n JOIN conversations c ON c.id = n.id
+LEFT JOIN tickets t ON t.id = c.ticket_id
 `
 
 type UnreadCountsParams struct {
@@ -1747,12 +1750,12 @@ type UnreadCountsParams struct {
 }
 
 type UnreadCountsRow struct {
-	Conversation Conversation
-	Count        int64
+	Conversation  Conversation
+	TicketProject string
+	Count         int64
 }
 
-// The conversations ListConversationsForUser lists, found from the person's own ones: a workspace holds a thread per
-// ticket, and most are not theirs.
+// Of the conversations ListConversationsForUser lists.
 func (q *Queries) UnreadCounts(ctx context.Context, arg UnreadCountsParams) ([]UnreadCountsRow, error) {
 	rows, err := q.db.QueryContext(ctx, unreadCounts, arg.UserID, arg.WorkspaceID)
 	if err != nil {
@@ -1780,6 +1783,7 @@ func (q *Queries) UnreadCounts(ctx context.Context, arg UnreadCountsParams) ([]U
 			&i.Conversation.Private,
 			&i.Conversation.AgentSeen,
 			&i.Conversation.StackID,
+			&i.TicketProject,
 			&i.Count,
 		); err != nil {
 			return nil, err

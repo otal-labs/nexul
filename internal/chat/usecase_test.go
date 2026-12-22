@@ -115,6 +115,9 @@ func (f *fakeRepo) GetConversation(_ context.Context, id string) (*Conversation,
 func (f *fakeRepo) withParticipants(c *Conversation) *Conversation {
 	cp := *c
 	cp.ParticipantIDs = nil
+	if c.Kind == KindTicketThread {
+		cp.TicketProjectID = "project-of-" + c.TicketID
+	}
 	if c.Kind != KindDM && !c.Private {
 		return &cp
 	}
@@ -671,7 +674,7 @@ func (f *fakeRepo) UnreadCounts(_ context.Context, workspaceID, userID string) (
 			}
 		}
 		if count > 0 {
-			out = append(out, UnreadCount{Conversation: c, Count: count})
+			out = append(out, UnreadCount{Conversation: f.withParticipants(c), Count: count})
 		}
 	}
 	return out, nil

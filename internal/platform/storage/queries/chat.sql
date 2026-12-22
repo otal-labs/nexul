@@ -57,20 +57,21 @@ SELECT c.ticket_id FROM tickets t JOIN conversations c ON c.ticket_id = t.id WHE
 
 -- name: ListConversationsForUser :many
 -- every_kind lists all of them; otherwise only kinds, so a client that shows channels never reads the ticket threads.
+-- Found from the person's own ones: a workspace holds a thread per ticket, and most are not theirs.
 WITH listed AS (
     SELECT c.id FROM conversations c
-    LEFT JOIN conversation_participants p ON p.conversation_id = c.id AND p.user_id = sqlc.arg(user_id)
-    WHERE c.workspace_id = sqlc.arg(workspace_id) AND (c.kind IN ('channel', 'voice_channel', 'doc_thread') OR p.user_id IS NOT NULL)
+    WHERE c.workspace_id = sqlc.arg(workspace_id) AND c.kind IN ('channel', 'voice_channel', 'doc_thread')
     UNION
     SELECT c.id FROM conversation_participants p
     JOIN conversations c ON c.id = p.conversation_id
-    WHERE p.user_id = sqlc.arg(user_id) AND c.kind = 'dm' AND NOT EXISTS (
+    WHERE p.user_id = sqlc.arg(user_id) AND (c.workspace_id = sqlc.arg(workspace_id) OR c.kind = 'dm' AND NOT EXISTS (
         SELECT 1 FROM conversation_participants o
         WHERE o.conversation_id = c.id AND NOT EXISTS (
-            SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = sqlc.arg(workspace_id)))
+            SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = sqlc.arg(workspace_id))))
 )
-SELECT sqlc.embed(c), COALESCE(d.title, '') AS doc_title FROM conversations c JOIN listed l ON l.id = c.id
+SELECT sqlc.embed(c), COALESCE(d.title, '') AS doc_title, COALESCE(t.project_id, '') AS ticket_project FROM conversations c JOIN listed l ON l.id = c.id
 LEFT JOIN docs d ON d.id = c.doc_id AND d.deleted_at IS NULL
+LEFT JOIN tickets t ON t.id = c.ticket_id
 WHERE sqlc.arg(every_kind) OR c.kind IN (SELECT value FROM json_each(sqlc.arg(kinds)))
 ORDER BY c.created_at;
 
@@ -78,16 +79,15 @@ ORDER BY c.created_at;
 -- ListConversationsForUser without doc and ticket threads, which a paged list decides by access in SQL (ADR 0140).
 WITH listed AS (
     SELECT c.id FROM conversations c
-    LEFT JOIN conversation_participants p ON p.conversation_id = c.id AND p.user_id = sqlc.arg(user_id)
-    WHERE c.workspace_id = sqlc.arg(workspace_id) AND c.kind NOT IN ('doc_thread', 'ticket_thread')
-      AND (c.kind IN ('channel', 'voice_channel') OR p.user_id IS NOT NULL)
+    WHERE c.workspace_id = sqlc.arg(workspace_id) AND c.kind IN ('channel', 'voice_channel')
     UNION
     SELECT c.id FROM conversation_participants p
     JOIN conversations c ON c.id = p.conversation_id
-    WHERE p.user_id = sqlc.arg(user_id) AND c.kind = 'dm' AND NOT EXISTS (
+    WHERE p.user_id = sqlc.arg(user_id) AND c.kind NOT IN ('doc_thread', 'ticket_thread')
+      AND (c.workspace_id = sqlc.arg(workspace_id) OR c.kind = 'dm' AND NOT EXISTS (
         SELECT 1 FROM conversation_participants o
         WHERE o.conversation_id = c.id AND NOT EXISTS (
-            SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = sqlc.arg(workspace_id)))
+            SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = sqlc.arg(workspace_id))))
 )
 SELECT sqlc.embed(c) FROM conversations c JOIN listed l ON l.id = c.id;
 
@@ -225,8 +225,7 @@ INSERT INTO conversation_unread_state (user_id, conversation_id, last_read_at) V
     ON CONFLICT(user_id, conversation_id) DO UPDATE SET last_read_at = excluded.last_read_at;
 
 -- name: UnreadCounts :many
--- The conversations ListConversationsForUser lists, found from the person's own ones: a workspace holds a thread per
--- ticket, and most are not theirs.
+-- Of the conversations ListConversationsForUser lists.
 WITH listed AS (
     SELECT c.id FROM conversations c
     WHERE c.workspace_id = sqlc.arg(workspace_id) AND c.kind IN ('channel', 'voice_channel', 'doc_thread')
@@ -238,12 +237,13 @@ WITH listed AS (
         WHERE o.conversation_id = c.id AND NOT EXISTS (
             SELECT 1 FROM workspace_members w WHERE w.user_id = o.user_id AND w.workspace_id = sqlc.arg(workspace_id))))
 )
-SELECT sqlc.embed(c), n.count FROM (
+SELECT sqlc.embed(c), COALESCE(t.project_id, '') AS ticket_project, n.count FROM (
     SELECT l.id, COUNT(*) AS count FROM listed l
     LEFT JOIN conversation_unread_state u ON u.conversation_id = l.id AND u.user_id = sqlc.arg(user_id)
     JOIN messages m ON m.conversation_id = l.id AND m.deleted_at IS NULL AND m.author_id != sqlc.arg(user_id) AND m.created_at > COALESCE(u.last_read_at, 0)
     GROUP BY l.id
-) n JOIN conversations c ON c.id = n.id;
+) n JOIN conversations c ON c.id = n.id
+LEFT JOIN tickets t ON t.id = c.ticket_id;
 
 -- name: InsertMessageReaction :execrows
 INSERT INTO message_reactions (message_id, emoji, user_id, created_at) VALUES (?, ?, ?, ?)
