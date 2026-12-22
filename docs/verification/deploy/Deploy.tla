@@ -91,7 +91,7 @@ ReqQueues ==
     /\ Up /\ st["req"].pc = "pick" /\ (~conn \/ job)
     /\ Finish("req")
     /\ IF Fixed /\ tomb
-       THEN tomb' = FALSE /\ Fail /\ UNCHANGED pending
+       THEN tomb' = FALSE /\ UNCHANGED <<pending, statusQ>>
        ELSE pending' = TRUE /\ UNCHANGED <<tomb, statusQ>>
     /\ UNCHANGED <<status, creq, capi, job, cs, conn, runner, down, budget, hist>>
 
@@ -113,9 +113,9 @@ StarterDenied(a) ==
 StarterClaims(a) ==
     /\ Up /\ st[a].pc = "claim"
     /\ IF Fixed /\ tomb
-       THEN /\ tomb' = FALSE /\ Fail /\ Finish(a) /\ UNCHANGED job
-       ELSE /\ job' = TRUE /\ st' = [st EXCEPT ![a] = [pc |-> "send", ep |-> Epoch]] /\ UNCHANGED <<tomb, statusQ, req>>
-    /\ UNCHANGED <<status, creq, capi, pending, cs, conn, runner, down, budget, hist>>
+       THEN /\ tomb' = FALSE /\ Finish(a) /\ UNCHANGED job
+       ELSE /\ job' = TRUE /\ st' = [st EXCEPT ![a] = [pc |-> "send", ep |-> Epoch]] /\ UNCHANGED <<tomb, req>>
+    /\ UNCHANGED <<status, creq, capi, pending, cs, statusQ, conn, runner, down, budget, hist>>
 
 \* The assign frame goes out; with the runner gone the send fails, the job is dropped and the deploy queued again.
 \* Fixed: a failed send requeues only a job still its own, and a sent one checks a cancel did not take it meanwhile.
@@ -140,7 +140,8 @@ StarterChecks(a) ==
 ----
 \* The deploy.cancel_requested subscriber, Handler.Cancel.
 
-\* One lock section: drop it from the queue, or take it off the runner's connection, or find nothing.
+\* One lock section: drop it from the queue, or take it off the runner's connection, or find nothing. Fixed: finding
+\* nothing leaves a mark that drops the deploy when it gets here, and still reports it failed.
 CancelFinds ==
     /\ Up /\ creq = "unpub" /\ cs = "idle"
     /\ early' = (early \/ (~pending /\ ~job /\ rjob \in {"none", "aborted"} /\ "assign" \notin {toRunner[i] : i \in 1..Len(toRunner)}))
@@ -149,8 +150,8 @@ CancelFinds ==
        \/ /\ ~pending /\ job
           /\ job' = FALSE /\ cs' = "send" /\ UNCHANGED <<pending, tomb>>
        \/ /\ ~pending /\ ~job
-          /\ tomb' = Fixed /\ cs' = "idle" /\ UNCHANGED <<pending, job>>
-    /\ creq' = IF ~pending /\ ~job THEN "pub" ELSE "inflight"
+          /\ tomb' = Fixed /\ cs' = (IF Fixed THEN "publish" ELSE "idle") /\ UNCHANGED <<pending, job>>
+    /\ creq' = IF ~Fixed /\ ~pending /\ ~job THEN "pub" ELSE "inflight"
     /\ UNCHANGED <<status, req, capi, st, statusQ, conn, runner, down, budget, ranAfterEarly, stopped>>
 
 CancelSendsFrame ==

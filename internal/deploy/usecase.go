@@ -942,6 +942,10 @@ func (s *Service) checkSlugUnique(ctx context.Context, stack *Stack, excludingID
 	return fmt.Errorf("%w: stack name %q already exists on machine %s", apperrs.ErrConflict, stack.Name, stack.Machine)
 }
 
+// errorCancelled is the error a cancel ends a deploy with. The deploy may have ended just before the cancel reached the
+// runner handler, and then it stays as it ended.
+const errorCancelled = "cancelled"
+
 // HandleStatusChanged is the status_changed consumer that lands the runner's terminal state on the recorded deploy.
 func (s *Service) HandleStatusChanged(ctx context.Context, ev eventbus.Event) error {
 	var p DeployStatusChangedEvent
@@ -951,6 +955,15 @@ func (s *Service) HandleStatusChanged(ctx context.Context, ev eventbus.Event) er
 	status := Status(p.Status)
 	if status != StatusHealthy && status != StatusFailed {
 		return apperrs.Fatal(fmt.Errorf("%w: unknown deploy status %q", apperrs.ErrInvalid, p.Status))
+	}
+	if p.Error == errorCancelled {
+		d, err := s.repo.GetByID(ctx, p.ID)
+		if err != nil {
+			return fmt.Errorf("land deploy %s status: %w", p.ID, err)
+		}
+		if d.Status != StatusPending && d.Status != StatusRunning {
+			return nil
+		}
 	}
 	if p.Error != "" {
 		line := LogLine{TS: s.now().UnixMilli(), Text: "deploy failed: " + p.Error}

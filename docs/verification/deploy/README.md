@@ -36,7 +36,7 @@ Each read or lock section that the Go code acts on later is a separate step.
 | `TerminalStays` (a property): healthy or failed never changes | holds | holds |
 | One active deploy per stack | not modelled | the partial unique index `idx_deploys_one_active`, guarded by `TestIntegration_OneActivePerStack` |
 
-The model is small: 1,848 distinct states before the fixes, 3,273 after, where every rule and the deadlock check
+The model is small: 1,848 distinct states before the fixes, 3,701 after, where every rule and the deadlock check
 hold. `current/` holds the bug paths and their chart. `fixed/` holds the report.
 
 ## The bugs and their fixes
@@ -51,7 +51,8 @@ hold. `current/` holds the bug paths and their chart. `fixed/` holds the report.
 - **A cancel that arrives early is lost** (`CancelledBeforeStartNeverRuns`, 8 steps). Request and cancel are separate
   subscribers, so the cancel can run first, or between `idleConnected` and `setJob`, or between `popFitting` and
   `setJob`; it found nothing and the deploy then ran. Fix: such a cancel leaves a mark, and `setJob` and queueing check
-  it under the handler's lock and fail the deploy as cancelled instead.
+  it under the handler's lock and drop the deploy. The cancel itself reports it failed, so a cancel also ends a deploy
+  whose end was lost.
 - **A failed deploy runs anyway** (`FailedNeverLeftRunning`, 11 steps). A disconnect between `setJob` and the send
   reported the deploy failed, then the failed send queued it again, and the next runner ran it. Fix: `readLoop` clears
   the job it fails, and a failed send queues the deploy only while the job was still its own. A cancel that clears the
@@ -67,8 +68,9 @@ Reading the boot order for the restart fix found a fifth path, outside the model
 
 ## Left out
 
-- More than one deploy, stack or runner, and the runner's choice among several. Placement by target and secret
-  managers.
+- More than one deploy, stack or runner, and the runner's choice among several. Two deploys handed to one runner at
+  once are covered by `internal/runner/dispatch_test.go`: `claim` looks at the runner again under the handler's lock,
+  and puts the deploy back in the queue when the runner took other work. Placement by target and secret managers.
 - The env lookup failing (it queues, as no runner does), build phases and logs, and a runner reporting a result for a
   job the server no longer tracks.
 - A status event that fails to save and is dead-lettered (the outbox model covers dead letters).

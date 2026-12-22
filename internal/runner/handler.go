@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -91,8 +92,10 @@ type Handler struct {
 	repo Repo
 	cfg  HandlerConfig
 
-	mu      sync.Mutex
-	conns   map[string]*runnerConn
+	mu    sync.Mutex
+	conns map[string]*runnerConn
+	// joining are the connections whose runner record is still being checked: a removal finds them, nothing else does.
+	joining map[*runnerConn]bool
 	pending []DeployRequestedEvent
 	// cancelled holds the deploys a cancel reached before the handler had them, so their request never runs.
 	// shortcut: an entry stays until its request arrives or the server restarts; a cancel for a deploy that already
@@ -193,6 +196,7 @@ func NewHandler(cfg HandlerConfig) *Handler {
 		repo:            cfg.Repo,
 		cfg:             cfg,
 		conns:           make(map[string]*runnerConn),
+		joining:         map[*runnerConn]bool{},
 		cancelled:       map[string]bool{},
 		discoverWaiters: make(map[string]chan Frame),
 		logSubs:         make(map[string]logSub),
@@ -325,13 +329,12 @@ func (h *Handler) handleConn(ctx context.Context, c *runnerConn, info connectInf
 	c.managers = info.managers
 	c.shell = info.shell
 
-	h.mu.Lock()
-	if old, ok := h.conns[c.id]; ok {
-		old.cancel()
-		_ = old.ws.Close(websocket.StatusGoingAway, "replaced by new connection") //nolint:errcheck // the replaced connection's read loop sees the close and ends it
+	if !h.join(ctx, c) {
+		h.log.Info("runner removed while it connected", "runner_id", c.id, "name", c.name)
+		h.sendOff(ctx, c)
+		cancel()
+		return
 	}
-	h.conns[c.id] = c
-	h.mu.Unlock()
 
 	h.log.Info("runner connected", "runner_id", c.id, "name", c.name, "version", info.version, "machine", c.machine)
 	if err := h.registerRunner(ctx, c, info); err != nil {
@@ -347,6 +350,31 @@ func (h *Handler) handleConn(ctx context.Context, c *runnerConn, info connectInf
 
 	logging.Go(h.log, "runner watchdog", func() { h.watchdog(c) })
 	h.readLoop(ctx, c)
+}
+
+// join puts c in the live set and records its version, unless the runner was removed since its credential was checked: a
+// removal before the version write fails that write, and one after it takes c out of joining.
+func (h *Handler) join(ctx context.Context, c *runnerConn) bool {
+	h.mu.Lock()
+	h.joining[c] = true
+	h.mu.Unlock()
+	err := h.repo.SetVersion(ctx, c.id, c.version)
+	if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		h.log.Warn("runner version save failed", "runner_id", c.id, "error", err)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	kept := h.joining[c]
+	delete(h.joining, c)
+	if !kept || errors.Is(err, apperrs.ErrNotFound) {
+		return false
+	}
+	if old, ok := h.conns[c.id]; ok {
+		old.cancel()
+		_ = old.ws.Close(websocket.StatusGoingAway, "replaced by new connection") //nolint:errcheck // the replaced connection's read loop sees the close and ends it
+	}
+	h.conns[c.id] = c
+	return true
 }
 
 // sendUpdateIfNeeded pushes an "update" frame when this is a release build and the connecting runner reports a
@@ -395,12 +423,9 @@ func (h *Handler) updateChecksum(ctx context.Context, rel *release.Client, runne
 	return sums[assetName]
 }
 
-// registerRunner marks the enrolled runner connected and records the build version and managers it reported on this
-// connect; a personal runner's managers are never stored.
+// registerRunner marks the enrolled runner connected and records the managers it reported on this connect; a personal
+// runner's managers are never stored.
 func (h *Handler) registerRunner(ctx context.Context, c *runnerConn, info connectInfo) error {
-	if err := h.repo.SetVersion(ctx, c.id, info.version); err != nil {
-		return err
-	}
 	if !c.personal {
 		if err := h.repo.SetManagers(ctx, c.id, info.managers, rejectedEvents(c, info.managers)); err != nil {
 			return err
@@ -434,21 +459,21 @@ func (h *Handler) handleRequest(ctx context.Context, ev eventbus.Event) error {
 	env, err := h.resolveEnv(ctx, req)
 	if err != nil {
 		h.log.Warn("env lookup failed, request queued", "id", req.ID, "error", err)
-		h.enqueue(ctx, req)
+		h.queue(req)
 		return nil
 	}
 	// The managers come from the env the frame will carry, never from the copy taken when the deploy was requested.
 	req.SecretManagers = secretref.Schemes(env)
 	c := h.idleConnected(req)
 	if c == nil {
-		h.enqueue(ctx, req)
+		h.queue(req)
 		return nil
 	}
 	if err := h.dispatchOne(ctx, c, req, env); err != nil {
-		if errors.Is(err, errJobTaken) || h.failDeniedBuild(ctx, req, err) {
+		if errors.Is(err, errSettled) || h.failDeniedBuild(ctx, req, err) {
 			return nil
 		}
-		h.enqueue(ctx, req)
+		h.queue(req)
 	}
 	return nil
 }
@@ -467,7 +492,7 @@ func (h *Handler) idleConnected(req DeployRequestedEvent) *runnerConn {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, c := range h.conns {
-		if c.jobSnapshot() == nil && c.upgradeSnapshot() == "" && req.fits(c) {
+		if c.idle() && req.fits(c) {
 			return c
 		}
 	}
@@ -475,24 +500,17 @@ func (h *Handler) idleConnected(req DeployRequestedEvent) *runnerConn {
 }
 
 // queue appends a request to the pending list for the next free runner, unless a cancel for it came first.
-func (h *Handler) queue(req DeployRequestedEvent) bool {
+func (h *Handler) queue(req DeployRequestedEvent) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.takeCancelled(req.ID) {
-		return false
+		return
 	}
 	h.pending = append(h.pending, req)
-	return true
 }
 
-// enqueue is queue that reports a deploy cancelled before it was queued.
-func (h *Handler) enqueue(ctx context.Context, req DeployRequestedEvent) {
-	if !h.queue(req) {
-		h.reportCancelled(ctx, req.ID)
-	}
-}
-
-// takeCancelled reports, and forgets, a cancel that reached the handler before the deploy did. Callers hold h.mu.
+// takeCancelled reports, and forgets, a cancel that reached the handler before the deploy did, which already reported
+// its end. Callers hold h.mu.
 func (h *Handler) takeCancelled(id string) bool {
 	if !h.cancelled[id] {
 		return false
@@ -501,12 +519,21 @@ func (h *Handler) takeCancelled(id string) bool {
 	return true
 }
 
-func (h *Handler) reportCancelled(ctx context.Context, id string) {
-	h.publish(ctx, TopicDeployStatusChanged, DeployStatusChangedEvent{ID: id, Status: DeployStatusFailed, Error: "cancelled"})
+// endDeploy publishes a deploy's end. It outlives ctx: a deploy whose end is lost blocks its stack for good, and the
+// connection that brought the end may close while it is published.
+func (h *Handler) endDeploy(ctx context.Context, ev DeployStatusChangedEvent) error {
+	return h.bus.Publish(context.WithoutCancel(ctx), TopicDeployStatusChanged, ev)
 }
 
-// errJobTaken is a dispatch whose job a cancel or the connection's end already settled, so it is not queued again.
-var errJobTaken = errors.New("runner: job already settled")
+// failDeploy is endDeploy for an end the handler decides itself.
+func (h *Handler) failDeploy(ctx context.Context, id, reason string) {
+	if err := h.endDeploy(ctx, DeployStatusChangedEvent{ID: id, Status: DeployStatusFailed, Error: reason}); err != nil {
+		h.log.Warn("deploy end not published", "id", id, "error", err)
+	}
+}
+
+// errSettled is a dispatch with nothing left to do: the deploy was ended meanwhile, or waits in the queue again.
+var errSettled = errors.New("runner: job already settled")
 
 // dispatchOne assigns one request to a runner; a send/env failure leaves the job unowned to requeue.
 func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequestedEvent, env map[string]string) error {
@@ -516,12 +543,11 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 	}
 	// Owned before the frame goes out, so a cancel racing the runner's start finds the job instead of dropping.
 	if !h.claim(c, req) {
-		h.reportCancelled(ctx, req.ID)
-		return errJobTaken
+		return errSettled
 	}
 	if err := h.sendFrame(ctx, c, frame); err != nil {
 		if !c.clearJob(req.ID) {
-			return errJobTaken
+			return errSettled
 		}
 		return err
 	}
@@ -534,15 +560,26 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 	return nil
 }
 
-// claim gives c the job under h.mu, so a cancel sees either the job or its own early mark, never neither.
+// claim gives c the job under h.mu, so a cancel sees either the job or its own early mark, never neither. Building the
+// frame can take seconds, so c is looked at again here: when it took other work or went away meanwhile, the deploy goes
+// back to the front of the queue in the same lock section, before the work that beat it can end and look for the next.
 func (h *Handler) claim(c *runnerConn, req DeployRequestedEvent) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.takeCancelled(req.ID) {
 		return false
 	}
+	if !h.free(c) {
+		h.pending = append([]DeployRequestedEvent{req}, h.pending...)
+		return false
+	}
 	c.setJob(&req, h.cfg.Now().UTC())
 	return true
+}
+
+// free reports whether c is still its runner's connection and has no work. Callers hold h.mu.
+func (h *Handler) free(c *runnerConn) bool {
+	return h.conns[c.id] == c && c.idle()
 }
 
 // buildFrame adds what a job needs at dispatch time to its resolved env: for builds, a clone token.
@@ -588,7 +625,7 @@ func (h *Handler) failDeniedBuild(ctx context.Context, req DeployRequestedEvent,
 		return false
 	}
 	h.publish(ctx, TopicDeployBuildCompleted, BuildCompletedEvent{ID: req.ID, Status: BuildStatusFailed, Error: err.Error()})
-	h.publish(ctx, TopicDeployStatusChanged, DeployStatusChangedEvent{ID: req.ID, Status: DeployStatusFailed, Error: err.Error()})
+	h.failDeploy(ctx, req.ID, err.Error())
 	return true
 }
 
@@ -624,7 +661,10 @@ func (h *Handler) resolveEnv(ctx context.Context, req DeployRequestedEvent) (map
 // dispatchPending hands queued work to a runner, one job at a time; a send failure requeues and stops.
 func (h *Handler) dispatchPending(ctx context.Context, c *runnerConn) {
 	for {
-		if c.jobSnapshot() != nil || c.upgradeSnapshot() != "" {
+		h.mu.Lock()
+		free := h.free(c)
+		h.mu.Unlock()
+		if !free {
 			return
 		}
 		req, env, ok := h.popFitting(ctx, c)
@@ -633,7 +673,7 @@ func (h *Handler) dispatchPending(ctx context.Context, c *runnerConn) {
 		}
 
 		if err := h.dispatchOne(ctx, c, req, env); err != nil {
-			if errors.Is(err, errJobTaken) || h.failDeniedBuild(ctx, req, err) {
+			if errors.Is(err, errSettled) || h.failDeniedBuild(ctx, req, err) {
 				continue
 			}
 			h.log.Warn("queued dispatch failed", "runner_id", c.id, "id", req.ID, "error", err)
@@ -697,12 +737,10 @@ func (h *Handler) readLoop(ctx context.Context, c *runnerConn) {
 		h.endLogSubs(c)
 		h.endShellSubs(c)
 		if job := c.jobSnapshot(); job != nil && c.clearJob(job.ID) {
-			h.publish(ctx, TopicDeployStatusChanged, DeployStatusChangedEvent{
-				ID: job.ID, Status: DeployStatusFailed, Error: "runner disconnected",
-			})
+			h.failDeploy(ctx, job.ID, "runner disconnected")
 		}
 		if id := c.upgradeSnapshot(); id != "" {
-			h.failPendingUpgrade(ctx, id)
+			h.failPendingUpgrade(ctx, id, "runner disconnected")
 		}
 		// A connection its runner already replaced must not mark the new one offline.
 		if !current {
@@ -753,11 +791,13 @@ func (h *Handler) dispatchFrame(ctx context.Context, c *runnerConn, f Frame) err
 	case FrameDeployLog:
 		return h.bus.Publish(ctx, TopicDeployLog, DeployLogEvent{ID: f.ID, Phase: f.Phase, Log: f.Log, TS: f.TS})
 	case FrameDeployResult:
-		c.clearJob(f.ID)
-		h.dispatchPending(ctx, c)
-		return h.bus.Publish(ctx, TopicDeployStatusChanged, DeployStatusChangedEvent{
+		// Published before the runner is freed: preparing the next deploy takes a while, and this end must not wait on it.
+		err := h.endDeploy(ctx, DeployStatusChangedEvent{
 			ID: f.ID, Status: f.Status, Error: f.Error, Address: f.Address, Commit: f.Commit, Services: f.Services,
 		})
+		c.clearJob(f.ID)
+		h.dispatchPending(ctx, c)
+		return err
 	case FrameDiscoverResult, FrameLogsChunk, FrameLogsEnd, FrameHarnessDialRefused, FrameT3PairToken, FrameGitCloneResult, FrameRestartResult, FrameInstallToolResult, FrameGitIdentityResult, FrameShellOutput, FrameShellResult:
 		h.deliverReply(c, f)
 		return nil
@@ -883,6 +923,8 @@ func (h *Handler) heartbeat(ctx context.Context, c *runnerConn, f Frame) error {
 	if c.personal {
 		return nil
 	}
+	// A deploy put back while this runner was idle, after a failed token lookup say, has nothing else to wake it.
+	h.dispatchPending(ctx, c)
 	return h.bus.Publish(ctx, TopicRunnerHeartbeat, RunnerHeartbeatEvent{RunnerID: c.id, TS: f.TS})
 }
 
@@ -904,8 +946,9 @@ func (h *Handler) deliverReply(c *runnerConn, f Frame) {
 
 // handleUpgradeRequest is the instance.upgrade_requested consumer (TopicInstanceUpgradeRequested's own doc
 // comment explains the bus-topic choice): it dispatches assign_upgrade to the connected runner named instance.
-// RequestUpgrade already checked the runner was free; a disconnect between that check and this call is not an
-// error here — UpgradeStatus's lazy resolution fails the record after upgradeResolveWindow either way.
+// RequestUpgrade already checked the runner was free, but a deploy may have taken it since, which fails the upgrade: the
+// runner drops the job it has for the one it is sent. A disconnect since that check is not an error here, as
+// UpgradeStatus's lazy resolution fails the record after upgradeResolveWindow either way.
 func (h *Handler) handleUpgradeRequest(ctx context.Context, ev eventbus.Event) error {
 	var req InstanceUpgradeRequestedEvent
 	if err := json.Unmarshal(ev.Payload, &req); err != nil {
@@ -916,13 +959,27 @@ func (h *Handler) handleUpgradeRequest(ctx context.Context, ev eventbus.Event) e
 		h.log.Warn("instance upgrade requested but the instance runner is not connected", "upgrade_id", req.ID)
 		return nil
 	}
+	if !h.claimUpgrade(c, req.ID) {
+		h.failPendingUpgrade(ctx, req.ID, "instance runner is busy")
+		return nil
+	}
 	frame := Frame{Type: FrameAssignUpgrade, ID: req.ID, Version: req.Version}
 	if err := h.sendFrame(ctx, c, frame); err != nil {
 		h.log.Warn("assign_upgrade send failed", "upgrade_id", req.ID, "error", err)
-		return nil
+		c.clearUpgrade(req.ID)
 	}
-	c.setUpgrade(req.ID)
 	return nil
+}
+
+// claimUpgrade gives c the upgrade under h.mu, as claim gives it a deploy, so one never lands on the other.
+func (h *Handler) claimUpgrade(c *runnerConn, id string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.free(c) {
+		return false
+	}
+	c.setUpgrade(id)
+	return true
 }
 
 // handleUpgradeResult persists the runner's started/failed verdict and announces it; a failed result frees the
@@ -945,26 +1002,26 @@ func (h *Handler) handleUpgradeResult(ctx context.Context, c *runnerConn, f Fram
 	return nil
 }
 
-// failPendingUpgrade fails id's record on disconnect, but only while it is still pending — a disconnect after
-// upgrade_result "started" is the expected restart of the runner, not a failure.
-func (h *Handler) failPendingUpgrade(ctx context.Context, id string) {
+// failPendingUpgrade fails id's record, but only while it is still pending: a disconnect after upgrade_result "started"
+// is the expected restart of the runner, not a failure.
+func (h *Handler) failPendingUpgrade(ctx context.Context, id, reason string) {
 	if h.cfg.Upgrades == nil {
 		return
 	}
 	u, err := h.cfg.Upgrades.GetByID(ctx, id)
 	if err != nil {
-		h.log.Warn("instance upgrade lookup on disconnect failed", "upgrade_id", id, "error", err)
+		h.log.Warn("instance upgrade lookup failed", "upgrade_id", id, "error", err)
 		return
 	}
 	if u.Status != UpgradeStatusPending {
 		return
 	}
-	if err := h.cfg.Upgrades.SetStatus(ctx, id, UpgradeStatusFailed, "runner disconnected"); err != nil {
-		h.log.Warn("instance upgrade fail-on-disconnect failed", "upgrade_id", id, "error", err)
+	if err := h.cfg.Upgrades.SetStatus(ctx, id, UpgradeStatusFailed, reason); err != nil {
+		h.log.Warn("failing the instance upgrade failed", "upgrade_id", id, "error", err)
 		return
 	}
 	u.Status = UpgradeStatusFailed
-	u.Error = "runner disconnected"
+	u.Error = reason
 	h.publish(ctx, TopicInstanceUpgradeChanged, u)
 }
 
@@ -1063,7 +1120,8 @@ func (h *Handler) Queue() []QueuedJob {
 	return out
 }
 
-// Cancel stops a queued or running job; unknown ids are a no-op.
+// Cancel stops a queued or running job, and ends a deploy the handler does not hold: one still on its way here, which the
+// mark then drops, or one whose end was lost, which nothing else would settle.
 func (h *Handler) Cancel(ctx context.Context, id string) error {
 	h.mu.Lock()
 	removed := false
@@ -1088,20 +1146,17 @@ func (h *Handler) Cancel(ctx context.Context, id string) error {
 	}
 	h.mu.Unlock()
 
-	if removed {
-		h.publish(ctx, TopicDeployStatusChanged, DeployStatusChangedEvent{ID: id, Status: DeployStatusFailed, Error: "cancelled"})
+	if c == nil {
+		h.failDeploy(ctx, id, DeployErrorCancelled)
 		return nil
 	}
-	if c != nil {
-		// clearJob only drops the job if it still matches, guarding against a racing reassignment.
-		c.clearJob(id)
-		if err := h.sendFrame(ctx, c, Frame{Type: FrameCancel, ID: id}); err != nil {
-			h.log.Warn("cancel frame send failed", "runner_id", c.id, "id", id, "error", err)
-		}
-		h.publish(ctx, TopicDeployStatusChanged, DeployStatusChangedEvent{ID: id, Status: DeployStatusFailed, Error: "cancelled"})
-		h.dispatchPending(ctx, c)
-		return nil
+	// clearJob only drops the job if it still matches, guarding against a racing reassignment.
+	c.clearJob(id)
+	if err := h.sendFrame(ctx, c, Frame{Type: FrameCancel, ID: id}); err != nil {
+		h.log.Warn("cancel frame send failed", "runner_id", c.id, "id", id, "error", err)
 	}
+	h.failDeploy(ctx, id, DeployErrorCancelled)
+	h.dispatchPending(ctx, c)
 	return nil
 }
 
@@ -1165,12 +1220,17 @@ func (h *Handler) Uninstall(ctx context.Context, runnerID string) {
 	if c != nil {
 		delete(h.conns, runnerID)
 	}
+	maps.DeleteFunc(h.joining, func(j *runnerConn, _ bool) bool { return j.id == runnerID })
 	h.mu.Unlock()
-	if c == nil {
-		return
+	if c != nil {
+		h.sendOff(ctx, c)
 	}
+}
+
+// sendOff tells a removed runner to uninstall itself and closes its connection.
+func (h *Handler) sendOff(ctx context.Context, c *runnerConn) {
 	if err := h.sendFrame(ctx, c, Frame{Type: FrameUninstall}); err != nil {
-		h.log.Warn("uninstall frame send failed", "runner_id", runnerID, "error", err)
+		h.log.Warn("uninstall frame send failed", "runner_id", c.id, "error", err)
 	}
 	logging.Go(h.log, "runner close", func() { _ = c.ws.Close(websocket.StatusNormalClosure, "runner removed") }) //nolint:errcheck // the read loop sees the close either way
 }
@@ -1231,6 +1291,11 @@ func (c *runnerConn) jobSnapshot() *DeployRequestedEvent {
 	c.jobMu.Lock()
 	defer c.jobMu.Unlock()
 	return c.job
+}
+
+// idle reports whether the runner runs neither a deploy nor an upgrade.
+func (c *runnerConn) idle() bool {
+	return c.jobSnapshot() == nil && c.upgradeSnapshot() == ""
 }
 
 // clearJob drops the job when it matches id (terminal result, cancel, or disconnect) and reports whether it did.

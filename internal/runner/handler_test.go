@@ -1077,6 +1077,7 @@ func TestHandler_DispatchRefusesAppAuthorizationAndOnlyPermitsExplicitLegacyFall
 	h := newTestHandler(newFakeBus(), newFakeRunnerRepo(), func(c *HandlerConfig) {
 		c.GitTokens = fakeGitTokens{err: errors.New("legacy connector not configured"), allowFallback: true}
 	})
+	h.conns[connection.id] = connection
 	require.NoError(t, h.dispatchOne(t.Context(), connection, req, nil))
 	var frame Frame
 	require.NoError(t, wsjson.Read(t.Context(), client, &frame))
