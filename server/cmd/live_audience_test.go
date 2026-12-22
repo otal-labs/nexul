@@ -5,11 +5,15 @@ import (
 	"encoding/json"
 	"flag"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -21,7 +25,9 @@ import (
 	"github.com/otal-labs/nexul/internal/email"
 	"github.com/otal-labs/nexul/internal/eventcatalog"
 	"github.com/otal-labs/nexul/internal/memories"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/live"
+	"github.com/otal-labs/nexul/internal/platform/opensocket/opensockettest"
 	"github.com/otal-labs/nexul/internal/plays"
 	"github.com/otal-labs/nexul/internal/repository"
 	"github.com/otal-labs/nexul/internal/roles"
@@ -346,4 +352,41 @@ func TestLiveAudience_InstallationFramesReachWhoSeesTheWorkspacesInstallations(t
 		require.NoError(t, err)
 		assert.False(t, a.allows(as(uOwner), topic, json.RawMessage(raw)), "a frame naming no workspace reaches nobody")
 	}
+}
+
+// A frame held for a socket still opening is told apart as a live one is: a quoted comment reaches its reader once, quote
+// included, not also as the copy made for someone who can't read the doc.
+func TestLiveAudience_AHeldCommentReachesItsReaderOnce(t *testing.T) {
+	t.Parallel()
+	f := newPermFixture(t)
+	thread, err := f.svc.chatSvc.GetOrCreateDocThread(as(uOwner), wsDefault, f.doc, uOwner)
+	require.NoError(t, err)
+	hub := live.New(nil)
+	audience, _ := liveAudienceMemo(f.svc)
+	hub.SetAudience(audience)
+	mark := hub.Mark(time.Minute)
+	raw, err := json.Marshal(chat.MessageCreatedEvent{Message: chat.Message{ID: "m-1", ConversationID: thread.ID, Body: "fix", Anchor: "Quoted."}})
+	require.NoError(t, err)
+	for _, frame := range liveFrames(chat.TopicMessageCreated, raw) {
+		require.NoError(t, hub.Publish(t.Context(), chat.TopicMessageCreated, frame))
+	}
+	require.NoError(t, hub.Publish(t.Context(), auth.TopicAccountRestored, nil))
+	srv := httptest.NewServer(opensockettest.Hold(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hub.ServeHTTP(w, r.WithContext(live.WithMark(identity.WithActor(r.Context(), identity.Actor{ID: uOwner}), mark)))
+	})))
+	t.Cleanup(srv.Close)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.CloseNow() }) //nolint:errcheck // a close error says nothing about what the test checks
+	var got []string
+	for range 2 {
+		_, data, err := conn.Read(ctx)
+		require.NoError(t, err)
+		got = append(got, string(data))
+	}
+	assert.Contains(t, got[0], `"anchor":"Quoted."`)
+	assert.Contains(t, got[1], auth.TopicAccountRestored, "nothing between the comment and the next frame")
 }

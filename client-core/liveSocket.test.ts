@@ -182,6 +182,19 @@ describe("LiveEventsClient", () => {
     expect(onReconnect).toHaveBeenCalledTimes(2);
   });
 
+  it("fires onReconnect when the server says frames are missing, and hands no follower that frame", () => {
+    const onReconnect = vi.fn();
+    const told = new LiveEventsClient("ws://test", { wsFactory: factory, onReconnect });
+    const handler = vi.fn();
+    told.subscribe(handler);
+    told.connect();
+    sockets[0]?.open();
+
+    sockets[0]?.message('{"topic":"live.missed","type":"missed","payload":null}');
+    expect(onReconnect).toHaveBeenCalledTimes(1);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it("fires onDrop when the server drops the socket, never when the app closes it", () => {
     const onDrop = vi.fn();
     const dropping = new LiveEventsClient("ws://test", { wsFactory: factory, onDrop });

@@ -284,6 +284,7 @@ func TestHub_GoneHearsOfAPersonOnlyWhenTheirLastSocketCloses(t *testing.T) {
 // only what its person may read as it opens.
 func TestHub_ASocketOpenedFromAMark_GetsTheFramesPublishedSince(t *testing.T) {
 	hub := New(testLogger())
+	hub.SetPassing("passing")
 	var refused atomic.Value
 	refused.Store("")
 	hub.SetAudience(func(topic string, _ any) func(context.Context) bool {
@@ -317,7 +318,7 @@ func TestHub_ASocketOpenedFromAMark_GetsTheFramesPublishedSince(t *testing.T) {
 	hub.Mark(time.Minute)
 	publish("before the mark")
 	mark = hub.Mark(time.Minute)
-	for _, topic := range []string{"first", "taken away", "second"} {
+	for _, topic := range []string{"first", "taken away", "passing", "second"} {
 		publish(topic)
 	}
 	refused.Store("taken away")
@@ -330,6 +331,15 @@ func TestHub_ASocketOpenedFromAMark_GetsTheFramesPublishedSince(t *testing.T) {
 		assert.Equal(t, map[string]any{"id": want}, f.Payload)
 	}
 	assert.Equal(t, "live", readFrame(t, unmarked).Topic, "a socket with no mark gets nothing from before it opened")
+
+	for range heldFrames + 1 {
+		publish("more than are held")
+	}
+	behind := open("?marked")
+	publish("live")
+	missed := readFrame(t, behind)
+	assert.Equal(t, "missed", missed.Type, "told to read everything again, instead of a part of what it missed")
+	assert.Equal(t, "live", readFrame(t, behind).Topic)
 }
 
 // Frames are held for a socket still opening and for nobody else, and never more than the newest few.
