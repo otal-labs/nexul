@@ -11,6 +11,7 @@ import (
 	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/platform/eventbus/deadletter"
 )
 
 var retentionCutoff = time.Date(2026, 9, 25, 12, 0, 0, 0, time.UTC)
@@ -38,6 +39,37 @@ func TestEventRetention_DeleteProcessedBefore_DropsOnlyRowsBeforeTheCutoff(t *te
 
 	assert.Equal(t, 1, countRows(t, s, `SELECT COUNT(*) FROM processed_events WHERE event_id = 'new'`))
 	assert.Equal(t, 1, countRows(t, s, `SELECT COUNT(*) FROM processed_events`))
+}
+
+// A replay runs only the handler that failed, for as long as the dead letter is there to replay: the others' receipts and
+// the event's row, with what the event was held to, outlive the retention with it.
+func TestEventRetention_AnEventWithADeadLetter_KeepsItsRowAndReceiptsUntilItIsReplayed(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	old := retentionCutoff.Add(-time.Hour)
+	for _, id := range []string{"ev-dead", "ev-done"} {
+		insertOutboxTestRowAt(t, s, id, "chat.message.created", []byte(`{}`), old)
+		require.NoError(t, s.Outbox.MarkPublished(ctx, id))
+		_, err := s.db.ExecContext(ctx, `INSERT INTO processed_events (event_id, processed_at) VALUES (?, ?)`, "agent.mention:"+id, old.Unix())
+		require.NoError(t, err)
+	}
+	require.NoError(t, s.DeadLetters.Put(ctx, deadletter.DeadLetter{ID: "ev-dead", Topic: "chat.message.created", Payload: []byte(`{}`), Error: "boom", Attempts: 3}))
+	purge := func() (left []int) {
+		_, err := s.EventRetention.DeleteProcessedBefore(ctx, retentionCutoff, 10)
+		require.NoError(t, err)
+		_, err = s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, 10)
+		require.NoError(t, err)
+		return []int{countRows(t, s, `SELECT COUNT(*) FROM outbox`), countRows(t, s, `SELECT COUNT(*) FROM processed_events`)}
+	}
+
+	assert.Equal(t, []int{1, 1}, purge(), "only the event without a dead letter goes")
+	assert.Equal(t, 1, countRows(t, s, `SELECT COUNT(*) FROM outbox WHERE id = 'ev-dead'`))
+
+	requeued, err := s.DeadLetters.Requeue(ctx, "ev-dead")
+	require.NoError(t, err)
+	require.True(t, requeued)
+	require.NoError(t, s.Outbox.MarkPublished(ctx, "ev-dead"))
+	assert.Equal(t, []int{0, 0}, purge(), "replayed, it ages out like any other")
 }
 
 func TestEventRetention_DeleteDeployLogBefore_DropsOnlyLinesBeforeTheCutoffInMilliseconds(t *testing.T) {

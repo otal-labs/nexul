@@ -5,6 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
+
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 )
 
 // Publisher republishes a stored payload back onto the bus. The bus satisfies
@@ -16,7 +21,7 @@ type Publisher interface {
 
 // Replay republishes a dead letter under its original ID/topic. An event that came through the outbox goes back
 // through it, in the transaction that deletes the dead letter; any other event is deleted, then published, and put
-// back if the publish fails, so a replay that fails again can dead-letter it anew.
+// back if the publish fails, so a replay that fails again can dead-letter it anew. One whose hold is lost is refused.
 func Replay(ctx context.Context, store Storer, p Publisher, id string) error {
 	dl, err := store.Get(ctx, id)
 	if err != nil {
@@ -29,11 +34,27 @@ func Replay(ctx context.Context, store Storer, p Publisher, id string) error {
 	if requeued {
 		return nil
 	}
+	if err := holdLost(dl); err != nil {
+		return err
+	}
 	if err := store.Delete(ctx, id); err != nil {
 		return fmt.Errorf("replay delete %s: %w", id, err)
 	}
 	if err := p.PublishWithID(ctx, dl.ID, dl.Topic, json.RawMessage(dl.Payload)); err != nil {
 		return errors.Join(fmt.Errorf("replay %s: %w", id, err), store.Put(ctx, *dl))
+	}
+	return nil
+}
+
+// holdLost refuses an event with no outbox row when it was held to fewer tools, or may have been: what it sets off would
+// run with none of the asks the person chose. A row was once purged past LogRetention whatever became of its event, so
+// a dead letter older than that may be of an event that had one.
+func holdLost(dl *DeadLetter) error {
+	if strings.HasSuffix(dl.Error, HeldNote) {
+		return fmt.Errorf("%w: event %s was set off by a call or run held to fewer tools, and is not in the event log, so a replay would lift that", apperrs.ErrConflict, dl.ID)
+	}
+	if time.Since(dl.CreatedAt) > eventbus.LogRetention {
+		return fmt.Errorf("%w: event %s is no longer in the event log, so what it was held to and which handlers finished it are not known", apperrs.ErrConflict, dl.ID)
 	}
 	return nil
 }

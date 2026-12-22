@@ -19,6 +19,7 @@ import (
 	"github.com/otal-labs/nexul/internal/platform/eventbus/outbox"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/testutil"
 	"github.com/otal-labs/nexul/internal/platform/storage"
+	"github.com/otal-labs/nexul/internal/platform/storage/testutil/migrated"
 )
 
 type recordingPublisher struct {
@@ -92,6 +93,55 @@ func TestReplay_PublishFailure_KeepsDeadLetter(t *testing.T) {
 	dl, gerr := a.Get(ctx, "dl-1")
 	require.NoError(t, gerr)
 	assert.Equal(t, "dl-1", dl.ID)
+}
+
+// An event with no outbox row is published straight on the bus, with no hold on it. One that had a hold, or is old enough
+// to have had a row that was purged, would set off work its hold kept back, so it is refused and stays.
+func TestReplay_AnEventWhoseHoldIsLost_IsRefused(t *testing.T) {
+	tests := []struct {
+		name    string
+		ctx     func(context.Context) context.Context
+		age     time.Duration
+		refused bool
+	}{
+		{"never held", func(ctx context.Context) context.Context { return ctx }, 0, false},
+		{"held to ask-first tools", func(ctx context.Context) context.Context { return eventbus.WithHeldTo(ctx, []string{"stack_deploy"}) }, 0, true},
+		{"set off by a narrowed run", func(ctx context.Context) context.Context { return eventbus.WithNarrowed(ctx, true) }, 0, true},
+		{"older than the log keeps rows", func(ctx context.Context) context.Context { return ctx }, eventbus.LogRetention + time.Hour, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := migrated.DB(t)
+			store := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
+			bus := inprocess.New(inprocess.Options{Logger: testutil.DiscardLogger(), DedupeStore: store.ProcessedEvents, DeadLetterStore: store.DeadLetters})
+			runs := make(chan struct{}, 2)
+			require.NoError(t, bus.SubscribeWithConsumer(t.Context(), "starts-work", "voice.huddle_ended", func(context.Context, eventbus.Event) error {
+				runs <- struct{}{}
+				if len(runs) == 1 {
+					return apperrs.Fatal(errors.New("first try fails"))
+				}
+				return nil
+			}))
+			settled := make(chan error, 1)
+			require.NoError(t, bus.PublishTracked(tt.ctx(t.Context()), "ev-1", "voice.huddle_ended", struct{}{}, func(err error) { settled <- err }))
+			require.NoError(t, <-settled)
+			_, err := db.Exec(`UPDATE dead_letters SET created_at = ?`, time.Now().Add(-tt.age).Unix())
+			require.NoError(t, err)
+
+			err = deadletter.Replay(t.Context(), store.DeadLetters, bus, "ev-1")
+			require.NoError(t, bus.Close())
+
+			_, kept := store.DeadLetters.Get(t.Context(), "ev-1")
+			if !tt.refused {
+				require.NoError(t, err)
+				assert.ErrorIs(t, kept, apperrs.ErrNotFound)
+				return
+			}
+			require.ErrorIs(t, err, apperrs.ErrConflict)
+			assert.NoError(t, kept, "the dead letter stays")
+			assert.Len(t, runs, 1, "the handler does not run again")
+		})
+	}
 }
 
 // watchedDeadLetters counts dead-letter writes.

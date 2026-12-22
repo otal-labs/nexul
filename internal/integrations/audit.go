@@ -10,13 +10,14 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/platform/auditnote"
+	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/ids"
 	"github.com/otal-labs/nexul/internal/platform/logging"
 )
 
 // AuditRetention is how long a dedupe record, a published outbox row and a deploy log line are kept, and an audit row
 // unless the enterprise setting keeps it longer (ADR 0138, ADR 0190).
-const AuditRetention = 45 * 24 * time.Hour
+const AuditRetention = eventbus.LogRetention
 
 // auditPurgeBatch bounds one retention delete, so the purge never holds the single writer for long.
 const auditPurgeBatch = 500

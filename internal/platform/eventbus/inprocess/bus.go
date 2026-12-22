@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math/rand"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -201,6 +202,9 @@ func (b *Bus) subscribe(ctx context.Context, topic, consumer string, h eventbus.
 	defer b.mu.Unlock()
 	if b.closed {
 		return eventbus.ErrClosed
+	}
+	if strings.Contains(consumer, ":") {
+		return fmt.Errorf("eventbus: consumer %q has a colon, which ends the consumer in a receipt", consumer)
 	}
 	if consumer == "" {
 		consumer = topic + "#" + strconv.Itoa(len(b.topics[topic]))
