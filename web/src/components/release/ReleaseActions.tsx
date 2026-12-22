@@ -4,12 +4,14 @@ import { Link } from "react-router";
 import { ActionButton } from "@/components/action/ActionButton";
 import { ActionMenuItem } from "@/components/action/ActionMenuItem";
 import { menuItemClass } from "@/components/MenuItem";
+import { isOffered } from "@/components/listpane/rowMenu";
 import { DraftNotesButton } from "@/components/release/DraftNotesButton";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useReleaseNotesPlay } from "@/hooks/PlayHooks";
 import { useListReleaseIntoDoc, useUpdateRelease } from "@/hooks/ReleaseHooks";
 import { useNotesDrafted } from "@/hooks/TrailHooks";
+import { useActionStates } from "@/hooks/useActionState";
 import { useConfirmDeleteRelease } from "@/hooks/useConfirmDeleteRelease";
 import { useReleaseDialog } from "@/hooks/useReleaseDialog";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
@@ -31,6 +33,7 @@ export const ReleaseActions = ({ release }: ReleaseActionsProps) => {
   const play = useReleaseNotesPlay(projectId);
   const drafted = useNotesDrafted(release.notes_doc_id, (play.runnable ?? play.off)?.id);
   const remove = useConfirmDeleteRelease(release);
+  const offered = useActionStates([{ permission: "tickets:write", projectId }, { permission: "tickets:delete", projectId }]).some(isOffered) || !!play.off;
 
   return (
     <>
@@ -69,41 +72,43 @@ export const ReleaseActions = ({ release }: ReleaseActionsProps) => {
       >
         {shipped ? "Mark planned" : "Mark shipped"}
       </ActionButton>
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" className="size-8" aria-label="Release actions">
-            <Ellipsis className="size-4" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-48 p-1">
-          <ActionMenuItem permission="tickets:write" projectId={projectId} icon={PencilIcon} onSelect={() => void openEdit(release)}>
-            Edit
-          </ActionMenuItem>
-          {(release.notes_doc_id || play.runnable) && (
-            <ActionMenuItem permission="tickets:write" projectId={projectId} icon={NotebookPenIcon} onSelect={() => listIntoDoc.mutate(release.id)}>
-              {release.notes_doc_id ? "List again" : "List in a doc"}
+      {offered && (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="icon" className="size-8" aria-label="Release actions">
+              <Ellipsis className="size-4" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-48 p-1">
+            <ActionMenuItem permission="tickets:write" projectId={projectId} icon={PencilIcon} onSelect={() => void openEdit(release)}>
+              Edit
             </ActionMenuItem>
-          )}
-          {play.off && (
-            <Link to={wsPath(agentPlayPath("doc", play.off.id))} className={menuItemClass}>
-              <SparklesIcon />
-              Turn on drafted notes
-            </Link>
-          )}
-          <ActionMenuItem
-            permission="tickets:write"
-            projectId={projectId}
-            icon={release.archived ? ArchiveRestoreIcon : ArchiveIcon}
-            separated
-            onSelect={() => update.mutate({ id: release.id, archived: !release.archived })}
-          >
-            {release.archived ? "Restore" : "Archive"}
-          </ActionMenuItem>
-          <ActionMenuItem permission="tickets:delete" projectId={projectId} icon={Trash2Icon} destructive onSelect={() => void remove()}>
-            Delete
-          </ActionMenuItem>
-        </PopoverContent>
-      </Popover>
+            {(release.notes_doc_id || play.runnable) && (
+              <ActionMenuItem permission="tickets:write" projectId={projectId} icon={NotebookPenIcon} onSelect={() => listIntoDoc.mutate(release.id)}>
+                {release.notes_doc_id ? "List again" : "List in a doc"}
+              </ActionMenuItem>
+            )}
+            {play.off && (
+              <Link to={wsPath(agentPlayPath("doc", play.off.id))} className={menuItemClass}>
+                <SparklesIcon />
+                Turn on drafted notes
+              </Link>
+            )}
+            <ActionMenuItem
+              permission="tickets:write"
+              projectId={projectId}
+              icon={release.archived ? ArchiveRestoreIcon : ArchiveIcon}
+              separated
+              onSelect={() => update.mutate({ id: release.id, archived: !release.archived })}
+            >
+              {release.archived ? "Restore" : "Archive"}
+            </ActionMenuItem>
+            <ActionMenuItem permission="tickets:delete" projectId={projectId} icon={Trash2Icon} destructive onSelect={() => void remove()}>
+              Delete
+            </ActionMenuItem>
+          </PopoverContent>
+        </Popover>
+      )}
     </>
   );
 };

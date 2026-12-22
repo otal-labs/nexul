@@ -181,6 +181,14 @@ describe("StackAlertsSection", () => {
       rules: [{ service: "web", owner: "bob" }, { service: "worker", owner: "alice" }],
     });
   });
+  it("shows someone without stacks:write who owns the stack, with nothing to pick and no rule to fill in", async () => {
+    mocks.held = [];
+    await renderSection();
+    expect(await screen.findByRole("button", { name: "Stack owner" })).toBeDisabled();
+    expect(screen.getByRole("list", { name: "Owner rules" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Service name" })).not.toBeInTheDocument();
+  });
+
   it("gives the stack to a role instead of the person who owned it", async () => {
     const user = userEvent.setup();
     mocks.put.mockResolvedValue({ data: { ...ownership, owner: "", owner_role: "r-web", roles: [{ id: "r-web", name: "Web team", on_now: "bob" }] } });
