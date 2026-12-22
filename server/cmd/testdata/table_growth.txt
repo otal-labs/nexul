@@ -85,6 +85,10 @@ github_issue_pushes deleted:DeleteIssuePush # goes as it is sent
 github_issue_sync person # someone adds each one and can delete or archive it
 github_manifest_requests deleted:DeleteExpiredGitHubManifests # each new request drops the expired ones
 github_user_links one-per # one per person
+goal_run_opt_ins one-per # one per person and play
+goal_run_pieces one-per # one per ticket
+goal_run_refusals one-per # one per ticket and person
+goal_runs one-per # one per goal
 import_items kept # one per record an import read
 imports person # someone adds each one and can delete or archive it
 import_source_ids kept # one per record an import brought in, so the next import of the same source skips it
