@@ -49,7 +49,9 @@ func Writes(table string) TableWrite {
 
 type tableWatch struct {
 	writes []TableWrite
-	b      wake.Broadcast
+	// fence marks a watch an access check reads to drop answers the commit made stale, not one a loop sleeps on.
+	fence bool
+	b     wake.Broadcast
 }
 
 type preUpdateHooker interface {
@@ -138,16 +140,22 @@ func (s *Serializer) notify() {
 	}
 }
 
-// woken is what the commit just made wakes, in order: the table watches first, so a loop woken by any commit (the
-// outbox relay, which publishes the live frames) never runs before the access memo has heard of the same commit.
+// woken is what the commit just made wakes, in order: every fence, then the loops. A loop may act on the commit the
+// moment it wakes, as the outbox relay does by sending its live frame, and the checks it runs must not answer from
+// before the commit.
 func (s *Serializer) woken() []*wake.Broadcast {
-	out := make([]*wake.Broadcast, 0, len(s.watches)+1)
+	fences, loops := []*wake.Broadcast{&s.committed}, []*wake.Broadcast{}
 	for _, w := range s.watches {
-		if s.unknown || w.wokenBy(s.wrote) {
-			out = append(out, &w.b)
+		if !s.unknown && !w.wokenBy(s.wrote) {
+			continue
 		}
+		if w.fence {
+			fences = append(fences, &w.b)
+			continue
+		}
+		loops = append(loops, &w.b)
 	}
-	return append(out, &s.committed)
+	return append(fences, loops...)
 }
 
 func (w *tableWatch) wokenBy(wrote map[string]writeOps) bool {
@@ -159,11 +167,11 @@ func (w *tableWatch) wokenBy(wrote map[string]writeOps) bool {
 	return false
 }
 
-// watch returns a broadcast that a commit wakes only when it made one of writes.
-func (s *Serializer) watch(writes []TableWrite) *wake.Broadcast {
+// watch returns a broadcast that a commit wakes only when it made one of writes, a fence before any loop's.
+func (s *Serializer) watch(writes []TableWrite, fence bool) *wake.Broadcast {
 	s.lock()
 	defer s.unlock()
-	w := &tableWatch{writes: writes}
+	w := &tableWatch{writes: writes, fence: fence}
 	s.watches = append(s.watches, w)
 	return &w.b
 }

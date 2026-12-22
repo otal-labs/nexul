@@ -232,7 +232,8 @@ func New(db *sql.DB, encKey []byte) *Store {
 	}
 }
 
-// Commits wakes every waiter after any write transaction commits; the access memo clears on it.
+// Commits wakes every waiter after any write transaction commits, before any loop CommitsTo wakes; the access memo
+// clears on it.
 func (s *Store) Commits() *wake.Broadcast {
 	return &s.w.committed
 }
@@ -240,7 +241,13 @@ func (s *Store) Commits() *wake.Broadcast {
 // CommitsTo wakes its waiters only after a commit that made one of writes, so a background loop sleeps through writes
 // to tables its pass never reads. Take it once per loop, at wiring.
 func (s *Store) CommitsTo(writes ...TableWrite) *wake.Broadcast {
-	return s.w.watch(writes)
+	return s.w.watch(writes, false)
+}
+
+// FenceOn is CommitsTo for what an access check keeps or holds: it wakes before every loop, whichever was wired first,
+// so a check a loop runs because of a commit never answers from before it.
+func (s *Store) FenceOn(writes ...TableWrite) *wake.Broadcast {
+	return s.w.watch(writes, true)
 }
 
 func (s *Store) Close() error {

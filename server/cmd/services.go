@@ -379,7 +379,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	accessSvc.SetRoles(store.WorkspaceMembers)
 	accessSvc.SetDocWorkspaces(accessDocWorkspaceResolver{docs: store.Docs})
 	accessSvc.SetStackScopes(accessStackScopes{stacks: store.Stacks})
-	accessSvc.SetCommits(store.Commits(), store.CommitsTo(storage.AccessPeopleWrites...))
+	accessSvc.SetCommits(store.Commits(), store.FenceOn(storage.AccessPeopleWrites...))
 	accessSvc.SetScopes(accessScopes{projects: store.Projects, members: store.WorkspaceMembers})
 	accessSvc.SetPlayWorkspaces(accessPlayWorkspaceResolver{plays: store.Plays})
 	accessSvc.SetRoleWorkspaces(accessRoleWorkspaceResolver{roles: store.Roles})

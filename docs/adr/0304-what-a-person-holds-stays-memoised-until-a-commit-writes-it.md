@@ -35,6 +35,9 @@ Three things follow from an answer now outliving most commits.
   a foreign key's cascade. Hand-written statements run with `Exec` only inside a transaction, in a migration (which
   runs before the server serves) or as one of two named file copies. A restore replaces the database file at the next
   start, when no memo exists.
+- **A commit reaches the checks before any loop.** What an access check keeps or holds waits on `Store.Commits` or
+  `Store.FenceOn`, which wake before every `Store.CommitsTo`, so the outbox relay never sends a commit's live frame
+  against an answer from before it because it happened to wake first.
 - **The live hub's memo is bounded.** It drops a person's answers when their last socket closes, so it holds only the
   people connected, and drops every answer about people past 200,000 of them.
 - **A sign-in that ended closes its live socket.** A socket is checked when it opens, and the audience's rules never
