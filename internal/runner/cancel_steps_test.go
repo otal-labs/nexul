@@ -256,6 +256,9 @@ func TestCancel_AtEveryStep_TheRecordSaysWhatServes(t *testing.T) {
 						continue
 					}
 					assert.Equal(t, 2, presses, where)
+					for container := range d.up {
+						assert.NotRegexp(t, "-(old|next)$", container, "the next deploy would be the first to remove it: "+where)
+					}
 					if st.req.SwapServices != nil && !strings.Contains(d.hit, " up ") {
 						for container := range st.up {
 							assert.Contains(t, d.up, container, "the gateway sends to this name: "+where)

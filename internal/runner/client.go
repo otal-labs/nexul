@@ -79,8 +79,8 @@ type Client struct {
 
 	mu sync.Mutex
 	// job is the newest job, of the stack jobSlug, until it has answered or returned.
-	job            *jobStop
-	jobID, jobSlug string
+	job                         *jobStop
+	jobID, jobSlug, jobStrategy string
 	// jobDone closes once the newest job has returned, which a cancelled one does some time after its cancel.
 	jobDone chan struct{}
 	// stackDone is jobDone of the newest job of each stack, by slug.
@@ -355,7 +355,7 @@ func (c *Client) startJob(ctx context.Context, conn *websocket.Conn, f Frame) {
 	stop.say = func(line string) {
 		logging.Go(c.log, "deploy log line", func() { c.sendFrame(ctx, conn, deployLine(f.ID, line)) })
 	}
-	c.job, c.jobID, c.jobSlug = stop, f.ID, f.StackSlug
+	c.job, c.jobID, c.jobSlug, c.jobStrategy = stop, f.ID, f.StackSlug, f.Strategy
 	last, done := c.jobDone, make(chan struct{})
 	c.jobDone = done
 	c.stackDone[f.StackSlug] = done
@@ -463,7 +463,8 @@ func (c *Client) setRoutes(ctx context.Context, conn *websocket.Conn, f Frame) {
 // server sends a teardown once.
 func (c *Client) startTeardown(ctx context.Context, conn *websocket.Conn, f Frame) {
 	c.mu.Lock()
-	if c.job != nil && c.jobSlug == f.StackSlug {
+	// A deploy of the other kind is a new stack's that has the name now: it goes on, and the teardown leaves its containers.
+	if c.job != nil && c.jobSlug == f.StackSlug && sameKind(c.jobStrategy, f.Strategy) {
 		c.job.endAs(DeployErrorCancelled) // its containers go anyway
 	}
 	own, last, done := c.stackDone[f.StackSlug], c.jobDone, make(chan struct{})
@@ -603,11 +604,13 @@ func (c *Client) sendFrame(ctx context.Context, conn *websocket.Conn, f Frame) {
 	}
 }
 
+// writeFrame writes f in its own time, from its turn on: a context that ends during a write closes the whole connection, and
+// the caller's may be one piece of work's, such as a teardown that has just run out of time.
 func (c *Client) writeFrame(ctx context.Context, conn *websocket.Conn, f Frame) error {
-	ctx, cancel := context.WithTimeout(ctx, c.cfg.WriteTimeout)
-	defer cancel()
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.cfg.WriteTimeout)
+	defer cancel()
 	return wsjson.Write(ctx, conn, f)
 }
 

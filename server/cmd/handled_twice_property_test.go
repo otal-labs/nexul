@@ -148,8 +148,8 @@ func newInvitationToken(t *testing.T) string {
 	return hash
 }
 
-// evenly draws one of names with the same chance each; rapid's own choice favours the first ones.
-func evenly(t *rapid.T, label string, names []string) string {
+// evenly draws one of from with the same chance each; rapid's own choice favours the first ones.
+func evenly[T any](t *rapid.T, label string, from []T) T {
 	at := 0
 	for _, bit := range rapid.SliceOfN(rapid.Bool(), 8, 8).Draw(t, label) {
 		at *= 2
@@ -157,7 +157,7 @@ func evenly(t *rapid.T, label string, names []string) string {
 			at++
 		}
 	}
-	return names[at%len(names)]
+	return from[at%len(from)]
 }
 
 // save draws one change a person or an agent makes to a record.

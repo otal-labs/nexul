@@ -133,6 +133,7 @@ func (f *fakeRepo) ListRecentByStackID(ctx context.Context, stackID string, limi
 	if err != nil {
 		return nil, err
 	}
+	slices.SortFunc(all, func(a, b *Deploy) int { return b.CreatedAt.Compare(a.CreatedAt) })
 	return all[:min(len(all), limit)], nil
 }
 

@@ -29,6 +29,9 @@ The limit is long because a healthy command can be slow there: a compose too old
 The record then says that what serves is unknown until the machine's next
 report.
 
+Known limit: before that moment a command has no limit at all. A healthy build may take any time, so a hung one ends only
+when someone cancels it; the deploy's log names the command it is waiting on, and one cancel is enough there.
+
 Rewriting the gateway's route to the new container was rejected: a tunnel's ingress lives in Cloudflare and changes in
 seconds, not milliseconds, through the server, and the routes and exposures would then name a container that is gone
 after the next deploy. Giving the new container the old name as a network alias from its start was rejected: Docker's

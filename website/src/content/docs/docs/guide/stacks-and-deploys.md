@@ -30,7 +30,7 @@ The containers table is read-only. To change a container, change the compose fil
 
 ## Deleting a stack
 
-**Delete stack**, under **Settings → Danger zone**, removes the stack, its hostnames' routes and its services from Nexul, and keeps its deploy history. A hostname you have since routed to something else at Cloudflare keeps that route and its DNS record. A deploy still under way is cancelled, and ends as failed in that history. The machine's runner also removes the stack's containers, once that deploy has stopped: it brings a compose project down, or removes a single container. If the runner is offline, it removes them when it next connects, even if the instance restarts first. Volumes, networks and the stack's checkout stay on the machine either way.
+**Delete stack**, under **Settings → Danger zone**, removes the stack, its hostnames' routes and its services from Nexul, and keeps its deploy history. A hostname you have since routed to something else at Cloudflare keeps that route and its DNS record. A deploy still under way is cancelled, and ends as failed in that history. The machine's runner also removes the stack's containers, once that deploy has stopped: it brings a compose project down, or removes a single container. If the runner is offline, it removes them when it next connects, even if the instance restarts first. A new stack with the same name on that machine waits with its first deploy until they are gone, which can take a few minutes when the runner is away, and its deploy log says so. Volumes, networks and the stack's checkout stay on the machine either way.
 
 A stack adopted by [importing what's already running](/docs/guide/runners/#importing-whats-already-running) is the exception. Its containers were started outside Nexul, so deleting the stack leaves them running, and the confirm says so. A branch deployment torn down from its base stack is removed like any other stack.
 
@@ -46,7 +46,7 @@ A stack adopted by [importing what's already running](/docs/guide/runners/#impor
 
 A deploy also starts on every push to a branch that matches one of the stack's branch deploy rules (see below).
 
-**Cancel deploy** stops a deploy while the old version is still up, and the deploy ends as failed, cancelled. Once the old version has gone down for the new one, a cancel comes too late: the deploy finishes, shows whether the new version came up, and its log says that the cancel came too late. Cancel a second time to end it anyway, for example when Docker hangs: the deploy ends as failed, and which version serves is unknown until the machine's next report. A deploy whose Docker command gives no answer for three hours at that point ends the same way by itself.
+**Cancel deploy** stops a deploy while the old version is still up, and the deploy ends as failed, cancelled. Until then a deploy has no time limit, since a healthy build may take any time, so one that hangs there ends only when you cancel it. Once the old version has gone down for the new one, a cancel comes too late: the deploy finishes, shows whether the new version came up, and its log says that the cancel came too late. Cancel a second time to end it anyway, for example when Docker hangs: the deploy ends as failed, and which version serves is unknown until the machine's next report. A deploy whose Docker command gives no answer for three hours at that point ends the same way by itself.
 
 ### Deploys without downtime
 

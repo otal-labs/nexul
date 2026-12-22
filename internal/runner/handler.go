@@ -106,6 +106,8 @@ type Handler struct {
 	preparing map[string]bool
 	// teardowns are the stack teardowns no runner has answered (teardown.go).
 	teardowns map[teardownKey]*heldTeardown
+	// deleting are the slugs whose stack's end is being handled.
+	deleting map[teardownKey]bool
 	// ended holds when each deploy that ended in the last endedFor was reported, so none is reported twice.
 	ended map[string]time.Time
 	// cancelled holds the deploys a cancel reached before the handler had them, so their request never runs.
@@ -220,6 +222,7 @@ func NewHandler(cfg HandlerConfig) *Handler {
 		ended:           map[string]time.Time{},
 		preparing:       map[string]bool{},
 		teardowns:       map[teardownKey]*heldTeardown{},
+		deleting:        map[teardownKey]bool{},
 		discoverWaiters: make(map[string]chan Frame),
 		logSubs:         make(map[string]logSub),
 		shellSubs:       make(map[string]shellSub),
@@ -723,7 +726,7 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 		h.prepareFailed(ctx, req, err)
 		return
 	}
-	if err := h.dropTeardown(ctx, c.machine, req.StackSlug); err != nil {
+	if err := h.dropReplaced(ctx, c.machine, req); err != nil {
 		h.prepareFailed(ctx, req, err)
 		return
 	}
@@ -793,6 +796,10 @@ func (h *Handler) buildFrame(ctx context.Context, req DeployRequestedEvent, env 
 			return Frame{}, err
 		}
 		frame.GitToken = token
+		// The token can take a minute, in which the stack may go and another one deploy under its name.
+		if _, err := h.resolveEnv(ctx, req); err != nil {
+			return Frame{}, err
+		}
 	}
 	frame.StackRoot = h.stackRootFor(ctx, req.Target)
 	return frame, nil
@@ -888,6 +895,7 @@ func (h *Handler) dispatchPending(ctx context.Context, c *runnerConn) {
 	for {
 		req, env, ok := h.nextFitting(ctx, c, tried)
 		if !ok {
+			h.sayHeld(ctx, c)
 			return
 		}
 		h.dispatchOne(ctx, c, req, env)
@@ -1488,13 +1496,14 @@ func (h *Handler) sendFrame(ctx context.Context, c *runnerConn, f Frame) error {
 
 // sendFrameIf is sendFrame for a frame that may be outdated by its turn to be written: it is dropped unless still holds.
 func (h *Handler) sendFrameIf(ctx context.Context, c *runnerConn, f Frame, still func() bool) (sent bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, h.cfg.WriteTimeout)
-	defer cancel()
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	if !still() {
 		return false, nil
 	}
+	// A context that ends during a write closes the runner's connection, and the caller's may be a browser's request.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.cfg.WriteTimeout)
+	defer cancel()
 	return true, wsjson.Write(ctx, c.ws, f)
 }
 

@@ -16,6 +16,31 @@ import (
 // stackTeardownTimeout bounds one teardown; `docker compose down` waits up to ten seconds per container to stop it.
 const stackTeardownTimeout = 2 * time.Minute
 
+// NameLookup says which stack has a name on a machine now, nil for none. The EnvLookup answers it where stacks are stored;
+// without one only a stack whose deploy is running is known.
+type NameLookup interface {
+	NameHolder(ctx context.Context, machine, slug string) (*NameHolder, error)
+}
+
+// NameHolder is the stack that has a name now, as far as its containers go.
+type NameHolder struct {
+	Strategy string
+	// LastDeploy is the id of its newest deploy, and Deployed is that one of its deploys has ended.
+	LastDeploy string
+	Deployed   bool
+	// Containers are the names of its containers on the machine.
+	Containers []string
+}
+
+// clearedBy reports whether a teardown of the deleted stack is not needed after n's deploy, or would remove n's own
+// containers: a deploy replaces what has its stack's name in Docker, which a compose project and a single container do
+// not share unless the compose file names a container so.
+func (e StackDeletedEvent) clearedBy(n *NameHolder) bool {
+	return sameKind(e.Strategy, n.Strategy) || slices.Contains(n.Containers, e.Slug)
+}
+
+func sameKind(a, b string) bool { return (a == "compose") == (b == "compose") }
+
 // handleStackDeleted is the service.deleted consumer: a deleted stack's deploy ends, and a managed stack's containers go
 // with it. An unmanaged stack's were started by someone else, so they stay.
 func (h *Handler) handleStackDeleted(ctx context.Context, ev eventbus.Event) error {
@@ -23,8 +48,23 @@ func (h *Handler) handleStackDeleted(ctx context.Context, ev eventbus.Event) err
 	if err := json.Unmarshal(ev.Payload, &e); err != nil {
 		return apperrs.Fatal(fmt.Errorf("parse %s: %w", TopicStackDeleted, err))
 	}
-	ran := h.cancelDeploysOf(ctx, e)
+	defer h.letGo(teardownKey{e.Machine, e.Slug})
+	ran, holder, err := h.cancelDeploysOf(ctx, e)
+	if err != nil {
+		return err
+	}
 	if !e.Managed || e.Machine == "" {
+		return nil
+	}
+	deploying := holder != nil
+	if !deploying {
+		holder, err = h.deployedUnder(ctx, e)
+	}
+	if err != nil {
+		return err
+	}
+	if holder != nil && e.clearedBy(holder) {
+		h.log.Info("stack teardown skipped: a new stack of that name has been deployed; if containers of the deleted one are left, deploy the new stack again, or delete it, to remove them", "machine", e.Machine, "slug", e.Slug)
 		return nil
 	}
 	f := Frame{Type: FrameStackTeardown, StackSlug: e.Slug, Strategy: e.Strategy}
@@ -32,34 +72,88 @@ func (h *Handler) handleStackDeleted(ctx context.Context, ev eventbus.Event) err
 		h.log.Warn("stack teardown skipped", "machine", e.Machine, "slug", e.Slug, "error", err)
 		return nil
 	}
+	if deploying && !ran.answersCancel {
+		// A runner that old would stop the new stack's deploy. It updates itself, and gets the teardown as it comes back.
+		h.log.Info("stack teardown waits until its runner connects again", "machine", e.Machine, "slug", e.Slug)
+		h.saveTeardown(ctx, e.Machine, f)
+		h.mu.Lock()
+		h.markUnsent(teardownKey{e.Machine, e.Slug})
+		h.mu.Unlock()
+		return nil
+	}
 	h.teardown(ctx, ran, e.Machine, f)
 	return nil
 }
 
 // cancelDeploysOf ends the deleted stack's deploys the handler holds, before its teardown goes out, and returns the
-// runner that was running one. A deploy under the same slug whose stack is still there belongs to a new stack.
-func (h *Handler) cancelDeploysOf(ctx context.Context, e StackDeletedEvent) *runnerConn {
+// runner that has one. A deploy under the same slug whose stack is still there belongs to a new stack: when a runner has it
+// already, that runner and the new stack are returned. No runner is given another one until letGo.
+func (h *Handler) cancelDeploysOf(ctx context.Context, e StackDeletedEvent) (ran *runnerConn, holder *NameHolder, err error) {
 	h.mu.Lock()
+	h.deleting[teardownKey{e.Machine, e.Slug}] = true
 	held := slices.Clone(h.pending)
+	on := make([]*runnerConn, len(held))
 	for _, c := range h.conns {
 		if job := c.jobSnapshot(); job != nil {
-			held = append(held, *job)
+			held, on = append(held, *job), append(on, c)
 		}
 	}
 	h.mu.Unlock()
-	var ran *runnerConn
-	for _, req := range held {
+	var ends []string
+	for i, req := range held {
 		if req.StackSlug != e.Slug || req.Target != e.Machine {
 			continue
 		}
-		if _, err := h.resolveEnv(ctx, req); h.cfg.Envs != nil && !errors.Is(err, apperrs.ErrNotFound) {
+		_, err := h.resolveEnv(ctx, req)
+		if h.cfg.Envs == nil || errors.Is(err, apperrs.ErrNotFound) {
+			ends = append(ends, req.ID)
 			continue
 		}
-		if c := h.cancel(ctx, req.ID); c != nil {
+		if on[i] == nil {
+			continue
+		}
+		if err != nil {
+			// Whose deploy it is decides whether a teardown may go out. Nothing is cancelled yet, so the event can come again.
+			return nil, nil, err
+		}
+		ran, holder = on[i], &NameHolder{Strategy: req.Strategy}
+	}
+	for _, id := range ends {
+		if c := h.cancel(ctx, id); c != nil {
 			ran = c
 		}
 	}
-	return ran
+	return ran, holder, nil
+}
+
+// deployedUnder is the new stack whose containers may have the deleted one's name, although no runner has a deploy of it
+// now: its event can be handled minutes late, and again after a restart. Nil when there is none.
+func (h *Handler) deployedUnder(ctx context.Context, e StackDeletedEvent) (*NameHolder, error) {
+	names, ok := h.cfg.Envs.(NameLookup)
+	if !ok {
+		return nil, nil
+	}
+	holder, err := names.NameHolder(ctx, e.Machine, e.Slug)
+	if err != nil {
+		return nil, fmt.Errorf("find who has the name %s on %s: %w", e.Slug, e.Machine, err)
+	}
+	if holder == nil {
+		return nil, nil
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !holder.Deployed && !h.justEnded(holder.LastDeploy) {
+		return nil, nil
+	}
+	return holder, nil
+}
+
+// letGo lets the slug be deployed again, as far as its teardown does.
+func (h *Handler) letGo(key teardownKey) {
+	h.mu.Lock()
+	delete(h.deleting, key)
+	h.mu.Unlock()
+	h.wakeIdle(key.machine)
 }
 
 // teardownHold is how long a slug stays with the runner tearing it down when no answer comes: the time that runner's
@@ -92,12 +186,41 @@ func (t *heldTeardown) with(now time.Time) string {
 	return t.conn.id
 }
 
-// holds reports whether the deploy must wait for another runner's teardown. Callers hold h.mu.
+// holds reports whether the deploy must wait for another runner's work on its name: a teardown, one about to go out, or the
+// deploy of a stack that had the name before. Callers hold h.mu.
 func (h *Handler) holds(c *runnerConn, req DeployRequestedEvent) bool {
-	return h.teardowns[teardownKey{c.machine, req.StackSlug}].heldFrom(c, h.cfg.Now())
+	key := teardownKey{c.machine, req.StackSlug}
+	return h.deleting[key] || h.teardowns[key].heldFrom(c, h.cfg.Now()) || h.nameInWork(key, req.ID)
 }
 
-// teardown sends f to ran, the runner that may still be stopping the stack's deploy, else to the one that has the slug's
+// nameInWork reports whether a runner on the machine deploys the slug for another deploy than id. A stack has one deploy at
+// a time, so that one is of a stack deleted since, whose end has not got here yet. Callers hold h.mu.
+func (h *Handler) nameInWork(key teardownKey, id string) bool {
+	for _, c := range h.conns {
+		if job := c.jobSnapshot(); key.slug != "" && c.machine == key.machine && job != nil && job.StackSlug == key.slug && job.ID != id {
+			return true
+		}
+	}
+	return false
+}
+
+// sayHeld writes in the log of each deploy that waits for another runner's teardown of its name what it waits for: its page
+// would say that it waits for a runner, and c is one.
+func (h *Handler) sayHeld(ctx context.Context, c *runnerConn) {
+	var held []DeployRequestedEvent
+	h.mu.Lock()
+	for _, req := range h.pending {
+		if !c.personal && req.Target == c.machine && h.teardowns[teardownKey{c.machine, req.StackSlug}].heldFrom(c, h.cfg.Now()) {
+			held = append(held, req)
+		}
+	}
+	h.mu.Unlock()
+	for _, req := range held {
+		h.sayWaiting(ctx, req, "Waiting until the containers of the deleted stack of this name are removed. This can take a few minutes when their runner is away.")
+	}
+}
+
+// teardown sends f to ran, the runner that may still be stopping the stack's deploy, or has a new stack's, else to the one that has the slug's
 // last teardown, else to a connected runner on machine. The store has it until it is answered, for the next that connects.
 func (h *Handler) teardown(ctx context.Context, ran *runnerConn, machine string, f Frame) {
 	h.saveTeardown(ctx, machine, f)
@@ -110,9 +233,8 @@ func (h *Handler) teardown(ctx context.Context, ran *runnerConn, machine string,
 	if c == nil {
 		c = h.machineConnLocked(machine)
 	}
-	if c == nil && h.teardowns[key] == nil {
-		// Never sent, so flushTeardowns need not take it for one a runner may still be at.
-		h.teardowns[key] = &heldTeardown{}
+	if c == nil {
+		h.markUnsent(key)
 	}
 	h.mu.Unlock()
 	if c == nil {
@@ -120,6 +242,14 @@ func (h *Handler) teardown(ctx context.Context, ran *runnerConn, machine string,
 		return
 	}
 	h.sendTeardown(ctx, c, f)
+}
+
+// markUnsent notes a kept teardown as never sent, so flushTeardowns does not take it for one a runner may still be at.
+// Callers hold h.mu.
+func (h *Handler) markUnsent(key teardownKey) {
+	if h.teardowns[key] == nil {
+		h.teardowns[key] = &heldTeardown{}
+	}
 }
 
 // sendTeardown gives c the teardown and holds the slug for c. The hold stays when the send fails: the frame may have
@@ -173,8 +303,7 @@ func (h *Handler) teardownAnswered(ctx context.Context, c *runnerConn, slug stri
 	h.wakeIdle(c.machine)
 }
 
-// dropTeardown forgets a kept teardown: it is done, or a deploy is about to reuse the slug, whose containers it would
-// remove when sent again.
+// dropTeardown forgets a kept teardown that is done.
 func (h *Handler) dropTeardown(ctx context.Context, machine, slug string) error {
 	if h.cfg.Teardowns == nil || machine == "" || slug == "" {
 		return nil
@@ -183,6 +312,22 @@ func (h *Handler) dropTeardown(ctx context.Context, machine, slug string) error 
 		return fmt.Errorf("drop the last teardown of %s: %w", slug, err)
 	}
 	return nil
+}
+
+// dropReplaced forgets a kept teardown whose containers the deploy about to start replaces: sent again, it would remove the
+// new ones. One of another kind of stack stays kept, for the runner that connects next.
+func (h *Handler) dropReplaced(ctx context.Context, machine string, req DeployRequestedEvent) error {
+	if h.cfg.Teardowns == nil || machine == "" || req.StackSlug == "" {
+		return nil
+	}
+	kept, err := h.cfg.Teardowns.List(ctx, machine)
+	if err != nil {
+		return fmt.Errorf("look for a teardown of %s: %w", req.StackSlug, err)
+	}
+	if !slices.ContainsFunc(kept, func(k KeptTeardown) bool { return k.Slug == req.StackSlug && sameKind(k.Strategy, req.Strategy) }) {
+		return nil
+	}
+	return h.dropTeardown(ctx, machine, req.StackSlug)
 }
 
 func (h *Handler) saveTeardown(ctx context.Context, machine string, f Frame) {
@@ -228,8 +373,11 @@ func (h *Handler) flushTeardowns(ctx context.Context, c *runnerConn) {
 // is force-removed. Volumes, networks and the checkout stay.
 func (e *ShellExecutor) Teardown(ctx context.Context, slug, strategy string, send func(Frame)) {
 	result := Frame{Type: FrameStackTeardownResult, StackSlug: slug, Status: BuildStatusSuccess}
-	e.dropFingerprints(slug)
-	if err := e.teardownStack(ctx, slug, strategy); err != nil {
+	err := e.teardownStack(ctx, slug, strategy)
+	if e.fingerprints != nil && !e.otherKindRuns(ctx, slug, strategy) {
+		e.dropFingerprints(slug)
+	}
+	if err != nil {
 		e.log.Warn("stack_teardown failed", "slug", slug, "error", err)
 		result.Status = BuildStatusFailed
 		result.Error = err.Error()
@@ -239,12 +387,20 @@ func (e *ShellExecutor) Teardown(ctx context.Context, slug, strategy string, sen
 
 // dropFingerprints removes a deleted stack's secret check record, whether or not its containers came down.
 func (e *ShellExecutor) dropFingerprints(slug string) {
-	if e.fingerprints == nil {
-		return
-	}
 	if err := e.fingerprints.remove(slug); err != nil {
 		e.log.Warn("secret check record not removed", "slug", slug, "error", err)
 	}
+}
+
+// otherKindRuns reports whether a new stack of the other kind has the torn down one's slug: the secret check record is kept by
+// slug, and is then the new stack's.
+func (e *ShellExecutor) otherKindRuns(ctx context.Context, slug, strategy string) bool {
+	if strategy == "compose" {
+		_, err := e.output(ctx, "docker", "inspect", "--format", "{{.Id}}", slug)
+		return err == nil
+	}
+	out, err := e.output(ctx, "docker", "ps", "-aq", "--filter", "label=com.docker.compose.project="+slug)
+	return err == nil && out != ""
 }
 
 func (e *ShellExecutor) teardownStack(ctx context.Context, slug, strategy string) error {
