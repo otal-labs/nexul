@@ -762,10 +762,10 @@ func (e *ShellExecutor) pull(ctx context.Context, image string, logs *logStream)
 	if err == nil {
 		return nil
 	}
-	digests, inspectErr := e.output(ctx, "docker", "image", "inspect", "--format", "{{len .RepoDigests}}", image)
-	if inspectErr != nil || digests != "0" {
+	if !e.builtHere(ctx, image) {
 		return err
 	}
+	logs.step(LogPhaseDeploy, "no registry gave "+image+"; it was built on this machine, and that copy starts")
 	return nil
 }
 
