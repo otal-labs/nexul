@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
@@ -54,20 +53,31 @@ func (r *TicketsRepo) PageReleases(ctx context.Context, projectID string, archiv
 	return out, int(total), nil
 }
 
-func (r *TicketsRepo) UpdateRelease(ctx context.Context, rel *tickets.Release, evts ...eventbus.OutboxEvent) error {
-	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
-		n, err := r.q.WithTx(tx).UpdateRelease(ctx, sqlcgen.UpdateReleaseParams{
-			Name: rel.Name, ReleasedOn: rel.Date, State: string(rel.State), NotesDocID: rel.NotesDocID, Archived: boolToInt(rel.Archived),
-			UpdatedAt: rel.UpdatedAt.Unix(), ID: rel.ID,
-		})
+func (r *TicketsRepo) UpdateRelease(ctx context.Context, id string, change tickets.ReleaseChange) (*tickets.Release, error) {
+	var rel *tickets.Release
+	err := r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
+		q := r.q.WithTx(tx)
+		row, err := q.GetRelease(ctx, id)
 		if err != nil {
-			return fmt.Errorf("update release %s: %w", rel.ID, classifyWriteErr(err))
+			return fmt.Errorf("get release %s: %w", id, notFoundIfNoRows(err))
 		}
-		if n == 0 {
-			return fmt.Errorf("update release %s: %w", rel.ID, apperrs.ErrNotFound)
+		rel = toRelease(row)
+		evts, err := change(rel)
+		if err != nil || len(evts) == 0 {
+			return err
+		}
+		if _, err := q.UpdateRelease(ctx, sqlcgen.UpdateReleaseParams{
+			Name: rel.Name, ReleasedOn: rel.Date, State: string(rel.State), NotesDocID: rel.NotesDocID, Archived: boolToInt(rel.Archived),
+			UpdatedAt: rel.UpdatedAt.Unix(), ID: id,
+		}); err != nil {
+			return classifyWriteErr(err)
 		}
 		return enqueueTicketsOutbox(ctx, tx, evts)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return rel, nil
 }
 
 func (r *TicketsRepo) TicketRelease(ctx context.Context, ticketID string) (string, error) {

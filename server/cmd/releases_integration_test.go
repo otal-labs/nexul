@@ -51,6 +51,38 @@ func TestReleases_RefusesWhatTheCallerMayNotDoAndWhatCannotJoin(t *testing.T) {
 	assert.Nil(t, in, "no refused call put the ticket in a release")
 }
 
+// draftingMeanwhile runs meanwhile once a release's doc is created, before the doc is linked to the release.
+type draftingMeanwhile struct {
+	tickets.NotesDocs
+	meanwhile func()
+}
+
+func (d draftingMeanwhile) CreateNotes(ctx context.Context, projectID, title, markdown string) (string, error) {
+	id, err := d.NotesDocs.CreateNotes(ctx, projectID, title, markdown)
+	d.meanwhile()
+	return id, err
+}
+
+// Drafting reads every ticket and writes a doc, so the release may be shipped and renamed before the doc is linked to it.
+func TestReleases_ShippedWhileItsNotesAreDrafted_StaysShipped(t *testing.T) {
+	parallel(t)
+	f, _ := subFixture(t)
+	svc := f.svc.ticketsSvc
+	rel, err := svc.CreateRelease(as(uOwner), pGeneral, "2.4", "")
+	require.NoError(t, err)
+	svc.SetReleases(f.store.Tickets, draftingMeanwhile{releaseDocs{docs: f.svc.docsSvc, stored: f.store.Docs, access: f.svc.accessSvc, projects: f.store.Projects, members: workspaceMembersStore{members: f.store.WorkspaceMembers}}, func() {
+		_, err := svc.UpdateRelease(as(uOwner), rel.ID, tickets.ReleasePatch{State: ptr(tickets.ReleaseShipped), Name: ptr("2.4.0")})
+		require.NoError(t, err)
+	}})
+
+	draft, err := svc.DraftNotes(as(uOwner), rel.ID)
+	require.NoError(t, err)
+	got, err := svc.GetRelease(as(uOwner), rel.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []any{tickets.ReleaseShipped, "2.4.0", draft.NotesDocID}, []any{got.State, got.Name, got.NotesDocID})
+	assert.Equal(t, got.State, draft.State, "the answer is the release as stored")
+}
+
 // TestReleases_EachReaderListsOnlyTheTicketsTheyMayOpen: a release spanning a project the reader cannot open shows
 // them their own subset, with a total that counts only it, while its writer sees every ticket and its pull requests.
 func TestReleases_EachReaderListsOnlyTheTicketsTheyMayOpen(t *testing.T) {

@@ -52,13 +52,17 @@ type ReleaseEntry struct {
 	PullRequests []PRLink `json:"pull_requests"`
 }
 
+// ReleaseChange changes a release as stored and returns its events, called inside the write; no events writes nothing.
+type ReleaseChange func(*Release) ([]eventbus.OutboxEvent, error)
+
 // ReleaseRepo persists releases and which release each ticket is in.
 type ReleaseRepo interface {
 	CreateRelease(ctx context.Context, r *Release, evts ...eventbus.OutboxEvent) error
 	GetRelease(ctx context.Context, id string) (*Release, error)
 	// PageReleases returns one window of a project's live or archived releases, newest first, and how many there are.
 	PageReleases(ctx context.Context, projectID string, archived bool, w paging.Window) ([]*Release, int, error)
-	UpdateRelease(ctx context.Context, r *Release, evts ...eventbus.OutboxEvent) error
+	// UpdateRelease applies change to the release as it is stored then, so two changes at once both land.
+	UpdateRelease(ctx context.Context, id string, change ReleaseChange) (*Release, error)
 	// TicketRelease is the id of the release a ticket is in, or "" for none.
 	TicketRelease(ctx context.Context, ticketID string) (string, error)
 	// SetTicketRelease puts a ticket in a release, out of any other, or out of every release when releaseID is "".
@@ -163,42 +167,48 @@ func (s *Service) CreateRelease(ctx context.Context, projectID, name, date strin
 // UpdateRelease renames, re-dates, ships or unships, archives or restores a release; it needs tickets:write in its
 // project, and marking it shipped also publishes release.shipped.
 func (s *Service) UpdateRelease(ctx context.Context, id string, p ReleasePatch) (*Release, error) {
-	r, err := s.release(ctx, id, permissions.TicketsWrite)
-	if err != nil {
+	if _, err := s.release(ctx, id, permissions.TicketsWrite); err != nil {
 		return nil, err
 	}
-	before := *r
+	r, err := s.releases.UpdateRelease(ctx, id, func(r *Release) ([]eventbus.OutboxEvent, error) {
+		before := *r
+		if err := p.apply(r); err != nil || *r == before {
+			return nil, err
+		}
+		r.UpdatedAt = s.now().UTC()
+		evts := []eventbus.OutboxEvent{releaseEvent(ctx, TopicReleaseUpdated, *r, "")}
+		if r.State == ReleaseShipped && before.State != ReleaseShipped {
+			evts = append(evts, releaseEvent(ctx, TopicReleaseShipped, *r, ""))
+		}
+		return evts, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("update release %s: %w", id, err)
+	}
+	return r, nil
+}
+
+func (p ReleasePatch) apply(r *Release) (err error) {
 	if p.Name != nil {
 		if r.Name, err = releaseName(*p.Name); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if p.Date != nil {
 		if r.Date, err = releaseDate(*p.Date); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if p.State != nil {
 		if *p.State != ReleasePlanned && *p.State != ReleaseShipped {
-			return nil, fmt.Errorf("%w: a release's state is planned or shipped", apperrs.ErrInvalid)
+			return fmt.Errorf("%w: a release's state is planned or shipped", apperrs.ErrInvalid)
 		}
 		r.State = *p.State
 	}
 	if p.Archived != nil {
 		r.Archived = *p.Archived
 	}
-	if *r == before {
-		return r, nil
-	}
-	r.UpdatedAt = s.now().UTC()
-	evts := []eventbus.OutboxEvent{releaseEvent(ctx, TopicReleaseUpdated, *r, "")}
-	if r.State == ReleaseShipped && before.State != ReleaseShipped {
-		evts = append(evts, releaseEvent(ctx, TopicReleaseShipped, *r, ""))
-	}
-	if err := s.releases.UpdateRelease(ctx, r, evts...); err != nil {
-		return nil, fmt.Errorf("update release %s: %w", id, err)
-	}
-	return r, nil
+	return nil
 }
 
 // TicketRelease returns the release a ticket is in, or nil when it is in none or the caller cannot read that release's
@@ -356,11 +366,17 @@ func (s *Service) DraftNotes(ctx context.Context, id string) (*Draft, error) {
 	if err := s.notes.WriteNotes(ctx, docID, title, NotesMarkdown(*r, entries, leftOut)); err != nil {
 		return nil, fmt.Errorf("list release %s into doc %s: %w", id, docID, err)
 	}
-	r.NotesDocID, r.UpdatedAt = docID, s.now().UTC()
-	if err := s.releases.UpdateRelease(ctx, r, releaseEvent(ctx, TopicReleaseUpdated, *r, "")); err != nil {
+	listed, err := s.releases.UpdateRelease(ctx, id, func(now *Release) ([]eventbus.OutboxEvent, error) {
+		if now.NotesDocID != r.NotesDocID {
+			return nil, fmt.Errorf("%w: release %q was listed in doc %s meanwhile; doc %s holds this list", apperrs.ErrConflict, now.Name, now.NotesDocID, docID)
+		}
+		now.NotesDocID, now.UpdatedAt = docID, s.now().UTC()
+		return []eventbus.OutboxEvent{releaseEvent(ctx, TopicReleaseUpdated, *now, "")}, nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("link the doc of release %s: %w", id, err)
 	}
-	return &Draft{Release: r, LeftOut: leftOut, Message: leftOutLine(leftOut)}, nil
+	return &Draft{Release: listed, LeftOut: leftOut, Message: leftOutLine(leftOut)}, nil
 }
 
 // openToDocReaders keeps the entries whose project every reader of docID may open, and counts the rest.

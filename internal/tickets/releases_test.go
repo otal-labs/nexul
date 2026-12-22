@@ -57,14 +57,19 @@ func (f *fakeReleases) PageReleases(_ context.Context, projectID string, archive
 	return out[min(w.Offset, len(out)):min(w.Offset+w.Limit, len(out))], len(out), nil
 }
 
-func (f *fakeReleases) UpdateRelease(_ context.Context, r *Release, evts ...eventbus.OutboxEvent) error {
-	if _, ok := f.releases[r.ID]; !ok {
-		return apperrs.ErrNotFound
+func (f *fakeReleases) UpdateRelease(ctx context.Context, id string, change ReleaseChange) (*Release, error) {
+	r, err := f.GetRelease(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	evts, err := change(r)
+	if err != nil || len(evts) == 0 {
+		return r, err
 	}
 	c := *r
-	f.releases[r.ID] = &c
+	f.releases[id] = &c
 	f.events = append(f.events, evts...)
-	return nil
+	return r, nil
 }
 
 func (f *fakeReleases) TicketRelease(_ context.Context, ticketID string) (string, error) {
@@ -91,11 +96,17 @@ type fakeNotes struct {
 	gone     bool
 	openErr  error
 	writeErr error
+	// meanwhile runs once a doc is created, as someone else's change to the release would.
+	meanwhile func()
 }
 
 func (f *fakeNotes) CreateNotes(_ context.Context, _, _, markdown string) (string, error) {
 	id := "doc-" + string(rune('a'+len(f.bodies)))
 	f.bodies[id] = markdown
+	if run := f.meanwhile; run != nil {
+		f.meanwhile = nil
+		run()
+	}
 	return id, nil
 }
 
@@ -206,6 +217,22 @@ func TestUpdateRelease_PatchesAndShipsOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, total)
 	assert.True(t, archived[0].Archived)
+}
+
+// Two people list one release at once: the doc that was linked first stays linked, and the other is told of both.
+func TestDraftNotes_TwoAtOnce_KeepsTheFirstDoc(t *testing.T) {
+	ctx := context.Background()
+	s, _, releases, notes := newReleaseService(t)
+	rel, err := s.CreateRelease(ctx, "p-1", "2.4", "")
+	require.NoError(t, err)
+	var first *Draft
+	notes.meanwhile = func() {
+		first, err = s.DraftNotes(ctx, rel.ID)
+		require.NoError(t, err)
+	}
+	_, err = s.DraftNotes(ctx, rel.ID)
+	require.ErrorIs(t, err, apperrs.ErrConflict)
+	assert.Equal(t, first.NotesDocID, releases.releases[rel.ID].NotesDocID)
 }
 
 func TestSetRelease_RefusesWhatCannotJoinAndMovesBetweenReleases(t *testing.T) {
