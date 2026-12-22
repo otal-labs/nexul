@@ -104,7 +104,7 @@ func (c *Client) replaceWith(frame *Frame, newExe, exe string) error {
 	defer c.mu.Unlock()
 	c.shellMu.Lock()
 	defer c.shellMu.Unlock()
-	if c.jobRunning() || len(c.shells) > 0 {
+	if c.jobRunning() || c.shellsRunningLocked() {
 		c.log.Info("update deferred until the running work ends", "runner", c.cfg.Name, "version", frame.Version)
 		return nil
 	}

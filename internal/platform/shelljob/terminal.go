@@ -28,6 +28,8 @@ const (
 	TerminalsAtOnce = 4
 	// AttachWindow is how long an opened terminal waits for the socket of the person who opened it.
 	AttachWindow = 30 * time.Second
+	// TerminalIdle is how long a terminal inside a container stays open with nobody typing (ADR 0480).
+	TerminalIdle = 30 * time.Minute
 	// MaxTerminalSide bounds a terminal's columns and rows.
 	MaxTerminalSide = 1000
 )
@@ -222,6 +224,8 @@ func (t *Terminals) relay(ctx, request context.Context, term *terminal, viewer T
 			}
 		}
 	})
+	viewer, unwatch := t.closeWhenIdle(term.job, viewer)
+	defer unwatch()
 	for {
 		typ, p, err := viewer.Read(ctx)
 		if err != nil {
@@ -246,6 +250,33 @@ func (t *Terminals) relay(ctx, request context.Context, term *terminal, viewer T
 		why = "access revoked"
 	}
 	t.finish(term.job, terminalEnd(exit, why, viewerEnd), &out, true)
+}
+
+// closeWhenIdle closes job's terminal, when it is one inside a container, once viewer typed nothing for TerminalIdle. The
+// relay reads the viewer it returns, and calls the function once it is over.
+func (t *Terminals) closeWhenIdle(job Job, viewer TerminalStream) (TerminalStream, func()) {
+	if job.Container == "" {
+		return viewer, func() {}
+	}
+	timer := time.AfterFunc(TerminalIdle, func() {
+		defer logging.Recover(nil, "terminal idle timer")
+		t.Cancel(job.ID, fmt.Sprintf("nobody typed for %d minutes", int(TerminalIdle.Minutes())))
+	})
+	return typedStream{viewer, timer}, func() { timer.Stop() }
+}
+
+// typedStream starts idle over with each key its viewer types; a new size is no key.
+type typedStream struct {
+	TerminalStream
+	idle *time.Timer
+}
+
+func (s typedStream) Read(ctx context.Context) (websocket.MessageType, []byte, error) {
+	typ, p, err := s.TerminalStream.Read(ctx)
+	if err == nil && typ == websocket.MessageBinary {
+		s.idle.Reset(TerminalIdle)
+	}
+	return typ, p, err
 }
 
 // resize re-encodes a viewer's size message, or drops one that is not a valid size.

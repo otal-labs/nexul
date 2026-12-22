@@ -379,6 +379,7 @@
   "POST /api/stacks/{id}/episodes/{episode_id}/retrospective": ["stacks:read","docs:write"],
   "POST /api/stacks/{id}/jobs": ["stacks:write","deploys:write"],
   "POST /api/stacks/{id}/rollback": ["deploys:write"],
+  "POST /api/stacks/{id}/services/{name}/terminals": ["stacks:read","machines:shell"],
   "POST /api/stacks/{id}/wake": ["stacks:write"],
   "POST /api/statuses": ["projects:write"],
   "POST /api/statuses/reorder": ["projects:write"],

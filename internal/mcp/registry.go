@@ -204,7 +204,7 @@ func registryTools(opts RegistryOptions) []mcptool.Tool {
 		crashintake.MCPTools(opts.Errors),
 		imports.MCPTools(opts.Imports),
 		calendar.MCPTools(opts.Calendar),
-		composite.CommandTools(opts.Pairing, opts.Runner),
+		composite.CommandTools(opts.Pairing, opts.Runner, opts.Deploy),
 		pairing.MCPTools(opts.Pairing),
 		plays.MCPTools(opts.Plays),
 		plays.RunMCPTools(opts.PlayRuns),

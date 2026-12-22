@@ -98,6 +98,7 @@ type Service struct {
 	adopter     GatewayAdopter
 	gatewayJoin GatewayJoin
 	logs        LogSource
+	shells      ContainerShells
 	gate        Gate
 	stackMoved  func()
 	// stackReaders is who can read a stack; see SetStackReaders.

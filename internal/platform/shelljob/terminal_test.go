@@ -318,3 +318,39 @@ func TestTail_KeepsTheLastMaxOutputBytes(t *testing.T) {
 	assert.Len(t, out.b, MaxOutput)
 	assert.Equal(t, "abc", string(out.b[len(out.b)-3:]))
 }
+
+// TestTerminalRelay_InAContainer_ClosesOnceNobodyTypes: what the shell prints does not count, and a terminal on a machine
+// or a computer has no such limit.
+func TestTerminalRelay_InAContainer_ClosesOnceNobodyTypes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newTerminalFixture()
+		f.open(t, "host", "c1")
+		_, err := f.t.Open(t.Context(), Job{ID: "inside", ComputerID: "c1", RequesterID: "alice", Container: "shop-web-1"}, TerminalSize{Cols: 80, Rows: 24},
+			func(context.Context, Job, TerminalSize) (TerminalStream, error) {
+				server, runner := newPipe()
+				f.runners["inside"] = runner
+				return server, nil
+			})
+		require.NoError(t, err)
+		onHost, hostDone := f.attach("host", "alice")
+		inside, done := f.attach("inside", "alice")
+		time.Sleep(TerminalIdle - time.Minute)
+		require.NoError(t, inside.Write(t.Context(), websocket.MessageBinary, []byte("l")))
+		_, _, err = f.runners["inside"].Read(t.Context())
+		require.NoError(t, err)
+
+		time.Sleep(TerminalIdle - time.Minute)
+		require.NoError(t, f.runners["inside"].Write(t.Context(), websocket.MessageBinary, []byte("still printing")))
+		_, _, err = inside.Read(t.Context())
+		require.NoError(t, err)
+		assert.True(t, f.t.Live("inside"), "a key started the time over")
+		time.Sleep(2 * time.Minute)
+
+		require.NoError(t, <-done)
+		assert.Equal(t, "nobody typed for 30 minutes", f.store.job("inside").Error)
+		assert.True(t, f.runners["inside"].isClosed())
+		assert.True(t, f.t.Live("host"))
+		onHost.Close()
+		require.NoError(t, <-hostDone)
+	})
+}

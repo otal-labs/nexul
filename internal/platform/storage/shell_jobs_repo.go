@@ -25,7 +25,7 @@ func (r *ShellJobsRepo) InsertShellJob(ctx context.Context, job shelljob.Job, ev
 			ID: job.ID, ComputerID: job.ComputerID, OwnerID: job.OwnerID, RunnerID: job.RunnerID, MachineID: job.MachineID,
 			RequesterID: job.RequesterID, Adapter: job.Adapter,
 			Shell: job.Shell, Command: job.Command, Cwd: job.Cwd, TimeoutSeconds: int64(job.TimeoutSeconds), Status: job.Status,
-			CreatedAt: job.CreatedAt.Unix(),
+			CreatedAt: job.CreatedAt.Unix(), StackID: job.StackID, StackName: job.StackName, Container: job.Container,
 		})
 		if err != nil {
 			return fmt.Errorf("insert command %s: %w", job.ID, classifyWriteErr(err))
@@ -153,7 +153,7 @@ func (r *PairingRepo) SetComputerShell(ctx context.Context, userID, computerID s
 func toShellJob(row sqlcgen.RunnerShellJob) shelljob.Job {
 	job := shelljob.Job{
 		ID: row.ID, ComputerID: row.ComputerID, OwnerID: row.OwnerID, RunnerID: row.RunnerID, MachineID: row.MachineID,
-		RequesterID: row.RequesterID, Adapter: row.Adapter,
+		RequesterID: row.RequesterID, Adapter: row.Adapter, StackID: row.StackID, StackName: row.StackName, Container: row.Container,
 		Shell: row.Shell, Command: row.Command, Cwd: row.Cwd, TimeoutSeconds: int(row.TimeoutSeconds), Status: row.Status,
 		Error: row.Error, Output: row.Output, OutputTruncated: row.OutputTruncated != 0, OutputPurged: row.OutputPurged != 0,
 		CreatedAt: time.Unix(row.CreatedAt, 0).UTC(), StartedAt: unixPtrFromNull(row.StartedAt), EndedAt: unixPtrFromNull(row.EndedAt),

@@ -1,6 +1,8 @@
 import { MoonIcon, ScrollTextIcon, XCircle } from "lucide-react";
 import { Link } from "react-router";
 
+import { machineAnswer } from "@nexul/client-core/actionState";
+import { ContainerStatus } from "@nexul/client-core/deployStates";
 import type { ServiceOutage } from "@nexul/client-core/episode";
 
 import { NoFillBadge } from "@/components/ui/badge";
@@ -9,14 +11,19 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { MonoRef } from "@/components/MonoRef";
 import { OverflowCount } from "@/components/OverflowCount";
 import { ContainerStatusBadge } from "@/components/stack/ContainerStatusBadge";
+import { ContainerTerminalButton } from "@/components/stack/ContainerTerminalButton";
 import { ServiceOutageLine } from "@/components/stack/ServiceOutageLine";
 import { useAreaAccess } from "@/hooks/AccessHooks";
 import { useWorkspacePath } from "@/hooks/useWorkspacePath";
+import { cn } from "@/lib/utils";
+import type { Machine } from "@/models/Runner";
 import { parseContainerPort, type Container, type ContainerPort } from "@/models/Stack";
 import { imageShortName } from "@/utils/ImageRefUtility";
 
 interface ServiceRowProps {
   container: Container;
+  // The machine it runs on, for a viewer who can see it.
+  machine: Machine | undefined;
   hostnames: string[];
   outage?: ServiceOutage | undefined;
   // Its stack is a sleeping branch copy, so the runner's last word on it is out of date.
@@ -75,9 +82,11 @@ const LogsButton = ({ container }: { container: Container }) => {
   );
 };
 
-// One line per service: name and status, the image, how it is reached, and its logs; an open outage adds why under it.
-export const ServiceRow = ({ container, hostnames, outage, asleep, deployNote }: ServiceRowProps) => {
+// One line per service: name and status, the image, how it is reached, and its terminal and logs; an open outage adds why under it.
+export const ServiceRow = ({ container, machine, hostnames, outage, asleep, deployNote }: ServiceRowProps) => {
   const canReadLogs = useAreaAccess()?.("stackLogs") ?? false;
+  const opensShells = !!machine && machineAnswer(machine, "machines:shell").allowed;
+  const up = !asleep && !!container.container_name && (container.status === ContainerStatus.Running || container.status === ContainerStatus.Healthy);
   const image = imageOf(container);
   const ports = (container.ports ?? []).map(parseContainerPort).filter((p): p is ContainerPort => p != null);
   const addresses = [...hostnames, ...ports.map((port) => portText(container.name, port))];
@@ -96,7 +105,7 @@ export const ServiceRow = ({ container, hostnames, outage, asleep, deployNote }:
   );
   return (
     <li className="py-2.5">
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_6rem_1.75rem] items-center gap-x-6 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)_6rem_1.75rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_6rem_auto] items-center gap-x-6 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)_6rem_auto]">
         {name}
         <span className="min-w-0">{imageText}</span>
         <span className="hidden min-w-0 @3xl:block">
@@ -116,7 +125,11 @@ export const ServiceRow = ({ container, hostnames, outage, asleep, deployNote }:
           )}
           {!outage && !asleep && <ContainerStatusBadge status={container.status} />}
         </span>
-        {canReadLogs && <LogsButton container={container} />}
+        {/* As wide on every row, so a stopped service keeps the columns in line. */}
+        <span className={cn("flex min-w-7 justify-end gap-1", opensShells && canReadLogs && "min-w-15")}>
+          {machine && opensShells && up && <ContainerTerminalButton container={container} machine={machine} />}
+          {canReadLogs && <LogsButton container={container} />}
+        </span>
       </div>
       {outage && (
         <div className="mt-1">

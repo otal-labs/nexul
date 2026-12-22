@@ -21,6 +21,8 @@ const (
 	MaxContainerRuns = 20
 	// ContainerRunLines is how many of a command's last output lines the runner sends back.
 	ContainerRunLines = 200
+	// containerCommandLines is ContainerRunLines for a command a person or an agent runs and reads back at once.
+	containerCommandLines = 2000
 	// containerKillTimeout is how long stopping a command inside its container may take.
 	containerKillTimeout = 10 * time.Second
 	// lastWithoutContainerRun is the newest release whose runner does not answer container_run.
@@ -37,6 +39,10 @@ const containerRunScript = `echo "$$"; exec sh -c "$0"`
 // the runner waits for so that nothing is left behind in the container.
 func (c *Client) startContainerRun(ctx context.Context, conn *websocket.Conn, f Frame) {
 	send := func(fr Frame) { c.sendFrame(ctx, conn, fr) }
+	if off := c.shellOff(); f.Switched && off != "" {
+		send(Frame{Type: FrameShellResult, ID: f.ID, Status: ShellStatusRefused, Error: off})
+		return
+	}
 	jobCtx, cancel := context.WithCancel(ctx)
 	c.shellMu.Lock()
 	if len(c.containerRuns) >= MaxContainerRuns {
@@ -65,18 +71,27 @@ func (e *ShellExecutor) RunInContainer(ctx context.Context, f Frame, send func(F
 		result.Error = fmt.Sprintf("the container %s was not found", f.Container)
 		return result
 	}
+	// By its id from here on: a deploy can give the name to a new container while the command runs or is stopped.
+	container, err := e.output(ctx, "docker", "inspect", "--format", "{{.Id}}", f.Container)
+	if err != nil {
+		result.Error = fmt.Sprintf("the container %s was not found", f.Container)
+		return result
+	}
 	timeout := time.Duration(f.TimeoutSeconds) * time.Second
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	out := &runTail{mask: mask}
+	out := &runTail{mask: mask, keep: ContainerRunLines}
+	if f.Switched {
+		out.keep = containerCommandLines
+	}
 	stdout := &lineSplitter{emit: out.stdout}
 	stderr := &lineSplitter{emit: func(line string) { out.add(LogStreamStderr, line) }}
-	err = e.streams(runCtx, stdout, stderr, "docker", "exec", f.Container, "sh", "-c", containerRunScript, f.Script)
+	err = e.streams(runCtx, stdout, stderr, "docker", "exec", container, "sh", "-c", containerRunScript, f.Script)
 	stdout.flush()
 	stderr.flush()
 	pid, lines := out.end()
 	if runCtx.Err() != nil {
-		e.killInContainer(ctx, f.Container, pid)
+		e.killInContainer(ctx, container, pid)
 	}
 	batch := &containerLogStream{id: f.ID, send: send, frame: FrameShellOutput}
 	for _, line := range lines {
@@ -124,9 +139,10 @@ func (e *ShellExecutor) killInContainer(ctx context.Context, container string, p
 	}
 }
 
-// runTail keeps a command's process id, its first line, and then its last ContainerRunLines lines.
+// runTail keeps a command's process id, its first line, and then its last keep lines.
 type runTail struct {
 	mask *strings.Replacer
+	keep int
 
 	mu      sync.Mutex
 	started bool
@@ -156,7 +172,7 @@ func (t *runTail) add(stream, line string) {
 	l := ContainerLogLine{TS: time.Now().UTC().Format(time.RFC3339Nano), Stream: stream, Line: t.mask.Replace(line)}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if len(t.lines) == ContainerRunLines {
+	if len(t.lines) == t.keep {
 		t.lines = t.lines[1:]
 	}
 	t.lines = append(t.lines, l)

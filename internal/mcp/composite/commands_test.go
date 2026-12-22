@@ -54,10 +54,16 @@ func (f fakeMachineCommands) WaitShellJob(context.Context, string) (*shelljob.Jo
 	return f.ended()
 }
 
+type fakeStackCommands struct{ *fakeCommands }
+
+func (f fakeStackCommands) RunCommand(_ context.Context, stackID, service string, in shelljob.Input) (*shelljob.Job, error) {
+	return f.run("stack "+stackID+" service "+service, in)
+}
+
 func callCommandRun(t *testing.T, f *fakeCommands, args string) (commandResult, error) {
 	t.Helper()
 	ctx := identity.WithActor(t.Context(), identity.Actor{ID: "alice"})
-	got, err := CommandTools(fakeComputerCommands{f}, fakeMachineCommands{f})[0].Call(ctx, json.RawMessage(args))
+	got, err := CommandTools(fakeComputerCommands{f}, fakeMachineCommands{f}, fakeStackCommands{f})[0].Call(ctx, json.RawMessage(args))
 	if err != nil {
 		return commandResult{}, err
 	}
@@ -70,6 +76,8 @@ func TestCommandRun_RefusesWhatItCannotRunOrWaitFor(t *testing.T) {
 	}{
 		{"neither target", `{"command":"id"}`},
 		{"both targets", `{"computer_id":"c-1","runner_id":"r-1","command":"id"}`},
+		{"a runner and a stack", `{"runner_id":"r-1","stack_id":"st-1","service":"web","command":"id"}`},
+		{"a stack without its service", `{"stack_id":"st-1","command":"id"}`},
 		{"over five minutes", `{"computer_id":"c-1","command":"sleep 600","timeout_seconds":301}`},
 	}
 	for _, tt := range tests {
@@ -96,5 +104,7 @@ func TestCommandRun_RunsWhereItIsToldAndReturnsTheEndOfTheOutput(t *testing.T) {
 
 	_, err = callCommandRun(t, f, `{"computer_id":"c-1","command":"ls"}`)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"runner r-1: make test via mcp", "alice on computer c-1: ls via mcp"}, f.ran)
+	_, err = callCommandRun(t, f, `{"stack_id":"st-1","service":"web","command":"env"}`)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"runner r-1: make test via mcp", "alice on computer c-1: ls via mcp", "stack st-1 service web: env via mcp"}, f.ran)
 }

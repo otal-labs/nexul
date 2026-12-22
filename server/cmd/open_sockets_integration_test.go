@@ -197,7 +197,7 @@ func connectShellRunner(t *testing.T, c socketCast) (runnerID, machineID string)
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &enrolled))
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	edge := runner.NewClient(runner.ClientConfig{URL: c.url + "/ws/runner", StreamURL: c.url + "/api/runners/streams", Credential: enrolled.Credential, Name: "edge",
-		Version: "v0.3.102-beta", Logger: logger, Executor: runner.NewShellExecutor(nil, runner.ExecutorConfig{}, logger), ShellEnabled: true})
+		Version: "v0.3.125-beta", Logger: logger, Executor: runner.NewShellExecutor(nil, runner.ExecutorConfig{}, logger), ShellEnabled: true})
 	ctx, stop := context.WithCancel(context.Background())
 	stopped := make(chan error, 1)
 	go func() { stopped <- edge.Run(ctx) }()

@@ -302,7 +302,9 @@ _Avoid_: remote shell, terminal, exec, SSH
 A live shell on a paired computer or a machine's runner, opened from Nexul in a dialog: the runner's default shell on a
 pseudo-terminal, carried over a stream of its own, taking keys until the shell exits or the dialog closes, which ends it.
 The same switches and access as a command there; recorded beside the commands with who opened it, how it ended and what
-it printed, never what was typed (ADR 0212). Agents run commands, not terminals.
+it printed, never what was typed (ADR 0212). Agents run commands, not terminals. One opens inside a stack's container too,
+from the stack page, by the machine's switches and access and only for someone who may open the stack; there it closes after
+30 minutes without typing (ADR 0480).
 _Avoid_: console, SSH session, remote desktop
 
 **Computer activity**:

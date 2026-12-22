@@ -84,7 +84,7 @@ func (q *Queries) FinishShellJob(ctx context.Context, arg FinishShellJobParams) 
 }
 
 const getShellJob = `-- name: GetShellJob :one
-SELECT id, computer_id, owner_id, requester_id, adapter, shell, command, cwd, timeout_seconds, status, exit_code, error, output, output_truncated, output_purged, created_at, started_at, ended_at, runner_id, machine_id FROM runner_shell_jobs WHERE id = ?
+SELECT id, computer_id, owner_id, requester_id, adapter, shell, command, cwd, timeout_seconds, status, exit_code, error, output, output_truncated, output_purged, created_at, started_at, ended_at, runner_id, machine_id, stack_id, stack_name, container FROM runner_shell_jobs WHERE id = ?
 `
 
 func (q *Queries) GetShellJob(ctx context.Context, id string) (RunnerShellJob, error) {
@@ -111,13 +111,16 @@ func (q *Queries) GetShellJob(ctx context.Context, id string) (RunnerShellJob, e
 		&i.EndedAt,
 		&i.RunnerID,
 		&i.MachineID,
+		&i.StackID,
+		&i.StackName,
+		&i.Container,
 	)
 	return i, err
 }
 
 const insertShellJob = `-- name: InsertShellJob :exec
-INSERT INTO runner_shell_jobs (id, computer_id, owner_id, runner_id, machine_id, requester_id, adapter, shell, command, cwd, timeout_seconds, status, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO runner_shell_jobs (id, computer_id, owner_id, runner_id, machine_id, requester_id, adapter, shell, command, cwd, timeout_seconds, status, created_at, stack_id, stack_name, container)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertShellJobParams struct {
@@ -134,6 +137,9 @@ type InsertShellJobParams struct {
 	TimeoutSeconds int64
 	Status         string
 	CreatedAt      int64
+	StackID        string
+	StackName      string
+	Container      string
 }
 
 func (q *Queries) InsertShellJob(ctx context.Context, arg InsertShellJobParams) error {
@@ -151,12 +157,15 @@ func (q *Queries) InsertShellJob(ctx context.Context, arg InsertShellJobParams) 
 		arg.TimeoutSeconds,
 		arg.Status,
 		arg.CreatedAt,
+		arg.StackID,
+		arg.StackName,
+		arg.Container,
 	)
 	return err
 }
 
 const listMachineShellJobs = `-- name: ListMachineShellJobs :many
-SELECT j.id, j.computer_id, j.owner_id, j.requester_id, j.adapter, j.shell, j.command, j.cwd, j.timeout_seconds, j.status, j.exit_code, j.error, j.output, j.output_truncated, j.output_purged, j.created_at, j.started_at, j.ended_at, j.runner_id, j.machine_id, COALESCE(NULLIF(u.name, ''), u.login, '') AS requester_name, COALESCE(r.name, '') AS runner_name
+SELECT j.id, j.computer_id, j.owner_id, j.requester_id, j.adapter, j.shell, j.command, j.cwd, j.timeout_seconds, j.status, j.exit_code, j.error, j.output, j.output_truncated, j.output_purged, j.created_at, j.started_at, j.ended_at, j.runner_id, j.machine_id, j.stack_id, j.stack_name, j.container, COALESCE(NULLIF(u.name, ''), u.login, '') AS requester_name, COALESCE(r.name, '') AS runner_name
 FROM runner_shell_jobs j LEFT JOIN users u ON u.id = j.requester_id LEFT JOIN runners r ON r.id = j.runner_id
 WHERE j.machine_id = ?1
 ORDER BY j.created_at DESC, j.id DESC LIMIT ?3 OFFSET ?2
@@ -205,6 +214,9 @@ func (q *Queries) ListMachineShellJobs(ctx context.Context, arg ListMachineShell
 			&i.RunnerShellJob.EndedAt,
 			&i.RunnerShellJob.RunnerID,
 			&i.RunnerShellJob.MachineID,
+			&i.RunnerShellJob.StackID,
+			&i.RunnerShellJob.StackName,
+			&i.RunnerShellJob.Container,
 			&i.RequesterName,
 			&i.RunnerName,
 		); err != nil {
@@ -222,7 +234,7 @@ func (q *Queries) ListMachineShellJobs(ctx context.Context, arg ListMachineShell
 }
 
 const listShellJobs = `-- name: ListShellJobs :many
-SELECT j.id, j.computer_id, j.owner_id, j.requester_id, j.adapter, j.shell, j.command, j.cwd, j.timeout_seconds, j.status, j.exit_code, j.error, j.output, j.output_truncated, j.output_purged, j.created_at, j.started_at, j.ended_at, j.runner_id, j.machine_id, COALESCE(NULLIF(u.name, ''), u.login, '') AS requester_name
+SELECT j.id, j.computer_id, j.owner_id, j.requester_id, j.adapter, j.shell, j.command, j.cwd, j.timeout_seconds, j.status, j.exit_code, j.error, j.output, j.output_truncated, j.output_purged, j.created_at, j.started_at, j.ended_at, j.runner_id, j.machine_id, j.stack_id, j.stack_name, j.container, COALESCE(NULLIF(u.name, ''), u.login, '') AS requester_name
 FROM runner_shell_jobs j LEFT JOIN users u ON u.id = j.requester_id
 WHERE j.computer_id = ?1 AND (?2 = '' OR j.requester_id = ?2)
 ORDER BY j.created_at DESC, j.id DESC LIMIT ?4 OFFSET ?3
@@ -276,6 +288,9 @@ func (q *Queries) ListShellJobs(ctx context.Context, arg ListShellJobsParams) ([
 			&i.RunnerShellJob.EndedAt,
 			&i.RunnerShellJob.RunnerID,
 			&i.RunnerShellJob.MachineID,
+			&i.RunnerShellJob.StackID,
+			&i.RunnerShellJob.StackName,
+			&i.RunnerShellJob.Container,
 			&i.RequesterName,
 		); err != nil {
 			return nil, err

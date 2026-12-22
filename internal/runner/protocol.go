@@ -127,6 +127,9 @@ const (
 	// FrameTerminalOpen (server -> runner) opens a terminal: the runner starts its default shell on a pseudo-terminal and opens
 	// stream id to carry it (ADR 0212), or answers harness_dial_refused.
 	FrameTerminalOpen FrameType = "terminal_open"
+	// FrameContainerTerminal (server -> runner) is terminal_open for a shell inside container on a machine's runner (ADR 0480).
+	// It is a frame of its own, since an older runner would skip the container on a terminal_open and open its machine's shell.
+	FrameContainerTerminal FrameType = "container_terminal"
 )
 
 // Build and deploy statuses carried by result frames.
@@ -298,7 +301,9 @@ type Frame struct {
 	Script         string `json:"script,omitempty"`
 	Cwd            string `json:"cwd,omitempty"`
 	TimeoutSeconds int    `json:"timeout,omitempty"`
-	// Cols and Rows carry a terminal_open's size.
+	// Switched on a container_run is that a person asked for it, so the runner's own commands switch must be on (ADR 0480).
+	Switched bool `json:"switched,omitempty"`
+	// Cols and Rows carry a terminal_open's or a container_terminal's size.
 	Cols int `json:"cols,omitempty"`
 	Rows int `json:"rows,omitempty"`
 }
@@ -447,6 +452,7 @@ var frameValidators = map[FrameType]func(*Frame) error{
 	FrameShellOutput:         (*Frame).validateLogsChunk,
 	FrameShellResult:         (*Frame).validateShellResult,
 	FrameTerminalOpen:        (*Frame).validateTerminalOpen,
+	FrameContainerTerminal:   (*Frame).validateContainerTerminal,
 }
 
 // ErrUnknownFrame marks a frame type this build does not know: a newer peer's, to skip rather than end the connection over.
@@ -846,6 +852,13 @@ func (f *Frame) validateShellResult() error {
 		return fmt.Errorf("%w: shell_result requires id and a status", apperrs.ErrInvalid)
 	}
 	return nil
+}
+
+func (f *Frame) validateContainerTerminal() error {
+	if f.Container == "" || strings.HasPrefix(f.Container, "-") {
+		return fmt.Errorf("%w: container_terminal requires a container", apperrs.ErrInvalid)
+	}
+	return f.validateTerminalOpen()
 }
 
 func (f *Frame) validateTerminalOpen() error {

@@ -33,6 +33,10 @@ type MachineShells interface {
 	RunMachineShell(ctx context.Context, runnerID string, run ShellRun, sink ShellSink) error
 	CancelShell(ctx context.Context, jobID string) error
 	OpenMachineTerminal(ctx context.Context, runnerID, id string, size shelljob.TerminalSize) (shelljob.TerminalStream, error)
+	// ContainerRunner names the runner on a machine that takes what runs in its containers, "" when none is connected.
+	ContainerRunner(machine string) string
+	RunContainerShell(ctx context.Context, runnerID, container string, run ShellRun, sink ShellSink) error
+	OpenContainerTerminal(ctx context.Context, runnerID, id, container string, size shelljob.TerminalSize) (shelljob.TerminalStream, error)
 }
 
 // WithShells wires commands on machines' runners (ADR 0209); unset, none run.
@@ -246,10 +250,10 @@ func (s *Service) stopRefusedShells(ctx context.Context) error {
 	if s.shellQueue == nil {
 		return nil
 	}
-	type hold struct{ requester, machine string }
+	type hold struct{ requester, machine, stack string }
 	ran := map[hold][]string{}
 	note := func(job shelljob.Job) bool {
-		h := hold{job.RequesterID, job.MachineID}
+		h := hold{job.RequesterID, job.MachineID, job.StackID}
 		ran[h] = append(ran[h], job.ID)
 		return false
 	}
@@ -257,7 +261,7 @@ func (s *Service) stopRefusedShells(ctx context.Context) error {
 	s.terminals.Matching(note)
 	var unread error
 	for h, jobs := range ran {
-		why, err := s.shellRefusal(ctx, h.requester, h.machine)
+		why, err := s.shellRefusal(ctx, h.requester, h.machine, h.stack)
 		if err != nil {
 			unread = err
 			continue
@@ -274,7 +278,11 @@ func (s *Service) stopRefusedShells(ctx context.Context) error {
 type machineRunners struct{ s *Service }
 
 func (r machineRunners) Start(ctx context.Context, job shelljob.Job, run shelljob.Run, sink shelljob.Sink) error {
-	return r.s.shells.RunMachineShell(ctx, job.RunnerID, ShellRun{ID: run.ID, Shell: run.Shell, Script: run.Command, Cwd: run.Cwd, Timeout: run.Timeout}, JobSink(sink))
+	what := ShellRun{ID: run.ID, Shell: run.Shell, Script: run.Command, Cwd: run.Cwd, Timeout: run.Timeout}
+	if job.Container != "" {
+		return r.s.shells.RunContainerShell(ctx, job.RunnerID, job.Container, what, JobSink(sink))
+	}
+	return r.s.shells.RunMachineShell(ctx, job.RunnerID, what, JobSink(sink))
 }
 
 func (r machineRunners) Cancel(ctx context.Context, jobID string) error {
@@ -284,7 +292,7 @@ func (r machineRunners) Cancel(ctx context.Context, jobID string) error {
 // StillAllowed checks again, as a queued command reaches the front, that its machine takes commands and that whoever
 // ran it still holds Run commands there.
 func (r machineRunners) StillAllowed(ctx context.Context, job shelljob.Job) (shelljob.End, bool) {
-	why, err := r.s.shellRefusal(ctx, job.RequesterID, job.MachineID)
+	why, err := r.s.shellRefusal(ctx, job.RequesterID, job.MachineID, job.StackID)
 	if err != nil {
 		return shelljob.End{Status: shelljob.Failed, Error: "could not check the machine before running"}, false
 	}
@@ -294,8 +302,9 @@ func (r machineRunners) StillAllowed(ctx context.Context, job shelljob.Job) (she
 	return shelljob.End{}, true
 }
 
-// shellRefusal is why requesterID may run nothing on machineID now, "" when they may; an error answers neither.
-func (s *Service) shellRefusal(ctx context.Context, requesterID, machineID string) (string, error) {
+// shellRefusal is why requesterID may run nothing on machineID now, or in a container of stackID there when it is set, ""
+// when they may; an error answers neither.
+func (s *Service) shellRefusal(ctx context.Context, requesterID, machineID, stackID string) (string, error) {
 	m, err := s.machines.Get(ctx, machineID)
 	if errors.Is(err, apperrs.ErrNotFound) {
 		return "the machine was deleted", nil
@@ -316,7 +325,7 @@ func (s *Service) shellRefusal(ctx context.Context, requesterID, machineID strin
 	if !slices.Contains(held, permissions.MachinesShell) {
 		return "access revoked", nil
 	}
-	return "", nil
+	return s.stackRefusal(ctx, requesterID, stackID)
 }
 
 // machineShellStartError is what a command that never reached its runner says.

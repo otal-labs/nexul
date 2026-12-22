@@ -2101,6 +2101,9 @@ type RunnerShellJob struct {
 	EndedAt         sql.NullInt64
 	RunnerID        string
 	MachineID       string
+	StackID         string
+	StackName       string
+	Container       string
 }
 
 type SamlRequest struct {

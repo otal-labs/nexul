@@ -418,6 +418,7 @@ PUT /api/stacks/{id}/page-acknowledgement live stack.episode_acknowledged
 POST /api/stacks/{id}/rollback gap a new deploy is not in an open history until its first status or log
 DELETE /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
 PUT /api/stacks/{id}/runbooks/{doc_id} live stack.runbooks_changed
+POST /api/stacks/{id}/services/{name}/terminals silent the terminal's own stream shows it
 POST /api/stacks/{id}/wake live stack.woke stack.wake_failed
 DELETE /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch
 PUT /api/stacks/{id}/watchers/me gap the person's other tabs keep the old watch switch

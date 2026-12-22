@@ -134,7 +134,7 @@ func TestShellJobs_AMachinesListNamesTheRunnerAndLeavesComputersOut(t *testing.T
 	require.NoError(t, s.Machines.Create(ctx, &runner.Machine{ID: "m1", Name: "prod", FirstSeen: now, LastSeen: now}))
 	require.NoError(t, s.Runners.Create(ctx, &runner.Runner{ID: "r1", Name: "edge", MachineID: "m1", CreatedAt: now, LastSeen: now}))
 	for i, job := range []shelljob.Job{
-		{ID: "on-machine", RunnerID: "r1", MachineID: "m1"},
+		{ID: "on-machine", RunnerID: "r1", MachineID: "m1", StackID: "st1", StackName: "shop", Container: "shop-web-1"},
 		{ID: "on-computer", ComputerID: "c1", OwnerID: "u1"},
 	} {
 		job.RequesterID, job.Adapter, job.Command, job.TimeoutSeconds, job.Status = "u1", shelljob.AdapterWeb, "uptime", 60, shelljob.Queued
@@ -152,6 +152,7 @@ func TestShellJobs_AMachinesListNamesTheRunnerAndLeavesComputersOut(t *testing.T
 	got, err := s.ShellJobs.GetShellJob(ctx, "on-machine")
 	require.NoError(t, err)
 	assert.Equal(t, "m1", got.MachineID)
+	assert.Equal(t, []string{"st1", "shop", "shop-web-1"}, []string{got.StackID, got.StackName, got.Container})
 }
 
 func TestMachines_SetShell(t *testing.T) {

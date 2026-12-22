@@ -100,6 +100,8 @@ type Client struct {
 	shells  map[string]context.CancelFunc
 	// containerRuns is shells for the commands running inside containers, which have a limit of their own.
 	containerRuns map[string]context.CancelFunc
+	// containerShells is the open terminals inside containers, by id, which an update waits for as it does for a command.
+	containerShells map[string]struct{}
 	// imageBuilds holds the cancel of each build for another machine and imageSends where it hears that its images are wanted,
 	// both by deploy; imageWaits the deploys here that wait for images; imageTurn is held by the one build that runs. mu guards the maps.
 	imageBuilds map[string]context.CancelFunc
@@ -149,7 +151,7 @@ func NewClient(cfg ClientConfig) *Client {
 	if cfg.BackoffMax <= 0 {
 		cfg.BackoffMax = 30 * time.Second
 	}
-	c := &Client{cfg: cfg, log: cfg.Logger, hb: cfg.HeartbeatInterval, life: context.Background(), logs: map[string]context.CancelFunc{}, shells: map[string]context.CancelFunc{}, containerRuns: map[string]context.CancelFunc{}, stackDone: map[string]chan struct{}{}, imageBuilds: map[string]context.CancelFunc{}, imageSends: map[string]chan Frame{}, imageWaits: map[string]chan Frame{}, imageTurn: make(chan struct{}, 1), dial: (&net.Dialer{}).DialContext, findT3: findT3, findT3Desktop: findT3Desktop, dockerFacts: dockerFacts, logEvery: logFlushEvery, requestEvery: requestCountsEvery, routesSettle: routesSettle}
+	c := &Client{cfg: cfg, log: cfg.Logger, hb: cfg.HeartbeatInterval, life: context.Background(), logs: map[string]context.CancelFunc{}, shells: map[string]context.CancelFunc{}, containerRuns: map[string]context.CancelFunc{}, containerShells: map[string]struct{}{}, stackDone: map[string]chan struct{}{}, imageBuilds: map[string]context.CancelFunc{}, imageSends: map[string]chan Frame{}, imageWaits: map[string]chan Frame{}, imageTurn: make(chan struct{}, 1), dial: (&net.Dialer{}).DialContext, findT3: findT3, findT3Desktop: findT3Desktop, dockerFacts: dockerFacts, logEvery: logFlushEvery, requestEvery: requestCountsEvery, routesSettle: routesSettle}
 	c.t3 = newT3Keeper(c.t3Probe, c.restartT3, cfg.Logger)
 	c.t3.supervised = cfg.T3Supervised
 	return c
@@ -345,7 +347,7 @@ func (c *Client) handleFrame(streamCtx, ctx context.Context, conn *websocket.Con
 		c.startLogs(ctx, conn, frame)
 	case FrameLogsCancel:
 		c.stopLogs(frame.ID)
-	case FrameHarnessDial, FrameTerminalOpen:
+	case FrameHarnessDial, FrameTerminalOpen, FrameContainerTerminal:
 		c.openStream(streamCtx, ctx, conn, frame)
 	case FrameT3PairTokenRequest, FrameGitClone, FrameRestart, FrameInstallTool, FrameGitIdentity, FrameShellRun, FrameShellCancel, FrameContainerRun:
 		c.answerForComputer(ctx, conn, frame)
