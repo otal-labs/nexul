@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/deploy"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
@@ -51,11 +50,8 @@ func (r *ErrorRateRepo) UpdatePeak(ctx context.Context, e *deploy.ErrorRateEpiso
 func (r *ErrorRateRepo) Close(ctx context.Context, id string, endedAt time.Time, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).CloseErrorRateEpisode(ctx, sqlcgen.CloseErrorRateEpisodeParams{EndedAt: sql.NullInt64{Int64: endedAt.Unix(), Valid: true}, ID: id})
-		if err != nil {
-			return fmt.Errorf("close error-rate episode %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("close error-rate episode %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "close error-rate episode %s", id); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})

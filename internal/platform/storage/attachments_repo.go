@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/attachments"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -82,13 +81,7 @@ func (r *AttachmentsRepo) ServerFilesSince(ctx context.Context, conversationID s
 func (r *AttachmentsRepo) Delete(ctx context.Context, id string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteAttachment(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete attachment %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete attachment %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "delete attachment %s", id)
 	})
 }
 

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 	"github.com/otal-labs/nexul/internal/runner"
 )
@@ -72,13 +71,7 @@ func (r *InstanceUpgradesRepo) SetStatus(ctx context.Context, id, status, errMsg
 		n, err := r.q.WithTx(tx).SetInstanceUpgradeStatus(ctx, sqlcgen.SetInstanceUpgradeStatusParams{
 			Status: status, Error: errMsg, UpdatedAt: time.Now().Unix(), ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("set instance upgrade %s status: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set instance upgrade %s status: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "set instance upgrade %s status", id)
 	})
 }
 

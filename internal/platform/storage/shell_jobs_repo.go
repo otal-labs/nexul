@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/paging"
 	"github.com/otal-labs/nexul/internal/platform/shelljob"
@@ -147,13 +146,7 @@ func (r *PairingRepo) SetComputerShell(ctx context.Context, userID, computerID s
 	}
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetPairingComputerShell(ctx, sqlcgen.SetPairingComputerShellParams{ShellEnabled: on, UpdatedAt: at.Unix(), ID: computerID, UserID: userID})
-		if err != nil {
-			return fmt.Errorf("set commands of computer %s: %w", computerID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set commands of computer %s: %w", computerID, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "set commands of computer %s", computerID)
 	})
 }
 

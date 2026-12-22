@@ -59,14 +59,14 @@ func (r *PasskeysRepo) UpdatePasskeyUse(ctx context.Context, id string, credenti
 		n, err := r.q.WithTx(tx).UpdatePasskeyUse(ctx, sqlcgen.UpdatePasskeyUseParams{
 			Credential: string(credential), LastUsedAt: sql.NullInt64{Int64: usedAt.Unix(), Valid: true}, ID: id,
 		})
-		return affectedOne(n, err, "update passkey "+id)
+		return affectedOne(n, err, "update passkey %s", id)
 	})
 }
 
 func (r *PasskeysRepo) RenamePasskey(ctx context.Context, userID, id, name string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).RenamePasskey(ctx, sqlcgen.RenamePasskeyParams{Name: name, ID: id, UserID: userID})
-		return affectedOne(n, err, "rename passkey "+id)
+		return affectedOne(n, err, "rename passkey %s", id)
 	})
 }
 
@@ -75,7 +75,7 @@ func (r *PasskeysRepo) DeletePasskey(ctx context.Context, userID, id string, eve
 		q := r.q.WithTx(tx)
 		return keepOwnerPasskey(ctx, q, addAnotherPasskey, func() error {
 			n, err := q.DeletePasskey(ctx, sqlcgen.DeletePasskeyParams{ID: id, UserID: userID})
-			if err := affectedOne(n, err, "delete passkey "+id); err != nil {
+			if err := affectedOne(n, err, "delete passkey %s", id); err != nil {
 				return err
 			}
 			return insertOutboxRows(ctx, tx, events)
@@ -160,16 +160,6 @@ func workingOwnerPasskeys(ctx context.Context, q *sqlcgen.Queries) (int64, error
 		return 0, fmt.Errorf("count instance owner passkeys: %w", err)
 	}
 	return n, nil
-}
-
-func affectedOne(n int64, err error, what string) error {
-	if err != nil {
-		return fmt.Errorf("%s: %w", what, err)
-	}
-	if n == 0 {
-		return fmt.Errorf("%s: %w", what, apperrs.ErrNotFound)
-	}
-	return nil
 }
 
 func toPasskey(row sqlcgen.UserPasskey) auth.Passkey {

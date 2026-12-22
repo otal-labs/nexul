@@ -139,26 +139,14 @@ GROUP BY 1, 2`, userID, workspaceID, workspaceID)
 func (r *NotificationsRepo) MarkRead(ctx context.Context, userID, id string, at time.Time) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).MarkNotificationRead(ctx, sqlcgen.MarkNotificationReadParams{ID: id, UserID: userID, ReadAt: nullUnixPtr(&at)})
-		if err != nil {
-			return fmt.Errorf("mark notification %s read: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("mark notification %s read: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "mark notification %s read", id)
 	})
 }
 
 func (r *NotificationsRepo) MarkUnread(ctx context.Context, userID, id string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).MarkNotificationUnread(ctx, sqlcgen.MarkNotificationUnreadParams{ID: id, UserID: userID})
-		if err != nil {
-			return fmt.Errorf("mark notification %s unread: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("mark notification %s unread: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "mark notification %s unread", id)
 	})
 }
 

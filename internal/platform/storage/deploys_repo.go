@@ -192,11 +192,8 @@ func (r *DeploysRepo) UpdateStatus(ctx context.Context, id string, status deploy
 		n, err := r.q.WithTx(tx).UpdateDeployStatus(ctx, sqlcgen.UpdateDeployStatusParams{
 			Status: string(status), UpdatedAt: time.Now().Unix(), ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("update deploy %s status: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("update deploy %s status: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "update deploy %s status", id); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
@@ -208,13 +205,7 @@ func (r *DeploysRepo) SetAddress(ctx context.Context, id, address string) error 
 		n, err := r.q.WithTx(tx).SetDeployAddress(ctx, sqlcgen.SetDeployAddressParams{
 			Address: address, UpdatedAt: time.Now().Unix(), ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("set deploy %s address: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set deploy %s address: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "set deploy %s address", id)
 	})
 }
 
@@ -223,13 +214,7 @@ func (r *DeploysRepo) SetCommit(ctx context.Context, id, commit string) error {
 		n, err := r.q.WithTx(tx).SetDeployCommit(ctx, sqlcgen.SetDeployCommitParams{
 			CommitSha: commit, UpdatedAt: time.Now().Unix(), ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("set deploy %s commit: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set deploy %s commit: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "set deploy %s commit", id)
 	})
 }
 

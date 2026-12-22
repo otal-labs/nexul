@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/automations"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
@@ -56,13 +55,7 @@ func (r *AutomationHostsRepo) ListHostsOn(ctx context.Context, machineIDs []stri
 func (r *AutomationHostsRepo) TouchHost(ctx context.Context, id string, at time.Time, version string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).TouchAutomationHost(ctx, sqlcgen.TouchAutomationHostParams{LastSeen: at.Unix(), Version: version, ID: id})
-		if err != nil {
-			return fmt.Errorf("touch automations host %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("touch automations host %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "touch automations host %s", id)
 	})
 }
 
@@ -137,11 +130,8 @@ func (r *AutomationHostsRepo) EnrollHost(ctx context.Context, codeHash string, h
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := q.ConsumeAutomationHostEnrollmentCode(ctx, sqlcgen.ConsumeAutomationHostEnrollmentCodeParams{CodeHash: codeHash, ExpiresAt: now.Unix()})
-		if err != nil {
-			return fmt.Errorf("consume automations host enrollment code: %w", err)
-		}
-		if n == 0 {
-			return fmt.Errorf("consume automations host enrollment code: %w", apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "consume automations host enrollment code"); err != nil {
+			return err
 		}
 		err = q.CreateAutomationHost(ctx, sqlcgen.CreateAutomationHostParams{
 			ID: h.ID, Name: h.Name, Machine: h.Machine, Os: h.OS, Arch: h.Arch, Version: h.Version,
@@ -186,13 +176,7 @@ func (r *AutomationHostsRepo) RemoveHost(ctx context.Context, id string, at time
 			return fmt.Errorf("revoke automations host %s credentials: %w", id, err)
 		}
 		n, err := q.DeleteAutomationHost(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete automations host %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete automations host %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "delete automations host %s", id)
 	})
 }
 

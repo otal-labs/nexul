@@ -75,11 +75,8 @@ func (r *CategoriesRepo) Update(ctx context.Context, c *workspace.Category, evts
 		n, err := r.q.WithTx(tx).UpdateCategory(ctx, sqlcgen.UpdateCategoryParams{
 			Name: c.Name, Color: string(c.Color), StartsOn: c.StartsOn, EndsOn: c.EndsOn, UpdatedAt: c.UpdatedAt.Unix(), ID: c.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("update category %s: %w", c.ID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("update category %s: %w", c.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "update category %s", c.ID); err != nil {
+			return err
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
@@ -93,11 +90,8 @@ func (r *CategoriesRepo) Delete(ctx context.Context, id string, evts ...eventbus
 			return fmt.Errorf("move the tickets out of category %s: %w", id, err)
 		}
 		n, err := r.q.WithTx(tx).DeleteCategory(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete category %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete category %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete category %s", id); err != nil {
+			return err
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)
 	})
@@ -110,11 +104,8 @@ func (r *CategoriesRepo) Reorder(ctx context.Context, projectID string, ids []st
 			n, err := q.ReorderCategoryPosition(ctx, sqlcgen.ReorderCategoryPositionParams{
 				Position: int64(i), UpdatedAt: time.Now().Unix(), ID: id, ProjectID: projectID,
 			})
-			if err != nil {
-				return fmt.Errorf("reorder category %s: %w", id, err)
-			}
-			if n == 0 {
-				return fmt.Errorf("reorder category %s: %w", id, apperrs.ErrNotFound)
+			if err := affectedOne(n, err, "reorder category %s", id); err != nil {
+				return err
 			}
 		}
 		return enqueueWorkspaceOutbox(ctx, tx, evts)

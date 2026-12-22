@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/deploy"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
@@ -127,11 +126,8 @@ func (r *StackChecksRepo) DeleteCheck(ctx context.Context, id string, at time.Ti
 			return err
 		}
 		n, err := q.DeleteStackCheck(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete check %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete check %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete check %s", id); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})

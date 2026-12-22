@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/eventbus/outbox"
 	"github.com/otal-labs/nexul/internal/platform/jsonx"
@@ -39,13 +38,7 @@ func (r *OutboxRepo) Unpublished(ctx context.Context, limit int, except ...strin
 func (r *OutboxRepo) MarkPublished(ctx context.Context, id string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).MarkOutboxPublished(ctx, id)
-		if err != nil {
-			return fmt.Errorf("mark outbox %s published: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("mark outbox %s published: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "mark outbox %s published", id)
 	})
 }
 

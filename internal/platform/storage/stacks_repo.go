@@ -161,11 +161,8 @@ func (r *StacksRepo) Update(ctx context.Context, stack *deploy.Stack, evts ...ev
 func (r *StacksRepo) SetSecretsChanged(ctx context.Context, id string, names []string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).SetStackSecretsChanged(ctx, sqlcgen.SetStackSecretsChangedParams{SecretsChanged: portsJSON(names), ID: id})
-		if err != nil {
-			return fmt.Errorf("set secrets changed on stack %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("set secrets changed on stack %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "set secrets changed on stack %s", id); err != nil {
+			return err
 		}
 		return enqueueServicesOutbox(ctx, tx, evts)
 	})
@@ -175,11 +172,8 @@ func (r *StacksRepo) Delete(ctx context.Context, id string, evts ...eventbus.Out
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
 		n, err := q.DeleteStack(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete stack %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete stack %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete stack %s", id); err != nil {
+			return err
 		}
 		if err := q.DeleteStackRules(ctx, id); err != nil {
 			return fmt.Errorf("delete the rules of stack %s: %w", id, err)

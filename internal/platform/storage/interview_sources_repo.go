@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/memories"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
@@ -60,11 +59,8 @@ func (r *MemoriesRepo) UpdateSource(ctx context.Context, src *memories.Interview
 		n, err := r.q.WithTx(tx).UpdateInterviewSource(ctx, sqlcgen.UpdateInterviewSourceParams{
 			Stance: src.Stance, Label: src.Label, Body: src.Body, UpdatedAt: src.UpdatedAt.Unix(), ID: src.ID,
 		})
-		if err != nil {
-			return fmt.Errorf("update interview source %s: %w", src.ID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("update interview source %s: %w", src.ID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "update interview source %s", src.ID); err != nil {
+			return err
 		}
 		return enqueueMemoriesOutbox(ctx, tx, evts)
 	})
@@ -73,11 +69,8 @@ func (r *MemoriesRepo) UpdateSource(ctx context.Context, src *memories.Interview
 func (r *MemoriesRepo) DeleteSource(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteInterviewSource(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete interview source %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete interview source %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete interview source %s", id); err != nil {
+			return err
 		}
 		return enqueueMemoriesOutbox(ctx, tx, evts)
 	})
@@ -138,11 +131,8 @@ func (r *MemoriesRepo) SaveDrafts(ctx context.Context, drafts []*memories.Interv
 func (r *MemoriesRepo) DeleteDraft(ctx context.Context, id string, evts ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteInterviewDraft(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete interview draft %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete interview draft %s: %w", id, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "delete interview draft %s", id); err != nil {
+			return err
 		}
 		return enqueueMemoriesOutbox(ctx, tx, evts)
 	})

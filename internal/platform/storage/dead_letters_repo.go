@@ -70,13 +70,7 @@ func (r *DeadLettersRepo) Count(ctx context.Context) (int, error) {
 func (r *DeadLettersRepo) Delete(ctx context.Context, id string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).DeleteDeadLetter(ctx, id)
-		if err != nil {
-			return fmt.Errorf("delete dead letter %s: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("delete dead letter %s: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "delete dead letter %s", id)
 	})
 }
 

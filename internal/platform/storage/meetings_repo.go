@@ -261,11 +261,8 @@ func (r *MeetingsRepo) SaveReply(ctx context.Context, meetingID, userID string, 
 		n, err := r.q.WithTx(tx).MeetingReplySave(ctx, sqlcgen.MeetingReplySaveParams{
 			Reply: string(reply), RepliedAt: sql.NullInt64{Int64: at.Unix(), Valid: true}, MeetingID: meetingID, UserID: userID,
 		})
-		if err != nil {
-			return fmt.Errorf("save reply to meeting %s: %w", meetingID, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("save reply to meeting %s: %w", meetingID, apperrs.ErrNotFound)
+		if err := affectedOne(n, err, "save reply to meeting %s", meetingID); err != nil {
+			return err
 		}
 		return insertOutboxRows(ctx, tx, evts)
 	})

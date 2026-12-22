@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/otal-labs/nexul/internal/integrations"
-	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/storage/sqlcgen"
 )
 
@@ -38,13 +37,7 @@ func (r *IntegrationSubscriptionsRepo) Remove(ctx context.Context, installID, to
 		n, err := r.q.WithTx(tx).RemoveIntegrationSubscription(ctx, sqlcgen.RemoveIntegrationSubscriptionParams{
 			InstallID: installID, Topic: topic,
 		})
-		if err != nil {
-			return fmt.Errorf("remove subscription %s/%s: %w", installID, topic, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("remove subscription %s/%s: %w", installID, topic, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "remove subscription %s/%s", installID, topic)
 	})
 }
 
@@ -126,13 +119,7 @@ func (r *IntegrationDeliveriesRepo) MarkDelivered(ctx context.Context, id string
 		n, err := r.q.WithTx(tx).MarkIntegrationDeliveryDelivered(ctx, sqlcgen.MarkIntegrationDeliveryDeliveredParams{
 			DeliveredAt: sql.NullInt64{Int64: at, Valid: true}, ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("mark delivery %s delivered: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("mark delivery %s delivered: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "mark delivery %s delivered", id)
 	})
 }
 
@@ -141,26 +128,14 @@ func (r *IntegrationDeliveriesRepo) MarkFailed(ctx context.Context, id string, a
 		n, err := r.q.WithTx(tx).MarkIntegrationDeliveryFailed(ctx, sqlcgen.MarkIntegrationDeliveryFailedParams{
 			Attempts: int64(attempts), NextAttemptAt: nextAttemptAt, LastError: why, ID: id,
 		})
-		if err != nil {
-			return fmt.Errorf("mark delivery %s failed: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("mark delivery %s failed: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "mark delivery %s failed", id)
 	})
 }
 
 func (r *IntegrationDeliveriesRepo) MarkDead(ctx context.Context, id string, why string) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		n, err := r.q.WithTx(tx).MarkIntegrationDeliveryDead(ctx, sqlcgen.MarkIntegrationDeliveryDeadParams{LastError: why, ID: id})
-		if err != nil {
-			return fmt.Errorf("mark delivery %s dead: %w", id, err)
-		}
-		if n == 0 {
-			return fmt.Errorf("mark delivery %s dead: %w", id, apperrs.ErrNotFound)
-		}
-		return nil
+		return affectedOne(n, err, "mark delivery %s dead", id)
 	})
 }
 
