@@ -639,6 +639,11 @@ func (h *Host) Uninstall(ctx context.Context, purge, yes bool) error {
 			return err
 		}
 	}
+	if purge {
+		if err := h.deleteLeftovers(); err != nil {
+			return err
+		}
+	}
 	dir := ""
 	if prev != nil {
 		dir = prev.Dir
@@ -653,6 +658,30 @@ func (h *Host) Uninstall(ctx context.Context, purge, yes bool) error {
 		}
 	}
 	h.printf("\nNexul is uninstalled.\n")
+	return nil
+}
+
+// deleteLeftovers deletes the folders of hosts whose install ended before their first record. Every host with one is gone
+// by now.
+func (h *Host) deleteLeftovers() error {
+	entries, err := os.ReadDir(h.Paths.UnitRoot)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("look for installs that were cut short: %w", err)
+	}
+	for _, e := range entries {
+		kind, name, _ := strings.Cut(e.Name(), "-")
+		dir := filepath.Join(h.Paths.UnitRoot, e.Name())
+		// The folder may hold other people's things too, and a link is never one of ours.
+		if !e.IsDir() || name == "" || (kind != kindRunner && kind != kindAutomations) || !fileExists(credentialPath(dir)) {
+			continue
+		}
+		err := h.step(unitName(kind, name), func() (string, error) {
+			return "removed", errors.Join(h.deleteLeftover(credentialPath(dir), name), os.RemoveAll(dir))
+		})
+		if err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

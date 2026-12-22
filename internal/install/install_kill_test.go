@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -359,28 +360,130 @@ func TestInstallHost_OtherSettingsForAnInstalledRunner_SaysHowToChangeEach(t *te
 	}
 }
 
-// The install ended between the credential and the record, so the credential is all that is left of the host.
-func TestInstallHost_ACredentialWithoutARecord_IsDroppedAtTheInstanceFirst(t *testing.T) {
-	for _, status := range []int{http.StatusOK, http.StatusUnauthorized, http.StatusBadGateway} {
-		t.Run(http.StatusText(status), func(t *testing.T) {
+// leftCredential is what an install that ended between the credential and the first record leaves of the host.
+func (th *testHost) leftCredential(t *testing.T, unit string) string {
+	t.Helper()
+	left := credentialPath(th.unitDir(unit))
+	require.NoError(t, os.MkdirAll(filepath.Dir(left), 0o755))
+	require.NoError(t, os.WriteFile(left, []byte("left behind\n"), 0o600))
+	return left
+}
+
+const leftoverNote = "An earlier install of edge was cut short; if edge is still listed in the instance you first added it to, remove it there."
+
+// Nothing says which instance a credential without a record is from, so none may get it.
+func TestInstallHost_ACredentialWithoutARecord_IsDeletedAndSentNowhere(t *testing.T) {
+	for _, enrolls := range []int{http.StatusOK, http.StatusUnauthorized} {
+		t.Run(fmt.Sprintf("the new enrollment answers %d", enrolls), func(t *testing.T) {
 			th := newTestHost(t)
 			withVersion(t, "v0.2.1")
-			left := credentialPath(th.unitDir("nexul-runner-edge"))
-			require.NoError(t, os.MkdirAll(filepath.Dir(left), 0o755))
-			require.NoError(t, os.WriteFile(left, []byte("left behind\n"), 0o600))
-			th.instance.answer("/api/runners/self/remove", status, "")
+			left := th.leftCredential(t, "nexul-runner-edge")
+			if enrolls != http.StatusOK {
+				th.instance.answer("/api/runners/enroll", enrolls, "")
+			}
 
 			err := th.InstallHost(t.Context(), HostOptions{Kind: kindRunner, Name: "edge", Server: th.web.URL, Code: "nxe_new"})
 
-			dropped := th.instance.calls("/api/runners/self/remove")
-			require.Len(t, dropped, 1)
-			if status == http.StatusBadGateway {
-				require.ErrorContains(t, err, "could not be told to drop it")
-				assert.Equal(t, "left behind", strings.TrimSpace(readFile(t, left)), "the only way to drop it later")
+			assert.Empty(t, th.instance.calls("/api/runners/self/remove"))
+			assert.Contains(t, th.out.String(), leftoverNote, "said whatever comes of the new install")
+			if enrolls != http.StatusOK {
+				require.Error(t, err)
+				assert.NoFileExists(t, left)
 				return
 			}
 			require.NoError(t, err)
 			assert.Equal(t, "cred-edge", strings.TrimSpace(readFile(t, left)))
+		})
+	}
+}
+
+// An automations host's folder is its service's user's, who could leave a link there to a file of root's.
+func TestInstallHost_ALinkInPlaceOfTheLeftoverCredential_LosesOnlyTheLink(t *testing.T) {
+	th := newTestHost(t)
+	withVersion(t, "v0.2.1")
+	other := filepath.Join(th.root, "a file of root's")
+	require.NoError(t, os.WriteFile(other, []byte("kept"), 0o600))
+	left := credentialPath(th.unitDir("nexul-automations-jobs"))
+	require.NoError(t, os.MkdirAll(filepath.Dir(left), 0o755))
+	if err := os.Symlink(other, left); err != nil {
+		t.Skipf("links need a right this account lacks: %v", err)
+	}
+
+	require.NoError(t, th.InstallHost(t.Context(), HostOptions{Kind: kindAutomations, Name: "jobs", Server: th.web.URL, Code: "nxe_new"}))
+
+	assert.Equal(t, "kept", readFile(t, other))
+	info, err := os.Lstat(left)
+	require.NoError(t, err)
+	assert.True(t, info.Mode().IsRegular())
+}
+
+func TestUninstall_Purge_DeletesALeftoverCredentialAndSaysSo(t *testing.T) {
+	for _, purge := range []bool{false, true} {
+		t.Run(fmt.Sprintf("purge: %t", purge), func(t *testing.T) {
+			th := newTestHost(t)
+			th.installed(t)
+			left := th.leftCredential(t, "nexul-runner-edge")
+
+			require.NoError(t, th.Uninstall(t.Context(), purge, true))
+
+			assert.Equal(t, !purge, fileExists(left))
+			assert.Equal(t, purge, strings.Contains(th.out.String(), leftoverNote+"\n  removed\n  Files "))
+			assert.Equal(t, !purge, fileExists(filepath.Dir(left)))
+		})
+	}
+}
+
+func TestUninstall_Purge_LeavesOtherFoldersWithACredential(t *testing.T) {
+	th := newTestHost(t)
+	th.installed(t)
+	others := []string{th.leftCredential(t, "my-files"), th.leftCredential(t, "computer"), th.leftCredential(t, "runner_x")}
+	outside := filepath.Join(th.root, "outside")
+	require.NoError(t, os.MkdirAll(outside, 0o755))
+	require.NoError(t, os.WriteFile(credentialPath(outside), []byte("theirs"), 0o600))
+	if err := os.Symlink(outside, filepath.Join(th.Paths.UnitRoot, "runner-link")); err != nil {
+		t.Skipf("links need a right this account lacks: %v", err)
+	}
+
+	require.NoError(t, th.Uninstall(t.Context(), true, true))
+
+	for _, path := range append(others, credentialPath(outside)) {
+		assert.FileExists(t, path)
+	}
+}
+
+// Two commands for one name, from two instances: the record's address and the credential must be of one of them.
+func TestInstallHost_WhileAnotherCommandRuns_IsRefused(t *testing.T) {
+	th := newTestHost(t)
+	withVersion(t, "v0.2.1")
+	th.answerInMemory()
+	release, err := th.onlyOne(t.Context(), "nexul install runner")
+	require.NoError(t, err)
+	defer release()
+
+	synctest.Test(t, func(t *testing.T) {
+		err = th.InstallHost(t.Context(), HostOptions{Kind: kindRunner, Name: "edge", Server: th.web.URL, Code: "nxe_once"})
+	})
+
+	require.ErrorContains(t, err, "is changing this machine's services; run this again when it is done")
+	assert.Empty(t, th.instance.calls("/api/runners/enroll"))
+}
+
+// The credential goes to the address the host was added with, and no further.
+func TestUninstallHost_AnInstanceThatRedirects_IsNotTold(t *testing.T) {
+	for _, status := range []int{http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			asked := 0
+			elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked++ }))
+			t.Cleanup(elsewhere.Close)
+			from := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, elsewhere.URL, status) }))
+			t.Cleanup(from.Close)
+			th := newTestHost(t)
+
+			told, err := th.dropHost(t.Context(), kindRunner, from.URL, "nxr_edge")
+
+			require.ErrorContains(t, err, fmt.Sprintf("it answered %d", status))
+			assert.Empty(t, told)
+			assert.Zero(t, asked)
 		})
 	}
 }
@@ -431,7 +534,7 @@ func TestInstallComputer_AgainWithNoShell_TurnsCommandsOff(t *testing.T) {
 func TestInstallHost_CredentialCannotBeWritten_TellsTheInstance(t *testing.T) {
 	th := newTestHost(t)
 	withVersion(t, "v0.2.1")
-	require.NoError(t, os.MkdirAll(filepath.Join(th.unitDir("nexul-runner-edge"), "credential", "x"), 0o755)) // stands for a full disk
+	require.NoError(t, os.MkdirAll(filepath.Join(th.unitDir("nexul-runner-edge"), "credential.tmp", "x"), 0o755)) // stands for a full disk
 
 	require.Error(t, th.InstallHost(t.Context(), HostOptions{Kind: kindRunner, Name: "edge", Server: th.web.URL, Code: "nxe_once"}))
 

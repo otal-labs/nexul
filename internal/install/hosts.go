@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -79,6 +80,11 @@ func (h *Host) InstallHost(ctx context.Context, o HostOptions) error {
 	if err != nil {
 		return err
 	}
+	release, err := h.onlyOne(ctx, "nexul install "+o.Kind)
+	if err != nil {
+		return err
+	}
+	defer release()
 	h.printf("Nexul %s %s installer\n\n", tag, o.Kind)
 	if o.Kind == kindRunner {
 		for _, s := range h.prerequisites(ctx) {
@@ -132,7 +138,7 @@ func (h *Host) installHost(ctx context.Context, o HostOptions, tag string) (stri
 	if existing != nil {
 		return h.keepHost(ctx, *existing, o)
 	}
-	if err := h.dropLeftover(ctx, u, o); err != nil {
+	if err := h.deleteLeftover(credentialPath(u.Dir), o.Name); err != nil {
 		return "", err
 	}
 	if err := h.setUpHost(ctx, &u, o, tag); err != nil {
@@ -204,15 +210,15 @@ func (o HostOptions) otherSettings(u Unit, remove string) []string {
 	return how
 }
 
-// dropLeftover has the instance drop a host whose install ended between its credential and its first record: nothing
-// else here knows of it, and this install is about to replace the credential.
-func (h *Host) dropLeftover(ctx context.Context, u Unit, o HostOptions) error {
-	credential, err := os.ReadFile(credentialPath(u.Dir))
-	if err != nil { // none, or one nobody can read, which drops nothing either
-		return nil //nolint:nilerr // as above
+// deleteLeftover deletes the credential of a host whose install ended before its first record. Nothing here says for sure
+// which instance gave it, so it is sent to none, and whoever runs this is told first: that instance may still list the host.
+func (h *Host) deleteLeftover(credential, name string) error {
+	if _, err := os.Lstat(credential); errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
-	if _, err := h.dropHost(ctx, o.Kind, strings.TrimSuffix(o.Server, "/"), strings.TrimSpace(string(credential))); err != nil {
-		return fmt.Errorf("an earlier install of %s was cut short, and the instance could not be told to drop it: %w", o.Name, err)
+	h.printf("\n  An earlier install of %s was cut short; if %s is still listed in the instance you first added it to, remove it there.\n  ", name, name)
+	if err := removeIfPresent(credential); err != nil {
+		return fmt.Errorf("delete the credential an earlier install of %s left: %w", name, err)
 	}
 	return nil
 }
@@ -318,7 +324,7 @@ func (h *Host) enroll(ctx context.Context, server string, o HostOptions, tag str
 	if hostname, err := h.Hostname(); err == nil {
 		body["machine"] = hostname
 	}
-	resp, err := h.postJSON(ctx, server+apiPath(o.Kind)+"/enroll", "", body)
+	resp, err := postJSON(ctx, h.HTTP, server+apiPath(o.Kind)+"/enroll", "", body)
 	if err != nil {
 		return enrollResponse{}, fmt.Errorf("enroll with %s: %w", server, err)
 	}
@@ -340,8 +346,8 @@ func (h *Host) enroll(ctx context.Context, server string, o HostOptions, tag str
 	return got, nil
 }
 
-// enrollRefusal explains a code the instance refused; a computer's code run as a runner's, or the other way round, is
-// told in the instance's own words.
+// enrollRefusal explains a code the instance refused. A computer's code run as a runner's, the other way round, and a
+// machine the code's maker does not manage are told in the instance's own words.
 func enrollRefusal(resp *http.Response, data []byte, o HostOptions) error {
 	add := "Add " + o.Kind
 	if o.Kind == kindComputer {
@@ -358,17 +364,20 @@ func enrollRefusal(resp *http.Response, data []byte, o HostOptions) error {
 		Code    string `json:"code"`
 	}
 	_ = json.Unmarshal(data, &refusal) //nolint:errcheck // a body that is not the error envelope leaves both empty
-	crossed := refusal.Code == "computer_code" || refusal.Code == "runner_code"
-	if refusal.Message != "" && (o.Kind == kindComputer || crossed) {
+	inItsWords := slices.Contains([]string{"computer_code", "runner_code", "machine_taken"}, refusal.Code)
+	if refusal.Message != "" && (o.Kind == kindComputer || inItsWords) {
 		return fmt.Errorf("the instance refused the enrollment code: %s", refusal.Message)
 	}
 	if o.Kind == kindComputer {
 		return errors.New("the instance refused the enrollment code: it does not add a computer; make a new one with Add a computer")
 	}
-	return fmt.Errorf("the enrollment code was made for a different name than %q; use the command exactly as the instance showed it", o.Name)
+	if refusal.Code == "name_mismatch" {
+		return fmt.Errorf("the enrollment code was made for a different name than %q; use the command exactly as the instance showed it", o.Name)
+	}
+	return fmt.Errorf("%s is already listed in the instance; remove it there first", o.Name)
 }
 
-func (h *Host) postJSON(ctx context.Context, url, bearer string, body any) (*http.Response, error) {
+func postJSON(ctx context.Context, client *http.Client, url, bearer string, body any) (*http.Response, error) {
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
@@ -381,7 +390,7 @@ func (h *Host) postJSON(ctx context.Context, url, bearer string, body any) (*htt
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)
 	}
-	return h.HTTP.Do(req)
+	return client.Do(req)
 }
 
 func (h *Host) runUninstallHost(ctx context.Context, kind string, args []string) error {
@@ -463,11 +472,14 @@ func (h *Host) tellInstance(ctx context.Context, u Unit) string {
 	return "; the instance " + told
 }
 
-// dropHost asks the instance to drop the host that holds credential, and says what it did.
+// dropHost asks the instance to drop the host that holds credential, and says what it did. The credential goes to server
+// and no further: a redirect could name another machine, or the same one without encryption.
 func (h *Host) dropHost(ctx context.Context, kind, server, credential string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	resp, err := h.postJSON(ctx, server+apiPath(kind)+"/self/remove", credential, struct{}{})
+	direct := *h.HTTP
+	direct.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := postJSON(ctx, &direct, server+apiPath(kind)+"/self/remove", credential, struct{}{})
 	if err != nil {
 		return "", err
 	}
