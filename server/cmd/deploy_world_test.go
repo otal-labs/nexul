@@ -188,6 +188,19 @@ type hostContainer struct {
 	sick    bool
 }
 
+// of runs the commands of one runner's process: they end with it, and it starts none after, not even to clean up.
+func (h *dockerHost) of(process context.Context) runner.CommandRunner {
+	return func(ctx context.Context, dir string, logf func(string), name string, args ...string) error {
+		if process.Err() != nil {
+			return process.Err()
+		}
+		ctx, end := context.WithCancel(ctx)
+		defer end()
+		defer context.AfterFunc(process, end)()
+		return h.run(ctx, dir, logf, name, args...)
+	}
+}
+
 func (h *dockerHost) run(ctx context.Context, _ string, logf func(string), name string, args ...string) error {
 	takes, meant := h.takes(name, args), h.byName()
 	select {
@@ -596,7 +609,7 @@ func (w *deployWorld) startRunner(r *deployRunner) {
 	log := slog.New(slog.DiscardHandler)
 	client := runner.NewClient(runner.ClientConfig{
 		URL: "ws://" + w.address + "/ws/runner", Credential: r.credential, Name: "box", Version: "dev", Logger: log,
-		Executor:          runner.NewShellExecutor(w.docker.run, runner.ExecutorConfig{StackRoot: w.database.root}, log),
+		Executor:          runner.NewShellExecutor(w.docker.of(ctx), runner.ExecutorConfig{StackRoot: w.database.root}, log),
 		HeartbeatInterval: deployBeat, ConnectTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, BackoffBase: time.Second, BackoffMax: 10 * time.Second,
 	})
 	done := r.done
