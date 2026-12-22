@@ -106,7 +106,7 @@ func gatewayTools(s *Service) []mcptool.Tool {
 					return nil, listedBy(err, "dns_tunnel_list lists tunnels and machine_list machines")
 				}
 				return toGatewayResult(g), nil
-			}),
+			}).With(mcptool.Only("instance_domain", "machine", "docker_network", "email"), mcptool.Needs("email", "instance_domain")),
 		mcptool.New("gateway_delete", "Delete gateway",
 			"Deletes a gateway and tears down its backing stack. It refuses while exposures still route through the "+
 				"gateway: exposure_list with gateway_id finds them and exposure_delete removes them. The tunnel behind a "+

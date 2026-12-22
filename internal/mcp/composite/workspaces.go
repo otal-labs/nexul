@@ -326,7 +326,7 @@ func workspaceListTool(w WorkspaceService, r RoleReader, caps RunCaps) mcptool.T
 				out = append(out, workspaceResult{ID: one.ID, Name: one.Name, Slug: one.Slug, YourRoles: roles, AccessSetupFinished: one.AccessSetupFinished})
 			}
 			return mcptool.Paginate(out, in.PageArgs), nil
-		})
+		}).With(mcptool.Only("id"), mcptool.Only("archived"))
 }
 
 func workspaceWithRoles(ctx context.Context, w WorkspaceService, r RoleReader, caps RunCaps, ws []*tenancy.Workspace, in workspaceListIn, userID string) (any, error) {

@@ -150,9 +150,6 @@ func MCPTools(svc MCPServices) []mcptool.Tool {
 				if in.ID != "" {
 					return readAutomation(ctx, svc, in)
 				}
-				if in.Versions || in.Version != nil {
-					return nil, fmt.Errorf("%w: versions and version take the automation's id", apperrs.ErrInvalid)
-				}
 				list, err := s.List(ctx, actorIDFromCtx(ctx), in.WorkspaceID)
 				if err != nil {
 					return nil, err
@@ -162,7 +159,14 @@ func MCPTools(svc MCPServices) []mcptool.Tool {
 					out = append(out, toAutomationResult(&list[i]))
 				}
 				return mcptool.Paginate(out, in.PageArgs), nil
-			}),
+			}).With(
+			mcptool.Only("run_id", "id", "workspace_id"),
+			mcptool.Only("version", "id", "workspace_id"),
+			mcptool.Only("versions", "id", "workspace_id"),
+			mcptool.Needs("run_id", "id"),
+			mcptool.Needs("version", "id"),
+			mcptool.Needs("versions", "id"),
+		),
 		mcptool.New("automation_create", "Create a workspace automation",
 			"Creates a custom automation shell in a workspace, disabled, and mints its scoped token. It belongs to that "+
 				"workspace for good. The result carries the token this one time only, so hand it to the "+

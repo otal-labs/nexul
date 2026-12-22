@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otal-labs/nexul/internal/agent"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/mcptool"
 	"github.com/otal-labs/nexul/internal/platform/skills"
 	"github.com/otal-labs/nexul/internal/plays"
@@ -225,5 +226,102 @@ func TestSurface_NoNarrowedToolsetServesACredential(t *testing.T) {
 		for _, tool := range surface() {
 			assert.False(t, tool.Hints.MintsCredential && toolset.Allows(tool), "%s serves %s", toolset, tool.Name)
 		}
+	}
+}
+
+// byHand are the arguments whose description ties them to another without a rule: the tool refuses the rest itself, or what
+// goes with them hangs on a value, such as a gateway's kind, or the words only say what the argument changes.
+var byHand = map[string][]string{
+	"attachment_create":           {"doc_id"},
+	"botwebhook_list":             {"deleted"},
+	"computer_project_create":     {"name", "repository"},
+	"computer_setup_run":          {"forget", "model", "models", "provider", "providers", "skills_only", "stop"},
+	"computer_setup_update":       {"skills", "skills_version"},
+	"conversation_create":         {"member_ids"},
+	"conversation_update":         {"member_ids"},
+	"doc_create":                  {"folder_id"},
+	"doc_list":                    {"include_archived", "trash"},
+	"doc_update":                  {"revert_to_version"},
+	"gateway_create":              {"server_address"},
+	"host_delete":                 {"id"},
+	"import_run":                  {"from"},
+	"meeting_list":                {"to"},
+	"memory_create":               {"kind"},
+	"memory_update":               {"update_sources"},
+	"mention_search":              {"workspace_id"},
+	"permission_overwrite_update": {"grant"},
+	"pipeline_list":               {"ticket_id"},
+	"play_list":                   {"project_id", "stage"},
+	"play_update":                 {"add_auto_plays", "revert_to_version"},
+	"role_update":                 {"workspace_id"},
+	"stack_create":                {"strategy"},
+	"stack_update":                {"build_machine", "crash_notice_conversation_id"},
+	"template_update":             {"key"},
+	"ticket_create":               {"tickets"},
+	"ticket_test_report":          {"actual"},
+	"ticket_update":               {"expected_revision", "ids", "revert_to_version"},
+	"trail_list":                  {"play_id"},
+	"workspace_update":            {"export_id", "export_project_id"},
+}
+
+var tiedTo = regexp.MustCompile(`(?i)\b(?:with|without|needs|either|or)(?: an?| the)? ([a-z][a-z0-9_]*)`)
+
+// TestSurface_ATiedArgumentIsHeldToWhatItSays: a description that says an argument goes alone, instead of or with another
+// is a promise, and a tool that takes the call anyway leaves one of the two out without saying so.
+func TestSurface_ATiedArgumentIsHeldToWhatItSays(t *testing.T) {
+	for _, tool := range surface() {
+		ruled := map[string]bool{}
+		for _, r := range tool.Rules {
+			for _, name := range slices.Concat([]string{r.Arg}, r.Only, r.Needs) {
+				ruled[name] = true
+			}
+		}
+		for name, p := range tool.InputSchema.Properties {
+			text := strings.ReplaceAll(p.Description, "instead of", "")
+			tied := regexp.MustCompile(`(?i)\b(instead|alone)\b`).MatchString(text)
+			for _, m := range tiedTo.FindAllStringSubmatch(text, -1) {
+				tied = tied || m[1] != name && tool.InputSchema.Properties[m[1]] != nil
+			}
+			listed := slices.Contains(byHand[tool.Name], name)
+			assert.False(t, tied && !ruled[name] && !listed, "%s: %s is described as going alone or with another argument: say so with "+
+				"mcptool.Only or mcptool.Needs in its With, or list it in byHand once the tool refuses the rest itself", tool.Name, name)
+			assert.False(t, listed && (!tied || ruled[name]), "%s: %s no longer belongs in byHand", tool.Name, name)
+		}
+	}
+}
+
+// TestTools_RefuseACallTheyWouldDoOnlyPartOf: each of these calls once answered as if the argument it left out had never
+// been sent. The rules refuse them before any use-case runs, so no service stands behind the tools here.
+func TestTools_RefuseACallTheyWouldDoOnlyPartOf(t *testing.T) {
+	byName := map[string]mcptool.Tool{}
+	for _, tool := range surface() {
+		byName[tool.Name] = tool
+	}
+	for _, tt := range []struct{ tool, args, says string }{
+		{"meeting_update", `{"id":"m","scope":"this","title":"x"}`, "scope needs slot"},
+		{"computer_pair", `{"id":"c","restart":true,"plays_off":false}`, "Leave out plays_off"},
+		{"error_group_update", `{"id":"g","status":"resolved","stack_id":"s","tracking":false}`, "goes only with"},
+		{"doc_update", `{"id":"d","no_gaps":true,"body":"x","locked":false}`, "Leave out locked"},
+		{"memory_update", `{"id":"m","revert_to_version":1,"expected_version":3}`, "Leave out expected_version"},
+		{"memory_create", `{"project_id":"p","title":"t","evidence":"a log line"}`, "evidence needs proposed_from_ticket"},
+		{"ticket_create", `{"project_id":"p","message_id":"m","priority":"high"}`, "Leave out priority"},
+		{"ticket_create", `{"project_id":"p","title":"t","quote":"q"}`, "quote needs feedback"},
+		{"message_post", `{"ticket_id":"t","body":"x","ask":"u","file":{"markdown":"y"}}`, "Leave out file"},
+		{"message_post", `{"ticket_id":"t","body":"x","ask":"u","diff_line":"acme/app#7@abc1234:12:a.ts"}`, "Leave out diff_line"},
+		{"play_run", `{"play_id":"p","target_type":"ticket","target_id":"t","attempts":2,"decisions_check":true}`, "decisions_check goes alone"},
+		{"stack_create", `{"machine":"m","template":"adminer","name":"db","deploy":true,"ref":"main"}`, "Leave out ref"},
+		{"stack_deploy", `{"id":"s","ref":"main","image":"x:1"}`, "ref goes alone"},
+		{"stack_sync", `{"project_id":"p","export":true,"apply":"d"}`, "export goes alone"},
+		{"gateway_create", `{"kind":"proxy","machine":"m","instance_domain":"nexul.example.com","stack_name":"edge"}`, "Leave out stack_name"},
+		{"release_update", `{"id":"r","project_id":"p","name":"2.4"}`, "Leave out id"},
+		{"stack_list", `{"templates":true,"failing":"runbook"}`, "Leave out failing"},
+		{"trail_list", `{"queue":true,"target_type":"ticket","target_id":"t","play_id":"p"}`, "Leave out play_id"},
+		{"machine_list", `{"metrics":{}}`, "metrics needs id"},
+		{"dns_tunnel_list", `{"verify":true}`, "verify needs id"},
+		{"notification_list", `{"workspace_id":"w","destinations":true,"unread_only":true}`, "Leave out unread_only"},
+	} {
+		_, err := byName[tt.tool].Call(t.Context(), json.RawMessage(tt.args))
+		require.ErrorIs(t, err, apperrs.ErrInvalid, "%s %s", tt.tool, tt.args)
+		assert.ErrorContains(t, err, tt.says, tt.tool)
 	}
 }

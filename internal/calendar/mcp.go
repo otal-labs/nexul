@@ -182,7 +182,7 @@ func meetingUpdateTool(s *Service) mcptool.Tool {
 				return nil, slotHint(err)
 			}
 			return s.result(ctx, m)
-		})
+		}).With(mcptool.Needs("scope", "slot"))
 }
 
 func (s *Service) replyOnly(ctx context.Context, in meetingUpdateIn) (any, error) {

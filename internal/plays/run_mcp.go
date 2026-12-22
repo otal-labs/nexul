@@ -158,7 +158,12 @@ func RunMCPTools(r *Runner) []mcptool.Tool {
 					return nil, startHint(err)
 				}
 				return toTrailSummary(t), nil
-			}),
+			}).With(
+			mcptool.Only("decisions_check"),
+			mcptool.Only("attempts", "play_id", "memory_ids", "custom_instructions", "computer_id", "t3_project_id", "provider", "model", "model_options", "inputs"),
+			mcptool.Needs("t3_project_id", "computer_id"),
+			mcptool.Needs("model_options", "model"),
+		),
 		mcptool.New("trail_list", "List trails",
 			"Lists the trails of play runs on one target, newest first, optionally of one play, or with play_id alone "+
 				"the runs of that play on every target. With id it returns that one trail instead, with its run "+
@@ -168,7 +173,11 @@ func RunMCPTools(r *Runner) []mcptool.Tool {
 			mcptool.Hints{ReadOnly: true, Local: true},
 			func(ctx context.Context, in trailListIn) (any, error) {
 				return listTrails(ctx, r, in)
-			}),
+			}).With(
+			mcptool.Only("id", "steps"),
+			mcptool.Only("queue", "target_type", "target_id"),
+			mcptool.Needs("steps", "id"),
+		),
 		mcptool.New("trail_update", "Stop or continue play run",
 			"Steers a play run: stop true interrupts an active run, and continue messages its harness thread, or "+
 				"starts an ended run's play again carrying it when that thread was deleted. "+

@@ -60,11 +60,6 @@ type resolveIn struct {
 	Reopen    bool   `json:"reopen,omitempty" jsonschema:"true reopens it."`
 }
 
-// moreThanAPost reports a field that makes the call something other than a plain message, which would leave diff_line out.
-func (in messagePostIn) moreThanAPost() bool {
-	return in.Ask != "" || in.File != nil || in.Schedule != nil || in.Anchor != "" || in.ReplyTo != "" || in.Reaction != nil || in.Resolve != nil
-}
-
 type reactionIn struct {
 	MessageID string `json:"message_id" jsonschema:"The message's id, from message_list."`
 	Emoji     string `json:"emoji" jsonschema:"One emoji, such as 👍."`
@@ -329,7 +324,10 @@ func messageListTool(s *Service) mcptool.Tool {
 				out = append(out, toMessageResult(m, files[m.AttachmentID], caller))
 			}
 			return mcptool.PageOf(out, total, in.Window()), nil
-		})
+		}).With(
+		mcptool.Only("scheduled", "conversation_id", "doc_id", "ticket_id", "project_id"),
+		mcptool.Only("comments", "conversation_id", "doc_id", "ticket_id", "project_id"),
+	)
 }
 
 func messagePostTool(s *Service) mcptool.Tool {
@@ -349,9 +347,6 @@ func messagePostTool(s *Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			if in.DiffLine != "" && in.moreThanAPost() {
-				return nil, fmt.Errorf("%w: diff_line goes with only a body and the ticket; send the rest as a message of its own", apperrs.ErrInvalid)
-			}
 			if in.Schedule != nil {
 				return schedule(ctx, s, in, caller)
 			}
@@ -369,7 +364,16 @@ func messagePostTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			return postTo(ctx, s, id, in, caller)
-		})
+		}).With(
+		mcptool.Only("ask", "conversation_id", "doc_id", "ticket_id", "project_id", "workspace_id", "body"),
+		mcptool.Only("file", "conversation_id", "doc_id", "ticket_id", "project_id", "workspace_id", "body"),
+		mcptool.Only("anchor", "conversation_id", "doc_id", "ticket_id", "project_id", "workspace_id", "body", "reply_to"),
+		mcptool.Only("reply_to", "conversation_id", "doc_id", "ticket_id", "project_id", "workspace_id", "body", "anchor"),
+		mcptool.Only("diff_line", "conversation_id", "doc_id", "ticket_id", "project_id", "workspace_id", "body", "queue", "computer_id"),
+		mcptool.Only("schedule", "conversation_id", "doc_id", "ticket_id", "project_id", "workspace_id", "body"),
+		mcptool.Only("reaction"),
+		mcptool.Only("resolve"),
+	)
 }
 
 // postTo is message_post's post into conversation id: an ask, a doc comment, a note, or a plain message.

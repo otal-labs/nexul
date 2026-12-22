@@ -102,5 +102,10 @@ func groupUpdateTool(s *Service) mcptool.Tool {
 				return nil, err
 			}
 			return toGroupResult(g), nil
-		})
+		}).With(
+		mcptool.Only("tracking", "stack_id"),
+		mcptool.Only("status", "id"),
+		mcptool.Needs("tracking", "stack_id"),
+		mcptool.Needs("status", "id"),
+	)
 }

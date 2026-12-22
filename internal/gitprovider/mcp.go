@@ -97,7 +97,7 @@ func pullRequestGetTool(p GitProvider, cc ChangeContextReader, g Gate) mcptool.T
 				return nil, withHint(err, "diff all lists the changed files")
 			}
 			return out, nil
-		})
+		}).With(mcptool.Only("commit", "diff"))
 }
 
 // withHint names the tool that lists valid values on a not-found error, so the model can recover.

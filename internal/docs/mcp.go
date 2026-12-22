@@ -281,7 +281,7 @@ func docUpdateTool(s *Service) mcptool.Tool {
 			out, err := toDocResult(ctx, s, d)
 			out.FolderGone = gone
 			return out, err
-		})
+		}).With(mcptool.Only("no_gaps", "body", "anything_else_reply"))
 }
 
 // proposeDoc saves edits or body as a change request when asked to, or when the doc's folder requires review of the

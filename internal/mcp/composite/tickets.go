@@ -332,7 +332,7 @@ type ticketCreateIn struct {
 	OriginID      string        `json:"origin_id,omitempty" jsonschema:"For a bug: the ticket it was found in."`
 	OriginUnknown bool          `json:"origin_unknown,omitzero" jsonschema:"For a bug: true when nobody knows."`
 	ParentID      string        `json:"parent_id,omitempty" jsonschema:"The parent ticket's id or key, in the same project."`
-	Feedback      bool          `json:"feedback,omitzero" jsonschema:"true reports doc_id as wrong, body saying why: noted on its open doc-feedback ticket (joined), else filed in its project. Ignores other fields."`
+	Feedback      bool          `json:"feedback,omitzero" jsonschema:"true reports doc_id as wrong, body saying why: noted on its open doc-feedback ticket (joined), else filed in its project."`
 	Quote         string        `json:"quote,omitempty" jsonschema:"With feedback: the passage it is about."`
 	MessageID     string        `json:"message_id,omitempty" jsonschema:"A chat message to file, quoted; title defaults to its first line. If filed, answers joined."`
 	Priority      string        `json:"priority,omitempty" jsonschema:"urgent, high, normal or low."`
@@ -398,7 +398,11 @@ func ticketCreateTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 				return nil, err
 			}
 			return newNames(w).ticket(ctx, created)
-		})
+		}).With(
+		mcptool.Only("feedback", "doc_id", "body", "quote"),
+		mcptool.Needs("quote", "feedback"),
+		mcptool.Only("message_id", "title"),
+	)
 }
 
 // feedbackResult says whether the report opened the ticket or joined one someone else opened.

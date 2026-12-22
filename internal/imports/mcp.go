@@ -33,9 +33,6 @@ func importRunTool(svc *Service) mcptool.Tool {
 		mcptool.Hints{},
 		func(ctx context.Context, in importRunIn) (any, error) {
 			if in.ID == "" {
-				if in.Confirm || in.Cancel {
-					return nil, fmt.Errorf("%w: confirm and cancel need the import's id", apperrs.ErrInvalid)
-				}
 				return svc.Start(ctx, Start{Source: in.Source, ProjectID: in.ProjectID, From: in.From, Credential: in.Credential})
 			}
 			if in.Confirm && in.Cancel {
@@ -48,5 +45,9 @@ func importRunTool(svc *Service) mcptool.Tool {
 				return svc.Cancel(ctx, in.ID)
 			}
 			return svc.Get(ctx, in.ID)
-		})
+		}).With(
+		mcptool.Only("id", "confirm", "cancel"),
+		mcptool.Needs("confirm", "id"),
+		mcptool.Needs("cancel", "id"),
+	)
 }

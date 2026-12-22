@@ -35,6 +35,8 @@ type Tool struct {
 	Description string
 	Hints       Hints
 	InputSchema *jsonschema.Schema
+	// Rules are what its arguments ask of each other, set by With.
+	Rules []Rule
 	// Call receives the raw arguments object; tools built with New validate and decode it before the handler runs.
 	Call func(ctx context.Context, args json.RawMessage) (any, error)
 }

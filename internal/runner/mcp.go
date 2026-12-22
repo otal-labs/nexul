@@ -160,7 +160,7 @@ func machineListTool(s *Service) mcptool.Tool {
 				Page: mcptool.Paginate(results, in.PageArgs), UnassignedRunners: unassigned,
 				UnassignedAutomationsHosts: unassignedHosts, OpenEnrollments: codes, Queue: jobs,
 			}, nil
-		})
+		}).With(mcptool.Needs("commands", "id"), mcptool.Needs("metrics", "id"))
 }
 
 // oneMachine is the machine in.ID names, with its commands when asked for; one the caller can't see is not found.

@@ -240,6 +240,13 @@ decide whether an agent picks the right tool.
   be cleared, the description says how (an empty string clears a category).
   Required fields in the schema are exactly the fields the call cannot run
   without.
+- **No argument is dropped unsaid.** A tool that answers as if it had done
+  all of a call when it left an argument out misleads the agent that sent it.
+  An argument that goes alone, or only beside some others, or that needs one,
+  says so with `mcptool.Only` and `mcptool.Needs` in the tool's `With`, and the
+  call is refused before the handler runs; `Only` refuses an argument added
+  later until someone names it. A test fails when a description says "alone",
+  "instead" or "with x" and neither a rule nor the tool's own check holds it.
 - **A long body takes `edits`.** An update of a body agents rewrite in small
   pieces (a doc, a ticket's description, a play's instructions, a memory) also
   takes `edits`, `internal/platform/textedit`'s find-and-replace pairs. The
