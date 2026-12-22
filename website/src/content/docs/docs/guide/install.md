@@ -24,9 +24,11 @@ Press Enter to accept the default.
 
   Install directory  [/data/nexul]:
   Web port           [5123]:
+  Server 1Password token  paste a token, or press Enter to skip:
+  Runner 1Password token  paste a token, or press Enter to skip:
 
   Docker .......... installed 29.8.1
-  Docker Compose .. installed 2.40.3
+  Docker Compose .. 2.40.3
   Git ............. present
   Command ......... /usr/local/bin/nexul
   User ............ nexul, created
@@ -44,8 +46,11 @@ Nexul vX.Y.Z is running.
   Logs password  …  (also in /data/nexul/.env)
   Upgrade        nexul upgrade
   Status         nexul status
+  1Password      nexul server 1password, nexul runner 1password <name>, nexul automations 1password <host> --workspace <slug>
   Firewall       port 5123 now accepts Docker containers on this machine, so a tunnel can reach Nexul
 ```
+
+The two 1Password questions are for reading secrets out of 1Password while Nexul runs. Skip them unless you use it; you can add a token later (see [External secrets](/docs/guide/external-secrets/)).
 
 Open the setup page and enter the setup code. The [setup wizard](/docs/guide/setup-wizard/) takes it from there, including the domain and HTTPS. The web port defaults to 5123 so ports 80 and 443 stay free for the reverse proxy the wizard can deploy.
 

@@ -7,7 +7,7 @@ sidebar:
 
 Single sign-on is an [enterprise feature](/docs/guide/enterprise-license/): it needs a license key that unlocks it. People then sign in with the identity provider your company already runs, such as Okta, Microsoft Entra, Google Workspace, Authentik or Keycloak, instead of GitHub, Google or Discord. One provider covers the whole instance, over OpenID Connect or SAML. Provisioning people from the provider is not part of it.
 
-Without a key that unlocks it, **Settings → Sign-in providers** shows **Single sign-on needs a license key**, the button stays off the sign-in page, and anything you saved is kept for when a key is back.
+Without a key that unlocks it, the card in **Settings → Sign-in providers** reads **Needs a license**, the button stays off the sign-in page, and anything you saved is kept for when a key is back.
 
 ## Set it up over OpenID Connect
 
