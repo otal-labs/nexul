@@ -37,7 +37,7 @@ func (s *Service) HandlePush(ctx context.Context, ev eventbus.Event) error {
 	return errors.Join(errs...)
 }
 
-// HandleBranchDeleted tears down deployments a matching rule maintained; an in-place rule has nothing to tear down.
+// HandleBranchDeleted tears down the copies made for the branch under a matching rule; an in-place rule has none.
 func (s *Service) HandleBranchDeleted(ctx context.Context, ev eventbus.Event) error {
 	var p BranchDeletedTrigger
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
@@ -56,17 +56,19 @@ func (s *Service) HandleBranchDeleted(ctx context.Context, ev eventbus.Event) er
 		if !ok || !rule.DerivesClone() {
 			continue
 		}
-		name := base.Name + "-" + rule.CloneSuffix(p.Branch)
-		derived, err := s.stacks.GetBySlugAndMachine(ctx, Slug(name, dnsLabelMaxLen), base.Machine)
+		copies, err := s.stacks.ListByDerivedFrom(ctx, base.ID)
 		if err != nil {
-			if errors.Is(err, apperrs.ErrNotFound) {
-				continue
-			}
-			errs = append(errs, fmt.Errorf("teardown %s: %w", name, err))
+			errs = append(errs, fmt.Errorf("teardown %s@%s: %w", base.Name, p.Branch, err))
 			continue
 		}
-		if err := s.DeleteStack(ctx, derived.ID); err != nil && !errors.Is(err, apperrs.ErrNotFound) {
-			errs = append(errs, fmt.Errorf("teardown %s: %w", name, err))
+		for _, c := range copies {
+			// Not found by its name: another branch's copy, or a stack nobody derived, can have the same one.
+			if c.Branch != p.Branch {
+				continue
+			}
+			if err := s.DeleteStack(ctx, c.ID); err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+				errs = append(errs, fmt.Errorf("teardown %s: %w", c.Name, err))
+			}
 		}
 	}
 	return errors.Join(errs...)
