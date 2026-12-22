@@ -370,7 +370,7 @@ func (h *Handler) flushTeardowns(ctx context.Context, c *runnerConn) {
 }
 
 // Teardown implements Executor.Teardown: a compose stack's project comes down with its orphans, a run stack's container
-// is force-removed, with what an unfinished swap left beside it. Volumes, networks and the checkout stay.
+// is force-removed, with what an unfinished swap left beside it. Volumes and the checkout stay.
 func (e *ShellExecutor) Teardown(ctx context.Context, slug, strategy string, send func(Frame)) {
 	result := Frame{Type: FrameStackTeardownResult, StackSlug: slug, Status: BuildStatusSuccess}
 	err := e.teardownStack(ctx, slug, strategy)
@@ -405,7 +405,11 @@ func (e *ShellExecutor) otherKindRuns(ctx context.Context, slug, strategy string
 
 func (e *ShellExecutor) teardownStack(ctx context.Context, slug, strategy string) error {
 	if strategy == "compose" {
-		return e.cmd(ctx, "", discardLog, "docker", "compose", "-p", slug, "down", "--remove-orphans")
+		if err := e.cmd(ctx, "", discardLog, "docker", "compose", "-p", slug, "down", "--remove-orphans"); err != nil {
+			return err
+		}
+		e.removeProjectNetworks(ctx, slug)
+		return nil
 	}
 	// A swap its runner died in leaves a second container, which runs on with the stack's environment.
 	left := e.removeRunLeftovers(ctx, slug)
@@ -414,4 +418,40 @@ func (e *ShellExecutor) teardownStack(ctx context.Context, slug, strategy string
 		err = nil
 	}
 	return errors.Join(left, err)
+}
+
+// removeProjectNetworks removes the networks compose left because a gateway is on them: Docker has some thirty to give, so
+// they would run out as branch copies come and go. One that another stack's container uses, running or not, stays.
+func (e *ShellExecutor) removeProjectNetworks(ctx context.Context, slug string) {
+	out, err := e.output(ctx, "docker", "network", "ls", "--filter", "label="+composeProjectLabel+"="+slug, "--format", "{{.Name}}")
+	if err != nil {
+		e.log.Warn("networks of a deleted stack not looked for", "stack", slug, "error", err)
+		return
+	}
+	for _, network := range strings.Fields(out) {
+		if err := e.removeGatewayNetwork(ctx, network); err != nil {
+			e.log.Warn("network of a deleted stack not removed", "stack", slug, "network", network, "error", err)
+		}
+	}
+}
+
+func (e *ShellExecutor) removeGatewayNetwork(ctx context.Context, network string) error {
+	out, err := e.output(ctx, "docker", "ps", "-a", "--filter", "network="+network, "--format", "{{.Names}} {{.Image}}")
+	if err != nil {
+		return err
+	}
+	var gateways []string
+	for line := range strings.Lines(out) {
+		name, image, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if !oneOf(imageName(image), gatewayImageRepo, tunnelImageRepo) {
+			return nil
+		}
+		gateways = append(gateways, name)
+	}
+	for _, g := range gateways {
+		if err := e.cmd(ctx, "", discardLog, "docker", "network", "disconnect", network, g); err != nil {
+			return err
+		}
+	}
+	return e.cmd(ctx, "", discardLog, "docker", "network", "rm", network)
 }

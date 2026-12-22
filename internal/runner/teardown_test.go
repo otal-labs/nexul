@@ -295,7 +295,7 @@ func TestShellExecutor_Teardown_RunsTheStacksOwnCommand(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var calls [][]string
 			cmd := func(_ context.Context, _ string, _ func(string), name string, args ...string) error {
-				if args[0] == "ps" {
+				if args[0] == "ps" || args[0] == "network" {
 					return nil
 				}
 				calls = append(calls, append([]string{name}, args...))
@@ -310,6 +310,43 @@ func TestShellExecutor_Teardown_RunsTheStacksOwnCommand(t *testing.T) {
 			assert.Equal(t, FrameStackTeardownResult, last.Type)
 			assert.Equal(t, "edge", last.StackSlug)
 			assert.Equal(t, tc.status, last.Status)
+		})
+	}
+}
+
+// Docker has some thirty networks to give, and compose leaves one a gateway is on: without this a machine whose branch copies
+// come and go could start no new stack in the end.
+func TestShellExecutor_Teardown_TakesTheGatewayOffTheProjectsNetworks(t *testing.T) {
+	for name, tc := range map[string]struct {
+		attached string
+		want     []string
+	}{
+		"only gateways are on it": {"edge-proxy traefik:v3\ntunnel docker.io/cloudflare/cloudflared:2026.1\n",
+			[]string{"network disconnect edge_default edge-proxy", "network disconnect edge_default tunnel", "network rm edge_default"}},
+		"nothing is on it":                  {"", []string{"network rm edge_default"}},
+		"another stack's container uses it": {"edge-proxy traefik:v3\ncache-valkey-1 valkey/valkey:9\n", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var calls []string
+			cmd := func(_ context.Context, _ string, logf func(string), _ string, args ...string) error {
+				line := strings.Join(args, " ")
+				switch {
+				case strings.HasPrefix(line, "network ls"):
+					assert.Contains(t, line, "label="+composeProjectLabel+"=edge")
+					logf("edge_default\n")
+				case strings.HasPrefix(line, "ps -a --filter network=edge_default"):
+					logf(tc.attached)
+				case strings.HasPrefix(line, "network"):
+					calls = append(calls, line)
+				}
+				return nil
+			}
+			rf := &frameRecorder{}
+
+			newTestExecutor(cmd).Teardown(t.Context(), "edge", "compose", rf.send)
+
+			assert.Equal(t, tc.want, calls)
+			assert.Equal(t, BuildStatusSuccess, rf.last().Status)
 		})
 	}
 }
