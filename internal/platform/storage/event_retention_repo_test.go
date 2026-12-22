@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otal-labs/nexul/internal/auth"
 	"github.com/otal-labs/nexul/internal/automations"
 	"github.com/otal-labs/nexul/internal/deploy"
 )
@@ -103,7 +104,16 @@ func TestEventRetention_DeleteOutboxBefore_KeepsUnpublishedAndWhatAnEnabledAutom
 	}
 	cursor("live", 1, older+1)
 	cursor("paused", 0, 0)
-	_, err := s.db.ExecContext(ctx, `INSERT INTO automation_cursors (automation_id, last_created_at, last_event_id, updated_at) VALUES ('deleted', 0, '', 1)`)
+	cursor("leavers", 1, 0)
+	cursor("archived", 1, 0)
+	_, _, err := s.Users.UpsertUser(ctx, newTestUser("u-leaver", "1", "alice"))
+	require.NoError(t, err)
+	require.NoError(t, s.Users.SetAccountStatus(ctx, "u-leaver", auth.AccountDisabled))
+	_, err = s.db.ExecContext(ctx, `UPDATE automations SET created_by = 'u-leaver' WHERE id = 'leavers';
+INSERT INTO workspaces (id, name, created_at, updated_at, archived_at) VALUES ('ws-closed', 'Closed', 1, 1, 1);
+UPDATE automations SET workspace_id = 'ws-closed' WHERE id = 'archived'`)
+	require.NoError(t, err)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO automation_cursors (automation_id, last_created_at, last_event_id, updated_at) VALUES ('deleted', 0, '', 1)`)
 	require.NoError(t, err)
 
 	_, err = s.EventRetention.DeleteOutboxBefore(ctx, retentionCutoff, 10)
@@ -120,7 +130,7 @@ func TestEventRetention_DeleteOutboxBefore_KeepsUnpublishedAndWhatAnEnabledAutom
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, []string{"published-new", "unpublished-old", "unread-by-live"}, kept,
-		"a paused or deleted automation's cursor does not pin the outbox; unpublished and unread rows stay")
+		"the cursor of an automation that is paused, deleted, or stopped by its creator's account or its workspace does not pin the outbox; unpublished and unread rows stay")
 
 	_, err = s.db.ExecContext(ctx, `UPDATE automations SET enabled = 0 WHERE id = 'live'`)
 	require.NoError(t, err)
