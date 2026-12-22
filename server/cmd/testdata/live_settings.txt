@@ -39,6 +39,7 @@ PUT /api/projects/{id}/on-call stack.on_call_changed
 PUT /api/projects/{id}/stack-sync stack_sync.changed
 PUT /api/projects/{id}/status-page stack.status_page_changed
 PUT /api/stacks/{id}/errors open
+PUT /api/stacks/{id}/nexul-access service.updated
 PUT /api/stacks/{id}/ownership stack.ownership_changed
 PUT /api/templates/{kind} instance_template.updated
 PUT /api/tickets/{id}/release release.updated

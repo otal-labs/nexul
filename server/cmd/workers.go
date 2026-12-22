@@ -43,16 +43,17 @@ func startBackgroundWorkers(ctx context.Context, cfg *config.Config, store *stor
 	}
 
 	wsHandler = runner.NewHandler(runner.HandlerConfig{
-		Bus:       bus,
-		Repo:      store.Runners,
-		Machines:  store.Machines,
-		Upgrades:  store.InstanceUpgrades,
-		Teardowns: store.Teardowns,
-		Envs:      runnerEnvLookupAdapter{deploy: svc.deploySvc},
-		GitTokens: svc.gitRouter,
-		Logger:    logger,
-		Logs:      logRelay,
-		Metrics:   true,
+		Bus:           bus,
+		Repo:          store.Runners,
+		Machines:      store.Machines,
+		Upgrades:      store.InstanceUpgrades,
+		Teardowns:     store.Teardowns,
+		Envs:          runnerEnvLookupAdapter{deploy: svc.deploySvc},
+		ContainerEnvs: runnerEnvLookupAdapter{deploy: svc.deploySvc},
+		GitTokens:     svc.gitRouter,
+		Logger:        logger,
+		Logs:          logRelay,
+		Metrics:       true,
 	})
 	if err := wsHandler.Subscribe(ctx); err != nil {
 		fail(fmt.Errorf("subscribe runner handler: %w", err))

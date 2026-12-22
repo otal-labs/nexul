@@ -87,6 +87,7 @@ describe("StackPage", () => {
       if (url === "/api/stacks/stack-1") return Promise.resolve({ data: stack });
       if (url === "/api/stacks/stack-1/services") return Promise.resolve({ data: [container] });
       if (url === "/api/stacks/stack-1/deploys") return Promise.resolve({ data: [] });
+      if (url === "/api/stacks/stack-1/nexul-access") return Promise.resolve({ data: { enabled: false, variable: "NEXUL_STACK_TOKEN", rights: [], tokens: [] } });
       if (url === "/api/connectors") return Promise.resolve({ data: [] });
       return Promise.resolve({ data: [] });
     });

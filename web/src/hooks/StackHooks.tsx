@@ -18,6 +18,7 @@ import { refetchDeployHistory, type DeployFrame } from "@/hooks/DeployHooks";
 import { useFetchGateways } from "@/hooks/DnsHooks";
 import type { ServiceTemplate } from "@/models/ServiceTemplate";
 import type { Container, CreateStackInput, CreateStackResponse, Deploy, Stack, StackRequests, StackSleep, StackWithBranches } from "@/models/Stack";
+import type { StackNexulAccess, StackNexulAccessInput } from "@/models/StackNexulAccess";
 import { machineNetworks, type MachineNetwork } from "@/utils/MachineNetworkUtility";
 import { followEach, refetchHolding, type LiveFollower } from "@/lib/live";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -190,6 +191,28 @@ export const useFetchStackOwnership = (stackId: string, enabled: boolean) =>
     enabled,
   });
 
+// Under the stack's own key too: a save and a move publish the stack's frame.
+const stackNexulAccessKey = (stackId: string) => [getStackKey, stackId, "nexul-access"];
+
+export const useFetchStackNexulAccess = (stackId: string) =>
+  useQuery({
+    queryKey: stackNexulAccessKey(stackId),
+    queryFn: async () => (await api.get<StackNexulAccess>(`/api/stacks/${stackId}/nexul-access`)).data,
+  });
+
+export const useSaveStackNexulAccess = (stackId: string) =>
+  useChange({
+    mutationFn: requires("stacks:write", async (input: StackNexulAccessInput) => (await api.put<StackNexulAccess>(`/api/stacks/${stackId}/nexul-access`, input)).data),
+    refresh: [stackNexulAccessKey(stackId)],
+  });
+
+export const useEndStackNexulAccess = (stackId: string) =>
+  useChange({
+    mutationFn: requires("stacks:write", async () => api.delete(`/api/stacks/${stackId}/nexul-access`)),
+    refresh: [stackNexulAccessKey(stackId)],
+    done: "Access ended",
+  });
+
 export const useUpdateStackOwnership = (stackId: string) => {
   const client = useQueryClient();
   return useMutation({
@@ -309,8 +332,13 @@ const runbookMoved = (client: QueryClient, docId: string) =>
   refetchHolding(client, [getStackKey], (stack: Partial<StackWithBranches>) => stack.runbooks?.some((r) => r.doc_id === docId) ?? false);
 
 export const stackFollower: LiveFollower = {
+  // A deploy's end also ends one of the stack's Nexul tokens.
   "deploy.updated": (frame: DeployFrame, { client }) =>
-    Promise.all([refetchDeployHistory(client, getStackDeploysKey, frame), catalogDeployMoved(client, frame)]),
+    Promise.all([
+      refetchDeployHistory(client, getStackDeploysKey, frame),
+      catalogDeployMoved(client, frame),
+      (frame.status === "healthy" || frame.status === "failed") && client.invalidateQueries({ queryKey: stackNexulAccessKey(frame.stack_id) }),
+    ]),
   "service.created": (_payload: unknown, { client }) => client.invalidateQueries({ queryKey: [getStacksKey] }),
   // An open page of a deleted stack finds out by reading it.
   "service.deleted": ({ id }: { id: string }, { client }) =>

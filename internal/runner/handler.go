@@ -50,6 +50,11 @@ type EnvLookup interface {
 	ResolveEnv(ctx context.Context, deployID string) (map[string]string, error)
 }
 
+// ContainerEnvLookup makes what a deploy's containers get beside the stack's env, new for each job sent.
+type ContainerEnvLookup interface {
+	ContainerEnv(ctx context.Context, deployID string) (map[string]string, error)
+}
+
 // HandlerConfig wires the server-side runner WS handler.
 type HandlerConfig struct {
 	Bus Bus
@@ -57,6 +62,8 @@ type HandlerConfig struct {
 	Repo Repo
 	// Envs is optional; nil means every assign frame carries an empty env.
 	Envs EnvLookup
+	// ContainerEnvs is optional; nil means no deploy's containers get anything beside the stack's env.
+	ContainerEnvs ContainerEnvLookup
 	// GitTokens is optional; nil means a build clones with whatever token the runner's own env provides.
 	GitTokens GitTokenLookup
 	// Machines is optional; nil means the handshake skips machine resolution and an assign frame's stack_root
@@ -749,6 +756,11 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 		h.prepareFailed(ctx, req, err)
 		return
 	}
+	// Last, so that a token made for this job has the shortest life when the job does not go out.
+	if frame.ContainerEnv, err = h.containerEnv(ctx, c, req); err != nil {
+		h.prepareFailed(ctx, req, err)
+		return
+	}
 	if !h.claim(c, req) {
 		return
 	}
@@ -762,6 +774,29 @@ func (h *Handler) dispatchOne(ctx context.Context, c *runnerConn, req DeployRequ
 	if !sent && c.clearJob(req.ID) {
 		h.failUnstarted(ctx, req.ID, DeployErrorCancelled)
 	}
+}
+
+// lastWithoutContainerEnv is the newest release whose runner ignores container_env, and would start a stack without its token.
+const lastWithoutContainerEnv = lastWithout0125
+
+func takesContainerEnv(v string) bool { return v != "" && version.Newer(v, lastWithoutContainerEnv) }
+
+// containerEnv is what req's containers get beside the stack's env, refused for a runner that would not hand it on.
+func (h *Handler) containerEnv(ctx context.Context, c *runnerConn, req DeployRequestedEvent) (map[string]string, error) {
+	if h.cfg.ContainerEnvs == nil {
+		return nil, nil
+	}
+	env, err := h.cfg.ContainerEnvs.ContainerEnv(ctx, req.ID)
+	if errors.Is(err, apperrs.ErrNotFound) {
+		return nil, apperrs.Fatal(fmt.Errorf("the stack was deleted: %w", err))
+	}
+	if err != nil {
+		return nil, &notReadyError{"its Nexul token could not be made", err}
+	}
+	if len(env) > 0 && !takesContainerEnv(c.version) {
+		return nil, apperrs.Fatal(fmt.Errorf("the runner %s is too old to hand the stack its Nexul token; it updates itself, then deploy again", c.name))
+	}
+	return env, nil
 }
 
 // lastWithoutComposeFile is the newest release whose runner drops a deploy with a compose file and no image, unanswered.

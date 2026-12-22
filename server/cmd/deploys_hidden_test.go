@@ -26,7 +26,7 @@ var deploysOnTickets = []string{"GET /api/tickets/{id}/evidence", "GET /api/tick
 // deploysOnStacks are the reads that show a stack's deploys to whoever may read them.
 var deploysOnStacks = []string{
 	"GET /api/deploys", "GET /api/deploys/{id}", "GET /api/projects/{id}/shipped", "GET /api/stacks/catalog", "GET /api/stacks/{id}/deploys",
-	"GET /api/stacks/{id}/episodes/{episode_id}", "GET /api/stacks/{id}/errors", "GET /api/stacks/{id}/stats",
+	"GET /api/stacks/{id}/episodes/{episode_id}", "GET /api/stacks/{id}/errors", "GET /api/stacks/{id}/nexul-access", "GET /api/stacks/{id}/stats",
 	"tool deploy_list:id", "tool deploy_list:stack", "tool error_group_list", "tool stack_get", "tool stack_get:episode",
 }
 
@@ -94,7 +94,7 @@ func TestReads_AStacksDeploysOnlyShowToWhoeverMayReadThem(t *testing.T) {
 	for _, read := range slices.Concat(deploysOnStacks, deploysOnTickets) {
 		assert.Containsf(t, shows, read, "the walk no longer reaches the deploys %s shows", read)
 	}
-	for _, read := range []string{"tool stack_get:episode", "GET /api/stacks/{id}/episodes/{episode_id}", "GET /api/stacks/{id}/stats", "GET /api/stacks/{id}/errors", "tool error_group_list"} {
+	for _, read := range []string{"tool stack_get:episode", "GET /api/stacks/{id}/episodes/{episode_id}", "GET /api/stacks/{id}/stats", "GET /api/stacks/{id}/errors", "GET /api/stacks/{id}/nexul-access", "tool error_group_list"} {
 		assert.Contains(t, answer(read, uReader), "deploys_hidden", read)
 	}
 	assert.Contains(t, answer("GET /api/stacks/catalog", uReader), `"last_deploy_hidden":true`)

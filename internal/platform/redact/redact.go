@@ -88,7 +88,7 @@ func suffixed(words []string, suffix string) []string {
 // shapes lean to masking but stay short: each needs a prefix or a frame that ordinary prose and code do not carry.
 var shapes = slices.Concat(
 	// The prefixes Nexul mints with a base64url body; TestTokens_HidesAMintedToken in auth pins the shape.
-	prefixed(shape{kind: KindNexulToken, placeholder: Placeholder}, `[A-Za-z0-9_-]{43,}`, "dep_", "depr_", "ses_", "dat_", "dit_", "nxa_", "nxe_", "nxr_", "nxs_", "nxsp_", "nxci_"),
+	prefixed(shape{kind: KindNexulToken, placeholder: Placeholder}, `[A-Za-z0-9_-]{43,}`, "dep_", "depr_", "ses_", "dat_", "dit_", "nxa_", "nxe_", "nxr_", "nxs_", "nxsp_", "nxci_", "nxst_"),
 	// How every WebSocket carries its credential, whatever its prefix.
 	prefixed(shape{kind: KindNexulToken, placeholder: Placeholder, group: 1}, `([^&#\s"'\\]+)`, "?token=", "&token="),
 	// A block runs to its END line; without one, only the base64 lines right under the header go, never the prose after.

@@ -118,6 +118,10 @@ FROM (
     UNION ALL
     SELECT 'status_page', s.project_id, s.title, p.name, w.slug, p.id, p.id, s.updated_by, s.updated_at, 0, 0
     FROM status_pages s JOIN projects p ON p.id = s.project_id JOIN workspaces w ON w.id = p.workspace_id
+    UNION ALL
+    SELECT 'stack_token', t.id, st.name, p.name, w.slug, p.id, st.id, sc.granted_by, t.created_at, t.last_used_at, 1
+    FROM stack_tokens t JOIN stack_credentials sc ON sc.stack_id = t.stack_id JOIN stacks st ON st.id = sc.stack_id
+    JOIN projects p ON p.id = sc.project_id JOIN workspaces w ON w.id = p.workspace_id
 ) AS c LEFT JOIN users u ON u.id = c.maker_id
 ORDER BY stale DESC, c.kind, c.created_at, c.id
 LIMIT ?4 OFFSET ?3

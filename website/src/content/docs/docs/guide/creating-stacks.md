@@ -106,6 +106,7 @@ Each terminal is on the machine's record, under **Commands…** on **Runners**, 
 - A stack built from a Dockerfile also gets these values at build time: each variable the Dockerfile declares with `ARG` is passed as that build argument. One it does not declare stays out of the build.
 - Two people editing at once: the page shows the other person's save when it arrives, and saving replaces the whole environment with what your page holds.
 - A change reaches live updates, webhooks and automations as the names only.
+- **Nexul access**, under the variables, gives the app a token of its own for this project: see [A token for an app you deploy](/docs/guide/api-and-tokens/#a-token-for-an-app-you-deploy).
 - A value can also be a 1Password reference, read by the runner at deploy: see [External secrets](/docs/guide/external-secrets/).
 
 Agents list a stack's variables by name with `stack_get` and set and unset single ones with `stack_update`. A value never leaves the server over MCP, whatever the caller may do.

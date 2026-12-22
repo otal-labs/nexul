@@ -248,6 +248,7 @@
   "GET /api/stacks/{id}/job-runs",
   "GET /api/stacks/{id}/job-runs/{run_id}",
   "GET /api/stacks/{id}/jobs",
+  "GET /api/stacks/{id}/nexul-access",
   "GET /api/stacks/{id}/ownership",
   "GET /api/stacks/{id}/requests",
   "GET /api/stacks/{id}/services",

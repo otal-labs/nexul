@@ -30,7 +30,8 @@ export type AccessReviewCredentialKind =
   | "notification_destination"
   | "ci_report_token"
   | "email_bot"
-  | "status_page";
+  | "status_page"
+  | "stack_token";
 
 export interface AccessReviewCredential {
   kind: AccessReviewCredentialKind;
@@ -69,6 +70,7 @@ export const credentialKindLabel: Record<AccessReviewCredentialKind, string> = {
   ci_report_token: "CI report token",
   email_bot: "Email bot",
   status_page: "Status page",
+  stack_token: "Stack token",
 };
 
 // Where each kind is removed today, inside its workspace; the two with no page of their own say how instead.
@@ -88,6 +90,8 @@ export const credentialRemoval = (c: AccessReviewCredential): { path: string; la
       return { path: `/chat/${c.target_id}`, label: "Open channel" };
     case "status_page":
       return { path: `/projects/${c.project_id}/settings/status`, label: "Open status page" };
+    case "stack_token":
+      return { path: `/stacks/${c.target_id}/settings/environment`, label: "Open stack" };
     case "calendar_feed":
       return { note: "Its owner turns it off" };
     case "integration_token":

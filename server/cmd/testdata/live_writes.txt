@@ -413,6 +413,8 @@ PUT /api/stacks/{id}/errors live error.group_updated
 POST /api/stacks/{id}/jobs live stack.jobs_changed
 DELETE /api/stacks/{id}/jobs/{job_id} live stack.jobs_changed
 PATCH /api/stacks/{id}/jobs/{job_id} live stack.jobs_changed
+DELETE /api/stacks/{id}/nexul-access live service.updated
+PUT /api/stacks/{id}/nexul-access live service.updated
 PUT /api/stacks/{id}/ownership live stack.ownership_changed
 PUT /api/stacks/{id}/page-acknowledgement live stack.episode_acknowledged
 POST /api/stacks/{id}/rollback gap a new deploy is not in an open history until its first status or log

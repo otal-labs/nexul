@@ -30,6 +30,7 @@ var mints = map[string]string{
 	"internal/email/inbound.go:Service.SetProjectAddress":              learnedAtMint,
 	"internal/email/reply.go:Service.replyAddress":                     learnedAtMint,
 	"internal/deploy/checks.go:newCheckToken":                          learnedAtMint,
+	"internal/deploy/credential.go:Service.MintCredential":             "prefix nxst_",
 	"internal/deploy/service_templates.go:ServiceTemplate.fill":        learnedAtMint,
 	"internal/dns/cloudflare/tunnel.go:newTunnelSecret":                learnedAtMint,
 	"internal/email/usecase.go:newToken":                               learnedAtMint,

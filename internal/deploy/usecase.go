@@ -159,6 +159,8 @@ type Service struct {
 	campaignMu     sync.Mutex
 	// onCall are projects' on-call rotations and the pages their outages sent (ADR 0390).
 	onCall OnCallRepo
+	// credentials are stacks' own access to Nexul (ADR 0520).
+	credentials CredentialRepo
 	// pushMu keeps a deploy from ending between a push's look for one under way and the push being kept.
 	pushMu sync.Mutex
 }
@@ -1005,7 +1007,7 @@ func (s *Service) UpdateStack(ctx context.Context, stack Stack) (*Stack, error) 
 	if err := s.checkBranchDeployRules(ctx, &stack); err != nil {
 		return nil, err
 	}
-	if err := s.checkCrashNotice(ctx, existing, &stack); err != nil {
+	if err := cmp.Or(s.checkCrashNotice(ctx, existing, &stack), s.checkCredentialVariable(ctx, &stack)); err != nil {
 		return nil, err
 	}
 	if err := s.changeErrorRate(ctx, existing, &stack); err != nil {

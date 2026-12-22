@@ -8,3 +8,6 @@ const lastWithout0124 = "v0.3.123-beta"
 // lastWithoutContainerShell is the newest release whose runner knows neither container_terminal nor a container_run that
 // asks its own commands switch (ADR 0480). A release cut before those merge takes its place here.
 const lastWithoutContainerShell = "v0.3.124-beta"
+
+// lastWithout0125 is the same for v0.3.125-beta: a deploy's container_env (ADR 0520).
+const lastWithout0125 = "v0.3.124-beta"

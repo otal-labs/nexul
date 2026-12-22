@@ -1,6 +1,7 @@
 import { StackBuildMachineCard } from "@/components/stack/StackBuildMachineCard";
 import { StackEnvironmentForm } from "@/components/stack/StackEnvironmentForm";
 import { StackEnvironmentKeys } from "@/components/stack/StackEnvironmentKeys";
+import { StackNexulAccessCard } from "@/components/stack/StackNexulAccessCard";
 import { StackSecretReaderWarning } from "@/components/stack/StackSecretReaderWarning";
 import { useActionState } from "@/hooks/useActionState";
 import { useStackActions } from "@/hooks/useStackActions";
@@ -32,6 +33,7 @@ export const StackEnvironmentSection = ({ stack, image }: StackEnvironmentSectio
       )}
       {editable && <StackEnvironmentForm stack={stack} image={image} />}
       {editable && !!stack.build_source && <StackBuildMachineCard stack={stack} />}
+      {!derived && !!stack.project_id && !stack.template && <StackNexulAccessCard stack={stack} />}
     </>
   );
 };

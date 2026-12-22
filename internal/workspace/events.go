@@ -10,6 +10,7 @@ import (
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
+	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
 
@@ -271,8 +272,9 @@ type ticketRef struct {
 	Tester      string `json:"tester"`
 	TesterID    string `json:"tester_id"`
 	Reporter    struct {
-		Kind  string `json:"kind"`
-		Login string `json:"login"`
+		Kind         string `json:"kind"`
+		Login        string `json:"login"`
+		AutomationID string `json:"automation_id"`
 	} `json:"reporter"`
 }
 
@@ -283,9 +285,10 @@ const importedTicketKind = "import"
 // feedback board's request (ADR 0243, ADR 0300).
 var strangerReporterKinds = map[string]bool{"email": true, "form": true, "public": true}
 
-// textMentions are the logins written as @login in the title or body, none for a ticket a stranger wrote.
+// textMentions are the logins written as @login in the title or body, none for a ticket a stranger wrote or a deployed
+// stack filed, which may pass on what its own visitors typed (ADR 0520).
 func (t ticketRef) textMentions() []string {
-	if strangerReporterKinds[t.Reporter.Kind] {
+	if strangerReporterKinds[t.Reporter.Kind] || strings.HasPrefix(t.Reporter.AutomationID, identity.StackAutomation) {
 		return nil
 	}
 	return extractMentions(t.Title + " " + t.Body)

@@ -34,13 +34,13 @@ type crashNoticeDesk struct {
 func (d crashNoticeDesk) Check(ctx context.Context, workspaceID, conversationID, botID string) error {
 	c, err := d.chat.GetConversation(ctx, conversationID)
 	if errors.Is(err, apperrs.ErrNotFound) || errors.Is(err, apperrs.ErrForbidden) {
-		return fmt.Errorf("%w: crash notices need a conversation you can read", apperrs.ErrInvalid)
+		return fmt.Errorf("%w: a stack posts only in a conversation you can read", apperrs.ErrInvalid)
 	}
 	if err != nil {
 		return err
 	}
 	if c.WorkspaceID != workspaceID || c.Kind != chat.KindChannel {
-		return fmt.Errorf("%w: crash notices go to a channel of the stack's workspace", apperrs.ErrInvalid)
+		return fmt.Errorf("%w: a stack posts only in a channel of its own workspace", apperrs.ErrInvalid)
 	}
 	if actor, ok := identity.ActorFromCtx(ctx); ok {
 		stopped, _, err := d.chat.BotStopped(ctx, c.ID, actor.ID)

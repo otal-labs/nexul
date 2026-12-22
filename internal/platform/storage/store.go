@@ -44,6 +44,7 @@ type Store struct {
 	ProjectExports        *ProjectExportsRepo
 	StackWatchers         *StackWatchersRepo
 	StackRunbooks         *StackRunbooksRepo
+	StackCredentials      *StackCredentialsRepo
 	StackOwnership        *StackOwnershipRepo
 	Campaigns             *CampaignsRepo
 	OnCall                *OnCallRepo
@@ -171,6 +172,7 @@ func New(db *sql.DB, encKey []byte) *Store {
 		ProjectExports:        &ProjectExportsRepo{db: db, w: w, q: q},
 		StackWatchers:         &StackWatchersRepo{db: db, w: w, q: q},
 		StackRunbooks:         &StackRunbooksRepo{db: db, w: w, q: q},
+		StackCredentials:      &StackCredentialsRepo{db: db, w: w, q: q},
 		StackOwnership:        &StackOwnershipRepo{db: db, w: w, q: q},
 		Campaigns:             &CampaignsRepo{db: db, w: w, q: q},
 		OnCall:                &OnCallRepo{db: db, w: w, q: q},

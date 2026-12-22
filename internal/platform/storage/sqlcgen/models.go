@@ -2370,6 +2370,18 @@ type StackCrashTicket struct {
 	TicketID string
 }
 
+type StackCredential struct {
+	StackID        string
+	ProjectID      string
+	GrantedBy      string
+	Rights         string
+	ConversationID string
+	CreatedAt      int64
+	UpdatedAt      int64
+	WritesDay      int64
+	Writes         int64
+}
+
 type StackJob struct {
 	ID        string
 	StackID   string
@@ -2450,6 +2462,15 @@ type StackSync struct {
 	ComparedAt  sql.NullInt64
 	Differences int64
 	LastError   string
+}
+
+type StackToken struct {
+	ID         string
+	StackID    string
+	DeployID   string
+	TokenHash  string
+	CreatedAt  int64
+	LastUsedAt sql.NullInt64
 }
 
 type StackUnwatcher struct {

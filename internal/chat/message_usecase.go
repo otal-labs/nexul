@@ -133,6 +133,9 @@ func (s *Service) PostMessageFor(ctx context.Context, conversationID, authorID, 
 
 // postUserMessage posts a person's message, about line when it is a line comment.
 func (s *Service) postUserMessage(ctx context.Context, conversationID, authorID, body string, line *DiffLine, turn AgentTurn) (*Message, error) {
+	if actor, _ := identity.ActorFromCtx(ctx); actor.IsStack() {
+		return s.postStackMessage(ctx, actor, conversationID, body)
+	}
 	m, err := s.newMessage(conversationID, authorID, body, AuthorUser)
 	if err != nil {
 		return nil, err
@@ -203,6 +206,18 @@ func (s *Service) PostHarnessMessage(ctx context.Context, conversationID, userID
 		return nil
 	}
 	return err
+}
+
+// postStackMessage posts what a deployed stack sent on its own token as a bot named after it, so it reads as a stranger's
+// text, mentions nobody and starts nothing. The channel is the one its token was given, which the token's gateway holds;
+// here it takes the posting check of the person who gave it, outside the project the token is held to (ADR 0520).
+func (s *Service) postStackMessage(ctx context.Context, actor identity.Actor, conversationID, body string) (*Message, error) {
+	m, err := s.newMessage(conversationID, actor.Automation.ID, body, AuthorBot)
+	if err != nil {
+		return nil, err
+	}
+	m.AuthorName, m.Mentions = actor.Automation.Name, []Mention{}
+	return s.createAs(asPerson(ctx), m, actor.ID)
 }
 
 // BotPost is one post through a bot's URL as chat stores it; the URL that reached the bot is the credential, and the bot

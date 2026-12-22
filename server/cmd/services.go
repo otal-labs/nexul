@@ -253,6 +253,7 @@ func wireCoreServices(cfg *config.Config, store *storage.Store, encKey []byte, b
 	deploySvc.SetStackWatchRepo(store.StackWatchers)
 	runbookReach := runbookAccess{access: accessSvc, projects: store.Projects, members: workspaceMembersStore{members: store.WorkspaceMembers}}
 	deploySvc.SetRunbooks(store.StackRunbooks, runbookReach)
+	deploySvc.SetCredentials(store.StackCredentials)
 	reviewSvc := codereview.NewService(store.CodeReviews)
 	reviewSvc.SetGate(projectEntityGate{access: accessSvc, projects: store.Projects, tickets: store.Tickets})
 	automationsSvc := automations.NewService(store.Automations, accessSvc)
