@@ -312,6 +312,12 @@ func (s *InvitationService) List(ctx context.Context, actorID string) (*Invitati
 	return &InvitationList{Invitations: open, Accepted: accepted, Ended: ended}, nil
 }
 
+// GrantWorkspaces is the workspaces the invitation lets someone into; whoever manages members in all of them manages it,
+// as List shows it. The server's own read, so unchecked.
+func (s *InvitationService) GrantWorkspaces(ctx context.Context, invitationID string) ([]string, error) {
+	return s.repo.GrantWorkspaces(ctx, invitationID)
+}
+
 func (s *InvitationService) Revoke(ctx context.Context, actorID, invitationID string) error {
 	return s.repo.Revoke(ctx, strings.TrimSpace(actorID), strings.TrimSpace(invitationID), s.now().UTC(), eventbus.OutboxEvent{ID: ids.New(), Topic: TopicInvitationRevoked, Payload: InvitationEvent{InvitationID: invitationID, ActorID: actorID}})
 }

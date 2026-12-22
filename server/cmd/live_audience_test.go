@@ -169,6 +169,43 @@ func TestLiveAudience_FramesFollowTheEntitysRead(t *testing.T) {
 	}
 }
 
+// TestLiveAudience_AnInvitationFrameReachesWhoTheListShowsItTo holds the frame to the list for everyone in the cast: an
+// invitation into one workspace, one into two of which the manager runs only the first, and one that is gone.
+func TestLiveAudience_AnInvitationFrameReachesWhoTheListShowsItTo(t *testing.T) {
+	parallel(t)
+	f := newPermFixture(t)
+	a := liveAudience{access: f.svc.accessSvc, invitations: f.svc.invitationSvc}
+	_, err := f.svc.authSvc.UpdateInstanceURL(as(uOwner), uOwner, "https://nexul.example.com")
+	require.NoError(t, err)
+	second, err := f.svc.tenancySvc.Create(as(uOwner), uOwner, "Globex")
+	require.NoError(t, err)
+	require.NoError(t, f.store.Roles.Create(t.Context(), &roles.Role{ID: "role-guest", WorkspaceID: second.ID, Name: "Guest", Permissions: grant("docs:read"), CreatedAt: time.Now(), UpdatedAt: time.Now()}))
+	home := &tenancy.InvitationGrant{WorkspaceID: "workspace-default", RoleID: "role-plain"}
+	invite := func(grants ...*tenancy.InvitationGrant) string {
+		created, err := f.svc.invitationSvc.Create(as(uOwner), uOwner, tenancy.CreateInvitationInput{ExpiresInDays: 1, Grants: grants})
+		require.NoError(t, err)
+		return created.Invitation.ID
+	}
+	one, both := invite(home), invite(home, &tenancy.InvitationGrant{WorkspaceID: second.ID, RoleID: "role-guest"})
+	reached := map[string]int{}
+	for _, user := range people {
+		list, err := f.svc.invitationSvc.List(as(user), user)
+		require.NoError(t, err)
+		for _, id := range []string{one, both, "invitation-gone"} {
+			raw, err := json.Marshal(tenancy.InvitationEvent{InvitationID: id})
+			require.NoError(t, err)
+			listed := slices.ContainsFunc(list.Invitations, func(i *tenancy.Invitation) bool { return i.ID == id })
+			got := a.allows(as(user), tenancy.TopicInvitationRevoked, json.RawMessage(raw))
+			assert.Equal(t, listed, got, "%s as %s", id, user)
+			if got {
+				reached[id]++
+			}
+		}
+	}
+	assert.Greater(t, reached[one], reached[both], "a manager of one of its workspaces doesn't see an invitation into two")
+	assert.Positive(t, reached[both])
+}
+
 // TestLiveAudience_GrantFramesReachWhoManagesTheRules: a rule change on a doc or play reaches the person it names and
 // whoever may change that entity's rules, so an open permissions panel follows it, and nobody else.
 func TestLiveAudience_GrantFramesReachWhoManagesTheRules(t *testing.T) {

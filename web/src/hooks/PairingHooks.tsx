@@ -376,8 +376,8 @@ const refetchComputers = (client: QueryClient, readiness: boolean) =>
   Promise.all([client.invalidateQueries({ queryKey: [getComputersKey] }), readiness && client.invalidateQueries({ queryKey: [getHarnessResolveKey] })]);
 
 export const pairingFollower: LiveFollower = {
-  // A computer row goes from pairing to paired, loses the tunnel it was paired through, or shows its T3 Code's new version.
-  ...followEach(["computer.paired", "computer.harness_switched", "computer.tunnel_removed"], (_p: unknown, { client }) => refetchComputers(client, true)),
+  // A computer row goes from pairing to paired, goes away, loses the tunnel it was paired through, or shows its T3 Code's new version.
+  ...followEach(["computer.paired", "computer.removed", "computer.harness_switched", "computer.tunnel_removed"], (_p: unknown, { client }) => refetchComputers(client, true)),
   // A computer row and readiness follow its personal runner enrolling, connecting and going away.
   "runner.personal_changed": (_p: unknown, { client }) => refetchComputers(client, true),
   // A computer row follows a failed pairing's reason, and a computer someone shares with the viewer, or stops sharing.

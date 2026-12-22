@@ -58,6 +58,7 @@ import { stackCheckFollower } from "@/hooks/StackCheckHooks";
 import { stackFollower } from "@/hooks/StackHooks";
 import { episodeFollower } from "@/hooks/EpisodeHooks";
 import { intakeFormFollower } from "@/hooks/IntakeFormHooks";
+import { invitationFollower } from "@/hooks/InvitationHooks";
 import { emailFollower } from "@/hooks/EmailHooks";
 import { playTracesFollower } from "@/hooks/PlayTracesHooks";
 import { shippedDigestFollower } from "@/hooks/ShippedHooks";
@@ -119,6 +120,7 @@ const followers: LiveFollower[] = [
   authFollower,
   botwebhookFollower,
   importFollower,
+  invitationFollower,
   exportFollower,
   calendarFollower,
   categoryFollower,

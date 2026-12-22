@@ -228,13 +228,13 @@ POST /api/integrations gap the integrations and connectors pages keep the old co
 DELETE /api/integrations/{id} gap the integrations and connectors pages keep the old connection
 POST /api/integrations/{id}/subscriptions gap the integrations and connectors pages keep the old connection
 DELETE /api/integrations/{id}/subscriptions/{topic} gap the integrations and connectors pages keep the old connection
-POST /api/invitations gap the lists of open invitations stay old
+POST /api/invitations live invitation.created
 POST /api/invitations/acceptance live session.created
 POST /api/invitations/oauth live session.created
 POST /api/invitations/preview silent a read sent as POST: its input is too long for a query
-POST /api/invitations/redeem live session.created
-DELETE /api/invitations/{invitationID} gap the lists of open invitations stay old
-POST /api/invitations/{invitationID}/send gap the lists of open invitations stay old
+POST /api/invitations/redeem live session.created invitation.redeemed
+DELETE /api/invitations/{invitationID} live invitation.revoked
+POST /api/invitations/{invitationID}/send silent mails the link; the lists show nothing of it
 POST /api/logs silent a report from a browser, a host or a service; the pages read it when opened
 DELETE /api/machines/{id} live machine.deleted
 PATCH /api/machines/{id} gap the machines page keeps the old name or shell switch
@@ -280,7 +280,7 @@ POST /api/pairing/computers gap a computer still being set up is not in the othe
 POST /api/pairing/computers/enrollments gap a computer still being set up is not in the other tabs' list
 PUT /api/pairing/computers/order gap the person's other tabs keep the old computer order, defaults or project link
 POST /api/pairing/computers/tunnel gap a computer still being set up is not in the other tabs' list
-DELETE /api/pairing/computers/{id} live computer.tunnel_removed
+DELETE /api/pairing/computers/{id} live computer.removed
 PATCH /api/pairing/computers/{id} gap the person's other tabs keep the old computer order, defaults or project link
 POST /api/pairing/computers/{id}/commands silent asks the runner; what it then does arrives as computer.shell_job_changed
 POST /api/pairing/computers/{id}/git-identity silent asks the computer; what it then does arrives as computer.facts_changed

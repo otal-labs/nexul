@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/otal-labs/nexul/internal/auth"
@@ -199,6 +200,20 @@ func (r *InvitationsRepo) History(ctx context.Context, actorID string, since, no
 		ended = append(ended, invitation)
 	}
 	return accepted, ended, nil
+}
+
+func (r *InvitationsRepo) GrantWorkspaces(ctx context.Context, invitationID string) ([]string, error) {
+	rows, err := r.q.ListInvitationGrantsByInvitation(ctx, invitationID)
+	if err != nil {
+		return nil, fmt.Errorf("list grants of invitation %s: %w", invitationID, err)
+	}
+	var out []string
+	for _, row := range rows {
+		if !slices.Contains(out, row.WorkspaceID) {
+			out = append(out, row.WorkspaceID)
+		}
+	}
+	return out, nil
 }
 
 // Joins is the first invitation each person accepted, read in one statement.

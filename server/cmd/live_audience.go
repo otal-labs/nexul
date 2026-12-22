@@ -28,6 +28,7 @@ import (
 	"github.com/otal-labs/nexul/internal/imports"
 	"github.com/otal-labs/nexul/internal/memories"
 	"github.com/otal-labs/nexul/internal/pairing"
+	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
 	"github.com/otal-labs/nexul/internal/platform/eventbus"
 	"github.com/otal-labs/nexul/internal/platform/identity"
 	"github.com/otal-labs/nexul/internal/platform/logging"
@@ -55,6 +56,8 @@ type liveAudience struct {
 	chat    *chat.Service
 	deploy  *deploy.Service
 	docs    *docs.Service
+	// invitations names an invitation's workspaces, for the frames that carry only its id.
+	invitations *tenancy.InvitationService
 }
 
 // liveCheck answers whether the person on ctx may receive the frame it was prepared for.
@@ -107,6 +110,7 @@ var liveRules = map[string]liveRule{
 	auth.TopicSessionCreated:         ownFrame,
 	auth.TopicSessionRevoked:         ownFrame,
 	pairing.TopicComputerPaired:      ownFrame,
+	pairing.TopicComputerRemoved:     ownFrame,
 	pairing.TopicSetupConfirmed:      ownFrame,
 	pairing.TopicSetupUnconfirmed:    ownFrame,
 	pairing.TopicTunnelRemoved:       ownFrame,
@@ -125,6 +129,10 @@ var liveRules = map[string]liveRule{
 	access.TopicGrantChanged:         grantFrame,
 	access.TopicComputerGrantChanged: computerGrantFrame,
 
+	tenancy.TopicInvitationCreated:      invitationFrame,
+	tenancy.TopicInvitationRevoked:      invitationFrame,
+	tenancy.TopicInvitationRedeemed:     invitationFrame,
+	tenancy.TopicInvitationDeleted:      invitationFrame,
 	tenancy.TopicWorkspaceMemberAdded:   memberFrame,
 	tenancy.TopicWorkspaceMemberRemoved: memberFrame,
 	tenancy.TopicWorkspaceMemberUpdated: memberFrame,
@@ -467,6 +475,29 @@ var memberFrame = perPerson(func(ctx context.Context, a liveAudience, p struct {
 	WorkspaceID string `json:"workspace_id"`
 }) bool {
 	return p.UserID == actorID(ctx) || a.access.Require(ctx, p.WorkspaceID, permissions.Member) == nil
+})
+
+// invitationFrame reaches whoever the invitation list shows it to: those who manage members in every workspace it grants.
+var invitationFrame = prepared(func(a liveAudience, p struct {
+	InvitationID string `json:"invitation_id"`
+}) liveCheck {
+	return readsRow(func(ctx context.Context, id string) (func(context.Context) error, error) {
+		granted, err := a.invitations.GrantWorkspaces(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if len(granted) == 0 {
+			return nil, apperrs.ErrNotFound
+		}
+		return func(ctx context.Context) error {
+			for _, workspaceID := range granted {
+				if err := a.access.Require(ctx, workspaceID, permissions.MembersWrite); err != nil {
+					return err
+				}
+			}
+			return nil
+		}, nil
+	}, p.InvitationID)
 })
 
 // welcomeFrame reaches the person and whoever sees them on Team: accounts:read anywhere, or members:write in a

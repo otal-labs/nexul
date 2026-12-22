@@ -5,12 +5,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import {
+  invitationFollower,
   useCreateInvitation,
   useCreateInvitationAcceptance,
   useFetchInvitationPreview,
   useRedeemInvitation,
   useStartInvitationOAuth,
 } from "@/hooks/InvitationHooks";
+import { followFrame, isStale, seeded } from "@/test/followFrame";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() }, errorMessage: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -18,6 +20,12 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>;
 
 describe("InvitationHooks", () => {
+  it.each(["invitation.created", "invitation.revoked", "invitation.redeemed", "invitation.deleted"])("reads the open lists again on %s", async (topic) => {
+    const client = seeded([[["getInvitations"], { invitations: [], accepted: [], ended: [] }], [["getTeam"], { people: [] }]]);
+    await followFrame(invitationFollower, topic, { invitation_id: "i-1", actor_id: "u-2" }, client);
+    expect([isStale(client, ["getInvitations"]), isStale(client, ["getTeam"])]).toEqual([true, false]);
+  });
+
   it("previews with a POST body so the token never becomes a path or query", async () => {
     vi.mocked(api.post).mockResolvedValue({ data: { instance_name: "Nexul", grants: [], expires_at: "later", providers: ["github"] } });
     const { result } = renderHook(() => useFetchInvitationPreview("raw-token"), { wrapper });
