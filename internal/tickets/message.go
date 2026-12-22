@@ -107,11 +107,13 @@ func (s *Service) CreateFromMessage(ctx context.Context, in MessageTicket) (Feed
 // StrangerWrote reports a ticket whose text a stranger wrote, whose title every prompt fences (ADR 0253, ADR 0262);
 // the server's own read, so unchecked.
 func (s *Service) StrangerWrote(ctx context.Context, id string) (bool, error) {
-	stranger, err := s.repo.StrangerWritten(ctx, []string{id})
-	if err != nil {
-		return false, err
-	}
-	return stranger[id], nil
+	stranger, err := s.StrangerWritten(ctx, []string{id})
+	return stranger[id], err
+}
+
+// StrangerWritten names which of the tickets ids name StrangerWrote reports.
+func (s *Service) StrangerWritten(ctx context.Context, ids []string) (map[string]bool, error) {
+	return s.repo.StrangerWritten(ctx, ids)
 }
 
 // checkMessage refuses a message with no text, and a project outside the message's workspace, whose readers the

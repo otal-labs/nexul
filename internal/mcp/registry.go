@@ -236,6 +236,13 @@ func ticketResource(s *tickets.Service) resource {
 			if err != nil {
 				return "", fmt.Errorf("render ticket %s: %w", id, err)
 			}
+			stranger, err := s.StrangerWrote(ctx, t.ID)
+			if err != nil {
+				return "", err
+			}
+			if stranger {
+				return "status: " + string(t.Status) + "\n\n" + fencedText("# "+t.Title+"\n\n"+md), nil
+			}
 			return "# " + t.Title + "\n\nstatus: " + string(t.Status) + "\n\n" + md, nil
 		},
 	}

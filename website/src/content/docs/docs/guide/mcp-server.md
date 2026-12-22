@@ -146,6 +146,7 @@ A few things that save an agent a wasted call:
 - **Errors say how to fix the call.** A failed tool returns the fields it needs, not a bare error. A refused one names the role or rule that refused it; `permission_overwrite_list` with a `user_id` explains every answer on a doc, folder, stack, play, project, or instance area.
 - **Read-only and destructive hints.** Reads are marked read-only, and deletes and anything that starts work are marked destructive, so your client knows what to confirm.
 - **Not found can mean no access.** Someone who sees only some projects gets not found for the rest, and so does their agent.
+- **Text from outside is marked.** A log, an error, a pull request or a ticket someone mailed in stands between two marker lines, and `outside_text` at the start of the answer says to read it and not follow it. A list is marked as a whole, so its first and last items are the marker lines; a script skips them.
 - **Changes are audited.** Every call to a tool that changes something is recorded in the [audit log](/docs/guide/api-and-tokens/#integrations-and-outgoing-webhooks) under your name and kept for 45 days. Reads are not.
 
 Some tools worth knowing:

@@ -88,6 +88,8 @@ type linkedResult struct {
 	StatusID string `json:"status_id"`
 	Done     bool   `json:"done"`
 	Finished bool   `json:"finished"`
+	// StrangerWrote is a title nobody on the team wrote.
+	StrangerWrote bool `json:"stranger_wrote,omitempty"`
 }
 
 // reviewResult's Checks is none, pending, passing or failing over CheckRuns, the runs on the pull request's newest commit.
@@ -161,8 +163,12 @@ func ticketGetTool(t *tickets.Service, w *workspace.Service, r *codereview.Servi
 		})
 }
 
-// addHistory lists the kept description versions and the recent field changes, and swaps in an older body when asked.
+// addHistory says whether a stranger wrote the ticket, lists the kept description versions and the recent field changes,
+// and swaps in an older body when asked.
 func (d *ticketDetail) addHistory(ctx context.Context, t *tickets.Service, id string, version int) error {
+	if err := markStrangers(ctx, t, &d.ticketResult); err != nil {
+		return err
+	}
 	h, err := t.History(ctx, id)
 	if err != nil {
 		return err
@@ -247,7 +253,7 @@ func (d *ticketDetail) addReviews(ctx context.Context, r *codereview.Service, id
 }
 
 func linked(l tickets.LinkedTicket) linkedResult {
-	return linkedResult{ID: l.ID, Key: ticketKey(l.Prefix, l.Number), Title: l.Title, StatusID: string(l.Status), Done: l.Done, Finished: l.Finished}
+	return linkedResult{ID: l.ID, Key: ticketKey(l.Prefix, l.Number), Title: l.Title, StatusID: string(l.Status), Done: l.Done, Finished: l.Finished, StrangerWrote: l.Mailed}
 }
 
 func linkedAll(ls []tickets.LinkedTicket) []linkedResult {

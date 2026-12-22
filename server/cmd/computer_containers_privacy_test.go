@@ -55,9 +55,9 @@ func connectRecordingComputerRunner(t *testing.T, c privacyCast, srv *httptest.S
 			case runner.FrameLogsRequest:
 				requests.Add(1)
 				seen(f)
-				line := "listening on :8080"
+				line := "listening on :8080 " + outside("container.log")
 				if f.Target == runner.LogTargetRunner {
-					line = "2026-10-11T10:00:00Z INFO runner connected"
+					line = "2026-10-11T10:00:00Z INFO runner connected " + outside("runner.log")
 				}
 				_ = wsjson.Write(ctx, conn, runner.Frame{Type: runner.FrameLogsChunk, ID: f.ID, Lines: []runner.ContainerLogLine{{TS: "2026-10-11T10:00:00Z", Stream: runner.LogStreamStdout, Line: line}}}) //nolint:errcheck // a fake peer's failed write reaches the test as the client's error
 				if !f.Follow {
@@ -110,7 +110,7 @@ func TestComputerContainers_OnlyTheOwnerSeesThem(t *testing.T) {
 		rec = callAPI(t, c.h, http.MethodGet, logs, c.alice, "")
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), "listening on :8080")
-		assert.Contains(t, callTool(t, c.h, c.alice, "computer_list", logsTool), "listening on :8080")
+		requireFenced(t, callTool(t, c.h, c.alice, "computer_list", logsTool), "container.log")
 
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
@@ -123,7 +123,7 @@ func TestComputerContainers_OnlyTheOwnerSeesThem(t *testing.T) {
 		}
 		require.NoError(t, wsjson.Read(ctx, viewer, &msg))
 		require.Len(t, msg.Lines, 1)
-		assert.Equal(t, "listening on :8080", msg.Lines[0].Line)
+		assert.Contains(t, msg.Lines[0].Line, "listening on :8080")
 		_ = viewer.Close(websocket.StatusNormalClosure, "") //nolint:errcheck // a close error says nothing about what the test checks
 	})
 

@@ -241,6 +241,16 @@ type ticketRepo struct {
 	w *world
 }
 
+// StrangerWritten: a ticket mailed in is a stranger's.
+func (r ticketRepo) StrangerWritten(_ context.Context, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, id := range ids {
+		t, ok := r.w.tickets[id]
+		out[id] = ok && t.Reporter.Kind == tickets.ReporterKindEmail
+	}
+	return out, nil
+}
+
 func (r ticketRepo) Create(_ context.Context, t *tickets.Ticket, _ ...eventbus.OutboxEvent) error {
 	if r.w.capacity > 0 && len(r.w.tickets) >= r.w.capacity {
 		return fmt.Errorf("%w: the project is full", apperrs.ErrConflict)

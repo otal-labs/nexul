@@ -87,7 +87,7 @@ func TestComputerReadLogs_OwnerOrAShareThatAllowsIt(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), "runner connected")
 		assert.Equal(t, runner.Frame{Type: runner.FrameLogsRequest, ID: seen.last().ID, Target: runner.LogTargetRunner, Tail: 5}, seen.last())
-		assert.Contains(t, callTool(t, c.h, c.alice, "computer_list", runnerTool), "runner connected")
+		requireFenced(t, callTool(t, c.h, c.alice, "computer_list", runnerTool), "runner.log")
 
 		rec = callAPI(t, c.h, http.MethodGet, containerLogs, c.alice, "")
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

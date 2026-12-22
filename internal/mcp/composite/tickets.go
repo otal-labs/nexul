@@ -83,6 +83,21 @@ type ticketResult struct {
 	Revision    int              `json:"revision"`
 	FinishedAt  *time.Time       `json:"finished_at,omitempty"`
 	Claim       *tickets.Claim   `json:"claim,omitempty"`
+	// StrangerWrote is a title and body nobody on the team wrote, which the adapter fences.
+	StrangerWrote bool `json:"stranger_wrote,omitempty"`
+}
+
+// markStrangers marks each ticket whose text a stranger wrote.
+func markStrangers(ctx context.Context, t *tickets.Service, shaped ...*ticketResult) error {
+	ids := make([]string, len(shaped))
+	for i, r := range shaped {
+		ids[i] = r.ID
+	}
+	stranger, err := t.StrangerWritten(ctx, ids)
+	for _, r := range shaped {
+		r.StrangerWrote = stranger[r.ID]
+	}
+	return err
 }
 
 // names caches each project's prefix and column, type, and category names for one call.
@@ -230,7 +245,7 @@ func ticketListTool(t *tickets.Service, w *workspace.Service) mcptool.Tool {
 			if err != nil {
 				return nil, err
 			}
-			return shapePage(ctx, newNames(w), mcptool.PageOf(found, total, in.Window()), blockers)
+			return shapePage(ctx, t, newNames(w), mcptool.PageOf(found, total, in.Window()), blockers)
 		})
 }
 
@@ -253,7 +268,7 @@ func laneList(ctx context.Context, t *tickets.Service, w *workspace.Service, f t
 	if err != nil {
 		return nil, err
 	}
-	out, err := shapePage(ctx, newNames(w), mcptool.PageOf(found, page.Total, win), blockers)
+	out, err := shapePage(ctx, t, newNames(w), mcptool.PageOf(found, page.Total, win), blockers)
 	for i := range out.Items {
 		out.Items[i].Why = laneWhy(page.Items[i].LaneDetail, whose)
 	}
@@ -295,7 +310,7 @@ func laneWhy(d tickets.LaneDetail, whose string) string {
 	return "in a review column"
 }
 
-func shapePage(ctx context.Context, n *names, page mcptool.Page[*tickets.Ticket], blockers map[string][]tickets.LinkedTicket) (mcptool.Page[ticketResult], error) {
+func shapePage(ctx context.Context, t *tickets.Service, n *names, page mcptool.Page[*tickets.Ticket], blockers map[string][]tickets.LinkedTicket) (mcptool.Page[ticketResult], error) {
 	out := mcptool.Page[ticketResult]{Items: make([]ticketResult, 0, len(page.Items)), Total: page.Total, HasMore: page.HasMore, NextOffset: page.NextOffset}
 	for _, tk := range page.Items {
 		r, err := n.ticket(ctx, tk)
@@ -308,7 +323,11 @@ func shapePage(ctx context.Context, n *names, page mcptool.Page[*tickets.Ticket]
 		}
 		out.Items = append(out.Items, r)
 	}
-	return out, nil
+	shaped := make([]*ticketResult, len(out.Items))
+	for i := range out.Items {
+		shaped[i] = &out.Items[i]
+	}
+	return out, markStrangers(ctx, t, shaped...)
 }
 
 // linkedKey names a linked ticket by its key, or by its id when its project has no prefix.
@@ -417,6 +436,10 @@ func reportDoc(ctx context.Context, t *tickets.Service, w *workspace.Service, in
 		return feedbackResult{}, err
 	}
 	view, err := newNames(w).ticket(ctx, res.Ticket)
+	if err != nil {
+		return feedbackResult{}, err
+	}
+	err = markStrangers(ctx, t, &view)
 	return feedbackResult{ticketResult: view, Joined: res.Joined}, err
 }
 
@@ -426,6 +449,10 @@ func fileMessage(ctx context.Context, t *tickets.Service, w *workspace.Service, 
 		return feedbackResult{}, err
 	}
 	view, err := newNames(w).ticket(ctx, res.Ticket)
+	if err != nil {
+		return feedbackResult{}, err
+	}
+	err = markStrangers(ctx, t, &view)
 	return feedbackResult{ticketResult: view, Joined: res.Joined}, err
 }
 
