@@ -432,6 +432,23 @@ func putBackThread(ctx context.Context, q *sqlcgen.Queries, src string, mv merge
 // putBackDevelopment returns the duplicate's pull request and branch links the survivor still holds, taking off the
 // survivor those the merge added; a link someone removed from the survivor since stays removed.
 func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into string, mv mergeMoved, others []*stillMerged) error {
+	if err := putBackPRs(ctx, q, src, into, mv, others); err != nil {
+		return err
+	}
+	if err := putBackBranches(ctx, q, src, into, mv, others); err != nil {
+		return err
+	}
+	held, err := q.ListTicketLabels(ctx, into)
+	if err != nil {
+		return err
+	}
+	labels := slices.DeleteFunc(mv.Labels, func(label string) bool {
+		return !slices.Contains(held, label) || !mv.hasSay(labelKey(label)) || takesLabel(others, label)
+	})
+	return q.DeleteTicketLabelsIn(ctx, sqlcgen.DeleteTicketLabelsInParams{TicketID: into, Labels: idsJSON(labels)})
+}
+
+func putBackPRs(ctx context.Context, q *sqlcgen.Queries, src, into string, mv mergeMoved, others []*stillMerged) error {
 	prs, err := q.ListTicketPRLinkRows(ctx, into)
 	if err != nil {
 		return err
@@ -452,6 +469,10 @@ func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into strin
 			return err
 		}
 	}
+	return nil
+}
+
+func putBackBranches(ctx context.Context, q *sqlcgen.Queries, src, into string, mv mergeMoved, others []*stillMerged) error {
 	branches, err := q.ListTicketBranchLinkRows(ctx, into)
 	if err != nil {
 		return err
@@ -472,14 +493,7 @@ func putBackDevelopment(ctx context.Context, q *sqlcgen.Queries, src, into strin
 			return err
 		}
 	}
-	held, err := q.ListTicketLabels(ctx, into)
-	if err != nil {
-		return err
-	}
-	labels := slices.DeleteFunc(mv.Labels, func(label string) bool {
-		return !slices.Contains(held, label) || !mv.hasSay(labelKey(label)) || takesLabel(others, label)
-	})
-	return q.DeleteTicketLabelsIn(ctx, sqlcgen.DeleteTicketLabelsInParams{TicketID: into, Labels: idsJSON(labels)})
+	return nil
 }
 
 func samePR(a, b sqlcgen.TicketPrLink) bool {

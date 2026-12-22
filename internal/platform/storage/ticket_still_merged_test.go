@@ -1,6 +1,7 @@
 package storage_test
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -95,44 +96,36 @@ func newStillMergedFixture(t *testing.T) *stillMergedFixture {
 func (f *stillMergedFixture) change(t *testing.T, id, kind, val string, add bool) error {
 	ctx := person()
 	name, v, _ := strings.Cut(kind, " ")
-	n, _ := strconv.Atoi(v)
+	n := strings.Index("0123456789", cmp.Or(v, "0"))
 	pr := tickets.PRRef{Owner: "acme", Repo: "web", Number: n}
-	var err error
-	switch name + map[bool]string{true: "+", false: "-"}[add] {
-	case "pr+":
-		err = f.svc.LinkPR(ctx, id, pr)
-	case "pr-":
-		err = f.svc.UnlinkPR(ctx, id, pr)
-	case "branch+":
-		err = f.svc.LinkBranch(ctx, id, "acme", "web", v)
-	case "branch-":
-		err = f.svc.UnlinkBranch(ctx, id, "acme", "web", v)
-	case "label+":
-		_, err = f.svc.AddLabel(ctx, id, v)
-	case "label-":
-		_, err = f.svc.RemoveLabel(ctx, id, v)
-	case "waits+":
-		_, err = f.svc.AddBlocker(ctx, f.ends[n], id)
-	case "waits-":
-		_, err = f.svc.RemoveBlocker(ctx, f.ends[n], id)
-	case "blocker+":
-		_, err = f.svc.AddBlocker(ctx, id, f.ends[n])
-	case "blocker-":
-		_, err = f.svc.RemoveBlocker(ctx, id, f.ends[n])
-	case "person+":
-		f.exec(t, `INSERT INTO conversation_participants VALUES ('c-' || ?, ?, 1)`, id, v)
-	case "priority+":
-		_, err = f.svc.SetPriority(ctx, id, val)
-	case "doc+":
-		_, err = f.svc.SetSource(ctx, id, val)
-	case "release+":
-		err = f.s.Tickets.SetTicketRelease(ctx, id, val, time.Unix(1, 0))
-	case "sender+":
-		f.exec(t, `UPDATE tickets SET reporter_kind = 'email', reporter_source = ? WHERE id = ?`, val, id)
-	default:
-		err = fmt.Errorf("no such change: %s", kind)
+	last := func(_ any, err error) error { return err }
+	apply, ok := map[string]func() error{
+		"pr+":       func() error { return f.svc.LinkPR(ctx, id, pr) },
+		"pr-":       func() error { return f.svc.UnlinkPR(ctx, id, pr) },
+		"branch+":   func() error { return f.svc.LinkBranch(ctx, id, "acme", "web", v) },
+		"branch-":   func() error { return f.svc.UnlinkBranch(ctx, id, "acme", "web", v) },
+		"label+":    func() error { return last(f.svc.AddLabel(ctx, id, v)) },
+		"label-":    func() error { return last(f.svc.RemoveLabel(ctx, id, v)) },
+		"waits+":    func() error { return last(f.svc.AddBlocker(ctx, f.ends[n], id)) },
+		"waits-":    func() error { return last(f.svc.RemoveBlocker(ctx, f.ends[n], id)) },
+		"blocker+":  func() error { return last(f.svc.AddBlocker(ctx, id, f.ends[n])) },
+		"blocker-":  func() error { return last(f.svc.RemoveBlocker(ctx, id, f.ends[n])) },
+		"priority+": func() error { return last(f.svc.SetPriority(ctx, id, val)) },
+		"doc+":      func() error { return last(f.svc.SetSource(ctx, id, val)) },
+		"release+":  func() error { return f.s.Tickets.SetTicketRelease(ctx, id, val, time.Unix(1, 0)) },
+		"person+": func() error {
+			f.exec(t, `INSERT INTO conversation_participants VALUES ('c-' || ?, ?, 1)`, id, v)
+			return nil
+		},
+		"sender+": func() error {
+			f.exec(t, `UPDATE tickets SET reporter_kind = 'email', reporter_source = ? WHERE id = ?`, val, id)
+			return nil
+		},
+	}[name+map[bool]string{true: "+", false: "-"}[add]]
+	if !ok {
+		return fmt.Errorf("no such change: %s", kind)
 	}
-	return err
+	return apply()
 }
 
 // ticketWith makes a ticket that holds h.
