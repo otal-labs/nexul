@@ -304,6 +304,87 @@ func TestInstallHost_AgainOnAWorkingRunnerWhoseRestartWasCutShort_KeepsItsSettin
 	}
 }
 
+// The install ended while the service manager was starting the runner, so its record still says half made. It works from
+// then on, and what its person does next keeps it that way.
+func TestInstallHost_AgainOnARunnerThatRunsButWasNeverRecordedDone_KeepsItsSettings(t *testing.T) {
+	for _, shellOnFirst := range []bool{false, true} {
+		t.Run(fmt.Sprintf("nexul shell on first: %t", shellOnFirst), func(t *testing.T) {
+			th, o := cutShortRunner(t)
+			th.set("systemctl is-active nexul-runner-edge.service", "active", nil)
+			if shellOnFirst {
+				require.NoError(t, th.runShellSwitch(t.Context(), []string{"on", "edge"}))
+				u, err := th.loadUnit("nexul-runner-edge")
+				require.NoError(t, err)
+				assert.False(t, u.Installing || u.Pending, "it has restarted on its settings")
+			}
+			o.GitToken, o.AllowShell = "", false
+
+			err := th.InstallHost(t.Context(), o)
+
+			u, lerr := th.loadUnit("nexul-runner-edge")
+			require.NoError(t, lerr)
+			assert.Equal(t, "ghp_first", u.Env["NEXUL_GIT_TOKEN"])
+			assert.Equal(t, shellOn, u.Env[shellEnvKey])
+			if shellOnFirst {
+				require.ErrorContains(t, err, "already installed here")
+				return
+			}
+			require.NoError(t, err)
+			assert.False(t, u.Installing || u.Pending)
+		})
+	}
+}
+
+func TestInstallHost_OtherSettingsForAnInstalledRunner_SaysHowToChangeEach(t *testing.T) {
+	th := newTestHost(t)
+	withVersion(t, "v0.2.1")
+	o := HostOptions{Kind: kindRunner, Name: "edge", Server: th.web.URL, Code: "nxe_once"}
+	require.NoError(t, th.InstallHost(t.Context(), o))
+	remove := "remove it first with: nexul uninstall runner edge"
+	for want, change := range map[string]func(o *HostOptions){
+		"; change its 1Password token with: nexul runner 1password edge": func(o *HostOptions) { o.OnePasswordToken = "ops_new" },
+		"; let it run commands with: nexul shell on edge":                func(o *HostOptions) { o.AllowShell = true },
+		"; its git token changes only by adding it again; " + remove:     func(o *HostOptions) { o.GitToken = "ghp_new" },
+		"; its stack root changes only by adding it again; " + remove:    func(o *HostOptions) { o.StackRoot = "/srv/stacks" },
+		"already installed here; " + remove:                              func(*HostOptions) {},
+		"already installed here, for " + th.web.URL + "; " + remove:      func(o *HostOptions) { o.Server = "https://nexul.example.com" },
+	} {
+		again := o
+		change(&again)
+
+		err := th.InstallHost(t.Context(), again)
+
+		require.Error(t, err)
+		assert.True(t, strings.HasSuffix(err.Error(), want), "%v\nwant: %s", err, want)
+	}
+}
+
+// The install ended between the credential and the record, so the credential is all that is left of the host.
+func TestInstallHost_ACredentialWithoutARecord_IsDroppedAtTheInstanceFirst(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusUnauthorized, http.StatusBadGateway} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			th := newTestHost(t)
+			withVersion(t, "v0.2.1")
+			left := credentialPath(th.unitDir("nexul-runner-edge"))
+			require.NoError(t, os.MkdirAll(filepath.Dir(left), 0o755))
+			require.NoError(t, os.WriteFile(left, []byte("left behind\n"), 0o600))
+			th.instance.answer("/api/runners/self/remove", status, "")
+
+			err := th.InstallHost(t.Context(), HostOptions{Kind: kindRunner, Name: "edge", Server: th.web.URL, Code: "nxe_new"})
+
+			dropped := th.instance.calls("/api/runners/self/remove")
+			require.Len(t, dropped, 1)
+			if status == http.StatusBadGateway {
+				require.ErrorContains(t, err, "could not be told to drop it")
+				assert.Equal(t, "left behind", strings.TrimSpace(readFile(t, left)), "the only way to drop it later")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, "cred-edge", strings.TrimSpace(readFile(t, left)))
+		})
+	}
+}
+
 // An automations host cut short before its files were its own is finished by whichever command comes next, and is a
 // working one from then on.
 func TestUpgrade_AHalfMadeHost_IsFinished(t *testing.T) {

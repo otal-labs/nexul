@@ -432,7 +432,7 @@ func (h *Host) rollBack(ctx context.Context, u Unit, cause error) error {
 	if err := h.services().remove(ctx, u); err != nil {
 		return fail(err)
 	}
-	if state := h.services().state(ctx, u); state == "active" || state == "running" {
+	if h.unitRuns(ctx, u) {
 		return fail(fmt.Errorf("%s did not stop, and its database cannot be swapped under it", u.Name))
 	}
 	if err := h.saveUnit(u); err != nil {

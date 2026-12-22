@@ -129,14 +129,15 @@ func (h *Host) installHost(ctx context.Context, o HostOptions, tag string) (stri
 	if err != nil {
 		return "", err
 	}
-	if existing != nil && existing.Installing {
+	// One that runs has worked on its settings, also when the install ended before its record could say so.
+	if existing != nil && existing.Installing && !h.unitRuns(ctx, *existing) {
 		return h.finishHost(ctx, *existing, o, tag)
 	}
-	if existing != nil && existing.Pending && o.asks(*existing) {
-		return u.Name + ", " + existing.Version + ", already installed, its restart finished", h.apply(ctx, *existing)
-	}
 	if existing != nil {
-		return "", fmt.Errorf("a %s named %s is already installed here; remove it first with: nexul uninstall %s %s", o.Kind, o.Name, o.Kind, o.Name)
+		return h.keepHost(ctx, *existing, o)
+	}
+	if err := h.dropLeftover(ctx, u, o); err != nil {
+		return "", err
 	}
 	if err := h.setUpHost(ctx, &u, o, tag); err != nil {
 		// The code is spent once enrolled (u.Env set), so the instance drops the host and a retry can enroll again.
@@ -172,19 +173,52 @@ func (h *Host) finishHost(ctx context.Context, u Unit, o HostOptions, tag string
 	return u.Name + ", finished", h.apply(ctx, u)
 }
 
-// asks reports whether u, which has worked, already is what the command asks for: the same instance, and every setting
-// the command gives. What it leaves out may have been set since, so that is no difference.
-func (o HostOptions) asks(u Unit) bool {
-	given := map[string]string{"NEXUL_SERVER_URL": strings.TrimSuffix(o.Server, "/"), "NEXUL_STACK_ROOT": o.StackRoot, "NEXUL_GIT_TOKEN": o.GitToken, opTokenEnv: o.OnePasswordToken}
-	if o.AllowShell {
-		given[shellEnvKey] = shellOn
+// keepHost is the command run again for a host that has worked: it ends a restart that was cut short and leaves every
+// setting as it is. A command that gives another one is refused with what changes it.
+func (h *Host) keepHost(ctx context.Context, u Unit, o HostOptions) (string, error) {
+	here := fmt.Sprintf("a %s named %s is already installed here", o.Kind, o.Name)
+	remove := fmt.Sprintf("remove it first with: nexul uninstall %s %s", o.Kind, o.Name)
+	if server := u.Env["NEXUL_SERVER_URL"]; server != strings.TrimSuffix(o.Server, "/") {
+		return "", fmt.Errorf("%s, for %s; %s", here, server, remove)
 	}
-	for key, value := range given {
-		if value != "" && u.Env[key] != value {
-			return false
+	if how := o.otherSettings(u, remove); len(how) > 0 {
+		return "", fmt.Errorf("%s, with other settings; %s", here, strings.Join(how, "; "))
+	}
+	if !u.Pending {
+		return "", fmt.Errorf("%s; %s", here, remove)
+	}
+	return u.Name + ", " + u.Version + ", already installed, its restart finished", h.apply(ctx, u)
+}
+
+// otherSettings says how to change each setting the command gives that u does not have. What the command leaves out may
+// have been set since, so that is no difference.
+func (o HostOptions) otherSettings(u Unit, remove string) []string {
+	var how []string
+	if o.OnePasswordToken != "" && u.Env[opTokenEnv] != o.OnePasswordToken {
+		how = append(how, "change its 1Password token with: nexul runner 1password "+o.Name)
+	}
+	if o.AllowShell && u.Env[shellEnvKey] != shellOn {
+		how = append(how, "let it run commands with: nexul shell on "+o.Name)
+	}
+	for _, only := range []struct{ name, given, key string }{{"git token", o.GitToken, "NEXUL_GIT_TOKEN"}, {"stack root", o.StackRoot, "NEXUL_STACK_ROOT"}} {
+		if only.given != "" && u.Env[only.key] != only.given {
+			how = append(how, "its "+only.name+" changes only by adding it again; "+remove)
 		}
 	}
-	return true
+	return how
+}
+
+// dropLeftover has the instance drop a host whose install ended between its credential and its first record: nothing
+// else here knows of it, and this install is about to replace the credential.
+func (h *Host) dropLeftover(ctx context.Context, u Unit, o HostOptions) error {
+	credential, err := os.ReadFile(credentialPath(u.Dir))
+	if err != nil { // none, or one nobody can read, which drops nothing either
+		return nil //nolint:nilerr // as above
+	}
+	if _, err := h.dropHost(ctx, o.Kind, strings.TrimSuffix(o.Server, "/"), strings.TrimSpace(string(credential))); err != nil {
+		return fmt.Errorf("an earlier install of %s was cut short, and the instance could not be told to drop it: %w", o.Name, err)
+	}
+	return nil
 }
 
 func (h *Host) setUpHost(ctx context.Context, u *Unit, o HostOptions, tag string) error {
@@ -204,8 +238,8 @@ func (h *Host) setUpHost(ctx context.Context, u *Unit, o HostOptions, tag string
 	}
 	credFile, err := writeCredential(u.Dir, enrolled.Credential)
 	if err != nil { // the only copy is the one in hand, so this is the last moment the instance can be told
-		h.dropHost(ctx, o.Kind, server, enrolled.Credential)
-		return err
+		_, derr := h.dropHost(ctx, o.Kind, server, enrolled.Credential)
+		return errors.Join(err, derr)
 	}
 	u.Env = hostEnv(o, server, credFile, h.ctlPath())
 	if o.Kind == kindAutomations && h.GOOS == "linux" {
@@ -265,9 +299,11 @@ type enrollResponse struct {
 	Credential string `json:"credential"`
 }
 
+func credentialPath(dir string) string { return filepath.Join(dir, "credential") }
+
 // writeCredential stores a host's credential in its directory, readable by its owner alone.
 func writeCredential(dir, credential string) (string, error) {
-	path := filepath.Join(dir, "credential")
+	path := credentialPath(dir)
 	if err := osfile.WriteFile(path, []byte(credential+"\n"), 0o600); err != nil {
 		return "", fmt.Errorf("write %s: %w", path, err)
 	}
@@ -428,24 +464,29 @@ func (h *Host) tellInstance(ctx context.Context, u Unit) string {
 	if err != nil {
 		return "; the instance was not told (no credential)"
 	}
-	return h.dropHost(ctx, u.Kind, u.Env["NEXUL_SERVER_URL"], strings.TrimSpace(string(credential)))
+	told, err := h.dropHost(ctx, u.Kind, u.Env["NEXUL_SERVER_URL"], strings.TrimSpace(string(credential)))
+	if err != nil {
+		return "; the instance was not told (" + err.Error() + ")"
+	}
+	return "; the instance " + told
 }
 
-func (h *Host) dropHost(ctx context.Context, kind, server, credential string) string {
+// dropHost asks the instance to drop the host that holds credential, and says what it did.
+func (h *Host) dropHost(ctx context.Context, kind, server, credential string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	resp, err := h.postJSON(ctx, server+apiPath(kind)+"/self/remove", credential, struct{}{})
 	if err != nil {
-		return "; the instance was not told (" + err.Error() + ")"
+		return "", err
 	}
 	_ = resp.Body.Close() //nolint:errcheck // only the status matters
 	if resp.StatusCode == http.StatusUnauthorized {
-		return "; the instance had already removed it"
+		return "had already removed it", nil
 	}
 	if resp.StatusCode/100 != 2 {
-		return "; the instance was not told (it answered " + resp.Status + ")"
+		return "", errors.New("it answered " + resp.Status)
 	}
-	return "; the instance was told"
+	return "was told", nil
 }
 
 // ensureServiceUser creates the nexul system user the server, OpenObserve and automations hosts run as on Linux.

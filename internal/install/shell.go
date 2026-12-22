@@ -86,10 +86,7 @@ func (h *Host) runnerShellSwitch(ctx context.Context, name string, on bool) erro
 	if on {
 		u.Env[shellEnvKey], state = shellOn, "on"
 	}
-	if err := h.saveUnit(*u); err != nil {
-		return err
-	}
-	if err := h.services().install(ctx, *u); err != nil {
+	if err := h.apply(ctx, *u); err != nil {
 		return err
 	}
 	h.printf("Commands from Nexul are %s on the runner %s; it restarted.\n", state, name)

@@ -174,6 +174,12 @@ func (h *Host) apply(ctx context.Context, u Unit) error {
 	return h.saveUnit(u)
 }
 
+// unitRuns reports whether the service manager has the unit's service up.
+func (h *Host) unitRuns(ctx context.Context, u Unit) bool {
+	state := h.services().state(ctx, u)
+	return state == "active" || state == "running"
+}
+
 // loadUnit reads one unit's record; nil, nil when no unit by that name is installed.
 func (h *Host) loadUnit(name string) (*Unit, error) {
 	data, err := os.ReadFile(filepath.Join(h.unitDir(name), "unit.json"))
