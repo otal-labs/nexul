@@ -230,6 +230,10 @@ func (g gitProviderRouter) signInToken(ctx context.Context, owner, name string) 
 		return runner.CloneCredentials{}, err
 	}
 	wide, err := client.HoldsAdministration(ctx)
+	var refused *apperrs.RefusedElsewhereError
+	if errors.As(err, &refused) && refused.Expired {
+		return runner.CloneCredentials{}, fmt.Errorf("%w: GitHub no longer takes the connected account's sign-in; connect GitHub again in Settings → Connectors: %v", apperrs.ErrForbidden, err)
+	}
 	if err != nil {
 		return runner.CloneCredentials{}, cloneNeedsKey("GitHub won't say whether the connected account's sign-in may delete repositories", err)
 	}

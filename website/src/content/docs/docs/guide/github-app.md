@@ -95,7 +95,7 @@ Everything else works without it, so you can leave it out, or never accept it. *
 
 The [form](/docs/guide/creating-stacks/#a-service-from-a-template-repository) says which step is left and links to it.
 
-**Without the private key**, machines clone with the connected account's sign-in. When any account that sign-in reaches has given the App Administration, Nexul never hands it to a machine: it asks GitHub for a token that only reads the one repository, and refuses the build, asking for the private key, when GitHub won't give one. So set the key before you accept the permission. The same holds after **Remove key**.
+**Without the private key**, machines clone with the connected account's sign-in. When any account that sign-in reaches has given the App Administration, Nexul never hands it to a machine: it asks GitHub for a token that only reads the one repository, and refuses the build, asking for the private key, when GitHub won't give one. So set the key before you accept the permission: accepting it while a build runs without the key also widens the token that build holds, for up to the eight hours the token lives. The same holds after **Remove key**.
 
 ## Which token does what
 

@@ -50,6 +50,8 @@ type RefusedElsewhereError struct {
 	Service string
 	// Reason is the service's own words, "" when it gave none.
 	Reason string
+	// Expired is set when it no longer knows the credential, a 401, rather than what was asked for with it.
+	Expired bool
 }
 
 func (e *RefusedElsewhereError) Error() string {

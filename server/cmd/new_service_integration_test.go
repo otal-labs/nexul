@@ -431,8 +431,9 @@ func TestNewService_ATakenNameIsNeverTakenOver(t *testing.T) {
 	assert.Len(t, f.gh.asked, 1, "the repository GitHub made without saying so is the one carried on with")
 
 	for name, repo := range map[string]string{
-		"from another template": madeFrom("billing", "acme/other", time.Now()),
-		"from before the try":   madeFrom("billing", "acme/starter", time.Now().Add(-time.Hour)),
+		"from another template":           madeFrom("billing", "acme/other", time.Now()),
+		"from before the try":             madeFrom("billing", "acme/starter", time.Now().Add(-time.Hour)),
+		"from over an hour after the try": madeFrom("billing", "acme/starter", time.Now().Add(61*time.Minute)),
 	} {
 		a := orders()
 		a.Name, a.Hostname = "billing", ""
@@ -577,4 +578,49 @@ func TestNewService_AStackCutShortGetsItsServices(t *testing.T) {
 	services, err := f.svc.deploySvc.ListServices(as(uAlice), r.Steps[2].Ref)
 	require.NoError(t, err)
 	assert.Len(t, services, 2)
+}
+
+// TestNewService_ATryHoursAfterALostOneStartsAfresh: the first made nothing, or it would show by now, so what the later try
+// makes is its own though that answer is lost as well.
+func TestNewService_ATryHoursAfterALostOneStartsAfresh(t *testing.T) {
+	t.Parallel()
+	f := newNewServiceFixture(t)
+	r := f.start(t, orders())
+	_, err := f.db.Exec(`UPDATE new_services SET asked_at = ? WHERE id = ?`, time.Now().Add(-3*time.Hour).UnixMilli(), r.ID)
+	require.NoError(t, err)
+	f.gh.cut = true
+	r = f.carryOn(t, r.ID)
+	require.Equal(t, newservice.StatusFailed, r.Steps[0].Status)
+	r = f.carryOn(t, r.ID)
+	assert.Equal(t, "repository done, attach done, stack done, deploy done, hostname done", steps(r))
+	assert.Len(t, f.gh.asked, 1)
+}
+
+// TestNewService_AStackPointedAtAnotherFileKeepsItsOwnServices: carrying on names no service of the file it was made from.
+func TestNewService_AStackPointedAtAnotherFileKeepsItsOwnServices(t *testing.T) {
+	t.Parallel()
+	for name, edit := range map[string]string{
+		"another compose file": `UPDATE stacks SET compose_path = 'other.yml' WHERE id = ?`,
+		"a Dockerfile":         `UPDATE stacks SET build_dockerfile = 'Dockerfile' WHERE id = ?`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newNewServiceFixture(t)
+			f.gh.env = "DATABASE_URL=\n"
+			a := orders()
+			a.Hostname = ""
+			r := f.carryOn(t, f.start(t, a).ID)
+			require.True(t, r.Finished())
+			for _, q := range []string{edit, `DELETE FROM services WHERE stack_id = ?`} {
+				_, err := f.db.Exec(q, r.Steps[2].Ref)
+				require.NoError(t, err)
+			}
+			_, err := f.db.Exec(`UPDATE new_services SET finished = 0, steps = replace(steps, '"kind":"stack","status":"done"', '"kind":"stack","status":"running"')`)
+			require.NoError(t, err)
+			require.True(t, f.carryOn(t, r.ID).Finished())
+			services, err := f.svc.deploySvc.ListServices(as(uAlice), r.Steps[2].Ref)
+			require.NoError(t, err)
+			assert.Empty(t, services)
+		})
+	}
 }
