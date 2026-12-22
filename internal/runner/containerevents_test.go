@@ -106,6 +106,15 @@ func inspectLine(name, state string, exit int, oom bool, finished string, labels
 	return string(b) + "\n"
 }
 
+// restarted is an inspect line of a container Docker keeps up under policy, with why its last start failed.
+func restarted(line, policy, startError string) string {
+	var in map[string]any
+	_ = json.Unmarshal([]byte(line), &in) //nolint:errcheck // a line inspectLine made parses
+	in["policy"], in["error"] = policy, startError
+	b, _ := json.Marshal(in) //nolint:errcheck // marshalling plain test values cannot fail
+	return string(b) + "\n"
+}
+
 // framesFrom starts a machine runner against a socket that records every frame it sends.
 func framesFrom(t *testing.T, w *ContainerWatch, personal bool) <-chan Frame {
 	t.Helper()
@@ -272,6 +281,11 @@ func TestContainerStates_KeepsRunningAndCrashedContainers(t *testing.T) {
 		{"restarting after a crash", inspectLine("shop-web-1", "restarting", 1, false, "2026-10-01T10:42:00Z", compose), &ContainerState{Container: "shop-web-1", Project: "shop", Service: "web", State: ContainerStateExited, ExitCode: 1, FinishedAt: 1790851320}},
 		{"dead by OOM with a zero code", inspectLine("shop-web-1", "dead", 0, true, "0001-01-01T00:00:00Z", compose), &ContainerState{Container: "shop-web-1", Project: "shop", Service: "web", State: ContainerStateExited, OOM: true}},
 		{"a run container has no labels", inspectLine("api", "exited", 2, false, "2026-10-01T10:42:00Z", nil), &ContainerState{Container: "api", State: ContainerStateExited, ExitCode: 2, FinishedAt: 1790851320}},
+		{"stopped by hand, though Docker keeps it up", restarted(inspectLine("api", "exited", 137, false, "2026-10-01T10:42:00Z", nil), "unless-stopped", ""), nil},
+		{"stopped by hand under always", restarted(inspectLine("api", "exited", 143, false, "2026-10-01T10:42:00Z", nil), "always", ""), nil},
+		{"crashed and Docker could not start it again", restarted(inspectLine("api", "exited", 127, false, "2026-10-01T10:42:00Z", nil), "always", "no such file"), &ContainerState{Container: "api", State: ContainerStateExited, ExitCode: 127, FinishedAt: 1790851320}},
+		{"crashed more often than Docker retries", restarted(inspectLine("api", "exited", 1, false, "2026-10-01T10:42:00Z", nil), "on-failure", ""), &ContainerState{Container: "api", State: ContainerStateExited, ExitCode: 1, FinishedAt: 1790851320}},
+		{"crash looping", restarted(inspectLine("api", "restarting", 1, false, "2026-10-01T10:42:00Z", nil), "always", ""), &ContainerState{Container: "api", State: ContainerStateExited, ExitCode: 1, FinishedAt: 1790851320}},
 		{"exited cleanly", inspectLine("shop-web-1", "exited", 0, false, "2026-10-01T10:42:00Z", compose), nil},
 		{"created, never started", inspectLine("shop-web-1", "created", 0, false, "", compose), nil},
 		{"paused", inspectLine("shop-web-1", "paused", 0, false, "", compose), nil},
