@@ -139,24 +139,50 @@ func TestStop_AsTheAnswersComputerGoesAway_EndsTheRun(t *testing.T) {
 	assert.Equal(t, TrailInterrupted, f.trails.all()[0].State)
 }
 
-// A run whose computer never comes back is reminded of and stopped like one whose question nobody answers, from when
-// that wait began.
-func TestChaseQuestions_AnswerWaitsForItsComputer_RemindsThenStops(t *testing.T) {
+// Whoever answered has done their part: a run whose computer stays away is reminded of once, and waits on for days.
+func TestChaseQuestions_AnswerWaitsForItsComputer_RemindsOnceAndNeverStops(t *testing.T) {
 	f := newRunnerFixture()
 	keptAnswer(f)
-	since := fixedNow.Add(-QuestionReminder)
+	f.runner.booted = fixedNow.Add(-heldRetry)
+	since := fixedNow.Add(-63 * time.Hour)
 	q := f.trails.byID["tr-1"].Question
-	q.AskedAt, q.WaitsFor, q.WaitsSince = fixedNow.Add(-2*QuestionLimit), "laptop", &since
-	_, err := f.runner.chaseQuestions(t.Context())
-	require.NoError(t, err)
+	q.AskedAt, q.WaitsFor, q.WaitsSince = fixedNow.Add(-66*time.Hour), "laptop", &since
+	for range 2 {
+		wait, err := f.runner.chaseQuestions(t.Context())
+		require.NoError(t, err)
+		assert.Positive(t, wait, "nothing is due")
+	}
 	reminders := f.trails.eventsFor(TopicRunWaiting)
 	require.Len(t, reminders, 1)
 	assert.Equal(t, "laptop", reminders[0].Payload.(RunWaitingEvent).WaitsFor)
+	assertStillKept(t, f)
+}
 
-	since = fixedNow.Add(-QuestionLimit)
-	q.WaitsSince = &since
-	_, err = f.runner.chaseQuestions(t.Context())
+func TestChaseQuestions_RightAfterABoot_GivesTheComputerTimeToReconnect(t *testing.T) {
+	f := newRunnerFixture()
+	keptAnswer(f)
+	since := fixedNow.Add(-63 * time.Hour)
+	f.trails.byID["tr-1"].Question.WaitsFor, f.trails.byID["tr-1"].Question.WaitsSince = "laptop", &since
+	wait, err := f.runner.chaseQuestions(t.Context())
 	require.NoError(t, err)
-	got := f.trails.all()[0]
-	assert.Equal(t, []any{TrailInterrupted, "stopped after a day waiting for laptop"}, []any{got.State, got.LastError})
+	assert.Equal(t, heldRetry, wait)
+	assert.Empty(t, f.trails.eventsFor(TopicRunWaiting))
+}
+
+// Nexul restarted before T3 Code had the answer, and T3 asks the same question again: it gets the answer, not the person.
+func TestOnQuestion_AskedAgainWhatWasAnswered_SendsTheKeptAnswer(t *testing.T) {
+	f := heldFixture(t)
+	keptAnswer(f)
+	f.trails.byID["tr-1"].State = TrailStarting
+	require.NoError(t, f.runner.ResumeRunsAfterRestart(t.Context()))
+	<-f.turns.done
+	obs := f.turns.last().Observer
+	obs.OnStarted("th-1")
+	obs.OnQuestion(askedQuestion())
+	assertStillKept(t, f)
+	assert.Empty(t, f.trails.eventsFor(TopicRunWaiting), "the person is not asked twice")
+
+	require.NoError(t, f.runner.resumeAnswered(t.Context(), &queuePass{now: fixedNow}))
+	assert.Equal(t, []harness.QuestionAnswer{yesAnswer()}, f.turns.answered)
+	assert.Equal(t, TrailRunning, f.trails.all()[0].State)
 }

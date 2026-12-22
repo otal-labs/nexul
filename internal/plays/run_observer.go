@@ -181,6 +181,13 @@ func (o *trailObserver) OnQuestion(q harness.Question) {
 	}
 	o.timer.Stop()
 	o.trail.State = TrailWaiting
+	if kept := o.trail.Question; kept != nil && kept.RequestID == q.RequestID && kept.Answer != nil {
+		// The harness still asks what was answered, so the answer never got there: the queue sends it, and nobody is asked again.
+		o.sent(false)
+		o.r.save(o.ctx, o.trail)
+		o.r.Kick()
+		return
+	}
 	o.trail.Question = &TrailQuestion{Question: q, AskedAt: o.r.now().UTC()}
 	o.r.save(o.ctx, o.trail, o.r.waitingEvent(o.trail, o.targetTitle))
 	o.r.kickQuestions()

@@ -30,8 +30,8 @@ func (r *Runner) kickQuestions() {
 	}
 }
 
-// RunQuestions reminds the starter of a question unanswered for an hour, or of a computer an answered run waits for, and stops the run after a day, sleeping until
-// the next deadline or a new question, until ctx ends.
+// RunQuestions reminds the starter of a question unanswered for an hour and stops its run after a day, and reminds them of a
+// computer an answered run has waited an hour for, sleeping until the next deadline or a new question, until ctx ends.
 func (r *Runner) RunQuestions(ctx context.Context) {
 	for {
 		wait, err := r.chaseQuestions(ctx)
@@ -60,13 +60,16 @@ func (r *Runner) chaseQuestions(ctx context.Context) (time.Duration, error) {
 	now := r.now().UTC()
 	next := now.Add(QuestionLimit)
 	for _, w := range waiting {
-		stopAt := w.AskedAt.Add(QuestionLimit)
+		stopAt, remindAt := w.AskedAt.Add(QuestionLimit), w.AskedAt.Add(QuestionReminder)
+		// Whoever answered has done their part, so that run waits on; right after a boot its computer may only be reconnecting.
+		if w.WaitsFor != "" {
+			stopAt, remindAt = next, maxTime(remindAt, r.booted.Add(heldRetry))
+		}
 		if !now.Before(stopAt) {
-			r.stopUnanswered(ctx, w)
+			r.stopUnanswered(ctx, w.TrailID)
 			continue
 		}
 		next = minTime(next, stopAt)
-		remindAt := w.AskedAt.Add(QuestionReminder)
 		if w.Reminded {
 			continue
 		}
@@ -96,12 +99,8 @@ func (r *Runner) remindQuestion(ctx context.Context, w WaitingQuestion, now time
 	return nil
 }
 
-// stopUnanswered ends a run whose question, or the computer it waits for, ran out of time; one already moved on is left alone.
-func (r *Runner) stopUnanswered(ctx context.Context, w WaitingQuestion) {
-	trailID, reason := w.TrailID, unansweredReason
-	if w.WaitsFor != "" {
-		reason = "stopped after a day waiting for " + w.WaitsFor
-	}
+// stopUnanswered ends a run whose question ran out of time; one already moved on is left alone.
+func (r *Runner) stopUnanswered(ctx context.Context, trailID string) {
 	trail, err := r.trails.GetTrail(ctx, trailID)
 	if err != nil {
 		r.log.Warn("plays: read a run whose question ran out of time", "trail", trailID, "error", err)
@@ -112,7 +111,7 @@ func (r *Runner) stopUnanswered(ctx context.Context, w WaitingQuestion) {
 	}
 	// No one asks: the run's own starter reads its target, as a boot resume does.
 	ctx = identity.WithActor(ctx, identity.Actor{ID: trail.StarterID})
-	if _, err := r.stopRun(ctx, trail, reason); err != nil && !errors.Is(err, apperrs.ErrConflict) {
+	if _, err := r.stopRun(ctx, trail, unansweredReason); err != nil && !errors.Is(err, apperrs.ErrConflict) {
 		r.log.Warn("plays: stop a run whose question ran out of time", "trail", trailID, "error", err)
 	}
 }
@@ -124,6 +123,13 @@ func (r *Runner) targetTitleAs(ctx context.Context, trail *Trail) string {
 		r.log.Warn("plays: read a waiting run's target", "trail", trail.ID, "error", err)
 	}
 	return tgt.title
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 func minTime(a, b time.Time) time.Time {

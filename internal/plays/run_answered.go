@@ -129,6 +129,10 @@ func (r *Runner) resumeAnswered(ctx context.Context, pass *queuePass) error {
 		if !held {
 			r.goOn(ctx, pass, trail)
 		}
+		// Only what it shares is in the way by now, when its computer is back.
+		if held && trail.Question.WaitsFor != "" && r.reachable(identity.WithActor(ctx, identity.Actor{ID: trail.StarterID}), trail) == nil {
+			r.noteBack(ctx, trail.ID)
+		}
 		free()
 	}
 	return nil
@@ -183,30 +187,56 @@ func (r *Runner) turnOpen(trailID string) bool {
 	return o != nil && !o.done.Load()
 }
 
+// noteBack forgets the computer an answered run waited for.
+func (r *Runner) noteBack(ctx context.Context, trailID string) {
+	r.updateWait(ctx, trailID, func(q *TrailQuestion) bool {
+		q.WaitsFor, q.WaitsSince = "", nil
+		return true
+	})
+}
+
+// updateWait changes what an answered run waits for, unless it goes on or is stopped meanwhile, and returns the run it saved,
+// nil for none.
+func (r *Runner) updateWait(ctx context.Context, trailID string, change func(q *TrailQuestion) bool) *Trail {
+	release, err := r.resumes.acquire(ctx, trailID)
+	if err != nil {
+		return nil
+	}
+	defer release()
+	trail, err := r.trails.GetTrail(ctx, trailID)
+	if err != nil {
+		r.log.Warn("plays: read an answered run that waits", "trail", trailID, "error", err)
+		return nil
+	}
+	if trail.State != TrailWaiting || trail.Question == nil || trail.Question.Answer == nil {
+		return nil
+	}
+	question := *trail.Question
+	if !change(&question) {
+		return nil
+	}
+	trail.Question = &question
+	r.save(ctx, trail)
+	return trail
+}
+
 // noteWait records and says, once, which computer the answered run waits for; one that has yet to reconnect after a boot
 // is given its time first.
 func (r *Runner) noteWait(ctx context.Context, pass *queuePass, trailID string, refusal *HarnessRefusal) {
 	if pass.now.Sub(r.booted) < heldRetry {
 		return
 	}
-	release, err := r.resumes.acquire(ctx, trailID)
-	if err != nil {
+	name, now := cmp.Or(refusal.Computer, "its computer"), r.now().UTC()
+	trail := r.updateWait(ctx, trailID, func(q *TrailQuestion) bool {
+		if q.WaitsFor == name {
+			return false
+		}
+		q.WaitsFor, q.WaitsSince = name, &now
+		return true
+	})
+	if trail == nil {
 		return
 	}
-	defer release()
-	trail, err := r.trails.GetTrail(ctx, trailID)
-	if err != nil {
-		r.log.Warn("plays: read an answered run that waits for its computer", "trail", trailID, "error", err)
-		return
-	}
-	name := cmp.Or(refusal.Computer, "its computer")
-	if trail.State != TrailWaiting || trail.Question == nil || trail.Question.Answer == nil || trail.Question.WaitsFor == name {
-		return
-	}
-	now, question := r.now().UTC(), *trail.Question
-	question.WaitsFor, question.WaitsSince = name, &now
-	trail.Question = &question
-	r.save(ctx, trail)
 	r.note(ctx, trail, "The run goes on with this answer once "+name+" can take it: "+refusal.Error())
 	r.kickQuestions()
 }

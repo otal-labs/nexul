@@ -105,3 +105,20 @@ func TestAnswer_KeptUntilFree_CanStillBeStopped(t *testing.T) {
 
 	assert.Equal(t, plays.TrailInterrupted, stateOf(t, r, asked.ID))
 }
+
+// Its computer is back while another run still holds the machine: from here it waits for the machine alone.
+func TestDispatch_ComputerBackWhileTheMachineIsTaken_ForgetsTheComputer(t *testing.T) {
+	r, asked, _ := askedOnSharedVM(t)
+	_, err := answerYes(t, r, asked.ID)
+	require.NoError(t, err)
+	tr, err := r.store.PlayTrails.GetTrail(t.Context(), asked.ID)
+	require.NoError(t, err)
+	since := r.clock
+	tr.Question.WaitsFor, tr.Question.WaitsSince = "laptop", &since
+	require.NoError(t, r.store.PlayTrails.UpdateTrail(t.Context(), tr))
+	r.dispatch(t)
+	tr, err = r.store.PlayTrails.GetTrail(t.Context(), asked.ID)
+	require.NoError(t, err)
+	assert.Equal(t, plays.TrailWaiting, tr.State)
+	assert.Empty(t, tr.Question.WaitsFor)
+}

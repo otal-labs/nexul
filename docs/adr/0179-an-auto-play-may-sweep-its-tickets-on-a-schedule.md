@@ -25,7 +25,8 @@ a run lands on are the ones every auto play uses.
   go, since it is not using the resource. When its answer comes while another run has the resource, the answer is kept
   on the run, which goes on waiting and says so; it goes on ahead of the queued runs once the resource is free and its
   computer can take it, tried again every minute like a queued run. The thread says once which computer it waits for, and
-  the starter is reminded after an hour and the run stopped after a day, counted from there (ADR 0256). An answer the
+  the starter is reminded after an hour. It is never stopped for that wait, unlike a question nobody answers (ADR 0256):
+  whoever answered has done their part. An answer the
   agent never got, because its computer went away or Nexul restarted, stays on the run the same way; one T3 Code may
   have is looked for by its id before it goes out again. Until
   2026-12-22 it went on at once, beside the run that had taken the resource. A question answered in T3 Code itself
