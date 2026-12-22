@@ -7,8 +7,9 @@ import { statusDotFor, type SettingsStatusTone } from "@/components/settings/Set
 import { useUpdateStackJob } from "@/hooks/StackJobHooks";
 import { useStackActions } from "@/hooks/useStackActions";
 import { useStackJobActions } from "@/hooks/useStackJobActions";
+import { cn } from "@/lib/utils";
 import type { Stack } from "@/models/Stack";
-import type { JobRunStatus, StackJob } from "@/models/StackJob";
+import { jobCommandTitle, jobTitle, type JobRunStatus, type StackJob } from "@/models/StackJob";
 import { inSentence } from "@/models/Schedule";
 import { formatAheadTime } from "@/utils/TimeUtility";
 
@@ -28,12 +29,13 @@ export const StackJobRow = ({ stack, job, services }: StackJobRowProps) => {
   const words = describeSchedule(job.cron, job.timezone);
   // A schedule with no plain words shows its fields, which say more than that it is custom.
   const custom = words.startsWith("A custom schedule");
+  const title = jobTitle(job);
   return (
     <SettingsListRow
       lead={<ColorDot className={statusDotFor(job.last_run ? runTone[job.last_run.status] : "muted", !job.enabled)} />}
       name={
-        <span className="truncate" title={job.command || job.name}>
-          {job.name}
+        <span className={cn("truncate", jobCommandTitle(job) && "font-mono")} title={job.command || title}>
+          {title}
         </span>
       }
       meta={
@@ -45,7 +47,7 @@ export const StackJobRow = ({ stack, job, services }: StackJobRowProps) => {
         </span>
       }
       count={job.enabled && job.next_run_at ? `next ${inSentence(formatAheadTime(job.next_run_at))}` : "Off"}
-      actions={<RowActionsMenu subject={job.name} actions={actions} projectId={stack.project_id || undefined} />}
+      actions={<RowActionsMenu subject={title} actions={actions} projectId={stack.project_id || undefined} />}
       control={
         <ActionSwitch
           permission={["stacks:write", "deploys:write"]}
@@ -53,7 +55,7 @@ export const StackJobRow = ({ stack, job, services }: StackJobRowProps) => {
           answer={answer("stacks:write")}
           verb="change this stack's jobs"
           size="sm"
-          aria-label={`Run ${job.name}`}
+          aria-label={`Run ${title}`}
           checked={job.enabled}
           disabled={update.isPending}
           onCheckedChange={(enabled) => update.mutate({ id: job.id, patch: { enabled } })}

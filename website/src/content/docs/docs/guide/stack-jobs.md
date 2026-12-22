@@ -11,7 +11,7 @@ A job runs a command on a schedule inside one of a [stack](/docs/guide/stacks-an
 
 Open the stack's **Jobs** tab and choose **Add job**:
 
-- **Name**: optional. Without one a job is called after its service and schedule.
+- **Name**: optional. Without one a job shows its command to whoever may change it, and its service and schedule everywhere else, such as under **Runs**.
 - **Service**: whose running container the command runs in, as that container's user and with its environment and files. The stack needs a deploy first, and the image needs `sh`.
 - **Command**: anything `sh` runs, up to 4,000 characters. Only those who may change the stack can read it; still, keep passwords in the environment rather than typing them here.
 - **Schedule** and **Timezone**: five cron fields (minute, hour, day, month, weekday), such as `0 2 * * *` for every day at 02:00, read in the timezone you give. The form says it back in words.

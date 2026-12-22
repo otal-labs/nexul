@@ -4,7 +4,7 @@ import { LoadingDisplay } from "@/components/LoadingDisplay";
 import { JobRunStatusBadge } from "@/components/stack/JobRunStatusBadge";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useFetchStackJobRun } from "@/hooks/StackJobHooks";
-import type { JobRun } from "@/models/StackJob";
+import { storedJobName, type JobRun } from "@/models/StackJob";
 import { formatStepDuration } from "@/utils/DeployLogUtility";
 import { formatVersionTime } from "@/utils/TimeUtility";
 
@@ -26,7 +26,7 @@ export const JobRunDialog = ({ stackId, runId, onOpenChange }: JobRunDialogProps
     <Dialog open={runId != null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="text-base break-words">{run?.job_name ?? "Run"}</DialogTitle>
+          <DialogTitle className="text-base break-words">{run ? storedJobName(run.job_name, run.service) : "Run"}</DialogTitle>
           <DialogDescription className="flex flex-wrap items-center gap-3 text-sm">
             {run && <JobRunStatusBadge status={run.status} />}
             {run?.exit_code !== undefined && <span className="font-mono text-xs tabular-nums">{`exit ${run.exit_code}`}</span>}
