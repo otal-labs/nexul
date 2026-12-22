@@ -145,6 +145,9 @@ type Service struct {
 	campaignMu     sync.Mutex
 	// onCall are projects' on-call rotations and the pages their outages sent (ADR 0390).
 	onCall OnCallRepo
+	// waitingPushes are the newest push of each stack that came while a deploy of it was under way, by stack; pushMu guards them.
+	pushMu        sync.Mutex
+	waitingPushes map[string]DeployRequest
 }
 
 // Gate is the permission check a stack or deploy passes before the caller touches it (the access domain, ADR 0042).
@@ -372,7 +375,7 @@ func (s *Service) start(ctx context.Context, req DeployRequest, retryOf string) 
 		return nil, fmt.Errorf("deploy %s: %w", stack.Name, err)
 	}
 	if active {
-		return nil, fmt.Errorf("%w: stack %q already has an active deploy", apperrs.ErrConflict, stack.Name)
+		return nil, fmt.Errorf("%w: stack %q %w", apperrs.ErrConflict, stack.Name, errDeployActive)
 	}
 	if err := s.requireReaders(ctx, stack); err != nil {
 		return nil, fmt.Errorf("deploy %s: %w", stack.Name, err)
@@ -1195,7 +1198,7 @@ func (s *Service) HandleStatusChanged(ctx context.Context, ev eventbus.Event) er
 		s.clearSecretsChanged(ctx, p.ID)
 		s.awakeAfterDeploy(ctx, p.ID)
 	}
-	return nil
+	return s.deployWaitingPush(ctx, p.ID)
 }
 
 // recordCheckout stores the commit and address the runner reported, before the status lands so that write is the
