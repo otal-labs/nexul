@@ -119,13 +119,13 @@ func TestStackReach_AgreesWithTheCheckOnEveryRulePair(t *testing.T) {
 }
 
 // TestDocReach_AgreesWithTheCheckOnEveryRuleChain is the same for docs, through the folder between project and doc, and
-// for a doc whose folder is gone, as a trashed one's may be: only the project's rules and its own reach it.
+// for a trashed doc whose folder is gone since: only the project's rules and its own reach it.
 func TestDocReach_AgreesWithTheCheckOnEveryRuleChain(t *testing.T) {
 	t.Parallel()
 	f := newPermFixture(t)
 	tx, err := f.db.Begin()
 	require.NoError(t, err)
-	s := reachSeed{t: t, tx: tx, act: "docs:write", read: "docs:read"}
+	s := reachSeed{t: t, tx: tx, act: "docs:delete", read: "docs:read"}
 	users := s.people()
 	type place struct{ id, folder, project string }
 	var all []place
@@ -145,7 +145,7 @@ func TestDocReach_AgreesWithTheCheckOnEveryRuleChain(t *testing.T) {
 		}
 		for k, own := range ruleStates() {
 			doc := fmt.Sprintf("%s-gone-d%d", project, k)
-			s.exec(`INSERT INTO docs (id, title, body, project_id, folder_id, created_at, updated_at) VALUES (?,?,'{}',?,'folder-gone',1,1)`, doc, doc, project)
+			s.exec(`INSERT INTO docs (id, title, body, project_id, folder_id, deleted_at, deleted_by, created_at, updated_at) VALUES (?,?,'{}',?,'folder-gone',1,'u-owner',1,1)`, doc, doc, project)
 			s.rule("doc", doc, own)
 			all = append(all, place{doc, "folder-gone", project})
 		}
@@ -155,12 +155,16 @@ func TestDocReach_AgreesWithTheCheckOnEveryRuleChain(t *testing.T) {
 	for i, d := range all {
 		ids[i] = d.id
 	}
-	for _, action := range []permissions.Action{permissions.DocsWrite, permissions.DocsRead} {
+	for _, action := range []permissions.Action{permissions.DocsDelete, permissions.DocsRead} {
 		for _, user := range users {
 			can := f.svc.accessSvc.CanDocs(as(user), user, "", ids, action)
 			reach, err := f.svc.accessSvc.DocsWith(as(user), user, "", action)
 			require.NoError(t, err)
 			for _, d := range all {
+				// The trash is reached by docs:delete alone.
+				if d.folder == "folder-gone" && action != permissions.DocsDelete {
+					continue
+				}
 				folder := slices.Contains(reach.ProjectIDs, d.project) && !slices.Contains(reach.DeniedFolders, d.folder) || slices.Contains(reach.AllowedFolders, d.folder)
 				listed := folder && !slices.Contains(reach.Denied, d.id) || slices.Contains(reach.Allowed, d.id)
 				assert.Equal(t, can[d.id], listed, "the %s list, %s, %s", action, user, d.id)
