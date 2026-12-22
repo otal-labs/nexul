@@ -1,0 +1,142 @@
+package deploy_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/otal-labs/nexul/internal/deploy"
+	"github.com/otal-labs/nexul/internal/platform/storage"
+)
+
+// noReaders is a server no runner has connected to yet.
+type noReaders struct{ managers []string }
+
+func (n *noReaders) ManagersOn(context.Context, string) ([]string, error) { return n.managers, nil }
+
+// waitingRig is a stack that main deploys in place, with sha1 being deployed and sha2 waiting behind it.
+type waitingRig struct {
+	store *storage.Store
+	svc   *deploy.Service
+	first *deploy.Deploy
+}
+
+func newWaitingRig(t *testing.T) *waitingRig {
+	t.Helper()
+	r := &waitingRig{store: openStore(t)}
+	r.svc = newService(t, r.store)
+	stack := seedStack(t, r.store)
+	stack.BuildSource = &deploy.BuildSource{RepoOwner: "acme", RepoName: "api"}
+	stack.BranchDeployRules = []deploy.BranchDeployRule{{Pattern: "main"}}
+	stack.Env = map[string]string{"KEY": "op://vault/item/key"}
+	require.NoError(t, r.store.Stacks.Update(t.Context(), stack))
+	r.push(t, "sha1")
+	r.push(t, "sha2")
+	require.Equal(t, []string{"sha1"}, r.refs(t))
+	r.first = r.newest(t)
+	pending, err := r.store.Outbox.Unpublished(t.Context(), 100)
+	require.NoError(t, err)
+	for _, e := range pending {
+		require.NoError(t, r.store.Outbox.MarkPublished(t.Context(), e.ID))
+	}
+	return r
+}
+
+func (r *waitingRig) push(t *testing.T, sha string) {
+	t.Helper()
+	require.NoError(t, r.svc.HandlePush(t.Context(), busEvent(t, "git.push", deploy.PushTrigger{Owner: "acme", Repo: "api", Branch: "main", SHA: sha})))
+}
+
+func (r *waitingRig) end(t *testing.T, d *deploy.Deploy, status deploy.Status) {
+	t.Helper()
+	require.NoError(t, r.svc.HandleStatusChanged(t.Context(), busEvent(t, "deploy.status_changed", deploy.DeployStatusChangedEvent{ID: d.ID, Status: string(status)})))
+}
+
+func (r *waitingRig) newest(t *testing.T) *deploy.Deploy {
+	t.Helper()
+	d, err := r.store.Deploys.ListRecentByStackID(t.Context(), "svc-1", 1)
+	require.NoError(t, err)
+	return d[0]
+}
+
+// refs are what the stack's deploys were of, newest first.
+func (r *waitingRig) refs(t *testing.T) (refs []string) {
+	t.Helper()
+	all, err := r.store.Deploys.ListRecentByStackID(t.Context(), "svc-1", 10)
+	require.NoError(t, err)
+	for _, d := range all {
+		refs = append(refs, d.Ref)
+	}
+	return refs
+}
+
+func (r *waitingRig) waiting(t *testing.T) []string {
+	t.Helper()
+	stacks, err := r.store.Deploys.StacksWithWaitingPush(t.Context())
+	require.NoError(t, err)
+	return stacks
+}
+
+func TestWaitingPush_AServerRestartKeepsIt(t *testing.T) {
+	r := newWaitingRig(t)
+	r.svc = newService(t, r.store)
+	readers := &noReaders{}
+	r.svc.SetSecretReaders(readers)
+
+	require.NoError(t, r.svc.RecoverAfterRestart(t.Context()))
+	d, err := r.store.Deploys.GetByID(t.Context(), r.first.ID)
+	require.NoError(t, err)
+	assert.Equal(t, deploy.StatusFailed, d.Status, "the deploy under way was lost with the server")
+	assert.Equal(t, []string{"sha1"}, r.refs(t), "no runner has come back that reads the stack's secrets")
+
+	readers.managers = []string{"op"}
+	require.NoError(t, r.svc.DeployWaitingPushes(t.Context()))
+	assert.Equal(t, []string{"sha2", "sha1"}, r.refs(t))
+	assert.Equal(t, "push:acme/api@main", r.newest(t).RuleName)
+	assert.Empty(t, r.waiting(t))
+	r.end(t, r.newest(t), deploy.StatusFailed)
+	require.NoError(t, r.svc.RecoverAfterRestart(t.Context()))
+	assert.Len(t, r.refs(t), 2, "it is not deployed twice")
+}
+
+func TestWaitingPush_ADeployAPersonStartedMeanwhile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		ref  string
+		end  deploy.Status
+		want []string
+	}{
+		"went well, so theirs stays":            {"sha3", deploy.StatusHealthy, []string{"sha3", "sha1"}},
+		"failed, so the push is deployed":       {"sha3", deploy.StatusFailed, []string{"sha2", "sha3", "sha1"}},
+		"was of the push, so nothing waits now": {"sha2", deploy.StatusFailed, []string{"sha2", "sha1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newWaitingRig(t)
+			// The end of the first deploy has landed, and its event has not come here yet.
+			require.NoError(t, r.store.Deploys.UpdateStatus(t.Context(), r.first.ID, deploy.StatusHealthy))
+			theirs, err := r.svc.Deploy(t.Context(), deploy.DeployRequest{StackID: "svc-1", Ref: tc.ref})
+			require.NoError(t, err)
+			r.end(t, r.first, deploy.StatusHealthy)
+			r.end(t, theirs, tc.end)
+			assert.Equal(t, tc.want, r.refs(t))
+			assert.Empty(t, r.waiting(t))
+		})
+	}
+}
+
+func TestWaitingPush_GoesWithItsStackAndItsBranch(t *testing.T) {
+	r := newWaitingRig(t)
+	gone := func(branch string) {
+		require.NoError(t, r.svc.HandleBranchDeleted(t.Context(), busEvent(t, "git.branch_deleted", deploy.BranchDeletedTrigger{Owner: "acme", Repo: "api", Branch: branch})))
+	}
+	gone("other")
+	assert.Equal(t, []string{"svc-1"}, r.waiting(t))
+	gone("main")
+	assert.Empty(t, r.waiting(t))
+
+	r.push(t, "sha3")
+	require.Equal(t, []string{"svc-1"}, r.waiting(t))
+	require.NoError(t, r.svc.DeleteStack(t.Context(), "svc-1"))
+	assert.Empty(t, r.waiting(t))
+}

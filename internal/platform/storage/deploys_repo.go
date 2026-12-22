@@ -50,6 +50,9 @@ func (r *DeploysRepo) Create(ctx context.Context, d *deploy.Deploy, evts ...even
 		if err != nil {
 			return fmt.Errorf("insert deploy %s: %w", d.ID, classifyWriteErr(err))
 		}
+		if err := r.q.WithTx(tx).DropWaitingPushOf(ctx, sqlcgen.DropWaitingPushOfParams{StackID: d.StackID, Ref: d.Ref}); err != nil {
+			return fmt.Errorf("drop the push deploy %s is of: %w", d.ID, err)
+		}
 		return insertOutboxRows(ctx, tx, evts)
 	})
 }

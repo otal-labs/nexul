@@ -2726,6 +2726,14 @@ type VisualShot struct {
 	CreatedAt     int64
 }
 
+type WaitingPush struct {
+	StackID   string
+	Ref       string
+	RuleName  string
+	DeployID  string
+	CreatedAt int64
+}
+
 type WelcomeStepState struct {
 	UserID    string
 	Step      string

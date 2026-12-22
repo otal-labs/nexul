@@ -40,7 +40,8 @@ func (s *Service) HandlePush(ctx context.Context, ev eventbus.Event) error {
 	return errors.Join(errs...)
 }
 
-// HandleBranchDeleted tears down the copies made for the branch under a matching rule; an in-place rule has none.
+// HandleBranchDeleted tears down the copies made for the branch under a matching rule; an in-place rule has none, only a
+// push of the branch that may still wait.
 func (s *Service) HandleBranchDeleted(ctx context.Context, ev eventbus.Event) error {
 	var p BranchDeletedTrigger
 	if err := json.Unmarshal(ev.Payload, &p); err != nil {
@@ -56,7 +57,11 @@ func (s *Service) HandleBranchDeleted(ctx context.Context, ev eventbus.Event) er
 	var errs []error
 	for _, base := range bases {
 		rule, ok := matchingRule(base.BranchDeployRules, p.Branch)
-		if !ok || !rule.DerivesClone() {
+		if !ok {
+			continue
+		}
+		if !rule.DerivesClone() {
+			errs = append(errs, s.dropPushOf(ctx, base.ID, pushRule(p.Owner, p.Repo, p.Branch)))
 			continue
 		}
 		copies, err := s.stacks.ListByDerivedFrom(ctx, base.ID)
@@ -161,7 +166,7 @@ func (s *Service) upsertBranchDeployment(ctx context.Context, base *Stack, rule 
 func (s *Service) deployBranchTarget(ctx context.Context, target, base *Stack, p PushTrigger) error {
 	req := DeployRequest{
 		StackID:  target.ID,
-		RuleName: fmt.Sprintf("push:%s/%s@%s", p.Owner, p.Repo, p.Branch),
+		RuleName: pushRule(p.Owner, p.Repo, p.Branch),
 	}
 	// A compose stack always runs from its repository, also when only the stack names its file.
 	if base.Strategy == StrategyCompose || base.BuildSource.Buildable() {
@@ -179,8 +184,12 @@ func (s *Service) deployBranchTarget(ctx context.Context, target, base *Stack, p
 	return s.deployUnlessConflict(ctx, target, req)
 }
 
-// errDeployActive is a stack that takes no deploy until the one it has ends.
-var errDeployActive = errors.New("already has an active deploy")
+var (
+	// errDeployActive is a stack that takes no deploy until the one it has ends.
+	errDeployActive = errors.New("already has an active deploy")
+	// errNoReader is a stack whose secrets manager no connected runner reads, as while the server or a runner restarts.
+	errNoReader = errors.New("no runner")
+)
 
 // deployUnlessConflict starts a push's deploy, or has it wait for the one under way.
 func (s *Service) deployUnlessConflict(ctx context.Context, target *Stack, req DeployRequest) error {
@@ -201,45 +210,96 @@ func (s *Service) deployUnlessConflict(ctx context.Context, target *Stack, req D
 
 // waitForDeploy keeps req as target's newest push, unless the deploy under way is of the same commit: a push is delivered
 // again when something after its deploy failed. Callers hold pushMu.
-// shortcut: kept in memory, so a restart during that deploy, which reads as failed then, loses it; store it when that shows.
 func (s *Service) waitForDeploy(ctx context.Context, target *Stack, req DeployRequest) error {
-	recent, err := s.repo.ListRecentByStackID(ctx, target.ID, 1)
+	under, err := s.newestDeploy(ctx, target.ID)
 	if err != nil {
-		return fmt.Errorf("read the deploy of %s under way: %w", target.Name, err)
+		return err
 	}
-	if req.Ref == "" || (len(recent) > 0 && recent[0].Ref == req.Ref) {
+	if req.Ref == "" || under.Ref == req.Ref {
 		return nil
 	}
-	if s.waitingPushes == nil {
-		s.waitingPushes = map[string]DeployRequest{}
-	}
-	s.waitingPushes[target.ID] = req
-	return nil
+	return s.repo.KeepPush(ctx, WaitingPush{StackID: target.ID, Ref: req.Ref, RuleName: req.RuleName, DeployID: under.ID})
 }
 
-// deployWaitingPush starts the push that waited for deployID to end, if one did.
-func (s *Service) deployWaitingPush(ctx context.Context, deployID string) error {
+// newestDeploy is the last deploy of a stack that has had one.
+func (s *Service) newestDeploy(ctx context.Context, stackID string) (*Deploy, error) {
+	recent, err := s.repo.ListRecentByStackID(ctx, stackID, 1)
+	if err != nil {
+		return nil, fmt.Errorf("read the newest deploy of stack %s: %w", stackID, err)
+	}
+	if len(recent) == 0 {
+		return &Deploy{}, nil
+	}
+	return recent[0], nil
+}
+
+// DeployWaitingPushes starts each push that waits for nothing any more: at boot, and as a runner connects, which may be the
+// one that reads a stack's secrets.
+func (s *Service) DeployWaitingPushes(ctx context.Context) error {
+	stacks, err := s.repo.StacksWithWaitingPush(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, id := range stacks {
+		errs = append(errs, s.deployWaitingPush(ctx, id))
+	}
+	return errors.Join(errs...)
+}
+
+// deployWaitingPush starts the stack's waiting push once no deploy of it is under way, or drops it when a later deploy than
+// the one it waited for went well: someone deployed what they wanted to run, knowing of the push.
+func (s *Service) deployWaitingPush(ctx context.Context, stackID string) error {
 	s.pushMu.Lock()
 	defer s.pushMu.Unlock()
-	if len(s.waitingPushes) == 0 {
+	push, err := s.repo.WaitingPush(ctx, stackID)
+	if errors.Is(err, apperrs.ErrNotFound) {
 		return nil
 	}
+	if err != nil {
+		return err
+	}
+	last, err := s.newestDeploy(ctx, stackID)
+	if err != nil {
+		return err
+	}
+	if last.ID != push.DeployID && last.Status == StatusHealthy {
+		return s.repo.DropPush(ctx, stackID)
+	}
+	_, err = s.Deploy(ctx, DeployRequest{StackID: stackID, Ref: push.Ref, RuleName: push.RuleName})
+	// A deploy a person started meanwhile, or one a restart left alone, ends here too; a runner that connects comes here as well.
+	if err == nil || errors.Is(err, errDeployActive) || errors.Is(err, errNoReader) {
+		return nil
+	}
+	logging.FromCtx(ctx).Warn("a push that waited could not be deployed", "stack_id", stackID, "ref", push.Ref, "error", err)
+	return s.repo.DropPush(ctx, stackID)
+}
+
+// deployPushBehind starts the push that waited for deployID to end, if one did.
+func (s *Service) deployPushBehind(ctx context.Context, deployID string) error {
 	d, err := s.repo.GetByID(ctx, deployID)
 	if err != nil {
 		return fmt.Errorf("start the push that waited for deploy %s: %w", deployID, err)
 	}
-	req, ok := s.waitingPushes[d.StackID]
-	if !ok {
+	return s.deployWaitingPush(ctx, d.StackID)
+}
+
+// dropPushOf drops the stack's waiting push when it is of the branch, which is gone.
+func (s *Service) dropPushOf(ctx context.Context, stackID, rule string) error {
+	s.pushMu.Lock()
+	defer s.pushMu.Unlock()
+	push, err := s.repo.WaitingPush(ctx, stackID)
+	if errors.Is(err, apperrs.ErrNotFound) || (err == nil && push.RuleName != rule) {
 		return nil
 	}
-	if _, err = s.Deploy(ctx, req); errors.Is(err, errDeployActive) {
-		return nil // a person started one meanwhile, whose end comes here too
-	}
-	delete(s.waitingPushes, d.StackID)
 	if err != nil {
-		logging.FromCtx(ctx).Warn("a push that waited could not be deployed", "stack_id", d.StackID, "ref", req.Ref, "error", err)
+		return err
 	}
-	return nil
+	return s.repo.DropPush(ctx, stackID)
+}
+
+func pushRule(owner, repo, branch string) string {
+	return fmt.Sprintf("push:%s/%s@%s", owner, repo, branch)
 }
 
 // ensureBranchExposure exposes target's hostname (rule template + HostnameLabel) on the rule's configured port, and with

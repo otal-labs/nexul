@@ -9,7 +9,8 @@ import (
 )
 
 type Repo interface {
-	// Create persists a deploy and its events in one transaction, so deploy.requested is never lost on a crash.
+	// Create persists a deploy and its events in one transaction, so deploy.requested is never lost on a crash. A waiting push
+	// of the same commit goes with it.
 	Create(ctx context.Context, d *Deploy, evts ...eventbus.OutboxEvent) error
 	GetByID(ctx context.Context, id string) (*Deploy, error)
 	List(ctx context.Context) ([]*Deploy, error)
@@ -45,6 +46,12 @@ type Repo interface {
 	Orphaned(ctx context.Context) ([]*Deploy, error)
 	// DropEndedRequests marks published the request and cancel rows still waiting for a deploy that has ended.
 	DropEndedRequests(ctx context.Context) error
+	// KeepPush keeps the newest push of a stack that has to wait, in place of an older one; WaitingPush reads it, ErrNotFound
+	// when none waits.
+	KeepPush(ctx context.Context, p WaitingPush) error
+	WaitingPush(ctx context.Context, stackID string) (*WaitingPush, error)
+	StacksWithWaitingPush(ctx context.Context) ([]string, error)
+	DropPush(ctx context.Context, stackID string) error
 }
 
 // StackRepo is the persistence contract for stacks; mutations write events atomically.
