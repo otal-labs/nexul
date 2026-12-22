@@ -23,7 +23,7 @@ doc_update: answers anything_else_reply body clarification_closed edits id locke
 exposure_delete: id
 gateway_delete: id
 host_delete: code_id id kind
-import_run: cancel confirm credential from id project_id source
+import_run: cancel id
 instance_update: play_traces
 invitation_delete: id
 machine_import: gateways id project_id stacks standalone

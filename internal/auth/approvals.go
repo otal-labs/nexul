@@ -207,27 +207,32 @@ func waiting(a *Approval) error {
 }
 
 // shownArguments is what an approval keeps and its card shows: the arguments as sent, but the values under set_secrets
-// masked, since those are written once and never read back. The hash still covers them.
+// and an import's credential masked, since those are written once and never read back. The hash still covers them.
 func shownArguments(canonical json.RawMessage) json.RawMessage {
 	var args map[string]json.RawMessage
-	if json.Unmarshal(canonical, &args) != nil || args[redact.SetSecretsField] == nil {
+	if json.Unmarshal(canonical, &args) != nil || args[redact.SetSecretsField] == nil && args[credentialField] == nil {
 		return canonical
 	}
+	hidden, _ := json.Marshal(redact.Masked) //nolint:errcheck // marshalling a string cannot fail
 	var values map[string]json.RawMessage
-	if json.Unmarshal(args[redact.SetSecretsField], &values) != nil {
-		return canonical
+	if json.Unmarshal(args[redact.SetSecretsField], &values) == nil {
+		for name := range values {
+			values[name] = hidden
+		}
+		args[redact.SetSecretsField], _ = json.Marshal(values) //nolint:errcheck // marshalling strings cannot fail
 	}
-	masked := map[string]string{}
-	for name := range values {
-		masked[name] = redact.Masked
+	if args[credentialField] != nil {
+		args[credentialField] = hidden
 	}
-	args[redact.SetSecretsField], _ = json.Marshal(masked) //nolint:errcheck // marshalling strings cannot fail
 	out, err := json.Marshal(args)
 	if err != nil {
 		return canonical
 	}
 	return out
 }
+
+// credentialField is import_run's argument that holds another tool's key.
+const credentialField = "credential"
 
 // canonicalArguments is the call's arguments with keys sorted and whitespace dropped, and their hash, so the same call
 // matches its approval however a client spells it.

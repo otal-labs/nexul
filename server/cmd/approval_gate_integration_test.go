@@ -162,6 +162,40 @@ func TestApprovalGate_AnApprovalRunsExactlyItsCallOnce(t *testing.T) {
 	assert.Zero(t, c.projects(t, "Globex"))
 }
 
+// TestApprovalGate_AnImportAsksButItsProgressDoesNot: an import can fill a published folder, so it asks on a token that
+// ticks any tool; following one, or stopping it, does not.
+func TestApprovalGate_AnImportAsksButItsProgressDoesNot(t *testing.T) {
+	t.Parallel()
+	c := newGatedCast(t)
+	scan := `{"source":"notion","project_id":"project-general","credential":"acme-key"}`
+	imports := func() int {
+		var n int
+		require.NoError(t, c.db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM imports`).Scan(&n))
+		return n
+	}
+
+	text, failed := c.call(t, c.h, c.gated, "import_run", scan)
+	assert.True(t, failed)
+	assert.Contains(t, text, "waits for approval")
+	assert.Zero(t, imports())
+	id := c.waitingApproval(t, c.h)
+	require.Equal(t, http.StatusOK, callAPI(t, c.h, http.MethodPost, "/api/auth/approvals/"+id+"/approve", c.session, "").Code)
+	text, failed = c.call(t, c.h, c.gated, "import_run", scan)
+	require.False(t, failed, text)
+	assert.Equal(t, 1, imports())
+	var started struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(text), &started))
+
+	text, failed = c.call(t, c.h, c.gated, "import_run", `{"id":"`+started.ID+`"}`)
+	assert.False(t, failed, text)
+	text, _ = c.call(t, c.h, c.gated, "import_run", `{"id":"`+started.ID+`","confirm":true}`)
+	assert.Contains(t, text, "waits for approval", "writing what was scanned asks again")
+	text, failed = c.call(t, c.h, c.gated, "import_run", `{"id":"`+started.ID+`","cancel":true}`)
+	assert.False(t, failed, text)
+}
+
 // TestApprovalGate_AHeldCallRunsTheMomentItIsApproved holds a call open and approves it meanwhile: the call answers
 // with its result instead of a pending one.
 func TestApprovalGate_AHeldCallRunsTheMomentItIsApproved(t *testing.T) {

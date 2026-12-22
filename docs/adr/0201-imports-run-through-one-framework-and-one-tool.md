@@ -23,6 +23,8 @@ everything else, so every source behaves alike:
 - An imported ticket's reporter is `import` with its source, and an imported comment is an `external` message under
   its author's name there. Notifications and auto plays pass both by; every event is still published.
 - The workspace's Owner alone runs an import.
+- On a token with any ask-first tool (ADR 0236) the scan and `confirm` each ask, since an import reuses a folder by its
+  name and a published one is public; the credential is masked on the approval. Reading progress and cancelling don't ask.
 
 One MCP tool, `import_run`, carries every source: `source` and `project_id` start a scan, `id` reads progress, and
 `confirm` or `cancel` act on it. A new source adds a word to `source` and a clause to `from`, not a tool, so the count
