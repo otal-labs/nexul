@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 
 import { SheetBody } from "@/components/SheetBody";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
+import { useUnsentChanges } from "@/components/OfflineBanner";
 import { SheetTitle } from "@/components/SheetTitle";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
@@ -17,6 +18,7 @@ export const SignOutSheet = () => {
   const signOutDevice = useSignOutSession();
   const signOutOthers = useSignOutOtherSessions();
   const signOutCurrent = useSignOut();
+  const unsent = useUnsentChanges();
 
   const title = {
     device: `Sign out ${label}?`,
@@ -39,6 +41,9 @@ export const SignOutSheet = () => {
     <SheetBody className="gap-4 px-5">
       <SheetTitle title={title} className="px-0 pb-0" />
       <Text className="text-body leading-[22px] text-muted-foreground">{body}</Text>
+      {mode === "current" && unsent > 0 && (
+        <Text className="text-body leading-[22px]">{unsent === 1 ? "1 unsent change will be lost." : `${unsent} unsent changes will be lost.`}</Text>
+      )}
       {action.error && <ErrorDisplay error={action.error} />}
       <Button variant="destructive" aria-busy={action.isPending} onPress={run}>
         <Text>{action.isPending ? "Signing out…" : "Sign out"}</Text>
