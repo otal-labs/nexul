@@ -49,8 +49,8 @@ func TestContainerRefs_ReadEveryComposePSShape(t *testing.T) {
 		}
 		for name, out := range shapes {
 			cmd := &fakeCmd{composePSOut: out}
-			got := newTestExecutor(cmd.run).containerRefs(t.Context(), DeployRequestedEvent{StackSlug: "x", Strategy: "compose"})
-			if fmt.Sprint(got) != fmt.Sprint(want) {
+			got, whole := newTestExecutor(cmd.run).containerRefs(t.Context(), DeployRequestedEvent{StackSlug: "x", Strategy: "compose"})
+			if !whole || fmt.Sprint(got) != fmt.Sprint(want) {
 				rt.Fatalf("%s: %q read as %v, want %v", name, out, got, want)
 			}
 		}

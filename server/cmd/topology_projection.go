@@ -81,8 +81,8 @@ func topologyStackDeletedHandler(topoSvc *topology.Service) eventbus.Handler {
 
 // topologyDeployStatusHandler lands the deploying stack's containers on the canvas. HandleStatusChanged reconciles the
 // runner's observation report into the services table first, so a container the deploy first observed gets its node,
-// one it dropped loses it, and each badge shows its own container's status and address; a container the report never
-// reached (e.g. a failed deploy with no report at all) falls back to the deploy's own terminal status.
+// one it dropped loses it, and each badge shows its own container's status and address; one no report has named, a
+// placeholder a hostname still points at say, never ran, unless the deploy came without a report at all.
 func topologyDeployStatusHandler(deploySvc *deploy.Service, topoSvc *topology.Service) eventbus.Handler {
 	return func(ctx context.Context, ev eventbus.Event) error {
 		var e deploy.DeployStatusChangedEvent
@@ -120,6 +120,9 @@ func topologyDeployStatusHandler(deploySvc *deploy.Service, topoSvc *topology.Se
 		for _, svc := range services {
 			kept[svc.ID] = true
 			status, address := containerNodeStatus(svc, deploy.Status(d.Status))
+			if len(e.Services) == 0 && svc.Status == deploy.ServiceStatusPending && d.Status == deploy.StatusHealthy {
+				status = topology.ServiceRunning // a runner that sent no report says nothing against it
+			}
 			nodes = append(nodes, topology.Node{ID: svc.ID, Data: topology.NodeData{
 				Name: containerNodeName(stack.Name, svc.Name, len(services)), Runtime: "docker", Status: status, Address: address,
 			}})
@@ -158,9 +161,12 @@ func containerNodeStatus(svc *deploy.Container, deployStatus deploy.Status) (top
 		return topology.ServiceStopped, address
 	case deploy.ServiceStatusExited:
 		return topology.ServiceFailed, address
-	default: // pending: the report never reached this container, so reflect the deploy's own terminal status.
+	default: // pending: no report has named this container.
 		if deployStatus == deploy.StatusFailed {
 			return topology.ServiceFailed, address
+		}
+		if deployStatus == deploy.StatusHealthy {
+			return topology.ServiceStopped, address
 		}
 		return topology.ServiceRunning, address
 	}

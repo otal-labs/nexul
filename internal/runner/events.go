@@ -388,4 +388,6 @@ type DeployStatusChangedEvent struct {
 	Commit string `json:"commit,omitempty"`
 	// Services is the observation report (spec §4 step 3), one entry per container the stack started.
 	Services []ObservedService `json:"services,omitempty"`
+	// ServicesPartial is that Services leaves out a container the runner could not read.
+	ServicesPartial bool `json:"services_partial,omitempty"`
 }

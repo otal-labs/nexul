@@ -176,3 +176,50 @@ func TestDeleteStack_WhileItDeploys_TheDeployStillEnds(t *testing.T) {
 		})
 	}
 }
+
+// A compose stack made without its services has one placeholder until its first deploy. A hostname given to it before that
+// follows the service that runs, whichever of the event's two readers comes first, and goes with the stack.
+func TestComposePlaceholder_ItsHostnameFollowsTheServiceThatRunsAndGoesWithTheStack(t *testing.T) {
+	t.Parallel()
+	for name, exposuresFirst := range map[string]bool{"the hostnames are read first": true, "the services are read first": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := twoStacksNamedAPI(t)
+			ctx := t.Context()
+			dnsSvc := dns.NewService(dns.Config{Repo: f.store.DNS, Provider: plainRecords{}, Containers: dnsContainerLookupAdapter{deploy: f.svc.deploySvc}})
+			deploySvc := deploy.NewService(f.store.Deploys, f.store.Stacks, f.store.Services, deployProjectStore{projects: f.store.Projects})
+			deploySvc.SetExposureManager(deployExposureAdapter{dns: dnsSvc})
+			deploySvc.SetGatewayJoin(deployGatewayJoinAdapter{dns: dnsSvc})
+			shop, err := deploySvc.CreateStack(ctx, deploy.Stack{Name: "shop", Machine: "m1", Strategy: deploy.StrategyCompose, ComposePath: "compose.yml"}, nil)
+			require.NoError(t, err)
+			guess, err := deploySvc.ListServices(ctx, shop.ID)
+			require.NoError(t, err)
+			require.Len(t, guess, 1)
+			e, err := dnsSvc.CreateExposure(ctx, dns.CreateExposureInput{GatewayID: "gw-m1", Hostname: "shop.example.com", ServiceID: guess[0].ID, Port: 8080, ZoneID: "z1", Zone: "example.com"})
+			require.NoError(t, err)
+
+			require.NoError(t, f.store.Deploys.Create(ctx, &deploy.Deploy{ID: "d-shop", StackID: shop.ID, Service: "shop", Status: deploy.StatusPending, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
+			payload, err := json.Marshal(runner.DeployStatusChangedEvent{ID: "d-shop", Status: runner.DeployStatusHealthy, Services: []runner.ObservedService{{Name: "web", ContainerName: "shop-web-1", Status: "running"}}})
+			require.NoError(t, err)
+			readers := []eventbus.Handler{exposureReconcileHandler(deploySvc, dnsSvc), topologyDeployStatusHandler(deploySvc, f.svc.topoSvc)}
+			if !exposuresFirst {
+				readers[0], readers[1] = readers[1], readers[0]
+			}
+			for _, read := range readers {
+				require.NoError(t, read(ctx, eventbus.Event{ID: "ev-1", Payload: payload}))
+			}
+
+			routed, err := f.store.DNS.GetExposure(ctx, e.ID)
+			require.NoError(t, err)
+			assert.Equal(t, "shop-web-1", routed.Service, "the gateway sends the hostname to the container that runs")
+			services, err := deploySvc.ListServices(ctx, shop.ID)
+			require.NoError(t, err)
+			require.Len(t, services, 1)
+			assert.Equal(t, "web", services[0].Name)
+
+			require.NoError(t, deploySvc.DeleteStack(ctx, shop.ID))
+			_, err = f.store.DNS.GetExposure(ctx, e.ID)
+			require.ErrorIs(t, err, apperrs.ErrNotFound)
+		})
+	}
+}

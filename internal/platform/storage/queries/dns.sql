@@ -87,13 +87,14 @@ SELECT * FROM dns_exposures WHERE service = ? ORDER BY created_at;
 -- name: ListExposuresByStack :many
 -- A row whose container is gone names its stack by slug or name. On the stack's machine a slug decides over a name; under
 -- a gateway elsewhere, as after the stack moved machines, the row is the stack's only when no other stack has that name.
+-- <slug>-<slug>-1 is a compose stack's placeholder, whose row an older server dropped on the first deploy.
 SELECT e.* FROM dns_exposures e
 JOIN stacks s ON s.id = sqlc.arg(stack_id)
 LEFT JOIN dns_gateways g ON g.id = e.gateway_id
 WHERE e.service_id IN (SELECT c.id FROM services c WHERE c.stack_id = s.id)
-  OR (e.service IN (s.slug, s.name)
+  OR (e.service IN (s.slug, s.name, s.slug || '-' || s.slug || '-1')
     AND NOT EXISTS (SELECT 1 FROM services c WHERE c.id = e.service_id)
-    AND NOT EXISTS (SELECT 1 FROM stacks o WHERE o.id <> s.id AND e.service IN (o.slug, o.name)
+    AND NOT EXISTS (SELECT 1 FROM stacks o WHERE o.id <> s.id AND e.service IN (o.slug, o.name, o.slug || '-' || o.slug || '-1')
       AND (COALESCE(g.machine, '') <> s.machine
         OR (o.machine = s.machine AND (o.slug = e.service OR s.slug <> e.service)))))
 ORDER BY e.created_at;

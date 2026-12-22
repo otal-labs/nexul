@@ -121,22 +121,26 @@ func exposureReconcileHandler(deploySvc *deploy.Service, dnsSvc *dns.Service) ev
 		if err != nil {
 			return err
 		}
-		return dnsSvc.ReconcileExposures(ctx, runningTargets(stack, containers, e.Services))
+		return dnsSvc.ReconcileExposures(ctx, runningTargets(stack, containers, e))
 	}
 }
 
 // runningTargets is each container of a healthy deploy as it runs now: its reported name and networks, or, when
 // the runner sent no report at all, the name and network it was started with.
-func runningTargets(stack *deploy.Stack, containers []*deploy.Container, observed []deploy.ObservedService) []dns.ExposureTarget {
-	report := make(map[string]deploy.ObservedService, len(observed))
-	for _, o := range observed {
+func runningTargets(stack *deploy.Stack, containers []*deploy.Container, e deploy.DeployStatusChangedEvent) []dns.ExposureTarget {
+	report := make(map[string]deploy.ObservedService, len(e.Services))
+	for _, o := range e.Services {
 		report[o.Name] = o
 	}
+	guessed := deploy.GuessedService(stack, containers, e)
 	out := make([]dns.ExposureTarget, 0, len(containers))
 	for _, c := range containers {
 		t := exposureTargetFor(stack, c)
 		o, reported := report[c.Name]
-		if len(observed) > 0 && !reported {
+		if !reported && guessed != "" {
+			o, reported = report[guessed], true
+		}
+		if len(e.Services) > 0 && !reported {
 			continue
 		}
 		if reported && o.Status != string(deploy.ServiceStatusRunning) && o.Status != string(deploy.ServiceStatusHealthy) {
@@ -145,7 +149,7 @@ func runningTargets(stack *deploy.Stack, containers []*deploy.Container, observe
 		if reported {
 			t.Name, t.Networks = o.ContainerName, observedNetworkNames(o)
 		}
-		t.Running = true
+		t.Running, t.Placeholder = true, false
 		out = append(out, *t)
 	}
 	return out

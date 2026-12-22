@@ -292,7 +292,8 @@ func (e *ShellExecutor) composeUp(ctx context.Context, req DeployRequestedEvent,
 // one without a healthcheck fails when it keeps restarting or has already failed, and one that exited with 0 is a job
 // that finished.
 func (e *ShellExecutor) waitUp(ctx context.Context, req DeployRequestedEvent, logs *logStream) error {
-	for _, ref := range e.containerRefs(ctx, req) {
+	refs, _ := e.containerRefs(ctx, req)
+	for _, ref := range refs {
 		container := ref.containerName
 		st, err := e.containerHealth(ctx, container)
 		if err != nil {

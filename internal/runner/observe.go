@@ -49,53 +49,57 @@ const observeTimeout = 2 * time.Minute
 
 // observe builds the deploy_result services report (spec §4 step 3): every container the stack's strategy
 // started, each inspected for its live status, networks and ports. An inspect failure is logged and
-// that container is skipped — the deploy already succeeded, a thin report beats failing a healthy deploy.
-func (e *ShellExecutor) observe(ctx context.Context, req DeployRequestedEvent) []ObservedService {
+// that container is skipped — the deploy already succeeded, a thin report beats failing a healthy deploy — and whole is
+// then false.
+func (e *ShellExecutor) observe(ctx context.Context, req DeployRequestedEvent) (services []ObservedService, whole bool) {
 	// A job ended after its new version had taken over is still healthy, and its page must show what runs.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), observeTimeout)
 	defer cancel()
-	refs := e.containerRefs(ctx, req)
-	services := make([]ObservedService, 0, len(refs))
+	refs, whole := e.containerRefs(ctx, req)
+	services = make([]ObservedService, 0, len(refs))
 	for _, ref := range refs {
 		svc, err := e.inspectService(ctx, ref)
 		if err != nil {
 			e.log.Warn("observation inspect failed", "container", ref.containerName, "error", err)
+			whole = false
 			continue
 		}
 		services = append(services, svc)
 	}
-	return services
+	return services, whole
 }
 
 // containerRefs lists the containers a strategy started: one compose ps row per service, or the run stack's
-// single container named after its slug. A compose ps failure is logged and yields an empty (not fatal) report.
-func (e *ShellExecutor) containerRefs(ctx context.Context, req DeployRequestedEvent) []containerRef {
+// single container named after its slug. A compose ps failure is logged and yields an empty (not fatal) report; whole is
+// false when a container may be missing.
+func (e *ShellExecutor) containerRefs(ctx context.Context, req DeployRequestedEvent) (refs []containerRef, whole bool) {
 	if req.Strategy != "compose" {
-		return []containerRef{{name: req.StackSlug, containerName: req.StackSlug}}
+		return []containerRef{{name: req.StackSlug, containerName: req.StackSlug}}, true
 	}
 	out, err := e.output(ctx, "docker", "compose", "-p", req.StackSlug, "ps", "-a", "--format", "json")
 	if err != nil {
 		e.log.Warn("compose ps failed", "stack", req.StackSlug, "error", err)
-		return nil
+		return nil, false
 	}
-	var refs []containerRef
+	whole = true
 	dec := json.NewDecoder(strings.NewReader(out))
 	for dec.More() {
 		var raw json.RawMessage
 		if err := dec.Decode(&raw); err != nil {
 			e.log.Warn("compose ps output unparsable", "stack", req.StackSlug, "error", err)
-			return refs
+			return refs, false
 		}
 		entries, err := composePSEntries(raw)
 		if err != nil {
 			e.log.Warn("compose ps entry unparsable", "stack", req.StackSlug, "entry", string(raw), "error", err)
+			whole = false
 			continue
 		}
 		for _, entry := range entries {
 			refs = append(refs, containerRef{name: entry.Service, containerName: entry.Name})
 		}
 	}
-	return refs
+	return refs, whole
 }
 
 // composePSEntries reads one `compose ps --format json` value: an object per line on 2.21+, one array before.

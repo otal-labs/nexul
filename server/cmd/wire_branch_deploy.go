@@ -42,7 +42,10 @@ func (a deployExposureAdapter) EnsureExposure(ctx context.Context, hostname stri
 	if err != nil {
 		return fmt.Errorf("check existing exposures of stack %s: %w", stack.Name, err)
 	}
-	if slices.ContainsFunc(existing, func(e *dns.Exposure) bool { return e.Hostname == hostname && e.Port == port }) {
+	if i := slices.IndexFunc(existing, func(e *dns.Exposure) bool { return e.Hostname == hostname && e.Port == port }); i >= 0 {
+		if err := a.dns.RepairExposure(ctx, existing[i], stack.ID); err != nil {
+			return fmt.Errorf("check exposure of stack %s: %w", stack.Name, err)
+		}
 		return nil
 	}
 	// A compose container's own hostname, added by a person, is not the rule's to replace.
@@ -81,8 +84,13 @@ func (a deployGatewayJoinAdapter) RoutedContainerIDs(ctx context.Context) ([]str
 	return ids, nil
 }
 
-func (a deployExposureAdapter) RemoveExposures(ctx context.Context, stackID string) error {
-	return a.dns.DeleteExposuresForStack(ctx, stackID)
+func (a deployExposureAdapter) RemoveExposures(ctx context.Context, stack *deploy.Stack, containers []*deploy.Container) error {
+	names := make([]string, 0, 2*len(containers))
+	for _, c := range containers {
+		// As the runner starts it, and as it last reported it.
+		names = append(names, expectedContainerName(stack, c), c.ContainerName)
+	}
+	return a.dns.DeleteExposuresForStack(ctx, stack.ID, names)
 }
 
 // deployRequestSourcesAdapter adapts dns to deploy's RequestSources seam (deploy must never import dns): where

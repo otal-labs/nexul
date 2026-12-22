@@ -3718,6 +3718,9 @@
             "status"
           ]
         }
+      },
+      "services_partial": {
+        "type": "boolean"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

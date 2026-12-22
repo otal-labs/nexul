@@ -375,7 +375,7 @@ func TestService_DeleteExposuresForStack(t *testing.T) {
 	unrelated := seed("exp-unrelated", "gw2", "sidecar.example.com", "c-other", "sidecar", 1234)
 	repo.stackExposures = map[string][]string{"stack-1": {"exp-1", "exp-2"}}
 
-	require.NoError(t, s.DeleteExposuresForStack(ctx, "stack-1"))
+	require.NoError(t, s.DeleteExposuresForStack(ctx, "stack-1", nil))
 
 	exps, err := s.ListExposures(ctx)
 	require.NoError(t, err)
@@ -508,5 +508,89 @@ func TestService_ReconcileExposures_AnExposureRemovedSinceTheListIsNotSavedBack(
 	require.NoError(t, err)
 	for _, r := range routes {
 		assert.NotContains(t, r.Service, "app-1", "nor point its hostname at the container again")
+	}
+}
+
+// A stack's hostname that someone has routed to anything but the stack's own containers at the provider keeps its route and
+// its record.
+func TestService_DeleteExposuresForStack_TakesDownOnlyWhatStillLeadsToTheStack(t *testing.T) {
+	for name, tt := range map[string]struct {
+		routed  string
+		listErr error
+		down    bool // the record goes, and the route when there is still one
+		err     error
+	}{
+		"to the row's service":                      {routed: "http://whoami-app:80", down: true},
+		"to the row's service on another port":      {routed: "http://whoami-app:3000", down: true},
+		"to a container of the stack":               {routed: "http://whoami-app-web-1:80", down: true},
+		"to a container of the stack, another port": {routed: "https://whoami-app-web-1", down: true},
+		"to another stack":                          {routed: "http://other-web-1:3000"},
+		"to something that is no container":         {routed: "http_status:404"},
+		"nowhere any more":                          {down: true},
+		"through a tunnel that is gone":             {listErr: apperrs.ErrNotFound, down: true},
+		"through a provider that is down":           {listErr: errors.New("503"), err: apperrs.ErrRetryable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, repo, tunnel, _, _ := newAgentOnlyFixture(t)
+			e, err := s.CreateExposure(t.Context(), whoamiExposure)
+			require.NoError(t, err)
+			repo.stackExposures = map[string][]string{"s-whoami": {e.ID}}
+			tunnel.routeCalls[0].Service, tunnel.listErr, tunnel.removeErr = tt.routed, tt.listErr, tt.listErr
+			if tt.routed == "" {
+				tunnel.routeCalls = nil
+			}
+
+			err = s.DeleteExposuresForStack(t.Context(), "s-whoami", []string{"whoami-app-web-1"})
+
+			records := s.provider.(*fakeProvider).records["z1"]
+			_, gone := repo.GetExposure(t.Context(), e.ID)
+			if tt.err != nil {
+				require.Error(t, err)
+				require.NoError(t, gone, "nothing is half done, so the next delete can finish")
+				assert.Empty(t, tunnel.removeCalls)
+				assert.Len(t, records, 1)
+				return
+			}
+			require.NoError(t, err)
+			require.ErrorIs(t, gone, apperrs.ErrNotFound, "the row goes either way")
+			assert.Equal(t, tt.down, len(records) == 0)
+			assert.Equal(t, tt.down, len(tunnel.removeCalls) == 1)
+		})
+	}
+}
+
+func TestService_RepairExposure(t *testing.T) {
+	gone := func(c *fakeContainerLookup) { delete(c.byID, "c-whoami") }
+	for name, tt := range map[string]struct {
+		change  func(c *fakeContainerLookup)
+		service string
+		err     error
+	}{
+		"its container runs":                           {change: func(*fakeContainerLookup) {}, service: "whoami-app"},
+		"a row from before containers were recorded":   {change: func(*fakeContainerLookup) {}, service: "whoami-app-web-1"},
+		"its container is gone":                        {change: gone, service: "whoami-app-web-1"},
+		"its container is a placeholder":               {change: func(c *fakeContainerLookup) { c.byID["c-whoami"].Placeholder = true }, service: "whoami-app-web-1"},
+		"gone, and the stack moved to another machine": {change: func(c *fakeContainerLookup) { gone(c); c.byStackID["s-whoami"].Machine = "host2" }, service: "whoami-app", err: apperrs.ErrInvalid},
+		"gone, and nobody knows for what":              {change: func(c *fakeContainerLookup) { gone(c); delete(c.byStackID, "s-whoami") }, service: "whoami-app", err: apperrs.ErrNotFound},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, repo, tunnel, _, _ := newAgentOnlyFixture(t)
+			containers := s.containers.(*fakeContainerLookup)
+			e, err := s.CreateExposure(t.Context(), whoamiExposure)
+			require.NoError(t, err)
+			containers.byStackID["s-whoami"] = &ExposureTarget{ContainerID: "c-web", Name: "whoami-app-web-1", StackID: "s-whoami", Machine: "host1", Running: true}
+			tt.change(containers)
+			if name == "a row from before containers were recorded" {
+				e.ServiceID = ""
+				require.NoError(t, repo.SaveExposure(t.Context(), *e))
+			}
+
+			require.ErrorIs(t, s.RepairExposure(t.Context(), e, "s-whoami"), tt.err)
+
+			saved, err := repo.GetExposure(t.Context(), e.ID)
+			require.NoError(t, err)
+			assert.Equal(t, tt.service, saved.Service)
+			assert.Equal(t, "http://"+tt.service+":80", tunnel.routeCalls[len(tunnel.routeCalls)-1].Service)
+		})
 	}
 }

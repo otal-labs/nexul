@@ -15,10 +15,12 @@ interface ExposureRowProps {
   exposure: Exposure;
   gateway: Gateway | undefined;
   container: Container | undefined;
+  // The container never ran while the stack's others do, so the hostname answers with an error.
+  dead?: boolean;
 }
 
 // Each row owns its removal, so unexposing one hostname spins only its own button.
-export const ExposureRow = ({ onLeave, exposure, gateway, container }: ExposureRowProps) => {
+export const ExposureRow = ({ onLeave, exposure, gateway, container, dead }: ExposureRowProps) => {
   const removeExposure = useDeleteExposure();
   const [leaving, setLeaving] = useState(false);
   return (
@@ -42,6 +44,7 @@ export const ExposureRow = ({ onLeave, exposure, gateway, container }: ExposureR
             </NoFillBadge>
           )}
         </p>
+        {dead && <p className="text-xs text-muted-foreground">Nothing serves this hostname. Unexpose it and pick a service.</p>}
       </div>
       <ConfirmDestroyButton
         icon={Trash2}

@@ -157,6 +157,9 @@ type DeployStatusChangedEvent struct {
 	// Services is the observation report: one entry per container
 	// the stack started, reconciled into the services table by HandleStatusChanged.
 	Services []ObservedService `json:"services,omitempty"`
+	// ServicesPartial is that Services leaves out a container the runner could not read. Runners older than it never say so,
+	// and their reports are taken as whole.
+	ServicesPartial bool `json:"services_partial,omitempty"`
 }
 
 // DeployLogEvent mirrors the runner's deploy.log payload independently (ADR 0017): a batch of newline-joined

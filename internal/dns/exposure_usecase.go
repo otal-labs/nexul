@@ -55,9 +55,8 @@ func (s *Service) createExposure(ctx context.Context, in CreateExposureInput, ta
 	if err != nil {
 		return nil, err
 	}
-	if target.Machine != g.Machine {
-		return nil, fmt.Errorf("%w: container %q runs on machine %q, gateway %s is on %q",
-			apperrs.ErrInvalid, target.Name, target.Machine, g.ID, g.Machine)
+	if err := onGatewayMachine(g, target); err != nil {
+		return nil, err
 	}
 	if err := s.joinGatewayNetworks(ctx, g, target); err != nil {
 		return nil, err
@@ -101,6 +100,14 @@ func (s *Service) createExposure(ctx context.Context, in CreateExposureInput, ta
 		logging.FromCtx(ctx).Warn("exposure routes not sent", "gateway_id", g.ID, "error", err)
 	}
 	return e, nil
+}
+
+// onGatewayMachine refuses a target the gateway cannot reach: Docker networks end at their machine.
+func onGatewayMachine(g *Gateway, target *ExposureTarget) error {
+	if target.Machine == g.Machine {
+		return nil
+	}
+	return fmt.Errorf("%w: container %q runs on machine %q, gateway %s is on %q", apperrs.ErrInvalid, target.Name, target.Machine, g.ID, g.Machine)
 }
 
 // exposureTrial is the trial an exposure create asks for: the one its gateway went on when this create provisioned
@@ -410,7 +417,7 @@ func (s *Service) reconcileExposure(ctx context.Context, listed *Exposure, targe
 	if err := s.joinGatewayNetworks(ctx, g, target); err != nil {
 		return err
 	}
-	if target.Name == "" || e.Service == target.Name {
+	if target.Name == "" || e.Service == target.Name && e.ServiceID == target.ContainerID {
 		return nil
 	}
 	if g.Kind == GatewayTunnel {
@@ -422,7 +429,7 @@ func (s *Service) reconcileExposure(ctx context.Context, listed *Exposure, targe
 			return s.classify(err)
 		}
 	}
-	e.Service, e.UpdatedAt = target.Name, s.now().UTC()
+	e.Service, e.ServiceID, e.UpdatedAt = target.Name, target.ContainerID, s.now().UTC()
 	if err := s.repo.SaveExposure(ctx, *e); err != nil {
 		return fmt.Errorf("save exposure %s: %w", e.ID, err)
 	}
@@ -617,15 +624,44 @@ func (s *Service) StackExposures(ctx context.Context, stackID string) ([]*Exposu
 	return exps, nil
 }
 
+// RepairExposure points e at the stack's container when its own is gone, was never named, or is the stack's placeholder,
+// and keeps the row. It fails when nothing serves e and the stack does not say which container should.
+func (s *Service) RepairExposure(ctx context.Context, e *Exposure, stackID string) error {
+	if err := s.require(ctx, permissions.DNSWrite); err != nil {
+		return err
+	}
+	if e.ServiceID != "" {
+		now, err := s.containers.ContainerByID(ctx, e.ServiceID)
+		if err != nil && !errors.Is(err, apperrs.ErrNotFound) {
+			return fmt.Errorf("resolve container %s: %w", e.ServiceID, err)
+		}
+		if err == nil && !now.Placeholder {
+			return nil
+		}
+	}
+	target, err := s.containers.ContainerByStackID(ctx, stackID)
+	if err != nil {
+		return fmt.Errorf("%s points at %s, which does not run: %w", e.Hostname, e.Service, err)
+	}
+	g, err := s.repo.GetGateway(ctx, e.GatewayID)
+	if err != nil {
+		return fmt.Errorf("get gateway %s: %w", e.GatewayID, err)
+	}
+	if err := onGatewayMachine(g, target); err != nil {
+		return fmt.Errorf("%s: %w", e.Hostname, err)
+	}
+	return s.reconcileExposure(ctx, e, target)
+}
+
 // DeleteExposure reverses CreateExposure: removes the ingress rule or A/AAAA record and drops the DNS record and row.
 func (s *Service) DeleteExposure(ctx context.Context, exposureID string) error {
 	if err := s.require(ctx, permissions.DNSDelete); err != nil {
 		return err
 	}
-	return s.deleteExposure(ctx, exposureID)
+	return s.deleteExposure(ctx, exposureID, exposureRemoval{})
 }
 
-func (s *Service) deleteExposure(ctx context.Context, exposureID string) error {
+func (s *Service) deleteExposure(ctx context.Context, exposureID string, how exposureRemoval) error {
 	if strings.TrimSpace(exposureID) == "" {
 		return fmt.Errorf("%w: exposure id is required", apperrs.ErrInvalid)
 	}
@@ -647,11 +683,15 @@ func (s *Service) deleteExposure(ctx context.Context, exposureID string) error {
 	if err != nil {
 		return fmt.Errorf("get exposure %s: %w", exposureID, err)
 	}
-	return s.removeExposure(ctx, e, exposureRemoval{})
+	return s.removeExposure(ctx, e, how)
 }
 
-// exposureRemoval is how a trial's revert removes an exposure; the zero value is a plain delete.
+// exposureRemoval is how an exposure is removed; the zero value is a plain delete.
 type exposureRemoval struct {
+	// forStack is a stack's delete. A hostname that someone has since routed at the provider to anything but one of
+	// stackContainers, by Docker's names, then stays up, and only the row goes.
+	forStack        bool
+	stackContainers []string
 	// trialID notes the row's delete on that trial, in the delete's own transaction.
 	trialID string
 	// keepRecord leaves the DNS record, one that existed before the exposure.
@@ -666,12 +706,16 @@ func (s *Service) removeExposure(ctx context.Context, e *Exposure, how exposureR
 	if err != nil {
 		return fmt.Errorf("get gateway %s: %w", e.GatewayID, err)
 	}
-	if g.Kind == GatewayTunnel {
+	elsewhere, err := s.routedElsewhere(ctx, g, e, how)
+	if err != nil {
+		return err
+	}
+	if g.Kind == GatewayTunnel && !elsewhere {
 		if err := s.removeTunnelRoute(ctx, g, e, how.prevRoute); err != nil {
 			return err
 		}
 	}
-	if e.RecordID != "" && !how.keepRecord {
+	if e.RecordID != "" && !how.keepRecord && !elsewhere {
 		dnsp, err := s.providerFor(ctx)
 		if err != nil {
 			return err
@@ -691,6 +735,31 @@ func (s *Service) removeExposure(ctx context.Context, e *Exposure, how exposureR
 		logging.FromCtx(ctx).Warn("exposure routes not sent", "gateway_id", g.ID, "error", err)
 	}
 	return nil
+}
+
+// routedElsewhere reports whether the tunnel sends the hostname to a container that is not the stack's. A route to any of
+// the stack's own is still its, on another port too: left up, a later stack of that name would be public on it.
+func (s *Service) routedElsewhere(ctx context.Context, g *Gateway, e *Exposure, how exposureRemoval) (bool, error) {
+	if !how.forStack || g.Kind != GatewayTunnel {
+		return false, nil
+	}
+	tp, err := s.tunnelProviderFor(ctx, g.TunnelID)
+	if err != nil {
+		return false, err
+	}
+	routes, err := tp.ListTunnelHostnames(ctx, g.TunnelID)
+	if err != nil {
+		if err = s.classify(err); errors.Is(err, apperrs.ErrNotFound) {
+			return false, nil // the tunnel is gone, and its routes with it
+		}
+		return false, err
+	}
+	i := slices.IndexFunc(routes, func(r TunnelRoute) bool { return strings.EqualFold(r.Hostname, e.Hostname) })
+	if i < 0 {
+		return false, nil
+	}
+	host, _ := routeTarget(routes[i].Service)
+	return host == "" || host != e.Service && !slices.Contains(how.stackContainers, host), nil
 }
 
 func (s *Service) removeTunnelRoute(ctx context.Context, g *Gateway, e *Exposure, prevRoute string) error {
@@ -718,14 +787,15 @@ func (s *Service) deleteExposureRow(ctx context.Context, exposureID, trialID str
 	return s.repo.DeleteExposure(ctx, exposureID, evt)
 }
 
-// DeleteExposuresForStack releases every hostname a stack holds before the stack itself is torn down.
-func (s *Service) DeleteExposuresForStack(ctx context.Context, stackID string) error {
+// DeleteExposuresForStack releases every hostname a stack holds before the stack itself is torn down. One that someone has
+// routed to something else since stays up.
+func (s *Service) DeleteExposuresForStack(ctx context.Context, stackID string, containers []string) error {
 	exps, err := s.StackExposures(ctx, stackID)
 	if err != nil {
 		return err
 	}
 	for _, e := range exps {
-		if err := s.deleteExposure(ctx, e.ID); err != nil {
+		if err := s.deleteExposure(ctx, e.ID, exposureRemoval{forStack: true, stackContainers: containers}); err != nil {
 			return fmt.Errorf("release hostname %s: %w", e.Hostname, err)
 		}
 	}

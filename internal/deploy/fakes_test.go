@@ -534,6 +534,15 @@ func (f *fakeContainerRepo) Upsert(_ context.Context, svc *Container) error {
 	return nil
 }
 
+func (f *fakeContainerRepo) Rename(_ context.Context, id, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if svc, ok := f.stored[id]; ok {
+		svc.Name = name
+	}
+	return nil
+}
+
 func (f *fakeContainerRepo) ListByStack(_ context.Context, stackID string) ([]*Container, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

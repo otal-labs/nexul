@@ -78,6 +78,8 @@ type ServiceRepo interface {
 	// ListByStacks reads the containers of every stack in stackIDs in one statement.
 	ListByStacks(ctx context.Context, stackIDs []string) ([]*Container, error)
 	Get(ctx context.Context, id string) (*Container, error)
+	// Rename gives a container row another name and keeps its id, which its hostnames point at.
+	Rename(ctx context.Context, id, name string) error
 	// Delete removes one container row; a missing one is not an error.
 	Delete(ctx context.Context, id string) error
 	DeleteByStack(ctx context.Context, stackID string) error
