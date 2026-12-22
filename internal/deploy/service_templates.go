@@ -15,6 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	apperrs "github.com/otal-labs/nexul/internal/platform/errors"
+	"github.com/otal-labs/nexul/internal/platform/redact"
 	"github.com/otal-labs/nexul/internal/platform/secretref"
 )
 
@@ -154,6 +155,7 @@ func (t ServiceTemplate) fill(values map[string]string) (map[string]string, erro
 		value := strings.TrimSpace(values[v.Name])
 		if value == "" && v.Secret {
 			value = rand.Text()
+			redact.Learn(value)
 		}
 		if value == "" {
 			value = v.Default
