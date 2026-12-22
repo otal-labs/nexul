@@ -922,7 +922,8 @@ API rules:
 - The request interceptor injects the bearer token, read with `getState()`
   (the setup pass stands in before the first user exists).
 - Handle errors at the hook or component layer, not in the interceptor. The
-  interceptor only handles a 401 (logout, then redirect to `/login`) and,
+  interceptor only handles a 401 (logout, then redirect to `/login`, unless
+  the tab has left the session the refused request carried) and,
   while viewing as another member, a 403 carrying `X-View-As: refused` (leave
   the view, reset the cache, toast why).
 - While `stores/viewAsStore` holds a target, the request interceptor adds
