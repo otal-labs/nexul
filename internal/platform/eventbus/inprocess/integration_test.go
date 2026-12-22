@@ -49,15 +49,8 @@ func TestPublishPanic_DeadLetter_Replay(t *testing.T) {
 	require.NoError(t, bus.Publish(ctx, "order.created", map[string]any{"order": 7}))
 	require.NoError(t, bus.Publish(ctx, "order.created", map[string]any{"order": 8}))
 
-	require.Eventually(t, func() bool {
-		rows, err := dlStore.List(ctx, 10, 0)
-		return err == nil && len(rows) == 1
-	}, 2*time.Second, 10*time.Millisecond)
-	select {
-	case <-after:
-	case <-time.After(2 * time.Second):
-		t.Fatal("the subscriber stopped receiving after a panic")
-	}
+	// A subscriber runs events one at a time, so once this one is handled the panicking one is dead-lettered.
+	<-after
 	require.NoError(t, bus.Close())
 	assert.Equal(t, 2, strings.Count(logs.String(), `"msg":"event handler panicked"`), "one line per attempt")
 	assert.Contains(t, logs.String(), "integration_test.go", "the line carries the stack")
@@ -86,14 +79,9 @@ func TestPublishPanic_DeadLetter_Replay(t *testing.T) {
 
 	require.NoError(t, deadletter.Replay(ctx, dlStore, bus2, dl.ID))
 
-	select {
-	case ev := <-got:
-		var p map[string]any
-		require.NoError(t, json.Unmarshal(ev.Payload, &p))
-		assert.Equal(t, float64(7), p["order"])
-	case <-time.After(time.Second):
-		t.Fatal("replayed event not delivered")
-	}
+	var p map[string]any
+	require.NoError(t, json.Unmarshal((<-got).Payload, &p))
+	assert.Equal(t, float64(7), p["order"])
 	_, err = dlStore.Get(ctx, dl.ID)
 	require.ErrorIs(t, err, apperrs.ErrNotFound)
 }
@@ -110,32 +98,24 @@ func TestBus_Dedupe_ScopedPerSubscriber(t *testing.T) {
 	})
 	defer func() { require.NoError(t, bus.Close()) }()
 
-	var a, b atomic.Int32
-	aLast, bLast := make(chan struct{}), make(chan struct{})
+	aRan, bRan := make(chan string, 4), make(chan string, 4)
 	require.NoError(t, bus.SubscribeWithConsumer(ctx, "consumer-a", "dup.t", func(ctx context.Context, ev eventbus.Event) error {
-		a.Add(1)
-		if ev.ID == "e2" {
-			close(aLast)
-		}
+		aRan <- ev.ID
 		return nil
 	}))
 	require.NoError(t, bus.SubscribeWithConsumer(ctx, "consumer-b", "dup.t", func(ctx context.Context, ev eventbus.Event) error {
-		b.Add(1)
-		if ev.ID == "e2" {
-			close(bLast)
-		}
+		bRan <- ev.ID
 		return nil
 	}))
 
 	require.NoError(t, bus.PublishWithID(ctx, "e1", "dup.t", "x"))
-	require.Eventually(t, func() bool { return a.Load() == 1 && b.Load() == 1 }, time.Second, 10*time.Millisecond)
+	assert.Equal(t, "e1", <-aRan)
+	assert.Equal(t, "e1", <-bRan)
 
 	require.NoError(t, bus.PublishWithID(ctx, "e1", "dup.t", "x"))
 	require.NoError(t, bus.PublishWithID(ctx, "e2", "dup.t", "x"))
-	<-aLast
-	<-bLast
-	assert.Equal(t, int32(2), a.Load(), "the redelivered e1 ran no handler again")
-	assert.Equal(t, int32(2), b.Load(), "the redelivered e1 ran no handler again")
+	assert.Equal(t, "e2", <-aRan, "the redelivered e1 ran no handler again")
+	assert.Equal(t, "e2", <-bRan, "the redelivered e1 ran no handler again")
 }
 
 // TestBus_Dedupe_StableConsumerAcrossRestart proves the subscriber identity
@@ -149,13 +129,13 @@ func TestBus_Dedupe_StableConsumerAcrossRestart(t *testing.T) {
 	pStore := st.ProcessedEvents
 
 	bus1 := New(Options{Logger: testutil.DiscardLogger(), DedupeStore: pStore})
-	var processed1 atomic.Int32
+	processed1 := make(chan struct{}, 2)
 	require.NoError(t, bus1.SubscribeWithConsumer(ctx, "deploy.domain", "deploy.status_changed", func(ctx context.Context, ev eventbus.Event) error {
-		processed1.Add(1)
+		processed1 <- struct{}{}
 		return nil
 	}))
 	require.NoError(t, bus1.PublishWithID(ctx, "e1", "deploy.status_changed", "x"))
-	require.Eventually(t, func() bool { return processed1.Load() == 1 }, time.Second, 10*time.Millisecond)
+	<-processed1
 	require.NoError(t, bus1.Close())
 
 	bus2 := New(Options{Logger: testutil.DiscardLogger(), DedupeStore: pStore})
@@ -207,7 +187,8 @@ func TestBus_FanOut_SubscribersRunIndependently(t *testing.T) {
 	// goroutine only the first subscriber's handler would start.
 	require.NoError(t, bus.Publish(ctx, "throttle.t", "1"))
 
-	require.Eventually(t, func() bool { return len(started) == 2 }, time.Second, 10*time.Millisecond)
+	<-started
+	<-started
 	close(release)
 }
 
@@ -223,12 +204,7 @@ func TestBus_PublishWithID_UsesSuppliedID(t *testing.T) {
 		return nil
 	}))
 	require.NoError(t, bus.PublishWithID(context.Background(), "row-42", "t", "x"))
-	select {
-	case ev := <-got:
-		assert.Equal(t, "row-42", ev.ID)
-	case <-time.After(time.Second):
-		t.Fatal("event not delivered")
-	}
+	assert.Equal(t, "row-42", (<-got).ID)
 	require.Error(t, bus.PublishWithID(context.Background(), "", "t", "x"))
 }
 
@@ -261,12 +237,7 @@ func TestDuplicateEvent_ProcessedOnce(t *testing.T) {
 	require.NoError(t, bus.publish(ctx, next, nil))
 
 	for _, want := range []string{"dup-event-1", "dup-event-2"} {
-		select {
-		case delivered := <-got:
-			require.Equal(t, want, delivered.ID, "the duplicate is skipped, so the next delivery is the next event")
-		case <-time.After(time.Second):
-			t.Fatalf("delivery of %s missing", want)
-		}
+		require.Equal(t, want, (<-got).ID, "the duplicate is skipped, so the next delivery is the next event")
 	}
 	seen, err := processed.Scope(pStore, "ticket.status_changed#0").Seen(ctx, "dup-event-1")
 	require.NoError(t, err)
@@ -324,26 +295,21 @@ func TestWithoutDedupe_WritesNoProcessedRow(t *testing.T) {
 	bus := New(Options{Logger: testutil.DiscardLogger(), DedupeStore: st.ProcessedEvents})
 	defer func() { require.NoError(t, bus.Close()) }()
 
-	handled := make(chan string, 4)
+	handled := make(chan string, 6)
 	h := func(ctx context.Context, ev eventbus.Event) error { handled <- ev.ID; return nil }
 	require.NoError(t, bus.SubscribeWithConsumer(ctx, "skips", "opt.t", h, WithoutDedupe()))
 	require.NoError(t, bus.SubscribeWithConsumer(ctx, "keeps", "opt.t", h))
 
-	// A subscriber runs events one at a time, so once the second is handled the first's chain, Record included, is done.
-	for _, id := range []string{"e1", "e2"} {
+	// A subscriber runs events one at a time, so once the third is handled the second's chain, Record included, is done.
+	for _, id := range []string{"e1", "e2", "e3"} {
 		require.NoError(t, bus.PublishWithID(ctx, id, "opt.t", map[string]any{}))
 	}
-	for range 4 {
-		select {
-		case <-handled:
-		case <-time.After(2 * time.Second):
-			t.Fatal("event not handled")
-		}
+	for range 6 {
+		<-handled
 	}
-	require.Eventually(t, func() bool {
-		ok, err := st.ProcessedEvents.Seen(ctx, "keeps:e2")
-		return err == nil && ok
-	}, 2*time.Second, 5*time.Millisecond)
+	kept, err := st.ProcessedEvents.Seen(ctx, "keeps:e2")
+	require.NoError(t, err)
+	assert.True(t, kept)
 
 	skipped, err := st.ProcessedEvents.Seen(ctx, "skips:e1")
 	require.NoError(t, err)
