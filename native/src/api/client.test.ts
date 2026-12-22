@@ -37,6 +37,15 @@ describe("api", () => {
     expect(useSessionStore.getState().signedIn).toBe(true);
   });
 
+  // A 403 is how the server passes on what GitHub or another service refused it.
+  test("another service's refusal reads in its own words and keeps the session", async () => {
+    respond(403, { message: "list pull requests: GitHub refused Nexul's request: Bad credentials", code: "FORBIDDEN" });
+
+    const refused = await api.get("/api/projects/p1/repos").catch((error: unknown) => error);
+    expect(errorMessage(refused)).toBe("list pull requests: GitHub refused Nexul's request: Bad credentials");
+    expect(useSessionStore.getState().signedIn).toBe(true);
+  });
+
   test("a signed-out call fails without reaching the network", async () => {
     useSessionStore.getState().signOut();
 

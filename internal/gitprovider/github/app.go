@@ -125,7 +125,7 @@ func (a *App) mint(ctx context.Context, id int64, opts *githubapi.InstallationTo
 			return fmt.Errorf("mint a token for installation %d: %w", id, mapErr(err))
 		}
 		if t.GetToken() == "" {
-			return fmt.Errorf("%w: GitHub returned no installation token", apperrors.ErrUnauthorized)
+			return &apperrors.RefusedElsewhereError{Service: "GitHub", Reason: "it returned no installation token"}
 		}
 		tok = t
 		return nil

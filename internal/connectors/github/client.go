@@ -197,7 +197,7 @@ func (c *OAuthClient) Revoke(ctx context.Context, accessToken string) (err error
 	}
 	// 404 means the token is already invalid/gone — treat as already disconnected, not an error.
 	if resp.StatusCode >= 400 && resp.StatusCode != http.StatusNotFound {
-		return fmt.Errorf("%w: github revoke token: status %d", apperrs.ErrUnauthorized, resp.StatusCode)
+		return &apperrs.RefusedElsewhereError{Service: "GitHub", Reason: fmt.Sprintf("revoke token: status %d", resp.StatusCode)}
 	}
 	return nil
 }
@@ -225,7 +225,7 @@ func (c *OAuthClient) requireInstalled(ctx context.Context, cfg connectors.AppCo
 		return apperrs.Retryable(fmt.Errorf("github list installations: status %d", resp.StatusCode))
 	}
 	if resp.StatusCode >= 400 {
-		return fmt.Errorf("%w: github list installations: status %d", apperrs.ErrUnauthorized, resp.StatusCode)
+		return &apperrs.RefusedElsewhereError{Service: "GitHub", Reason: fmt.Sprintf("list installations: status %d", resp.StatusCode)}
 	}
 	var out struct {
 		TotalCount int `json:"total_count"`
@@ -261,7 +261,7 @@ func (c *OAuthClient) token(ctx context.Context, form url.Values) (*connectors.T
 			msg += ": " + out.ErrorDesc
 		}
 		// A rejected grant is permanent, not retryable — the user must reconnect.
-		return nil, fmt.Errorf("%w: github oauth: %s", apperrs.ErrUnauthorized, msg)
+		return nil, &apperrs.RefusedElsewhereError{Service: "GitHub", Reason: msg}
 	}
 	return &connectors.TokenSet{
 		AccessToken:  out.AccessToken,

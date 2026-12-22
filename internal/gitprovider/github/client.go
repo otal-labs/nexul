@@ -645,20 +645,18 @@ func mapErr(err error) error {
 	if !errors.As(err, &ghe) {
 		return apperrors.Retryable(err)
 	}
-	switch ghe.Response.StatusCode {
-	case http.StatusNotFound, http.StatusGone:
-		return apperrors.ErrNotFound
-	case http.StatusUnauthorized, http.StatusForbidden:
-		return apperrors.ErrUnauthorized
-	case http.StatusBadRequest:
-		return apperrors.ErrInvalid
-	case http.StatusConflict, http.StatusUnprocessableEntity:
-		return apperrors.ErrConflict
-	}
-	if ghe.Response.StatusCode >= 500 {
+	reason := cmp.Or(ghe.Message, http.StatusText(ghe.Response.StatusCode))
+	switch status := ghe.Response.StatusCode; {
+	case status == http.StatusNotFound || status == http.StatusGone:
+		return fmt.Errorf("%w: GitHub said %s", apperrors.ErrNotFound, reason)
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		return &apperrors.RefusedElsewhereError{Service: "GitHub", Reason: reason}
+	case status == http.StatusConflict || status == http.StatusUnprocessableEntity:
+		return fmt.Errorf("%w: GitHub said %s", apperrors.ErrConflict, reason)
+	case status >= 500:
 		return apperrors.Retryable(err)
 	}
-	return err
+	return fmt.Errorf("%w: GitHub said %s", apperrors.ErrInvalid, reason)
 }
 
 // rateLimitWait reads a 403 or 429 carrying X-RateLimit-Remaining: 0 or Retry-After as a rate limit, and how long it lasts:

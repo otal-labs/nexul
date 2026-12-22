@@ -223,8 +223,12 @@ func (c *Client) callWith(ctx context.Context, secret, method string, grant map[
 	if resp.StatusCode == http.StatusNotFound {
 		return fmt.Errorf("%w: livekit %s: %s", apperrs.ErrNotFound, method, strings.TrimSpace(string(respBody)))
 	}
+	reason := fmt.Sprintf("%s: status %d: %s", method, resp.StatusCode, strings.TrimSpace(string(respBody)))
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return &apperrs.RefusedElsewhereError{Service: "LiveKit", Reason: reason}
+	}
 	if resp.StatusCode >= 400 {
-		return fmt.Errorf("%w: livekit %s: status %d: %s", apperrs.ErrUnauthorized, method, resp.StatusCode, strings.TrimSpace(string(respBody)))
+		return fmt.Errorf("%w: livekit %s", apperrs.ErrInvalid, reason)
 	}
 	if out == nil {
 		return nil

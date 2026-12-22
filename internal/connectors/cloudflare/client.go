@@ -146,7 +146,7 @@ func (c *OAuthClient) token(ctx context.Context, cfg connectors.AppConfig, form 
 	}
 	if status >= 400 || out.Error != "" || out.AccessToken == "" {
 		// A rejected grant is permanent — the user must reconnect.
-		return nil, fmt.Errorf("%w: cloudflare oauth: %s", apperrs.ErrUnauthorized, out.Error)
+		return nil, &apperrs.RefusedElsewhereError{Service: "Cloudflare", Reason: out.Error}
 	}
 	return &connectors.TokenSet{
 		AccessToken:  out.AccessToken,

@@ -341,15 +341,15 @@ func toolErrorMessage(err error, traceID string) (message string, internal bool)
 			return err.Error(), false
 		}
 	}
-	// A failure worth retrying later reads as the HTTP gateway's 503 and 429 do, from the same mapping.
-	if _, _, message, ok := httpx.Retry(err); ok {
+	// Any other failure the HTTP gateway explains, such as one worth retrying later, reads as it does there.
+	if status, _, message := httpx.Answer(err); status != http.StatusInternalServerError {
 		return message, false
 	}
 	return internalMessage(traceID), true
 }
 
 func errorClass(err error) string {
-	for _, known := range []error{apperrs.ErrInvalid, apperrs.ErrNotFound, apperrs.ErrConflict, apperrs.ErrForbidden, apperrs.ErrUnauthorized} {
+	for _, known := range []error{apperrs.ErrInvalid, apperrs.ErrNotFound, apperrs.ErrConflict, apperrs.ErrForbidden, apperrs.ErrUnauthorized, apperrs.ErrRateLimited, apperrs.ErrRetryable, apperrs.ErrFatal} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
