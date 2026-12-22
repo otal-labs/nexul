@@ -5,6 +5,7 @@ import { NotebookPenIcon } from "lucide-react";
 import { ActionButton } from "@/components/action/ActionButton";
 import { PlayButton } from "@/components/play/PlayButton";
 import { PlayRunDialog } from "@/components/play/PlayRunDialog";
+import { useRunBlockedReason } from "@/hooks/PairingProjectHooks";
 import { useListReleaseIntoDoc } from "@/hooks/ReleaseHooks";
 import type { ListedPlay } from "@/models/Play";
 import type { Release } from "@/models/Release";
@@ -20,6 +21,7 @@ interface DraftNotesButtonProps {
 export const DraftNotesButton = ({ release, play, again }: DraftNotesButtonProps) => {
   const listIntoDoc = useListReleaseIntoDoc();
   const [newDocId, setNewDocId] = useState("");
+  const blocked = useRunBlockedReason(release.project_id);
 
   return (
     <>
@@ -34,6 +36,8 @@ export const DraftNotesButton = ({ release, play, again }: DraftNotesButtonProps
           variant="outline"
           size="sm"
           icon={NotebookPenIcon}
+          blocked={blocked || undefined}
+          disabled={blocked === undefined}
           loading={listIntoDoc.isPending}
           onClick={() => listIntoDoc.mutate(release.id, { onSuccess: (listed) => setNewDocId(listed.notes_doc_id) })}
         >

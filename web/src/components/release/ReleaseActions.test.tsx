@@ -73,6 +73,13 @@ describe("ReleaseActions", () => {
     expect(await screen.findByRole("button", { name: "Draft again" })).toBeVisible();
   });
 
+  it("makes no doc and starts no draft while the viewer has no computer to run it on, and says why", async () => {
+    show();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Draft notes" })).toHaveAttribute("aria-description", "No computer is paired to run plays."));
+    await userEvent.click(screen.getByRole("button", { name: "Draft notes" }));
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
   it("deletes only after saying how many tickets it holds", async () => {
     show();
     await userEvent.click(screen.getByRole("button", { name: "Release actions" }));
