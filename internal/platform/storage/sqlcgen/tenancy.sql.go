@@ -89,19 +89,19 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 	return err
 }
 
-const deleteMemberProjectAccess = `-- name: DeleteMemberProjectAccess :exec
-DELETE FROM permission_overwrites
-WHERE resource_type = 'project' AND user_id = ?
-  AND resource_id IN (SELECT id FROM projects WHERE workspace_id = ?)
+const deleteMemberPrivateChannels = `-- name: DeleteMemberPrivateChannels :exec
+DELETE FROM conversation_participants WHERE conversation_participants.user_id = ?1
+  AND conversation_id IN (SELECT c.id FROM conversations c WHERE c.workspace_id = ?2 AND c.private = 1 AND c.kind IN ('channel', 'voice_channel'))
 `
 
-type DeleteMemberProjectAccessParams struct {
-	UserID      sql.NullString
+type DeleteMemberPrivateChannelsParams struct {
+	UserID      string
 	WorkspaceID string
 }
 
-func (q *Queries) DeleteMemberProjectAccess(ctx context.Context, arg DeleteMemberProjectAccessParams) error {
-	_, err := q.db.ExecContext(ctx, deleteMemberProjectAccess, arg.UserID, arg.WorkspaceID)
+// A direct message keeps both its people: whoever stays still reads whom it was with.
+func (q *Queries) DeleteMemberPrivateChannels(ctx context.Context, arg DeleteMemberPrivateChannelsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteMemberPrivateChannels, arg.UserID, arg.WorkspaceID)
 	return err
 }
 
@@ -117,6 +117,27 @@ type DeleteMemberRoleParams struct {
 
 func (q *Queries) DeleteMemberRole(ctx context.Context, arg DeleteMemberRoleParams) error {
 	_, err := q.db.ExecContext(ctx, deleteMemberRole, arg.WorkspaceID, arg.UserID, arg.RoleID)
+	return err
+}
+
+const deleteMemberRules = `-- name: DeleteMemberRules :exec
+DELETE FROM permission_overwrites WHERE permission_overwrites.user_id = ?1 AND (
+    (resource_type = 'project' AND resource_id IN (SELECT p.id FROM projects p WHERE p.workspace_id = ?2))
+    OR (resource_type = 'folder' AND resource_id IN (SELECT f.id FROM doc_folders f JOIN projects p ON p.id = f.project_id WHERE p.workspace_id = ?2))
+    OR (resource_type = 'doc' AND resource_id IN (SELECT d.id FROM docs d JOIN projects p ON p.id = d.project_id WHERE p.workspace_id = ?2))
+    OR (resource_type = 'stack' AND resource_id IN (SELECT s.id FROM stacks s JOIN projects p ON p.id = s.project_id WHERE p.workspace_id = ?2))
+    OR (resource_type = 'play' AND resource_id IN (SELECT pl.id FROM plays pl WHERE pl.workspace_id = ?2))
+    OR (resource_type = 'channel' AND resource_id IN (SELECT c.id FROM conversations c WHERE c.workspace_id = ?2)))
+`
+
+type DeleteMemberRulesParams struct {
+	UserID      sql.NullString
+	WorkspaceID string
+}
+
+// The rules naming one person on what a workspace holds; those on machines and computers belong to no workspace.
+func (q *Queries) DeleteMemberRules(ctx context.Context, arg DeleteMemberRulesParams) error {
+	_, err := q.db.ExecContext(ctx, deleteMemberRules, arg.UserID, arg.WorkspaceID)
 	return err
 }
 

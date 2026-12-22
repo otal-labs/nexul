@@ -91,10 +91,20 @@ SELECT m.workspace_id FROM workspace_members m
 JOIN workspaces w ON w.id = m.workspace_id AND w.archived_at IS NULL
 WHERE m.user_id = ? ORDER BY m.created_at, m.workspace_id;
 
--- name: DeleteMemberProjectAccess :exec
-DELETE FROM permission_overwrites
-WHERE resource_type = 'project' AND user_id = ?
-  AND resource_id IN (SELECT id FROM projects WHERE workspace_id = ?);
+-- name: DeleteMemberRules :exec
+-- The rules naming one person on what a workspace holds; those on machines and computers belong to no workspace.
+DELETE FROM permission_overwrites WHERE permission_overwrites.user_id = sqlc.arg(user_id) AND (
+    (resource_type = 'project' AND resource_id IN (SELECT p.id FROM projects p WHERE p.workspace_id = sqlc.arg(workspace_id)))
+    OR (resource_type = 'folder' AND resource_id IN (SELECT f.id FROM doc_folders f JOIN projects p ON p.id = f.project_id WHERE p.workspace_id = sqlc.arg(workspace_id)))
+    OR (resource_type = 'doc' AND resource_id IN (SELECT d.id FROM docs d JOIN projects p ON p.id = d.project_id WHERE p.workspace_id = sqlc.arg(workspace_id)))
+    OR (resource_type = 'stack' AND resource_id IN (SELECT s.id FROM stacks s JOIN projects p ON p.id = s.project_id WHERE p.workspace_id = sqlc.arg(workspace_id)))
+    OR (resource_type = 'play' AND resource_id IN (SELECT pl.id FROM plays pl WHERE pl.workspace_id = sqlc.arg(workspace_id)))
+    OR (resource_type = 'channel' AND resource_id IN (SELECT c.id FROM conversations c WHERE c.workspace_id = sqlc.arg(workspace_id))));
+
+-- name: DeleteMemberPrivateChannels :exec
+-- A direct message keeps both its people: whoever stays still reads whom it was with.
+DELETE FROM conversation_participants WHERE conversation_participants.user_id = sqlc.arg(user_id)
+  AND conversation_id IN (SELECT c.id FROM conversations c WHERE c.workspace_id = sqlc.arg(workspace_id) AND c.private = 1 AND c.kind IN ('channel', 'voice_channel'));
 
 -- name: ListProjectMemberIDs :many
 SELECT m.user_id FROM workspace_members m

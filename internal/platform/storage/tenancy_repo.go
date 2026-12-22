@@ -297,7 +297,8 @@ func (r *WorkspaceMembersRepo) TeamRolesEverywhere(ctx context.Context, userID s
 	return out, nil
 }
 
-// RemoveMember also deletes the rules naming them on the workspace's projects, so coming back starts from nothing.
+// RemoveMember also deletes the rules naming them on anything in the workspace and takes them out of its private channels,
+// so coming back starts from nothing.
 func (r *WorkspaceMembersRepo) RemoveMember(ctx context.Context, workspaceID, userID string, events ...eventbus.OutboxEvent) error {
 	return r.w.WithTx(ctx, r.db, func(tx *sql.Tx) error {
 		q := r.q.WithTx(tx)
@@ -305,8 +306,11 @@ func (r *WorkspaceMembersRepo) RemoveMember(ctx context.Context, workspaceID, us
 		if err := affectedOne(n, err, "remove member %s from workspace %s", userID, workspaceID); err != nil {
 			return err
 		}
-		if err := q.DeleteMemberProjectAccess(ctx, sqlcgen.DeleteMemberProjectAccessParams{UserID: nullString(userID), WorkspaceID: workspaceID}); err != nil {
-			return fmt.Errorf("remove project access of %s in workspace %s: %w", userID, workspaceID, err)
+		if err := q.DeleteMemberRules(ctx, sqlcgen.DeleteMemberRulesParams{UserID: nullString(userID), WorkspaceID: workspaceID}); err != nil {
+			return fmt.Errorf("remove the rules naming %s in workspace %s: %w", userID, workspaceID, err)
+		}
+		if err := q.DeleteMemberPrivateChannels(ctx, sqlcgen.DeleteMemberPrivateChannelsParams{UserID: userID, WorkspaceID: workspaceID}); err != nil {
+			return fmt.Errorf("take %s out of the private channels of workspace %s: %w", userID, workspaceID, err)
 		}
 		return insertOutboxRows(ctx, tx, events)
 	})
