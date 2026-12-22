@@ -40,6 +40,24 @@ func insertRow(t *testing.T, db *sql.DB, id, topic string, published int, create
 	require.NoError(t, err)
 }
 
+// markingStore tells marked each row's id once the row is stored as published.
+type markingStore struct {
+	outbox.Storer
+	marked chan string
+}
+
+func marking(s outbox.Storer) markingStore {
+	return markingStore{Storer: s, marked: make(chan string, 16)}
+}
+
+func (m markingStore) MarkPublished(ctx context.Context, id string) error {
+	if err := m.Storer.MarkPublished(ctx, id); err != nil {
+		return err
+	}
+	m.marked <- id
+	return nil
+}
+
 type fakePublisher struct {
 	mu        sync.Mutex
 	calls     []string
@@ -90,23 +108,18 @@ func (f *fakePublisher) eventIDs() []string {
 
 func TestRelay_Run_PublishesAndMarks(t *testing.T) {
 	db := migrated.DB(t)
-	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
+	store := marking(storage.New(db, []byte("0123456789abcdef0123456789abcdef")).Outbox)
 	insertRow(t, db, "e1", "a.created", 0, 1000)
 	insertRow(t, db, "e2", "b.created", 0, 2000)
 	insertRow(t, db, "e3", "c.created", 1, 3000)
 
 	pub := &fakePublisher{}
-	relay := outbox.NewRelay(s.Outbox, pub, outbox.RelayConfig{Interval: 5 * time.Millisecond, BatchSize: 10, Logger: testutil.DiscardLogger()})
+	relay := outbox.NewRelay(store, pub, outbox.RelayConfig{Interval: 5 * time.Millisecond, BatchSize: 10, Logger: testutil.DiscardLogger()})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- relay.Run(ctx) }()
 
-	require.Eventually(t, func() bool {
-		var n int
-		require.NoError(t, db.QueryRow(`SELECT COUNT(1) FROM outbox WHERE published = 0`).Scan(&n))
-		return n == 0
-	}, 2*time.Second, 5*time.Millisecond)
-
+	assert.ElementsMatch(t, []string{"e1", "e2"}, []string{<-store.marked, <-store.marked})
 	assert.ElementsMatch(t, []string{"a.created", "b.created"}, pub.topics())
 	cancel()
 	require.NoError(t, <-done)
@@ -114,22 +127,17 @@ func TestRelay_Run_PublishesAndMarks(t *testing.T) {
 
 func TestRelay_Run_RetriesAfterPublishFailure(t *testing.T) {
 	db := migrated.DB(t)
-	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
+	store := marking(storage.New(db, []byte("0123456789abcdef0123456789abcdef")).Outbox)
 	insertRow(t, db, "e1", "a.created", 0, 1000)
 
 	pub := &fakePublisher{}
 	pub.failCount.Store(1)
-	relay := outbox.NewRelay(s.Outbox, pub, outbox.RelayConfig{Interval: 5 * time.Millisecond, BatchSize: 10, Logger: testutil.DiscardLogger()})
+	relay := outbox.NewRelay(store, pub, outbox.RelayConfig{Interval: 5 * time.Millisecond, BatchSize: 10, Logger: testutil.DiscardLogger()})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- relay.Run(ctx) }()
 
-	require.Eventually(t, func() bool {
-		var n int
-		require.NoError(t, db.QueryRow(`SELECT COUNT(1) FROM outbox WHERE published = 0`).Scan(&n))
-		return n == 0
-	}, 2*time.Second, 5*time.Millisecond)
-
+	assert.Equal(t, "e1", <-store.marked)
 	assert.Equal(t, []string{"a.created"}, pub.topics())
 	cancel()
 	require.NoError(t, <-done)
@@ -144,12 +152,7 @@ func TestRelay_Run_StopsOnContextCancel(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- relay.Run(ctx) }()
 	cancel()
-	select {
-	case err := <-done:
-		require.NoError(t, err)
-	case <-time.After(time.Second):
-		t.Fatal("relay did not stop on context cancel")
-	}
+	require.NoError(t, <-done)
 }
 
 // TestRelay_PublishWithID_UsesRowID is the ws-33 regression: the relay must
@@ -158,19 +161,18 @@ func TestRelay_Run_StopsOnContextCancel(t *testing.T) {
 // dedupe it.
 func TestRelay_PublishWithID_UsesRowID(t *testing.T) {
 	db := migrated.DB(t)
-	s := storage.New(db, []byte("0123456789abcdef0123456789abcdef"))
+	store := marking(storage.New(db, []byte("0123456789abcdef0123456789abcdef")).Outbox)
 	insertRow(t, db, "row-1", "a.created", 0, 1000)
 	insertRow(t, db, "row-2", "b.created", 0, 2000)
 
 	pub := &fakePublisher{}
-	relay := outbox.NewRelay(s.Outbox, pub, outbox.RelayConfig{Interval: 5 * time.Millisecond, BatchSize: 10, Logger: testutil.DiscardLogger()})
+	relay := outbox.NewRelay(store, pub, outbox.RelayConfig{Interval: 5 * time.Millisecond, BatchSize: 10, Logger: testutil.DiscardLogger()})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() { _ = relay.Run(ctx) }() //nolint:errcheck // it returns only once the test cancels its context
 
-	require.Eventually(t, func() bool {
-		return len(pub.eventIDs()) == 2
-	}, 2*time.Second, 5*time.Millisecond)
+	<-store.marked
+	<-store.marked
 	assert.ElementsMatch(t, []string{"row-1", "row-2"}, pub.eventIDs())
 }
 
@@ -195,13 +197,15 @@ func TestRelay_CrashRedelivery_DedupeEndToEnd(t *testing.T) {
 		return nil
 	}))
 
-	relay := outbox.NewRelay(st.Outbox, bus, outbox.RelayConfig{Interval: 5 * time.Millisecond, BatchSize: 10, Logger: testutil.DiscardLogger()})
+	store := marking(st.Outbox)
+	relay := outbox.NewRelay(store, bus, outbox.RelayConfig{Interval: 5 * time.Millisecond, BatchSize: 10, Logger: testutil.DiscardLogger()})
 	insertRow(t, db, "row-1", "ticket.created", 0, 1000)
 
 	runCtx1, cancel1 := context.WithCancel(context.Background())
 	done1 := make(chan error, 1)
 	go func() { done1 <- relay.Run(runCtx1) }()
-	require.Eventually(t, func() bool { return a.Load() == 1 }, time.Second, 5*time.Millisecond)
+	<-store.marked
+	require.Equal(t, int32(1), a.Load())
 	cancel1()
 	require.NoError(t, <-done1)
 
@@ -217,13 +221,8 @@ func TestRelay_CrashRedelivery_DedupeEndToEnd(t *testing.T) {
 	runCtx2, cancel2 := context.WithCancel(context.Background())
 	done2 := make(chan error, 1)
 	go func() { done2 <- relay.Run(runCtx2) }()
-	// Delivery and the mark finish in either order; cancelling before the mark fails it on a dead context.
-	require.Eventually(t, func() bool { return b.Load() == 1 }, time.Second, 5*time.Millisecond)
-	require.Eventually(t, func() bool {
-		var n int
-		require.NoError(t, db.QueryRow(`SELECT COUNT(1) FROM outbox WHERE id = 'row-1' AND published = 1`).Scan(&n))
-		return n == 1
-	}, time.Second, 5*time.Millisecond, "row must be marked published after the successful re-publish")
+	// The mark follows every handler, so both consumers are done with the row by then.
+	<-store.marked
 	cancel2()
 	require.NoError(t, <-done2)
 
@@ -945,13 +944,14 @@ func TestRelay_ARowStaysUnpublishedUntilItsHandlerReturns(t *testing.T) {
 		handled.Add(1)
 		return nil
 	}))
+	store := marking(st.Outbox)
 	runCtx2, cancel2 := context.WithCancel(ctx)
 	defer cancel2()
 	go func() {
-		_ = outbox.NewRelay(st.Outbox, after, outbox.RelayConfig{Interval: time.Hour, Logger: testutil.DiscardLogger()}).Run(runCtx2) //nolint:errcheck // it returns only once the test cancels its context
+		_ = outbox.NewRelay(store, after, outbox.RelayConfig{Interval: time.Hour, Logger: testutil.DiscardLogger()}).Run(runCtx2) //nolint:errcheck // it returns only once the test cancels its context
 	}()
-	require.Eventually(t, func() bool { return handled.Load() == 1 }, 2*time.Second, 5*time.Millisecond)
-	require.Eventually(t, func() bool { return isPublished(t, db, "row-1") }, 2*time.Second, 5*time.Millisecond)
+	require.Equal(t, "row-1", <-store.marked)
+	require.Equal(t, int32(1), handled.Load())
 }
 
 type refusingDeadLetters struct {
@@ -981,12 +981,12 @@ func TestRelay_AnEventWhoseDeadLetterWriteFailsIsDeliveredAgain(t *testing.T) {
 		return nil
 	}))
 	insertRow(t, db, "row-1", "ticket.created", 0, 1000)
+	store := marking(st.Outbox)
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {
-		_ = outbox.NewRelay(st.Outbox, bus, outbox.RelayConfig{Interval: 5 * time.Millisecond, Logger: testutil.DiscardLogger()}).Run(runCtx) //nolint:errcheck // it returns only once the test cancels its context
+		_ = outbox.NewRelay(store, bus, outbox.RelayConfig{Interval: 5 * time.Millisecond, Logger: testutil.DiscardLogger()}).Run(runCtx) //nolint:errcheck // it returns only once the test cancels its context
 	}()
-	require.Eventually(t, func() bool { return attempts.Load() == 2 }, 2*time.Second, 5*time.Millisecond,
-		"an event neither handled nor dead-lettered must come again")
-	require.Eventually(t, func() bool { return isPublished(t, db, "row-1") }, 2*time.Second, 5*time.Millisecond)
+	require.Equal(t, "row-1", <-store.marked)
+	require.Equal(t, int32(2), attempts.Load(), "an event neither handled nor dead-lettered must come again")
 }
